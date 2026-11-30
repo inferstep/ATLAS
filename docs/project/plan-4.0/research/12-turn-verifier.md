@@ -110,7 +110,7 @@ The downloaded files are data only. They are in their own folders, and no code o
 
 **The model of the self-check.** `gemma-4-12b-it-Q4_K_M.gguf` on the `llama-server` of ATLAS. A request needs `enable_thinking: false`. Without it, the first token opens the reasoning text.
 
-**The bookings.** Each use of the card had a booking that the lead session made: `gpu-C23GSZ`, `gpu-ZHJHP2`, `gpu-US9KHV` and `gpu-85JGWE`. The session cancelled the rest of each booking after the run.
+**The bookings.** Each use of the card had a booking that the author made: `gpu-C23GSZ`, `gpu-ZHJHP2`, `gpu-US9KHV` and `gpu-85JGWE`. The author cancelled the rest of each booking after the run.
 
 **A defect of the engine.** [MEASURED] `llama-server` answers with HTTP 500 when its one generated token is only a part of a character.
 The likelihood reads met this defect. A logit bias makes the server generate a plain word. The probabilities come from before the sampler, so they do not change (checked).
@@ -196,10 +196,10 @@ Part 3c, section 3c.7 has the design, the rules and the result. This section has
 - The count of "the model ran its program" came from a one-time command. No script in the plan folder prints it.
 - The Mac started again on 2026-11-16, and that temporary folder is empty now. The copies on the dev server are the only copies of the sessions.
   The copy of stage 1b has the task draw and the session script. No copy has the recording endpoint `proxy.py`, the client configuration or the task draw of stage 1.
-  On 2026-11-16, these files were made again from the record of the lead session. They are on the dev server in `~/verifier-test/harness/`.
+  On 2026-11-16, these files were made again from the work record of the author. They are on the dev server in `~/verifier-test/harness/`.
   [MEASURED] The task draw of stage 1, run again, gives the 24 tasks of the stored sessions.
   The endpoint `proxy.py` did not run again after this. A run that uses it starts with one check session.
-  The record of the lead session has their text. A second run must make these files again, on a host that stays on the network.
+  The work record of the author has their text. A second run must make these files again, on a host that stays on the network.
 
 ## 12. The Decision Index of Artificial Analysis (2026-11-16)
 

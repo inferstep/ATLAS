@@ -61,7 +61,7 @@ So a real but modest signal is possible. A large gain is not probable.
 
 ### The first look of 2026-11-11
 
-[MEASURED] This session ran one test on stored data, on a CPU. The script is `research/scripts/lens_first_look.py`.
+[MEASURED] The author ran one test on stored data, on a CPU. The script is `research/scripts/lens_first_look.py`.
 
 **Data.** Run `gemma_lens` of 2026-06-05 on the dev server: 314 LiveCodeBench tasks, one candidate of the default model for each task, 200 pass and 114 fail.
 Each candidate has its stored hidden-state vector (3,840 numbers). The stored lens score is 0.0 for each candidate, so the shipped C(x) could not be tested.

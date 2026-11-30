@@ -4,7 +4,7 @@ Date of review: 2026-11-11.
 
 ## How to read this report
 
-- **VERIFIED** means that I fetched the primary page in this session and the extract shows the claim.
+- **VERIFIED** means that I fetched the primary page for this research and the extract shows the claim.
 - **VERIFIED (abstract)** means that I fetched only the arXiv abstract page.
 - **UNVERIFIED** means that the claim comes from a search snippet or a secondary source.
 - The fetch tool gives a machine summary of each page. Check each number against the paper before you publish it.
@@ -181,7 +181,7 @@ Inference from indirect evidence:
 
 ### The two papers that the ATLAS repository cites
 
-Both papers exist. I could not search the ATLAS repository from this session, so I did not check how ATLAS words the citations.
+Both papers exist. I could not search the ATLAS repository during this research, so I did not check how ATLAS words the citations.
 
 **arXiv:2605.00334, AgentFloor** (Karmakar and Chatterjee, 1 May 2026). https://arxiv.org/abs/2605.00334. VERIFIED.
 

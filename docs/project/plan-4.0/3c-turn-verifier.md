@@ -472,7 +472,7 @@ In the terms of Part 3b, section 3b.1, each one is a task. The records keep thei
    |---|---|---|
    | a | The self-check: an AUROC of 0.815 (0.637 to 1.000). | It passes by its words. The evidence is weak: 4 failed ends. |
    | b | The gate: 0.897. The gate minus the self-check: +0.082 (+0.000 to +0.177). The fact alone: 0.793. | It does not pass. The interval is not above 0. |
-   | c | 29 ends of turn 2, and 3 of them failed. The self-check with the line of turn 1, minus the self-check: -0.090 (-0.185 to +0.019). The gate with the level of turn 1, minus the gate: +0.115 (+0.000 to +0.414). | It does not pass in either pair. |
+   | c | 29 of the 33 ends of turn 2 have a line of turn 1, and 3 of the 29 failed. The self-check with the line of turn 1, minus the self-check: -0.090 (-0.185 to +0.019). The gate with the level of turn 1, minus the gate: +0.115 (+0.000 to +0.414). | It does not pass in either pair. |
 
    - [MEASURED] The counts for measurement d, at the ends of the turns. Level 2: 34 successful, 0 failed. Level 1: 24 successful, 4 failed. Level 0: no end.
    - [MEASURED] The counts at the 584 client results. Level 0: 63 failed, 1 successful. Level 1: 382 failed, 92 successful. Level 2: 45 successful, 1 failed.
@@ -561,7 +561,7 @@ In the terms of Part 3b, section 3b.1, each one is a task. The records keep thei
    - The faults of the harness. The client and the link to the model server ran on a MacBook. The link stopped 4 times.
      For 2 of the stops, the MacBook was offline for about 15 minutes.
      A session that a link stop ended is not in the result. It went to a side folder, and it ran again when time permitted.
-     This rule was not in the design. The lead session made it during the run, before it read a score.
+     This rule was not in the design. The author made it during the run, before it read a score.
      12 tasks have no valid session, because the booking ended first: 6 stored-passed and 6 stored-failed.
    - The numbers on the ends, for the record. They are not a result.
      Rule a: the AUROC is 0.667 (0.310 to 0.931). The report script prints "does not keep its result", because it does not know the smallest numbers of the rule.

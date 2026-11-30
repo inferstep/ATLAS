@@ -239,14 +239,14 @@ The gate and ledger code names tool classes only. [RECORD] Today the proxy names
 - [MEASURED] 15,251 of the 23,239 characters of the system prompt are the `<available_skills>` block. It lists the skills that this user installed. The model needs the block only while the `skill` tool is in the tool view.
 - Hiding a tool is GATED. The first step is short descriptions for all tools. A tool is hidden only when a measurement shows a gain, and the user can turn the hide list off.
 - **Drift.** When a recognizer or a parser does not match, the endpoint uses the original text for that part, records a `profile_drift` event, and continues. When the tool set itself does not match the profile, the request runs at Level 1.
-- **Drift watch.** A scheduled CI job installs the newest version of each tier-1 client and runs it against a mock engine. It compares the request with the recorded request. A difference opens an issue. [MEASURED] The capture method works: this session recorded complete OpenCode requests with a mock endpoint.
+- **Drift watch.** A scheduled CI job installs the newest version of each tier-1 client and runs it against a mock engine. It compares the request with the recorded request. A difference opens an issue. [MEASURED] The capture method works: the author recorded complete OpenCode requests with a mock endpoint.
 
 **Plain-text file bodies** (GATED). [RECORD] The proxy has a "fenced channel" because a 12B model fails to write dense code inside a JSON string.
 In the endpoint, the model writes a file body as plain text in a marked block, and ATLAS builds the client's `write` or `edit` tool call from it.
 
 - The model sees one way to write a file. The `write` tool is not in its tool view at the same time.
 - A small file is a whole-file body. A large file is one or more search-and-replace blocks.
-- The fence adapts to the body: it is longer than the longest run of backticks in the body. The prototype of this session does not do this yet; that is a known defect of the prototype.
+- The fence adapts to the body: it is longer than the longest run of backticks in the body. The prototype of the author does not do this yet; that is a known defect of the prototype.
 - If ATLAS cannot parse the block, it asks the model one time with the exact error. If that fails, it sends the text to the client as a normal reply. It does not refuse.
 - The history must agree with the instruction. The client sends each converted call back as a `write` call, which the model cannot see in its tool view.
   ATLAS thus stores the reply of the model as the model wrote it. In the prompt, each old converted call appears in that form, with its result as one line after it.

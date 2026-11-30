@@ -4,7 +4,7 @@ Research date: 2026-11-11. Method: shallow clone of each repository, then read o
 Issue titles and states come from the GitHub API on the same day.
 
 Marks:
-- **VERIFIED** = I read the file, page or API reply in this session and saw the fact.
+- **VERIFIED** = I read the file, page or API reply for this research and saw the fact.
 - **UNVERIFIED** = the fact comes from a search snippet or from memory.
 - **could not confirm** = I looked and did not find it. The text says what I tried.
 

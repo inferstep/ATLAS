@@ -187,7 +187,7 @@ FACTUAL CLAIMS THAT I SPOT-CHECKED (27)
 24. "About 235 pairs for 10 points, 80 % power, 30 % discordant": correct (recalculated).
 25. `ATLAS_CTX_SIZE=131072` as a total over slots, default 4 slots: correct in `.env.example` and `services/inference/entrypoint-v3.1.sh:22`.
 26. README D3 "120 to 190 hours" against 7.8 "120 to 180 hours": inconsistent inside the plan.
-27. [MEASURED] values of this session (23,239 and 14,042 characters, 603 seconds, 1,698 characters, 335 lines): could not check. The scripts and records are not in the plan folder.
+27. [MEASURED] values of the author (23,239 and 14,042 characters, 603 seconds, 1,698 characters, 335 lines): could not check. The scripts and records are not in the plan folder.
 
 Could not check: the literature numbers of 1.2 and 4.x; "all ten clients read `reasoning_content`"; the engine facts of 4.4; the slot count of run 16; the label source of the 25 loops of #261; the edit tool of OpenCode (G15).
 

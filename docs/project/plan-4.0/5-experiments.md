@@ -4,7 +4,7 @@ Read [README.md](README.md) first. It defines the terms and the evidence labels.
 
 This part has three kinds of content:
 
-- the tests that this session ran outside ATLAS (sections 5.2 and 5.3);
+- the tests that the author ran outside ATLAS (sections 5.2 and 5.3);
 - the experiments of Phase 0, which decide if the product is built (sections 5.4 and 5.5);
 - the experiments for the research items and the engine (sections 5.6 and 5.7).
 
@@ -26,7 +26,7 @@ This part has three kinds of content:
 9. The run harness and the grader are product code: reviewed, merged and with a self-test (Part 8, work item 0.0). A defect in them makes each result wrong.
    The prototype endpoint is throwaway code. The plan checks it with the acceptance check of P0-5.
 
-## 5.2 Tests that this session ran
+## 5.2 Tests that the author ran
 
 All tests ran on a Mac with OpenCode 2.2.7 and a separate client configuration. The owner's own OpenCode configuration was not used and not changed.
 The scripts are throwaway code. They are not in this plan folder.
@@ -111,7 +111,7 @@ The first run had four configurations and the usual error text of another servic
 The model file `gemma-4-12b-it-Q4_K_M.gguf`, a window of 32,768 tokens, one slot. The plan was 16 runs: 4 small tasks in 4 conditions (bare, short tool view, body channel, compiled prompt).
 
 **What ran.** One run of 16: the bare condition on the task `sort`. It made 4 requests in 252 seconds. Then the Mac ran short of memory, and the pilot stopped.
-The other 15 runs need the reference GPU. Each use of that GPU needs a booking, and this session had none. Since 2026-11-12 the lead session can make the bookings. The owner ordered them on 2026-11-11, with one booking on the dev server. The same booking holds the first step of P0-6. They did not run yet.
+The other 15 runs need the reference GPU. Each use of that GPU needs a booking, and the author had none. Since 2026-11-12 the author can make the bookings. The owner ordered them on 2026-11-11, with one booking on the dev server. The same booking holds the first step of P0-6. They did not run yet.
 
 **Result.** Each line is [MEASURED], from one run.
 
@@ -371,7 +371,7 @@ The script is `research/scripts/g0sim2.py`.
 What this means:
 
 - Phase 0 is a screen. It is not a proof. The proof run of Part 7 is the proof.
-- Phase 0 finds a gain of 20 points in about 4 of 5 cases. It finds a gain of 10 points in about 1 of 3 cases.
+- Phase 0 finds a gain of 20 points in about 4 of 5 cases. It finds a gain of 10 points in about 4 of 10 cases.
 - A GO is wrong in about 1 of 12 cases when the endpoint has no effect. With a repair round there are two looks, so this rate can be near 1 of 7. [INFERENCE]
 - NO DIFFERENCE is the most probable result for a true gain of 10 points. Thus NO DIFFERENCE does not show that the endpoint has no effect.
   Part 8, section 8.3 tells what the factory does in that case. It does not wait for the owner.

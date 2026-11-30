@@ -199,7 +199,7 @@ D-11 hand-over only when the plan is complete; the factory runs Phase 0 and Gate
 
 **M19. Two texts give different owners for GPU bookings.**
 - Files: `5-experiments.md` line 86; `7-benchmark.md` lines 231, 288.
-- Quote (5 line 86): "Since 2026-11-12 the lead session can make the bookings".
+- Quote (5 line 86): "Since 2026-11-12 the author can make the bookings".
 - Quote (7 line 288): dev server blocks "still need a booking by the owner".
 - What is wrong: the factory needs GPU time for Phase 0. It cannot tell who books it. The 120-minute booking limit (line 231) is OPEN with no owner.
 - Smallest fix: state one booking rule in Part 7, section 7.8. Give the 120-minute item an owner and a decision date.

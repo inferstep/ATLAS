@@ -8,7 +8,7 @@ How to read the references:
 - A path such as `services/proxy/lens.go:139` is relative to the repository root.
 - `#281` is a GitHub issue or pull request in `inferstep/ATLAS`.
 - "CL" is `CHANGELOG.md`. "ARCH" is `docs/reference/ARCHITECTURE.md`.
-- **[me]** = I read the lines. **[sub]** = a sub-agent read the lines and I did not read them again.
+- **[me]** = I read the lines. **[sub]** = a delegated search read the lines and I did not read them again.
 
 Terms used in this report:
 
@@ -223,7 +223,7 @@ All of the experiments above are measurement work. The product direction defers 
 
 ## Part 2 — The V3 pipeline stages
 
-Source: a sub-agent read `services/v3-service/pipeline.py` (below: `P`) and `services/v3-service/stages/` (below: `S/`). All rows are **[sub]** unless marked.
+Source: a delegated search read `services/v3-service/pipeline.py` (below: `P`) and `services/v3-service/stages/` (below: `S/`). All rows are **[sub]** unless marked.
 
 ### 2.1 Shape of the pipeline
 
@@ -354,7 +354,7 @@ Items 1 to 3 are analysis and build checks. Items 4 and 5 are capability measure
 
 ## Limits of this audit
 
-- Part 2 comes from a sub-agent. I did not read each cited line again.
+- Part 2 comes from a delegated search. I did not read each cited line again.
 - I did not read pull request diffs or review comments. I read 19 issues with their comments.
 - I did not open the HuggingFace data sets. Stored candidate vectors for H1 may or may not exist there or on the development server.
 - I found no number for the Qwen "May 2026" steering A/B.

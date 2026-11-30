@@ -164,7 +164,7 @@ Research date: 2026-11-11. Method: shallow clone of each repository, then read o
 Issue titles and states come from the GitHub API on the same day.
 
 Marks:
-- **VERIFIED** = I read the file, page or API reply in this session and saw the fact.
+- **VERIFIED** = I read the file, page or API reply for this research and saw the fact.
 - **UNVERIFIED** = the fact comes from a search snippet or from memory.
 - **could not confirm** = I looked and did not find it. The text says what I tried.
 
@@ -498,7 +498,7 @@ Date of research: 2026-11-11. Clients: Crush, Goose, Codex CLI, Zed agent, Qwen 
 
 ### How to read this file
 
-- VERIFIED = I read the source file, the document or the issue in this session.
+- VERIFIED = I read the source file, the document or the issue for this research.
 - UNVERIFIED = the statement comes from a search summary, from memory or from an inference. The text says which.
 - "Own byte count" = I counted the bytes of the file. I divided by 4 for a rough token number. Nobody measured tokens.
 - Each link is a permalink to the commit that I read.

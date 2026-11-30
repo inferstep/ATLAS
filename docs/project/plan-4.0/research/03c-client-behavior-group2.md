@@ -4,7 +4,7 @@ Date of research: 2026-11-11. Clients: Crush, Goose, Codex CLI, Zed agent, Qwen 
 
 ## How to read this file
 
-- VERIFIED = I read the source file, the document or the issue in this session.
+- VERIFIED = I read the source file, the document or the issue for this research.
 - UNVERIFIED = the statement comes from a search summary, from memory or from an inference. The text says which.
 - "Own byte count" = I counted the bytes of the file. I divided by 4 for a rough token number. Nobody measured tokens.
 - Each link is a permalink to the commit that I read.

@@ -26,7 +26,7 @@ Release 3.2.0 is paused. Its roadmap ends when Gate G0 gives GO or NO DIFFERENCE
 
 | Part | File | Content |
 |---|---|---|
-| 1 | [1-evidence.md](1-evidence.md) | What the ATLAS records, the literature and the tests of this session show. The lessons that the design must obey. |
+| 1 | [1-evidence.md](1-evidence.md) | What the ATLAS records, the literature and the tests of the author show. The lessons that the design must obey. |
 | 2 | [2-product.md](2-product.md) | What ATLAS 4.0 is, for whom, and how its success is measured. Goals, non-goals, anti-goals. |
 | 2a | [2a-commands-and-interfaces.md](2a-commands-and-interfaces.md) | The commands: the setup of each user. The terminal interface and the extensions as plugins: separate from the core, optional, and auxiliary work. |
 | 3 | [3-architecture.md](3-architecture.md) | What the endpoint does on each request, and what it does when a part fails. |
@@ -34,7 +34,7 @@ Release 3.2.0 is paused. Its roadmap ends when Gate G0 gives GO or NO DIFFERENCE
 | 3b | [3b-session-task-turn.md](3b-session-task-turn.md) | Session, task and turn. How ATLAS selects what one turn sees from the session, without a prompt that grows with the session. Relatedness as a check. |
 | 3c | [3c-turn-verifier.md](3c-turn-verifier.md) | The turn verifier: the checked facts of the turn as a gate, and then a self-check of the main model that generates no text. It gives the probability that an output is good and agrees with the task. That number drives the route, the selection and the end of a turn. Its input, its test data, its tests and its pass rule. |
 | 4 | [4-research-items.md](4-research-items.md) | The Geometric Lens, the steering vector, the V3 pipeline and the engine: what failed, what stays, what decides. |
-| 5 | [5-experiments.md](5-experiments.md) | The tests done in this session. The Phase 0 experiments with their decision rules and stop rules. |
+| 5 | [5-experiments.md](5-experiments.md) | The tests that the author did. The Phase 0 experiments with their decision rules and stop rules. |
 | 6 | [6-code-ci-quality.md](6-code-ci-quality.md) | Which code stays, changes, freezes or goes. The order of the work. CI changes. The quality standard for the release. |
 | 7 | [7-benchmark.md](7-benchmark.md) | The research-grade proof run for release 4.0. |
 | 8 | [8-roadmap.md](8-roadmap.md) | The phases with their gates. The end of the 3.2.0 roadmap. The new sort of the issues and pull requests. The hand-over to the factory. |
@@ -49,8 +49,8 @@ Each important statement in the plan has one label. The label tells how much wei
 
 | Label | Meaning |
 |---|---|
-| [MEASURED] | Measured in this session, outside ATLAS, from 2026-11-10 to 2026-11-17. Part 5 and Part 3c give the method and the limits. |
-| [MEASURED, simulation] | A number from a simulation script of this session, not from a run of a model. The script name follows. |
+| [MEASURED] | Measured by the author, outside ATLAS, from 2026-11-10 to 2026-11-17. Part 5 and Part 3c give the method and the limits. |
+| [MEASURED, simulation] | A number from a simulation script of the author, not from a run of a model. The script name follows. |
 | [RECORD] | A fact from the ATLAS repository, its issues, or its reports. The source file or issue number follows. |
 | [LIT] | A result from a published paper or from vendor documentation. The research reports give the link. |
 | [SOURCED] | A fact from an outside source that is not a paper, for example the page of a benchmark. The source follows. |
@@ -187,7 +187,7 @@ Part 2, only after Gate G0 gives GO or NO DIFFERENCE. The factory does not wait 
 - After the owner's fifth reply of 2026-11-11, the author measured the prompt cache in a replay: the packet that is built new in each request makes the engine evaluate about 4,800 tokens in a median turn, against 354 for the transcript (Part 3b, section 3b.7). The layout is OPEN.
   The lens is deleted with each connection, not moved (Part 6, section 6.11, with the pipeline of 3.x and of 4.0 and the proof of each connection).
   The dev server runs each block that it can (Part 7, section 7.8). The next-step hint was tested one time and stays LATER.
-  The 15 pilot runs did not run: this session had no way to make a GPU booking. Since 2026-11-12 it can make them. The runs are the next step.
+  The 15 pilot runs did not run: the author had no way to make a GPU booking. Since 2026-11-12 the author can make them. The runs are the next step.
 - After the owner's sixth reply of 2026-11-11, the V3 pipeline stays in release 4.0 with each stage (Part 4, section 4.3). Its input is a request of the client, and its output is a tool call of the client.
   The author ran the real V3 code on a CPU with a scripted model. The flow works, and the test found seven defects that the connection must close (`research/11-v3-turn-flow-test.md`).
   A mixed layout of the packet found 97.8 % of the names at about one quarter of the cache cost (Part 3b, section 3b.7). The next-step hint got a second test, and it is GATED.

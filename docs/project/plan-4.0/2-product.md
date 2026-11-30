@@ -99,7 +99,7 @@ An anti-goal is a result that makes the release a failure, even if the proof run
 | 3 | Any other Chat Completions client, for example Aider | Pass-through works. | 0 |
 | Not supported | Codex CLI | — | — |
 
-[LIT, code reading] The tier-2 list comes from the source code of the clients. No tier-2 client ran against ATLAS in this session.
+[LIT, code reading] The tier-2 list comes from the source code of the clients. The author ran no tier-2 client against ATLAS.
 
 **The endpoint is client-neutral.** The owner's direction of 2026-11-11: ATLAS is not exclusive to one client. OpenCode is the example, and the first client for development and tests.
 

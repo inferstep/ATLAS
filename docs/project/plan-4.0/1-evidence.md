@@ -3,7 +3,7 @@
 Read [README.md](README.md) first. It defines the terms and the evidence labels.
 
 This part gives the facts that the plan stands on. It has four groups: the ATLAS records, the literature,
-the tests of this session, and the things that nobody knows yet. The last section turns past failures into rules.
+the tests of the author, and the things that nobody knows yet. The last section turns past failures into rules.
 
 ---
 
@@ -88,7 +88,7 @@ All statements in this section are [LIT]. The research reports give each link an
 **The limit of this evidence.** Almost all agent studies use models of 30B or larger. No study gives a context-length curve for a coding agent below 15B.
 No study measures an endpoint between a third-party client and a small model. The transfer to a 12B model is an inference in each case.
 
-## 1.3 What this session measured
+## 1.3 What the author measured
 
 All statements in this section are [MEASURED], on a Mac, with OpenCode 2.2.7. Part 5 gives the method and the limits.
 
