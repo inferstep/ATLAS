@@ -41,10 +41,16 @@ The folders `coverage-python-0` to `coverage-python-6` are in the order of the m
 
 ```bash
 gh run download 46507965170 -R inferstep/ATLAS -D results
-grep -o '<testsuite\b[^>]*>' results/*/*.junit.xml
+for file in results/*/*.junit.xml; do
+  for key in tests failures errors skipped; do
+    grep -o '<testsuite\b[^>]*>' "$file" | grep -o "\b$key=\"[0-9]*\"" \
+      | awk -F'"' -v name="$file $key" '{sum += $2} END {print name, sum + 0}'
+  done
+done
 ```
 
-Read `tests`, `failures`, `errors` and `skipped` from each line that the second command prints.
+A result file can have more than one `<testsuite>` line: the proxy file has 12 and the TUI file has 6.
+The loop adds the numbers of all the lines of one file.
 
 ### Tests that need a running service
 
@@ -70,11 +76,11 @@ These jobs upload no result file with a count for the baseline commit.
 | Tests | Workflow | Count | Source |
 |---|---|---|---|
 | Replay, `tests/replay` | `replay.yml`, job `replay (proxy)` | 75 | collected by pytest on `3ef9c02a`; the log of run 46507964923 shows only that the job passed |
-| VS Code extension | `vscode-extension.yml`, job `lint + test + build` | 274 in 17 files | the log of run 41778714651, the last successful run for a push to `dev` (commit `02264a99`, 2026-11-04) |
+| VS Code extension | `vscode-extension.yml`, job `lint + test + build` | 274 in 17 files | the log of run 41778714651, the last successful run for a push to `dev` at the time of the baseline (commit `02264a99`, 2026-11-04) |
 | JetBrains plugin | `jetbrains-plugin.yml`, job `ktlint + test + build` | 112 test functions | counted in the source on `3ef9c02a`: 85 `@Test` and 27 `@ParameterizedTest` |
 
 The log of the JetBrains plugin job does not print a test count.
-The last successful run for a push to `dev` is 41642211304 (commit `6b57c494`, 2026-11-03).
+At the time of the baseline, the last successful run for a push to `dev` was 41642211304 (commit `6b57c494`, 2026-11-03).
 A `@ParameterizedTest` function runs one time for each set of values, so the plugin runs more than 112 tests.
 
 ```bash
@@ -89,11 +95,13 @@ grep -rhoE '@(Test|ParameterizedTest)\b' clients/extensions/jetbrains/src/test |
 
 One row for each job of the 13 `merge_group` runs of the baseline commit.
 A time is the seconds from the start to the end of the job. The time in which a job waits for a runner is not in it.
+A job that did not run has the word "skipped", and it has no median.
 The median is for the last 10 successful `merge_group` runs of the workflow on `dev`, up to and with the baseline run.
 The other nine runs are from 2026-11-10: the merge queue had no run between that day and the baseline.
 
 The full `tests` run 46507965170 took 330 seconds, from 20:36:40 to 20:42:10 UTC.
-The job `checks ran` waits for the other checks, so its time is the time of the full set.
+The 13 runs together took 399 seconds, from 20:36:39 to 20:43:18 UTC.
+The job `checks ran` waits for the other checks. It took 394 seconds.
 
 | Job | Run | Seconds on the baseline | Median seconds of 10 runs |
 |---|---|---|---|
@@ -148,9 +156,18 @@ gh api "repos/inferstep/ATLAS/actions/runs?head_sha=$(git rev-parse 3ef9c02a)&ev
 # The job times of one run
 gh api repos/inferstep/ATLAS/actions/runs/<id>/jobs \
   --jq '.jobs[]|[.name,.conclusion,((.completed_at|fromdate)-(.started_at|fromdate))]|@tsv'
-# The 10 runs of one workflow for the median; use the second command on each
-gh api "repos/inferstep/ATLAS/actions/workflows/<file>/runs?event=merge_group&status=success&per_page=40&created=<=2026-11-30T20:36:40Z" \
-  --jq '[.workflow_runs[]|select(.head_branch|startswith("gh-readonly-queue/dev/"))][:10][]|.id'
+# The median of each job of one workflow: the 10 runs, the time of each successful job,
+# then for each job the mean of time 5 and time 6 in the sorted times
+runs=$(gh api "repos/inferstep/ATLAS/actions/workflows/<file>/runs?event=merge_group&status=success&per_page=40&created=<=2026-11-30T20:36:40Z" \
+  --jq '[.workflow_runs[]|select(.head_branch|startswith("gh-readonly-queue/dev/"))][:10][]|.id')
+for run in $runs; do
+  gh api "repos/inferstep/ATLAS/actions/runs/$run/jobs?per_page=100" \
+    --jq '.jobs[]|select(.conclusion=="success")|[.name,((.completed_at|fromdate)-(.started_at|fromdate))]|@tsv'
+done | sort -t "$(printf '\t')" -k1,1 -k2,2n \
+  | awk -F'\t' '{count[$1]++; time[$1, count[$1]] = $2} END {for (job in count) print job "\t" (time[job, 5] + time[job, 6]) / 2}'
+# The time of all 13 runs: the first start and the last end
+gh api "repos/inferstep/ATLAS/actions/runs?head_sha=$(git rev-parse 3ef9c02a)&event=merge_group" \
+  --jq '.workflow_runs|(map(.updated_at|fromdate)|max)-(map(.run_started_at|fromdate)|min)'
 # The time of the full run
 gh api repos/inferstep/ATLAS/actions/runs/46507965170 --jq '(.updated_at|fromdate)-(.run_started_at|fromdate)'
 ```
