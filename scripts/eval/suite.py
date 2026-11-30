@@ -30,6 +30,16 @@ class Task:
         return (self.dir / "prompt.md").read_text()
 
     @property
+    def messages(self) -> list:
+        """The user messages of one session, in order: prompt.md, then
+        prompt-2.md, prompt-3.md and so on, if the task has them."""
+        texts, n = [self.prompt], 2
+        while (self.dir / f"prompt-{n}.md").is_file():
+            texts.append((self.dir / f"prompt-{n}.md").read_text())
+            n += 1
+        return texts
+
+    @property
     def seed(self) -> Path:
         return self.dir / "seed"
 

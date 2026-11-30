@@ -109,6 +109,7 @@ updates:
       - /services/sandbox
       - /services/geometric-lens
       - /services/inference
+      - /scripts/eval/phase0-client
     target-branch: dev
     schedule:
       interval: weekly
