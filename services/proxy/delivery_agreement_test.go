@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
@@ -214,10 +213,8 @@ func TestWhatLandsAgreesWithWhatWasDecided(t *testing.T) {
 				return
 			}
 
-			// Feasibility is observe-only, so a shape it would call infeasible
-			// still generates. Cancellation, above, is not a skip: the request
-			// ended, so generation is abandoned for a reason that has nothing to
-			// do with feasibility.
+			// Every shape generates. Cancellation, above, is not a skip: the
+			// request ended, so generation is abandoned.
 			if w.generateCalls() != 1 {
 				t.Errorf("%d generation calls, want exactly one", w.generateCalls())
 			}
@@ -358,50 +355,6 @@ func TestARepairCandidateIsJudgedOnItsOwnBytes(t *testing.T) {
 	}
 	if a.Grant.CandidateInstanceID == first.CandidateInstanceID {
 		t.Error("the repair inherited the first delivery's authorization")
-	}
-}
-
-// --- feasibility stays out of it ---------------------------------------------------
-
-// TestFeasibilityIsReadAtExactlyOnePlace: the feasibility answer is recorded
-// and never enforced (recordFeasibilityDecision), so what has to hold is one
-// production call site on each route, and no other function anywhere reading
-// a feasibility verdict to decide something of its own
-// (TestNoOtherFileReadsAFeasibilityVerdict). A function that would skip
-// generation on the answer is a removed name (TestNoProductionCodeTurnsV3Off).
-func TestFeasibilityIsReadAtExactlyOnePlace(t *testing.T) {
-	files := proxyFiles(t)
-	sites := callSites(files, "observeInvocationFeasibility")
-	// The two routes observe it and neither acts on it: adding protection on a
-	// route must not quietly start skipping generation, and any compute saving
-	// needs its own measurement and its own authorization.
-	want := map[string]bool{
-		"tool_write_v3.go:writeFileWithV3":            true,
-		"delivery_edit_route.go:deliverEditCandidate": true,
-	}
-	for site := range sites {
-		if !want[site] {
-			t.Errorf("feasibility is observed from unexpected %s", site)
-		}
-	}
-	for site := range want {
-		if _, ok := sites[site]; !ok {
-			t.Errorf("%s no longer observes feasibility", site)
-		}
-	}
-}
-
-// And no other function reads a feasibility verdict to decide something of
-// its own (TestFeasibilityIsReadAtExactlyOnePlace).
-func TestNoOtherFileReadsAFeasibilityVerdict(t *testing.T) {
-	files := proxyFiles(t)
-	for name := range files {
-		if name == "candidate_feasibility.go" {
-			continue
-		}
-		if strings.Contains(fileText(t, name), ".Feasible") {
-			t.Errorf("%s reads a feasibility verdict", name)
-		}
 	}
 }
 

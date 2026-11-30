@@ -197,20 +197,6 @@ func TestTheStructuralOutageIsDistinctFromNotBeingAsked(t *testing.T) {
 	}
 }
 
-// Feasibility and authorization must agree about availability. Otherwise one
-// predicts a task can close while the other refuses every candidate because
-// the sandbox is down.
-func TestAvailabilityReachesFeasibilityConsistently(t *testing.T) {
-	with := producibleStrengthsWith(true)
-	without := producibleStrengthsWith(false)
-	if len(with) == 0 {
-		t.Fatal("nothing is producible with the sandbox up")
-	}
-	if len(without) != 0 {
-		t.Errorf("producible with the sandbox down: %v", without)
-	}
-}
-
 func TestTruthfulReasonsCarryNoContent(t *testing.T) {
 	const secret = "TOKEN = 'hunter2'\n" + routeWinner
 	w := newRouteWorld(t,

@@ -428,24 +428,19 @@ func TestEveryProductionConsumerOfProvenanceIsEnumerated(t *testing.T) {
 		// check, settlement and restoration.
 		"delivery.go:deliverCandidateBytes": true,
 		// The protected edit route. It asks the same owners the write route
-		// asks, and observes feasibility without consulting the answer --
-		// pinned separately by the feasibility guard. Its evidence and its
+		// asks. Its evidence and its
 		// decision are two of its named steps (v3DeliveryRouteSteps).
 		"delivery_edit_route.go:deliverEditCandidate":         true,
 		"delivery_edit_route.go:collectEditCandidateEvidence": true,
 		"delivery_edit_route.go:decideEditCandidateDelivery":  true,
 		// The decision's own refusal classifier, called from the decision.
 		"candidate_authorization.go:decideAuthorization": true,
-		// The one site that computes the shadow decision beside the live one,
-		// and the one that asks the feasibility question before generation.
+		// The one site that computes the shadow decision beside the live one.
 		"tool_write_v3.go:writeFileWithV3":               true,
 		"tool_write_v3.go:collectWriteCandidateEvidence": true,
 		"tool_write_v3.go:decideWriteCandidateDelivery":  true,
-		// The feasibility owner reads only its own closed input set.
-		"candidate_feasibility.go:observeInvocationFeasibility": true,
 	}
-	for _, fn := range append(append([]string{}, provenanceReaders...),
-		"decideInvocationFeasibility", "observeInvocationFeasibility") {
+	for _, fn := range provenanceReaders {
 		for site := range callSites(proxyFiles(t), fn) {
 			if allowed[site] {
 				continue
