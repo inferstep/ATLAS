@@ -149,7 +149,6 @@ K3s 배포 경로(`scripts/install/install.sh`, `deploy/k3s/`의 매니페스트
 | `delivery_edit_route.go` | 편집 도구의 후보를 승인과 전달 과정으로 넘기며, 출발 도구의 결과 형식과 폴백 내용을 보존합니다 |
 | `evidence_wiring.go` | 구문 증거와 선언된 명령 증거의 생산자를 후보 라우트에 연결하고, 후보 신원을 부여하며, 사용 가능하거나 누락된 증거를 기록합니다 |
 | `internal/wire/execution_outcome.go` | 명령의 완료, 중단, 자원 고갈을 분류하여 불완전한 실행이 성공한 검증으로 집계되지 않게 합니다 |
-| `candidate_feasibility.go` | 생성 전에 사용 가능한 증거 생산자가 작업을 충족할 수 있는지 평가하고, 생성을 제어하지 않은 채 그 평가를 기록합니다 |
 | `internal/fencing/framing.go` | 완전한 펜스 파일 페이로드를 인식해 내용을 추출하고, 프레이밍 문법과 재시도 안내를 제공합니다 |
 | `internal/workspacefs/file_kind.go` | 경로에 무엇이 있는지 답하고, 일반 파일만 읽습니다. 이름 있는 파이프는 writer가 나타날 때까지 open을 붙잡아 두므로, 무엇이든 읽기 전에 열린 핸들의 종류를 판단합니다 |
 | `internal/workspacefs/file_kind_unix.go` | 논블로킹 open 플래그. 독자가 찾는 이름을 가진 파이프도 writer를 기다리지 않고 즉시 열립니다 |

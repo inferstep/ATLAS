@@ -138,7 +138,7 @@ type agentRequest struct {
 	DisableFreshSlot bool   `json:"disable_fresh_slot,omitempty"` // keep the pre-warmed KV prefix
 	SandboxSubdir    string `json:"sandbox_subdir,omitempty"`     // confine writes to this workspace subdir
 	// Removed switches, read only to refuse them. V3 runs on every
-	// request and feasibility is recorded, never enforced; a request that
+	// request; a request that
 	// asks for V3 off, planner-only or enforce would otherwise be measured
 	// under a system it did not ask for.
 	RemovedBypassV3        *bool  `json:"bypass_v3,omitempty"`

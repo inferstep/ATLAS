@@ -82,7 +82,6 @@ func TestTheObserversRunAndRecordAttributably(t *testing.T) {
 		"solve.py", secret, true)
 
 	recs := captureShadow(t, func() {
-		observeInvocationFeasibility(w.ctx, mintRouteEntry(w.ctx))
 		outcome := fallbackSyntaxOutcomeFor(w.ctx, w.path, w.code).aggregate()
 		ev, id, ok := observeDeliveredCandidateSyntax(w.ctx, mintRouteEntry(w.ctx), w.path, w.code, outcome)
 		if !ok {
@@ -98,15 +97,14 @@ func TestTheObserversRunAndRecordAttributably(t *testing.T) {
 		})
 	})
 
-	// Each record says truthfully whether it decided anything. Feasibility and
-	// the evidence observation decide nothing; the authorization does, for a
+	// Each record says truthfully whether it decided anything. The evidence
+	// observation decides nothing; the authorization does, for a
 	// request that declared obligations, and a record that claimed inertness
 	// would be lying about its own weight.
 	for _, c := range []struct {
 		kind       string
 		influences bool
 	}{
-		{"shadow_invocation_feasibility", false},
 		{"candidate_evidence_observation", false},
 		{"candidate_authorization_decision", true},
 	} {
@@ -140,15 +138,6 @@ func TestTheObserversRunAndRecordAttributably(t *testing.T) {
 		}
 	}
 
-	// The feasibility answer is about this invocation and says what it read.
-	feas := recordsOfKind(recs, "shadow_invocation_feasibility")[0]
-	if feas["generation_proceeded"] != true {
-		t.Error("the feasibility record does not state that generation went ahead")
-	}
-	if feas["reason"] == nil || !feasibilityReasons[FeasibilityReason(feas["reason"].(string))] {
-		t.Errorf("feasibility reason %v is outside the closed vocabulary", feas["reason"])
-	}
-
 	// And the decision is refused, because staging was never run for this
 	// candidate so the declared command has no observation. A run that always
 	// said yes would prove nothing.
@@ -173,12 +162,12 @@ func TestTheObserversRunAndRecordAttributably(t *testing.T) {
 	}
 }
 
-// The next three tests pin that none of the three observers can reach the
+// The next three tests pin that neither of the two observers can reach the
 // caller: the private sink is the only destination.
 //
 // They read the CODE, not the prose. A file may say in a comment that it emits
 // no ToolResult; what it may not do is build or return one.
-var observerFiles = []string{"evidence_wiring.go", "candidate_authorization.go", "candidate_feasibility.go"}
+var observerFiles = []string{"evidence_wiring.go", "candidate_authorization.go"}
 
 func TestNoObserverBuildsAToolResultOrAnAgentMessage(t *testing.T) {
 	bannedTypes := map[string]bool{"ToolResult": true, "AgentMessage": true}
@@ -259,10 +248,6 @@ func TestTheObserversAreSilentWithNoSink(t *testing.T) {
 	w := newAuthWorld(t,
 		`{"task_mode":"work","output_knowledge":"declared","expected_outputs":["solve.py"]}`,
 		"solve.py", authPy, true)
-	f := observeInvocationFeasibility(w.ctx, mintRouteEntry(w.ctx))
-	if !f.Feasible {
-		t.Errorf("feasibility changed with the sink off: %q", f.Reason)
-	}
 	outcome := fallbackSyntaxOutcomeFor(w.ctx, w.path, w.code).aggregate()
 	ev, id, ok := observeDeliveredCandidateSyntax(w.ctx, mintRouteEntry(w.ctx), w.path, w.code, outcome)
 	if !ok {

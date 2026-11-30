@@ -8,8 +8,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-
-	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 )
 
 // One entry of the candidate-generation route is one attributable thing.
@@ -80,40 +78,6 @@ func TestAnEntryWithoutIdentityMintsNoInvocation(t *testing.T) {
 	ctx := routeCtx(t)
 	if id := nextInvocationIdentity(ctx, routeEntry{}, contentSHA256("x")); id.InvocationID != "" {
 		t.Fatal("an unattributable entry produced an invocation identity")
-	}
-}
-
-func TestTheFeasibilityRecordCarriesItsRouteEntry(t *testing.T) {
-	ctx := routeCtx(t)
-	ctx.SandboxURL = "http://127.0.0.1:1"
-	outputs := []string{"solve.py"}
-	ctx.TaskContract = &taskcontract.TaskContract{TaskMode: taskcontract.TaskModeWork,
-		OutputKnowledge: taskcontract.KnowledgeDeclared, ExpectedOutputs: &outputs}
-
-	ids := []string{}
-	recs := captureShadow(t, func() {
-		for i := 0; i < 3; i++ {
-			e := mintRouteEntry(ctx)
-			ids = append(ids, e.ID)
-			observeInvocationFeasibility(ctx, e)
-		}
-	})
-	records := recordsOfKind(recs, "shadow_invocation_feasibility")
-	if len(records) != 3 {
-		t.Fatalf("three entries produced %d feasibility records", len(records))
-	}
-	got := map[string]bool{}
-	for _, r := range records {
-		id, _ := r["route_entry_id"].(string)
-		if id == "" {
-			t.Fatal("a feasibility record carries no route entry; it is unattributable")
-		}
-		got[id] = true
-	}
-	for _, want := range ids {
-		if !got[want] {
-			t.Fatalf("no feasibility record for entry %q", want)
-		}
 	}
 }
 
