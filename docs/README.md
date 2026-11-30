@@ -48,8 +48,7 @@ Task-oriented index for everything under `docs/`. The
 - [CANDIDATE_POLICY.md](reference/CANDIDATE_POLICY.md) — the one delivery rule for
   V3 candidates: what can honestly be decided without an oracle. Also typed
   obligations, evidence provenance, the evidence wire between v3-service and
-  the proxy, candidate staging, and the observe-only authorization
-  decision.
+  the proxy, candidate staging, and the authorization decision.
 - [schemas/](reference/schemas/) — machine-readable contracts:
   [proxy_openapi.yaml](reference/schemas/proxy_openapi.yaml),
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
