@@ -67,8 +67,8 @@ func nextInvocationIdentity(ctx *AgentContext, entry routeEntry,
 		return candidateEvidenceIdentity{}
 	}
 	// The invocation IS the route entry that produced it. Minting a second
-	// identity here would leave the feasibility decision on one side of the
-	// chain and every downstream record on the other, which is the join the
+	// identity here would leave the route's records on one side of the
+	// chain and the candidate's records on the other, which is the join the
 	// route entry exists to close. An entry that could not be named produces
 	// no invocation rather than an unattributable one.
 	if !entry.valid() {

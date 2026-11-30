@@ -2592,12 +2592,11 @@ var shadowGuardOwners = map[string]bool{
 	"observeActionDemand":       true,
 	// The observe-only writers. Each WRITES one record to the capture and
 	// reads nothing back from it. Each record says truthfully whether its
-	// decision was live: feasibility and the evidence observation never are,
+	// decision was live: the evidence observation never is,
 	// the authorization is for a request that declared obligations. That is
 	// pinned record by record in candidate_observe_only_test.go.
 	"recordEvidenceObservation":   true,
 	"recordAuthorizationDecision": true,
-	"recordFeasibilityDecision":   true,
 	// Grant transitions. Same shape: one record written per event, nothing
 	// read back. Who mints and who spends a grant is pinned by name in
 	// delivery_registry_test.go and candidate_automatic_test.go.

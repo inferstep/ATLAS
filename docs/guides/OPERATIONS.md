@@ -64,8 +64,7 @@ Containment and startup rules:
 
 One JSON object per line. Two record kinds carry the contract observation — a
 request snapshot and one record per live gate evaluation — plus the
-candidate records (`shadow_invocation_feasibility`,
-`shadow_route_disposition`, `candidate_policy_decision`,
+candidate records (`shadow_route_disposition`, `candidate_policy_decision`,
 `candidate_authorization_decision`, `authorization_grant_event`,
 `shadow_delivery_disposition`, `candidate_mutation_scope`,
 `candidate_generation_bypass`, `automatic_delivery_attribution`,

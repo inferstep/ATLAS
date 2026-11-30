@@ -374,10 +374,6 @@ real write path. It checks that a candidate lands exactly when this decision
 says it delivers, with the bytes the decision named, and never for a request
 the decision does not own.
 
-Feasibility is observe-only: `observeInvocationFeasibility` runs before
-generation and records its answer to private telemetry, and generation goes
-ahead whatever it says (`services/proxy/candidate_feasibility.go`).
-
 ## Obligations: what a task owes
 
 A validated `TaskContract` is turned into typed obligations by the proxy
@@ -932,33 +928,6 @@ artifact avoids being replaced by one that merely parses. A different command
 exiting zero is behavioral evidence about *something*, and not about what the
 baseline showed.
 
-## Feasibility
-
-`decideInvocationFeasibility` asks, before generation, whether this invocation
-could close at all. Closed reasons: `closure_path_available`, `no_trusted_source`,
-`adapter_cannot_measure`, `unsupported_obligation`, `baseline_floor_unreachable`,
-`unspecified_contract`, `unknown`.
-
-It reads `producibleStrengthsWith()`, which is derived from the producer wiring
-inventory rather than declared separately — so a producer that loses its call
-path makes the tasks that need it infeasible, automatically.
-
-Baseline preservation is reachable exactly when something this build *can*
-produce reaches the baseline's strength. `TestTheTwoBaselineDerivationsAgree`
-cross-checks that rule against the authorization owner's: a build where one says
-unreachable and the other preserves anyway is a build whose pre-generation and
-post-generation answers are about different systems.
-
-Feasibility asks whether closure is **possible**, not whether it will happen.
-Whether the behavioral evidence turns out to name the command that established
-the baseline is a fact about the run, settled at authorization.
-
-A contract that declares nothing is `unspecified_contract`. Staging cannot fix
-that: what is missing is the declaration, not the executor.
-
-An invocation's answer is frozen once computed. A later invocation recomputes
-from what is available then.
-
 ## Where it lives
 
 | File | What it owns |
@@ -982,7 +951,6 @@ from what is available then.
 | `services/proxy/evidence_candidate_staging.go` | `stageCandidate` — the one thing that executes |
 | `services/proxy/candidate_authorization.go` | `decideAuthorization`, baseline-preservation derivation |
 | `services/proxy/delivery_settlement.go` | post-delivery existence settlement |
-| `services/proxy/candidate_feasibility.go` | `decideInvocationFeasibility` (observe-only) |
 | `services/sandbox/executor_server.py` | `/shell` observation — facts, no conclusions |
 
 ## Telemetry

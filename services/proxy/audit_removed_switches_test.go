@@ -11,8 +11,7 @@ import (
 	"testing"
 )
 
-// V3 runs on every request, and the feasibility answer is recorded, never
-// enforced. bypass_v3, v3_mode and feasibility_mode existed to measure
+// V3 runs on every request. bypass_v3, v3_mode and feasibility_mode existed to measure
 // without V3 or to skip it; a measured configuration that differs from the
 // shipped one is the drift the rule against switches exists to stop.
 

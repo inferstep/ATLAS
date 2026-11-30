@@ -20,8 +20,8 @@ import (
 //
 // This route answers the same questions the new-file route answers, in the
 // same order, through the same owner. What it does NOT do is change when
-// candidates are generated: feasibility stays observe-only here, so adding
-// protection cannot quietly start skipping work.
+// candidates are generated, so adding protection cannot quietly start
+// skipping work.
 
 // editRouteOutcome is what the originating tool needs to know.
 //
@@ -62,11 +62,6 @@ func deliverEditCandidate(ctx *AgentContext, tool, path, relPath,
 	// post-edit result. The difference between the last two is the boundary a
 	// candidate may not leave.
 	scope, scopeOK := deriveMutationScope(ctx, entry, tool, path, original, edited)
-
-	// Observe-only. The answer is recorded for this route and never consulted:
-	// generation happens exactly as often as it did before, and any future
-	// compute saving here needs its own measurement and its own authorization.
-	observeInvocationFeasibility(ctx, entry)
 
 	// The same additive stage envelope the new-file route emits, carrying this
 	// entry. The edit route genuinely starts a V3 stage, and an observer

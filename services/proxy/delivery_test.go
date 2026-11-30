@@ -500,7 +500,7 @@ func dropConnection(w http.ResponseWriter) {
 }
 
 // generateCalls is how many times the pipeline was actually asked for
-// candidates. Feasibility is observe-only, so this must not move.
+// candidates. No request shape skips generation, so this must not move.
 func (w *routeWorld) generateCalls() int { return int(atomic.LoadInt32(w.gen)) }
 
 func (w *routeWorld) write(t *testing.T) (*wire.ToolResult, error) {
@@ -751,9 +751,6 @@ func TestARetainedBaselineMintsNoGrant(t *testing.T) {
 	ends := recordsOfKind(recs, "shadow_route_disposition")
 	if len(ends) != 1 || ends[0]["disposition"] != string(routingBaselineRetained) {
 		t.Fatalf("routing endings %v", ends)
-	}
-	if len(recordsOfKind(recs, "shadow_invocation_feasibility")) != 1 {
-		t.Error("the route no longer records that it was contemplated")
 	}
 }
 

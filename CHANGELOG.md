@@ -41,6 +41,15 @@ without the extension.
 - The in-Dockerfile `sed` edit for a draft model is removed. No start script
   gives a draft model.
 
+### Removed: the feasibility record in the private capture
+
+Before each V3 generation, the proxy computed whether the task could close and
+wrote the answer to the private capture. No code read the answer or the record.
+The code and the record kind `shadow_invocation_feasibility` are gone. The proxy
+generates and delivers candidates as before. The request field
+`feasibility_mode` behaves as before: an empty value or `observe` is accepted,
+and any other value, such as `enforce`, gets a 400.
+
 ### Changed: the Compose overlays and the K3s templates moved to `deploy/`
 
 `docker-compose.{cpu,macos,rocm,vulkan}.yml` and
