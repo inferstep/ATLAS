@@ -10,6 +10,7 @@ No test calls docker, a real client or a model. Three fakes stand in:
 """
 import http.client
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -18,12 +19,15 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "eval"))
 
 import phase0
 import suite as S
-from phase0_relay import REFUSAL_TEXT
+from grading import Grade
+from phase0_relay import REFUSAL_TEXT, Relay, RelayServer
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
 KEY = "sk-the-real-key"
@@ -53,10 +57,11 @@ class ScriptedModel:
     """An OpenAI-compatible server. Each work request gets the next step of
     `steps`: {"write": text} is a tool call that writes answer.txt, and
     {"say": text} is a final text. Each reply generates `tokens` tokens, or
-    fewer when the request permits fewer. A side call gets a title."""
+    fewer when the request permits fewer. A side call gets a title.
+    With usage=False the replies have no token count."""
 
-    def __init__(self, steps: list, tokens: int = 10, delay_s: float = 0.0):
-        self.steps, self.tokens, self.delay_s = list(steps), tokens, delay_s
+    def __init__(self, steps: list, tokens: int = 10, delay_s: float = 0.0, usage: bool = True):
+        self.steps, self.tokens, self.delay_s, self.usage = list(steps), tokens, delay_s, usage
         self.seen = []  # (headers, body) of each request
         model = self
 
@@ -66,11 +71,11 @@ class ScriptedModel:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                model.seen.append((dict(self.headers), body))
+                model.seen.append((self.headers, body))
                 step = model.steps.pop(0) if body.get("tools") else {"say": "A title"}
                 if "write" in step:
                     delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {
-                        "name": "write", "arguments": json.dumps({"filePath": "answer.txt", "content": step["write"]})}}]}
+                        "name": "write", "arguments": json.dumps({"path": "answer.txt", "content": step["write"]})}}]}
                 else:
                     delta = {"content": step["say"]}
                 usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, body["max_tokens"])}  # the relay always sets the limit
@@ -79,7 +84,7 @@ class ScriptedModel:
                 self.end_headers()
                 for chunk in ({"choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                               {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
-                              {"choices": [], "usage": usage}):
+                              {"choices": [], "usage": usage})[:3 if model.usage else 2]:
                     time.sleep(model.delay_s)
                     self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                     self.wfile.flush()
@@ -93,9 +98,11 @@ class ScriptedModel:
 class FakeDocker:
     """Stands in for subprocess.run on docker commands."""
 
-    def __init__(self, title_call: bool = False, grader_exit=None):
+    def __init__(self, title_call: bool = False, grader_exit=None, broken_run: str = "", last_write: str = ""):
         self.title_call = title_call    # the client sends a side call that runs beside its first work request
         self.grader_exit = grader_exit  # an exit code for each grader run, in place of the toy grader
+        self.broken_run = broken_run    # docker cannot start the client container of this run
+        self.last_write = last_write    # the client writes this into answer.txt after its last reply
         self.calls = []                 # each argv
         self.mounts = {}                # container path -> host path, of the client container
         self.seen_by_client = []        # each request body and each reply text of the client
@@ -108,6 +115,8 @@ class FakeDocker:
         if argv[:3] == ["docker", "image", "inspect"]:
             return subprocess.CompletedProcess(argv, 0, "sha256:" + argv[-1], "")
         if argv[:3] == ["docker", "run", "-d"]:
+            if self.broken_run and self.broken_run in argv[argv.index("--name") + 1]:
+                raise OSError("docker is gone")
             volumes = [argv[i + 1].split(":") for i, a in enumerate(argv) if a == "-v"]
             self.mounts = {v[1]: Path(v[0]) for v in volumes}
             self.workspace_at_start.append(sorted(p.name for p in self.mounts["/workspace"].iterdir()))
@@ -143,26 +152,35 @@ class FakeDocker:
             text, calls = self.ask({"messages": messages, "stream": True, "max_tokens": 4096,
                                     "tools": [{"type": "function", "function": {"name": "write"}}]})
             if not calls:
+                if self.last_write:
+                    (cwd / "answer.txt").write_text(self.last_write)
                 return text  # the title call ended before: the relay sends one request at a time
             for call in calls:
                 arguments = json.loads(call["function"]["arguments"])
-                (cwd / arguments["filePath"]).write_text(arguments["content"])
+                (cwd / arguments["path"]).write_text(arguments["content"])
             messages.append({"role": "tool", "content": "Wrote file successfully."})
 
     def ask(self, body: dict) -> tuple:
         """One request through the relay's socket. Gives (text, tool calls)."""
-        connection = http.client.HTTPConnection("localhost")
-        connection.sock = socket.socket(socket.AF_UNIX)
-        connection.sock.connect(str(self.mounts["/relay"] / "sock"))
-        connection.request("POST", "/v1/chat/completions", json.dumps(body),
-                           {"Content-Type": "application/json", "Authorization": "Bearer phase0"})
-        reply = connection.getresponse().read().decode()
-        connection.close()
+        _, reply = post(self.mounts["/relay"] / "sock", "/v1/chat/completions", body)
         self.seen_by_client += [json.dumps(body), reply]
         deltas = [json.loads(line[5:])["choices"][0]["delta"] for line in reply.splitlines()
                   if line.startswith("data: {") and json.loads(line[5:])["choices"]]
         text = "".join(d.get("content") or "" for d in deltas)
         return text, [call for d in deltas for call in d.get("tool_calls", [])]
+
+
+def post(sock: Path, path: str, body: dict) -> tuple:
+    """One client request to the relay's socket. Gives (status, reply text)."""
+    connection = http.client.HTTPConnection("localhost")
+    connection.sock = socket.socket(socket.AF_UNIX)
+    connection.sock.connect(str(sock))
+    connection.request("POST", path, json.dumps(body), {
+        "Content-Type": "application/json", "Authorization": "Bearer phase0", "x-opencode-session": "session-1"})
+    response = connection.getresponse()
+    reply = response.read().decode()
+    connection.close()
+    return response.status, reply
 
 
 def run_phase0(tmp_path, docker, model, arm="A", seeds="1", max_turns=10, max_tokens=1000, endpoint=None):
@@ -197,6 +215,8 @@ def test_one_command_writes_one_row_for_each_run_and_each_run_has_a_new_work_fol
     assert docker.workspace_at_start == [["README"]] * 4
     # Each row names its private request records, and the model got the seed of the run.
     assert [len(requests_of(out, r)) for r in rows] == [2, 2, 2, 2]
+    # Other users cannot open the folder of the records.
+    assert out.stat().st_mode & 0o077 == 0
     assert [body["seed"] for _, body in model.seen] == [1, 1, 1, 1, 2, 2, 2, 2]
 
 
@@ -221,6 +241,8 @@ def test_each_request_gets_the_grade_of_the_work_folder_after_its_actions(tmp_pa
 
     requests = requests_of(out, row)
     assert [r.get("grade", {}).get("outcome") for r in requests] == ["fail", "pass", "fail", None]
+    # Each request, also the refused one, shows the state that it saw. The first saw the seed.
+    assert [r["observed"]["outcome"] for r in requests] == ["fail", "fail", "pass", "fail"]
     assert [r["turn"] for r in requests[:3]] == [1, 2, 3]
     # The write of the last admitted request is graded, and it is the grade of the run.
     assert (out / "workspaces" / "t01-A-s1" / "answer.txt").read_text() == "40"
@@ -276,7 +298,8 @@ def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
 
     _, [row], out = run_phase0(tmp_path, docker, model)
 
-    assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 2)
+    # The grader ran for each of the two requests and one time at the end.
+    assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 3)
     assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["grader_error", "grader_error"]
 
 
@@ -289,6 +312,7 @@ def test_a_side_call_is_no_turn_but_its_tokens_count(tmp_path):
     requests = requests_of(out, row)
     assert [(r["kind"], r["turn"]) for r in requests] == [("side", 0), ("work", 1), ("work", 2)]
     assert "grade" not in requests[0]
+    assert [r["observed"]["outcome"] for r in requests] == ["fail", "fail", "pass"]
     assert (row["turns"], row["side_calls"], row["tokens"], row["prompt_tokens"]) == (2, 1, 30, 300)
 
 
@@ -310,11 +334,12 @@ def test_the_messages_of_a_task_go_into_one_session_in_order(tmp_path):
 def test_no_message_is_sent_after_the_limit_of_the_run(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {"prompt-2.md": "Now make it 42.\n"}})
     docker = FakeDocker()
-    model = ScriptedModel([{"write": "41"}, {"write": "41"}])
+    # The first message uses the only turn. The relay refused no request before the second message.
+    model = ScriptedModel([{"say": "Done."}])
 
     _, [row], _ = run_phase0(tmp_path, docker, model, max_turns=1)
 
-    assert (row["messages_sent"], row["stop"], row["grade"]) == (1, "turn_limit", "fail")
+    assert (row["messages_sent"], row["stop"], row["refused_requests"]) == (1, "turn_limit", 0)
 
 
 def test_the_client_works_in_the_seeded_folder_with_no_network_and_three_mounts(tmp_path):
@@ -345,6 +370,8 @@ def test_the_grader_and_the_key_stay_out_of_what_the_client_gets(tmp_path, monke
 
     # The model got the real key from the relay, and the grader ran with its hidden text.
     assert model.seen[0][0]["Authorization"] == f"Bearer {KEY}"
+    # The model also got the header that names the client session.
+    assert model.seen[0][0]["x-opencode-session"] == "session-1"
     assert GRADER_TEXT in requests_of(out, row)[0]["grade"]["output"]
     # The client's side: its requests and replies, its transcript, its work folder, its container.
     client_side = docker.seen_by_client + [(out / "client" / "t01-A-s1.log").read_text()]
@@ -389,6 +416,140 @@ def test_a_model_that_cannot_be_reached_still_gives_a_row(tmp_path):
 
     _, [row], out = run_phase0(tmp_path, FakeDocker(), model)
 
-    assert (row["status"], row["grade"], row["turns"]) == ("infra_error", "fail", 1)
-    assert "upstream" in row["error"]
+    assert (row["status"], row["stop"], row["grade"], row["turns"]) == ("infra_error", "usage_unknown", "fail", 1)
     assert requests_of(out, row)[0]["status"] == 502
+
+
+def test_the_grade_of_the_run_is_the_work_folder_after_the_client_ended(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # The client writes 40 after the reply to its refused second request.
+    docker = FakeDocker(last_write="40")
+    model = ScriptedModel([{"write": "42"}, {"write": "42"}])
+
+    _, [row], out = run_phase0(tmp_path, docker, model, max_turns=1)
+
+    assert requests_of(out, row)[0]["grade"]["outcome"] == "pass"
+    assert (row["grade"], row["stop"]) == ("fail", "turn_limit")
+
+
+def test_a_reply_with_no_token_count_stops_the_run(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"write": "41"}, {"write": "42"}], usage=False)
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), model, max_tokens=1)
+
+    assert len(model.seen) == 1
+    assert (row["status"], row["stop"], row["requests_without_usage"]) == ("infra_error", "usage_unknown", 1)
+    assert requests_of(out, row)[0]["completion_tokens"] is None
+    assert requests_of(out, row)[1]["refused"] == "usage_unknown"
+
+
+def test_a_local_fault_of_one_run_gives_a_row_and_the_next_run_starts(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    docker = FakeDocker(broken_run="t01")
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}])
+
+    _, rows, _ = run_phase0(tmp_path, docker, model)
+
+    assert [(r["run"], r["status"], r["grade"]) for r in rows] == [
+        ("t01-A-s1", "infra_error", "fail"), ("t02-A-s1", "ok", "pass")]
+    assert "docker is gone" in rows[0]["error"]
+
+
+def test_a_run_does_not_start_in_an_old_work_folder_that_cannot_be_removed(tmp_path):
+    if os.getuid() == 0:
+        pytest.skip("root can remove a file from a read-only folder")
+    make_suite(tmp_path / "suite", {"t01": {}})
+    locked = tmp_path / "out" / "workspaces" / "t01-A-s1" / "locked"
+    locked.mkdir(parents=True)
+    (tmp_path / "out").chmod(0o700)
+    (locked / "old-answer").write_text("42")
+    locked.chmod(0o500)
+    docker = FakeDocker()
+
+    _, [row], _ = run_phase0(tmp_path, docker, ScriptedModel([]))
+    locked.chmod(0o700)  # so that pytest can remove tmp_path
+
+    assert (row["status"], row["turns"]) == ("infra_error", 0)
+    assert "cannot be removed" in row["error"]
+    assert not [argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
+
+
+def test_the_command_refuses_a_seed_two_times_and_a_task_id_that_is_a_path(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    make_suite(tmp_path / "bad" / "suite", {"../t01": {}})
+
+    twice, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), seeds="1,1")
+    path, _, _ = run_phase0(tmp_path / "bad", FakeDocker(), ScriptedModel([]))
+
+    assert (twice, path) == (2, 2)
+    errors = capsys.readouterr().err
+    assert "a seed two times" in errors and "is not one folder name" in errors
+
+
+def test_the_command_refuses_to_continue_rows_of_other_settings(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"say": "Done."}])
+
+    run_phase0(tmp_path, FakeDocker(), model, max_tokens=100)
+    code, _, out = run_phase0(tmp_path, FakeDocker(), model, max_tokens=7)
+
+    assert code == 2
+    assert "other settings (max_tokens)" in capsys.readouterr().err
+    assert len((out / "runs.jsonl").read_text().splitlines()) == 1
+
+
+def test_the_command_refuses_an_output_folder_that_other_users_can_open(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    (tmp_path / "out").mkdir(mode=0o755)
+
+    code, _, out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]))
+
+    assert code == 2
+    assert "chmod 700" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+
+
+def serve_relay(tmp_path, upstream_url: str) -> tuple:
+    """A relay with a grader that always fails. Gives (the relay, its socket)."""
+    relay = Relay(upstream_url, KEY, 1, 10, 100, lambda: Grade("fail", "", ""))
+    server = RelayServer(str(tmp_path / "sock"), relay)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return relay, tmp_path / "sock"
+
+
+def test_the_relay_serves_only_the_model_route(tmp_path):
+    model = ScriptedModel([])
+    relay, sock = serve_relay(tmp_path, model.url)
+
+    status, _ = post(sock, "/v1/embeddings", {"input": "x"})
+
+    assert status == 404
+    assert (model.seen, relay.records) == ([], [])
+
+
+def test_the_relay_does_not_follow_a_redirect_with_the_key(tmp_path):
+    seen = []  # (method, path, Authorization) of each request to the upstream
+
+    class Redirects(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def answer(self):
+            seen.append((self.command, self.path, self.headers["Authorization"]))
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST = answer
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Redirects)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    relay, sock = serve_relay(tmp_path, f"http://127.0.0.1:{upstream.server_port}")
+
+    status, _ = post(sock, "/v1/chat/completions", {"messages": [], "tools": [{"type": "function"}]})
+
+    assert status == 302
+    assert seen == [("POST", "/v1/chat/completions", f"Bearer {KEY}")]
+    assert relay.stop == "usage_unknown"

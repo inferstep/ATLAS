@@ -140,13 +140,13 @@ docker build -t phase0-client:2.2.7 scripts/eval/phase0-client
 Check the controls of the suite with the grader image:
 
 ```
-scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
+python3 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
 ```
 
 Run the tasks `t01` and `t02` in arm A with seed 1:
 
 ```
-scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out-a \
+python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out-a \
     --max-turns 40 --max-tokens 60000 \
     --grader-image SANDBOX_IMAGE --client-image phase0-client:2.2.7 \
     --engine-url http://127.0.0.1:8080
@@ -159,7 +159,12 @@ the environment variable `PHASE0_API_KEY`. The command writes the key in no
 file.
 
 The same command again continues after the last row. To do a run again,
-remove its row from `runs.jsonl`.
+remove its row from `runs.jsonl`. The command refuses to continue rows that a
+command with other settings wrote: use one `--out` folder for one arm and one
+set of limits. The command also refuses a seed that is two times in `--seeds`.
+
+The command makes the `--out` folder for its owner only. It refuses a folder
+that other users can open, because the records hold task text and grader output.
 
 ### One run
 
@@ -171,9 +176,11 @@ One run is one task with one seed. For each run the command:
 3. Starts the client in the work folder (the working directory and `PWD`).
 4. Puts the relay (`phase0_relay.py`) between the client and the model. The
    relay keeps each request and each reply, applies the limit of the run and
-   adds the seed of the run to each request.
-5. Grades a copy of the work folder after each work request, and one more
-   time after the client ended.
+   adds the seed of the run to each request. It serves only the route
+   `/v1/chat/completions`. It sends the `x-` headers of the client to the
+   model, because they name the client session. It follows no redirect.
+5. Grades a copy of the work folder when each request arrives, and one more
+   time after the client ended. The grade of the run is this last grade.
 
 The grader, its output, the records and the key are not in the client
 container. The relay sends one request at a time to the model, so the speed of
@@ -194,7 +201,12 @@ model request that has none, for example the title call of the client.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
-them. The command sends no more messages of the task. A run has no time limit.
+them. The command sends no more messages of the task. It also sends no next
+message when no turn or no token is left. A run has no time limit.
+
+A reply with no token count (an error of the model, for example) also stops
+the run. The relay cannot know what is left, so it admits no more requests.
+The row has the status `infra_error` and the stop `usage_unknown`.
 
 ### The records
 
@@ -207,8 +219,9 @@ OUT/client/<run>.log         what the client printed
 
 `<run>` is `<task>-<arm>-s<seed>`. A row has:
 
-- `status`: `ok`, or `infra_error` with `error` (the client or the model broke);
-- `stop`: `turn_limit`, `token_limit` or `client_ended`;
+- `status`: `ok`, or `infra_error` with `error` (the client, the model or a
+  local step broke);
+- `stop`: `turn_limit`, `token_limit`, `usage_unknown` or `client_ended`;
 - `grade`: `pass`, `fail` or `grader_error`, for the final work folder;
 - `grader_errors`: the number of grader runs of this run that broke;
 - the counts (`turns`, `tokens`, `prompt_tokens`, `side_calls`,
@@ -216,8 +229,9 @@ OUT/client/<run>.log         what the client printed
   (the limits, the suite hash, the two image identifiers, the driver commit).
 
 A request record has the request as the client sent it, the reply, `kind`
-(`work` or `side`), `turn`, the token counts and `elapsed_s`. A work record
-has `grade`: the grade of the work folder after the actions of that request.
-A side call has the `turn` of the last work request before it and no grade. A
-refused record has `refused` and no reply. The folders `requests/` and
+(`work` or `side`), `turn`, the token counts and `elapsed_s`. Each record has
+`observed`: the grade of the work folder when the request arrived. The first
+request observed the seed. A work record also has `grade`: the grade of the
+work folder after the actions of that request. A side call has the `turn` of
+the last work request before it. A refused record has `refused` and no reply. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.

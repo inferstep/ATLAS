@@ -2,8 +2,8 @@
 
 The client sends each model request to the relay, on a Unix socket. The relay
 keeps the request, applies the limit of the run, sends the request on to the
-engine or the endpoint, and keeps the reply. It grades the work folder after
-each work request, so each request gets the label "successful now: yes or no".
+engine or the endpoint, and keeps the reply. It grades the work folder when
+each request arrives, so each record shows the state that the request saw.
 
 Two kinds of request:
 - A work request has tool definitions. It is one turn of the run.
@@ -14,6 +14,7 @@ The limit of a run:
 - Tokens: the generated tokens of all requests, side calls too, as the engine
   reports them. A request can generate only what is left of `max_tokens`.
 After the first request that the limit refuses, the relay refuses each request.
+A reply with no token count also stops the run: the relay cannot know what is left.
 
 The relay sends one request at a time to the model. The client sends its
 title call while a work request is in flight. If the two ran together, the
@@ -31,7 +32,8 @@ from http.server import BaseHTTPRequestHandler
 
 from grading import GRADER_ERROR
 
-TURN_LIMIT, TOKEN_LIMIT = "turn_limit", "token_limit"
+TURN_LIMIT, TOKEN_LIMIT, USAGE_UNKNOWN = "turn_limit", "token_limit", "usage_unknown"
+MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
 REFUSAL_TEXT = "The limit of this run is reached. No more work is possible."
 
 
@@ -50,27 +52,26 @@ class Relay:
         self.records = []        # one for each request, in the order of arrival
         self.turns = 0           # admitted work requests
         self.tokens = 0          # generated tokens of the completed requests
-        self.stop = ""           # TURN_LIMIT or TOKEN_LIMIT, after the first refusal
+        self.stop = ""           # TURN_LIMIT, TOKEN_LIMIT or USAGE_UNKNOWN: why the relay admits no more
         self.ungraded = None     # the last work request, until its actions are graded
         self.grader_errors = 0
-        self.last_grade = None
 
     def admit(self, path: str, headers: dict, body: dict) -> dict:
         """The record of a new request. It has "refused" when the limit of the run
         does not admit the request, and "allowance" (generated tokens) when it does."""
         work = bool(body.get("tools"))
-        if work:
+        observed = self.grade_now()
+        if work and self.ungraded:
             # The client sends the next work request after the actions of the
             # one before. So the work folder now shows what that request did.
-            self.grade_ungraded()
+            self.ungraded["grade"] = observed
+            self.ungraded = None
         record = {"request": len(self.records) + 1, "kind": "work" if work else "side",
-                  "turn": self.turns, "path": path, "headers": headers, "body": body}
+                  "turn": self.turns, "observed": observed,
+                  "path": path, "headers": headers, "body": body}
         self.records.append(record)
         left = self.max_tokens - self.tokens
-        if not self.stop and work and self.turns >= self.max_turns:
-            self.stop = TURN_LIMIT
-        if not self.stop and left <= 0:
-            self.stop = TOKEN_LIMIT
+        self.stop = self.stop or self.limit_reached(work)
         if self.stop:
             record["refused"] = self.stop
             return record
@@ -82,33 +83,36 @@ class Relay:
         record["allowance"] = min(asked, left)
         return record
 
+    def limit_reached(self, work: bool = True) -> str:
+        """Which limit refuses a new request, or "" if none does."""
+        if work and self.turns >= self.max_turns:
+            return TURN_LIMIT
+        return TOKEN_LIMIT if self.tokens >= self.max_tokens else ""
+
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
         """Keep the reply of an admitted request, and count its tokens."""
         usage, finish = read_reply(reply)
+        if usage.get("completion_tokens") is None:  # an error reply, or a model that does not count
+            self.stop = self.stop or USAGE_UNKNOWN
         self.tokens += usage.get("completion_tokens") or 0
         record.update(status=status, reply=reply, finish_reason=finish,
                       prompt_tokens=usage.get("prompt_tokens"),
                       completion_tokens=usage.get("completion_tokens"),
                       elapsed_s=round(elapsed_s, 3))
 
-    def finish(self):
+    def finish(self) -> dict:
         """The grade of the final work folder. Call it after the client ended."""
-        with self.one_at_a_time:
-            self.grade_ungraded()
-            if self.last_grade is None:  # the client sent no work request
-                self.last_grade = self.grade_workspace()
-                self.grader_errors += self.last_grade.outcome == GRADER_ERROR
-            return self.last_grade
+        # A request can be in flight if the client broke. It must not hold the row for ever.
+        self.one_at_a_time.acquire(timeout=10)
+        final = self.grade_now()
+        if self.ungraded:
+            self.ungraded["grade"] = final
+        return final
 
-    def grade_ungraded(self) -> None:
-        if self.ungraded is None:
-            return
-        self.last_grade = self.grade_workspace()
-        self.grader_errors += self.last_grade.outcome == GRADER_ERROR
-        self.ungraded["grade"] = {"outcome": self.last_grade.outcome,
-                                  "reason": self.last_grade.reason,
-                                  "output": self.last_grade.output}
-        self.ungraded = None
+    def grade_now(self) -> dict:
+        grade = self.grade_workspace()
+        self.grader_errors += grade.outcome == GRADER_ERROR
+        return {"outcome": grade.outcome, "reason": grade.reason, "output": grade.output}
 
     def upstream_request(self, record: dict) -> urllib.request.Request:
         """The client's request for the upstream, with the seed of the run, the
@@ -119,11 +123,23 @@ class Relay:
         if body.get("stream"):
             # The token count of a stream comes only when the request asks for it.
             body["stream_options"] = dict(body.get("stream_options") or {}, include_usage=True)
-        headers = {"Content-Type": "application/json"}
+        # The x- headers name the client session. The key comes from the relay only.
+        headers = {k: v for k, v in record["headers"].items() if k.lower().startswith("x-")}
+        headers["Content-Type"] = "application/json"
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
         return urllib.request.Request(self.upstream_url + record["path"],
                                       data=json.dumps(body).encode(), headers=headers)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would send the key to an address that the command did not name."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPEN = urllib.request.build_opener(NoRedirect).open
 
 
 def read_reply(reply: str) -> tuple:
@@ -167,6 +183,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         relay = self.server.relay
+        if self.path != MODEL_ROUTE:
+            self.start_reply(404, "text/plain")
+            return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
         headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
         with relay.one_at_a_time:
@@ -183,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
     def forward(self, request) -> tuple:
         """Send the upstream's reply to the client while it arrives. Give (status, text)."""
         try:
-            answer = urllib.request.urlopen(request)  # no time limit: a run has none
+            answer = OPEN(request)  # no time limit: a run has none
         except urllib.error.HTTPError as e:
             answer = e  # the client gets the error of the upstream as it is
         except OSError as e:
