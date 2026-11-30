@@ -14,6 +14,7 @@ is. It fails on an unlisted site, not on a wrong one -- the classification
 is a review artifact, and the test's job is to force the review.
 """
 import ast
+import sys
 from pathlib import Path
 
 import pytest
@@ -128,6 +129,28 @@ def _call_name(call):
     if isinstance(func, ast.Attribute):
         return func.attr
     return ""
+
+
+def test_sites_reads_service_code_and_not_its_tests(tmp_path, monkeypatch):
+    """A thread that a test starts carries no request, so the audit reads
+    only the code of the service: no test_ file, and no folder of tests,
+    of compiled files or of an environment."""
+    # The audit root is relative to the working directory. Then a folder
+    # named "tests" above the temporary folder cannot hide the fixture.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", Path("."))
+    monkeypatch.setattr(sys.modules[__name__], "SERVICES", ["service"])
+    service = Path("service")
+    service.mkdir()
+    (service / "worker.py").write_text("Thread(target=work).start()\n")
+    (service / "test_worker.py").write_text("Thread(target=work).start()\n")
+    for folder in ["tests", "test", "__pycache__", ".venv", "venv"]:
+        (service / folder).mkdir()
+        (service / folder / "helper.py").write_text("Thread(target=work).start()\n")
+
+    sites = _sites()
+
+    assert sites == {"service/worker.py::<module>::Thread": ("service/worker.py", 1)}
 
 
 def test_every_background_site_is_classified():

@@ -249,6 +249,36 @@ def test_operational_record_schema_is_closed():
     assert keys <= allowed, f"the operational record gained a field: {keys - allowed}"
 
 
+@pytest.mark.parametrize("statement", [
+    pytest.param('return {"ts": now, "prompt": text}', id="a key of a dictionary"),
+    pytest.param('record["prompt"] = text', id="a key of a subscript"),
+])
+def test_schema_check_refuses_a_field_that_is_not_approved(statement, tmp_path, monkeypatch):
+    """The schema test reads the source of the formatter. It must see each
+    way that the formatter can write a field."""
+    (tmp_path / "structured_log.py").write_text(
+        f"def format(self, record):\n    {statement}\n")
+    monkeypatch.setattr(sys.modules[__name__], "V3", str(tmp_path))
+
+    with pytest.raises(AssertionError, match="the operational record gained a field"):
+        test_operational_record_schema_is_closed()
+
+
+@pytest.mark.parametrize("statement", [
+    pytest.param("record[name] = text", id="a computed key"),
+    pytest.param("record[0] = text", id="a subscript key that is not text"),
+    pytest.param("return {0: text}", id="a dictionary key that is not text"),
+])
+def test_schema_check_reads_only_keys_that_are_literal_text(statement, tmp_path, monkeypatch):
+    """The schema test cannot know the value of a name, and a number is not
+    a field name. It passes for the two. This test records that limit."""
+    (tmp_path / "structured_log.py").write_text(
+        f"def format(self, record):\n    {statement}\n")
+    monkeypatch.setattr(sys.modules[__name__], "V3", str(tmp_path))
+
+    test_operational_record_schema_is_closed()
+
+
 # --- 12: governed private evidence keeps what it must ------------------------
 
 def test_private_evidence_still_retains_candidate_bytes():

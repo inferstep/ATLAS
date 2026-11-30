@@ -69,6 +69,7 @@ def test_sse_envelope_schema_present():
 import ast
 import pathlib
 import subprocess
+import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
@@ -100,6 +101,30 @@ def _owned_python_senders():
             if "/v1/agent" in src and ("request" in src or "Request" in src):
                 hits.append((str(path.relative_to(REPO)), node.lineno, src[:90]))
     return hits
+
+
+def test_owned_python_senders_finds_each_call_that_posts_to_the_agent(tmp_path, monkeypatch):
+    """A sender is a call that names the agent endpoint and a request, in
+    either spelling. A call that has only one of the two is not a sender."""
+    # The source is a plain string, not an argument of a call: as an argument
+    # it would make this file a sender in the inventory below.
+    source = (
+        'requests.post(url + "/v1/agent")\n'
+        'Request(url + "/v1/agent")\n'
+        'print("see /v1/agent")\n'
+        'requests.post(url + "/v1/models")\n'
+    )
+    (tmp_path / "sender.py").write_text(source)
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "_tracked_python_files",
+                        lambda: [tmp_path / "sender.py"])
+
+    senders = _owned_python_senders()
+
+    assert senders == [
+        ("sender.py", 1, 'requests.post(url + "/v1/agent")'),
+        ("sender.py", 2, 'Request(url + "/v1/agent")'),
+    ]
 
 
 def test_owned_python_senders_are_inventoried():
