@@ -11,6 +11,13 @@ from typing import Iterator, Optional
 from atlas.events import Event, LegacyEventError, parse_envelope
 
 
+def _line_text(raw) -> str:
+    """One line of the stream as text, without its line ending."""
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    return raw.rstrip("\n").rstrip("\r")
+
+
 def iter_sse_lines(stream) -> Iterator[str]:
     """Yield decoded `data:` lines from an SSE byte stream. Handles the
     standard SSE framing: lines prefixed `data: `, blank line as event
@@ -20,10 +27,7 @@ def iter_sse_lines(stream) -> Iterator[str]:
     """
     pending_event: Optional[str] = None
     for raw in stream:
-        if isinstance(raw, bytes):
-            line = raw.decode("utf-8", errors="replace").rstrip("\n").rstrip("\r")
-        else:
-            line = raw.rstrip("\n").rstrip("\r")
+        line = _line_text(raw)
         if not line:
             pending_event = None  # event boundary
             continue

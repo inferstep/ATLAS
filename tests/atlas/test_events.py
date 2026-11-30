@@ -119,6 +119,12 @@ def test_parse_flags_the_legacy_stage_detail_shape(blob):
                  ['{"x": 1}'], id="comment heartbeat skipped"),
     pytest.param(['data: {"a": 1}\n', "\n", 'data: {"b": 2}\n', "\n"],
                  ['{"a": 1}', '{"b": 2}'], id="str lines read like bytes"),
+    pytest.param([b'data: {"a": 1}\r\n', b"\r\n"],
+                 ['{"a": 1}'], id="bytes lines that end in CR LF"),
+    pytest.param(['data: {"a": 1}\r\n', "\r\n"],
+                 ['{"a": 1}'], id="str lines that end in CR LF"),
+    pytest.param([b"data: caf\xff\n", b"\n"],
+                 ["caf\ufffd"], id="a byte that is not UTF-8 becomes U+FFFD"),
 ])
 def test_iter_sse_lines(lines, expected):
     assert list(iter_sse_lines(lines)) == expected
