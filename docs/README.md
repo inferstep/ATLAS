@@ -48,8 +48,7 @@ Task-oriented index for everything under `docs/`. The
 - [CANDIDATE_POLICY.md](reference/CANDIDATE_POLICY.md) — the one delivery rule for
   V3 candidates: what can honestly be decided without an oracle. Also typed
   obligations, evidence provenance, the evidence wire between v3-service and
-  the proxy, candidate staging, and the observe-only authorization and
-  feasibility decisions.
+  the proxy, candidate staging, and the authorization decision.
 - [schemas/](reference/schemas/) — machine-readable contracts:
   [proxy_openapi.yaml](reference/schemas/proxy_openapi.yaml),
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
@@ -96,6 +95,7 @@ Task-oriented index for everything under `docs/`. The
 - [project/gates.md](project/gates.md) — the checks on a pull request,
   which of them are required, how the outside tools are set, and the
   measured baselines.
+- [project/baseline-4.0.md](project/baseline-4.0.md) — the test counts, the CI job times and the checks of `dev` before the 4.0 refactor.
 - [RELEASE.md](project/RELEASE.md) — the release contract, verification levels,
   versioning, and the release and hotfix steps.
 - [GOVERNANCE.md § Triage](../.github/GOVERNANCE.md#triage) — how new issues become Ready work.

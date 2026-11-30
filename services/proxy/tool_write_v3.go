@@ -66,10 +66,6 @@ func latestUserMessage(ctx *AgentContext) string {
 func writeFileWithV3(path, baselineContent string, ctx *AgentContext) (*wire.ToolResult, error) {
 	req := v3WriteRequest(path, baselineContent, ctx)
 
-	// The production call path for invocation feasibility: before a single
-	// candidate is generated, record whether this task could close at all. The
-	// answer is recorded only; generation proceeds whatever it concludes.
-	//
 	// One entry of the candidate-generation route, named before anything is
 	// decided about it. Every record this attempt produces carries it, so a
 	// retry's work can never be mistaken for this one's.
@@ -82,8 +78,6 @@ func writeFileWithV3(path, baselineContent string, ctx *AgentContext) (*wire.Too
 	// ending.
 	defer lifecycle.recordAttribution(ctx)
 	defer lifecycle.finalizeDefault(ctx)
-	// Recorded, never enforced: generation proceeds whatever it says.
-	observeInvocationFeasibility(ctx, entry)
 
 	v3Result, err := generateV3Write(ctx, entry, path, req)
 	if err != nil {
@@ -216,7 +210,7 @@ func generateV3Write(ctx *AgentContext, entry routeEntry, path string,
 		"detail": fmt.Sprintf("file=%s", filepath.Base(path)),
 		// Additive: an existing consumer sees the field it always saw. This
 		// one names which entry of the route generated, so an observer can
-		// pair a generation with its own feasibility decision instead of
+		// pair a generation with its own route records instead of
 		// counting events.
 		"route_entry": entry.ID,
 	}))
@@ -677,15 +671,9 @@ func syntaxRefusal(path, content, detail string) *wire.ToolResult {
 // applyWriteGates runs the gates between the decision and the disk, in order.
 // A non-nil result ends the write with it.
 func applyWriteGates(write *v3Write) *wire.ToolResult {
-	for _, gate := range []func(*v3Write) *wire.ToolResult{
-		withdrawRefusedCandidate, refuseContentThatDoesNotParse, refuseUnresolvedCalls,
-		refuseBrokenEmbeddedScript, refuseDuplicateEntrypoint, refuseCancelledWrite,
-	} {
-		if refusal := gate(write); refusal != nil {
-			return refusal
-		}
-	}
-	return nil
+	input := candidateCheckInput{write: write}
+	runCheckPhase(proxyChecks.candidate, &input)
+	return input.result
 }
 
 // withdrawRefusedCandidate applies the policy's refusal. A refusal withdraws the
@@ -1394,4 +1382,9 @@ func writeWithoutCandidate(ctx *AgentContext, path, content, message string) (*w
 	}
 	res, err := writeFileRecorded(path, content, ctx)
 	return applyRouteObservation(res, err, check)
+}
+
+type candidateCheckInput struct {
+	toolCheckOutput
+	write *v3Write
 }

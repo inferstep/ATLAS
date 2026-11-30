@@ -20,8 +20,8 @@ import (
 //
 // This route answers the same questions the new-file route answers, in the
 // same order, through the same owner. What it does NOT do is change when
-// candidates are generated: feasibility stays observe-only here, so adding
-// protection cannot quietly start skipping work.
+// candidates are generated, so adding protection cannot quietly start
+// skipping work.
 
 // editRouteOutcome is what the originating tool needs to know.
 //
@@ -62,11 +62,6 @@ func deliverEditCandidate(ctx *AgentContext, tool, path, relPath,
 	// post-edit result. The difference between the last two is the boundary a
 	// candidate may not leave.
 	scope, scopeOK := deriveMutationScope(ctx, entry, tool, path, original, edited)
-
-	// Observe-only. The answer is recorded for this route and never consulted:
-	// generation happens exactly as often as it did before, and any future
-	// compute saving here needs its own measurement and its own authorization.
-	observeInvocationFeasibility(ctx, entry)
 
 	// The same additive stage envelope the new-file route emits, carrying this
 	// entry. The edit route genuinely starts a V3 stage, and an observer
@@ -169,22 +164,9 @@ func proposeEditCandidate(ctx *AgentContext, lifecycle *routeLifecycle, keep *ed
 	// The existing boundary guards, unchanged and still ahead of staging: a
 	// winner that rewrote past the edit or swapped the language is not a
 	// candidate for this attempt and never becomes one.
-	switch {
-	case improved == "":
-		lifecycle.finish(ctx, routingNoCandidate, "", "")
-		return "", V3EditMetadata{}, false
-	case improved == edited:
-		// Nothing materially different was proposed. The caller's own bytes
-		// are what land, through the caller's own path, with no licence.
-		lifecycle.finish(ctx, routingBaselineRetained, "", "")
-		return "", V3EditMetadata{}, false
-	case v3RewroteBeyondTheEdit(original, edited, improved) != "":
-		log.Printf("[%s] V3 rewrote beyond the edit — keeping the caller's content", tool)
-		lifecycle.finish(ctx, routingRevokedByGate, "", "")
-		return "", V3EditMetadata{}, false
-	case v3SwappedTheLanguage(relPath, edited, improved) != "":
-		log.Printf("[%s] V3 swapped the language — keeping the caller's content", tool)
-		lifecycle.finish(ctx, routingRevokedByGate, "", "")
+	checks := editCandidateCheckInput{ctx: ctx, lifecycle: lifecycle, tool: tool, relPath: relPath,
+		original: original, edited: edited, improved: improved}
+	if runCheckPhase(proxyChecks.editCandidate, &checks).outcome != turnContinues {
 		return "", V3EditMetadata{}, false
 	}
 	return improved, meta, true
@@ -354,4 +336,69 @@ func editDeliveryWriter(tool string) func(string, string, *AgentContext) (*wire.
 		}
 		return res, nil
 	}
+}
+
+type editCandidateCheckInput struct {
+	ctx       *AgentContext
+	lifecycle *routeLifecycle
+	tool      string
+	relPath   string
+	original  string
+	edited    string
+	improved  string
+}
+
+func (input *editCandidateCheckInput) empty() checkResult {
+	ctx := input.ctx
+	lifecycle := input.lifecycle
+	improved := input.improved
+	if improved == "" {
+		lifecycle.finish(ctx, routingNoCandidate, "", "")
+		return checkResult{checkToolError, turnEnds}
+	}
+	return checkResult{checkPass, turnContinues}
+}
+
+func (input *editCandidateCheckInput) unchanged() checkResult {
+	ctx := input.ctx
+	lifecycle := input.lifecycle
+	edited := input.edited
+	improved := input.improved
+	if improved == edited {
+		// Nothing materially different was proposed. The caller's own bytes
+		// are what land, through the caller's own path, with no licence.
+		lifecycle.finish(ctx, routingBaselineRetained, "", "")
+		return checkResult{checkPass, turnEnds}
+	}
+	return checkResult{checkPass, turnContinues}
+}
+
+func (input *editCandidateCheckInput) rewrite() checkResult {
+	ctx := input.ctx
+	lifecycle := input.lifecycle
+	tool := input.tool
+	original := input.original
+	edited := input.edited
+	improved := input.improved
+	if v3RewroteBeyondTheEdit(original, edited, improved) != "" {
+		log.Printf("[%s] V3 rewrote beyond the edit — keeping the caller's content", tool)
+		lifecycle.finish(ctx, routingRevokedByGate, "", "")
+		return checkResult{checkGuardRefusal, turnEnds}
+	}
+	return checkResult{checkPass, turnContinues}
+}
+
+func (input *editCandidateCheckInput) language() checkResult {
+	ctx := input.ctx
+	lifecycle := input.lifecycle
+	tool := input.tool
+	relPath := input.relPath
+	edited := input.edited
+	improved := input.improved
+	if v3SwappedTheLanguage(relPath, edited, improved) != "" {
+		log.Printf("[%s] V3 swapped the language — keeping the caller's content", tool)
+		lifecycle.finish(ctx, routingRevokedByGate, "", "")
+		return checkResult{checkGuardRefusal, turnEnds}
+	}
+	return checkResult{checkPass, turnContinues}
 }

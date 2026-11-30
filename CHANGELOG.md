@@ -19,6 +19,18 @@ come from your checkout, so run `git pull` first.
 - `ATLAS_ALLOW_PICKLE_GX` is gone: the lens loads G(x) from `gx_xgboost.json` only.
   A model folder that holds only `gx_xgboost.pkl` runs without G(x) and says so in
   the lens's log. Run `atlas lens build` to rebuild it.
+- A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
+  Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
+  lens image moved to Python 3.13, the Python of the sandbox and V3 images.
+
+### Removed: the feasibility record in the private capture
+
+Before each V3 generation, the proxy computed whether the task could close and
+wrote the answer to the private capture. No code read the answer or the record.
+The code and the record kind `shadow_invocation_feasibility` are gone. The proxy
+generates and delivers candidates as before. The request field
+`feasibility_mode` behaves as before: an empty value or `observe` is accepted,
+and any other value, such as `enforce`, gets a 400.
 
 ### Changed: the Compose overlays and the K3s templates moved to `deploy/`
 
@@ -1079,6 +1091,7 @@ attempt ended only when the idle watchdog cut it. In the smoke run on 4403ae8
 The proxy image's build stage is `golang:1.27-alpine`, Go 1.27.3; the 3.1.7
 image is built with Go 1.26.10. Go 1.27.3 has the crypto/x509 fix of Go
 1.26.10. The TUI, CI and the installer use Go 1.26.10, as in 3.1.7.
+For GO-2026-6859, the Go jobs, TUI and installer use Go 1.26.11. The proxy image builds with Go 1.27.4.
 
 ### Fixed: the model registry said two quants reuse the Q6_K lens, and the lens rejects them
 

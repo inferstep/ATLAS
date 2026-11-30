@@ -233,8 +233,6 @@ const (
 	shadowSchemaVersionEvidence = 1
 	// One observe-only authorization decision.
 	shadowSchemaVersionAuthorization = 1
-	// One observe-only invocation feasibility answer.
-	shadowSchemaVersionFeasibility = 1
 	// How one route entry ended, and what became of the licence it minted.
 	shadowSchemaVersionRouteDisposition    = 1
 	shadowSchemaVersionDeliveryDisposition = 1
@@ -521,8 +519,7 @@ func removedSwitchRefusal(bypassV3 *bool, v3Mode, feasibilityMode string) string
 		v3Mode != "" && v3Mode != "full",
 		feasibilityMode != "" && feasibilityMode != "observe":
 		return "bypass_v3, v3_mode and feasibility_mode were removed: V3 runs on every " +
-			"request, and feasibility is recorded, never enforced. Measuring without " +
-			"V3 takes a research build, not a request field."
+			"request. Measuring without V3 takes a research build, not a request field."
 	}
 	return ""
 }

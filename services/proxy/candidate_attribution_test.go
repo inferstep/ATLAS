@@ -529,7 +529,7 @@ func TestAttributionBuildsNothingWithTheSinkOff(t *testing.T) {
 // attributionOwners are the only production files that may name the
 // attribution: its owner, the lifecycle it hangs off, and the two routes that
 // hand it facts. Policy, authorization, grant, delivery, settlement,
-// obligation, verification, feasibility, completion, permission, Lens and tool
+// obligation, verification, completion, permission, Lens and tool
 // execution owners never mention it, so no shadow identifier can reach a
 // decision about what lands, what is owed, or what is verified.
 var attributionOwners = map[string]bool{
@@ -670,7 +670,7 @@ func TestTheAttributionCannotBecomeAnObligationOrAVerificationResult(t *testing.
 	for _, f := range append(append(packageFiles(t, "internal/taskcontract"), "task_obligation_kinds.go",
 		"evidence_verification.go", "evidence_staged_command.go", "evidence_wiring.go",
 		"candidate_authorization.go", "candidate_grant.go", "delivery.go",
-		"delivery_settlement.go", "candidate_feasibility.go", "candidate_policy.go",
+		"delivery_settlement.go", "candidate_policy.go",
 		"candidate_advisory_policy.go", "gates.go",
 		"internal/assetlint/lint.go", "internal/assetlint/findings.go", "gates_background_jobs.go", "internal/shellcmd/shell_wrapper.go",
 		"internal/shellcmd/destructive.go",

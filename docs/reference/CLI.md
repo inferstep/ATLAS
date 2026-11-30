@@ -61,7 +61,7 @@ The top-level `atlas` binary also dispatches to non-TUI subcommands:
 1. **Locates the `atlas-tui` binary** on `$PATH` or in `~/.local/bin`.
 2. **Builds from source** in `clients/tui/` when `go` is on `PATH` and the
    binary is missing or stale (older than the TUI sources). `clients/tui/go.mod`
-   requires Go 1.26.10+; older toolchains auto-fetch the required
+   requires Go 1.26.11+; older toolchains auto-fetch the required
    version.
 3. **Ensures atlas-proxy is running** via `atlas.runtime.ensure_proxy()`. If the
    proxy's or the sandbox's `/workspace` bind-mount doesn't already cover
@@ -663,7 +663,7 @@ Banked copies of the already-extracted samples are deduped numerically;
 `--no-telemetry` trains on the results dir alone. (A baseline-mode bench
 banks one candidate per task, so the merge adds little there.)
 
-**`--samples` format** — JSON array (or JSONL) of `{"text": "...", "label": 0|1}` where `label=1` means the snippet represents *passing* / correct code and `label=0` means *failing*. Pull the canonical training set (V3 ablation traces with pass/fail labels) from `huggingface.co/datasets/itigges22/ATLAS`.
+**`--samples` format** — JSON array (or JSONL) of `{"text": "...", "label": 0|1}` where `label=1` means the snippet represents *passing* / correct code and `label=0` means *failing*. ATLAS publishes no file in this format. The recommended source is `--from-results` on your own `atlas bench` run.
 
 Minimums: at least 50 samples with both classes present (build refuses below this — a too-small C(x) actively mis-ranks). Test AUC below 0.70 emits a warning suggesting more samples or epochs.
 
@@ -813,7 +813,7 @@ auto-realigns on launch.
 
 ### "atlas-tui binary not found and Go is not available"
 
-Install Go 1.26.10+ from [https://go.dev/dl/](https://go.dev/dl/)
+Install Go 1.26.11+ from [https://go.dev/dl/](https://go.dev/dl/)
 (older installed toolchains auto-fetch the required version), or
 build manually:
 
