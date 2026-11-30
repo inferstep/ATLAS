@@ -26,7 +26,7 @@ sys.path.insert(0, str(HERE))
 
 from driver import refused, select
 from grading import build_workspace, grade, resolve_image
-from phase0_relay import USAGE_UNKNOWN, Relay, RelayServer
+from phase0_relay import USAGE_OVER_ALLOWANCE, USAGE_UNKNOWN, Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -44,8 +44,8 @@ def main(argv=None, docker=subprocess.run) -> int:
     # A run id is a file name and the name of a folder that the command removes.
     problems += [f"task id {t.id!r} is not one folder name" for t in tasks
                  if Path(t.id).name != t.id or t.id in ("", "..")]
-    if len(set(args.seeds)) != len(args.seeds):
-        problems.append("--seeds has a seed two times: each task and seed is one run")
+    if len(set(args.seeds)) != len(args.seeds) or len({t.id for t in tasks}) != len(tasks):
+        problems.append("a seed or a task is two times in the command: each task and seed is one run")
     if refused(problems):
         return 2
     out = Path(args.out).resolve()
@@ -136,15 +136,20 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
     except (OSError, subprocess.SubprocessError) as e:
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
-    final = relay.finish()
+    final = relay.finish(client_broke=bool(error))
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:
         for record in relay.records:
             f.write(json.dumps(dict(record, run=run_id)) + "\n")
-    # A request that was in flight when the client broke has no reply fields.
+    # A request that was in flight when the client broke is "unfinished": it has no reply fields.
     admitted = [r for r in relay.records if "refused" not in r]
     without_usage = sum(r.get("completion_tokens") is None for r in admitted)
+    upstream_errors = sum(r.get("status") != 200 for r in admitted)
     if relay.stop == USAGE_UNKNOWN and not error:
         error = "a reply of the model had no token count, so the token limit could not be applied"
+    if relay.stop == USAGE_OVER_ALLOWANCE and not error:
+        error = "a reply of the model reported more tokens than the relay permitted"
+    if upstream_errors and not error:
+        error = f"{upstream_errors} request(s) got no reply or an error reply from the model"
     return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, "seed": seed,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
@@ -154,7 +159,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in admitted),
             "requests": len(relay.records), "side_calls": sum(r["kind"] == "side" for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),
-            "requests_without_usage": without_usage,
+            "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
             "messages_sent": len(exits), "client_exits": exits,
             "grade": final["outcome"], "grade_reason": final["reason"], "grade_output": final["output"],
             "grader_errors": relay.grader_errors,
@@ -175,7 +180,8 @@ def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay
             relay.stop = relay.stop or relay.limit_reached()
             if relay.stop:  # no turn or no token is left: no more work
                 break
-            p = docker(message_argv(container, message, first=not exits), capture_output=True, text=True)
+            p = docker(message_argv(container, message, first=not exits),
+                       capture_output=True, text=True, errors="replace")
             transcript.write(f"{p.stdout or ''}\n[stderr]\n{p.stderr or ''}\n[exit {p.returncode}]\n")
             exits.append(p.returncode)
             if p.returncode != 0:

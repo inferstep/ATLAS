@@ -58,10 +58,14 @@ class ScriptedModel:
     `steps`: {"write": text} is a tool call that writes answer.txt, and
     {"say": text} is a final text. Each reply generates `tokens` tokens, or
     fewer when the request permits fewer. A side call gets a title.
-    With usage=False the replies have no token count."""
+    With usage=False the replies have no token count. With obeys_limit=False
+    each reply generates `tokens` tokens, also when the request permits fewer.
+    With side_status=400 a side call gets an error reply that counts zero tokens."""
 
-    def __init__(self, steps: list, tokens: int = 10, delay_s: float = 0.0, usage: bool = True):
+    def __init__(self, steps: list, tokens: int = 10, delay_s: float = 0.0, usage: bool = True,
+                 obeys_limit: bool = True, side_status: int = 200):
         self.steps, self.tokens, self.delay_s, self.usage = list(steps), tokens, delay_s, usage
+        self.obeys_limit, self.side_status = obeys_limit, side_status
         self.seen = []  # (headers, body) of each request
         model = self
 
@@ -78,7 +82,15 @@ class ScriptedModel:
                         "name": "write", "arguments": json.dumps({"path": "answer.txt", "content": step["write"]})}}]}
                 else:
                     delta = {"content": step["say"]}
-                usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, body["max_tokens"])}  # the relay always sets the limit
+                if not body.get("tools") and model.side_status != 200:
+                    self.send_response(model.side_status)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"error": {"message": "no"}, "usage": {
+                        "prompt_tokens": 0, "completion_tokens": 0}}).encode())
+                    return
+                limit = body["max_tokens"] if model.obeys_limit else model.tokens  # the relay always sets the limit
+                usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, limit)}
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
@@ -98,7 +110,10 @@ class ScriptedModel:
 class FakeDocker:
     """Stands in for subprocess.run on docker commands."""
 
-    def __init__(self, title_call: bool = False, grader_exit=None, broken_run: str = "", last_write: str = ""):
+    def __init__(self, title_call: bool = False, grader_exit=None, broken_run: str = "", last_write: str = "",
+                 late_side_call: bool = False, client_exit: int = 0):
+        self.late_side_call = late_side_call  # the client ends while a side call is in flight
+        self.client_exit = client_exit        # the exit code of each `opencode run`
         self.title_call = title_call    # the client sends a side call that runs beside its first work request
         self.grader_exit = grader_exit  # an exit code for each grader run, in place of the toy grader
         self.broken_run = broken_run    # docker cannot start the client container of this run
@@ -122,7 +137,7 @@ class FakeDocker:
             self.workspace_at_start.append(sorted(p.name for p in self.mounts["/workspace"].iterdir()))
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ["docker", "exec"]:
-            return subprocess.CompletedProcess(argv, 0, self.client(argv), "")
+            return subprocess.CompletedProcess(argv, self.client_exit, self.client(argv), "")
         if argv[:2] == ["docker", "rm"]:
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:3] == ["docker", "run", "--rm"]:
@@ -154,6 +169,10 @@ class FakeDocker:
             if not calls:
                 if self.last_write:
                     (cwd / "answer.txt").write_text(self.last_write)
+                if self.late_side_call:
+                    threading.Thread(target=self.ask, args=({"messages": messages, "stream": True},),
+                                     daemon=True).start()
+                    time.sleep(0.05)  # the side call arrived at the relay; the client does not wait for its reply
                 return text  # the title call ended before: the relay sends one request at a time
             for call in calls:
                 arguments = json.loads(call["function"]["arguments"])
@@ -183,12 +202,12 @@ def post(sock: Path, path: str, body: dict) -> tuple:
     return response.status, reply
 
 
-def run_phase0(tmp_path, docker, model, arm="A", seeds="1", max_turns=10, max_tokens=1000, endpoint=None):
+def run_phase0(tmp_path, docker, model, arm="A", seeds="1", max_turns=10, max_tokens=1000, endpoint=None, tasks=""):
     """Run the command on the suite in tmp_path/suite. Gives (exit code, rows, out folder)."""
     out = tmp_path / "out"
     argv = [str(tmp_path / "suite"), "--arm", arm, "--seeds", seeds, "--out", str(out),
             "--max-turns", str(max_turns), "--max-tokens", str(max_tokens),
-            "--grader-image", "grader", "--client-image", "client", "--engine-url", model.url]
+            "--grader-image", "grader", "--client-image", "client", "--engine-url", model.url, "--tasks", tasks]
     code = phase0.main(argv + (["--endpoint-url", endpoint.url] if endpoint else []), docker=docker)
     rows = [json.loads(line) for line in (out / "runs.jsonl").read_text().splitlines()] if code == 0 else []
     return code, rows, out
@@ -301,6 +320,25 @@ def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
     # The grader ran for each of the two requests and one time at the end.
     assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 3)
     assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["grader_error", "grader_error"]
+
+
+def test_a_grader_that_prints_bytes_that_are_not_text_does_not_stop_the_command(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    fake = FakeDocker()
+    broken_grader = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff'); sys.exit(3)"]
+
+    def docker(argv, **kw):
+        if argv[:3] == ["docker", "run", "--rm"]:
+            return subprocess.run(broken_grader, **kw)  # a real process: the harness decodes its output
+        return fake(argv, **kw)
+
+    code, rows, _ = run_phase0(tmp_path, docker, ScriptedModel([{"say": "Done."}] * 2))
+
+    assert code == 0
+    # Each run: the grader ran for the one request and one time at the end.
+    assert [(r["run"], r["status"], r["grade"], r["grader_errors"]) for r in rows] == [
+        ("t01-A-s1", "ok", "grader_error", 2), ("t02-A-s1", "ok", "grader_error", 2)]
+    assert "the grader exited 3" in rows[0]["grade_reason"]
 
 
 def test_a_side_call_is_no_turn_but_its_tokens_count(tmp_path):
@@ -444,6 +482,57 @@ def test_a_reply_with_no_token_count_stops_the_run(tmp_path):
     assert requests_of(out, row)[1]["refused"] == "usage_unknown"
 
 
+def test_a_reply_with_more_tokens_than_the_relay_permitted_stops_the_run(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # The run permits 1 token. The model does not obey, and reports 7.
+    model = ScriptedModel([{"write": "41"}, {"write": "42"}], tokens=7, obeys_limit=False)
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), model, max_tokens=1)
+
+    assert len(model.seen) == 1
+    assert (row["status"], row["stop"], row["tokens"]) == ("infra_error", "usage_over_allowance", 7)
+    assert requests_of(out, row)[1]["refused"] == "usage_over_allowance"
+
+
+def test_an_error_reply_that_has_a_token_count_is_in_the_status_of_the_run(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # The title call gets HTTP 400 with a count of zero tokens. The work requests get 200.
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], side_status=400)
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=True), model)
+
+    assert [r["status"] for r in requests_of(out, row)] == [400, 200, 200]
+    assert (row["status"], row["upstream_errors"], row["stop"], row["grade"]) == ("infra_error", 1, "client_ended", "pass")
+    assert "1 request(s)" in row["error"]
+
+
+def test_the_row_waits_for_the_reply_to_a_request_that_the_client_did_not_wait_for(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    docker = FakeDocker(late_side_call=True)
+    # Each reply takes 0.6 s, so the side call is in flight when the client ends.
+    model = ScriptedModel([{"say": "Done."}], tokens=10, delay_s=0.2)
+
+    _, [row], out = run_phase0(tmp_path, docker, model)
+
+    side = requests_of(out, row)[1]
+    assert (side["kind"], side["status"], side["completion_tokens"]) == ("side", 200, 10)
+    assert (row["status"], row["tokens"], row["side_calls"]) == ("ok", 20, 1)
+
+
+def test_a_request_in_flight_when_the_client_broke_is_marked_and_the_row_does_not_wait_for_ever(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    monkeypatch.setattr("phase0_relay.FINISH_WAIT_S", 0.1)
+    docker = FakeDocker(late_side_call=True, client_exit=1)
+    model = ScriptedModel([{"say": "Done."}], tokens=10, delay_s=0.3)  # the side call takes 0.9 s
+
+    _, [row], out = run_phase0(tmp_path, docker, model)
+
+    side = requests_of(out, row)[1]
+    assert side["unfinished"] is True and "status" not in side
+    assert (row["status"], row["tokens"], row["upstream_errors"]) == ("infra_error", 10, 1)
+    assert "the client exited 1" in row["error"]
+
+
 def test_a_local_fault_of_one_run_gives_a_row_and_the_next_run_starts(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
     docker = FakeDocker(broken_run="t01")
@@ -475,16 +564,18 @@ def test_a_run_does_not_start_in_an_old_work_folder_that_cannot_be_removed(tmp_p
     assert not [argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
 
 
-def test_the_command_refuses_a_seed_two_times_and_a_task_id_that_is_a_path(tmp_path, capsys):
+def test_the_command_refuses_a_seed_or_a_task_two_times_and_a_task_id_that_is_a_path(tmp_path, capsys):
     make_suite(tmp_path / "suite", {"t01": {}})
     make_suite(tmp_path / "bad" / "suite", {"../t01": {}})
 
-    twice, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), seeds="1,1")
+    seed_twice, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), seeds="1,1")
+    task_twice, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), tasks="t01,t01")
     path, _, _ = run_phase0(tmp_path / "bad", FakeDocker(), ScriptedModel([]))
 
-    assert (twice, path) == (2, 2)
+    assert (seed_twice, task_twice, path) == (2, 2, 2)
     errors = capsys.readouterr().err
-    assert "a seed two times" in errors and "is not one folder name" in errors
+    assert errors.count("a seed or a task is two times") == 2 and "is not one folder name" in errors
+    assert not (tmp_path / "out").exists()
 
 
 def test_the_command_refuses_to_continue_rows_of_other_settings(tmp_path, capsys):

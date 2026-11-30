@@ -15,6 +15,7 @@ The limit of a run:
   reports them. A request can generate only what is left of `max_tokens`.
 After the first request that the limit refuses, the relay refuses each request.
 A reply with no token count also stops the run: the relay cannot know what is left.
+So does a reply that reports more tokens than the relay permitted.
 
 The relay sends one request at a time to the model. The client sends its
 title call while a work request is in flight. If the two ran together, the
@@ -32,7 +33,9 @@ from http.server import BaseHTTPRequestHandler
 
 from grading import GRADER_ERROR
 
-TURN_LIMIT, TOKEN_LIMIT, USAGE_UNKNOWN = "turn_limit", "token_limit", "usage_unknown"
+TURN_LIMIT, TOKEN_LIMIT = "turn_limit", "token_limit"
+USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
+FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
 REFUSAL_TEXT = "The limit of this run is reached. No more work is possible."
 
@@ -49,16 +52,24 @@ class Relay:
         self.max_tokens = max_tokens
         self.grade_workspace = grade_workspace  # () -> grading.Grade, on a copy of the work folder
         self.one_at_a_time = threading.Lock()  # a request holds it from its arrival to its reply
+        self.state = threading.Lock()          # held for each change of the fields below
+        self.closed = False      # after finish(): the records do not change
         self.records = []        # one for each request, in the order of arrival
         self.turns = 0           # admitted work requests
         self.tokens = 0          # generated tokens of the completed requests
-        self.stop = ""           # TURN_LIMIT, TOKEN_LIMIT or USAGE_UNKNOWN: why the relay admits no more
+        self.stop = ""           # one of the four constants above: why the relay admits no more
         self.ungraded = None     # the last work request, until its actions are graded
         self.grader_errors = 0
 
     def admit(self, path: str, headers: dict, body: dict) -> dict:
         """The record of a new request. It has "refused" when the limit of the run
         does not admit the request, and "allowance" (generated tokens) when it does."""
+        with self.state:
+            if self.closed:  # the run ended while this request waited: it is in no record
+                return {"refused": "run_ended"}
+            return self._admit(path, headers, body)
+
+    def _admit(self, path: str, headers: dict, body: dict) -> dict:
         work = bool(body.get("tools"))
         observed = self.grade_now()
         if work and self.ungraded:
@@ -92,21 +103,36 @@ class Relay:
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
         """Keep the reply of an admitted request, and count its tokens."""
         usage, finish = read_reply(reply)
-        if usage.get("completion_tokens") is None:  # an error reply, or a model that does not count
-            self.stop = self.stop or USAGE_UNKNOWN
-        self.tokens += usage.get("completion_tokens") or 0
-        record.update(status=status, reply=reply, finish_reason=finish,
-                      prompt_tokens=usage.get("prompt_tokens"),
-                      completion_tokens=usage.get("completion_tokens"),
-                      elapsed_s=round(elapsed_s, 3))
+        generated = usage.get("completion_tokens")
+        with self.state:
+            if self.closed:
+                return
+            if generated is None:  # an error reply, or a model that does not count
+                self.stop = self.stop or USAGE_UNKNOWN
+            elif generated > record["allowance"]:  # the model did not obey the output limit
+                self.stop = self.stop or USAGE_OVER_ALLOWANCE
+            self.tokens += generated or 0
+            record.update(status=status, reply=reply, finish_reason=finish,
+                          prompt_tokens=usage.get("prompt_tokens"), completion_tokens=generated,
+                          elapsed_s=round(elapsed_s, 3))
 
-    def finish(self) -> dict:
-        """The grade of the final work folder. Call it after the client ended."""
-        # A request can be in flight if the client broke. It must not hold the row for ever.
-        self.one_at_a_time.acquire(timeout=10)
-        final = self.grade_now()
-        if self.ungraded:
-            self.ungraded["grade"] = final
+    def finish(self, client_broke: bool) -> dict:
+        """Close the records and give the grade of the final work folder. Call it
+        after the client ended. A client can end while a request is in flight (a
+        title call, for example). finish() waits for that reply, so its tokens
+        count. If the client broke, finish() waits FINISH_WAIT_S only, and then
+        marks the request "unfinished"."""
+        waited = self.one_at_a_time.acquire(timeout=FINISH_WAIT_S if client_broke else -1)
+        with self.state:
+            self.closed = True
+            for record in self.records:
+                if "refused" not in record and "status" not in record:
+                    record["unfinished"] = True
+            final = self.grade_now()
+            if self.ungraded:
+                self.ungraded["grade"] = final
+        if waited:
+            self.one_at_a_time.release()  # a request that waited now gets "run_ended"
         return final
 
     def grade_now(self) -> dict:

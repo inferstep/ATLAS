@@ -161,7 +161,8 @@ file.
 The same command again continues after the last row. To do a run again,
 remove its row from `runs.jsonl`. The command refuses to continue rows that a
 command with other settings wrote: use one `--out` folder for one arm and one
-set of limits. The command also refuses a seed that is two times in `--seeds`.
+set of limits. The command also refuses a seed that is two times in `--seeds` and a task
+that is two times in `--tasks`.
 
 The command makes the `--out` folder for its owner only. It refuses a folder
 that other users can open, because the records hold task text and grader output.
@@ -208,6 +209,19 @@ A reply with no token count (an error of the model, for example) also stops
 the run. The relay cannot know what is left, so it admits no more requests.
 The row has the status `infra_error` and the stop `usage_unknown`.
 
+A reply that reports more tokens than the relay permitted stops the run in
+the same way. The row keeps the reported count and has the stop
+`usage_over_allowance`.
+
+A request that gets an error reply (not HTTP 200) also makes the status
+`infra_error`, and `upstream_errors` counts such requests. The run continues
+if the error reply has a token count.
+
+A client can end while a request is in flight (its title call, for example).
+The command waits for that reply before it writes the row, so the tokens
+count. If the client broke, the command waits 10 seconds only. A request with
+no reply then has `unfinished` in its record.
+
 ### The records
 
 ```
@@ -221,11 +235,12 @@ OUT/client/<run>.log         what the client printed
 
 - `status`: `ok`, or `infra_error` with `error` (the client, the model or a
   local step broke);
-- `stop`: `turn_limit`, `token_limit`, `usage_unknown` or `client_ended`;
+- `stop`: `turn_limit`, `token_limit`, `usage_unknown`,
+  `usage_over_allowance` or `client_ended`;
 - `grade`: `pass`, `fail` or `grader_error`, for the final work folder;
 - `grader_errors`: the number of grader runs of this run that broke;
 - the counts (`turns`, `tokens`, `prompt_tokens`, `side_calls`,
-  `refused_requests`, `requests_without_usage`), `wall_s`, and the context
+  `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
   (the limits, the suite hash, the two image identifiers, the driver commit).
 
 A request record has the request as the client sent it, the reply, `kind`

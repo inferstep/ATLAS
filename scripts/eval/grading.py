@@ -40,7 +40,8 @@ def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
         except OSError as e:  # shutil.Error too: one task's copy must not stop the block
             return Grade(GRADER_ERROR, f"the workspace could not be copied: {str(e)[:200]}")
         try:
-            p = run(grader_argv(task, copy, image), capture_output=True, text=True,
+            # errors="replace": a grader that prints bytes that are not text is still graded
+            p = run(grader_argv(task, copy, image), capture_output=True, text=True, errors="replace",
                     timeout=task.grader_timeout_s + 60)
         except subprocess.TimeoutExpired:
             return Grade(GRADER_ERROR, f"the grader container outlived {task.grader_timeout_s} s")
