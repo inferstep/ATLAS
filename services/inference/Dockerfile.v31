@@ -92,7 +92,7 @@ RUN git init /llama.cpp && \
 # 2. Research build only. The default build does nothing in this step.
 #    --build-arg HIDDEN_STATES_PATCH=1 applies expose-hidden-states.patch:
 #    /embedding then accepts `layers: [int]` and returns `hidden_states`
-#    for each layer. `atlas asa train` and the `layer` option of
+#    for each layer. `atlas asa build` and the `layer` option of
 #    /internal/lens/score-per-step need it. The patch applies only at the
 #    pin above. This image is not a release image.
 ARG HIDDEN_STATES_PATCH=0

@@ -271,6 +271,17 @@ def extract_per_token(text: str) -> Tuple[List[List[float]], int]:
     return raw, len(raw[0])
 
 
+RESEARCH_BUILD_HINT = (
+    "llama-server gave no per-layer hidden states: the default image builds "
+    "stock llama.cpp. The `layer` option needs the research build: "
+    "services/inference/Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1."
+)
+
+
+class HiddenStatesMissing(RuntimeError):
+    """The /embedding reply has no `hidden_states`: llama-server is a stock build."""
+
+
 def extract_per_layer_per_token(text: str, layers: List[int]) -> Tuple[Dict[int, List[List[float]]], int, int]:
     """Extract per-token residual hidden states at the requested layers.
 
@@ -288,11 +299,7 @@ def extract_per_layer_per_token(text: str, layers: List[int]) -> Tuple[Dict[int,
         raise ValueError("layers must be a non-empty list of layer indices")
     item = _post_embedding(text, layers=layers)
     if "hidden_states" not in item:
-        raise RuntimeError(
-            "/embedding response missing `hidden_states`: the default image "
-            "builds stock llama.cpp. The `layer` option needs the research build: "
-            "services/inference/Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1."
-        )
+        raise HiddenStatesMissing(RESEARCH_BUILD_HINT)
     n_tokens = int(item["hidden_states_n_tokens"])
     hidden_dim = int(item["hidden_states_dim"])
     out: Dict[int, List[List[float]]] = {}

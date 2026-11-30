@@ -678,9 +678,17 @@ def evaluate_per_step(query: str, layer: Optional[int] = None) -> dict:
         }
 
     except Exception as e:
-        return unscored_per_step(
-            failure_record(e, "per-step"),
-            f"{type(e).__name__}: per-step evaluation failed (see service log)")
+        return unscored_per_step(failure_record(e, "per-step"), _per_step_error(e))
+
+
+def _per_step_error(exc: BaseException) -> str:
+    """The `error` text of the reply for a per-step score that did not happen."""
+    from geometric_lens.embedding_extractor import HiddenStatesMissing, RESEARCH_BUILD_HINT
+
+    if isinstance(exc, HiddenStatesMissing):
+        # A fixed text with no request data, so the caller can read what to do.
+        return RESEARCH_BUILD_HINT
+    return f"{type(exc).__name__}: per-step evaluation failed (see service log)"
 
 
 def _per_token_hidden_states(query: str, layer: Optional[int]):
