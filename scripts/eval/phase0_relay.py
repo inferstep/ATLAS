@@ -4,6 +4,9 @@ The client sends each model request to the relay, on a Unix socket. The relay
 keeps the request, applies the limit of the run, sends the request on to the
 engine or the endpoint, and keeps the reply. It grades the work folder when
 each request arrives, so each record shows the state that the request saw.
+A work request gets its grade when the same client session sends its next
+work request: the client did the actions of the first one by then. A
+subagent of the client is a session of its own.
 
 Two kinds of request:
 - A work request has tool definitions. It is one turn of the run.
@@ -15,7 +18,8 @@ The limit of a run:
   reports them. A request can generate only what is left of `max_tokens`.
 After the first request that the limit refuses, the relay refuses each request.
 A reply with no token count also stops the run: the relay cannot know what is left.
-So does a reply that reports more tokens than the relay permitted.
+So does a count that is no whole number from 0, and a reply that reports more
+tokens than the relay permitted.
 
 The relay sends one request at a time to the model. The client sends its
 title call while a work request is in flight. If the two ran together, the
@@ -23,6 +27,7 @@ speed of the model would decide which one gets the last tokens of the run.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import socketserver
 import threading
@@ -37,6 +42,7 @@ TURN_LIMIT, TOKEN_LIMIT = "turn_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
+SESSION_HEADER = "x-opencode-session"  # the client names its session here; a subagent has its own
 REFUSAL_TEXT = "The limit of this run is reached. No more work is possible."
 
 
@@ -58,7 +64,7 @@ class Relay:
         self.turns = 0           # admitted work requests
         self.tokens = 0          # generated tokens of the completed requests
         self.stop = ""           # one of the four constants above: why the relay admits no more
-        self.ungraded = None     # the last work request, until its actions are graded
+        self.ungraded = {}       # session -> its last work request, until its actions are graded
         self.grader_errors = 0
 
     def admit(self, path: str, headers: dict, body: dict) -> dict:
@@ -71,14 +77,14 @@ class Relay:
 
     def _admit(self, path: str, headers: dict, body: dict) -> dict:
         work = bool(body.get("tools"))
+        session = next((v for k, v in headers.items() if k.lower() == SESSION_HEADER), "")
         observed = self.grade_now()
-        if work and self.ungraded:
-            # The client sends the next work request after the actions of the
+        if work and session in self.ungraded:
+            # A session sends its next work request after the actions of the
             # one before. So the work folder now shows what that request did.
-            self.ungraded["grade"] = observed
-            self.ungraded = None
+            self.ungraded.pop(session)["grade"] = observed
         record = {"request": len(self.records) + 1, "kind": "work" if work else "side",
-                  "turn": self.turns, "observed": observed,
+                  "session": session, "turn": self.turns, "observed": observed,
                   "path": path, "headers": headers, "body": body}
         self.records.append(record)
         left = self.max_tokens - self.tokens
@@ -89,8 +95,8 @@ class Relay:
         if work:
             self.turns += 1
             record["turn"] = self.turns
-            self.ungraded = record
-        asked = body.get("max_completion_tokens") or body.get("max_tokens") or left
+            self.ungraded[session] = record
+        asked = whole_count(body.get("max_completion_tokens")) or whole_count(body.get("max_tokens")) or left
         record["allowance"] = min(asked, left)
         return record
 
@@ -103,17 +109,20 @@ class Relay:
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
         """Keep the reply of an admitted request, and count its tokens."""
         usage, finish = read_reply(reply)
-        generated = usage.get("completion_tokens")
+        generated = whole_count(usage.get("completion_tokens"))
+        prompt = whole_count(usage.get("prompt_tokens"))
         with self.state:
             if self.closed:
                 return
-            if generated is None:  # an error reply, or a model that does not count
+            if generated is None:  # an error reply, a model that does not count, or a count that is not valid
+                self.stop = self.stop or USAGE_UNKNOWN
+            elif prompt is None and usage.get("prompt_tokens") is not None:  # the reply cannot be trusted
                 self.stop = self.stop or USAGE_UNKNOWN
             elif generated > record["allowance"]:  # the model did not obey the output limit
                 self.stop = self.stop or USAGE_OVER_ALLOWANCE
             self.tokens += generated or 0
             record.update(status=status, reply=reply, finish_reason=finish,
-                          prompt_tokens=usage.get("prompt_tokens"), completion_tokens=generated,
+                          prompt_tokens=prompt, completion_tokens=generated,
                           elapsed_s=round(elapsed_s, 3))
 
     def finish(self, client_broke: bool) -> dict:
@@ -129,8 +138,8 @@ class Relay:
                 if "refused" not in record and "status" not in record:
                     record["unfinished"] = True
             final = self.grade_now()
-            if self.ungraded:
-                self.ungraded["grade"] = final
+            for record in self.ungraded.values():
+                record["grade"] = final
         if waited:
             self.one_at_a_time.release()  # a request that waited now gets "run_ended"
         return final
@@ -168,6 +177,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPEN = urllib.request.build_opener(NoRedirect).open
 
 
+def whole_count(value):
+    """A token count as it was sent, or None if it is no whole number from 0."""
+    return value if type(value) is int and value >= 0 else None
+
+
 def read_reply(reply: str) -> tuple:
     """(usage, finish reason) of a reply: one JSON object, or a stream of `data:` lines."""
     usage, finish = {}, ""
@@ -179,7 +193,8 @@ def read_reply(reply: str) -> tuple:
             continue
         if not isinstance(part, dict):
             continue
-        usage = part.get("usage") or usage
+        if isinstance(part.get("usage"), dict):
+            usage = part["usage"] or usage
         for choice in part.get("choices") or []:
             finish = choice.get("finish_reason") or finish
     return usage, finish
@@ -219,10 +234,14 @@ class Handler(BaseHTTPRequestHandler):
             if "refused" in record:
                 content_type, reply = refusal_reply(bool(body.get("stream")))
                 self.start_reply(200, content_type)
-                self.wfile.write(reply)
+                self.to_client(reply)
                 return
             started = time.monotonic()
-            status, reply = self.forward(relay.upstream_request(record))
+            try:
+                status, reply = self.forward(relay.upstream_request(record))
+            except (OSError, http.client.HTTPException) as e:
+                # The count of this reply is lost, so complete() stops the run.
+                status, reply = 502, f"the reply of the upstream broke off: {e}"
             relay.complete(record, status, reply, time.monotonic() - started)
 
     def forward(self, request) -> tuple:
@@ -233,25 +252,33 @@ class Handler(BaseHTTPRequestHandler):
             answer = e  # the client gets the error of the upstream as it is
         except OSError as e:
             self.start_reply(502, "text/plain")
-            self.wfile.write(b"the relay cannot reach the model\n")
+            self.to_client(b"the relay cannot reach the model\n")
             return 502, f"the upstream cannot be reached: {e}"
         collected = b""
         with answer:
             self.start_reply(answer.status, answer.headers.get("Content-Type", "application/json"))
             while piece := answer.read1(65536):
                 collected += piece
-                try:
-                    self.wfile.write(piece)
-                    self.wfile.flush()
-                except OSError:
-                    pass  # the client went away; the record still gets the full reply
+                self.to_client(piece)
         return answer.status, collected.decode(errors="replace")
 
     def start_reply(self, status: int, content_type: str) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Connection", "close")
-        self.end_headers()
+        try:
+            self.end_headers()
+        except OSError:
+            pass  # see to_client()
+
+    def to_client(self, data: bytes) -> None:
+        """The client can go away before its reply ends. The relay still reads
+        the full reply of the model, so the tokens of that reply count."""
+        try:
+            self.wfile.write(data)
+            self.wfile.flush()
+        except OSError:
+            pass
 
 
 class RelayServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

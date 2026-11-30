@@ -164,6 +164,10 @@ command with other settings wrote: use one `--out` folder for one arm and one
 set of limits. The command also refuses a seed that is two times in `--seeds` and a task
 that is two times in `--tasks`.
 
+One command at a time writes into one `--out` folder. The command holds a lock
+on the folder while it runs. A second command on the same folder stops at
+once and changes nothing.
+
 The command makes the `--out` folder for its owner only. It refuses a folder
 that other users can open, because the records hold task text and grader output.
 
@@ -182,6 +186,10 @@ One run is one task with one seed. For each run the command:
    model, because they name the client session. It follows no redirect.
 5. Grades a copy of the work folder when each request arrives, and one more
    time after the client ended. The grade of the run is this last grade.
+   A work request gets its grade when the same client session sends its next
+   work request, or when the client ended. The header `x-opencode-session`
+   names the session. A subagent of the client is a session of its own, so
+   its start does not close the request of its parent.
 
 The grader, its output, the records and the key are not in the client
 container. The relay sends one request at a time to the model, so the speed of
@@ -207,7 +215,10 @@ message when no turn or no token is left. A run has no time limit.
 
 A reply with no token count (an error of the model, for example) also stops
 the run. The relay cannot know what is left, so it admits no more requests.
-The row has the status `infra_error` and the stop `usage_unknown`.
+The row has the status `infra_error` and the stop `usage_unknown`. A count
+that is no whole number from 0 is no count: the run stops in the same way.
+The relay reads the full reply of the model also when the client went away
+before the reply, so the tokens of that reply count.
 
 A reply that reports more tokens than the relay permitted stops the run in
 the same way. The row keeps the reported count and has the stop
@@ -244,7 +255,7 @@ OUT/client/<run>.log         what the client printed
   (the limits, the suite hash, the two image identifiers, the driver commit).
 
 A request record has the request as the client sent it, the reply, `kind`
-(`work` or `side`), `turn`, the token counts and `elapsed_s`. Each record has
+(`work` or `side`), `session`, `turn`, the token counts and `elapsed_s`. Each record has
 `observed`: the grade of the work folder when the request arrived. The first
 request observed the seed. A work record also has `grade`: the grade of the
 work folder after the actions of that request. A side call has the `turn` of

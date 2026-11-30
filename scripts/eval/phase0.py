@@ -11,6 +11,7 @@ in this folder tells the rules of a run and the form of the records.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -49,6 +50,23 @@ def main(argv=None, docker=subprocess.run) -> int:
     if refused(problems):
         return 2
     out = Path(args.out).resolve()
+    out.mkdir(mode=0o700, parents=True, exist_ok=True)  # the private folder of the records
+    folder = os.open(out, os.O_RDONLY)
+    try:
+        return run_all(tasks, args, context, out, folder, docker)
+    finally:
+        os.close(folder)  # this ends the lock
+
+
+def run_all(tasks: list, args, context: dict, out: Path, folder: int, docker) -> int:
+    """Do each run that has no row. The command holds a lock on the output
+    folder from before it reads the rows to its last write: two commands on
+    one folder would do the same run and write over each other's records."""
+    try:
+        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        refused([f"another command writes into {out}: wait for it, or use a new --out"])
+        return 2
     done, problems = runs_done(out, context)
     if refused(problems):
         return 2
@@ -66,9 +84,8 @@ def main(argv=None, docker=subprocess.run) -> int:
 
 
 def runs_done(out: Path, context: dict) -> tuple:
-    """Make the private folder of the records. Give (the run ids that have a
-    row, why the command must not write into this folder, if it must not)."""
-    out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    """Give (the run ids that have a row, why the command must not write
+    into this folder, if it must not)."""
     rows = out / "runs.jsonl"
     old = [json.loads(line) for line in rows.read_text().splitlines()] if rows.exists() else []
     changed = sorted({key for row in old for key in context if row.get(key) != context[key]})
@@ -145,7 +162,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     without_usage = sum(r.get("completion_tokens") is None for r in admitted)
     upstream_errors = sum(r.get("status") != 200 for r in admitted)
     if relay.stop == USAGE_UNKNOWN and not error:
-        error = "a reply of the model had no token count, so the token limit could not be applied"
+        error = "a reply of the model had no valid token count, so the token limit could not be applied"
     if relay.stop == USAGE_OVER_ALLOWANCE and not error:
         error = "a reply of the model reported more tokens than the relay permitted"
     if upstream_errors and not error:
