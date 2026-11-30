@@ -96,6 +96,7 @@ Task-oriented index for everything under `docs/`. The
 - [project/gates.md](project/gates.md) — the checks on a pull request,
   which of them are required, how the outside tools are set, and the
   measured baselines.
+- [project/baseline-4.0.md](project/baseline-4.0.md) — the test counts, the CI job times and the checks of `dev` before the 4.0 refactor.
 - [RELEASE.md](project/RELEASE.md) — the release contract, verification levels,
   versioning, and the release and hotfix steps.
 - [GOVERNANCE.md § Triage](../.github/GOVERNANCE.md#triage) — how new issues become Ready work.
