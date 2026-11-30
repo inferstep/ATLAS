@@ -209,9 +209,9 @@
       ]
     },
     {
-      "id": "code health",
+      "id": "code health (size)",
       "red": [
-        "code health"
+        "code health (size)"
       ],
       "what": "a function of 120 lines in scripts/canary_long_function.py",
       "shows": "canary_long_function",
