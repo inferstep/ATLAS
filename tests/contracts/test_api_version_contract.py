@@ -83,6 +83,12 @@ def _tracked_python_files():
     return [REPO / line for line in out.stdout.splitlines() if line]
 
 
+def _posts_to_the_agent(call_source):
+    """True when the text of a call names the agent endpoint and a request."""
+    names_a_request = "request" in call_source or "Request" in call_source
+    return "/v1/agent" in call_source and names_a_request
+
+
 def _owned_python_senders():
     """Every repository-owned Python module that POSTs an agent request."""
     hits = []
@@ -98,7 +104,7 @@ def _owned_python_senders():
             if not isinstance(node, ast.Call):
                 continue
             src = ast.get_source_segment(text, node) or ""
-            if "/v1/agent" in src and ("request" in src or "Request" in src):
+            if _posts_to_the_agent(src):
                 hits.append((str(path.relative_to(REPO)), node.lineno, src[:90]))
     return hits
 

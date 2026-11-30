@@ -9,6 +9,7 @@ These tests are dynamic: a unique sentinel goes through the real code path and
 must not come back out of any operational log. A static reading of the source
 would not have caught the original leak either.
 """
+import ast
 import io
 import json
 import os
@@ -224,8 +225,19 @@ def test_json_mode_on_stays_clean(upstream, monkeypatch):
 
 # --- 11: the schema cannot gain a free-form content field --------------------
 
+def _string_keys(tree):
+    """Each text key that the code reads or writes: record["key"] and {"key": ...}."""
+    key_nodes = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript):
+            key_nodes.append(node.slice)
+        if isinstance(node, ast.Dict):
+            key_nodes.extend(node.keys)
+    return {key.value for key in key_nodes
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+
+
 def test_operational_record_schema_is_closed():
-    import ast
     import logging
     rec = json.loads(SL.JsonFormatter("v3-service").format(
         logging.LogRecord("t", logging.INFO, __file__, 1, "m", None, None)))
@@ -235,15 +247,7 @@ def test_operational_record_schema_is_closed():
         src = ast.parse(fh.read())
     fmt = next(n for n in ast.walk(src)
                if isinstance(n, ast.FunctionDef) and n.name == "format")
-    keys = set()
-    for node in ast.walk(fmt):
-        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
-            if isinstance(node.slice.value, str):
-                keys.add(node.slice.value)
-        if isinstance(node, ast.Dict):
-            for k in node.keys:
-                if isinstance(k, ast.Constant) and isinstance(k.value, str):
-                    keys.add(k.value)
+    keys = _string_keys(fmt)
     allowed = {"ts", "level", "service", "logger", "msg", "request_id",
                "invocation_id", "exc"}
     assert keys <= allowed, f"the operational record gained a field: {keys - allowed}"

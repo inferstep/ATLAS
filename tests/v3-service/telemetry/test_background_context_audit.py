@@ -84,14 +84,8 @@ def _sites():
     """Every background-execution call site, keyed by file, function, construct."""
     found = {}
     for service in SERVICES:
-        base = ROOT / service
-        for path in sorted(base.rglob("*.py")):
+        for path in _service_code_files(ROOT / service):
             rel = path.relative_to(ROOT).as_posix()
-            parts = set(path.parts)
-            if parts & {"tests", "test", "__pycache__", ".venv", "venv"}:
-                continue
-            if path.name.startswith("test_"):
-                continue
             try:
                 tree = ast.parse(path.read_text(encoding="utf-8"))
             except (SyntaxError, UnicodeDecodeError):
@@ -101,6 +95,18 @@ def _sites():
                 if name in BACKGROUND_CALLS:
                     found[f"{rel}::{enclosing}::{name}"] = (rel, call.lineno)
     return found
+
+
+def _service_code_files(base):
+    """The Python files of a service, sorted, without tests and environments."""
+    files = []
+    for path in sorted(base.rglob("*.py")):
+        if set(path.parts) & {"tests", "test", "__pycache__", ".venv", "venv"}:
+            continue
+        if path.name.startswith("test_"):
+            continue
+        files.append(path)
+    return files
 
 
 def _calls_with_scope(tree):
