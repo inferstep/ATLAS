@@ -144,19 +144,14 @@ stops at the one step only you can do (the rebuild); the manual flow is:
    (model) architecture '<arch>'`, your `atlas-llama` image's bundled llama.cpp
    predates that architecture and **you must rebuild the inference image**:
    ```bash
-   # The image pins llama.cpp (LLAMA_CPP_REV in services/inference/Dockerfile.v31) so
-   # the hidden-states patch applies cleanly — a plain rebuild reuses that same
-   # pinned revision and will NOT pick up newer architectures. Override the
-   # pin with a llama.cpp commit that knows your model's architecture:
+   # The image pins llama.cpp (LLAMA_CPP_REV in services/inference/Dockerfile.v31).
+   # A plain rebuild uses that same pinned revision and will NOT pick up
+   # newer architectures. Override the pin with a llama.cpp commit that
+   # knows your model's architecture:
    docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
    ```
-   > ⚠️ **Do not strip ATLAS's custom llama.cpp features when rebuilding.** The
-   > build re-applies `services/inference/patches/expose-hidden-states.patch` (the
-   > per-layer `hidden_states` extension the Geometric Lens relies on) to the
-   > freshly-cloned source. If upstream has drifted, the `git apply` step can fail
-   > and the build aborts — **rebase the patch, don't delete it or remove the
-   > `git apply` line from `services/inference/Dockerfile.v31`**, or you'll silently lose
-   > the lens plumbing. See [TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture-or-patch-drift).
+   The image builds stock llama.cpp, so the build applies no patch. See
+   [TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
 
 6. **Retrain the Geometric Lens for the new model.** The lens `C(x)` is
    dimension-coupled to the model's hidden size, so artifacts trained for one

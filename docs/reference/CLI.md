@@ -516,8 +516,7 @@ derivation see [ARCHITECTURE.md](ARCHITECTURE.md); for pre-download sizing see
 
 Guided drop-in for a new (often unregistered) model. Automates the *safe* parts
 of bringing up a model and stops at the one step only the operator can do — the
-inference-image rebuild — because a careless rebuild can drop ATLAS's custom
-llama.cpp patches.
+inference-image rebuild with a newer llama.cpp commit.
 
 ```bash
 atlas onboard                       # onboard the model already pointed at in .env
@@ -538,8 +537,7 @@ What it does:
 2. **Arch gate** — reads the GGUF architecture and confirms llama-server actually
    loaded it (starts it if needed). If the bundled llama.cpp doesn't know the
    architecture, it prints the rebuild command **and stops** — it never rebuilds
-   for you. The message links to the TROUBLESHOOTING.md procedure that ensures
-   you don't strip the `expose-hidden-states` patch when rebuilding.
+   for you. The message links to the TROUBLESHOOTING.md procedure for the rebuild.
 3. **Lens check** — reports the model's embedding dim and whether `C(x)` needs
    retraining.
 4. **Next steps** — prints the operator-driven `bench → retrain → asa build`
@@ -633,7 +631,7 @@ Verdict + exit code:
 | `needs-build` | 1 | Model loads but no cost_field.pt at the right dim. The reason offers `atlas model install-artifacts <name>` when the registry has published artifacts for the loaded model; otherwise run `atlas lens build`. |
 | `incompatible` | 2 | Can't probe — llama-server unreachable, `/embedding` silent, etc. |
 
-Reports the model's embedding dim, layer count, hidden-states-patch status, the artifact dir it checked, and the artifact's own input dim. JSON mode produces a stable shape (`verdict`, `reason`, `probe.*`, `artifact_dir`, `artifact_dim`, `matched_model`, `exit_code`).
+Reports the model's embedding dim, layer count, the artifact dir it checked, and the artifact's own input dim. JSON mode produces a stable shape (`verdict`, `reason`, `probe.*`, `artifact_dir`, `artifact_dim`, `matched_model`, `exit_code`).
 
 ### `atlas lens build`
 
@@ -743,7 +741,7 @@ Requires the `gguf` Python pkg on the host (`pip install gguf`) for the dim prob
 
 ### `atlas asa build`
 
-Trains a fresh ASA vector by running `build_steering_vector.py` inside the lens container (which has the hidden-states client + numpy + the gguf writer). The script + contrast pairs are docker-cp'd in, the run executes there, and the output `.gguf` is copied back to the host.
+Trains a fresh ASA vector by running `build_steering_vector.py` inside the lens container (which has the hidden-states client + numpy + the gguf writer). It needs the research build of llama-server (`services/inference/Dockerfile.v31` with `--build-arg HIDDEN_STATES_PATCH=1`): the default image builds stock llama.cpp and gives no per-layer hidden states, so `atlas asa build` stops there with a message that names this build argument. The script + contrast pairs are docker-cp'd in, the run executes there, and the output `.gguf` is copied back to the host.
 
 ```bash
 atlas asa build                                  # train w/ generated contrast_pairs.jsonl (1000 pairs, made on first run)
@@ -788,7 +786,7 @@ When you launch `atlas` (the TUI), the Pipeline pane title gets a compact Lens/A
 
 ### Prereqs
 
-Both subcommands require a running `llama-server`. `atlas lens check` reuses the same URL resolution as the lens service (`ATLAS_LLAMA_URL` → `LLAMA_EMBED_URL` → `LLAMA_URL` → the compose deployment's llama service URL resolved from the Docker `.env`). The hidden-states patch (baked into `services/inference/Dockerfile.v31`, `Dockerfile.rocm` and `Dockerfile.vulkan`) is required for lens training embeddings (hidden-states extraction) but not for C(x) scoring — `check` reports its presence as informational.
+Both subcommands require a running `llama-server`. `atlas lens check` reuses the same URL resolution as the lens service (`ATLAS_LLAMA_URL` → `LLAMA_EMBED_URL` → `LLAMA_URL` → the compose deployment's llama service URL resolved from the Docker `.env`). The default images build stock llama.cpp, and `atlas lens check`, lens training and scoring need no more than that. Only `atlas asa build` needs the research build, which gives per-layer hidden states.
 
 ---
 

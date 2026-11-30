@@ -476,7 +476,7 @@ The checks:
 | Stack | image_skew | all 5 `atlas-*` images on the same tag |
 | Stack | workspace_mounts | proxy and sandbox bind the same host dir as `/workspace` |
 | End-to-end | e2e_smoke | live `/v1/chat/completions` round-trip through the proxy to llama-server (`--quick` to skip) |
-| End-to-end | inference_contract | llama-server serves `/embedding` vectors and the per-layer hidden states the lens can use (warns if not; skipped by `--quick`) |
+| End-to-end | inference_contract | llama-server serves the `/embedding` vectors the lens can use (warns if not; skipped by `--quick`) |
 
 The `vulkan` and `metal-native` rows are conditional on the configured backend; the health, `internal_auth`, and `status_dimensions` rows run only when at least one container is up; `e2e_smoke` and `inference_contract` are skipped by `--quick`. The remaining checks always run, unless the `docker` check fails: then doctor stops there.
 

@@ -596,10 +596,10 @@ def evaluate_per_step(query: str, layer: Optional[int] = None) -> dict:
     Args:
         query: text to score per token.
         layer: optional transformer-block index. None (default) uses the
-            last-layer hidden state via vanilla `/embedding` (no PC-202 patch
-            required). When set, uses the PC-202 `layers` extension to score
-            the residual stream at that specific layer — useful for PC-204
-            multi-layer experiments.
+            last-layer hidden state via vanilla `/embedding` (no patch
+            required). When set, uses the `layers` extension of the research
+            build to score the residual stream at that specific layer —
+            useful for PC-204 multi-layer experiments.
 
     Returns:
         Dict with `per_step` (list of per-token dicts), `aggregate` (min/

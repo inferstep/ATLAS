@@ -52,7 +52,6 @@ done
 LLAMA_BUILD_DIR="$PREFIX/llama.cpp"
 LLAMA_BIN_DIR="$PREFIX/bin"
 LLAMA_SERVER="$LLAMA_BIN_DIR/llama-server-metal"
-PATCH_DIR="$ATLAS_ROOT/services/inference/patches"
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -76,7 +75,7 @@ require_cmd() {
 extract_llama_rev() {
   # Read the SHA pin from services/inference/Dockerfile.v31 so this script and
   # the docker builds always agree. If we can't read it, error out
-  # rather than guess — a wrong SHA means the patch won't apply.
+  # rather than guess — a wrong SHA builds a different engine.
   local dockerfile="$ATLAS_ROOT/services/inference/Dockerfile.v31"
   if [[ ! -f "$dockerfile" ]]; then
     red "Dockerfile.v31 not found at $dockerfile"
@@ -207,11 +206,11 @@ if [[ -x "$LLAMA_SERVER" && -f "$SHA_MARKER" && $REBUILD -eq 0 ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Step 5 — Fetch + patch llama.cpp at the pinned SHA
+# Step 5 — Fetch stock llama.cpp at the pinned SHA
 # ---------------------------------------------------------------------------
 
 if [[ $NEED_BUILD -eq 1 ]]; then
-  step "5/8" "Fetching llama.cpp at $LLAMA_CPP_REV + applying patches"
+  step "5/8" "Fetching llama.cpp at $LLAMA_CPP_REV"
 
   # Clean state — easiest way to guarantee a known-good build. Cheap
   # too: shallow fetch is ~30s.
@@ -224,27 +223,6 @@ if [[ $NEED_BUILD -eq 1 ]]; then
     git -c http.postBuffer=524288000 \
         fetch --depth 1 origin "$LLAMA_CPP_REV"
     git checkout -q FETCH_HEAD
-
-    # Apply the hidden-states patch (real .patch file, must apply
-    # cleanly — CI gates on this via llama-patches-apply).
-    if ! git apply --check "$PATCH_DIR/expose-hidden-states.patch"; then
-      red "hidden-states patch does not apply to $LLAMA_CPP_REV."
-      red "  See docs/guides/TROUBLESHOOTING.md § 'llama.cpp patch drift' for the bump runbook."
-      exit 1
-    fi
-    git apply "$PATCH_DIR/expose-hidden-states.patch"
-
-    # Apply the same spec-decode embeddings fix as the Dockerfiles.
-    sed -i.bak '/auto params_dft = params_base;/a\
-        params_dft.embedding = false;  \/\/ ATLAS: draft never needs embeddings' \
-        tools/server/server-context.cpp
-    rm -f tools/server/server-context.cpp.bak
-    if ! grep -q 'params_dft.embedding = false' tools/server/server-context.cpp; then
-      red "spec-decode embeddings fix did not apply to $LLAMA_CPP_REV."
-      exit 1
-    fi
-
-    green "  Patches applied."
 
   # ---------------------------------------------------------------------------
   # Step 6 — Build with Metal. GGML_METAL=ON is the Apple Silicon path;

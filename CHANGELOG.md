@@ -23,6 +23,24 @@ come from your checkout, so run `git pull` first.
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
 
+### Changed: the inference images build stock llama.cpp
+
+The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
+llama.cpp at the pinned commit with no change to its source. The pin stays at
+`2e97c5f9`. The default lens score does not change: it reads `/embedding`
+without the extension.
+
+- `atlas asa build`, and the `layer` option of `/internal/lens/score-per-step`,
+  need per-layer hidden states. The default image no longer gives them. Each
+  one stops with a message that names the research build:
+  `services/inference/Dockerfile.v31` with `--build-arg HIDDEN_STATES_PATCH=1`.
+- `atlas doctor` and `atlas lens check` do not warn when per-layer hidden
+  states are absent.
+- A build with `--build-arg LLAMA_CPP_REV=<sha>` no longer fails on a patch that
+  does not apply. See [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
+- The in-Dockerfile `sed` edit for a draft model is removed. No start script
+  gives a draft model.
+
 ### Changed: the Compose overlays and the K3s templates moved to `deploy/`
 
 `docker-compose.{cpu,macos,rocm,vulkan}.yml` and

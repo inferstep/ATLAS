@@ -63,8 +63,7 @@ Exact error strings and symptoms, mapped to their entries.
 | ROCm image pull times out / rate-limited | [ROCm container can't pull `rocm/rocm-terminal`](#rocm-container-cant-pull-rocmrocm-terminal) |
 | `docker compose build` fails with CUDA errors | [First Build Fails (CUDA Not Found)](#first-build-fails-cuda-not-found) |
 | `RPC failed; curl 56` / `early EOF` / `fetch-pack: invalid index-pack output` | [llama.cpp Clone Times Out](#llamacpp-clone-times-out) |
-| `error loading model: unknown (model) architecture '…'` | [Rebuilding llama.cpp](#rebuilding-llamacpp-new-model-architecture-or-patch-drift) |
-| `error: patch failed:` / `patch does not apply` | [Rebuilding llama.cpp](#rebuilding-llamacpp-new-model-architecture-or-patch-drift) |
+| `error loading model: unknown (model) architecture '…'` | [Rebuilding llama.cpp](#rebuilding-llamacpp-new-model-architecture) |
 | `open /workspace/....atlas.tmp: permission denied` on every write | [Proxy Can't Write the Workspace](#proxy-cant-write-the-workspace-atlastmp-permission-denied) |
 | Agent insists a file "does not exist" that's right there; `read_file` and `run_command` disagree | [Agent Says Files Don't Exist That Are Right There](#agent-says-files-dont-exist-that-are-right-there-workspace-mount-split) |
 | Permission denied on mounted volumes / model files (Fedora/RHEL) | [SELinux Blocking Container Access](#selinux-blocking-container-access-fedorarhel) |
@@ -350,37 +349,30 @@ fatal: fetch-pack: invalid index-pack output
    ```
 3. Prebuilt llama-server images on GHCR skip this step entirely — pull instead of building.
 
-### Rebuilding llama.cpp (new model architecture, or patch drift)
+### Rebuilding llama.cpp (new model architecture)
 
-Developer-maintenance task. Two triggers land here:
+A dropped-in model fails to load with `error loading model: unknown (model) architecture 'gemma4'`. The pinned llama.cpp is older than that architecture.
 
-- **A dropped-in model fails to load** with `error loading model: unknown (model) architecture 'gemma4'` — the pinned llama.cpp predates that architecture.
-- **A build fails** with `error: patch failed: tools/server/server-context.cpp:NN` / `patch does not apply` — upstream drifted past the pinned SHA.
+The `atlas-llama` image pins llama.cpp with `LLAMA_CPP_REV` in the three Dockerfiles that the compose files build from (`Dockerfile.v31`, `Dockerfile.rocm`, `Dockerfile.vulkan`). The image builds stock llama.cpp: the build does not edit the source. To get a new architecture, build with a llama.cpp commit that has it:
 
-The `atlas-llama` image pins llama.cpp via `LLAMA_CPP_REV` in all four Dockerfiles (`Dockerfile`, `Dockerfile.v31`, `Dockerfile.rocm`, `Dockerfile.vulkan`), and `Dockerfile.v31`, `Dockerfile.rocm`, and `Dockerfile.vulkan` — the three the compose files build from — apply `services/inference/patches/expose-hidden-states.patch` (the per-layer `hidden_states` extension the Geometric Lens depends on) during the build. The plain `Dockerfile` pins the rev but does not apply the patch, so a server built from it lacks the lens plumbing. To learn a new architecture, move the pin to a llama.cpp SHA that includes it. Prebuilt GHCR images skip the local build; only rebuild when you need an architecture newer than the published image.
+```bash
+docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
+docker compose up -d llama-server --no-deps
+```
 
-**Preserve the hidden-states patch — rebase it, don't delete it.** Removing the `git apply` step builds a server that has silently lost the lens plumbing (`/embedding` ignores the `layers:` parameter). Bump runbook:
+The prebuilt GHCR images need no local build. Build only when you need an architecture that is newer than the published image. A newer llama.cpp can remove a flag that the start script gives; if the server does not start, read `docker compose logs llama-server`.
 
-1. **Verify the patch against the target SHA** (fast, no Docker):
-   ```bash
-   mkdir -p /tmp/llama-check && cd /tmp/llama-check
-   git init -q llama.cpp && cd llama.cpp
-   git remote add origin https://github.com/ggml-org/llama.cpp
-   git fetch --depth 1 origin <NEW_SHA> && git checkout -q FETCH_HEAD
-   git apply --check $REPO/services/inference/patches/expose-hidden-states.patch
-   ```
-   (Only this patch is `git apply`-ed. The spec-decode embeddings fix is a `sed` in the Dockerfiles, a no-op when its target line is absent.)
-2. **If it applies cleanly:** bump `LLAMA_CPP_REV` in all four Dockerfiles to the new SHA. The CI smoke test verifies they agree.
-3. **If it fails:** `git apply --reject …` to land the clean hunks, re-insert each `*.rej` hunk at its moved anchor (watch for upstream renames in surrounding code, e.g. `model` → `model_tgt`, and update the patch's added lines), then `git diff > $REPO/services/inference/patches/expose-hidden-states.patch`. Re-run step 1. Compile just the server target CPU-only to catch member/type errors before the long CUDA build: `cmake -B build-cpu -DGGML_CUDA=OFF && cmake --build build-cpu --target llama-server`.
-4. Rebuild and bring up:
-   ```bash
-   docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
-   docker compose up -d llama-server --no-deps
-   ```
-
-Prefer regenerating the patch over pinning to an older SHA — pinning backward means missing upstream fixes.
+To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree.
 
 After the rebuild loads the model, the Geometric Lens still needs retraining for the new model — see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
+
+**Research build (maintainers).** `services/inference/patches/expose-hidden-states.patch` adds per-layer hidden states to `/embedding`. Only `atlas asa build` and the `layer` option of `/internal/lens/score-per-step` need it. The default image does not have it. Build the research image for NVIDIA with:
+
+```bash
+docker build -f services/inference/Dockerfile.v31 --build-arg HIDDEN_STATES_PATCH=1 -t atlas-llama:research services/inference
+```
+
+The patch applies only at the pinned SHA, and the same CI job checks that. When you move the pin, make the patch again: `git apply --reject` the patch on the new source, put each `*.rej` hunk at its moved location, then `git diff > services/inference/patches/expose-hidden-states.patch`.
 
 ### Proxy Can't Write the Workspace (`.atlas.tmp: permission denied`)
 
@@ -875,7 +867,7 @@ curl -s http://localhost:8080/embedding \
   -d '{"content": "test"}' | python3 -m json.tool
 ```
 
-The `--embeddings` flag is set by the llama-server entrypoint in every deployment mode (Compose, bare metal, K3s) — self-embeddings are always on because the Geometric Lens depends on them. The native `/embedding` path (not `/v1/embeddings`) also carries the per-layer hidden-states extension.
+The `--embeddings` flag is set by the llama-server entrypoint in every deployment mode (Compose, bare metal, K3s) — self-embeddings are always on because the Geometric Lens depends on them. In the research build only, the native `/embedding` path (not `/v1/embeddings`) also carries the per-layer hidden-states extension.
 
 ### Candidate Reported `unscored` (input exceeds the physical batch)
 

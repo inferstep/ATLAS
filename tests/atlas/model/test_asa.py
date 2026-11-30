@@ -247,9 +247,9 @@ def test_check_json_output_for_unreachable_server(monkeypatch, capsys):
     (False, _probe(), 1, "docker not on PATH"),
     (True, _probe(reachable=False, error="server down"), 2,
      "llama-server unreachable: server down"),
-    # Without the PC-202 patch, build can't extract per-layer residuals.
-    (True, _probe(patch=False), 2, "PC-202"),
-], ids=["docker-missing", "server-unreachable", "pc202-patch-missing"])
+    # Stock llama.cpp gives no per-layer residuals: name the research build.
+    (True, _probe(patch=False), 2, "--build-arg HIDDEN_STATES_PATCH=1"),
+], ids=["docker-missing", "server-unreachable", "stock-llama"])
 def test_build_refuses_when_preflight_fails(
         monkeypatch, capsys, docker_on_path, probe, exit_code, message):
     monkeypatch.setattr(asa, "_docker_available", lambda: docker_on_path)

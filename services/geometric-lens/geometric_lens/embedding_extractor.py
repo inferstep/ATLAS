@@ -108,7 +108,7 @@ def _post_embedding(text: str, layers: Optional[List[int]] = None,
                     embd_normalize: Optional[int] = None) -> dict:
     """POST to /embedding and return the parsed first item.
 
-    Sends the optional PC-202 `layers` extension when provided, and the
+    Sends the optional `layers` extension (research build) when provided, and the
     per-request `embd_normalize` mode when set (llama-server has no
     `--embd-normalize` server flag; normalization is a request field on
     the native endpoint). Returns the raw response dict so callers can
@@ -245,7 +245,7 @@ def extract_per_token(text: str) -> Tuple[List[List[float]], int]:
     """Extract per-token last-layer hidden states from /embedding.
 
     Used by PC-207 lens-as-PRM to score each generation step instead of only
-    pooled completed text. Works against vanilla llama-server (no PC-202 patch
+    pooled completed text. Works against vanilla llama-server (no patch
     required) when the server uses `--pooling none`; if it is configured with
     another pooling mode we detect the pooled-flat shape and raise rather than
     silently degrade.
@@ -274,11 +274,11 @@ def extract_per_token(text: str) -> Tuple[List[List[float]], int]:
 def extract_per_layer_per_token(text: str, layers: List[int]) -> Tuple[Dict[int, List[List[float]]], int, int]:
     """Extract per-token residual hidden states at the requested layers.
 
-    Uses the PC-202 `/embedding` extension (`layers: [int]`). The server
-    must have been built with `services/inference/patches/expose-hidden-states.patch`
-    applied; on an unpatched server the `layers` field is silently ignored
-    and only the standard `embedding` field comes back, which we detect
-    and raise on.
+    Uses the `/embedding` extension (`layers: [int]`) of the research build:
+    services/inference/Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1.
+    The default image builds stock llama.cpp, which silently ignores the
+    `layers` field and returns only the standard `embedding` field. We
+    detect that and raise.
 
     Returns:
         (per_layer_dict, n_tokens, hidden_dim). Each layer's value is a
@@ -289,9 +289,9 @@ def extract_per_layer_per_token(text: str, layers: List[int]) -> Tuple[Dict[int,
     item = _post_embedding(text, layers=layers)
     if "hidden_states" not in item:
         raise RuntimeError(
-            "/embedding response missing `hidden_states`; "
-            "llama-server is likely missing the PC-202 hidden-states patch. "
-            "Rebuild atlas-llama-server with services/inference/Dockerfile.v31."
+            "/embedding response missing `hidden_states`: the default image "
+            "builds stock llama.cpp. The `layer` option needs the research build: "
+            "services/inference/Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1."
         )
     n_tokens = int(item["hidden_states_n_tokens"])
     hidden_dim = int(item["hidden_states_dim"])

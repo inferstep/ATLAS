@@ -98,8 +98,8 @@ jobs:
   # login — fork PRs have a read-only token). Catches Dockerfile breakage
   # before merge instead of on the post-merge dev publish. The llama
   # images are excluded: 30+ min CUDA/Vulkan builds are too expensive per
-  # PR, and the llama-patches-apply job in test.yml already catches the
-  # common breakage (llama.cpp patch drift) in ~30s.
+  # PR. The llama-patches-apply job in test.yml checks the pin of the
+  # three llama Dockerfiles in ~30s.
   pr-build:
     name: PR build check (${{ matrix.service.name }})
     if: github.event_name == 'pull_request'

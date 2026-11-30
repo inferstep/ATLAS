@@ -58,21 +58,17 @@ RUN if command -v dnf >/dev/null 2>&1; then \
     fi
 # Use /llama.cpp/tmp for build temp to avoid /tmp space exhaustion
 ENV TMPDIR=/llama.cpp/tmp
-# Patches applied to llama.cpp before build. Keep this stage cache-friendly:
-# patches changes -> rebuild; everything else stays cached.
+# The default image builds stock llama.cpp: nothing edits its source.
+# The patch in patches/ is only for the research build (step 2 below).
 COPY patches/ /patches/
-# Pin llama.cpp to a known-good SHA so the PC-202 hidden-states patch
-# applies cleanly. Without this pin, every build pulls master HEAD and
-# upstream context drift periodically breaks the patch (saw this break
-# the publish workflow on 2026-05-20 when upstream removed a blank line
-# in server-context.cpp, shifting the patch's line numbers by 1).
-# Bump this when:
-#   1. There's a llama.cpp release with a feature/fix we want
-#   2. The PC-202 patch has been regenerated against the new upstream
+# Pin llama.cpp to a known-good SHA, so that a build gives the same engine
+# each time and does not follow upstream master.
+# The three Dockerfiles in this folder and scripts/install/atlas-setup-macos.sh
+# hold the same value; the job "llama.cpp patches apply to pinned SHA" checks it.
 # Override at build time: --build-arg LLAMA_CPP_REV=<sha>
 ARG LLAMA_CPP_REV=2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1
-# #117: Split fetch -> patch -> build into three RUN layers so a
-# LLAMA_CPP_REV bump or a patches/ change invalidates only the affected
+# #117: Fetch, patch and build are three RUN layers so a
+# LLAMA_CPP_REV bump invalidates only the affected
 # layer + everything below, not the whole giant step. The build is the
 # expensive one; ccache (mounted below) further mitigates SHA bumps by
 # preserving compiled object files keyed on source content hash.
@@ -93,21 +89,18 @@ RUN git init /llama.cpp && \
     git checkout FETCH_HEAD && \
     mkdir -p /llama.cpp/tmp
 
-# 2. Apply patches. Invalidated by /patches contents OR LLAMA_CPP_REV
-#    (latter via the previous layer). Cheap step (~1s) so re-running
-#    on patch tweaks is fine.
-#    - sed: spec-decode embeddings fix. Kept for compatibility, harmless
-#      when no draft model is used. Falls through silently if
-#      the target line doesn't exist in newer upstream.
-#    - git apply: PC-202 hidden-states patch. Adds optional `layers:
-#      [int]` request param; response gains `hidden_states` (base64
-#      float32 per layer) for PC-203 SAE + PC-207 lens-as-PRM. No-op
-#      when `layers` is omitted. See ISSUES.md PC-202.
-RUN cd /llama.cpp && \
-    sed -i '/auto params_dft = params_base;/a\        params_dft.embedding = false;  // ATLAS: draft never needs embeddings' \
-        tools/server/server-context.cpp 2>/dev/null || true && \
-    git apply --check /patches/expose-hidden-states.patch && \
-    git apply         /patches/expose-hidden-states.patch
+# 2. Research build only. The default build does nothing in this step.
+#    --build-arg HIDDEN_STATES_PATCH=1 applies expose-hidden-states.patch:
+#    /embedding then accepts `layers: [int]` and returns `hidden_states`
+#    for each layer. `atlas asa train` and the `layer` option of
+#    /internal/lens/score-per-step need it. The patch applies only at the
+#    pin above. This image is not a release image.
+ARG HIDDEN_STATES_PATCH=0
+RUN if [ "$HIDDEN_STATES_PATCH" = "1" ]; then \
+        cd /llama.cpp && \
+        git apply --check /patches/expose-hidden-states.patch && \
+        git apply         /patches/expose-hidden-states.patch; \
+    fi
 
 # 3. Build. The slow one (~5-30min depending on host + GPU arch count).
 #    --mount=type=cache for /root/.ccache persists compiled object

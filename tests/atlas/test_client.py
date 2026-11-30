@@ -22,7 +22,8 @@ def test_probe_llama_reads_reachability_dim_and_patch(monkeypatch, health_reply,
                                                       embedding_reply, expected):
     """`atlas lens check` and `atlas asa check` judge the loaded model by
     these fields: an embedding dim that differs from the artifact's is a
-    mismatch, and lens training needs the hidden-states patch."""
+    mismatch, and ASA training needs the per-layer hidden states of the
+    research build."""
     monkeypatch.setattr(client, "get_json_or_none",
                         lambda url, timeout: health_reply if url.endswith("/health") else {})
     monkeypatch.setattr(client, "post_json_or_none",
