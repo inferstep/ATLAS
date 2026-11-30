@@ -687,8 +687,13 @@ def smoke(args, head: str, folder: Path) -> list:
 def model_tests(args, folder: Path) -> dict:
     """Run the tests that need a real model. Gives the numbers of the result file, as the judge of such runs reads them."""
     result = folder / "tests.xml"
+    settings = must("read the model server's launch settings",
+                    [*compose(args), "exec", "-T", "llama-server", "printenv", "CONTEXT_LENGTH", "PARALLEL_SLOTS"], 30)
+    # Compose can print warnings before the two values from the container.
+    context, slots = settings.splitlines()[-2:]
+    env = {**run_environment(args), "ATLAS_CTX_SIZE": context, "ATLAS_PARALLEL_SLOTS": slots}
     done = command([args.python, "-m", "pytest", "-m", "integration", *TESTS.files, "-q", "-p", "no:cacheprovider",
-                    f"--junitxml={result}"], args.test_seconds, cwd=args.dir / "tree", env=run_environment(args))
+                    f"--junitxml={result}"], args.test_seconds, cwd=args.dir / "tree", env=env)
     (folder / "tests.log").write_text(done.stdout, encoding="utf-8")
     try:
         numbers = counted.read(result.read_text(encoding="utf-8"))
