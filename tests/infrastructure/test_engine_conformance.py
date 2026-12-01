@@ -34,7 +34,9 @@ def test_a_request_with_a_required_tool_gives_one_call_of_that_tool(llama_client
     })
 
     assert response.status_code == 200, response.text[:300]
-    message = response.json()["choices"][0]["message"]
+    choices = response.json()["choices"]
+    assert len(choices) == 1, choices
+    message = choices[0]["message"]
     assert len(message["tool_calls"]) == 1, message
     function = message["tool_calls"][0]["function"]
     assert function["name"] == "get_weather"
@@ -60,9 +62,12 @@ def test_a_stream_with_a_required_tool_gives_one_call_of_that_tool(llama_client)
     }) as response:
         assert response.status_code == 200
         for line in response.iter_lines():
-            if not line.startswith("data:") or line[len("data:"):].strip() == "[DONE]":
+            if not line.startswith("data:"):
                 continue
+            if line[len("data:"):].strip() == "[DONE]":
+                break  # A client stops here, so a call after this marker does not count.
             for choice in json.loads(line[len("data:"):])["choices"]:
+                assert choice["index"] == 0, choice
                 for call in choice["delta"].get("tool_calls") or []:
                     function = call.get("function", {})
                     names[call["index"]] = names.get(call["index"], "") + (function.get("name") or "")
