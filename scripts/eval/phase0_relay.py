@@ -10,17 +10,21 @@ request whose reply has no tool call asks for no action, so it gets its grade
 when its reply ends. A subagent of the client is a session of its own.
 
 Two kinds of request:
-- A work request has tool definitions. It is one turn of the run.
-- A side call has none (the client's title call, for example). It is no turn.
+- A work request has tool definitions. Its actions get a grade.
+- A side call has none (the client's title call, for example).
 
-The limit of a run:
-- Turns: the relay admits `max_turns` work requests.
-- Tokens: the generated tokens of all requests, side calls too, as the engine
-  reports them. A request can generate only what is left of `max_tokens`.
+The limit of a run comes from the task. The task specification of the 4.0
+plan gives the counting rule:
+- Calls: the relay admits `limit_calls` requests. Each request that the relay
+  sends on is one model call: a side call too, and a request that fails.
+- Tokens: the prompt tokens and the generated tokens of all requests, as the
+  engine reports them. A request can generate only what is left of
+  `limit_tokens`. The relay knows the size of a prompt only from the reply, so
+  the prompt of the last request can pass the limit.
 After the first request that the limit refuses, the relay refuses each request.
-A reply with no token count also stops the run: the relay cannot know what is left.
+A reply with no token counts also stops the run: the relay cannot know what is left.
 So does a count that is no whole number from 0, and a reply that reports more
-tokens than the relay permitted.
+generated tokens than the relay permitted.
 
 The relay sends one request at a time to the model. The client sends its
 title call while a work request is in flight. If the two ran together, the
@@ -39,7 +43,7 @@ from http.server import BaseHTTPRequestHandler
 
 from grading import GRADER_ERROR
 
-TURN_LIMIT, TOKEN_LIMIT = "turn_limit", "token_limit"
+CALL_LIMIT, TOKEN_LIMIT = "call_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
@@ -53,19 +57,19 @@ class Relay:
     """The requests, the counts and the grades of one run."""
 
     def __init__(self, upstream_url: str, api_key: str, seed: int,
-                 max_turns: int, max_tokens: int, grade_workspace):
+                 limit_calls: int, limit_tokens: int, grade_workspace):
         self.upstream_url = upstream_url.rstrip("/")
         self.api_key = api_key              # sent to the upstream only; never recorded
         self.seed = seed
-        self.max_turns = max_turns
-        self.max_tokens = max_tokens
+        self.limit_calls = limit_calls
+        self.limit_tokens = limit_tokens
         self.grade_workspace = grade_workspace  # () -> grading.Grade, on a copy of the work folder
         self.one_at_a_time = threading.Lock()  # a request holds it from its arrival to its reply
         self.state = threading.Lock()          # held for each change of the fields below
         self.closed = False      # after finish(): the records do not change
         self.records = []        # one for each request, in the order of arrival
-        self.turns = 0           # admitted work requests
-        self.tokens = 0          # generated tokens of the completed requests
+        self.calls = 0           # admitted requests
+        self.tokens = 0          # prompt tokens and generated tokens of the completed requests
         self.stop = ""           # one of the four constants above: why the relay admits no more
         self.ungraded = {}       # session -> its last work request, until its actions are graded
         self.grader_errors = 0
@@ -87,27 +91,27 @@ class Relay:
             # one before. So the work folder now shows what that request did.
             self.ungraded.pop(session)["grade"] = observed
         record = {"request": len(self.records) + 1, "kind": "work" if work else "side",
-                  "session": session, "turn": self.turns, "observed": observed,
+                  "session": session, "observed": observed,
                   "path": path, "headers": headers, "body": body}
         self.records.append(record)
-        left = self.max_tokens - self.tokens
-        self.stop = self.stop or self.limit_reached(work)
+        left = self.limit_tokens - self.tokens
+        self.stop = self.stop or self.limit_reached()
         if self.stop:
             record["refused"] = self.stop
             return record
+        self.calls += 1
+        record["call"] = self.calls
         if work:
-            self.turns += 1
-            record["turn"] = self.turns
             self.ungraded[session] = record
         asked = whole_count(body.get("max_completion_tokens")) or whole_count(body.get("max_tokens")) or left
         record["allowance"] = min(asked, left)
         return record
 
-    def limit_reached(self, work: bool = True) -> str:
+    def limit_reached(self) -> str:
         """Which limit refuses a new request, or "" if none does."""
-        if work and self.turns >= self.max_turns:
-            return TURN_LIMIT
-        return TOKEN_LIMIT if self.tokens >= self.max_tokens else ""
+        if self.calls >= self.limit_calls:
+            return CALL_LIMIT
+        return TOKEN_LIMIT if self.tokens >= self.limit_tokens else ""
 
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
         """Keep the reply of an admitted request, and count its tokens."""
@@ -117,13 +121,12 @@ class Relay:
         with self.state:
             if self.closed:
                 return
-            if generated is None:  # an error reply, a model that does not count, or a count that is not valid
-                self.stop = self.stop or USAGE_UNKNOWN
-            elif prompt is None and usage.get("prompt_tokens") is not None:  # the reply cannot be trusted
+            if generated is None or prompt is None:
+                # An error reply, a model that does not count, or a count that is not valid.
                 self.stop = self.stop or USAGE_UNKNOWN
             elif generated > record["allowance"]:  # the model did not obey the output limit
                 self.stop = self.stop or USAGE_OVER_ALLOWANCE
-            self.tokens += generated or 0
+            self.tokens += (prompt or 0) + (generated or 0)
             record.update(status=status, reply=reply, finish_reason=finish,
                           prompt_tokens=prompt, completion_tokens=generated,
                           elapsed_s=round(elapsed_s, 3))

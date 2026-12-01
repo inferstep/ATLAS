@@ -80,7 +80,7 @@ def test_the_check_gives_the_same_result_for_a_relative_and_an_absolute_path(tmp
     assert driver.main(["check", str(suite), "--image", "img"]) == 0
     # The grader is mounted by the same absolute path both times: docker
     # reads a relative host path as a volume name.
-    assert len(seen) == 4
+    assert len(seen) == 6  # two checks of three controls
     assert len(set(seen)) == 1
     assert Path(seen[0].split(":")[0]).is_absolute()
 
@@ -168,6 +168,14 @@ def test_controls_that_do_not_separate_are_named(tmp_path):
     task = S.load_suite(root)[0]
     assert G.check_controls(task, "img", run=fake_docker) == [
         "t01: controls/fail graded pass (found 42)"]
+
+
+def test_a_grader_that_passes_the_untouched_seed_is_named(tmp_path):
+    # The seed has the answer already. The two overlays still separate.
+    root = make_suite(tmp_path, extra={"seed/answer.txt": "42\n"})
+    task = S.load_suite(root)[0]
+    assert G.check_controls(task, "img", run=fake_docker) == [
+        "t01: the untouched seed graded pass (found 42)"]
 
 
 # --- the ATLAS arm ---------------------------------------------------------------

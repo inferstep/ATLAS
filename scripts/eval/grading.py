@@ -98,18 +98,20 @@ def outcome_of(code: int, stdout: str, stderr: str, timeout_s: int) -> Grade:
 
 def check_controls(task, image: str, run=subprocess.run) -> list:
     """Why this task's grader cannot be trusted, if it can't: its reference
-    must pass and its plausible wrong answer must fail."""
+    must pass, and its plausible wrong answer and its untouched seed must fail."""
     problems = []
-    for kind, want in (("pass", PASS), ("fail", FAIL)):
-        if not task.control(kind).is_dir():
-            problems.append(f"{task.id}: no controls/{kind}")
+    for name, overlay, want in (("controls/pass", task.control("pass"), PASS),
+                                ("controls/fail", task.control("fail"), FAIL),
+                                ("the untouched seed", None, FAIL)):
+        if overlay is not None and not overlay.is_dir():
+            problems.append(f"{task.id}: no {name}")
             continue
         with tempfile.TemporaryDirectory(prefix="eval-control-") as tmp:
             ws = Path(tmp) / "w"
-            build_workspace(task, ws, overlay=task.control(kind))
+            build_workspace(task, ws, overlay=overlay)
             got = grade(task, ws, image, run)
         if got.outcome != want:
-            problems.append(f"{task.id}: controls/{kind} graded {got.outcome} ({got.reason})")
+            problems.append(f"{task.id}: {name} graded {got.outcome} ({got.reason})")
     return problems
 
 

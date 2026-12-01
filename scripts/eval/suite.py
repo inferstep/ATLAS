@@ -5,6 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
@@ -24,6 +25,10 @@ class Task:
     grader_timeout_s: int
     kind: str = ""  # the suite's category; report gives pass rates by kind
     lang: str = ""
+    # The fields below are those of the task specification of the 4.0 plan.
+    message_count: int = 1             # the user messages of one session
+    limit_calls: Optional[int] = None   # the most model calls of a run
+    limit_tokens: Optional[int] = None  # the most tokens of a run, prompt and output together
 
     @property
     def prompt(self) -> str:
@@ -32,12 +37,9 @@ class Task:
     @property
     def messages(self) -> list:
         """The user messages of one session, in order: prompt.md, then
-        prompt-2.md, prompt-3.md and so on, if the task has them."""
-        texts, n = [self.prompt], 2
-        while (self.dir / f"prompt-{n}.md").is_file():
-            texts.append((self.dir / f"prompt-{n}.md").read_text())
-            n += 1
-        return texts
+        messages/2.md, messages/3.md and so on, up to message_count."""
+        later = [self.dir / "messages" / f"{n}.md" for n in range(2, self.message_count + 1)]
+        return [path.read_text(encoding="utf-8") for path in [self.dir / "prompt.md", *later]]
 
     @property
     def seed(self) -> Path:
@@ -81,7 +83,9 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 mode=meta.get("mode", "work"), runtime=meta.get("runtime", ""),
                 network=meta.get("network", False),
                 grader_timeout_s=meta.get("grader_timeout_s", 120),
-                kind=meta.get("kind", ""), lang=meta.get("lang", ""))
+                kind=meta.get("kind", ""), lang=meta.get("lang", ""),
+                message_count=meta.get("message_count", 1),
+                limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"))
     _check_task(task, entry["id"])
     return task
 
@@ -118,8 +122,30 @@ def _check_task(task: Task, listed_id: str) -> None:
     for need in ("prompt.md", "grade"):
         if not (task.dir / need).is_file():
             problems.append(f"no {need}")
+    problems += _limit_and_message_problems(task)
     if problems:
         raise SuiteError(f"task {listed_id}: " + "; ".join(problems))
+
+
+def _limit_and_message_problems(task: Task) -> list:
+    """What is wrong in the fields of the task specification of the 4.0 plan."""
+    problems = [f"{name} must be a whole number from 1" for name in ("limit_calls", "limit_tokens")
+                if getattr(task, name) is not None and not _from_one(getattr(task, name))]
+    if not _from_one(task.message_count):
+        problems.append("message_count must be a whole number from 1")
+    elif _later_messages(task.dir) != {f"{n}.md" for n in range(2, task.message_count + 1)}:
+        problems.append(f"message_count is {task.message_count}, but messages/ has {sorted(_later_messages(task.dir))}")
+    return problems
+
+
+def _from_one(value) -> bool:
+    return type(value) is int and value >= 1  # type(): true is no number here
+
+
+def _later_messages(task_dir: Path) -> set:
+    """The file names in messages/: the user messages after prompt.md."""
+    folder = task_dir / "messages"
+    return {p.name for p in folder.iterdir()} if folder.is_dir() else set()
 
 
 def _read_json(path: Path) -> dict:

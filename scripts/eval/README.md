@@ -47,7 +47,7 @@ tasks/<id>/
 - Exit 0 means pass and exit 1 means fail. Any other exit, or a timeout, is a
   grader error, counted apart. Its first line of output is kept as the reason.
 - `driver.py check` refuses the suite unless every grader passes
-  `controls/pass` and fails `controls/fail`.
+  `controls/pass`, and fails `controls/fail` and the untouched `seed/`.
 
 ## The runs
 
@@ -123,21 +123,33 @@ development.
 the 4.0 plan. It does not change `driver.py`. It uses the same suite format,
 the same work folders, the same grader and the same control check.
 
-A task can have more than one user message: `prompt.md`, then `prompt-2.md`,
-`prompt-3.md` and so on. The command sends them in this order into one client
-session. It sends each message after the client ended its work on the one
-before.
+A Phase 0 task has more fields in its `task.json`. The task specification of
+the 4.0 plan (issue #1089) defines them, and `phase0.py` uses these three:
+
+- `limit_calls` and `limit_tokens`: the limit of each run of the task. The
+  command refuses a task that has no limit.
+- `message_count`: the number of user messages, 1 if the field is absent.
+  Message 1 is `prompt.md`. Each later message is one file: `messages/2.md`,
+  `messages/3.md` and so on. The suite does not load if the files in
+  `messages/` are not those that `message_count` declares.
+
+The command sends the messages in number order into one client session. It
+sends each message after the client ended its work on the one before. Each
+message is UTF-8 text.
 
 ### One working example
 
-Build the client image one time. The image holds OpenCode at one version; the
-version is an argument of the build.
+Build the client image one time, on the sandbox image that grades. The image
+adds OpenCode at one version; the version is an argument of the build. The
+client's shell thus has the runtimes that a task can declare (Python, Go and
+Node), at the versions that the grader has.
 
 ```
-docker build -t phase0-client:2.2.7 scripts/eval/phase0-client
+docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE=SANDBOX_IMAGE scripts/eval/phase0-client
 ```
 
-Check the controls of the suite with the grader image:
+Check the controls of the suite with the grader image. Each grader must pass
+`controls/pass`, and must fail `controls/fail` and the untouched `seed/`:
 
 ```
 python3 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
@@ -147,7 +159,6 @@ Run the tasks `t01` and `t02` in arm A with seed 1:
 
 ```
 python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out-a \
-    --max-turns 40 --max-tokens 60000 \
     --grader-image SANDBOX_IMAGE --client-image phase0-client:2.2.7 \
     --engine-url http://127.0.0.1:8080
 ```
@@ -161,7 +172,7 @@ file.
 The same command again continues after the last row. To do a run again,
 remove its row from `runs.jsonl`. The command refuses to continue rows that a
 command with other settings wrote: use one `--out` folder for one arm and one
-set of limits. The command also refuses a seed that is two times in `--seeds` and a task
+suite. The command also refuses a seed that is two times in `--seeds` and a task
 that is two times in `--tasks`.
 
 One command at a time writes into one `--out` folder. The command holds a lock
@@ -175,7 +186,9 @@ that other users can open, because the records hold task text and grader output.
 
 One run is one task with one seed. For each run the command:
 
-1. Makes a new work folder from `seed/`.
+1. Makes a new work folder from `seed/`, and reads the messages of the task.
+   If a message is no UTF-8 text, the run starts no client: its row has the
+   status `infra_error`, and the command continues with the next run.
 2. Starts a new client container with no network. The container has three
    mounts: the work folder, the client configuration and the socket of the relay.
 3. Starts the client in the work folder (the working directory and `PWD`).
@@ -204,27 +217,32 @@ the model does not change which request gets the last tokens of a run.
 A work request is a model request that has tool definitions. A side call is a
 model request that has none, for example the title call of the client.
 
-1. **Turns.** One admitted work request is one turn. A side call is no turn.
-   The relay admits `--max-turns` work requests. The client can do the actions
-   of the last admitted request, and the grader grades them.
-2. **Tokens.** The count is the generated tokens that the model reports, for
-   all requests, side calls too. Each request can generate only what is left
-   of `--max-tokens`: the relay sets the output limit of the request to that
-   number. The relay records the prompt tokens but applies no limit to them.
+The limits come from the task: `limit_calls` and `limit_tokens`. The rules are
+those of the task specification of the 4.0 plan.
+
+1. **Calls.** Each request that the relay sends to the model is one model
+   call: a work request, a side call, and also a request that fails. The relay
+   admits `limit_calls` requests. The client can do the actions of the last
+   admitted request, and the grader grades them.
+2. **Tokens.** The count is the prompt tokens and the generated tokens that
+   the model reports, for all requests. Each request can generate only what is
+   left of `limit_tokens`: the relay sets the output limit of the request to
+   that number. The relay knows the size of a prompt only from the reply, so
+   the prompt of the last request can pass the limit.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
 them. The command sends no more messages of the task. It also sends no next
-message when no turn or no token is left. A run has no time limit.
+message when no call or no token is left. A run has no time limit.
 
-A reply with no token count (an error of the model, for example) also stops
-the run. The relay cannot know what is left, so it admits no more requests.
+A reply with no prompt count or no generated count (an error of the model,
+for example) also stops the run. The relay cannot know what is left, so it admits no more requests.
 The row has the status `infra_error` and the stop `usage_unknown`. A count
 that is no whole number from 0 is no count: the run stops in the same way.
 The relay reads the full reply of the model also when the client went away
 before the reply, so the tokens of that reply count.
 
-A reply that reports more tokens than the relay permitted stops the run in
+A reply that reports more generated tokens than the relay permitted stops the run in
 the same way. The row keeps the reported count and has the stop
 `usage_over_allowance`.
 
@@ -250,18 +268,19 @@ OUT/client/<run>.log         what the client printed
 
 - `status`: `ok`, or `infra_error` with `error` (the client, the model or a
   local step broke);
-- `stop`: `turn_limit`, `token_limit`, `usage_unknown`,
+- `stop`: `call_limit`, `token_limit`, `usage_unknown`,
   `usage_over_allowance` or `client_ended`;
 - `grade`: `pass`, `fail` or `grader_error`, for the final work folder;
 - `grader_errors`: the number of grader runs of this run that broke;
-- the counts (`turns`, `tokens`, `prompt_tokens`, `side_calls`,
+- `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
+- `messages` and `messages_sent`: the messages of the task, and how many the client got;
+- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
-  (the limits, the suite hash, the two image identifiers, the driver commit).
+  (the suite hash, the two image identifiers, the driver commit).
 
 A request record has the request as the client sent it, the reply, `kind`
-(`work` or `side`), `session`, `turn`, the token counts and `elapsed_s`. Each record has
+(`work` or `side`), `session`, `call`, the token counts and `elapsed_s`. Each record has
 `observed`: the grade of the work folder when the request arrived. The first
 request observed the seed. A work record also has `grade`: the grade of the
-work folder after the actions of that request. A side call has the `turn` of
-the last work request before it. A refused record has `refused` and no reply. The folders `requests/` and
+work folder after the actions of that request. A refused record has `refused` and no reply. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a task list in one arm of the Phase 0 experiment, and write one row for each run.
 
-  phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR --max-turns N --max-tokens N \\
+  phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL [--endpoint-url URL]
 
 One run is one task with one seed: a new client container, a new work folder
@@ -45,6 +45,8 @@ def main(argv=None, docker=subprocess.run) -> int:
     # A run id is a file name and the name of a folder that the command removes.
     problems += [f"task id {t.id!r} is not one folder name" for t in tasks
                  if Path(t.id).name != t.id or t.id in ("", "..")]
+    problems += [f"task {t.id} has no limit_calls or no limit_tokens in its task.json" for t in tasks
+                 if t.limit_calls is None or t.limit_tokens is None]
     if len(set(args.seeds)) != len(args.seeds) or len({t.id for t in tasks}) != len(tasks):
         problems.append("a seed or a task is two times in the command: each task and seed is one run")
     if refused(problems):
@@ -113,7 +115,6 @@ def run_context(args, docker) -> tuple:
     if not client_id:
         problems.append(f"docker cannot resolve the client image {args.client_image!r}")
     context = {"arm": args.arm, "upstream": upstream, "model": args.model,
-               "max_turns": args.max_turns, "max_tokens": args.max_tokens,
                "context_tokens": args.context_tokens, "output_tokens": args.output_tokens,
                "suite_sha256": suite_digest(Path(args.suite)),
                "grader_image": {"ref": args.grader_image, "id": grader_id},
@@ -127,7 +128,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     The row of a run that the harness could not complete has the status
     "infra_error", so each attempted run has one row."""
     workspace = out / "workspaces" / run_id
-    relay = Relay(context["upstream"], os.environ.get(KEY_ENV, ""), seed, args.max_turns, args.max_tokens,
+    relay = Relay(context["upstream"], os.environ.get(KEY_ENV, ""), seed, task.limit_calls, task.limit_tokens,
                   lambda: grade(task, workspace, context["grader_image"]["id"], docker))
     started = time.time()
     exits, error = [], ""
@@ -136,6 +137,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
         if workspace.exists():
             raise OSError(f"the old work folder {workspace} cannot be removed")
         build_workspace(task, workspace)
+        messages = task.messages  # read before the client starts: a message can be no UTF-8 text
         with tempfile.TemporaryDirectory(prefix="phase0-") as tmp:
             # The socket and the client configuration are outside `out`: the client
             # container gets only its work folder, the socket and its configuration.
@@ -145,13 +147,13 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             threading.Thread(target=server.serve_forever, daemon=True).start()
             container = f"phase0-{run_id}-{os.getpid()}"
             try:
-                exits, error = run_client(task.messages, container, workspace, Path(tmp), relay,
+                exits, error = run_client(messages, container, workspace, Path(tmp), relay,
                                           context["client_image"]["id"], out / "client" / f"{run_id}.log", docker)
             finally:
                 server.shutdown()
                 server.server_close()
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
-    except (OSError, subprocess.SubprocessError) as e:
+    except (OSError, UnicodeError, subprocess.SubprocessError) as e:
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
     final = relay.finish(client_broke=bool(error))
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:
@@ -172,12 +174,13 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "wall_s": round(time.time() - started, 1),
             "status": "infra_error" if error else "ok", "error": error,
             "stop": relay.stop or "client_ended",
-            "turns": relay.turns, "tokens": relay.tokens,
+            "limit_calls": task.limit_calls, "limit_tokens": task.limit_tokens,
+            "calls": relay.calls, "tokens": relay.tokens,
             "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in admitted),
             "requests": len(relay.records), "side_calls": sum(r["kind"] == "side" for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),
             "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
-            "messages_sent": len(exits), "client_exits": exits,
+            "messages": task.message_count, "messages_sent": len(exits), "client_exits": exits,
             "grade": final["outcome"], "grade_reason": final["reason"], "grade_output": final["output"],
             "grader_errors": relay.grader_errors,
             "requests_file": f"requests/{run_id}.jsonl"}
@@ -195,7 +198,7 @@ def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay
     with open(log, "w") as transcript:
         for message in messages:
             relay.stop = relay.stop or relay.limit_reached()
-            if relay.stop:  # no turn or no token is left: no more work
+            if relay.stop:  # no call or no token is left: no more work
                 break
             p = docker(message_argv(container, message, first=not exits),
                        capture_output=True, text=True, errors="replace")
@@ -244,8 +247,6 @@ def parse_args(argv):
     ap.add_argument("--seeds", required=True, type=lambda s: [int(x) for x in s.split(",")],
                     help="comma-separated; one run for each task and seed")
     ap.add_argument("--out", required=True, help="the folder of the rows and the private records")
-    ap.add_argument("--max-turns", type=limit, required=True, help="work requests of one run")
-    ap.add_argument("--max-tokens", type=limit, required=True, help="generated tokens of one run")
     ap.add_argument("--grader-image", required=True, help="the sandbox image that graders run in")
     ap.add_argument("--client-image", required=True, help="built from scripts/eval/phase0-client")
     ap.add_argument("--engine-url", default="", help="the bare engine, for arm A")
@@ -255,13 +256,6 @@ def parse_args(argv):
     ap.add_argument("--context-tokens", type=int, default=32768, help="the context limit in the client configuration")
     ap.add_argument("--output-tokens", type=int, default=4096, help="the output limit in the client configuration")
     return ap.parse_args(argv)
-
-
-def limit(text: str) -> int:
-    """A limit of a run. A run with a limit below 1 can do no work."""
-    if int(text) < 1:
-        raise argparse.ArgumentTypeError("must be 1 or more")
-    return int(text)
 
 
 if __name__ == "__main__":
