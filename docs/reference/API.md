@@ -1046,7 +1046,7 @@ These are not part of the public API — every row is consumed by other ATLAS se
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/internal/lens/score-text` | POST | Score text (C(x) only). `scored: false` with `energy`/`normalized` `null` and a `failure` when no score was computed (same kinds as `gx-score`, plus `models_not_loaded`) |
-| `/internal/lens/score-per-step` | POST | Per-token C(x)+G(x) scoring (one forward pass over the prompt; returns per-step verdicts plus `first_off_rails_idx` and aggregates). Pass `layer: int` to score a specific intermediate residual layer (requires the per-layer hidden-states extension on llama-server). `scored: false` with an empty `per_step`/`aggregate`, `n_tokens: 0` and a `failure` when no score was computed (same kinds as `gx-score`, plus `empty_input`). |
+| `/internal/lens/score-per-step` | POST | Per-token C(x)+G(x) scoring (one forward pass over the prompt; returns per-step verdicts plus `first_off_rails_idx` and aggregates). Pass `layer: int` to score a specific intermediate residual layer (requires the research build of llama-server; the default image returns an error for `layer`). `scored: false` with an empty `per_step`/`aggregate`, `n_tokens: 0` and a `failure` when no score was computed (same kinds as `gx-score`, plus `empty_input`). |
 
 ---
 
@@ -1357,9 +1357,14 @@ Raw completion endpoint (no chat template). Used internally by the benchmark run
 
 Generate embeddings for input text. Used by Geometric Lens for C(x)/G(x) scoring.
 
-#### ATLAS extension: per-layer residual hidden states
+#### Research build only: per-layer residual hidden states
 
-`/embedding` and `/embeddings` (the native paths — *not* `/v1/embeddings`)
+The default image builds stock llama.cpp and does not have this extension:
+it ignores `layers` and returns the standard response. The extension is in
+the research build only (`services/inference/Dockerfile.v31` with
+`--build-arg HIDDEN_STATES_PATCH=1`).
+
+In the research build, `/embedding` and `/embeddings` (the native paths — *not* `/v1/embeddings`)
 accept an optional `layers` parameter that returns the post-block residual
 stream at the requested transformer layers, in addition to the standard
 final-layer embedding. Available to the Geometric Lens's `score-per-step`

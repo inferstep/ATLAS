@@ -110,7 +110,7 @@ job on this list that does not start gives no red:
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
-| `llama.cpp patches apply to pinned SHA` | The patches still apply to the pinned upstream commit |
+| `llama.cpp patches apply to pinned SHA` | The llama.cpp Dockerfiles agree on the pinned upstream commit, and the research patch applies to it |
 | `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system |
 | `codeql (go)`, `codeql (python)` | CodeQL analysis ran to its end |
 | `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only) |
@@ -141,7 +141,7 @@ job on this list that does not start gives no red:
 | `lint + test + build` | Build of the VS Code extension | It starts only when the VS Code extension's files change. |
 | `ktlint + test + build` | Build of the JetBrains plugin | It starts only when the JetBrains plugin's files change. |
 | `verifier (idea)`, `verifier (pycharm)`, `verifier (webstorm)`, `verifier (goland)` | Plugin Verifier reads the built JetBrains plugin ZIP against each product on the 2026.1 and 2026.2 lines, and uploads the report | Each job downloads two IDE distributions, so it starts only when the plugin's files change, one product per job to fit a runner's disk. |
-| the `PR build check` jobs | Each service image builds | They do not start in the merge queue. |
+| the `PR build check` jobs | Each service image builds. The three llama images (CUDA, ROCm, Vulkan) build only when the pull request changes `services/inference/`; on other pull requests their jobs pass without a build. | They do not start in the merge queue. |
 
 A check that compares a change with its base compares with the base branch
 as it is now: the first parent of the merge commit that the job checks out.
@@ -726,8 +726,8 @@ in one place.
 
 ## Docker Hub and the checks
 
-11 jobs build or run an image of Docker Hub.
-They are the five install jobs, `sandbox tests (containerized)`, the four
+14 jobs build or run an image of Docker Hub.
+They are the five install jobs, `sandbox tests (containerized)`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull

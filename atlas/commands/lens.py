@@ -25,7 +25,7 @@ Invoke:
 Exit codes (check):
     0  compat        — artifacts exist + dim matches + server reachable
     1  needs-build   — model loadable, no artifacts at right dim
-    2  incompatible  — can't probe (server down, model won't load, PC-202 missing)
+    2  incompatible  — can't probe (server down, model won't load)
 """
 
 import argparse
@@ -310,20 +310,11 @@ def _verdict_at_matching_dim(probe: LlamaProbe, artifact_dir: str, artifact_dim:
             artifact_dim=artifact_dim, matched_model=matched_name,
         )
 
-    # Dim matches. PC-202 hidden-states patch is nice-to-have for lens
-    # training embeddings but not required for C(x) scoring; report it
-    # as a warning surface rather than a hard failure.
-    note = ""
-    if not probe.has_hidden_states_patch:
-        note = (" Note: PC-202 hidden-states patch not detected on llama-server. "
-                "C(x) works fine; lens training embeddings (hidden-states "
-                "extraction for the C(x)+G(x) retrain) would need a patched "
-                "build (services/inference/Dockerfile.v31).")
     return CheckVerdict(
         verdict="compat",
         reason=(f"Model emits {probe.embedding_dim}-dim embeddings; "
                 f"cost_field.pt at {artifact_dir} accepts {artifact_dim}-dim. "
-                f"Ready to score.{note}"),
+                f"Ready to score."),
         probe=probe, artifact_dir=artifact_dir,
         artifact_dim=artifact_dim, matched_model=matched_name,
     )
@@ -423,8 +414,6 @@ def _emit_check(args: argparse.Namespace, color: bool) -> int:
         _safe_print(f"  model:        {v.probe.model_name or '(unknown)'}")
         _safe_print(f"  embedding:    {v.probe.embedding_dim}-dim")
         _safe_print(f"  layers:       {v.probe.n_layers or '(unknown)'}")
-        _safe_print(f"  PC-202 patch: "
-                    f"{'yes' if v.probe.has_hidden_states_patch else 'no'}")
     if v.artifact_dir:
         _safe_print(f"  artifact dir: {v.artifact_dir}")
     if v.artifact_dim is not None:

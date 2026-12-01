@@ -75,7 +75,7 @@ and falls through. The CLI applies this order
 | `ATLAS_LLAMA_HOST` | `127.0.0.1` | macOS Metal only. Bind address for the native llama-server launched by `scripts/install/atlas-llama-macos.sh`. Loopback by default; override only when access from another host is intentionally required. |
 | `ATLAS_GPU_INDEX` | (unset — all GPUs visible; the ROCm/Vulkan overlay files default it to `0`) | Vendor-local index of the GPU ATLAS should use on multi-GPU hosts. Compose passes it into the llama-server container; the entrypoint maps it to `CUDA_VISIBLE_DEVICES` (NVIDIA) or the HIP/Vulkan equivalent, and skips the export when empty. `deploy/compose/docker-compose.rocm.yml` and `deploy/compose/docker-compose.vulkan.yml` pin it to `0` when unset. |
 | `ATLAS_GFX_TARGET` | `gfx1100;gfx1101;gfx1102;gfx1030;gfx90a` | **ROCm only.** AMD compute target(s), semicolon-separated. Forwarded to `Dockerfile.rocm` as `AMDGPU_TARGETS` at build time. Trim to your GPU for a smaller image — see [SETUP.md § AMD GPU Targets](SETUP.md#amd-gpu-targets-dockerfilerocm). |
-| `ATLAS_ROCM_TAG` | `6.2-complete`, pinned by digest | **ROCm only.** Base image tag for `rocm/dev-ubuntu-22.04`. Bump when you want to test a newer ROCm release. A tag you set is used as a tag, without a digest. |
+| `ATLAS_ROCM_TAG` | `6.4.4-complete`, pinned by digest | **ROCm only.** Base image tag for `rocm/dev-ubuntu-22.04`. Bump when you want to test a newer ROCm release. A tag you set is used as a tag, without a digest. |
 | `ATLAS_UBUNTU_TAG` | `24.04`, pinned by digest | **Vulkan only.** Base image tag for the `ubuntu` build stage of `Dockerfile.vulkan` (compose build arg). A tag you set is used as a tag, without a digest. |
 | `ATLAS_HSA_OVERRIDE_GFX_VERSION` | (unset) | **ROCm only.** Force a specific HSA gfx version at runtime — workaround for "officially unsupported" GPUs (e.g., older Vega) that still work with a compatible target. Example: `10.3.0` makes RDNA1 cards masquerade as RDNA2 for HIP kernel selection. |
 | `ATLAS_CONFIG_SCHEMA_VERSION` | (stamped by `atlas config migrate`) | Schema-version stamp that `atlas config migrate` writes into `.env` — leave it in place. |
@@ -144,19 +144,14 @@ stops at the one step only you can do (the rebuild); the manual flow is:
    (model) architecture '<arch>'`, your `atlas-llama` image's bundled llama.cpp
    predates that architecture and **you must rebuild the inference image**:
    ```bash
-   # The image pins llama.cpp (LLAMA_CPP_REV in services/inference/Dockerfile.v31) so
-   # the hidden-states patch applies cleanly — a plain rebuild reuses that same
-   # pinned revision and will NOT pick up newer architectures. Override the
-   # pin with a llama.cpp commit that knows your model's architecture:
+   # The image pins llama.cpp (LLAMA_CPP_REV in services/inference/Dockerfile.v31).
+   # A plain rebuild uses that same pinned revision and will NOT pick up
+   # newer architectures. Override the pin with a llama.cpp commit that
+   # knows your model's architecture:
    docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
    ```
-   > ⚠️ **Do not strip ATLAS's custom llama.cpp features when rebuilding.** The
-   > build re-applies `services/inference/patches/expose-hidden-states.patch` (the
-   > per-layer `hidden_states` extension the Geometric Lens relies on) to the
-   > freshly-cloned source. If upstream has drifted, the `git apply` step can fail
-   > and the build aborts — **rebase the patch, don't delete it or remove the
-   > `git apply` line from `services/inference/Dockerfile.v31`**, or you'll silently lose
-   > the lens plumbing. See [TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture-or-patch-drift).
+   The image builds stock llama.cpp, so the build applies no patch. See
+   [TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
 
 6. **Retrain the Geometric Lens for the new model.** The lens `C(x)` is
    dimension-coupled to the model's hidden size, so artifacts trained for one

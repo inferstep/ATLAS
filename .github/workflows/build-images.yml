@@ -94,12 +94,14 @@ env:
   OWNER: ${{ github.repository_owner }}
 
 jobs:
-  # PR-time build check for the small services only (no push, no GHCR
-  # login — fork PRs have a read-only token). Catches Dockerfile breakage
-  # before merge instead of on the post-merge dev publish. The llama
-  # images are excluded: 30+ min CUDA/Vulkan builds are too expensive per
-  # PR, and the llama-patches-apply job in test.yml already catches the
-  # common breakage (llama.cpp patch drift) in ~30s.
+  # PR-time build check (no push, no GHCR login — fork PRs have a
+  # read-only token). Catches Dockerfile breakage before merge instead of
+  # on the post-merge dev publish. The small services build on every PR.
+  # The three llama images (CUDA, ROCm, Vulkan) build only when the PR
+  # changes services/inference/: a CUDA or Vulkan build takes 30+ min,
+  # which is too expensive for every PR. On other PRs their checks pass
+  # without a build. The ROCm image has no other build before a release:
+  # the push build below does not publish it.
   pr-build:
     name: PR build check (${{ matrix.service.name }})
     if: github.event_name == 'pull_request'
@@ -120,11 +122,57 @@ jobs:
           - name: sandbox
             context: ./services/sandbox
             dockerfile: ./services/sandbox/Dockerfile
+          - name: llama
+            context: ./services/inference
+            dockerfile: ./services/inference/Dockerfile.v31
+            only_for: services/inference/
+          - name: llama-rocm
+            context: ./services/inference
+            dockerfile: ./services/inference/Dockerfile.rocm
+            only_for: services/inference/
+            # One GPU target, as the weekly container scan builds it: the
+            # default builds five.
+            build_arg: GFX_TARGET=gfx1100
+          - name: llama-vulkan
+            context: ./services/inference
+            dockerfile: ./services/inference/Dockerfile.vulkan
+            only_for: services/inference/
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: the merge of the pull request into its base, and
+          # its parents. The next step compares the merge with the base.
+          fetch-depth: 2
+
+      # An image with `only_for` builds only when the pull request changes
+      # that folder. The checkout is the merge commit, and its first
+      # parent is the base branch.
+      - name: Is this build needed?
+        id: needed
+        env:
+          ONLY_FOR: ${{ matrix.service.only_for }}
+        run: |
+          if [ -z "$ONLY_FOR" ] || ! git diff --quiet HEAD^1 HEAD -- "$ONLY_FOR"; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "The pull request does not change $ONLY_FOR: no build."
+          fi
+
+      # The same step, for the same reason, as in the push build below.
+      - name: Free disk space (large llama builds)
+        if: matrix.service.only_for != '' && steps.needed.outputs.build == 'true'
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
 
       # This job builds or runs an image of Docker Hub. The Docker service
       # asks a mirror first, so a limit or a fault of Docker Hub does not turn
@@ -168,12 +216,15 @@ jobs:
         run: echo "arg=PACKAGE_REFRESH=$(TZ=UTC git log -1 --format=%cd --date=format-local:%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: Build (no push)
+        if: steps.needed.outputs.build == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: ${{ matrix.service.context }}
           file: ${{ matrix.service.dockerfile }}
           push: false
-          build-args: ${{ steps.week.outputs.arg }}
+          build-args: |
+            ${{ steps.week.outputs.arg }}
+            ${{ matrix.service.build_arg }}
           cache-from: type=gha,scope=${{ matrix.service.name }}
           # No cache-to: PR builds read the branch cache but don't write,
           # so a PR can't poison or thrash the 10 GB GHA cache budget.

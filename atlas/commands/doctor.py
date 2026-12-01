@@ -1097,16 +1097,17 @@ def check_image_skew(services: List[Dict]) -> CheckResult:
 def check_inference_contract() -> CheckResult:
     """Does the llama-server behind ATLAS serve what the lens needs?
 
-    Generation working says nothing about the two extras the Geometric Lens
-    depends on: pooled self-embeddings on /embedding, and the PC-202 per-layer
-    hidden-states extension. A bring-your-own llama-server that generates
-    perfectly can be missing both, and the symptom is not an error — it is
-    lens scores that look plausible and are numerically meaningless.
+    Generation working says nothing about the extra the Geometric Lens
+    depends on: self-embeddings on /embedding. A bring-your-own llama-server
+    that generates perfectly can be missing it, and the symptom is not an
+    error — it is lens scores that look plausible and are numerically
+    meaningless.
 
-    GH #146 reported exactly this ("issues with embeddings and the PC-202
-    hidden-states patch") after pointing ATLAS at a host-run server. Nothing
-    in `atlas doctor` looked, so the run said 23 passed and the problem
-    surfaced later as bad scores.
+    GH #146 reported exactly this after pointing ATLAS at a host-run server.
+    Nothing in `atlas doctor` looked, so the run said 23 passed and the
+    problem surfaced later as bad scores.
+
+    The default lens score needs only the embedding vector from stock llama.cpp.
 
     Reuses atlas.client.probe_llama, the same probe `atlas lens check` runs.
     """
@@ -1121,27 +1122,20 @@ def check_inference_contract() -> CheckResult:
         return CheckResult("inference_contract", "skip",
                            f"llama-server unreachable ({probe.error or 'no detail'})")
 
-    missing = []
-    if probe.embedding_dim <= 0:
-        missing.append("/embedding returns no vector (start with --embeddings)")
-    if not probe.has_hidden_states_patch:
-        missing.append("no per-layer hidden states (PC-202 extension absent)")
-
-    if not missing:
+    if probe.embedding_dim > 0:
         return CheckResult("inference_contract", "pass",
-                           f"embeddings {probe.embedding_dim}-dim + per-layer hidden states")
+                           f"embeddings {probe.embedding_dim}-dim")
 
     # Not a hard failure: ATLAS runs without the lens, it just degrades to
     # sandbox-only verification. Saying so beats a red check the user cannot
     # act on, and beats silence they cannot diagnose.
     return CheckResult(
         "inference_contract", "warn",
-        "llama-server does not serve everything the lens needs: "
-        + "; ".join(missing)
-        + ". C(x)/G(x) scoring degrades to neutral and the V3 pipeline falls "
-          "back to sandbox-only verification. The bundled image provides both; "
-          "a bring-your-own server needs --embeddings --pooling mean and the "
-          "PC-202 build. See docs/guides/SETUP.md 'Bringing your own llama-server'.")
+        "llama-server does not serve what the lens needs: /embedding returns "
+        "no vector. C(x)/G(x) scoring degrades to neutral and the V3 pipeline "
+        "falls back to sandbox-only verification. The bundled image gives the "
+        "vector. Start a bring-your-own server with --embeddings --pooling none. "
+        "See docs/guides/SETUP.md 'Bringing your own llama-server'.")
 
 
 def check_e2e_smoke() -> CheckResult:

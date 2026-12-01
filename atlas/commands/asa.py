@@ -12,7 +12,7 @@ Subcommands:
                         with the loaded model? (PC-061 Phase 1)
     atlas asa build   - wrap build_steering_vector.py end-to-end:
                         docker cp script + pairs into the lens container,
-                        run inside (it has the PC-202 hidden-states client
+                        run inside (it has the hidden-states client
                         + numpy + gguf-writer), copy the .gguf back out.
     atlas asa publish - upload the trained .gguf to HF + open registry-PR
                         (shares the pipeline added by `atlas lens publish`).
@@ -362,7 +362,7 @@ def _print_check_report(v: ASACheckVerdict, color: bool) -> None:
     if v.probe.reachable:
         _safe_print(f"  model:        {v.probe.model_name or '(unknown)'}")
         _safe_print(f"  embed dim:    {v.probe.embedding_dim}")
-        _safe_print(f"  PC-202 patch: "
+        _safe_print(f"  per-layer hidden states (research build): "
                     f"{'yes' if v.probe.has_hidden_states_patch else 'no'}")
     _safe_print(f"  vector path:  {v.vector_path}")
     if v.vector_present:
@@ -428,7 +428,7 @@ def _check_docker(color: bool) -> Optional[int]:
 
 def _check_server_and_container(probe: LlamaProbe, container: str,
                                 color: bool) -> Optional[int]:
-    """Check llama-server is reachable and has the PC-202 patch, and the lens
+    """Check llama-server is reachable and is the research build, and the lens
     container is running. Returns 2 when not, None when the build can go on."""
     rc = _check_llama_server(probe, color)
     if rc is not None:
@@ -446,18 +446,18 @@ def _check_server_and_container(probe: LlamaProbe, container: str,
 
 
 def _check_llama_server(probe: LlamaProbe, color: bool) -> Optional[int]:
-    """Check llama-server is reachable and has the PC-202 hidden-states
-    patch. Returns 2 when not, else None."""
+    """Check llama-server is reachable and gives per-layer hidden states
+    (the research build). Returns 2 when not, else None."""
     if not probe.reachable:
         _safe_print(f"  {RED if color else ''}llama-server unreachable: "
                     f"{probe.error}{RESET if color else ''}")
         return 2
     if not probe.has_hidden_states_patch:
-        _safe_print(f"  {RED if color else ''}llama-server does not have "
-                    f"the PC-202 hidden-states patch. ASA training extracts "
-                    f"per-layer residuals via this patch — rebuild llama-server "
-                    f"with services/inference/Dockerfile.v31 (which bakes the patch) "
-                    f"first.{RESET if color else ''}")
+        _safe_print(f"  {RED if color else ''}llama-server does not give "
+                    f"per-layer hidden states. The default image builds stock "
+                    f"llama.cpp. ASA training needs the research build: build "
+                    f"services/inference/Dockerfile.v31 with "
+                    f"--build-arg HIDDEN_STATES_PATCH=1.{RESET if color else ''}")
         return 2
     return None
 
