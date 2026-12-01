@@ -139,6 +139,27 @@ def test_subscript_and_attribute_targets_bind_no_name():
     assert symbols.dropped_top_level_names(before, after, "settings.py") == []
 
 
+def test_each_top_level_statement_gives_its_names_and_how_it_binds_them():
+    module = ("import os.path as p\n"
+              "from helpers import *\n"
+              "from . import tidy\n"
+              "async def serve():\n    pass\n"
+              "class Model:\n    pass\n"
+              "LIMIT: int = 3\n"
+              "declared_only: str\n"
+              "first, second = 1, 2\n")
+
+    assert symbols._python_top_level_bindings(module) == {
+        "p": "import:os.path", "tidy": "import:.", "serve": "def", "Model": "class",
+        "LIMIT": "assign", "first": "assign", "second": "assign"}
+
+
+def test_a_candidate_that_python_cannot_encode_reports_nothing():
+    lone_surrogate = chr(0xD800)
+
+    assert symbols.dropped_top_level_names("X = 1\n", f'X = "{lone_surrogate}"\n', "settings.py") == []
+
+
 def test_unparseable_sides_and_other_languages_report_nothing():
     assert symbols.dropped_top_level_names(TEST_FILE, "def broken(:\n",
                                            "test_stats.py", PROJECT) == []
