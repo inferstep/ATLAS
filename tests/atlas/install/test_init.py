@@ -515,7 +515,7 @@ def test_a_full_disk_during_the_key_write_is_the_error_the_caller_gets(tmp_path,
     monkeypatch.setattr(os, "fdopen", fdopen_on_a_full_disk)
 
     with pytest.raises(OSError) as raised:
-        init._write_api_keys_file(str(tmp_path / "api-keys.json"), "sk-atlas-test")
+        init._step_write_api_keys(str(tmp_path), init._parse_args(["--yes"]), color=False)
 
     assert raised.value.errno == errno.ENOSPC
 
