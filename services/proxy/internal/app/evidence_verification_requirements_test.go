@@ -100,7 +100,7 @@ func TestObservedStrengthIsCappedByAssetAuthority(t *testing.T) {
 			`"asset_authority":"client_supplied"}]}`, "solve.py", code, true)
 		o := typedCommandObligation(t, w)
 		ev, ok := produceDeclaredVerificationEvidence(w.ctx,
-			w.stagedRun(o, stagingExitedZero, false, false))
+			w.stagedRun(o, wire.StagingExitedZero, false, false))
 		if !ok {
 			t.Fatal("a typed behavioral command produced no evidence")
 		}
@@ -129,7 +129,7 @@ func TestObservedStrengthIsCappedByAssetAuthority(t *testing.T) {
 		}
 		o := typedCommandObligation(t, w)
 		ev, ok := produceDeclaredVerificationEvidence(w.ctx,
-			w.stagedRun(o, stagingExitedZero, false, false))
+			w.stagedRun(o, wire.StagingExitedZero, false, false))
 		if !ok {
 			t.Fatal("the run produced no evidence at all")
 		}
@@ -237,7 +237,7 @@ func TestTypedRequirementCarriesNoContentIntoEvidence(t *testing.T) {
 		`"asset_authority":"client_supplied"}]}`, "solve.py", "print(7)\n", true)
 	o := typedCommandObligation(t, w)
 	ev, ok := produceDeclaredVerificationEvidence(w.ctx,
-		w.stagedRun(o, stagingExitedZero, false, false))
+		w.stagedRun(o, wire.StagingExitedZero, false, false))
 	if !ok {
 		t.Fatal("no evidence produced")
 	}
@@ -260,19 +260,19 @@ func TestTypedBehavioralStillNeedsACleanRun(t *testing.T) {
 		`"asset_authority":"client_supplied"}]}`
 	for _, tc := range []struct {
 		name             string
-		outcome          stagingCommandOutcome
+		outcome          wire.StagingCommandOutcome
 		mutatedTarget    bool
 		mutatedWorkspace bool
 	}{
-		{"non-zero exit", stagingExitedNonZero, false, false},
-		{"timeout", stagingTimedOut, false, false},
-		{"budget exceeded", stagingBudgetExceeded, false, false},
-		{"cancelled", stagingCancelled, false, false},
-		{"refused", stagingRefused, false, false},
-		{"unavailable", stagingUnavailable, false, false},
-		{"unobservable", stagingUnobservable, false, false},
-		{"mutated the candidate", stagingExitedZero, true, false},
-		{"mutated the workspace", stagingExitedZero, false, true},
+		{"non-zero exit", wire.StagingExitedNonZero, false, false},
+		{"timeout", wire.StagingTimedOut, false, false},
+		{"budget exceeded", wire.StagingBudgetExceeded, false, false},
+		{"cancelled", wire.StagingCancelled, false, false},
+		{"refused", wire.StagingRefused, false, false},
+		{"unavailable", wire.StagingUnavailable, false, false},
+		{"unobservable", wire.StagingUnobservable, false, false},
+		{"mutated the candidate", wire.StagingExitedZero, true, false},
+		{"mutated the workspace", wire.StagingExitedZero, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newMatrixWorld(t, contract, "solve.py", "print(7)\n", true)

@@ -158,7 +158,7 @@ K3s 배포 경로(`scripts/install/install.sh`, `deploy/k3s/`의 매니페스트
 | `candidate_route_disposition.go` | 각 후보 라우트가 어떻게 끝났는지, 그 전달 권한이 실제로 내용을 디스크에 닿게 했는지 추적합니다 |
 | `candidate_route_entry.go` | 후보 생성 시도마다 고유한 신원을 만들어 증거, 승인, 전달 기록을 연결할 수 있게 합니다 |
 | `evidence_staged_command.go` | 후보 바이트, 워크스페이스, 전달이 최신인 동안에만 스테이징된 검증을 완료 쪽으로 인정합니다 |
-| `evidence_staging_contract.go` | 샌드박스 스테이징 요청, 관찰 결과, 실행 예산, 그리고 그 신원 바인딩을 정의하고 검증합니다 |
+| `internal/wire/staging.go` | 샌드박스 스테이징 요청, 관찰 결과, 실행 예산, 그리고 그 신원 바인딩을 정의하고 검증합니다 |
 | `candidate_mutation_target.go` | 클라이언트가 출력 경로를 선언하지 않았을 때, 파싱된 변경 호출이 후보 전달을 정확한 대상에 고정하는지 검사합니다 |
 | `evidence_syntax.go` | 프록시의 구문 검사 관찰 결과를 정확한 후보 바이트와 구조적 의무에 묶인 증거로 바꿉니다 |
 | `delivery_v3_fallback.go` | V3가 실패하거나 시간 초과된 뒤 쓰인 파일을 추적하고, 아직 최신인 미검사 내용을 최종 요약에서 밝힙니다 |

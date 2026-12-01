@@ -434,3 +434,10 @@ func (e *V3EvidenceEnvelope) DescribesBytes(code string) bool {
 	sum := sha256.Sum256([]byte(code))
 	return hex.EncodeToString(sum[:]) == e.Identity.CandidateContentHash
 }
+
+// ContentSHA256 is the one hash function this side uses to name bytes. It
+// matches contract.content_hash in the V3 service.
+func ContentSHA256(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}

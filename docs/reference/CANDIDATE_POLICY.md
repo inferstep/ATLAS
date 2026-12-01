@@ -947,7 +947,7 @@ baseline showed.
 | `services/proxy/internal/app/task_obligation_kinds.go` | derivation, `baselineWitness` |
 | `services/proxy/internal/app/evidence_syntax.go` | the proxy-owned syntax producer, `workspaceIdentity` |
 | `services/proxy/internal/app/evidence_verification.go` | the client-declared verification producer, and asset authority as this session observed it |
-| `services/proxy/internal/app/evidence_staging_contract.go` | the staging request/result types and their fail-closed validation |
+| `services/proxy/internal/wire/staging.go` | the staging request/result types and their fail-closed validation |
 | `services/proxy/internal/app/evidence_candidate_staging.go` | `stageCandidate` — the one thing that executes |
 | `services/proxy/internal/app/candidate_authorization.go` | `decideAuthorization`, baseline-preservation derivation |
 | `services/proxy/internal/app/delivery_settlement.go` | post-delivery existence settlement |

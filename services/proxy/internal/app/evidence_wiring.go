@@ -193,7 +193,7 @@ func observeCandidateVerification(ctx *AgentContext, path, code string,
 		return nil, nil, false
 	}
 	req := stagingRequestFor(ctx, resolved, code, id, declared)
-	if ok, _ := req.validate(); !ok {
+	if ok, _ := req.Validate(); !ok {
 		// A declared set the staging budget cannot hold whole. Nothing runs:
 		// a partial set is not a smaller obligation.
 		return nil, unmetForAll(declared, ReasonEvidenceTimedOut), false
@@ -219,7 +219,7 @@ func observeCandidateVerification(ctx *AgentContext, path, code string,
 		if r.MutatedTarget || r.MutatedWorkspace {
 			mutated = true
 		}
-		if !r.passedClean() {
+		if !r.PassedClean() {
 			unmet[o.ID] = stagingUnmetReason(r)
 		}
 		// The same execution, kept for the completion gate as well as the
@@ -279,12 +279,12 @@ func groundedDeclaredCommands(ctx *AgentContext, obs []taskcontract.TaskObligati
 // stagingRefusal is why nothing staged may count, for every declared command:
 // the staging did not answer, or its result contradicted the request it
 // answers. Nil when the result may be read.
-func stagingRefusal(declared []taskcontract.TaskObligation, req stagingRequest, result stagingResult,
+func stagingRefusal(declared []taskcontract.TaskObligation, req wire.StagingRequest, result wire.StagingResult,
 	staged bool) map[string]AuthorizationReason {
 	if !staged {
 		return unmetForAll(declared, ReasonProducerUnavailable)
 	}
-	if valid, _ := result.validateAgainst(req); !valid {
+	if valid, _ := result.ValidateAgainst(req); !valid {
 		// The result contradicted the request it answers. Refusing here is
 		// what makes a malformed or forged result worth nothing.
 		return unmetForAll(declared, ReasonEvidenceExecutionFailed)
@@ -342,14 +342,14 @@ func requiredDeclaredCommands(obs []taskcontract.TaskObligation) []taskcontract.
 // exact candidate bytes, the identity the proxy bound them to, and each
 // declared command in order.
 func stagingRequestFor(ctx *AgentContext, resolved, code string,
-	id candidateEvidenceIdentity, declared []taskcontract.TaskObligation) stagingRequest {
+	id candidateEvidenceIdentity, declared []taskcontract.TaskObligation) wire.StagingRequest {
 	hash := contentSHA256(code)
 	generation, stateHash := workspaceIdentity(ctx)
-	req := stagingRequest{
-		WireVersion:    stagingWireVersion,
+	req := wire.StagingRequest{
+		WireVersion:    wire.StagingWireVersion,
 		CandidateBytes: code,
-		Budget:         defaultStagingBudget(),
-		Identity: stagingIdentity{
+		Budget:         wire.DefaultStagingBudget(),
+		Identity: wire.StagingIdentity{
 			RequestID:           requestIDOf(ctx),
 			RouteEntryID:        id.InvocationID,
 			InvocationID:        id.InvocationID,
@@ -362,7 +362,7 @@ func stagingRequestFor(ctx *AgentContext, resolved, code string,
 		},
 	}
 	for i, o := range declared {
-		req.Commands = append(req.Commands, stagingCommand{
+		req.Commands = append(req.Commands, wire.StagingCommand{
 			Text:         o.Subject,
 			Identity:     contentSHA256(o.Subject),
 			ObligationID: o.ID,
@@ -376,26 +376,26 @@ func stagingRequestFor(ctx *AgentContext, resolved, code string,
 // stagingUnmetReason turns one staged outcome into the truthful reason its
 // obligation went unmet. The distinctions are the point: only exited_nonzero
 // and a mutation are facts about the candidate.
-func stagingUnmetReason(r stagingCommandResult) AuthorizationReason {
+func stagingUnmetReason(r wire.StagingCommandResult) AuthorizationReason {
 	switch {
 	case r.MutatedTarget, r.MutatedWorkspace:
 		return ReasonEvidenceExecutionFailed
-	case r.Outcome == stagingUnavailable:
+	case r.Outcome == wire.StagingUnavailable:
 		return ReasonProducerUnavailable
-	case r.Outcome == stagingRefused:
+	case r.Outcome == wire.StagingRefused:
 		return ReasonEvidenceRefused
-	case r.Outcome == stagingTimedOut, r.Outcome == stagingBudgetExceeded:
+	case r.Outcome == wire.StagingTimedOut, r.Outcome == wire.StagingBudgetExceeded:
 		return ReasonEvidenceTimedOut
-	case r.Outcome == stagingResourceExhausted:
+	case r.Outcome == wire.StagingResourceExhausted:
 		// Not ReasonEvidenceExecutionFailed. The command was stopped before it
 		// could answer, so the obligation is unmet for want of an observation
 		// rather than because an observation went against the candidate.
 		return ReasonEvidenceResourceExhausted
-	case r.Outcome == stagingCancelled:
+	case r.Outcome == wire.StagingCancelled:
 		return ReasonEvidenceCancelled
-	case r.Outcome == stagingUnobservable:
+	case r.Outcome == wire.StagingUnobservable:
 		return ReasonProducerNotRun
-	case r.Outcome == stagingExitedNonZero:
+	case r.Outcome == wire.StagingExitedNonZero:
 		return ReasonEvidenceExecutionFailed
 	default:
 		return ReasonEvidenceMissing

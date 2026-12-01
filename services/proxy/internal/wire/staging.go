@@ -1,9 +1,7 @@
-package app
+package wire
 
 import (
 	"strings"
-
-	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 )
 
 // The typed transport for running a client's declared verification commands
@@ -27,69 +25,75 @@ import (
 //
 // This file is transport and validation. It executes nothing.
 
-// stagingWireVersion is the contract this build speaks. An unknown version is
+// StagingWireVersion is the contract this build speaks. An unknown version is
 // refused rather than best-effort decoded: a result whose shape is not the one
 // these checks were written against is a result nobody has checked.
-const stagingWireVersion = "1"
+const StagingWireVersion = "1"
 
-// stagingCommandOutcome is how one staged command ended, in a closed set.
+// StagingCommandOutcome is how one staged command ended, in a closed set.
 //
 // Every way a command can fail to be usable evidence gets its own name. A
 // single "not ok" would make a refusal indistinguishable from a timeout and a
 // mutation indistinguishable from a nonzero exit, and each of those needs a
 // different answer from the thing reading it.
-type stagingCommandOutcome string
+type StagingCommandOutcome string
 
 const (
-	// stagingExitedZero: ran to completion in the foreground and exited 0.
-	stagingExitedZero stagingCommandOutcome = "exited_zero"
-	// stagingExitedNonZero: ran to completion and failed.
-	stagingExitedNonZero stagingCommandOutcome = "exited_nonzero"
-	// stagingTimedOut: killed at the budget's per-command ceiling.
-	stagingTimedOut stagingCommandOutcome = "timed_out"
-	// stagingResourceExhausted: stopped at a memory, process or output
+	// StagingExitedZero: ran to completion in the foreground and exited 0.
+	StagingExitedZero StagingCommandOutcome = "exited_zero"
+	// StagingExitedNonZero: ran to completion and failed.
+	StagingExitedNonZero StagingCommandOutcome = "exited_nonzero"
+	// StagingTimedOut: killed at the budget's per-command ceiling.
+	StagingTimedOut StagingCommandOutcome = "timed_out"
+	// StagingResourceExhausted: stopped at a memory, process or output
 	// ceiling. NOT a failure of the candidate: the command never reached its
 	// own conclusion, so it demonstrates nothing about the bytes it was
 	// pointed at. It exits non-zero exactly like a failing test, which is why
 	// it needs its own name rather than sharing exited_nonzero.
-	stagingResourceExhausted stagingCommandOutcome = "resource_exhausted"
-	// stagingCancelled: the request was cancelled while it ran.
-	stagingCancelled stagingCommandOutcome = "cancelled"
-	// stagingRefused: a safety check or the executor declined to run it.
-	stagingRefused stagingCommandOutcome = "refused"
-	// stagingMutatedTarget: the command changed the candidate it was meant to
+	StagingResourceExhausted StagingCommandOutcome = "resource_exhausted"
+	// StagingCancelled: the request was cancelled while it ran.
+	StagingCancelled StagingCommandOutcome = "cancelled"
+	// StagingRefused: a safety check or the executor declined to run it.
+	StagingRefused StagingCommandOutcome = "refused"
+	// StagingMutatedTarget: the command changed the candidate it was meant to
 	// be testing. Whatever it proves, it does not prove it about the bytes
 	// that would be delivered.
-	stagingMutatedTarget stagingCommandOutcome = "mutated_target"
-	// stagingMutatedWorkspace: it changed inputs outside what a test may
+	StagingMutatedTarget StagingCommandOutcome = "mutated_target"
+	// StagingMutatedWorkspace: it changed inputs outside what a test may
 	// touch, so the next command in the set would run against a workspace the
 	// binding no longer describes.
-	stagingMutatedWorkspace stagingCommandOutcome = "mutated_workspace"
-	// stagingUnobservable: the executor could not describe the state either
+	StagingMutatedWorkspace StagingCommandOutcome = "mutated_workspace"
+	// StagingUnobservable: the executor could not describe the state either
 	// side of the run. Not a pass and not a failure: no observation was made.
-	stagingUnobservable stagingCommandOutcome = "unobservable"
-	// stagingBudgetExceeded: the declared set could not be run inside the
+	StagingUnobservable StagingCommandOutcome = "unobservable"
+	// StagingBudgetExceeded: the declared set could not be run inside the
 	// staging budget. The set is incomplete, never partially complete.
-	stagingBudgetExceeded stagingCommandOutcome = "budget_exceeded"
-	// stagingUnavailable: no staging path could be reached at all.
-	stagingUnavailable stagingCommandOutcome = "unavailable"
+	StagingBudgetExceeded StagingCommandOutcome = "budget_exceeded"
+	// StagingUnavailable: no staging path could be reached at all.
+	StagingUnavailable StagingCommandOutcome = "unavailable"
 )
 
-var stagingCommandOutcomes = map[stagingCommandOutcome]bool{
-	stagingExitedZero: true, stagingExitedNonZero: true, stagingTimedOut: true,
-	stagingCancelled: true, stagingRefused: true, stagingMutatedTarget: true,
-	stagingMutatedWorkspace: true, stagingUnobservable: true,
-	stagingBudgetExceeded: true, stagingUnavailable: true,
-	stagingResourceExhausted: true,
+var stagingCommandOutcomes = map[StagingCommandOutcome]bool{
+	StagingExitedZero: true, StagingExitedNonZero: true, StagingTimedOut: true,
+	StagingCancelled: true, StagingRefused: true, StagingMutatedTarget: true,
+	StagingMutatedWorkspace: true, StagingUnobservable: true,
+	StagingBudgetExceeded: true, StagingUnavailable: true,
+	StagingResourceExhausted: true,
 }
 
-// stagingIdentity is everything a staging run and its result are about.
+// IsStagingCommandOutcome reports whether outcome is in the closed set of
+// staged command outcomes.
+func IsStagingCommandOutcome(outcome StagingCommandOutcome) bool {
+	return stagingCommandOutcomes[outcome]
+}
+
+// StagingIdentity is everything a staging run and its result are about.
 //
 // Carried on the request and echoed on the result, and compared field by field
 // before anything is believed. One candidate may not borrow another's run, one
 // invocation may not borrow another's, and a result about a workspace two
 // mutations ago is about a workspace that no longer exists.
-type stagingIdentity struct {
+type StagingIdentity struct {
 	RequestID string `json:"request_id"`
 	// RouteEntryID is the entry of the candidate-generation route this
 	// staging run belongs to. Carried so evidence produced from it stays
@@ -108,8 +112,8 @@ type stagingIdentity struct {
 	WorkspaceStateHash  string `json:"workspace_state_hash"`
 }
 
-// matches reports whether two identities describe the same thing.
-func (s stagingIdentity) matches(other stagingIdentity) (bool, string) {
+// Matches reports whether two identities describe the same thing.
+func (s StagingIdentity) Matches(other StagingIdentity) (bool, string) {
 	for _, f := range []struct{ name, a, b string }{
 		{"request_id", s.RequestID, other.RequestID},
 		{"invocation_id", s.InvocationID, other.InvocationID},
@@ -129,7 +133,8 @@ func (s stagingIdentity) matches(other stagingIdentity) (bool, string) {
 	return true, ""
 }
 
-func (s stagingIdentity) complete() (bool, string) {
+// Complete reports whether the identity carries every required field.
+func (s StagingIdentity) Complete() (bool, string) {
 	for _, f := range []struct{ name, value string }{
 		{"request_id", s.RequestID}, {"invocation_id", s.InvocationID},
 		{"candidate_instance_id", s.CandidateInstanceID},
@@ -146,14 +151,14 @@ func (s stagingIdentity) complete() (bool, string) {
 	return true, ""
 }
 
-// stagingCommand is one declared command, with its position in the set.
+// StagingCommand is one declared command, with its position in the set.
 //
 // Text and identity travel together and are used for different things: the
 // text is handed to the executor and never recorded, the identity is recorded
 // and never executed. Index and count make the set explicit, so a result
 // describing three of four commands is visibly incomplete rather than looking
 // like a complete run of three.
-type stagingCommand struct {
+type StagingCommand struct {
 	// Text is the exact command the client declared. It never enters a log,
 	// a record or telemetry.
 	Text string `json:"-"`
@@ -165,38 +170,38 @@ type stagingCommand struct {
 	Count        int    `json:"command_count"`
 }
 
-// stagingRequest is one candidate and the complete set of commands its task
+// StagingRequest is one candidate and the complete set of commands its task
 // declared. Nothing about the TaskContract beyond this reaches the executor:
 // not the mode, not the outputs, not the prose, not the authority itself.
-type stagingRequest struct {
+type StagingRequest struct {
 	WireVersion string          `json:"wire_version"`
-	Identity    stagingIdentity `json:"identity"`
+	Identity    StagingIdentity `json:"identity"`
 	// CandidateBytes are materialised into the isolated workspace and never
 	// written to the production one.
 	CandidateBytes string `json:"-"`
-	Commands       []stagingCommand
-	Budget         stagingBudget
+	Commands       []StagingCommand
+	Budget         StagingBudget
 }
 
-// validate refuses a request that cannot produce a checkable result.
+// Validate refuses a request that cannot produce a checkable result.
 //
 // Fails closed on an unknown version, an incomplete identity, an empty or
 // over-budget set, a duplicate command identity, a command whose index or
 // count contradicts the set, or a command with no text to run.
-func (r stagingRequest) validate() (bool, string) {
-	if r.WireVersion != stagingWireVersion {
+func (r StagingRequest) Validate() (bool, string) {
+	if r.WireVersion != StagingWireVersion {
 		return false, "unknown staging wire version " + r.WireVersion
 	}
-	if ok, why := r.Identity.complete(); !ok {
+	if ok, why := r.Identity.Complete(); !ok {
 		return false, why
 	}
-	if contentSHA256(r.CandidateBytes) != r.Identity.CandidateHash {
+	if ContentSHA256(r.CandidateBytes) != r.Identity.CandidateHash {
 		return false, "candidate bytes are not the candidate the identity names"
 	}
 	if len(r.Commands) == 0 {
 		return false, "no declared commands to stage"
 	}
-	if ok, why := r.Budget.validate(); !ok {
+	if ok, why := r.Budget.Validate(); !ok {
 		return false, why
 	}
 	if len(r.Commands) > r.Budget.MaxCommands {
@@ -204,7 +209,7 @@ func (r stagingRequest) validate() (bool, string) {
 	}
 	seen := map[string]bool{}
 	for i, c := range r.Commands {
-		if ok, why := c.validate(); !ok {
+		if ok, why := c.Validate(); !ok {
 			return false, why
 		}
 		if seen[c.Identity] {
@@ -218,13 +223,13 @@ func (r stagingRequest) validate() (bool, string) {
 	return true, ""
 }
 
-// validate refuses a command with no text, an identity that does not name its
+// Validate refuses a command with no text, an identity that does not name its
 // text, or no obligation.
-func (c stagingCommand) validate() (bool, string) {
+func (c StagingCommand) Validate() (bool, string) {
 	if strings.TrimSpace(c.Text) == "" {
 		return false, "a declared command has no text"
 	}
-	if c.Identity != contentSHA256(c.Text) {
+	if c.Identity != ContentSHA256(c.Text) {
 		return false, "command identity does not name its command"
 	}
 	if strings.TrimSpace(c.ObligationID) == "" {
@@ -233,17 +238,17 @@ func (c stagingCommand) validate() (bool, string) {
 	return true, ""
 }
 
-// stagingCommandResult is what the executor observed about one command.
+// StagingCommandResult is what the executor observed about one command.
 //
 // Identities, hashes, an outcome and an exit status. No command text, no
 // candidate bytes, no stdout, no stderr, no diagnostic prose -- an executor
 // that returned any of those would be handing the caller content to log.
-type stagingCommandResult struct {
+type StagingCommandResult struct {
 	CommandIdentity string                `json:"command_identity"`
 	ObligationID    string                `json:"obligation_id"`
 	Index           int                   `json:"command_index"`
 	Count           int                   `json:"command_count"`
-	Outcome         stagingCommandOutcome `json:"outcome"`
+	Outcome         StagingCommandOutcome `json:"outcome"`
 	// ExitStatus is meaningful only for exited_zero and exited_nonzero.
 	ExitStatus int `json:"exit_status"`
 
@@ -258,11 +263,11 @@ type stagingCommandResult struct {
 	MutatedWorkspace bool `json:"mutated_workspace"`
 }
 
-// stagingResult is the complete answer for one candidate.
-type stagingResult struct {
+// StagingResult is the complete answer for one candidate.
+type StagingResult struct {
 	WireVersion string                 `json:"wire_version"`
-	Identity    stagingIdentity        `json:"identity"`
-	Commands    []stagingCommandResult `json:"commands"`
+	Identity    StagingIdentity        `json:"identity"`
+	Commands    []StagingCommandResult `json:"commands"`
 	// Complete is true only when every declared command in the set ran and was
 	// observed. A partial set is never complete, whatever its members say.
 	Complete bool `json:"complete"`
@@ -270,20 +275,20 @@ type stagingResult struct {
 	WorkspaceDestroyed bool `json:"workspace_destroyed"`
 }
 
-// validateAgainst refuses a result that does not answer the request it claims
+// ValidateAgainst refuses a result that does not answer the request it claims
 // to answer.
 //
 // Every failure here is a fail-closed: an unknown version, an identity that
 // does not match, a duplicate, an unknown outcome, a count that contradicts
 // the set, or a command the request never asked for.
-func (res stagingResult) validateAgainst(req stagingRequest) (bool, string) {
-	if res.WireVersion != stagingWireVersion {
+func (res StagingResult) ValidateAgainst(req StagingRequest) (bool, string) {
+	if res.WireVersion != StagingWireVersion {
 		return false, "unknown staging wire version " + res.WireVersion
 	}
-	if ok, why := res.Identity.matches(req.Identity); !ok {
+	if ok, why := res.Identity.Matches(req.Identity); !ok {
 		return false, "result identity mismatch: " + why
 	}
-	asked := map[string]stagingCommand{}
+	asked := map[string]StagingCommand{}
 	for _, c := range req.Commands {
 		asked[c.Identity] = c
 	}
@@ -297,7 +302,7 @@ func (res stagingResult) validateAgainst(req stagingRequest) (bool, string) {
 			return false, "duplicate command identity in one result"
 		}
 		seen[r.CommandIdentity] = true
-		if ok, why := r.validateAgainst(want); !ok {
+		if ok, why := r.ValidateAgainst(want); !ok {
 			return false, why
 		}
 	}
@@ -307,10 +312,10 @@ func (res stagingResult) validateAgainst(req stagingRequest) (bool, string) {
 	return true, ""
 }
 
-// validateAgainst refuses a command's result with an unknown outcome, another
+// ValidateAgainst refuses a command's result with an unknown outcome, another
 // obligation, index or count than the command it answers, or derived flags
 // that contradict its hashes.
-func (r stagingCommandResult) validateAgainst(want stagingCommand) (bool, string) {
+func (r StagingCommandResult) ValidateAgainst(want StagingCommand) (bool, string) {
 	if !stagingCommandOutcomes[r.Outcome] {
 		return false, "unknown staging outcome " + string(r.Outcome)
 	}
@@ -330,17 +335,17 @@ func (r stagingCommandResult) validateAgainst(want stagingCommand) (bool, string
 	return true, ""
 }
 
-// passedClean reports whether the exact command exited zero having changed
+// PassedClean reports whether the exact command exited zero having changed
 // neither the candidate it was testing nor anything else it could see. A
 // command that rewrote its own subject proved something about bytes that no
 // longer exist. Every check of whether a staged command passed asks here.
-func (r stagingCommandResult) passedClean() bool {
-	return r.Outcome == stagingExitedZero && !r.MutatedTarget && !r.MutatedWorkspace
+func (r StagingCommandResult) PassedClean() bool {
+	return r.Outcome == StagingExitedZero && !r.MutatedTarget && !r.MutatedWorkspace
 }
 
 // --- budget -------------------------------------------------------------------
 
-// stagingBudget is what staging is allowed to spend, stated separately from
+// StagingBudget is what staging is allowed to spend, stated separately from
 // the TaskContract's maximum.
 //
 // MaxTaskContractEntries is an input-validation ceiling -- it says what a
@@ -348,7 +353,7 @@ func (r stagingCommandResult) passedClean() bool {
 // commands per candidate because the wire permits 64 is how a validation limit
 // becomes an execution policy, so the two are kept apart and this one is
 // deliberately small.
-type stagingBudget struct {
+type StagingBudget struct {
 	// MaxCommands is how many declared commands one candidate may run.
 	MaxCommands int
 	// PerCommandTimeoutSec bounds a single command.
@@ -359,11 +364,11 @@ type stagingBudget struct {
 	MaxCandidates int
 }
 
-// defaultStagingBudget is the shipped policy. Small on purpose: a task whose
+// DefaultStagingBudget is the shipped policy. Small on purpose: a task whose
 // complete declared set does not fit has no closure path, and finding that out
 // cheaply is better than half-running it.
-func defaultStagingBudget() stagingBudget {
-	return stagingBudget{
+func DefaultStagingBudget() StagingBudget {
+	return StagingBudget{
 		MaxCommands:          4,
 		PerCommandTimeoutSec: 60,
 		TotalTimeoutSec:      180,
@@ -371,8 +376,10 @@ func defaultStagingBudget() stagingBudget {
 	}
 }
 
-func (b stagingBudget) validate() (bool, string) {
-	if b.MaxCommands <= 0 || b.MaxCommands > taskcontract.MaxTaskContractEntries {
+// Validate refuses a budget with non-positive bounds, a command ceiling above
+// MaxTaskContractEntries, or a per-command timeout exceeding the total timeout.
+func (b StagingBudget) Validate() (bool, string) {
+	if b.MaxCommands <= 0 || b.MaxCommands > MaxTaskContractEntries {
 		return false, "staging command budget is out of range"
 	}
 	if b.PerCommandTimeoutSec <= 0 || b.TotalTimeoutSec <= 0 {
