@@ -695,8 +695,9 @@ in one place.
 - A run of a group holds only when every one of its tests was collected,
   none failed and none was skipped. pytest ends with status 0 for a run in
   which tests were skipped, and a missing package skips a whole file with
-  no other sign: the five sandbox and model files import `httpx` with
-  `importorskip`. So no job reads the status of pytest here.
+  no other sign: four of the five sandbox and model files import `httpx` with
+  `importorskip`, and `test_engine_conformance.py` skips each of its tests
+  when `httpx` is absent. So no job reads the status of pytest here.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
 - `sandbox tests (containerized)` builds the sandbox image from the change

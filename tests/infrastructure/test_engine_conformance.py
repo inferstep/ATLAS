@@ -13,11 +13,14 @@ import uuid
 
 import pytest
 
-# importorskip, not a plain import — see test_llm.py: keeps collection working without the integration packages.
-httpx = pytest.importorskip("httpx")
+
+@pytest.fixture(autouse=True)
+def needs_httpx():
+    # Not at import: pytest must collect the five tests also where the integration packages are absent.
+    pytest.importorskip("httpx")
 
 
-def test_a_request_with_a_required_tool_gives_one_call_of_that_tool(llama_client: httpx.Client):
+def test_a_request_with_a_required_tool_gives_one_call_of_that_tool(llama_client):
     response = llama_client.post("/v1/chat/completions", json={
         "messages": [{"role": "user", "content": "What is the weather in Paris?"}],
         "tools": [{"type": "function", "function": {
@@ -35,11 +38,13 @@ def test_a_request_with_a_required_tool_gives_one_call_of_that_tool(llama_client
     assert len(message["tool_calls"]) == 1, message
     function = message["tool_calls"][0]["function"]
     assert function["name"] == "get_weather"
-    assert "city" in json.loads(function["arguments"]), function["arguments"]
+    arguments = json.loads(function["arguments"])
+    assert isinstance(arguments, dict), arguments
+    assert isinstance(arguments.get("city"), str), arguments
 
 
-def test_a_stream_with_a_required_tool_gives_one_call_of_that_tool(llama_client: httpx.Client):
-    names = {}      # the index of a tool call in the stream -> the name of its tool
+def test_a_stream_with_a_required_tool_gives_one_call_of_that_tool(llama_client):
+    names = {}      # the index of a tool call in the stream -> the name of its tool, joined from the chunks
     arguments = {}  # the index of a tool call in the stream -> its arguments, joined from the chunks
     with llama_client.stream("POST", "/v1/chat/completions", json={
         "messages": [{"role": "user", "content": "What is the weather in Paris?"}],
@@ -55,29 +60,34 @@ def test_a_stream_with_a_required_tool_gives_one_call_of_that_tool(llama_client:
     }) as response:
         assert response.status_code == 200
         for line in response.iter_lines():
-            if not line.startswith("data: ") or line == "data: [DONE]":
+            if not line.startswith("data:") or line[len("data:"):].strip() == "[DONE]":
                 continue
-            for choice in json.loads(line[len("data: "):])["choices"]:
+            for choice in json.loads(line[len("data:"):])["choices"]:
                 for call in choice["delta"].get("tool_calls") or []:
                     function = call.get("function", {})
-                    if function.get("name"):
-                        names[call["index"]] = function["name"]
-                    arguments[call["index"]] = arguments.get(call["index"], "") + function.get("arguments", "")
+                    names[call["index"]] = names.get(call["index"], "") + (function.get("name") or "")
+                    arguments[call["index"]] = arguments.get(call["index"], "") + (function.get("arguments") or "")
 
+    # A second call in the stream has its own index, so it shows here as a second key.
     assert names == {0: "get_weather"}
-    assert "city" in json.loads(arguments[0]), arguments
+    assert list(arguments) == [0], arguments
+    arguments = json.loads(arguments[0])
+    assert isinstance(arguments, dict), arguments
+    assert isinstance(arguments.get("city"), str), arguments
 
 
-def test_tokenize_gives_the_tokens_of_a_text(llama_client: httpx.Client):
+def test_tokenize_gives_the_tokens_of_a_text(llama_client):
     response = llama_client.post("/tokenize", json={"content": "def add(a, b):\n    return a + b\n"})
 
     assert response.status_code == 200, response.text[:300]
     tokens = response.json()["tokens"]
     assert isinstance(tokens, list)
     assert len(tokens) > 0
+    # type(...) is int, not isinstance: True and False are not token identifiers.
+    assert all(type(token) is int for token in tokens), tokens
 
 
-def test_a_second_request_with_the_same_long_prefix_reuses_the_prompt_cache(llama_client: httpx.Client):
+def test_a_second_request_with_the_same_long_prefix_reuses_the_prompt_cache(llama_client):
     # The prefix starts with a new random value, so the slot holds no part of it before the first request.
     prefix = f"Session {uuid.uuid4()}. " + "The quick brown fox jumps over the lazy dog. " * 150
 
@@ -101,11 +111,13 @@ def test_a_second_request_with_the_same_long_prefix_reuses_the_prompt_cache(llam
     # timings.prompt_n is the number of prompt tokens that the engine had to evaluate for the request.
     evaluated_first = first.json()["timings"]["prompt_n"]
     evaluated_second = second.json()["timings"]["prompt_n"]
-    assert evaluated_first > 1000, evaluated_first
-    assert evaluated_second < evaluated_first, (evaluated_first, evaluated_second)
+    assert type(evaluated_first) is int and type(evaluated_second) is int, (evaluated_first, evaluated_second)
+    assert 0 <= evaluated_second < evaluated_first, (evaluated_first, evaluated_second)
+    # The two prompts have the same number of tokens, so only the cache can make the second number smaller.
+    assert first.json()["usage"]["prompt_tokens"] == second.json()["usage"]["prompt_tokens"]
 
 
-def test_a_request_for_one_token_gives_the_log_probability_of_that_token(llama_client: httpx.Client):
+def test_a_request_for_one_token_gives_the_log_probability_of_that_token(llama_client):
     response = llama_client.post("/v1/chat/completions", json={
         "messages": [{"role": "user", "content": "Is 2 + 2 equal to 4? Answer yes or no."}],
         "logprobs": True,
@@ -115,5 +127,6 @@ def test_a_request_for_one_token_gives_the_log_probability_of_that_token(llama_c
 
     assert response.status_code == 200, response.text[:300]
     first_token = response.json()["choices"][0]["logprobs"]["content"][0]
-    assert isinstance(first_token["logprob"], (int, float)), first_token
+    # type(...) in, not isinstance: False is not a log-probability, and Python reads it as 0.
+    assert type(first_token["logprob"]) in (int, float), first_token
     assert first_token["logprob"] <= 0, first_token
