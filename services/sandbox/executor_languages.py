@@ -360,7 +360,7 @@ def _python_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
     if result["returncode"] == 0:
         return []
 
-    # py_compile puts the line number and the diagnostic on separate lines.
+    # py_compile puts the line number on a separate line. The caller uses "line N" to find the broken source line.
     stderr = result.get("stderr", "")
     errors = []
     lineno = None
@@ -396,6 +396,7 @@ _FILE_SYNTAX_CHECKS = {
 
 def _syntax_check_impl(lang: str, code: str, workspace: Path, filename: Optional[str] = None) -> List[str]:
     """Language-specific syntax checking. Returns list of error strings."""
+    # Reject path-traversal filenames before any language checker writes a file.
     if filename:
         _safe_overlay_path(filename)
 

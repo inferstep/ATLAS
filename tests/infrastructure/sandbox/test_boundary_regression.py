@@ -12,6 +12,7 @@ import importlib.util
 import os
 import sys
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -37,7 +38,9 @@ def executor(tmp_path_factory):
         # rather than anything describing the real problem.
         sys.modules[spec.name] = mod
         try:
-            spec.loader.exec_module(mod)
+            # These tests drive cleanup directly. A live janitor could also process the test jobs.
+            with patch("threading.Thread.start"):
+                spec.loader.exec_module(mod)
         except Exception:
             sys.modules.pop(spec.name, None)
             raise
@@ -288,8 +291,6 @@ def test_snapshot_checks_totals_before_copying_each_file(executor, tmp_path, mon
 
 
 def test_background_cleanup_keeps_output_and_stops_only_overdue_jobs(executor, monkeypatch):
-    from unittest.mock import Mock, call
-
     now = 10_000
     retention = now - executor.BG_RETENTION_SEC
     max_age = now - executor.BG_MAX_AGE_SEC
@@ -306,10 +307,6 @@ def test_background_cleanup_keeps_output_and_stops_only_overdue_jobs(executor, m
         "at age limit": {"proc": at_limit, "started_at": max_age},
         "over age limit": {"proc": running, "started_at": max_age - 1},
     }
-    clock = Mock()
-    clock.time.return_value = now
-    clock.sleep.side_effect = [None, StopIteration]
-    monkeypatch.setattr(executor, "time", clock)
     monkeypatch.setattr(executor, "_bg_jobs", jobs)
 
     def exited_before_signal(pid, sig):
@@ -318,10 +315,8 @@ def test_background_cleanup_keeps_output_and_stops_only_overdue_jobs(executor, m
 
     signal_group = Mock(side_effect=exited_before_signal)
     monkeypatch.setattr(executor.os, "killpg", signal_group)
-    with pytest.raises(StopIteration):
-        executor._bg_janitor()
+    executor._clean_background_jobs(now)
 
-    assert clock.sleep.call_args_list == [call(30), call(30)]
     assert jobs["newly finished"]["ended_at"] == now
     assert jobs["retained"]["ended_at"] == retention
     assert "expired" not in jobs

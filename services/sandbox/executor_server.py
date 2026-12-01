@@ -617,13 +617,16 @@ def _bg_drain_stream(job_id: str, stream_name: str, fh):
 
 
 def _clean_background_jobs(now: float):
+    """Record the first observed completion in ended_at so unpolled jobs retain their output for the full retention period.
+
+    Stop jobs older than BG_MAX_AGE_SEC so abandoned servers cannot exhaust the container's process limit (pids_limit).
+    """
     with _bg_lock:
         for job_id, job in list(_bg_jobs.items()):
             proc = job["proc"]
             if proc.poll() is not None:
                 ended = job.get("ended_at")
                 if not ended:
-                    # Keep the output from the first time we observe completion.
                     job["ended_at"] = now
                 elif ended < now - BG_RETENTION_SEC:
                     del _bg_jobs[job_id]
