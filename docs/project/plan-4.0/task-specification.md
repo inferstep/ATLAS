@@ -25,6 +25,7 @@ The plan is the folder `docs/project/plan-4.0/`. The plan uses some words in oth
 - **Slot window**: the 32,768 tokens of one engine slot. Each arm has two slots (7.3, line 40).
 - **Bare arm**: arm A of the plan. The client talks to the engine, with nothing between them (7.3, line 33).
 - **ATLAS arm**: arm B of the plan. The ATLAS 4.0 release candidate runs between the client and the engine (7.3, line 34).
+- **3.x arms**: the 3.x baseline arm (`baseline_arm.py`) and the 3.x ATLAS arm (`atlas_arm.py`), both in `scripts/eval/`. Neither uses OpenCode, and neither is arm A or arm B. The plan gives ATLAS 3.x no arm, because its agent loop is a different client (7.3, line 45).
 - **Arm C**: the arm that Gate G0 names (8.2, line 82).
 - **Gate G0**: the gate that follows Phases 0 and 1 (8.2, line 56). It has three results: GO, NO DIFFERENCE and STOP (8-roadmap.md, lines 80 to 84).
 - **Gate G3**: the gate that follows Phase 3 (8.2, line 60).
@@ -95,7 +96,7 @@ tasks/<task name>/
   controls/fail/   wrong-answer control, as an overlay on seed/
 ```
 
-The blank form below is the first JSON block of this guide. The author sets each value before any run.
+The blank form below is the first JSON block of this guide. Each `null` in it marks a value that the author sets before any run. `early_fact` stays `null` for a task that is not long.
 
 ```json
 {
@@ -108,13 +109,13 @@ The blank form below is the first JSON block of this guide. The author sets each
   "limit_tokens": null,
   "stratum": null,
   "text_tokens": null,
-  "tokenizer": null,
+  "tokenizer": {"name": null, "sha256": null},
   "obligations": [],
   "reference_files": [],
   "early_fact": null,
   "unrelated_messages": [],
-  "kind": null,
-  "lang": null
+  "kind": "",
+  "lang": ""
 }
 ```
 
@@ -125,17 +126,17 @@ The blank form below is the first JSON block of this guide. The author sets each
 | `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, line 26). | Read by the harness |
 | `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 103). |
 | `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing (suite.py, line 73). This guide allows no default. |
-| `limit_calls` | A whole number. The most model calls that a run may make (decision 1). | Row 0.0 must read it |
-| `limit_tokens` | A whole number. The most tokens that a run may use (section 3). | Row 0.0 must read it |
+| `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Row 0.0 must read it |
+| `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Row 0.0 must read it |
 | `stratum` | `short`, `medium` or `long` (section 4). | Row 0.0 must read it |
 | `text_tokens` | The number of tokens in the text to read (section 4). | Row 0.0 must read it |
-| `tokenizer` | The name of the tokenizer that counted `text_tokens`, and its file hash (decision 12). | Row 0.0 must read it |
+| `tokenizer` | An object with two keys. `name` is the name of the tokenizer that counted `text_tokens`. `sha256` is the SHA-256 value of its file (decision 12). | Row 0.0 must read it |
 | `obligations` | One entry for each obligation. Each entry has a `name` and a `message` number. A short task has one entry. | Row 0.0 must read it |
 | `reference_files` | The path of each file that the reference solution reads or changes. | Row 0.0 must read it |
 | `early_fact` | Long tasks only: an object with `fact`, `early_step` and `later_step` (section 4). Otherwise `null`. | Row 0.0 must read it |
 | `unrelated_messages` | Session scripts only: a list with the number of each unrelated message (section 5). Otherwise `[]`. | Row 0.0 must read it |
-| `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, lines 27 and 28). | Read by the harness |
-| `lang` | Optional. A label for the language of the task (harness README, line 27). | Read by the harness |
+| `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, lines 27 and 28). Use `""` or omit the key. Never `null`. | Read by the harness |
+| `lang` | Optional. A label for the language of the task (harness README, line 27). Use `""` or omit the key. Never `null`. | Read by the harness |
 
 The harness reads seven of the sixteen keys today (suite.py, lines 67 to 74). Row 0.0 must read the other nine (section 8, item 13).
 
@@ -210,13 +211,13 @@ The harness keeps the first non-blank line of standard output as the reason. If 
 
 - Each task has a call limit and a token limit. Both arms use the same two limits for each task (7.3, line 43).
 - The call limit counts model calls. The plan sets the limit "in turns" (7.3, line 43). Decision 1 explains the choice.
-- Every model call counts toward the call limit. That includes a failed call and a side call.
-- The tokens of a run are the sum of the total tokens of each model call (decision 17; gap A8). Each total is the one that the call reports (baseline_arm.py, line 86).
+- Every model call counts toward the call limit. That includes a failed call and a side call. Arm A has nothing between the client and the engine (7.3, line 33). Row 0.0 must find a source for its counts (gap B15).
+- The tokens of a run are the sum of the total tokens of each model call (decision 17; gap A8). Each total is the one that the call reports. The 3.x baseline arm reads it at baseline_arm.py, line 86.
 - A model call with no reported total is a harness error. The harness must not count it as zero (section 8, item 4; gap B7).
 - The limits cover the whole run. In a session script, they cover all messages.
 - Before each model call, the harness checks both limits (section 8, item 5; gap B8). It ends the run before the call when the calls so far reach the call limit. It also ends the run when the tokens so far reach or pass the token limit.
 - A run stays inside a limit when its total is at or below that limit. A call that starts inside both limits can end above the token limit. Such a run is outside the limits, and its workspace is not delivered (decision 11).
-- A run ends when its arm sends the done signal, or when a limit ends it. The done signal is a `done` call in the bare arm (baseline_arm.py, lines 72 and 73). It is a `done` event in the ATLAS arm (atlas_arm.py, line 52). The check then grades the final workspace (decision 18; gap A7).
+- A run ends when the client stops after the final reply of the last message, or when a limit ends it. The final reply is the last text of the model in the task (3b-session-task-turn.md, line 172). Row 0.0 must confirm the stop signal of the pinned client (gap A7). The check then grades the final workspace (decision 18).
 - A run has no time limit (7.3, line 43). Only the check has one. The current harness applies one time budget to each suite (gaps B1 and B2).
 - A task is delivered when the check passes on the final workspace, and the run stays inside both limits (7.6, line 110).
 
@@ -253,7 +254,7 @@ A long task meets every condition below. "Several" means three or more (decision
 - It has at least three obligations.
 - It has an early-fact step. An early step gives a fact, and a later step depends on that fact (7.5, line 82).
 
-The `early_fact` key has three parts. `fact` states the fact in one sentence. `early_step` names the file or output that gives it. `later_step` names the obligation that needs it.
+The `early_fact` key has three parts. Its `fact` key states the fact in one sentence. Its `early_step` key names the file or output that gives it. Its `later_step` key names the obligation that needs it.
 
 For each long task:
 
@@ -297,6 +298,7 @@ Calibration places each candidate task. Only the bare arm runs in calibration (7
 - A quick pass is a task that the bare arm delivers with both calibration seeds. Each of those runs uses at most a quarter of each limit (decision 3; gap A17). A quick pass moves to the regression group (7.4, line 60).
 - A task that the bare arm fails with both seeds stays in the main set when it meets this guide (7.4, line 61; gap A15).
 - A task that the bare arm delivers with one seed and fails with the other stays in the main set. It must still meet this guide (decision 13).
+- A task that the bare arm delivers with both seeds, but is not a quick pass, stays in the main set (decision 3).
 - The target: the bare arm passes 20 % to 60 % of the main set (7.4, line 62). Decision 6 counts runs. Row 0.2 sets the same target for the development split.
 - If the set misses the target, the author changes the set by the difficulty properties of the tasks. The author does not change it by single results (7.4, line 62).
 - A changed task is calibrated again. Its earlier calibration describes the old task.
@@ -337,7 +339,7 @@ Row 0.0 must do each of these before any task enters a split. Each item names th
 
 1. Read `limit_calls` and `limit_tokens` for each task. Do not give the suite one shared limit (gap B1).
 2. Give no run a time limit. Apply `grader_timeout_s` to the check only (gap B2; 7.3, line 43).
-3. Count every model call of each arm, including failed calls (decision 1).
+3. Count every model call of each arm, including failed calls (decision 1). Find a source for the counts of arm A (gap B15).
 4. Sum the total tokens of each model call of a run. Treat a call with no total as a harness error (gap B7; decision 17).
 5. Check both limits before each model call. End the run before a call when a limit is reached (gap B8).
 6. Read the folder `messages/`. Send each message after the reply to the message before it (gap B5; 7.5, line 87).
@@ -350,14 +352,14 @@ Row 0.0 must do each of these before any task enters a split. Each item names th
 13. Read every key of section 1, and the folder `messages/`. Today the loader reads seven keys (gaps B5 and B6).
 14. Take a run seed as an input for each run (7.7, line 132).
 15. Report aggregates per arm. Also report the share of obligations met for each long task, and session scripts as a subgroup (gap B10; 7.5, lines 91 and 106).
-16. Name in the registration each difference between the bare arm and arm A. The differences are its own loop, its reply cap, its sampler settings and its own context fitting (gaps B11, B13 and B14). The plan asks for the arms and the sampler settings in the registration (7.3, lines 33, 34 and 41).
-17. End each run at its done signal, or at a limit (decision 18; gap B12).
+16. Run arm A with the pinned OpenCode client and default settings. Register the client version, the engine commit, the model file hash and the sampler settings (7.3, line 41). Register each allowed client difference (7.3, line 38). The allowed differences are the model address, the API (application programming interface) key and the context limit.
+17. End each run after the final reply of its last message, or at a limit (decision 18; gap B12).
 
 ## 9. Pre-entry checklist
 
 Before a task enters a split, its author confirms each item:
 
-- Every key in section 1 has its value, or the empty value that section 1 allows.
+- Every key in section 1 has a value of the type that section 1 gives. Only `early_fact` stays `null`, and only for a task that is not a long task. The keys `kind` and `lang` are `""` or omitted.
 - The text to read matches the token count and the tokenizer in the form (section 4).
 - The stratum and each property match sections 4 and 5.
 - The limits are set. The author records how they were chosen (gap A14).
@@ -380,14 +382,14 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 8. **The candidate pool freezes early.** Options: before Phase 3 ends (7.4, line 69), or before Gate G3 (roadmap row 1.12). The choice is the earlier date: before the first calibration run, or before Phase 3 ends, whichever comes first. Calibration selects from the pool, so the pool must stay fixed while calibration runs. Reversal cost: a later freeze lets the pool change during Phase 3.
 9. **The registration merges before the proof run.** Options: before the first run of the confirmation split (7.7, line 151), or before the proof run. Calibration runs on the split before the registration (7.4, line 57). The registration lists the tasks that calibration selects. So this guide reads the "first run" in 7.7 as the first proof run. Reversal cost: the dates of the registration and of the calibration records change. Gap A3 records the conflict.
 10. **Labels follow each request.** Options: after each model call, or after each request of the client (7.5, line 84). The choice is each request. Release 4.0 has no sub-turn tool calls (plan README, section 4; Part 3a, section 3a.5). So only the client's tool calls change the workspace. A label taken after a request sees the calls before it. Reversal cost: the record format and the inputs of the turn verifier change. Gap A6 records the open timing point.
-11. **A call that crosses the token limit ends the run outside the limit.** Options: stop before any call that might cross the limit, or let the call finish and count the run as outside. The first option needs a known cap on the size of each reply. The bare loop caps each reply at 8,192 tokens (baseline_arm.py, line 29). The plan names no reply cap for arm A (7.3, line 33). The choice is the second option. Reversal cost: the delivery rule changes for every run.
+11. **A call that crosses the token limit ends the run outside the limit.** Options: stop before any call that might cross the limit, or let the call finish and count the run as outside. The first option needs a known cap on the size of each reply. The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, line 29). The plan names no reply cap for arm A (7.3, line 33). The choice is the second option. Reversal cost: the delivery rule changes for every run.
 12. **The engine's tokenizer counts tokens.** Options: the engine's tokenizer, or another tokenizer. The choice is the engine's, because the strata are fractions of the engine's slot window (7.5, lines 80 to 82; 7.3, line 40). The task form names the tokenizer and its file hash (section 1). Reversal cost: every token count is made again. Gap A9 records that the plan names no tokenizer.
 13. **One pass and one failure keep a task in the main set.** Options: keep it in the main set, or move it to the regression group. The choice is the main set. The plan names only the two-pass and the two-failure cases (7.4, lines 60 and 61). Reversal cost: the membership of both groups changes.
 14. **A limit that ends a run also ends its session script.** Options: stop at the limit, or send the messages that remain. The choice is to stop, because the limit ends the run. The obligations of the messages not sent count as not met. Reversal cost: the results of session scripts change.
 15. **The author runs the empty workspace control by hand until the harness runs it.** Options: hold every task until the harness runs the control, or let the author run it by hand. The choice is by hand. The plan requires the control before the registration (7.10, line 313), and the harness does not run it yet (gap B4). Reversal cost: one manual step for each task, then none.
 16. **Message 1 of a long task does not state its early fact.** Options: state the fact in message 1, or leave the model to find it in the files. The choice is to leave it out. A stated fact removes the early step that the long-task rule requires (section 4). Reversal cost: the long tasks are written again.
-17. **The tokens of a run are the sum of the per-call totals.** Options: the sum of the total tokens of each call, or the largest total that the ATLAS arm reads (atlas_arm.py, lines 54 and 55). The bare arm already reads one total for each reply (baseline_arm.py, line 86). The token limit bounds the tokens that a run uses, so the run total must add each call's tokens. The choice is the sum. Reversal cost: the ATLAS arm's count changes, and every record's total changes. Gap A8 asks how the endpoint reports totals.
-18. **A run ends at its done signal or at a limit.** Options: end the run at the first reply with no tool call, or at the done signal. The choice is the done signal, because both harness arms already read it. The bare loop ends only on a `done` call (baseline_arm.py, lines 72 and 73). The ATLAS arm reads `done` events (atlas_arm.py, line 52). A reply with no tool call does not end a run. Reversal cost: both arms change, and the records of runs that ended at a limit change. Gap A7 records that the plan gives no end signal.
+17. **The tokens of a run are the sum of the per-call totals.** Options: the sum of the total tokens of each call, or the largest total that the 3.x ATLAS arm reads (atlas_arm.py, lines 54 and 55). The 3.x baseline arm already reads one total for each reply (baseline_arm.py, line 86). The token limit bounds the tokens that a run uses, so the run total must add each call's tokens. The choice is the sum. Reversal cost: the token count of both arms changes, and every record's total changes. Gap A8 asks how the endpoint reports totals.
+18. **A run ends after the final reply of its last message, or at a limit.** Options: stop after a reply with no tool call that follows the last message, or add a done tool that the model must call. The choice is the first option, because a done tool would change the client. The plan allows only three client differences between the arms (7.3, lines 33 and 38). The 3.x arms end a run on a done call or a done event (baseline_arm.py, lines 72 and 73; atlas_arm.py, line 52). Reversal cost: the end rule of both arms and the records of their runs change. Gap A7 records that the plan gives no end signal.
 19. **At least one message is unrelated.** Options: exactly one, or at least one (7.5, line 88). The choice is at least one, because Part 7 sets that rule. An earlier draft of this rule said exactly one. The field `unrelated_messages` is a list, so it holds any number of unrelated messages. Reversal cost: the form and the check of session scripts change. Gap A13 records the conflict.
 
 ## 11. Known gaps
@@ -400,8 +402,8 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 - **A4, readers of the development split.** The harness README says the development side never sees the tasks (lines 3 to 6). The plan lets tuners use the development split (7.4, lines 66 and 67). Section 7 lets tuners see only the report aggregates.
 - **A5, publication.** The plan says tasks are published after the run (7.7, line 155). It says the published records leave out the hidden tests of frozen tasks (7.11, line 320). It does not say whether a published task keeps its hidden test. This guide adds no rule for publication.
 - **A6, label point.** The plan takes a label after each request (7.5, line 84). It does not say when the copy is taken relative to the tool calls of that request's reply.
-- **A7, run end.** The plan gives no signal that ends a run. Decision 18 uses the done signal.
-- **A8, endpoint totals.** Three points need a check. The proxy files sit in `services/proxy/internal/app/` on dev. First, the endpoint may report a running total, not a total for each call (loop_turn.go, lines 475 and 480). The ATLAS arm reads the largest total (atlas_arm.py, lines 54 and 55). Second, the turn-start event (loop_turn.go, line 407) may not mark one model call. Third, model_fenced_channel.go adds tokens at line 283, and its tokens may not reach the same total.
+- **A7, run end.** The plan gives no signal that ends a run. Decision 18 uses the client's stop after the final reply. Row 0.0 must confirm the stop signal of the pinned client.
+- **A8, endpoint totals.** Three points need a check. The proxy files sit in `services/proxy/internal/app/` on dev. First, the endpoint may report a running total, not a total for each call (loop_turn.go, lines 475 and 480). The 3.x ATLAS arm reads the largest total (atlas_arm.py, lines 54 and 55). Second, the turn-start event (loop_turn.go, line 407) may not mark one model call. Third, model_fenced_channel.go adds tokens at line 283, and its tokens may not reach the same total.
 - **A9, tokenizer.** The plan names no tokenizer. Decision 12 uses the engine's tokenizer.
 - **A10, target unit.** The plan's target of 20 % to 60 % counts the main set (7.4, line 62). It does not say whether it counts runs or tasks. Decision 6 counts runs.
 - **A11, development freeze.** The plan gives no freeze date for the development split (section 7).
@@ -416,19 +418,20 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 ### Group B: harness gaps (row 0.0 closes them)
 
 - **B1, budget.** One time budget applies to each suite (harness README, lines 59 to 63). The default is 600 seconds (driver.py, line 196). The harness reads no limit for each task.
-- **B2, time.** The time budget can end a run (baseline_arm.py, lines 60 to 62). The ATLAS arm's timeout adds 180 seconds (driver.py, line 96). The plan gives no run a time limit (7.3, line 43).
+- **B2, time.** The 3.x baseline arm's time budget can end a run (baseline_arm.py, lines 60 to 62). The 3.x ATLAS arm's timeout adds 180 seconds (driver.py, line 96). The plan gives no run a time limit (7.3, line 43).
 - **B3, container.** The check container has no name (grading.py, lines 73 to 83), and the harness does not stop it. The harness stops waiting after the time limit plus 60 seconds (grading.py, lines 44 to 46). The container may keep running.
 - **B4, controls.** The control check runs the pass and fail controls only (grading.py, lines 98 to 112). The empty workspace control does not run.
 - **B5, messages.** The loader reads `prompt.md` and no `messages/` folder (suite.py, lines 30 and 108). No code sends a later message.
 - **B6, keys.** The loader reads seven keys: `id`, `mode`, `runtime`, `network`, `grader_timeout_s`, `kind` and `lang` (suite.py, lines 67 to 74). It reads none of the other nine keys of section 1.
-- **B7, token totals.** The bare arm counts a missing total as zero (baseline_arm.py, line 86). The ATLAS arm takes the largest total (atlas_arm.py, lines 54 and 55). Section 3 requires a sum.
-- **B8, limits before calls.** The harness does not check a limit before a model call. The bare loop adds each call's tokens after the call (baseline_arm.py, line 69).
+- **B7, token totals.** The 3.x baseline arm counts a missing total as zero (baseline_arm.py, line 86). The 3.x ATLAS arm takes the largest total (atlas_arm.py, lines 54 and 55). Section 3 requires a sum.
+- **B8, limits before calls.** The harness does not check a limit before a model call. The 3.x baseline arm adds each call's tokens after the call (baseline_arm.py, line 69).
 - **B9, labels.** The harness copies no workspace after a request, and it records no label. No label code exists in `scripts/eval/`.
 - **B10, report.** The harness README lists what the report prints: aggregates per arm (lines 108 to 115). It gives no share of obligations met, and no session-script subgroup.
-- **B11, reply cap.** The bare arm caps each reply at 8,192 tokens (baseline_arm.py, lines 29 and 81). The plan registers the sampler settings (7.3, line 41), not this cap.
-- **B12, bare-arm end.** The bare loop ends a run only on a `done` call (baseline_arm.py, lines 72 and 73).
-- **B13, bare-arm settings.** The bare arm turns off thinking and sets top-k sampling to 1 (baseline_arm.py, lines 81 to 83). Top-k 1 always picks the most likely token. Arm A uses default settings (7.3, line 33).
-- **B14, bare-arm loop.** The bare arm runs its own loop, not OpenCode. It also fits old messages to the context with its own function, `fit_context` (baseline_arm.py, lines 157 to 167). Arm A uses OpenCode (7.3, line 33).
+- **B11, reply cap.** The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, lines 29 and 81). The plan registers the sampler settings (7.3, line 41), not this cap.
+- **B12, end rule.** The 3.x baseline arm ends a run only on a `done` call (baseline_arm.py, lines 72 and 73). Row 0.0 must set the end rule of arm A and arm B to decision 18.
+- **B13, 3.x settings.** The 3.x baseline arm turns off thinking and sets top-k sampling to 1 (baseline_arm.py, lines 81 to 83). Top-k 1 always picks the most likely token. Arm A uses default settings (7.3, line 33).
+- **B14, 3.x loop.** The 3.x baseline arm runs its own loop, not OpenCode. It also fits old messages to the context with its own function, `fit_context` (baseline_arm.py, lines 157 to 167). Arm A uses OpenCode (7.3, line 33).
+- **B15, counts in arm A.** Arm A has nothing between the client and the engine (7.3, line 33). No ATLAS part can count its model calls or tokens there. Row 0.0 must find another source for both counts (section 3; decisions 1 and 17).
 
 ### Group C: outside this item, or waiting for data
 
