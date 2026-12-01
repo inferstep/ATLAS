@@ -17,7 +17,7 @@ for complexity too, in Go and in Python.
 Python's cyclomatic complexity is ruff's C901 (pyproject.toml), whose
 markers and RUF100 hold it the same way.
 
-The proxy's main package may not gain a file: its file count is pinned in
+The proxy's package app may not gain a file: its file count is pinned in
 the baseline as well, so a new subject goes into its own package under
 services/proxy/internal/ instead of the flat folder. Its line count is printed on
 every run, as a trend, and never fails.
@@ -294,18 +294,18 @@ def main_package_size() -> dict:
 
 
 def main_package_problems(size: dict, base: dict) -> list:
-    """A failure when the main package has more files than its pin, or no pin.
+    """A failure when the package app has more files than its pin, or no pin.
 
     A missing pin fails rather than passes: the integrity check reads a removed
     baseline entry as a tightening, and for this pin a removal loosens the check.
     """
     pinned = base.get("proxy_main", {}).get("files")
     if pinned is None:
-        return [f"{MAIN_PACKAGE}'s main package has no pinned file count in the baseline; "
+        return [f"the package {MAIN_PACKAGE} has no pinned file count in the baseline; "
                 "run scripts/ci/code_health.py --update"]
     if size["files"] <= pinned:
         return []
-    return [f"{MAIN_PACKAGE}'s main package grew: files {pinned} -> {size['files']}; "
+    return [f"the package {MAIN_PACKAGE} grew: files {pinned} -> {size['files']}; "
             f"a new subject goes into its own package under services/proxy/internal/"]
 
 
@@ -406,7 +406,7 @@ def main() -> int:
                 ("cognitive", scores["cognitive"]), ("cyclomatic", scores["cyclomatic"]))
     shrunk = [k for kind, cur in measured for k, v in base.get(kind, {}).items() if cur.get(k, 0) < v]
     pinned_files = base.get("proxy_main", {}).get("files", "none")
-    print(f"note: {MAIN_PACKAGE}'s main package: {main_size['files']} files (pinned: {pinned_files}), "
+    print(f"note: the package {MAIN_PACKAGE}: {main_size['files']} files (pinned: {pinned_files}), "
           f"{main_size['lines']:,} lines")
     for p in problems:
         print(f"FAIL {p}")

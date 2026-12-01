@@ -563,7 +563,7 @@ OpenAI-compatible chat completions, kept for SDK compatibility. The proxy forwar
 
 ### Tools available to the agent loop
 
-Defined in `services/proxy/internal/app/tools.go` and the `services/proxy/tool_*.go` files beside it. Used by the model when responding `{"type":"tool_call","name":"<tool>","args":{...}}`.
+Defined in `services/proxy/internal/app/tools.go` and the `services/proxy/internal/app/tool_*.go` files beside it. Used by the model when responding `{"type":"tool_call","name":"<tool>","args":{...}}`.
 
 | Tool | Purpose |
 |------|---------|

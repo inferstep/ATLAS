@@ -108,7 +108,7 @@ def test_the_main_package_counts_only_its_own_code_files(tmp_path, monkeypatch):
 
 def test_the_main_package_is_within_its_pin():
     assert ch.main_package_problems(ch.main_package_size(), ch.load_baseline()) == [], (
-        "proxy's main package grew past its pin: put the new subject in its own package")
+        "the proxy's package app grew past its pin: put the new subject in its own package")
 
 
 # Two functions whose cognitive complexity SonarQube's rule S3776 counts by hand:

@@ -492,7 +492,7 @@ API 契约见 [API.md § POST /v3/plan](../../reference/API.md#post-v3plan)。
 
 ### 安全限制
 
-面向运维的限制及其调优旋钮。内部操控守卫（回溯定位、缺失模块/大小写不匹配操控、符号接地、空操作/空内容/语法门控、doctype 剥离）位于 `services/proxy/guardrails*.go` 和 `services/proxy/loop_*.go`。
+面向运维的限制及其调优旋钮。内部操控守卫（回溯定位、缺失模块/大小写不匹配操控、符号接地、空操作/空内容/语法门控、doctype 剥离）位于 `services/proxy/internal/app/guardrails*.go` 和 `services/proxy/internal/app/loop_*.go`。
 
 | 限制 | 取值 | 用途 |
 |-------|-------|---------|
