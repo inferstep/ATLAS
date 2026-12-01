@@ -194,6 +194,21 @@ def test_snapshot_keeps_a_link_inside_the_workspace_and_drops_one_out_of_it(exec
     assert not (snapshot / "link_out").is_symlink()
 
 
+def test_snapshot_keeps_nested_file_and_directory_links_in_place(executor, tmp_path):
+    workspace, snapshot = tmp_path / "workspace", tmp_path / "snapshot"
+    src = workspace / "src"
+    (src / "pkg").mkdir(parents=True)
+    (src / "pkg/real.txt").touch()
+    (src / "file_link").symlink_to("pkg/real.txt")
+    (src / "dir_link").symlink_to("pkg", target_is_directory=True)
+
+    executor._copy_workspace_snapshot(workspace, snapshot)
+
+    assert {entry.name for entry in snapshot.iterdir()} == {"src"}
+    assert (snapshot / "src/file_link").readlink() == Path("pkg/real.txt")
+    assert (snapshot / "src/dir_link").readlink() == Path("pkg")
+
+
 @pytest.mark.parametrize("parts, refused", [
     (("src", "app.py"), False),
     (("..", "escape.py"), True),
