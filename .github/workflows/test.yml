@@ -96,6 +96,26 @@ jobs:
           ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
         run: python scripts/ci/production-readiness.py --only go-${{ matrix.module }}-test
 
+      - name: leaf packages do not import the loop
+        # internal/app is the agent loop, which release 4.0 deletes. The other
+        # packages under internal/ are used again, so none of them may need it.
+        if: matrix.module == 'proxy'
+        working-directory: ${{ matrix.dir }}
+        run: |
+          loop=github.com/itigges22/atlas-proxy/internal/app
+          failed=0
+          # Each go list result is taken alone, so that a go list that fails
+          # stops the step. In a pipe, its failure would read as "no import".
+          packages=$(go list ./internal/...)
+          for package in $(grep -vx "$loop" <<<"$packages"); do
+            deps=$(go list -deps "$package")
+            if grep -qx "$loop" <<<"$deps"; then
+              echo "::error::$package imports $loop. A package under services/proxy/internal/ must not depend on the agent loop."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
       - name: coverage total
         if: ${{ !cancelled() }}
         working-directory: ${{ matrix.dir }}
@@ -306,14 +326,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
 
       - name: shellcheck
         # Every tracked .sh file, at warning level: the install and
         # bootstrap scripts run with high privileges on a user's machine,
         # so their warnings are worth reading. Style and info notes stay off.
-        run: python scripts/ci/production-readiness.py --only shellcheck
+        # ShellCheck comes from the hashed lock (shellcheck-py).
+        run: |
+          pip install --require-hashes -r .github/requirements/ci.txt
+          python scripts/ci/production-readiness.py --only shellcheck
 
   compose-validate:
     name: docker compose config

@@ -344,7 +344,7 @@ func TestTheExecutorReportsFactsAndNotConclusions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := string(src) + "\n" + string(models)
+	body := string(src) + "\n" + fileText(t, "../../../sandbox/executor_languages.py") + "\n" + string(models)
 	// Vocabulary that would mean the executor had made a trust claim. Each is
 	// specific to this stack's provenance language: none of them can appear by
 	// accident, which is what makes their absence meaningful.

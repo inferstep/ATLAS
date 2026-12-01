@@ -179,8 +179,9 @@ type runSetup struct {
 	// turn from ATLAS_TRUST_MODE.
 	TrustMode trustMode
 
-	// Streaming callback
+	// Streaming callback; Stream calls it from one goroutine at a time.
 	StreamFn func(eventType string, data interface{})
+	streamMu sync.Mutex // the stream reader and pollPromptProgress call Stream at the same time
 
 	// Permission callback
 	PermissionFn func(toolName string, args json.RawMessage) bool
@@ -595,6 +596,8 @@ func NewAgentContext(workingDir string, tier Tier) *AgentContext {
 
 // Stream sends an SSE event to the client.
 func (c *AgentContext) Stream(eventType string, data interface{}) {
+	c.streamMu.Lock()
+	defer c.streamMu.Unlock()
 	if c.StreamFn != nil {
 		c.StreamFn(eventType, data)
 	}

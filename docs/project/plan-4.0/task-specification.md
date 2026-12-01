@@ -1,0 +1,442 @@
+# Task specification for the 4.0 evaluation
+
+This guide sets the rules for each task of the 4.0 evaluation. It holds no task.
+
+Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `7-benchmark.md`, the Part 7 file. A citation such as 8.9 names a section of `8-roadmap.md`. A citation such as Part 3c, section 3c.5 names `3c-turn-verifier.md`. A citation to code names a file under `scripts/eval/`, unless it gives another folder. The harness contract is in [scripts/eval/README.md](../../../scripts/eval/README.md). This guide calls that file the harness README. It calls the README of the plan the plan README. A rule with no citation comes from this guide.
+
+## Status
+
+- This guide is row 0.1 of the work breakdown (8.8). Its issue is #1089.
+- Both authoring items wait for this guide to merge into dev. They are the development tasks (issue #1090) and the confirmation split (issue #1103).
+- The development tasks also wait for the harness (row 0.0, issue #1088).
+- The confirmation split also waits for Gate G0 to give GO or NO DIFFERENCE (8.2). A STOP result goes to the owner first (8.9, item 3).
+- The plan folder reaches dev with issue #1085. Until then, the plan files are not on dev. This guide cites them by file and line only.
+- This guide sets rules only. It does not write tasks, run calibration or change the harness.
+
+## Terms
+
+The plan is the folder `docs/project/plan-4.0/`. The plan uses some words in other senses. This guide uses the words below.
+
+- **ATLAS**: the product under test.
+- **Owner**: the person who owns the plan. The owner decides the owner items of section 8.9.
+- **Endpoint**: the ATLAS 4.0 server. It speaks the OpenAI Chat Completions interface toward the client (plan README, section 4).
+- **Client**: the program that owns the tools and the workspace (plan README, section 4). Both arms use the OpenCode program at a pinned version (7.3, lines 33 and 34).
+- **Engine**: the program that runs the model. It is `llama-server`, from the llama.cpp project (7.3, line 33).
+- **Slot window**: the 32,768 tokens of one engine slot. Each arm has two slots (7.3, line 40).
+- **Bare arm**: arm A of the plan. The client talks to the engine, with nothing between them (7.3, line 33).
+- **ATLAS arm**: arm B of the plan. The ATLAS 4.0 release candidate runs between the client and the engine (7.3, line 34).
+- **3.x arms**: the 3.x baseline arm (`baseline_arm.py`) and the 3.x ATLAS arm (`atlas_arm.py`), both in `scripts/eval/`. Neither uses OpenCode, and neither is arm A or arm B. The plan gives ATLAS 3.x no arm, because its agent loop is a different client (7.3, line 45).
+- **Arm C**: the arm that Gate G0 names (8.2, line 82).
+- **Gate G0**: the gate that follows Phases 0 and 1 (8.2, line 56). It has three results: GO, NO DIFFERENCE and STOP (8-roadmap.md, lines 80 to 84).
+- **Gate G3**: the gate that follows Phase 3 (8.2, line 60).
+- **Token**: one unit that the engine's tokenizer counts (section 4).
+- **Request**: one `POST /v1/chat/completions` from the client to the endpoint (plan README, section 4).
+- **Model call**: one call that an arm makes to the engine. Section 3 counts model calls.
+- **Side call**: a request that is not part of the main work. For example, the request that makes a session title (plan README, section 4). Section 3 counts side calls too.
+- **Turn**: the plan README's word for one pipeline run, from start to finish (plan README, section 4). This guide does not use it for a limit.
+- **Sub-turn**: a tool call that ATLAS writes without the model. Release 4.0 has none (plan README, section 4; Part 3a, section 3a.5).
+- **Message**: one text that the user sends. Message 1 is the file `prompt.md`.
+- **Session**: one conversation in the client (plan README, section 4). The harness README calls a run a session. This guide does not.
+- **Task**: one benchmark task. It has a starting workspace, a message, a check and limits (7.4, line 49). The plan README uses task for one user message. This guide does not.
+- **Suite**: the set of tasks that the harness runs. Its file is `suite.json`.
+- **Run**: one attempt at one task by one arm, with one run seed.
+- **Run seed**: the random seed of a run (7.7, line 132).
+- **Record**: the line that the harness appends for each run (harness README, line 81). That README line says session. It means run.
+- **Starting workspace**: the files that a run starts with. They are in the folder `seed/`.
+- **Workspace**: the folder that the client changes during a run.
+- **Check**: the hidden test of a task. It is the file `grade`, and it decides pass or fail. The harness README calls it the grader.
+- **Broken check**: a check that gives no verdict on the work. The records call it a grader error.
+- **Grading copy**: a copy of a workspace. The check runs on the copy.
+- **Overlay**: a folder whose files add to, or replace, the files of another folder.
+- **Reference solution**: an overlay that makes the check pass.
+- **Control**: a test input for the check. Section 2 lists the three controls.
+- **Obligation**: one requirement that the check tests (7.5, line 91).
+- **Constraint**: an obligation from message 1 that must still hold at the end of a run (7.5, line 100).
+- **Text to read**: the text of the files and command output that the reference solution needs (7.5, line 76).
+- **Stratum**: the size class of a task: short, medium or long (section 4).
+- **Candidate task**: a task that calibration has not placed yet (section 6).
+- **Calibration**: the bare-arm runs that place each candidate task (section 6).
+- **Development split** and **confirmation split**: the two task sets (section 7).
+- **Suite file**: the file `suite.json`. It lists the SHA-256 value of each file of each task (harness README, line 14).
+- **Candidate pool**: the candidate tasks of the confirmation split (section 7).
+- **Frozen by hash**: fixed, so that any change shows in the SHA-256 values (section 7).
+- **Registration**: the file in the repository that fixes the proof run (7.7, lines 151 to 159).
+- **Main set**: the tasks that the proof run measures.
+- **Regression group**: the tasks that the bare arm delivers quickly. It checks for harm (7.4, line 60; 7.6).
+- **Delivered**: a task is delivered when the check passes on the final workspace, inside the limits of the run (7.6, line 110).
+- **Proof run**: the run of both arms on the confirmation split, after the registration (7.7, line 151).
+- **Tuners**: the people and agents who tune ATLAS (7.4, line 69).
+- **Label**: the result that the harness records after a request: "successful now: yes" or "successful now: no" (7.5, lines 84 and 85).
+- **Turn verifier**: the ATLAS part that Part 3c, section 3c.2 defines (3c-turn-verifier.md, line 50). This guide does not define it.
+- **Roadmap**: the plan file `8-roadmap.md`. Row 0.0 means one row of its work breakdown (8.8).
+- **Row**: one item of the work breakdown (8.8).
+- **Phase 0**: the hypothesis test (8.2, line 66).
+- **Phase 1**: the organization for the split (8.2, line 88).
+- **Phase 3**: the phase that builds Level 2 (8.2, line 59).
+- **Phase 4**: the phase of hardening and the proof run (8.2, line 61).
+- **Level 2**: the profiled ATLAS level (plan README, section 4).
+- **E3**: the experiment of the plan that sends two messages into one session (5-experiments.md, line 64).
+- **Harness**: the code that runs the tasks and writes the records (harness README).
+- **JSON**: a text format for named values. The file `task.json` uses it.
+- **SHA-256**: a fingerprint of a file's content. A changed file gets another SHA-256 value.
+
+## 1. Form of a task
+
+A task is one folder under `tasks/`. Its layout follows the harness README, lines 13 to 23. The harness work in row 0.0 must also read the folder `messages/`, which the harness README does not list.
+
+```text
+tasks/<task name>/
+  task.json        settings and properties, in the form below
+  prompt.md        message 1, sent word for word
+  messages/        session scripts only: messages 2 to 5, one file each
+  seed/            starting workspace; may be empty
+  grade            the check: an executable file
+  grader/          optional: read-only data for the check
+  controls/pass/   reference solution, as an overlay on seed/
+  controls/fail/   wrong-answer control, as an overlay on seed/
+```
+
+The blank form below is the first JSON block of this guide. Each `null` in it marks a value that the author sets before any run. `early_fact` stays `null` for a task that is not long.
+
+```json
+{
+  "id": null,
+  "mode": "work",
+  "runtime": null,
+  "network": false,
+  "grader_timeout_s": null,
+  "limit_calls": null,
+  "limit_tokens": null,
+  "stratum": null,
+  "text_tokens": null,
+  "tokenizer": {"name": null, "sha256": null},
+  "obligations": [],
+  "reference_files": [],
+  "early_fact": null,
+  "unrelated_messages": [],
+  "kind": "",
+  "lang": ""
+}
+```
+
+| Key | What the author gives | Status |
+|---|---|---|
+| `id` | The task name. It is also the folder name. It is unique in the suite. | Read by the harness |
+| `mode` | `work`. No other value is allowed (decision 2). | Read by the harness. The loader also accepts `question` (suite.py, line 9; harness README, line 25). |
+| `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, line 26). | Read by the harness |
+| `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 103). |
+| `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing (suite.py, line 73). This guide allows no default. |
+| `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Row 0.0 must read it |
+| `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Row 0.0 must read it |
+| `stratum` | `short`, `medium` or `long` (section 4). | Row 0.0 must read it |
+| `text_tokens` | The number of tokens in the text to read (section 4). | Row 0.0 must read it |
+| `tokenizer` | An object with two keys. `name` is the name of the tokenizer that counted `text_tokens`. `sha256` is the SHA-256 value of its file (decision 12). | Row 0.0 must read it |
+| `obligations` | One entry for each obligation. Each entry has a `name` and a `message` number. A short task has one entry. | Row 0.0 must read it |
+| `reference_files` | The path of each file that the reference solution reads or changes. | Row 0.0 must read it |
+| `early_fact` | Long tasks only: an object with `fact`, `early_step` and `later_step` (section 4). Otherwise `null`. | Row 0.0 must read it |
+| `unrelated_messages` | Session scripts only: a list with the number of each unrelated message (section 5). Otherwise `[]`. | Row 0.0 must read it |
+| `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, lines 27 and 28). Use `""` or omit the key. Never `null`. | Read by the harness |
+| `lang` | Optional. A label for the language of the task (harness README, line 27). Use `""` or omit the key. Never `null`. | Read by the harness |
+
+The harness reads seven of the sixteen keys today (suite.py, lines 67 to 74). Row 0.0 must read the other nine (section 8, item 13).
+
+| Path | What the author gives |
+|---|---|
+| `prompt.md` | Message 1: the request, in plain words. The harness sends it word for word (harness README, line 17). It states the constraints of the task. It does not say how the check tests them. |
+| `messages/` | Session scripts only. One file for each later message: `messages/2.md`, then `messages/3.md`, and so on. |
+| `seed/` | The starting workspace. The folder may be empty (harness README, line 18). |
+| `controls/pass/` | The reference solution, as an overlay on `seed/`. |
+| `controls/fail/` | The wrong-answer control, as an overlay on `seed/`. |
+| `grade` | The check: an executable file. Its first line is a `#!` line that names an interpreter in the sandbox image. |
+| `grader/` | Optional. Read-only data for the check. The harness mounts it at `/grader`. |
+| `suite.json` | Not a task file. It lists the SHA-256 value of each file of each task (harness README, line 14). |
+
+## 2. Outcomes and controls
+
+### How the check runs
+
+- The harness copies the workspace to a grading copy. Links stay links (harness README, lines 42 to 44; grading.py, line 39).
+- The harness runs the check in a new container with no network (harness README, lines 34 and 35). The container runs as the user who runs the harness.
+- The harness reads the content ID of the sandbox image once. It uses that ID for every grade (harness README, lines 37 to 39).
+- The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, lines 40 and 41; grading.py, lines 76 to 83).
+- The harness mounts the check file at `/grade`, read-only. It mounts `grader/` at `/grader`, read-only, when that folder exists (grading.py, lines 76 to 81).
+- The check sees the grading copy and its data. It does not see the messages, the controls or the records.
+- The check, its data and the controls stay outside the workspace that the client sees.
+- The harness runs the check under the `timeout` command. The time limit is `grader_timeout_s` (grading.py, lines 82 and 83).
+- The harness stops waiting after `grader_timeout_s` plus 60 seconds. It then records a broken check (grading.py, lines 44 to 46).
+- The harness removes the grading copy when the check ends or the wait ends. It removes the copy before it reads the outcome (grading.py, lines 34 and 49).
+- The container may keep running after the harness stops waiting (gap B3). Section 8, item 10 asks the harness to stop it.
+
+### Outcomes
+
+| Result of the check | Outcome | Record |
+|---|---|---|
+| Exit code 0 | Pass | Pass |
+| Exit code 1 | Failed task | Fail |
+| Exit code 124, which `timeout` returns when the time limit ends the check | Broken check | Grader error |
+| Any other exit code | Broken check | Grader error |
+| No end within `grader_timeout_s` plus 60 seconds, or the copy or the start fails | Broken check | Grader error |
+
+A failed task is a result of the work. A broken check is a fault in the check. The harness counts broken checks apart from failed tasks (harness README, lines 47 and 48).
+
+### Writing the check
+
+- Start `grade` with a `#!` line that names an interpreter in the sandbox image.
+- Print the result as the first line of standard output. Print nothing before it.
+- The result is `PASS`, or `FAIL:` and the name of the first unmet obligation.
+- Print one line for each obligation: `<name>: met` or `<name>: not met`.
+- Exit 0 only when every obligation is met.
+- Exit 1 only when the work misses an obligation.
+- Catch each error inside the check. Print what failed, and exit 2. An uncaught error makes some runtimes exit 1, which reads as a failed task.
+- If the check compares the work with its own data, make it check that each path resolves inside `/w` (harness README, lines 42 to 44).
+- Make `grade` executable. Otherwise the harness records a broken check.
+
+The harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 88). The reason is cut to 200 characters (grading.py, lines 115 to 119). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, line 14; harness README, lines 85 and 86).
+
+### Controls
+
+| Control | Starting workspace changed by | Required result |
+|---|---|---|
+| Reference solution | Overlay `controls/pass/` | Pass |
+| Empty workspace control | Nothing. The starting workspace runs as it is. | Failed task |
+| Wrong-answer control | Overlay `controls/fail/` | Failed task |
+
+- The plan requires the reference solution and the empty workspace control before the registration (7.10, line 313). The harness README also requires the wrong-answer control (harness README, lines 49 and 50).
+- The first line of the wrong-answer control's result names the obligation that it misses.
+- If a control gives another result, repair the check or the control. Then run all three controls again.
+- An overlay adds or replaces files. It cannot delete a file of `seed/`, because the harness has no deletion step (grading.py, lines 24 to 29).
+- Run all three controls on the check before any run of the task (section 8, item 12). Until the harness does this, the author runs the empty workspace control by hand (decision 15).
+
+## 3. Limits and counting
+
+- Each task has a call limit and a token limit. Both arms use the same two limits for each task (7.3, line 43).
+- The call limit counts model calls. The plan sets the limit "in turns" (7.3, line 43). Decision 1 explains the choice.
+- Every model call counts toward the call limit. That includes a failed call and a side call. Arm A has nothing between the client and the engine (7.3, line 33). Row 0.0 must find a source for its counts (gap B15).
+- The tokens of a run are the sum of the total tokens of each model call (decision 17; gap A8). Each total is the one that the call reports. The 3.x baseline arm reads it at baseline_arm.py, line 86.
+- A model call with no reported total is a harness error. The harness must not count it as zero (section 8, item 4; gap B7).
+- The limits cover the whole run. In a session script, they cover all messages.
+- Before each model call, the harness checks both limits (section 8, item 5; gap B8). It ends the run before the call when the calls so far reach the call limit. It also ends the run when the tokens so far reach or pass the token limit.
+- A run stays inside a limit when its total is at or below that limit. A call that starts inside both limits can end above the token limit. Such a run is outside the limits, and its workspace is not delivered (decision 11).
+- A run ends when the client stops after the final reply of the last message, or when a limit ends it. The final reply is the last text of the model in the task (3b-session-task-turn.md, line 172). Row 0.0 must confirm the stop signal of the pinned client (gap A7). The check then grades the final workspace (decision 18).
+- A run has no time limit (7.3, line 43). Only the check has one. The current harness applies one time budget to each suite (gaps B1 and B2).
+- A task is delivered when the check passes on the final workspace, and the run stays inside both limits (7.6, line 110).
+
+## 4. Strata
+
+### Counting
+
+- A stratum is a property of the task. No run result sets it. The author measures it on the reference solution (7.5, line 75).
+- The text to read is the text of the files and command output that the reference solution needs (7.5, line 76). This guide counts each file and each command output once.
+- For a session script, count the files and command output that the reference solution needs for all of its messages. Count each one once.
+- Count tokens with the engine's tokenizer. Record the tokenizer name and its file hash (decision 12; gap A9).
+- Record the token count, the tokenizer and the other properties in `task.json` before any run.
+
+### Strata
+
+| Stratum | Text to read | Other conditions | Tasks in the main set |
+|---|---|---|---|
+| Short | Below 8,192 tokens | Exactly one obligation | 40 |
+| Medium | From 8,192 to 32,768 tokens, both ends included | None | 50 |
+| Long | Above 32,768 tokens | The long-task conditions below | 70 |
+
+- The main-set counts are the plan's (7.5, lines 80 to 82). The plan sets the short limit at 25 % of the slot window, which is 8,192 tokens.
+- The plan says "between 25 % and 100 %" for medium (7.5, line 81). It does not say whether the ends count. This guide counts both ends.
+- A task of 8,191 tokens is short when it has one obligation. A task of 8,192 tokens is medium, and so is a task of 32,768 tokens. A task of 32,769 tokens is long only when it meets every long-task condition.
+- A task that fits no stratum is not admitted (decision 5; gap A16). For example, a task with fewer than 8,192 tokens and two obligations fits no stratum.
+- The author changes the set by the difficulty properties of the task specification, not by single results (7.4, line 62).
+
+### Long tasks
+
+A long task meets every condition below. "Several" means three or more (decision 4; gap A12).
+
+- Its text to read is above 32,768 tokens.
+- It reads or changes at least three files. Its `reference_files` key lists them.
+- It has at least three obligations.
+- It has an early-fact step. An early step gives a fact, and a later step depends on that fact (7.5, line 82).
+
+The `early_fact` key has three parts. Its `fact` key states the fact in one sentence. Its `early_step` key names the file or output that gives it. Its `later_step` key names the obligation that needs it.
+
+For each long task:
+
+- Message 1 does not state the early fact. The model must find the fact in the files (decision 16).
+- Each constraint of message 1 has its own obligation.
+- The check tests every obligation at the end, including the early ones (7.5, line 101). It tests each constraint of message 1 at the end (7.5, line 100).
+- The check prints one line for each obligation. The report uses these lines for the share of obligations met (section 8, item 15; 7.5, line 106).
+
+## 5. Session scripts and labels
+
+### Session scripts
+
+A session script is a long task with three to five messages in one session. It meets every long-task condition (7.5, lines 87 and 89).
+
+- Message 1 is `prompt.md`. Message 2 is `messages/2.md`, message 3 is `messages/3.md`, and so on, up to message 5.
+- The messages are fixed before the run. No message is built from a reply (7.5, line 87).
+- The harness sends each message after the reply to the message before it (7.5, line 87; section 8, item 6).
+- All messages go into one client session. The client sends a second message into the same session (7.5, line 92; test E3 in 5-experiments.md, line 64).
+- At least one later message needs a fact from an earlier message (7.5, line 88). That later message does not restate the fact.
+- At least one message is unrelated to the others (7.5, line 88). Its number goes in `unrelated_messages`. No later message needs a fact from it, and it needs no fact from another message (decision 19).
+- Each message has its own obligations. The `obligations` key gives the message number of each one.
+- The check tests every obligation of every message at the end (7.5, line 91). It also tests each constraint of message 1 at the end (7.5, line 100). It also tests each obligation of an early step at the end (7.5, line 101). These are the final rechecks.
+- If a limit ends the run, the harness sends no more messages. The obligations of the messages not sent count as not met (decision 14).
+- The report shows session scripts as their own subgroup (section 8, item 15). Session scripts support no claim of their own (7.5, line 91).
+- The plan has 20 session scripts among the 70 long main tasks, and 4 among the 24 development tasks (7.5, line 89; roadmap row 0.2).
+
+### Labels
+
+- After each request of a run, the harness copies the workspace and runs the check on the copy. It records "successful now: yes" or "successful now: no" (7.5, lines 84 and 85; roadmap row 0.0).
+- The label follows each request, not each model call (decision 10).
+- A broken check records neither label, because it gives no verdict.
+- In a session script, the check tests the obligations of every message. So a label after message N can read "no" because of an obligation of a later message.
+- Labels only test the turn verifier (7.5, line 85). Roadmap row 0.0 names them as set T3, the set of our runs in Part 3c, section 3c.5. No verifier is trained on them (7.5, line 85). The model never sees a label (7.5, line 85).
+
+## 6. Calibration
+
+Calibration places each candidate task. Only the bare arm runs in calibration (7.4, line 57).
+
+- The bare arm runs each candidate task with two calibration seeds (7.4, line 57).
+- The calibration seeds are not the seeds of the proof run. So the selection cannot favor one arm of the proof run (7.4, line 58). The proof run uses three seeds for each task (7.7, line 132).
+- A quick pass is a task that the bare arm delivers with both calibration seeds. Each of those runs uses at most a quarter of each limit (decision 3; gap A17). A quick pass moves to the regression group (7.4, line 60).
+- A task that the bare arm fails with both seeds stays in the main set when it meets this guide (7.4, line 61; gap A15).
+- A task that the bare arm delivers with one seed and fails with the other stays in the main set. It must still meet this guide (decision 13).
+- A task that the bare arm delivers with both seeds, but is not a quick pass, stays in the main set (decision 3).
+- The target: the bare arm passes 20 % to 60 % of the main set (7.4, line 62). Decision 6 counts runs. Row 0.2 sets the same target for the development split.
+- If the set misses the target, the author changes the set by the difficulty properties of the tasks. The author does not change it by single results (7.4, line 62).
+- A changed task is calibrated again. Its earlier calibration describes the old task.
+
+## 7. Splits, visibility and registration
+
+| | Development split | Confirmation split |
+|---|---|---|
+| Size | 24 tasks, four of them session scripts (roadmap row 0.2). Row 0.2 names three strata and gives no count for each (gap C2). | About 200 candidate tasks. Then 160 main tasks and a regression group (roadmap row 1.12). |
+| Use | Tuning in Phase 0 and Phase 3: numbers and switches of the release configuration (7.4, lines 66 and 67). | The proof run, after calibration (7.4, line 69). |
+| Who writes the tasks | The authoring item is issue #1090. The plan does not name the writers (7.4, lines 66 to 69). | A person or agent that did not work on Level 2 (7.10, line 308). The authors of issue #1103. |
+| Who may see the task text | The authors and the evaluation side. Tuners see only the report aggregates, not the task text (harness README, lines 3 to 6 and 108 to 115; gap A4). | The authors and the evaluation side. Tuners do not read its tasks (7.4, line 69). |
+| Runs before the proof run | The bare arm, for calibration. The ATLAS arm, for tuning. | The bare arm, for calibration only. No ATLAS arm runs (7.4, line 69). |
+| What the results show | Aggregates per arm from the harness report. Never a release claim (7.4, line 66). | Aggregates per arm from the harness report. The proof run gives the release claim (7.7, lines 163 to 170). |
+| Freeze | No freeze date in the plan (gap A11). The suite file lists a SHA-256 value for each file. The driver refuses any change (harness README, lines 14, 29 and 30). | Frozen by hash before the first calibration run, or before Phase 3 ends, whichever comes first (decision 8). |
+
+Rules for both splits:
+
+- The task text of both splits stays in the private suite repository. It never enters this repository (harness README, line 11).
+- No change to ATLAS may name a task, a file of a task or a test of a task. A reviewer checks each pull request of Phase 3 and Phase 4 for this (7.4, line 71).
+- Tuning uses only the development split, and only for numbers and switches (decision 7; 7.4, line 67). No weight of a model is fitted on these tasks (7.4, line 67; Part 3c, section 3c.9).
+- Tuners see only the aggregates of the harness report, not task text (harness README, lines 3 to 6 and 108 to 115; gap A4).
+
+Freeze and registration:
+
+- The candidate pool is frozen by hash before the first calibration run, or before Phase 3 ends, whichever comes first (decision 8).
+- Roadmap row 1.12 gives a later date, before Gate G3. This guide uses the earlier date.
+- Calibration selects the main set and the regression group from the pool (section 6).
+- Calibration comes before the registration (7.4, line 57). The registration is a file in the repository. It is merged before the proof run (decision 9; gap A3).
+- The registration holds the seven items of 7.7, lines 153 to 159, including the task hashes.
+- The plan's publication rules are unclear (gap A5). This guide adds no rule for publication.
+- After the freeze, a task changes only to repair a broken check or a defect of form. The change gives the task a new hash. The task then needs calibration again before the registration.
+- A candidate task enters the main set only if it meets sections 1 to 5 and is in the frozen pool. Calibration must not make it a quick pass.
+
+## 8. Harness requirements
+
+Row 0.0 must do each of these before any task enters a split. Each item names the gap that it closes, if any.
+
+1. Read `limit_calls` and `limit_tokens` for each task. Do not give the suite one shared limit (gap B1).
+2. Give no run a time limit. Apply `grader_timeout_s` to the check only (gap B2; 7.3, line 43).
+3. Count every model call of each arm, including failed calls (decision 1). Find a source for the counts of arm A (gap B15).
+4. Sum the total tokens of each model call of a run. Treat a call with no total as a harness error (gap B7; decision 17).
+5. Check both limits before each model call. End the run before a call when a limit is reached (gap B8).
+6. Read the folder `messages/`. Send each message after the reply to the message before it (gap B5; 7.5, line 87).
+7. Start a new engine process, or clear the engine's slots, before each run (7.10, line 310).
+8. After each request, make a grading copy, run the check on it and record the label (gap B9; 7.5, line 84).
+9. Run the check on the final workspace at the end of each run, to decide delivery (7.6, line 110).
+10. Name each check container. Stop it when its time limit ends (gap B3).
+11. Keep broken checks apart from failed tasks in the records and the report (harness README, lines 47 and 48).
+12. Run all three controls before any run of a task. Refuse a task whose controls give another result (gap B4; 7.10, line 313).
+13. Read every key of section 1, and the folder `messages/`. Today the loader reads seven keys (gaps B5 and B6).
+14. Take a run seed as an input for each run (7.7, line 132).
+15. Report aggregates per arm. Also report the share of obligations met for each long task, and session scripts as a subgroup (gap B10; 7.5, lines 91 and 106).
+16. Run arm A with the pinned OpenCode client and default settings. Register the client version, the engine commit, the model file hash and the sampler settings (7.3, line 41). Register each allowed client difference (7.3, line 38). The allowed differences are the model address, the API (application programming interface) key and the context limit.
+17. End each run after the final reply of its last message, or at a limit (decision 18; gap B12).
+
+## 9. Pre-entry checklist
+
+Before a task enters a split, its author confirms each item:
+
+- Every key in section 1 has a value of the type that section 1 gives. Only `early_fact` stays `null`, and only for a task that is not a long task. The keys `kind` and `lang` are `""` or omitted.
+- The text to read matches the token count and the tokenizer in the form (section 4).
+- The stratum and each property match sections 4 and 5.
+- The limits are set. The author records how they were chosen (gap A14).
+- The three controls gave the required results (section 2). If the harness does not run the empty workspace control, the author ran it by hand (decision 15).
+- The first line of the wrong-answer control's result names the obligation that it misses.
+- Each obligation has a line in the check output.
+- The task is ready for calibration (section 6).
+
+## 10. Decisions
+
+Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 507). Rule 1 of 8.9 is a fixed rule or an owner decision. Rule 2 takes the plan's recommendation or the author's reading. Rules 3 and 4 apply when neither exists. Rule 3 chooses the option that is best for users and contributors. Rule 4 chooses the option that is easiest to read and undo. Each decision gives its options, its choice, its reason and its reversal cost.
+
+1. **The call limit counts model calls.** Options: model calls, or pipeline runs (turns). The choice is model calls. The plan sets the limit "in turns" (7.3, line 43). The bare arm has no pipeline, because the client talks to the engine directly (7.3, line 33). Reversal cost: the counting, the records and the calibration change. Gap A1 records the plan's wording.
+2. **Only work tasks.** Options: work tasks only, or also question tasks, which the harness README lists as a mode (harness README, line 25). The choice is work tasks only. The plan's task definition names no mode (7.4, line 49). Reversal cost: a new form and new calibration for question tasks.
+3. **A quick pass uses a quarter of both limits.** Options: the call limit only, the token limit only, or both. The choice is both. The plan says "in a short time" and gives no number (7.4, line 60). A quarter of each limit is a number that the harness can check for each run. Reversal cost: the regression group and the calibration change. Gap A17 records the missing number.
+4. **"Several" means three or more.** Options: two or more, or three or more. The choice is three or more, for files and for obligations. The plan gives no number (7.5, line 82). Reversal cost: the set of long tasks changes.
+5. **A task that fits no stratum is not admitted.** Options: admit it to the nearest stratum, or reject it. The choice is to reject it. The plan defines three strata (7.5, lines 80 to 82), and a rule for other tasks would be a guess. Reversal cost: the plan adds a stratum or a rule for such tasks.
+6. **The calibration target counts runs.** Options: the share of runs that deliver, or the share of tasks with one delivered run. The choice is runs, because the harness writes one record for each run (harness README, line 81). Reversal cost: the target changes, and calibration runs again. Gap A10 records the plan's wording.
+7. **Tuning uses the development split for numbers and switches only.** Options: the development split only, the public set too, or no tuning at all. The choice is the development split only, for numbers and switches (7.4, lines 66 and 67). 7.4, line 68 asks whether the rule against training on benchmark runs also forbids such settings. The plan marks that point "OPEN for the owner". The author's reading is no, and rule 2 of 8.9 (lines 504 and 505) applies that reading. The point is not one of the owner items of section 8.9 (lines 515 to 524). Part 3c has the same open point (3c-turn-verifier.md, lines 401 and 897). Its line 897 calls it a decision of the owner, but this guide follows section 8.9. Reversal cost: if the owner forbids such settings, the tuned settings change.
+8. **The candidate pool freezes early.** Options: before Phase 3 ends (7.4, line 69), or before Gate G3 (roadmap row 1.12). The choice is the earlier date: before the first calibration run, or before Phase 3 ends, whichever comes first. Calibration selects from the pool, so the pool must stay fixed while calibration runs. Reversal cost: a later freeze lets the pool change during Phase 3.
+9. **The registration merges before the proof run.** Options: before the first run of the confirmation split (7.7, line 151), or before the proof run. Calibration runs on the split before the registration (7.4, line 57). The registration lists the tasks that calibration selects. So this guide reads the "first run" in 7.7 as the first proof run. Reversal cost: the dates of the registration and of the calibration records change. Gap A3 records the conflict.
+10. **Labels follow each request.** Options: after each model call, or after each request of the client (7.5, line 84). The choice is each request. Release 4.0 has no sub-turn tool calls (plan README, section 4; Part 3a, section 3a.5). So only the client's tool calls change the workspace. A label taken after a request sees the calls before it. Reversal cost: the record format and the inputs of the turn verifier change. Gap A6 records the open timing point.
+11. **A call that crosses the token limit ends the run outside the limit.** Options: stop before any call that might cross the limit, or let the call finish and count the run as outside. The first option needs a known cap on the size of each reply. The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, line 29). The plan names no reply cap for arm A (7.3, line 33). The choice is the second option. Reversal cost: the delivery rule changes for every run.
+12. **The engine's tokenizer counts tokens.** Options: the engine's tokenizer, or another tokenizer. The choice is the engine's, because the strata are fractions of the engine's slot window (7.5, lines 80 to 82; 7.3, line 40). The task form names the tokenizer and its file hash (section 1). Reversal cost: every token count is made again. Gap A9 records that the plan names no tokenizer.
+13. **One pass and one failure keep a task in the main set.** Options: keep it in the main set, or move it to the regression group. The choice is the main set. The plan names only the two-pass and the two-failure cases (7.4, lines 60 and 61). Reversal cost: the membership of both groups changes.
+14. **A limit that ends a run also ends its session script.** Options: stop at the limit, or send the messages that remain. The choice is to stop, because the limit ends the run. The obligations of the messages not sent count as not met. Reversal cost: the results of session scripts change.
+15. **The author runs the empty workspace control by hand until the harness runs it.** Options: hold every task until the harness runs the control, or let the author run it by hand. The choice is by hand. The plan requires the control before the registration (7.10, line 313), and the harness does not run it yet (gap B4). Reversal cost: one manual step for each task, then none.
+16. **Message 1 of a long task does not state its early fact.** Options: state the fact in message 1, or leave the model to find it in the files. The choice is to leave it out. A stated fact removes the early step that the long-task rule requires (section 4). Reversal cost: the long tasks are written again.
+17. **The tokens of a run are the sum of the per-call totals.** Options: the sum of the total tokens of each call, or the largest total that the 3.x ATLAS arm reads (atlas_arm.py, lines 54 and 55). The 3.x baseline arm already reads one total for each reply (baseline_arm.py, line 86). The token limit bounds the tokens that a run uses, so the run total must add each call's tokens. The choice is the sum. Reversal cost: the token count of both arms changes, and every record's total changes. Gap A8 asks how the endpoint reports totals.
+18. **A run ends after the final reply of its last message, or at a limit.** Options: stop after a reply with no tool call that follows the last message, or add a done tool that the model must call. The choice is the first option, because a done tool would change the client. The plan allows only three client differences between the arms (7.3, lines 33 and 38). The 3.x arms end a run on a done call or a done event (baseline_arm.py, lines 72 and 73; atlas_arm.py, line 52). Reversal cost: the end rule of both arms and the records of their runs change. Gap A7 records that the plan gives no end signal.
+19. **At least one message is unrelated.** Options: exactly one, or at least one (7.5, line 88). The choice is at least one, because Part 7 sets that rule. An earlier draft of this rule said exactly one. The field `unrelated_messages` is a list, so it holds any number of unrelated messages. Reversal cost: the form and the check of session scripts change. Gap A13 records the conflict.
+
+## 11. Known gaps
+
+### Group A: plan readings and conflicts
+
+- **A1, turn unit.** The plan sets the run limit "in turns" (7.3, line 43). The plan README defines a turn as one pipeline run. Decision 1 counts model calls.
+- **A2, labels and the turn verifier.** The plan takes a label after each request (7.5, line 84). This guide does not settle whether the turn verifier needs one label for each model call. Decision 10 labels each request.
+- **A3, registration date.** Calibration comes before the registration (7.4, line 57). The registration comes before the first run of the confirmation split (7.7, line 151). Decision 9 reads that run as the first proof run.
+- **A4, readers of the development split.** The harness README says the development side never sees the tasks (lines 3 to 6). The plan lets tuners use the development split (7.4, lines 66 and 67). Section 7 lets tuners see only the report aggregates.
+- **A5, publication.** The plan says tasks are published after the run (7.7, line 155). It says the published records leave out the hidden tests of frozen tasks (7.11, line 320). It does not say whether a published task keeps its hidden test. This guide adds no rule for publication.
+- **A6, label point.** The plan takes a label after each request (7.5, line 84). It does not say when the copy is taken relative to the tool calls of that request's reply.
+- **A7, run end.** The plan gives no signal that ends a run. Decision 18 uses the client's stop after the final reply. Row 0.0 must confirm the stop signal of the pinned client.
+- **A8, endpoint totals.** Three points need a check. The proxy files sit in `services/proxy/internal/app/` on dev. First, the endpoint may report a running total, not a total for each call (loop_turn.go, lines 475 and 480). The 3.x ATLAS arm reads the largest total (atlas_arm.py, lines 54 and 55). Second, the turn-start event (loop_turn.go, line 407) may not mark one model call. Third, model_fenced_channel.go adds tokens at line 283, and its tokens may not reach the same total.
+- **A9, tokenizer.** The plan names no tokenizer. Decision 12 uses the engine's tokenizer.
+- **A10, target unit.** The plan's target of 20 % to 60 % counts the main set (7.4, line 62). It does not say whether it counts runs or tasks. Decision 6 counts runs.
+- **A11, development freeze.** The plan gives no freeze date for the development split (section 7).
+- **A12, "several".** The plan says "several" files and obligations, with no number (7.5, line 82). Decision 4 uses three.
+- **A13, unrelated messages.** The plan says at least one message is unrelated (7.5, line 88). An earlier draft said exactly one. Decision 19 uses at least one.
+- **A14, limit values.** The plan gives no number for a call or token limit (7.3, line 43). This guide sets no number. Each author records the limits and the rule that gives them.
+- **A15, eligible.** The plan keeps a two-failure task in the main set when it "meets the task specification" (7.4, line 61). This guide applies that test. The plan gives no other test.
+- **A16, a task with no stratum.** Some tasks fit no stratum. Decision 5 rejects them. For example, a task with fewer than 8,192 tokens and two obligations.
+- **A17, quick.** The plan says "in a short time" (7.4, line 60) and gives no number. Decision 3 uses a quarter of each limit.
+- **A18, time limits.** The plan says the held-out suite of today has a time limit in place of the call and token limits (7.4, line 49). Its block 2 has 24 held-out tasks (7.4, line 54). The plan also gives each run no time limit (7.3, line 43). This guide gives block 2 no status.
+
+### Group B: harness gaps (row 0.0 closes them)
+
+- **B1, budget.** One time budget applies to each suite (harness README, lines 59 to 63). The default is 600 seconds (driver.py, line 196). The harness reads no limit for each task.
+- **B2, time.** The 3.x baseline arm's time budget can end a run (baseline_arm.py, lines 60 to 62). The 3.x ATLAS arm's timeout adds 180 seconds (driver.py, line 96). The plan gives no run a time limit (7.3, line 43).
+- **B3, container.** The check container has no name (grading.py, lines 73 to 83), and the harness does not stop it. The harness stops waiting after the time limit plus 60 seconds (grading.py, lines 44 to 46). The container may keep running.
+- **B4, controls.** The control check runs the pass and fail controls only (grading.py, lines 98 to 112). The empty workspace control does not run.
+- **B5, messages.** The loader reads `prompt.md` and no `messages/` folder (suite.py, lines 30 and 108). No code sends a later message.
+- **B6, keys.** The loader reads seven keys: `id`, `mode`, `runtime`, `network`, `grader_timeout_s`, `kind` and `lang` (suite.py, lines 67 to 74). It reads none of the other nine keys of section 1.
+- **B7, token totals.** The 3.x baseline arm counts a missing total as zero (baseline_arm.py, line 86). The 3.x ATLAS arm takes the largest total (atlas_arm.py, lines 54 and 55). Section 3 requires a sum.
+- **B8, limits before calls.** The harness does not check a limit before a model call. The 3.x baseline arm adds each call's tokens after the call (baseline_arm.py, line 69).
+- **B9, labels.** The harness copies no workspace after a request, and it records no label. No label code exists in `scripts/eval/`.
+- **B10, report.** The harness README lists what the report prints: aggregates per arm (lines 108 to 115). It gives no share of obligations met, and no session-script subgroup.
+- **B11, reply cap.** The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, lines 29 and 81). The plan registers the sampler settings (7.3, line 41), not this cap.
+- **B12, end rule.** The 3.x baseline arm ends a run only on a `done` call (baseline_arm.py, lines 72 and 73). Row 0.0 must set the end rule of arm A and arm B to decision 18.
+- **B13, 3.x settings.** The 3.x baseline arm turns off thinking and sets top-k sampling to 1 (baseline_arm.py, lines 81 to 83). Top-k 1 always picks the most likely token. Arm A uses default settings (7.3, line 33).
+- **B14, 3.x loop.** The 3.x baseline arm runs its own loop, not OpenCode. It also fits old messages to the context with its own function, `fit_context` (baseline_arm.py, lines 157 to 167). Arm A uses OpenCode (7.3, line 33).
+- **B15, counts in arm A.** Arm A has nothing between the client and the engine (7.3, line 33). No ATLAS part can count its model calls or tokens there. Row 0.0 must find another source for both counts (section 3; decisions 1 and 17).
+
+### Group C: outside this item, or waiting for data
+
+- **C1, candidate counts.** The plan gives no count of candidate tasks by stratum, and no size for the regression group (7.4). Roadmap row 1.12 gives about 200 candidate tasks.
+- **C2, development counts.** Roadmap row 0.2 gives 24 development tasks and names three strata. It gives no count for each stratum.
+- **C3, arm C.** Gate G0 names arm C (8.2, line 82). Section 7.3 does not name it. 7.3, line 43 says each run has the same limit. This guide applies that rule to arm C as well.
+- **C4, public task set.** The plan mentions one public task set, and does not name it (7.4, line 55).
+- **C5, results.** No calibration results exist yet. Each candidate task waits for its bare-arm runs.

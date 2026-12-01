@@ -347,6 +347,12 @@ def test_the_bugfind_check_passes_only_the_actual_mechanism(rel, tmp_path, answe
     assert passed is passes
 
 
+def test_the_toml_task_gives_the_file_that_holds_the_syntax_check(rel):
+    task = rel.TASKS["smallrung_toml"]
+    assert task.must_exist == ("executor_languages.py",)
+    assert "def _syntax_check_impl" in task.files["executor_languages.py"]
+
+
 # --- V3 is always on -------------------------------------------------------
 #
 # The runners measure the shipped system. No request field turns V3 off: the
@@ -730,6 +736,19 @@ def test_the_identity_and_the_stack_changes_are_kept_with_every_result(rel, tmp_
     assert row["stack"]["images"]["atlas-proxy"] == "sha256:eee"
     assert row["stack"]["identity_verified"] is True
     assert row["stack_changes"] == ["lens restarted 1 time"]
+
+
+def test_the_tokens_of_a_result_are_the_largest_total_of_the_session(rel, tmp_path):
+    # total_tokens counts the whole turn so far, so the largest one is the count of the session.
+    s = _session(rel, [{"type": "llm_call_end", "data": {"total_tokens": 900}},
+                       {"type": "llm_call_end", "data": {"total_tokens": 1400}},
+                       {"type": "done", "data": {}}], tmp_path)
+    assert rel.result_row(s, {}, {})["tokens"] == 1400
+
+
+def test_a_session_with_no_call_of_the_model_has_no_tokens(rel, tmp_path):
+    s = _session(rel, [{"type": "done", "data": {}}], tmp_path)
+    assert rel.result_row(s, {}, {})["tokens"] == 0
 
 
 # --- A stopped run keeps what it has (#222) -------------------------------

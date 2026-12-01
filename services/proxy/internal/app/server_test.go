@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -1477,6 +1478,12 @@ func newLoopStream() *loopStream {
 
 // record is the run's StreamFn.
 func (s *loopStream) record(et string, data interface{}) {
+	// The proxy sends llm_prompt_progress on a 100 ms clock of its own, so how
+	// many come follows the speed of the machine, not the run. The replay tests
+	// leave it out for the same reason (tests/replay/recording.py, ON_A_CLOCK).
+	if et == "llm_prompt_progress" {
+		return
+	}
 	b, _ := json.Marshal(data)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1671,9 +1678,9 @@ func TestComposeGraceAgreesWithTheDefault(t *testing.T) {
 // The production path: a real listener, a real in-flight request, a real
 // /events subscriber, and a signal.
 func TestRunServerDrainsAndRunsHooks(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	released := make(chan struct{})
 	started := make(chan struct{})
@@ -1772,9 +1779,9 @@ func TestRunServerDrainsAndRunsHooks(t *testing.T) {
 // A request that outlives the drain budget takes the forced-close path, and
 // that is reported as its own outcome -- not as a listener failure.
 func TestRunServerForcedCloseIsClassified(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	block := make(chan struct{})
 	defer close(block)
@@ -1867,9 +1874,9 @@ func TestRunServerStartupFailureReturns(t *testing.T) {
 // reported without hanging the process. Each error names its hook, in the
 // order the hooks run, and the hanging hook ends when its margin does.
 func TestCloseHooksAreBounded(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	srv := &http.Server{Handler: http.NewServeMux()}
