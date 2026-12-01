@@ -146,10 +146,10 @@ jobs:
           set -euo pipefail
           # Gradle first downloads its plugins and the plugin's dependencies.
           # A download can break off, or the site can refuse it (HTTP 429). The
-          # step tries a failed build again after 60 seconds, then after 180
-          # more seconds. A third failure fails the step with Gradle's own
-          # words. Each try writes kotlin-compile.log again, so the check below
-          # reads the last one.
+          # step tries a failed build again after three waits: 60, 180 and 300
+          # seconds. A fourth failure fails the step with Gradle's own words.
+          # Each try writes kotlin-compile.log again, so the check below reads
+          # the last one.
           build() {
             ./gradlew --no-daemon --no-build-cache --console=plain \
               -Pkotlin.compiler.execution.strategy=in-process \
@@ -157,7 +157,9 @@ jobs:
               :compileKotlin --rerun :compileTestKotlin --rerun 2>&1 | tee kotlin-compile.log
           }
           build && exit 0
-          for wait in 60 180; do
+          for wait in 60 180 300; do
+            # The reply headers of Maven Central show how long a refusal lasts.
+            curl -sS -o /dev/null -D - --max-time 20 https://repo.maven.apache.org/maven2/ | grep -iE '^(HTTP|retry-after)' || true
             echo "The build of the plugin failed. It is tried again after ${wait} seconds."
             sleep "$wait"
             build && exit 0
