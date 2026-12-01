@@ -13,7 +13,9 @@ Streams progress events back as SSE for real-time feedback.
 
 The pipeline itself lives in flat sibling modules: adapters.py (service
 clients), scoring.py (candidate verification), symbols.py (tree-sitter
-tooling), planning.py (/v3/plan), and pipeline.py (the orchestrator).
+tooling), planning.py (/v3/plan), and pipeline.py (the orchestrator), with
+its run steps, candidate cases and pool capture in run_steps.py,
+candidate_cases.py and pool_capture.py.
 """
 
 import json
@@ -71,7 +73,7 @@ from symbols import (structural_edit, structural_score, build_project_symbols,
 # __all__ below states that so linters stop reading them as dead imports —
 # deleting any of them breaks the suite, which is the failure this guards.
 from candidate_records import _candidate_by_index
-from pipeline import _make_self_test
+from candidate_cases import _make_self_test
 from planning import _score_plan, _known_files
 from scoring import (verify_build_command, smoke_compile_check,
                      score_candidate_per_step, _project_relative_path)
@@ -915,45 +917,7 @@ class V3Handler(BaseHTTPRequestHandler):
             return
         path = body.get("path", "") or ""
         source = body.get("source", "") or ""
-        symbols = []
-        supported = False
-        if path.endswith(".py") and _STRUCTURAL_EDIT_AVAILABLE:
-            supported = True
-            src = source.encode("utf-8")
-            for name, kind, sb_, eb in _symbol_index_for_python_source(src):
-                symbols.append({
-                    "name": name,
-                    "kind": kind,
-                    "start_line": src[:sb_].count(b"\n") + 1,
-                    "end_line": src[:eb].count(b"\n") + 1,
-                })
-
-        # Regions holding another language. The host grammar cannot see into a
-        # string literal, so without this the outline of a Flask app whose UI
-        # is one template reports `function:index` and nothing else — and the
-        # model goes looking for `function:draw`.
-        embedded = embedded_region_outline(path, source)
-
-        # Call-graph neighborhood (issue #39). Build the single-file graph
-        # once and attach callers/callees to each symbol the model can see.
-        if symbols:
-            try:
-                from graph import symbol_neighborhood, build_graph
-                file_map = {path: source}
-                g = build_graph(file_map)
-                for s in symbols:
-                    nb = symbol_neighborhood(file_map, s["name"], graph=g)
-                    if nb["callees"]:
-                        s["calls"] = nb["callees"]
-                    if nb["callers"]:
-                        s["called_by"] = nb["callers"]
-            except Exception as cge:  # pragma: no cover - import/extract guard
-                print(f"  [outline] call-graph neighborhood skipped: {cge}", flush=True)
-
-        out = {"symbols": symbols, "supported": supported}
-        if embedded:
-            out["embedded_regions"] = embedded
-        self._json_response(200, out)
+        self._json_response(200, _file_outline(path, source))
 
     def _handle_cyclomatic_complexity(self):
         """POST /internal/cyclomatic_complexity — McCabe CC for tier classification.
@@ -1031,6 +995,44 @@ class V3Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         # Suppress default HTTP logging
         pass
+
+
+def _file_outline(path, source):
+    symbols = []
+    supported = path.endswith(".py") and _STRUCTURAL_EDIT_AVAILABLE
+    if supported:
+        src = source.encode("utf-8")
+        for name, kind, start, end in _symbol_index_for_python_source(src):
+            symbols.append({
+                "name": name,
+                "kind": kind,
+                "start_line": src[:start].count(b"\n") + 1,
+                "end_line": src[:end].count(b"\n") + 1,
+            })
+
+    embedded = embedded_region_outline(path, source)
+    if symbols:
+        _add_outline_calls(path, source, symbols)
+    out = {"symbols": symbols, "supported": supported}
+    if embedded:
+        out["embedded_regions"] = embedded
+    return out
+
+
+def _add_outline_calls(path, source, symbols):
+    try:
+        from graph import build_graph, symbol_neighborhood
+
+        files = {path: source}
+        graph = build_graph(files)
+        for symbol in symbols:
+            neighbors = symbol_neighborhood(files, symbol["name"], graph=graph)
+            if neighbors["callees"]:
+                symbol["calls"] = neighbors["callees"]
+            if neighbors["callers"]:
+                symbol["called_by"] = neighbors["callers"]
+    except Exception as error:
+        print(f"  [outline] call-graph neighborhood skipped: {error}", flush=True)
 
 
 # --- Main --------------------------------------------------------------------

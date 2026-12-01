@@ -103,3 +103,32 @@ def test_a_body_that_is_not_json_is_refused(outline):
     assert answer["symbols"] == []
     assert answer["supported"] is False
     assert answer["error"].startswith("invalid JSON body:")
+
+
+def test_an_empty_symbol_list_skips_the_graph(outline, monkeypatch):
+    calls = []
+    monkeypatch.setattr("graph.build_graph", calls.append)
+
+    assert outline(b'{"path":"app.py","source":"count = 0"}') == (200, {"symbols": [], "supported": True})
+    assert calls == []
+
+
+def test_a_late_graph_error_keeps_the_calls_already_found(outline, monkeypatch):
+    lookups = []
+
+    def neighborhood(files, name, graph):
+        lookups.append(name)
+        if name == "subtotal":
+            raise ValueError("unavailable")
+        return {"callees": ["subtotal"], "callers": []}
+
+    monkeypatch.setattr("graph.symbol_neighborhood", neighborhood)
+    status, answer = outline(json.dumps({"path": "app.py", "source": PYTHON_FILE}).encode())
+
+    assert status == 200
+    assert lookups == ["total", "subtotal"]
+    assert answer["symbols"] == [
+        {"name": "total", "kind": "function", "start_line": 3, "end_line": 5, "calls": ["subtotal"]},
+        {"name": "subtotal", "kind": "function", "start_line": 8, "end_line": 9},
+        {"name": "Cart", "kind": "class", "start_line": 12, "end_line": 13},
+    ]

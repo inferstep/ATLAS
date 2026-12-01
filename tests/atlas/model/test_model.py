@@ -1491,3 +1491,824 @@ def test_resolve_models_dir_shell_env_relative_to_atlas_root(tmp_path,
 
     resolved = model._resolve_models_dir(None)
     assert resolved == os.path.normpath(str(tmp_path / "env-models"))
+
+
+# ---------------------------------------------------------------------------
+# `atlas model recommend`: the printed answer in each case
+# ---------------------------------------------------------------------------
+
+def test_recommend_tells_how_to_install_the_tier_default(monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=16.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.startswith(f"ATLAS model recommend {model.DASH} "
+                          f"matching registry to your hardware tier\n")
+    assert "  Detected tier: medium  (Test GPU, 16.0 GB VRAM)\n" in out
+    assert "Tier-default: Qwen3.5-9B-Q6_K (" in out
+    assert out.endswith(
+        "      Ready to install: `atlas model install Qwen3.5-9B-Q6_K`\n")
+    assert "Upstream is gated" not in out
+
+
+def test_recommend_colours_the_tier_default_on_a_colour_terminal(monkeypatch,
+                                                                  capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=16.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["recommend"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.startswith(
+        f"{model.BOLD}ATLAS model recommend{model.RESET} {model.DASH} ")
+    assert (f"Tier-default: {model.BOLD}Qwen3.5-9B-Q6_K{model.RESET} ("
+            in out)
+    assert f"      {model.YELL}Calibration required: " in out
+    assert f"before production use.{model.RESET}\n" in out
+    assert out.endswith(
+        f"      {model.GREEN}Ready to install:{model.RESET} "
+        f"`atlas model install Qwen3.5-9B-Q6_K`\n")
+
+
+def test_recommend_says_when_the_tier_default_has_no_download_source(
+        monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=16.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    no_source = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"), download_url=None)
+    monkeypatch.setattr(model_registry, "for_tier", lambda t: no_source)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["recommend"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.endswith(
+        f"      {model.YELL}Upstream is gated; see SETUP.md for manual "
+        f"download.{model.RESET}\n")
+    assert "Ready to install" not in out
+
+
+def test_recommend_without_a_gpu_finds_no_model_and_returns_1(monkeypatch,
+                                                               capsys):
+    fake = tier.Probe(has_gpu=False)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "  Detected tier: cpu  (no GPU, 0.0 GB VRAM)\n" in out
+    assert out.endswith("  No registered model for tier `cpu`.\n")
+
+
+def test_recommend_colours_the_missing_tier_model_yellow(monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=False)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["recommend"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.endswith(f"  {model.YELL}No registered model for tier `cpu`."
+                        f"{model.RESET}\n")
+
+
+def test_recommend_json_for_a_tier_with_no_model_gives_only_the_fallback(
+        monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=False)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+
+    rc = model.main(["recommend", "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert payload["host_tier"] == "cpu"
+    assert payload["recommendation"] is None
+    assert payload["fallback"]["name"] == "Qwen3.5-9B-Q6_K"
+
+
+@pytest.mark.parametrize("vram_gb, host_tier, fit", [
+    (8.0, "small", "under-provisioned, may run slow"),
+    (24.0, "large", "over-provisioned, fine"),
+    (80.0, "xlarge", "over-provisioned, fine"),
+])
+def test_recommend_fallback_tells_how_the_fallback_fits_the_host(
+        monkeypatch, capsys, vram_gb, host_tier, fit):
+    fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=vram_gb)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.endswith(
+        "  Recommended fallback (published Lens weights; calibration "
+        "required): Qwen3.5-9B-Q6_K\n"
+        f"      tier: medium (your hardware: {host_tier} {model.DASH} {fit})\n"
+        "      `atlas model install Qwen3.5-9B-Q6_K`\n")
+
+
+def test_recommend_colours_the_fallback_on_a_colour_terminal(monkeypatch,
+                                                              capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["recommend"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert (f"  {model.YELL}This tier's recommended model has no Lens "
+            f"artifacts.{model.RESET} The lens could not score it") in out
+    assert (f"  {model.GREEN}Recommended fallback (published Lens weights; "
+            f"calibration required):{model.RESET} "
+            f"{model.BOLD}Qwen3.5-9B-Q6_K{model.RESET}\n") in out
+
+
+def test_recommend_prefers_a_calibrated_fallback(monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    legacy = model_registry.by_name("Qwen3.5-9B-Q6_K")
+    calibrated = dataclasses.replace(
+        model_registry.by_name("gemma-4-12b-it-Q4_K_M"), lens_calibrated=True)
+    monkeypatch.setattr(model_registry, "supported_models",
+                        lambda: [legacy, calibrated])
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert ("  Recommended fallback (calibrated end-to-end): "
+            "gemma-4-12b-it-Q4_K_M\n") in out
+
+
+def test_recommend_json_prefers_a_calibrated_fallback(monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    legacy = model_registry.by_name("Qwen3.5-9B-Q6_K")
+    calibrated = dataclasses.replace(
+        model_registry.by_name("gemma-4-12b-it-Q4_K_M"), lens_calibrated=True)
+    monkeypatch.setattr(model_registry, "supported_models",
+                        lambda: [legacy, calibrated])
+
+    rc = model.main(["recommend", "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert payload["fallback"]["name"] == "gemma-4-12b-it-Q4_K_M"
+
+
+def test_recommend_names_no_fallback_when_no_lens_bundle_is_published(
+        monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+    monkeypatch.setattr(model_registry, "supported_models", lambda: [])
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.endswith("until you build a bundle for it.\n")
+
+
+# ---------------------------------------------------------------------------
+# `atlas model install-artifacts`: the printed reports
+# ---------------------------------------------------------------------------
+
+def test_install_artifacts_colours_an_unknown_model_red(tmp_path, monkeypatch,
+                                                         capsys):
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["install-artifacts", "NoSuchModelHere",
+                     "--models-dir", str(tmp_path)])
+
+    assert rc == 1
+    assert capsys.readouterr().out == (
+        f"  {model.RED}Unknown model: `NoSuchModelHere`{model.RESET}\n")
+
+
+def test_install_artifacts_with_no_published_source_says_train_locally(
+        tmp_path, monkeypatch, capsys):
+    nothing_published = dataclasses.replace(
+        model_registry.by_name("gemma-4-12b-it-Q4_K_M"),
+        lens_artifact_url_base=None, lens_hf_repo=None,
+        asa_artifact_url_base=None, asa_hf_repo=None)
+    monkeypatch.setattr(model_registry, "by_name",
+                        lambda name: nothing_published)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
+                     "--models-dir", str(tmp_path)])
+
+    assert rc == 3
+    assert capsys.readouterr().out == (
+        f"  {model.YELL}No artifacts are registered for direct download "
+        f"for `gemma-4-12b-it-Q4_K_M`.{model.RESET}\n"
+        "  Train locally with `atlas lens build` / `atlas asa build`.\n")
+
+
+def test_install_artifacts_with_only_a_lens_repo_names_only_that_repo(
+        tmp_path, monkeypatch, capsys):
+    only_lens_repo = dataclasses.replace(
+        model_registry.by_name("gemma-4-12b-it-Q4_K_M"),
+        lens_artifact_url_base=None,
+        asa_artifact_url_base=None, asa_hf_repo=None)
+    monkeypatch.setattr(model_registry, "by_name", lambda name: only_lens_repo)
+
+    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 3
+    assert capsys.readouterr().out == (
+        "  No artifacts are registered for direct download for "
+        "`gemma-4-12b-it-Q4_K_M`.\n"
+        "  Lens artifacts are published at "
+        "https://huggingface.co/itigges22/atlas-lens-gemma4-12b "
+        "(fetch manually or via ATLAS_LENS_MODELS).\n")
+
+
+def test_install_artifacts_refuses_a_models_dir_it_cannot_create(
+        tmp_path, monkeypatch, capsys):
+    (tmp_path / "a-file").write_text("not a folder")
+    models_dir = tmp_path / "a-file" / "models"
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(models_dir)])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.startswith(
+        f"  {model.RED}Cannot create models dir `{models_dir}`: ")
+    assert out.endswith(f"{model.RESET}\n")
+
+
+def test_install_artifacts_reports_the_downloads_and_the_result_in_green(
+        tmp_path, monkeypatch, capsys):
+    lens_dir = tmp_path / "lens"
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K",
+                                    b"FAKE_BLOB")
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert f"  Fetching 2 Lens artifact(s) → {lens_dir}\n" in out
+    assert f"  Fetching 1 ASA artifact(s) → {tmp_path}\n" in out
+    assert "[replace]" not in out
+    assert out.endswith(
+        f"  {model.GREEN}All artifacts present.{model.RESET}\n"
+        f"  {model.GREEN}Artifacts for Qwen3.5-9B-Q6_K installed."
+        f"{model.RESET}\n")
+
+
+def test_install_artifacts_with_all_files_present_reports_each_skip(
+        tmp_path, monkeypatch, capsys):
+    lens_dir = tmp_path / "lens"
+    lens_dir.mkdir()
+    (lens_dir / "cost_field.pt").write_bytes(b"already here")
+    (lens_dir / "model_identity.json").write_text("{}")
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
+
+    def no_download(*args, **kwargs):
+        pytest.fail("a file that is present must not be downloaded")
+    monkeypatch.setattr(urllib.request, "urlopen", no_download)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    assert capsys.readouterr().out == (
+        f"  Fetching 2 Lens artifact(s) → {lens_dir}\n"
+        "    [skip] cost_field.pt already present\n"
+        "    [skip] model_identity.json already present\n"
+        f"  Fetching 1 ASA artifact(s) → {tmp_path}\n"
+        "    [skip] ast_edit_steering.gguf already present\n"
+        "  Artifacts for Qwen3.5-9B-Q6_K installed.\n")
+
+
+def test_install_artifacts_keeps_a_vector_marked_with_the_model_file_name(
+        tmp_path, monkeypatch):
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text(
+        "Qwen3.5-9B-Q6_K.gguf\n")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"already here"
+
+
+def test_install_artifacts_downloads_a_vector_that_has_only_its_marker(
+        tmp_path, monkeypatch):
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
+
+
+def test_install_artifacts_says_whose_vector_it_replaces(tmp_path, monkeypatch,
+                                                          capsys):
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"wrong vector")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("other-model\n")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    assert ("    [replace] ast_edit_steering.gguf is unmarked or belongs to "
+            "other-model\n") in capsys.readouterr().out
+
+
+def test_install_artifacts_replaces_a_vector_that_has_no_marker(
+        tmp_path, monkeypatch, capsys):
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"unmarked vector")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 0
+    assert ("    [replace] ast_edit_steering.gguf is unmarked or belongs to "
+            "another model\n") in capsys.readouterr().out
+    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
+
+
+def test_install_artifacts_force_downloads_again_without_a_replace_note(
+        tmp_path, monkeypatch, capsys):
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--force-artifacts",
+                     "--no-color"])
+
+    assert rc == 0
+    assert "[replace]" not in capsys.readouterr().out
+    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
+
+
+def test_install_artifacts_fails_when_the_vector_marker_cannot_be_written(
+        tmp_path, monkeypatch, capsys):
+    # A folder in the marker's place: the marker can be neither read nor written.
+    (tmp_path / "ast_edit_steering.gguf.model").mkdir()
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
+    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "    could not write ASA model marker: " in out
+    assert "Artifacts for Qwen3.5-9B-Q6_K installed." not in out
+
+
+def test_install_artifacts_fails_when_only_a_lens_file_fails(tmp_path,
+                                                              monkeypatch,
+                                                              capsys):
+    served = hashlib.sha256(b"FAKE_BLOB").hexdigest()
+    one_bad_lens_hash = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"),
+        lens_artifact_sha256={"cost_field.pt": "0" * 64,
+                              "model_identity.json": served},
+        asa_artifact_sha256={"ast_edit_steering.gguf": served})
+    monkeypatch.setattr(model_registry, "by_name",
+                        lambda name: one_bad_lens_hash)
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "All artifacts present." not in out
+    assert (tmp_path / "ast_edit_steering.gguf").is_file()
+
+
+def test_install_artifacts_fails_when_only_the_vector_fails(tmp_path,
+                                                             monkeypatch):
+    served = hashlib.sha256(b"FAKE_BLOB").hexdigest()
+    bad_vector_hash = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"),
+        lens_artifact_sha256={"cost_field.pt": served,
+                              "model_identity.json": served},
+        asa_artifact_sha256={"ast_edit_steering.gguf": "0" * 64})
+    monkeypatch.setattr(model_registry, "by_name", lambda name: bad_vector_hash)
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    assert rc == 1
+    assert not (tmp_path / "ast_edit_steering.gguf.model").exists()
+
+
+# Where the Lens files of an entry with lens_status "unverified" go. No
+# published entry is in that state, so each test makes one.
+
+def test_install_artifacts_puts_unverified_lens_files_in_the_default_folder(
+        tmp_path, monkeypatch):
+    unverified_lens = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
+        lens_artifact_sha256={}, asa_artifact_sha256={})
+    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
+    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
+    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "services" / "geometric-lens" / "geometric_lens"
+            / "models" / "cost_field.pt").is_file()
+
+
+def test_install_artifacts_puts_lens_files_in_the_folder_of_the_entry(
+        tmp_path, monkeypatch):
+    own_folder = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"),
+        lens_artifact_dir=str(tmp_path / "own-lens"),
+        lens_artifact_sha256={}, asa_artifact_sha256={})
+    monkeypatch.setattr(model_registry, "by_name", lambda name: own_folder)
+    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "env-lens"))
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "own-lens" / "cost_field.pt").is_file()
+    assert not (tmp_path / "env-lens").exists()
+
+
+def test_install_artifacts_puts_unverified_lens_files_in_the_env_folder(
+        tmp_path, monkeypatch):
+    unverified_lens = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
+        lens_artifact_sha256={}, asa_artifact_sha256={})
+    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
+    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
+    monkeypatch.setenv("ATLAS_LENS_MODELS", "my-lens")
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "my-lens" / "cost_field.pt").is_file()
+
+
+def test_install_artifacts_reads_the_unverified_lens_folder_from_the_env_file(
+        tmp_path, monkeypatch):
+    unverified_lens = dataclasses.replace(
+        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
+        lens_artifact_sha256={}, asa_artifact_sha256={})
+    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
+    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
+    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
+    (tmp_path / ".env").write_text("ATLAS_LENS_MODELS=env-file-lens\n")
+    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
+
+    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
+                     "--models-dir", str(tmp_path / "models"), "--no-color"])
+
+    assert rc == 0
+    assert (tmp_path / "env-file-lens" / "cost_field.pt").is_file()
+
+
+# ---------------------------------------------------------------------------
+# The install lock: the read of an existing lock, and the refusal
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("started, age", [
+    (940, ", started ~60s ago"),
+    (2000, ", started ~0s ago"),   # a start time in the future
+    (0, ""),                       # no start time
+])
+def test_install_lock_refusal_gives_the_age_of_the_other_install(
+        tmp_path, monkeypatch, capsys, started, age):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write(f"{os.getpid()}\n{started}\n")
+    monkeypatch.setattr(model.time, "time", lambda: 1000.0)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    assert lock is None
+    assert capsys.readouterr().out == (
+        f"  Another install is already in progress: PID {os.getpid()}{age}.\n"
+        "  Wait for it to finish, or if you're sure it's hung, manually "
+        "remove the lock:\n"
+        f"    rm {target}.lock\n")
+
+
+def test_install_lock_refusal_is_red_on_a_colour_terminal(tmp_path, capsys):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write(f"{os.getpid()}\n")
+
+    lock = model._acquire_install_lock(target, color=True)
+
+    assert lock is None
+    assert capsys.readouterr().out.startswith(
+        f"  {model.RED}Another install is already in progress: "
+        f"PID {os.getpid()}.{model.RESET}\n")
+
+
+def test_install_lock_with_no_pid_is_reclaimed(tmp_path):
+    """PID 0 is no holder: on POSIX, a signal to PID 0 goes to the caller's
+    own process group, so it must not be asked if it is alive."""
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write("0\n")
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    assert lock == target + ".lock"
+    model._release_install_lock(lock)
+
+
+@pytest.mark.parametrize("content", ["99999999\n0\n", "not-a-pid"])
+def test_install_lock_that_cannot_be_removed_is_not_taken(tmp_path,
+                                                           monkeypatch,
+                                                           content):
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write(content)
+
+    def refuse(path):
+        raise PermissionError(path)
+    monkeypatch.setattr(model.os, "unlink", refuse)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    assert lock is None
+    with open(target + ".lock") as f:
+        assert f.read() == content
+
+
+def test_install_lock_is_refused_when_a_second_stale_lock_appears(tmp_path,
+                                                                 monkeypatch):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write("99999999\n0\n")
+    real_unlink = os.unlink
+
+    def unlink_then_another_stale_lock(path):
+        real_unlink(path)
+        monkeypatch.setattr(model.os, "unlink", real_unlink)
+        with open(path, "w") as f:
+            f.write("99999998\n0\n")
+    monkeypatch.setattr(model.os, "unlink", unlink_then_another_stale_lock)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    # The second attempt removes the second stale lock, and there is no third.
+    assert lock is None
+    assert not os.path.exists(target + ".lock")
+
+
+@pytest.mark.parametrize("content", ["99999999\n0\n", "not-a-pid"])
+def test_install_lock_removal_that_fails_one_time_is_not_tried_again(
+        tmp_path, monkeypatch, content):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write(content)
+    real_unlink = os.unlink
+
+    def refuse_the_first_call(path):
+        monkeypatch.setattr(model.os, "unlink", real_unlink)
+        raise PermissionError(path)
+    monkeypatch.setattr(model.os, "unlink", refuse_the_first_call)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    assert lock is None
+    with open(target + ".lock") as f:
+        assert f.read() == content
+
+
+# ---------------------------------------------------------------------------
+# Resume finalization on HTTP 416: the proof that the .part is complete
+# ---------------------------------------------------------------------------
+
+def test_a_complete_part_with_no_sha_pin_is_accepted_on_the_reported_size(
+        tmp_path, capsys):
+    part = tmp_path / "m.gguf.part"
+    part.write_bytes(b"z" * 1900)
+    no_pin = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
+                                 sha256=None)
+    # 1900 bytes of 2000: exactly at the 5 % tolerance.
+    err = urllib.error.HTTPError(
+        url="https://example/x", code=416, msg="Range Not Satisfiable",
+        hdrs={"Content-Range": "bytes */2000"}, fp=None)
+
+    rc = model._finalize_complete_part(
+        no_pin, str(part), str(tmp_path / "m.gguf"), 1900, hashlib.sha256(),
+        err, color=True)
+
+    assert rc == 0
+    assert capsys.readouterr().out == (
+        f"  {model.GREEN}Download was already complete (verified via "
+        f"size (Content-Range)).{model.RESET} 1.9 KB moved into place.\n")
+    assert (tmp_path / "m.gguf").read_bytes() == b"z" * 1900
+    assert not part.exists()
+
+
+def test_a_part_with_no_sha_pin_and_another_size_is_removed(tmp_path, capsys):
+    part = tmp_path / "m.gguf.part"
+    part.write_bytes(b"z" * 1000)
+    no_pin = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
+                                 sha256=None)
+    err = urllib.error.HTTPError(
+        url="https://example/x", code=416, msg="Range Not Satisfiable",
+        hdrs={"Content-Range": "bytes */2000"}, fp=None)
+
+    rc = model._finalize_complete_part(
+        no_pin, str(part), str(tmp_path / "m.gguf"), 1000, hashlib.sha256(),
+        err, color=True)
+
+    assert rc == 1
+    assert capsys.readouterr().out == (
+        f"  {model.RED}Server reports the download is complete (HTTP 416), "
+        f"but the existing .part could not be verified "
+        f"(size (Content-Range)).{model.RESET}\n"
+        "  Removed the .part file. Re-run the install to download a fresh "
+        "copy from scratch.\n")
+    assert not part.exists()
+    assert not (tmp_path / "m.gguf").exists()
+
+
+@pytest.mark.parametrize("headers", [
+    {"Content-Range": "bytes */not-a-number"},
+    {"Content-Range": "bytes 0-999/1000"},   # a range, not the total alone
+    {"Server": "no Content-Range here"},
+])
+def test_a_part_with_no_sha_pin_and_no_usable_total_is_removed(
+        tmp_path, capsys, headers):
+    part = tmp_path / "m.gguf.part"
+    part.write_bytes(b"z" * 1000)
+    no_pin = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
+                                 sha256=None)
+    err = urllib.error.HTTPError(
+        url="https://example/x", code=416, msg="Range Not Satisfiable",
+        hdrs=headers, fp=None)
+
+    rc = model._finalize_complete_part(
+        no_pin, str(part), str(tmp_path / "m.gguf"), 1000, hashlib.sha256(),
+        err, color=False)
+
+    assert rc == 1
+    assert ("could not be verified (no SHA256 pin or Content-Range header "
+            "to verify against).\n") in capsys.readouterr().out
+    assert not part.exists()
+
+
+def test_a_sha_pin_alone_decides_and_the_result_names_it(tmp_path, capsys):
+    part = tmp_path / "m.gguf.part"
+    part.write_bytes(b"abc")
+    pinned = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
+                                 sha256=hashlib.sha256(b"abc").hexdigest())
+    # The reported total does not fit the part. The pin decides.
+    err = urllib.error.HTTPError(
+        url="https://example/x", code=416, msg="Range Not Satisfiable",
+        hdrs={"Content-Range": "bytes */2000"}, fp=None)
+
+    rc = model._finalize_complete_part(
+        pinned, str(part), str(tmp_path / "m.gguf"), 3,
+        hashlib.sha256(b"abc"), err, color=False)
+
+    assert rc == 0
+    assert capsys.readouterr().out == (
+        "  Download was already complete (verified via SHA256). "
+        "3.0 B moved into place.\n")
+    assert (tmp_path / "m.gguf").read_bytes() == b"abc"
+
+
+def test_a_verified_part_that_cannot_be_moved_into_place_returns_1(
+        tmp_path, monkeypatch, capsys):
+    part = tmp_path / "m.gguf.part"
+    part.write_bytes(b"abc")
+    pinned = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
+                                 sha256=hashlib.sha256(b"abc").hexdigest())
+    err = urllib.error.HTTPError(
+        url="https://example/x", code=416, msg="Range Not Satisfiable",
+        hdrs={}, fp=None)
+
+    def refuse(src, dst):
+        raise OSError("the disk says no")
+    monkeypatch.setattr(model.os, "replace", refuse)
+
+    rc = model._finalize_complete_part(
+        pinned, str(part), str(tmp_path / "m.gguf"), 3,
+        hashlib.sha256(b"abc"), err, color=True)
+
+    assert rc == 1
+    assert capsys.readouterr().out == (
+        f"  {model.RED}Failed to move into place: the disk says no"
+        f"{model.RESET}\n")
+    assert part.exists()
+
+
+# ---------------------------------------------------------------------------
+# `atlas model verify`: the printed reports
+# ---------------------------------------------------------------------------
+
+def test_verify_report_names_the_failed_model_and_the_fix(tmp_path, capsys):
+    p = tmp_path / "Qwen3.5-9B-Q6_K.gguf"
+    with open(p, "wb") as f:
+        f.seek(101 * 1024 * 1024)
+        f.write(b"\0")
+
+    rc = model.main(["verify", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path),
+                     "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.startswith(f"ATLAS model verify {model.DASH} hashing installed "
+                          f"models in {tmp_path}\n\n"
+                          "  [FAIL]    Qwen3.5-9B-Q6_K\n"
+                          "      SHA256 MISMATCH expected ")
+    assert out.endswith(
+        "\n\n  One or more models failed SHA verification. The file may be "
+        "corrupted, OR the registry's expected SHA is stale (upstream "
+        "re-uploaded). Re-install with `atlas model install <name> "
+        "--no-resume` to fetch a fresh copy.\n")
+
+
+def test_verify_colours_the_header_the_name_and_the_failure(tmp_path,
+                                                            monkeypatch,
+                                                            capsys):
+    p = tmp_path / "Qwen3.5-9B-Q6_K.gguf"
+    with open(p, "wb") as f:
+        f.seek(101 * 1024 * 1024)
+        f.write(b"\0")
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["verify", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert out.startswith(
+        f"{model.BOLD}ATLAS model verify{model.RESET} {model.DASH} hashing")
+    assert f"  {model.BOLD}Qwen3.5-9B-Q6_K{model.RESET}\n" in out
+    assert (f"  {model.RED}One or more models failed SHA verification."
+            f"{model.RESET} The file may be corrupted") in out
+
+
+def test_verify_colours_an_unknown_name_red(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = model.main(["verify", "Llama-Made-Up"])
+
+    assert rc == 1
+    assert capsys.readouterr().out == (
+        f"  {model.RED}Unknown model: `Llama-Made-Up`{model.RESET}\n")
+
+
+def test_verify_json_with_no_installed_model_is_an_empty_pass(tmp_path, capsys):
+    rc = model.main(["verify", "--models-dir", str(tmp_path), "--json"])
+
+    assert rc == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "models_dir": str(tmp_path), "results": [], "any_mismatch": False}

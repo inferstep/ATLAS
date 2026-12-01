@@ -238,7 +238,7 @@ TOKEN = "a-token-made-for-this-test-0123456789"
 
 
 def rows(*defects):
-    return [{"task": task, "wall_s": 10.5 + n, "task_passed": True, "defects": ["d"] * count}
+    return [{"task": task, "wall_s": 10.5 + n, "tokens": 2000 + 100 * n, "task_passed": True, "defects": ["d"] * count}
             for n, (task, count) in enumerate(zip(nightly.TASKS, defects or (0, 0, 0)))]
 
 
@@ -248,7 +248,8 @@ class Night:
     def __init__(self, root, python=sys.executable, from_the_tree=False, github=0, **plan):
         self.root = root
         self.dir = root / "nightly"
-        self.lock = root / "card.lock"
+        # The lock of the card is the lock of a queue whose folder is root, as ~/atlas-queue/lock on the server.
+        self.lock = root / "lock"
         self.script = SCRIPT
         (root / "bin").mkdir()
         (root / "stand-ins").mkdir()
@@ -275,8 +276,10 @@ class Night:
             (tree / "scripts").mkdir()
             (tree / "docker-compose.yml").write_text("services: {}\n")
             self.script = Path(shutil.copy(SCRIPT, tree / "scripts" / "nightly_run.py"))
-            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py"):
-                shutil.copy(SCRIPT.with_name(beside), tree / "scripts" / beside)
+            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py",
+                           "server/atlas_queue.py"):
+                (tree / "scripts" / beside).parent.mkdir(exist_ok=True)
+                shutil.copy(SCRIPT.parent / beside, tree / "scripts" / beside)
         self.plan = {"head": HEAD, "built_from": {}, "driver_rows": rows(), "tests": {"tests": MODEL_TESTS}, **plan,
                      "answers": {**WHOLE, **plan.get("answers", {})}}
         (root / "plan.json").write_text(json.dumps(self.plan))
@@ -285,9 +288,9 @@ class Night:
         # No wait in a test unless the test asks for one: an argument that is given again holds.
         # And room is asked of the folder of the test, with no number: the disk of the machine that runs the tests
         # says nothing about the run.
-        return [sys.executable, str(self.script), "--dir", str(self.dir), "--lock", str(self.lock),
+        return [sys.executable, str(self.script), "--dir", str(self.dir), "--queue", str(self.root),
                 "--python", str(self.root / "bin" / "python-for-the-run"),
-                "--image-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
+                "--image-wait-minutes", "0", "--yield-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
 
     def room(self):
         return ["--docker-folder", str(self.root), "--first-set-gb", "0", "--reserve-gb", "0"]
@@ -396,7 +399,12 @@ def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(t
         assert about["image"] == f"ghcr.io/inferstep/{nightly.IMAGES[service]}:dev"
         assert about["digest"].startswith("sha256:")
         assert about["commit"] == HEAD
-    assert report["tasks"] == [{"task": task, "seconds": 10.5 + n, "passed": True, "defects": 0} for n, task in enumerate(nightly.TASKS)]
+    assert report["tasks"] == [{"task": task, "seconds": 10.5 + n, "tokens": 2000 + 100 * n, "passed": True, "defects": 0}
+                               for n, task in enumerate(nightly.TASKS)]
+    # The first night has no nights before it to compare with.
+    assert report["trend"] == {"judged": "too few nights", "nights": [report["started"]], "status": "no status: too few nights",
+                               "tasks": {task: {measure: {"judged": "too few nights", "nights_with_a_value": 0}
+                                                for measure in ("seconds", "tokens")} for task in nightly.TASKS}}
     assert report["tests"] == {"expected": MODEL_TESTS, "collected": MODEL_TESTS, "passed": MODEL_TESTS, "failed": 0, "skipped": 0,
                                "failed_tests": [],
                                "skip_reasons": {}}
@@ -549,16 +557,42 @@ def test_when_the_branch_moves_during_the_wait_the_run_measures_its_new_head(tmp
 
 # --- the card -----------------------------------------------------------------------------------------------------
 
-def test_when_another_run_holds_the_lock_the_run_starts_no_stack_and_says_so(tmp_path):
+def test_when_a_run_that_does_not_give_way_holds_the_lock_the_night_asks_waits_and_names_it(tmp_path):
     night = Night(tmp_path)
+    (tmp_path / "holder.json").write_text(json.dumps({"what": "a planted-fault run", "yields": True}))
     with open(night.lock, "a") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        night.run()
+        night.run("--yield-wait-minutes", "0.02")
     assert night.done.returncode == 0
-    assert night.report["result"] == "not run: the card was in use"
+    assert "the queue is held (a planted-fault run): asked for it" in night.done.stdout
+    assert night.report["result"] == "not run: the card was in use (held by a planted-fault run)"
+    assert night.report["held_by"] == "a planted-fault run"
     # What needs no card was done; the card was not read and no stack was started or stopped.
     assert night.did() == ["git clone"] + ONE_HEAD + ["look"] + IMAGES
     assert "stack_stopped" not in night.report
+    # The request of the night ends with the night, so the queue's jobs run again.
+    assert not (tmp_path / "yield").exists()
+
+
+def test_a_queued_job_that_holds_the_lock_gives_way_to_the_night(tmp_path):
+    night = Night(tmp_path)
+    job = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "server" / "atlas_queue.py"), "dev",
+                            "--queue", str(night.lock.parent), "--poll-seconds", "0.1", "--", "sh", "-c",
+                            'trap "touch stopped; exit 0" TERM; touch started; while true; do sleep 0.1; done'],
+                           cwd=tmp_path)
+    try:
+        deadline = time.monotonic() + 20
+        while not (tmp_path / "started").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        night.run("--yield-wait-minutes", "1")
+        assert job.wait(timeout=20) == 0
+    finally:
+        # SIGTERM, not SIGKILL: the queue passes it on to the job's own process group.
+        job.terminate()
+        job.wait(timeout=20)
+    assert (tmp_path / "stopped").exists()
+    assert night.report["result"] == "passed"
+    assert not (tmp_path / "yield").exists()
 
 
 def test_when_a_process_holds_the_card_the_run_starts_no_stack_and_gives_the_amount(tmp_path):
@@ -929,7 +963,7 @@ def test_the_run_writes_only_inside_its_own_folder(tmp_path):
     night.run()
     after = sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*") if night.dir not in path.parents and path != night.dir)
     # Outside the folder: the lock file of the card, at the place the run was given, and the stand-ins' own list of calls.
-    assert sorted(set(after) - set(before)) == ["calls.log", "card.lock"]
+    assert sorted(set(after) - set(before)) == ["calls.log", "lock"]
 
 
 def test_the_stand_ins_start_where_the_path_of_python_holds_a_space(tmp_path):
@@ -1050,7 +1084,7 @@ def test_each_question_goes_to_a_service_of_the_compose_file_at_the_port_of_its_
         block = re.search(rf"^  {re.escape(service)}:\n(.*?)(?=^  [\w-]+:\n|\Z)", compose, re.M | re.S).group(1)
         (checked,) = re.findall(r'test: \["CMD", "curl", "-sf", "(http://localhost:\d+)/health"\]', block)
         assert url.startswith(checked + "/"), (service, url, checked)
-    proxy = (ROOT / "services" / "proxy" / "main.go").read_text(encoding="utf-8")
+    proxy = (ROOT / "services" / "proxy" / "internal" / "app" / "server.go").read_text(encoding="utf-8")
     said = set(re.findall(r'^\t\t"(\w+)":\s+\w+,$', proxy.split("func handleReady(", 1)[1].split("\n}\n", 1)[0], re.M))
     assert said == {"ready", *nightly.PROXY_PARTS}, (
         f"the proxy's /ready gives {sorted(said)}, and the nightly run judges {sorted(nightly.PROXY_PARTS)}. Fix: "
@@ -1222,6 +1256,8 @@ def test_when_taking_the_head_changes_the_script_or_the_judge_beside_it_the_new_
     assert night.report["result"] == "passed"
     assert night.report["script"] == "the new copy: taking the head changed the script"
     assert len(list(night.dir.glob("reports/*"))) == 1, "the new copy writes into the folder of the run that started it"
+    # The report that the run left there when it started the new copy is not an earlier run of the night.
+    assert night.report["trend"]["judged"] == "too few nights"
     for name in (night.lock, night.dir / "run.lock"):
         with open(name, "a") as other:
             fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)

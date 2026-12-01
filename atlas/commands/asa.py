@@ -12,7 +12,7 @@ Subcommands:
                         with the loaded model? (PC-061 Phase 1)
     atlas asa build   - wrap build_steering_vector.py end-to-end:
                         docker cp script + pairs into the lens container,
-                        run inside (it has the PC-202 hidden-states client
+                        run inside (it has the hidden-states client
                         + numpy + gguf-writer), copy the .gguf back out.
     atlas asa publish - upload the trained .gguf to HF + open registry-PR
                         (shares the pipeline added by `atlas lens publish`).
@@ -71,7 +71,7 @@ DEFAULT_LENS_CONTAINER = "atlas-geometric-lens-1"
 
 def _configured_vector_path(atlas_root: Optional[str] = None) -> str:
     """Path the lens / entrypoint use. Matches the env-var conventions
-    in probeASAStatus() in services/proxy/lens.go."""
+    in probeASAStatus() in services/proxy/internal/app/lens.go."""
     configured = os.environ.get("ATLAS_CONTROL_VECTOR")
     if not configured and atlas_root:
         configured = compose_config.read_env_file(atlas_root).get(
@@ -177,42 +177,52 @@ def _read_cvector_meta(path: str) -> dict:
         return out
     try:
         reader = gguf.GGUFReader(path)
-        # Pull out metadata keys we know build_steering_vector.py writes
-        for field_obj in reader.fields.values():
-            name = field_obj.name
-            if name == "controlvector.layer_count":
-                try:
-                    out["layer_count"] = int(field_obj.parts[-1][0])
-                except (IndexError, ValueError, TypeError):
-                    # best-effort: swallow on failure (caller continues)
-                    pass
-            elif name == "controlvector.model_hint":
-                try:
-                    raw = field_obj.parts[-1]
-                    out["model_hint"] = bytes(raw).decode("utf-8")
-                except (UnicodeDecodeError, TypeError):
-                    # best-effort: swallow on failure (caller continues)
-                    pass
-        # Each "direction.<layer>" tensor has shape (hidden_dim,) — its
-        # length IS the residual stream dim we need to match against the
-        # model's embedding dim, and its name suffix is the layer the
-        # vector actually steers.
-        for tensor in reader.tensors:
-            if tensor.name.startswith("direction."):
-                shape = list(tensor.shape)
-                if shape:
-                    # First (and typically only) dim
-                    out["dim"] = int(shape[0])
-                try:
-                    out["steered_layer"] = int(
-                        tensor.name.split(".", 1)[1])
-                except (IndexError, ValueError):
-                    # best-effort: swallow on failure (caller continues)
-                    pass
-                break
+        _read_cvector_fields(reader, out)
+        _read_cvector_direction(reader, out)
     except Exception as e:  # tolerate broken GGUFs
         out["error"] = f"gguf parse failed: {e}"
     return out
+
+
+def _read_cvector_fields(reader, out: dict) -> None:
+    """Copy the metadata keys that build_steering_vector.py writes into out."""
+    for field_obj in reader.fields.values():
+        name = field_obj.name
+        if name == "controlvector.layer_count":
+            try:
+                out["layer_count"] = int(field_obj.parts[-1][0])
+            except (IndexError, ValueError, TypeError):
+                # best-effort: swallow on failure (caller continues)
+                pass
+        elif name == "controlvector.model_hint":
+            try:
+                raw = field_obj.parts[-1]
+                out["model_hint"] = bytes(raw).decode("utf-8")
+            except (UnicodeDecodeError, TypeError):
+                # best-effort: swallow on failure (caller continues)
+                pass
+
+
+def _read_cvector_direction(reader, out: dict) -> None:
+    """Copy the dim and the steered layer of the first direction tensor
+    into out.
+
+    Each "direction.<layer>" tensor has shape (hidden_dim,) — its length IS
+    the residual stream dim we need to match against the model's embedding
+    dim, and its name suffix is the layer the vector actually steers.
+    """
+    for tensor in reader.tensors:
+        if tensor.name.startswith("direction."):
+            shape = list(tensor.shape)
+            if shape:
+                # First (and typically only) dim
+                out["dim"] = int(shape[0])
+            try:
+                out["steered_layer"] = int(tensor.name.split(".", 1)[1])
+            except (IndexError, ValueError):
+                # best-effort: swallow on failure (caller continues)
+                pass
+            break
 
 
 # ---------------------------------------------------------------------------
@@ -325,35 +335,38 @@ def _emit_check(args: argparse.Namespace, color: bool) -> int:
     v = _check_asa(atlas_root)
 
     if args.json:
-        out = asdict(v)
-        out["probe"] = asdict(v.probe)
-        out["exit_code"] = v.exit_code
-        print(jsonlib.dumps(out, indent=2))
-        return v.exit_code
+        _print_check_json(v)
+    else:
+        _print_check_report(v, color)
+    return v.exit_code
 
+
+def _print_check_json(v: ASACheckVerdict) -> None:
+    out = asdict(v)
+    out["probe"] = asdict(v.probe)
+    out["exit_code"] = v.exit_code
+    print(jsonlib.dumps(out, indent=2))
+
+
+def _print_check_report(v: ASACheckVerdict, color: bool) -> None:
+    green, yell, red, bold, reset = ((GREEN, YELL, RED, BOLD, RESET) if color
+                                     else ("", "", "", "", ""))
     badge = {
-        "compat":       f"{GREEN}compat{RESET}"       if color else "compat",
-        "needs-build":  f"{YELL}needs-build{RESET}"   if color else "needs-build",
-        "incompatible": f"{RED}incompatible{RESET}"   if color else "incompatible",
+        "compat":       f"{green}compat{reset}",
+        "needs-build":  f"{yell}needs-build{reset}",
+        "incompatible": f"{red}incompatible{reset}",
     }[v.verdict]
-    hdr = f"{BOLD}atlas asa check{RESET}" if color else "atlas asa check"
-    _safe_print(f"{hdr}  verdict: {badge}")
+    _safe_print(f"{bold}atlas asa check{reset}  verdict: {badge}")
     _safe_print(f"  llama-server: {v.probe.url} "
                 f"({'reachable' if v.probe.reachable else 'unreachable'})")
     if v.probe.reachable:
         _safe_print(f"  model:        {v.probe.model_name or '(unknown)'}")
         _safe_print(f"  embed dim:    {v.probe.embedding_dim}")
-        _safe_print(f"  PC-202 patch: "
+        _safe_print(f"  per-layer hidden states (research build): "
                     f"{'yes' if v.probe.has_hidden_states_patch else 'no'}")
     _safe_print(f"  vector path:  {v.vector_path}")
     if v.vector_present:
-        _safe_print(f"  vector size:  {v.vector_size_bytes} bytes")
-        _safe_print(f"  vector dim:   {v.vector_dim if v.vector_dim else '(unverified)'}")
-        if v.vector_layer_count is not None:
-            _safe_print(f"  layer count:  {v.vector_layer_count}")
-        if v.vector_model_hint:
-            _safe_print(f"  model hint:   {v.vector_model_hint}")
-        _safe_print(f"  model marker: {v.vector_model_marker or '(missing)'}")
+        _print_check_vector_lines(v)
     _safe_print("")
     _safe_print(f"  {v.reason}")
     if v.verdict != "compat":
@@ -361,7 +374,16 @@ def _emit_check(args: argparse.Namespace, color: bool) -> int:
         _safe_print("  This is the ASA-only view. `atlas doctor` runs the "
                     "full stack diagnosis (service health, auth, disk, "
                     "lens/ASA state) if the fix above isn't enough.")
-    return v.exit_code
+
+
+def _print_check_vector_lines(v: ASACheckVerdict) -> None:
+    _safe_print(f"  vector size:  {v.vector_size_bytes} bytes")
+    _safe_print(f"  vector dim:   {v.vector_dim if v.vector_dim else '(unverified)'}")
+    if v.vector_layer_count is not None:
+        _safe_print(f"  layer count:  {v.vector_layer_count}")
+    if v.vector_model_hint:
+        _safe_print(f"  model hint:   {v.vector_model_hint}")
+    _safe_print(f"  model marker: {v.vector_model_marker or '(missing)'}")
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +428,7 @@ def _check_docker(color: bool) -> Optional[int]:
 
 def _check_server_and_container(probe: LlamaProbe, container: str,
                                 color: bool) -> Optional[int]:
-    """Check llama-server is reachable and has the PC-202 patch, and the lens
+    """Check llama-server is reachable and is the research build, and the lens
     container is running. Returns 2 when not, None when the build can go on."""
     rc = _check_llama_server(probe, color)
     if rc is not None:
@@ -424,18 +446,19 @@ def _check_server_and_container(probe: LlamaProbe, container: str,
 
 
 def _check_llama_server(probe: LlamaProbe, color: bool) -> Optional[int]:
-    """Check llama-server is reachable and has the PC-202 hidden-states
-    patch. Returns 2 when not, else None."""
+    """Check llama-server is reachable and gives per-layer hidden states
+    (the research build). Returns 2 when not, else None."""
     if not probe.reachable:
         _safe_print(f"  {RED if color else ''}llama-server unreachable: "
                     f"{probe.error}{RESET if color else ''}")
         return 2
     if not probe.has_hidden_states_patch:
-        _safe_print(f"  {RED if color else ''}llama-server does not have "
-                    f"the PC-202 hidden-states patch. ASA training extracts "
-                    f"per-layer residuals via this patch — rebuild llama-server "
-                    f"with services/inference/Dockerfile.v31 (which bakes the patch) "
-                    f"first.{RESET if color else ''}")
+        _safe_print(f"  {RED if color else ''}llama-server does not give "
+                    f"per-layer hidden states. The default image builds stock "
+                    f"llama.cpp. ASA training needs the research build: build "
+                    f"services/inference/Dockerfile.v31 with "
+                    f"--build-arg HIDDEN_STATES_PATCH=1. AMD (ROCm), Vulkan and "
+                    f"macOS have no research build.{RESET if color else ''}")
         return 2
     return None
 

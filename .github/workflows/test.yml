@@ -96,6 +96,26 @@ jobs:
           ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
         run: python scripts/ci/production-readiness.py --only go-${{ matrix.module }}-test
 
+      - name: leaf packages do not import the loop
+        # internal/app is the agent loop, which release 4.0 deletes. The other
+        # packages under internal/ are used again, so none of them may need it.
+        if: matrix.module == 'proxy'
+        working-directory: ${{ matrix.dir }}
+        run: |
+          loop=github.com/itigges22/atlas-proxy/internal/app
+          failed=0
+          # Each go list result is taken alone, so that a go list that fails
+          # stops the step. In a pipe, its failure would read as "no import".
+          packages=$(go list ./internal/...)
+          for package in $(grep -vx "$loop" <<<"$packages"); do
+            deps=$(go list -deps "$package")
+            if grep -qx "$loop" <<<"$deps"; then
+              echo "::error::$package imports $loop. A package under services/proxy/internal/ must not depend on the agent loop."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
       - name: coverage total
         if: ${{ !cancelled() }}
         working-directory: ${{ matrix.dir }}
@@ -306,14 +326,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
 
       - name: shellcheck
         # Every tracked .sh file, at warning level: the install and
         # bootstrap scripts run with high privileges on a user's machine,
         # so their warnings are worth reading. Style and info notes stay off.
-        run: python scripts/ci/production-readiness.py --only shellcheck
+        # ShellCheck comes from the hashed lock (shellcheck-py).
+        run: |
+          pip install --require-hashes -r .github/requirements/ci.txt
+          python scripts/ci/production-readiness.py --only shellcheck
 
   compose-validate:
     name: docker compose config
@@ -448,16 +472,15 @@ jobs:
           fi
 
   llama-patches-apply:
-    # Smoke test: verifies the PC-202 hidden-states + spec-decode
-    # patches still apply cleanly against the pinned LLAMA_CPP_REV.
-    # Added after 2026-05-20 build failure where upstream llama.cpp
-    # drift shifted server-context.cpp by 1 line and broke the patch
-    # silently — caught only when the 36-min Docker build tried to
-    # apply it. This job catches the same class of failure in ~30s
-    # before the publish workflow burns runner time on a doomed build.
+    # Checks that the Dockerfiles agree on LLAMA_CPP_REV, and that the
+    # research patch (expose-hidden-states.patch) applies at that pin.
+    # The default images build stock llama.cpp and apply no patch. Only the
+    # research build of Dockerfile.v31 (HIDDEN_STATES_PATCH=1) applies it.
+    # Added after the build failure of 2026-05-20: upstream drift broke the
+    # patch, and only the 36-minute Docker build showed it.
     #
-    # When this fails: see docs/guides/TROUBLESHOOTING.md § "llama.cpp patch
-    # drift" for the bump runbook.
+    # When this fails: see docs/guides/TROUBLESHOOTING.md § "Rebuilding
+    # llama.cpp".
     name: llama.cpp patches apply to pinned SHA
     runs-on: ubuntu-24.04
     steps:
@@ -467,23 +490,19 @@ jobs:
 
       - name: extract LLAMA_CPP_REV + check Dockerfiles agree
         id: sha
-        # All four Dockerfiles (Dockerfile, Dockerfile.v31, Dockerfile.rocm,
-        # Dockerfile.vulkan) must agree on the pinned SHA. Disagreement
-        # would mean a bump landed in one place but not the others,
-        # which would publish inconsistent llama-server binaries across
-        # backends.
+        # The three backends must build the same revision of llama.cpp.
         run: |
-          SHA=$(grep -oP '(?<=ARG LLAMA_CPP_REV=)[a-f0-9]+' services/inference/Dockerfile.v31 | head -1)
-          if [ -z "$SHA" ]; then
+          SHA=$(sed -n 's/^ARG LLAMA_CPP_REV=//p' services/inference/Dockerfile.v31)
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::could not extract LLAMA_CPP_REV from services/inference/Dockerfile.v31"
             exit 1
           fi
           echo "Pinned SHA: $SHA"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           for f in services/inference/Dockerfile.rocm services/inference/Dockerfile.vulkan; do
-            if ! grep -q "LLAMA_CPP_REV=$SHA" "$f"; then
-              actual=$(grep -oP '(?<=ARG LLAMA_CPP_REV=)[a-f0-9]+' "$f" | head -1)
-              echo "::error file=$f::LLAMA_CPP_REV mismatch — found '$actual', expected '$SHA' (matches Dockerfile.v31). Bump all 4 Dockerfiles together."
+            actual=$(sed -n 's/^ARG LLAMA_CPP_REV=//p' "$f")
+            if [ "$actual" != "$SHA" ]; then
+              echo "::error file=$f::LLAMA_CPP_REV mismatch. Found '$actual', expected '$SHA'. Update all three Dockerfiles together."
               exit 1
             fi
           done
@@ -504,35 +523,19 @@ jobs:
           git checkout -q FETCH_HEAD
 
       - name: apply patches dry-run
-        # Two things the Dockerfiles actually do on the cloned llama.cpp
-        # tree before cmake; we mirror them both here:
-        #   1. `git apply` of expose-hidden-states.patch (PC-202).
-        #      Hard-fails the Docker build if it doesn't apply.
-        #   2. `sed -i '/auto params_dft = params_base;/a ...'` for the
-        #      spec-decode embeddings fix. The sed has `|| true`, so a
-        #      missing target line would silently no-op... we verify the
-        #      target line exists so that doesn't go unnoticed. The sed
-        #      IS the patch — there is no separate .patch file for it.
+        # The research build of Dockerfile.v31 does `git apply` of
+        # expose-hidden-states.patch on this tree before cmake.
         env:
           LLAMA_CPP_REV: ${{ steps.sha.outputs.sha }}
         run: |
           cd llama.cpp
-          # 1. PC-202 hidden-states patch
           patch_path=../services/inference/patches/expose-hidden-states.patch
           if git apply --check "$patch_path" 2>&1; then
             echo "  OK: expose-hidden-states.patch applies to $LLAMA_CPP_REV"
           else
-            echo "::error file=services/inference/patches/expose-hidden-states.patch::patch does not apply to LLAMA_CPP_REV=$LLAMA_CPP_REV. See docs/guides/TROUBLESHOOTING.md § 'llama.cpp patch drift' for the bump runbook."
+            echo "::error file=services/inference/patches/expose-hidden-states.patch::patch does not apply to LLAMA_CPP_REV=$LLAMA_CPP_REV. See docs/guides/TROUBLESHOOTING.md § 'Rebuilding llama.cpp'."
             exit 1
           fi
-          # 2. spec-decode embeddings fix (sed target must exist)
-          if grep -q 'auto params_dft = params_base;' tools/server/server-context.cpp; then
-            echo "  OK: spec-decode sed target present in server-context.cpp"
-          else
-            echo "::error::Dockerfile sed target 'auto params_dft = params_base;' not found in tools/server/server-context.cpp at LLAMA_CPP_REV=$LLAMA_CPP_REV. The embeddings spec-decode fix would silently no-op. See docs/guides/TROUBLESHOOTING.md § 'llama.cpp patch drift'."
-            exit 1
-          fi
-          echo "All patch checks passed."
 
   sandbox-tests:
     # The tests that need a running sandbox service: the group `sandbox` of
