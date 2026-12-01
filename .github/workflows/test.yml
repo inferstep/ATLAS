@@ -104,8 +104,12 @@ jobs:
         run: |
           loop=github.com/itigges22/atlas-proxy/internal/app
           failed=0
-          for package in $(go list ./internal/... | grep -vx "$loop"); do
-            if go list -deps "$package" | grep -qx "$loop"; then
+          # Each go list result is taken alone, so that a go list that fails
+          # stops the step. In a pipe, its failure would read as "no import".
+          packages=$(go list ./internal/...)
+          for package in $(grep -vx "$loop" <<<"$packages"); do
+            deps=$(go list -deps "$package")
+            if grep -qx "$loop" <<<"$deps"; then
               echo "::error::$package imports $loop. A package under services/proxy/internal/ must not depend on the agent loop."
               failed=1
             fi

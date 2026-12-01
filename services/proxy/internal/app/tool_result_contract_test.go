@@ -176,6 +176,17 @@ func TestToolResultJSON(t *testing.T) {
 	}
 }
 
+// isEventsEmit reports whether call is events.Emit(...), the function that
+// publishes on /events. A method Emit of another broker does not publish there.
+func isEventsEmit(call *ast.CallExpr) bool {
+	fun, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || fun.Sel.Name != "Emit" {
+		return false
+	}
+	pkg, ok := fun.X.(*ast.Ident)
+	return ok && pkg.Name == "events"
+}
+
 // The SSE projections are explicit key maps, not ToolResult serialization, so
 // internal classification cannot reach the wire by accident. This pins the
 // legacy key sets: once producers start populating the new fields, a leak
@@ -280,7 +291,7 @@ func TestSSEProjectionsExposeOnlyLegacyKeys(t *testing.T) {
 		if !ok || len(call.Args) != 1 {
 			return true
 		}
-		if baseName(call.Fun) != "Emit" {
+		if !isEventsEmit(call) {
 			return true
 		}
 		env, ok := call.Args[0].(*ast.CompositeLit)
