@@ -448,7 +448,8 @@ def test_the_stack_has_a_name_and_ports_of_its_own_and_the_driver_and_the_tests_
     assert said["--workspace"] == str(night.dir / "workspace" / "_reliability")
     assert said["--commit"] == HEAD
     tests = next(call for call in calls if call["args"][:2] == ["-m", "pytest"])
-    assert tests["args"][2:5] == ["-m", "integration", "tests/infrastructure/test_llm.py"]
+    assert tests["args"][2:6] == ["-m", "integration", "tests/infrastructure/test_llm.py",
+                                  "tests/infrastructure/test_engine_conformance.py"]
     assert tests["env"]["SANDBOX_URL"] == "http://127.0.0.1:18020"
     assert tests["env"]["LLAMA_URL"] == "http://127.0.0.1:18080"
     assert tests["env"]["ATLAS_PROXY_URL"] == "http://127.0.0.1:18090"
@@ -1314,7 +1315,8 @@ def test_the_three_tasks_are_tasks_of_the_driver():
 def test_the_tests_of_the_run_are_the_group_that_needs_a_real_model_and_the_judge_is_the_one_beside_the_script():
     assert nightly.JUDGE == SCRIPT.resolve().with_name("tests_counted.py")
     assert nightly.TESTS is nightly.counted.GROUPS["model"]
-    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py",)
+    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py",
+                                   "tests/infrastructure/test_engine_conformance.py")
 
 
 def test_every_port_and_every_image_of_the_compose_file_is_one_the_run_knows():

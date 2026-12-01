@@ -676,10 +676,11 @@ in one place.
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
+| `tests/infrastructure/test_engine_conformance.py` | 5 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
 
-- That is 124 tests in 8 files: 80 for the sandbox, 13 for the proxy and the
-  TUI, 30 for the model, and 1 that asks a real Docker engine what it
+- That is 129 tests in 9 files: 80 for the sandbox, 13 for the proxy and the
+  TUI, 35 for the model, and 1 that asks a real Docker engine what it
   removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
@@ -694,7 +695,7 @@ in one place.
 - A run of a group holds only when every one of its tests was collected,
   none failed and none was skipped. pytest ends with status 0 for a run in
   which tests were skipped, and a missing package skips a whole file with
-  no other sign: the four sandbox and model files import `httpx` with
+  no other sign: the five sandbox and model files import `httpx` with
   `importorskip`. So no job reads the status of pytest here.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
@@ -712,7 +713,7 @@ in one place.
   change and starts the proxy with no service behind it. The 13 ask the
   proxy's own answers and read the TUI's own screen in a terminal. None
   needs a model.
-- The 30 need a real model server. No job on GitHub has one; the nightly
+- The 35 need a real model server. No job on GitHub has one; the nightly
   run has.
 - The two jobs are required checks on a pull request into `dev`. They are
   not required on `staging` or `main`.
@@ -777,7 +778,7 @@ What follows from it:
 `scripts/nightly_run.py` is one run for the development server, in a folder
 of its own. A timer on the server starts it (see "The timer" below). It is
 not a CI job: a check on a pull request cannot see a real model that got
-slower, and it has no model server for the 30 tests above that need one.
+slower, and it has no model server for the 35 tests above that need one.
 
 The nightly run is best effort. The server is one machine, and it is not
 always on. A night with no run is not a failure: the server was off, the
@@ -816,7 +817,7 @@ Each night it:
 6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
    tasks, once each, and keeps the seconds and the tokens of each;
 7. runs the tests that need a real model, and judges pytest's result file
-   with the judge of such runs: all 30 of them are to be collected and to
+   with the judge of such runs: all 35 of them are to be collected and to
    pass, and none is to be skipped;
 8. asks the services again, and writes one report: the commit, the digest
    of each image, what the services said, the seconds and the tokens of
@@ -835,7 +836,7 @@ The first line of the report is its result:
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 30 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 35 (a missing package skips whole files without another sign), or the stack could not be stopped |
 | `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
 | `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
@@ -844,7 +845,7 @@ The first line of the report is its result:
   run. That number moves with the model and with chance; one night says
   little.
 - A skipped test fails the night, and the result gives the reasons. A
-  skipped test counts as collected, so the number 30 does not show it. One
+  skipped test counts as collected, so the number 35 does not show it. One
   of the tests compares the served model with the name in
   `ATLAS_MODEL_NAME` and skips without it: the run reads that name from
   `nightly.env` and gives it to the tests. A comment after the value is not
@@ -852,7 +853,7 @@ The first line of the report is its result:
 - A failed test is named in the result.
 - Counting nights, for a number such as "passed in 9 of 10 nights": a night
   counts as passed only with the result `passed`, which needs every one of
-  the 30 tests collected, none failed and none skipped. A night that is
+  the 35 tests collected, none failed and none skipped. A night that is
   `not run`, and a night with no report (the server was off), counts
   neither as passed nor as failed. At most one run counts for a night: the
   first one whose result is not `not run`. The trend (see "The trend"
@@ -920,7 +921,7 @@ as `server/trend` (see "The trend" below).
 
 | Result of the run | Status |
 |---|---|
-| `passed`, with no harness defect in the three sessions and, for a night, each of its 30 tests passed, none failed and none skipped | Green |
+| `passed`, with no harness defect in the three sessions and, for a night, each of its 35 tests passed, none failed and none skipped | Green |
 | `failed: ...` | Red |
 | `not run: ...` | None |
 

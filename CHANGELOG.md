@@ -23,6 +23,14 @@ come from your checkout, so run `git pull` first.
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
 
+### Added: the engine conformance tests
+
+`tests/infrastructure/test_engine_conformance.py` holds five tests of what the
+4.0 endpoint needs from a model server: a tool call without a stream and with a
+stream, `/tokenize`, the reuse of the prompt cache, and the log-probability of
+the first token. The nightly run runs them on the default image, with the 30
+tests of `test_llm.py`. Nothing changes for a user of ATLAS.
+
 ### Changed: the inference images build stock llama.cpp
 
 The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
