@@ -589,8 +589,15 @@ install_nvidia_driver_libs() {
 
             # Make sure EPEL is present (dkms lives there).
             if ! rpm -q epel-release &>/dev/null; then
-                $SUDO dnf install -y epel-release \
-                    >/dev/null 2>&1 || log_warn "EPEL install failed (continuing)"
+                if ! $SUDO dnf install -y epel-release >/dev/null 2>&1; then
+                    if [[ "$DISTRO_ID" == "rhel" ]]; then
+                        log_err "dnf could not install epel-release (Extra Packages for Enterprise Linux), and the NVIDIA driver needs it."
+                        log_err "  Fix: install the EPEL 9 release package, then run this script again:"
+                        log_err "    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm"
+                        return 1
+                    fi
+                    log_warn "EPEL install failed (continuing)"
+                fi
             fi
 
             # The open-dkms module is REQUIRED for Blackwell GPUs (RTX
