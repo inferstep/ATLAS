@@ -1,7 +1,7 @@
 # Stock llama.cpp conformance, 2026-12-01
 
 **The stock image passed the engine suite.** All six cases ran in 4.70 seconds, with zero failures, errors, or skips.
-This meets the stock-image condition of Gate G1. Experiment E-1 covers the engine revision decision. [Phase 1 gate](8-roadmap.md#phase-1-organization-for-the-split) · [Experiment E-1](5-experiments.md#e-1-the-engine-conformance-and-the-pin-decision)
+This meets the stock-image condition of Gate G1. Experiment E-1 covers the engine revision decision (4.0 plan: Part 8, `8-roadmap.md`, Phase 1; Part 5, `5-experiments.md`, Experiment E-1).
 
 ## Run
 
