@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/fencing"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -36,7 +37,7 @@ func announceToolCall(ctx *AgentContext, turn int, parsed wire.ModelResponse) js
 		"args": json.RawMessage(parsed.Args),
 		"turn": turn,
 	})
-	Emit(wire.NewEnvelope(wire.EvtToolCall, "tool", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtToolCall, "tool", map[string]interface{}{
 		"name":         parsed.Name,
 		"args_summary": truncateStr(string(parsed.Args), 80),
 		"turn":         turn,

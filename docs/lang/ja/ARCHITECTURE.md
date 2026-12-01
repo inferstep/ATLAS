@@ -123,7 +123,7 @@ K3s デプロイパス（`scripts/install/install.sh`、`deploy/k3s/` 内のマ�
 | `guardrails*.go` | ツールごとのステアリングガード（縮約、コマンド/モジュール欠落のステア、doctype 除去）。`guardrails_reply.go` は序文のフレーズを正規化し、完了チェックが将来の作業を告知するだけの応答を認識できるようにする |
 | `internal/shellcmd/shell_wrapper.go` | `validateShellCommand` の背後にあるコマンドポリシー: 複合コマンドを分割し、実行ラッパー（`sh -c`、`eval` など）の中を最大 16 層まで調べ、壊滅的なコマンドと検査できないラッパーを拒否 |
 | `internal/shellcmd/destructive.go` | どのコマンドにも許されないシェルの形。破壊的な削除、フォークボム、デバイスへの書き込み |
-| `server_events.go` | 型付きエンベロープのブローカー（`/events`）と SSE の配管 |
+| `internal/events/events.go` | 型付きエンベロープのブローカー（`/events`）と SSE の配管 |
 | `internal/v3client/client.go` | v3-service の `/v3/generate` + `/v3/plan` 向け SSE クライアント。呼び出しの上限 `ATLAS_V3_TIMEOUT` は `tool_write_v3.go` に残ります |
 | `loop_state.go` | 共有型、ティア、ターン上限 |
 | `internal/wire/messages.go` | モデルのメッセージ、ツール結果、計画など、境界を越える型 |

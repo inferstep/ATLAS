@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -3134,8 +3135,8 @@ func TestV3ProgressReachesTheClientAndThePipelinePane(t *testing.T) {
 			client = append(client, fmt.Sprintf("%s %v", event, data))
 		}
 	}
-	envelopes := defaultBroker.subscribe()
-	defer defaultBroker.unsubscribe(envelopes)
+	envelopes := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(envelopes)
 
 	if _, err := writeFileWithV3(filepath.Join(dir, "a.py"), baseline, ctx); err != nil {
 		t.Fatal(err)

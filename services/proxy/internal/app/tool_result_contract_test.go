@@ -269,10 +269,10 @@ func TestSSEProjectionsExposeOnlyLegacyKeys(t *testing.T) {
 		return true
 	})
 
-	// Emit(Envelope{Type: EvtToolResult, Payload: ...}) is a SEPARATE emitter
-	// on a different SSE stream (Emit -> defaultBroker.emit -> handleEvents),
+	// events.Emit(Envelope{Type: EvtToolResult, Payload: ...}) is a SEPARATE emitter
+	// on a different SSE stream (events.Emit -> events.Default -> events.Serve),
 	// not a delegate of the ctx.Stream calls above. EvtToolResult is the
-	// literal "tool_result" (server_events.go), so this path publishes the same event
+	// literal "tool_result" (internal/wire/events.go), so this path publishes the same event
 	// type and needs the same protection.
 	var envelopes int
 	inspectAll(func(n ast.Node) bool {
@@ -280,8 +280,7 @@ func TestSSEProjectionsExposeOnlyLegacyKeys(t *testing.T) {
 		if !ok || len(call.Args) != 1 {
 			return true
 		}
-		ident, ok := call.Fun.(*ast.Ident)
-		if !ok || ident.Name != "Emit" {
+		if baseName(call.Fun) != "Emit" {
 			return true
 		}
 		env, ok := call.Args[0].(*ast.CompositeLit)

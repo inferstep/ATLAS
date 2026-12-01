@@ -1,6 +1,9 @@
 package app
 
-import "github.com/itigges22/atlas-proxy/internal/wire"
+import (
+	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+)
 
 // Where the bytes on disk came from, said plainly enough to show a user.
 //
@@ -67,7 +70,7 @@ func emitDeliveryProvenance(ctx *AgentContext, path, provenance string,
 	if !deliveryProvenanceValues[provenance] {
 		return
 	}
-	Emit(wire.NewEnvelope(wire.EvtMetric, "candidate_policy", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtMetric, "candidate_policy", map[string]interface{}{
 		"path":          logPath(path),
 		"provenance":    provenance,
 		"decision":      string(out.Decision),

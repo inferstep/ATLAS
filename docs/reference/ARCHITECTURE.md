@@ -120,7 +120,7 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `task_obligations.go` | Chooses whether run obligations come from the caller’s declared contract or ATLAS’s legacy inference, and keeps that decision bound to the request |
 | `internal/shellcmd/command_evidence.go` | What a shell command demonstrates: execution, probe, static check or nothing, and whether the command line reports that part's exit status |
 | `guardrails*.go` | Per-tool steering guards (shrinkage, missing-command/module steers, doctype strip). `guardrails_reply.go` normalizes introductory phrases so completion checks can recognize replies that merely announce future work |
-| `server_events.go` | Typed-envelope broker (`/events`) and SSE plumbing |
+| `internal/events/events.go` | Typed-envelope broker (`/events`) and SSE plumbing |
 | `internal/v3client/client.go` | SSE client for v3-service `/v3/generate` + `/v3/plan`; `tool_write_v3.go` keeps the call's cap, `ATLAS_V3_TIMEOUT` |
 | `loop_state.go` | Shared types, tiers, turn caps |
 | `internal/wire/messages.go` | The model's messages, tool results and the plan: what crosses a boundary |

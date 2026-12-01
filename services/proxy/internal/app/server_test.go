@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -1671,9 +1672,9 @@ func TestComposeGraceAgreesWithTheDefault(t *testing.T) {
 // The production path: a real listener, a real in-flight request, a real
 // /events subscriber, and a signal.
 func TestRunServerDrainsAndRunsHooks(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	released := make(chan struct{})
 	started := make(chan struct{})
@@ -1772,9 +1773,9 @@ func TestRunServerDrainsAndRunsHooks(t *testing.T) {
 // A request that outlives the drain budget takes the forced-close path, and
 // that is reported as its own outcome -- not as a listener failure.
 func TestRunServerForcedCloseIsClassified(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	block := make(chan struct{})
 	defer close(block)
@@ -1867,9 +1868,9 @@ func TestRunServerStartupFailureReturns(t *testing.T) {
 // reported without hanging the process. Each error names its hook, in the
 // order the hooks run, and the hanging hook ends when its margin does.
 func TestCloseHooksAreBounded(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	srv := &http.Server{Handler: http.NewServeMux()}

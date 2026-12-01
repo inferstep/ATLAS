@@ -288,7 +288,7 @@ Every event is a JSON object with this shape:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `event_id` | string | yes | Format: `evt_` + 8 hex chars. Session-unique. The Go producer draws the 4 bytes from `crypto/rand` (`services/proxy/internal/app/server_events.go`); the Python helper truncates a uuid4. |
+| `event_id` | string | yes | Format: `evt_` + 8 hex chars. Session-unique. The Go producer draws the 4 bytes from `crypto/rand` (`services/proxy/internal/wire/events.go`); the Python helper truncates a uuid4. |
 | `timestamp` | number | yes | Unix seconds with microsecond precision. Producers MUST emit in monotonically non-decreasing order. |
 | `type` | string | yes | One of the seven legal values listed below. |
 | `stage` | string | yes | Logical pipeline stage (`agent`, `llm`, `tool`, `v3:<stage>`, etc.). The proxy's v3 bridge prefixes the v3-service stage name with `v3:` and passes it through verbatim — suffixes like `_pass`/`_done`/`_failed` are kept (e.g. `v3:sandbox_pass`). |
@@ -468,7 +468,7 @@ This describes **v1** of the protocol. Future schema changes:
 
 #### Test contract
 
-The schema is pinned by `tests/atlas/test_events.py` (Python consumer) and `services/proxy/internal/app/server_events_test.go` (Go producer). Any change to the wire format MUST update both, in lockstep. Producer/consumer drift (proxy emissions ↔ TUI handlers, envelope-type parity across implementations) is pinned by `tests/contracts/api/test_event_contract.py`.
+The schema is pinned by `tests/atlas/test_events.py` (Python consumer) and `services/proxy/internal/events/events_test.go` (Go producer). Any change to the wire format MUST update both, in lockstep. Producer/consumer drift (proxy emissions ↔ TUI handlers, envelope-type parity across implementations) is pinned by `tests/contracts/api/test_event_contract.py`.
 
 ---
 

@@ -114,7 +114,7 @@
   "services/proxy/internal/app/model_fenced_recovery_test.go:TestC5RecoveryReachesAVerifiedCompletion": 25,
   "services/proxy/internal/app/model_fenced_recovery_test.go:TestFencedChannelRecoveryReachesAVerifiedCompletion": 27,
   "services/proxy/internal/app/model_fenced_repetition_test.go:TestRepeatedFencedFailureReachesABoundedTerminal": 17,
-  "services/proxy/internal/app/server_events_test.go:TestHandleEventsStreamsEmittedEnvelopeToConnectedClient": 19,
+  "services/proxy/internal/events/events_test.go:TestHandleEventsStreamsEmittedEnvelopeToConnectedClient": 19,
   "services/proxy/internal/app/tool_edit_replace_lines_test.go:TestAReplaceLinesMissNamesOnlyTheCauseItCanShow": 18,
   "services/proxy/internal/app/tool_effect_deletion_test.go:TestDemonstratedMoveDoesNotBlockCompletion": 16,
   "services/proxy/internal/app/tool_effect_test.go:TestEveryDirectMutatorOutcomeIsClassified": 48,
