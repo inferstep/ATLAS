@@ -180,16 +180,17 @@ from executor_models import (
     ExecuteRequest, ExecuteResponse, ShellObservation, ShellRequest, ShellResponse,
     SyntaxCheckRequest, SyntaxCheckResponse)
 import executor_languages
-from executor_languages import (
-    EXEC_CONTRACT,
-    LANGUAGE_HANDLERS,
-    _CheckNotFinished,
-    _resource_limits_label,
-    _run_cmd,
-    _safe_overlay_path,
-    _syntax_check_impl,
-)
 from start_up import serve
+
+# One form of import for executor_languages: the module. The server reads its supervision result at the time of each
+# call, so it needs the module; these names are the ones that the server and its tests use directly.
+EXEC_CONTRACT = executor_languages.EXEC_CONTRACT
+LANGUAGE_HANDLERS = executor_languages.LANGUAGE_HANDLERS
+_CheckNotFinished = executor_languages._CheckNotFinished
+_resource_limits_label = executor_languages._resource_limits_label
+_run_cmd = executor_languages._run_cmd
+_safe_overlay_path = executor_languages._safe_overlay_path
+_syntax_check_impl = executor_languages._syntax_check_impl
 
 MAX_EXECUTION_TIME = EXEC_CONTRACT.wall_seconds
 WORKSPACE_BASE = Path(os.getenv("WORKSPACE_BASE", "/tmp/sandbox"))
