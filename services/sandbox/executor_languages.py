@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import time
+from functools import partial
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -354,129 +355,79 @@ def _bash_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
     return errors
 
 
-def _syntax_check_impl(lang: str, code: str, workspace: Path, filename: Optional[str] = None) -> List[str]:  # noqa: C901
+def _python_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
+    result = _run_check(["python3", "-m", "py_compile", str(fpath)], timeout=5, cwd=workspace)
+    if result["returncode"] == 0:
+        return []
+
+    # py_compile puts the line number and the diagnostic on separate lines.
+    stderr = result.get("stderr", "")
+    errors = []
+    lineno = None
+    for line in stderr.splitlines():
+        line = line.strip()
+        if line.startswith('File "'):
+            match = re.search(r"line (\d+)", line)
+            if match:
+                lineno = match.group(1)
+            continue
+        if any(kind in line for kind in ("SyntaxError", "IndentationError", "TabError")):
+            if lineno and "line " not in line:
+                line = f"{line} (line {lineno})"
+            errors.append(line)
+    if not errors and stderr.strip():
+        errors.append(stderr.strip().split("\n")[-1])
+    return errors
+
+
+_FILE_SYNTAX_CHECKS = {
+    "python": ("check.py", _python_syntax_errors),
+    "typescript": ("check.ts", _typescript_syntax_errors),
+    "go": ("main.go", _go_syntax_errors),
+    "kotlin": ("Source.kt", _kotlin_syntax_errors),
+    "rust": ("check.rs", _rust_syntax_errors),
+    "c": ("check.c", partial(_c_or_cpp_syntax_errors, "c")),
+    "cpp": ("check.cpp", partial(_c_or_cpp_syntax_errors, "cpp")),
+    "ruby": ("main.rb", _ruby_syntax_errors),
+    "php": ("main.php", _php_syntax_errors),
+    "bash": ("check.sh", _bash_syntax_errors),
+}
+
+
+def _syntax_check_impl(lang: str, code: str, workspace: Path, filename: Optional[str] = None) -> List[str]:
     """Language-specific syntax checking. Returns list of error strings."""
-    # Reject path-traversal filenames (absolute, .., backslash escapes)
-    # before any language branch can write outside the workspace.
     if filename:
         _safe_overlay_path(filename)
-    errors = []
 
-    if lang == "python":
-        # Use py_compile for fast AST parse
-        fpath = _contained_path(workspace, filename or "check.py")
-        fpath.write_text(code)
-        result = _run_check(["python3", "-m", "py_compile", str(fpath)], timeout=5, cwd=workspace)
-        if result["returncode"] != 0:
-            # py_compile reports the location and the error on separate lines:
-            #
-            #   File "/w/check.py", line 5
-            #     def __init__(,filename="todos.json"):
-            #                  ^
-            #   SyntaxError: invalid syntax
-            #
-            # Keeping only the SyntaxError line drops the one fact that makes
-            # the error actionable. The caller quotes the offending source line
-            # back to the model, but it locates that line by finding "line N"
-            # in this string, so discarding the File frame left it with nothing
-            # to match and the model got a generic guess instead of its own
-            # broken line. Measured: a model dropped `self` from a method
-            # signature, was told the likely cause was nested quotes in an
-            # f-string, and re-sent the same signature four times.
-            stderr = result.get("stderr", "")
-            lineno = None
-            for line in stderr.splitlines():
-                line = line.strip()
-                if line.startswith('File "'):
-                    match = re.search(r"line (\d+)", line)
-                    if match:
-                        lineno = match.group(1)
-                    continue
-                if line and any(kind in line for kind in ("SyntaxError", "IndentationError", "TabError")):
-                    if lineno and "line " not in line:
-                        line = f"{line} (line {lineno})"
-                    errors.append(line)
-            if not errors and stderr.strip():
-                errors.append(stderr.strip().split("\n")[-1])
-
-    elif lang == "javascript":
-        errors.extend(_javascript_syntax_errors(code, workspace, filename))
-
-    elif lang == "typescript":
-        fpath = _contained_path(workspace, filename or "check.ts")
-        fpath.write_text(code)
-        errors.extend(_typescript_syntax_errors(fpath, workspace))
-
-    elif lang == "go":
-        fpath = _contained_path(workspace, filename or "main.go")
-        fpath.write_text(code)
-        errors.extend(_go_syntax_errors(fpath, workspace))
-
-    elif lang == "java":
-        class_name = _extract_java_classname(code) 
-        package = _extract_java_package(code) 
-
-        if package:
-            # com.exampe => com/example (the package dir is created by
-            # _contained_path, which makes the parent for every check file)
-            fpath = _contained_path(workspace, *package.split('.'),
-                                    f"{class_name}.java")
-        else:
-            fpath = _contained_path(workspace, f"{class_name}.java")
-
-        fpath.write_text(code)
-        errors.extend(_java_syntax_errors(fpath, workspace))
-
-    elif lang == "kotlin":
-        fpath = _contained_path(workspace, filename or "Source.kt")
-        fpath.write_text(code)
-        errors.extend(_kotlin_syntax_errors(fpath, workspace))
-
-    elif lang == "rust":
-        fpath = _contained_path(workspace, filename or "check.rs")
-        fpath.write_text(code)
-        errors.extend(_rust_syntax_errors(fpath, workspace))
-
-    elif lang in ("c", "cpp"):
-        ext = ".c" if lang == "c" else ".cpp"
-        fpath = _contained_path(workspace, filename or f"check{ext}")
-        fpath.write_text(code)
-        errors.extend(_c_or_cpp_syntax_errors(lang, fpath, workspace))
-
-    elif lang == "ruby":
-        fpath = _contained_path(workspace, filename or "main.rb")
-        fpath.write_text(code)
-        errors.extend(_ruby_syntax_errors(fpath, workspace))
-
-    elif lang == "php":
-        fpath = _contained_path(workspace, filename or "main.php")
-        fpath.write_text(code)
-        errors.extend(_php_syntax_errors(fpath, workspace))
-
-    elif lang == "bash":
-        fpath = _contained_path(workspace, filename or "check.sh")
-        fpath.write_text(code)
-        errors.extend(_bash_syntax_errors(fpath, workspace))
-
-    elif lang == "json":
+    if lang == "javascript":
+        return _javascript_syntax_errors(code, workspace, filename)
+    if lang == "json":
         try:
             json.loads(code)
         except json.JSONDecodeError as e:
-            errors.append(str(e))
+            return [str(e)]
+        return []
+    if lang in ("yaml", "yml"):
+        return _yaml_syntax_errors(code)
+    if lang in ("html", "htm"):
+        return _html_syntax_errors(code, filename)
+    if lang == "xml":
+        return _xml_syntax_errors(code)
 
-    elif lang in ("yaml", "yml"):
-        errors.extend(_yaml_syntax_errors(code))
-
-    elif lang in ("html", "htm"):
-        errors.extend(_html_syntax_errors(code, filename))
-
-    elif lang == "xml":
-        errors.extend(_xml_syntax_errors(code))
-
+    if lang == "java":
+        class_name = _extract_java_classname(code)
+        package = _extract_java_package(code)
+        directories = package.split(".") if package else []
+        fpath = _contained_path(workspace, *directories, f"{class_name}.java")
+        checker = _java_syntax_errors
+    elif lang in _FILE_SYNTAX_CHECKS:
+        default_name, checker = _FILE_SYNTAX_CHECKS[lang]
+        fpath = _contained_path(workspace, filename or default_name)
     else:
-        errors.append(f"syntax verification is unavailable for language: {lang}")
+        return [f"syntax verification is unavailable for language: {lang}"]
 
-    return errors
+    fpath.write_text(code)
+    return checker(fpath, workspace)
 
 
 # ---------------------------------------------------------------------------

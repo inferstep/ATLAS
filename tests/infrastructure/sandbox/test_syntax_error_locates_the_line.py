@@ -20,6 +20,7 @@ times until the repetition breaker ended the session. Both repetitions of
 that task failed the same way, so the task went 2/2 to 0/2.
 """
 
+import inspect
 import re
 import subprocess
 import sys
@@ -40,7 +41,7 @@ BROKEN = (
 def _extract(stderr: str) -> list:
     """The sandbox's extraction, mirrored.
 
-    Kept in step with _syntax_check_impl in services/sandbox/executor_server.py; the
+    Kept in step with _python_syntax_errors in executor_languages.py; the
     contract under test is that the returned string carries a line number.
     """
     errors, lineno = [], None
@@ -101,10 +102,12 @@ def test_a_line_number_already_present_is_not_duplicated(tmp_path):
     assert _extract(stderr) == ["SyntaxError: bad thing on line 9"]
 
 
-def test_the_sandbox_still_preserves_the_line_number():
+def test_the_sandbox_still_preserves_the_line_number(monkeypatch):
     """Guards the extraction in the service itself, not just this mirror."""
-    src = (REPO / "services" / "sandbox" / "executor_languages.py").read_text()
-    impl = src.split("def _syntax_check_impl", 1)[1].split("\n    elif lang ==", 1)[0]
+    monkeypatch.syspath_prepend(str(REPO / "services" / "sandbox"))
+    from executor_languages import _python_syntax_errors
+
+    impl = inspect.getsource(_python_syntax_errors)
     assert 'line.startswith(\'File "\')' in impl, (
         "the File frame carries the line number; dropping it again breaks "
         "the proxy's ability to quote the offending source"

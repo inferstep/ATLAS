@@ -56,7 +56,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from typing import Dict, Optional, List, Tuple
+from typing import Dict, Iterator, Optional, List, Tuple
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
@@ -195,59 +195,29 @@ _syntax_check_impl = executor_languages._syntax_check_impl
 MAX_EXECUTION_TIME = EXEC_CONTRACT.wall_seconds
 WORKSPACE_BASE = Path(os.getenv("WORKSPACE_BASE", "/tmp/sandbox"))
 
-SUPPORTED_LANGUAGES = {
-    "python", "py", "python3",
-    "javascript", "js", "node",
-    "typescript", "ts",
-    "go", "golang",
-    "rust", "rs",
-    "c", "cpp", "c++",
-    "bash", "sh", "shell",
-    "html", "htm",
-    "xml",
-    "json",
-    "yaml", "yml",
-    "java",
-    "kotlin", "kt", "kts",
-    "ruby", "rb",
-    "php",
+_LANGUAGE_ALIASES = {
+    "py": "python",
+    "python3": "python",
+    "js": "javascript",
+    "node": "javascript",
+    "ts": "typescript",
+    "golang": "go",
+    "rs": "rust",
+    "c++": "cpp",
+    "sh": "bash",
+    "shell": "bash",
+    "htm": "html",
+    "yml": "yaml",
+    "kt": "kotlin",
+    "kts": "kotlin",
+    "rb": "ruby",
 }
+SUPPORTED_LANGUAGES = {*LANGUAGE_HANDLERS, *_LANGUAGE_ALIASES, "html", "xml", "json", "yaml"}
 
-def normalize_language(lang: str) -> str:  # noqa: C901
+
+def normalize_language(lang: str) -> str:
     lang = lang.lower().strip()
-    if lang in ("python", "py", "python3"):
-        return "python"
-    if lang in ("javascript", "js", "node"):
-        return "javascript"
-    if lang in ("typescript", "ts"):
-        return "typescript"
-    if lang in ("go", "golang"):
-        return "go"
-    if lang in ("rust", "rs"):
-        return "rust"
-    if lang in ("c",):
-        return "c"
-    if lang in ("cpp", "c++"):
-        return "cpp"
-    if lang in ("bash", "sh", "shell"):
-        return "bash"
-    if lang in ("html", "htm"):
-        return "html"
-    if lang in ("xml",):
-        return "xml"
-    if lang in ("json",):
-        return "json"
-    if lang in ("yaml", "yml"):
-        return "yaml"
-    if lang in ("java",):
-        return "java"
-    if lang in ("kotlin", "kt", "kts",):
-        return "kotlin"
-    if lang in ("ruby", "rb"):
-        return "ruby"
-    if lang in ("php",):
-        return "php"
-    return lang
+    return _LANGUAGE_ALIASES.get(lang, lang)
 
 
 @app.get("/health")
@@ -381,6 +351,32 @@ def _copy_symlink_if_safe(src: Path, dest: Path, source_root: Path, snapshot: Pa
     return True
 
 
+def _snapshot_names_to_copy(names: list[str], root: Path, source: Path, snapshot: Path) -> Iterator[str]:
+    """Copy links as encountered and yield the names that still need copying."""
+    for name in names:
+        src = root / name
+        if _skip_shell_snapshot_path(src):
+            continue
+        if src.is_symlink():
+            dest = snapshot / src.relative_to(source)
+            _copy_symlink_if_safe(src, dest, source, snapshot)
+        else:
+            yield name
+
+
+def _snapshot_file_size(src: Path) -> int | None:
+    try:
+        size = src.stat().st_size
+    except OSError:
+        return None
+    if not src.is_file():
+        return None
+    if size > SHELL_SNAPSHOT_MAX_FILE_BYTES:
+        logger.info("shell overlay snapshot skipped large file: %s (%d bytes)", src, size)
+        return None
+    return size
+
+
 def _copy_workspace_snapshot(source: Path, snapshot: Path):
     files_copied = 0
     bytes_copied = 0
@@ -395,39 +391,15 @@ def _copy_workspace_snapshot(source: Path, snapshot: Path):
         target_dir = snapshot / rel_root
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        kept_dirs = []
-        for name in dirs:
-            src_dir = root_path / name
-            if _skip_shell_snapshot_path(src_dir):
-                continue
-            if src_dir.is_symlink():
-                _copy_symlink_if_safe(src_dir, target_dir / name, source, snapshot)
-                continue
-            kept_dirs.append(name)
-        dirs[:] = kept_dirs
-
-        for name in filenames:
+        dirs[:] = _snapshot_names_to_copy(dirs, root_path, source, snapshot)
+        for name in _snapshot_names_to_copy(filenames, root_path, source, snapshot):
             src = root_path / name
-            if _skip_shell_snapshot_path(src):
-                continue
-            if src.is_symlink():
-                _copy_symlink_if_safe(src, target_dir / name, source, snapshot)
-                continue
-            try:
-                stat = src.stat()
-            except OSError:
-                continue
-            if not src.is_file():
-                continue
-            if stat.st_size > SHELL_SNAPSHOT_MAX_FILE_BYTES:
-                logger.info(
-                    "shell overlay snapshot skipped large file: %s (%d bytes)",
-                    src, stat.st_size,
-                )
+            size = _snapshot_file_size(src)
+            if size is None:
                 continue
 
             files_copied += 1
-            bytes_copied += stat.st_size
+            bytes_copied += size
             if files_copied > SHELL_SNAPSHOT_MAX_FILES:
                 raise HTTPException(
                     status_code=413,
@@ -644,36 +616,29 @@ def _bg_drain_stream(job_id: str, stream_name: str, fh):
         return
 
 
-def _bg_janitor():
-    """Sweep the job table every 30s. Daemon thread. Two responsibilities:
+def _clean_background_jobs(now: float):
+    with _bg_lock:
+        for job_id, job in list(_bg_jobs.items()):
+            proc = job["proc"]
+            if proc.poll() is not None:
+                ended = job.get("ended_at")
+                if not ended:
+                    # Keep the output from the first time we observe completion.
+                    job["ended_at"] = now
+                elif ended < now - BG_RETENTION_SEC:
+                    del _bg_jobs[job_id]
+            elif job["started_at"] < now - BG_MAX_AGE_SEC:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    # The process exited between the poll and the signal.
+                    pass
 
-    * Finished jobs: stamp ended_at when the janitor first observes the
-      process done (a job the caller never polls would otherwise carry no
-      ended_at and be reaped on the first sweep, losing its output before
-      the retention window), then drop the entry BG_RETENTION_SEC later.
-    * Abandoned running jobs: kill the process group once a job passes
-      BG_MAX_AGE_SEC so leaked servers can't exhaust pids_limit; the entry
-      is then reaped through the normal finished-job path.
-    """
+
+def _bg_janitor():
     while True:
         time.sleep(30)
-        now = time.time()
-        with _bg_lock:
-            for jid in list(_bg_jobs.keys()):
-                job = _bg_jobs[jid]
-                proc = job["proc"]
-                if proc.poll() is not None:
-                    ended = job.get("ended_at")
-                    if not ended:
-                        job["ended_at"] = now
-                    elif ended < now - BG_RETENTION_SEC:
-                        del _bg_jobs[jid]
-                elif job["started_at"] < now - BG_MAX_AGE_SEC:
-                    try:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        # best-effort: swallow on failure (caller continues)
-                        pass
+        _clean_background_jobs(time.time())
 
 
 threading.Thread(target=_bg_janitor, daemon=True).start()
