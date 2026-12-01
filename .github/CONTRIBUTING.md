@@ -361,7 +361,8 @@ add a finding in a Dockerfile you change; if a rule is wrong for a line, say
 why in the pull request and do not switch the rule off in the file.
 
 **Bash.** Must pass `shellcheck`. The command `shellcheck` comes with
-`.github/requirements/ci.txt`, in the version that CI runs.
+`.github/requirements/ci.txt`, in the version that CI runs. On a Mac with Apple silicon, this version is the
+Intel program, so it needs Rosetta (`softwareupdate --install-rosetta`).
 Start with `set -euo pipefail`, quote
 variables (`"$var"`), use `[[` for conditionals, and comment non-obvious
 logic. `scripts/ci/code_health.py` fails a new shell function over 100
