@@ -7,7 +7,7 @@ writes a note beside it, <queue>/holder.json: what runs, its command, its proces
 expects to end, and whether it yields. The nightly signals a holder's group only when that group's leader still
 runs the noted command, and never a group of 1 or less or its own: a wrong note cannot stop another process.
 
-The lock is also the lock of the graphics card: scripts/nightly_run.py takes <queue>/lock itself (its --lock) before
+The lock is also the lock of the graphics card: scripts/nightly_run.py takes <queue>/lock itself (its --queue) before
 it uses the card, so a queued job never holds the card beside a nightly or smoke run. Its timer starts it directly,
 not through this queue: run through the queue, it would find the lock held by the queue itself and run nothing.
 A night of nightly_run.py waits for the lock with wait_for_the_lock below, so it asks a job to yield as the nightly

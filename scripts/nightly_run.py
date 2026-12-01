@@ -987,7 +987,7 @@ def take_the_card(args, report: dict):
     A night asks the queue for the lock, as the queue's own nightly does, and waits up to --yield-wait-minutes for a
     job to give way. Any other run tries only once: its look found the lock free a moment ago.
     """
-    folder = args.lock.parent
+    folder = args.queue
     folder.mkdir(parents=True, exist_ok=True)
     wait = args.yield_wait_minutes if report["mode"] == "night" else 0
     try:
@@ -996,7 +996,9 @@ def take_the_card(args, report: dict):
                                        yield_wait_s=math.inf, stop_wait_s=math.inf)
     finally:
         # Once the run holds the lock no job takes it, so the request ends with the wait.
-        (folder / "yield").unlink(missing_ok=True)
+        # A run for one commit gives up before it asks, so a request that is there is not its own.
+        if report["mode"] == "night":
+            (folder / "yield").unlink(missing_ok=True)
 
 
 def on_the_card(args, report: dict, folder: Path) -> None:
@@ -1004,7 +1006,7 @@ def on_the_card(args, report: dict, folder: Path) -> None:
     now_in(report, "take the lock of the card")
     held = take_the_card(args, report)
     if held is None:
-        report["held_by"] = queue.read_note(args.lock.parent).get("what") or "a run that wrote no note in the queue"
+        report["held_by"] = queue.read_note(args.queue).get("what") or "a run that wrote no note in the queue"
         report["result"] = f"{NOT_RUN} (held by {report['held_by']})"
         return
     with held:
@@ -1237,7 +1239,7 @@ def card_is_free(args, now: dt.datetime) -> bool:
     finds a process on the card all the same, it writes the time down: the looks of the next hour start nothing,
     so the usual stack is not stopped and started at each of them.
     """
-    with lock(args.lock) as held:
+    with lock(args.queue / "lock") as held:
         if not held or args.look:
             return bool(held)
         if card_use()[0]:
@@ -1304,8 +1306,9 @@ def full_id(given: str) -> str:
 def parse(argv: list) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dir", type=Path, required=True, help="the folder of the nightly run; it writes nowhere else")
-    parser.add_argument("--lock", type=Path, default=Path.home() / "atlas-queue" / "lock",
-                        help="the lock file of the graphics card: the lock of the server's queue (scripts/server/atlas_queue.py)")
+    parser.add_argument("--queue", type=Path, default=Path.home() / "atlas-queue",
+                        help="the folder of the server's queue of heavy runs (scripts/server/atlas_queue.py); "
+                             "its file lock is the lock of the graphics card")
     parser.add_argument("--python", default=sys.executable, help="a Python that has pytest and httpx")
     parser.add_argument("--yield-wait-minutes", type=float, default=20,
                         help="how long a night waits for a queued job that holds the lock to give way (the queue's own wait)")
