@@ -41,12 +41,15 @@ the night's hour starts the night again. The lock is the one of
 the server's queue of heavy runs, ~/atlas-queue/lock
 (scripts/server/atlas_queue.py), so a queued job and the run never hold it at
 once. A night asks for the lock as the queue's own nightly does: a job that
-yields stops, and no development job of the queue takes the lock before the
-night. A smoke run of one commit, or a run that takes the lock with flock,
-does not read the night's request. It can take a freed lock first. The night
-then waits up to --yield-wait-minutes for the lock. Unlike the queue's
-nightly, it never stops a job itself. A run of another kind that uses the
-card goes through that queue, or takes the same lock:
+yields stops. The night's request keeps back development jobs only. A
+development job that sees the request waits before it tries the lock. These
+runs do not read the night's request: a queued smoke run, a smoke run of one
+commit, and a run that takes the lock with flock. Any of them can take a freed
+lock first. The night waits for the lock until one deadline:
+--yield-wait-minutes (20 minutes by default) after the wait starts. If another
+run takes the lock first, the night keeps waiting until that deadline. Unlike
+the queue's nightly, it never stops a job itself. A run of another kind that
+uses the card goes through that queue, or takes the same lock:
 `flock ~/atlas-queue/lock <command>`.
 
 The run is best effort. A night with no run (the card was in use, the images
