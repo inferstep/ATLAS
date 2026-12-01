@@ -9,6 +9,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 )
 
 // validateTaskContract checks a client contract and returns the stored form,
@@ -333,11 +334,11 @@ func emitShadowRequestSnapshot(ctx *AgentContext, userMessage string) {
 		"user_message_sha256":      hashBytes([]byte(userMessage)),
 		"contract_present":         tc != nil,
 		"tier":                     ctx.Tier.String(),
-		"heuristic_action_intent":  isActionIntentMessage(userMessage),
+		"heuristic_action_intent":  turnpolicy.IsActionIntentMessage(userMessage),
 		"heuristic_read_only":      isReadOnlyRequest(userMessage),
-		"heuristic_explain_only":   isExplainOnlyMessage(strings.ToLower(userMessage)),
-		"heuristic_question":       isQuestionMessage(userMessage),
-		"heuristic_fix_intent":     isFixIntentMessage(userMessage),
+		"heuristic_explain_only":   turnpolicy.IsExplainOnlyMessage(strings.ToLower(userMessage)),
+		"heuristic_question":       turnpolicy.IsQuestionMessage(userMessage),
+		"heuristic_fix_intent":     turnpolicy.IsFixIntentMessage(userMessage),
 		"influences_live_decision": false,
 		"build_version":            APIVersion,
 	}
@@ -373,7 +374,7 @@ func emitShadowRequestSnapshot(ctx *AgentContext, userMessage string) {
 		rec["verification_declaration_state"] = shadowDeclared
 		rec["verification_count"] = len(tc.VerificationCommands())
 		rec["verification_hashes"] = shadowHashes(tc.VerificationCommands())
-		if isFixIntentMessage(userMessage) {
+		if turnpolicy.IsFixIntentMessage(userMessage) {
 			rec["verification_comparison"] = shadowVerifyLegacyRequires
 		} else {
 			rec["verification_comparison"] = shadowVerifyLegacyDoesNot

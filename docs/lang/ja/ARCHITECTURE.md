@@ -92,7 +92,7 @@ K3s デプロイパス（`scripts/install/install.sh`、`deploy/k3s/` 内のマ�
 |---|---|
 | `server.go` | HTTP サーバー、ルーティング、認証、パススルー、エラーエンベロープ、秘匿値のログフィルタ |
 | `model_call.go`, `model_reply.go` | llama-server への 1 回の呼び出しと、モデルの応答の読み取り |
-| `model_prompt.go`, `task_tier.go` | システムプロンプトとコンテキスト予算、メッセージのティア |
+| `model_prompt.go` | システムプロンプトとコンテキスト予算 |
 | `server_agent.go` | `/v1/agent` と `/cancel` エンドポイント |
 | `loop.go` | `runAgentLoop`、フェンス取得、ツールチェーン検出 |
 | `gates_exit.go` | 終了ゲートと、それらが読む実行状態 |
@@ -131,6 +131,9 @@ K3s デプロイパス（`scripts/install/install.sh`、`deploy/k3s/` 内のマ�
 | `internal/wire/tool_io.go` | 各ツールの引数と出力。モデルが読み書きする JSON |
 | `internal/wire/tool_classification.go` | ツール結果が起きたことを表す閉じた語彙 |
 | `internal/wire/events.go` | `/events` のエンベロープ |
+| `internal/turnpolicy/task_tier.go` | メッセージのティア |
+| `internal/turnpolicy/tier.go` | `Tier` 型とその4つの値 |
+| `internal/turnpolicy/intent.go` | メッセージが修正、変更、説明のみのどれを求めているか |
 | `internal/taskcontract/task_contract.go` | タスク契約と成果物の記録。リクエストが求めたもの |
 | `internal/taskcontract/obligation_kinds.go` | 義務の閉じた語彙、必要な強度、義務の構築 |
 | `internal/taskcontract/verification_requirements.go` | 型付きのクライアント検証要件、実行の記録、その検証 |
@@ -329,13 +332,13 @@ run-first ゲート自体は1つの指示 `runFirstInstruction` を引用しま�
 | T2（機能） | 0（無制限） | V3 パイプラインが発火 |
 | T3（高難度） | 0（無制限） | V3 パイプラインが発火 |
 
-上の2つの列は異なる分類器に属し、この表が1つに見えるのは偶然です。**ターン数**はメッセージティア（`services/proxy/internal/app/task_tier.go:classifyAgentTier`）から来て、ユーザーが入力したものをスコアします。**動作**はファイルティア（`services/proxy/internal/app/tools.go:classifyFileTier`）から来て、編集対象のファイルをスコアし、実際に V3 をゲートしているのはこちらです — メッセージティアは v3-service に転送されますが、ログ行に記録されるだけです。
+上の2つの列は異なる分類器に属し、この表が1つに見えるのは偶然です。**ターン数**はメッセージティア（`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`）から来て、ユーザーが入力したものをスコアします。**動作**はファイルティア（`services/proxy/internal/app/tools.go:classifyFileTier`）から来て、編集対象のファイルをスコアし、実際に V3 をゲートしているのはこちらです — メッセージティアは v3-service に転送されますが、ログ行に記録されるだけです。
 
 ターン上限が T1/T2/T3 で同じであるため、メッセージティアが判断できることは1つだけです: 会話か否か。T0 は実行を上限で打ち切り、プランモードをスキップします。それ以外の値はすべて同一に振る舞います。したがって、何かを会話と呼ぶには積極的な証拠が必要です — 12文字未満の挨拶か疑問形 — で、それ以外はすべて作業として扱われます。この非対称は意図的です: 会話を作業と読み違えるコストは無駄なプラン呼び出し1回ですが、作業を会話と読み違えると実際のリクエストが打ち切られ、そのプランがスキップされ、失敗します。
 
-`task_mode: work` を宣言したクライアントは、決して会話としてティア付けされません（`declaredTier`）: 宣言だけが、疑問形で言い回されたリクエスト（「ページに今日の日付も表示できますか」）を質問と区別できます。分類器は、何も宣言しない呼び出し元のためのフォールバックです。
+`task_mode: work` を宣言したクライアントは、決して会話としてティア付けされません（`DeclaredTier`）: 宣言だけが、疑問形で言い回されたリクエスト（「ページに今日の日付も表示できますか」）を質問と区別できます。分類器は、何も宣言しない呼び出し元のためのフォールバックです。
 
-この非対称は、疑問形テスト（`isQuestionMessage`）にも及びます。節を終える `?`（後に終端・空白・引用符が続き、括弧とバッククォートの外にあるもの）は質問です。URL クエリや正規表現の中の `?` は違います。疑問詞による開始は、wh 語が語として独立している場合にのみ質問です — "Whole-number…"、"Whenever…"、"However…" は違います — で、"when"/"where" 開始は倒置されていなければなりません（"when does"）。"When the timer hits zero, …" はリクエストを開始するためです。開始の "do" は代名詞を必要とするため（"do you"）、"Do the same for the /users route" は作業です。文中の助動詞は主語を必要とするため、". Do not hardcode the answer." は質問ではありません。文中の節を開く wh 語は、その節が倒置されている場合にのみ質問です — 助動詞が wh 語の後に続く、"what DOES x do" のように。関係詞節は主語動詞語順を保ち（"what it is"、"where it was found"）記述的であるため、"post an item (what it is, where it was found)" のようなフィールド列挙は質問として読まれません。過去形の助動詞は同じ非対称により倒置集合から外されます: ビルドリクエストが打ち切られてはならず、`?` のない稀な過去形の文中質問を見逃すコストはプラン呼び出し1回だけです。質問に読めるビルドリクエストが、これが閉じた失敗でした: �とし物探しの Web アプリが "where it was found" という言葉で会話と分類され、打ち切られ、プランなしになりました。
+この非対称は、疑問形テスト（`IsQuestionMessage`）にも及びます。節を終える `?`（後に終端・空白・引用符が続き、括弧とバッククォートの外にあるもの）は質問です。URL クエリや正規表現の中の `?` は違います。疑問詞による開始は、wh 語が語として独立している場合にのみ質問です — "Whole-number…"、"Whenever…"、"However…" は違います — で、"when"/"where" 開始は倒置されていなければなりません（"when does"）。"When the timer hits zero, …" はリクエストを開始するためです。開始の "do" は代名詞を必要とするため（"do you"）、"Do the same for the /users route" は作業です。文中の助動詞は主語を必要とするため、". Do not hardcode the answer." は質問ではありません。文中の節を開く wh 語は、その節が倒置されている場合にのみ質問です — 助動詞が wh 語の後に続く、"what DOES x do" のように。関係詞節は主語動詞語順を保ち（"what it is"、"where it was found"）記述的であるため、"post an item (what it is, where it was found)" のようなフィールド列挙は質問として読まれません。過去形の助動詞は同じ非対称により倒置集合から外されます: ビルドリクエストが打ち切られてはならず、`?` のない稀な過去形の文中質問を見逃すコストはプラン呼び出し1回だけです。質問に読めるビルドリクエストが、これが閉じた失敗でした: �とし物探しの Web アプリが "where it was found" という言葉で会話と分類され、打ち切られ、プランなしになりました。
 
 ティア上限は 0（無制限）で、ループ内の検出スタックが打ち切るタイミングを決めます: レンズの退行（`agent_lens_intervention`）、推論の繰り返し（`agent_reasoning_intervention`）、ツール呼び出しの繰り返し（`agent_repeat_intervention`）、パスを認識するエラーブレーカー、行動なき done ゲート、クレームチェックゲート、証拠ゲート、プラン遵守しきい値、空応答フォールバック。オペレーターは `ATLAS_MAX_TURNS=<n>` で1回限りの「アプリ全体を直して」プロンプトに対して上書きできます — `services/proxy/internal/app/loop_state.go::envOverrideMaxTurns` を参照。
 

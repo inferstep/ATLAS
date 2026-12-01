@@ -13,6 +13,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -86,7 +87,7 @@ func newAgentLoop(ctx *AgentContext, userMessage string, outputObligation taskco
 	st := &runState{
 		expectedOutputs:       outputObligation.Items,
 		outputObligation:      outputObligation,
-		userWantsVerification: isFixIntentMessage(userMessage),
+		userWantsVerification: turnpolicy.IsFixIntentMessage(userMessage),
 	}
 	return &agentLoop{ctx: ctx, userMessage: userMessage, st: st, writeCountByPath: map[string]int{}}
 }

@@ -93,7 +93,7 @@ K3s 배포 경로(`scripts/install/install.sh`, `deploy/k3s/`의 매니페스트
 | `server.go` | HTTP 서버, 라우팅, 인증, 패스스루, 오류 엔벨로프, 비공개 값 로그 필터 |
 | `loop.go` | `runAgentLoop`, 펜스 가져오기, 툴체인 감지 |
 | `model_call.go`, `model_reply.go` | llama-server 호출 1회와 모델이 돌려준 응답 읽기. `model_reply.go`는 모델 텍스트의 JSON 이스케이프를 디코딩하며, UTF-16 서로게이트 쌍은 한 문자로 읽습니다. `\b`와 `\f`는 글자로 남으므로 백스페이스나 폼 피드가 터미널에 닿지 않습니다 |
-| `model_prompt.go`, `task_tier.go` | 시스템 프롬프트와 컨텍스트 예산, 메시지가 받는 등급 |
+| `model_prompt.go` | 시스템 프롬프트와 컨텍스트 예산 |
 | `server_agent.go` | `/v1/agent` 및 `/cancel` 엔드포인트 |
 | `plan_generation.go`, `task_intake.go` | 요청에 계획이 필요한지 판단과 플래너에 계획을 요청하는 호출, 요청이 선언한 작업 계약 |
 | `loop_end.go`, `loop_recovery.go` | 실행이 끝나는 방식(종료 이벤트, 시간 예산, 요약), 막힌 모델에게 보여 줄 내용과 실행이 아직 마치지 않은 작업 |
@@ -129,6 +129,9 @@ K3s 배포 경로(`scripts/install/install.sh`, `deploy/k3s/`의 매니페스트
 | `internal/wire/tool_io.go` | 각 도구의 인자와 출력. 모델이 읽고 쓰는 JSON 형태 |
 | `internal/wire/tool_classification.go` | 도구 결과가 무슨 일이 일어났는지 말할 때 쓰는 닫힌 단어 집합 |
 | `internal/wire/events.go` | `/events` 엔벨로프 |
+| `internal/turnpolicy/task_tier.go` | 메시지가 받는 등급 |
+| `internal/turnpolicy/tier.go` | `Tier` 타입과 그 네 가지 값 |
+| `internal/turnpolicy/intent.go` | 메시지가 수정, 변경, 설명만 중 무엇을 요청하는지 |
 | `internal/taskcontract/task_contract.go` | 작업 계약과 산출물 레코드: 요청이 무엇을 요구했는지 |
 | `internal/taskcontract/obligation_kinds.go` | 닫힌 의무 단어 집합, 각 의무에 필요한 강도, 의무를 만드는 방법 |
 | `internal/taskcontract/verification_requirements.go` | 타입이 있는 클라이언트 검증 요구 사항, 실행 기록, 그리고 그 검사 |
@@ -443,13 +446,13 @@ V3 출처 필드로 투영하며, 결과가 `ctx.Messages`로 가는 유일한 �
 | T2 (기능) | 0 (무제한) | V3 파이프라인 실행 |
 | T3 (난이도 높음) | 0 (무제한) | V3 파이프라인 실행 |
 
-위 표의 두 열은 서로 다른 두 분류기에서 나오며, 표가 하나로 읽히는 것은 우연일 뿐입니다. **최대 턴**은 메시지 등급(`services/proxy/internal/app/task_tier.go:classifyAgentTier`)에서 나오며, 이 등급은 사용자가 입력한 내용을 평가합니다. **동작**은 파일 등급(`services/proxy/internal/app/tools.go:classifyFileTier`)에서 나오며, 이 등급은 편집 중인 파일을 평가하고 실제로 V3를 제어합니다 — 메시지 등급은 v3-service로 전달되지만 로그 한 줄에만 남습니다.
+위 표의 두 열은 서로 다른 두 분류기에서 나오며, 표가 하나로 읽히는 것은 우연일 뿐입니다. **최대 턴**은 메시지 등급(`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`)에서 나오며, 이 등급은 사용자가 입력한 내용을 평가합니다. **동작**은 파일 등급(`services/proxy/internal/app/tools.go:classifyFileTier`)에서 나오며, 이 등급은 편집 중인 파일을 평가하고 실제로 V3를 제어합니다 — 메시지 등급은 v3-service로 전달되지만 로그 한 줄에만 남습니다.
 
 턴 상한이 T1/T2/T3에서 같으므로, 메시지 등급이 내릴 결정은 정확히 하나입니다: 대화형인지 아닌지. T0는 실행에 상한을 두고 Plan 모드를 건너뜁니다. 다른 모든 값은 똑같이 동작합니다. 그래서 무언가를 대화형으로 판단하려면 긍정적인 증거 — 12자 미만의 인사나 질문 형태 — 가 필요하며, 나머지는 모두 작업으로 취급합니다. 이 비대칭은 의도된 것입니다: 대화를 작업으로 잘못 읽으면 플래너 호출 하나를 낭비하지만, 작업을 대화로 잘못 읽으면 실제 요청에 상한을 걸고 계획을 건너뛰게 되어 요청이 실패합니다.
 
-`task_mode: work`를 선언한 클라이언트는 결코 대화형 등급을 받지 않습니다(`declaredTier`): 질문처럼 표현된 요청("Can the page also show today's date")과 질문을 구별할 수 있는 것은 선언뿐입니다. 분류기는 아무것도 선언하지 않는 호출자를 위한 폴백입니다.
+`task_mode: work`를 선언한 클라이언트는 결코 대화형 등급을 받지 않습니다(`DeclaredTier`): 질문처럼 표현된 요청("Can the page also show today's date")과 질문을 구별할 수 있는 것은 선언뿐입니다. 분류기는 아무것도 선언하지 않는 호출자를 위한 폴백입니다.
 
-같은 비대칭이 질문 형태 검사(`isQuestionMessage`)도 지배합니다. 절을 끝내는 `?`(뒤에 끝, 공백 또는 따옴표가 오고, 괄호와 백틱 밖에 있음)는 질문이며, URL 쿼리나 정규식 안의 `?`는 질문이 아닙니다. 의문사로 시작하는 문장은 그 의문사가 온전한 단어일 때 질문입니다 — "Whole-number…", "Whenever…", "However…"는 질문이 아닙니다 — 그리고 "when"/"where"로 시작하는 문장은 도치되어야 합니다("when does"). "When the timer hits zero, …"는 요청을 시작하는 문장이기 때문입니다. 첫머리의 "do"에는 대명사가 필요하므로("do you"), "Do the same for the /users route"는 작업입니다. 메시지 중간의 조동사에는 주어가 필요하므로 ". Do not hardcode the answer."는 질문이 아닙니다. 메시지 중간의 절을 여는 의문사는 그 절이 도치된 경우에만 — 조동사가 의문사 뒤에 오는 경우, 예: "what DOES x do" — 질문입니다. 관계절은 주어-동사 순서를 유지하며("what it is", "where it was found") 서술적이므로, "post an item (what it is, where it was found)" 같은 필드 목록은 질문으로 읽히지 않습니다. 과거형 조동사는 같은 비대칭에 따라 도치 집합에서 뺐습니다: 빌드 요청에 상한이 걸려서는 안 되며, `?`가 없는 드문 과거형 중간 절 질문을 놓쳐도 플래너 호출 하나의 비용만 듭니다. 이 처리가 닫은 실패는 질문처럼 읽히는 빌드 요청이었습니다: 분실물 웹 앱 요청이 "where it was found"라는 말 때문에 대화형으로 분류되어 상한이 걸리고 계획 없이 실행되었습니다.
+같은 비대칭이 질문 형태 검사(`IsQuestionMessage`)도 지배합니다. 절을 끝내는 `?`(뒤에 끝, 공백 또는 따옴표가 오고, 괄호와 백틱 밖에 있음)는 질문이며, URL 쿼리나 정규식 안의 `?`는 질문이 아닙니다. 의문사로 시작하는 문장은 그 의문사가 온전한 단어일 때 질문입니다 — "Whole-number…", "Whenever…", "However…"는 질문이 아닙니다 — 그리고 "when"/"where"로 시작하는 문장은 도치되어야 합니다("when does"). "When the timer hits zero, …"는 요청을 시작하는 문장이기 때문입니다. 첫머리의 "do"에는 대명사가 필요하므로("do you"), "Do the same for the /users route"는 작업입니다. 메시지 중간의 조동사에는 주어가 필요하므로 ". Do not hardcode the answer."는 질문이 아닙니다. 메시지 중간의 절을 여는 의문사는 그 절이 도치된 경우에만 — 조동사가 의문사 뒤에 오는 경우, 예: "what DOES x do" — 질문입니다. 관계절은 주어-동사 순서를 유지하며("what it is", "where it was found") 서술적이므로, "post an item (what it is, where it was found)" 같은 필드 목록은 질문으로 읽히지 않습니다. 과거형 조동사는 같은 비대칭에 따라 도치 집합에서 뺐습니다: 빌드 요청에 상한이 걸려서는 안 되며, `?`가 없는 드문 과거형 중간 절 질문을 놓쳐도 플래너 호출 하나의 비용만 듭니다. 이 처리가 닫은 실패는 질문처럼 읽히는 빌드 요청이었습니다: 분실물 웹 앱 요청이 "where it was found"라는 말 때문에 대화형으로 분류되어 상한이 걸리고 계획 없이 실행되었습니다.
 
 등급 상한은 0(무제한)입니다. 언제 중단할지는 루프 내부의 디텍터 스택이 결정합니다: lens 회귀(`agent_lens_intervention`), 추론 반복(`agent_reasoning_intervention`), 도구 호출 반복(`agent_repeat_intervention`), 경로 인식 에러 브레이커, 동작 없는 done 게이트, 주장 검증 게이트, 증거 게이트, 계획 준수 임계값, 빈 응답 폴백. 운영자는 일회성 "앱 전체 수정" 프롬프트를 위해 `ATLAS_MAX_TURNS=<n>`으로 재정의할 수 있습니다 — `services/proxy/internal/app/loop_state.go::envOverrideMaxTurns` 참고.
 
