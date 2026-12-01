@@ -169,7 +169,8 @@ def test_the_trend_status_changes_neither_the_result_of_the_night_nor_its_own_st
     report = json.loads(sorted(night.dir.glob("reports/*/report.json"))[-1].read_text())
     assert report["result"] == "passed"
     waiting = {status["context"]: status for status in night.waits()}
-    assert waiting.pop("server/nightly")["state"] == "success"
+    nightly_status = waiting.pop("server/nightly")
+    assert nightly_status["state"] == "success"
     if trend:
         assert waiting == {"server/trend": {"context": "server/trend", "sha": HEAD, "state": trend,
                                             "description": said.format(started=report["started"])}}
