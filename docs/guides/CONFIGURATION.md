@@ -169,6 +169,7 @@ stops at the one step only you can do (the rebuild); the manual flow is:
    atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
 
    # 3. ASA control vector; defaults to 75% of the loaded model's layer count
+   #    Needs the research build of llama-server (NVIDIA only): Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1.
    atlas asa build
    ```
    (The candidate sandbox executes locally via a `python3` subprocess — only

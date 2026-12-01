@@ -240,7 +240,7 @@ def test_a_run_that_cannot_start_runs_nothing_and_ends_with_status_75(tmp_path, 
 def test_the_nightly_run_and_a_queued_job_never_hold_the_lock_of_the_card_at_once(tmp_path, monkeypatch):
     # Each takes its lock at its default place in the home folder, as on the server. A queued job may use the card.
     monkeypatch.setenv("HOME", str(tmp_path))
-    the_nightlys_lock = nightly_run.parse(["--dir", str(tmp_path)]).lock
+    the_nightlys_lock = nightly_run.parse(["--dir", str(tmp_path)]).queue / "lock"
 
     job = subprocess.Popen([sys.executable, str(QUEUE), "dev", "--poll-seconds", "0.1", "--", "sh", "-c",
                             "touch started; sleep 3"], cwd=tmp_path)

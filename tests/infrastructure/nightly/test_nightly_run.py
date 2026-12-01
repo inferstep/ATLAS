@@ -285,7 +285,7 @@ class Night:
         # No wait in a test unless the test asks for one: an argument that is given again holds.
         # And room is asked of the folder of the test, with no number: the disk of the machine that runs the tests
         # says nothing about the run.
-        return [sys.executable, str(self.script), "--dir", str(self.dir), "--lock", str(self.lock),
+        return [sys.executable, str(self.script), "--dir", str(self.dir), "--queue", str(self.root),
                 "--python", str(self.root / "bin" / "python-for-the-run"),
                 "--image-wait-minutes", "0", "--yield-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
 

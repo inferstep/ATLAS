@@ -31,6 +31,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -1127,7 +1128,8 @@ func TestTheAgentLoopsOtherDecisionsDoNotConsultTheTaskContract(t *testing.T) {
 	// Each function is read from the file that holds it. A name that is not
 	// there is an error: its check would otherwise pass without reading it.
 	for _, c := range []struct{ file, fn string }{
-		{"task_tier.go", "classifyAgentTier"}, {"loop_end.go", "terminalCompletionAllowed"},
+		{"../turnpolicy/task_tier.go", "ClassifyAgentTier"}, {"../turnpolicy/intent.go", "IsActionIntentMessage"},
+		{"loop_end.go", "terminalCompletionAllowed"},
 		{"loop_end.go", "blockingTombstone"}, {"loop_checks.go", "needsPermission"},
 		{"loop_end.go", "honestTerminalSummary"}, {"model_prompt.go", "buildSystemPrompt"},
 		{"model_prompt.go", "writeProjectContext"}, {"model_prompt.go", "writeToolchains"},
@@ -1160,7 +1162,7 @@ func TestGuardrailsOwnsTheTaskContractDecisions(t *testing.T) {
 	if !strings.Contains(gs, "func decideActionDemand") {
 		t.Error("the central action-demand helper is gone from the policy owner")
 	}
-	for _, fn := range []string{"wantsStateChange", "isActionIntentMessage", "isReadOnlyRequest"} {
+	for _, fn := range []string{"wantsStateChange", "isReadOnlyRequest"} {
 		i := strings.Index(gs, "func "+fn)
 		if i < 0 {
 			t.Errorf("guardrails.go holds no func %s, so its check reads nothing; name the file that holds it", fn)
@@ -2897,11 +2899,11 @@ func TestLegacyHeuristicDecisionsAreUnchangedByCapture(t *testing.T) {
 				for _, inspected := range []bool{false, true} {
 					out = append(out, decision{
 						wants:    wantsStateChange(msg, tier, inspected),
-						action:   isActionIntentMessage(msg),
+						action:   turnpolicy.IsActionIntentMessage(msg),
 						readOnly: isReadOnlyRequest(msg),
-						explain:  isExplainOnlyMessage(strings.ToLower(msg)),
-						question: isQuestionMessage(msg),
-						fix:      isFixIntentMessage(msg),
+						explain:  turnpolicy.IsExplainOnlyMessage(strings.ToLower(msg)),
+						question: turnpolicy.IsQuestionMessage(msg),
+						fix:      turnpolicy.IsFixIntentMessage(msg),
 					})
 				}
 			}

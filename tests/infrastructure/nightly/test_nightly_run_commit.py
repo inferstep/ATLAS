@@ -670,6 +670,17 @@ def test_when_another_run_holds_the_card_the_built_images_are_removed_and_no_sta
     assert "stack up" not in run.did()
 
 
+def test_a_run_for_one_commit_leaves_the_request_of_a_night_that_waits_for_the_card(tmp_path, repository):
+    run = OneCommit(tmp_path, repository)
+    the_request = tmp_path / "yield"
+    the_request.write_text("2026-12-01T03:00:00Z\n", encoding="utf-8")
+    with open(run.lock, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        run.run(repository.on_a_branch({"services/proxy/prompt.go": "a change\n"}))
+    assert run.report["result"].startswith("not run: the card was in use"), run.report["result"]
+    assert the_request.exists()
+
+
 def test_a_run_that_is_told_to_stop_stops_its_stack_and_removes_its_images(tmp_path, repository):
     run = OneCommit(tmp_path, repository, sleep={base.DRIVER: 30})
     run.commit = repository.on_a_branch({"services/proxy/prompt.go": "a change\n"})

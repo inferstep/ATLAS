@@ -64,7 +64,7 @@ pull_requests:
     services/proxy/internal/projectcontext/*: the agent loop
     services/proxy/internal/app/model_prompt.go: the agent loop
     services/proxy/internal/app/task_intake.go: the agent loop
-    services/proxy/internal/app/task_tier.go: the agent loop
+    services/proxy/internal/turnpolicy/*: the agent loop
     services/proxy/internal/app/tool*: the tool handlers
     services/proxy/internal/app/gates*: the guards
     services/proxy/internal/app/plan_gates*: the guards
