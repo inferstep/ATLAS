@@ -420,9 +420,13 @@ By the owner's rule, the lens is sunset from release 4.0 (Part 4, section 4.1). 
 
 **Status: does not run.** The lens is sunset (Part 4, section 4.1), so the endpoint uses the text check.
 
-**The replay of the text check** takes the place of L2. Data: [RECORD] the 1,180 recorded streams of #261, with 25 loops.
-The text check (compression ratio and repeated word sequences) is set to a false-alarm rate of 1 % or lower on the 1,155 streams with no loop.
-The result is the number of loops found and the tokens until detection. It is a stated property of the loop detector, not a gate.
+**The replay of the text check** takes the place of L2. **The replay is done** (`research/14-loop-text-check-replay.md`).
+Data: the 1,180 recorded streams of #261 were not found. The replay used 2,145 streams of 8 older runs (15 and 16 September 2026), with 66 loops.
+The text check (compression ratio and repeated word sequences) was set to a false-alarm rate of 1 % or lower on four runs.
+[MEASURED] On the other four runs, the check found 24 of 26 loops, with 7 false alarms in 1,023 streams with no loop (0.68 %).
+[MEASURED] It fired a median of 169 tokens after the start of the loop. The detector of that time cut after a median of 667 tokens.
+[MEASURED] The test is weak: on the 215 test streams with a text that is not in the fit runs, the rate of false alarms was 2.36 %. The check did not find loops with a long period.
+The result is a stated property of the loop detector, not a gate.
 
 **Needs.** CPU only.
 
@@ -607,7 +611,7 @@ The use of relatedness as a rank among candidates has no test of its own. The re
 | P0-7 | 0 | No | The context limit in the client configuration |
 | E-1 | 1 | 3 h | The llama.cpp pin |
 | L1 | Done (first look and control) | No | The probe is not above free text features. The lens is sunset. |
-| L2 | Does not run. The replay of the text check: 1. | No | The numbers of the loop detector |
+| L2 | Does not run. The replay of the text check is done (`research/14-loop-text-check-replay.md`). | No | The numbers of the loop detector |
 | L3 (the verifier bench) | 2 | 25 h, on the dev server | If the turn verifier enters the product, or the factory stops and reports to the owner |
 | S1 | Optional. Not needed for 4.0. | 5 h | The steering vector |
 | Level 1 check | 2 | 14 to 29 h | Gate G2, line 5 |

@@ -306,7 +306,7 @@ A gate checks the reply of the model before delivery. Gates run in order of cost
 | Form | The arguments are valid JSON and match the tool's schema (required fields, types). | Level 1 | BASE |
 | Form | The reply is not empty and was not cut by the length limit in the middle of a tool call. | Level 1 | BASE |
 | Loop | The same call signature came N times with the same result. | Level 1 | BASE |
-| Loop | The output stream repeats itself (a text check, for example repeated n-grams). [RECORD] 1,180 streams and 25 real loops are on record for the test (#261). | Level 1 | BASE |
+| Loop | The output stream repeats itself (a text check, for example repeated n-grams). [MEASURED] A replay on 2,145 recorded streams found 24 of 26 loops on the test runs, with false alarms on 0.68 % of the streams with no loop (`research/14-loop-text-check-replay.md`). The 1,180 streams of #261 were not found. | Level 1 | BASE |
 | Apply | An `edit` call: the old text is in the known content of the file exactly one time. Only when the content is known and not stale. | Level 2 | GATED |
 | Apply | A whole-file body parses. ATLAS uses the scratch route `/syntax-check` of the sandbox, which needs no workspace. | Level 2 | GATED |
 | Text | The reply promises work and stops (`promisedContentGate`, `deferredReplyGate`, `announcedToolGate`). [RECORD] 3 of the 22 exit gates of 3.x work from reply text alone. | Level 1 | GATED: port one at a time, each with replay tests |

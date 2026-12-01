@@ -225,7 +225,7 @@ Part 5, section 5.6 has the method for each.
 | # | Question | Needs | Result decides |
 |---|---|---|---|
 | L1 | On stored data: is a probe on the hidden states above a length baseline? | Done on 2026-11-11, on a CPU (the first look and the control above). | The probe is not above free text features. The lens is sunset. |
-| L2 | Does the G(x) veto find loops better than a text check? | Does not run. | The lens is sunset. The endpoint uses the text check, with a replay on the 1,180 recorded streams of #261. |
+| L2 | Does the G(x) veto find loops better than a text check? | Does not run. | The lens is sunset. The endpoint uses the text check. The replay is done on 2,145 older recorded streams, because the streams of #261 were not found (`research/14-loop-text-check-replay.md`). |
 | L3 | The verifier bench: does the turn verifier pass the rule above? | About 25 GPU hours on the dev server. Hidden-test labels. | If the turn verifier enters the product, or the factory stops the verifier work and reports to the owner. |
 
 ## 4.2 The steering vector
