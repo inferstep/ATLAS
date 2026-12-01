@@ -546,6 +546,24 @@ install_docker() {
 # Step 2: nvidia-container-toolkit
 # ---------------------------------------------------------------------------
 
+# Prints the fix for a RHEL host where EPEL cannot be installed by name.
+print_epel_fix() {
+    case "$DISTRO_VERSION_ID" in
+        9 | 9.*)
+            log_err "  Fix: install the EPEL 9 release package, then run this script again:"
+            log_err "    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm"
+            ;;
+        10 | 10.*)
+            log_err "  Fix: follow the RHEL 10 steps in NVIDIA's driver guide, then run this script again:"
+            log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
+            ;;
+        *)
+            log_err "  Fix: follow NVIDIA's driver guide for your release, then run this script again:"
+            log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
+            ;;
+    esac
+}
+
 install_nvidia_driver_libs() {
     # Called when libnvidia-ml.so.1 isn't in the ld.so cache. Installs the
     # NVIDIA userspace driver libraries (libnvidia-ml, libcuda, etc) that
@@ -594,20 +612,7 @@ install_nvidia_driver_libs() {
                 if ! $SUDO dnf install -y epel-release >/dev/null 2>&1; then
                     if [[ "$DISTRO_ID" == "rhel" ]]; then
                         log_err "dnf could not install epel-release (Extra Packages for Enterprise Linux), and the NVIDIA driver needs it."
-                        case "$DISTRO_VERSION_ID" in
-                            9 | 9.*)
-                                log_err "  Fix: install the EPEL 9 release package, then run this script again:"
-                                log_err "    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm"
-                                ;;
-                            10 | 10.*)
-                                log_err "  Fix: follow the RHEL 10 steps in NVIDIA's driver guide, then run this script again:"
-                                log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
-                                ;;
-                            *)
-                                log_err "  Fix: follow NVIDIA's driver guide for your release, then run this script again:"
-                                log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
-                                ;;
-                        esac
+                        print_epel_fix
                         return 1
                     fi
                     log_warn "EPEL install failed (continuing)"
