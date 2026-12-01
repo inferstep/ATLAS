@@ -11,7 +11,9 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -84,12 +86,12 @@ def test_every_form_of_the_on_block_is_read(ran, change, on):
     pytest.param({"pull_request": {"branches": ["release/**"]}}, ["a.py"], False, id="a pattern dev does not fit"),
     pytest.param({"pull_request": {"branches-ignore": ["dev"]}}, ["a.py"], False, id="dev ignored"),
     pytest.param({"pull_request": {"paths": ["clients/extensions/vscode/**", ".github/workflows/ui.yml"]}},
-                 ["services/proxy/loop.go"], False, id="no changed file in its paths"),
+                 ["services/proxy/internal/app/loop.go"], False, id="no changed file in its paths"),
     pytest.param({"pull_request": {"paths": ["clients/extensions/vscode/**", ".github/workflows/ui.yml"]}},
-                 ["services/proxy/loop.go", "clients/extensions/vscode/src/a/b.ts"], True, id="one changed file in its paths"),
+                 ["services/proxy/internal/app/loop.go", "clients/extensions/vscode/src/a/b.ts"], True, id="one changed file in its paths"),
     pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a/b.md", "README.md"], False,
                  id="every changed file ignored"),
-    pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a.md", "services/proxy/loop.go"], True,
+    pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a.md", "services/proxy/internal/app/loop.go"], True,
                  id="one changed file not ignored"),
     # One star stays inside a folder; two stars cross folders.
     pytest.param({"pull_request": {"paths": ["*.md"]}}, ["docs/a.md"], False, id="one star in another folder"),
@@ -125,7 +127,7 @@ def test_every_workflow_of_this_repository_can_be_judged(ran, change):
 def test_the_replay_workflow_is_expected_only_when_its_paths_changed(ran, change):
     workflows = ran.read_workflows(ROOT)
     replay = ".github/workflows/replay.yml"
-    assert replay in ran.expected_workflows(workflows, change, ["services/proxy/loop.go"], "")[0]
+    assert replay in ran.expected_workflows(workflows, change, ["services/proxy/internal/app/loop.go"], "")[0]
     assert replay in ran.expected_workflows(workflows, change, ["tests/replay/recordings/normal_edit.json"], "")[0]
     expected, unread = ran.expected_workflows(workflows, change, ["docs/README.md"], "")
     assert replay not in expected
@@ -539,8 +541,11 @@ def test_a_short_outage_of_github_is_waited_out_and_an_answer_that_says_no_is_no
     threading.Thread(target=server.serve_forever, daemon=True).start()
     slept = []
     monkeypatch.setattr(ran, "API", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setattr(ran.time, "sleep", slept.append)
+    monkeypatch.setattr(ran, "time", SimpleNamespace(sleep=slept.append))
     try:
+        # Other threads must keep their real wait.
+        time.sleep(0)
+        assert slept == []
         # Two answers 5xx, then the answer: three tries, with a wait that grows.
         monkeypatch.setattr(_GitHub, "statuses", [502, 503, 200])
         assert ran.api("repos/o/r/actions/runs", "a-token") == [{"total_count": 0}]

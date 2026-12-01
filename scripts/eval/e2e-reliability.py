@@ -401,14 +401,14 @@ TASKS["ask_bug"] = Task(
 )
 
 
-# --- small rung: a feature added to a real 1.7k-line file ---------------
+# --- small rung: a feature added to a real 900-line file ---------------
 #
 # Everything above works in a ~200-line workspace. This is the first rung
 # where the model must LOCATE the right place in a file too long to hold in
 # one look, and where the failure that matters is not "did it work" but "did
 # it break the twelve things that already worked".
 
-_EXECUTOR = REPO / "services" / "sandbox" / "executor_server.py"
+_EXECUTOR = REPO / "services" / "sandbox" / "executor_languages.py"
 _EXISTING_LANGS = ("python", "javascript", "typescript", "go", "java",
                    "kotlin", "rust", "ruby", "php", "bash", "json", "yaml")
 
@@ -422,7 +422,7 @@ def verdict(ok, why=""):
     print(json.dumps({"ok": ok, "why": why}))
     sys.exit(0)
 
-new_src = open("executor_server.py").read()
+new_src = open("executor_languages.py").read()
 old_src = open("_probe_original.py").read()
 
 def dispatch(src):
@@ -478,11 +478,11 @@ ns = {}
 for stmt in ast.parse(new_src).body:
     if isinstance(stmt, (ast.Import, ast.ImportFrom)):
         try:
-            exec(compile(ast.Module(body=[stmt], type_ignores=[]), "executor_server.py", "exec"), ns)
+            exec(compile(ast.Module(body=[stmt], type_ignores=[]), "executor_languages.py", "exec"), ns)
         except Exception:
             pass
 ns.setdefault("_safe_overlay_path", lambda f: f)
-exec(compile(ast.Module(body=[new_fn], type_ignores=[]), "executor_server.py", "exec"), ns)
+exec(compile(ast.Module(body=[new_fn], type_ignores=[]), "executor_languages.py", "exec"), ns)
 check = ns[new_fn.name]
 tmp = Path(tempfile.mkdtemp())
 try:
@@ -502,7 +502,7 @@ verdict(True)
 
 
 def _check_add_toml(ws: Path) -> tuple[bool, str]:
-    src_path = ws / "executor_server.py"
+    src_path = ws / "executor_languages.py"
     src = src_path.read_text()
     _, err = _function_names(src)
     if err:
@@ -576,16 +576,16 @@ def _check_add_toml(ws: Path) -> tuple[bool, str]:
 
 TASKS["smallrung_toml"] = Task(
     name="smallrung_toml",
-    prompt=("executor_server.py exposes a syntax-check routine that dispatches "
+    prompt=("executor_languages.py exposes a syntax-check routine that dispatches "
             "on a `lang` variable and already handles python, json, yaml and "
             "several other languages. Add support for TOML: accept lang "
             "\"toml\", parse the code with Python's tomllib (or the toml "
             "package), and append any parse error to the same `errors` list "
             "the other branches use. Change nothing else — the existing "
             "language branches must keep working exactly as they do now."),
-    files={"executor_server.py": _EXECUTOR.read_text()},
+    files={"executor_languages.py": _EXECUTOR.read_text()},
     check=_check_add_toml,
-    must_exist=("executor_server.py",),
+    must_exist=("executor_languages.py",),
 )
 
 
@@ -1186,17 +1186,22 @@ def deployed_identity(project: str, deploy_dir: Path, commit: str,
     running service uses the image recorded for it.
 
     Returns {"commit", "images", "verified", "mismatch", "problems"}. A
-    mismatch means a record exists and the stack differs from it: a run is
-    refused. With no record there is nothing to check against (a stack this
-    script did not deploy): the run is unverified, and says so."""
-    out = {"commit": commit, "images": {}, "verified": False, "mismatch": False,
+    mismatch means a record exists and the stack differs from it, or the
+    marker is not a commit id: a run is refused. With no record there is
+    nothing to check against (a stack this script did not deploy): the run
+    is unverified, and says so."""
+    live = running_images(project, run) if project else None
+    out = {"commit": commit, "images": live or {}, "verified": False, "mismatch": False,
            "problems": []}
     try:
-        deployed = (deploy_dir / "DEPLOYED_SHA").read_text().strip()
+        deployed = (deploy_dir / "DEPLOYED_SHA").read_text(encoding="ascii", errors="replace").strip()
     except OSError:
         out["problems"].append(f"no gated deploy record in {deploy_dir}: the stack is unverified")
-        live = running_images(project, run) if project else None
-        out["images"] = live or {}
+        return out
+    # The marker names a file below: check it before a file name is built from it.
+    if not re.fullmatch(r"[0-9a-f]{4,40}", deployed):
+        out["problems"].append("DEPLOYED_SHA is not a commit id: the stack is refused")
+        out["mismatch"] = True
         return out
     out["commit"] = deployed
     if commit and not _same_commit(commit, deployed):
@@ -1207,8 +1212,6 @@ def deployed_identity(project: str, deploy_dir: Path, commit: str,
     except (OSError, ValueError):
         recorded = {}
         out["problems"].append(f"no record of the images deployed for {deployed}")
-    live = running_images(project, run) if project else None
-    out["images"] = live or {}
     if live is None:
         out["problems"].append("docker could not be asked which images are running")
     else:
@@ -1231,6 +1234,8 @@ def result_row(s: Session, evaluator, stack) -> dict:
         "task_mode": task_contract(TASKS[s.task])["task_mode"] if s.task in TASKS else None,
         "turns": len(s.of_type("turn_start")),
         "tools": len(s.of_type("tool_call")), "wall_s": round(s.wall_s, 1),
+        # total_tokens grows over a turn, and each task is one turn: the largest is the count of the session.
+        "tokens": max([int((e.get("data") or {}).get("total_tokens") or 0) for e in s.of_type("llm_call_end")] or [0]),
         "v3": s.v3,
         "quality": s.quality,
         "stack_changes": s.stack_changes,

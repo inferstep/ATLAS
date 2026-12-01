@@ -1,6 +1,6 @@
 // Package taskcontract holds the words of what a request asked for: the task
 // contract, the obligations it creates and the verification it requires. What
-// reads those words against a run stays in the proxy's main package.
+// reads those words against a run stays in the proxy's package app.
 package taskcontract
 
 import (
@@ -84,7 +84,7 @@ const (
 
 // MaxTaskContractEntries bounds each list, matching the ceiling the session's
 // other per-path state already uses.
-const MaxTaskContractEntries = 64
+const MaxTaskContractEntries = wire.MaxTaskContractEntries
 
 // ObligationKnowledge is what the CLIENT says it knows about a class of
 // obligation. It is stated, never inferred.

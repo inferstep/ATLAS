@@ -21,6 +21,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import adapters
+import candidate_cases
 import pipeline as P
 import scoring
 import symbols
@@ -139,6 +140,27 @@ def test_subscript_and_attribute_targets_bind_no_name():
     assert symbols.dropped_top_level_names(before, after, "settings.py") == []
 
 
+def test_each_top_level_statement_gives_its_names_and_how_it_binds_them():
+    module = ("import os.path as p\n"
+              "from helpers import *\n"
+              "from . import tidy\n"
+              "async def serve():\n    pass\n"
+              "class Model:\n    pass\n"
+              "LIMIT: int = 3\n"
+              "declared_only: str\n"
+              "first, second = 1, 2\n")
+
+    assert symbols._python_top_level_bindings(module) == {
+        "p": "import:os.path", "tidy": "import:.", "serve": "def", "Model": "class",
+        "LIMIT": "assign", "first": "assign", "second": "assign"}
+
+
+def test_a_candidate_that_python_cannot_encode_reports_nothing():
+    lone_surrogate = chr(0xD800)
+
+    assert symbols.dropped_top_level_names("X = 1\n", f'X = "{lone_surrogate}"\n', "settings.py") == []
+
+
 def test_unparseable_sides_and_other_languages_report_nothing():
     assert symbols.dropped_top_level_names(TEST_FILE, "def broken(:\n",
                                            "test_stats.py", PROJECT) == []
@@ -173,8 +195,8 @@ class _Sandbox:
     def __call__(self, code, test_input="", **_):
         if "     assert mean" in code:
             return False, "", "Line 5: unexpected indent"
-        if P._CONSENSUS_MARK in code:
-            return True, P._CONSENSUS_MARK + repr("2") + "\n", ""
+        if candidate_cases._CONSENSUS_MARK in code:
+            return True, candidate_cases._CONSENSUS_MARK + repr("2") + "\n", ""
         return True, "", ""
 
 
@@ -264,8 +286,8 @@ def test_candidates_that_failed_the_role_are_left_out_of_consensus():
     """Agreement among candidates does not outweigh a failed project check."""
     role_failed = {"verification_evidence": [
         {"verifier": "incumbent_role", "status": "failed", "dropped": ["test_mean"]}]}
-    assert P._failed_a_project_check(role_failed) is True
-    assert P._failed_a_project_check({"verification_evidence": [
+    assert candidate_cases._failed_a_project_check(role_failed) is True
+    assert candidate_cases._failed_a_project_check({"verification_evidence": [
         {"verifier": "incumbent_role", "status": "passed"}]}) is False
 
 

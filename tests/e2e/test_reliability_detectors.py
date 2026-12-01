@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -195,6 +196,16 @@ def test_h5_corrupt_write(rel, tmp_path, files, must_exist, defect):
         assert found[0].startswith(defect), found
 
 
+@pytest.mark.skipif(shutil.which("node") is None,
+                    reason="the JS syntax check runs node and node is not installed here")
+def test_js_parses_reads_the_script_from_stdin(rel):
+    assert rel._js_parses("const x = () => 1;") == (True, "")
+    ok, message = rel._js_parses("function f( {")
+    assert ok is False
+    # node names stdin as the file, so no temporary file sits behind the check.
+    assert message.startswith("[stdin]"), message
+
+
 # --- H6 service fault ------------------------------------------------------
 
 @pytest.mark.parametrize("events, defects", [
@@ -347,6 +358,12 @@ def test_the_bugfind_check_passes_only_the_actual_mechanism(rel, tmp_path, answe
     assert passed is passes
 
 
+def test_the_toml_task_gives_the_file_that_holds_the_syntax_check(rel):
+    task = rel.TASKS["smallrung_toml"]
+    assert task.must_exist == ("executor_languages.py",)
+    assert "def _syntax_check_impl" in task.files["executor_languages.py"]
+
+
 # --- V3 is always on -------------------------------------------------------
 #
 # The runners measure the shipped system. No request field turns V3 off: the
@@ -416,7 +433,7 @@ def test_the_mutation_gates_depend_on_no_switch():
     sources = {str(p.relative_to(REPO / "services" / "proxy")): p.read_text()
                for p in (REPO / "services" / "proxy").rglob("*.go")
                if not p.name.endswith("_test.go")}
-    gates = _go_funcs(sources["gates.go"])
+    gates = _go_funcs(sources["internal/app/gates.go"])
     for fn, route in _MUTATION_GATES.items():
         body = gates.get(fn)
         assert body, f"{fn} is gone; repoint this test at its replacement"
@@ -653,6 +670,54 @@ def test_a_stack_with_no_deploy_record_is_unverified_not_refused(rel, tmp_path):
     assert "unverified" in ident["problems"][0]
 
 
+def _observe_file_reads(monkeypatch):
+    """Record the name of each file read from now on, in order."""
+    reads = []
+    read_text = Path.read_text
+
+    def observed(self, *args, **kwargs):
+        reads.append(self.name)
+        return read_text(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", observed)
+    return reads
+
+
+@pytest.mark.parametrize("marker", [
+    pytest.param(b"", id="an-empty-marker"),
+    pytest.param(b"latest", id="a-nonhex-label"),
+    pytest.param(b"../escape", id="a-path-separator"),
+    pytest.param(b"b0e6013\xff\xfe", id="invalid-bytes"),
+])
+def test_a_malformed_deploy_marker_is_refused_before_any_record_is_read(rel, tmp_path, monkeypatch, marker):
+    d = _deploy_record(tmp_path)
+    (d / "DEPLOYED_SHA").write_bytes(marker)
+    reads = _observe_file_reads(monkeypatch)
+
+    ident = rel.deployed_identity("atlas", d, "b0e6013", run=_fake_images(_IMAGES))
+
+    assert reads == ["DEPLOYED_SHA"]
+    assert ident["problems"] == ["DEPLOYED_SHA is not a commit id: the stack is refused"]
+    assert ident["mismatch"] is True
+    assert ident["verified"] is False
+    assert ident["commit"] == "b0e6013"
+
+
+@pytest.mark.parametrize("sha", [
+    pytest.param("b0e6013", id="an-abbreviated-commit"),
+    pytest.param("b0e6013a1b2c3d4e5f60718293a4b5c6d7e8f901", id="a-full-length-commit"),
+])
+def test_a_valid_deploy_marker_selects_the_record_of_its_own_commit(rel, tmp_path, monkeypatch, sha):
+    d = _deploy_record(tmp_path, sha=sha)
+    reads = _observe_file_reads(monkeypatch)
+
+    ident = rel.deployed_identity("atlas", d, sha, run=_fake_images(_IMAGES))
+
+    assert reads == ["DEPLOYED_SHA", f"running-{sha}.json"]
+    assert ident["problems"] == []
+    assert ident["verified"] is True
+    assert ident["commit"] == sha
+
+
 def test_the_runner_refuses_a_mixed_stack_before_any_session(rel, tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -682,6 +747,19 @@ def test_the_identity_and_the_stack_changes_are_kept_with_every_result(rel, tmp_
     assert row["stack"]["images"]["atlas-proxy"] == "sha256:eee"
     assert row["stack"]["identity_verified"] is True
     assert row["stack_changes"] == ["lens restarted 1 time"]
+
+
+def test_the_tokens_of_a_result_are_the_largest_total_of_the_session(rel, tmp_path):
+    # total_tokens counts the whole turn so far, so the largest one is the count of the session.
+    s = _session(rel, [{"type": "llm_call_end", "data": {"total_tokens": 900}},
+                       {"type": "llm_call_end", "data": {"total_tokens": 1400}},
+                       {"type": "done", "data": {}}], tmp_path)
+    assert rel.result_row(s, {}, {})["tokens"] == 1400
+
+
+def test_a_session_with_no_call_of_the_model_has_no_tokens(rel, tmp_path):
+    s = _session(rel, [{"type": "done", "data": {}}], tmp_path)
+    assert rel.result_row(s, {}, {})["tokens"] == 0
 
 
 # --- A stopped run keeps what it has (#222) -------------------------------

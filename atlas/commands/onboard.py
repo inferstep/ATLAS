@@ -3,9 +3,8 @@
 The north-star UX is "drop in a model → run the lens training → it auto-works".
 This command automates the *safe* parts of that and stops at the one step only
 the operator can sign off on: rebuilding the inference image. It never rebuilds
-llama.cpp itself, because a rebuild can drop ATLAS's custom llama.cpp patches if
-done carelessly (see docs/guides/TROUBLESHOOTING.md "Rebuilding llama.cpp for a new
-model architecture").
+llama.cpp itself: the operator selects the llama.cpp commit (see
+docs/guides/TROUBLESHOOTING.md "Rebuilding llama.cpp (new model architecture)").
 
 Flow:
     1. Resolve the configured model (ATLAS_MODEL_FILE in .env). With --url, fetch
@@ -249,15 +248,11 @@ def _print_rebuild_required(arch: Optional[str], excerpt: str, color: bool,
     _safe_print(_c(f"    {build_cmd}", BOLD, color))
     _safe_print(_c(f"    {start_cmd}", BOLD, color))
     _safe_print()
-    _safe_print(_c(f"  {WARN} Do NOT strip ATLAS's custom llama.cpp patches.",
-                   YELL, color))
-    _safe_print("  The build re-applies services/inference/patches/expose-hidden-states.patch")
-    _safe_print("  (PC-202 — the per-layer hidden_states extension the Geometric")
-    _safe_print("  Lens depends on). If upstream has drifted the `git apply` step")
-    _safe_print("  fails and the build aborts — REBASE the patch, don't delete it")
-    _safe_print("  or remove the git-apply line. Step-by-step:")
+    _safe_print("  The image builds stock llama.cpp at a pinned commit. To use a newer")
+    _safe_print("  commit, add --build-arg LLAMA_CPP_REV=<sha> to the build command.")
+    _safe_print("  Step-by-step:")
     _safe_print(_c("    docs/guides/TROUBLESHOOTING.md "
-                   "\"Rebuilding llama.cpp for a new model architecture\"", DIM, color))
+                   "\"Rebuilding llama.cpp (new model architecture)\"", DIM, color))
     _safe_print()
     _safe_print("  When the rebuild loads the model, re-run `atlas onboard` to "
                 "continue.")
@@ -514,6 +509,8 @@ def _print_remaining_steps(atlas_root: str, model_file: str, color: bool) -> Non
     _safe_print(_c("     docker compose restart geometric-lens", BOLD, color))
     _safe_print("  3) ASA control vector (N ~= 75% of the model's layer count):")
     _safe_print(_c("     atlas asa build --layer N", BOLD, color))
+    _safe_print("     (needs the research build of llama-server, NVIDIA only: "
+                "Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1)")
     _safe_print("  Do not reuse another model's solutions — C(x) must learn THIS "
                 "model's geometry.")
 

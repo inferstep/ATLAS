@@ -188,6 +188,13 @@ def test_per_step_past_the_capacity_is_a_typed_transport_failure(n_tokens):
     assert out["n_tokens"] == 0          # tokens scored, not tokens sent
 
 
+def test_per_step_at_a_layer_on_stock_llama_names_the_research_build():
+    # The stand-in server answers as stock llama.cpp does: no `hidden_states`.
+    out = service.evaluate_per_step(text_of(12), layer=0)
+    assert out["scored"] is False
+    assert "--build-arg HIDDEN_STATES_PATCH=1" in out["error"]
+
+
 def test_unicode_boundary_is_judged_in_tokens_not_characters():
     piece = "λ→🐍"                       # 3 characters, 9 bytes, 1 token
     accepted = text_of(CAPACITY, piece)

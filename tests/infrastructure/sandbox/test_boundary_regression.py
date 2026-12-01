@@ -12,6 +12,7 @@ import importlib.util
 import os
 import sys
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -37,7 +38,9 @@ def executor(tmp_path_factory):
         # rather than anything describing the real problem.
         sys.modules[spec.name] = mod
         try:
-            spec.loader.exec_module(mod)
+            # These tests drive cleanup directly. A live janitor could also process the test jobs.
+            with patch("threading.Thread.start"):
+                spec.loader.exec_module(mod)
         except Exception:
             sys.modules.pop(spec.name, None)
             raise
@@ -191,6 +194,21 @@ def test_snapshot_keeps_a_link_inside_the_workspace_and_drops_one_out_of_it(exec
     assert not (snapshot / "link_out").is_symlink()
 
 
+def test_snapshot_keeps_nested_file_and_directory_links_in_place(executor, tmp_path):
+    workspace, snapshot = tmp_path / "workspace", tmp_path / "snapshot"
+    src = workspace / "src"
+    (src / "pkg").mkdir(parents=True)
+    (src / "pkg/real.txt").touch()
+    (src / "file_link").symlink_to("pkg/real.txt")
+    (src / "dir_link").symlink_to("pkg", target_is_directory=True)
+
+    executor._copy_workspace_snapshot(workspace, snapshot)
+
+    assert {entry.name for entry in snapshot.iterdir()} == {"src"}
+    assert (snapshot / "src/file_link").readlink() == Path("pkg/real.txt")
+    assert (snapshot / "src/dir_link").readlink() == Path("pkg")
+
+
 @pytest.mark.parametrize("parts, refused", [
     (("src", "app.py"), False),
     (("..", "escape.py"), True),
@@ -198,13 +216,14 @@ def test_snapshot_keeps_a_link_inside_the_workspace_and_drops_one_out_of_it(exec
     (("..", "ws-sibling", "app.py"), True),
 ])
 def test_contained_path_refuses_a_path_out_of_its_base(executor, tmp_path, parts, refused):
+    import executor_languages as el
     base = tmp_path / "ws"
     base.mkdir()
     if refused:
         with pytest.raises(_http_exc(executor)):
-            executor._contained_path(base, *parts)
+            el._contained_path(base, *parts)
     else:
-        assert executor._contained_path(base, *parts) == base.joinpath(*parts)
+        assert el._contained_path(base, *parts) == base.joinpath(*parts)
 
 
 # --- Limit configuration --------------------------------------------------
@@ -233,3 +252,88 @@ def test_snapshot_stops_above_its_file_count_cap(executor, tmp_path, monkeypatch
     with pytest.raises(_http_exc(executor)) as refused:
         executor._copy_workspace_snapshot(workspace, tmp_path / "snapshot-over-the-cap")
     assert refused.value.status_code == 413
+
+
+def test_snapshot_selects_directories_and_regular_files(executor, tmp_path, monkeypatch):
+    workspace, snapshot = tmp_path / "workspace", tmp_path / "snapshot"
+    subdir = workspace / "src"
+    subdir.mkdir(parents=True)
+    (subdir / "keep").write_bytes(b"ok")
+    (workspace / "alias").symlink_to(subdir)
+    (workspace / ".cache").mkdir()
+    (workspace / "large").write_bytes(b"abc")
+    os.mkfifo(workspace / "pipe")
+    monkeypatch.setattr(executor, "SHELL_SNAPSHOT_MAX_FILE_BYTES", 2)
+    monkeypatch.setattr(executor, "SHELL_SNAPSHOT_MAX_FILES", 1)
+    monkeypatch.setattr(executor, "SHELL_SNAPSHOT_MAX_BYTES", 2)
+
+    executor._copy_workspace_snapshot(workspace, snapshot)
+
+    assert sorted(p.name for p in snapshot.iterdir()) == ["alias", "src"]
+    assert (snapshot / "alias").readlink() == Path("src")
+    assert (snapshot / "src/keep").read_bytes() == b"ok"
+
+
+def test_snapshot_skips_a_file_that_disappears_during_the_walk(executor, tmp_path, monkeypatch):
+    workspace, snapshot = tmp_path / "workspace", tmp_path / "snapshot"
+    workspace.mkdir()
+    (workspace / "present").touch()
+    monkeypatch.setattr(os, "walk", lambda *args, **kwargs: [(workspace, [], ["gone", "present"])])
+
+    executor._copy_workspace_snapshot(workspace, snapshot)
+
+    assert [p.name for p in snapshot.iterdir()] == ["present"]
+
+
+@pytest.mark.parametrize("file_limit, detail", [
+    (1, "workspace snapshot file limit exceeded (1)"),
+    (2, "workspace snapshot byte limit exceeded (1)"),
+])
+def test_snapshot_checks_totals_before_copying_each_file(executor, tmp_path, monkeypatch, file_limit, detail):
+    workspace, snapshot = tmp_path / "workspace", tmp_path / "snapshot"
+    (workspace / "src").mkdir(parents=True)
+    (workspace / "first").write_text("a")
+    (workspace / "src/second").write_text("b")
+    monkeypatch.setattr(executor, "SHELL_SNAPSHOT_MAX_FILES", file_limit)
+    monkeypatch.setattr(executor, "SHELL_SNAPSHOT_MAX_BYTES", 1)
+
+    with pytest.raises(_http_exc(executor)) as refused:
+        executor._copy_workspace_snapshot(workspace, snapshot)
+
+    assert (refused.value.status_code, refused.value.detail) == (413, detail)
+    assert (snapshot / "first").read_text() == "a"
+    assert not (snapshot / "src/second").exists()
+
+
+def test_background_cleanup_keeps_output_and_stops_only_overdue_jobs(executor, monkeypatch):
+    now = 10_000
+    retention = now - executor.BG_RETENTION_SEC
+    max_age = now - executor.BG_MAX_AGE_SEC
+    finished = Mock()
+    finished.poll.return_value = 0
+    running = Mock(pid=42)
+    running.poll.return_value = None
+    at_limit = Mock(pid=43)
+    at_limit.poll.return_value = None
+    jobs = {
+        "newly finished": {"proc": finished},
+        "retained": {"proc": finished, "ended_at": retention},
+        "expired": {"proc": finished, "ended_at": retention - 1},
+        "at age limit": {"proc": at_limit, "started_at": max_age},
+        "over age limit": {"proc": running, "started_at": max_age - 1},
+    }
+    monkeypatch.setattr(executor, "_bg_jobs", jobs)
+
+    def exited_before_signal(pid, sig):
+        assert executor._bg_lock.locked()
+        raise ProcessLookupError
+
+    signal_group = Mock(side_effect=exited_before_signal)
+    monkeypatch.setattr(executor.os, "killpg", signal_group)
+    executor._clean_background_jobs(now)
+
+    assert jobs["newly finished"]["ended_at"] == now
+    assert jobs["retained"]["ended_at"] == retention
+    assert "expired" not in jobs
+    assert "at age limit" in jobs and "over age limit" in jobs
+    signal_group.assert_called_once_with(running.pid, executor.signal.SIGKILL)

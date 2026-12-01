@@ -56,9 +56,9 @@ jobs:
           sha=$(python3 "$RUNNER_TEMP/change_base.py")
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: '1.26.10'
+          go-version: '1.26.11'
           cache: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -70,7 +70,6 @@ jobs:
         # without the lens: its tests are named as not judged.
         run: |
           pip install --require-hashes -r .github/requirements/ci.txt
-          pip install --no-deps -e .
 
       - name: the new tests of a fix, without the fix and with it
         env:

@@ -109,8 +109,8 @@ job on this list that does not start gives no red:
 | `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server |
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
-| `code health (size)` | No new function over 100 lines or over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
-| `llama.cpp patches apply to pinned SHA` | The patches still apply to the pinned upstream commit |
+| `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
+| `llama.cpp patches apply to pinned SHA` | The llama.cpp Dockerfiles agree on the pinned upstream commit, and the research patch applies to it |
 | `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system |
 | `codeql (go)`, `codeql (python)` | CodeQL analysis ran to its end |
 | `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only) |
@@ -141,7 +141,7 @@ job on this list that does not start gives no red:
 | `lint + test + build` | Build of the VS Code extension | It starts only when the VS Code extension's files change. |
 | `ktlint + test + build` | Build of the JetBrains plugin | It starts only when the JetBrains plugin's files change. |
 | `verifier (idea)`, `verifier (pycharm)`, `verifier (webstorm)`, `verifier (goland)` | Plugin Verifier reads the built JetBrains plugin ZIP against each product on the 2026.1 and 2026.2 lines, and uploads the report | Each job downloads two IDE distributions, so it starts only when the plugin's files change, one product per job to fit a runner's disk. |
-| the `PR build check` jobs | Each service image builds | They do not start in the merge queue. |
+| the `PR build check` jobs | Each service image builds. The three llama images (CUDA, ROCm, Vulkan) build only when the pull request changes `services/inference/`; on other pull requests their jobs pass without a build. | They do not start in the merge queue. |
 
 A check that compares a change with its base compares with the base branch
 as it is now: the first parent of the merge commit that the job checks out.
@@ -203,14 +203,14 @@ It cannot judge these, and says so when it meets one:
 
 | Tool | Where the setting is | Setting |
 |---|---|---|
-| Size check | `scripts/ci/code_health.py`, `.github/code-health-baseline.json` | 100 lines per function, 1,500 per file. Complexity 15 per function: cognitive for Go (gocognit v1.2.1) and Python (cognitive_complexity 1.3.0, a copy in `scripts/ci/cognitive_complexity/`), and cyclomatic for Go (gocyclo v0.6.0), the Go tools at the versions golangci-lint v2.14.0 bundles, which the job installs in a step of its own, tried three times; tests are measured for complexity too, in Go and in Python. A machine without Go or the two tools skips Go's measure and says what to install; CI never skips it. Entries on the baseline may shrink and may not grow, and the proxy's main package may not gain a file (`proxy_main`); its line count is printed as a trend. A folder over 25 entries gets a note and never a failure |
+| Size check | `scripts/ci/code_health.py`, `.github/code-health-baseline.json` | 100 lines per function in Go, Python and shell. 1,500 lines per file in those, in Kotlin (`clients/extensions/jetbrains/src`), and in the VS Code extension's TypeScript (`src`) and JavaScript (`media`). Test files and test folders are not measured for size. A shell function runs from `name() {` at column 0 to the `}` at column 0. Shell has no complexity limit. Kotlin function length and complexity are not measured yet (#981). Complexity 15 per function: cognitive for Go (gocognit v1.2.1) and Python (cognitive_complexity 1.3.0, a copy in `scripts/ci/cognitive_complexity/`), and cyclomatic for Go (gocyclo v0.6.0), the Go tools at the versions golangci-lint v2.14.0 bundles, which the job installs in a step of its own, tried three times; tests are measured for complexity too, in Go and in Python. The Python copy and SonarQube Cloud (Sonar below) do not always give a function the same score. Sonar's rule S3776 measures cognitive complexity. On 2026-12-01, Sonar showed 33 open S3776 findings for Python on `dev`. The copy gave the same score for 16 of them. It gave a lower score for 10 and a higher score for 7. Three of the 10 lower scores pass the check. Sonar does not count test code. Outside test code, one function that the check scores over 15 has no open Sonar finding. Two causes are known. First, an `else:` block holds only one `if`. Python's syntax tree shows this as an `elif`. The copy then counts the pair as one `elif`. Sonar counts the `else` as 1, and it counts the `if` as a nested `if`. Second, an `if` has an `elif`. The copy keeps the nesting level of the code around that `if`. It adds no nesting level for the body of the `if`. Sonar counts the `if` as 1 plus the nesting level, and it adds one more nesting level for its body. Sonar counts the `elif` as 1. Inside two loops, the copy counts the `if` as 2, and Sonar counts it as 3. For example, `run_go` in `scripts/fix_tests.py` has an `if` with two `elif` clauses inside two loops. The copy counts the `if` and the two `elif` keywords as 2, 2 and 3. Sonar counts them as 3, 1 and 1. The check's score is the one that counts. Issue #978 tracks the open Sonar findings. A machine without Go or the two tools skips Go's measure and says what to install; CI never skips it. Entries on the baseline may shrink and may not grow, and the proxy's package `app` (`services/proxy/internal/app`) may not gain a file (`proxy_main`); its line count is printed as a trend. A folder over 25 entries gets a note and never a failure |
 | Workflow lint | `.github/workflows/workflow-lint.yml` | zizmor v1.30.1 at its default level, with lookups on GitHub by the job's read-only token; actionlint 1.7.12 without its shellcheck and pyflakes passes, which would use whatever version the runner has. Both are release binaries held against the checksums the workflow records. A step that must stay as it is carries `# zizmor: ignore[<rule>]` with its reason. Five lines carry one today: the checkout of `star-chart.yml`, whose job pushes with the token; and the four lines of `test.yml` and `dev-results.yml` that use the two upload actions of this repository (`ignore[self-repository]`). zizmor asks for the form `$/...` on those four, and actionlint 1.7.12, its newest release, does not read that form yet (its issues 711 and 732). When actionlint reads it, the four lines take the new form and their marks go |
 | Go vulnerabilities | `.github/workflows/govulncheck.yml` | govulncheck v1.9.0, built with `go install` at that version, on the Go of the test jobs (a test holds the two the same). A finding the code calls fails the job |
 | Go lint | `.golangci.yml` | errcheck, nilerr, unused, gocognit (15), forbidigo for `os.Getenv`, nolintlint. Judges new code only; the size check holds the complexity of the old functions |
-| Extension lint | `clients/extensions/vscode/eslint.config.mjs` | 100 lines per function, and 15 decision points per function, where a switch counts once. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
+| Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
 | Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `geometric-lens`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same four flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
-| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose |
+| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/` |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
 | Dockerfile lint | `.github/workflows/hadolint.yml`, `scripts/ci/dockerfile_lint.py` | hadolint v2.15.1, its release binary held against the checksum the workflow records. Dependabot does not update this version; a maintainer moves it. Every rule is on. The findings in a Dockerfile a change touches are annotations; all counts are in the job summary |
@@ -676,10 +676,11 @@ in one place.
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
+| `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
 
-- That is 124 tests in 8 files: 80 for the sandbox, 13 for the proxy and the
-  TUI, 30 for the model, and 1 that asks a real Docker engine what it
+- That is 130 tests in 9 files: 80 for the sandbox, 13 for the proxy and the
+  TUI, 36 for the model, and 1 that asks a real Docker engine what it
   removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
@@ -712,8 +713,9 @@ in one place.
   change and starts the proxy with no service behind it. The 13 ask the
   proxy's own answers and read the TUI's own screen in a terminal. None
   needs a model.
-- The 30 need a real model server. No job on GitHub has one; the nightly
-  run has.
+- The nightly run supplies a real model server for the 36 model tests.
+  Two conformance cases check tool calls and token counts on the chat interface.
+  The four cases in `TestStockLlamaCpp` check stock llama.cpp features.
 - The two jobs are required checks on a pull request into `dev`. They are
   not required on `staging` or `main`.
 - Among the 80, a program of each of Java, Kotlin, Ruby and PHP is run and
@@ -723,11 +725,14 @@ in one place.
   `pytest -m integration $(python scripts/tests_counted.py --files sandbox)`
   with `SANDBOX_URL` set to a running sandbox; `proxy` with
   `ATLAS_PROXY_URL`; `model` on a host with the stack up.
+  For the model group, set `LLAMA_URL` and `ATLAS_MODEL_NAME` to the server address and model name.
+  Set `ATLAS_CTX_SIZE` to the total context size and `ATLAS_PARALLEL_SLOTS` to the slot count used at launch.
+  The nightly run reads both sizes from the running container.
 
 ## Docker Hub and the checks
 
-11 jobs build or run an image of Docker Hub.
-They are the five install jobs, `sandbox tests (containerized)`, the four
+14 jobs build or run an image of Docker Hub.
+They are the five install jobs, `sandbox tests (containerized)`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull
@@ -777,7 +782,7 @@ What follows from it:
 `scripts/nightly_run.py` is one run for the development server, in a folder
 of its own. A timer on the server starts it (see "The timer" below). It is
 not a CI job: a check on a pull request cannot see a real model that got
-slower, and it has no model server for the 30 tests above that need one.
+slower, and it has no model server for the 36 tests above that need one.
 
 The nightly run is best effort. The server is one machine, and it is not
 always on. A night with no run is not a failure: the server was off, the
@@ -788,10 +793,12 @@ it off (the timer is disabled).
 Each night it:
 
 1. takes the head of `dev`. When that changes the script itself or one of
-   the three files beside it (`scripts/tests_counted.py`, the judge,
-   `scripts/nightly_images.py`, the images, and `scripts/nightly_statuses.py`,
-   the sending of the statuses), the new copy does the run, so a repair of
-   one of them acts in the night after its merge;
+   the five files it loads (`scripts/tests_counted.py`, the judge,
+   `scripts/nightly_images.py`, the images, `scripts/nightly_statuses.py`,
+   the sending of the statuses, `scripts/nightly_trend.py`, the
+   comparison of the nights, and `scripts/server/atlas_queue.py`, the
+   queue whose lock is the lock of the card), the new copy does the run,
+   so a repair of one of them acts in the night after its merge;
 2. stops a stack of its own name that an earlier run left: a run that was
    killed leaves its stack, and Docker starts that stack again. Then it
    reads the settings of the server (the name of the model, the folder of
@@ -812,13 +819,14 @@ Each night it:
    own, so that it stands beside a stack on the usual ports, and asks the
    services whether they are whole;
 6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
-   tasks, once each, and keeps the seconds of each;
+   tasks, once each, and keeps the seconds and the tokens of each;
 7. runs the tests that need a real model, and judges pytest's result file
-   with the judge of such runs: all 30 of them are to be collected and to
+   with the judge of such runs: all 36 of them are to be collected and to
    pass, and none is to be skipped;
 8. asks the services again, and writes one report: the commit, the digest
-   of each image, what the services said, the seconds of each task, and the
-   tests collected, passed, failed and skipped;
+   of each image, what the services said, the seconds and the tokens of
+   each task, the tests collected, passed, failed and skipped, and the
+   trend (see "The trend" below);
 9. keeps the last 200 lines of each service's log in its report folder
    (`<service>.log`), and stops its stack; both also when a step failed or
    the time ran out. A log that cannot be had is one line of the report
@@ -832,8 +840,8 @@ The first line of the report is its result:
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 32 (a missing package skips whole files without another sign), or the stack could not be stopped |
-| `not run: the card was in use` | Another run held the lock of the graphics card, or a process computed on the card; then the result gives how many processes and how much memory |
+| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 36 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
 | `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
 
@@ -841,7 +849,7 @@ The first line of the report is its result:
   run. That number moves with the model and with chance; one night says
   little.
 - A skipped test fails the night, and the result gives the reasons. A
-  skipped test counts as collected, so the number 32 does not show it. One
+  skipped test counts as collected, so the number 36 does not show it. One
   of the tests compares the served model with the name in
   `ATLAS_MODEL_NAME` and skips without it: the run reads that name from
   `nightly.env` and gives it to the tests. A comment after the value is not
@@ -849,10 +857,11 @@ The first line of the report is its result:
 - A failed test is named in the result.
 - Counting nights, for a number such as "passed in 9 of 10 nights": a night
   counts as passed only with the result `passed`, which needs every one of
-  the 30 tests collected, none failed and none skipped. A night that is
+  the 36 tests collected, none failed and none skipped. A night that is
   `not run`, and a night with no report (the server was off), counts
   neither as passed nor as failed. At most one run counts for a night: the
-  first one whose result is not `not run`.
+  first one whose result is not `not run`. The trend (see "The trend"
+  below) counts nights in the same way.
 - Whole: the health check of the lens in the compose file asks whether the
   process serves, so a stack can be healthy for Docker with a lens that
   cannot score. The run asks the proxy's `/ready` (the model server, the
@@ -860,9 +869,20 @@ The first line of the report is its result:
   its container. The lens's `/health` goes into the report for the reader:
   whether its self test passed and whether it has its calibration. A lens
   with no calibration scores, and does not fail the run.
-- The run takes a lock file before it uses the graphics card. A run of
-  another kind that needs the card takes the same file:
-  `flock <lock file> <command>`. A stack that simply runs takes no lock, so
+- The run takes a lock file before it uses the graphics card: the lock of
+  the server's queue of heavy runs, `~/atlas-queue/lock`
+  (`scripts/server/atlas_queue.py`). So a queued job and the run never hold
+  it at once. A night that finds the lock held asks the queue for it, as the
+  queue's own nightly does: a job that yields stops, and no queued job takes
+  the lock first. The night waits up to 20 minutes for that
+  (`--yield-wait-minutes`) and never stops a job itself; after the wait it is
+  not run, and the result names the holder from the queue's note. The next
+  look of the night's hour starts the night again. A smoke run of one
+  commit does not wait. A run of another kind that needs the card goes
+  through that queue, or takes the same file:
+  `flock ~/atlas-queue/lock <command>`. The
+  queue does not start the run: the run would find the lock held by the
+  queue itself. A stack that simply runs takes no lock, so
   the run also asks `nvidia-smi` which processes compute on the card. Where
   that tool is missing, the report says that the card was not read.
 - Only one run of a folder goes at a time.
@@ -900,11 +920,12 @@ What a run keeps on disk:
 
 A run puts its result on GitHub as a status of the commit that ran:
 `server/nightly` on the head of `dev` that the night ran, and `server/smoke`
-on the commit of a smoke run.
+on the commit of a smoke run. A night also puts its trend on the same commit
+as `server/trend` (see "The trend" below).
 
 | Result of the run | Status |
 |---|---|
-| `passed`, with no harness defect in the three sessions and, for a night, each of its 32 tests passed, none failed and none skipped | Green |
+| `passed`, with no harness defect in the three sessions and, for a night, each of its 36 tests passed, none failed and none skipped | Green |
 | `failed: ...` | Red |
 | `not run: ...` | None |
 
@@ -940,17 +961,66 @@ on the commit of a smoke run.
   of the run, and nobody else can write into it. A file in it is sent only
   then, and only when the file itself is the run's own.
 
+### The trend
+
+A night also compares the seconds and the tokens of each task with the
+nights before it (`scripts/nightly_trend.py`). One slow night says little,
+because the model and chance move these numbers. So only a change that
+stays counts.
+
+- The tokens of a task are the proxy's count for its session: the largest
+  `total_tokens` of the session's `llm_call_end` events. That number grows
+  over a turn, and each task is one turn. The tokens of v3-service are not
+  in this count.
+- The nights are counted as "Counting nights" above says. A task whose
+  session had a harness defect gives no value for that night. A value of 0
+  counts: a session with no call of the model has 0 tokens.
+- For each task and each measure, the run takes the median of the 7
+  counted nights before the last 3 nights. Then it divides the value of
+  each of the last 3 nights by that median, to 2 decimals.
+- A change stayed when all 3 values are more than 1.5 times the median,
+  or all 3 are less than the median divided by 1.5. This rule uses the
+  values, not the rounded ratios. With a median of 0, each value above 0 is
+  a rise, and the report gives no ratios.
+- A median needs the values of at least 5 nights. With fewer, the report
+  says `too few nights` for that task and measure.
+- The report of each night has a part `trend` with the median and the
+  ratios of each task and measure. These limits are a start: the reports
+  keep the ratios, so that the limits can be set from the data later.
+
+The night puts its trend on its commit as a second status, `server/trend`:
+
+| Trend | Status |
+|---|---|
+| A change stayed for a task and a measure | Red |
+| No change stayed | Green |
+| Too few nights for each task and measure, or the run is not the counted run of its night | None |
+
+- The first `server/trend` can come on the 8th counted night: 5 nights for
+  the median, then the last 3.
+- The text of the status has fixed words, the start time of the night,
+  and the first change that stayed with the ratio of this night, as in
+  `a change stayed; started 2026-10-08T08:00:03Z; offbyone seconds: 3 times
+  the median`. After a median of 0, the text says `more than a median of
+  0` in place of the ratio. The report has the others.
+- The trend changes neither the result of the night, nor its exit status,
+  nor its `server/nightly` status. A smoke run gets no trend.
+- The status is kept and sent as the other statuses are.
+
 ### The timer
 
 A timer on the server starts the script with `--tick`, every 15 minutes.
-The server only calls out: it has no open port, no tunnel and no runner for
+A look that comes due while the one before still runs does not start beside
+it: it starts as soon as that one ends, and the times that passed meanwhile
+give that one look, not several. The server only calls out: it has no open port, no tunnel and no runner for
 this. One look:
 
 1. sends each status that waits;
-2. starts nothing when the graphics card is in use, and nothing when
-   Docker's disk has too little free room;
+2. starts nothing when Docker's disk has too little free room, and no
+   smoke run when the graphics card is in use;
 3. runs the night, when the hour of the night has come (`--night-hour`, in
-   UTC) and no night was started that day;
+   UTC) and no night was started that day. A night whose lock of the card
+   stayed held does not count: a later look of the hour starts it again;
 4. or else runs the tip of one branch `smoke/<name>` that has no result
    yet;
 5. or else does nothing, and leaves no report.
@@ -1024,10 +1094,14 @@ this. One look:
   in UTC, so against a local clock they move by one hour when that clock
   changes between summer time and winter time; the setting is one argument
   of the unit.
+- A look that finds the lock of the card held starts no smoke run. It
+  starts a night all the same: the night's run asks the holder to give way.
 - A look that finds a process on the card that holds no lock starts
   nothing, and the looks of the 60 minutes after it start nothing either.
   So the usual stack is not stopped and started at every look while
-  something else holds the card.
+  something else holds the card. A look for a night does not read the
+  card: the night's run does, after the images, and a process there leaves
+  the night not run.
 - The name after `smoke/` is one part of letters, digits, `.`, `_` and `-`.
 - `--smokes-a-day` bounds how many smoke runs the looks start in one day.
   Without it the bound is 6.
@@ -1486,14 +1560,18 @@ Do not grant write permission to the fixer job.
 
 The scheduled workflow comes from `main`, although both jobs check out `dev`.
 On 2026-11-08, `main` still selects Go `1.26.6` in `.github/workflows/weekly-cleanup.yml`.
-The `dev` copy and the test workflows select `1.26.10`.
-The terminal module, `clients/tui/go.mod`, requires `1.26.10`.
+The `dev` copy and the test workflows select `1.26.11`.
+The terminal module, `clients/tui/go.mod`, requires `1.26.11`.
 The [November 2 run](https://github.com/inferstep/ATLAS/actions/runs/41433225661)
 failed at `go vet` for that module with this version mismatch.
 The issue job did not run.
 
+The November 8 procedure gave this instruction before the Go update on `dev`.
+
+> In `.github/workflows/weekly-cleanup.yml`, change `go-version: '1.26.6'` to `go-version: '1.26.10'`.
+
 1. Prepare a separate, reviewed change based on `main`.
-   In `.github/workflows/weekly-cleanup.yml`, change `go-version: '1.26.6'` to `go-version: '1.26.10'`.
+   In `.github/workflows/weekly-cleanup.yml`, set `go-version` to the version that `dev` selects.
    Keep this correction limited to that workflow line.
    Do not promote the complete `dev` branch for this maintenance task.
 2. Compare the selected version with `.github/workflows/test.yml` and the module requirements on `dev`.
@@ -1517,7 +1595,7 @@ The issue job did not run.
 5. Merge `main` back into `dev` with step 3 of the [Hotfixes procedure](RELEASE.md#hotfixes).
    This keeps the next promotion a fast-forward.
 6. After publication, start `weekly cleanup` manually with `main` selected.
-   Confirm that setup selects Go `1.26.10` and both jobs succeed.
+   Confirm that setup selects the same Go version as `dev` and both jobs succeed.
    Confirm that #445 receives the new date and commit.
 7. Check the next Monday scheduled run in the same way.
    Record both run links in #315.

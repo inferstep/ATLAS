@@ -90,7 +90,7 @@ the eligibility check alone.
 
 If a delivery is refused before any byte moves, the model's own bytes are
 written, on the new-file route as on the edit route (`writeFileWithV3` in
-`services/proxy/tool_write_v3.go`, and `services/proxy/delivery_edit_route.go`).
+`services/proxy/internal/app/tool_write_v3.go`, and `services/proxy/internal/app/delivery_edit_route.go`).
 
 ### The structured mutation target
 
@@ -224,7 +224,7 @@ delivery outcome, the disposition the lifecycle recorded — and recomputes
 nothing. No owner reads it; with the capture off nothing is built.
 
 The record carries `outcome` (`landed` or `not_landed`) and a `refusal` from a
-closed vocabulary (`services/proxy/candidate_attribution.go`), joined to the other
+closed vocabulary (`services/proxy/internal/app/candidate_attribution.go`), joined to the other
 records by request, route entry, invocation and candidate identity where
 present. A landed candidate has an empty refusal. The record keeps its
 `policy_mode` and `policy_source` fields, now always `automatic_v3` and
@@ -363,25 +363,21 @@ correctness guarantee, because none of it is one.
 request that declares its outputs, and for a `work` request whose model call
 names a structured mutation target
 ([the structured mutation target](#the-structured-mutation-target));
-see `authorizeCandidateDelivery` in `services/proxy/delivery.go`. A request
+see `authorizeCandidateDelivery` in `services/proxy/internal/app/delivery.go`. A request
 that sends no contract, or a `question`, gets no V3 candidate
-(`candidate_undeliverable` in `services/proxy/candidate_reachability.go`), except under
+(`candidate_undeliverable` in `services/proxy/internal/app/candidate_reachability.go`), except under
 the operator's capture-only acquisition, which generates one and never delivers
 it ([the acquisition control](#the-acquisition-control)).
 
-`services/proxy/delivery_agreement_test.go` drives each shape a request takes through the
+`services/proxy/internal/app/delivery_agreement_test.go` drives each shape a request takes through the
 real write path. It checks that a candidate lands exactly when this decision
 says it delivers, with the bytes the decision named, and never for a request
 the decision does not own.
 
-Feasibility is observe-only: `observeInvocationFeasibility` runs before
-generation and records its answer to private telemetry, and generation goes
-ahead whatever it says (`services/proxy/candidate_feasibility.go`).
-
 ## Obligations: what a task owes
 
 A validated `TaskContract` is turned into typed obligations by the proxy
-(`services/proxy/task_obligation_kinds.go`). Six kinds:
+(`services/proxy/internal/app/task_obligation_kinds.go`). Six kinds:
 
 | Kind | Subject | Comes from |
 | --- | --- | --- |
@@ -455,7 +451,7 @@ a ceiling it may never exceed:
 | `model_generated` | none — never authorizes | the model's own self-tests |
 
 Two producers, each with **exactly one** production call path, both in
-`services/proxy/evidence_wiring.go`:
+`services/proxy/internal/app/evidence_wiring.go`:
 
 - `observeDeliveredCandidateSyntax` runs at the moment the bytes are fixed and
   the structural gate has just reported on exactly those bytes. The verdict is
@@ -492,7 +488,7 @@ That is necessary, not sufficient: the typed authorization path also has to
 grant the candidate, and a refusal there keeps the caller's own content (see
 [Authorization](#authorization)). A request that sends
 no contract, or a `question`, gets no V3 candidate to deliver
-(`candidateDeliverable` in `services/proxy/candidate_reachability.go`). `passed`,
+(`candidateDeliverable` in `services/proxy/internal/app/candidate_reachability.go`). `passed`,
 `phase_solved`, `winning_score` and the verification-evidence strings authorize
 nothing; `passed` stays on the wire as a compatibility and telemetry field.
 
@@ -507,12 +503,12 @@ use.
 | Layer | Owns | Must not |
 | --- | --- | --- |
 | `services/v3-service/contract.py` | The domain: vocabulary, coverage arithmetic, comparability, ranking, closure policy, and the wire envelope that renders them | — |
-| `services/v3-service/pipeline.py` | Orchestration: runs verifiers, supplies the selected record | Decide wire shape |
+| `services/v3-service/pipeline.py` and `run_steps.py` | Orchestration: runs verifiers, supplies the selected record | Decide wire shape |
 | `services/v3-service/adapters.py` | Adapter knowledge: which criteria an adapter can observe, what its grading means in contract terms, and the live-record → contract-record bridge | Decide closure, ranking or selection |
 | `services/v3-service/main.py` | Transport: calls `adapters.evidence_envelope`, writes its output | Hold any policy — pinned by `test_main_serialises_but_decides_nothing` |
 | `services/proxy/internal/wire/v3.go` | The one Go wire representation, beside `V3GenerateResponse` | — |
 | `services/proxy/internal/v3client/client.go` | The response boundary: decode | Re-derive domain policy |
-| `services/proxy/candidate_contract_gate.go` | Strict validation and availability: `EvidenceSupportsProvenanceFor` and `v3DeliveryAuthorized` | Re-derive domain policy, or infer strength from `passed`/`phase_solved`/`winning_score`/`verification_evidence` |
+| `services/proxy/internal/app/candidate_contract_gate.go` | Strict validation and availability: `EvidenceSupportsProvenanceFor` and `v3DeliveryAuthorized` | Re-derive domain policy, or infer strength from `passed`/`phase_solved`/`winning_score`/`verification_evidence` |
 
 No separate evidence module exists on either side, and no compatibility module
 stands in for one (`test_the_retiring_prototype_is_gone`). One contract, one
@@ -600,7 +596,7 @@ whether the evidence describes the delivered bytes, and the reason an
 unavailable envelope must give). It is built and verified byte-for-byte by
 `tests/v3-service/pipeline/test_contract_genericity.py`; regenerate with
 `ATLAS_WRITE_EVIDENCE_FIXTURES=1 pytest tests/v3-service/pipeline/test_contract_genericity.py`.
-The Go tests (`services/proxy/candidate_contract_gate_test.go`) read the same document, decode
+The Go tests (`services/proxy/internal/app/candidate_contract_gate_test.go`) read the same document, decode
 those exact bytes and check the declared expectations independently — so the
 two languages agree with the contract rather than with each other, and adding a
 case on the Python side automatically binds the Go side to it.
@@ -650,7 +646,7 @@ where every suite scored 0/N cannot be attributed to the candidates or to
 the answer key from what was retained.
 
 `ATLAS_V3_CAPTURE_POOL=<absolute path>` turns on an append-only JSONL sink
-in `pipeline.py` holding `candidate_evaluation` (exact candidate bytes,
+in `pool_capture.py` holding `candidate_evaluation` (exact candidate bytes,
 hash, length, role including candidate zero, contract record, and every
 generated case with its input, generated expected output, observed actual
 and a classified outcome), one `selection_summary` and one `capture_status`
@@ -688,7 +684,7 @@ workspace_files                       count
 digest_truncated                      the tree was too large to describe exactly
 ```
 
-`stageCandidate` (`services/proxy/evidence_candidate_staging.go`) drives it. The sequence is fixed:
+`stageCandidate` (`services/proxy/internal/app/evidence_candidate_staging.go`) drives it. The sequence is fixed:
 
 1. validate the request, including that the bytes are the candidate the identity
    names;
@@ -791,7 +787,7 @@ which bytes are a candidate at all; the grant decides whether that candidate may
 replace the caller's content. A typed refusal keeps the caller's own content and
 never falls through to the winner the envelope liked.
 
-`services/proxy/evidence_wiring_test.go` pins that exactly one function reaches the
+`services/proxy/internal/app/evidence_wiring_test.go` pins that exactly one function reaches the
 decision, exactly one spends the grant, and each is called from exactly one
 place.
 
@@ -932,57 +928,29 @@ artifact avoids being replaced by one that merely parses. A different command
 exiting zero is behavioral evidence about *something*, and not about what the
 baseline showed.
 
-## Feasibility
-
-`decideInvocationFeasibility` asks, before generation, whether this invocation
-could close at all. Closed reasons: `closure_path_available`, `no_trusted_source`,
-`adapter_cannot_measure`, `unsupported_obligation`, `baseline_floor_unreachable`,
-`unspecified_contract`, `unknown`.
-
-It reads `producibleStrengthsWith()`, which is derived from the producer wiring
-inventory rather than declared separately — so a producer that loses its call
-path makes the tasks that need it infeasible, automatically.
-
-Baseline preservation is reachable exactly when something this build *can*
-produce reaches the baseline's strength. `TestTheTwoBaselineDerivationsAgree`
-cross-checks that rule against the authorization owner's: a build where one says
-unreachable and the other preserves anyway is a build whose pre-generation and
-post-generation answers are about different systems.
-
-Feasibility asks whether closure is **possible**, not whether it will happen.
-Whether the behavioral evidence turns out to name the command that established
-the baseline is a fact about the run, settled at authorization.
-
-A contract that declares nothing is `unspecified_contract`. Staging cannot fix
-that: what is missing is the declaration, not the executor.
-
-An invocation's answer is frozen once computed. A later invocation recomputes
-from what is available then.
-
 ## Where it lives
 
 | File | What it owns |
 | --- | --- |
-| `services/proxy/candidate_policy.go` | the rule, the decision vocabulary, the telemetry record |
-| `services/proxy/candidate_advisory_policy.go` | the veto vocabulary, the signal set, and the policy owner (`decideCandidatePolicy`) |
-| `services/proxy/delivery.go` | which basis holds, the vetoes, and the one delivery owner; the live authorization owner and the grant consumer |
-| `services/proxy/candidate_grant.go` | the grant check (`grantFor`) and the one mint; the one-time grant: minting, consumption, retirement |
-| `services/proxy/candidate_automatic.go` | whether the exact selected candidate may land, and the grant basis |
-| `services/proxy/candidate_provenance.go` | what the terminal is told about delivered bytes |
+| `services/proxy/internal/app/candidate_policy.go` | the rule, the decision vocabulary, the telemetry record |
+| `services/proxy/internal/app/candidate_advisory_policy.go` | the veto vocabulary, the signal set, and the policy owner (`decideCandidatePolicy`) |
+| `services/proxy/internal/app/delivery.go` | which basis holds, the vetoes, and the one delivery owner; the live authorization owner and the grant consumer |
+| `services/proxy/internal/app/candidate_grant.go` | the grant check (`grantFor`) and the one mint; the one-time grant: minting, consumption, retirement |
+| `services/proxy/internal/app/candidate_automatic.go` | whether the exact selected candidate may land, and the grant basis |
+| `services/proxy/internal/app/candidate_provenance.go` | what the terminal is told about delivered bytes |
 | `services/proxy/internal/taskcontract/verification_requirements.go` | typed verification requirements |
-| `services/proxy/evidence_wiring.go` | the staged declared-verification producer; the producer inventory and the two production call paths |
-| `services/proxy/tool_write_v3.go` | the new-file route: proposal, staging, policy, delivery |
-| `services/proxy/delivery_edit_route.go` | the edit route, through the same owners |
-| `services/proxy/candidate_reachability.go` | whether the producer is consulted at all, and why not |
+| `services/proxy/internal/app/evidence_wiring.go` | the staged declared-verification producer; the producer inventory and the two production call paths |
+| `services/proxy/internal/app/tool_write_v3.go` | the new-file route: proposal, staging, policy, delivery |
+| `services/proxy/internal/app/delivery_edit_route.go` | the edit route, through the same owners |
+| `services/proxy/internal/app/candidate_reachability.go` | whether the producer is consulted at all, and why not |
 | `services/proxy/internal/taskcontract/obligation_kinds.go` | the six kinds, the three roles |
-| `services/proxy/task_obligation_kinds.go` | derivation, `baselineWitness` |
-| `services/proxy/evidence_syntax.go` | the proxy-owned syntax producer, `workspaceIdentity` |
-| `services/proxy/evidence_verification.go` | the client-declared verification producer, and asset authority as this session observed it |
-| `services/proxy/evidence_staging_contract.go` | the staging request/result types and their fail-closed validation |
-| `services/proxy/evidence_candidate_staging.go` | `stageCandidate` — the one thing that executes |
-| `services/proxy/candidate_authorization.go` | `decideAuthorization`, baseline-preservation derivation |
-| `services/proxy/delivery_settlement.go` | post-delivery existence settlement |
-| `services/proxy/candidate_feasibility.go` | `decideInvocationFeasibility` (observe-only) |
+| `services/proxy/internal/app/task_obligation_kinds.go` | derivation, `baselineWitness` |
+| `services/proxy/internal/app/evidence_syntax.go` | the proxy-owned syntax producer, `workspaceIdentity` |
+| `services/proxy/internal/app/evidence_verification.go` | the client-declared verification producer, and asset authority as this session observed it |
+| `services/proxy/internal/wire/staging.go` | the staging request/result types and their fail-closed validation |
+| `services/proxy/internal/app/evidence_candidate_staging.go` | `stageCandidate` — the one thing that executes |
+| `services/proxy/internal/app/candidate_authorization.go` | `decideAuthorization`, baseline-preservation derivation |
+| `services/proxy/internal/app/delivery_settlement.go` | post-delivery existence settlement |
 | `services/sandbox/executor_server.py` | `/shell` observation — facts, no conclusions |
 
 ## Telemetry

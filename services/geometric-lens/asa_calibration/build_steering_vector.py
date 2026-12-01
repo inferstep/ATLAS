@@ -3,8 +3,9 @@
 
 Algorithm (matches the Feb 2026 ASA paper, arxiv 2602.04935):
   1. For each (positive, negative) pair, extract per-token residual stream
-     activations at a chosen layer via the PC-202-patched /embedding
-     endpoint of atlas-llama-server (GPU-accelerated).
+     activations at a chosen layer via the /embedding endpoint of the
+     research build of atlas-llama-server (Dockerfile.v31 with
+     --build-arg HIDDEN_STATES_PATCH=1; the default image is stock).
   2. Mean across tokens to get one vector per prompt.
   3. Mean across all positive prompts → v_pos. Same for negatives → v_neg.
   4. v_global = v_pos − v_neg. This is the direction in residual space
@@ -18,7 +19,7 @@ guidance). `atlas asa build` derives it from the loaded model; direct callers
 must pass `--layer`.
 
 Run inside the atlas-geometric-lens container so it can reach the
-PC-202 hidden-states endpoint via the same network the lens uses:
+hidden-states endpoint via the same network the lens uses:
     docker exec -i atlas-geometric-lens-1 python3 \\
         /workspace_calib/build_steering_vector.py \\
         --pairs /workspace_calib/contrast_pairs.jsonl \\

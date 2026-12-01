@@ -19,7 +19,7 @@ The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path whi
 | Xcode Command Line Tools | cmake, git, metal-cpp headers | `xcode-select --install` |
 | Homebrew | brew package manager | https://brew.sh |
 | pipx | install atlas CLI in an isolated venv (Homebrew Python enforces PEP 668, plain `pip install` is blocked) | `brew install pipx` (the setup script handles this automatically) |
-| Go 1.26.10+ | build the atlas-tui binary (Bubbletea TUI client invoked by `atlas`) | `brew install go` (the setup script handles this automatically) |
+| Go 1.26.11+ | build the atlas-tui binary (Bubbletea TUI client invoked by `atlas`) | `brew install go` (the setup script handles this automatically) |
 | Docker Desktop | runs the 4 non-inference services | https://docker.com/products/docker-desktop |
 
 Notes:
@@ -69,7 +69,7 @@ What this does (idempotent, re-runs are cheap; the numbering below matches the `
 2. Checks Xcode Command Line Tools are installed
 3. Verifies Homebrew is installed, then installs missing brew packages: `cmake`, `git`, `python@3.12`, `pipx`, `go`
 4. Reads `LLAMA_CPP_REV` from `services/inference/Dockerfile.v31` (the pinned SHA used by the Docker images — keeps the native build in lockstep with the linux + cuda/rocm builds)
-5. Fetches llama.cpp at that exact SHA, applies the hidden-states patch + spec-decode embeddings fix
+5. Fetches stock llama.cpp at that exact SHA (the script does not edit the source)
 6. Builds `llama-server` with `-DGGML_METAL=ON -DGGML_METAL_USE_BF16=ON` (Apple GPU compute backend, bf16 support for M3/M4) and installs the binary to `~/.atlas/macos/bin/llama-server-metal` (plus `llama-cli-metal` and `llama-cvector-generator-metal` for ASA workflows)
 7. Installs the `atlas` Python CLI via `pipx install --editable` (isolated venv, dodges Homebrew Python's PEP 668 enforcement)
 8. Builds the `atlas-tui` Go binary and installs it to `~/.local/bin/atlas-tui` (the Bubbletea TUI client that `atlas` shells out to for the interactive session)
@@ -276,10 +276,6 @@ This is Homebrew Python's PEP 668 enforcement — `pip install` and `pip install
    ```
 
 Either path puts the `atlas` binary in `~/.local/bin/` with its dependencies isolated in a pipx-managed venv. `git pull` upgrades atlas in place because we used `--editable`.
-
-### Setup script fails at `hidden-states patch does not apply`
-
-Upstream llama.cpp has drifted past the pinned SHA. See [docs/guides/TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture-or-patch-drift) for the bump runbook.
 
 ### I want to skip the native build entirely (use only Docker)
 
