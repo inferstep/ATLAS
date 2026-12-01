@@ -5,14 +5,16 @@ Read this page first when you want to understand the change. The full plan, with
 [docs/project/plan-4.0/](../project/plan-4.0/README.md).
 
 In release 4.0, ATLAS is an endpoint: a server with the OpenAI Chat Completions interface, between a coding
-client and a local model. The client keeps its tools, its workspace and its permissions. On each turn, ATLAS
+client and a local model. The client keeps its tools, its workspace and its permissions. On each request, ATLAS
 decides what the model sees, checks what the model sends, and records the session.
+One turn of the user can have several requests: the client runs each tool call and sends the result in the
+next request.
 
 ## The parts, and who owns what
 
 ```mermaid
 flowchart TB
-    client["Coding client, for example OpenCode<br/>Owns: the tools, the workspace, the permissions,<br/>the user interface, the stored conversation"]
+    client["Coding client<br/>Owns: the tools, the workspace, the permissions, undo,<br/>the user interface, the stored conversation<br/>Runs each tool call and sends the result in a new request"]
 
     subgraph atlas["ATLAS endpoint. Owns: what the model sees, what leaves the model, the compute of a turn, the record"]
         direction LR
@@ -32,27 +34,32 @@ flowchart TB
     atlas -->|"reply: text or a tool call of the client"| client
     atlas -->|"writes and reads"| store
     atlas -->|"chat completion"| engine
-    atlas -->|"one run for one turn"| v3
+    atlas -->|"one run for one turn, in one or more requests"| v3
     atlas -->|"syntax check"| sandbox
     v3 -->|"candidates and repairs"| engine
-    v3 -->|"a run of each candidate"| sandbox
+    v3 -->|"a run of each candidate that writes a code file"| sandbox
 ```
 
 - The endpoint does not read the workspace, does not write to it, and runs no command of the user.
-- A higher level adds to the lower level. When a level cannot work, the endpoint goes down one level and
-  records the event. It does not refuse the request.
+- A higher level adds to the lower level. When the client profile does not match, or a level has an internal
+  error, the endpoint goes down one level and records the event.
+- A request can still fail. Examples: the API key is missing or wrong, or the engine is down.
 - A check that did not run is reported as "not run". It is never reported as a pass.
 
 ## The decision records
 
-Each record states one decision of the plan. Each record has a request for comment, an issue that is open for
-7 days. Comment there. A record is accepted only after the first gate of the plan (Gate G0) gives its result.
+Each architecture decision record (ADR) states one decision of the plan. Each record has a request for
+comment: an issue with a comment period of 7 days. Comment there.
 The record files come to [docs/adr/](../adr/README.md) after the comment periods.
+
+A record is accepted only after the first gate of the plan (Gate G0) gives GO or NO DIFFERENCE. A STOP result
+goes to the project owner. ADR 0018 also waits for the written result of its first experiment
+([Part 8, section 8.7](../project/plan-4.0/8-roadmap.md#87-the-architecture-decision-records)).
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|
 | ADR 0013 | ATLAS is an endpoint between a client and the model | The client owns the tools and the workspace. ATLAS owns the request to the model and the reply, at three levels. | [#1104](https://github.com/inferstep/ATLAS/issues/1104) |
-| ADR 0014 | The Geometric Lens is removed | The lens leaves with no return path. A check that did not run is visible as "not run". Supersedes ADR 0011. | [#1221](https://github.com/inferstep/ATLAS/issues/1221) |
+| ADR 0014 | The Geometric Lens is removed | The lens leaves with no return path. A check that did not run is visible as "not run". The record proposes to supersede ADR 0011, which is accepted today. | [#1221](https://github.com/inferstep/ATLAS/issues/1221) |
 | ADR 0015 | The 3.x agent loop is deleted | The loop, its tools, its permissions and its routes leave in one series. A 3.1.x release is the way back. | [#1222](https://github.com/inferstep/ATLAS/issues/1222) |
 | ADR 0016 | The engine is stock llama.cpp | The default image has no patch and one pin. A research build stays apart. | [#1223](https://github.com/inferstep/ATLAS/issues/1223) |
 | ADR 0017 | One turn is one run of the V3 pipeline | V3 stays in full. Its input is a request of the client, and its output is text or a tool call. | [#1224](https://github.com/inferstep/ATLAS/issues/1224) |
@@ -60,6 +67,6 @@ The record files come to [docs/adr/](../adr/README.md) after the comment periods
 | ADR 0019 | The transcript of the client is the source of the session state | ATLAS derives the state from each request. The session store holds only what the transcript cannot give. | [#1226](https://github.com/inferstep/ATLAS/issues/1226) |
 | ADR 0020 | ATLAS selects what the model sees in one turn | ATLAS builds a request packet from the transcript, with masking and with recall on a miss. | [#1227](https://github.com/inferstep/ATLAS/issues/1227) |
 | ADR 0021 | A client is a data file | A new client needs a client profile and a recorded test, not new code in the endpoint. | [#1228](https://github.com/inferstep/ATLAS/issues/1228) |
-| ADR 0022 | The public interface: the routes, the API key and the commands | A fixed list of routes, one versioned event format, an API key on each request, and the commands. | [#1229](https://github.com/inferstep/ATLAS/issues/1229) |
+| ADR 0022 | The public interface: the routes, the API key and the commands | A fixed list of routes, one versioned event format, and the commands. Each route needs an API key, except the three routes for the state of the server. | [#1229](https://github.com/inferstep/ATLAS/issues/1229) |
 | ADR 0023 | The interfaces are optional clients of the endpoint | The core builds without the folder `clients/` and does not start an interface. | [#1230](https://github.com/inferstep/ATLAS/issues/1230) |
-| ADR 0024 | A mechanism enters only with a measured gain | Each mechanism has a switch and is measured alone. Without a gain, its code is deleted. | [#1231](https://github.com/inferstep/ATLAS/issues/1231) |
+| ADR 0024 | A mechanism enters only with a measured gain | Each mechanism has a switch and is measured alone. Without a gain, its code is deleted. For the turn verifier and for a stage of V3, the project owner decides. | [#1231](https://github.com/inferstep/ATLAS/issues/1231) |
