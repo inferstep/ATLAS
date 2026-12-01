@@ -1477,6 +1477,12 @@ func newLoopStream() *loopStream {
 
 // record is the run's StreamFn.
 func (s *loopStream) record(et string, data interface{}) {
+	// The proxy sends llm_prompt_progress on a 100 ms clock of its own, so how
+	// many come follows the speed of the machine, not the run. The replay tests
+	// leave it out for the same reason (tests/replay/recording.py, ON_A_CLOCK).
+	if et == "llm_prompt_progress" {
+		return
+	}
 	b, _ := json.Marshal(data)
 	s.mu.Lock()
 	defer s.mu.Unlock()
