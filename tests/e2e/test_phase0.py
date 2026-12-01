@@ -197,7 +197,7 @@ def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple
     connection.sock = socket.socket(socket.AF_UNIX)
     connection.sock.connect(str(sock))
     connection.request("POST", path, json.dumps(body), {
-        "Content-Type": "application/json", "Authorization": "Bearer phase0", "x-opencode-session": session})
+        "Content-Type": "application/json", "Authorization": "Bearer phase0", "x-opencode-session": "session-1", "x-opencode-session-id": session})
     response = connection.getresponse()
     reply = response.read().decode()
     connection.close()
@@ -319,8 +319,9 @@ def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
 
     _, [row], out = run_phase0(tmp_path, docker, model)
 
-    # The grader ran for each of the two requests and one time at the end.
-    assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 3)
+    # The grader ran when each of the two requests arrived, when the reply
+    # with no tool call ended, and one time at the end.
+    assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 4)
     assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["grader_error", "grader_error"]
 
 
@@ -337,9 +338,9 @@ def test_a_grader_that_prints_bytes_that_are_not_text_does_not_stop_the_command(
     code, rows, _ = run_phase0(tmp_path, docker, ScriptedModel([{"say": "Done."}] * 2))
 
     assert code == 0
-    # Each run: the grader ran for the one request and one time at the end.
+    # Each run: the grader ran when the one request arrived, when its reply ended, and one time at the end.
     assert [(r["run"], r["status"], r["grade"], r["grader_errors"]) for r in rows] == [
-        ("t01-A-s1", "ok", "grader_error", 2), ("t02-A-s1", "ok", "grader_error", 2)]
+        ("t01-A-s1", "ok", "grader_error", 3), ("t02-A-s1", "ok", "grader_error", 3)]
     assert "the grader exited 3" in rows[0]["grade_reason"]
 
 
@@ -688,22 +689,72 @@ def test_the_relay_does_not_follow_a_redirect_with_the_key(tmp_path):
     assert relay.stop == "usage_unknown"
 
 
-def test_a_request_gets_its_grade_when_its_own_session_sends_the_next_work_request(tmp_path):
-    model = ScriptedModel([{"say": "next"}] * 4)
+def test_a_request_of_a_parent_or_a_subagent_gets_the_grade_of_the_end_of_its_own_work(tmp_path):
+    # Each step is the reply to the next work request below. A "write" reply is a tool call.
+    model = ScriptedModel([{"write": "start the subagent"}, {"write": "42"}, {"say": "I wrote 42."},
+                           {"write": "40"}, {"say": "Done."}])
     work_folder = ["fail"]  # what the grader finds now
     relay, sock = serve_relay(tmp_path, model.url, lambda: Grade(work_folder[0], "", ""))
     work = {"messages": [], "tools": [{"type": "function"}]}
 
-    post(sock, "/v1/chat/completions", work, session="parent")  # the reply starts a subagent
-    post(sock, "/v1/chat/completions", work, session="child")   # the subagent starts: no answer yet
-    work_folder[0] = "pass"                                     # the subagent writes the answer
-    post(sock, "/v1/chat/completions", work, session="child")
-    post(sock, "/v1/chat/completions", work, session="parent")  # the subagent tool of the parent ended
-    relay.finish(client_broke=False)
+    post(sock, "/v1/chat/completions", work, session="parent")  # the reply starts the subagent
+    post(sock, "/v1/chat/completions", work, session="child")   # the reply writes 42
+    work_folder[0] = "pass"
+    post(sock, "/v1/chat/completions", work, session="child")   # a final text: the subagent ended
+    post(sock, "/v1/chat/completions", work, session="parent")  # the reply writes 40
+    work_folder[0] = "fail"
+    post(sock, "/v1/chat/completions", work, session="parent")  # a final text
+    final = relay.finish(client_broke=False)
 
-    # The start of the child does not close the first request of the parent with "fail".
-    assert [(r["session"], r["observed"]["outcome"], r["grade"]["outcome"]) for r in relay.records] == [
-        ("parent", "fail", "pass"), ("child", "fail", "pass"), ("child", "pass", "pass"), ("parent", "pass", "pass")]
+    # The start of the subagent does not close request 1 with "fail". The later
+    # edit of the parent does not change the grade of the subagent's last request.
+    assert [(r["session"], r["grade"]["outcome"]) for r in relay.records] == [
+        ("parent", "pass"), ("child", "pass"), ("child", "pass"), ("parent", "fail"), ("parent", "fail")]
+    assert final["outcome"] == "fail"
+    # The model got the header that a parent and its subagents share, for routing.
+    assert {headers["x-opencode-session"] for headers, _ in model.seen} == {"session-1"}
+
+
+def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):
+    unreadable = json.dumps({"choices": [None]}).encode()  # a null choice and no token count
+    seen = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            seen.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(unreadable)))
+            self.end_headers()
+            self.wfile.write(unreadable)
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    relay, sock = serve_relay(tmp_path, f"http://127.0.0.1:{upstream.server_port}")
+    work = {"messages": [], "tools": [{"type": "function"}]}
+
+    post(sock, "/v1/chat/completions", work)
+    _, second_reply = post(sock, "/v1/chat/completions", work)
+
+    first, second = relay.records
+    assert (first["status"], first["reply"], first["completion_tokens"]) == (200, unreadable.decode(), None)
+    assert (relay.stop, second["refused"]) == ("usage_unknown", "usage_unknown")
+    assert REFUSAL_TEXT in second_reply and len(seen) == 1
+
+
+def test_a_limit_below_one_is_refused_before_the_command_makes_a_folder(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+
+    for limits in ({"max_tokens": -1}, {"max_turns": -1}, {"max_turns": 0}):
+        with pytest.raises(SystemExit) as stopped:
+            run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), **limits)
+        assert stopped.value.code == 2
+
+    assert capsys.readouterr().err.count("must be 1 or more") == 3
+    assert not (tmp_path / "out").exists()
 
 
 def test_a_client_that_goes_away_before_the_reply_does_not_lose_the_token_count(tmp_path):

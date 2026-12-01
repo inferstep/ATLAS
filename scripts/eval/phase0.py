@@ -244,8 +244,8 @@ def parse_args(argv):
     ap.add_argument("--seeds", required=True, type=lambda s: [int(x) for x in s.split(",")],
                     help="comma-separated; one run for each task and seed")
     ap.add_argument("--out", required=True, help="the folder of the rows and the private records")
-    ap.add_argument("--max-turns", type=int, required=True, help="work requests of one run")
-    ap.add_argument("--max-tokens", type=int, required=True, help="generated tokens of one run")
+    ap.add_argument("--max-turns", type=limit, required=True, help="work requests of one run")
+    ap.add_argument("--max-tokens", type=limit, required=True, help="generated tokens of one run")
     ap.add_argument("--grader-image", required=True, help="the sandbox image that graders run in")
     ap.add_argument("--client-image", required=True, help="built from scripts/eval/phase0-client")
     ap.add_argument("--engine-url", default="", help="the bare engine, for arm A")
@@ -255,6 +255,13 @@ def parse_args(argv):
     ap.add_argument("--context-tokens", type=int, default=32768, help="the context limit in the client configuration")
     ap.add_argument("--output-tokens", type=int, default=4096, help="the output limit in the client configuration")
     return ap.parse_args(argv)
+
+
+def limit(text: str) -> int:
+    """A limit of a run. A run with a limit below 1 can do no work."""
+    if int(text) < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return int(text)
 
 
 if __name__ == "__main__":

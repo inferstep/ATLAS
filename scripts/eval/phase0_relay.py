@@ -5,8 +5,9 @@ keeps the request, applies the limit of the run, sends the request on to the
 engine or the endpoint, and keeps the reply. It grades the work folder when
 each request arrives, so each record shows the state that the request saw.
 A work request gets its grade when the same client session sends its next
-work request: the client did the actions of the first one by then. A
-subagent of the client is a session of its own.
+work request: the client did the actions of the first one by then. A work
+request whose reply has no tool call asks for no action, so it gets its grade
+when its reply ends. A subagent of the client is a session of its own.
 
 Two kinds of request:
 - A work request has tool definitions. It is one turn of the run.
@@ -42,7 +43,9 @@ TURN_LIMIT, TOKEN_LIMIT = "turn_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
-SESSION_HEADER = "x-opencode-session"  # the client names its session here; a subagent has its own
+# The client names each session here, and a subagent has its own value. The
+# header x-opencode-session is the same for a parent and its subagents.
+SESSION_HEADER = "x-opencode-session-id"
 REFUSAL_TEXT = "The limit of this run is reached. No more work is possible."
 
 
@@ -108,7 +111,7 @@ class Relay:
 
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
         """Keep the reply of an admitted request, and count its tokens."""
-        usage, finish = read_reply(reply)
+        usage, finish, tool_calls = read_reply(reply)
         generated = whole_count(usage.get("completion_tokens"))
         prompt = whole_count(usage.get("prompt_tokens"))
         with self.state:
@@ -124,6 +127,10 @@ class Relay:
             record.update(status=status, reply=reply, finish_reason=finish,
                           prompt_tokens=prompt, completion_tokens=generated,
                           elapsed_s=round(elapsed_s, 3))
+            if not tool_calls and self.ungraded.get(record["session"]) is record:
+                # The reply asks for no action, so the work of this request ends here.
+                del self.ungraded[record["session"]]
+                record["grade"] = self.grade_now()
 
     def finish(self, client_broke: bool) -> dict:
         """Close the records and give the grade of the final work folder. Call it
@@ -183,21 +190,35 @@ def whole_count(value):
 
 
 def read_reply(reply: str) -> tuple:
-    """(usage, finish reason) of a reply: one JSON object, or a stream of `data:` lines."""
-    usage, finish = {}, ""
-    lines = [line[5:] for line in reply.splitlines() if line.startswith("data:")] or [reply]
-    for line in lines:
-        try:
-            part = json.loads(line)
-        except ValueError:  # "[DONE]", or an error page that is not JSON
-            continue
-        if not isinstance(part, dict):
-            continue
+    """(usage, finish reason, has a tool call) of a reply: one JSON object, or a
+    stream of `data:` lines. A part of a form that is not known gives nothing."""
+    usage, finish, tool_calls = {}, "", False
+    for part in reply_parts(reply):
         if isinstance(part.get("usage"), dict):
             usage = part["usage"] or usage
-        for choice in part.get("choices") or []:
+        for choice in dicts(part.get("choices")):
             finish = choice.get("finish_reason") or finish
-    return usage, finish
+            message = choice.get("delta") or choice.get("message")
+            if isinstance(message, dict) and message.get("tool_calls"):
+                tool_calls = True
+    return usage, finish, tool_calls
+
+
+def reply_parts(reply: str) -> list:
+    """The JSON objects of a reply."""
+    lines = [line[5:] for line in reply.splitlines() if line.startswith("data:")] or [reply]
+    parts = []
+    for line in lines:
+        try:
+            parts.append(json.loads(line))
+        except ValueError:  # "[DONE]", or an error page that is not JSON
+            continue
+    return dicts(parts)
+
+
+def dicts(value) -> list:
+    """The JSON objects in a list. A model can send null or another value in their place."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
 def refusal_reply(stream: bool) -> tuple:

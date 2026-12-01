@@ -187,9 +187,13 @@ One run is one task with one seed. For each run the command:
 5. Grades a copy of the work folder when each request arrives, and one more
    time after the client ended. The grade of the run is this last grade.
    A work request gets its grade when the same client session sends its next
-   work request, or when the client ended. The header `x-opencode-session`
-   names the session. A subagent of the client is a session of its own, so
-   its start does not close the request of its parent.
+   work request, or when the client ended. A work request whose reply has no
+   tool call asks for no action, so it gets its grade when its reply ends.
+   The header `x-opencode-session-id` names the session. A subagent of the
+   client is a session of its own, so its start does not close the request of
+   its parent, and a later edit of the parent does not change the grade of
+   its last request. The header `x-opencode-session` is the same for a parent
+   and its subagents; the relay sends both headers to the model.
 
 The grader, its output, the records and the key are not in the client
 container. The relay sends one request at a time to the model, so the speed of
