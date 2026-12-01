@@ -5,8 +5,8 @@ Read this page first when you want to understand the change. The full plan, with
 [docs/project/plan-4.0/](../project/plan-4.0/README.md).
 
 In release 4.0, ATLAS is an endpoint: a server with the OpenAI Chat Completions interface, between a coding
-client and a local model. The client keeps its tools, its workspace and its permissions. On each request, ATLAS
-decides what the model sees, checks what the model sends, and records the session.
+client and a local model. The client keeps its tools, its workspace and its permissions. ATLAS decides what the model sees,
+checks what the model sends, and records the session. How much it does depends on the level of the request.
 One turn of the user can have several requests: the client runs each tool call and sends the result in the
 next request.
 
@@ -30,8 +30,8 @@ flowchart TB
     sandbox["Scratch sandbox<br/>runs a check on scratch files, has no workspace"]
     engine["Engine: stock llama.cpp<br/>Owns: token generation, the chat template,<br/>the prompt cache"]
 
-    client -->|"request: the full transcript and the tools"| atlas
-    atlas -->|"reply: text or a tool call of the client"| client
+    client -->|"request"| atlas
+    atlas -->|"reply"| client
     atlas -->|"writes and reads"| store
     atlas -->|"chat completion"| engine
     atlas -->|"one run for one turn, in one or more requests"| v3
@@ -40,6 +40,10 @@ flowchart TB
     v3 -->|"a run of each candidate that writes a code file"| sandbox
 ```
 
+- A request holds the full transcript and the tools of the client. A reply is text or a call of a tool of
+  the client.
+- Level 0 sends the request to the engine without a change. Level 1 masks old tool results. Level 2 builds a
+  request packet for each request.
 - The endpoint does not read the workspace, does not write to it, and runs no command of the user.
 - A higher level adds to the lower level. When the client profile does not match, or a level has an internal
   error, the endpoint goes down one level and records the event.
@@ -65,8 +69,8 @@ goes to the project owner. ADR 0018 also waits for the written result of its fir
 | ADR 0017 | One turn is one run of the V3 pipeline | V3 stays in full. Its input is a request of the client, and its output is text or a tool call. | [#1224](https://github.com/inferstep/ATLAS/issues/1224) |
 | ADR 0018 | The turn verifier gives a number from 0 to 1 | Checked facts first, then a self-check of the model. The number drives the route, the selection and the end of the turn. | [#1225](https://github.com/inferstep/ATLAS/issues/1225) |
 | ADR 0019 | The transcript of the client is the source of the session state | ATLAS derives the state from each request. The session store holds only what the transcript cannot give. | [#1226](https://github.com/inferstep/ATLAS/issues/1226) |
-| ADR 0020 | ATLAS selects what the model sees in one turn | ATLAS builds a request packet from the transcript, with masking and with recall on a miss. | [#1227](https://github.com/inferstep/ATLAS/issues/1227) |
+| ADR 0020 | ATLAS selects what the model sees in one turn | Level 0 changes nothing. Level 1 masks old tool results. Level 2 builds one request packet for each request, with recall on a miss. | [#1227](https://github.com/inferstep/ATLAS/issues/1227) |
 | ADR 0021 | A client is a data file | A new client needs a client profile and a recorded test, not new code in the endpoint. | [#1228](https://github.com/inferstep/ATLAS/issues/1228) |
 | ADR 0022 | The public interface: the routes, the API key and the commands | A fixed list of routes, one versioned event format, and the commands. Each route needs an API key, except the three routes for the state of the server. | [#1229](https://github.com/inferstep/ATLAS/issues/1229) |
 | ADR 0023 | The interfaces are optional clients of the endpoint | The core builds without the folder `clients/` and does not start an interface. | [#1230](https://github.com/inferstep/ATLAS/issues/1230) |
-| ADR 0024 | A mechanism enters only with a measured gain | Each mechanism has a switch and is measured alone. Without a gain, its code is deleted. For the turn verifier and for a stage of V3, the project owner decides. | [#1231](https://github.com/inferstep/ATLAS/issues/1231) |
+| ADR 0024 | A mechanism enters only with a measured gain | Each mechanism has a switch and is measured alone. The turn verifier and the candidate step are measured together. Without a gain, its code is deleted. For the turn verifier and for a stage of V3, the project owner decides. | [#1231](https://github.com/inferstep/ATLAS/issues/1231) |
