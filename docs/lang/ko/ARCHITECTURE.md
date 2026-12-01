@@ -121,7 +121,7 @@ K3s 배포 경로(`scripts/install/install.sh`, `deploy/k3s/`의 매니페스트
 | `task_obligations.go` | 실행 의무를 호출자가 선언한 계약에서 가져올지 ATLAS의 레거시 추론에서 가져올지 고르고, 그 결정을 요청에 묶어 둡니다 |
 | `internal/shellcmd/command_evidence.go` | 셸 명령이 보여 주는 것: 실행, 프로브, 정적 검사 또는 아무것도 아님. 그리고 명령줄이 그 부분의 종료 상태를 보고하는지 |
 | `guardrails*.go` | 도구별 스티어링 가드(축소, 누락된 명령/모듈 스티어, doctype 제거). `guardrails_reply.go`는 도입 문구를 정규화하여, 앞으로 할 작업을 알리기만 하는 응답을 완료 검사가 알아볼 수 있게 합니다 |
-| `server_events.go` | 타입 엔벨로프 브로커(`/events`)와 SSE 배관 |
+| `internal/events/events.go` | 타입 엔벨로프 브로커(`/events`)와 SSE 배관 |
 | `internal/v3client/client.go` | v3-service의 `/v3/generate` + `/v3/plan`용 SSE 클라이언트. 호출 상한 `ATLAS_V3_TIMEOUT`은 `tool_write_v3.go`에 남습니다 |
 | `loop_state.go` | 공유 타입, 등급, 턴 상한 |
 | `internal/wire/messages.go` | 모델의 메시지, 도구 결과, 계획: 경계를 넘는 것 |

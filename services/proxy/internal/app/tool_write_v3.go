@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/projectcontext"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
@@ -206,7 +207,7 @@ func generateV3Write(ctx *AgentContext, entry routeEntry, path string,
 			"message": fmt.Sprintf("V3 pipeline starting for %s — generating diverse candidates and build-verifying each.", filepath.Base(path)),
 		})
 	}
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "v3", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, "v3", map[string]interface{}{
 		"detail": fmt.Sprintf("file=%s", filepath.Base(path)),
 		// Additive: an existing consumer sees the field it always saw. This
 		// one names which entry of the route generated, so an observer can
@@ -249,7 +250,7 @@ type v3StageMarks struct {
 // inside the same stage.
 func (m *v3StageMarks) note(stage, detail string, data map[string]interface{}) {
 	if stage == m.current {
-		Emit(wire.NewEnvelope(wire.EvtMetric, "v3:"+stage,
+		events.Emit(wire.NewEnvelope(wire.EvtMetric, "v3:"+stage,
 			map[string]interface{}{"name": "progress", "value": detail}))
 		return
 	}
@@ -258,7 +259,7 @@ func (m *v3StageMarks) note(stage, detail string, data map[string]interface{}) {
 	for k, v := range data {
 		payload[k] = v
 	}
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "v3:"+stage, payload))
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, "v3:"+stage, payload))
 	m.current = stage
 }
 
@@ -267,7 +268,7 @@ func (m *v3StageMarks) closeCurrent(success bool) {
 	if m.current == "" {
 		return
 	}
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:   wire.NewEventID(),
 		Timestamp: float64(time.Now().UnixNano()) / 1e9,
 		Type:      wire.EvtStageEnd,
@@ -300,7 +301,7 @@ func emitV3WriteStageEnd(v3Start time.Time, v3Result *wire.V3GenerateResponse, e
 		}
 		v3StagePayload["authorization"] = auth
 	}
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,

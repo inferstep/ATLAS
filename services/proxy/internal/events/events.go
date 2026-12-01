@@ -4,14 +4,14 @@
 // consumer (atlas/events.py) can read events from both v3-service
 // and atlas-proxy. The envelope shape is documented in docs/reference/API.md.
 //
-// Architecture: a global pub/sub broker. Producers (agent loop, tool
+// Architecture: a global pub/sub Broker. Producers (agent loop, tool
 // dispatch, etc.) call Emit() with an Envelope. Subscribers (SSE clients
 // connected to /events) get a buffered channel; slow consumers are
 // dropped from individual events rather than blocking producers.
 //
 // SSE-only transport. Cancellation rides POST /cancel.
 
-package app
+package events
 
 import (
 	"encoding/json"
@@ -29,7 +29,7 @@ import (
 
 const subscriberBuffer = 256 // events buffered per slow subscriber before drops kick in
 
-type broker struct {
+type Broker struct {
 	mu          sync.Mutex
 	subscribers map[chan wire.Envelope]struct{}
 	// draining is set once the process is shutting down. The TUI keeps
@@ -40,13 +40,16 @@ type broker struct {
 	draining bool
 }
 
-var defaultBroker = &broker{
-	subscribers: map[chan wire.Envelope]struct{}{},
+// Default is the broker of the process: Emit publishes to it and Serve reads from it.
+var Default = NewBroker()
+
+func NewBroker() *Broker {
+	return &Broker{subscribers: map[chan wire.Envelope]struct{}{}}
 }
 
-// subscribe returns a channel of envelopes, or nil once the broker is
-// draining. A nil channel tells handleEvents there is nothing to serve.
-func (b *broker) subscribe() chan wire.Envelope {
+// Subscribe returns a channel of envelopes, or nil once the Broker is
+// draining. A nil channel tells Serve there is nothing to serve.
+func (b *Broker) Subscribe() chan wire.Envelope {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.draining {
@@ -57,10 +60,10 @@ func (b *broker) subscribe() chan wire.Envelope {
 	return ch
 }
 
-// unsubscribe closes the channel only while it is still registered, so a
+// Unsubscribe closes the channel only while it is still registered, so a
 // handler's deferred unsubscribe after a drain is a no-op rather than a second
 // close. Registration IS the ownership token for closing.
-func (b *broker) unsubscribe(ch chan wire.Envelope) {
+func (b *Broker) Unsubscribe(ch chan wire.Envelope) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if _, registered := b.subscribers[ch]; !registered {
@@ -70,10 +73,10 @@ func (b *broker) unsubscribe(ch chan wire.Envelope) {
 	close(ch)
 }
 
-// drain ends every subscription so shutdown is not held open by a stream that
+// Drain ends every subscription so shutdown is not held open by a stream that
 // was never going to end on its own. Each channel is closed exactly once,
 // under the lock that owns the registry.
-func (b *broker) drain() {
+func (b *Broker) Drain() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.draining = true
@@ -83,7 +86,7 @@ func (b *broker) drain() {
 	}
 }
 
-func (b *broker) emit(ev wire.Envelope) {
+func (b *Broker) Emit(ev wire.Envelope) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for ch := range b.subscribers {
@@ -98,20 +101,21 @@ func (b *broker) emit(ev wire.Envelope) {
 
 // Emit publishes an envelope to all subscribers. Safe from any goroutine.
 func Emit(ev wire.Envelope) {
-	defaultBroker.emit(ev)
+	Default.Emit(ev)
 }
 
 // ---------------------------------------------------------------------------
 // HTTP handler
 // ---------------------------------------------------------------------------
 
-// handleEvents serves a continuous SSE stream of envelope events. Closes
+// Serve serves a continuous SSE stream of envelope events. Closes
 // when the client disconnects (Request.Context().Done()).
-func handleEvents(w http.ResponseWriter, r *http.Request) {
+// It returns false, and writes nothing, when w cannot stream: the caller
+// then writes its own error.
+func Serve(w http.ResponseWriter, r *http.Request) bool {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, ErrInternal, "streaming unsupported")
-		return
+		return false
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -130,11 +134,11 @@ func handleEvents(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
-	ch := defaultBroker.subscribe()
+	ch := Default.Subscribe()
 	if ch == nil {
-		return // draining: the stream this would join is already over
+		return true // draining: the stream this would join is already over
 	}
-	defer defaultBroker.unsubscribe(ch)
+	defer Default.Unsubscribe(ch)
 
 	// Heartbeat ticker — keeps proxies / load balancers from idling out
 	// the connection during quiet stretches in the agent loop.
@@ -144,17 +148,17 @@ func handleEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
-			return
+			return true
 		case ev, open := <-ch:
 			if !open {
-				return
+				return true
 			}
 			if !sendEvent(w, flusher, ev) {
-				return
+				return true
 			}
 		case <-heartbeat.C:
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
-				return
+				return true
 			}
 			flusher.Flush()
 		}

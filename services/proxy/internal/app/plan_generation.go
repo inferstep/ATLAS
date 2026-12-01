@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/projectcontext"
 	"github.com/itigges22/atlas-proxy/internal/v3client"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -58,7 +59,7 @@ func generatePlan(ctx *AgentContext, userMessage string) *wire.Plan {
 	}
 
 	planStart := time.Now()
-	Emit(wire.NewEnvelope(wire.EvtStageStart, planStage, map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, planStage, map[string]interface{}{
 		"detail":     fmt.Sprintf("planning: %s", truncateStr(userMessage, 60)),
 		"context_n":  len(pctx),
 		"candidates": req.NCandidates,
@@ -81,13 +82,13 @@ func generatePlan(ctx *AgentContext, userMessage string) *wire.Plan {
 		ctx.Stream("v3_plan", payload)
 		// Mirror to the typed broker so non-TUI consumers (logs, audit)
 		// see the same stream.
-		Emit(wire.NewEnvelope(wire.EvtMetric, "v3:plan:"+stage, payload))
+		events.Emit(wire.NewEnvelope(wire.EvtMetric, "v3:plan:"+stage, payload))
 	})
 	dur := time.Since(planStart).Milliseconds()
 
 	if err != nil {
 		log.Printf("[agent] plan generation failed: %v", err)
-		Emit(wire.Envelope{
+		events.Emit(wire.Envelope{
 			EventID:    wire.NewEventID(),
 			Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 			Type:       wire.EvtStageEnd,
@@ -98,7 +99,7 @@ func generatePlan(ctx *AgentContext, userMessage string) *wire.Plan {
 		return nil
 	}
 
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,
@@ -126,7 +127,7 @@ func generatePlan(ctx *AgentContext, userMessage string) *wire.Plan {
 		"revision":      0,
 	}
 	ctx.Stream("plan_loaded", planPayload)
-	Emit(wire.NewEnvelope(wire.EvtMetric, "v3:plan:loaded", planPayload))
+	events.Emit(wire.NewEnvelope(wire.EvtMetric, "v3:plan:loaded", planPayload))
 
 	return plan
 }

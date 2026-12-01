@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/fencing"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -302,7 +303,7 @@ func (f *fencedFetch) ask(grammar string, attempt int, attemptStart time.Time) f
 	}
 	got := content != ""
 	contentBytes := len(content)
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,

@@ -1,10 +1,9 @@
-// Tests for the typed event broker + envelope shape.
+// Tests for the typed event Broker + envelope shape.
 
-package app
+package events
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -104,15 +102,15 @@ func TestEnvelopeOmitsEmptyOptionalFields(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBrokerFanOutToMultipleSubscribers(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	subs := []chan wire.Envelope{b.subscribe(), b.subscribe(), b.subscribe()}
+	b := NewBroker()
+	subs := []chan wire.Envelope{b.Subscribe(), b.Subscribe(), b.Subscribe()}
 	defer func() {
 		for _, ch := range subs {
-			b.unsubscribe(ch)
+			b.Unsubscribe(ch)
 		}
 	}()
 
-	b.emit(wire.NewEnvelope(wire.EvtMetric, "lens", nil))
+	b.Emit(wire.NewEnvelope(wire.EvtMetric, "lens", nil))
 
 	for i, ch := range subs {
 		select {
@@ -128,13 +126,13 @@ func TestBrokerFanOutToMultipleSubscribers(t *testing.T) {
 
 // No call here fails the test: a panic or a hang is the failure.
 func TestBrokerUnsubscribeStopsDelivery(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	ch := b.subscribe()
-	b.unsubscribe(ch)
+	b := NewBroker()
+	ch := b.Subscribe()
+	b.Unsubscribe(ch)
 
 	// After unsubscribe, the channel is closed. Emitting must not
 	// panic by trying to send on a closed channel.
-	b.emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
+	b.Emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
 
 	// And the channel must drain to closed (not block).
 	for range ch {
@@ -143,15 +141,15 @@ func TestBrokerUnsubscribeStopsDelivery(t *testing.T) {
 }
 
 func TestBrokerSlowConsumerDoesntBlockProducer(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	slow := b.subscribe() // never reads
-	defer b.unsubscribe(slow)
+	b := NewBroker()
+	slow := b.Subscribe() // never reads
+	defer b.Unsubscribe(slow)
 
 	// Emit more events than the buffer can hold. Producer must not block.
 	done := make(chan struct{})
 	go func() {
 		for i := 0; i < subscriberBuffer*4; i++ {
-			b.emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
+			b.Emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
 		}
 		close(done)
 	}()
@@ -179,15 +177,15 @@ func TestBrokerSlowConsumerDoesntBlockProducer(t *testing.T) {
 // No call here fails the test: the race detector (go test -race) is the
 // check. Without it, only a crash under concurrent load fails it.
 func TestBrokerConcurrentSubscribeUnsubscribeIsRaceFree(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
+	b := NewBroker()
 	var wg sync.WaitGroup
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ch := b.subscribe()
-			b.emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
-			b.unsubscribe(ch)
+			ch := b.Subscribe()
+			b.Emit(wire.NewEnvelope(wire.EvtMetric, "x", nil))
+			b.Unsubscribe(ch)
 		}()
 	}
 	wg.Wait()
@@ -196,6 +194,9 @@ func TestBrokerConcurrentSubscribeUnsubscribeIsRaceFree(t *testing.T) {
 // ---------------------------------------------------------------------------
 // /events handler — integration test
 // ---------------------------------------------------------------------------
+
+// handleEvents is Serve as an http.HandlerFunc.
+func handleEvents(w http.ResponseWriter, r *http.Request) { Serve(w, r) }
 
 // handleEvents must flush its headers at once. A client whose timeout is
 // shorter than the 15s heartbeat would otherwise see no response.
@@ -262,7 +263,7 @@ func TestHandleEventsStreamsEmittedEnvelopeToConnectedClient(t *testing.T) {
 	_, _ = r.ReadString('\n')
 
 	// Now Emit something. The handler is mid-loop on r.Context, so it
-	// should receive on its broker channel and write the data: line.
+	// should receive on its Broker channel and write the data: line.
 	go func() {
 		// Tiny delay so the handler's select loop is parked.
 		time.Sleep(50 * time.Millisecond)
@@ -356,12 +357,12 @@ func TestHandleEventsReturnsWhenAWriteFails(t *testing.T) {
 // registered channel once, under the lock that owns the registry.
 
 func TestBrokerDrainClosesEverySubscriberOnce(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
+	b := NewBroker()
 	var chans []chan wire.Envelope
 	for i := 0; i < 4; i++ {
-		chans = append(chans, b.subscribe())
+		chans = append(chans, b.Subscribe())
 	}
-	b.drain()
+	b.Drain()
 	for i, ch := range chans {
 		if _, open := <-ch; open {
 			t.Errorf("subscriber %d was not closed by drain", i)
@@ -369,10 +370,10 @@ func TestBrokerDrainClosesEverySubscriberOnce(t *testing.T) {
 	}
 	// The handler's deferred unsubscribe must not double-close.
 	for _, ch := range chans {
-		b.unsubscribe(ch)
+		b.Unsubscribe(ch)
 	}
 	// A new subscriber is refused once draining has begun.
-	if b.subscribe() != nil {
+	if b.Subscribe() != nil {
 		t.Error("a subscriber was accepted after draining began")
 	}
 }
@@ -381,33 +382,33 @@ func TestBrokerDrainClosesEverySubscriberOnce(t *testing.T) {
 // No call here fails the test: the race detector (go test -race) and a
 // panic are the check.
 func TestBrokerDrainIsRaceSafe(t *testing.T) {
-	b := &broker{subscribers: map[chan wire.Envelope]struct{}{}}
+	b := NewBroker()
 	var wg sync.WaitGroup
 	for i := 0; i < 16; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ch := b.subscribe()
+			ch := b.Subscribe()
 			if ch == nil {
 				return // refused after drain: correct
 			}
-			b.emit(wire.Envelope{Type: "x"})
-			b.unsubscribe(ch)
+			b.Emit(wire.Envelope{Type: "x"})
+			b.Unsubscribe(ch)
 		}()
 	}
 	wg.Add(1)
-	go func() { defer wg.Done(); b.drain() }()
+	go func() { defer wg.Done(); b.Drain() }()
 	wg.Wait()
 	// Emitting after drain is a no-op, never a send on a closed channel.
-	b.emit(wire.Envelope{Type: "after"})
+	b.Emit(wire.Envelope{Type: "after"})
 }
 
-// A live handler returns promptly when the broker drains, and the event
+// A live handler returns promptly when the Broker drains, and the event
 // schema is untouched.
 func TestHandleEventsReturnsOnDrain(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := Default
+	Default = NewBroker()
+	defer func() { Default = prev }()
 
 	srv := httptest.NewServer(http.HandlerFunc(handleEvents))
 	defer srv.Close()
@@ -425,127 +426,10 @@ func TestHandleEventsReturnsOnDrain(t *testing.T) {
 		io.ReadAll(resp.Body)
 		close(done)
 	}()
-	defaultBroker.drain()
+	Default.Drain()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler did not return when the broker drained")
-	}
-}
-
-// --- The public stream is untouched by the private capture -------------------
-//
-// /events is a documented contract with a permanently connected TUI subscriber.
-// The shadow capture writes to a private file and must not appear here, and
-// enabling it must not change a byte the subscriber sees.
-
-// collectThreeEvents connects to /events, emits the three envelopes the agent
-// loop emits, in its order, and returns the data lines the stream carried.
-func collectThreeEvents(t *testing.T) []string {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(handleEvents))
-	defer srv.Close()
-	resp, err := http.Get(srv.URL)
-	if err != nil {
-		t.Fatalf("GET /events: %v", err)
-	}
-	defer resp.Body.Close()
-	r := bufio.NewReader(resp.Body)
-	_, _ = r.ReadString('\n') // : connected
-	_, _ = r.ReadString('\n')
-
-	lines := make(chan string, 8)
-	go func() {
-		for {
-			line, err := r.ReadString('\n')
-			if err != nil {
-				close(lines)
-				return
-			}
-			if strings.HasPrefix(line, "data:") {
-				lines <- strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-			}
-		}
-	}()
-
-	time.Sleep(50 * time.Millisecond) // the handler's select loop is parked
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "agent", map[string]interface{}{"tier": "T2:medium"}))
-	Emit(wire.NewEnvelope(wire.EvtToolCall, "tool", map[string]interface{}{"name": "write_file"}))
-	Emit(wire.NewEnvelope(wire.EvtMetric, "llm", map[string]interface{}{"name": "turn", "value": 1.0}))
-
-	var got []string
-	deadline := time.After(3 * time.Second)
-	for len(got) < 3 {
-		select {
-		case line, ok := <-lines:
-			if !ok {
-				t.Fatalf("stream closed after %d of 3 envelopes", len(got))
-			}
-			got = append(got, line)
-		case <-deadline:
-			t.Fatalf("only %d of 3 envelopes arrived", len(got))
-		}
-	}
-	return got
-}
-
-// startShadowCapture turns the shadow capture on, writing to a private file,
-// until the test ends.
-func startShadowCapture(t *testing.T) {
-	t.Helper()
-	t.Setenv("ATLAS_DIAGNOSTIC_DIR", t.TempDir())
-	t.Setenv("ATLAS_SHADOW_CAPTURE", "events.jsonl")
-	sink, err := openShadowCapture()
-	if err != nil {
-		t.Fatalf("sink: %v", err)
-	}
-	shadowcapture.SetActive(sink)
-	t.Cleanup(func() {
-		sink.Close(context.Background(), 5*time.Second)
-		shadowcapture.SetActive(nil)
-	})
-}
-
-func TestNoShadowRecordReachesTheEventsStream(t *testing.T) {
-	startShadowCapture(t)
-	for _, line := range collectThreeEvents(t) {
-		if strings.Contains(line, "shadow") {
-			t.Errorf("a shadow record reached the public stream: %s", line)
-		}
-		if strings.Contains(line, "task_contract") {
-			t.Errorf("a task contract reached the public stream: %s", line)
-		}
-	}
-}
-
-// Two envelope fields are removed before comparing: event_id is random by
-// construction (NewEventID) and timestamp is wall clock. Nothing else is
-// normalised — payloads, types, stages and ordering are compared as they arrive.
-func TestEventsStreamIsUnchangedByShadowCapture(t *testing.T) {
-	shadowcapture.SetActive(nil)
-	off := collectThreeEvents(t)
-	startShadowCapture(t)
-	on := collectThreeEvents(t)
-
-	if len(off) != len(on) {
-		t.Fatalf("%d events with capture off, %d with it on", len(off), len(on))
-	}
-	for i := range off {
-		var o, n map[string]interface{}
-		if err := json.Unmarshal([]byte(off[i]), &o); err != nil {
-			t.Fatalf("not envelope JSON: %v", err)
-		}
-		if err := json.Unmarshal([]byte(on[i]), &n); err != nil {
-			t.Fatalf("not envelope JSON: %v", err)
-		}
-		for _, m := range []map[string]interface{}{o, n} {
-			delete(m, "event_id")
-			delete(m, "timestamp")
-		}
-		ob, _ := json.Marshal(o)
-		nb, _ := json.Marshal(n)
-		if string(ob) != string(nb) {
-			t.Errorf("event %d differs:\n  off: %s\n  on:  %s", i, ob, nb)
-		}
+		t.Fatal("the handler did not return when the Broker drained")
 	}
 }

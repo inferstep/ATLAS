@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/v3client"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -360,8 +361,8 @@ func TestEnvelopeReachesTelemetryAndNotTheToolResult(t *testing.T) {
 	}
 	raw = compact.Bytes()
 
-	sub := defaultBroker.subscribe()
-	defer defaultBroker.unsubscribe(sub)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
 
 	dir := t.TempDir()
 	var streamed []string
@@ -796,8 +797,8 @@ func v3StageEndPayload(sub chan wire.Envelope) map[string]interface{} {
 // The authorization decision and its reason are recorded where a durable
 // record belongs -- telemetry -- and nowhere the model can read them.
 func TestAuthorizationReasonIsRecordedInTelemetryOnly(t *testing.T) {
-	sub := defaultBroker.subscribe()
-	defer defaultBroker.unsubscribe(sub)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
 
 	dir := t.TempDir()
 	candidate := "def improved():\n    return 2\n"

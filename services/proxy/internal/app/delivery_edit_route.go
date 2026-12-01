@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -67,7 +68,7 @@ func deliverEditCandidate(ctx *AgentContext, tool, path, relPath,
 	// entry. The edit route genuinely starts a V3 stage, and an observer
 	// watching the event stream could otherwise see a decision that said
 	// generation proceeded with nothing on the stream to match it.
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "v3", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, "v3", map[string]interface{}{
 		"detail":      "file=" + filepath.Base(path),
 		"route_entry": entry.ID,
 	}))

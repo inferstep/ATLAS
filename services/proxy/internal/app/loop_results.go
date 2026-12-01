@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -286,7 +287,7 @@ func streamToolResult(ctx *AgentContext, st *runState, parsed wire.ModelResponse
 		"error":   result.Error,
 		"elapsed": elapsed.String(),
 	})
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtToolResult,
@@ -362,7 +363,7 @@ func reportLiteralRepair(ctx *AgentContext, result *wire.ToolResult, path, lp, f
 	for _, l := range repairedLits {
 		log.Printf("[agent] literal contract repaired in %s: %q now byte-exact", path, truncateStr(l, 60))
 	}
-	Emit(wire.NewEnvelope(wire.EvtMetric, "tool", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtMetric, "tool", map[string]interface{}{
 		"name": "literal_repair", "value": path,
 	}))
 	// Stated in the result the model is about to read
