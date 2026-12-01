@@ -82,10 +82,16 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: the reports of that run are here
+        # Reports expire after 14 days (see test.yml), so a download with no reports can mean they expired.
         env:
           RUN: ${{ steps.run.outputs.run-id }}
         run: |
           shopt -s nullglob
+          found=("$RUNNER_TEMP"/reports/coverage-*)
+          if [ "${#found[@]}" -eq 0 ]; then
+            echo "::error title=the run kept no report::Run $RUN of the merge queue has no coverage artifact. GitHub keeps these artifacts for 14 days, so they are gone when the base branch had no merge for longer. Fix: run the jobs of that run again (gh run rerun $RUN), then run this job again. If GitHub refuses because the run is older than 30 days, merge a pull request into the base branch first."
+            exit 1
+          fi
           missing=0
           for file in coverage-go-proxy/go-proxy.out coverage-go-tui/go-tui.out coverage-go-proxy/go-proxy.junit.xml coverage-go-tui/go-tui.junit.xml; do
             if [ ! -f "$RUNNER_TEMP/reports/$file" ]; then

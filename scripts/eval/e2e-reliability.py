@@ -1186,17 +1186,22 @@ def deployed_identity(project: str, deploy_dir: Path, commit: str,
     running service uses the image recorded for it.
 
     Returns {"commit", "images", "verified", "mismatch", "problems"}. A
-    mismatch means a record exists and the stack differs from it: a run is
-    refused. With no record there is nothing to check against (a stack this
-    script did not deploy): the run is unverified, and says so."""
-    out = {"commit": commit, "images": {}, "verified": False, "mismatch": False,
+    mismatch means a record exists and the stack differs from it, or the
+    marker is not a commit id: a run is refused. With no record there is
+    nothing to check against (a stack this script did not deploy): the run
+    is unverified, and says so."""
+    live = running_images(project, run) if project else None
+    out = {"commit": commit, "images": live or {}, "verified": False, "mismatch": False,
            "problems": []}
     try:
-        deployed = (deploy_dir / "DEPLOYED_SHA").read_text().strip()
+        deployed = (deploy_dir / "DEPLOYED_SHA").read_text(encoding="ascii", errors="replace").strip()
     except OSError:
         out["problems"].append(f"no gated deploy record in {deploy_dir}: the stack is unverified")
-        live = running_images(project, run) if project else None
-        out["images"] = live or {}
+        return out
+    # The marker names a file below: check it before a file name is built from it.
+    if not re.fullmatch(r"[0-9a-f]{4,40}", deployed):
+        out["problems"].append("DEPLOYED_SHA is not a commit id: the stack is refused")
+        out["mismatch"] = True
         return out
     out["commit"] = deployed
     if commit and not _same_commit(commit, deployed):
@@ -1207,8 +1212,6 @@ def deployed_identity(project: str, deploy_dir: Path, commit: str,
     except (OSError, ValueError):
         recorded = {}
         out["problems"].append(f"no record of the images deployed for {deployed}")
-    live = running_images(project, run) if project else None
-    out["images"] = live or {}
     if live is None:
         out["problems"].append("docker could not be asked which images are running")
     else:

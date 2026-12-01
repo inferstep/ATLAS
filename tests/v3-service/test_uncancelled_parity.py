@@ -6,6 +6,7 @@ uses, and "the suite still passes" is not the same claim as "the request on
 the wire is the same request". These compare both transports against the same
 recording server, field by field.
 """
+import io
 import json
 import os
 import sys
@@ -234,3 +235,82 @@ def test_a_retry_after_a_dropped_stream_sends_the_same_request(monkeypatch):
     assert sent[1] == sent[0], "the retry did not send the original request body"
     assert json.loads(sent[0])["stream"] is True
     assert out["choices"][0]["text"] == "x = 1"
+
+
+@pytest.mark.parametrize("reply, choices", [
+    ({}, None),
+    ({"choices": []}, []),
+    ({"choices": [{"text": "legacy"}]}, [{"text": "legacy"}]),
+    ({"choices": [{"message": {}}, {"text": "second"}]},
+     [{"message": {}, "text": ""}, {"text": "second"}]),
+    ({"choices": [{"message": {"content": "answer"}}]},
+     [{"message": {"content": "answer"}, "text": "answer"}]),
+])
+def test_ordinary_reply_copies_the_first_message_content(monkeypatch, reply, choices):
+    adapter = adapters.LLMAdapter()
+    reply["usage"] = {"total_tokens": 7}
+    monkeypatch.setattr(adapter, "_open_inference", lambda payload: io.BytesIO(json.dumps(reply).encode()))
+
+    result = adapter._send({"stream": False})
+
+    expected = {"usage": {"total_tokens": 7}}
+    if choices is not None:
+        expected["choices"] = choices
+    assert result == expected
+
+
+def test_stream_emits_content_in_order_and_keeps_the_last_usage(monkeypatch):
+    stream = (
+        b'skip: {"choices":[{"delta":{"content":"ignore"}}]}\n'
+        b'data: invalid\n'
+        b'data: {"choices":[{"delta":null}]}\n'
+        b'data: {"choices":[{"delta":{"reasoning_content":"why"}}]}\n'
+        b'data: {"choices":[{"delta":{"content":"one"}}],"usage":{"total_tokens":1}}\n'
+        b'data: {"choices":[{"delta":{"content":"two"}}]}\n'
+        b'data: {"usage":{"total_tokens":3}}\n'
+        b'data: {"usage":{}}\n'
+        b'data: [DONE]\n'
+        b'data: {"choices":[{"delta":{"content":"late"}}]}\n'
+    )
+    events = []
+    logged = []
+    adapter = adapters.LLMAdapter(lambda stage, text, **data: events.append((stage, text, data)))
+    monkeypatch.setattr(adapter, "_open_inference", lambda payload: io.BytesIO(stream))
+    monkeypatch.setattr(adapter, "_log_first_delta", logged.append)
+
+    result = adapter._send({"stream": True}, call_no=7)
+
+    assert result == {"choices": [{"text": "onetwo"}], "usage": {"total_tokens": 3}}
+    assert events == [("token", "one", {"call": 7}), ("token", "two", {"call": 7})]
+    assert logged == [{"reasoning_content": "why"}]
+
+
+@pytest.mark.parametrize("stream, expected", [
+    (b'data: {"choices":[{"delta":{"reasoning_content":"one"}}]}\n'
+     b'data: {"choices":[{"delta":{"reasoning_content":"two"}}]}\n', "onetwo"),
+    (b'data: [DONE]\n', ""),
+])
+def test_stream_with_no_content_uses_available_reasoning(monkeypatch, capsys, stream, expected):
+    adapter = adapters.LLMAdapter()
+    monkeypatch.setattr(adapter, "_open_inference", lambda payload: io.BytesIO(stream))
+
+    assert adapter._send({"stream": True}) == {"choices": [{"text": expected}], "usage": {}}
+    assert ("reasoning-only response" in capsys.readouterr().out) == bool(expected)
+
+
+def test_the_fifth_failed_attempt_raises_after_four_delays(monkeypatch):
+    adapter = adapters.LLMAdapter()
+    sent = []
+    delays = []
+
+    def unavailable(payload):
+        sent.append(payload)
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(adapter, "_open_inference", unavailable)
+    monkeypatch.setattr(adapters.time, "sleep", delays.append)
+
+    with pytest.raises(OSError, match="connection refused"):
+        adapter._send({"stream": True})
+    assert len(sent) == 5
+    assert delays == [2, 4, 6, 8]

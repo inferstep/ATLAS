@@ -425,3 +425,57 @@ def test_a_stray_closer_carries_no_opener():
 ])
 def test_no_stopped_loop_or_redeclaration_is_reported(content, previous):
     assert main.embedded_script_check("app.py", content, previous)["findings"] == []
+
+
+# --- the limits of one check ---------------------------------------------------
+
+def test_a_source_that_is_not_text_is_not_ok():
+    res = symbols.embedded_script_check("page.html", None)
+
+    assert res["ok"] is False
+    assert res["error"].startswith("source not utf-8: ")
+
+
+def test_a_checker_that_raises_is_reported_as_a_failed_parse(monkeypatch):
+    def raises(body):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(symbols, "_js_error", raises)
+
+    res = symbols.embedded_script_check("page.html", "<script>\nlet a = 1;\n</script>\n")
+
+    assert res == {"ok": False, "error": "parse failed: RuntimeError: boom"}
+
+
+def test_four_broken_blocks_give_the_findings_of_the_last_three_in_the_order_of_their_lines():
+    page = "".join(f"<script>\nlet a{i} = (;\n</script>\n" for i in range(4))
+
+    findings = symbols.embedded_script_check("page.html", page)["findings"]
+
+    # The check reads the blocks last-first and stops at three findings, so the block on line 2 has none.
+    assert [finding["line"] for finding in findings] == [5, 8, 11]
+
+
+def test_three_findings_of_broken_blocks_leave_no_place_for_a_stopped_loop(monkeypatch):
+    monkeypatch.setattr(symbols, "_stopped_loop_findings", lambda *args: [{"line": 1}])
+    page = "".join(f"<script>\nlet a{i} = (;\n</script>\n" for i in range(3))
+
+    findings = symbols.embedded_script_check("page.html", page, "an earlier text")["findings"]
+
+    assert [finding["line"] for finding in findings] == [2, 5, 8]
+
+
+def test_stopped_loops_after_a_broken_block_are_cut_at_three_findings(monkeypatch):
+    monkeypatch.setattr(symbols, "_stopped_loop_findings", lambda *args: [{"line": 20}, {"line": 30}, {"line": 40}])
+
+    findings = symbols.embedded_script_check("page.html", "<script>\nlet a = (;\n</script>\n", "an earlier text")["findings"]
+
+    assert [finding["line"] for finding in findings] == [2, 20, 30]
+
+
+def test_an_opener_on_the_line_of_the_finding_is_not_named_again(monkeypatch):
+    monkeypatch.setattr(symbols, "_js_error", lambda body: (5, "a `}` is missing", "Add the missing `}`.", 1))
+
+    findings = symbols.embedded_script_check("page.html", "<script>if (x) { y();</script>\n")["findings"]
+
+    assert [finding["line"] for finding in findings] == [1]
+    assert "opened_line" not in findings[0]
