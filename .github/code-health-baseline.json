@@ -10,11 +10,10 @@
   "scripts/install/verify-install.sh:main": 115,
   "services/geometric-lens/geometric_lens/training.py:train_gx": 132,
   "services/proxy/internal/app/loop.go:runAgentLoop": 145,
-  "services/sandbox/executor_server.py:_syntax_check_impl": 123
+  "services/sandbox/executor_languages.py:_syntax_check_impl": 123
  },
  "files": {
-  "scripts/atlas-bootstrap.sh": 1908,
-  "services/sandbox/executor_server.py": 1988
+  "scripts/atlas-bootstrap.sh": 1908
  },
  "proxy_main": {
   "files": 83
@@ -124,7 +123,7 @@
   "services/proxy/internal/app/tools_test.go:TestStructuralEditAnswersEachShapeOfItsCall": 21,
   "services/sandbox/executor_server.py:_bg_janitor": 17,
   "services/sandbox/executor_server.py:_copy_workspace_snapshot": 34,
-  "services/sandbox/executor_server.py:_syntax_check_impl": 52,
+  "services/sandbox/executor_languages.py:_syntax_check_impl": 52,
   "services/sandbox/executor_server.py:normalize_language": 16,
   "tests/e2e/conftest.py:drive_agent_turn": 20,
   "tests/infrastructure/nightly/test_nightly_run.py:GitHub.take": 23,
