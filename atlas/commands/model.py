@@ -225,70 +225,86 @@ def _emit_recommend(args: argparse.Namespace, color: bool) -> int:
     rec = model_registry.for_tier(t.tier)
 
     if args.json:
-        out = {
-            "host_tier": t.tier,
-            "recommendation": (model_registry.as_dict(rec) if rec else None),
-            "fallback": None,
-        }
-        # If the tier recommendation has no published weights, surface the
-        # best available Lens bundle as a fallback.
-        if rec is None or rec.lens_status != "supported":
-            supported = sorted(model_registry.supported_models(),
-                               key=lambda item: not item.lens_calibrated)
-            if supported:
-                out["fallback"] = model_registry.as_dict(supported[0])
-        print(json.dumps(out, indent=2, ensure_ascii=not UNICODE_OK))
+        _print_recommend_json(t.tier, rec)
         return 0
 
-    hdr = f"{BOLD}ATLAS model recommend{RESET}" if color else "ATLAS model recommend"
-    _safe_print(f"{hdr} {DASH} matching registry to your hardware tier")
+    yell, bold, reset = (YELL, BOLD, RESET) if color else ("", "", "")
+    _safe_print(f"{bold}ATLAS model recommend{reset} {DASH} "
+                f"matching registry to your hardware tier")
     _safe_print()
     _safe_print(f"  Detected tier: {t.tier}  ({p.gpu_name or 'no GPU'}, "
                 f"{p.vram_gb:.1f} GB VRAM)")
     _safe_print()
     if rec is None:
-        _safe_print(f"  {YELL if color else ''}No registered model for tier "
-                    f"`{t.tier}`.{RESET if color else ''}")
+        _safe_print(f"  {yell}No registered model for tier `{t.tier}`.{reset}")
         return 1
+    _print_tier_default(rec, color)
+    if rec.lens_status != "supported":
+        # Tier-default has no Lens artifacts. Surface a published bundle.
+        _print_recommend_fallback(t.tier, color)
+    return 0
+
+
+def _print_recommend_json(host_tier: str, rec: Optional[Model]) -> None:
+    out = {
+        "host_tier": host_tier,
+        "recommendation": (model_registry.as_dict(rec) if rec else None),
+        "fallback": None,
+    }
+    # If the tier recommendation has no published weights, surface the
+    # best available Lens bundle as a fallback.
+    if rec is None or rec.lens_status != "supported":
+        supported = sorted(model_registry.supported_models(),
+                           key=lambda item: not item.lens_calibrated)
+        if supported:
+            out["fallback"] = model_registry.as_dict(supported[0])
+    print(json.dumps(out, indent=2, ensure_ascii=not UNICODE_OK))
+
+
+def _print_tier_default(rec: Model, color: bool) -> None:
+    green, yell, bold, reset = ((GREEN, YELL, BOLD, RESET) if color
+                                else ("", "", "", ""))
     icon = _lens_icon(rec.lens_status, color)
-    _safe_print(f"  {icon}  Tier-default: {BOLD if color else ''}{rec.name}{RESET if color else ''} "
+    _safe_print(f"  {icon}  Tier-default: {bold}{rec.name}{reset} "
                 f"({rec.model_display}, {rec.model_size_gb:.1f} GB)")
     _safe_print(f"      Lens status: {_lens_label(rec.lens_status)}")
-    if rec.lens_status == "supported":
-        if not rec.lens_calibrated:
-            _safe_print(f"      {YELL if color else ''}Calibration required: "
-                        f"published weights predate per-model C(x)/G(x) "
-                        f"calibration. Run `atlas lens build` before "
-                        f"production use.{RESET if color else ''}")
-        if rec.can_install:
-            _safe_print(f"      {GREEN if color else ''}Ready to install:"
-                        f"{RESET if color else ''} "
-                        f"`atlas model install {rec.name}`")
-        else:
-            _safe_print(f"      {YELL if color else ''}Upstream is gated; "
-                        f"see SETUP.md for manual download.{RESET if color else ''}")
-        return 0
+    if rec.lens_status != "supported":
+        return
+    if not rec.lens_calibrated:
+        _safe_print(f"      {yell}Calibration required: "
+                    f"published weights predate per-model C(x)/G(x) "
+                    f"calibration. Run `atlas lens build` before "
+                    f"production use.{reset}")
+    if rec.can_install:
+        _safe_print(f"      {green}Ready to install:{reset} "
+                    f"`atlas model install {rec.name}`")
+    else:
+        _safe_print(f"      {yell}Upstream is gated; "
+                    f"see SETUP.md for manual download.{reset}")
 
-    # Tier-default has no Lens artifacts. Surface a published bundle.
+
+def _print_recommend_fallback(host_tier: str, color: bool) -> None:
+    green, yell, bold, reset = ((GREEN, YELL, BOLD, RESET) if color
+                                else ("", "", "", ""))
     _safe_print()
-    _safe_print(f"  {YELL if color else ''}This tier's recommended model has "
-                f"no Lens artifacts.{RESET if color else ''} The lens could not "
+    _safe_print(f"  {yell}This tier's recommended model has "
+                f"no Lens artifacts.{reset} The lens could not "
                 f"score it, so ATLAS would stop agent work on it until you "
                 f"build a bundle for it.")
     supported = sorted(model_registry.supported_models(),
                        key=lambda item: not item.lens_calibrated)
-    if supported:
-        f = supported[0]
-        _safe_print()
-        fallback_label = ("calibrated end-to-end" if f.lens_calibrated
-                          else "published Lens weights; calibration required")
-        _safe_print(f"  {GREEN if color else ''}Recommended fallback "
-                    f"({fallback_label}):{RESET if color else ''} "
-                    f"{BOLD if color else ''}{f.name}{RESET if color else ''}")
-        _safe_print(f"      tier: {f.tier} (your hardware: {t.tier} {DASH} "
-                    f"{'over-provisioned, fine' if t.tier in ('large','xlarge') else 'under-provisioned, may run slow'})")
-        _safe_print(f"      `atlas model install {f.name}`")
-    return 0
+    if not supported:
+        return
+    f = supported[0]
+    _safe_print()
+    fallback_label = ("calibrated end-to-end" if f.lens_calibrated
+                      else "published Lens weights; calibration required")
+    fit = ("over-provisioned, fine" if host_tier in ("large", "xlarge")
+           else "under-provisioned, may run slow")
+    _safe_print(f"  {green}Recommended fallback ({fallback_label}):{reset} "
+                f"{bold}{f.name}{reset}")
+    _safe_print(f"      tier: {f.tier} (your hardware: {host_tier} {DASH} {fit})")
+    _safe_print(f"      `atlas model install {f.name}`")
 
 
 # ---------------------------------------------------------------------------
@@ -550,10 +566,10 @@ def _emit_install_artifacts(args: argparse.Namespace, color: bool) -> int:
     without re-downloading the gguf. Recovery path for users who got the
     model before auto-artifact-download landed.
     """
+    green, red, reset = (GREEN, RED, RESET) if color else ("", "", "")
     m = model_registry.by_name(args.name)
     if m is None:
-        _safe_print(f"  {RED if color else ''}Unknown model: `{args.name}`"
-                    f"{RESET if color else ''}")
+        _safe_print(f"  {red}Unknown model: `{args.name}`{reset}")
         return 1
     # Distinguish "nothing registered for direct download" from a real
     # install: without a URL base there is nothing this command can fetch,
@@ -563,38 +579,40 @@ def _emit_install_artifacts(args: argparse.Namespace, color: bool) -> int:
     has_asa_urls = (m.asa_status in ("supported", "unverified")
                     and m.asa_artifact_url_base and m.asa_artifact_files)
     if not has_lens_urls and not has_asa_urls:
-        _safe_print(f"  {YELL if color else ''}No artifacts are registered "
-                    f"for direct download for `{m.name}`."
-                    f"{RESET if color else ''}")
-        if m.lens_hf_repo:
-            _safe_print(f"  Lens artifacts are published at "
-                        f"https://huggingface.co/{m.lens_hf_repo} "
-                        f"(fetch manually or via ATLAS_LENS_MODELS).")
-        if m.asa_hf_repo:
-            _safe_print(f"  ASA vector is published at "
-                        f"https://huggingface.co/{m.asa_hf_repo}.")
-        if not m.lens_hf_repo and not m.asa_hf_repo:
-            _safe_print("  Train locally with `atlas lens build` / "
-                        "`atlas asa build`.")
+        _print_no_direct_artifacts(m, color)
         return 3
     models_dir = _resolve_models_dir(args.models_dir)
     try:
         os.makedirs(models_dir, exist_ok=True)
     except OSError as e:
-        _safe_print(f"  {RED if color else ''}Cannot create models dir "
-                    f"`{models_dir}`: {e}{RESET if color else ''}")
+        _safe_print(f"  {red}Cannot create models dir `{models_dir}`: {e}{reset}")
         return 1
     # Reuse the same _install_artifacts helper used by the gguf-install
     # path. Need to inject the flags the helper expects.
     args.force_artifacts = getattr(args, "force_artifacts", False)
     rc = _install_artifacts(m, models_dir, color, args)
     if rc == 0:
-        _safe_print(f"  {GREEN if color else ''}Artifacts for {m.name} "
-                    f"installed.{RESET if color else ''}")
+        _safe_print(f"  {green}Artifacts for {m.name} installed.{reset}")
     return rc
 
 
-def _install_artifacts(m: model_registry.Model, models_dir: str,  # noqa: C901
+def _print_no_direct_artifacts(m: model_registry.Model, color: bool) -> None:
+    yell, reset = (YELL, RESET) if color else ("", "")
+    _safe_print(f"  {yell}No artifacts are registered "
+                f"for direct download for `{m.name}`.{reset}")
+    if m.lens_hf_repo:
+        _safe_print(f"  Lens artifacts are published at "
+                    f"https://huggingface.co/{m.lens_hf_repo} "
+                    f"(fetch manually or via ATLAS_LENS_MODELS).")
+    if m.asa_hf_repo:
+        _safe_print(f"  ASA vector is published at "
+                    f"https://huggingface.co/{m.asa_hf_repo}.")
+    if not m.lens_hf_repo and not m.asa_hf_repo:
+        _safe_print("  Train locally with `atlas lens build` / "
+                    "`atlas asa build`.")
+
+
+def _install_artifacts(m: model_registry.Model, models_dir: str,
                         color: bool, args: argparse.Namespace) -> int:
     """Download lens + asa artifacts for the given model. Returns 0 if
     everything either succeeded or had no URL to attempt, non-zero if
@@ -607,93 +625,131 @@ def _install_artifacts(m: model_registry.Model, models_dir: str,  # noqa: C901
         artifacts must be trained locally — `atlas lens build`).
       - Same logic for ASA via asa_*.
     """
+    green, reset = (GREEN, RESET) if color else ("", "")
     failures = 0
     attempted = 0
 
-    # ----- Lens artifacts ---------------------------------------------
     if (m.lens_status in ("supported", "unverified")
             and m.lens_artifact_url_base
             and m.lens_artifact_files):
-        # Target dir: the registry's per-model resolution (model override
-        # > ATLAS_LENS_MODELS > <atlas_root>/services/geometric-lens/geometric_lens/
-        # models/) so downloads land where the lens service reads them.
-        atlas_root = _find_atlas_root()
-        lens_dir = model_registry.lens_artifact_dir_for(m, atlas_root)
-        if not lens_dir:
-            # `unverified` entries with a URL base resolve like the
-            # global default lens_artifact_dir_for uses.
-            env_dir = (os.environ.get("ATLAS_LENS_MODELS")
-                       or compose_config.read_env_file(atlas_root).get(
-                           "ATLAS_LENS_MODELS"))
-            if env_dir:
-                lens_dir = env_dir if os.path.isabs(env_dir) else \
-                    os.path.normpath(os.path.join(atlas_root, env_dir))
-            else:
-                lens_dir = os.path.normpath(os.path.join(
-                    atlas_root, "services", "geometric-lens", "geometric_lens", "models"))
+        lens_dir = _lens_download_dir(m)
         try:
             os.makedirs(lens_dir, exist_ok=True)
         except OSError as e:
             _safe_print(f"  Lens dir {lens_dir} not writable: {e}")
             return 1
-        _safe_print(f"  Fetching {len(m.lens_artifact_files)} Lens artifact(s) "
-                    f"→ {lens_dir}")
-        for fname in m.lens_artifact_files:
-            target_path = os.path.join(lens_dir, fname)
-            if os.path.isfile(target_path) and not args.force_artifacts:
-                _safe_print(f"    [skip] {fname} already present")
-                continue
-            attempted += 1
-            url = m.lens_artifact_url_base + fname
-            if _download_artifact(url, target_path, color,
-                                  expected_sha256=m.lens_artifact_sha256.get(fname)) != 0:
-                failures += 1
+        lens_attempted, lens_failures = _fetch_lens_artifacts(
+            m, lens_dir, color, args)
+        attempted += lens_attempted
+        failures += lens_failures
 
-    # ----- ASA artifacts ----------------------------------------------
     if (m.asa_status in ("supported", "unverified")
             and m.asa_artifact_url_base
             and m.asa_artifact_files):
-        # ASA vectors live alongside the gguf in models_dir — llama-server's
-        # --control-vector-scaled takes a path relative to its model dir.
-        _safe_print(f"  Fetching {len(m.asa_artifact_files)} ASA artifact(s) "
-                    f"→ {models_dir}")
-        for fname in m.asa_artifact_files:
-            target_path = os.path.join(models_dir, fname)
-            marker_path = target_path + ".model"
-            marker = ""
-            try:
-                with open(marker_path) as marker_file:
-                    marker = marker_file.read().strip()
-            except OSError:
-                # Missing/unreadable marker means the artifact is unverified
-                # and must be replaced; marker remains empty intentionally.
-                pass
-            if (os.path.isfile(target_path) and not args.force_artifacts
-                    and marker in (m.name, m.model_file)):
-                _safe_print(f"    [skip] {fname} already present")
-                continue
-            if os.path.isfile(target_path) and not args.force_artifacts:
-                _safe_print(f"    [replace] {fname} is unmarked or belongs "
-                            f"to {marker or 'another model'}")
-            attempted += 1
-            url = m.asa_artifact_url_base + fname
-            if _download_artifact(url, target_path, color,
-                                  expected_sha256=m.asa_artifact_sha256.get(fname)) != 0:
-                failures += 1
-            else:
-                try:
-                    with open(marker_path, "w") as marker_file:
-                        marker_file.write(m.name + "\n")
-                except OSError as e:
-                    _safe_print(f"    could not write ASA model marker: {e}")
-                    failures += 1
+        asa_attempted, asa_failures = _fetch_asa_artifacts(
+            m, models_dir, color, args)
+        attempted += asa_attempted
+        failures += asa_failures
 
     if attempted == 0:
         return 0  # nothing to do or everything already present
     if failures:
         return 1
-    _safe_print(f"  {GREEN if color else ''}All artifacts present.{RESET if color else ''}")
+    _safe_print(f"  {green}All artifacts present.{reset}")
     return 0
+
+
+def _lens_download_dir(m: model_registry.Model) -> str:
+    # Target dir: the registry's per-model resolution (model override
+    # > ATLAS_LENS_MODELS > <atlas_root>/services/geometric-lens/geometric_lens/
+    # models/) so downloads land where the lens service reads them.
+    atlas_root = _find_atlas_root()
+    lens_dir = model_registry.lens_artifact_dir_for(m, atlas_root)
+    if lens_dir:
+        return lens_dir
+    # `unverified` entries with a URL base resolve like the
+    # global default lens_artifact_dir_for uses.
+    env_dir = (os.environ.get("ATLAS_LENS_MODELS")
+               or compose_config.read_env_file(atlas_root).get(
+                   "ATLAS_LENS_MODELS"))
+    if not env_dir:
+        return os.path.normpath(os.path.join(
+            atlas_root, "services", "geometric-lens", "geometric_lens", "models"))
+    if os.path.isabs(env_dir):
+        return env_dir
+    return os.path.normpath(os.path.join(atlas_root, env_dir))
+
+
+def _fetch_lens_artifacts(m: model_registry.Model, lens_dir: str, color: bool,
+                          args: argparse.Namespace) -> Tuple[int, int]:
+    """Download the Lens files that are not there yet. Returns
+    (downloads attempted, downloads failed)."""
+    attempted = 0
+    failures = 0
+    _safe_print(f"  Fetching {len(m.lens_artifact_files)} Lens artifact(s) "
+                f"→ {lens_dir}")
+    for fname in m.lens_artifact_files:
+        target_path = os.path.join(lens_dir, fname)
+        if os.path.isfile(target_path) and not args.force_artifacts:
+            _safe_print(f"    [skip] {fname} already present")
+            continue
+        attempted += 1
+        url = m.lens_artifact_url_base + fname
+        if _download_artifact(url, target_path, color,
+                              expected_sha256=m.lens_artifact_sha256.get(fname)) != 0:
+            failures += 1
+    return attempted, failures
+
+
+def _fetch_asa_artifacts(m: model_registry.Model, models_dir: str, color: bool,
+                         args: argparse.Namespace) -> Tuple[int, int]:
+    """Download the ASA files that are not there yet or belong to another
+    model. Returns (downloads attempted, downloads failed)."""
+    attempted = 0
+    failures = 0
+    # ASA vectors live alongside the gguf in models_dir — llama-server's
+    # --control-vector-scaled takes a path relative to its model dir.
+    _safe_print(f"  Fetching {len(m.asa_artifact_files)} ASA artifact(s) "
+                f"→ {models_dir}")
+    for fname in m.asa_artifact_files:
+        target_path = os.path.join(models_dir, fname)
+        marker_path = target_path + ".model"
+        marker = _read_asa_marker(marker_path)
+        if (os.path.isfile(target_path) and not args.force_artifacts
+                and marker in (m.name, m.model_file)):
+            _safe_print(f"    [skip] {fname} already present")
+            continue
+        if os.path.isfile(target_path) and not args.force_artifacts:
+            _safe_print(f"    [replace] {fname} is unmarked or belongs "
+                        f"to {marker or 'another model'}")
+        attempted += 1
+        url = m.asa_artifact_url_base + fname
+        if _download_artifact(url, target_path, color,
+                              expected_sha256=m.asa_artifact_sha256.get(fname)) != 0:
+            failures += 1
+        elif not _write_asa_marker(marker_path, m.name):
+            failures += 1
+    return attempted, failures
+
+
+def _read_asa_marker(marker_path: str) -> str:
+    try:
+        with open(marker_path) as marker_file:
+            return marker_file.read().strip()
+    except OSError:
+        # Missing/unreadable marker means the artifact is unverified
+        # and must be replaced; the marker is empty intentionally.
+        return ""
+
+
+def _write_asa_marker(marker_path: str, model_name: str) -> bool:
+    try:
+        with open(marker_path, "w") as marker_file:
+            marker_file.write(model_name + "\n")
+    except OSError as e:
+        _safe_print(f"    could not write ASA model marker: {e}")
+        return False
+    return True
 
 
 def _download_artifact(url: str, target_path: str, color: bool,
@@ -802,39 +858,47 @@ def _acquire_install_lock(target: str, color: bool) -> Optional[str]:
                 os.close(fd)
             return lock_path
         except FileExistsError:
-            # Inspect existing lock — alive or stale?
-            try:
-                with open(lock_path) as f:
-                    parts = f.read().strip().split("\n")
-                other_pid = int(parts[0]) if parts and parts[0] else 0
-                started = int(parts[1]) if len(parts) > 1 else 0
-            except (OSError, ValueError, IndexError):
-                # Can't read or parse — treat as stale, try to remove.
-                try:
-                    os.unlink(lock_path)
-                    continue
-                except OSError:
-                    return None
-
-            if other_pid and _pid_alive(other_pid):
-                age_s = max(int(time.time()) - started, 0) if started else None
-                age_msg = (f", started ~{age_s}s ago" if age_s is not None
-                           else "")
-                _safe_print(f"  {RED if color else ''}Another install is "
-                            f"already in progress: PID {other_pid}{age_msg}."
-                            f"{RESET if color else ''}")
-                _safe_print("  Wait for it to finish, or if you're sure "
-                            "it's hung, manually remove the lock:")
-                _safe_print(f"    rm {lock_path}")
+            state, other_pid, started = _read_install_lock(lock_path)
+            if state == "alive":
+                _print_install_in_progress(lock_path, other_pid, started, color)
                 return None
-
-            # Stale — process is gone. Reclaim by deleting + retrying.
+            # Stale (the process is gone) or unreadable (treated as stale).
+            # Reclaim by deleting + retrying.
             try:
                 os.unlink(lock_path)
             except OSError:
                 return None
             # loop continues for one more attempt
     return None
+
+
+def _read_install_lock(lock_path: str) -> Tuple[str, int, int]:
+    """Inspect an existing lock. Returns (state, pid, start time), where the
+    state is "alive", "stale" (the process is gone) or "unreadable" (the file
+    can't be read or parsed)."""
+    try:
+        with open(lock_path) as f:
+            parts = f.read().strip().split("\n")
+        other_pid = int(parts[0]) if parts and parts[0] else 0
+        started = int(parts[1]) if len(parts) > 1 else 0
+    except (OSError, ValueError, IndexError):
+        return "unreadable", 0, 0
+    if other_pid and _pid_alive(other_pid):
+        return "alive", other_pid, started
+    return "stale", other_pid, started
+
+
+def _print_install_in_progress(lock_path: str, other_pid: int, started: int,
+                               color: bool) -> None:
+    red, reset = (RED, RESET) if color else ("", "")
+    age_s = max(int(time.time()) - started, 0) if started else None
+    age_msg = (f", started ~{age_s}s ago" if age_s is not None
+               else "")
+    _safe_print(f"  {red}Another install is "
+                f"already in progress: PID {other_pid}{age_msg}.{reset}")
+    _safe_print("  Wait for it to finish, or if you're sure "
+                "it's hung, manually remove the lock:")
+    _safe_print(f"    rm {lock_path}")
 
 
 def _release_install_lock(lock_path: Optional[str]) -> None:
@@ -1008,19 +1072,54 @@ def _finalize_complete_part(m: Model, tmp: str, target: str,
     can't be verified — failing SHA256, or with neither a SHA256 pin nor a
     Content-Range to check against — is deleted with retry guidance rather
     than promoted, so a corrupt or mismatched part is never finalized."""
-    # Total size, when the server reports it ("Content-Range: bytes */N").
-    total = None
+    green, red, reset = (GREEN, RED, RESET) if color else ("", "", "")
+    verified, how = _complete_part_proof(m, h, range_start,
+                                         _content_range_total(e))
+
+    if not verified:
+        detail = how or "no SHA256 pin or Content-Range header to verify against"
+        _safe_print(f"  {red}Server reports the download "
+                    f"is complete (HTTP 416), but the existing .part could "
+                    f"not be verified ({detail}).{reset}")
+        try:
+            os.unlink(tmp)
+        except OSError:
+            # best-effort: swallow on failure (caller continues)
+            pass
+        _safe_print("  Removed the .part file. Re-run the install to "
+                    "download a fresh copy from scratch.")
+        return 1
+
+    try:
+        os.replace(tmp, target)
+    except OSError as replace_err:
+        _safe_print(f"  {red}Failed to move into place: {replace_err}{reset}")
+        return 1
+    _safe_print(f"  {green}Download was already complete "
+                f"(verified via {how}).{reset} "
+                f"{_human_bytes(range_start)} moved into place.")
+    return 0
+
+
+def _content_range_total(e: "urllib.error.HTTPError") -> Optional[int]:
+    """Total size, when the server reports it ("Content-Range: bytes */N")."""
     content_range = ""
     try:
         content_range = (e.headers.get("Content-Range") or "") if e.headers else ""
     except AttributeError:
         content_range = ""
-    if content_range.startswith("bytes */"):
-        try:
-            total = int(content_range.split("/", 1)[1])
-        except ValueError:
-            total = None
+    if not content_range.startswith("bytes */"):
+        return None
+    try:
+        return int(content_range.split("/", 1)[1])
+    except ValueError:
+        return None
 
+
+def _complete_part_proof(m: Model, h: "hashlib._Hash", range_start: int,
+                         total: Optional[int]) -> Tuple[bool, str]:
+    """Returns (verified, the proof that was tried). The proof is "" when
+    there was none to try."""
     # Decide whether the on-disk .part is trustworthy enough to promote.
     # Two accepted proofs, in priority order:
     #   1. SHA256 match, when the registry pins one. Authoritative — if a
@@ -1035,40 +1134,12 @@ def _finalize_complete_part(m: Model, tmp: str, target: str,
     # e.g. the user re-ran with a different --url or a smaller file under the
     # same --file — so we refuse to finalize and delete the .part instead of
     # promoting it blindly.
-    verified = False
-    how = ""
     if m.sha256:
-        verified = h.hexdigest() == m.sha256
-        how = "SHA256"
-    elif total is not None:
-        verified = abs(range_start - total) <= int(total * 0.05)
-        how = "size (Content-Range)"
-
-    if not verified:
-        detail = how or "no SHA256 pin or Content-Range header to verify against"
-        _safe_print(f"  {RED if color else ''}Server reports the download "
-                    f"is complete (HTTP 416), but the existing .part could "
-                    f"not be verified ({detail})."
-                    f"{RESET if color else ''}")
-        try:
-            os.unlink(tmp)
-        except OSError:
-            # best-effort: swallow on failure (caller continues)
-            pass
-        _safe_print("  Removed the .part file. Re-run the install to "
-                    "download a fresh copy from scratch.")
-        return 1
-
-    try:
-        os.replace(tmp, target)
-    except OSError as replace_err:
-        _safe_print(f"  {RED if color else ''}Failed to move into place: "
-                    f"{replace_err}{RESET if color else ''}")
-        return 1
-    _safe_print(f"  {GREEN if color else ''}Download was already complete "
-                f"(verified via {how}).{RESET if color else ''} "
-                f"{_human_bytes(range_start)} moved into place.")
-    return 0
+        return h.hexdigest() == m.sha256, "SHA256"
+    if total is not None:
+        return (abs(range_start - total) <= int(total * 0.05),
+                "size (Content-Range)")
+    return False, ""
 
 
 def _print_progress(seen: int, total: int, started: float, color: bool) -> None:
@@ -1130,12 +1201,12 @@ def _emit_verify(args: argparse.Namespace, color: bool) -> int:
       0 — every checked model matched (or had nothing to check)
       1 — at least one mismatch (corrupted file or stale registry)
     """
+    red, reset = (RED, RESET) if color else ("", "")
     models_dir = _resolve_models_dir(args.models_dir)
     if args.name:
         m = model_registry.by_name(args.name)
         if m is None:
-            _safe_print(f"  {RED if color else ''}Unknown model: `{args.name}`"
-                        f"{RESET if color else ''}")
+            _safe_print(f"  {red}Unknown model: `{args.name}`{reset}")
             return 1
         targets = [m]
     else:
@@ -1143,20 +1214,28 @@ def _emit_verify(args: argparse.Namespace, color: bool) -> int:
                     if model_registry.is_installed(m, models_dir)]
 
     if args.json:
-        results = []
-        for m in targets:
-            r = model_registry.verify_installed(m, models_dir)
-            r["name"] = m.name
-            results.append(r)
-        any_mismatch = any(r["match"] == "mismatch" for r in results)
-        print(json.dumps({"models_dir": models_dir, "results": results,
-                          "any_mismatch": any_mismatch},
-                          indent=2, ensure_ascii=not UNICODE_OK))
-        return 1 if any_mismatch else 0
+        return _print_verify_json(targets, models_dir)
+    return _print_verify_report(targets, models_dir, color)
 
-    hdr = (f"{BOLD}ATLAS model verify{RESET}" if color
-           else "ATLAS model verify")
-    _safe_print(f"{hdr} {DASH} hashing installed models in {models_dir}")
+
+def _print_verify_json(targets: List[Model], models_dir: str) -> int:
+    results = []
+    for m in targets:
+        r = model_registry.verify_installed(m, models_dir)
+        r["name"] = m.name
+        results.append(r)
+    any_mismatch = any(r["match"] == "mismatch" for r in results)
+    print(json.dumps({"models_dir": models_dir, "results": results,
+                      "any_mismatch": any_mismatch},
+                      indent=2, ensure_ascii=not UNICODE_OK))
+    return 1 if any_mismatch else 0
+
+
+def _print_verify_report(targets: List[Model], models_dir: str,
+                         color: bool) -> int:
+    red, bold, reset = (RED, BOLD, RESET) if color else ("", "", "")
+    _safe_print(f"{bold}ATLAS model verify{reset} {DASH} "
+                f"hashing installed models in {models_dir}")
     _safe_print()
     if not targets:
         _safe_print("  No installed models to verify.")
@@ -1165,15 +1244,14 @@ def _emit_verify(args: argparse.Namespace, color: bool) -> int:
     for m in targets:
         status, msg = _verify_one(m, models_dir)
         icon = _verify_icon(status, color)
-        name = f"{BOLD}{m.name}{RESET}" if color else m.name
-        _safe_print(f"  {icon}  {name}")
+        _safe_print(f"  {icon}  {bold}{m.name}{reset}")
         _safe_print(f"      {msg}")
         if status == "mismatch":
             any_mismatch = True
     _safe_print()
     if any_mismatch:
-        _safe_print(f"  {RED if color else ''}One or more models failed "
-                    f"SHA verification.{RESET if color else ''} The file "
+        _safe_print(f"  {red}One or more models failed "
+                    f"SHA verification.{reset} The file "
                     f"may be corrupted, OR the registry's expected SHA is "
                     f"stale (upstream re-uploaded). Re-install with "
                     f"`atlas model install <name> --no-resume` to fetch "

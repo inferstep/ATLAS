@@ -6,6 +6,7 @@ the gguf package is not installed. The training run itself is dry-run only:
 the real run shells into the lens container, which isn't reproducible in CI.
 """
 
+import argparse
 import base64
 import importlib.util
 import json
@@ -126,6 +127,91 @@ def test_read_cvector_meta_real_gguf(tmp_path):
     assert meta["error"] == ""
 
 
+def test_read_cvector_meta_reads_the_steered_layer_from_the_tensor_name(
+        tmp_path):
+    pytest.importorskip("gguf")
+    vector = tmp_path / "v.gguf"
+    _write_control_vector(vector, dim=8)
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["steered_layer"] == 27
+    assert meta["dim"] == 8
+    assert meta["layer_count"] is None
+    assert meta["model_hint"] is None
+
+
+def test_read_cvector_meta_reads_only_the_first_direction_tensor(tmp_path):
+    gguf = pytest.importorskip("gguf")
+    import numpy as np
+    vector = tmp_path / "v.gguf"
+    writer = gguf.GGUFWriter(str(vector), arch="controlvector")
+    writer.add_tensor("other.1", np.zeros(2, dtype=np.float32))
+    writer.add_tensor("direction.27", np.zeros(8, dtype=np.float32))
+    writer.add_tensor("direction.30", np.zeros(4, dtype=np.float32))
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["steered_layer"] == 27
+    assert meta["dim"] == 8
+
+
+def test_read_cvector_meta_ignores_a_layer_count_that_is_not_a_number(tmp_path):
+    gguf = pytest.importorskip("gguf")
+    import numpy as np
+    vector = tmp_path / "v.gguf"
+    writer = gguf.GGUFWriter(str(vector), arch="controlvector")
+    writer.add_float32("controlvector.layer_count", float("nan"))
+    writer.add_tensor("direction.27", np.zeros(8, dtype=np.float32))
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["error"] == ""
+    assert meta["layer_count"] is None
+    assert meta["dim"] == 8
+    assert meta["steered_layer"] == 27
+
+
+def test_read_cvector_meta_keeps_the_dim_when_the_tensor_name_has_no_layer(
+        tmp_path):
+    gguf = pytest.importorskip("gguf")
+    import numpy as np
+    vector = tmp_path / "v.gguf"
+    writer = gguf.GGUFWriter(str(vector), arch="controlvector")
+    writer.add_tensor("direction.final", np.zeros(8, dtype=np.float32))
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["error"] == ""
+    assert meta["dim"] == 8
+    assert meta["steered_layer"] is None
+
+
+def test_read_cvector_meta_reports_a_gguf_that_does_not_parse(tmp_path):
+    pytest.importorskip("gguf")
+    broken = tmp_path / "broken.gguf"
+    broken.write_bytes(b"GGUF" + b"\x00" * 100)
+
+    meta = asa._read_cvector_meta(str(broken))
+
+    assert meta["present"] is True
+    assert meta["error"].startswith("gguf parse failed: ")
+    assert meta["dim"] is None
+    assert meta["steered_layer"] is None
+
+
 # ---------------------------------------------------------------------------
 # atlas asa check verdicts
 # ---------------------------------------------------------------------------
@@ -237,6 +323,99 @@ def test_check_json_output_for_unreachable_server(monkeypatch, capsys):
         assert key in payload, f"missing {key}"
     assert payload["verdict"] == "incompatible"
     assert payload["exit_code"] == 2
+
+
+def test_check_prints_the_server_and_the_vector_for_a_compat_verdict(
+        monkeypatch, capsys):
+    monkeypatch.setattr(asa, "_check_asa", lambda root: asa.ASACheckVerdict(
+        verdict="compat", reason="Vector matches.", probe=_probe(),
+        vector_path="/models/v.gguf", vector_present=True,
+        vector_size_bytes=104, vector_dim=4096, vector_layer_count=36,
+        vector_model_hint="testarch", vector_model_marker="test-model"))
+
+    rc = asa.main(["check", "--no-color"])
+
+    assert rc == 0
+    assert capsys.readouterr().out == (
+        "atlas asa check  verdict: compat\n"
+        "  llama-server: http://test-llama:8080 (reachable)\n"
+        "  model:        test-model.gguf\n"
+        "  embed dim:    4096\n"
+        "  per-layer hidden states (research build): yes\n"
+        "  vector path:  /models/v.gguf\n"
+        "  vector size:  104 bytes\n"
+        "  vector dim:   4096\n"
+        "  layer count:  36\n"
+        "  model hint:   testarch\n"
+        "  model marker: test-model\n"
+        "\n"
+        "  Vector matches.\n")
+
+
+def test_check_prints_placeholders_and_the_doctor_hint_when_not_compat(
+        monkeypatch, capsys):
+    """A vector with no readable dim, no layer count, no hint and no marker,
+    on a server that reports no model name or per-layer hidden states."""
+    monkeypatch.setattr(asa, "_check_asa", lambda root: asa.ASACheckVerdict(
+        verdict="needs-build", reason="Marker is missing.",
+        probe=_probe(model_name="", patch=False),
+        vector_path="/models/v.gguf", vector_present=True,
+        vector_size_bytes=104))
+
+    rc = asa.main(["check", "--no-color"])
+
+    assert rc == 1
+    assert capsys.readouterr().out == (
+        "atlas asa check  verdict: needs-build\n"
+        "  llama-server: http://test-llama:8080 (reachable)\n"
+        "  model:        (unknown)\n"
+        "  embed dim:    4096\n"
+        "  per-layer hidden states (research build): no\n"
+        "  vector path:  /models/v.gguf\n"
+        "  vector size:  104 bytes\n"
+        "  vector dim:   (unverified)\n"
+        "  model marker: (missing)\n"
+        "\n"
+        "  Marker is missing.\n"
+        "\n"
+        "  This is the ASA-only view. `atlas doctor` runs the full stack "
+        "diagnosis (service health, auth, disk, lens/ASA state) if the fix "
+        "above isn't enough.\n")
+
+
+def test_check_prints_no_server_or_vector_details_when_unreachable(
+        monkeypatch, capsys):
+    monkeypatch.setattr(asa, "_check_asa", lambda root: asa.ASACheckVerdict(
+        verdict="incompatible", reason="server down",
+        probe=_probe(reachable=False), vector_path="/models/v.gguf"))
+
+    rc = asa.main(["check", "--no-color"])
+
+    assert rc == 2
+    assert capsys.readouterr().out == (
+        "atlas asa check  verdict: incompatible\n"
+        "  llama-server: http://test-llama:8080 (unreachable)\n"
+        "  vector path:  /models/v.gguf\n"
+        "\n"
+        "  server down\n"
+        "\n"
+        "  This is the ASA-only view. `atlas doctor` runs the full stack "
+        "diagnosis (service health, auth, disk, lens/ASA state) if the fix "
+        "above isn't enough.\n")
+
+
+def test_check_colours_the_header_and_the_verdict_on_a_colour_terminal(
+        monkeypatch, capsys):
+    monkeypatch.setattr(asa, "_check_asa", lambda root: asa.ASACheckVerdict(
+        verdict="needs-build", reason="Marker is missing.",
+        probe=_probe(reachable=False)))
+
+    asa._emit_check(argparse.Namespace(json=False), color=True)
+
+    first_line = capsys.readouterr().out.splitlines()[0]
+    assert first_line == (
+        f"{asa.BOLD}atlas asa check{asa.RESET}  "
+        f"verdict: {asa.YELL}needs-build{asa.RESET}")
 
 
 # ---------------------------------------------------------------------------

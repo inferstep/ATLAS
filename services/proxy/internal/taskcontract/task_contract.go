@@ -1,6 +1,6 @@
 // Package taskcontract holds the words of what a request asked for: the task
 // contract, the obligations it creates and the verification it requires. What
-// reads those words against a run stays in the proxy's main package.
+// reads those words against a run stays in the proxy's package app.
 package taskcontract
 
 import (

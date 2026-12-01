@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -278,20 +279,34 @@ func pipeAssertion(seg string) bool {
 	}
 	switch filepath.Base(f[0]) {
 	case "grep", "egrep", "fgrep", "rg":
-		for _, a := range f[1:] {
-			if a == "-v" || a == "-c" || a == "-L" || a == "--invert-match" || a == "--count" ||
-				(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "vcL")) {
-				return false
-			}
-		}
-		return true
+		return !grepInverts(f[1:])
 	case "diff", "cmp":
 		return true
 	case "jq":
-		for _, a := range f[1:] {
-			if a == "-e" || a == "--exit-status" {
-				return true
-			}
+		return hasAnyArg(f[1:], "-e", "--exit-status")
+	}
+	return false
+}
+
+// grepInverts reports flags that invert a grep match or only count/list
+// non-matching files, so a green exit does not prove the pattern matched.
+func grepInverts(args []string) bool {
+	for _, a := range args {
+		if a == "-v" || a == "-c" || a == "-L" || a == "--invert-match" || a == "--count" {
+			return true
+		}
+		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "vcL") {
+			return true
+		}
+	}
+	return false
+}
+
+// hasAnyArg reports whether args contains any of want.
+func hasAnyArg(args []string, want ...string) bool {
+	for _, a := range args {
+		if slices.Contains(want, a) {
+			return true
 		}
 	}
 	return false
@@ -458,19 +473,27 @@ func (n *shellNesting) topLevel(c byte) bool {
 	return n.depth == 0
 }
 
+// byteAt returns s[i], or 0 when i is out of range.
+func byteAt(s string, i int) byte {
+	if i < 0 || i >= len(s) {
+		return 0
+	}
+	return s[i]
+}
+
+// isBackgroundAmpersand reports whether an `&` with neighbors prev and next is
+// a background operator rather than part of `>&`, `<&` or `&>`.
+func isBackgroundAmpersand(prev, next byte) bool {
+	return prev != '>' && prev != '<' && next != '>'
+}
+
 // shellOperatorAt returns the operator that starts at cmd[i] and its length
 // in bytes, or "" when none does. `|&` is recorded as `|` and a newline as
 // `;`. The `&` of `2>&1`, `&>` and `>&` is part of a redirection, not the
 // background operator.
 func shellOperatorAt(cmd string, i int) (op string, width int) {
 	c := cmd[i]
-	prev, next := byte(0), byte(0)
-	if i > 0 {
-		prev = cmd[i-1]
-	}
-	if i+1 < len(cmd) {
-		next = cmd[i+1]
-	}
+	prev, next := byteAt(cmd, i-1), byteAt(cmd, i+1)
 	switch {
 	case c == '&' && next == '&':
 		return "&&", 2
@@ -482,7 +505,7 @@ func shellOperatorAt(cmd string, i int) (op string, width int) {
 		return "|", 1
 	case c == ';' || c == '\n':
 		return ";", 1
-	case c == '&' && prev != '>' && prev != '<' && next != '>':
+	case c == '&' && isBackgroundAmpersand(prev, next):
 		return "&", 1
 	}
 	return "", 0
@@ -597,124 +620,6 @@ func hereDocBodiesBySegment(segs []string, bodyAt map[int]*strings.Builder) (bod
 	return bodies
 }
 
-// ShellFields splits one segment into words, honouring quotes and dropping
-// them. Redirections stay as their own words.
-func ShellFields(seg string) []string {
-	var out []string
-	var cur strings.Builder
-	inSingle, inDouble, have := false, false, false
-	for i := 0; i < len(seg); i++ {
-		c := seg[i]
-		switch {
-		case c == '\\' && !inSingle && i+1 < len(seg):
-			cur.WriteByte(seg[i+1])
-			i++
-			have = true
-		case c == '\'' && !inDouble:
-			inSingle = !inSingle
-			have = true
-		case c == '"' && !inSingle:
-			inDouble = !inDouble
-			have = true
-		case (c == ' ' || c == '\t' || c == '\n' || c == '\r') && !inSingle && !inDouble:
-			if have {
-				out = append(out, cur.String())
-				cur.Reset()
-				have = false
-			}
-		default:
-			cur.WriteByte(c)
-			have = true
-		}
-	}
-	if have {
-		out = append(out, cur.String())
-	}
-	return out
-}
-
-var envAssignmentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-
-// runnerValueFlags are `uv run` / `poetry run` options that take a value.
-var runnerValueFlags = map[string]bool{
-	"--with": true, "--with-requirements": true, "--python": true, "-p": true,
-	"--env-file": true, "--directory": true, "--project": true, "--group": true,
-	"--extra": true, "--package": true, "--index": true,
-}
-
-// timeoutValueFlags are timeout options that take a value.
-var timeoutValueFlags = map[string]bool{
-	"-s": true, "-k": true, "--signal": true, "--kill-after": true,
-}
-
-// ProgramWords strips what runs a program without being it: leading
-// environment assignments, the wrappers timeout, env, nice, nohup, time,
-// command, exec and stdbuf, and environment runners (`uv run`, `poetry run`,
-// `bundle exec`). `timeout 30 python app.py` is a run of app.py.
-func ProgramWords(words []string) []string {
-	for len(words) > 0 {
-		w := words[0]
-		switch {
-		case envAssignmentRe.MatchString(w):
-			words = words[1:]
-		case w == "time" || w == "command" || w == "exec" || w == "nohup":
-			words = words[1:]
-		case w == "env":
-			words = dropEnvOptions(words[1:])
-		case w == "nice":
-			words = words[1:]
-			if len(words) > 1 && words[0] == "-n" {
-				words = words[2:]
-			}
-		case w == "stdbuf":
-			words = dropOptions(words[1:], nil)
-		case w == "timeout":
-			words = dropOptions(words[1:], timeoutValueFlags)
-			if len(words) > 0 {
-				words = words[1:] // the duration
-			}
-		case (w == "uv" || w == "poetry" || w == "pipenv" || w == "pdm" || w == "rye") && len(words) > 1 && words[1] == "run":
-			words = runnerProgramWords(words[2:])
-		case w == "bundle" && len(words) > 1 && words[1] == "exec":
-			words = words[2:]
-		default:
-			return words
-		}
-	}
-	return words
-}
-
-// dropOptions removes the options words start with, and the value that
-// follows each option named in withValue.
-func dropOptions(words []string, withValue map[string]bool) []string {
-	for len(words) > 0 && strings.HasPrefix(words[0], "-") {
-		if withValue[words[0]] && len(words) > 1 {
-			words = words[1:]
-		}
-		words = words[1:]
-	}
-	return words
-}
-
-// dropEnvOptions removes the options and variable assignments env reads
-// before the command it runs.
-func dropEnvOptions(words []string) []string {
-	for len(words) > 0 && (strings.HasPrefix(words[0], "-") || envAssignmentRe.MatchString(words[0])) {
-		words = words[1:]
-	}
-	return words
-}
-
-// runnerProgramWords are the words of what an environment runner runs, past
-// its options. A Python script it is given runs under python.
-func runnerProgramWords(words []string) []string {
-	words = dropOptions(words, runnerValueFlags)
-	if len(words) > 0 && strings.HasSuffix(words[0], ".py") {
-		return append([]string{"python"}, words...) // `uv run app.py`
-	}
-	return words
-}
-
 // staticTools are programs whose green exit can only mean the code is well
 // formed: linters, type-checkers, formatters and compilers.
 var staticTools = map[string]bool{
@@ -790,6 +695,59 @@ func onlyVersionOrHelp(args []string) bool {
 	return true
 }
 
+// probePrograms are HTTP clients whose body fetch counts as an evidence probe.
+var probePrograms = map[string]bool{
+	"curl": true, "wget": true, "http": true, "https": true, "httpie": true,
+}
+
+// interpreterCheckFlags maps each script interpreter to the flags that only
+// parse or syntax-check its input instead of running it.
+var interpreterCheckFlags = map[string][]string{
+	"node":    {"--check", "-c"},
+	"nodejs":  {"--check", "-c"},
+	"ruby":    {"-c"},
+	"perl":    {"-c"},
+	"php":     {"-l"},
+	"lua":     nil,
+	"luajit":  nil,
+	"Rscript": nil,
+	"julia":   nil,
+	"elixir":  nil,
+}
+
+type subcommandRule struct {
+	runs   []string
+	checks []string
+}
+
+// subcommandRules maps CLI tools to their executing and static-checking subcommands.
+var subcommandRules = map[string]subcommandRule{
+	"deno":    {runs: []string{"run", "test", "eval", "serve", "task", "bench"}, checks: []string{"check", "lint", "fmt", "doc", "compile"}},
+	"go":      {runs: []string{"test", "run"}, checks: []string{"build", "vet", "fmt"}},
+	"cargo":   {runs: []string{"test", "run", "bench"}, checks: []string{"build", "check", "clippy", "fmt", "doc"}},
+	"dotnet":  {runs: []string{"test", "run"}, checks: []string{"build", "format"}},
+	"mvn":     {runs: []string{"test", "verify", "run", "bootRun"}, checks: []string{"compile", "build", "package", "check", "assemble"}},
+	"mvnw":    {runs: []string{"test", "verify", "run", "bootRun"}, checks: []string{"compile", "build", "package", "check", "assemble"}},
+	"gradle":  {runs: []string{"test", "verify", "run", "bootRun"}, checks: []string{"compile", "build", "package", "check", "assemble"}},
+	"gradlew": {runs: []string{"test", "verify", "run", "bootRun"}, checks: []string{"compile", "build", "package", "check", "assemble"}},
+}
+
+var jvmLaunchers = map[string]bool{
+	"java": true, "kotlin": true, "scala": true,
+}
+
+var packageManagers = map[string]bool{
+	"npm": true, "pnpm": true, "yarn": true,
+}
+
+var npxRunners = map[string]bool{
+	"npx": true, "pnpx": true, "bunx": true,
+}
+
+var makeTools = map[string]bool{
+	"make": true, "gmake": true, "just": true, "task": true,
+}
+
 // SegmentEvidenceKind classifies one segment by the program it runs.
 func SegmentEvidenceKind(seg string) CommandEvidenceKind {
 	t := strings.TrimSpace(seg)
@@ -815,48 +773,8 @@ func SegmentEvidenceKind(seg string) CommandEvidenceKind {
 		return pythonEvidenceKind(args)
 	}
 
-	switch prog {
-	case "curl", "wget", "http", "https", "httpie":
-		if headOnlyProbeRe.MatchString(t) {
-			return EvidenceNone
-		}
-		return evidenceProbe
-	case "node", "nodejs":
-		return scriptInterpreterKind(args, []string{"--check", "-c"})
-	case "ruby":
-		return scriptInterpreterKind(args, []string{"-c"})
-	case "perl":
-		return scriptInterpreterKind(args, []string{"-c"})
-	case "php":
-		return scriptInterpreterKind(args, []string{"-l"})
-	case "lua", "luajit", "Rscript", "julia", "elixir":
-		return scriptInterpreterKind(args, nil)
-	case "deno":
-		return subcommandKind(args, []string{"run", "test", "eval", "serve", "task", "bench"},
-			[]string{"check", "lint", "fmt", "doc", "compile"})
-	case "bun":
-		return bunKind(args)
-	case "go":
-		return subcommandKind(args, []string{"test", "run"}, []string{"build", "vet", "fmt"})
-	case "cargo":
-		return subcommandKind(args, []string{"test", "run", "bench"}, []string{"build", "check", "clippy", "fmt", "doc"})
-	case "dotnet":
-		return subcommandKind(args, []string{"test", "run"}, []string{"build", "format"})
-	case "swift":
-		if len(args) > 0 && strings.HasSuffix(args[0], ".swift") {
-			return EvidenceExecution
-		}
-		return subcommandKind(args, []string{"test", "run"}, []string{"build"})
-	case "mvn", "mvnw", "gradle", "gradlew":
-		return subcommandKind(args, []string{"test", "verify", "run", "bootRun"}, []string{"compile", "build", "package", "check", "assemble"})
-	case "java", "kotlin", "scala":
-		return jvmLauncherKind(args)
-	case "npm", "pnpm", "yarn":
-		return packageScriptKind(prog, args)
-	case "npx", "pnpx", "bunx":
-		return npxToolKind(args)
-	case "make", "gmake", "just", "task":
-		return makeTargetKind(args)
+	if kind, ok := namedProgramKind(prog, t, args); ok {
+		return kind
 	}
 	// A path to a program or script: ./solve.py, bin/app. Checked after the
 	// named programs, so /usr/bin/python3 -m py_compile is still a parse.
@@ -867,6 +785,46 @@ func SegmentEvidenceKind(seg string) CommandEvidenceKind {
 		return EvidenceExecution
 	}
 	return EvidenceNone
+}
+
+// namedProgramKind classifies a recognized program by name and returns false
+// when prog is not one of the known named programs.
+func namedProgramKind(prog, seg string, args []string) (CommandEvidenceKind, bool) {
+	if flags, ok := interpreterCheckFlags[prog]; ok {
+		return scriptInterpreterKind(args, flags), true
+	}
+	if rule, ok := subcommandRules[prog]; ok {
+		return subcommandKind(args, rule.runs, rule.checks), true
+	}
+	switch {
+	case probePrograms[prog]:
+		if headOnlyProbeRe.MatchString(seg) {
+			return EvidenceNone, true
+		}
+		return evidenceProbe, true
+	case prog == "bun":
+		return bunKind(args), true
+	case prog == "swift":
+		return swiftKind(args), true
+	case jvmLaunchers[prog]:
+		return jvmLauncherKind(args), true
+	case packageManagers[prog]:
+		return packageScriptKind(prog, args), true
+	case npxRunners[prog]:
+		return npxToolKind(args), true
+	case makeTools[prog]:
+		return makeTargetKind(args), true
+	}
+	return EvidenceNone, false
+}
+
+// swiftKind classifies `swift file.swift` as execution and other invocations
+// by their subcommand.
+func swiftKind(args []string) CommandEvidenceKind {
+	if len(args) > 0 && strings.HasSuffix(args[0], ".swift") {
+		return EvidenceExecution
+	}
+	return subcommandKind(args, []string{"test", "run"}, []string{"build"})
 }
 
 // leadingSubshell returns what a segment runs in a `( … )` subshell, when
@@ -1273,19 +1231,46 @@ func RunnerEntries(command, workDir string, candidates []string) []string {
 	return out
 }
 
+var jsTestRunners = map[string]bool{
+	"jest": true, "vitest": true, "mocha": true,
+}
+
+func isPytestRun(prog string, args []string) bool {
+	return prog == "pytest" || prog == "py.test" || (isPythonProgram(prog) && pythonModule(args) == "pytest")
+}
+
+func isUnittestRun(prog string, args []string) bool {
+	return isPythonProgram(prog) && pythonModule(args) == "unittest"
+}
+
+func isGoRunOrTest(prog string, args []string) bool {
+	return prog == "go" && len(args) > 0 && (args[0] == "test" || args[0] == "run")
+}
+
+func isJSTestRun(prog string, args []string) bool {
+	if jsTestRunners[prog] {
+		return true
+	}
+	if len(args) == 0 {
+		return false
+	}
+	if packageManagers[prog] {
+		return args[0] == "test" || args[0] == "t"
+	}
+	return npxRunners[prog] && jsTestRunners[args[0]]
+}
+
 // segmentRunnerEntries returns the candidates that one segment's runner
 // discovers when it runs in dir, and none for a segment that runs no runner.
 func segmentRunnerEntries(prog string, args []string, dir, workDir string, candidates []string) []string {
 	switch {
-	case prog == "pytest" || prog == "py.test" || (isPythonProgram(prog) && pythonModule(args) == "pytest"):
+	case isPytestRun(prog, args):
 		return candidatesUnder(runnerRoots(dir, pathArgs(args, "pytest")), isPytestFile, workDir, candidates)
-	case isPythonProgram(prog) && pythonModule(args) == "unittest":
+	case isUnittestRun(prog, args):
 		return candidatesUnder([]string{dir}, isUnittestFile, workDir, candidates)
-	case prog == "go" && len(args) > 0 && (args[0] == "test" || args[0] == "run"):
+	case isGoRunOrTest(prog, args):
 		return goPackageEntries(args, dir, workDir, candidates)
-	case (prog == "npm" || prog == "yarn" || prog == "pnpm") && len(args) > 0 && (args[0] == "test" || args[0] == "t"),
-		prog == "jest" || prog == "vitest" || prog == "mocha",
-		(prog == "npx" || prog == "pnpx" || prog == "bunx") && len(args) > 0 && (args[0] == "jest" || args[0] == "vitest" || args[0] == "mocha"):
+	case isJSTestRun(prog, args):
 		return candidatesUnder([]string{dir}, isJSTestFile, workDir, candidates)
 	}
 	return nil
@@ -1450,6 +1435,26 @@ func dirHasGoTests(dir string) bool {
 	return len(matches) > 0
 }
 
+var buildSubcommandTools = map[string]bool{
+	"go": true, "cargo": true, "dotnet": true, "swift": true,
+}
+
+var jvmBuildTools = map[string]bool{
+	"mvn": true, "mvnw": true, "gradle": true, "gradlew": true,
+}
+
+// packageScriptName returns the script name invoked by npm, pnpm or yarn, or ""
+// when the command does not name a script.
+func packageScriptName(prog string, args []string) string {
+	if len(args) > 1 && (args[0] == "run" || args[0] == "run-script") {
+		return args[1]
+	}
+	if len(args) > 0 && prog != "npm" {
+		return args[0]
+	}
+	return ""
+}
+
 // compileStep reports a segment that compiles source into something a later
 // segment can run: `javac App.java`, `gcc main.c -o main`, `go build`.
 func compileStep(seg string) bool {
@@ -1461,17 +1466,12 @@ func compileStep(seg string) bool {
 	switch {
 	case compilers[prog]:
 		return true
-	case prog == "go" || prog == "cargo" || prog == "dotnet" || prog == "swift":
+	case buildSubcommandTools[prog]:
 		return subcommandKind(args, nil, []string{"build"}) == EvidenceStatic
-	case prog == "mvn" || prog == "mvnw" || prog == "gradle" || prog == "gradlew":
+	case jvmBuildTools[prog]:
 		return subcommandKind(args, nil, []string{"compile", "build", "package", "assemble"}) == EvidenceStatic
-	case prog == "npm" || prog == "pnpm" || prog == "yarn":
-		name := ""
-		if len(args) > 1 && (args[0] == "run" || args[0] == "run-script") {
-			name = args[1]
-		} else if len(args) > 0 && prog != "npm" {
-			name = args[0]
-		}
+	case packageManagers[prog]:
+		name := packageScriptName(prog, args)
 		return name != "" && buildScriptNames.MatchString(name)
 	case prog == "make" || prog == "gmake":
 		return makeTargetKind(args) == EvidenceStatic

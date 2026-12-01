@@ -1,6 +1,8 @@
 package shellcmd
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -315,3 +317,181 @@ func TestCompileStep(t *testing.T) {
 // Inline code that touches no file the session changed ran nothing the work is
 // made of. `python -c "print(1)"` must not pass the fix-intent gate or clear
 // an earlier red run of the real program.
+
+func TestPipeAssertion(t *testing.T) {
+	for seg, want := range map[string]bool{
+		"":                        false,
+		"FOO=1":                   false,
+		"grep -q Welcome":         true,
+		"egrep Welcome":           true,
+		"fgrep Welcome":           true,
+		"rg Welcome":              true,
+		"grep --color=never ok":   true,
+		"grep -v error":           false,
+		"grep -c ok":              false,
+		"grep -L ok":              false,
+		"grep --invert-match err": false,
+		"grep --count ok":         false,
+		"grep -qv error":          false,
+		"grep -qL ok":             false,
+		"rg -qc ok":               false,
+		"diff a.txt b.txt":        true,
+		"cmp a.bin b.bin":         true,
+		"jq -e .ok":               true,
+		"jq --exit-status .ok":    true,
+		"jq .ok":                  false,
+		"head -5":                 false,
+	} {
+		if got := pipeAssertion(seg); got != want {
+			t.Errorf("pipeAssertion(%q) = %v, want %v", seg, got, want)
+		}
+	}
+}
+
+func TestShellOperatorAt(t *testing.T) {
+	for _, c := range []struct {
+		cmd   string
+		index int
+		op    string
+		width int
+	}{
+		{"a && b", 2, "&&", 2},
+		{"a || b", 2, "||", 2},
+		{"a |& b", 2, "|", 2},
+		{"a | b", 2, "|", 1},
+		{"a; b", 1, ";", 1},
+		{"a\nb", 1, ";", 1},
+		{"a &", 2, "&", 1},
+		{"a & b", 2, "&", 1},
+		{"cmd 2>&1", 6, "", 0},
+		{"cmd <&0", 5, "", 0},
+		{"cmd &>out", 4, "", 0},
+		{"abc", 1, "", 0},
+	} {
+		op, width := shellOperatorAt(c.cmd, c.index)
+		if op != c.op || width != c.width {
+			t.Errorf("shellOperatorAt(%q, %d) = %q, %d; want %q, %d",
+				c.cmd, c.index, op, width, c.op, c.width)
+		}
+	}
+}
+
+func TestShellFields(t *testing.T) {
+	for _, c := range []struct {
+		seg  string
+		want []string
+	}{
+		{"a\tb\nc\rd", []string{"a", "b", "c", "d"}},
+		{`a\ b`, []string{"a b"}},
+		{`"a\"b"`, []string{`a"b`}},
+		{`'a\nb'`, []string{`a\nb`}},
+		{`echo "" ''`, []string{"echo", "", ""}},
+		{" \t\n\r ", nil},
+	} {
+		if got := ShellFields(c.seg); !slices.Equal(got, c.want) {
+			t.Errorf("ShellFields(%q) = %q, want %q", c.seg, got, c.want)
+		}
+	}
+}
+
+func TestProgramWordsWrappers(t *testing.T) {
+	for in, want := range map[string]string{
+		"command python3 app.py": "python3 app.py",
+		"exec python3 app.py":    "python3 app.py",
+		"nice python3 app.py":    "python3 app.py",
+		"timeout -s KILL":        "",
+		"pipenv run pytest":      "pytest",
+		"pdm run pytest":         "pytest",
+		"rye run pytest":         "pytest",
+		"uv sync":                "uv sync",
+		"bundle install":         "bundle install",
+	} {
+		if got := strings.Join(ProgramWords(ShellFields(in)), " "); got != want {
+			t.Errorf("ProgramWords(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSegmentEvidenceKindNamedPrograms(t *testing.T) {
+	for seg, want := range map[string]CommandEvidenceKind{
+		"http http://localhost:5000/":   evidenceProbe,
+		"https http://localhost:5000/":  evidenceProbe,
+		"httpie http://localhost:5000/": evidenceProbe,
+		"wget --spider http://x/":       EvidenceNone,
+		"nodejs --check app.js":         EvidenceStatic,
+		"nodejs app.js":                 EvidenceExecution,
+		"luajit main.lua":               EvidenceExecution,
+		"Rscript main.R":                EvidenceExecution,
+		"julia main.jl":                 EvidenceExecution,
+		"elixir main.exs":               EvidenceExecution,
+		"deno run main.ts":              EvidenceExecution,
+		"cargo test":                    EvidenceExecution,
+		"dotnet build":                  EvidenceStatic,
+		"swift test":                    EvidenceExecution,
+		"mvnw verify":                   EvidenceExecution,
+		"gradle check":                  EvidenceStatic,
+		"gradlew bootRun":               EvidenceExecution,
+		"kotlin AppKt":                  EvidenceExecution,
+		"scala App":                     EvidenceExecution,
+		"/usr/bin/java":                 EvidenceNone,
+		"pnpm dev":                      EvidenceExecution,
+		"pnpx eslint .":                 EvidenceStatic,
+		"bunx vitest":                   EvidenceExecution,
+		"gmake test":                    EvidenceExecution,
+		"just test":                     EvidenceExecution,
+		"task test":                     EvidenceExecution,
+		"./dir/":                        EvidenceNone,
+	} {
+		if got := SegmentEvidenceKind(seg); got != want {
+			t.Errorf("SegmentEvidenceKind(%q) = %s, want %s", seg, got, want)
+		}
+	}
+}
+
+func TestSegmentRunnerEntriesJSAndVariants(t *testing.T) {
+	jsCandidates := []string{"app.js", "app.test.js", "src/__tests__/util.ts"}
+	wantJS := []string{"app.test.js", "src/__tests__/util.ts"}
+	for _, cmd := range []string{
+		"npm test", "yarn t", "pnpm test",
+		"jest", "vitest", "mocha",
+		"npx jest", "pnpx vitest", "bunx mocha",
+	} {
+		if got := RunnerEntries(cmd, "/w", jsCandidates); !slices.Equal(got, wantJS) {
+			t.Errorf("RunnerEntries(%q) = %q, want %q", cmd, got, wantJS)
+		}
+	}
+	for _, cmd := range []string{"npm run build", "npx tsc", "echo jest"} {
+		if got := RunnerEntries(cmd, "/w", jsCandidates); len(got) != 0 {
+			t.Errorf("RunnerEntries(%q) = %q, want empty", cmd, got)
+		}
+	}
+	pyCandidates := []string{"app.py", "test_app.py"}
+	for _, cmd := range []string{"py.test", "python3 -m pytest"} {
+		if got := RunnerEntries(cmd, "/w", pyCandidates); !slices.Equal(got, []string{"test_app.py"}) {
+			t.Errorf("RunnerEntries(%q) = %q, want [test_app.py]", cmd, got)
+		}
+	}
+	goDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(goDir, "app_test.go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := RunnerEntries("go test .", goDir, []string{"app.go", "app_test.go", "notes.py"}); !slices.Equal(got, []string{"app.go", "app_test.go"}) {
+		t.Errorf("RunnerEntries(%q) = %q, want [app.go app_test.go]", "go test .", got)
+	}
+}
+
+func TestCompileStepEdgeCases(t *testing.T) {
+	for seg, want := range map[string]bool{
+		"":                     false,
+		"FOO=1":                false,
+		"npm run-script build": true,
+		"npm build":            false,
+		"npm run lint":         false,
+		"gmake":                true,
+		"gmake test":           false,
+	} {
+		if got := compileStep(seg); got != want {
+			t.Errorf("compileStep(%q) = %v, want %v", seg, got, want)
+		}
+	}
+}
