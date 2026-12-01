@@ -2907,7 +2907,7 @@ func TestADeclaredWorkRequestIsNeverTieredAsAQuestion(t *testing.T) {
 		{"work never lowers a tier", &taskcontract.TaskContract{TaskMode: taskcontract.TaskModeWork}, Tier3Hard, Tier3Hard},
 	} {
 		if got := turnpolicy.DeclaredTier(c.tc, c.in); got != c.want {
-			t.Errorf("%s: DeclaredTier = %v, want %v", c.name, got, c.want)
+			t.Errorf("%s: declaredTier = %v, want %v", c.name, got, c.want)
 		}
 	}
 	// handleAgent applies it once the contract is validated, and resets the
