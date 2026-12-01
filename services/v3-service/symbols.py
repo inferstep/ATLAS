@@ -7,6 +7,7 @@ in grammars.py (the grammars and the selector queries), edit_checks.py (the
 checks that refuse an edit) and embedded_script.py (the JavaScript and CSS
 inside HTML)."""
 
+import ast
 import contextlib
 import re
 from typing import Optional
@@ -37,46 +38,96 @@ def _symbol_index_for_python_source(source: bytes):
     function/class definition in source. Decorator-aware: function with
     @app.route(...) returns the byte range that includes the decorator,
     so callers paste the whole decorated unit."""
-    try:
-        parser = _ts.Parser(_PY_LANG)
-        tree = parser.parse(source)
-    except Exception:
+    tree = _parse_python(source)
+    if tree is None:
         return []
     out = []
     # Walk root children only — top-level definitions. Skip nested functions
     # and methods inside classes for v1 (they'd noise up the index without
     # adding much value for the kinds of references users actually make).
     for node in tree.root_node.children:
-        target = node
-        kind = None
-        if node.type == "function_definition":
-            kind = "function"
-        elif node.type == "class_definition":
-            kind = "class"
-        elif node.type == "decorated_definition":
-            for child in node.children:
-                if child.type == "function_definition":
-                    target = child
-                    kind = "function"
-                    break
-                if child.type == "class_definition":
-                    target = child
-                    kind = "class"
-                    break
-            # Use the wrapper's byte range so the decorator is included
-        if not kind:
+        definition = _definition_under(node)
+        if definition is None:
             continue
-        # Find name child of the function/class itself
-        name = None
-        for child in target.children:
-            if child.type == "identifier":
-                name = source[child.start_byte:child.end_byte].decode("utf-8", errors="replace")
-                break
+        name = _first_identifier(definition, source)
         if not name:
             continue
         # Use outer node's byte range (decorator wrapper if present)
-        out.append((name, kind, node.start_byte, node.end_byte))
+        out.append((name, _DEFINITION_KINDS[definition.type], node.start_byte, node.end_byte))
     return out
+
+
+def _parse_python(source: bytes):
+    """The syntax tree of a Python source, or None when the parse fails.
+    Without tree-sitter the parse fails, because the name _ts is not bound."""
+    try:
+        return _ts.Parser(_PY_LANG).parse(source)
+    except Exception:
+        return None
+
+
+def _node_text(node, source: bytes) -> str:
+    return source[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
+
+
+_DEFINITION_KINDS = {"function_definition": "function", "class_definition": "class"}
+
+
+def _definition_under(node):
+    """The function or class definition that a top-level node is, also when
+    a decorator wraps it; None for each other statement."""
+    if node.type in _DEFINITION_KINDS:
+        return node
+    if node.type == "decorated_definition":
+        for child in node.children:
+            if child.type in _DEFINITION_KINDS:
+                return child
+    return None
+
+
+def _first_identifier(node, source: bytes) -> Optional[str]:
+    """The text of the first identifier directly under a node: for a
+    definition, its name. None when the node has no identifier."""
+    for child in node.children:
+        if child.type == "identifier":
+            return _node_text(child, source)
+    return None
+
+
+def _python_definitions_by_name(file_map: dict) -> dict:
+    """{name: [(path, kind, start_byte, end_byte, source_bytes)]} for the
+    top-level definitions of the .py files in file_map."""
+    index: dict = {}
+    for path, source_text in (file_map or {}).items():
+        if not path.lower().endswith(".py"):
+            continue
+        try:
+            source_bytes = source_text.encode("utf-8")
+        except (UnicodeEncodeError, AttributeError):
+            continue
+        for name, kind, sb, eb in _symbol_index_for_python_source(source_bytes):
+            index.setdefault(name, []).append((path, kind, sb, eb, source_bytes))
+    return index
+
+
+def _snippet_match(sym: str, hit: tuple, max_lines_per_snippet: int) -> dict:
+    """The matched entry of symbol_index for the one definition of sym."""
+    path, kind, sb, eb, source_bytes = hit
+    snippet = source_bytes[sb:eb].decode("utf-8", errors="replace")
+    # Trim very long snippets — keep the head only. The model can
+    # read_file for the full content if it actually needs it.
+    snippet_lines = snippet.split("\n")
+    truncated = len(snippet_lines) > max_lines_per_snippet
+    if truncated:
+        snippet = "\n".join(snippet_lines[:max_lines_per_snippet]) + f"\n# ... ({len(snippet_lines) - max_lines_per_snippet} more lines truncated)"
+    return {
+        "name": sym,
+        "kind": kind,
+        "file": path,
+        "snippet": snippet,
+        "n_lines": len(snippet_lines),
+        "truncated": truncated,
+    }
 
 
 def symbol_index(file_map: dict, candidate_symbols: list, max_snippets: int = 3, max_lines_per_snippet: int = 200) -> dict:
@@ -91,54 +142,25 @@ def symbol_index(file_map: dict, candidate_symbols: list, max_snippets: int = 3,
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return {"matched": [], "skipped": [{"name": s, "reason": "tree-sitter not installed"} for s in candidate_symbols]}
 
-    # Build {symbol_name: [(file, kind, start_byte, end_byte)]} index
-    index: dict = {}
-    for path, source_text in (file_map or {}).items():
-        if not path.lower().endswith(".py"):
-            continue
-        try:
-            source_bytes = source_text.encode("utf-8")
-        except (UnicodeEncodeError, AttributeError):
-            continue
-        for name, kind, sb, eb in _symbol_index_for_python_source(source_bytes):
-            index.setdefault(name, []).append((path, kind, sb, eb, source_bytes))
+    index = _python_definitions_by_name(file_map)
 
     matched, skipped, seen = [], [], set()
     for sym in candidate_symbols:
         if sym in seen:
             continue
         seen.add(sym)
+        hits = index.get(sym)
         if len(matched) >= max_snippets:
             skipped.append({"name": sym, "reason": "snippet cap reached"})
-            continue
-        hits = index.get(sym)
-        if not hits:
+        elif not hits:
             skipped.append({"name": sym, "reason": "not defined in scanned project files"})
-            continue
-        if len(hits) > 1:
+        elif len(hits) > 1:
             # Ambiguous — multiple files define the same symbol. Skip
             # rather than guess; the model can read_file directly if the
             # context matters.
             skipped.append({"name": sym, "reason": f"ambiguous ({len(hits)} definitions)"})
-            continue
-        path, kind, sb, eb, source_bytes = hits[0]
-        snippet_bytes = source_bytes[sb:eb]
-        snippet = snippet_bytes.decode("utf-8", errors="replace")
-        # Trim very long snippets — keep the head only. The model can
-        # read_file for the full content if it actually needs it.
-        snippet_lines = snippet.split("\n")
-        truncated = False
-        if len(snippet_lines) > max_lines_per_snippet:
-            snippet = "\n".join(snippet_lines[:max_lines_per_snippet]) + f"\n# ... ({len(snippet_lines) - max_lines_per_snippet} more lines truncated)"
-            truncated = True
-        matched.append({
-            "name": sym,
-            "kind": kind,
-            "file": path,
-            "snippet": snippet,
-            "n_lines": len(snippet_lines),
-            "truncated": truncated,
-        })
+        else:
+            matched.append(_snippet_match(sym, hits[0], max_lines_per_snippet))
     return {"matched": matched, "skipped": skipped}
 
 
@@ -176,7 +198,7 @@ PY_BUILTINS = frozenset(
 )
 
 
-def _extract_python_imports(source: bytes) -> set:  # noqa: C901
+def _extract_python_imports(source: bytes) -> set:
     """Names introduced into the file's namespace by import statements.
 
     Handles `import foo`, `import foo.bar`, `import foo as bar`,
@@ -188,61 +210,68 @@ def _extract_python_imports(source: bytes) -> set:  # noqa: C901
     """
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return set()
-    try:
-        parser = _ts.Parser(_PY_LANG)
-        tree = parser.parse(source)
-    except Exception:
+    tree = _parse_python(source)
+    if tree is None:
         return set()
-
     imported = set()
-
-    def text_of(node):
-        return source[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
-
-    def walk(node):  # noqa: C901
-        if node.type == "import_statement":
-            for child in node.children:
-                if child.type == "dotted_name":
-                    # `import foo.bar` introduces `foo` into namespace
-                    imported.add(text_of(child).split(".")[0])
-                elif child.type == "aliased_import":
-                    # `import foo as bar` — alias is the trailing identifier
-                    last_ident = None
-                    for c in child.children:
-                        if c.type == "identifier":
-                            last_ident = c
-                    if last_ident is not None:
-                        imported.add(text_of(last_ident))
-        elif node.type == "import_from_statement":
-            past_import_kw = False
-            for child in node.children:
-                if not past_import_kw:
-                    if child.type == "import" or text_of(child) == "import":
-                        past_import_kw = True
-                    continue
-                # After `import` keyword: dotted_name, identifier,
-                # aliased_import, or wildcard_import
-                if child.type == "dotted_name":
-                    imported.add(text_of(child).split(".")[0])
-                elif child.type == "identifier":
-                    imported.add(text_of(child))
-                elif child.type == "aliased_import":
-                    last_ident = None
-                    for c in child.children:
-                        if c.type == "identifier":
-                            last_ident = c
-                    if last_ident is not None:
-                        imported.add(text_of(last_ident))
-                elif child.type == "wildcard_import":
-                    # `from foo import *` — can't enumerate without
-                    # resolving the import. Best we can do: bail out
-                    # of strict mode for this file by adding a sentinel.
-                    imported.add("*")
-        for child in node.children:
-            walk(child)
-
-    walk(tree.root_node)
+    _add_imported_names(tree.root_node, source, imported)
     return imported
+
+
+def _add_imported_names(node, source: bytes, imported: set) -> None:
+    """Add to imported the names that the import statements at and under
+    node bind."""
+    if node.type == "import_statement":
+        imported.update(_import_statement_names(node, source))
+    elif node.type == "import_from_statement":
+        imported.update(_from_import_statement_names(node, source))
+    for child in node.children:
+        _add_imported_names(child, source, imported)
+
+
+def _import_statement_names(statement, source: bytes) -> set:
+    """The names that `import foo`, `import foo.bar` and `import foo as bar`
+    bind."""
+    names = set()
+    for child in statement.children:
+        if child.type == "dotted_name":
+            # `import foo.bar` introduces `foo` into namespace
+            names.add(_node_text(child, source).split(".")[0])
+        elif child.type == "aliased_import":
+            names.update(_alias_of(child, source))
+    return names
+
+
+def _from_import_statement_names(statement, source: bytes) -> set:
+    """The names that `from foo import bar`, `from foo import bar as baz`
+    and `from foo import *` bind. A star import gives the sentinel "*"."""
+    names = set()
+    past_import_kw = False
+    for child in statement.children:
+        if not past_import_kw:
+            past_import_kw = child.type == "import" or _node_text(child, source) == "import"
+            continue
+        # After `import` keyword: dotted_name, identifier,
+        # aliased_import, or wildcard_import
+        if child.type == "dotted_name":
+            names.add(_node_text(child, source).split(".")[0])
+        elif child.type == "identifier":
+            names.add(_node_text(child, source))
+        elif child.type == "aliased_import":
+            names.update(_alias_of(child, source))
+        elif child.type == "wildcard_import":
+            # `from foo import *` — can't enumerate without
+            # resolving the import. Best we can do: bail out
+            # of strict mode for this file by adding a sentinel.
+            names.add("*")
+    return names
+
+
+def _alias_of(aliased_import, source: bytes) -> set:
+    """The alias of `foo as bar`: its trailing identifier. Empty when the
+    node has no identifier."""
+    identifiers = [c for c in aliased_import.children if c.type == "identifier"]
+    return {_node_text(identifiers[-1], source)} if identifiers else set()
 
 
 def _extract_python_call_targets(source: bytes) -> list:
@@ -252,10 +281,8 @@ def _extract_python_call_targets(source: bytes) -> list:
     matter when reporting — caller may dedup later."""
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return []
-    try:
-        parser = _ts.Parser(_PY_LANG)
-        tree = parser.parse(source)
-    except Exception:
+    tree = _parse_python(source)
+    if tree is None:
         return []
 
     out = []
@@ -291,29 +318,10 @@ def _extract_python_top_level_defs(source: bytes) -> set:
     namespace."""
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return set()
-    try:
-        parser = _ts.Parser(_PY_LANG)
-        tree = parser.parse(source)
-    except Exception:
-        return set()
-
-    names = set()
-    for node in tree.root_node.children:
-        target = node
-        if node.type == "decorated_definition":
-            for c in node.children:
-                if c.type in ("function_definition", "class_definition"):
-                    target = c
-                    break
-        if target.type in ("function_definition", "class_definition"):
-            for c in target.children:
-                if c.type == "identifier":
-                    names.add(source[c.start_byte:c.end_byte].decode("utf-8", errors="replace"))
-                    break
-    return names
+    return {name for name, _kind, _start, _end in _symbol_index_for_python_source(source)}
 
 
-def _extract_python_bound_names(source: bytes) -> set:  # noqa: C901
+def _extract_python_bound_names(source: bytes) -> set:
     """Every name BOUND anywhere in the file — assignment targets, function
     and lambda parameters, for / with-as / except-as / comprehension
     targets, walrus, global/nonlocal, and def/class names at any nesting.
@@ -329,66 +337,73 @@ def _extract_python_bound_names(source: bytes) -> set:  # noqa: C901
     """
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return set()
-    try:
-        parser = _ts.Parser(_PY_LANG)
-        tree = parser.parse(source)
-    except Exception:
+    tree = _parse_python(source)
+    if tree is None:
         return set()
 
     names = set()
-
-    def add_pattern(node):
-        # Recursively pull bare-identifier targets from a binding pattern
-        # (a, (b, c), *rest = ...). Skip subscript/attribute targets
-        # (a[0]=, a.b=) — those don't bind a NEW bare name.
-        if node is None:
-            return
-        if node.type == "identifier":
-            names.add(source[node.start_byte:node.end_byte].decode("utf-8", "replace"))
-            return
-        if node.type in ("subscript", "attribute"):
-            return
-        for c in node.children:
-            add_pattern(c)
-
     stack = [tree.root_node]
     while stack:
         n = stack.pop()
-        t = n.type
-        if t in ("function_definition", "class_definition"):
-            nm = n.child_by_field_name("name")
-            if nm is not None and nm.type == "identifier":
-                names.add(source[nm.start_byte:nm.end_byte].decode("utf-8", "replace"))
-        if t in ("function_definition", "lambda"):
-            params = n.child_by_field_name("parameters")
-            if params is not None:
-                pstack = list(params.children)
-                while pstack:
-                    p = pstack.pop()
-                    if p.type == "identifier":
-                        names.add(source[p.start_byte:p.end_byte].decode("utf-8", "replace"))
-                    elif p.type in ("subscript", "attribute", "default_parameter",
-                                    "typed_parameter", "typed_default_parameter",
-                                    "list_splat_pattern", "dictionary_splat_pattern"):
-                        # descend, but a default_parameter's VALUE isn't a binding —
-                        # take only its leading identifier target.
-                        for c in p.children:
-                            if c.type == "identifier":
-                                names.add(source[c.start_byte:c.end_byte].decode("utf-8", "replace"))
-                                break
-                            pstack.append(c)
-        elif t in ("assignment", "augmented_assignment", "named_expression"):
-            add_pattern(n.child_by_field_name("left") or n.child_by_field_name("name"))
-        elif t in ("for_statement", "for_in_clause"):
-            add_pattern(n.child_by_field_name("left"))
-        elif t == "as_pattern":  # with ... as X / except ... as X
-            add_pattern(n.child_by_field_name("alias") or (n.children[-1] if n.children else None))
-        elif t in ("global_statement", "nonlocal_statement"):
-            for c in n.children:
-                if c.type == "identifier":
-                    names.add(source[c.start_byte:c.end_byte].decode("utf-8", "replace"))
+        _add_names_bound_by(n, source, names)
         stack.extend(n.children)
     return names
+
+
+def _add_names_bound_by(n, source: bytes, names: set) -> None:
+    """Add to names what the one node n binds. The caller visits its children."""
+    t = n.type
+    if t in ("function_definition", "class_definition"):
+        nm = n.child_by_field_name("name")
+        if nm is not None and nm.type == "identifier":
+            names.add(_node_text(nm, source))
+    if t in ("function_definition", "lambda"):
+        _add_parameter_names(n.child_by_field_name("parameters"), source, names)
+    elif t in ("assignment", "augmented_assignment", "named_expression"):
+        _add_pattern_names(n.child_by_field_name("left") or n.child_by_field_name("name"), source, names)
+    elif t in ("for_statement", "for_in_clause"):
+        _add_pattern_names(n.child_by_field_name("left"), source, names)
+    elif t == "as_pattern":  # with ... as X / except ... as X
+        _add_pattern_names(n.child_by_field_name("alias") or (n.children[-1] if n.children else None), source, names)
+    elif t in ("global_statement", "nonlocal_statement"):
+        names.update(_node_text(c, source) for c in n.children if c.type == "identifier")
+
+
+def _add_pattern_names(node, source: bytes, names: set) -> None:
+    """Add to names the bare-identifier targets of a binding pattern
+    (a, (b, c), *rest = ...), recursively. Skip subscript/attribute targets
+    (a[0]=, a.b=) — those don't bind a NEW bare name."""
+    if node is None:
+        return
+    if node.type == "identifier":
+        names.add(_node_text(node, source))
+        return
+    if node.type in ("subscript", "attribute"):
+        return
+    for c in node.children:
+        _add_pattern_names(c, source, names)
+
+
+def _add_parameter_names(params, source: bytes, names: set) -> None:
+    """Add to names the parameters of a function or a lambda. params is its
+    parameter list, or None when it has none."""
+    if params is None:
+        return
+    pstack = list(params.children)
+    while pstack:
+        p = pstack.pop()
+        if p.type == "identifier":
+            names.add(_node_text(p, source))
+        elif p.type in ("subscript", "attribute", "default_parameter",
+                        "typed_parameter", "typed_default_parameter",
+                        "list_splat_pattern", "dictionary_splat_pattern"):
+            # descend, but a default_parameter's VALUE isn't a binding —
+            # take only its leading identifier target.
+            for c in p.children:
+                if c.type == "identifier":
+                    names.add(_node_text(c, source))
+                    break
+                pstack.append(c)
 
 
 def build_project_symbols(file_map: dict) -> set:
@@ -446,33 +461,17 @@ def structural_score(project_symbols, candidate_code: str,
 
     has_wildcard = "*" in imports
     if has_wildcard:
-        # Star import in scope → can't reliably mark anything unresolved.
-        # Be lenient and only flag calls that aren't obviously local /
-        # builtin — wildcard might supply the rest.
-        pass
-
-    unresolved = []
-    seen_unresolved = set()
-    for name in calls:
-        if name in seen_unresolved:
-            continue
-        if name in local_defs:
-            continue
-        if name in imports:
-            continue
-        if name in bound:  # local var / param / loop target / nested def
-            continue
-        if name in PY_BUILTINS:
-            continue
-        if name in (project_symbols or set()):
-            continue
-        if has_wildcard:
-            # Wildcard import might supply this — treat as resolved-by-
-            # wildcard rather than unresolved. False negatives possible
-            # but better than blocking valid code.
-            continue
-        seen_unresolved.add(name)
-        unresolved.append(name)
+        # Wildcard import might supply any name — treat each call as
+        # resolved-by-wildcard rather than unresolved. False negatives
+        # possible but better than blocking valid code.
+        unresolved = []
+    else:
+        # bound: local var / param / loop target / nested def
+        known_in_file = local_defs | imports | bound | PY_BUILTINS
+        project = project_symbols or set()
+        # Each unresolved name once, in the order of its first call.
+        unresolved = list(dict.fromkeys(
+            name for name in calls if name not in known_in_file and name not in project))
 
     return {
         "ok": True,
@@ -894,35 +893,46 @@ def _python_top_level_bindings(text: str):
     "__main__":` block: its names exist only when the file runs as a script.
     None when the text does not parse.
     """
-    import ast as _ast
     try:
-        tree = _ast.parse(text)
+        tree = ast.parse(text)
     except (SyntaxError, ValueError):
         return None
     out = {}
-    for node in tree.body:
-        if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
-            out[node.name] = "def"
-        elif isinstance(node, _ast.ClassDef):
-            out[node.name] = "class"
-        elif isinstance(node, _ast.Assign) or (
-                isinstance(node, _ast.AnnAssign) and node.value is not None):
-            targets = node.targets if isinstance(node, _ast.Assign) else [node.target]
-            for target in targets:
-                for n in _ast.walk(target):
-                    if isinstance(n, _ast.Name) and isinstance(n.ctx, _ast.Store):
-                        out[n.id] = "assign"
-        elif isinstance(node, _ast.ImportFrom):
-            module = "." * node.level + (node.module or "")
-            for alias in node.names:
-                if alias.name != "*":
-                    out[alias.asname or alias.name] = "import:" + module
-        elif isinstance(node, _ast.Import):
-            for alias in node.names:
-                # `import pkg.util` binds `pkg`, and what it imports is
-                # pkg.util: the module is what says where the name comes from.
-                out[alias.asname or alias.name.split(".")[0]] = "import:" + alias.name
+    for statement in tree.body:
+        out.update(_statement_bindings(statement))
     return out
+
+
+def _statement_bindings(node) -> dict:
+    """What one top-level statement binds, in the form of
+    _python_top_level_bindings. Empty for a statement that binds no name."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return {node.name: "def"}
+    if isinstance(node, ast.ClassDef):
+        return {node.name: "class"}
+    if isinstance(node, ast.Assign):
+        return _assigned_names(node.targets)
+    if isinstance(node, ast.AnnAssign) and node.value is not None:
+        return _assigned_names([node.target])
+    if isinstance(node, ast.ImportFrom):
+        module = "." * node.level + (node.module or "")
+        return {alias.asname or alias.name: "import:" + module
+                for alias in node.names if alias.name != "*"}
+    if isinstance(node, ast.Import):
+        # `import pkg.util` binds `pkg`, and what it imports is
+        # pkg.util: the module is what says where the name comes from.
+        return {alias.asname or alias.name.split(".")[0]: "import:" + alias.name
+                for alias in node.names}
+    return {}
+
+
+def _assigned_names(targets: list) -> dict:
+    """{name: "assign"} for each bare name that the targets of an assignment
+    store. `a[0] = 1` and `a.b = 1` store no bare name."""
+    return {n.id: "assign"
+            for target in targets
+            for n in ast.walk(target)
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
 
 
 def _project_module_names(project_files) -> set:
@@ -987,7 +997,7 @@ def dropped_top_level_names(incumbent_text: str, candidate_text: str,
     return sorted(dropped)
 
 
-def embedded_script_check(path: str, source_text: str, previous_text: str = "") -> dict:  # noqa: C901
+def embedded_script_check(path: str, source_text: str, previous_text: str = "") -> dict:
     """Syntax-check the JavaScript / CSS embedded in `source_text`.
 
     Handles two carriers:
@@ -1018,7 +1028,7 @@ def embedded_script_check(path: str, source_text: str, previous_text: str = "") 
     if len(source) > _EMBEDDED_MAX_BYTES:
         return {"ok": True, "findings": [], "skipped": "source larger than the embedded-check cap"}
 
-    if not (p.endswith(_EMBEDDED_HTML_EXTS) or p.endswith(".py")):
+    if not p.endswith((*_EMBEDDED_HTML_EXTS, ".py")):
         return {"ok": True, "findings": []}
     try:
         blocks = embedded_script_blocks_for(path, source_text)
@@ -1027,48 +1037,58 @@ def embedded_script_check(path: str, source_text: str, previous_text: str = "") 
 
     findings = []
     for kind, offset, body, where in blocks:
-        defect = ""
         try:
-            if kind == "javascript":
-                hit = _js_error(body)
-                if hit is None:
-                    # Parses, but a repeated lexical binding still refuses to
-                    # run — checked second because a broken parse makes the
-                    # scope walk meaningless.
-                    hit = _js_redeclaration(body)
-                    if hit is not None:
-                        defect = "redeclaration"
-            else:
-                hit = _css_error(body)
+            hit, defect = _embedded_block_defect(kind, body)
         except Exception as e:
             return {"ok": False, "error": f"parse failed: {type(e).__name__}: {e}"}
         if hit is None:
             continue
-        block_offset, message, hint = hit[0], hit[1], hit[2]
-        opener_offset = hit[3] if len(hit) > 3 else None
-        line, column, text = _line_at(source, offset + block_offset)
-        finding = {
-            "line": line,
-            "column": column,
-            "kind": kind,
-            "defect": defect,
-            "where": where,
-            "message": message,
-            "hint": hint,
-            "text": text,
-        }
-        if opener_offset is not None:
-            oline, _ocol, otext = _line_at(source, offset + opener_offset)
-            if oline != line:
-                # The line the model has to look at. Reporting only the
-                # parser's stopping point sends it to fix a line it never
-                # touched.
-                finding["opened_line"] = oline
-                finding["opened_text"] = otext
-        findings.append(finding)
+        findings.append(_embedded_finding(source, offset, kind, where, hit, defect))
         if len(findings) >= _EMBEDDED_MAX_FINDINGS:
             break
     if previous_text and len(findings) < _EMBEDDED_MAX_FINDINGS:
         findings.extend(_stopped_loop_findings(path, source, previous_text, blocks))
     findings.sort(key=lambda f: f["line"])
     return {"ok": True, "findings": findings[:_EMBEDDED_MAX_FINDINGS]}
+
+
+def _embedded_block_defect(kind: str, body: bytes) -> tuple:
+    """(hit, defect) for one embedded block. hit is what its checker found,
+    or None for a clean block. defect is "redeclaration" for a repeated
+    lexical binding and "" for each other finding."""
+    if kind != "javascript":
+        return _css_error(body), ""
+    hit = _js_error(body)
+    if hit is not None:
+        return hit, ""
+    # Parses, but a repeated lexical binding still refuses to run — checked
+    # second because a broken parse makes the scope walk meaningless.
+    hit = _js_redeclaration(body)
+    return hit, "redeclaration" if hit is not None else ""
+
+
+def _embedded_finding(source: bytes, offset: int, kind: str, where: str, hit: tuple, defect: str) -> dict:
+    """One finding of embedded_script_check, against the lines of the file.
+    offset is where the block starts in source."""
+    block_offset, message, hint = hit[0], hit[1], hit[2]
+    opener_offset = hit[3] if len(hit) > 3 else None
+    line, column, text = _line_at(source, offset + block_offset)
+    finding = {
+        "line": line,
+        "column": column,
+        "kind": kind,
+        "defect": defect,
+        "where": where,
+        "message": message,
+        "hint": hint,
+        "text": text,
+    }
+    if opener_offset is not None:
+        oline, _ocol, otext = _line_at(source, offset + opener_offset)
+        if oline != line:
+            # The line the model has to look at. Reporting only the
+            # parser's stopping point sends it to fix a line it never
+            # touched.
+            finding["opened_line"] = oline
+            finding["opened_text"] = otext
+    return finding
