@@ -347,6 +347,12 @@ def test_the_bugfind_check_passes_only_the_actual_mechanism(rel, tmp_path, answe
     assert passed is passes
 
 
+def test_the_toml_task_gives_the_file_that_holds_the_syntax_check(rel):
+    task = rel.TASKS["smallrung_toml"]
+    assert task.must_exist == ("executor_languages.py",)
+    assert "def _syntax_check_impl" in task.files["executor_languages.py"]
+
+
 # --- V3 is always on -------------------------------------------------------
 #
 # The runners measure the shipped system. No request field turns V3 off: the
