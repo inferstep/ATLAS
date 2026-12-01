@@ -21,6 +21,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "v3-service"))
 
+import pytest
+
 import candidate_cases
 import stage_telemetry
 
@@ -315,3 +317,51 @@ def test_a_candidate_that_failed_a_project_check_cannot_agree_its_way_in():
     assert candidate_cases._failed_a_project_check(failed_import)
     assert not candidate_cases._failed_a_project_check(unavailable)
     assert not candidate_cases._failed_a_project_check({})
+
+
+def test_tied_clusters_keep_the_first_group_and_report_distinct_programs():
+    codes = ["print(1)", "print(2)", "print(1+0)", "print(2+0)", "print(1)"]
+    cases = [_case(), _case3("unused")]
+    mark = candidate_cases._CONSENSUS_MARK
+    outputs = {"print(1)": mark + "old" + mark + " one ", "print(1+0)": mark + "one",
+               "print(2)": mark + "two", "print(2+0)": mark + "two"}
+    calls = []
+    events = []
+
+    def sandbox(probe, files):
+        code = files[candidate_cases._CANDIDATE_FILE]
+        calls.append((code, files["input.txt"]))
+        return True, outputs[code], ""
+
+    winners = candidate_cases._consensus_winners(
+        _cands(*codes), cases, sandbox, lambda *args, **data: events.append((args, data)), "input.txt")
+
+    assert calls == [(code, case.input_str) for code in codes for case in cases]
+    assert [winner["index"] for winner in winners] == [0, 2, 4]
+    assert events == [(("consensus", "2/5 distinct candidates agree"), {"cluster": 2, "clusters": 2})]
+
+
+@pytest.mark.parametrize("bad_result", [
+    (False, candidate_cases._CONSENSUS_MARK + "answer", ""),
+    (True, "unmarked output", ""),
+    (True, None, ""),
+    (True, candidate_cases._CONSENSUS_MARK + "''", ""),
+    OSError("sandbox unavailable"),
+])
+def test_one_missing_probe_answer_disqualifies_a_program(bad_result):
+    cases = [_case(), _case3("unused")]
+    calls = []
+
+    def sandbox(probe, files):
+        calls.append(files["input.txt"])
+        if files["input.txt"] == cases[0].input_str:
+            if isinstance(bad_result, OSError):
+                raise bad_result
+            return bad_result
+        return True, candidate_cases._CONSENSUS_MARK + "answer", ""
+
+    winners = candidate_cases._consensus_winners(
+        _cands("print(1)", "print(1+0)"), cases, sandbox, lambda *args, **data: None, "input.txt")
+
+    assert winners == []
+    assert calls == [cases[0].input_str, cases[1].input_str] * 2

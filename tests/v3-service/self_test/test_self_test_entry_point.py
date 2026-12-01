@@ -377,3 +377,25 @@ def test_a_stdin_candidate_still_runs_as_main(tmp_path):
     tc = type("TC", (), {"input_str": "1\n2\n3", "expected_output": "3"})()
     run = _materialise(tmp_path, candidate_cases._make_self_test(code, tc))
     assert "SELF_TEST_PASS" in run.stdout, (run.stdout, run.stderr[:400])
+
+
+@pytest.mark.parametrize("call", [
+    "other('ignored')", "open()", "open(7)", "open('out', 'ab')", "open('out', mode='x')",
+    "open('dir/file')", r"open('dir\\file')",
+])
+def test_input_search_continues_past_an_unusable_call(call):
+    assert candidate_cases._reads_input_file(call + "\nopen('first')\nopen('second')") == "first"
+
+
+@pytest.mark.parametrize("call, expected", [
+    ("files.read_text('notes')", "notes"),
+    ("files.read_bytes('data')", "data"),
+    ("Path('input')", "input"),
+    ("open('input', read_mode)", "input"),
+    ("open('input', mode=read_mode)", "input"),
+    ("open('input', encoding='ascii')", "input"),
+    ("open('')\nopen('second')", ""),
+    ("open('unfinished'", None),
+])
+def test_input_file_literals_and_unresolved_modes(call, expected):
+    assert candidate_cases._reads_input_file(call) == expected

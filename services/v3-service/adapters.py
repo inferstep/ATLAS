@@ -418,7 +418,7 @@ class LLMAdapter:
             except Exception:  # noqa: S110
                 pass
 
-    def _send(self, body: dict, call_no: int = 0) -> dict:  # noqa: C901
+    def _send(self, body: dict, call_no: int = 0) -> dict:
         """Send to llama-server via /v1/chat/completions.
 
         V3 modules generate ChatML prompts. We parse them into messages format
@@ -438,72 +438,9 @@ class LLMAdapter:
                     # offers no handle until headers arrive, which is exactly
                     # the window a cancellation has to survive.
                     with self._open_inference(payload) as resp:
-                        if not chat_body["stream"]:
-                            data = json.loads(resp.read())
-                            # Convert chat response to completions format
-                            if "choices" in data and len(data["choices"]) > 0:
-                                choice = data["choices"][0]
-                                if "message" in choice:
-                                    choice["text"] = choice["message"].get("content", "")
-                            return data
-                        # Streaming path: parse SSE chunks, accumulate
-                        # delta content, and forward each delta to the
-                        # progress callback as ("token", text). The 600s
-                        # connection timeout is per read; with continuous
-                        # token flow each read is sub-second, so a long
-                        # generation does not hit it.
-                        full = []
-                        reasoning = []
-                        usage = {}
-                        first_chunk_logged = False
-                        for raw in resp:
-                            line = raw.decode("utf-8", "replace").rstrip("\r\n")
-                            if not line.startswith("data:"):
-                                continue
-                            event = line[5:].lstrip()
-                            if event == "[DONE]":
-                                break
-                            try:
-                                chunk = json.loads(event)
-                            except json.JSONDecodeError:
-                                continue
-                            choices = chunk.get("choices") or []
-                            if choices:
-                                delta_obj = choices[0].get("delta", {}) or {}
-                                if not first_chunk_logged and delta_obj:
-                                    self._log_first_delta(delta_obj)
-                                    first_chunk_logged = True
-                                delta = delta_obj.get("content", "") or ""
-                                # Some llama.cpp builds split <think>…</think>
-                                # into delta.reasoning_content. Capture it as
-                                # a fallback so we don't end up with 2048 tok
-                                # of reasoning and zero parseable text.
-                                rdelta = delta_obj.get("reasoning_content", "") or ""
-                                if delta:
-                                    full.append(delta)
-                                    # Tagged with the call it belongs to:
-                                    # concurrent generations interleave in
-                                    # this stream, and an untagged token
-                                    # cannot be attributed to one of them.
-                                    self._emit("token", delta, call=call_no)
-                                if rdelta:
-                                    reasoning.append(rdelta)
-                            u = chunk.get("usage")
-                            if u:
-                                usage = u
-                        text = "".join(full)
-                        if not text and reasoning:
-                            # Reasoning-only response: surface it so the
-                            # parser at least sees the JSON the model
-                            # buried inside its think block.
-                            print(f"  [LLM] reasoning-only response ({len(reasoning)} chunks, "
-                                  f"{sum(len(r) for r in reasoning)} chars) — using as content",
-                                  flush=True)
-                            text = "".join(reasoning)
-                        return {
-                            "choices": [{"text": text}],
-                            "usage": usage,
-                        }
+                        if chat_body["stream"]:
+                            return self._read_stream(resp, call_no)
+                        return self._read_reply(resp)
             except (urllib.error.HTTPError, OSError) as e:
                 print(f"  [LLM] Attempt {attempt+1} failed: {e}", flush=True)
                 if attempt < 4:
@@ -515,6 +452,64 @@ class LLMAdapter:
         # for py/mixed-returns (the implicit fall-through returns None,
         # which violates the -> dict signature).
         raise RuntimeError("unreachable: _send loop must return or raise")
+
+    @staticmethod
+    def _read_reply(resp) -> dict:
+        data = json.loads(resp.read())
+        if "choices" in data and len(data["choices"]) > 0:
+            choice = data["choices"][0]
+            if "message" in choice:
+                choice["text"] = choice["message"].get("content", "")
+        return data
+
+    @staticmethod
+    def _stream_chunks(resp):
+        """Yield decoded data events until the server ends the stream."""
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if not line.startswith("data:"):
+                continue
+            event = line[5:].lstrip()
+            if event == "[DONE]":
+                break
+            try:
+                chunk = json.loads(event)
+            except json.JSONDecodeError:
+                continue
+            yield chunk
+
+    def _read_stream(self, resp, call_no: int) -> dict:
+        content = []
+        reasoning = []
+        usage = {}
+        first_delta_logged = False
+        for chunk in self._stream_chunks(resp):
+            usage = chunk.get("usage") or usage
+            choices = chunk.get("choices")
+            if not choices:
+                continue
+            delta = choices[0].get("delta")
+            if not delta:
+                continue
+            if not first_delta_logged:
+                self._log_first_delta(delta)
+                first_delta_logged = True
+            token = delta.get("content")
+            if token:
+                content.append(token)
+                self._emit("token", token, call=call_no)
+            reasoning_token = delta.get("reasoning_content")
+            if reasoning_token:
+                reasoning.append(reasoning_token)
+
+        text = "".join(content)
+        if not text and reasoning:
+            # Some servers put the entire answer in the reasoning field.
+            print(f"  [LLM] reasoning-only response ({len(reasoning)} chunks, "
+                  f"{sum(len(r) for r in reasoning)} chars) — using as content",
+                  flush=True)
+            text = "".join(reasoning)
+        return {"choices": [{"text": text}], "usage": usage}
 
     @staticmethod
     def _chat_body(body: dict) -> dict:
@@ -1042,44 +1037,49 @@ def check_registry(registry):
     startup is one that ships with them.
     """
     for adapter, entry in sorted(registry.items()):
-        support = entry.get("support")
-        if support not in SUPPORT_KINDS:
-            raise AdapterRegistryError(
-                f"{adapter}: support {support!r} is not one of {SUPPORT_KINDS}")
-        caps = set(entry.get("capabilities") or [])
-        evals = set(entry.get("evaluators") or {})
-        unmeasurable = set(entry.get("unmeasurable") or [])
-        missing = sorted(caps - evals)
-        if missing:
-            raise AdapterRegistryError(
-                f"{adapter}: declares it can measure {missing} with no evaluator "
-                "to produce the observation")
-        orphan_eval = sorted(evals - caps)
-        if orphan_eval:
-            raise AdapterRegistryError(
-                f"{adapter}: evaluates {orphan_eval} without declaring it measurable")
-        both = sorted(caps & unmeasurable)
-        if both:
-            raise AdapterRegistryError(
-                f"{adapter}: {both} declared both measurable and unmeasurable")
-        required = set()
-        for item in entry.get("requirements") or []:
-            if isinstance(item, str):
-                required.add(item)
-                continue
-            try:
-                cid, _req = item
-            except (TypeError, ValueError) as exc:
-                raise AdapterRegistryError(
-                    f"{adapter}: malformed requirement {item!r}") from exc
-            required.add(cid)
-        unregistered = sorted(required - caps - unmeasurable)
-        if unregistered:
-            raise AdapterRegistryError(
-                f"{adapter}: requires {unregistered} with no evaluator and no "
-                "registered reason; an obligation an adapter cannot measure "
-                "must be declared unmeasurable, not implied")
+        _check_registry_entry(adapter, entry)
     return True
+
+
+def _check_registry_entry(adapter, entry):
+    support = entry.get("support")
+    if support not in SUPPORT_KINDS:
+        raise AdapterRegistryError(
+            f"{adapter}: support {support!r} is not one of {SUPPORT_KINDS}")
+    caps = set(entry.get("capabilities") or [])
+    evals = set(entry.get("evaluators") or {})
+    unmeasurable = set(entry.get("unmeasurable") or [])
+    missing = sorted(caps - evals)
+    if missing:
+        raise AdapterRegistryError(
+            f"{adapter}: declares it can measure {missing} with no evaluator "
+            "to produce the observation")
+    orphan_eval = sorted(evals - caps)
+    if orphan_eval:
+        raise AdapterRegistryError(
+            f"{adapter}: evaluates {orphan_eval} without declaring it measurable")
+    both = sorted(caps & unmeasurable)
+    if both:
+        raise AdapterRegistryError(
+            f"{adapter}: {both} declared both measurable and unmeasurable")
+    required = {_requirement_id(adapter, item) for item in entry.get("requirements") or []}
+    unregistered = sorted(required - caps - unmeasurable)
+    if unregistered:
+        raise AdapterRegistryError(
+            f"{adapter}: requires {unregistered} with no evaluator and no "
+            "registered reason; an obligation an adapter cannot measure "
+            "must be declared unmeasurable, not implied")
+
+
+def _requirement_id(adapter, item):
+    if isinstance(item, str):
+        return item
+    try:
+        cid, _req = item
+    except (TypeError, ValueError) as exc:
+        raise AdapterRegistryError(
+            f"{adapter}: malformed requirement {item!r}") from exc
+    return cid
 
 
 check_registry(REGISTRY)
