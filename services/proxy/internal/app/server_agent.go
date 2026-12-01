@@ -316,22 +316,11 @@ func openEventStream(w http.ResponseWriter, ctx *AgentContext) (http.Flusher, bo
 	fmt.Fprintf(w, ": connected\n\n")
 	flusher.Flush()
 
-	// http.ResponseWriter is NOT goroutine-safe. StreamFn fires from at
-	// least two concurrent goroutines during a single agent turn:
-	//   - main agent loop (tool dispatch, LLM SSE forwarding)
-	//   - pollPromptProgress (100ms ticker emitting llm_prompt_progress)
-	// Concurrent Write+Flush calls interleave bytes and corrupt the
-	// chunked-encoding framing; the client then errors with "chunked line ends
-	// with bare LF" and drops, which the proxy sees as `context canceled`
-	// mid-prompt-eval. Serialize the writes with a per-handler mutex so chunk
-	// framing stays well-formed regardless of how fast or how concurrently
-	// events fire.
-	var streamMu sync.Mutex
+	// Stream serializes calls to StreamFn, so writes to the ResponseWriter do
+	// not interleave.
 	ctx.StreamFn = func(eventType string, data interface{}) {
 		event := wire.SSEEvent{Type: eventType, Data: data}
 		eventJSON, _ := json.Marshal(event)
-		streamMu.Lock()
-		defer streamMu.Unlock()
 		fmt.Fprintf(w, "data: %s\n\n", eventJSON)
 		flusher.Flush()
 	}

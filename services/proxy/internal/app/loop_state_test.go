@@ -612,3 +612,29 @@ func TestFilesReadAtTheSameTimeAreAllRecorded(t *testing.T) {
 		t.Error("a read recorded at the same time as another one is lost")
 	}
 }
+
+// Two goroutines call Stream at the same time with a callback that has no lock.
+// Run it under -race: without streamMu in Stream, the race detector reports the
+// increment of count.
+func TestStreamSerializesConcurrentCalls(t *testing.T) {
+	count := 0
+	ctx := &AgentContext{runSetup: runSetup{
+		StreamFn: func(string, interface{}) {
+			count++
+		},
+	}}
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 1000; j++ {
+				ctx.Stream("progress", nil)
+			}
+		}()
+	}
+	wg.Wait()
+	if count != 2000 {
+		t.Fatalf("count = %d, want 2000", count)
+	}
+}
