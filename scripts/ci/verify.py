@@ -50,6 +50,9 @@ SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
 # senders, with the task mode it declares.
 AGENT_ENDPOINT = "/v1/agent"
 SENDER_CONTRACT = "tests/contracts/test_api_version_contract.py"
+# The 4.0 plan folder stays local and must never be tracked in Git.
+PLAN_DIR = "docs/project/plan-4.0"
+PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 
 FIXES = {
     "go-proxy-vet": "Fix the line `go vet` names (run it in services/proxy/).",
@@ -112,6 +115,8 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
                and (ROOT / p).is_file() and not p.startswith(tuple(suites))]
     if any(sends_to_the_agent(p) for p in changed) and not SENDER_CONTRACT.startswith(tuple(suites)):
         suites.append(SENDER_CONTRACT)
+    if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
+        suites.append(PLAN_GUARD)
     lens = any(p.startswith("services/geometric-lens/") for p in changed)
     return list(dict.fromkeys(gates)), list(dict.fromkeys(suites)), lens
 
