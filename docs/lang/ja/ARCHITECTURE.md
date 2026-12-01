@@ -157,7 +157,7 @@ K3s デプロイパス（`scripts/install/install.sh`、`deploy/k3s/` 内のマ�
 | `candidate_route_disposition.go` | 各候補ルートがどう終わったか、その配信許可が内容のディスク到達に至ったかを追跡する |
 | `candidate_route_entry.go` | 各候補生成の試行に一意の識別子を作成し、その証拠・認可・配信の記録をリンク可能にする |
 | `evidence_staged_command.go` | 候補のバイト・ワークスペース・配信が最新である間のみ、ステージング済み検証を完了に対してクレジットする |
-| `evidence_staging_contract.go` | サンドボックスのステージングリクエスト・観測・実行予算とその識別子束ねを定義・検証する |
+| `internal/wire/staging.go` | サンドボックスのステージングリクエスト・観測・実行予算とその識別子束ねを定義・検証する |
 | `candidate_mutation_target.go` | クライアントが出力パスを宣言していないとき、パースされたミューテーションコールが候補配信を正確な対象に接地しているかチェックする |
 | `evidence_syntax.go` | プロキシの構文チェック観測を、正確な候補バイトと構造的義務に束ねられた証拠に変える |
 | `delivery_v3_fallback.go` | V3 が失敗・タイムアウトした後に書かれたファイルを追跡し、最終サマリでまだ現行の未チェック内容を開示する |

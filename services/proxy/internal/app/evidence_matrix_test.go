@@ -173,19 +173,19 @@ func assertDirectJoin(t *testing.T, row string, ev proxyEvidence,
 // stagedRun builds the request the wiring builds: one declared command, one
 // staged observation of it, bound to this world's candidate. The producer is
 // handed an observation, never a conclusion.
-func (w *matrixWorld) stagedRun(obl taskcontract.TaskObligation, outcome stagingCommandOutcome,
+func (w *matrixWorld) stagedRun(obl taskcontract.TaskObligation, outcome wire.StagingCommandOutcome,
 	mutatedTarget, mutatedWorkspace bool) verificationEvidenceRequest {
 	generation, stateHash := workspaceIdentity(w.ctx)
 	return verificationEvidenceRequest{
 		Obligation: obl,
-		Result: stagingCommandResult{
+		Result: wire.StagingCommandResult{
 			CommandIdentity: contentSHA256(obl.Subject), ObligationID: obl.ID,
 			Index: 0, Count: 1, Outcome: outcome,
 			TargetHashBefore: w.hash, TargetHashAfter: w.hash,
 			WorkspaceHashBefore: "ws-before", WorkspaceHashAfter: "ws-before",
 			MutatedTarget: mutatedTarget, MutatedWorkspace: mutatedWorkspace,
 		},
-		Identity: stagingIdentity{
+		Identity: wire.StagingIdentity{
 			RequestID: "req-matrix", InvocationID: "inv-1",
 			CandidateInstanceID: "cand-1", CandidateHash: w.hash,
 			TargetPath: w.path, BaselineIdentity: baselineIdentityFor(w.ctx, w.path),
@@ -273,7 +273,7 @@ func TestEvidenceMatrixOneDeclaredCommand(t *testing.T) {
 		}
 	}
 	ev, ok := produceDeclaredVerificationEvidence(w.ctx,
-		w.stagedRun(cmd, stagingExitedZero, false, false))
+		w.stagedRun(cmd, wire.StagingExitedZero, false, false))
 	if !ok {
 		t.Fatal("an exact declared command produced no evidence")
 	}
@@ -309,7 +309,7 @@ func TestEvidenceMatrixMultipleDeclaredCommands(t *testing.T) {
 	}
 	var evidence []proxyEvidence
 	ev, ok := produceDeclaredVerificationEvidence(w.ctx,
-		w.stagedRun(cmds[0], stagingExitedZero, false, false))
+		w.stagedRun(cmds[0], wire.StagingExitedZero, false, false))
 	if !ok {
 		t.Fatal("the first command produced no evidence")
 	}
@@ -334,7 +334,7 @@ func TestEvidenceMatrixStaleWorkspace(t *testing.T) {
 			cmd = o
 		}
 	}
-	req := w.stagedRun(cmd, stagingExitedZero, false, false)
+	req := w.stagedRun(cmd, wire.StagingExitedZero, false, false)
 	// The workspace moves while the staged command is running.
 	if err := os.WriteFile(w.path, []byte("print(8)\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestEvidenceMatrixModelGeneratedSelfTest(t *testing.T) {
 		t.Fatal("obligation refused")
 	}
 	if _, ok := produceDeclaredVerificationEvidence(w.ctx,
-		w.stagedRun(obl, stagingExitedZero, false, false)); ok {
+		w.stagedRun(obl, wire.StagingExitedZero, false, false)); ok {
 		t.Error("a model-generated self-test produced trusted evidence")
 	}
 	if len(w.obligations()) != 0 {

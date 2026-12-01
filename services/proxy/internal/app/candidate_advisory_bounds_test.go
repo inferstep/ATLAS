@@ -29,7 +29,7 @@ func TestCandidatePathBoundsAreFinite(t *testing.T) {
 	if d := v3CallTimeout(); d <= 0 || d > 10*time.Minute {
 		t.Errorf("the V3 call timeout is %v", d)
 	}
-	b := defaultStagingBudget()
+	b := wire.DefaultStagingBudget()
 	if b.MaxCommands <= 0 || b.MaxCommands > taskcontract.MaxTaskContractEntries {
 		t.Errorf("staging command ceiling is %d", b.MaxCommands)
 	}
@@ -44,7 +44,7 @@ func TestCandidatePathBoundsAreFinite(t *testing.T) {
 	}
 	// A declared set the budget cannot hold whole runs nothing at all, rather
 	// than running a prefix of it and calling the rest satisfied.
-	if ok, _ := (stagingBudget{MaxCommands: 0}).validate(); ok {
+	if ok, _ := (wire.StagingBudget{MaxCommands: 0}).Validate(); ok {
 		t.Error("a zero command budget validated")
 	}
 }

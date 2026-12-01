@@ -1,4 +1,4 @@
-package app
+package wire
 
 import (
 	"encoding/json"
@@ -9,8 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 )
 
 // The staging transport: what may be asked, what may come back, and every way
@@ -18,43 +16,43 @@ import (
 //
 // Nothing here executes anything. The contract is validation only.
 
-func stagingIdent() stagingIdentity {
-	return stagingIdentity{
+func stagingIdent() StagingIdentity {
+	return StagingIdentity{
 		RequestID: "req-1", InvocationID: "req-1:inv:1",
 		CandidateInstanceID: "req-1:inv:1:abcdef0123456789",
-		CandidateHash:       contentSHA256("print(7)\n"),
+		CandidateHash:       ContentSHA256("print(7)\n"),
 		TargetPath:          "/w/solve.py",
 		BaselineIdentity:    "syntax:base",
 		WorkspaceGeneration: 3,
-		WorkspaceStateHash:  contentSHA256("ws"),
+		WorkspaceStateHash:  ContentSHA256("ws"),
 	}
 }
 
-func stagingReq(commands ...string) stagingRequest {
-	req := stagingRequest{
-		WireVersion:    stagingWireVersion,
+func stagingReq(commands ...string) StagingRequest {
+	req := StagingRequest{
+		WireVersion:    StagingWireVersion,
 		Identity:       stagingIdent(),
 		CandidateBytes: "print(7)\n",
-		Budget:         defaultStagingBudget(),
+		Budget:         DefaultStagingBudget(),
 	}
 	for i, text := range commands {
-		req.Commands = append(req.Commands, stagingCommand{
-			Text: text, Identity: contentSHA256(text),
-			ObligationID: taskcontract.ObligationDeclaredCommand + ":" + contentSHA256(text)[:32],
+		req.Commands = append(req.Commands, StagingCommand{
+			Text: text, Identity: ContentSHA256(text),
+			ObligationID: "declared_command:" + ContentSHA256(text)[:32],
 			Index:        i, Count: len(commands),
 		})
 	}
 	return req
 }
 
-func stagingRes(req stagingRequest, outcomes ...stagingCommandOutcome) stagingResult {
-	res := stagingResult{
-		WireVersion: stagingWireVersion, Identity: req.Identity,
+func stagingRes(req StagingRequest, outcomes ...StagingCommandOutcome) StagingResult {
+	res := StagingResult{
+		WireVersion: StagingWireVersion, Identity: req.Identity,
 		Complete: len(outcomes) == len(req.Commands), WorkspaceDestroyed: true,
 	}
 	for i, o := range outcomes {
 		c := req.Commands[i]
-		res.Commands = append(res.Commands, stagingCommandResult{
+		res.Commands = append(res.Commands, StagingCommandResult{
 			CommandIdentity: c.Identity, ObligationID: c.ObligationID,
 			Index: c.Index, Count: c.Count, Outcome: o,
 			TargetHashBefore:    req.Identity.CandidateHash,
@@ -70,7 +68,7 @@ func stagingRes(req stagingRequest, outcomes ...stagingCommandOutcome) stagingRe
 
 func TestAWellFormedStagingRequestValidates(t *testing.T) {
 	req := stagingReq("pytest -q", "ruff check .")
-	if ok, why := req.validate(); !ok {
+	if ok, why := req.Validate(); !ok {
 		t.Fatalf("a well-formed request was refused: %s", why)
 	}
 }
@@ -78,34 +76,34 @@ func TestAWellFormedStagingRequestValidates(t *testing.T) {
 func TestAStagingRequestFailsClosed(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		mut  func(*stagingRequest)
+		mut  func(*StagingRequest)
 	}{
-		{"unknown wire version", func(r *stagingRequest) { r.WireVersion = "99" }},
-		{"no wire version", func(r *stagingRequest) { r.WireVersion = "" }},
-		{"no request id", func(r *stagingRequest) { r.Identity.RequestID = "" }},
-		{"no invocation id", func(r *stagingRequest) { r.Identity.InvocationID = "" }},
-		{"no candidate instance", func(r *stagingRequest) { r.Identity.CandidateInstanceID = "" }},
-		{"no candidate hash", func(r *stagingRequest) { r.Identity.CandidateHash = "" }},
-		{"no target path", func(r *stagingRequest) { r.Identity.TargetPath = "" }},
-		{"no workspace state", func(r *stagingRequest) { r.Identity.WorkspaceStateHash = "" }},
-		{"negative generation", func(r *stagingRequest) { r.Identity.WorkspaceGeneration = -1 }},
-		{"bytes are not the candidate", func(r *stagingRequest) { r.CandidateBytes = "print(8)\n" }},
-		{"no commands", func(r *stagingRequest) { r.Commands = nil }},
-		{"command with no text", func(r *stagingRequest) { r.Commands[0].Text = "" }},
-		{"identity does not name the command", func(r *stagingRequest) {
-			r.Commands[0].Identity = contentSHA256("something else")
+		{"unknown wire version", func(r *StagingRequest) { r.WireVersion = "99" }},
+		{"no wire version", func(r *StagingRequest) { r.WireVersion = "" }},
+		{"no request id", func(r *StagingRequest) { r.Identity.RequestID = "" }},
+		{"no invocation id", func(r *StagingRequest) { r.Identity.InvocationID = "" }},
+		{"no candidate instance", func(r *StagingRequest) { r.Identity.CandidateInstanceID = "" }},
+		{"no candidate hash", func(r *StagingRequest) { r.Identity.CandidateHash = "" }},
+		{"no target path", func(r *StagingRequest) { r.Identity.TargetPath = "" }},
+		{"no workspace state", func(r *StagingRequest) { r.Identity.WorkspaceStateHash = "" }},
+		{"negative generation", func(r *StagingRequest) { r.Identity.WorkspaceGeneration = -1 }},
+		{"bytes are not the candidate", func(r *StagingRequest) { r.CandidateBytes = "print(8)\n" }},
+		{"no commands", func(r *StagingRequest) { r.Commands = nil }},
+		{"command with no text", func(r *StagingRequest) { r.Commands[0].Text = "" }},
+		{"identity does not name the command", func(r *StagingRequest) {
+			r.Commands[0].Identity = ContentSHA256("something else")
 		}},
-		{"command names no obligation", func(r *stagingRequest) { r.Commands[0].ObligationID = "" }},
-		{"index contradicts the set", func(r *stagingRequest) { r.Commands[0].Index = 7 }},
-		{"count contradicts the set", func(r *stagingRequest) { r.Commands[0].Count = 9 }},
-		{"budget out of range", func(r *stagingRequest) { r.Budget.MaxCommands = 0 }},
-		{"a command may outlast the set", func(r *stagingRequest) {
+		{"command names no obligation", func(r *StagingRequest) { r.Commands[0].ObligationID = "" }},
+		{"index contradicts the set", func(r *StagingRequest) { r.Commands[0].Index = 7 }},
+		{"count contradicts the set", func(r *StagingRequest) { r.Commands[0].Count = 9 }},
+		{"budget out of range", func(r *StagingRequest) { r.Budget.MaxCommands = 0 }},
+		{"a command may outlast the set", func(r *StagingRequest) {
 			r.Budget.PerCommandTimeoutSec = r.Budget.TotalTimeoutSec + 1
 		}},
 	} {
 		req := stagingReq("pytest -q", "ruff check .")
 		c.mut(&req)
-		if ok, _ := req.validate(); ok {
+		if ok, _ := req.Validate(); ok {
 			t.Errorf("%s was accepted", c.name)
 		}
 	}
@@ -113,7 +111,7 @@ func TestAStagingRequestFailsClosed(t *testing.T) {
 
 func TestADuplicateCommandIdentityIsRefused(t *testing.T) {
 	req := stagingReq("pytest -q", "pytest -q")
-	if ok, why := req.validate(); ok {
+	if ok, why := req.Validate(); ok {
 		t.Error("one command declared twice was accepted as two obligations")
 	} else if !strings.Contains(why, "duplicate") {
 		t.Errorf("refused for %q, want the duplicate", why)
@@ -123,12 +121,12 @@ func TestADuplicateCommandIdentityIsRefused(t *testing.T) {
 func TestTheDeclaredSetMayNotExceedTheStagingBudget(t *testing.T) {
 	// MaxTaskContractEntries is an input ceiling, not an execution policy.
 	req := stagingReq("a", "b", "c", "d", "e")
-	if ok, why := req.validate(); ok {
+	if ok, why := req.Validate(); ok {
 		t.Error("five commands ran against a four-command budget")
 	} else if !strings.Contains(why, "budget") {
 		t.Errorf("refused for %q, want the budget", why)
 	}
-	if defaultStagingBudget().MaxCommands >= taskcontract.MaxTaskContractEntries {
+	if DefaultStagingBudget().MaxCommands >= MaxTaskContractEntries {
 		t.Error("the staging budget is not smaller than the validation ceiling")
 	}
 }
@@ -137,8 +135,8 @@ func TestTheDeclaredSetMayNotExceedTheStagingBudget(t *testing.T) {
 
 func TestAWellFormedStagingResultValidates(t *testing.T) {
 	req := stagingReq("pytest -q", "ruff check .")
-	res := stagingRes(req, stagingExitedZero, stagingExitedZero)
-	if ok, why := res.validateAgainst(req); !ok {
+	res := stagingRes(req, StagingExitedZero, StagingExitedZero)
+	if ok, why := res.ValidateAgainst(req); !ok {
 		t.Fatalf("a well-formed result was refused: %s", why)
 	}
 	got := cleanPasses(res)
@@ -151,39 +149,39 @@ func TestAStagingResultFailsClosed(t *testing.T) {
 	base := stagingReq("pytest -q", "ruff check .")
 	for _, c := range []struct {
 		name string
-		mut  func(*stagingResult)
+		mut  func(*StagingResult)
 	}{
-		{"unknown wire version", func(r *stagingResult) { r.WireVersion = "99" }},
-		{"another request", func(r *stagingResult) { r.Identity.RequestID = "req-2" }},
-		{"another invocation", func(r *stagingResult) { r.Identity.InvocationID = "req-1:inv:2" }},
-		{"another candidate", func(r *stagingResult) { r.Identity.CandidateInstanceID = "other" }},
-		{"another hash", func(r *stagingResult) { r.Identity.CandidateHash = contentSHA256("x") }},
-		{"another target", func(r *stagingResult) { r.Identity.TargetPath = "/w/other.py" }},
-		{"another baseline", func(r *stagingResult) { r.Identity.BaselineIdentity = "syntax:other" }},
-		{"another workspace", func(r *stagingResult) { r.Identity.WorkspaceStateHash = contentSHA256("moved") }},
-		{"a later generation", func(r *stagingResult) { r.Identity.WorkspaceGeneration++ }},
-		{"unknown outcome", func(r *stagingResult) { r.Commands[0].Outcome = "something_new" }},
-		{"a command never asked for", func(r *stagingResult) {
-			r.Commands[0].CommandIdentity = contentSHA256("whoami")
+		{"unknown wire version", func(r *StagingResult) { r.WireVersion = "99" }},
+		{"another request", func(r *StagingResult) { r.Identity.RequestID = "req-2" }},
+		{"another invocation", func(r *StagingResult) { r.Identity.InvocationID = "req-1:inv:2" }},
+		{"another candidate", func(r *StagingResult) { r.Identity.CandidateInstanceID = "other" }},
+		{"another hash", func(r *StagingResult) { r.Identity.CandidateHash = ContentSHA256("x") }},
+		{"another target", func(r *StagingResult) { r.Identity.TargetPath = "/w/other.py" }},
+		{"another baseline", func(r *StagingResult) { r.Identity.BaselineIdentity = "syntax:other" }},
+		{"another workspace", func(r *StagingResult) { r.Identity.WorkspaceStateHash = ContentSHA256("moved") }},
+		{"a later generation", func(r *StagingResult) { r.Identity.WorkspaceGeneration++ }},
+		{"unknown outcome", func(r *StagingResult) { r.Commands[0].Outcome = "something_new" }},
+		{"a command never asked for", func(r *StagingResult) {
+			r.Commands[0].CommandIdentity = ContentSHA256("whoami")
 		}},
-		{"a different obligation", func(r *stagingResult) { r.Commands[0].ObligationID = "declared_command:other" }},
-		{"index contradicts the request", func(r *stagingResult) { r.Commands[0].Index = 5 }},
-		{"count contradicts the request", func(r *stagingResult) { r.Commands[0].Count = 5 }},
-		{"mutation flag contradicts the hashes", func(r *stagingResult) {
+		{"a different obligation", func(r *StagingResult) { r.Commands[0].ObligationID = "declared_command:other" }},
+		{"index contradicts the request", func(r *StagingResult) { r.Commands[0].Index = 5 }},
+		{"count contradicts the request", func(r *StagingResult) { r.Commands[0].Count = 5 }},
+		{"mutation flag contradicts the hashes", func(r *StagingResult) {
 			r.Commands[0].MutatedTarget = true
 		}},
-		{"workspace flag contradicts the hashes", func(r *stagingResult) {
+		{"workspace flag contradicts the hashes", func(r *StagingResult) {
 			r.Commands[0].MutatedWorkspace = true
 		}},
-		{"one command reported twice", func(r *stagingResult) {
+		{"one command reported twice", func(r *StagingResult) {
 			r.Commands[1].CommandIdentity = r.Commands[0].CommandIdentity
 			r.Commands[1].ObligationID = r.Commands[0].ObligationID
 			r.Commands[1].Index = r.Commands[0].Index
 		}},
 	} {
-		res := stagingRes(base, stagingExitedZero, stagingExitedZero)
+		res := stagingRes(base, StagingExitedZero, StagingExitedZero)
 		c.mut(&res)
-		if ok, _ := res.validateAgainst(base); ok {
+		if ok, _ := res.ValidateAgainst(base); ok {
 			t.Errorf("%s was accepted", c.name)
 		}
 	}
@@ -191,15 +189,15 @@ func TestAStagingResultFailsClosed(t *testing.T) {
 
 func TestAPartialSetIsNeverComplete(t *testing.T) {
 	req := stagingReq("pytest -q", "ruff check .")
-	res := stagingRes(req, stagingExitedZero)
+	res := stagingRes(req, StagingExitedZero)
 	res.Complete = true
-	if ok, why := res.validateAgainst(req); ok {
+	if ok, why := res.ValidateAgainst(req); ok {
 		t.Error("half a set claimed to be complete")
 	} else if !strings.Contains(why, "complete") {
 		t.Errorf("refused for %q", why)
 	}
 	res.Complete = false
-	if ok, why := res.validateAgainst(req); !ok {
+	if ok, why := res.ValidateAgainst(req); !ok {
 		t.Errorf("an honestly partial result was refused: %s", why)
 	}
 	if got := cleanPasses(res); len(got) != 1 {
@@ -211,17 +209,17 @@ func TestAPartialSetIsNeverComplete(t *testing.T) {
 
 func TestOnlyACleanNonMutatingPassAuthorizes(t *testing.T) {
 	req := stagingReq("pytest -q")
-	for _, o := range []stagingCommandOutcome{
-		stagingExitedNonZero, stagingTimedOut, stagingCancelled, stagingRefused,
-		stagingMutatedTarget, stagingMutatedWorkspace, stagingUnobservable,
-		stagingBudgetExceeded, stagingUnavailable,
+	for _, o := range []StagingCommandOutcome{
+		StagingExitedNonZero, StagingTimedOut, StagingCancelled, StagingRefused,
+		StagingMutatedTarget, StagingMutatedWorkspace, StagingUnobservable,
+		StagingBudgetExceeded, StagingUnavailable,
 	} {
 		res := stagingRes(req, o)
 		if got := cleanPasses(res); len(got) != 0 {
 			t.Errorf("%s authorized %v", o, got)
 		}
 	}
-	clean := stagingRes(req, stagingExitedZero)
+	clean := stagingRes(req, StagingExitedZero)
 	if got := cleanPasses(clean); len(got) != 1 {
 		t.Errorf("a clean pass authorized %v", got)
 	}
@@ -230,10 +228,10 @@ func TestOnlyACleanNonMutatingPassAuthorizes(t *testing.T) {
 func TestAPassThatChangedSomethingAuthorizesNothing(t *testing.T) {
 	req := stagingReq("pytest -q")
 	t.Run("changed the candidate", func(t *testing.T) {
-		res := stagingRes(req, stagingExitedZero)
-		res.Commands[0].TargetHashAfter = contentSHA256("rewritten")
+		res := stagingRes(req, StagingExitedZero)
+		res.Commands[0].TargetHashAfter = ContentSHA256("rewritten")
 		res.Commands[0].MutatedTarget = true
-		if ok, why := res.validateAgainst(req); !ok {
+		if ok, why := res.ValidateAgainst(req); !ok {
 			t.Fatalf("a consistent mutation report was refused: %s", why)
 		}
 		if got := cleanPasses(res); len(got) != 0 {
@@ -241,10 +239,10 @@ func TestAPassThatChangedSomethingAuthorizesNothing(t *testing.T) {
 		}
 	})
 	t.Run("changed the workspace", func(t *testing.T) {
-		res := stagingRes(req, stagingExitedZero)
-		res.Commands[0].WorkspaceHashAfter = contentSHA256("moved")
+		res := stagingRes(req, StagingExitedZero)
+		res.Commands[0].WorkspaceHashAfter = ContentSHA256("moved")
 		res.Commands[0].MutatedWorkspace = true
-		if ok, why := res.validateAgainst(req); !ok {
+		if ok, why := res.ValidateAgainst(req); !ok {
 			t.Fatalf("a consistent mutation report was refused: %s", why)
 		}
 		if got := cleanPasses(res); len(got) != 0 {
@@ -260,11 +258,11 @@ func TestTheStagingWireCarriesNoCommandTextOrBytes(t *testing.T) {
 	const secretCode = "TOKEN = 'hunter2'\nprint(7)\n"
 	req := stagingReq(secretCmd)
 	req.CandidateBytes = secretCode
-	req.Identity.CandidateHash = contentSHA256(secretCode)
-	if ok, why := req.validate(); !ok {
+	req.Identity.CandidateHash = ContentSHA256(secretCode)
+	if ok, why := req.Validate(); !ok {
 		t.Fatalf("fixture is wrong: %s", why)
 	}
-	res := stagingRes(req, stagingExitedZero)
+	res := stagingRes(req, StagingExitedZero)
 
 	for name, v := range map[string]interface{}{"request": req, "result": res} {
 		blob, err := json.Marshal(v)
@@ -282,21 +280,35 @@ func TestTheStagingWireCarriesNoCommandTextOrBytes(t *testing.T) {
 // TestTheResultTypeCannotCarryOutput pins the shape: no field on a staging
 // result may hold stdout, stderr, a diagnostic or a path's contents.
 func TestTheResultTypeCannotCarryOutput(t *testing.T) {
-	fset := token.NewFileSet()
-	tree, err := parser.ParseFile(fset, "evidence_staging_contract.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
+	fields := stagingStructFields(t, "staging.go")
+	if len(fields) == 0 {
+		t.Fatal("found no Staging struct fields in staging.go")
 	}
 	banned := map[string]bool{
 		"Stdout": true, "Stderr": true, "Output": true, "Detail": true,
 		"Message": true, "Contents": true, "Body": true, "Log": true,
 		"Diagnostic": true, "Text": true,
 	}
-	// Every field of every staging struct, as "type.Field".
+	for _, field := range fields {
+		// StagingCommand.Text is the one exception, pinned by the next test.
+		_, name, _ := strings.Cut(field, ".")
+		if banned[name] && field != "StagingCommand.Text" {
+			t.Errorf("%s can hold content", field)
+		}
+	}
+}
+
+func stagingStructFields(t *testing.T, filename string) []string {
+	t.Helper()
+	fset := token.NewFileSet()
+	tree, err := parser.ParseFile(fset, filename, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var fields []string
 	ast.Inspect(tree, func(n ast.Node) bool {
 		ts, ok := n.(*ast.TypeSpec)
-		if !ok || !strings.HasPrefix(ts.Name.Name, "staging") {
+		if !ok || !strings.HasPrefix(ts.Name.Name, "Staging") {
 			return true
 		}
 		st, ok := ts.Type.(*ast.StructType)
@@ -310,22 +322,16 @@ func TestTheResultTypeCannotCarryOutput(t *testing.T) {
 		}
 		return true
 	})
-	for _, field := range fields {
-		// stagingCommand.Text is the one exception, pinned by the next test.
-		_, name, _ := strings.Cut(field, ".")
-		if banned[name] && field != "stagingCommand.Text" {
-			t.Errorf("%s can hold content", field)
-		}
-	}
+	return fields
 }
 
 // TestTheCommandTextIsNeverSerialised pins the one exception above: the
-// command text has to reach the executor somehow, so stagingCommand may hold
+// command text has to reach the executor somehow, so StagingCommand may hold
 // it, but only in a field that cannot be serialised.
 func TestTheCommandTextIsNeverSerialised(t *testing.T) {
-	text, ok := reflect.TypeOf(stagingCommand{}).FieldByName("Text")
+	text, ok := reflect.TypeOf(StagingCommand{}).FieldByName("Text")
 	if ok && text.Tag.Get("json") != "-" {
-		t.Error("stagingCommand.Text is serialisable; command text must never travel")
+		t.Error("StagingCommand.Text is serialisable; command text must never travel")
 	}
 }
 
@@ -336,15 +342,9 @@ func TestTheCommandTextIsNeverSerialised(t *testing.T) {
 // may not name a provenance source, decide a mutation was permitted, or say
 // anything about a client contract it cannot see.
 func TestTheExecutorReportsFactsAndNotConclusions(t *testing.T) {
-	src, err := os.ReadFile("../../../sandbox/executor_server.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	models, err := os.ReadFile("../../../sandbox/executor_models.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := string(src) + "\n" + fileText(t, "../../../sandbox/executor_languages.py") + "\n" + string(models)
+	body := readTestFile(t, "../../../sandbox/executor_server.py") + "\n" +
+		readTestFile(t, "../../../sandbox/executor_languages.py") + "\n" +
+		readTestFile(t, "../../../sandbox/executor_models.py")
 	// Vocabulary that would mean the executor had made a trust claim. Each is
 	// specific to this stack's provenance language: none of them can appear by
 	// accident, which is what makes their absence meaningful.
@@ -383,6 +383,15 @@ func TestTheExecutorReportsFactsAndNotConclusions(t *testing.T) {
 	}
 }
 
+func readTestFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 // isPythonFieldName reports whether a token is a bare identifier, so a
 // docstring sentence containing a colon is not read as a field declaration.
 func isPythonFieldName(s string) bool {
@@ -403,11 +412,11 @@ func isPythonFieldName(s string) bool {
 // TestTheStagingOutcomeVocabularyIsClosed pins that every way a command can
 // end has its own name, so no two failures collapse into one answer.
 func TestTheStagingOutcomeVocabularyIsClosed(t *testing.T) {
-	required := []stagingCommandOutcome{
-		stagingExitedZero, stagingExitedNonZero, stagingTimedOut,
-		stagingCancelled, stagingRefused, stagingMutatedTarget,
-		stagingMutatedWorkspace, stagingUnobservable, stagingBudgetExceeded,
-		stagingUnavailable, stagingResourceExhausted,
+	required := []StagingCommandOutcome{
+		StagingExitedZero, StagingExitedNonZero, StagingTimedOut,
+		StagingCancelled, StagingRefused, StagingMutatedTarget,
+		StagingMutatedWorkspace, StagingUnobservable, StagingBudgetExceeded,
+		StagingUnavailable, StagingResourceExhausted,
 	}
 	for _, o := range required {
 		if !stagingCommandOutcomes[o] {
@@ -426,7 +435,7 @@ func TestTheStagingOutcomeVocabularyIsClosed(t *testing.T) {
 // TestTheContractExecutesNothing pins that this file is transport only.
 func TestTheContractExecutesNothing(t *testing.T) {
 	fset := token.NewFileSet()
-	tree, err := parser.ParseFile(fset, "evidence_staging_contract.go", nil, 0)
+	tree, err := parser.ParseFile(fset, "staging.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,10 +464,10 @@ func TestTheContractExecutesNothing(t *testing.T) {
 }
 
 // cleanPasses names the commands the live path counts as passed.
-func cleanPasses(res stagingResult) []string {
+func cleanPasses(res StagingResult) []string {
 	var ids []string
 	for _, r := range res.Commands {
-		if r.passedClean() {
+		if r.PassedClean() {
 			ids = append(ids, r.ObligationID)
 		}
 	}
