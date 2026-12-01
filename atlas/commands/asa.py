@@ -457,7 +457,8 @@ def _check_llama_server(probe: LlamaProbe, color: bool) -> Optional[int]:
                     f"per-layer hidden states. The default image builds stock "
                     f"llama.cpp. ASA training needs the research build: build "
                     f"services/inference/Dockerfile.v31 with "
-                    f"--build-arg HIDDEN_STATES_PATCH=1.{RESET if color else ''}")
+                    f"--build-arg HIDDEN_STATES_PATCH=1. AMD (ROCm), Vulkan and "
+                    f"macOS have no research build.{RESET if color else ''}")
         return 2
     return None
 

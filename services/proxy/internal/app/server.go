@@ -40,6 +40,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/memoryenvelope"
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 	"github.com/itigges22/atlas-proxy/internal/workspacefs"
 )
@@ -669,33 +670,21 @@ func keepLlamaWarm() {
 }
 
 // ---------------------------------------------------------------------------
-// Request tiers (classified by classifyAgentTier in task_tier.go and
+// Request tiers (classified by turnpolicy.ClassifyAgentTier and
 // classifyFileTier in tools.go)
 // ---------------------------------------------------------------------------
 
-// Tier represents the complexity classification of a request
-type Tier int
+// The type Tier and its values are in the package turnpolicy. The loop keeps
+// these names, because 92 of its files use them and release 4.0 deletes the
+// loop.
+type Tier = turnpolicy.Tier
 
 const (
-	Tier0Conversational Tier = 0 // instant response, no pipeline
-	Tier1Simple         Tier = 1 // single file, obvious intent
-	Tier2Medium         Tier = 2 // multi-file awareness, spec + verify
-	Tier3Hard           Tier = 3 // full pipeline, best-of-K, multi-step verify
+	Tier0Conversational = turnpolicy.Tier0Conversational
+	Tier1Simple         = turnpolicy.Tier1Simple
+	Tier2Medium         = turnpolicy.Tier2Medium
+	Tier3Hard           = turnpolicy.Tier3Hard
 )
-
-func (t Tier) String() string {
-	switch t {
-	case Tier0Conversational:
-		return "T0:chat"
-	case Tier1Simple:
-		return "T1:simple"
-	case Tier2Medium:
-		return "T2:medium"
-	case Tier3Hard:
-		return "T3:hard"
-	}
-	return "T?:unknown"
-}
 
 // Correlation IDs + structured logging.
 //

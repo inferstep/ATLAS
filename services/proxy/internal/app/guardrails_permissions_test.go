@@ -916,8 +916,8 @@ func TestTheDeleteConfirmationPathConsultsNoLanguageHelper(t *testing.T) {
 		t.Fatal("the delete confirmation helpers moved; this guard is stale")
 	}
 	region := perms[i:j]
-	for _, nl := range []string{"actionIntentWords", "fixIntentWords", "isActionIntentMessage",
-		"isReadOnlyRequest", "isExplainOnlyMessage", "expectedOutputPaths", "negatedAt",
+	for _, nl := range []string{"actionIntentWords", "fixIntentWords", "IsActionIntentMessage",
+		"isReadOnlyRequest", "IsExplainOnlyMessage", "expectedOutputPaths", "negatedAt",
 		"claimWords", "UserMessage", "Messages"} {
 		if strings.Contains(region, nl) {
 			t.Errorf("the delete confirmation path consults %s; authorisation must be "+
@@ -1533,7 +1533,7 @@ func TestDeletionCompletionHasNoLanguageDependency(t *testing.T) {
 		region := body[i : i+1+end]
 		for _, nl := range []string{"actionIntentWords", "fixIntentWords",
 			"reOutputWriteVerb", "expectedOutputPaths", "isReadOnlyRequest",
-			"isExplainOnlyMessage", "isActionIntentMessage", "negatedAt",
+			"IsExplainOnlyMessage", "IsActionIntentMessage", "negatedAt",
 			"claimWords", "explicitDeleteIntent", "userMessage", "parsed.Summary"} {
 			if strings.Contains(region, nl) {
 				t.Errorf("%s consults %s; deletion authority must be structural", fn, nl)
