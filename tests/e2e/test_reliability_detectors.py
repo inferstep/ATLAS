@@ -653,6 +653,54 @@ def test_a_stack_with_no_deploy_record_is_unverified_not_refused(rel, tmp_path):
     assert "unverified" in ident["problems"][0]
 
 
+def _observe_file_reads(monkeypatch):
+    """Record the name of each file read from now on, in order."""
+    reads = []
+    read_text = Path.read_text
+
+    def observed(self, *args, **kwargs):
+        reads.append(self.name)
+        return read_text(self, *args, **kwargs)
+    monkeypatch.setattr(Path, "read_text", observed)
+    return reads
+
+
+@pytest.mark.parametrize("marker", [
+    pytest.param(b"", id="an-empty-marker"),
+    pytest.param(b"latest", id="a-nonhex-label"),
+    pytest.param(b"../escape", id="a-path-separator"),
+    pytest.param(b"b0e6013\xff\xfe", id="invalid-bytes"),
+])
+def test_a_malformed_deploy_marker_is_refused_before_any_record_is_read(rel, tmp_path, monkeypatch, marker):
+    d = _deploy_record(tmp_path)
+    (d / "DEPLOYED_SHA").write_bytes(marker)
+    reads = _observe_file_reads(monkeypatch)
+
+    ident = rel.deployed_identity("atlas", d, "b0e6013", run=_fake_images(_IMAGES))
+
+    assert reads == ["DEPLOYED_SHA"]
+    assert ident["problems"] == ["DEPLOYED_SHA is not a commit id: the stack is refused"]
+    assert ident["mismatch"] is True
+    assert ident["verified"] is False
+    assert ident["commit"] == "b0e6013"
+
+
+@pytest.mark.parametrize("sha", [
+    pytest.param("b0e6013", id="an-abbreviated-commit"),
+    pytest.param("b0e6013a1b2c3d4e5f60718293a4b5c6d7e8f901", id="a-full-length-commit"),
+])
+def test_a_valid_deploy_marker_selects_the_record_of_its_own_commit(rel, tmp_path, monkeypatch, sha):
+    d = _deploy_record(tmp_path, sha=sha)
+    reads = _observe_file_reads(monkeypatch)
+
+    ident = rel.deployed_identity("atlas", d, sha, run=_fake_images(_IMAGES))
+
+    assert reads == ["DEPLOYED_SHA", f"running-{sha}.json"]
+    assert ident["problems"] == []
+    assert ident["verified"] is True
+    assert ident["commit"] == sha
+
+
 def test_the_runner_refuses_a_mixed_stack_before_any_session(rel, tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     ws.mkdir()
