@@ -144,8 +144,7 @@ class Relay:
             over = not unknown and generated > record["allowance"]  # the model did not obey the output limit
             self.tokens += (prompt or 0) + (generated or 0)
             passed = self.tokens > self.limit_tokens
-            self.stop = self.stop or (USAGE_UNKNOWN if unknown else USAGE_OVER_ALLOWANCE if over
-                                      else TOKEN_LIMIT if passed else "")
+            self.stop = self.stop or stop_after_reply(unknown, over, passed)
             withheld = unknown or over or passed or status != 200  # the client gets only a counted reply of the model
             record.update(status=status, reply=reply, finish_reason=finish,
                           prompt_tokens=prompt, completion_tokens=generated,
@@ -214,8 +213,18 @@ class Relay:
         headers["Content-Type"] = "application/json"
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        return urllib.request.Request(self.upstream_url + record["path"],
+        # The relay admits only MODEL_ROUTE, so no path of the client reaches the address.
+        return urllib.request.Request(self.upstream_url + MODEL_ROUTE,
                                       data=json.dumps(body).encode(), headers=headers)
+
+
+def stop_after_reply(unknown: bool, over: bool, passed: bool) -> str:
+    """Why a counted reply ends the run, or "" if the run continues."""
+    if unknown:
+        return USAGE_UNKNOWN
+    if over:
+        return USAGE_OVER_ALLOWANCE
+    return TOKEN_LIMIT if passed else ""
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -285,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
     """One request of the client. The server holds the Relay of the run."""
 
     def log_message(self, format, *args):
-        pass
+        pass  # The records of the relay are the log. The server prints no line for each request.
 
     def do_POST(self):
         relay = self.server.relay

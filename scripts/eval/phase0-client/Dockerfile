@@ -8,7 +8,10 @@ FROM ${SANDBOX_IMAGE}
 # The registration of an experiment names this version. A new version is a new image.
 ARG OPENCODE_VERSION=2.2.7
 USER root
-RUN npm install --global --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}"
+# No package runs an install script, but the client needs its own: the script
+# puts the program of this platform in place. So the build runs that one script.
+RUN npm install --global --ignore-scripts --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}" \
+    && cd "$(npm root --global)/@opencode/cli" && node ./postinstall.mjs
 COPY forward.js /forward.js
 USER sandbox
 WORKDIR /workspace

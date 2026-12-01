@@ -219,7 +219,7 @@ def clear_engine(engine_url: str, key: str) -> None:
     for slot in range(slots):
         erase = urllib.request.Request(f"{engine_url}/slots/{slot}?action=erase", data=b"", headers=headers)
         with OPEN(erase, timeout=60):
-            pass
+            pass  # A status that is not 2xx raises. The body of the reply has no use.
 
 
 def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay: Relay,
