@@ -186,7 +186,7 @@ def test_a_look_wants_the_room_of_a_first_set_while_the_run_has_none_and_a_reser
     night = Night(tmp_path, fail=[] if docker_has_the_set else ["image inspect --format {{.Id}} localhost/atlas-nightly/"])
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     noon = dt.datetime(2026, 10, 8, 12, 30, tzinfo=dt.timezone.utc)
-    settings = nightly.parse(["--dir", str(night.dir), "--lock", str(night.lock), "--tick", "--look", "--night-hour", "12",
+    settings = nightly.parse(["--dir", str(night.dir), "--queue", str(night.lock.parent), "--tick", "--look", "--night-hour", "12",
                               "--docker-folder", str(tmp_path), "--first-set-gb", first_set, "--reserve-gb", reserve])
     # With too little room the night is not due, so the usual stack is not stopped.
     mode, commit, says = nightly.what_is_due(settings, noon)
