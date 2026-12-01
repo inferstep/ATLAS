@@ -52,9 +52,13 @@ Level 1 is not below the bare engine. Gate G3 checks that each GATED mechanism i
 configuration has a written result with a gain. Gate G4 is the proof run. Only the proof run
 supports a claim in the README or the release notes.
 
-The options that lost: ship a mechanism and measure it later; keep a mechanism with no measured gain
-behind a switch that is off; accept a gain on a proxy number. The first two made the unmeasured
-paths of 3.x. A proxy number can improve while delivery does not.
+The options that lost:
+
+- Ship a mechanism that looks useful and measure it later. This is how the unmeasured paths of 3.x
+  came to be.
+- Keep a mechanism with no measured gain behind a switch that is off. Code that is off is not tested
+  as the product, and it stays a cost.
+- Accept a gain on a proxy number. A proxy number can improve while delivery does not.
 
 The plan has the rule, the experiments and the gates:
 [Part 4, section 4.5](../project/plan-4.0/4-research-items.md#45-the-rule-for-research-in-the-product),
