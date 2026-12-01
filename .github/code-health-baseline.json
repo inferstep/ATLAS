@@ -236,7 +236,6 @@
   "services/proxy/internal/shellcmd/command_evidence.go:SegmentEvidenceKind": 30,
   "services/proxy/internal/shellcmd/command_evidence.go:ShellFields": 17,
   "services/proxy/internal/shellcmd/command_evidence.go:compileStep": 22,
-  "services/proxy/internal/shellcmd/command_evidence.go:makeTargetKind": 43,
   "services/proxy/internal/shellcmd/command_evidence.go:pipeAssertion": 17,
   "services/proxy/internal/shellcmd/command_evidence.go:segmentRunnerEntries": 25,
   "services/proxy/internal/shellcmd/command_evidence.go:shellOperatorAt": 16,
