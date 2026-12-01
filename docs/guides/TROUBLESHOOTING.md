@@ -277,7 +277,7 @@ If this works for you on a previously-unsupported card, please leave a note on [
 
 **Symptom:** Build fails during `docker compose ... build llama-server` with errors like `error: AMDGPU target 'gfx1201' is not supported`, or the container starts but immediately exits with a HIP initialization error.
 
-**What it means:** The default ROCm base image (`rocm/dev-ubuntu-22.04:6.2-complete`) predates RDNA4. The gfx1200 and gfx1201 compiler targets were added in ROCm 7.0 — see the [ROCm compatibility matrix](https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html) for the full supported hardware list.
+**What it means:** The default build omits the gfx1200 and gfx1201 targets. Select the target for your card and a compatible ROCm image. See the [ROCm compatibility matrix](https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html) for the full supported hardware list.
 
 **Fix:** Set `ATLAS_ROCM_TAG` to a ROCm 7.x tag before building:
 
@@ -312,7 +312,7 @@ docker pull rocm/rocm-terminal:latest
 The doctor's ROCm check always uses `rocm/rocm-terminal:latest`. `ATLAS_ROCM_TAG` pins the *build base* image for the llama-server ROCm build (`rocm/dev-ubuntu-*`), not the doctor's check image:
 
 ```bash
-ATLAS_ROCM_TAG=6.2-complete docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml build llama-server
+ATLAS_ROCM_TAG=6.4.4-complete docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml build llama-server
 ```
 
 ### First Build Fails (CUDA Not Found)
