@@ -7,6 +7,7 @@ it picks for each kind of GPU.
 """
 
 import argparse
+import errno
 import grp
 import json
 import os
@@ -477,6 +478,46 @@ def test_the_api_keys_file_is_made_0600_where_the_filesystem_refuses_chmod(atlas
     assert rc == 0
     assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
     assert f"Wrote {keys} (mode 0600)" in capsys.readouterr().out
+
+
+def test_a_missing_secrets_dir_is_made_0700_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch):
+    """The folder gets its mode when it is made, so a chmod that fails afterwards changes nothing."""
+    secrets_dir = atlas_root / "secrets"
+    real_chmod = os.chmod
+
+    def chmod(path, mode, *args, **kwargs):
+        if os.fspath(path) == str(secrets_dir):
+            raise PermissionError(1, "Operation not permitted", os.fspath(path))
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", chmod)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
+    assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_a_full_disk_during_the_key_write_is_the_error_the_caller_gets(tmp_path, monkeypatch):
+    """The failed write closes the file. The cleanup that closes it again must not hide the first error."""
+    real_fdopen = os.fdopen
+
+    def fdopen_on_a_full_disk(fd, *args, **kwargs):
+        fh = real_fdopen(fd, *args, **kwargs)
+
+        def write(text):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        fh.write = write
+        return fh
+
+    monkeypatch.setattr(os, "fdopen", fdopen_on_a_full_disk)
+
+    with pytest.raises(OSError) as raised:
+        init._write_api_keys_file(str(tmp_path / "api-keys.json"), "sk-atlas-test")
+
+    assert raised.value.errno == errno.ENOSPC
 
 
 def test_reconfigure_prints_the_backup_of_the_api_keys(atlas_root, capsys):

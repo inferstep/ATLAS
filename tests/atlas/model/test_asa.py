@@ -160,6 +160,45 @@ def test_read_cvector_meta_reads_only_the_first_direction_tensor(tmp_path):
     assert meta["dim"] == 8
 
 
+def test_read_cvector_meta_ignores_a_layer_count_that_is_not_a_number(tmp_path):
+    gguf = pytest.importorskip("gguf")
+    import numpy as np
+    vector = tmp_path / "v.gguf"
+    writer = gguf.GGUFWriter(str(vector), arch="controlvector")
+    writer.add_float32("controlvector.layer_count", float("nan"))
+    writer.add_tensor("direction.27", np.zeros(8, dtype=np.float32))
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["error"] == ""
+    assert meta["layer_count"] is None
+    assert meta["dim"] == 8
+    assert meta["steered_layer"] == 27
+
+
+def test_read_cvector_meta_keeps_the_dim_when_the_tensor_name_has_no_layer(
+        tmp_path):
+    gguf = pytest.importorskip("gguf")
+    import numpy as np
+    vector = tmp_path / "v.gguf"
+    writer = gguf.GGUFWriter(str(vector), arch="controlvector")
+    writer.add_tensor("direction.final", np.zeros(8, dtype=np.float32))
+    writer.write_header_to_file()
+    writer.write_kv_data_to_file()
+    writer.write_tensors_to_file()
+    writer.close()
+
+    meta = asa._read_cvector_meta(str(vector))
+
+    assert meta["error"] == ""
+    assert meta["dim"] == 8
+    assert meta["steered_layer"] is None
+
+
 def test_read_cvector_meta_reports_a_gguf_that_does_not_parse(tmp_path):
     pytest.importorskip("gguf")
     broken = tmp_path / "broken.gguf"

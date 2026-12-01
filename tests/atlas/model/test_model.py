@@ -1783,6 +1783,10 @@ def test_install_artifacts_with_all_files_present_reports_each_skip(
     (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
     monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
 
+    def no_download(*args, **kwargs):
+        pytest.fail("a file that is present must not be downloaded")
+    monkeypatch.setattr(urllib.request, "urlopen", no_download)
+
     rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
                      "--models-dir", str(tmp_path), "--no-color"])
 
@@ -2073,6 +2077,49 @@ def test_install_lock_that_cannot_be_removed_is_not_taken(tmp_path,
     def refuse(path):
         raise PermissionError(path)
     monkeypatch.setattr(model.os, "unlink", refuse)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    assert lock is None
+    with open(target + ".lock") as f:
+        assert f.read() == content
+
+
+def test_install_lock_is_refused_when_a_second_stale_lock_appears(tmp_path,
+                                                                 monkeypatch):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write("99999999\n0\n")
+    real_unlink = os.unlink
+
+    def unlink_then_another_stale_lock(path):
+        real_unlink(path)
+        monkeypatch.setattr(model.os, "unlink", real_unlink)
+        with open(path, "w") as f:
+            f.write("99999998\n0\n")
+    monkeypatch.setattr(model.os, "unlink", unlink_then_another_stale_lock)
+
+    lock = model._acquire_install_lock(target, color=False)
+
+    # The second attempt removes the second stale lock, and there is no third.
+    assert lock is None
+    assert not os.path.exists(target + ".lock")
+
+
+@pytest.mark.parametrize("content", ["99999999\n0\n", "not-a-pid"])
+def test_install_lock_removal_that_fails_one_time_is_not_tried_again(
+        tmp_path, monkeypatch, content):
+    import os
+    target = str(tmp_path / "foo.gguf.part")
+    with open(target + ".lock", "w") as f:
+        f.write(content)
+    real_unlink = os.unlink
+
+    def refuse_the_first_call(path):
+        monkeypatch.setattr(model.os, "unlink", real_unlink)
+        raise PermissionError(path)
+    monkeypatch.setattr(model.os, "unlink", refuse_the_first_call)
 
     lock = model._acquire_install_lock(target, color=False)
 
