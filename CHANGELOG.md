@@ -25,11 +25,12 @@ come from your checkout, so run `git pull` first.
 
 ### Added: the engine conformance tests
 
-`tests/infrastructure/test_engine_conformance.py` holds five tests of what the
+`tests/infrastructure/test_engine_conformance.py` holds six tests of what the
 4.0 endpoint needs from a model server: a tool call without a stream and with a
-stream, `/tokenize`, the reuse of the prompt cache, and the log-probability of
-the first token. The nightly run runs them on the default image, with the 30
-tests of `test_llm.py`. Nothing changes for a user of ATLAS.
+stream, the context of a slot, `/tokenize`, the reuse of the prompt cache, and
+the log-probabilities of the first token. The nightly run runs them on the
+default image, with the 30 tests of `test_llm.py`. Nothing changes for a user
+of ATLAS.
 
 ### Changed: the inference images build stock llama.cpp
 
