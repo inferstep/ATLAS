@@ -506,8 +506,10 @@ install_docker() {
     # Official Docker convenience script — handles repo setup per distro.
     # It is the script of get.docker.com, pinned by commit, and it runs only when its SHA-256 matches.
     curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
-    echo "$DOCKER_INSTALL_SHA256  $ATLAS_RUN_DIR/get-docker.sh" | sha256sum --check --status \
-        || die "The Docker installer does not match DOCKER_INSTALL_SHA256, so it did not run."
+    # sha256sum hashes standard input as "HASH  -", so the file path is never read as a list entry.
+    if [[ "$(sha256sum < "$ATLAS_RUN_DIR/get-docker.sh")" != "$DOCKER_INSTALL_SHA256  -" ]]; then
+        die "The Docker installer does not match DOCKER_INSTALL_SHA256, so it did not run."
+    fi
     $SUDO sh "$ATLAS_RUN_DIR/get-docker.sh" >"$ATLAS_RUN_DIR/docker-install.log" 2>&1 || {
         log_err "Docker install failed. Last 20 lines of $ATLAS_RUN_DIR/docker-install.log:"
         tail -20 "$ATLAS_RUN_DIR/docker-install.log" >&2 || true
@@ -1343,13 +1345,14 @@ install_go() {
     local go_file="go${install_version}.linux-${arch}.tar.gz"
     # ATLAS_GO_SHA256 replaces the pin. Another version has no pin, so it needs ATLAS_GO_SHA256.
     if [[ -n "${ATLAS_GO_SHA256:-}" ]]; then
-        # sha256sum reads each line as a file check, so accept one hash and nothing else.
+        # The value must be one 64-character hash. A bad value stops before the download.
         if [[ ! "$ATLAS_GO_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
             log_warn "ATLAS_GO_SHA256 is not 64 hexadecimal characters, so the Go download did not start."
             log_warn "  Fix: set ATLAS_GO_SHA256 to the 64-character SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
             return 1
         fi
-        go_sha256="$ATLAS_GO_SHA256"
+        # sha256sum prints lowercase hashes, so the comparison uses lowercase too.
+        go_sha256="${ATLAS_GO_SHA256,,}"
     elif [[ "$install_version" != "$GO_VERSION" ]]; then
         log_warn "ATLAS_GO_VERSION=$install_version has no pinned SHA-256, so the Go download did not start."
         log_warn "  Fix: set ATLAS_GO_SHA256 to the SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
@@ -1364,7 +1367,8 @@ install_go() {
         log_warn "  Recovery: install Go from https://go.dev/dl/ then re-run this script."
         return 1
     fi
-    if ! echo "$go_sha256  $tmp" | sha256sum --check --status; then
+    # Hash the file through standard input, so the file path is never read as a list entry.
+    if [[ "$(sha256sum < "$tmp")" != "$go_sha256  -" ]]; then
         rm -f "$tmp"
         log_warn "$go_file does not match the SHA-256 $go_sha256, so it was not unpacked."
         log_warn "  Recovery: compare the SHA-256 with https://go.dev/dl/ and run this script again."
