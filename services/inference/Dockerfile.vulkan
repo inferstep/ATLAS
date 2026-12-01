@@ -108,7 +108,7 @@ RUN --mount=type=cache,id=llama-ccache,target=/root/.ccache,sharing=locked \
         -DBUILD_SHARED_LIBS=OFF \
         -DCMAKE_C_COMPILER_LAUNCHER=ccache \
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && \
-    cmake --build build --config Release -j5 && \
+    cmake --build build --config Release -j5 --target llama-server llama-cli llama-cvector-generator && \
     (ccache --show-stats || true)
 
 # ---------------------------------------------------------------------------
