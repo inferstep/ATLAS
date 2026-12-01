@@ -504,7 +504,7 @@ install_docker() {
     fi
 
     # Official Docker convenience script — handles repo setup per distro.
-    # It is the script of get.docker.com, pinned by commit, and it runs only when its SHA-256 matches.
+    # It is install.sh of github.com/docker/docker-install, pinned by commit. It runs only when its SHA-256 matches.
     curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
     # sha256sum hashes standard input as "HASH  -", so the file path is never read as a list entry.
     if [[ "$(sha256sum < "$ATLAS_RUN_DIR/get-docker.sh")" != "$DOCKER_INSTALL_SHA256  -" ]]; then
