@@ -21,8 +21,10 @@ change one thing without reading everything else.
   extension's TypeScript and JavaScript. Test files and test folders are
   not measured for size.
 - **Oversized code doesn't grow.** A function or file on the baseline
-  (`.github/code-health-baseline.json`) may shrink but not grow. If your
-  change makes one shorter, lower its number in the same pull request.
+  (`.github/code-health-baseline.json`) may shrink and must not grow. When a
+  listed item shrinks or goes away, the check fails on the stale entry. Run
+  `python scripts/ci/code_health.py --update` in the same pull request, or
+  lower or delete the entry by hand if you do not have the Go tools.
 - **A function stays easy to follow.** Its cognitive complexity (how hard it
   is to follow, SonarQube's rule S3776) and its cyclomatic complexity (how
   many paths it has) stay at 15 or under. Over 15 **fails the code-health
@@ -31,9 +33,11 @@ change one thing without reading everything else.
   the same 15. In the VS Code extension, ESLint holds both at 15 for
   TypeScript and `media/*.js`, and tests count too. Shell has no complexity
   limit, and Kotlin complexity is not measured yet (#981). A function
-  already over is on the baseline with its score: it may fall but not
-  rise. When your change lowers one, run
-  `python scripts/ci/code_health.py --update` and commit the baseline.
+  already over is on the baseline with its score: it may fall and must not
+  rise. When a listed score falls or goes away, the check fails on the stale
+  entry. Run `python scripts/ci/code_health.py --update` and commit the
+  baseline, or lower or delete the entry by hand if you do not have the Go
+  tools.
   Without Go and its two tools the check skips Go on your machine and names
   the install; CI always measures it. The check's score is the one that
   counts. SonarQube Cloud can score the same Python function higher or lower

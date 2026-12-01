@@ -16,7 +16,7 @@
   "scripts/atlas-bootstrap.sh": 1908
  },
  "proxy_main": {
-  "files": 83
+  "files": 82
  },
  "cognitive": {
   "atlas/commands/lens.py:_activate_lens_bundle": 16,
@@ -108,7 +108,7 @@
   "services/proxy/internal/app/tool_effect_deletion_test.go:TestDemonstratedMoveDoesNotBlockCompletion": 16,
   "services/proxy/internal/app/tool_effect_test.go:TestEveryDirectMutatorOutcomeIsClassified": 48,
   "services/proxy/internal/app/tool_result_contract_test.go:TestEveryModelFacingSerializationSiteIsInventoried": 67,
-  "services/proxy/internal/app/tool_result_contract_test.go:TestSSEProjectionsExposeOnlyLegacyKeys": 83,
+  "services/proxy/internal/app/tool_result_contract_test.go:TestSSEProjectionsExposeOnlyLegacyKeys": 82,
   "services/proxy/internal/app/tool_result_contract_test.go:TestToolResultJSON": 18,
   "services/proxy/internal/app/tool_write_debug_route_test.go:TestActiveDebugRoute": 95,
   "services/proxy/internal/app/tool_write_direct_route_test.go:TestDirectWriteRoute": 77,
@@ -172,7 +172,7 @@
   "services/proxy/internal/app/tool_background_test.go:bgWorld.serveSandbox": 16,
   "services/proxy/internal/app/tool_effect_test.go:TestEveryDirectMutatorOutcomeIsClassified": 23,
   "services/proxy/internal/app/tool_result_contract_test.go:TestEveryModelFacingSerializationSiteIsInventoried": 27,
-  "services/proxy/internal/app/tool_result_contract_test.go:TestSSEProjectionsExposeOnlyLegacyKeys": 42,
+  "services/proxy/internal/app/tool_result_contract_test.go:TestSSEProjectionsExposeOnlyLegacyKeys": 41,
   "services/proxy/internal/app/tool_write_debug_route_test.go:TestActiveDebugRoute": 37,
   "services/proxy/internal/app/tool_write_direct_route_test.go:TestDirectWriteRoute": 31,
   "services/proxy/internal/app/tool_write_new_file_route_test.go:TestNewFileRoute": 21,
