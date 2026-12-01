@@ -208,3 +208,27 @@ def test_late_generated_candidates_carry_lens_evidence_into_capture():
         if role in {"repair", "refinement"} and "lens" not in kw:
             missing.append((module, role, node.lineno))
     assert not missing, f"late candidates captured without Lens evidence: {missing}"
+
+
+@pytest.mark.parametrize("item", [None, ("bad",), ("too", "many", "fields")])
+def test_registry_reports_the_first_malformed_requirement_in_adapter_order(item):
+    registry = {
+        "z": {"support": "unknown"},
+        "a": {"support": A.SUPPORT_ALWAYS, "requirements": [item, "unregistered"]},
+    }
+    with pytest.raises(A.AdapterRegistryError) as error:
+        A.check_registry(registry)
+    assert str(error.value) == f"a: malformed requirement {item!r}"
+
+
+@pytest.mark.parametrize("item", ["missing", ("missing", False)])
+def test_registry_checks_both_requirement_forms_against_registered_reasons(item):
+    entry = {"support": A.SUPPORT_ALWAYS, "requirements": [item]}
+    with pytest.raises(A.AdapterRegistryError) as error:
+        A.check_registry({"sample": entry})
+    assert str(error.value) == (
+        "sample: requires ['missing'] with no evaluator and no registered reason; "
+        "an obligation an adapter cannot measure must be declared unmeasurable, not implied")
+
+    entry["unmeasurable"] = ["missing"]
+    assert A.check_registry({"sample": entry}) is True

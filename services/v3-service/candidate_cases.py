@@ -5,6 +5,7 @@ _evaluate_candidate checks a candidate against its contract, and
 _consensus_winners picks the candidates whose outputs agree. The run steps
 and pipeline.py call these functions."""
 
+import ast as _ast
 import re
 from typing import Optional
 
@@ -28,7 +29,6 @@ def _entry_function(code: str) -> Optional[str]:
     one, since helpers are conventionally defined above their caller.
     Unparseable code falls back to the first def.
     """
-    import ast as _ast
     try:
         tree = _ast.parse(code)
     except SyntaxError:
@@ -69,7 +69,6 @@ def _entry_takes_case_input(code: str, name: str) -> bool:
     Requires all three: the function takes at least one parameter, it
     returns a value somewhere, and the file does not read stdin itself.
     """
-    import ast as _ast
     if "sys.stdin" in code or "input()" in code:
         return False
     try:
@@ -97,36 +96,42 @@ def _reads_input_file(code: str):
     running the program, and guessing one wrong is worse than falling through
     to the existing behaviour.
     """
-    import ast as _ast
     try:
         tree = _ast.parse(code)
     except SyntaxError:
         return None
     for node in _ast.walk(tree):
-        if not isinstance(node, _ast.Call):
-            continue
-        func = node.func
-        name = getattr(func, "id", None) or getattr(func, "attr", None)
-        if name not in ("open", "read_text", "read_bytes", "Path"):
-            continue
-        if not node.args:
-            continue
-        target = node.args[0]
-        if not (isinstance(target, _ast.Constant) and isinstance(target.value, str)):
-            continue
-        # A write/append target is an output file, not the program's input.
-        mode = node.args[1] if len(node.args) > 1 else None
-        if isinstance(mode, _ast.Constant) and isinstance(mode.value, str):
-            if any(ch in mode.value for ch in ("w", "a", "x")):
-                continue
-        for kw in node.keywords:
-            if kw.arg == "mode" and isinstance(kw.value, _ast.Constant):
-                if any(ch in str(kw.value.value) for ch in ("w", "a", "x")):
-                    break
-        else:
-            if "/" not in target.value and "\\" not in target.value:
-                return target.value
+        if isinstance(node, _ast.Call):
+            filename = _input_filename(node)
+            if filename is not None:
+                return filename
     return None
+
+
+def _input_filename(call):
+    name = getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+    if name not in ("open", "read_text", "read_bytes", "Path") or not call.args:
+        return None
+    target = call.args[0]
+    if not isinstance(target, _ast.Constant) or not isinstance(target.value, str):
+        return None
+    if _opens_for_writing(call):
+        return None
+    if "/" in target.value or "\\" in target.value:
+        return None
+    return target.value
+
+
+def _opens_for_writing(call):
+    mode = call.args[1] if len(call.args) > 1 else None
+    if isinstance(mode, _ast.Constant) and isinstance(mode.value, str):
+        if any(flag in mode.value for flag in ("w", "a", "x")):
+            return True
+    for keyword in call.keywords:
+        if keyword.arg == "mode" and isinstance(keyword.value, _ast.Constant):
+            if any(flag in str(keyword.value.value) for flag in ("w", "a", "x")):
+                return True
+    return False
 
 
 _SOURCE_SUFFIXES = (".py", ".js", ".ts", ".go", ".java", ".rb", ".php", ".rs",
@@ -364,6 +369,21 @@ def _failed_a_project_check(candidate) -> bool:
                for ev in candidate.get("verification_evidence") or [])
 
 
+def _probe_answer(candidate, test_case, sandbox, task_input_file):
+    try:
+        probe_code, probe_files = _make_output_probe(candidate["code"], test_case, task_input_file)
+        ok, out, _ = sandbox(probe_code, files=probe_files)
+    except Exception:
+        return ""
+    if not ok or _CONSENSUS_MARK not in (out or ""):
+        return ""
+    answer = out.split(_CONSENSUS_MARK)[-1].strip()
+    # The probe writes the Python representation of empty output as two quotes.
+    if answer in ("CRASH", "''"):
+        return ""
+    return answer
+
+
 def _consensus_winners(candidates, test_cases, sandbox, emit,
                        task_input_file=""):
     """CodeT agreement: candidates whose outputs match the largest cluster.
@@ -387,34 +407,21 @@ def _consensus_winners(candidates, test_cases, sandbox, emit,
     """
     if len(candidates) < 2 or not test_cases:
         return []
-    sigs = {}
-    for c in candidates:
-        outs = []
-        for tc in test_cases:
-            try:
-                probe_code, probe_files = _make_output_probe(
-                    c["code"], tc, task_input_file)
-                ok, out, _ = sandbox(probe_code, files=probe_files)
-            except Exception:
-                ok, out = False, ""
-            marker = ""
-            if ok and _CONSENSUS_MARK in (out or ""):
-                marker = out.split(_CONSENSUS_MARK)[-1].strip()
-            if marker == "CRASH" or marker == "''":
-                # A crash or empty output is not an answer to agree on.
-                marker = ""
-            outs.append(marker)
-        if all(outs):
-            sigs.setdefault(tuple(outs), []).append(c)
-    if not sigs:
+    clusters = {}
+    for candidate in candidates:
+        answers = tuple(_probe_answer(candidate, tc, sandbox, task_input_file) for tc in test_cases)
+        if all(answers):
+            clusters.setdefault(answers, []).append(candidate)
+    if not clusters:
         return []
 
-    def distinct(cluster):
-        return len({contract.content_hash(c["code"]) for c in cluster})
+    def distinct_programs(cluster):
+        return len({contract.content_hash(candidate["code"]) for candidate in cluster})
 
-    best = max(sigs.values(), key=distinct)
-    if distinct(best) < 2:
+    best = max(clusters.values(), key=distinct_programs)
+    count = distinct_programs(best)
+    if count < 2:
         return []
-    emit("consensus", f"{distinct(best)}/{len(candidates)} distinct candidates agree",
-         cluster=distinct(best), clusters=len(sigs))
+    emit("consensus", f"{count}/{len(candidates)} distinct candidates agree",
+         cluster=count, clusters=len(clusters))
     return best
