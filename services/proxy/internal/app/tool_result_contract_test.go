@@ -178,13 +178,15 @@ func TestToolResultJSON(t *testing.T) {
 
 // isEventsEmit reports whether call is events.Emit(...), the function that
 // publishes on /events. A method Emit of another broker does not publish there.
+// The parser gives an object only to a name that the file declares, so a nil
+// object means the package events and not a local variable of that name.
 func isEventsEmit(call *ast.CallExpr) bool {
 	fun, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok || fun.Sel.Name != "Emit" {
 		return false
 	}
 	pkg, ok := fun.X.(*ast.Ident)
-	return ok && pkg.Name == "events"
+	return ok && pkg.Name == "events" && pkg.Obj == nil
 }
 
 // The SSE projections are explicit key maps, not ToolResult serialization, so
