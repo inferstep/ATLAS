@@ -360,7 +360,9 @@ installed, `python scripts/ci/dockerfile_lint.py` prints what CI prints. Do not
 add a finding in a Dockerfile you change; if a rule is wrong for a line, say
 why in the pull request and do not switch the rule off in the file.
 
-**Bash.** Must pass `shellcheck`. Start with `set -euo pipefail`, quote
+**Bash.** Must pass `shellcheck`. The command `shellcheck` comes with
+`.github/requirements/ci.txt`, in the version that CI runs.
+Start with `set -euo pipefail`, quote
 variables (`"$var"`), use `[[` for conditionals, and comment non-obvious
 logic. `scripts/ci/code_health.py` fails a new shell function over 100
 lines and a new script over 1,500 lines. It reads a function from

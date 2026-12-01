@@ -306,14 +306,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: install shellcheck
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
 
       - name: shellcheck
         # Every tracked .sh file, at warning level: the install and
         # bootstrap scripts run with high privileges on a user's machine,
         # so their warnings are worth reading. Style and info notes stay off.
-        run: python scripts/ci/production-readiness.py --only shellcheck
+        # ShellCheck comes from the hashed lock (shellcheck-py).
+        run: |
+          pip install --require-hashes -r .github/requirements/ci.txt
+          python scripts/ci/production-readiness.py --only shellcheck
 
   compose-validate:
     name: docker compose config
