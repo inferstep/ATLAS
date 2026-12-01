@@ -157,7 +157,7 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `candidate_route_disposition.go` | Tracks how each candidate route ended and whether its delivery permission resulted in content reaching disk |
 | `candidate_route_entry.go` | Creates a unique identity for each candidate-generation attempt so its evidence, authorization, and delivery records can be linked |
 | `evidence_staged_command.go` | Credits staged verification toward completion only while its candidate bytes, workspace, and delivery remain current |
-| `evidence_staging_contract.go` | Defines and validates sandbox staging requests, observations, execution budgets, and their identity bindings |
+| `internal/wire/staging.go` | Defines and validates sandbox staging requests, observations, execution budgets, and their identity bindings |
 | `candidate_mutation_target.go` | Checks whether a parsed mutation call grounds candidate delivery to its exact target when the client has not declared output paths |
 | `evidence_syntax.go` | Turns proxy syntax-check observations into evidence bound to exact candidate bytes and structural obligations |
 | `delivery_v3_fallback.go` | Tracks files written after V3 failed or timed out and discloses still-current unchecked content in the final summary |

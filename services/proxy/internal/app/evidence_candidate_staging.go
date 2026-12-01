@@ -57,17 +57,17 @@ var stagingBackgroundRe = regexp.MustCompile(`(^|[^&|>])&\s*$|\bnohup\b|\bdisown
 //
 // A set that cannot be run whole inside the budget is reported incomplete. It
 // is never run in part and called finished.
-func stageCandidate(ctx *AgentContext, req stagingRequest) (stagingResult, bool) {
-	res := stagingResult{WireVersion: stagingWireVersion, Identity: req.Identity}
+func stageCandidate(ctx *AgentContext, req wire.StagingRequest) (wire.StagingResult, bool) {
+	res := wire.StagingResult{WireVersion: wire.StagingWireVersion, Identity: req.Identity}
 	if ctx == nil || strings.TrimSpace(ctx.SandboxURL) == "" {
-		res.Commands = stagingAllUnavailable(req, stagingUnavailable)
+		res.Commands = stagingAllUnavailable(req, wire.StagingUnavailable)
 		return res, true
 	}
-	if ok, _ := req.validate(); !ok {
-		return stagingResult{}, false
+	if ok, _ := req.Validate(); !ok {
+		return wire.StagingResult{}, false
 	}
 	if ctx.Ctx != nil && ctx.Ctx.Err() != nil {
-		res.Commands = stagingAllUnavailable(req, stagingCancelled)
+		res.Commands = stagingAllUnavailable(req, wire.StagingCancelled)
 		return res, true
 	}
 
@@ -76,7 +76,7 @@ func stageCandidate(ctx *AgentContext, req stagingRequest) (stagingResult, bool)
 	// not a candidate for this request.
 	overlayPath, ok := stagingOverlayPath(ctx, req.Identity.TargetPath)
 	if !ok {
-		res.Commands = stagingAllUnavailable(req, stagingRefused)
+		res.Commands = stagingAllUnavailable(req, wire.StagingRefused)
 		return res, true
 	}
 	overlay := map[string]string{overlayPath: req.CandidateBytes}
@@ -84,7 +84,7 @@ func stageCandidate(ctx *AgentContext, req stagingRequest) (stagingResult, bool)
 	deadline := time.Now().Add(time.Duration(req.Budget.TotalTimeoutSec) * time.Second)
 	stagedHash := ""
 	for _, cmd := range req.Commands {
-		out := stagingCommandResult{
+		out := wire.StagingCommandResult{
 			CommandIdentity: cmd.Identity, ObligationID: cmd.ObligationID,
 			Index: cmd.Index, Count: cmd.Count,
 		}
@@ -93,13 +93,13 @@ func stageCandidate(ctx *AgentContext, req stagingRequest) (stagingResult, bool)
 			out.Outcome = outcome
 		} else if obs, ran := stagingRun(ctx, cmd.Text, overlay, overlayPath,
 			req.Budget.PerCommandTimeoutSec, deadline); !ran {
-			out.Outcome = stagingUnavailable
+			out.Outcome = wire.StagingUnavailable
 		} else {
 			stagingApplyObservation(&out, obs, req.Identity.CandidateHash, &stagedHash)
 		}
 
 		res.Commands = append(res.Commands, out)
-		if out.Outcome == stagingCancelled || out.Outcome == stagingBudgetExceeded {
+		if out.Outcome == wire.StagingCancelled || out.Outcome == wire.StagingBudgetExceeded {
 			// Everything after this is unrun, and an unrun command is not a
 			// failed one. Report the set as incomplete and stop.
 			break
@@ -117,12 +117,12 @@ func stageCandidate(ctx *AgentContext, req stagingRequest) (stagingResult, bool)
 // stagingStopBeforeRun is the outcome of a command that is not run, and true
 // when it is stopped before it runs: the request was cancelled, the budget is
 // spent, it would run in the background, or the safety check refuses it.
-func stagingStopBeforeRun(ctx *AgentContext, text string, deadline time.Time) (stagingCommandOutcome, bool) {
+func stagingStopBeforeRun(ctx *AgentContext, text string, deadline time.Time) (wire.StagingCommandOutcome, bool) {
 	switch {
 	case ctx.Ctx != nil && ctx.Ctx.Err() != nil:
-		return stagingCancelled, true
+		return wire.StagingCancelled, true
 	case time.Now().After(deadline):
-		return stagingBudgetExceeded, true
+		return wire.StagingBudgetExceeded, true
 	case stagingBackgroundRe.MatchString(text):
 		// Refused before it runs: a command that has not exited when we
 		// look cannot be observed, and killing it afterwards would not
@@ -132,7 +132,7 @@ func stagingStopBeforeRun(ctx *AgentContext, text string, deadline time.Time) (s
 		// The existing safety check, unchanged. Client authority to ask
 		// for verification is not authority to do something the safety
 		// gate refuses the model.
-		return stagingRefused, true
+		return wire.StagingRefused, true
 	}
 	return "", false
 }
@@ -140,11 +140,11 @@ func stagingStopBeforeRun(ctx *AgentContext, text string, deadline time.Time) (s
 // stagingSetComplete is whether every command of the set ran to an outcome
 // about the candidate: none is missing, and none was stopped by the budget, a
 // cancellation or an unavailable executor.
-func stagingSetComplete(results []stagingCommandResult, want int) bool {
+func stagingSetComplete(results []wire.StagingCommandResult, want int) bool {
 	complete := len(results) == want
 	for _, c := range results {
-		if c.Outcome == stagingBudgetExceeded || c.Outcome == stagingCancelled ||
-			c.Outcome == stagingUnavailable {
+		if c.Outcome == wire.StagingBudgetExceeded || c.Outcome == wire.StagingCancelled ||
+			c.Outcome == wire.StagingUnavailable {
 			complete = false
 		}
 	}
@@ -153,14 +153,14 @@ func stagingSetComplete(results []stagingCommandResult, want int) bool {
 
 // stagingBackgroundedRefusal names the background case. Split out so the
 // outcome vocabulary stays greppable from the one place that assigns it.
-func stagingBackgroundedRefusal() stagingCommandOutcome { return stagingRefused }
+func stagingBackgroundedRefusal() wire.StagingCommandOutcome { return wire.StagingRefused }
 
 // stagingAllUnavailable marks every command in the set with one outcome, for
 // the cases where nothing could run at all.
-func stagingAllUnavailable(req stagingRequest, outcome stagingCommandOutcome) []stagingCommandResult {
-	out := make([]stagingCommandResult, 0, len(req.Commands))
+func stagingAllUnavailable(req wire.StagingRequest, outcome wire.StagingCommandOutcome) []wire.StagingCommandResult {
+	out := make([]wire.StagingCommandResult, 0, len(req.Commands))
 	for _, c := range req.Commands {
-		out = append(out, stagingCommandResult{
+		out = append(out, wire.StagingCommandResult{
 			CommandIdentity: c.Identity, ObligationID: c.ObligationID,
 			Index: c.Index, Count: c.Count, Outcome: outcome,
 		})
@@ -289,10 +289,10 @@ func stagingRun(ctx *AgentContext, command string, overlay map[string]string,
 // The order is the order in which an answer stops being usable: could we see
 // anything, were we looking at the right bytes, did the command change them,
 // did it change anything else, and only then did it succeed.
-func stagingApplyObservation(out *stagingCommandResult, obs stagingObservation,
+func stagingApplyObservation(out *wire.StagingCommandResult, obs stagingObservation,
 	candidateHash string, stagedHash *string) {
 	if obs.Cancelled {
-		out.Outcome = stagingCancelled
+		out.Outcome = wire.StagingCancelled
 		return
 	}
 	before := obs.TargetBefore[obs.Path]
@@ -306,21 +306,21 @@ func stagingApplyObservation(out *stagingCommandResult, obs stagingObservation,
 	// An observation that could not describe the workspace exactly describes
 	// nothing this can rely on. Truncation is not "unchanged".
 	if obs.DigestTruncated || obs.WorkspaceBefore == "" || obs.WorkspaceAfter == "" {
-		out.Outcome = stagingUnobservable
+		out.Outcome = wire.StagingUnobservable
 		return
 	}
 	// The staged bytes must be the candidate. If the overlay did not take, or
 	// the target already held something else, nothing that follows is about
 	// the candidate at all.
 	if before != candidateHash {
-		out.Outcome = stagingUnobservable
+		out.Outcome = wire.StagingUnobservable
 		return
 	}
 	// Every command in the set must see the same starting bytes.
 	if *stagedHash == "" {
 		*stagedHash = before
 	} else if *stagedHash != before {
-		out.Outcome = stagingUnobservable
+		out.Outcome = wire.StagingUnobservable
 		return
 	}
 
@@ -328,23 +328,23 @@ func stagingApplyObservation(out *stagingCommandResult, obs stagingObservation,
 	out.MutatedWorkspace = obs.WorkspaceBefore != obs.WorkspaceAfter
 	switch {
 	case out.MutatedTarget:
-		out.Outcome = stagingMutatedTarget
+		out.Outcome = wire.StagingMutatedTarget
 	case out.MutatedWorkspace:
-		out.Outcome = stagingMutatedWorkspace
+		out.Outcome = wire.StagingMutatedWorkspace
 	case obs.TimedOut:
-		out.Outcome = stagingTimedOut
+		out.Outcome = wire.StagingTimedOut
 	case wire.ExecutionStoppedByResource(obs.Outcome):
 		// Ahead of the exit-code branches on purpose. A memory-killed pytest
 		// exits non-zero, and reading that as exited_nonzero would record a
 		// behavioural failure of the candidate over a run that never finished.
-		out.Outcome = stagingResourceExhausted
+		out.Outcome = wire.StagingResourceExhausted
 	case !wire.CommandCompleted(obs.Outcome):
 		// Cancelled, spawn-failed, or an executor this build cannot read. None
 		// of them ran to an end, and none may be scored as one.
-		out.Outcome = stagingUnobservable
+		out.Outcome = wire.StagingUnobservable
 	case obs.ExitCode == 0 && obs.Success:
-		out.Outcome = stagingExitedZero
+		out.Outcome = wire.StagingExitedZero
 	default:
-		out.Outcome = stagingExitedNonZero
+		out.Outcome = wire.StagingExitedNonZero
 	}
 }

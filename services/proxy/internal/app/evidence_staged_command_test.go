@@ -20,7 +20,7 @@ type stagedCmdWorld struct {
 	dir    string
 	target string
 	hash   string
-	id     stagingIdentity
+	id     wire.StagingIdentity
 	ob     taskcontract.TaskObligation
 	tc     *taskcontract.TaskContract
 }
@@ -51,7 +51,7 @@ func newStagedCmdWorld(t *testing.T) *stagedCmdWorld {
 		t.Fatal("obligation")
 	}
 	generation, state := workspaceIdentity(ctx)
-	id := stagingIdentity{
+	id := wire.StagingIdentity{
 		RequestID: "req-staged", InvocationID: "req-staged:inv:1",
 		CandidateInstanceID: "req-staged:inv:1:cand", CandidateHash: hash,
 		TargetPath: target, WorkspaceGeneration: generation, WorkspaceStateHash: state,
@@ -70,10 +70,10 @@ func newStagedCmdWorld(t *testing.T) *stagedCmdWorld {
 
 // result is a clean staged run of the declared command over the delivered
 // bytes.
-func (w *stagedCmdWorld) result() stagingCommandResult {
-	return stagingCommandResult{
+func (w *stagedCmdWorld) result() wire.StagingCommandResult {
+	return wire.StagingCommandResult{
 		CommandIdentity: contentSHA256(stagedDeclaredCommand), ObligationID: w.ob.ID,
-		Outcome: stagingExitedZero, TargetHashBefore: w.hash, TargetHashAfter: w.hash,
+		Outcome: wire.StagingExitedZero, TargetHashBefore: w.hash, TargetHashAfter: w.hash,
 		WorkspaceHashBefore: "ws", WorkspaceHashAfter: "ws",
 	}
 }
@@ -107,27 +107,27 @@ func TestStagedCommandOverExactBytesClearsBothDemands(t *testing.T) {
 func TestStagedEvidenceFailsClosedOnEveryBrokenBinding(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		break_ func(w *stagedCmdWorld, r *stagingCommandResult)
+		break_ func(w *stagedCmdWorld, r *wire.StagingCommandResult)
 	}{
-		{"candidate hash mismatch", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"candidate hash mismatch", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			w.id.CandidateHash = contentSHA256("other bytes\n")
 		}},
-		{"changed target during staging", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"changed target during staging", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			r.MutatedTarget = true
 		}},
-		{"changed workspace during staging", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"changed workspace during staging", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			r.MutatedWorkspace = true
 		}},
-		{"wrong obligation", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"wrong obligation", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			r.ObligationID = "declared_command:0000"
 		}},
-		{"wrong command identity", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"wrong command identity", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			r.CommandIdentity = contentSHA256("make check")
 		}},
-		{"staged against other bytes", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"staged against other bytes", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			r.TargetHashBefore = contentSHA256("something else\n")
 		}},
-		{"incomplete identity", func(w *stagedCmdWorld, r *stagingCommandResult) {
+		{"incomplete identity", func(w *stagedCmdWorld, r *wire.StagingCommandResult) {
 			w.id.CandidateInstanceID = ""
 		}},
 	} {
@@ -147,10 +147,10 @@ func TestStagedEvidenceFailsClosedOnEveryBrokenBinding(t *testing.T) {
 }
 
 func TestEveryUntrustworthyStagingOutcomeIsRefused(t *testing.T) {
-	for _, outcome := range []stagingCommandOutcome{
-		stagingExitedNonZero, stagingRefused, stagingCancelled, stagingTimedOut,
-		stagingBudgetExceeded, stagingUnobservable, stagingUnavailable,
-		stagingMutatedTarget, stagingMutatedWorkspace,
+	for _, outcome := range []wire.StagingCommandOutcome{
+		wire.StagingExitedNonZero, wire.StagingRefused, wire.StagingCancelled, wire.StagingTimedOut,
+		wire.StagingBudgetExceeded, wire.StagingUnobservable, wire.StagingUnavailable,
+		wire.StagingMutatedTarget, wire.StagingMutatedWorkspace,
 	} {
 		w := newStagedCmdWorld(t)
 		r := w.result()
