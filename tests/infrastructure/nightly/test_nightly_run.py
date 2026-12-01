@@ -169,6 +169,9 @@ if args[:2] == ["image", "inspect"]:
                        "Config": {"Labels": {"org.opencontainers.image.revision": built.get(name, head_now())}}}]))
 if args[0] == "compose" and "logs" in args:
     print("the last lines of the log of " + args[-1])
+if args[-6:] == ["exec", "-T", "llama-server", "printenv", "CONTEXT_LENGTH", "PARALLEL_SLOTS"]:
+    print("a compose warning", 98304, 3, sep=chr(10))
+    sys.exit(0)
 if "exec" in args:
     url = args[-1]
     said = plan["answers"][("proxy" if ":8090" in url else "lens") + url[url.rindex("/"):]]
@@ -373,7 +376,7 @@ ONE_HEAD = ["git fetch", "git checkout", "git rev-parse"]
 # For each image: the registry is asked for the digest of the tag, the room of the pull is read, the image is
 # pulled by that digest, it gets the run's own name, and the commit that it was built from is read.
 IMAGES = ["image digest", "image room", "image pull", "image name", "image inspect"] * 5
-WITH_THE_CARD = ["card", "stack up", "ask", "driver", "tests", "ask", "logs", "stack down"]
+WITH_THE_CARD = ["card", "stack up", "ask", "driver", "ask", "tests", "ask", "logs", "stack down"]
 
 
 def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(tmp_path):
@@ -448,7 +451,9 @@ def test_the_stack_has_a_name_and_ports_of_its_own_and_the_driver_and_the_tests_
     assert said["--workspace"] == str(night.dir / "workspace" / "_reliability")
     assert said["--commit"] == HEAD
     tests = next(call for call in calls if call["args"][:2] == ["-m", "pytest"])
-    assert tests["args"][2:5] == ["-m", "integration", "tests/infrastructure/test_llm.py"]
+    assert tests["args"][2:6] == ["-m", "integration", *nightly.TESTS.files]
+    assert tests["environment"]["ATLAS_CTX_SIZE"] == "98304"
+    assert tests["environment"]["ATLAS_PARALLEL_SLOTS"] == "3"
     assert tests["env"]["SANDBOX_URL"] == "http://127.0.0.1:18020"
     assert tests["env"]["LLAMA_URL"] == "http://127.0.0.1:18080"
     assert tests["env"]["ATLAS_PROXY_URL"] == "http://127.0.0.1:18090"
@@ -764,7 +769,7 @@ def test_a_run_that_measured_faults_fails_and_names_each_fault(tmp_path):
     assert night.done.returncode == 1
     assert night.report["result"] == ("failed: add_function: 1 defect(s) of the harness; 13 tests were collected, and there "
                                       f"are {MODEL_TESTS}; 2 test(s) failed")
-    assert night.did()[-5:] == ["driver", "tests", "ask", "logs", "stack down"]
+    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
 
 
 def test_a_night_with_failed_tests_names_them(tmp_path):
@@ -1040,7 +1045,7 @@ def test_a_service_that_is_not_whole_at_the_end_fails_the_run_and_the_result_nam
     night = Night(tmp_path, answers={"proxy/ready": [WHOLE["proxy/ready"], proxy_says(v3=False)]}).run()
     assert night.done.returncode == 1
     assert night.report["result"] == "failed: at the end of the run the proxy says that v3-service is not ready"
-    assert night.did()[-5:] == ["driver", "tests", "ask", "logs", "stack down"]
+    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
     assert night.report["not_whole_at_the_end"] == ["the proxy says that v3-service is not ready"]
 
 
@@ -1055,7 +1060,7 @@ def test_a_lens_with_no_calibration_is_in_the_report_and_does_not_fail_the_run(t
 
 def test_each_service_is_asked_inside_its_own_container_of_the_runs_own_stack(tmp_path):
     night = Night(tmp_path).run()
-    asked = [call["args"] for call in night.calls() if "exec" in call["args"]]
+    asked = [call["args"] for call in night.calls() if "exec" in call["args"] and "curl" in call["args"]]
     assert len(asked) == 2 * len(nightly.QUESTIONS)
     for args, (service, url) in zip(asked, list(nightly.QUESTIONS.values()) * 2):
         assert args[args.index("-p") + 1] == "atlas-nightly"
@@ -1314,7 +1319,7 @@ def test_the_three_tasks_are_tasks_of_the_driver():
 def test_the_tests_of_the_run_are_the_group_that_needs_a_real_model_and_the_judge_is_the_one_beside_the_script():
     assert nightly.JUDGE == SCRIPT.resolve().with_name("tests_counted.py")
     assert nightly.TESTS is nightly.counted.GROUPS["model"]
-    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py",)
+    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py", "tests/infrastructure/test_engine_conformance.py")
 
 
 def test_every_port_and_every_image_of_the_compose_file_is_one_the_run_knows():
