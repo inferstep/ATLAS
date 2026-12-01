@@ -77,9 +77,12 @@ def test_the_error_carries_the_line_number(tmp_path):
     )
 
 
-def test_the_line_number_points_at_the_broken_signature(tmp_path):
+def test_the_line_number_points_at_the_broken_signature(tmp_path, monkeypatch):
     """Off-by-one here would quote the wrong line, which is worse than none."""
-    errors = _extract(_py_compile_stderr(tmp_path, BROKEN))
+    monkeypatch.syspath_prepend(str(REPO / "services" / "sandbox"))
+    from executor_languages import _syntax_check_impl
+
+    errors = _syntax_check_impl("python", BROKEN, tmp_path)
     lineno = int(re.search(r"line (\d+)", errors[0]).group(1))
     quoted = BROKEN.split("\n")[lineno - 1]
     assert "def __init__(" in quoted, f"quoted the wrong line: {quoted!r}"
