@@ -1107,9 +1107,7 @@ def check_inference_contract() -> CheckResult:
     Nothing in `atlas doctor` looked, so the run said 23 passed and the
     problem surfaced later as bad scores.
 
-    The default image builds stock llama.cpp, so per-layer hidden states are
-    absent there. The default lens score does not need them, and this check
-    does not look for them.
+    The default lens score needs only the embedding vector from stock llama.cpp.
 
     Reuses atlas.client.probe_llama, the same probe `atlas lens check` runs.
     """
@@ -1136,7 +1134,7 @@ def check_inference_contract() -> CheckResult:
         "llama-server does not serve what the lens needs: /embedding returns "
         "no vector. C(x)/G(x) scoring degrades to neutral and the V3 pipeline "
         "falls back to sandbox-only verification. The bundled image gives the "
-        "vector; a bring-your-own server needs --embeddings --pooling mean. "
+        "vector. Start a bring-your-own server with --embeddings --pooling none. "
         "See docs/guides/SETUP.md 'Bringing your own llama-server'.")
 
 

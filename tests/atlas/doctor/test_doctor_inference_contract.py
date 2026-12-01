@@ -49,7 +49,7 @@ def test_missing_embeddings_warns_and_names_the_flag(probe):
     probe(_Probe(dim=0, patch=True))
     r = doctor.check_inference_contract()
     assert r.status == "warn"
-    assert "--embeddings" in r.message
+    assert "--embeddings --pooling none" in r.message
 
 
 def test_stock_llama_without_per_layer_hidden_states_passes(probe):

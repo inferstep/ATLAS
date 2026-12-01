@@ -466,23 +466,19 @@ jobs:
 
       - name: extract LLAMA_CPP_REV + check Dockerfiles agree
         id: sha
-        # All four Dockerfiles (Dockerfile, Dockerfile.v31, Dockerfile.rocm,
-        # Dockerfile.vulkan) must agree on the pinned SHA. Disagreement
-        # would mean a bump landed in one place but not the others,
-        # which would publish inconsistent llama-server binaries across
-        # backends.
+        # The three backends must build the same revision of llama.cpp.
         run: |
-          SHA=$(grep -oP '(?<=ARG LLAMA_CPP_REV=)[a-f0-9]+' services/inference/Dockerfile.v31 | head -1)
-          if [ -z "$SHA" ]; then
+          SHA=$(sed -n 's/^ARG LLAMA_CPP_REV=//p' services/inference/Dockerfile.v31)
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::could not extract LLAMA_CPP_REV from services/inference/Dockerfile.v31"
             exit 1
           fi
           echo "Pinned SHA: $SHA"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           for f in services/inference/Dockerfile.rocm services/inference/Dockerfile.vulkan; do
-            if ! grep -q "LLAMA_CPP_REV=$SHA" "$f"; then
-              actual=$(grep -oP '(?<=ARG LLAMA_CPP_REV=)[a-f0-9]+' "$f" | head -1)
-              echo "::error file=$f::LLAMA_CPP_REV mismatch — found '$actual', expected '$SHA' (matches Dockerfile.v31). Bump all 4 Dockerfiles together."
+            actual=$(sed -n 's/^ARG LLAMA_CPP_REV=//p' "$f")
+            if [ "$actual" != "$SHA" ]; then
+              echo "::error file=$f::LLAMA_CPP_REV mismatch. Found '$actual', expected '$SHA'. Update all three Dockerfiles together."
               exit 1
             fi
           done
