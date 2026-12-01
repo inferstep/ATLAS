@@ -1336,6 +1336,12 @@ install_go() {
     local go_file="go${install_version}.linux-${arch}.tar.gz"
     # ATLAS_GO_SHA256 replaces the pin. Another version has no pin, so it needs ATLAS_GO_SHA256.
     if [[ -n "${ATLAS_GO_SHA256:-}" ]]; then
+        # sha256sum reads each line as a file check, so accept one hash and nothing else.
+        if [[ ! "$ATLAS_GO_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            log_warn "ATLAS_GO_SHA256 is not 64 hexadecimal characters, so the Go download did not start."
+            log_warn "  Fix: set ATLAS_GO_SHA256 to the 64-character SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
+            return 1
+        fi
         go_sha256="$ATLAS_GO_SHA256"
     elif [[ "$install_version" != "$GO_VERSION" ]]; then
         log_warn "ATLAS_GO_VERSION=$install_version has no pinned SHA-256, so the Go download did not start."
