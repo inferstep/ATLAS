@@ -7,6 +7,7 @@ it picks for each kind of GPU.
 """
 
 import argparse
+import errno
 import grp
 import json
 import os
@@ -139,6 +140,65 @@ def test_json_output_shape_is_stable(atlas_root, capsys):
     # The api_key in the JSON is the one written to the file.
     file_payload = json.loads(pathlib.Path(payload["api_keys_path"]).read_text())
     assert payload["api_key"] in file_payload
+
+
+def test_json_output_describes_the_selected_gpu(atlas_root, monkeypatch, capsys):
+    amd = _single_gpu_probe("amd", "AMD Radeon RX 7900 XTX", 24.04)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: amd)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    assert payload["gpu"] == {"vendor": "amd", "name": "AMD Radeon RX 7900 XTX",
+                              "vram_gb": 24.0, "index": 0, "compute_target": None}
+    assert payload["backend"] == "rocm"
+    assert "docker-compose.rocm.yml up -d" in out
+
+
+def test_json_output_without_a_gpu_list_has_no_gpu_and_an_unknown_backend(atlas_root, capsys):
+    """The probe of the fixture reports a GPU but no GPU list, so the wizard selects none."""
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    assert payload["gpu"] is None
+    assert payload["backend"] == "unknown"
+    assert "  2. docker compose up -d        # bring up the stack" in out
+
+
+def test_the_backend_flag_decides_the_json_backend_and_the_next_steps(atlas_root, monkeypatch, capsys):
+    nvidia = _single_gpu_probe("nvidia", "NVIDIA RTX 4090", 24.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: nvidia)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--json", "--backend", "vulkan"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    assert payload["backend"] == "vulkan"
+    assert "docker-compose.vulkan.yml up -d" in out
+
+
+def test_dry_run_prints_the_json_summary_but_not_the_next_steps(atlas_root, capsys):
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--json", "--dry-run"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    assert payload["dry_run"] is True
+    assert payload["api_key"] == ""
+    assert "Setup complete" not in out
+    assert "Next:" not in out
+
+
+def test_without_the_json_flag_the_run_ends_with_the_next_steps(atlas_root, capsys):
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert capsys.readouterr().out.endswith("  4. atlas                      # start using ATLAS\n")
 
 
 def test_image_tag_and_ghcr_owner_flags_land_in_env(atlas_root):
@@ -328,6 +388,191 @@ def test_a_0700_secrets_dir_on_a_filesystem_that_refuses_chmod_is_written(atlas_
 
     assert rc == 0
     assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_yes_tightens_a_loose_secrets_dir_and_writes_the_key(atlas_root, capsys):
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert "loose permissions" not in capsys.readouterr().out
+    assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
+    assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_a_yes_answer_at_the_prompt_tightens_a_loose_secrets_dir(atlas_root, monkeypatch, capsys):
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    answers = iter(["", "y"])  # Enter at the model prompt, then y at the chmod prompt
+    monkeypatch.setattr("builtins.input", lambda *a, **kw: next(answers))
+
+    rc = init.main(["--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert "secrets/ exists with loose permissions (0o755)." in capsys.readouterr().out
+    assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
+    assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_a_0700_secrets_dir_is_used_without_yes_and_without_a_question(atlas_root, capsys):
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o700)
+
+    rc = init.main(["--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert "loose permissions" not in capsys.readouterr().out
+    assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_dry_run_with_a_loose_secrets_dir_and_no_yes_is_refused_before_the_dry_run_line(atlas_root, capsys):
+    """The check of the folder's permissions comes before the dry-run exit."""
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+
+    rc = init.main(["--skip-download", "--no-color", "--dry-run"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Not writing api-keys.json into a loose secrets/ dir." in out
+    assert f"(dry-run) would write {secrets_dir / 'api-keys.json'}" not in out
+    assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o755"
+
+
+def test_reconfigure_sets_a_loose_api_keys_file_to_0600(atlas_root):
+    keys = atlas_root / "secrets" / "api-keys.json"
+    keys.parent.mkdir(mode=0o700)
+    keys.write_text("{}\n")
+    keys.chmod(0o644)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
+
+    assert rc == 0
+    assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
+
+
+def test_the_api_keys_file_is_made_0600_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch, capsys):
+    """The file gets its mode when it is made, so a chmod that fails afterwards changes nothing."""
+    keys = atlas_root / "secrets" / "api-keys.json"
+    real_chmod = os.chmod
+
+    def chmod(path, mode, *args, **kwargs):
+        if os.fspath(path) == str(keys):
+            raise PermissionError(1, "Operation not permitted", os.fspath(path))
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", chmod)
+    old_umask = os.umask(0)  # with no umask, only the mode given at creation keeps the file private
+    try:
+        rc = init.main(["--yes", "--skip-download", "--no-color"])
+    finally:
+        os.umask(old_umask)
+
+    assert rc == 0
+    assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
+    assert f"Wrote {keys} (mode 0600)" in capsys.readouterr().out
+
+
+def test_a_missing_secrets_dir_is_made_0700_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch):
+    """The folder gets its mode when it is made, so a chmod that fails afterwards changes nothing."""
+    secrets_dir = atlas_root / "secrets"
+    real_chmod = os.chmod
+
+    def chmod(path, mode, *args, **kwargs):
+        if os.fspath(path) == str(secrets_dir):
+            raise PermissionError(1, "Operation not permitted", os.fspath(path))
+        return real_chmod(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", chmod)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
+    assert (secrets_dir / "api-keys.json").exists()
+
+
+def test_a_full_disk_during_the_key_write_is_the_error_the_caller_gets(tmp_path, monkeypatch):
+    """The failed write closes the file. The cleanup that closes it again must not hide the first error."""
+    real_fdopen = os.fdopen
+
+    def fdopen_on_a_full_disk(fd, *args, **kwargs):
+        fh = real_fdopen(fd, *args, **kwargs)
+
+        def write(text):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        fh.write = write
+        return fh
+
+    monkeypatch.setattr(os, "fdopen", fdopen_on_a_full_disk)
+
+    with pytest.raises(OSError) as raised:
+        init._step_write_api_keys(str(tmp_path), init._parse_args(["--yes"]), color=False)
+
+    assert raised.value.errno == errno.ENOSPC
+
+
+def test_reconfigure_prints_the_backup_of_the_api_keys(atlas_root, capsys):
+    keys = atlas_root / "secrets" / "api-keys.json"
+    keys.parent.mkdir(mode=0o700)
+    keys.write_text("{}\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert f"  Backed up existing api-keys.json → {keys}.bak\n" in out
+    new_key, = json.loads(keys.read_text())
+    assert f"  Wrote {keys} (mode 0600)\n  API key: {new_key}\n" in out
+
+
+def test_without_reconfigure_an_existing_api_keys_file_gets_no_backup(atlas_root, capsys):
+    """No .env, so the run is not a reconfigure; the old key file is replaced with no copy."""
+    keys = atlas_root / "secrets" / "api-keys.json"
+    keys.parent.mkdir(mode=0o700)
+    keys.write_text("{}\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert "Backed up existing api-keys.json" not in capsys.readouterr().out
+    assert not (atlas_root / "secrets" / "api-keys.json.bak").exists()
+
+
+def test_colour_marks_the_header_the_loose_folder_and_the_incomplete_setup(atlas_root, monkeypatch, capsys):
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = init.main(["--skip-download"])
+
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert out.startswith(f"{init.BOLD}atlas init{init.RESET} — first-run wizard")
+    assert f"  {init.YELLOW}secrets/ exists with loose permissions (0o755).{init.RESET}\n" in out
+    assert f"  {init.RED}Setup incomplete: api-keys.json was not written.{init.RESET}\n" in out
+
+
+def test_a_tier_with_no_installable_model_is_refused_in_red(atlas_root, monkeypatch, capsys):
+    monkeypatch.setattr(init, "_step_select_model", lambda *a, **kw: None)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+
+    rc = init.main(["--yes", "--skip-download"])
+
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert f"  {init.RED}No installable model found for tier=" in out
+    assert out.endswith(f".{init.RESET}\n")
+    assert not (atlas_root / ".env").exists()
 
 
 # ---------------------------------------------------------------------------

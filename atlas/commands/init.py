@@ -789,28 +789,58 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     secrets_dir = os.path.join(atlas_root, "secrets")
     keys_path = os.path.join(secrets_dir, "api-keys.json")
 
-    # Parent dir handling
-    if os.path.isdir(secrets_dir):
-        mode = os.stat(secrets_dir).st_mode & 0o777
-        if mode & 0o077 and not args.yes:
-            _safe_print(f"  {YELLOW if color else ''}secrets/ exists with "
-                        f"loose permissions ({oct(mode)})."
-                        f"{RESET if color else ''}")
-            # Interactive: ask before tightening (the user might have
-            # chmod'd it intentionally for a multi-user setup).
-            # Non-interactive without --yes: refuse — the caller reports
-            # failure instead of a silent skip masquerading as success.
-            if not _confirm("chmod secrets/ to 0700 and continue?",
-                            default_yes=False, args=args):
-                _safe_print("  Not writing api-keys.json into a loose "
-                            "secrets/ dir. Re-run with --yes to chmod to "
-                            "0700, or chmod manually.")
-                return keys_path, None, ""
+    if not _loose_secrets_dir_accepted(secrets_dir, args, color):
+        return keys_path, None, ""
 
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {keys_path}")
         return keys_path, None, ""
 
+    if not _make_private_secrets_dir(secrets_dir, color):
+        return keys_path, None, ""
+
+    backup = _backup_if_exists(keys_path) if args.reconfigure else None
+    if backup:
+        _safe_print(f"  Backed up existing api-keys.json → {backup}")
+
+    key = "sk-atlas-" + secrets_mod.token_urlsafe(32)
+    _write_api_keys_file(keys_path, key)
+
+    _safe_print(f"  Wrote {keys_path} (mode 0600)")
+    _safe_print(f"  API key: {key}")
+    _safe_print("    Set this in your client: Authorization: Bearer <key>")
+    return keys_path, backup, key
+
+
+def _loose_secrets_dir_accepted(secrets_dir: str, args: argparse.Namespace,
+                                color: bool) -> bool:
+    """False when secrets/ exists with loose permissions and the user did
+    not agree to set it to 0700. True in all other cases."""
+    yellow, reset = (YELLOW, RESET) if color else ("", "")
+    if not os.path.isdir(secrets_dir):
+        return True
+    mode = os.stat(secrets_dir).st_mode & 0o777
+    if not mode & 0o077 or args.yes:
+        return True
+    _safe_print(f"  {yellow}secrets/ exists with "
+                f"loose permissions ({oct(mode)})."
+                f"{reset}")
+    # Interactive: ask before tightening (the user might have
+    # chmod'd it intentionally for a multi-user setup).
+    # Non-interactive without --yes: refuse — the caller reports
+    # failure instead of a silent skip masquerading as success.
+    if _confirm("chmod secrets/ to 0700 and continue?",
+                default_yes=False, args=args):
+        return True
+    _safe_print("  Not writing api-keys.json into a loose "
+                "secrets/ dir. Re-run with --yes to chmod to "
+                "0700, or chmod manually.")
+    return False
+
+
+def _make_private_secrets_dir(secrets_dir: str, color: bool) -> bool:
+    """Make secrets/ if it is missing and set it to 0700. False, with the
+    reason printed, when the folder cannot be made private and writable."""
     os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
     try:
         os.chmod(secrets_dir, 0o700)
@@ -821,13 +851,12 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
         st = os.stat(secrets_dir)
         if st.st_mode & 0o077 or not os.access(secrets_dir, os.W_OK):
             _print_secrets_dir_refused(secrets_dir, st, color)
-            return keys_path, None, ""
+            return False
+    return True
 
-    backup = _backup_if_exists(keys_path) if args.reconfigure else None
-    if backup:
-        _safe_print(f"  Backed up existing api-keys.json → {backup}")
 
-    key = "sk-atlas-" + secrets_mod.token_urlsafe(32)
+def _write_api_keys_file(keys_path: str, key: str) -> None:
+    """Write api-keys.json with the one key, mode 0600."""
     payload = {key: {"user": "local", "created_by": "atlas init"}}
     body = jsonlib.dumps(payload, indent=2) + "\n"
 
@@ -848,11 +877,6 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     except PermissionError:
         # best-effort: swallow on failure (caller continues)
         pass
-
-    _safe_print(f"  Wrote {keys_path} (mode 0600)")
-    _safe_print(f"  API key: {key}")
-    _safe_print("    Set this in your client: Authorization: Bearer <key>")
-    return keys_path, backup, key
 
 
 def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
@@ -927,6 +951,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = _parse_args(argv)
 
     color = (not args.no_color) and sys.stdout.isatty()
+    red, bold, reset = (RED, BOLD, RESET) if color else ("", "", "")
     atlas_root = _find_atlas_root()
     if atlas_root is None:
         _print_no_checkout(color)
@@ -934,7 +959,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     models_dir = _resolve_models_dir(args.models_dir, atlas_root)
 
     # Header
-    _safe_print(f"{BOLD if color else ''}atlas init{RESET if color else ''} — "
+    _safe_print(f"{bold}atlas init{reset} — "
                 f"first-run wizard (atlas_root: {atlas_root})")
     _safe_print("")
 
@@ -950,8 +975,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     _safe_print("[2/5] Selecting model…")
     chosen = _step_select_model(profile, selected_gpu, probe, args, color)
     if chosen is None:
-        _safe_print(f"  {RED if color else ''}No installable model found "
-                    f"for tier={profile.tier}.{RESET if color else ''}")
+        _safe_print(f"  {red}No installable model found "
+                    f"for tier={profile.tier}.{reset}")
         return 1
     _safe_print("")
 
@@ -980,16 +1005,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         # api-keys.json was skipped (loose secrets/ perms, declined or
         # non-interactive) — the install isn't complete, so don't report
         # success.
-        _safe_print(f"  {RED if color else ''}Setup incomplete: "
-                    f"api-keys.json was not written.{RESET if color else ''}")
+        _safe_print(f"  {red}Setup incomplete: "
+                    f"api-keys.json was not written.{reset}")
         return 1
 
-    # Next steps. args.backend wins over vendor-derived since the wizard
-    # writes that into ATLAS_BACKEND above.
-    if args.backend:
-        backend_id = args.backend
-    else:
-        backend_id, _, _ = _backend_for(selected_gpu.vendor if selected_gpu else None)
+    backend_id = _next_steps_backend(args, selected_gpu)
     if not args.dry_run:
         _print_next_steps(backend_id, color)
 
@@ -1008,15 +1028,32 @@ def main(argv: Optional[List[str]] = None) -> int:
             "ghcr_owner": args.ghcr_owner,
             "dry_run": args.dry_run,
             "backend": backend_id,
-            "gpu": ({"vendor": selected_gpu.vendor, "name": selected_gpu.name,
-                     "vram_gb": round(selected_gpu.vram_gb, 1),
-                     "index": selected_gpu.index,
-                     "compute_target": selected_gpu.compute_target}
-                    if selected_gpu else None),
+            "gpu": _gpu_summary(selected_gpu),
         }
         _safe_print(jsonlib.dumps(out, indent=2))
 
     return 0
+
+
+def _next_steps_backend(args: argparse.Namespace,
+                        selected_gpu: Optional[tier.GPUInfo]) -> str:
+    """The backend that the next steps and the JSON summary name.
+    args.backend wins over vendor-derived since the wizard writes that into
+    ATLAS_BACKEND."""
+    if args.backend:
+        return args.backend
+    backend_id, _, _ = _backend_for(selected_gpu.vendor if selected_gpu else None)
+    return backend_id
+
+
+def _gpu_summary(selected_gpu: Optional[tier.GPUInfo]) -> Optional[dict]:
+    """The selected GPU as the JSON summary shows it, None when there is none."""
+    if not selected_gpu:
+        return None
+    return {"vendor": selected_gpu.vendor, "name": selected_gpu.name,
+            "vram_gb": round(selected_gpu.vram_gb, 1),
+            "index": selected_gpu.index,
+            "compute_target": selected_gpu.compute_target}
 
 
 def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
