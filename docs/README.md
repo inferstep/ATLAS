@@ -71,6 +71,7 @@ Task-oriented index for everything under `docs/`. The
 
 - [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the two-layer design: outer agent
   loop, inner V3 pipeline, Geometric Lens, sandbox.
+- [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
 - [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — per-turn pre-flight planning.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
