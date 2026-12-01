@@ -868,9 +868,12 @@ The first line of the report is its result:
   the server's queue of heavy runs, `~/atlas-queue/lock`
   (`scripts/server/atlas_queue.py`). So a queued job and the run never hold
   it at once. A night that finds the lock held asks the queue for it, as the
-  queue's own nightly does: a job that yields stops, and no queued job takes
-  the lock first. The night waits up to 20 minutes for that
-  (`--yield-wait-minutes`) and never stops a job itself; after the wait it is
+  queue's own nightly does: a job that yields stops, and no development job
+  of the queue takes the lock before the night. A smoke run of one commit,
+  or a run that takes the lock with flock, does not read the night's
+  request. It can take a freed lock first. The night then waits up to 20
+  minutes for the lock (`--yield-wait-minutes`) and never stops a job
+  itself; after the wait it is
   not run, and the result names the holder from the queue's note. The next
   look of the night's hour starts the night again. A smoke run of one
   commit does not wait. A run of another kind that needs the card goes
