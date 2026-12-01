@@ -124,14 +124,17 @@ the 4.0 plan. It does not change `driver.py`. It uses the same suite format,
 the same work folders, the same grader and the same control check.
 
 A Phase 0 task has more fields in its `task.json`. The task specification of
-the 4.0 plan (issue #1089) defines them, and `phase0.py` uses these three:
+the 4.0 plan (issue #1089) defines them, and `phase0.py` uses these:
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
   command refuses a task that has no limit.
-- `message_count`: the number of user messages, 1 if the field is absent.
-  Message 1 is `prompt.md`. Each later message is one file: `messages/2.md`,
-  `messages/3.md` and so on. The suite does not load if the files in
-  `messages/` are not those that `message_count` declares.
+- The folder `messages/`: the user messages after the first. Message 1 is
+  `prompt.md`. Each later message is one file: `messages/2.md`,
+  `messages/3.md` and so on. The suite does not load if the numbers have a
+  gap, or if the folder has another file.
+- `obligations`: optional. A list of `{"name": "...", "message": N}`: what the
+  check tests, and the message that brings each obligation. The check prints
+  one line `<name>: met` or `<name>: not met` for each obligation.
 
 The command sends the messages in number order into one client session. It
 sends each message after the client ended its work on the one before. Each
@@ -164,7 +167,8 @@ python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out
 ```
 
 Arm A sends the requests to `--engine-url` (the bare engine). Arm B or C sends
-them to `--endpoint-url` (the endpoint under test). All other parts are the
+them to `--endpoint-url` (the endpoint under test), and also needs
+`--engine-url` for the cache of the engine. All other parts are the
 same in each arm. If the engine or the endpoint needs a key, put the key in
 the environment variable `PHASE0_API_KEY`. The command writes the key in no
 file.
@@ -189,6 +193,11 @@ One run is one task with one seed. For each run the command:
 1. Makes a new work folder from `seed/`, and reads the messages of the task.
    If a message is no UTF-8 text or has a null character, the run starts no client: its row has the
    status `infra_error`, and the command continues with the next run.
+   Then it erases the cache of each slot of the engine at `--engine-url`, in
+   each arm, so no run starts with the cache of the run before. The engine
+   (`llama-server`) permits this only when it was started with
+   `--slot-save-path`. If the engine does not erase a slot, the run starts no
+   client and its row has the status `infra_error`.
 2. Starts a new client container with no network. The container has three
    mounts: the work folder, the client configuration and the socket of the relay.
 3. Starts the client in the work folder (the working directory and `PWD`).
@@ -207,6 +216,9 @@ One run is one task with one seed. For each run the command:
    its parent, and a later edit of the parent does not change the grade of
    its last request. The header `x-opencode-session` is the same for a parent
    and its subagents; the relay sends both headers to the model.
+   If the task names its `obligations`, the grade of a request tests only the
+   obligations of the messages sent so far: it is `pass` when the check prints
+   `<name>: met` for each of them. The grade of the run tests the whole task.
 
 The grader, its output, the records and the key are not in the client
 container. The relay sends one request at a time to the model, so the speed of
@@ -232,6 +244,14 @@ those of the task specification of the 4.0 plan.
    `limit_tokens`, the client gets the refusal text in place of the reply, and
    the record has `withheld`. The client thus does no action that the limit
    does not cover. The row keeps the full count, which is above the limit.
+   Such a run is outside its limits, so the grade of its row is `fail`, also
+   when the final work folder passes the check. The relay does not count a
+   prompt before it sends the request: the size of the output is not known
+   then, and the endpoint of arm B or C can change the prompt.
+
+The relay sends the reply headers of a stream request at once. While it holds
+the reply, it sends one comment line every 5 seconds, so the client does not
+stop waiting for a slow model.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
@@ -240,6 +260,7 @@ message when no call or no token is left. A run has no time limit.
 
 A reply with no prompt count or no generated count (an error of the model,
 for example) also stops the run. The relay cannot know what is left, so it admits no more requests.
+The client gets the refusal text in place of that reply, so it does no action of it.
 The row has the status `infra_error` and the stop `usage_unknown`. A count
 that is no whole number from 0 is no count: the run stops in the same way.
 The relay reads the full reply of the model also when the client went away
@@ -252,8 +273,9 @@ the same way. The row keeps the reported count and has the stop
 `usage_over_allowance`.
 
 A request that gets an error reply (not HTTP 200) also makes the status
-`infra_error`, and `upstream_errors` counts such requests. The run continues
-if the error reply has a token count.
+`infra_error`, and `upstream_errors` counts such requests. The client gets
+the refusal text in place of the error reply. The relay admits the next
+request if the error reply has a token count.
 
 A client can end while a request is in flight (its title call, for example).
 The command waits for that reply before it writes the row, so the tokens

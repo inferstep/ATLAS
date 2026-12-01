@@ -26,18 +26,23 @@ class Task:
     kind: str = ""  # the suite's category; report gives pass rates by kind
     lang: str = ""
     # The fields below are those of the task specification of the 4.0 plan.
-    message_count: int = 1             # the user messages of one session
     limit_calls: Optional[int] = None   # the most model calls of a run
     limit_tokens: Optional[int] = None  # the most tokens of a run, prompt and output together
+    obligations: tuple = ()             # {"name": ..., "message": N}: what the check tests, and from which message
 
     @property
     def prompt(self) -> str:
         return (self.dir / "prompt.md").read_text()
 
     @property
+    def message_count(self) -> int:
+        """The user messages of one session: prompt.md and each file of messages/."""
+        return 1 + len(_later_messages(self.dir))
+
+    @property
     def messages(self) -> list:
         """The user messages of one session, in order: prompt.md, then
-        messages/2.md, messages/3.md and so on, up to message_count."""
+        messages/2.md, messages/3.md and so on."""
         later = [self.dir / "messages" / f"{n}.md" for n in range(2, self.message_count + 1)]
         return [path.read_text(encoding="utf-8") for path in [self.dir / "prompt.md", *later]]
 
@@ -84,8 +89,8 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 network=meta.get("network", False),
                 grader_timeout_s=meta.get("grader_timeout_s", 120),
                 kind=meta.get("kind", ""), lang=meta.get("lang", ""),
-                message_count=meta.get("message_count", 1),
-                limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"))
+                limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"),
+                obligations=meta.get("obligations", ()))
     _check_task(task, entry["id"])
     return task
 
@@ -131,11 +136,21 @@ def _limit_and_message_problems(task: Task) -> list:
     """What is wrong in the fields of the task specification of the 4.0 plan."""
     problems = [f"{name} must be a whole number from 1" for name in ("limit_calls", "limit_tokens")
                 if getattr(task, name) is not None and not _from_one(getattr(task, name))]
-    if not _from_one(task.message_count):
-        problems.append("message_count must be a whole number from 1")
-    elif _later_messages(task.dir) != {f"{n}.md" for n in range(2, task.message_count + 1)}:
-        problems.append(f"message_count is {task.message_count}, but messages/ has {sorted(_later_messages(task.dir))}")
+    later = _later_messages(task.dir)
+    if later != {f"{n}.md" for n in range(2, len(later) + 2)}:
+        problems.append(f"messages/ must hold 2.md, 3.md and so on with no gap, but it has {sorted(later)}")
+    if not all(_is_obligation(o, task.message_count) for o in _as_list(task.obligations)):
+        problems.append('obligations must be a list of {"name": text, "message": the number of a message}')
     return problems
+
+
+def _as_list(value) -> list:
+    return list(value) if isinstance(value, (list, tuple)) else [None]
+
+
+def _is_obligation(value, message_count: int) -> bool:
+    return (isinstance(value, dict) and isinstance(value.get("name"), str)
+            and _from_one(value.get("message")) and value["message"] <= message_count)
 
 
 def _from_one(value) -> bool:

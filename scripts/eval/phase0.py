@@ -4,8 +4,8 @@
   phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL [--endpoint-url URL]
 
-One run is one task with one seed: a new client container, a new work folder
-and the relay of phase0_relay.py between the client and the model. README.md
+One run is one task with one seed: an engine with an empty cache, a new client
+container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
 in this folder tells the rules of a run and the form of the records.
 """
 from __future__ import annotations
@@ -20,14 +20,15 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from driver import refused, select
-from grading import build_workspace, grade, resolve_image
-from phase0_relay import Relay, RelayServer
+from grading import FAIL, build_workspace, grade, resolve_image
+from phase0_relay import OPEN, Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -109,12 +110,12 @@ def run_context(args, docker) -> tuple:
     client_id = resolve_image(args.client_image, docker)
     problems = []
     if not upstream:
-        problems.append("arm A needs --engine-url (the bare engine); arm B or C needs --endpoint-url")
+        problems.append("arm B or C needs --endpoint-url")
     if not grader_id:
         problems.append(f"docker cannot resolve the grader image {args.grader_image!r}")
     if not client_id:
         problems.append(f"docker cannot resolve the client image {args.client_image!r}")
-    context = {"arm": args.arm, "upstream": upstream, "model": args.model,
+    context = {"arm": args.arm, "upstream": upstream, "engine": args.engine_url, "model": args.model,
                "context_tokens": args.context_tokens, "output_tokens": args.output_tokens,
                "suite_sha256": suite_digest(Path(args.suite)),
                "grader_image": {"ref": args.grader_image, "id": grader_id},
@@ -128,8 +129,9 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     The row of a run that the harness could not complete has the status
     "infra_error", so each attempted run has one row."""
     workspace = out / "workspaces" / run_id
-    relay = Relay(context["upstream"], os.environ.get(KEY_ENV, ""), seed, task.limit_calls, task.limit_tokens,
-                  lambda: grade(task, workspace, context["grader_image"]["id"], docker))
+    key = os.environ.get(KEY_ENV, "")
+    relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens,
+                  lambda: grade(task, workspace, context["grader_image"]["id"], docker), task.obligations)
     started = time.time()
     exits, error = [], ""
     try:
@@ -140,6 +142,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
         messages = task.messages  # read before the client starts: a message can be no UTF-8 text
         if any("\0" in message for message in messages):
             raise ValueError("a message of the task has a null character, so it cannot be a command argument")
+        # shortcut: in arm B or C the key is the endpoint's, so the engine gets none; add an engine key if it needs one.
+        clear_engine(args.engine_url.rstrip("/"), key if args.arm == "A" else "")
         with tempfile.TemporaryDirectory(prefix="phase0-") as tmp:
             # The socket and the client configuration are outside `out`: the client
             # container gets only its work folder, the socket and its configuration.
@@ -163,16 +167,11 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             f.write(json.dumps(dict(record, run=run_id)) + "\n")
     # A request that was in flight when the client broke is "unfinished": it has no reply fields.
     admitted = [r for r in relay.records if "refused" not in r]
-    # The records decide if the counts are valid. relay.stop can name a limit that stopped the run before.
-    without_usage = sum(r.get("prompt_tokens") is None or r.get("completion_tokens") is None for r in admitted)
-    over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in admitted)
-    upstream_errors = sum(r.get("status") != 200 for r in admitted)
-    if without_usage and not error:
-        error = "a reply of the model had no valid token count, so the token limit could not be applied"
-    if over_allowance and not error:
-        error = "a reply of the model reported more tokens than the relay permitted"
-    if upstream_errors and not error:
-        error = f"{upstream_errors} request(s) got no reply or an error reply from the model"
+    without_usage, upstream_errors, fault = count_faults(admitted)
+    error = error or fault
+    if relay.tokens > task.limit_tokens:
+        # The task specification: such a run is outside the limits, and its work folder is not delivered.
+        final = dict(final, outcome=FAIL, reason=f"the run used {relay.tokens} tokens, and its limit is {task.limit_tokens}")
     return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, "seed": seed,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
@@ -190,6 +189,39 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "requests_file": f"requests/{run_id}.jsonl"}
 
 
+def count_faults(admitted: list) -> tuple:
+    """(the requests with no valid token count, the requests with no reply or an
+    error reply, what makes the run not valid or ""). The records decide this:
+    relay.stop can name a limit that stopped the run before."""
+    without_usage = sum(r.get("prompt_tokens") is None or r.get("completion_tokens") is None for r in admitted)
+    over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in admitted)
+    upstream_errors = sum(r.get("status") != 200 for r in admitted)
+    fault = ""
+    if without_usage:
+        fault = "a reply of the model had no valid token count, so the token limit could not be applied"
+    elif over_allowance:
+        fault = "a reply of the model reported more tokens than the relay permitted"
+    elif upstream_errors:
+        fault = f"{upstream_errors} request(s) got no reply or an error reply from the model"
+    return without_usage, upstream_errors, fault
+
+
+def clear_engine(engine_url: str, key: str) -> None:
+    """Erase the cache of each slot of the engine (llama-server), so that no run
+    starts with the cache of the run before. The engine permits this only when
+    it was started with --slot-save-path. A failure raises OSError or ValueError."""
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    with OPEN(urllib.request.Request(f"{engine_url}/props", headers=headers), timeout=60) as reply:
+        props = json.load(reply)
+    slots = props.get("total_slots") if isinstance(props, dict) else None
+    if type(slots) is not int or slots < 1:
+        raise ValueError(f"the engine names no slots in /props, so their cache cannot be erased: {slots!r}")
+    for slot in range(slots):
+        erase = urllib.request.Request(f"{engine_url}/slots/{slot}?action=erase", data=b"", headers=headers)
+        with OPEN(erase, timeout=60):
+            pass
+
+
 def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay: Relay,
                image: str, log: Path, docker) -> tuple:
     """Send the messages of the task into one client session, each one after the
@@ -204,6 +236,7 @@ def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay
             relay.stop = relay.stop or relay.limit_reached()
             if relay.stop:  # no call or no token is left: no more work
                 break
+            relay.message = len(exits) + 1  # the grade of a request tests the obligations up to this message
             p = docker(message_argv(container, message, first=not exits),
                        capture_output=True, text=True, errors="replace")
             transcript.write(f"{p.stdout or ''}\n[stderr]\n{p.stderr or ''}\n[exit {p.returncode}]\n")
@@ -253,7 +286,8 @@ def parse_args(argv):
     ap.add_argument("--out", required=True, help="the folder of the rows and the private records")
     ap.add_argument("--grader-image", required=True, help="the sandbox image that graders run in")
     ap.add_argument("--client-image", required=True, help="built from scripts/eval/phase0-client")
-    ap.add_argument("--engine-url", default="", help="the bare engine, for arm A")
+    ap.add_argument("--engine-url", required=True,
+                    help="the bare engine: the model of arm A, and the cache that each run starts empty in each arm")
     ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
     ap.add_argument("--tasks", default="", help="comma-separated task ids; default all")
     ap.add_argument("--model", default="default", help="the model name that the client sends")

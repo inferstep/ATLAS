@@ -26,7 +26,17 @@ plan gives the counting rule:
 After the first request that the limit refuses, the relay refuses each request.
 A reply with no token counts also stops the run: the relay cannot know what is left.
 So does a count that is no whole number from 0, and a reply that reports more
-generated tokens than the relay permitted.
+generated tokens than the relay permitted. The client gets the refusal in
+place of each of these replies too, so it does no action of a reply that the
+relay could not count.
+
+The relay sends the reply headers of a stream request at once, and then a
+comment line every HEARTBEAT_S while the model works. A client stops waiting
+for a reply that sends nothing.
+
+A task can name its obligations and the message that brings each one. Then the
+grade of a request tests only the obligations of the messages sent so far. The
+grade of the run tests the whole task.
 
 The relay sends one request at a time to the model. The client sends its
 title call while a work request is in flight. If the two ran together, the
@@ -34,6 +44,7 @@ speed of the model would decide which one gets the last tokens of the run.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import http.client
 import json
 import socketserver
@@ -43,10 +54,11 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
-from grading import GRADER_ERROR
+from grading import FAIL, GRADER_ERROR, PASS
 
 CALL_LIMIT, TOKEN_LIMIT = "call_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
+HEARTBEAT_S = 5    # between the comment lines that keep a stream reply open
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
 # The client names each session here, and a subagent has its own value. The
@@ -59,13 +71,15 @@ class Relay:
     """The requests, the counts and the grades of one run."""
 
     def __init__(self, upstream_url: str, api_key: str, seed: int,
-                 limit_calls: int, limit_tokens: int, grade_workspace):
+                 limit_calls: int, limit_tokens: int, grade_workspace, obligations=()):
         self.upstream_url = upstream_url.rstrip("/")
         self.api_key = api_key              # sent to the upstream only; never recorded
         self.seed = seed
         self.limit_calls = limit_calls
         self.limit_tokens = limit_tokens
         self.grade_workspace = grade_workspace  # () -> grading.Grade, on a copy of the work folder
+        self.obligations = obligations      # of the task: {"name": ..., "message": N}
+        self.message = 1                    # the number of the last message that the client got
         self.one_at_a_time = threading.Lock()  # a request holds it from its arrival to its reply
         self.state = threading.Lock()          # held for each change of the fields below
         self.closed = False      # after finish(): the records do not change
@@ -117,22 +131,22 @@ class Relay:
 
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> bool:
         """Keep the reply of an admitted request, and count its tokens. Give
-        False if the request passed the token limit: the client must not get the reply."""
+        False if the client must not get the reply: the request passed the token
+        limit, its count is not known or not valid, or it is an error reply."""
         usage, finish, tool_calls = read_reply(reply)
         generated = whole_count(usage.get("completion_tokens"))
         prompt = whole_count(usage.get("prompt_tokens"))
         with self.state:
             if self.closed:
                 return True
-            if generated is None or prompt is None:
-                # An error reply, a model that does not count, or a count that is not valid.
-                self.stop = self.stop or USAGE_UNKNOWN
-            elif generated > record["allowance"]:  # the model did not obey the output limit
-                self.stop = self.stop or USAGE_OVER_ALLOWANCE
+            # No count: an error reply, a model that does not count, or a count that is not valid.
+            unknown = generated is None or prompt is None
+            over = not unknown and generated > record["allowance"]  # the model did not obey the output limit
             self.tokens += (prompt or 0) + (generated or 0)
-            withheld = self.tokens > self.limit_tokens
-            if withheld:
-                self.stop = self.stop or TOKEN_LIMIT
+            passed = self.tokens > self.limit_tokens
+            self.stop = self.stop or (USAGE_UNKNOWN if unknown else USAGE_OVER_ALLOWANCE if over
+                                      else TOKEN_LIMIT if passed else "")
+            withheld = unknown or over or passed or status != 200  # the client gets only a counted reply of the model
             record.update(status=status, reply=reply, finish_reason=finish,
                           prompt_tokens=prompt, completion_tokens=generated,
                           elapsed_s=round(elapsed_s, 3), withheld=withheld)
@@ -154,17 +168,37 @@ class Relay:
             for record in self.records:
                 if "refused" not in record and "status" not in record:
                     record["unfinished"] = True
-            final = self.grade_now()
+            final = self.grade_workspace()
+            self.grader_errors += final.outcome == GRADER_ERROR
             for record in self.ungraded.values():
-                record["grade"] = final
+                record["grade"] = self.label(final)
+            final = self.label(final, whole_task=True)
         if waited:
             self.one_at_a_time.release()  # a request that waited now gets "run_ended"
         return final
 
     def grade_now(self) -> dict:
+        """The grade of the work folder now, for a request."""
         grade = self.grade_workspace()
         self.grader_errors += grade.outcome == GRADER_ERROR
-        return {"outcome": grade.outcome, "reason": grade.reason, "output": grade.output}
+        return self.label(grade)
+
+    def label(self, grade, whole_task: bool = False) -> dict:
+        """A grade for the records. The check prints `<name>: met` for each
+        obligation that the work folder meets. The grade of a request is a pass
+        when no obligation of the messages sent so far is unmet, also if an
+        obligation of a later message makes the check fail."""
+        outcome, reason = grade.outcome, grade.reason
+        later = [o for o in self.obligations if o["message"] > self.message]
+        if outcome == FAIL and later and not whole_task:
+            met = {line.strip() for line in grade.output.splitlines()}
+            unmet = [o["name"] for o in self.obligations
+                     if o["message"] <= self.message and f"{o['name']}: met" not in met]
+            if unmet:
+                reason = f"not met: {unmet[0]}"
+            else:
+                outcome, reason = PASS, f"each obligation of messages 1 to {self.message} is met"
+        return {"outcome": outcome, "reason": reason, "output": grade.output}
 
     def upstream_request(self, record: dict) -> urllib.request.Request:
         """The client's request for the upstream, with the seed of the run, the
@@ -257,39 +291,49 @@ class Handler(BaseHTTPRequestHandler):
         relay = self.server.relay
         sent = self.rfile.read(int(self.headers.get("Content-Length", "0")))  # also of a request that gets 404
         if self.path != MODEL_ROUTE:
-            self.start_reply(404, "text/plain")
+            self.start_reply("text/plain", 404)
             return
         body = json.loads(sent)
         headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
         with relay.one_at_a_time:
             record = relay.admit(self.path, headers, body)
-            status, content_type, data = 200, *refusal_reply(bool(body.get("stream")))
+            stream = bool(body.get("stream"))
+            content_type, data = refusal_reply(stream)
+            self.start_reply(content_type)  # at once: the client waits a limited time for the headers
             if "refused" not in record:
                 started = time.monotonic()
                 try:
-                    reply = self.full_reply(relay.upstream_request(record))
-                    text = reply[2].decode(errors="replace")
+                    status, reply = self.held_reply(relay.upstream_request(record), stream)
                 except (OSError, http.client.HTTPException) as e:
                     # The count of this reply is lost, so complete() stops the run.
-                    reply = 502, "text/plain", b"the relay got no full reply from the model\n"
-                    text = f"the upstream gave no full reply: {e}"
-                if relay.complete(record, reply[0], text, time.monotonic() - started):
-                    status, content_type, data = reply
-            self.start_reply(status, content_type)
+                    status, reply = 502, f"the upstream gave no full reply: {e}".encode()
+                if relay.complete(record, status, reply.decode(errors="replace"), time.monotonic() - started):
+                    data = reply
             self.to_client(data)
+
+    def held_reply(self, request, stream: bool) -> tuple:
+        """(status, body) of the upstream's reply, when it is complete. Until
+        then, a stream client gets a comment line every HEARTBEAT_S.
+        shortcut: a client that asks for no stream gets no byte while the model generates, upgrade if a client needs it."""
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            reply = pool.submit(self.full_reply, request)
+            while True:
+                try:
+                    return reply.result(timeout=HEARTBEAT_S)
+                except concurrent.futures.TimeoutError:
+                    if stream:
+                        self.to_client(b": the model works\n\n")
 
     @staticmethod
     def full_reply(request) -> tuple:
-        """(status, content type, body) of the upstream's reply, when it is complete.
-        shortcut: the client gets no byte while the model generates, send the stream on if a client stops waiting."""
         try:
             answer = OPEN(request)  # no time limit: a run has none
         except urllib.error.HTTPError as e:
-            answer = e  # the client gets the error of the upstream as it is
+            answer = e  # an error reply has no token count, so complete() stops the run
         with answer:
-            return answer.status, answer.headers.get("Content-Type", "application/json"), answer.read()
+            return answer.status, answer.read()
 
-    def start_reply(self, status: int, content_type: str) -> None:
+    def start_reply(self, content_type: str, status: int = 200) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Connection", "close")
