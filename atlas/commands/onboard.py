@@ -509,6 +509,8 @@ def _print_remaining_steps(atlas_root: str, model_file: str, color: bool) -> Non
     _safe_print(_c("     docker compose restart geometric-lens", BOLD, color))
     _safe_print("  3) ASA control vector (N ~= 75% of the model's layer count):")
     _safe_print(_c("     atlas asa build --layer N", BOLD, color))
+    _safe_print("     (needs the research build of llama-server, NVIDIA only: "
+                "Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1)")
     _safe_print("  Do not reuse another model's solutions — C(x) must learn THIS "
                 "model's geometry.")
 

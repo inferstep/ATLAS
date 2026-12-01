@@ -741,7 +741,7 @@ Requires the `gguf` Python pkg on the host (`pip install gguf`) for the dim prob
 
 ### `atlas asa build`
 
-Trains a fresh ASA vector by running `build_steering_vector.py` inside the lens container (which has the hidden-states client + numpy + the gguf writer). It needs the research build of llama-server (`services/inference/Dockerfile.v31` with `--build-arg HIDDEN_STATES_PATCH=1`): the default image builds stock llama.cpp and gives no per-layer hidden states, so `atlas asa build` stops there with a message that names this build argument. The script + contrast pairs are docker-cp'd in, the run executes there, and the output `.gguf` is copied back to the host.
+Trains a fresh ASA vector by running `build_steering_vector.py` inside the lens container (which has the hidden-states client + numpy + the gguf writer). It needs the research build of llama-server (`services/inference/Dockerfile.v31` with `--build-arg HIDDEN_STATES_PATCH=1`): the default image builds stock llama.cpp and gives no per-layer hidden states, so `atlas asa build` stops there with a message that names this build argument. The research build exists only for NVIDIA: the AMD (ROCm), Vulkan and macOS builds have none. The script + contrast pairs are docker-cp'd in, the run executes there, and the output `.gguf` is copied back to the host.
 
 ```bash
 atlas asa build                                  # train w/ generated contrast_pairs.jsonl (1000 pairs, made on first run)
