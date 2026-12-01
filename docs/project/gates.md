@@ -878,9 +878,10 @@ The first line of the report is its result:
   waits before it tries the lock. These runs do not read the night's
   request: a queued smoke run, a smoke run of one commit, and a run that
   takes the lock with flock. Any of them can take a freed lock first. The
-  night waits for the lock until one deadline: 20 minutes after the wait
-  starts (`--yield-wait-minutes`). If another run takes the lock first, the
-  night keeps waiting until that deadline. The night never stops a job
+  night waits for the lock until one deadline. The `--yield-wait-minutes`
+  option sets the wait limit. Its default is 20 minutes. The deadline counts
+  from the start of the original wait. If another run takes the lock first,
+  the night keeps waiting until that deadline. The night never stops a job
   itself; after the wait it is not run, and the result names the holder from
   the queue's note. The next
   look of the night's hour starts the night again. A smoke run of one
