@@ -70,13 +70,18 @@ class ScriptedModel:
     With usage=False the replies have no token count. With obeys_limit=False
     each reply generates `tokens` tokens, also when the request permits fewer.
     With side_status=400 a side call gets an error reply that counts zero tokens.
-    With `reported` (a dict), each reply reports these token counts in place of the true ones."""
+    With `reported` (a dict), each reply reports these token counts in place of the true ones.
+    With `side_reported` (a dict), each reply to a side call does so.
+    A side call gets its reply after `release_side_call` is set. A test that clears it holds the reply."""
 
     def __init__(self, steps: list, tokens: int = 10, delay_s: float = 0.0, usage: bool = True,
-                 obeys_limit: bool = True, side_status: int = 200, reported=()):
+                 obeys_limit: bool = True, side_status: int = 200, reported=(), side_reported=()):
         self.steps, self.tokens, self.delay_s, self.usage = list(steps), tokens, delay_s, usage
         self.obeys_limit, self.side_status = obeys_limit, side_status
         self.seen = []  # (headers, body) of each request
+        self.got_side_call = threading.Event()  # a side call arrived, so the relay admitted it
+        self.release_side_call = threading.Event()
+        self.release_side_call.set()
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -86,21 +91,28 @@ class ScriptedModel:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 model.seen.append((self.headers, body))
-                step = model.steps.pop(0) if body.get("tools") else {"say": "A title"}
+                reported_now, status = dict(reported), 200
+                if body.get("tools"):
+                    step = model.steps.pop(0)
+                else:
+                    step, status = {"say": "A title"}, model.side_status
+                    model.got_side_call.set()
+                    model.release_side_call.wait(30)
+                    reported_now.update(side_reported)
                 if "write" in step:
                     delta = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {
                         "name": "write", "arguments": json.dumps({"path": "answer.txt", "content": step["write"]})}}]}
                 else:
                     delta = {"content": step["say"]}
-                if not body.get("tools") and model.side_status != 200:
-                    self.send_response(model.side_status)
+                if status != 200:
+                    self.send_response(status)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
                     self.wfile.write(json.dumps({"error": {"message": "no"}, "usage": {
                         "prompt_tokens": 0, "completion_tokens": 0}}).encode())
                     return
                 limit = body["max_tokens"] if model.obeys_limit else model.tokens  # the relay always sets the limit
-                usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, limit), **dict(reported)}
+                usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, limit), **reported_now}
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
@@ -121,8 +133,10 @@ class FakeDocker:
     """Stands in for subprocess.run on docker commands."""
 
     def __init__(self, title_call: bool = False, grader_exit=None, broken_run: str = "", last_write: str = "",
-                 late_side_call: bool = False, client_exit: int = 0):
-        self.late_side_call = late_side_call  # the client ends while a side call is in flight
+                 late_side_call=None, client_exit: int = 0):
+        # The client ends while a side call is in flight. The value is the
+        # `got_side_call` of the model: the client ends after the side call arrived.
+        self.late_side_call = late_side_call
         self.client_exit = client_exit        # the exit code of each `opencode run`
         self.title_call = title_call    # the client sends a side call that runs beside its first work request
         self.grader_exit = grader_exit  # an exit code for each grader run, in place of the toy grader
@@ -182,7 +196,7 @@ class FakeDocker:
                 if self.late_side_call:
                     threading.Thread(target=self.ask, args=({"messages": messages, "stream": True},),
                                      daemon=True).start()
-                    time.sleep(0.05)  # the side call arrived at the relay; the client does not wait for its reply
+                    assert self.late_side_call.wait(30)  # the client does not wait for the reply
                 return text  # the title call ended before: the relay sends one request at a time
             for call in calls:
                 arguments = json.loads(call["function"]["arguments"])
@@ -296,29 +310,33 @@ def test_the_token_limit_cuts_the_last_request_and_refuses_the_next(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=225)}})
     # Each request uses 100 prompt tokens, and its reply wants 10 tokens. After
     # two requests, 5 of the 225 tokens are left.
-    model = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}, {"write": "40"}], tokens=10)
+    docker = FakeDocker()
+    model = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}], tokens=10)
 
-    _, [row], out = run_phase0(tmp_path, FakeDocker(), model)
+    _, [row], out = run_phase0(tmp_path, docker, model)
 
     # The client asks for 4096 each time. The relay gives the model what is left of the run.
     assert [body["max_tokens"] for _, body in model.seen] == [225, 115, 5]
-    # The relay knows the prompt of the third request only from its reply, so the count passes the limit.
-    assert (row["stop"], row["tokens"], row["calls"], row["grade"]) == ("token_limit", 325, 3, "pass")
-    assert requests_of(out, row)[3]["refused"] == "token_limit"
+    # The prompt of the third request passed the limit. The client did not get
+    # the reply, so it did not write 42: the grade is of the work inside the limit.
+    third = requests_of(out, row)[2]
+    assert (third["withheld"], third["grade"]["outcome"]) == (True, "fail")
+    assert '"42"' not in "".join(docker.seen_by_client) and "No more work is possible" in docker.seen_by_client[-1]
+    assert (row["stop"], row["tokens"], row["calls"], row["grade"]) == ("token_limit", 325, 3, "fail")
 
 
 def test_the_speed_of_the_model_does_not_change_the_stop_or_the_grades(tmp_path):
     steps = [{"write": "41"}, {"write": "42"}, {"write": "40"}, {"say": "Done."}]
     results = []
     for name, delay_s in (("fast", 0.0), ("slow", 0.2)):
-        # The title call and three work requests: 110 tokens each, but the last reply gets only 5.
-        make_suite(tmp_path / name / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=335)}})
+        # The title call and three work requests use 440 tokens. The fourth work request passes the limit.
+        make_suite(tmp_path / name / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=445)}})
         _, [row], out = run_phase0(tmp_path / name, FakeDocker(title_call=True), ScriptedModel(steps, delay_s=delay_s))
         grades = [r.get("grade", {}).get("outcome") for r in requests_of(out, row)]
         results.append((row["stop"], row["calls"], row["tokens"], row["grade"], grades))
 
     assert results[0] == results[1]
-    assert results[0][:4] == ("token_limit", 4, 435, "fail")
+    assert results[0][:4] == ("token_limit", 5, 545, "fail")
 
 
 def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
@@ -415,6 +433,20 @@ def test_a_message_that_is_no_text_gives_a_row_and_the_next_task_runs(tmp_path):
         ("t01-A-s1", "infra_error", 0, "fail"), ("t02-A-s1", "ok", 1, "pass")]
     assert "UnicodeDecodeError" in rows[0]["error"]
     # The first task started no client.
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 1
+
+
+def test_a_message_with_a_null_character_gives_a_row_and_the_next_task_runs(tmp_path):
+    # The text is valid UTF-8, but no process argument can hold a null character.
+    make_suite(tmp_path / "suite", {"t01": {"prompt.md": "Write\0 42.\n"}, "t02": {}})
+    docker = FakeDocker()
+
+    code, rows, _ = run_phase0(tmp_path, docker, ScriptedModel([{"write": "42"}, {"say": "Done."}]))
+
+    assert code == 0
+    assert [(r["run"], r["status"], r["messages_sent"], r["grade"]) for r in rows] == [
+        ("t01-A-s1", "infra_error", 0, "fail"), ("t02-A-s1", "ok", 1, "pass")]
+    assert "null character" in rows[0]["error"]
     assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 1
 
 
@@ -533,14 +565,14 @@ def test_a_reply_with_no_token_count_stops_the_run(tmp_path):
 
 
 def test_a_reply_with_more_tokens_than_the_relay_permitted_stops_the_run(tmp_path):
-    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=1)}})
-    # The run permits 1 token. The model does not obey, and reports 7 generated tokens after 100 prompt tokens.
-    model = ScriptedModel([{"write": "41"}, {"write": "42"}], tokens=7, obeys_limit=False)
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # The client asks for 4096 tokens. The model does not obey, and reports 5000 generated tokens.
+    model = ScriptedModel([{"write": "41"}, {"write": "42"}], tokens=5000, obeys_limit=False)
 
     _, [row], out = run_phase0(tmp_path, FakeDocker(), model)
 
     assert len(model.seen) == 1
-    assert (row["status"], row["stop"], row["tokens"]) == ("infra_error", "usage_over_allowance", 107)
+    assert (row["status"], row["stop"], row["tokens"]) == ("infra_error", "usage_over_allowance", 5100)
     assert requests_of(out, row)[1]["refused"] == "usage_over_allowance"
 
 
@@ -558,9 +590,9 @@ def test_an_error_reply_that_has_a_token_count_is_in_the_status_of_the_run(tmp_p
 
 def test_the_row_waits_for_the_reply_to_a_request_that_the_client_did_not_wait_for(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}})
-    docker = FakeDocker(late_side_call=True)
     # Each reply takes 0.6 s, so the side call is in flight when the client ends.
     model = ScriptedModel([{"say": "Done."}], tokens=10, delay_s=0.2)
+    docker = FakeDocker(late_side_call=model.got_side_call)
 
     _, [row], out = run_phase0(tmp_path, docker, model)
 
@@ -569,15 +601,31 @@ def test_the_row_waits_for_the_reply_to_a_request_that_the_client_did_not_wait_f
     assert (row["status"], row["tokens"], row["side_calls"]) == ("ok", 220, 1)
 
 
+def test_a_late_reply_with_no_prompt_count_makes_the_run_not_valid_also_at_the_call_limit(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=2, message_count=2),
+                                            "messages/2.md": "More.\n"}})
+    # The work request and the side call use the two calls. The side call is in
+    # flight when the command finds the call limit before the second message.
+    model = ScriptedModel([{"say": "Done."}], delay_s=0.1, side_reported={"prompt_tokens": None})
+    docker = FakeDocker(late_side_call=model.got_side_call)
+
+    _, [row], _ = run_phase0(tmp_path, docker, model)
+
+    assert (row["stop"], row["status"], row["requests_without_usage"]) == ("call_limit", "infra_error", 1)
+    assert "no valid token count" in row["error"]
+
+
 def test_a_request_in_flight_when_the_client_broke_is_marked_and_the_row_does_not_wait_for_ever(tmp_path, monkeypatch):
     make_suite(tmp_path / "suite", {"t01": {}})
     monkeypatch.setattr("phase0_relay.FINISH_WAIT_S", 0.1)
-    docker = FakeDocker(late_side_call=True, client_exit=1)
-    model = ScriptedModel([{"say": "Done."}], tokens=10, delay_s=0.3)  # the side call takes 0.9 s
+    model = ScriptedModel([{"say": "Done."}], tokens=10)
+    model.release_side_call.clear()  # the side call gets no reply before the row
+    docker = FakeDocker(late_side_call=model.got_side_call, client_exit=1)
 
     _, [row], out = run_phase0(tmp_path, docker, model)
 
     side = requests_of(out, row)[1]
+    model.release_side_call.set()  # the reply came after the row
     assert side["unfinished"] is True and "status" not in side
     assert (row["status"], row["tokens"], row["upstream_errors"]) == ("infra_error", 110, 1)
     assert "the client exited 1" in row["error"]

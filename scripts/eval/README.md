@@ -187,7 +187,7 @@ that other users can open, because the records hold task text and grader output.
 One run is one task with one seed. For each run the command:
 
 1. Makes a new work folder from `seed/`, and reads the messages of the task.
-   If a message is no UTF-8 text, the run starts no client: its row has the
+   If a message is no UTF-8 text or has a null character, the run starts no client: its row has the
    status `infra_error`, and the command continues with the next run.
 2. Starts a new client container with no network. The container has three
    mounts: the work folder, the client configuration and the socket of the relay.
@@ -227,8 +227,11 @@ those of the task specification of the 4.0 plan.
 2. **Tokens.** The count is the prompt tokens and the generated tokens that
    the model reports, for all requests. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
-   that number. The relay knows the size of a prompt only from the reply, so
-   the prompt of the last request can pass the limit.
+   that number. The relay knows the size of a prompt only from the reply. So
+   the relay holds each reply until it is complete. If the count then passed
+   `limit_tokens`, the client gets the refusal text in place of the reply, and
+   the record has `withheld`. The client thus does no action that the limit
+   does not cover. The row keeps the full count, which is above the limit.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
@@ -240,7 +243,9 @@ for example) also stops the run. The relay cannot know what is left, so it admit
 The row has the status `infra_error` and the stop `usage_unknown`. A count
 that is no whole number from 0 is no count: the run stops in the same way.
 The relay reads the full reply of the model also when the client went away
-before the reply, so the tokens of that reply count.
+before the reply, so the tokens of that reply count. The row has the status
+`infra_error` if a request has no valid count, also when a limit stopped the
+run before that reply came.
 
 A reply that reports more generated tokens than the relay permitted stops the run in
 the same way. The row keeps the reported count and has the stop
@@ -282,5 +287,6 @@ A request record has the request as the client sent it, the reply, `kind`
 (`work` or `side`), `session`, `call`, the token counts and `elapsed_s`. Each record has
 `observed`: the grade of the work folder when the request arrived. The first
 request observed the seed. A work record also has `grade`: the grade of the
-work folder after the actions of that request. A refused record has `refused` and no reply. The folders `requests/` and
+work folder after the actions of that request. A refused record has `refused` and no reply.
+A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.

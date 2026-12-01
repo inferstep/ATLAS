@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE))
 
 from driver import refused, select
 from grading import build_workspace, grade, resolve_image
-from phase0_relay import USAGE_OVER_ALLOWANCE, USAGE_UNKNOWN, Relay, RelayServer
+from phase0_relay import Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -138,6 +138,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             raise OSError(f"the old work folder {workspace} cannot be removed")
         build_workspace(task, workspace)
         messages = task.messages  # read before the client starts: a message can be no UTF-8 text
+        if any("\0" in message for message in messages):
+            raise ValueError("a message of the task has a null character, so it cannot be a command argument")
         with tempfile.TemporaryDirectory(prefix="phase0-") as tmp:
             # The socket and the client configuration are outside `out`: the client
             # container gets only its work folder, the socket and its configuration.
@@ -153,7 +155,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
                 server.shutdown()
                 server.server_close()
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
-    except (OSError, UnicodeError, subprocess.SubprocessError) as e:
+    except (OSError, ValueError, subprocess.SubprocessError) as e:  # UnicodeError is a ValueError
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
     final = relay.finish(client_broke=bool(error))
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:
@@ -161,11 +163,13 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             f.write(json.dumps(dict(record, run=run_id)) + "\n")
     # A request that was in flight when the client broke is "unfinished": it has no reply fields.
     admitted = [r for r in relay.records if "refused" not in r]
-    without_usage = sum(r.get("completion_tokens") is None for r in admitted)
+    # The records decide if the counts are valid. relay.stop can name a limit that stopped the run before.
+    without_usage = sum(r.get("prompt_tokens") is None or r.get("completion_tokens") is None for r in admitted)
+    over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in admitted)
     upstream_errors = sum(r.get("status") != 200 for r in admitted)
-    if relay.stop == USAGE_UNKNOWN and not error:
+    if without_usage and not error:
         error = "a reply of the model had no valid token count, so the token limit could not be applied"
-    if relay.stop == USAGE_OVER_ALLOWANCE and not error:
+    if over_allowance and not error:
         error = "a reply of the model reported more tokens than the relay permitted"
     if upstream_errors and not error:
         error = f"{upstream_errors} request(s) got no reply or an error reply from the model"

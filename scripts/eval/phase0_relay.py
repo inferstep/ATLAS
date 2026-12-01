@@ -19,8 +19,10 @@ plan gives the counting rule:
   sends on is one model call: a side call too, and a request that fails.
 - Tokens: the prompt tokens and the generated tokens of all requests, as the
   engine reports them. A request can generate only what is left of
-  `limit_tokens`. The relay knows the size of a prompt only from the reply, so
-  the prompt of the last request can pass the limit.
+  `limit_tokens`. The relay knows the size of a prompt only from the reply.
+  So it holds each reply until the reply is complete. If the request passed
+  the limit, the client gets the refusal in place of the reply: the client
+  can do no work that the limit does not cover.
 After the first request that the limit refuses, the relay refuses each request.
 A reply with no token counts also stops the run: the relay cannot know what is left.
 So does a count that is no whole number from 0, and a reply that reports more
@@ -113,27 +115,32 @@ class Relay:
             return CALL_LIMIT
         return TOKEN_LIMIT if self.tokens >= self.limit_tokens else ""
 
-    def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> None:
-        """Keep the reply of an admitted request, and count its tokens."""
+    def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> bool:
+        """Keep the reply of an admitted request, and count its tokens. Give
+        False if the request passed the token limit: the client must not get the reply."""
         usage, finish, tool_calls = read_reply(reply)
         generated = whole_count(usage.get("completion_tokens"))
         prompt = whole_count(usage.get("prompt_tokens"))
         with self.state:
             if self.closed:
-                return
+                return True
             if generated is None or prompt is None:
                 # An error reply, a model that does not count, or a count that is not valid.
                 self.stop = self.stop or USAGE_UNKNOWN
             elif generated > record["allowance"]:  # the model did not obey the output limit
                 self.stop = self.stop or USAGE_OVER_ALLOWANCE
             self.tokens += (prompt or 0) + (generated or 0)
+            withheld = self.tokens > self.limit_tokens
+            if withheld:
+                self.stop = self.stop or TOKEN_LIMIT
             record.update(status=status, reply=reply, finish_reason=finish,
                           prompt_tokens=prompt, completion_tokens=generated,
-                          elapsed_s=round(elapsed_s, 3))
-            if not tool_calls and self.ungraded.get(record["session"]) is record:
-                # The reply asks for no action, so the work of this request ends here.
+                          elapsed_s=round(elapsed_s, 3), withheld=withheld)
+            if (withheld or not tool_calls) and self.ungraded.get(record["session"]) is record:
+                # The client gets no action to do, so the work of this request ends here.
                 del self.ungraded[record["session"]]
                 record["grade"] = self.grade_now()
+            return not withheld
 
     def finish(self, client_broke: bool) -> dict:
         """Close the records and give the grade of the final work folder. Call it
@@ -248,43 +255,39 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         relay = self.server.relay
+        sent = self.rfile.read(int(self.headers.get("Content-Length", "0")))  # also of a request that gets 404
         if self.path != MODEL_ROUTE:
             self.start_reply(404, "text/plain")
             return
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        body = json.loads(sent)
         headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
         with relay.one_at_a_time:
             record = relay.admit(self.path, headers, body)
-            if "refused" in record:
-                content_type, reply = refusal_reply(bool(body.get("stream")))
-                self.start_reply(200, content_type)
-                self.to_client(reply)
-                return
-            started = time.monotonic()
-            try:
-                status, reply = self.forward(relay.upstream_request(record))
-            except (OSError, http.client.HTTPException) as e:
-                # The count of this reply is lost, so complete() stops the run.
-                status, reply = 502, f"the reply of the upstream broke off: {e}"
-            relay.complete(record, status, reply, time.monotonic() - started)
+            status, content_type, data = 200, *refusal_reply(bool(body.get("stream")))
+            if "refused" not in record:
+                started = time.monotonic()
+                try:
+                    reply = self.full_reply(relay.upstream_request(record))
+                    text = reply[2].decode(errors="replace")
+                except (OSError, http.client.HTTPException) as e:
+                    # The count of this reply is lost, so complete() stops the run.
+                    reply = 502, "text/plain", b"the relay got no full reply from the model\n"
+                    text = f"the upstream gave no full reply: {e}"
+                if relay.complete(record, reply[0], text, time.monotonic() - started):
+                    status, content_type, data = reply
+            self.start_reply(status, content_type)
+            self.to_client(data)
 
-    def forward(self, request) -> tuple:
-        """Send the upstream's reply to the client while it arrives. Give (status, text)."""
+    @staticmethod
+    def full_reply(request) -> tuple:
+        """(status, content type, body) of the upstream's reply, when it is complete.
+        shortcut: the client gets no byte while the model generates, send the stream on if a client stops waiting."""
         try:
             answer = OPEN(request)  # no time limit: a run has none
         except urllib.error.HTTPError as e:
             answer = e  # the client gets the error of the upstream as it is
-        except OSError as e:
-            self.start_reply(502, "text/plain")
-            self.to_client(b"the relay cannot reach the model\n")
-            return 502, f"the upstream cannot be reached: {e}"
-        collected = b""
         with answer:
-            self.start_reply(answer.status, answer.headers.get("Content-Type", "application/json"))
-            while piece := answer.read1(65536):
-                collected += piece
-                self.to_client(piece)
-        return answer.status, collected.decode(errors="replace")
+            return answer.status, answer.headers.get("Content-Type", "application/json"), answer.read()
 
     def start_reply(self, status: int, content_type: str) -> None:
         self.send_response(status)
@@ -296,8 +299,8 @@ class Handler(BaseHTTPRequestHandler):
             pass  # see to_client()
 
     def to_client(self, data: bytes) -> None:
-        """The client can go away before its reply ends. The relay still reads
-        the full reply of the model, so the tokens of that reply count."""
+        """The client can go away before its reply. The tokens of that reply
+        count: the relay read the full reply of the model before."""
         try:
             self.wfile.write(data)
             self.wfile.flush()
