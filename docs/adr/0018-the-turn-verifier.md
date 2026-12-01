@@ -1,0 +1,62 @@
+# ADR 0018: The turn verifier gives a number from 0 to 1
+
+Status: Proposed. RFC: #1225
+
+## Context
+The endpoint must know when an output is good enough to deliver, and when a turn can end.
+
+- The client cannot give this signal. In the recorded tasks, a pass at the client was there for 3 of
+  49 tasks.
+- The Geometric Lens gave such a score in 3.x. [ADR 0014](0014-the-lens-is-removed.md) removes it.
+- A score from a trained model needs data from benchmark runs. Such a score can fit the benchmark
+  and not the work of a user.
+
+## Decision
+The turn verifier gives an output a number p from 0 to 1.
+
+1. The verifier scores two kinds of output:
+   - a candidate answer of the model, before ATLAS delivers it: a text answer or a tool call;
+   - the work of the open turn, after a result of the client arrives.
+2. Checked facts decide first, for the work of the turn:
+   - A run that checks the work failed after the last change: the turn goes to its next stage, with
+     the result as the error. The self-check is not asked.
+   - The last change has no run after it: the work cannot be "successful".
+   - A run that checks the work passed after the last change, or the turn has no checked fact: the
+     self-check gives p.
+
+   Only a run after the last change counts.
+3. Then the self-check. The main model gets one question about the output and answers with one
+   token. p = P("yes") / (P("yes") + P("no")), from the log-probabilities of that token.
+4. The verifier generates no text, and it uses no second model.
+5. The verifier is a ready model: no training on benchmark runs and no fit on install.
+6. One threshold decides "deliver". It is a field of the model profile.
+7. The number p drives three decisions: the route of the turn, the selection among candidates, and
+   the end of the turn.
+8. The verifier is a mechanism of Level 2. It must show a measured gain
+   ([ADR 0024](0024-a-mechanism-needs-a-measured-gain.md)), with one difference: V3 gets its route
+   signal from the verifier. So a result "harm" or "no difference" does not delete the verifier.
+   That result goes to the project owner. A verifier that does not pass its bench also goes to the
+   project owner, because the plan has no second design for the end of a turn.
+9. On an engine without log-probabilities, the verifier is off. The record of the turn then says
+   "not verified". It never says "pass" for an output that got no score.
+
+The options that lost:
+
+- A pass at the client as the end signal. It is there for too few tasks.
+- A small ready encoder model as the scorer. The first test step put each candidate model out.
+- Training of our own scorer. It is a last resort, and the plan does not include it.
+- The Geometric Lens. See ADR 0014.
+
+The plan has the design and the tests: [Part 3c](../project/plan-4.0/3c-turn-verifier.md) and
+[Part 3, section 3.2](../project/plan-4.0/3-architecture.md#32-three-levels-of-work).
+
+## Consequences
+- The verifier adds no model and no library. It adds one field to the model profile.
+- The test before the build ran on 2026-11-17: part 1 passed, and part 2 did not fail.
+- The open items are in
+  [Part 3c, section 3c.8](../project/plan-4.0/3c-turn-verifier.md#3c8-open).
+- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
+  the project owner. Gate G0 does not test the verifier.
+- This record also waits for the first experiment of item 2.14
+  ([Part 8, section 8.8](../project/plan-4.0/8-roadmap.md#88-the-work-breakdown)). That experiment
+  must have a written result.

@@ -1,0 +1,72 @@
+# ADR 0024: A mechanism enters only with a measured gain
+
+Status: Proposed. RFC: #1231
+
+## Context
+Release 3.x holds mechanisms that no run measured alone.
+
+- A flag that was off by default became a second path that no test measured (#148).
+- A mechanism was judged by a proxy number, for example a score of how well a classifier separates
+  pass from fail, and not by delivered tasks.
+- No measurement shows today that ATLAS improves a small model. The gain is a goal, not a result.
+
+## Decision
+**The entry rule for research.** A research idea enters the endpoint only through these four steps:
+
+1. An experiment with a decision rule that was written before the run.
+2. A baseline that costs nothing, measured in the same run.
+3. A switch, and CI with the switch in both positions.
+4. A measured gain on delivered tasks, not on a proxy number.
+
+**The status of a mechanism.** BASE: part of Level 0 or Level 1, checked at Gate G2. GATED: part of
+Level 2, and it needs its own written result with a gain. LATER: not in release 4.0.
+
+**The acceptance in Phase 3.** Each GATED mechanism is tested alone. The exception is the turn
+verifier with the candidate step: the two are one arm, because the candidate step needs the score of
+the verifier.
+
+1. Before the run, the item registers one primary measure and its threshold.
+2. One new arm runs the accepted configuration with the mechanism on. The comparison is against the
+   accepted configuration, not against the bare engine.
+3. The written result is one of three:
+   - Gain: the primary measure passes its test, and delivery is not below. The mechanism joins the
+     accepted configuration.
+   - Harm: delivery is below. The code is deleted.
+   - No difference: each other case. The code is deleted in the same phase.
+4. A mechanism that only counts events needs a replay test on recorded sessions, not a run.
+
+The result is kept in the repository. No mechanism ships in the off position: it is on in the
+release configuration, or its code is deleted. The flag of a V3 stage is the exception. Gate G3
+permits that flag to be off in the release configuration.
+
+**Two exceptions go to the project owner.**
+
+- The turn verifier ([ADR 0018](0018-the-turn-verifier.md)). V3 gets its route signal from the
+  verifier. So a result "harm" or "no difference" goes to the project owner, and no rule deletes
+  the verifier.
+- A stage of the V3 pipeline ([ADR 0017](0017-one-turn-is-one-v3-run.md)). The removal of a stage is
+  a decision of the project owner only.
+
+**The gates.** Gate G0 screens the hypothesis with a throwaway prototype. Gate G2 checks that
+Level 1 is not below the bare engine. Gate G3 checks that each GATED mechanism in the release
+configuration has a written result with a gain. Gate G4 is the proof run. Only the proof run
+supports a claim in the README or the release notes.
+
+The options that lost: ship a mechanism and measure it later; keep a mechanism with no measured gain
+behind a switch that is off; accept a gain on a proxy number. The first two made the unmeasured
+paths of 3.x. A proxy number can improve while delivery does not.
+
+The plan has the rule, the experiments and the gates:
+[Part 4, section 4.5](../project/plan-4.0/4-research-items.md#45-the-rule-for-research-in-the-product),
+[Part 5](../project/plan-4.0/5-experiments.md) and [Part 8](../project/plan-4.0/8-roadmap.md).
+
+## Consequences
+- A release holds only mechanisms with a written result. Each claim of a release points to a number
+  of the proof run.
+- Each result is a file in the repository, with the raw records and the script that makes the
+  tables.
+- About nine mechanisms are tested on the same development tasks, so some "gain" results will be
+  chance. The plan limits this with new tasks for Phase 3 and with the proof run on tasks that were
+  never run.
+- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
+  the project owner.

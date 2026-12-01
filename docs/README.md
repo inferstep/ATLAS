@@ -77,10 +77,11 @@ Task-oriented index for everything under `docs/`. The
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
   whose result is withdrawn.
-- [adr/](adr/README.md) — architecture decision records 0001-0011 (trust
+- [adr/](adr/README.md) — architecture decision records 0001-0024 (trust
   model, Redis, per-model bundles, fail-soft V3, lens optionality
   (superseded), release strategy, the SQLite store (retired), harness
-  mechanisms, embedding convention, lens capacity, the lens is required).
+  mechanisms, embedding convention, lens capacity, the lens is required, the
+  repository layout, and the 12 proposed records of release 4.0).
 
 ### Contribute
 
@@ -172,7 +173,7 @@ In order, each building on the last:
 8. [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — pre-flight planning
 9. [API.md](reference/API.md) — the full HTTP surface
 10. [SOURCES.md](reference/SOURCES.md) — the research it stands on
-11. [adr/](adr/README.md) — decisions 0001 through 0011, in order (0007 retired)
+11. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
 12. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
 13. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
 14. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
