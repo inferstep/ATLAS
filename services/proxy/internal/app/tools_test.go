@@ -3049,7 +3049,7 @@ func toolSources(t *testing.T) string {
 // agentFiles are the files that hold the agent loop and its request. A guard
 // over the loop reads them all, as toolFiles does for the tools. The planner's
 // project sample is part of the request, so its package file is here too.
-var agentFiles = []string{"loop.go", "model_call.go", "model_reply.go", "task_tier.go", "model_prompt.go",
+var agentFiles = []string{"loop.go", "model_call.go", "model_reply.go", "../turnpolicy/task_tier.go", "../turnpolicy/intent.go", "model_prompt.go",
 	"server_agent.go", "plan_generation.go", "../../internal/projectcontext/sample.go", "loop_end.go", "loop_recovery.go",
 	"model_fenced_channel.go", "task_intake.go", "gates_exit.go", "loop_turn.go", "loop_checks.go", "loop_results.go"}
 

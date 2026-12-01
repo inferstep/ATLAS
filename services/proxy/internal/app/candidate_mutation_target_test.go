@@ -266,7 +266,7 @@ func TestStructuredRouteGrantCannotBeReplayed(t *testing.T) {
 func TestTheStructuredTargetReadsNoProseAndNoContractField(t *testing.T) {
 	own := readSourceForTest(t, "candidate_mutation_target.go")
 	for _, banned := range []string{"UserMessage", "HumanTask", "Messages", "actionIntentWords",
-		"isActionIntentMessage", "expectedOutputPaths", "strings.Contains(", "regexp", ".TaskContract."} {
+		"IsActionIntentMessage", "expectedOutputPaths", "strings.Contains(", "regexp", ".TaskContract."} {
 		if strings.Contains(own, banned) {
 			t.Errorf("the structured target reads %q", banned)
 		}

@@ -1,6 +1,6 @@
 // How much work a request is: the tier a message earns, and whether it asks a question.
 
-package app
+package turnpolicy
 
 import (
 	"strings"
@@ -8,7 +8,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
 )
 
-// classifyAgentTier decides whether a request is conversational.
+// ClassifyAgentTier decides whether a request is conversational.
 //
 // The message tier has exactly two behaviours, despite the four-value Tier
 // type. TierMaxTurns caps T0 at 12 turns and leaves T1/T2/T3 uncapped
@@ -31,13 +31,13 @@ import (
 // against, while greetings are short and questions are a closed grammatical
 // class. Both of those are things a message can be shown to BE, rather than
 // shown not to be.
-func classifyAgentTier(message string) Tier {
+func ClassifyAgentTier(message string) Tier {
 	trimmed := strings.TrimSpace(message)
 
 	// Task language wins outright, at any length and in any shape. "can
 	// you fix the login bug?" is a question and a task; the task reading
 	// is the one whose failure mode is expensive.
-	if isActionIntentMessage(trimmed) || isFixIntentMessage(trimmed) {
+	if IsActionIntentMessage(trimmed) || IsFixIntentMessage(trimmed) {
 		return Tier2Medium
 	}
 
@@ -46,7 +46,7 @@ func classifyAgentTier(message string) Tier {
 	// "Explain how the retry logic works, without editing anything." carries
 	// no question mark and no question-word opener, so it fell through to a
 	// work tier and got the write pipeline.
-	if isExplainOnlyMessage(strings.ToLower(trimmed)) {
+	if IsExplainOnlyMessage(strings.ToLower(trimmed)) {
 		return Tier0Conversational
 	}
 
@@ -56,14 +56,14 @@ func classifyAgentTier(message string) Tier {
 		return Tier0Conversational
 	}
 
-	if isQuestionMessage(trimmed) {
+	if IsQuestionMessage(trimmed) {
 		return Tier0Conversational
 	}
 
 	return Tier2Medium
 }
 
-// declaredTier is the tier for a request whose client declared its mode.
+// DeclaredTier is the tier for a request whose client declared its mode.
 //
 // A client that declared work gets a work tier. The message classifier is the
 // fallback for callers that declare nothing: read as a question, a verb-less
@@ -71,7 +71,7 @@ func classifyAgentTier(message string) Tier {
 // entries.json") was capped at the conversational turn limit and never
 // planned. A declared question keeps the classifier's tier: some questions
 // need the project read at length, and the tier only scales effort.
-func declaredTier(tc *taskcontract.TaskContract, classified Tier) Tier {
+func DeclaredTier(tc *taskcontract.TaskContract, classified Tier) Tier {
 	if tc != nil && tc.TaskMode == taskcontract.TaskModeWork && classified == Tier0Conversational {
 		return Tier2Medium
 	}
@@ -90,16 +90,16 @@ var questionStarters = []string{
 	"would ", "should ", "will ", "won't", "isn't", "aren't",
 }
 
-// isQuestionMessage reports whether a message is shaped as a question: a
+// IsQuestionMessage reports whether a message is shaped as a question: a
 // question mark that closes a clause, or an interrogative opener for
 // questions written without one.
-func isQuestionMessage(message string) bool {
+func IsQuestionMessage(message string) bool {
 	trimmed := strings.TrimSpace(message)
 	// A question mark ANYWHERE a clause can end, not only at the end. People
 	// ask and then qualify — "what does find_duplicates do, and what is its
 	// complexity? Just explain." ends in a period, so a suffix-only check
 	// read it as not-a-question and it was handed the full write pipeline.
-	// classifyAgentTier checks action and fix intent first, so "fix the bug
+	// ClassifyAgentTier checks action and fix intent first, so "fix the bug
 	// in foo.py? or bar.py?" still classifies as work.
 	if hasClauseQuestionMark(trimmed) {
 		return true
