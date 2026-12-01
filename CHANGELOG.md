@@ -44,6 +44,7 @@ without the extension.
   does not apply. See [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
 - The in-Dockerfile `sed` edit for a draft model is removed. No start script
   gives a draft model.
+- The default base image of the ROCm build moved from ROCm 6.2 to 6.4.4 (`ATLAS_ROCM_TAG`). This build has not run on an AMD GPU.
 
 ### Removed: the feasibility record in the private capture
 
