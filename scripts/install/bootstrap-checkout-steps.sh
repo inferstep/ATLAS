@@ -630,19 +630,12 @@ wait_for_healthy() {
 # vector, `atlas model install-artifacts <name>` installs it earlier; otherwise
 # this step trains one locally and degrades to no steering on failure.
 
-build_asa_steering_vector() {
-    log_step "Step 8: ASA steering vector (~5 min — BiasBusters #4)"
-
-    if [[ "${ATLAS_BOOTSTRAP_SKIP_ASA:-0}" == "1" ]]; then
-        log_skip "Skipped (ATLAS_BOOTSTRAP_SKIP_ASA=1)"
-        return
-    fi
-
+load_atlas_keys_from_env_file() {
     # This step reads ATLAS_* keys (models dir, model file/name, ports,
     # image tag) that live in the install's .env, not this process's
     # environment. Load them the same way scripts/install/download-models.sh
     # does: values already set in the environment win, .env fills gaps.
-    local env_file="$ATLAS_INSTALL_DIR/.env"
+    local env_file="$1"
     if [[ -f "$env_file" ]]; then
         local key value
         while IFS='=' read -r key value; do
@@ -655,6 +648,87 @@ build_asa_steering_vector() {
             fi
         done < <(grep -E '^[A-Z][A-Z0-9_]+=' "$env_file")
     fi
+}
+
+make_asa_prompt_files() {
+    local asa_dir="$1" models_dir="$2"
+
+    # 1. Generate the ignored contrast-pair corpus on demand, then render it
+    # with the loaded model's own chat template.
+    if [[ ! -s "$asa_dir/contrast_pairs.jsonl" ]]; then
+        log_info "Generating model-neutral ASA contrast pairs…"
+        if ! run_as_target python3 "$asa_dir/generate_pairs.py" \
+             --out "$asa_dir/contrast_pairs.jsonl" --n 1000 --seed 42 \
+             >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1; then
+            log_warn "ASA contrast-pair generation failed — steering remains disabled"
+            return 1
+        fi
+    fi
+    log_info "Generating ASA prompt files from $asa_dir/contrast_pairs.jsonl…"
+    set +e
+    run_as_target python3 "$asa_dir/build_cvector_prompts.py" \
+        --pairs "$asa_dir/contrast_pairs.jsonl" \
+        --positive "$models_dir/_asa_positive.txt" \
+        --negative "$models_dir/_asa_negative.txt" \
+        --llama-url "http://localhost:${ATLAS_LLAMA_PORT:-8080}" \
+        > "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1
+    local rc=$?
+    set -e
+    if [[ $rc -ne 0 ]] || [[ ! -s "$models_dir/_asa_positive.txt" ]]; then
+        log_warn "Prompt file generation failed (exit $rc) — steering remains disabled"
+        rm -f "$models_dir/_asa_positive.txt" "$models_dir/_asa_negative.txt"
+        return 1
+    fi
+}
+
+run_cvector_generator() {
+    local image="$1" models_dir="$2" model_file="$3"
+    local -a gpu_run_args=("${@:4}")
+    local DC
+    DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
+
+    # 2. Stop llama-server so the GPU is free for the cvector loader.
+    log_info "Pausing llama-server briefly to free the GPU…"
+    $DC stop llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || true
+
+    # 3. Run cvector-generator as a one-shot container with a rw models
+    #    mount (the compose mount is :ro on purpose), as the user who owns
+    #    that folder. The image's HOME belongs to its own account.
+    log_info "Running llama-cvector-generator — this is the slow part (~5 min)…"
+    echo
+    set +e
+    $DOCKER_PREFIX docker run --rm "${gpu_run_args[@]}" \
+        --user "$(id -u "$TARGET_USER"):$(id -g "$TARGET_USER")" \
+        --env HOME=/tmp \
+        -v "$models_dir:/models:rw" \
+        --entrypoint llama-cvector-generator \
+        "$image" \
+        -m "/models/$model_file" \
+        --positive-file /models/_asa_positive.txt \
+        --negative-file /models/_asa_negative.txt \
+        --method mean \
+        -o /models/_ast_edit_steering.new.gguf \
+        -ngl 99 2>&1 | tee -a "$ATLAS_RUN_DIR/atlas-asa-build.log"
+    local rc=${PIPESTATUS[0]}
+    set -e
+    echo
+
+    # 4. Always restart llama-server, regardless of build outcome.
+    log_info "Restarting llama-server…"
+    $DC start llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || \
+        log_warn "llama-server restart returned non-zero — check 'docker compose ps'"
+    return "$rc"
+}
+
+build_asa_steering_vector() {
+    log_step "Step 8: ASA steering vector (~5 min — BiasBusters #4)"
+
+    if [[ "${ATLAS_BOOTSTRAP_SKIP_ASA:-0}" == "1" ]]; then
+        log_skip "Skipped (ATLAS_BOOTSTRAP_SKIP_ASA=1)"
+        return
+    fi
+
+    load_atlas_keys_from_env_file "$ATLAS_INSTALL_DIR/.env"
 
     # ASA extraction runs the model through llama-cvector-generator — a
     # GPU job. Dispatch per detected vendor; skip cleanly when there is
@@ -716,63 +790,10 @@ build_asa_steering_vector() {
         mv -f "$vector_path" "$quarantined_vector"
         log_warn "Preserved the prior vector at $quarantined_vector (not auto-loaded)"
     fi
-    # 1. Generate the ignored contrast-pair corpus on demand, then render it
-    # with the loaded model's own chat template.
-    if [[ ! -s "$asa_dir/contrast_pairs.jsonl" ]]; then
-        log_info "Generating model-neutral ASA contrast pairs…"
-        if ! run_as_target python3 "$asa_dir/generate_pairs.py" \
-             --out "$asa_dir/contrast_pairs.jsonl" --n 1000 --seed 42 \
-             >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1; then
-            log_warn "ASA contrast-pair generation failed — steering remains disabled"
-            return
-        fi
-    fi
-    log_info "Generating ASA prompt files from $asa_dir/contrast_pairs.jsonl…"
-    set +e
-    run_as_target python3 "$asa_dir/build_cvector_prompts.py" \
-        --pairs "$asa_dir/contrast_pairs.jsonl" \
-        --positive "$models_dir/_asa_positive.txt" \
-        --negative "$models_dir/_asa_negative.txt" \
-        --llama-url "http://localhost:${ATLAS_LLAMA_PORT:-8080}" \
-        > "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1
-    local rc=$?
-    set -e
-    if [[ $rc -ne 0 ]] || [[ ! -s "$models_dir/_asa_positive.txt" ]]; then
-        log_warn "Prompt file generation failed (exit $rc) — steering remains disabled"
-        rm -f "$models_dir/_asa_positive.txt" "$models_dir/_asa_negative.txt"
-        return
-    fi
 
-    # 2. Stop llama-server so the GPU is free for the cvector loader.
-    log_info "Pausing llama-server briefly to free the GPU…"
-    $DC stop llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || true
-
-    # 3. Run cvector-generator as a one-shot container with a rw models
-    #    mount (the compose mount is :ro on purpose), as the user who owns
-    #    that folder. The image's HOME belongs to its own account.
-    log_info "Running llama-cvector-generator — this is the slow part (~5 min)…"
-    echo
-    set +e
-    $DOCKER_PREFIX docker run --rm "${gpu_run_args[@]}" \
-        --user "$(id -u "$TARGET_USER"):$(id -g "$TARGET_USER")" \
-        --env HOME=/tmp \
-        -v "$models_dir:/models:rw" \
-        --entrypoint llama-cvector-generator \
-        "$image" \
-        -m "/models/$model_file" \
-        --positive-file /models/_asa_positive.txt \
-        --negative-file /models/_asa_negative.txt \
-        --method mean \
-        -o /models/_ast_edit_steering.new.gguf \
-        -ngl 99 2>&1 | tee -a "$ATLAS_RUN_DIR/atlas-asa-build.log"
-    rc=${PIPESTATUS[0]}
-    set -e
-    echo
-
-    # 4. Always restart llama-server, regardless of build outcome.
-    log_info "Restarting llama-server…"
-    $DC start llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || \
-        log_warn "llama-server restart returned non-zero — check 'docker compose ps'"
+    make_asa_prompt_files "$asa_dir" "$models_dir" || return 0
+    local rc=0
+    run_cvector_generator "$image" "$models_dir" "$model_file" "${gpu_run_args[@]}" || rc=$?
 
     # 5. Cleanup intermediate prompt files.
     rm -f "$models_dir/_asa_positive.txt" "$models_dir/_asa_negative.txt"
