@@ -159,6 +159,13 @@ bash atlas-bootstrap.sh
 
 **Downloads and logs.** The installer keeps its downloads and logs in a private temporary folder that it makes for the run. An install that passed removes the folder at the end. When the install failed, or a step warned and named its log, the folder is kept, and the last line of the output gives its path.
 
+**NVIDIA downloads.** On Debian and Ubuntu, the installer checks the NVIDIA Container Toolkit signing key and sources list before it installs either file.
+On the RHEL family, it checks each toolkit or CUDA repository file it downloads.
+The script compares the SHA-256 checksum of each file with the value recorded in the script.
+If a check fails, check your connection and run the installer again.
+If it still fails, include the checksum name from the message in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
+Use an ATLAS release with an updated checksum if NVIDIA has changed the file.
+
 **Why `/opt/atlas`?** It's the standard FHS prefix for system-wide third-party software, and it survives `$HOME` cleanup. One user owns the install: the service token is theirs alone. If you'd rather it land in your home dir:
 
 ```bash
@@ -677,11 +684,15 @@ sudo scripts/install/install.sh
 The installer will:
 1. Check prerequisites (NVIDIA drivers, GPU VRAM, system RAM)
 2. Install K3s if not already running
-3. Install NVIDIA GPU Operator via Helm (if GPU not visible to cluster)
+3. Install the checked NVIDIA GPU Operator chart with Helm if the cluster cannot see the GPU
 4. Build container images and import to K3s containerd
 5. Generate manifests from `atlas.conf` via envsubst
 6. Deploy to the `atlas` namespace
 7. Wait for all services to be healthy
+
+The installer checks the SHA-256 checksum of the chart before it calls Helm.
+If the chart check fails again after you retry, report `GPU_OPERATOR_CHART_SHA256` in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
+Use an ATLAS release with an updated checksum if NVIDIA has changed the chart.
 
 ### Manual Deploy
 

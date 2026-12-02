@@ -19,7 +19,8 @@ from tests.infrastructure.bootstrap.test_bootstrap_download_retry import LOGS, f
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = [ROOT / "scripts" / "atlas-bootstrap.sh", ROOT / "scripts" / "install" / "install.sh"]
 PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
-        "GO_SHA256_ARM64"]
+        "GO_SHA256_ARM64", "NVIDIA_TOOLKIT_KEY_SHA256", "NVIDIA_TOOLKIT_LIST_SHA256",
+        "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
 DOWNLOADED = "the downloaded file\n"
 DOWNLOADED_SHA256 = hashlib.sha256(DOWNLOADED.encode()).hexdigest()
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -49,13 +50,18 @@ def stand_in(folder, name, text):
 
 
 def curl_stand_in(folder, served=DOWNLOADED, status=0):
-    """A curl that writes down its arguments, writes `served` to the file after -o and exits with `status`."""
+    """Serve the file named by the URL when present, or the default response."""
     (folder / "served.txt").write_text(served, encoding="utf-8")
-    stand_in(folder, "curl", f'echo "$*" >> "{folder}/curl.calls"\n'
+    stand_in(folder, "curl", 'echo "$*" >> curl.calls\n'
+                             'payload=served.txt\n'
                              'while [ $# -gt 0 ]; do\n'
-                             f'  if [ "$1" = -o ]; then cp "{folder}/served.txt" "$2"; fi\n'
+                             '  case "$1" in\n'
+                             '    -o) output=$2; shift ;;\n'
+                             '    https://*) if [[ -f "${1##*/}" ]]; then payload=${1##*/}; fi ;;\n'
+                             '  esac\n'
                              '  shift\n'
                              'done\n'
+                             'cp "$payload" "$output" || exit 1\n'
                              f'exit {status}\n')
 
 
@@ -64,7 +70,8 @@ def run(folder, body, **settings):
     (folder / "run").mkdir()
     script = ("set -euo pipefail\n" + LOGS + 'log_step() { echo "STEP $*"; }\n' + 'die() { echo "DIE $*"; exit 1; }\n'
               + f'sudo_stand_in() {{ echo "$*" >> "{folder}/sudo.calls"; }}\nSUDO=sudo_stand_in\n'
-              + "".join(setting(name) for name in PINS) + function("retry_download") + body)
+              + "".join(setting(name) for name in PINS) + function("retry_download")
+              + function("download_nvidia_file") + body)
     env = {"PATH": f"{folder}:/usr/bin:/bin", "ATLAS_RUN_DIR": str(folder / "run"), "ATLAS_DOWNLOAD_WAIT_SECONDS": "0",
            **settings}
     return subprocess.run(["bash", "-c", script], cwd=folder, env=env, capture_output=True, text=True, timeout=20)
@@ -122,8 +129,61 @@ def test_another_go_version_is_unpacked_when_it_matches_atlas_go_sha256(tmp_path
     assert (tmp_path / "sudo.calls").read_text().splitlines() == ["rm -rf /usr/local/go", f"tar -C /usr/local -xzf {archive}"]
 
 
+@pytest.mark.parametrize(("distro", "pin"), [
+    ("debian", "NVIDIA_TOOLKIT_KEY_SHA256"),
+    ("debian", "NVIDIA_TOOLKIT_LIST_SHA256"),
+    ("rhel", "NVIDIA_TOOLKIT_REPO_SHA256"),
+])
+def test_a_wrong_toolkit_file_stops_before_installing_the_key_or_repository(tmp_path, distro, pin):
+    stand_in(tmp_path, "docker", "exit 1\n")
+    curl_stand_in(tmp_path)
+    # To reach the Debian sources list, the preceding key must pass its check.
+    key_pin = DOWNLOADED_SHA256 if pin == "NVIDIA_TOOLKIT_LIST_SHA256" else "0" * 64
+    done = run(tmp_path, function("install_nvidia_toolkit")
+               + f"NVIDIA_TOOLKIT_KEY_SHA256='{key_pin}'\ninstall_nvidia_toolkit\n",
+               HAS_NVIDIA="1", DOCKER_PREFIX="", DISTRO_FAMILY=distro)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"against {pin}. Check your connection and retry." in done.stdout
+    assert not (tmp_path / "sudo.calls").exists()
+
+
+@pytest.mark.parametrize(("curl_status", "sha256"), [
+    pytest.param(22, DOWNLOADED_SHA256, id="a-failed-download"),
+    pytest.param(0, "0" * 64, id="a-sha256-mismatch"),
+])
+def test_an_unverified_cuda_repository_returns_failure_before_dnf_uses_it(tmp_path, curl_status, sha256):
+    curl_stand_in(tmp_path, status=curl_status)
+    # The host may already have a CUDA repository. Give the function an absent destination.
+    driver = function("install_nvidia_driver_libs").replace(
+        "/etc/yum.repos.d/cuda-rhel9.repo", str(tmp_path / "cuda-rhel9.repo"))
+    done = run(tmp_path, driver + f"NVIDIA_CUDA_RHEL9_REPO_SHA256='{sha256}'\n"
+               + 'install_nvidia_driver_libs || echo "driver returned $?"\n', DISTRO_FAMILY="rhel")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "against NVIDIA_CUDA_RHEL9_REPO_SHA256. Check your connection and retry." in done.stdout
+    assert done.stdout.splitlines()[-1] == "driver returned 1"
+    assert not (tmp_path / "sudo.calls").exists()
+    assert not (tmp_path / "cuda-rhel9.repo").exists()
+
+
+def test_a_matching_toolkit_repository_is_installed_before_its_package(tmp_path):
+    curl_stand_in(tmp_path)
+    stand_in(tmp_path, "docker", "test -f sudo.calls\n")
+    stand_in(tmp_path, "sleep", "exit 0\n")
+    done = run(tmp_path, function("install_nvidia_toolkit") + "install_nvidia_driver_libs() { :; }\n"
+               + f"NVIDIA_TOOLKIT_REPO_SHA256='{DOWNLOADED_SHA256}'\ninstall_nvidia_toolkit\n",
+               HAS_NVIDIA="1", DOCKER_PREFIX="", DISTRO_FAMILY="rhel", PKG="dnf")
+    assert done.returncode == 0, done.stdout + done.stderr
+    repo = "nvidia-container-toolkit.repo"
+    assert f"https://nvidia.github.io/libnvidia-container/stable/rpm/{repo}" in (tmp_path / "curl.calls").read_text()
+    assert (tmp_path / "sudo.calls").read_text().splitlines()[:2] == [
+        f"install -m 0644 {tmp_path / 'run' / repo} /etc/yum.repos.d/{repo}",
+        "dnf install -y nvidia-container-toolkit",
+    ]
+
+
 INSTALL_SH_TEXT = SCRIPTS[1].read_text(encoding="utf-8")
-INSTALL_SH_PINS = ["K3S_VERSION", "K3S_INSTALL_SHA256", "HELM_VERSION", "HELM_SHA256_AMD64", "HELM_SHA256_ARM64", "GPU_OPERATOR_VERSION"]
+INSTALL_SH_PINS = ["K3S_VERSION", "K3S_INSTALL_SHA256", "HELM_VERSION", "HELM_SHA256_AMD64",
+                   "HELM_SHA256_ARM64", "GPU_OPERATOR_VERSION", "GPU_OPERATOR_CHART_SHA256"]
 K3S_INSTALLER = 'echo "INSTALL_K3S_VERSION=$INSTALL_K3S_VERSION $*" > installer.ran\n'
 
 
@@ -202,10 +262,11 @@ def test_a_failed_helm_download_or_wrong_hash_stops_before_extraction(tmp_path, 
 @pytest.mark.parametrize(("machine", "arch"), [("x86_64", "amd64"), ("aarch64", "arm64")])
 def test_a_matching_helm_archive_installs_and_runs_the_pinned_gpu_chart(tmp_path, machine, arch):
     curl_stand_in(tmp_path)
-    archive = tmp_path / "served.txt"
+    helm_version = install_sh_pin("HELM_VERSION")
+    archive = tmp_path / f"helm-{helm_version}-linux-{arch}.tar.gz"
     release = tmp_path / f"linux-{arch}"
     release.mkdir()
-    stand_in(release, "helm", 'echo "$*" >> helm.calls\n')
+    stand_in(release, "helm", 'printf "%s\\n" "$@" >> helm.calls\ncp "$3" installed-chart\n')
     subprocess.run(["tar", "-czf", archive, "-C", tmp_path, release.name], check=True)
     sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
 
@@ -216,10 +277,33 @@ def test_a_matching_helm_archive_installs_and_runs_the_pinned_gpu_chart(tmp_path
     stand_in(tmp_path, "kubectl", "[ -e helm.calls ] && echo '\"nvidia.com/gpu\"'\n")
     done = run_install_sh(tmp_path, install_sh_function("install_helm") + install_sh_function("check_gpu_available")
                           + install_sh_function("install_gpu_operator")
-                          + f"SKIP_GPU=false\nHELM_SHA256_{arch.upper()}='{sha256}'\ninstall_gpu_operator\n")
+                          + f"SKIP_GPU=false\nHELM_SHA256_{arch.upper()}='{sha256}'\n"
+                          + f"GPU_OPERATOR_CHART_SHA256='{DOWNLOADED_SHA256}'\ninstall_gpu_operator\n")
     assert done.returncode == 0, done.stdout + done.stderr
-    helm_version = install_sh_pin("HELM_VERSION")
-    assert f"https://get.helm.sh/helm-{helm_version}-linux-{arch}.tar.gz" in (tmp_path / "curl.calls").read_text()
-    assert (f"install gpu-operator nvidia/gpu-operator --version {install_sh_pin('GPU_OPERATOR_VERSION')} "
-            in (tmp_path / "helm.calls").read_text())
+    helm_download, chart_download = (tmp_path / "curl.calls").read_text().splitlines()
+    assert f"https://get.helm.sh/{archive.name}" in helm_download
+    version = install_sh_pin("GPU_OPERATOR_VERSION")
+    assert f"https://helm.ngc.nvidia.com/nvidia/charts/gpu-operator-{version}.tgz" in chart_download
+    command, release_name, chart, *flags = (tmp_path / "helm.calls").read_text().splitlines()
+    assert (command, release_name) == ("install", "gpu-operator")
+    assert f"-o {chart} " in chart_download
+    assert flags == ["--namespace", "gpu-operator", "--set", "driver.enabled=false", "--wait", "--timeout", "10m"]
+    assert (tmp_path / "installed-chart").read_text() == DOWNLOADED
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+@pytest.mark.parametrize(("curl_status", "sha256"), [
+    pytest.param(22, DOWNLOADED_SHA256, id="a-failed-download"),
+    pytest.param(0, "0" * 64, id="a-sha256-mismatch"),
+])
+def test_an_unverified_gpu_chart_stops_before_helm_runs(tmp_path, curl_status, sha256):
+    curl_stand_in(tmp_path, status=curl_status)
+    stand_in(tmp_path, "helm", "echo called >> helm.calls\n")
+    stand_in(tmp_path, "kubectl", "exit 1\n")
+    done = run_install_sh(tmp_path, install_sh_function("check_gpu_available")
+                          + install_sh_function("install_gpu_operator")
+                          + f"SKIP_GPU=false\nGPU_OPERATOR_CHART_SHA256='{sha256}'\ninstall_gpu_operator\n")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "against GPU_OPERATOR_CHART_SHA256. Check your connection and retry." in done.stdout
+    assert not (tmp_path / "helm.calls").exists()
     assert list((tmp_path / "tmp").iterdir()) == []
