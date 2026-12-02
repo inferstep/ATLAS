@@ -5,15 +5,13 @@
   "complexity": 15
  },
  "functions": {
-  "scripts/atlas-bootstrap.sh:build_asa_steering_vector": 159,
-  "scripts/atlas-bootstrap.sh:ensure_repo_and_env": 122,
+  "scripts/atlas-bootstrap.sh:ensure_repo_and_env": 114,
+  "scripts/install/bootstrap-checkout-steps.sh:build_asa_steering_vector": 159,
   "scripts/install/verify-install.sh:main": 115,
   "services/geometric-lens/geometric_lens/training.py:train_gx": 132,
   "services/proxy/internal/app/loop.go:runAgentLoop": 145
  },
- "files": {
-  "scripts/atlas-bootstrap.sh": 1981
- },
+ "files": {},
  "proxy_main": {
   "files": 80
  },

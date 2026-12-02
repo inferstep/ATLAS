@@ -2,7 +2,7 @@
 
 scripts/install/install.sh runs as root. scripts/atlas-bootstrap.sh runs its
 system steps as root, with sudo when a normal user starts it. One test
-reads both scripts. The others run a function of one script in bash, with
+reads both scripts and the bootstrap's checkout steps. The others run a function in bash, with
 stand-ins for curl, sudo and the other commands that the function looks up.
 So nothing is downloaded, installed or unpacked, and each run has a time limit.
 """
@@ -17,7 +17,11 @@ import pytest
 from tests.infrastructure.bootstrap.test_bootstrap_download_retry import LOGS, function, setting
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS = [ROOT / "scripts" / "atlas-bootstrap.sh", ROOT / "scripts" / "install" / "install.sh"]
+SCRIPTS = [
+    ROOT / "scripts" / "atlas-bootstrap.sh",
+    ROOT / "scripts" / "install" / "install.sh",
+    ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh",
+]
 PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
         "GO_SHA256_ARM64", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256", "NVIDIA_TOOLKIT_KEY_SHA256",
         "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
