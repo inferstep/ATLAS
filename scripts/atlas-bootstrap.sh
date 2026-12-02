@@ -45,6 +45,8 @@
 #   ATLAS_REPO_URL=...                clone source if no local repo (default: GitHub)
 #   ATLAS_INSTALL_DIR=...             where to clone/install (default: /opt/atlas)
 #   ATLAS_GO_VERSION=...              Go toolchain to install for the TUI build (default: 1.26.11)
+#   ATLAS_GO_SHA256=...               SHA-256 of the Go archive (from https://go.dev/dl/); needed
+#                                     when ATLAS_GO_VERSION names another version
 #   ATLAS_DOWNLOAD_TRIES=...          how often a download that fails is tried (default: 3)
 #   ATLAS_DOWNLOAD_WAIT_SECONDS=...   the wait between two tries (default: 5)
 #
@@ -208,6 +210,29 @@ GO_NOT_A_NETWORK_ERROR='checksum mismatch|SECURITY ERROR|errors parsing go\.mod|
 # What curl -f prints when the server answers that the file is not there: the
 # same on every try.
 CURL_NOT_A_NETWORK_ERROR='The requested URL returned error: 4[0-9][0-9]'
+
+# The pinned downloads. The script checks the SHA-256 of each file before it
+# runs or unpacks it. To move a pin, change the version and its SHA-256 together.
+# Docker's convenience script: install.sh of github.com/docker/docker-install at this commit.
+DOCKER_INSTALL_COMMIT='8ad27bd3ac871feabe62f1d926c4067800c1732f'
+# SHA-256 of install.sh at DOCKER_INSTALL_COMMIT.
+DOCKER_INSTALL_SHA256='77f623a9f23857ebc45a50e37696fc406e3a60bda4ef17399444f792ecf8895d'
+# The Go toolchain for the TUI build. Its SHA-256 values are on https://go.dev/dl/.
+GO_VERSION='1.26.11'
+# SHA-256 of go1.26.11.linux-amd64.tar.gz.
+GO_SHA256_AMD64='9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec'
+# SHA-256 of go1.26.11.linux-arm64.tar.gz.
+GO_SHA256_ARM64='6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e'
+# https://nvidia.github.io/libnvidia-container/gpgkey
+NVIDIA_TOOLKIT_KEY_SHA256='c880576d6cf75a48e5027a871bac70fd0421ab07d2b55f30877b21f1c87959c9'
+# https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
+NVIDIA_TOOLKIT_LIST_SHA256='bc6cb10d15243cfcf5c1506c46d7fed4037ce16f84a3f592482cb4ac874c528f'
+# https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo
+NVIDIA_TOOLKIT_REPO_SHA256='586fe78bf404b11e32268e4b5f619a60f1ee5f3275d29532c49e30b2a4cca6fc'
+# https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo
+NVIDIA_CUDA_RHEL9_REPO_SHA256='2c1977ee01b56f664de5d747d90ecb7fed692be7749efed51b999f82e27e6797'
+# dnf fetches the toolkit key and D42D0685.pub from the URLs in the checked repo files.
+# apt and dnf use signed toolkit metadata and package checksums. dnf checks CUDA package signatures.
 
 # ---------------------------------------------------------------------------
 # sudo wrapper — uses sudo if we're not root, fails fast if blocked
@@ -489,7 +514,12 @@ install_docker() {
     fi
 
     # Official Docker convenience script — handles repo setup per distro.
-    curl --proto '=https' --tlsv1.2 -fsSL https://get.docker.com -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
+    # It is install.sh of github.com/docker/docker-install, pinned by commit. It runs only when its SHA-256 matches.
+    curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/docker/docker-install/$DOCKER_INSTALL_COMMIT/install.sh" -o "$ATLAS_RUN_DIR/get-docker.sh" || die "Failed to download Docker installer."
+    # sha256sum hashes standard input as "HASH  -", so the file path is never read as a list entry.
+    if [[ "$(sha256sum < "$ATLAS_RUN_DIR/get-docker.sh")" != "$DOCKER_INSTALL_SHA256  -" ]]; then
+        die "The Docker installer does not match DOCKER_INSTALL_SHA256, so it did not run."
+    fi
     $SUDO sh "$ATLAS_RUN_DIR/get-docker.sh" >"$ATLAS_RUN_DIR/docker-install.log" 2>&1 || {
         log_err "Docker install failed. Last 20 lines of $ATLAS_RUN_DIR/docker-install.log:"
         tail -20 "$ATLAS_RUN_DIR/docker-install.log" >&2 || true
@@ -526,38 +556,47 @@ install_docker() {
 # Step 2: nvidia-container-toolkit
 # ---------------------------------------------------------------------------
 
+# Prints the fix for a RHEL host where EPEL cannot be installed by name.
+print_epel_fix() {
+    case "$DISTRO_VERSION_ID" in
+        9 | 9.*)
+            log_err "  Fix: install the EPEL 9 release package, then run this script again:"
+            log_err "    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm"
+            ;;
+        10 | 10.*)
+            log_err "  Fix: follow the RHEL 10 steps in NVIDIA's driver guide, then run this script again:"
+            log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
+            ;;
+        *)
+            log_err "  Fix: follow NVIDIA's driver guide for your release, then run this script again:"
+            log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
+            ;;
+    esac
+}
+
+download_nvidia_file() {
+    local url=$1 pin_name=$2 expected=$3
+    local file="$ATLAS_RUN_DIR/${url##*/}"
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
+        log_err "Could not verify $url against $pin_name. Check your connection and retry. If the error persists, report it to ATLAS."
+        return 1
+    fi
+}
+
 install_nvidia_driver_libs() {
-    # Called when libnvidia-ml.so.1 isn't in the ld.so cache. Installs the
-    # NVIDIA userspace driver libraries (libnvidia-ml, libcuda, etc) that
-    # nvidia-container-cli needs to bind into containers. The kernel module
-    # alone (which makes `nvidia-smi` work on the host) isn't enough.
-    #
-    # Per-distro logic:
-    #   - RHEL 9:        add CUDA repo + enable codeready-builder via
-    #                    subscription-manager + EPEL, then dnf module install
-    #                    nvidia-driver:open-dkms (Blackwell 50xx requires open).
-    #   - Rocky/Alma 9:  same but with `dnf config-manager --set-enabled crb`
-    #                    instead of subscription-manager.
-    #   - Fedora:        rpmfusion-nonfree + akmod-nvidia-open is the standard
-    #                    path; we add CUDA repo as the simpler universal route.
-    #   - Ubuntu/Debian: matched libnvidia-compute-NN package from the running
-    #                    driver's major version.
     case "$DISTRO_FAMILY" in
         rhel)
             local cuda_repo="/etc/yum.repos.d/cuda-rhel9.repo"
             if [[ ! -f "$cuda_repo" ]]; then
                 log_info "Adding NVIDIA CUDA repo for RHEL 9…"
-                $SUDO dnf config-manager --add-repo \
-                    "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
-                    >/dev/null 2>&1 \
-                    || { log_err "failed to add NVIDIA CUDA repo"; return 1; }
+                download_nvidia_file "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
+                    NVIDIA_CUDA_RHEL9_REPO_SHA256 "$NVIDIA_CUDA_RHEL9_REPO_SHA256" || return 1
+                $SUDO install -m 0644 "$ATLAS_RUN_DIR/cuda-rhel9.repo" "$cuda_repo" || return 1
             else
                 log_ok "CUDA repo already present"
             fi
 
-            # CodeReady Builder (RHEL with subscription) or CRB (rebuilds)
-            # provides the dkms / kernel-devel packages the open-dkms
-            # module needs. Try both — only one applies to a given host.
+            # CodeReady Builder (RHEL) and CRB (rebuilds) supply dkms and kernel-devel.
             if [[ "$DISTRO_ID" == "rhel" ]] && command -v subscription-manager &>/dev/null; then
                 log_info "Enabling CodeReady Builder repo…"
                 $SUDO subscription-manager repos --enable=codeready-builder-for-rhel-9-x86_64-rpms \
@@ -571,9 +610,14 @@ install_nvidia_driver_libs() {
 
             # Make sure EPEL is present (dkms lives there).
             if ! rpm -q epel-release &>/dev/null; then
-                $SUDO dnf install -y \
-                    "https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm" \
-                    >/dev/null 2>&1 || log_warn "EPEL install failed (continuing)"
+                if ! $SUDO dnf install -y epel-release >/dev/null 2>&1; then
+                    if [[ "$DISTRO_ID" == "rhel" ]]; then
+                        log_err "dnf could not install epel-release (Extra Packages for Enterprise Linux), and the NVIDIA driver needs it."
+                        print_epel_fix
+                        return 1
+                    fi
+                    log_warn "EPEL install failed (continuing)"
+                fi
             fi
 
             # The open-dkms module is REQUIRED for Blackwell GPUs (RTX
@@ -627,23 +671,27 @@ install_nvidia_toolkit() {
         return
     fi
 
+    local toolkit_url=https://nvidia.github.io/libnvidia-container
     log_info "Installing nvidia-container-toolkit…"
     case "$DISTRO_FAMILY" in
         debian)
-            # Add NVIDIA's repo
-            curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
-                | $SUDO gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg 2>/dev/null \
+            download_nvidia_file "$toolkit_url/gpgkey" NVIDIA_TOOLKIT_KEY_SHA256 "$NVIDIA_TOOLKIT_KEY_SHA256" || return 1
+            download_nvidia_file "$toolkit_url/stable/deb/nvidia-container-toolkit.list" \
+                NVIDIA_TOOLKIT_LIST_SHA256 "$NVIDIA_TOOLKIT_LIST_SHA256" || return 1
+            $SUDO gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg < "$ATLAS_RUN_DIR/gpgkey" \
                 || die "Failed to add NVIDIA GPG key."
-            curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
-                | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-                | $SUDO tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
+            sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+                "$ATLAS_RUN_DIR/nvidia-container-toolkit.list" \
+                | $SUDO tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null || return 1
             $SUDO $PKG update -y >/dev/null
             $SUDO $PKG install -y nvidia-container-toolkit >/dev/null \
                 || die "nvidia-container-toolkit install failed."
             ;;
         rhel)
-            curl -fsSL https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo \
-                | $SUDO tee /etc/yum.repos.d/nvidia-container-toolkit.repo >/dev/null
+            download_nvidia_file "$toolkit_url/stable/rpm/nvidia-container-toolkit.repo" \
+                NVIDIA_TOOLKIT_REPO_SHA256 "$NVIDIA_TOOLKIT_REPO_SHA256" || return 1
+            $SUDO install -m 0644 "$ATLAS_RUN_DIR/nvidia-container-toolkit.repo" \
+                /etc/yum.repos.d/nvidia-container-toolkit.repo || return 1
             $SUDO $PKG install -y nvidia-container-toolkit >/dev/null \
                 || die "nvidia-container-toolkit install failed."
             ;;
@@ -653,15 +701,10 @@ install_nvidia_toolkit() {
     $SUDO nvidia-ctk runtime configure --runtime=docker >/dev/null \
         || die "nvidia-ctk runtime configure failed."
 
-    # Refresh ld.so cache. On RHEL after a fresh nvidia-driver install the
-    # libnvidia-ml.so.1 symlink may exist but not be in /etc/ld.so.cache,
-    # which makes nvidia-container-cli fail with "load library failed".
+    # Refresh the cache so the toolkit can find newly installed driver libraries.
     $SUDO ldconfig 2>/dev/null || true
 
-    # Sanity-check the host has the userspace driver libs the toolkit needs.
-    # nvidia-smi working on the host means the kernel module is loaded, but
-    # the userspace libs (libnvidia-ml, libcuda) come from a separate package
-    # on RHEL and may be missing on minimal installs / fresh CUDA setups.
+    # nvidia-smi can work on the host while containers still lack the userspace libraries.
     if ! $SUDO ldconfig -p 2>/dev/null | grep -q 'libnvidia-ml\.so\.1'; then
         log_warn "libnvidia-ml.so.1 not in ld.so cache — installing missing driver libs."
         install_nvidia_driver_libs || die "could not install NVIDIA driver libraries; see hints above."
@@ -1277,7 +1320,7 @@ install_go() {
     # toolchain when building tui. We pick 1.24 as the install target
     # since it's the proven floor and the smallest stable download.
     local need_version="1.24"
-    local install_version="${ATLAS_GO_VERSION:-1.26.11}"
+    local install_version="${ATLAS_GO_VERSION:-$GO_VERSION}"
 
     # Already have new-enough Go? A previous bootstrap may have installed it
     # under /usr/local/go while this non-login process still lacks that PATH.
@@ -1309,19 +1352,43 @@ install_go() {
         log_info "Installing Go $install_version (required for atlas-tui)…"
     fi
 
-    local arch
+    local arch go_sha256
     case "$(uname -m)" in
-        x86_64)  arch="amd64" ;;
-        aarch64) arch="arm64" ;;
+        x86_64)  arch="amd64"; go_sha256="$GO_SHA256_AMD64" ;;
+        aarch64) arch="arm64"; go_sha256="$GO_SHA256_ARM64" ;;
         *) log_warn "Unsupported architecture for Go install: $(uname -m). Skipping — atlas-tui will need manual build."; return 1 ;;
     esac
 
-    local go_url="https://go.dev/dl/go${install_version}.linux-${arch}.tar.gz"
+    local go_file="go${install_version}.linux-${arch}.tar.gz"
+    # ATLAS_GO_SHA256 replaces the pin. Another version has no pin, so it needs ATLAS_GO_SHA256.
+    if [[ -n "${ATLAS_GO_SHA256:-}" ]]; then
+        # The value must be one 64-character hash. A bad value stops before the download.
+        if [[ ! "$ATLAS_GO_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
+            log_warn "ATLAS_GO_SHA256 is not 64 hexadecimal characters, so the Go download did not start."
+            log_warn "  Fix: set ATLAS_GO_SHA256 to the 64-character SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
+            return 1
+        fi
+        # sha256sum prints lowercase hashes, so the comparison uses lowercase too.
+        go_sha256="${ATLAS_GO_SHA256,,}"
+    elif [[ "$install_version" != "$GO_VERSION" ]]; then
+        log_warn "ATLAS_GO_VERSION=$install_version has no pinned SHA-256, so the Go download did not start."
+        log_warn "  Fix: set ATLAS_GO_SHA256 to the SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
+        return 1
+    fi
+
+    local go_url="https://go.dev/dl/$go_file"
     local tmp="$ATLAS_RUN_DIR/atlas-go.tar.gz"
     log_info "  Downloading $go_url…"
-    if ! retry_download "The Go download" --not-if "$CURL_NOT_A_NETWORK_ERROR" -- curl -fL -# -o "$tmp" "$go_url"; then
+    if ! retry_download "The Go download" --not-if "$CURL_NOT_A_NETWORK_ERROR" -- curl --proto '=https' --tlsv1.2 -fL -# -o "$tmp" "$go_url"; then
         log_warn "Go download failed — atlas-tui binary will need manual install."
         log_warn "  Recovery: install Go from https://go.dev/dl/ then re-run this script."
+        return 1
+    fi
+    # Hash the file through standard input, so the file path is never read as a list entry.
+    if [[ "$(sha256sum < "$tmp")" != "$go_sha256  -" ]]; then
+        rm -f "$tmp"
+        log_warn "$go_file does not match the SHA-256 $go_sha256, so it was not unpacked."
+        log_warn "  Recovery: compare the SHA-256 with https://go.dev/dl/ and run this script again."
         return 1
     fi
 

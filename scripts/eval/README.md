@@ -47,7 +47,7 @@ tasks/<id>/
 - Exit 0 means pass and exit 1 means fail. Any other exit, or a timeout, is a
   grader error, counted apart. Its first line of output is kept as the reason.
 - `driver.py check` refuses the suite unless every grader passes
-  `controls/pass` and fails `controls/fail`.
+  `controls/pass`, and fails `controls/fail` and the untouched `seed/`.
 
 ## The runs
 
@@ -116,3 +116,282 @@ scripts/eval/driver.py report atlas.jsonl --against baseline.jsonl
 
 It names no task and quotes no task text, so only this output goes back to
 development.
+
+## Phase 0 runs
+
+`phase0.py` runs the tasks of a suite for one arm of the Phase 0 experiment of
+the 4.0 plan. It does not change `driver.py`. It uses the same suite format,
+the same work folders, the same grader and the same control check.
+
+A Phase 0 task has more fields in its `task.json`. The task specification of
+the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
+`phase0.py` uses these:
+
+- `limit_calls` and `limit_tokens`: the limit of each run of the task. The
+  command refuses a task that has no limit.
+- The folder `messages/`: the user messages after the first. Message 1 is
+  `prompt.md`. Each later message is one file: `messages/2.md`,
+  `messages/3.md` and so on. The suite does not load if the numbers have a
+  gap, or if the folder has another file.
+- `obligations`: optional. A list of `{"name": "...", "message": N}`: what the
+  check tests, and the message that brings each obligation. The check prints
+  one line `<name>: met` or `<name>: not met` for each obligation.
+- `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and
+  `unrelated_messages`: the command does not use them. It copies them into the
+  row of each run, for the report.
+
+The command sends the messages in number order into one client session. It
+sends each message after the client ended its work on the one before. Each
+message is UTF-8 text.
+
+### One working example
+
+Build the client image one time, on the sandbox image that grades. The image
+adds OpenCode at one version; the version is an argument of the build. The
+client's shell thus has the runtimes that a task can declare (Python, Go and
+Node), at the versions that the grader has.
+
+```
+docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE=SANDBOX_IMAGE scripts/eval/phase0-client
+```
+
+Check the controls of the suite with the grader image. Each grader must pass
+`controls/pass`, and must fail `controls/fail` and the untouched `seed/`:
+
+```
+python3 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
+```
+
+`phase0.py` does the same check on each task of the command before the first
+run. It starts no run if a control of one task gives another result.
+
+Run the tasks `t01` and `t02` in arm A with seed 1:
+
+```
+python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out-a \
+    --grader-image SANDBOX_IMAGE --client-image phase0-client:2.2.7 \
+    --engine-url http://127.0.0.1:8080
+```
+
+Arm A sends the requests to `--engine-url` (the bare engine). Arm B or C sends
+them to `--endpoint-url` (the endpoint under test). Arm B or C also needs
+`--engine-door HOST:PORT`. The relay listens there, and sends each request
+that arrives there to `--engine-url`. Start the endpoint with this address as
+its engine: the relay counts the model calls of the endpoint there, and
+applies the limit of the run to them. The door serves only the route
+`/v1/chat/completions`. The relay checks the route in each run: a reply of the
+endpoint to a client request counts only if the door got a call for it. If
+the door got none, the endpoint uses another address for its engine. The run
+then stops with the stop `uncounted_reply` and the status `infra_error`, and
+the client does not get that reply. All other parts are the
+same in each arm. If the engine or the endpoint needs a key, put the key in
+the environment variable `PHASE0_API_KEY`. The command writes the key in no
+file.
+
+The same command again continues after the last row. To do a run again,
+remove its row from `runs.jsonl`. If a command stopped while it wrote a row,
+the last line is not complete: the next command removes that line, says so,
+and does the run again. It refuses a file with a damaged line before the
+last line, and changes nothing. The command refuses to continue rows that a
+command with other settings wrote: use one `--out` folder for one arm and one
+suite. The command also refuses a seed that is two times in `--seeds` and a task
+that is two times in `--tasks`.
+
+One command at a time writes into one `--out` folder. The command holds a lock
+on the folder while it runs. A second command on the same folder stops at
+once and changes nothing.
+
+One command at a time uses one engine, because each run must start with an
+empty engine cache. The command holds a lock for the address in
+`--engine-url` while it runs. A second command with the same address stops at
+once, also when it has another `--out` folder. The lock is a file in the
+temporary folder, so it holds only for the commands of one user on one host.
+
+The command makes the `--out` folder for its owner only. It refuses a folder
+that other users can open, because the records hold task text and grader output.
+
+### One run
+
+One run is one task with one seed. For each run the command:
+
+1. Makes a new work folder from `seed/`, and reads the messages of the task.
+   If a message is no UTF-8 text or has a null character, the run starts no client: its row has the
+   status `infra_error`, and the command continues with the next run.
+   Then it erases the cache of each slot of the engine at `--engine-url`, in
+   each arm, so no run starts with the cache of the run before. The engine
+   (`llama-server`) permits this only when it was started with
+   `--slot-save-path`. If the engine does not erase a slot, the run starts no
+   client and its row has the status `infra_error`.
+2. Starts a new client container with no network. The container has three
+   mounts: the work folder, the client configuration and the socket of the relay.
+3. Starts the client in the work folder (the working directory and `PWD`).
+4. Puts the relay (`phase0_relay.py`) between the client and the model. The
+   relay keeps each request and each reply, applies the limit of the run and
+   adds the seed of the run to each request. It serves only the route
+   `/v1/chat/completions`. It sends the `x-` headers of the client to the
+   model, because they name the client session. It follows no redirect.
+5. Copies the work folder when each request of the client arrives, and
+   grades the copy. The request is in the line of the relay from its arrival,
+   and a stream request gets a comment line while its check runs. A request
+   that arrives during the check of another request thus keeps the state of
+   its own arrival. The command grades one more time after the client ended.
+   The row keeps this last result in `check`.
+   A work request gets its grade when the same client session sends its next
+   work request, or when the client ended. A work request whose reply has no
+   tool call asks for no action, so it gets its grade when its reply ends.
+   The header `x-opencode-session-id` names the session. A subagent of the
+   client is a session of its own, so its start does not close the request of
+   its parent, and a later edit of the parent does not change the grade of
+   its last request. The header `x-opencode-session` is the same for a parent
+   and its subagents; the relay sends both headers to the model.
+   Each grade has `check`: the verdict of the whole check. This is the label
+   of section 5 of the task specification. If the task names its
+   `obligations`, the grade has one more field, `outcome`, for the progress:
+   it is `pass` when the check prints `<name>: met` for each obligation of the
+   messages sent so far, also when an obligation of a later message makes
+   the check fail. For a task with no obligations, `outcome` is `check`. The
+   grade of the run tests the whole task.
+
+The grader, its output, the records and the key are not in the client
+container. The relay sends one request at a time to the model, in the order of
+arrival, so the speed of the model does not change which request gets the last
+tokens of a run. Before each next message, the command waits until no request
+is in flight, so the tokens of a late side call count first.
+
+The grade of a row is `pass` only for a delivered run: the final work folder
+passes the check, the run is inside its limits, and the client got each
+message of the task. If a limit ended the run before a message, the
+obligations of that message count as not met. A run with the status
+`infra_error` has the grade `unverified`: the harness could not measure the
+run, so the check alone cannot say that the run is delivered. The row keeps
+the result of the check in `check`.
+
+### The two counting rules
+
+A work request is a model request that has tool definitions. A side call is a
+model request that has none, for example the title call of the client.
+
+The limits come from the task: `limit_calls` and `limit_tokens`. The rules are
+those of the task specification of the 4.0 plan.
+
+1. **Calls.** In arm A, each request that the relay sends to the model is one
+   model call: a work request, a side call, and also a request that fails. In
+   arm B or C, each request at the engine door is one model call, also a
+   second try of the endpoint. A request of the client to the endpoint is then
+   no model call. The relay admits `limit_calls` model calls. The client can do the actions of the last
+   admitted request, and the grader grades them.
+2. **Tokens.** The count is the total that the engine reports for each model
+   call. The relay accepts a total only if it is the sum of the prompt tokens
+   and the generated tokens of the same reply. Each request can generate only what is
+   left of `limit_tokens`: the relay sets the output limit of the request to
+   that number. The relay knows the size of a prompt only from the reply. So
+   the relay holds each reply until it is complete. If the count then passed
+   `limit_tokens`, the client gets the refusal text in place of the reply, and
+   the record has `withheld`. The client thus does no action that the limit
+   does not cover. The row keeps the full count, which is above the limit.
+   Such a run is outside its limits, so the grade of its row is `fail`, also
+   when the final work folder passes the check. The relay does not count a
+   prompt before it sends the request: the size of the output is not known
+   then, and the endpoint of arm B or C can change the prompt.
+
+The relay sends the reply headers of a request at once. While a stream
+request waits for its turn, and while the relay holds its reply, it gets one
+comment line every 5 seconds, so the client does not stop waiting.
+
+When a limit refuses a request, the run stops: that request and each later
+request get a short final text with no tool call, and the model does not get
+them. The command sends no more messages of the task. It also sends no next
+message when no call or no token is left. A run has no time limit.
+
+A reply with no prompt count, no generated count or no total (an error of the model,
+for example) also stops the run. A total that is not the sum of the two other
+counts does the same. The relay cannot know what is left, so it admits no more requests.
+The client gets the refusal text in place of that reply, so it does no action of it.
+The row has the status `infra_error` and the stop `usage_unknown`. A count
+that is no whole number from 0 is no count: the run stops in the same way.
+The relay reads the full reply of the model also when the client went away
+before the reply, so the tokens of that reply count. The row has the status
+`infra_error` if a request has no valid count, also when a limit stopped the
+run before that reply came.
+
+A reply that reports more generated tokens than the relay permitted stops the run in
+the same way. The row keeps the reported count and has the stop
+`usage_over_allowance`.
+
+A request that gets an error reply (not HTTP 200) also makes the status
+`infra_error`, and `upstream_errors` counts such requests. The client gets
+the refusal text in place of the error reply. The relay admits the next
+request if the error reply has a token count.
+
+A client can end while a request is in flight (its title call, for example).
+The command waits for that reply before it writes the row, so the tokens
+count. This wait has no time limit when the client ended correctly. In arm B
+or C the engine door stays open during the wait, so the endpoint can make the
+calls of that request. If the client broke, the command waits 10 seconds
+only. Then the relay cuts its connection to the model or the endpoint for
+each request with no reply. Such a request has `unfinished` in its record,
+and the client gets no late reply. The command grades the final work folder
+after it removed the client container.
+
+The grader has a time limit, `grader_timeout_s` of the task. A grader that
+does not stop at the limit gets a kill signal 5 seconds later, and the grade
+is `grader_error`. If the container still runs 60 seconds after that, the
+command removes it. If docker cannot remove it, the reason of the grade names
+the container.
+
+If the launch of the client fails on a later message, the row keeps the
+messages and the client exits before it, and `error` names the message.
+
+### The records
+
+```
+OUT/runs.jsonl               one row for each run, also for a run that broke
+OUT/requests/<run>.jsonl     one record for each request of the run, in order
+OUT/workspaces/<run>/        the work folder after the run
+OUT/client/<run>.log         what the client printed
+```
+
+`<run>` is `<task>-<arm>-s<seed>`. A row has:
+
+- `status`: `ok`, or `infra_error` with `error` (the client, the model or a
+  local step broke);
+- `stop`: `call_limit`, `token_limit`, `usage_unknown`,
+  `usage_over_allowance`, `uncounted_reply` or `client_ended`;
+- `check` and `check_reason`: `pass`, `fail` or `grader_error`, for the final
+  work folder, and the first line of the check;
+- `grade`: `pass` only for a delivered run. It is `unverified` when the
+  status is `infra_error`. It is `fail` when `check` is `pass` but the run
+  passed its token limit or the client did not get each message, and
+  `grade_reason` tells which. In all other cases it is `check`;
+- `obligations` and `obligations_met`: how many obligations the task names,
+  and how many the final work folder meets. An obligation of a message that
+  the client did not get counts as not met;
+- `grader_errors`: the number of grader runs of this run that broke;
+- `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
+- `messages` and `messages_sent`: the messages of the task, and how many the client got;
+- the six fields of the task that the command only carries (`stratum` and so on);
+- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`, `engine_calls`,
+  `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
+  (the suite hash, the two image identifiers, the driver commit).
+
+`driver.py report OUT/runs.jsonl` gives the summary of the rows of one arm,
+in the words of Phase 0. `runs` counts all rows and `not_valid` counts the
+rows with the status `infra_error`. `delivered` is the share with the grade `pass`
+of the valid rows whose final check did not break. `final_check_errors` counts the rows whose final
+check broke, and `check_errors_of_all_checks` counts each check of a request
+that broke too. `obligations_met` is the share of the obligations that the
+valid runs met. `obligations_met_share_of_each_long_task` gives that share
+for each task with the stratum `long`, in order of size and with no task
+name. `session_scripts` gives the same numbers for the tasks of more than
+one message. `--against` is not for these rows: report each arm alone. The
+report of the rows of `driver.py run` does not change.
+
+A request record has `request` (its number in the order of arrival), the
+request as the sender sent it, the reply, `kind` (`work`, `side`, or
+`engine_call` for a call of the endpoint at the engine door), `session`,
+`call`, the token counts and `elapsed_s`. Each record of a client request has
+`observed`: the grade of the work folder when the request arrived. The first
+request observed the seed. A work record also has `grade`: the grade of the
+work folder after the actions of that request. A refused record has `refused` and no reply.
+A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
+`runs.jsonl` hold grader output: keep them on the evaluation side.

@@ -22,6 +22,29 @@ come from your checkout, so run `git pull` first.
 - A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
+- If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.11 for the
+  bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
+  https://go.dev/dl/. Without it, the Go step stops before the download.
+
+### Security checks for installer and NVIDIA downloads
+
+`scripts/install/install.sh` runs as root. `scripts/atlas-bootstrap.sh` runs its
+system steps as root, with `sudo` when a normal user starts it.
+Both scripts require HTTPS for downloads with `curl`.
+They check SHA-256 values before running the Docker and K3s installers or unpacking Go and Helm.
+
+- Docker's convenience script comes from the `docker/docker-install` repository
+  at a pinned commit, and no longer from `get.docker.com`.
+- The Go archive is checked before it is unpacked.
+- The K3s installer comes from a pinned tag. The Helm 3 binary comes from a checked release archive.
+- The bootstrap checks the NVIDIA Container Toolkit key and sources list on Debian and Ubuntu.
+  On the RHEL family, it checks the toolkit and CUDA repository files it downloads.
+- Helm installs the checked NVIDIA GPU Operator chart archive for version `v26.7.2`.
+- The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
+  longer from an address with `latest` in it.
+
+If an NVIDIA check fails, check your connection and run the installer again.
+If it still fails, report the checksum name from the message to ATLAS. (#336)
 
 ### Added: the engine conformance tests
 
