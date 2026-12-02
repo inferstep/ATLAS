@@ -44,11 +44,20 @@ def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
             p = run(grader_argv(task, copy, image), capture_output=True, text=True, errors="replace",
                     timeout=task.grader_timeout_s + 60)
         except subprocess.TimeoutExpired:
+            remove_container(copy.parent.name, run)
             return Grade(GRADER_ERROR, f"the grader container outlived {task.grader_timeout_s} s")
         except OSError as e:
             return Grade(GRADER_ERROR, f"the grader could not start: {e}")
     g = outcome_of(p.returncode, p.stdout, p.stderr, task.grader_timeout_s)
     return Grade(g.outcome, g.reason, full_output(p.stdout, p.stderr))
+
+
+def remove_container(name: str, run) -> None:
+    """Stop and remove a grader container that outlived its time limit."""
+    try:
+        run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        pass  # the grade is a grader error already; the name is in no later command
 
 
 def full_output(stdout: str, stderr: str) -> str:
@@ -73,8 +82,9 @@ def resolve_image(image: str, run=subprocess.run) -> str:
 
 def grader_argv(task, copy: Path, image: str) -> list:
     """A throwaway container from the sandbox image: no network, the caller's
-    uid, the copy at /w, the grader (and its data, if any) read-only."""
-    argv = ["docker", "run", "--rm", "--network", "none",
+    uid, the copy at /w, the grader (and its data, if any) read-only. Its name
+    is the name of the copy's temporary folder, which no other grade has."""
+    argv = ["docker", "run", "--rm", "--network", "none", "--name", copy.parent.name,
             "--user", f"{os.getuid()}:{os.getgid()}",
             "-v", f"{copy}:/w", "-v", f"{task.grader}:/grade:ro"]
     data = task.dir / "grader"

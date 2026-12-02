@@ -124,7 +124,8 @@ the 4.0 plan. It does not change `driver.py`. It uses the same suite format,
 the same work folders, the same grader and the same control check.
 
 A Phase 0 task has more fields in its `task.json`. The task specification of
-the 4.0 plan (issue #1089) defines them, and `phase0.py` uses these:
+the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
+`phase0.py` uses these:
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
   command refuses a task that has no limit.
@@ -135,6 +136,9 @@ the 4.0 plan (issue #1089) defines them, and `phase0.py` uses these:
 - `obligations`: optional. A list of `{"name": "...", "message": N}`: what the
   check tests, and the message that brings each obligation. The check prints
   one line `<name>: met` or `<name>: not met` for each obligation.
+- `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and
+  `unrelated_messages`: the command does not use them. It copies them into the
+  row of each run, for the report.
 
 The command sends the messages in number order into one client session. It
 sends each message after the client ended its work on the one before. Each
@@ -158,6 +162,9 @@ Check the controls of the suite with the grader image. Each grader must pass
 python3 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
 ```
 
+`phase0.py` does the same check on each task of the command before the first
+run. It starts no run if a control of one task gives another result.
+
 Run the tasks `t01` and `t02` in arm A with seed 1:
 
 ```
@@ -167,8 +174,12 @@ python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out
 ```
 
 Arm A sends the requests to `--engine-url` (the bare engine). Arm B or C sends
-them to `--endpoint-url` (the endpoint under test), and also needs
-`--engine-url` for the cache of the engine. All other parts are the
+them to `--endpoint-url` (the endpoint under test). Arm B or C also needs
+`--engine-door HOST:PORT`. The relay listens there, and sends each request
+that arrives there to `--engine-url`. Start the endpoint with this address as
+its engine: the relay counts the model calls of the endpoint there, and
+applies the limit of the run to them. The door serves only the route
+`/v1/chat/completions`. All other parts are the
 same in each arm. If the engine or the endpoint needs a key, put the key in
 the environment variable `PHASE0_API_KEY`. The command writes the key in no
 file.
@@ -206,8 +217,9 @@ One run is one task with one seed. For each run the command:
    adds the seed of the run to each request. It serves only the route
    `/v1/chat/completions`. It sends the `x-` headers of the client to the
    model, because they name the client session. It follows no redirect.
-5. Grades a copy of the work folder when each request arrives, and one more
-   time after the client ended. The grade of the run is this last grade.
+5. Grades a copy of the work folder when each request of the client arrives,
+   before the request waits for its turn, and one more time after the client
+   ended. The row keeps this last result in `check`.
    A work request gets its grade when the same client session sends its next
    work request, or when the client ended. A work request whose reply has no
    tool call asks for no action, so it gets its grade when its reply ends.
@@ -218,11 +230,20 @@ One run is one task with one seed. For each run the command:
    and its subagents; the relay sends both headers to the model.
    If the task names its `obligations`, the grade of a request tests only the
    obligations of the messages sent so far: it is `pass` when the check prints
-   `<name>: met` for each of them. The grade of the run tests the whole task.
+   `<name>: met` for each of them. Each grade also has `check`: the result of
+   the whole check, which can fail because of a later message. The grade of
+   the run tests the whole task.
 
 The grader, its output, the records and the key are not in the client
-container. The relay sends one request at a time to the model, so the speed of
-the model does not change which request gets the last tokens of a run.
+container. The relay sends one request at a time to the model, in the order of
+arrival, so the speed of the model does not change which request gets the last
+tokens of a run. Before each next message, the command waits until no request
+is in flight, so the tokens of a late side call count first.
+
+The grade of a row is `pass` only for a delivered run: the final work folder
+passes the check, the run is inside its limits, and the client got each
+message of the task. If a limit ended the run before a message, the
+obligations of that message count as not met.
 
 ### The two counting rules
 
@@ -232,12 +253,15 @@ model request that has none, for example the title call of the client.
 The limits come from the task: `limit_calls` and `limit_tokens`. The rules are
 those of the task specification of the 4.0 plan.
 
-1. **Calls.** Each request that the relay sends to the model is one model
-   call: a work request, a side call, and also a request that fails. The relay
-   admits `limit_calls` requests. The client can do the actions of the last
+1. **Calls.** In arm A, each request that the relay sends to the model is one
+   model call: a work request, a side call, and also a request that fails. In
+   arm B or C, each request at the engine door is one model call, also a
+   second try of the endpoint. A request of the client to the endpoint is then
+   no model call. The relay admits `limit_calls` model calls. The client can do the actions of the last
    admitted request, and the grader grades them.
-2. **Tokens.** The count is the prompt tokens and the generated tokens that
-   the model reports, for all requests. Each request can generate only what is
+2. **Tokens.** The count is the total that the engine reports for each model
+   call. The relay accepts a total only if it is the sum of the prompt tokens
+   and the generated tokens of the same reply. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
    that number. The relay knows the size of a prompt only from the reply. So
    the relay holds each reply until it is complete. If the count then passed
@@ -249,17 +273,18 @@ those of the task specification of the 4.0 plan.
    prompt before it sends the request: the size of the output is not known
    then, and the endpoint of arm B or C can change the prompt.
 
-The relay sends the reply headers of a stream request at once. While it holds
-the reply, it sends one comment line every 5 seconds, so the client does not
-stop waiting for a slow model.
+The relay sends the reply headers of a request at once. While a stream
+request waits for its turn, and while the relay holds its reply, it gets one
+comment line every 5 seconds, so the client does not stop waiting.
 
 When a limit refuses a request, the run stops: that request and each later
 request get a short final text with no tool call, and the model does not get
 them. The command sends no more messages of the task. It also sends no next
 message when no call or no token is left. A run has no time limit.
 
-A reply with no prompt count or no generated count (an error of the model,
-for example) also stops the run. The relay cannot know what is left, so it admits no more requests.
+A reply with no prompt count, no generated count or no total (an error of the model,
+for example) also stops the run. A total that is not the sum of the two other
+counts does the same. The relay cannot know what is left, so it admits no more requests.
 The client gets the refusal text in place of that reply, so it does no action of it.
 The row has the status `infra_error` and the stop `usage_unknown`. A count
 that is no whole number from 0 is no count: the run stops in the same way.
@@ -297,16 +322,25 @@ OUT/client/<run>.log         what the client printed
   local step broke);
 - `stop`: `call_limit`, `token_limit`, `usage_unknown`,
   `usage_over_allowance` or `client_ended`;
-- `grade`: `pass`, `fail` or `grader_error`, for the final work folder;
+- `check` and `check_reason`: `pass`, `fail` or `grader_error`, for the final
+  work folder, and the first line of the check;
+- `grade`: `pass` only for a delivered run. It is `fail` when `check` is
+  `pass` but the run passed its token limit or the client did not get each
+  message, and `grade_reason` tells which. In all other cases it is `check`;
 - `grader_errors`: the number of grader runs of this run that broke;
 - `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
-- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`,
+- the six fields of the task that the command only carries (`stratum` and so on);
+- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
   (the suite hash, the two image identifiers, the driver commit).
 
-A request record has the request as the client sent it, the reply, `kind`
-(`work` or `side`), `session`, `call`, the token counts and `elapsed_s`. Each record has
+`driver.py report OUT/runs.jsonl` gives the summary of the rows of one arm.
+
+A request record has `request` (its number in the order of arrival), the
+request as the sender sent it, the reply, `kind` (`work`, `side`, or
+`engine_call` for a call of the endpoint at the engine door), `session`,
+`call`, the token counts and `elapsed_s`. Each record of a client request has
 `observed`: the grade of the work folder when the request arrived. The first
 request observed the seed. A work record also has `grade`: the grade of the
 work folder after the actions of that request. A refused record has `refused` and no reply.

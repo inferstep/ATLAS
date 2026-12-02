@@ -2,7 +2,8 @@
 """Run a task list in one arm of the Phase 0 experiment, and write one row for each run.
 
   phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
-            --grader-image IMAGE --client-image IMAGE --engine-url URL [--endpoint-url URL]
+            --grader-image IMAGE --client-image IMAGE --engine-url URL \\
+            [--endpoint-url URL --engine-door HOST:PORT]
 
 One run is one task with one seed: an engine with an empty cache, a new client
 container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
@@ -27,8 +28,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from driver import refused, select
-from grading import FAIL, build_workspace, grade, resolve_image
-from phase0_relay import OPEN, Relay, RelayServer
+from grading import FAIL, PASS, build_workspace, check_controls, grade, resolve_image
+from phase0_relay import ENGINE_CALL, OPEN, EngineDoor, Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -73,6 +74,9 @@ def run_all(tasks: list, args, context: dict, out: Path, folder: int, docker) ->
     done, problems = runs_done(out, context)
     if refused(problems):
         return 2
+    # The task specification: a task whose check fails a control gets no run.
+    if refused([p for t in tasks for p in check_controls(t, context["grader_image"]["id"], docker)]):
+        return 2
     rows = out / "runs.jsonl"
     for seed in args.seeds:
         for task in tasks:
@@ -109,8 +113,8 @@ def run_context(args, docker) -> tuple:
     grader_id = resolve_image(args.grader_image, docker)
     client_id = resolve_image(args.client_image, docker)
     problems = []
-    if not upstream:
-        problems.append("arm B or C needs --endpoint-url")
+    if args.arm != "A" and not (upstream and args.engine_door):
+        problems.append("arm B or C needs --endpoint-url and --engine-door")
     if not grader_id:
         problems.append(f"docker cannot resolve the grader image {args.grader_image!r}")
     if not client_id:
@@ -131,7 +135,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     workspace = out / "workspaces" / run_id
     key = os.environ.get(KEY_ENV, "")
     relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens,
-                  lambda: grade(task, workspace, context["grader_image"]["id"], docker), task.obligations)
+                  lambda: grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
+                  engine_url="" if args.arm == "A" else args.engine_url)
     started = time.time()
     exits, error = [], ""
     try:
@@ -142,22 +147,21 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
         messages = task.messages  # read before the client starts: a message can be no UTF-8 text
         if any("\0" in message for message in messages):
             raise ValueError("a message of the task has a null character, so it cannot be a command argument")
-        # shortcut: in arm B or C the key is the endpoint's, so the engine gets none; add an engine key if it needs one.
         clear_engine(args.engine_url.rstrip("/"), key if args.arm == "A" else "")
         with tempfile.TemporaryDirectory(prefix="phase0-") as tmp:
             # The socket and the client configuration are outside `out`: the client
             # container gets only its work folder, the socket and its configuration.
             (Path(tmp) / "relay").mkdir()
             write_client_config(Path(tmp) / "config", args)
-            server = RelayServer(str(Path(tmp) / "relay" / "sock"), relay)
-            threading.Thread(target=server.serve_forever, daemon=True).start()
             container = f"phase0-{run_id}-{os.getpid()}"
+            doors = open_doors(relay, Path(tmp) / "relay" / "sock", args)
             try:
                 exits, error = run_client(messages, container, workspace, Path(tmp), relay,
                                           context["client_image"]["id"], out / "client" / f"{run_id}.log", docker)
             finally:
-                server.shutdown()
-                server.server_close()
+                for door in doors:
+                    door.shutdown()
+                    door.server_close()
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
     except (OSError, ValueError, subprocess.SubprocessError) as e:  # UnicodeError is a ValueError
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
@@ -169,10 +173,9 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     admitted = [r for r in relay.records if "refused" not in r]
     without_usage, upstream_errors, fault = count_faults(admitted)
     error = error or fault
-    if relay.tokens > task.limit_tokens:
-        # The task specification: such a run is outside the limits, and its work folder is not delivered.
-        final = dict(final, outcome=FAIL, reason=f"the run used {relay.tokens} tokens, and its limit is {task.limit_tokens}")
-    return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, "seed": seed,
+    # "check" is what the check said of the final work folder. "grade" is a pass only for a delivered run.
+    undelivered = not_delivered(relay.tokens, task, len(exits)) if final["outcome"] == PASS else ""
+    return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, **task.metadata, "seed": seed,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
             "status": "infra_error" if error else "ok", "error": error,
@@ -181,20 +184,46 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "calls": relay.calls, "tokens": relay.tokens,
             "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in admitted),
             "requests": len(relay.records), "side_calls": sum(r["kind"] == "side" for r in admitted),
+            "engine_calls": sum(r["kind"] == ENGINE_CALL for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),
             "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
             "messages": task.message_count, "messages_sent": len(exits), "client_exits": exits,
-            "grade": final["outcome"], "grade_reason": final["reason"], "grade_output": final["output"],
+            "check": final["outcome"], "check_reason": final["reason"],
+            "grade": FAIL if undelivered else final["outcome"], "grade_reason": undelivered or final["reason"],
+            "grade_output": final["output"],
             "grader_errors": relay.grader_errors,
             "requests_file": f"requests/{run_id}.jsonl"}
 
 
+def open_doors(relay: Relay, sock: Path, args) -> list:
+    """The servers of one run, started: in arm B or C the engine door, where the
+    endpoint sends its model calls, and then the socket of the client."""
+    doors = [] if args.arm == "A" else [EngineDoor(args.engine_door, relay)]
+    doors.append(RelayServer(str(sock), relay))
+    for door in doors:
+        threading.Thread(target=door.serve_forever, daemon=True).start()
+    return doors
+
+
+def not_delivered(tokens: int, task, messages_sent: int) -> str:
+    """Why a run whose final work folder passes the check is not delivered, or
+    "". These are the rules of the task specification: a run outside its limits
+    is not delivered, and the obligations of a message that the client did not
+    get count as not met."""
+    if tokens > task.limit_tokens:
+        return f"the run used {tokens} tokens, and its limit is {task.limit_tokens}"
+    if messages_sent < task.message_count:
+        return f"the client got {messages_sent} of the {task.message_count} messages of the task"
+    return ""
+
+
 def count_faults(admitted: list) -> tuple:
-    """(the requests with no valid token count, the requests with no reply or an
+    """(the model calls with no valid token count, the requests with no reply or an
     error reply, what makes the run not valid or ""). The records decide this:
     relay.stop can name a limit that stopped the run before."""
-    without_usage = sum(r.get("prompt_tokens") is None or r.get("completion_tokens") is None for r in admitted)
-    over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in admitted)
+    model_calls = [r for r in admitted if "call" in r]
+    without_usage = sum(not r.get("usage_valid") for r in model_calls)
+    over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in model_calls)
     upstream_errors = sum(r.get("status") != 200 for r in admitted)
     fault = ""
     if without_usage:
@@ -233,6 +262,7 @@ def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay
     exits = []
     with open(log, "w") as transcript:
         for message in messages:
+            relay.wait_until_idle()  # a side call in flight can use the last tokens of the run
             relay.stop = relay.stop or relay.limit_reached()
             if relay.stop:  # no call or no token is left: no more work
                 break
@@ -289,6 +319,8 @@ def parse_args(argv):
     ap.add_argument("--engine-url", required=True,
                     help="the bare engine: the model of arm A, and the cache that each run starts empty in each arm")
     ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
+    ap.add_argument("--engine-door", default="",
+                    help="arm B or C: HOST:PORT where the relay listens; the endpoint must use it as its engine")
     ap.add_argument("--tasks", default="", help="comma-separated task ids; default all")
     ap.add_argument("--model", default="default", help="the model name that the client sends")
     ap.add_argument("--context-tokens", type=int, default=32768, help="the context limit in the client configuration")

@@ -163,6 +163,23 @@ def test_a_workspace_that_cannot_be_copied_is_a_grader_error(tmp_path, monkeypat
     assert "could not be copied" in got.reason
 
 
+def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    calls = []
+
+    def docker(argv, **kw):
+        calls.append(argv)
+        if argv[:2] == ["docker", "run"]:
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    got = G.grade(task, task.seed, "img", run=docker)
+
+    assert got.outcome == G.GRADER_ERROR
+    run, remove = calls
+    assert remove == ["docker", "rm", "-f", run[run.index("--name") + 1]]
+
+
 def test_controls_that_do_not_separate_are_named(tmp_path):
     root = make_suite(tmp_path, extra={"controls/fail/answer.txt": "42\n"})
     task = S.load_suite(root)[0]

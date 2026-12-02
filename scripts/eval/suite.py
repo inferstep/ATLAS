@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
 MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
+# Keys of the task specification of the 4.0 plan that the harness only carries into its rows.
+METADATA_KEYS = ("stratum", "text_tokens", "tokenizer", "reference_files", "early_fact", "unrelated_messages")
 
 
 class SuiteError(Exception):
@@ -29,6 +31,7 @@ class Task:
     limit_calls: Optional[int] = None   # the most model calls of a run
     limit_tokens: Optional[int] = None  # the most tokens of a run, prompt and output together
     obligations: tuple = ()             # {"name": ..., "message": N}: what the check tests, and from which message
+    metadata: dict = field(default_factory=dict)  # the METADATA_KEYS of task.json, for the row of each run
 
     @property
     def prompt(self) -> str:
@@ -90,7 +93,8 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 grader_timeout_s=meta.get("grader_timeout_s", 120),
                 kind=meta.get("kind", ""), lang=meta.get("lang", ""),
                 limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"),
-                obligations=meta.get("obligations", ()))
+                obligations=meta.get("obligations", ()),
+                metadata={key: meta.get(key) for key in METADATA_KEYS})
     _check_task(task, entry["id"])
     return task
 

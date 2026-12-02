@@ -28,6 +28,7 @@ sys.path.insert(0, str(REPO / "scripts" / "eval"))
 import phase0
 import suite as S
 from grading import Grade
+import driver
 from phase0_relay import REFUSAL_TEXT, Relay, RelayServer
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
@@ -51,7 +52,8 @@ def make_suite(root: Path, tasks: dict) -> Path:
         files = {"task.json": toy_task(task_id),
                  "prompt.md": "Write answer.txt containing 42.\n",
                  "grade": f"#!/bin/sh\n# {GRADER_TEXT}\ngrep -q 42 answer.txt\n",
-                 "seed/README": "toy\n", **extra}
+                 "seed/README": "toy\n",
+                 "controls/pass/answer.txt": "42", "controls/fail/answer.txt": "41", **extra}
         for rel, text in files.items():
             (root / "tasks" / task_id / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / "tasks" / task_id / rel).write_bytes(text if isinstance(text, bytes) else text.encode())
@@ -142,10 +144,12 @@ class ScriptedModel:
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
                     self.wfile.write(json.dumps({"error": {"message": "no"}, "usage": {
-                        "prompt_tokens": 0, "completion_tokens": 0}}).encode())
+                        "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}).encode())
                     return
                 limit = body["max_tokens"] if model.obeys_limit else model.tokens  # the relay always sets the limit
-                usage = {"prompt_tokens": 100, "completion_tokens": min(model.tokens, limit), **reported_now}
+                generated = min(model.tokens, limit)
+                usage = {"prompt_tokens": 100, "completion_tokens": generated, "total_tokens": 100 + generated,
+                         **reported_now}
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
@@ -173,7 +177,8 @@ class FakeDocker:
         self.late_side_call = late_side_call
         self.client_exit = client_exit        # the exit code of each `opencode run`
         self.title_call = title_call    # the client sends a side call that runs beside its first work request
-        self.grader_exit = grader_exit  # an exit code for each grader run, in place of the toy grader
+        self.grader_exit = grader_exit  # an exit code for each grader run of a run, in place of the toy grader
+        self.client_started = False     # before the first client container, the grader runs are the controls
         self.obligations = obligations  # name -> text: a grader that passes when answer.txt has each text
         self.broken_run = broken_run    # docker cannot start the client container of this run
         self.last_write = last_write    # the client writes this into answer.txt after its last reply
@@ -191,6 +196,7 @@ class FakeDocker:
         if argv[:3] == ["docker", "run", "-d"]:
             if self.broken_run and self.broken_run in argv[argv.index("--name") + 1]:
                 raise OSError("docker is gone")
+            self.client_started = True
             volumes = [argv[i + 1].split(":") for i, a in enumerate(argv) if a == "-v"]
             self.mounts = {v[1]: Path(v[0]) for v in volumes}
             self.workspace_at_start.append(sorted(p.name for p in self.mounts["/workspace"].iterdir()))
@@ -207,7 +213,7 @@ class FakeDocker:
         """Passes when the copy's answer.txt holds 42. It also writes into the copy."""
         copy = Path(next(a.split(":")[0] for a in argv if a.endswith(":/w")))
         (copy / "grader-was-here").write_text("x")
-        if self.grader_exit is not None:
+        if self.grader_exit is not None and self.client_started:
             return subprocess.CompletedProcess(argv, self.grader_exit, "the grader broke", "")
         answer = (copy / "answer.txt").read_text() if (copy / "answer.txt").is_file() else ""
         if self.obligations:  # the output form of the task specification
@@ -267,12 +273,22 @@ def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple
     return response.status, reply
 
 
-def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks=""):
-    """Run the command on the suite in tmp_path/suite. Gives (exit code, rows, out folder)."""
+def free_address() -> str:
+    """HOST:PORT of a local port that is free now."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return f"127.0.0.1:{s.getsockname()[1]}"
+
+
+def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks="", door=""):
+    """Run the command on the suite in tmp_path/suite. Gives (exit code, rows, out folder).
+    With an endpoint, the relay opens its engine door at `door`, or at a free port."""
     out = tmp_path / "out"
     argv = [str(tmp_path / "suite"), "--arm", arm, "--seeds", seeds, "--out", str(out),
             "--grader-image", "grader", "--client-image", "client", "--engine-url", model.url, "--tasks", tasks]
-    code = phase0.main(argv + (["--endpoint-url", endpoint.url] if endpoint else []), docker=docker)
+    if endpoint:
+        argv += ["--endpoint-url", endpoint.url, "--engine-door", door or free_address()]
+    code = phase0.main(argv, docker=docker)
     rows = [json.loads(line) for line in (out / "runs.jsonl").read_text().splitlines()] if code == 0 else []
     return code, rows, out
 
@@ -425,7 +441,7 @@ def test_a_grader_that_prints_bytes_that_are_not_text_does_not_stop_the_command(
     broken_grader = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff'); sys.exit(3)"]
 
     def docker(argv, **kw):
-        if argv[:3] == ["docker", "run", "--rm"]:
+        if argv[:3] == ["docker", "run", "--rm"] and fake.client_started:  # the controls ran before
             return subprocess.run(broken_grader, **kw)  # a real process: the harness decodes its output
         return fake(argv, **kw)
 
@@ -475,7 +491,8 @@ THREE_OBLIGATIONS = {"first": "1", "second": "2", "third": "3"}  # the obligatio
 def three_message_task(**fields) -> dict:
     obligations = [{"name": name, "message": n} for n, name in enumerate(THREE_OBLIGATIONS, start=1)]
     return {"task.json": toy_task("t01", obligations=obligations, **fields),
-            "messages/2.md": "Add 2.\n", "messages/3.md": "Add 3.\n"}
+            "messages/2.md": "Add 2.\n", "messages/3.md": "Add 3.\n",
+            "controls/pass/answer.txt": "123", "controls/fail/answer.txt": "12"}
 
 
 def test_the_grade_of_a_request_tests_only_the_obligations_of_the_messages_sent_so_far(tmp_path):
@@ -489,6 +506,8 @@ def test_the_grade_of_a_request_tests_only_the_obligations_of_the_messages_sent_
     # Message 1 is done although the obligations of messages 2 and 3 are not met. Message 2 is done wrong.
     assert [r["grade"]["outcome"] for r in requests] == ["pass", "pass", "fail", "fail", "pass", "pass"]
     assert requests[0]["grade"]["reason"] == "each obligation of messages 1 to 1 is met"
+    # The record keeps the verdict of the whole check apart: it fails until message 3 is done.
+    assert [r["grade"]["check"] for r in requests] == ["fail", "fail", "fail", "fail", "pass", "pass"]
     assert requests[2]["grade"]["reason"] == "not met: second"
     # The third request came with message 2, when the work folder had only the work of message 1.
     assert requests[2]["observed"]["outcome"] == "fail"
@@ -503,6 +522,17 @@ def test_the_grade_of_the_run_tests_the_whole_task_also_when_a_limit_ended_it_ea
 
     assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["pass", "pass"]
     assert (row["messages_sent"], row["stop"], row["grade"], row["grade_reason"]) == (1, "call_limit", "fail", "FAIL: second")
+
+
+def test_a_run_whose_client_did_not_get_each_message_is_not_delivered_also_when_the_check_passes(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": three_message_task(limit_calls=2)})
+    # The write of message 1 meets the obligations of all three messages. The call limit then ends the run.
+    model = ScriptedModel([{"write": "123"}, {"say": "Done."}])
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(obligations=THREE_OBLIGATIONS), model)
+
+    assert (row["messages_sent"], row["stop"], row["check"], row["grade"]) == (1, "call_limit", "pass", "fail")
+    assert row["grade_reason"] == "the client got 1 of the 3 messages of the task"
 
 
 @pytest.mark.parametrize("later_messages", [
@@ -670,7 +700,8 @@ def test_a_model_that_cannot_be_reached_still_gives_a_row(tmp_path):
 
     _, [row], out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), arm="B", endpoint=endpoint)
 
-    assert (row["status"], row["stop"], row["grade"], row["calls"]) == ("infra_error", "usage_unknown", "fail", 1)
+    # In arm B the model calls are those at the engine door, and the endpoint made none.
+    assert (row["status"], row["upstream_errors"], row["grade"], row["calls"]) == ("infra_error", 1, "fail", 0)
     assert requests_of(out, row)[0]["status"] == 502
 
 
@@ -736,18 +767,30 @@ def test_the_row_waits_for_the_reply_to_a_request_that_the_client_did_not_wait_f
     assert (row["status"], row["tokens"], row["side_calls"]) == ("ok", 220, 1)
 
 
-def test_a_late_reply_with_no_prompt_count_makes_the_run_not_valid_also_at_the_call_limit(tmp_path):
+def test_a_late_reply_with_no_prompt_count_makes_the_run_not_valid(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=2),
                                             "messages/2.md": "More.\n"}})
     # The work request and the side call use the two calls. The side call is in
-    # flight when the command finds the call limit before the second message.
+    # flight when the client ends message 1. The command waits for its reply before the second message.
     model = ScriptedModel([{"say": "Done."}], delay_s=0.1, side_reported={"prompt_tokens": None})
     docker = FakeDocker(late_side_call=model.got_side_call)
 
     _, [row], _ = run_phase0(tmp_path, docker, model)
 
-    assert (row["stop"], row["status"], row["requests_without_usage"]) == ("call_limit", "infra_error", 1)
+    assert (row["stop"], row["status"], row["requests_without_usage"]) == ("usage_unknown", "infra_error", 1)
     assert "no valid token count" in row["error"]
+
+
+def test_a_side_call_in_flight_that_uses_the_last_tokens_stops_the_next_message(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=220),
+                                            "messages/2.md": "More.\n"}})
+    # The work request uses 110 tokens. The side call is in flight when the client ends message 1, and uses 110 more.
+    model = ScriptedModel([{"say": "Done."}], delay_s=0.1)
+    docker = FakeDocker(late_side_call=model.got_side_call)
+
+    _, [row], _ = run_phase0(tmp_path, docker, model)
+
+    assert (row["status"], row["messages_sent"], row["stop"], row["tokens"]) == ("ok", 1, "token_limit", 220)
 
 
 def test_a_request_in_flight_when_the_client_broke_is_marked_and_the_row_does_not_wait_for_ever(tmp_path, monkeypatch):
@@ -1022,3 +1065,150 @@ def test_a_client_that_goes_away_before_the_reply_does_not_lose_the_token_count(
 
     [record] = relay.records
     assert (record["status"], record["completion_tokens"], relay.tokens, relay.stop) == (200, 10, 110, "")
+
+
+def test_a_request_that_waits_for_its_turn_keeps_the_state_of_its_arrival_and_stays_open(tmp_path, monkeypatch):
+    monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
+    model = ScriptedModel([{"say": "Done."}])
+    model.release_side_call.clear()  # the title call holds the turn
+    work_folder = {"outcome": "fail"}
+    relay, sock = serve_relay(tmp_path, model.url, grade=lambda: Grade(work_folder["outcome"], "", ""))
+    replies = []
+    title = threading.Thread(target=post, args=(sock, "/v1/chat/completions", {"stream": True}))
+    work = threading.Thread(target=lambda: replies.append(
+        post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})))
+
+    title.start()
+    assert model.got_side_call.wait(30)
+    work.start()
+    while len(relay.records) < 2:  # the work request arrived
+        time.sleep(0.01)
+    work_folder["outcome"] = "pass"  # the work folder changes while the request waits
+    time.sleep(0.3)
+    requests_at_the_model_while_the_title_call_held_the_turn = len(model.seen)
+    model.release_side_call.set()
+    title.join(30)
+    work.join(30)
+
+    assert requests_at_the_model_while_the_title_call_held_the_turn == 1
+    assert relay.records[1]["observed"]["outcome"] == "fail"
+    # The client got lines while its request waited, and then the reply.
+    [(status, reply)] = replies
+    assert status == 200 and reply.count(": the model works") >= 2 and "Done." in reply
+
+
+def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_lines(tmp_path, monkeypatch):
+    def out_of_time(request):
+        raise TimeoutError("timed out")
+    monkeypatch.setattr("phase0_relay.OPEN", out_of_time)
+    relay, sock = serve_relay(tmp_path, "http://127.0.0.1:1")
+
+    status, reply = post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
+
+    assert status == 200 and REFUSAL_TEXT in reply and ": the model works" not in reply
+    [record] = relay.records
+    assert (record["status"], record["withheld"], relay.stop) == (502, True, "usage_unknown")
+    assert "timed out" in record["reply"]
+
+
+@pytest.mark.parametrize("total", [520, None])  # not the sum of the two other counts; no total
+def test_a_reply_whose_total_is_not_the_sum_of_its_counts_stops_the_run(tmp_path, total):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=500)}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], reported={"total_tokens": total})
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), model)
+
+    assert (row["status"], row["stop"], row["requests_without_usage"]) == ("infra_error", "usage_unknown", 1)
+    # The client did not get the write of a reply that the relay could not count.
+    assert [r["withheld"] for r in requests_of(out, row)] == [True]
+    assert row["grade"] == "fail"
+
+
+class RetryingEndpoint:
+    """An endpoint of arm B or C. For each request of the client it makes two
+    model calls at the engine door of the relay, and gives the first reply."""
+
+    def __init__(self, door: str):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                replies = []
+                for _ in range(2):
+                    connection = http.client.HTTPConnection(door)
+                    connection.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
+                    replies.append(connection.getresponse().read())
+                    connection.close()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(replies[0])
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+def test_in_arm_b_the_limit_counts_the_calls_that_the_endpoint_makes_to_the_engine(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=1)}})
+    engine = ScriptedModel([{"write": "42"}])
+    door = free_address()
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=RetryingEndpoint(door), door=door)
+
+    # The engine got the first call of the endpoint. The relay refused the second one.
+    assert len(engine.seen) == 1 and engine.seen[0][1]["seed"] == 1
+    assert (row["calls"], row["engine_calls"], row["tokens"], row["stop"]) == (1, 1, 110, "call_limit")
+    kinds = [(r["kind"], r.get("refused")) for r in requests_of(out, row)]
+    assert kinds == [("work", None), ("engine_call", None), ("engine_call", "call_limit"), ("work", "call_limit")]
+    # The first call was inside the limit, so the client got its write.
+    assert (row["status"], row["grade"]) == ("ok", "pass")
+
+
+def test_a_task_whose_controls_do_not_separate_gets_no_run(tmp_path, capsys):
+    # The untouched seed has the answer already, so a client that does nothing would pass.
+    make_suite(tmp_path / "suite", {"t01": {"seed/answer.txt": "42"}})
+    docker, model = FakeDocker(), ScriptedModel([{"say": "Done."}])
+
+    code, _, out = run_phase0(tmp_path, docker, model)
+
+    assert code == 2
+    assert "t01: the untouched seed graded pass" in capsys.readouterr().err
+    assert not docker.client_started and not model.seen and not (out / "runs.jsonl").exists()
+
+
+def test_a_final_check_that_broke_stays_a_grader_error_also_when_the_run_passed_its_token_limit(tmp_path):
+    # The one request uses 110 tokens, and each grader run of the run breaks.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=90)}})
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(grader_exit=3), ScriptedModel([{"write": "42"}]))
+
+    assert (row["status"], row["stop"], row["tokens"]) == ("ok", "token_limit", 110)
+    assert (row["check"], row["grade"]) == ("grader_error", "grader_error")
+    assert "the grader exited 3" in row["check_reason"] and "the grader exited 3" in row["grade_reason"]
+
+
+def test_the_row_carries_the_fields_of_the_task_specification_that_the_harness_does_not_use(tmp_path):
+    fields = {"stratum": "long", "text_tokens": 900, "tokenizer": {"name": "toy", "sha256": "00"},
+              "reference_files": ["notes.md"], "early_fact": None, "unrelated_messages": [2]}
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", **fields), "messages/2.md": "More.\n"}})
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"say": "Done."}] * 2))
+
+    assert {key: row[key] for key in fields} == fields
+
+
+def test_the_report_of_the_driver_reads_the_rows_of_a_passed_and_a_failed_run(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}, {"write": "41"}, {"say": "Done."}])
+    _, _, out = run_phase0(tmp_path, FakeDocker(), model)
+    capsys.readouterr()
+
+    code = driver.main(["report", str(out / "runs.jsonl")])
+
+    summary = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert (summary["sessions"], summary["graded"], summary["passed"]) == (2, 2, 1)
+    assert summary["endings_of_failures"] == {"ok/client_ended": 1}

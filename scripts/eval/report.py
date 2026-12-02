@@ -46,7 +46,8 @@ def arm_summary(records: list) -> dict:
         "false_completed_rate": _rate(false_completed, len(completed)),
         "passed_not_completed": sum(1 for r in graded
                                     if r["grade"] == PASS and r["status"] != COMPLETED),
-        "endings_of_failures": dict(Counter(f"{r['status']}/{r['reason']}"
+        # A row of phase0.py has "stop" where a row of driver.py has "reason".
+        "endings_of_failures": dict(Counter(f"{r['status']}/{r['reason'] if 'reason' in r else r['stop']}"
                                             for r in graded if r["grade"] != PASS)),
         "tasks_whose_repeats_disagree": _disagreeing_tasks(graded),
         "pass_rate_by_kind": _by_kind(graded),
