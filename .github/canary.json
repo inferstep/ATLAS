@@ -444,6 +444,8 @@
     "PR build check (proxy)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
     "PR build check (sandbox)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
     "PR build check (v3)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
+    "PR build check (llama)": "A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary it builds: the plant of `llama.cpp patches apply to pinned SHA` changes a file in services/inference/.",
+    "PR build check (llama-rocm)": "A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary it builds: the plant of `llama.cpp patches apply to pinned SHA` changes a file in services/inference/.",
     "alias image tag": "It runs only for a push. On a pull request it is skipped.",
     "promote moving tags": "It runs only for a push. On a pull request it is skipped.",
     "matrix.service.name": "The name GitHub gives the image build jobs of a push when they are skipped on a pull request.",
@@ -457,5 +459,7 @@
     "codecov/patch": "The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary.",
     ".github/dependabot.yml": "GitHub's own check of the Dependabot settings file. No planted file changes that file."
   },
-  "side_effects": {}
+  "side_effects": {
+    "PR build check (llama-vulkan)": "The plant of `llama.cpp patches apply to pinned SHA` sets the llama.cpp revision in services/inference/Dockerfile.vulkan to forty zeros. This job builds that file, and the fetch of that revision fails."
+  }
 }
