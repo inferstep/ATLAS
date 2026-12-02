@@ -16,6 +16,7 @@ SCRIPT = ROOT / "scripts" / "ci" / "verify.py"
 ALWAYS = ["test-integrity", "dockerfile-sources"]
 PYTHON = ["python-compile", "min-python", "ruff"]
 SENDERS = "tests/contracts/test_api_version_contract.py"
+PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 CHANGED_TEST = "tests/v3-service/structural_edit/test_structural_edit.py"
 
 
@@ -56,6 +57,12 @@ def verify():
                  id="a file that does not send to the agent does not run that test"),
     pytest.param(["atlas/cli.py", "tests/replay/stage.py"], False, PYTHON, ["tests/atlas", "tests/contracts"], False,
                  id="the test that lists the senders is not added when its suite already runs"),
+    pytest.param(["docs/project/plan-4.0/x.md"], False, [], [PLAN_GUARD], False,
+                 id="a file under the local plan folder runs the plan guard"),
+    pytest.param(["docs/project/plan-4.0"], False, [], [PLAN_GUARD], False,
+                 id="a tracked symlink at the local plan path runs the plan guard"),
+    pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON, ["tests/infrastructure"], False,
+                 id="the plan guard is not added when its suite already runs"),
     pytest.param(["services/geometric-lens/main.py"], False, PYTHON, [], True,
                  id="a lens change runs the lens suite in its own process"),
     pytest.param(["scripts/install.sh"], False, ["shellcheck"], [], False, id="a shell script picks shellcheck"),

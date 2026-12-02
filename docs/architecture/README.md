@@ -1,8 +1,8 @@
 # The architecture of release 4.0
 
 This page describes release 4.0 as planned; [ARCHITECTURE.md](../reference/ARCHITECTURE.md) describes release 3.x, the code of today.
-Read this page first when you want to understand the change. The full plan, with the evidence, is in
-[docs/project/plan-4.0/](../project/plan-4.0/README.md).
+Read this page first when you want to understand the change. The full 4.0 plan stays local with the
+maintainers and is not in the repository (see #1085).
 
 In release 4.0, ATLAS is an endpoint: a server with the OpenAI Chat Completions interface, between a coding
 client and a local model. The client keeps its tools, its workspace and its permissions. ATLAS decides what the model sees,
@@ -58,7 +58,7 @@ The record files come to [docs/adr/](../adr/README.md) after the comment periods
 
 A record is accepted only after the first gate of the plan (Gate G0) gives GO or NO DIFFERENCE. A STOP result
 goes to the project owner. ADR 0018 also waits for the written result of its first experiment
-([Part 8, section 8.7](../project/plan-4.0/8-roadmap.md#87-the-architecture-decision-records)).
+(4.0 plan, Part 8, section 8.7).
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|
