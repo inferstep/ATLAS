@@ -119,12 +119,86 @@ def is_a_job(name, jobs):
                for pattern, fixed, written in jobs)
 
 
+def listed_workflow_checks(manifest):
+    return [*names(manifest, "red"), *names(manifest, "reports"), *manifest["not_covered"], *manifest["side_effects"]]
+
+
 def test_every_listed_check_is_a_job_of_a_workflow(manifest):
     jobs = job_names()
-    listed = (names(manifest, "red") + names(manifest, "reports") + list(manifest["not_covered"])
-              + list(manifest["side_effects"]))
-    unknown = [name for name in listed if not is_a_job(name, jobs)]
+    unknown = [name for name in listed_workflow_checks(manifest) if not is_a_job(name, jobs)]
     assert not unknown, f"no workflow has a job with these names; change them in .github/canary.json: {unknown}"
+
+
+def runs_on_the_canary(checks, path, workflow):
+    settings = checks.triggers(workflow).get("pull_request", {})
+    if "paths" in settings or "paths-ignore" in settings:
+        return False
+    for action in ("opened", "synchronize"):
+        change = checks.Change("pull_request", action, "", "", "dev")
+        starts = checks.starts_on(workflow, change, [])
+        assert starts is not None, f"{path}: unsupported pull request filter {settings}"
+        if starts:
+            return True
+    return False
+
+
+def matrix_display_values(matrix, expression, source):
+    """Resolve the three name expressions used by the single-axis workflows."""
+    assert isinstance(matrix, dict), f"{source}: unsupported matrix {matrix}"
+    axes = matrix.keys() - {"include"}
+    assert len(axes) == 1 and "exclude" not in axes, f"{source}: unsupported matrix axes {axes}"
+    axis, = axes
+    values = matrix[axis]
+    assert isinstance(values, list) and values, f"{source}: unsupported {axis} values {values}"
+    extras = matrix.get("include", [])
+    assert all(axis in extra and extra[axis] in values for extra in extras), f"{source}: unsupported matrix include {extras}"
+
+    if expression == f"matrix.{axis}.name":
+        assert all(isinstance(value, dict) for value in values), f"{source}: expected objects in {axis}"
+        return [value.get("name") for value in values]
+    assert all(isinstance(value, str) for value in values), f"{source}: expected strings in {axis} for {expression}"
+    if expression == f"matrix.label || matrix.{axis}":
+        labels = {extra[axis]: extra["label"] for extra in extras if "label" in extra}
+        return [labels.get(value) or value for value in values]
+    assert expression == f"matrix.{axis}", f"{source}: unsupported job name expression {expression!r}"
+    return values
+
+
+def displayed_check_names(job_id, job, source):
+    name = job.get("name", job_id)
+    assert isinstance(name, str), f"{source}: unsupported job name {name!r}"
+    matrix = job.get("strategy", {}).get("matrix")
+    if matrix is None:
+        assert "${{" not in name, f"{source}: unsupported job name {name!r}"
+        return [name]
+
+    # GitHub skips the push image job before it expands the matrix.
+    push_image_condition = ("github.event_name != 'pull_request' && "
+                            "(github.event_name != 'workflow_dispatch' || inputs.alias_tag == '')")
+    if job.get("if") == push_image_condition and name == "${{ matrix.service.name }}":
+        return ["matrix.service.name"]
+
+    template = re.fullmatch(r"([^{}]*)\$\{\{([^{}]+)\}\}([^{}]*)", name)
+    assert template, f"{source}: unsupported matrix job name {name!r}"
+    prefix, expression, suffix = template.groups()
+    values = matrix_display_values(matrix, expression.strip(), source)
+    assert all(isinstance(value, str) for value in values), f"{source}: cannot resolve {name!r} from {matrix}"
+    return [prefix + value + suffix for value in values]
+
+
+def test_every_canary_workflow_check_is_listed(manifest):
+    checks = load("ci/checks_ran.py")
+    listed = set(listed_workflow_checks(manifest))
+    missing = []
+    for path, workflow in checks.read_workflows(ROOT).items():
+        if not runs_on_the_canary(checks, path, workflow):
+            continue
+        for job_id, job in workflow["jobs"].items():
+            source = f"{path} / {job_id}"
+            for name in displayed_check_names(job_id, job, source):
+                if name not in listed:
+                    missing.append(f"{source}: {name}")
+    assert not missing, "Missing from .github/canary.json:\n" + "\n".join(missing)
 
 
 def test_a_name_that_no_job_has_is_not_taken_for_a_job():
