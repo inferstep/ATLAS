@@ -415,8 +415,8 @@ class LensScoreTextRequest(BaseModel):
 class LensScorePerStepRequest(BaseModel):
     text: str
     # Optional transformer-block index. None => last-layer (vanilla /embedding,
-    # no PC-202 patch needed). Set to use the PC-202 layers extension and score
-    # at the residual stream of a specific intermediate layer (PC-204 fusion).
+    # no patch needed). Set to score at the residual stream of a specific
+    # intermediate layer (PC-204 fusion): research build of llama-server only.
     layer: Optional[int] = None
 
 
@@ -491,10 +491,10 @@ def lens_score_per_step(request: LensScorePerStepRequest):
     full decode cost — the lens stops being ORM-by-timing (scores
     completed text) and becomes PRM-by-timing.
 
-    Set `layer` to use the PC-202 hidden-states extension and score the
-    residual stream at a specific intermediate layer (PC-204). Leave
-    `layer` null to use the model's last-layer hidden state via vanilla
-    /embedding (works on unpatched llama-server).
+    Set `layer` to score the residual stream at a specific intermediate
+    layer (PC-204). This needs the research build of llama-server; the
+    default image builds stock llama.cpp. Leave `layer` null to use the
+    model's last-layer hidden state via vanilla /embedding.
     """
     try:
         from geometric_lens.service import evaluate_per_step

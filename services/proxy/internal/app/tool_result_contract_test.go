@@ -176,6 +176,62 @@ func TestToolResultJSON(t *testing.T) {
 	}
 }
 
+const eventsImportPath = `"github.com/itigges22/atlas-proxy/internal/events"`
+
+// eventsPackageName returns the name that file gives to the package
+// internal/events, or "" when the file does not import it. A dot import fails
+// the test: its calls have no package name that this guard can read.
+func eventsPackageName(t *testing.T, fset *token.FileSet, file *ast.File) string {
+	for _, spec := range file.Imports {
+		if spec.Path.Value != eventsImportPath {
+			continue
+		}
+		if spec.Name == nil {
+			return "events"
+		}
+		if spec.Name.Name == "." {
+			t.Fatalf("%s: a dot import of internal/events; this guard cannot read its calls",
+				fset.Position(spec.Pos()))
+		}
+		return spec.Name.Name
+	}
+	return ""
+}
+
+// eventsEmitCalls returns each call of the function Emit of the package
+// internal/events in files. That function publishes on /events; a method Emit
+// of another broker does not. A use of the function that is not a direct call,
+// such as emit := events.Emit, fails the test: a call through such a value
+// cannot be read here.
+func eventsEmitCalls(t *testing.T, fset *token.FileSet, files []*ast.File) map[*ast.CallExpr]bool {
+	calls := map[*ast.CallExpr]bool{}
+	for _, file := range files {
+		pkgName := eventsPackageName(t, fset, file)
+		// The parser gives an object only to a name that the file declares,
+		// so a nil object means the package and not a local variable.
+		isEmit := func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Emit" {
+				return false
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			return ok && pkg.Name == pkgName && pkg.Obj == nil
+		}
+		called := map[ast.Node]bool{}
+		ast.Inspect(file, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && isEmit(call.Fun) {
+				calls[call] = true
+				called[call.Fun] = true
+			} else if isEmit(n) && !called[n] {
+				t.Errorf("%s: Emit of internal/events is used as a value; this guard reads direct calls only",
+					fset.Position(n.Pos()))
+			}
+			return true
+		})
+	}
+	return calls
+}
+
 // The SSE projections are explicit key maps, not ToolResult serialization, so
 // internal classification cannot reach the wire by accident. This pins the
 // legacy key sets: once producers start populating the new fields, a leak
@@ -269,19 +325,19 @@ func TestSSEProjectionsExposeOnlyLegacyKeys(t *testing.T) {
 		return true
 	})
 
-	// Emit(Envelope{Type: EvtToolResult, Payload: ...}) is a SEPARATE emitter
-	// on a different SSE stream (Emit -> defaultBroker.emit -> handleEvents),
+	// events.Emit(Envelope{Type: EvtToolResult, Payload: ...}) is a SEPARATE emitter
+	// on a different SSE stream (events.Emit -> events.Default -> events.Serve),
 	// not a delegate of the ctx.Stream calls above. EvtToolResult is the
-	// literal "tool_result" (server_events.go), so this path publishes the same event
+	// literal "tool_result" (internal/wire/events.go), so this path publishes the same event
 	// type and needs the same protection.
+	emitCalls := eventsEmitCalls(t, fset, files)
 	var envelopes int
 	inspectAll(func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok || len(call.Args) != 1 {
 			return true
 		}
-		ident, ok := call.Fun.(*ast.Ident)
-		if !ok || ident.Name != "Emit" {
+		if !emitCalls[call] {
 			return true
 		}
 		env, ok := call.Args[0].(*ast.CompositeLit)

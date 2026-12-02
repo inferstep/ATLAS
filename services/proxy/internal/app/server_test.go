@@ -28,8 +28,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/shadowcapture"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -1126,7 +1128,8 @@ func TestTheAgentLoopsOtherDecisionsDoNotConsultTheTaskContract(t *testing.T) {
 	// Each function is read from the file that holds it. A name that is not
 	// there is an error: its check would otherwise pass without reading it.
 	for _, c := range []struct{ file, fn string }{
-		{"task_tier.go", "classifyAgentTier"}, {"loop_end.go", "terminalCompletionAllowed"},
+		{"../turnpolicy/task_tier.go", "ClassifyAgentTier"}, {"../turnpolicy/intent.go", "IsActionIntentMessage"},
+		{"loop_end.go", "terminalCompletionAllowed"},
 		{"loop_end.go", "blockingTombstone"}, {"loop_checks.go", "needsPermission"},
 		{"loop_end.go", "honestTerminalSummary"}, {"model_prompt.go", "buildSystemPrompt"},
 		{"model_prompt.go", "writeProjectContext"}, {"model_prompt.go", "writeToolchains"},
@@ -1159,7 +1162,7 @@ func TestGuardrailsOwnsTheTaskContractDecisions(t *testing.T) {
 	if !strings.Contains(gs, "func decideActionDemand") {
 		t.Error("the central action-demand helper is gone from the policy owner")
 	}
-	for _, fn := range []string{"wantsStateChange", "isActionIntentMessage", "isReadOnlyRequest"} {
+	for _, fn := range []string{"wantsStateChange", "isReadOnlyRequest"} {
 		i := strings.Index(gs, "func "+fn)
 		if i < 0 {
 			t.Errorf("guardrails.go holds no func %s, so its check reads nothing; name the file that holds it", fn)
@@ -1477,6 +1480,12 @@ func newLoopStream() *loopStream {
 
 // record is the run's StreamFn.
 func (s *loopStream) record(et string, data interface{}) {
+	// The proxy sends llm_prompt_progress on a 100 ms clock of its own, so how
+	// many come follows the speed of the machine, not the run. The replay tests
+	// leave it out for the same reason (tests/replay/recording.py, ON_A_CLOCK).
+	if et == "llm_prompt_progress" {
+		return
+	}
 	b, _ := json.Marshal(data)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1671,9 +1680,9 @@ func TestComposeGraceAgreesWithTheDefault(t *testing.T) {
 // The production path: a real listener, a real in-flight request, a real
 // /events subscriber, and a signal.
 func TestRunServerDrainsAndRunsHooks(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	released := make(chan struct{})
 	started := make(chan struct{})
@@ -1772,9 +1781,9 @@ func TestRunServerDrainsAndRunsHooks(t *testing.T) {
 // A request that outlives the drain budget takes the forced-close path, and
 // that is reported as its own outcome -- not as a listener failure.
 func TestRunServerForcedCloseIsClassified(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	block := make(chan struct{})
 	defer close(block)
@@ -1867,9 +1876,9 @@ func TestRunServerStartupFailureReturns(t *testing.T) {
 // reported without hanging the process. Each error names its hook, in the
 // order the hooks run, and the hanging hook ends when its margin does.
 func TestCloseHooksAreBounded(t *testing.T) {
-	prev := defaultBroker
-	defaultBroker = &broker{subscribers: map[chan wire.Envelope]struct{}{}}
-	defer func() { defaultBroker = prev }()
+	prev := events.Default
+	events.Default = events.NewBroker()
+	defer func() { events.Default = prev }()
 
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	srv := &http.Server{Handler: http.NewServeMux()}
@@ -2890,11 +2899,11 @@ func TestLegacyHeuristicDecisionsAreUnchangedByCapture(t *testing.T) {
 				for _, inspected := range []bool{false, true} {
 					out = append(out, decision{
 						wants:    wantsStateChange(msg, tier, inspected),
-						action:   isActionIntentMessage(msg),
+						action:   turnpolicy.IsActionIntentMessage(msg),
 						readOnly: isReadOnlyRequest(msg),
-						explain:  isExplainOnlyMessage(strings.ToLower(msg)),
-						question: isQuestionMessage(msg),
-						fix:      isFixIntentMessage(msg),
+						explain:  turnpolicy.IsExplainOnlyMessage(strings.ToLower(msg)),
+						question: turnpolicy.IsQuestionMessage(msg),
+						fix:      turnpolicy.IsFixIntentMessage(msg),
 					})
 				}
 			}

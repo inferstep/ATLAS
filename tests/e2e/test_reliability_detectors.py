@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -195,6 +196,16 @@ def test_h5_corrupt_write(rel, tmp_path, files, must_exist, defect):
         assert found[0].startswith(defect), found
 
 
+@pytest.mark.skipif(shutil.which("node") is None,
+                    reason="the JS syntax check runs node and node is not installed here")
+def test_js_parses_reads_the_script_from_stdin(rel):
+    assert rel._js_parses("const x = () => 1;") == (True, "")
+    ok, message = rel._js_parses("function f( {")
+    assert ok is False
+    # node names stdin as the file, so no temporary file sits behind the check.
+    assert message.startswith("[stdin]"), message
+
+
 # --- H6 service fault ------------------------------------------------------
 
 @pytest.mark.parametrize("events, defects", [
@@ -345,6 +356,12 @@ def test_the_bugfind_check_passes_only_the_actual_mechanism(rel, tmp_path, answe
                        {"type": "done", "data": {"summary": ""}}], tmp_path)
     passed, _ = rel.TASKS["bugfind_tiebreak"].check(tmp_path, s)
     assert passed is passes
+
+
+def test_the_toml_task_gives_the_file_that_holds_the_syntax_check(rel):
+    task = rel.TASKS["smallrung_toml"]
+    assert task.must_exist == ("executor_languages.py",)
+    assert "def _syntax_check_impl" in task.files["executor_languages.py"]
 
 
 # --- V3 is always on -------------------------------------------------------

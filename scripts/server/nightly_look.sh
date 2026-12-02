@@ -15,8 +15,10 @@
 #
 # Why the usual stack is stopped: it computes on the graphics card and takes
 # no lock, and the card does not hold two model servers. It is stopped only
-# when a run is due. Nothing else is stopped: when something else holds the
-# card, the nightly run starts nothing.
+# when a run is due. The look stops nothing else. When a queued job holds
+# the lock of the card, a night asks it to give way and waits (up to
+# --yield-wait-minutes, 20 by default). The usual stack stays stopped during
+# that wait.
 #
 # after: it starts again the containers that the marker file names, and
 # removes the file. With no marker file it does nothing. The unit calls it

@@ -141,7 +141,7 @@ func TestTheV3StageEnvelopeGainedOneAdditiveField(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	i := strings.Index(s, `Emit(wire.NewEnvelope(wire.EvtStageStart, "v3"`)
+	i := strings.Index(s, `events.Emit(wire.NewEnvelope(wire.EvtStageStart, "v3"`)
 	if i < 0 {
 		t.Fatal("the v3 stage envelope is gone")
 	}

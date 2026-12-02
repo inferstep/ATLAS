@@ -297,13 +297,13 @@ func TestAResultNamingAnUndeclaredObligationProducesNothing(t *testing.T) {
 	generation, stateHash := workspaceIdentity(w.ctx)
 	base := verificationEvidenceRequest{
 		Obligation: obl,
-		Result: stagingCommandResult{
+		Result: wire.StagingCommandResult{
 			CommandIdentity: contentSHA256("python3 solve.py"), ObligationID: obl.ID,
-			Count: 1, Outcome: stagingExitedZero,
+			Count: 1, Outcome: wire.StagingExitedZero,
 			TargetHashBefore: w.hash, TargetHashAfter: w.hash,
 			WorkspaceHashBefore: "ws", WorkspaceHashAfter: "ws",
 		},
-		Identity: stagingIdentity{
+		Identity: wire.StagingIdentity{
 			RequestID: "req-matrix", InvocationID: "inv-1",
 			CandidateInstanceID: "cand-1", CandidateHash: w.hash,
 			TargetPath: w.path, BaselineIdentity: baselineIdentityFor(w.ctx, w.path),

@@ -3,7 +3,7 @@
 #
 # Parallel to Dockerfile.v31 (NVIDIA CUDA) and Dockerfile.rocm (AMD ROCm/HIP).
 # Same llama.cpp build with the Vulkan compute backend instead of CUDA/HIP,
-# same PC-202 hidden-states patch, same entrypoint contract.
+# same entrypoint contract.
 #
 # Why Vulkan: it's the safety-net backend. Vulkan ICDs exist for NVIDIA
 # (via nvidia-container-toolkit), AMD (Mesa RADV in this image), Intel
@@ -68,18 +68,12 @@ RUN apt-get update && \
 # Use /llama.cpp/tmp for build temp to avoid /tmp space exhaustion.
 ENV TMPDIR=/llama.cpp/tmp
 
-# PC-202 patch — same one CUDA + ROCm use. Surfaces per-layer residuals
-# from /embedding so the lens can score per-step. Backend-agnostic; the
-# patch is on the server-side request/response shape, not the GPU kernels.
-COPY patches/ /patches/
-
-# Pin llama.cpp to a known-good SHA (same rationale as Dockerfile.v31 —
-# upstream context drift breaks the PC-202 patch periodically). Keep
-# this aligned with the other Dockerfiles.
+# Pin llama.cpp to a known-good SHA (same rationale as Dockerfile.v31).
+# Keep this aligned with the other Dockerfiles. This image builds stock
+# llama.cpp: nothing edits its source.
 ARG LLAMA_CPP_REV=2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1
-# #117: Split fetch -> patch -> build into three RUN layers so a
-# LLAMA_CPP_REV bump or a patches/ change invalidates only the affected
-# layer. ccache mount (below) further mitigates SHA bumps by caching
+# #117: Fetch and build are separate RUN layers. ccache mount (below)
+# further mitigates SHA bumps by caching
 # compiled object files keyed on source content hash.
 
 # 1. Fetch llama.cpp at the pinned SHA. Invalidated by LLAMA_CPP_REV.
@@ -93,17 +87,7 @@ RUN git init /llama.cpp && \
     git checkout FETCH_HEAD && \
     mkdir -p /llama.cpp/tmp
 
-# 2. Apply patches. Invalidated by /patches contents OR LLAMA_CPP_REV.
-#    Same patches as the CUDA/ROCm builds — the PC-202 hidden-states
-#    patch is on the server-side request/response shape, not the GPU
-#    kernels, so it's backend-agnostic.
-RUN cd /llama.cpp && \
-    sed -i '/auto params_dft = params_base;/a\        params_dft.embedding = false;  // ATLAS: draft never needs embeddings' \
-        tools/server/server-context.cpp 2>/dev/null || true && \
-    git apply --check /patches/expose-hidden-states.patch && \
-    git apply         /patches/expose-hidden-states.patch
-
-# 3. Build with Vulkan + ccache mount (#117).
+# 2. Build with Vulkan + ccache mount (#117).
 #    GGML_VULKAN=ON enables the Vulkan compute backend. No GPU-arch
 #    fan-out needed (unlike CUDA's per-CC builds or HIP's per-gfx
 #    builds) because Vulkan compiles compute shaders to SPIR-V once
@@ -124,7 +108,7 @@ RUN --mount=type=cache,id=llama-ccache,target=/root/.ccache,sharing=locked \
         -DBUILD_SHARED_LIBS=OFF \
         -DCMAKE_C_COMPILER_LAUNCHER=ccache \
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && \
-    cmake --build build --config Release -j5 && \
+    cmake --build build --config Release -j5 --target llama-server llama-cli llama-cvector-generator && \
     (ccache --show-stats || true)
 
 # ---------------------------------------------------------------------------

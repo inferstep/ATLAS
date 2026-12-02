@@ -628,7 +628,7 @@ func InstallTokenTransport() {
 
 // PC-062: SSE event consumer for the TUI.
 //
-// Mirrors the Envelope struct in services/proxy/internal/app/server_events.go and the Python
+// Mirrors the Envelope struct in services/proxy/internal/wire/events.go and the Python
 // dataclass in atlas/events.py. The schema contract is documented
 // in docs/reference/API.md — any change here MUST be made in lockstep
 // across all three implementations.
@@ -638,7 +638,7 @@ func InstallTokenTransport() {
 // resumable: if /events drops, we reconnect with exponential backoff.
 
 // Envelope is the wire-format event. Field tags MUST match
-// atlas/events.py and services/proxy/internal/app/server_events.go exactly.
+// atlas/events.py and services/proxy/internal/wire/events.go exactly.
 type Envelope struct {
 	EventID    string                 `json:"event_id"`
 	Timestamp  float64                `json:"timestamp"`

@@ -238,8 +238,8 @@ def test_check_rejects_the_q6k_bundle_for_another_quant(monkeypatch, tmp_path):
     assert "Qwen3.5-9B-Q6_K" in verdict.reason
 
 
-def test_check_compat_warns_when_pc202_patch_missing(monkeypatch, tmp_path):
-    """Compat verdict but no PC-202 patch -> reason mentions G(x) limitation."""
+def test_check_compat_gives_no_note_on_stock_llama(monkeypatch, tmp_path):
+    """The default image has no per-layer hidden states: compat, and no note."""
     torch = pytest.importorskip("torch")
     state = {"net.0.weight": torch.zeros(512, 4096)}
     torch.save(state, tmp_path / "cost_field.pt")
@@ -249,8 +249,7 @@ def test_check_compat_warns_when_pc202_patch_missing(monkeypatch, tmp_path):
                         lambda *a, **kw: _probe(patch=False))
     v = lens._check_model(None, str(tmp_path))
     assert v.verdict == "compat"
-    assert "PC-202" in v.reason
-    assert "G(x)" in v.reason
+    assert v.reason.endswith("Ready to score.")
 
 
 def test_check_without_torch_on_the_host_still_asks_for_the_calibration_files(

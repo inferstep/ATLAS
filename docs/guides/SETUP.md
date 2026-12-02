@@ -477,7 +477,7 @@ The checks:
 | Stack | image_skew | all 5 `atlas-*` images on the same tag |
 | Stack | workspace_mounts | proxy and sandbox bind the same host dir as `/workspace` |
 | End-to-end | e2e_smoke | live `/v1/chat/completions` round-trip through the proxy to llama-server (`--quick` to skip) |
-| End-to-end | inference_contract | llama-server serves `/embedding` vectors and the per-layer hidden states the lens can use (warns if not; skipped by `--quick`) |
+| End-to-end | inference_contract | llama-server serves the `/embedding` vectors the lens can use (warns if not; skipped by `--quick`) |
 
 The `vulkan` and `metal-native` rows are conditional on the configured backend; the health, `internal_auth`, and `status_dimensions` rows run only when at least one container is up; `e2e_smoke` and `inference_contract` are skipped by `--quick`. The remaining checks always run, unless the `docker` check fails: then doctor stops there.
 
@@ -868,7 +868,7 @@ Common values:
 | `gfx1200` | RDNA4 (Navi 44) | RX 9060 XT |
 | `gfx1201` | RDNA4 (Navi 48) | RX 9070, 9070 XT |
 
-> **RDNA4 (gfx1200/gfx1201) users:** set `ATLAS_ROCM_TAG=7.2.3-complete` — the default ROCm 6.2 base image does not include gfx1200/gfx1201 compiler support. ROCm 7.0+ supports these targets natively; do not set `ATLAS_HSA_OVERRIDE_GFX_VERSION`. See [TROUBLESHOOTING.md § RDNA4](TROUBLESHOOTING.md) for details.
+> **RDNA4 (gfx1200/gfx1201) users:** set `ATLAS_ROCM_TAG=7.2.3-complete` and set `ATLAS_GFX_TARGET` to your card’s target. The default build omits both RDNA4 targets. ROCm 7.0+ supports these targets natively; do not set `ATLAS_HSA_OVERRIDE_GFX_VERSION`. See [TROUBLESHOOTING.md § RDNA4](TROUBLESHOOTING.md) for details.
 
 Your GPU's gfx target: `rocminfo | grep -i gfx | head -1` (or look it up in the [LLVM AMDGPU processor table](https://llvm.org/docs/AMDGPUUsage.html)).
 

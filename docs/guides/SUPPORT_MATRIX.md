@@ -64,7 +64,7 @@ and `atlas lens check` report against the installed bundle.
 | gemma-4-12b-it-Q4_K_M | Preview | supported, uncalibrated: the published bundle is the legacy uncalibrated one (`lens_status` and `lens_calibrated` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)); re-publishing a calibrated bundle is a maintainer decision | Unverified (`asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)) — vector built, published, hash-pinned, and **on**: steering is always on, so `atlas model install-artifacts` writes its `.model` marker. Built from prompts that named the tool `ast_edit` (now `structural_edit`; [build_cvector_prompts.py](../../services/geometric-lens/asa_calibration/build_cvector_prompts.py)). Not Supported: no benefit is measured (see § Feature paths — ASA steering) | Manual GGUF download (Gemma ToU); artifacts hash-pinned |
 | Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | no-artifacts: the lens loads a bundle only for the exact model, so each quant needs its own (`atlas bench`, then `atlas lens build --from-results`) | unverified (the Q6_K vector) | Hash-pinned public downloads |
 | Qwen3.5-7B / 14B / 32B | Preview | no-artifacts | no-artifacts | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url`. Requests are refused until a lens bundle exists (`atlas lens build`): the lens is required (ADR 0011) |
-| Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build` | Requests are refused until the model has its lens bundle (ADR 0011); `atlas bench` runs without one, to build it — see § Model contract |
+| Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build`, which needs the research build of llama-server (NVIDIA only; `--build-arg HIDDEN_STATES_PATCH=1`) | Requests are refused until the model has its lens bundle (ADR 0011); `atlas bench` runs without one, to build it — see § Model contract |
 | Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | frozen reference | — | Historical benchmark reference only; not a runtime registry entry |
 
 ### Reference-model status dimensions
@@ -196,7 +196,7 @@ fails fast at llama-server startup (fit is off).
 - **HTTP/SSE protocol:** additive event types are non-breaking (clients
   drop unknown types — the TUI does); field removals or renames require
   a major version and one release of deprecation notice.
-- **Python:** ≥3.9 (CLI), 3.13 (sandbox, V3 and lens containers), CI runs 3.12. The proxy is Go.
+- **Python:** ≥3.9 (CLI), 3.13 (sandbox, V3 and lens containers). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
   **Go:** proxy 1.24+, TUI 1.26+ (GOTOOLCHAIN auto-fetch).
 - **Docker:** Engine 24+ with Compose v2. **llama.cpp:** pinned by
   revision in all inference Dockerfiles; bumps go through the CI

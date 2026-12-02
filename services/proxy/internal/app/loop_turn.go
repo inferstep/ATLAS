@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -85,7 +87,7 @@ func newAgentLoop(ctx *AgentContext, userMessage string, outputObligation taskco
 	st := &runState{
 		expectedOutputs:       outputObligation.Items,
 		outputObligation:      outputObligation,
-		userWantsVerification: isFixIntentMessage(userMessage),
+		userWantsVerification: turnpolicy.IsFixIntentMessage(userMessage),
 	}
 	return &agentLoop{ctx: ctx, userMessage: userMessage, st: st, writeCountByPath: map[string]int{}}
 }
@@ -159,7 +161,7 @@ func beginAgentRun(ctx *AgentContext, userMessage string) time.Time {
 	// Emit a stage_start envelope so the TUI's pipeline pane shows
 	// the agent is working. Mirrors the typed-event broker.
 	loopStart := time.Now()
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "agent", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, "agent", map[string]interface{}{
 		"detail": fmt.Sprintf("tier=%s msg=%q", ctx.Tier,
 			truncateStr(userMessage, 80)),
 	}))
@@ -185,7 +187,7 @@ func endAgentStage(ctx *AgentContext, loopStart time.Time) {
 	if !status.Classified() {
 		status = wire.TerminalIncomplete
 	}
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,
@@ -212,7 +214,7 @@ func endAgentStage(ctx *AgentContext, loopStart time.Time) {
 	if ctx.TerminalUnresolved != "" {
 		donePayload["unresolved"] = ctx.TerminalUnresolved
 	}
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtDone,
@@ -422,7 +424,7 @@ func announceModelCall(ctx *AgentContext, turn int) time.Time {
 		"messages":      len(ctx.Messages),
 		"prompt_tokens": promptTokenEst,
 	})
-	Emit(wire.NewEnvelope(wire.EvtStageStart, "llm",
+	events.Emit(wire.NewEnvelope(wire.EvtStageStart, "llm",
 		map[string]interface{}{"turn": turn, "messages": len(ctx.Messages)}))
 	llmStart := time.Now()
 	return llmStart
@@ -440,7 +442,7 @@ func (loop *agentLoop) endOnInferenceFailure(turn int, err error, llmElapsed tim
 		"ms":           llmElapsed.Milliseconds(),
 		"error":        err.Error(),
 	})
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,
@@ -450,7 +452,7 @@ func (loop *agentLoop) endOnInferenceFailure(turn int, err error, llmElapsed tim
 			"success": false, "error": err.Error(),
 		},
 	})
-	Emit(wire.NewEnvelope(wire.EvtError, "llm",
+	events.Emit(wire.NewEnvelope(wire.EvtError, "llm",
 		map[string]interface{}{"message": err.Error()}))
 	ctx.Stream("error", map[string]string{"error": err.Error()})
 	// A call that failed BECAUSE the work context ended is not an
@@ -481,7 +483,7 @@ func (loop *agentLoop) recordModelReply(turn int, response string, tokens int, l
 		"ms":           llmElapsed.Milliseconds(),
 		"chars":        len(response),
 	})
-	Emit(wire.Envelope{
+	events.Emit(wire.Envelope{
 		EventID:    wire.NewEventID(),
 		Timestamp:  float64(time.Now().UnixNano()) / 1e9,
 		Type:       wire.EvtStageEnd,
@@ -493,7 +495,7 @@ func (loop *agentLoop) recordModelReply(turn int, response string, tokens int, l
 			"total_tokens": ctx.TotalTokens,
 		},
 	})
-	Emit(wire.NewEnvelope(wire.EvtMetric, "llm", map[string]interface{}{
+	events.Emit(wire.NewEnvelope(wire.EvtMetric, "llm", map[string]interface{}{
 		"name": "total_tokens", "value": ctx.TotalTokens,
 	}))
 }

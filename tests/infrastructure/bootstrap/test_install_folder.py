@@ -120,3 +120,25 @@ def test_the_k3s_templates_are_in_the_folder_each_script_reads(script, setting):
     (line,) = [line.strip() for line in text.splitlines() if line.strip().startswith(setting)]
     folder = line.removeprefix(setting).strip('"').removeprefix("$K8S_DIR/")
     assert sorted((ROOT / folder).glob("*.yaml.tmpl")), f"scripts/{script} reads K3s templates from {folder}/, which holds none"
+
+
+@pytest.mark.parametrize("installed_marker, need_build", [
+    pytest.param("abc123\n", "1", id="patched build of an older script: the SHA alone"),
+    pytest.param("abc123 stock\n", "0", id="stock build"),
+])
+def test_macos_setup_replaces_a_patched_llama_build_once(tmp_path, installed_marker, need_build):
+    text = (INSTALL / "atlas-setup-macos.sh").read_text(encoding="utf-8")
+    server = tmp_path / "llama-server-metal"
+    server.write_text("#!/bin/sh\n", encoding="utf-8")
+    server.chmod(0o755)
+    (tmp_path / ".llama_cpp_rev").write_text(installed_marker, encoding="utf-8")
+
+    # The script's own decision lines, with the names it relies on set as the script sets them.
+    decision = text[text.index("NEED_BUILD=1\n"):text.index("# Step 5")]
+    shell = (f'green() {{ :; }}; yellow() {{ :; }}\nLLAMA_CPP_REV=abc123\nREBUILD=0\n'
+             f'LLAMA_BIN_DIR="{tmp_path}"\nLLAMA_SERVER="{server}"\n{decision}\necho "$NEED_BUILD"\n')
+    done = subprocess.run(["bash", "-c", shell], capture_output=True, text=True, timeout=30)
+
+    assert done.stdout.strip() == need_build, done.stderr
+    # The marker that the script compares is the marker that it writes after a build.
+    assert '''printf '%s\\n' "$BUILD_MARKER" > "$INSTALL_STAGE/.llama_cpp_rev"''' in text

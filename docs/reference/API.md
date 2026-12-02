@@ -288,7 +288,7 @@ Every event is a JSON object with this shape:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `event_id` | string | yes | Format: `evt_` + 8 hex chars. Session-unique. The Go producer draws the 4 bytes from `crypto/rand` (`services/proxy/internal/app/server_events.go`); the Python helper truncates a uuid4. |
+| `event_id` | string | yes | Format: `evt_` + 8 hex chars. Session-unique. The Go producer draws the 4 bytes from `crypto/rand` (`services/proxy/internal/wire/events.go`); the Python helper truncates a uuid4. |
 | `timestamp` | number | yes | Unix seconds with microsecond precision. Producers MUST emit in monotonically non-decreasing order. |
 | `type` | string | yes | One of the seven legal values listed below. |
 | `stage` | string | yes | Logical pipeline stage (`agent`, `llm`, `tool`, `v3:<stage>`, etc.). The proxy's v3 bridge prefixes the v3-service stage name with `v3:` and passes it through verbatim — suffixes like `_pass`/`_done`/`_failed` are kept (e.g. `v3:sandbox_pass`). |
@@ -468,7 +468,7 @@ This describes **v1** of the protocol. Future schema changes:
 
 #### Test contract
 
-The schema is pinned by `tests/atlas/test_events.py` (Python consumer) and `services/proxy/internal/app/server_events_test.go` (Go producer). Any change to the wire format MUST update both, in lockstep. Producer/consumer drift (proxy emissions ↔ TUI handlers, envelope-type parity across implementations) is pinned by `tests/contracts/api/test_event_contract.py`.
+The schema is pinned by `tests/atlas/test_events.py` (Python consumer) and `services/proxy/internal/events/events_test.go` (Go producer). Any change to the wire format MUST update both, in lockstep. Producer/consumer drift (proxy emissions ↔ TUI handlers, envelope-type parity across implementations) is pinned by `tests/contracts/api/test_event_contract.py`.
 
 ---
 
@@ -1046,7 +1046,7 @@ These are not part of the public API — every row is consumed by other ATLAS se
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/internal/lens/score-text` | POST | Score text (C(x) only). `scored: false` with `energy`/`normalized` `null` and a `failure` when no score was computed (same kinds as `gx-score`, plus `models_not_loaded`) |
-| `/internal/lens/score-per-step` | POST | Per-token C(x)+G(x) scoring (one forward pass over the prompt; returns per-step verdicts plus `first_off_rails_idx` and aggregates). Pass `layer: int` to score a specific intermediate residual layer (requires the per-layer hidden-states extension on llama-server). `scored: false` with an empty `per_step`/`aggregate`, `n_tokens: 0` and a `failure` when no score was computed (same kinds as `gx-score`, plus `empty_input`). |
+| `/internal/lens/score-per-step` | POST | Per-token C(x)+G(x) scoring (one forward pass over the prompt; returns per-step verdicts plus `first_off_rails_idx` and aggregates). Pass `layer: int` to score a specific intermediate residual layer (requires the research build of llama-server; the default image returns an error for `layer`). `scored: false` with an empty `per_step`/`aggregate`, `n_tokens: 0` and a `failure` when no score was computed (same kinds as `gx-score`, plus `empty_input`). |
 
 ---
 
@@ -1298,12 +1298,12 @@ curl http://localhost:30820/languages
 {
   "languages": {
     "python": "Python 3.13.18",
-    "javascript": "v24.22.0",
+    "javascript": "v24.22.2",
     "typescript": "Version 7.0.2",
-    "go": "go version go1.27.2 linux/amd64",
+    "go": "go version go1.27.4 linux/amd64",
     "java": "javac 21.0.13",
     "kotlin": "",
-    "ruby": "ruby 3.3.8 (2025-04-09 revision b200bad6cd) [x86_64-linux-gnu]",
+    "ruby": "ruby 3.3.13 (2026-10-23 revision af48f08f21) [x86_64-linux-gnu]",
     "php": "PHP 8.4.27 (cli) (built: Oct 21 2026 07:53:46) (NTS)",
     "rust": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
     "c": "gcc (Debian 14.2.0-19) 14.2.0",
@@ -1357,9 +1357,14 @@ Raw completion endpoint (no chat template). Used internally by the benchmark run
 
 Generate embeddings for input text. Used by Geometric Lens for C(x)/G(x) scoring.
 
-#### ATLAS extension: per-layer residual hidden states
+#### Research build only: per-layer residual hidden states
 
-`/embedding` and `/embeddings` (the native paths — *not* `/v1/embeddings`)
+The default image builds stock llama.cpp and does not have this extension:
+it ignores `layers` and returns the standard response. The extension is in
+the research build only (`services/inference/Dockerfile.v31` with
+`--build-arg HIDDEN_STATES_PATCH=1`).
+
+In the research build, `/embedding` and `/embeddings` (the native paths — *not* `/v1/embeddings`)
 accept an optional `layers` parameter that returns the post-block residual
 stream at the requested transformer layers, in addition to the standard
 final-layer embedding. Available to the Geometric Lens's `score-per-step`

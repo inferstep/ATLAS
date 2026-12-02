@@ -110,7 +110,7 @@ job on this list that does not start gives no red:
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
-| `llama.cpp patches apply to pinned SHA` | The patches still apply to the pinned upstream commit |
+| `llama.cpp patches apply to pinned SHA` | The llama.cpp Dockerfiles agree on the pinned upstream commit, and the research patch applies to it |
 | `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system |
 | `codeql (go)`, `codeql (python)` | CodeQL analysis ran to its end |
 | `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only) |
@@ -141,11 +141,11 @@ job on this list that does not start gives no red:
 | `lint + test + build` | Build of the VS Code extension | It starts only when the VS Code extension's files change. |
 | `ktlint + test + build` | Build of the JetBrains plugin | It starts only when the JetBrains plugin's files change. |
 | `verifier (idea)`, `verifier (pycharm)`, `verifier (webstorm)`, `verifier (goland)` | Plugin Verifier reads the built JetBrains plugin ZIP against each product on the 2026.1 and 2026.2 lines, and uploads the report | Each job downloads two IDE distributions, so it starts only when the plugin's files change, one product per job to fit a runner's disk. |
-| the `PR build check` jobs | Each service image builds | They do not start in the merge queue. |
+| the `PR build check` jobs | Each service image builds. The three llama images (CUDA, ROCm, Vulkan) build only when the pull request changes `services/inference/`; on other pull requests their jobs pass without a build. | They do not start in the merge queue. |
 
 A check that compares a change with its base compares with the base branch
 as it is now: the first parent of the merge commit that the job checks out.
-`scripts/change_base.py` gives that commit to the integrity check, `checks
+`scripts/ci/change_base.py` gives that commit to the integrity check, `checks
 ran`, golangci-lint and hadolint, and each takes its script from there. The
 base commit that the event names is the branch as it was when the event was
 made; compared with that one, everything the base branch got since would read
@@ -210,13 +210,13 @@ It cannot judge these, and says so when it meets one:
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
 | Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `geometric-lens`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same four flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
-| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose |
+| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/` |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
 | Dockerfile lint | `.github/workflows/hadolint.yml`, `scripts/ci/dockerfile_lint.py` | hadolint v2.15.1, its release binary held against the checksum the workflow records. Dependabot does not update this version; a maintainer moves it. Every rule is on. The findings in a Dockerfile a change touches are annotations; all counts are in the job summary |
-| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `lens.in`, `lens.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The lens job and the `tests/atlas` job also install a second lock, `lens.txt` (the CPU-only torch, the lens packages, and huggingface_hub for the CLI's publish commands, made by the same script with uv for the Linux runners), and a contract test holds it to `services/geometric-lens/requirements.txt`. The extension's job runs `npm ci --ignore-scripts`. |
+| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `lens.in`, `lens.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The lens job installs the lens image's own hashed lock, `services/geometric-lens/requirements-lock.txt`, on the image's Python. The `tests/atlas` job also installs a second lock, `lens.txt` (the CPU-only torch, the lens packages, and huggingface_hub for the CLI's publish commands, made by the same script with uv for the Linux runners), and a contract test holds it to `services/geometric-lens/requirements.txt`. The extension's job runs `npm ci --ignore-scripts`. |
 | Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans six published images: proxy, v3, lens, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
-| Integrity check | `scripts/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
+| Integrity check | `scripts/ci/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
 
 ## Baselines on `dev`
 
@@ -442,7 +442,7 @@ made twice.
 | A change whose checks did not run fails. A job that was skipped behind a failed job is not counted twice | #303, #403 | `checks ran` |
 | The script that judges a change is the base branch's copy, so a change cannot rewrite its own judge | #390 | review |
 | The evaluation task names that judge reads come from the base branch's runner, run in a child process in a copy of the base's tree, so nothing in a change runs while it is judged, except while the base has no runner. The runner is a file that configures the checks | #864 | `tests/infrastructure/pipeline/test_integrity_check.py` |
-| A check that compares with the base uses the base branch as it is now, and stops when the base is not in the checkout | #390, #392 | `scripts/change_base.py`, `tests/infrastructure/pipeline/test_change_base.py` |
+| A check that compares with the base uses the base branch as it is now, and stops when the base is not in the checkout | #390, #392 | `scripts/ci/change_base.py`, `tests/infrastructure/pipeline/test_change_base.py` |
 | Every job names its runner image, so the image changes in a pull request and not on the day the label moves | #299 | review |
 | The guide's rule for a checkout step and for a value from the event ([Code style](../../.github/CONTRIBUTING.md#code-style), Workflows). The one exception has its reason on its line | #377 | `workflow lint` (zizmor), `tests/infrastructure/pipeline/test_workflow_lint.py` |
 | A workflow that starts on a push to `dev` or `main` is on a list that says whether a newer push may cancel its run | #394 | `tests/infrastructure/pipeline/test_workflow_concurrency.py` |
@@ -636,7 +636,7 @@ What the result says, and what it does not say:
   new text, so they pass. The line, with the mark of the text:
   `No smoke run: the server is not available. Not tried with a real model; the first nightly run after the server is back covers this text (text <mark>).`
   The mark is made from the text that every request carries
-  (`scripts/smoke_result.py --mark <commit>` prints it). The line counts
+  (`scripts/ci/smoke_result.py --mark <commit>` prints it). The line counts
   only while the server wrote no status for the head commit.
 
 The limits of the job:
@@ -676,10 +676,11 @@ in one place.
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
+| `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
 
-- That is 124 tests in 8 files: 80 for the sandbox, 13 for the proxy and the
-  TUI, 30 for the model, and 1 that asks a real Docker engine what it
+- That is 130 tests in 9 files: 80 for the sandbox, 13 for the proxy and the
+  TUI, 36 for the model, and 1 that asks a real Docker engine what it
   removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
@@ -712,8 +713,9 @@ in one place.
   change and starts the proxy with no service behind it. The 13 ask the
   proxy's own answers and read the TUI's own screen in a terminal. None
   needs a model.
-- The 30 need a real model server. No job on GitHub has one; the nightly
-  run has.
+- The nightly run supplies a real model server for the 36 model tests.
+  Two conformance cases check tool calls and token counts on the chat interface.
+  The four cases in `TestStockLlamaCpp` check stock llama.cpp features.
 - The two jobs are required checks on a pull request into `dev`. They are
   not required on `staging` or `main`.
 - Among the 80, a program of each of Java, Kotlin, Ruby and PHP is run and
@@ -723,11 +725,14 @@ in one place.
   `pytest -m integration $(python scripts/tests_counted.py --files sandbox)`
   with `SANDBOX_URL` set to a running sandbox; `proxy` with
   `ATLAS_PROXY_URL`; `model` on a host with the stack up.
+  For the model group, set `LLAMA_URL` and `ATLAS_MODEL_NAME` to the server address and model name.
+  Set `ATLAS_CTX_SIZE` to the total context size and `ATLAS_PARALLEL_SLOTS` to the slot count used at launch.
+  The nightly run reads both sizes from the running container.
 
 ## Docker Hub and the checks
 
-11 jobs build or run an image of Docker Hub.
-They are the five install jobs, `sandbox tests (containerized)`, the four
+14 jobs build or run an image of Docker Hub.
+They are the five install jobs, `sandbox tests (containerized)`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull
@@ -777,7 +782,7 @@ What follows from it:
 `scripts/nightly_run.py` is one run for the development server, in a folder
 of its own. A timer on the server starts it (see "The timer" below). It is
 not a CI job: a check on a pull request cannot see a real model that got
-slower, and it has no model server for the 30 tests above that need one.
+slower, and it has no model server for the 36 tests above that need one.
 
 The nightly run is best effort. The server is one machine, and it is not
 always on. A night with no run is not a failure: the server was off, the
@@ -788,11 +793,12 @@ it off (the timer is disabled).
 Each night it:
 
 1. takes the head of `dev`. When that changes the script itself or one of
-   the four files beside it (`scripts/tests_counted.py`, the judge,
+   the five files it loads (`scripts/tests_counted.py`, the judge,
    `scripts/nightly_images.py`, the images, `scripts/nightly_statuses.py`,
-   the sending of the statuses, and `scripts/nightly_trend.py`, the
-   comparison of the nights), the new copy does the run, so a repair of
-   one of them acts in the night after its merge;
+   the sending of the statuses, `scripts/nightly_trend.py`, the
+   comparison of the nights, and `scripts/server/atlas_queue.py`, the
+   queue whose lock is the lock of the card), the new copy does the run,
+   so a repair of one of them acts in the night after its merge;
 2. stops a stack of its own name that an earlier run left: a run that was
    killed leaves its stack, and Docker starts that stack again. Then it
    reads the settings of the server (the name of the model, the folder of
@@ -815,7 +821,7 @@ Each night it:
 6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
    tasks, once each, and keeps the seconds and the tokens of each;
 7. runs the tests that need a real model, and judges pytest's result file
-   with the judge of such runs: all 30 of them are to be collected and to
+   with the judge of such runs: all 36 of them are to be collected and to
    pass, and none is to be skipped;
 8. asks the services again, and writes one report: the commit, the digest
    of each image, what the services said, the seconds and the tokens of
@@ -834,8 +840,8 @@ The first line of the report is its result:
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 30 (a missing package skips whole files without another sign), or the stack could not be stopped |
-| `not run: the card was in use` | Another run held the lock of the graphics card, or a process computed on the card; then the result gives how many processes and how much memory |
+| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 36 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
 | `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
 
@@ -843,7 +849,7 @@ The first line of the report is its result:
   run. That number moves with the model and with chance; one night says
   little.
 - A skipped test fails the night, and the result gives the reasons. A
-  skipped test counts as collected, so the number 30 does not show it. One
+  skipped test counts as collected, so the number 36 does not show it. One
   of the tests compares the served model with the name in
   `ATLAS_MODEL_NAME` and skips without it: the run reads that name from
   `nightly.env` and gives it to the tests. A comment after the value is not
@@ -851,7 +857,7 @@ The first line of the report is its result:
 - A failed test is named in the result.
 - Counting nights, for a number such as "passed in 9 of 10 nights": a night
   counts as passed only with the result `passed`, which needs every one of
-  the 30 tests collected, none failed and none skipped. A night that is
+  the 36 tests collected, none failed and none skipped. A night that is
   `not run`, and a night with no report (the server was off), counts
   neither as passed nor as failed. At most one run counts for a night: the
   first one whose result is not `not run`. The trend (see "The trend"
@@ -863,9 +869,27 @@ The first line of the report is its result:
   its container. The lens's `/health` goes into the report for the reader:
   whether its self test passed and whether it has its calibration. A lens
   with no calibration scores, and does not fail the run.
-- The run takes a lock file before it uses the graphics card. A run of
-  another kind that needs the card takes the same file:
-  `flock <lock file> <command>`. A stack that simply runs takes no lock, so
+- The run takes a lock file before it uses the graphics card: the lock of
+  the server's queue of heavy runs, `~/atlas-queue/lock`
+  (`scripts/server/atlas_queue.py`). So a queued job and the run never hold
+  it at once. A night that finds the lock held asks the queue for it, as the
+  queue's own nightly does: a job that yields stops. The night's request
+  keeps back development jobs only. A development job that sees the request
+  waits before it tries the lock. These runs do not read the night's
+  request: a queued smoke run, a smoke run of one commit, and a run that
+  takes the lock with flock. Any of them can take a freed lock first. The
+  night waits for the lock until one deadline. The `--yield-wait-minutes`
+  option sets the wait limit. Its default is 20 minutes. The deadline counts
+  from the start of the original wait. If another run takes the lock first,
+  the night keeps waiting until that deadline. The night never stops a job
+  itself; after the wait it is not run, and the result names the holder from
+  the queue's note. The next
+  look of the night's hour starts the night again. A smoke run of one
+  commit does not wait. A run of another kind that needs the card goes
+  through that queue, or takes the same file:
+  `flock ~/atlas-queue/lock <command>`. The
+  queue does not start the run: the run would find the lock held by the
+  queue itself. A stack that simply runs takes no lock, so
   the run also asks `nvidia-smi` which processes compute on the card. Where
   that tool is missing, the report says that the card was not read.
 - Only one run of a folder goes at a time.
@@ -908,7 +932,7 @@ as `server/trend` (see "The trend" below).
 
 | Result of the run | Status |
 |---|---|
-| `passed`, with no harness defect in the three sessions and, for a night, each of its 30 tests passed, none failed and none skipped | Green |
+| `passed`, with no harness defect in the three sessions and, for a night, each of its 36 tests passed, none failed and none skipped | Green |
 | `failed: ...` | Red |
 | `not run: ...` | None |
 
@@ -993,14 +1017,17 @@ The night puts its trend on its commit as a second status, `server/trend`:
 ### The timer
 
 A timer on the server starts the script with `--tick`, every 15 minutes.
-The server only calls out: it has no open port, no tunnel and no runner for
+A look that comes due while the one before still runs does not start beside
+it: it starts as soon as that one ends, and the times that passed meanwhile
+give that one look, not several. The server only calls out: it has no open port, no tunnel and no runner for
 this. One look:
 
 1. sends each status that waits;
-2. starts nothing when the graphics card is in use, and nothing when
-   Docker's disk has too little free room;
+2. starts nothing when Docker's disk has too little free room, and no
+   smoke run when the graphics card is in use;
 3. runs the night, when the hour of the night has come (`--night-hour`, in
-   UTC) and no night was started that day;
+   UTC) and no night was started that day. A night whose lock of the card
+   stayed held does not count: a later look of the hour starts it again;
 4. or else runs the tip of one branch `smoke/<name>` that has no result
    yet;
 5. or else does nothing, and leaves no report.
@@ -1074,10 +1101,14 @@ this. One look:
   in UTC, so against a local clock they move by one hour when that clock
   changes between summer time and winter time; the setting is one argument
   of the unit.
+- A look that finds the lock of the card held starts no smoke run. It
+  starts a night all the same: the night's run asks the holder to give way.
 - A look that finds a process on the card that holds no lock starts
   nothing, and the looks of the 60 minutes after it start nothing either.
   So the usual stack is not stopped and started at every look while
-  something else holds the card.
+  something else holds the card. A look for a night does not read the
+  card: the night's run does, after the images, and a process there leaves
+  the night not run.
 - The name after `smoke/` is one part of letters, digits, `.`, `_` and `-`.
 - `--smokes-a-day` bounds how many smoke runs the looks start in one day.
   Without it the bound is 6.

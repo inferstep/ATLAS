@@ -44,6 +44,29 @@ K3s and Helm each get a SHA-256 check before they run or unpack. The changes are
 
 Each script keeps its pins and their SHA-256 values in named variables. (#336)
 
+### Changed: the inference images build stock llama.cpp
+
+The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
+llama.cpp at the pinned commit with no change to its source. The pin stays at
+`2e97c5f9`. The default lens score does not change: it reads `/embedding`
+without the extension.
+
+- `atlas asa build`, and the `layer` option of `/internal/lens/score-per-step`,
+  need per-layer hidden states. The default image no longer gives them. Each
+  one stops with a message that names the research build:
+  `services/inference/Dockerfile.v31` with `--build-arg HIDDEN_STATES_PATCH=1`.
+- `atlas doctor` and `atlas lens check` do not warn when per-layer hidden
+  states are absent.
+- On macOS, the next run of `scripts/install/atlas-setup-macos.sh` builds
+  llama.cpp one time, to replace a patched build of an older version.
+- The image workflow builds the three llama images on a pull request that
+  changes `services/inference/`. It does not publish them there.
+- A build with `--build-arg LLAMA_CPP_REV=<sha>` no longer fails on a patch that
+  does not apply. See [TROUBLESHOOTING.md](docs/guides/TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
+- The in-Dockerfile `sed` edit for a draft model is removed. No start script
+  gives a draft model.
+- The default base image of the ROCm build moved from ROCm 6.2 to 6.4.4 (`ATLAS_ROCM_TAG`). This build has not run on an AMD GPU.
+
 ### Removed: the feasibility record in the private capture
 
 Before each V3 generation, the proxy computed whether the task could close and

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
 // Candidate staging against the REAL executor process.
@@ -62,7 +63,7 @@ func stagingIntegrationEnv(t *testing.T) (url, workspace string) {
 // to prove staging never reached them.
 type integrationWorld struct {
 	ctx *AgentContext
-	req stagingRequest
+	req wire.StagingRequest
 }
 
 const (
@@ -92,11 +93,11 @@ func newIntegrationWorld(t *testing.T, url, workspace, code string) *integration
 	ctx := NewAgentContext(workspace, Tier2Medium)
 	ctx.SandboxURL = url
 	ctx.Ctx = context.WithValue(context.Background(), requestIDKey, "req-integration")
-	return &integrationWorld{ctx: ctx, req: stagingRequest{
-		WireVersion:    stagingWireVersion,
+	return &integrationWorld{ctx: ctx, req: wire.StagingRequest{
+		WireVersion:    wire.StagingWireVersion,
 		CandidateBytes: code,
-		Budget:         defaultStagingBudget(),
-		Identity: stagingIdentity{
+		Budget:         wire.DefaultStagingBudget(),
+		Identity: wire.StagingIdentity{
 			RequestID:           "req-integration",
 			InvocationID:        "req-integration:inv:1",
 			CandidateInstanceID: "req-integration:inv:1:c",
@@ -111,7 +112,7 @@ func newIntegrationWorld(t *testing.T, url, workspace, code string) *integration
 func (w *integrationWorld) declare(commands ...string) {
 	w.req.Commands = nil
 	for i, c := range commands {
-		w.req.Commands = append(w.req.Commands, stagingCommand{
+		w.req.Commands = append(w.req.Commands, wire.StagingCommand{
 			Text: c, Identity: contentSHA256(c),
 			ObligationID: taskcontract.ObligationDeclaredCommand + ":" + contentSHA256(c)[:32],
 			Index:        i, Count: len(commands),
@@ -147,12 +148,12 @@ func TestRealExecutorStagesTheExactCandidateForACleanPass(t *testing.T) {
 	if !ok {
 		t.Fatal("staging refused a well-formed request")
 	}
-	if valid, why := res.validateAgainst(w.req); !valid {
+	if valid, why := res.ValidateAgainst(w.req); !valid {
 		t.Fatalf("the real executor produced an invalid result: %s", why)
 	}
 	got := res.Commands[0]
-	if got.Outcome != stagingExitedZero {
-		t.Errorf("outcome %q, want %q (exit %d)", got.Outcome, stagingExitedZero, got.ExitStatus)
+	if got.Outcome != wire.StagingExitedZero {
+		t.Errorf("outcome %q, want %q (exit %d)", got.Outcome, wire.StagingExitedZero, got.ExitStatus)
 	}
 	if got.TargetHashBefore != contentSHA256(integrationCode) {
 		t.Error("the real executor did not stage the exact candidate")
@@ -173,14 +174,14 @@ func TestRealExecutorClassifiesEveryStagedOutcome(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		command string
-		want    stagingCommandOutcome
+		want    wire.StagingCommandOutcome
 	}{
-		{"nonzero exit", `python3 -c "import sys;sys.exit(3)"`, stagingExitedNonZero},
-		{"timeout", "sleep 120", stagingTimedOut},
-		{"target mutation", "echo 'print(8)' > solve.py", stagingMutatedTarget},
-		{"workspace mutation", "echo 9 > input.txt", stagingMutatedWorkspace},
-		{"safety refusal", "rm -rf /", stagingRefused},
-		{"backgrounding refusal", "sleep 30 &", stagingRefused},
+		{"nonzero exit", `python3 -c "import sys;sys.exit(3)"`, wire.StagingExitedNonZero},
+		{"timeout", "sleep 120", wire.StagingTimedOut},
+		{"target mutation", "echo 'print(8)' > solve.py", wire.StagingMutatedTarget},
+		{"workspace mutation", "echo 9 > input.txt", wire.StagingMutatedWorkspace},
+		{"safety refusal", "rm -rf /", wire.StagingRefused},
+		{"backgrounding refusal", "sleep 30 &", wire.StagingRefused},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newIntegrationWorld(t, url, workspace, integrationCode)
@@ -192,7 +193,7 @@ func TestRealExecutorClassifiesEveryStagedOutcome(t *testing.T) {
 			if !ok {
 				t.Fatal("staging refused a well-formed request")
 			}
-			if valid, why := res.validateAgainst(w.req); !valid {
+			if valid, why := res.ValidateAgainst(w.req); !valid {
 				t.Fatalf("the real executor produced an invalid result: %s", why)
 			}
 			got := res.Commands[0]
@@ -223,7 +224,7 @@ func TestRealExecutorRunIsCancellable(t *testing.T) {
 	if !ok {
 		t.Fatal("cancellation produced no result at all")
 	}
-	if res.Commands[0].Outcome != stagingCancelled {
+	if res.Commands[0].Outcome != wire.StagingCancelled {
 		t.Errorf("outcome %q, want cancelled", res.Commands[0].Outcome)
 	}
 	if res.Complete {
@@ -254,8 +255,8 @@ func TestRealExecutorRunsTheWholeDeclaredSetInOrder(t *testing.T) {
 	if !res.Complete {
 		t.Error("three commands ran and the set is not complete")
 	}
-	for i, want := range []stagingCommandOutcome{
-		stagingExitedZero, stagingExitedNonZero, stagingExitedZero,
+	for i, want := range []wire.StagingCommandOutcome{
+		wire.StagingExitedZero, wire.StagingExitedNonZero, wire.StagingExitedZero,
 	} {
 		if res.Commands[i].Outcome != want {
 			t.Errorf("command %d outcome %q, want %q", i, res.Commands[i].Outcome, want)
@@ -283,7 +284,7 @@ func TestRealExecutorKeepsConcurrentCandidatesIsolated(t *testing.T) {
 	url, workspace := stagingIntegrationEnv(t)
 	const candidates = 4
 	var wg sync.WaitGroup
-	outcomes := make([]stagingCommandOutcome, candidates)
+	outcomes := make([]wire.StagingCommandOutcome, candidates)
 	instances := make([]string, candidates)
 
 	for i := 0; i < candidates; i++ {
@@ -310,7 +311,7 @@ func TestRealExecutorKeepsConcurrentCandidatesIsolated(t *testing.T) {
 
 	seen := map[string]bool{}
 	for i := 0; i < candidates; i++ {
-		if outcomes[i] != stagingExitedZero {
+		if outcomes[i] != wire.StagingExitedZero {
 			t.Errorf("candidate %d saw another candidate's bytes (outcome %q)", i, outcomes[i])
 		}
 		if seen[instances[i]] {

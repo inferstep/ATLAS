@@ -130,35 +130,35 @@ func TestStagingSeparatesAStoppedCommandFromAFailedOne(t *testing.T) {
 		outcome wire.ExecutionOutcome
 		exit    int
 		success bool
-		want    stagingCommandOutcome
+		want    wire.StagingCommandOutcome
 		wantWhy AuthorizationReason
 	}{
 		{"memory killed", wire.ExecutionMemoryExhausted, 1, false,
-			stagingResourceExhausted, ReasonEvidenceResourceExhausted},
+			wire.StagingResourceExhausted, ReasonEvidenceResourceExhausted},
 		{"too many processes", wire.ExecutionProcessLimit, -15, false,
-			stagingResourceExhausted, ReasonEvidenceResourceExhausted},
+			wire.StagingResourceExhausted, ReasonEvidenceResourceExhausted},
 		{"output flood", wire.ExecutionOutputLimit, -13, false,
-			stagingResourceExhausted, ReasonEvidenceResourceExhausted},
+			wire.StagingResourceExhausted, ReasonEvidenceResourceExhausted},
 		{"genuinely failed", wire.ExecutionCompleted, 1, false,
-			stagingExitedNonZero, ReasonEvidenceExecutionFailed},
+			wire.StagingExitedNonZero, ReasonEvidenceExecutionFailed},
 		{"genuinely passed", wire.ExecutionCompleted, 0, true,
-			stagingExitedZero, ""},
+			wire.StagingExitedZero, ""},
 		{"executor too old", wire.ExecutionUnclassified, 0, true,
-			stagingUnobservable, ReasonProducerNotRun},
+			wire.StagingUnobservable, ReasonProducerNotRun},
 		{"spawn failed", wire.ExecutionSpawnFailed, -1, false,
-			stagingUnobservable, ReasonProducerNotRun},
+			wire.StagingUnobservable, ReasonProducerNotRun},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			obs := base
 			obs.Outcome, obs.ExitCode, obs.Success = tc.outcome, tc.exit, tc.success
-			var res stagingCommandResult
+			var res wire.StagingCommandResult
 			staged := ""
 			stagingApplyObservation(&res, obs, candidate, &staged)
 			if res.Outcome != tc.want {
 				t.Fatalf("outcome %q, want %q", res.Outcome, tc.want)
 			}
-			if !stagingCommandOutcomes[res.Outcome] {
+			if !wire.IsStagingCommandOutcome(res.Outcome) {
 				t.Errorf("%q is outside the closed set", res.Outcome)
 			}
 			if tc.wantWhy == "" {
@@ -300,7 +300,7 @@ func TestResourceExhaustionReachesNoGrant(t *testing.T) {
 		}
 		body := codeWithoutComments(string(src))
 		for _, banned := range []string{"ExecutionMemoryExhausted", "ExecutionOutputLimit",
-			"ExecutionProcessLimit", "stagingResourceExhausted"} {
+			"ExecutionProcessLimit", "wire.StagingResourceExhausted"} {
 			if strings.Contains(body, banned) {
 				t.Errorf("%s reads %s: a resource outcome must reach the grant path "+
 					"only as an unmet obligation", f, banned)
@@ -312,7 +312,7 @@ func TestResourceExhaustionReachesNoGrant(t *testing.T) {
 // The wire shape the executor promises, pinned so a rename on either side is
 // a test failure rather than a silent unclassified.
 func TestTheExecutorWireCarriesTheOutcome(t *testing.T) {
-	body, err := os.ReadFile("../../../sandbox/executor_server.py")
+	body, err := os.ReadFile("../../../sandbox/executor_languages.py")
 	if err != nil {
 		// A skip here would pass in silence once the sandbox moves.
 		t.Fatalf("the executor this test pins is not at ../sandbox: %v", err)

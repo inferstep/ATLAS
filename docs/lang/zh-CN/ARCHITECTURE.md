@@ -92,7 +92,7 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 |---|---|
 | `server.go` | HTTP 服务器、路由、鉴权、透传、错误信封、私密值日志过滤 |
 | `model_call.go`, `model_reply.go` | 对 llama-server 的单次调用，以及读取模型的回复 |
-| `model_prompt.go`, `task_tier.go` | 系统提示词与上下文预算，消息的层级 |
+| `model_prompt.go` | 系统提示词与上下文预算 |
 | `server_agent.go` | `/v1/agent` 与 `/cancel` 端点 |
 | `loop.go` | `runAgentLoop`、围栏获取、工具链检测 |
 | `gates_exit.go` | 退出门控，以及它们读取的运行状态 |
@@ -108,7 +108,10 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 | `lens.go` | lens 打分调用、校准状态 |
 | `guardrails*.go` | 按工具的引导防护（收缩、缺失命令/模块的引导、doctype 剥离） |
 | `internal/shellcmd/shell_wrapper.go` | `validateShellCommand` 背后的命令策略：拆分复合命令，最多深入 16 层检查执行包装器（`sh -c`、`eval` 等），拒绝灾难性命令和无法检查的包装器 |
-| `server_events.go` | 类型化信封 broker（`/events`）与 SSE 管道 |
+| `internal/events/events.go` | 类型化信封 broker（`/events`）与 SSE 管道 |
+| `internal/turnpolicy/task_tier.go` | 消息的层级 |
+| `internal/turnpolicy/tier.go` | `Tier` 类型及其四个值 |
+| `internal/turnpolicy/intent.go` | 消息请求的是修复、更改，还是仅解释 |
 | `internal/v3client/client.go` | 面向 v3-service `/v3/generate` + `/v3/plan` 的 SSE 客户端；调用上限 `ATLAS_V3_TIMEOUT` 留在 `tool_write_v3.go` |
 | `loop_state.go` | 共享类型、层级、轮次上限 |
 
@@ -708,10 +711,10 @@ graph LR
         Py["Python\npylint (0-10) + pytest"]
         JS["JavaScript\nNode.js 24"]
         TS["TypeScript\ntsc --noEmit + tsx"]
-        Go["Go 1.27.2\ngo build + run"]
+        Go["Go 1.27.4\ngo build + run"]
         Java["Java 21\njavac + java -cp"]
         Kotlin["Kotlin 2.4.0\nkotlinc + java -jar"]
-        Rust["Rust stable\nrustc + run"]
+        Rust["Rust 1.99.1\nrustc + run"]
         C["C / C++\ngcc/g++ -Wall"]
         Ruby["Ruby\nruby -c + run"]
         PHP["PHP\nphp -l + run"]

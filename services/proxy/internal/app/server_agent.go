@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/itigges22/atlas-proxy/internal/taskcontract"
+	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 	"github.com/itigges22/atlas-proxy/internal/workspacefs"
 )
@@ -54,7 +55,7 @@ func handleAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Classify tier from message
-	tier := classifyAgentTier(req.Message)
+	tier := turnpolicy.ClassifyAgentTier(req.Message)
 
 	// Create agent context
 	ctx := NewAgentContext(workingDir, tier)
@@ -285,7 +286,7 @@ func applyTaskContract(w http.ResponseWriter, ctx *AgentContext, req *agentReque
 		return false
 	}
 	ctx.TaskContract = validatedContract
-	if t := declaredTier(validatedContract, ctx.Tier); t != ctx.Tier {
+	if t := turnpolicy.DeclaredTier(validatedContract, ctx.Tier); t != ctx.Tier {
 		ctx.Tier, ctx.MaxTurns = t, TierMaxTurns(t)
 	}
 	return true

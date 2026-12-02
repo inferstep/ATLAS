@@ -204,14 +204,14 @@ func stagingCtx(t *testing.T, stub *stubSandbox) *AgentContext {
 	return ctx
 }
 
-func liveStagingReq(t *testing.T, ctx *AgentContext, commands ...string) stagingRequest {
+func liveStagingReq(t *testing.T, ctx *AgentContext, commands ...string) wire.StagingRequest {
 	t.Helper()
 	target := resolveAgentPath(ctx, "solve.py")
-	req := stagingRequest{
-		WireVersion:    stagingWireVersion,
+	req := wire.StagingRequest{
+		WireVersion:    wire.StagingWireVersion,
 		CandidateBytes: stagedCode,
-		Budget:         defaultStagingBudget(),
-		Identity: stagingIdentity{
+		Budget:         wire.DefaultStagingBudget(),
+		Identity: wire.StagingIdentity{
 			RequestID: "req-stage", InvocationID: "req-stage:inv:1",
 			CandidateInstanceID: "req-stage:inv:1:cand",
 			CandidateHash:       contentSHA256(stagedCode),
@@ -221,13 +221,13 @@ func liveStagingReq(t *testing.T, ctx *AgentContext, commands ...string) staging
 		},
 	}
 	for i, text := range commands {
-		req.Commands = append(req.Commands, stagingCommand{
+		req.Commands = append(req.Commands, wire.StagingCommand{
 			Text: text, Identity: contentSHA256(text),
 			ObligationID: taskcontract.ObligationDeclaredCommand + ":" + contentSHA256(text)[:32],
 			Index:        i, Count: len(commands),
 		})
 	}
-	if ok, why := req.validate(); !ok {
+	if ok, why := req.Validate(); !ok {
 		t.Fatalf("fixture request is invalid: %s", why)
 	}
 	return req
@@ -245,10 +245,10 @@ func TestAnExactCommandPassesAgainstTheExactCandidate(t *testing.T) {
 	if !ok {
 		t.Fatal("staging refused a well-formed request")
 	}
-	if valid, why := res.validateAgainst(req); !valid {
+	if valid, why := res.ValidateAgainst(req); !valid {
 		t.Fatalf("staging produced an invalid result: %s", why)
 	}
-	if len(res.Commands) != 1 || res.Commands[0].Outcome != stagingExitedZero {
+	if len(res.Commands) != 1 || res.Commands[0].Outcome != wire.StagingExitedZero {
 		t.Fatalf("outcome %+v", res.Commands)
 	}
 	if !res.Complete {
@@ -274,7 +274,7 @@ func TestAFailingCommandAuthorizesNothing(t *testing.T) {
 	ctx := stagingCtx(t, stub)
 	req := liveStagingReq(t, ctx, "pytest -q")
 	res, _ := stageCandidate(ctx, req)
-	if res.Commands[0].Outcome != stagingExitedNonZero {
+	if res.Commands[0].Outcome != wire.StagingExitedNonZero {
 		t.Errorf("outcome %q, want exited_nonzero", res.Commands[0].Outcome)
 	}
 	if res.Commands[0].ExitStatus != 1 {
@@ -291,7 +291,7 @@ func TestACommandThatRewritesTheCandidateAuthorizesNothing(t *testing.T) {
 	ctx := stagingCtx(t, stub)
 	req := liveStagingReq(t, ctx, "pytest -q")
 	res, _ := stageCandidate(ctx, req)
-	if res.Commands[0].Outcome != stagingMutatedTarget {
+	if res.Commands[0].Outcome != wire.StagingMutatedTarget {
 		t.Errorf("outcome %q, want mutated_target", res.Commands[0].Outcome)
 	}
 	if !res.Commands[0].MutatedTarget {
@@ -300,7 +300,7 @@ func TestACommandThatRewritesTheCandidateAuthorizesNothing(t *testing.T) {
 	if len(cleanPasses(res)) != 0 {
 		t.Error("a command that rewrote its own subject authorized")
 	}
-	if valid, why := res.validateAgainst(req); !valid {
+	if valid, why := res.ValidateAgainst(req); !valid {
 		t.Errorf("the mutation result is internally inconsistent: %s", why)
 	}
 }
@@ -311,14 +311,14 @@ func TestARunThatProvesNothingAuthorizesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		effect stubEffect
-		want   stagingCommandOutcome
+		want   wire.StagingCommandOutcome
 	}{
-		{"it times out", stubEffect{ExitCode: -1, TimedOut: true}, stagingTimedOut},
-		{"it changes an input", stubEffect{ExitCode: 0, WriteOther: "rewritten"}, stagingMutatedWorkspace},
-		{"the workspace cannot be described", stubEffect{ExitCode: 0, Truncated: true}, stagingUnobservable},
+		{"it times out", stubEffect{ExitCode: -1, TimedOut: true}, wire.StagingTimedOut},
+		{"it changes an input", stubEffect{ExitCode: 0, WriteOther: "rewritten"}, wire.StagingMutatedWorkspace},
+		{"the workspace cannot be described", stubEffect{ExitCode: 0, Truncated: true}, wire.StagingUnobservable},
 		// The overlay did not take: the target holds something else.
-		{"the staged bytes are not the candidate", stubEffect{ExitCode: 0, StagedAs: "SOMETHING ELSE\n"}, stagingUnobservable},
-		{"the executor refuses the request", stubEffect{HTTPStatus: http.StatusBadRequest}, stagingUnobservable},
+		{"the staged bytes are not the candidate", stubEffect{ExitCode: 0, StagedAs: "SOMETHING ELSE\n"}, wire.StagingUnobservable},
+		{"the executor refuses the request", stubEffect{HTTPStatus: http.StatusBadRequest}, wire.StagingUnobservable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stub := newStubSandbox(t)
@@ -360,7 +360,7 @@ func TestARefusedCommandNeverReachesTheExecutor(t *testing.T) {
 			if !ok {
 				t.Fatal("no result")
 			}
-			if res.Commands[0].Outcome != stagingRefused {
+			if res.Commands[0].Outcome != wire.StagingRefused {
 				t.Errorf("outcome %q, want refused", res.Commands[0].Outcome)
 			}
 			if seen := stub.commandsSeen(); len(seen) != 0 {
@@ -386,7 +386,7 @@ func TestATargetOutsideTheWorkspaceNeverReachesTheExecutor(t *testing.T) {
 	if !ok {
 		t.Fatal("no result")
 	}
-	if res.Commands[0].Outcome != stagingRefused {
+	if res.Commands[0].Outcome != wire.StagingRefused {
 		t.Errorf("outcome %q, want refused", res.Commands[0].Outcome)
 	}
 	if seen := stub.commandsSeen(); len(seen) != 0 {
@@ -415,7 +415,7 @@ func TestACancelledRunStopsAndAuthorizesNothing(t *testing.T) {
 		t.Error("a cancelled set claimed to be complete")
 	}
 	for _, c := range res.Commands {
-		if c.Outcome != stagingCancelled {
+		if c.Outcome != wire.StagingCancelled {
 			t.Errorf("outcome %q, want cancelled", c.Outcome)
 		}
 	}
@@ -433,7 +433,7 @@ func TestAnUnreachableExecutorIsUnavailableNotFailed(t *testing.T) {
 	if !ok {
 		t.Fatal("an unreachable executor produced no result")
 	}
-	if res.Commands[0].Outcome != stagingUnavailable {
+	if res.Commands[0].Outcome != wire.StagingUnavailable {
 		t.Errorf("outcome %q, want unavailable", res.Commands[0].Outcome)
 	}
 	if res.Complete {
@@ -515,7 +515,7 @@ func TestASetThatRanOutOfBudgetPartWayIsNotComplete(t *testing.T) {
 	req := liveStagingReq(t, ctx, "slow", "after")
 	req.Budget.TotalTimeoutSec = 1
 	req.Budget.PerCommandTimeoutSec = 1
-	if ok, why := req.validate(); !ok {
+	if ok, why := req.Validate(); !ok {
 		t.Fatalf("fixture: %s", why)
 	}
 
@@ -523,7 +523,7 @@ func TestASetThatRanOutOfBudgetPartWayIsNotComplete(t *testing.T) {
 	if !ok {
 		t.Fatal("no result")
 	}
-	if res.Commands[1].Outcome != stagingBudgetExceeded {
+	if res.Commands[1].Outcome != wire.StagingBudgetExceeded {
 		t.Fatalf("second outcome %q, want budget_exceeded", res.Commands[1].Outcome)
 	}
 	if res.Complete {
@@ -534,7 +534,7 @@ func TestASetThatRanOutOfBudgetPartWayIsNotComplete(t *testing.T) {
 	}
 	// The command that ran is still reported as it ended. On its own it cannot
 	// discharge a two-command obligation, and Complete is what says so.
-	if res.Commands[0].Outcome != stagingExitedZero {
+	if res.Commands[0].Outcome != wire.StagingExitedZero {
 		t.Errorf("first outcome %q", res.Commands[0].Outcome)
 	}
 }
@@ -567,14 +567,14 @@ func TestParallelCandidatesDoNotShareStagingState(t *testing.T) {
 	stub := newStubSandbox(t)
 	stub.script("pytest -q", stubEffect{ExitCode: 0})
 	ctx := stagingCtx(t, stub)
-	requests := make([]stagingRequest, 4)
+	requests := make([]wire.StagingRequest, 4)
 	for i := range requests {
 		requests[i] = liveStagingReq(t, ctx, "pytest -q")
 		requests[i].Identity.CandidateInstanceID = "req-stage:inv:1:cand-" + string(rune('a'+i))
 	}
 
 	var wg sync.WaitGroup
-	results := make([]stagingResult, len(requests))
+	results := make([]wire.StagingResult, len(requests))
 	for i := range requests {
 		wg.Add(1)
 		go func(i int) {
@@ -586,7 +586,7 @@ func TestParallelCandidatesDoNotShareStagingState(t *testing.T) {
 
 	seen := map[string]bool{}
 	for i, res := range results {
-		if len(res.Commands) != 1 || res.Commands[0].Outcome != stagingExitedZero {
+		if len(res.Commands) != 1 || res.Commands[0].Outcome != wire.StagingExitedZero {
 			t.Errorf("candidate %d: %+v", i, res.Commands)
 			continue
 		}
@@ -720,7 +720,7 @@ func TestTheExecutorCannotDeclareItsOwnResultTrusted(t *testing.T) {
 	// "exited_zero" is a staging word, not an execution outcome. The executor's
 	// outcome is read as unclassified, so the run shows nothing and its exit
 	// code is never scored.
-	if res.Commands[0].Outcome != stagingUnobservable {
+	if res.Commands[0].Outcome != wire.StagingUnobservable {
 		t.Errorf("outcome %q; the executor's own claim was believed", res.Commands[0].Outcome)
 	}
 	if len(cleanPasses(res)) != 0 {
@@ -732,4 +732,15 @@ func TestTheExecutorCannotDeclareItsOwnResultTrusted(t *testing.T) {
 			t.Errorf("the executor's claim survived into the result: %q", banned)
 		}
 	}
+}
+
+// cleanPasses names the commands the live path counts as passed.
+func cleanPasses(res wire.StagingResult) []string {
+	var ids []string
+	for _, r := range res.Commands {
+		if r.PassedClean() {
+			ids = append(ids, r.ObligationID)
+		}
+	}
+	return ids
 }

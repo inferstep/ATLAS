@@ -49,11 +49,11 @@ type stagedCommandFulfillment struct {
 // here -- a fact recorded as "unmet" by the caller, not softened into a
 // weaker kind of evidence.
 func recordStagedCommandFulfillment(ctx *AgentContext, o taskcontract.TaskObligation,
-	r stagingCommandResult, id stagingIdentity) {
+	r wire.StagingCommandResult, id wire.StagingIdentity) {
 	if ctx == nil {
 		return
 	}
-	if !r.passedClean() {
+	if !r.PassedClean() {
 		return
 	}
 	if o.Kind != taskcontract.ObligationDeclaredCommand || r.ObligationID != o.ID {
@@ -65,7 +65,7 @@ func recordStagedCommandFulfillment(ctx *AgentContext, o taskcontract.TaskObliga
 	if r.CommandIdentity == "" || r.CommandIdentity != contentSHA256(o.Subject) {
 		return
 	}
-	if ok, _ := id.complete(); !ok {
+	if ok, _ := id.Complete(); !ok {
 		return
 	}
 	// The overlay must have held the candidate itself: staging compares this

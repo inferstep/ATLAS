@@ -4,6 +4,8 @@ GH #146: after pointing ATLAS at a host-run llama-server, the reporter hit
 "issues with embeddings and the PC-202 hidden-states patch". Nothing in
 `atlas doctor` looked at either, so the run reported everything passing and
 the problem surfaced later as lens scores that were plausible and meaningless.
+The default image now builds stock llama.cpp, so doctor checks the embedding
+only: the lens does not need the per-layer hidden states.
 """
 import pytest
 
@@ -36,7 +38,7 @@ def probe(monkeypatch):
     return _set
 
 
-def test_a_server_with_both_capabilities_passes(probe):
+def test_a_server_with_embeddings_passes(probe):
     probe(_Probe(dim=3840, patch=True))
     r = doctor.check_inference_contract()
     assert r.status == "pass"
@@ -47,14 +49,15 @@ def test_missing_embeddings_warns_and_names_the_flag(probe):
     probe(_Probe(dim=0, patch=True))
     r = doctor.check_inference_contract()
     assert r.status == "warn"
-    assert "--embeddings" in r.message
+    assert "--embeddings --pooling none" in r.message
 
 
-def test_missing_hidden_states_warns_and_names_pc202(probe):
+def test_stock_llama_without_per_layer_hidden_states_passes(probe):
+    """The default image builds stock llama.cpp: no per-layer hidden states."""
     probe(_Probe(dim=3840, patch=False))
     r = doctor.check_inference_contract()
-    assert r.status == "warn"
-    assert "PC-202" in r.message
+    assert r.status == "pass"
+    assert "hidden" not in r.message
 
 
 def test_it_warns_rather_than_fails(probe):

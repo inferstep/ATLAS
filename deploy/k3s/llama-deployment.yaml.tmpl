@@ -38,7 +38,7 @@ spec:
         - {name: PORT,            value: "${ATLAS_LLAMA_PORT}"}
         - {name: CONTEXT_LENGTH,  value: "${ATLAS_CONTEXT_LENGTH}"}
         - {name: PARALLEL_SLOTS,  value: "${ATLAS_PARALLEL_SLOTS}"}
-        # PC-202: per-layer residual scoring needs --embeddings; the
+        # Lens scoring needs --embeddings; the
         # entrypoint already adds it. ASA control vector at
         # /models/ast_edit_steering.gguf is picked up automatically by
         # the entrypoint when present.

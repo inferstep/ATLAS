@@ -169,6 +169,9 @@ if args[:2] == ["image", "inspect"]:
                        "Config": {"Labels": {"org.opencontainers.image.revision": built.get(name, head_now())}}}]))
 if args[0] == "compose" and "logs" in args:
     print("the last lines of the log of " + args[-1])
+if args[-6:] == ["exec", "-T", "llama-server", "printenv", "CONTEXT_LENGTH", "PARALLEL_SLOTS"]:
+    print("a compose warning", 98304, 3, sep=chr(10))
+    sys.exit(0)
 if "exec" in args:
     url = args[-1]
     said = plan["answers"][("proxy" if ":8090" in url else "lens") + url[url.rindex("/"):]]
@@ -245,7 +248,8 @@ class Night:
     def __init__(self, root, python=sys.executable, from_the_tree=False, github=0, **plan):
         self.root = root
         self.dir = root / "nightly"
-        self.lock = root / "card.lock"
+        # The lock of the card is the lock of a queue whose folder is root, as ~/atlas-queue/lock on the server.
+        self.lock = root / "lock"
         self.script = SCRIPT
         (root / "bin").mkdir()
         (root / "stand-ins").mkdir()
@@ -272,8 +276,10 @@ class Night:
             (tree / "scripts").mkdir()
             (tree / "docker-compose.yml").write_text("services: {}\n")
             self.script = Path(shutil.copy(SCRIPT, tree / "scripts" / "nightly_run.py"))
-            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py"):
-                shutil.copy(SCRIPT.with_name(beside), tree / "scripts" / beside)
+            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py",
+                           "server/atlas_queue.py"):
+                (tree / "scripts" / beside).parent.mkdir(exist_ok=True)
+                shutil.copy(SCRIPT.parent / beside, tree / "scripts" / beside)
         self.plan = {"head": HEAD, "built_from": {}, "driver_rows": rows(), "tests": {"tests": MODEL_TESTS}, **plan,
                      "answers": {**WHOLE, **plan.get("answers", {})}}
         (root / "plan.json").write_text(json.dumps(self.plan))
@@ -282,9 +288,9 @@ class Night:
         # No wait in a test unless the test asks for one: an argument that is given again holds.
         # And room is asked of the folder of the test, with no number: the disk of the machine that runs the tests
         # says nothing about the run.
-        return [sys.executable, str(self.script), "--dir", str(self.dir), "--lock", str(self.lock),
+        return [sys.executable, str(self.script), "--dir", str(self.dir), "--queue", str(self.root),
                 "--python", str(self.root / "bin" / "python-for-the-run"),
-                "--image-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
+                "--image-wait-minutes", "0", "--yield-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
 
     def room(self):
         return ["--docker-folder", str(self.root), "--first-set-gb", "0", "--reserve-gb", "0"]
@@ -370,7 +376,7 @@ ONE_HEAD = ["git fetch", "git checkout", "git rev-parse"]
 # For each image: the registry is asked for the digest of the tag, the room of the pull is read, the image is
 # pulled by that digest, it gets the run's own name, and the commit that it was built from is read.
 IMAGES = ["image digest", "image room", "image pull", "image name", "image inspect"] * 5
-WITH_THE_CARD = ["card", "stack up", "ask", "driver", "tests", "ask", "logs", "stack down"]
+WITH_THE_CARD = ["card", "stack up", "ask", "driver", "ask", "tests", "ask", "logs", "stack down"]
 
 
 def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(tmp_path):
@@ -445,7 +451,9 @@ def test_the_stack_has_a_name_and_ports_of_its_own_and_the_driver_and_the_tests_
     assert said["--workspace"] == str(night.dir / "workspace" / "_reliability")
     assert said["--commit"] == HEAD
     tests = next(call for call in calls if call["args"][:2] == ["-m", "pytest"])
-    assert tests["args"][2:5] == ["-m", "integration", "tests/infrastructure/test_llm.py"]
+    assert tests["args"][2:6] == ["-m", "integration", *nightly.TESTS.files]
+    assert tests["environment"]["ATLAS_CTX_SIZE"] == "98304"
+    assert tests["environment"]["ATLAS_PARALLEL_SLOTS"] == "3"
     assert tests["env"]["SANDBOX_URL"] == "http://127.0.0.1:18020"
     assert tests["env"]["LLAMA_URL"] == "http://127.0.0.1:18080"
     assert tests["env"]["ATLAS_PROXY_URL"] == "http://127.0.0.1:18090"
@@ -549,16 +557,42 @@ def test_when_the_branch_moves_during_the_wait_the_run_measures_its_new_head(tmp
 
 # --- the card -----------------------------------------------------------------------------------------------------
 
-def test_when_another_run_holds_the_lock_the_run_starts_no_stack_and_says_so(tmp_path):
+def test_when_a_run_that_does_not_give_way_holds_the_lock_the_night_asks_waits_and_names_it(tmp_path):
     night = Night(tmp_path)
+    (tmp_path / "holder.json").write_text(json.dumps({"what": "a planted-fault run", "yields": True}))
     with open(night.lock, "a") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        night.run()
+        night.run("--yield-wait-minutes", "0.02")
     assert night.done.returncode == 0
-    assert night.report["result"] == "not run: the card was in use"
+    assert "the queue is held (a planted-fault run): asked for it" in night.done.stdout
+    assert night.report["result"] == "not run: the card was in use (held by a planted-fault run)"
+    assert night.report["held_by"] == "a planted-fault run"
     # What needs no card was done; the card was not read and no stack was started or stopped.
     assert night.did() == ["git clone"] + ONE_HEAD + ["look"] + IMAGES
     assert "stack_stopped" not in night.report
+    # The request of the night ends with the night, so the queue's jobs run again.
+    assert not (tmp_path / "yield").exists()
+
+
+def test_a_queued_job_that_holds_the_lock_gives_way_to_the_night(tmp_path):
+    night = Night(tmp_path)
+    job = subprocess.Popen([sys.executable, str(ROOT / "scripts" / "server" / "atlas_queue.py"), "dev",
+                            "--queue", str(night.lock.parent), "--poll-seconds", "0.1", "--", "sh", "-c",
+                            'trap "touch stopped; exit 0" TERM; touch started; while true; do sleep 0.1; done'],
+                           cwd=tmp_path)
+    try:
+        deadline = time.monotonic() + 20
+        while not (tmp_path / "started").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        night.run("--yield-wait-minutes", "1")
+        assert job.wait(timeout=20) == 0
+    finally:
+        # SIGTERM, not SIGKILL: the queue passes it on to the job's own process group.
+        job.terminate()
+        job.wait(timeout=20)
+    assert (tmp_path / "stopped").exists()
+    assert night.report["result"] == "passed"
+    assert not (tmp_path / "yield").exists()
 
 
 def test_when_a_process_holds_the_card_the_run_starts_no_stack_and_gives_the_amount(tmp_path):
@@ -735,7 +769,7 @@ def test_a_run_that_measured_faults_fails_and_names_each_fault(tmp_path):
     assert night.done.returncode == 1
     assert night.report["result"] == ("failed: add_function: 1 defect(s) of the harness; 13 tests were collected, and there "
                                       f"are {MODEL_TESTS}; 2 test(s) failed")
-    assert night.did()[-5:] == ["driver", "tests", "ask", "logs", "stack down"]
+    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
 
 
 def test_a_night_with_failed_tests_names_them(tmp_path):
@@ -929,7 +963,7 @@ def test_the_run_writes_only_inside_its_own_folder(tmp_path):
     night.run()
     after = sorted(str(path.relative_to(tmp_path)) for path in tmp_path.rglob("*") if night.dir not in path.parents and path != night.dir)
     # Outside the folder: the lock file of the card, at the place the run was given, and the stand-ins' own list of calls.
-    assert sorted(set(after) - set(before)) == ["calls.log", "card.lock"]
+    assert sorted(set(after) - set(before)) == ["calls.log", "lock"]
 
 
 def test_the_stand_ins_start_where_the_path_of_python_holds_a_space(tmp_path):
@@ -1011,7 +1045,7 @@ def test_a_service_that_is_not_whole_at_the_end_fails_the_run_and_the_result_nam
     night = Night(tmp_path, answers={"proxy/ready": [WHOLE["proxy/ready"], proxy_says(v3=False)]}).run()
     assert night.done.returncode == 1
     assert night.report["result"] == "failed: at the end of the run the proxy says that v3-service is not ready"
-    assert night.did()[-5:] == ["driver", "tests", "ask", "logs", "stack down"]
+    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
     assert night.report["not_whole_at_the_end"] == ["the proxy says that v3-service is not ready"]
 
 
@@ -1026,7 +1060,7 @@ def test_a_lens_with_no_calibration_is_in_the_report_and_does_not_fail_the_run(t
 
 def test_each_service_is_asked_inside_its_own_container_of_the_runs_own_stack(tmp_path):
     night = Night(tmp_path).run()
-    asked = [call["args"] for call in night.calls() if "exec" in call["args"]]
+    asked = [call["args"] for call in night.calls() if "exec" in call["args"] and "curl" in call["args"]]
     assert len(asked) == 2 * len(nightly.QUESTIONS)
     for args, (service, url) in zip(asked, list(nightly.QUESTIONS.values()) * 2):
         assert args[args.index("-p") + 1] == "atlas-nightly"
@@ -1285,7 +1319,7 @@ def test_the_three_tasks_are_tasks_of_the_driver():
 def test_the_tests_of_the_run_are_the_group_that_needs_a_real_model_and_the_judge_is_the_one_beside_the_script():
     assert nightly.JUDGE == SCRIPT.resolve().with_name("tests_counted.py")
     assert nightly.TESTS is nightly.counted.GROUPS["model"]
-    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py",)
+    assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py", "tests/infrastructure/test_engine_conformance.py")
 
 
 def test_every_port_and_every_image_of_the_compose_file_is_one_the_run_knows():

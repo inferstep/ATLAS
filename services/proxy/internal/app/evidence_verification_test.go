@@ -72,16 +72,16 @@ func (f *verificationFixture) request() verificationEvidenceRequest {
 	generation, stateHash := workspaceIdentity(f.ctx)
 	return verificationEvidenceRequest{
 		Obligation: f.obl,
-		Result: stagingCommandResult{
+		Result: wire.StagingCommandResult{
 			CommandIdentity:  contentSHA256(f.obl.Subject),
 			ObligationID:     f.obl.ID,
 			Index:            0,
 			Count:            1,
-			Outcome:          stagingExitedZero,
+			Outcome:          wire.StagingExitedZero,
 			TargetHashBefore: f.hash, TargetHashAfter: f.hash,
 			WorkspaceHashBefore: "ws-before", WorkspaceHashAfter: "ws-before",
 		},
-		Identity: stagingIdentity{
+		Identity: wire.StagingIdentity{
 			RequestID:           "req-fixture",
 			InvocationID:        "inv-1",
 			CandidateInstanceID: "cand-1",
@@ -242,7 +242,7 @@ func TestARunThatDoesNotBindExactlyProducesNothing(t *testing.T) {
 		{"no workspace state", func(r *verificationEvidenceRequest) { r.Identity.WorkspaceStateHash = "" }},
 		{"result about another obligation", func(r *verificationEvidenceRequest) { r.Result.ObligationID = "other" }},
 		{"unknown outcome", func(r *verificationEvidenceRequest) {
-			r.Result.Outcome = stagingCommandOutcome("something_new")
+			r.Result.Outcome = wire.StagingCommandOutcome("something_new")
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -315,22 +315,22 @@ func TestOnlyACleanForegroundSuccessAuthorizes(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// change turns the fixture's clean exit zero into this row's ending.
-		change func(r *stagingCommandResult)
+		change func(r *wire.StagingCommandResult)
 	}{
-		{"exited non-zero", func(r *stagingCommandResult) { r.Outcome = stagingExitedNonZero }},
-		{"timed out", func(r *stagingCommandResult) { r.Outcome = stagingTimedOut }},
-		{"cancelled", func(r *stagingCommandResult) { r.Outcome = stagingCancelled }},
-		{"refused", func(r *stagingCommandResult) { r.Outcome = stagingRefused }},
-		{"mutated target", func(r *stagingCommandResult) { r.Outcome = stagingMutatedTarget }},
-		{"mutated workspace", func(r *stagingCommandResult) { r.Outcome = stagingMutatedWorkspace }},
-		{"unobservable", func(r *stagingCommandResult) { r.Outcome = stagingUnobservable }},
-		{"budget exceeded", func(r *stagingCommandResult) { r.Outcome = stagingBudgetExceeded }},
-		{"unavailable", func(r *stagingCommandResult) { r.Outcome = stagingUnavailable }},
-		{"exit zero that rewrote the candidate", func(r *stagingCommandResult) {
+		{"exited non-zero", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingExitedNonZero }},
+		{"timed out", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingTimedOut }},
+		{"cancelled", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingCancelled }},
+		{"refused", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingRefused }},
+		{"mutated target", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingMutatedTarget }},
+		{"mutated workspace", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingMutatedWorkspace }},
+		{"unobservable", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingUnobservable }},
+		{"budget exceeded", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingBudgetExceeded }},
+		{"unavailable", func(r *wire.StagingCommandResult) { r.Outcome = wire.StagingUnavailable }},
+		{"exit zero that rewrote the candidate", func(r *wire.StagingCommandResult) {
 			r.MutatedTarget, r.MutatedWorkspace = true, true
 			r.TargetHashAfter = contentSHA256("rewritten\n")
 		}},
-		{"exit zero that changed an input", func(r *stagingCommandResult) { r.MutatedWorkspace = true }},
+		{"exit zero that changed an input", func(r *wire.StagingCommandResult) { r.MutatedWorkspace = true }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newVerificationFixture(t)
