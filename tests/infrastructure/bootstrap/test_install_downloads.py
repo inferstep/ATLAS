@@ -267,7 +267,7 @@ def install_sh_function(name):
 def run_install_sh(folder, body, tmpdir_name="tmp"):
     """Run `body` in bash after install.sh's pins. The run finds only the commands in `folder`."""
     # k3s and helm are not on this path, so the functions install them.
-    for name in ["bash", "sh", "cp", "cut", "grep", "gzip", "mktemp", "rm", "sha256sum", "tar"]:
+    for name in ["bash", "sh", "cp", "grep", "gzip", "mktemp", "rm", "sha256sum", "tar"]:
         (folder / name).symlink_to(shutil.which(name))
     tmpdir = folder / tmpdir_name
     tmpdir.mkdir()
