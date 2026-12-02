@@ -14,7 +14,9 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "atlas-bootstrap.sh"
-TEXT = SCRIPT.read_text(encoding="utf-8")
+STEPS = SCRIPT.parent / "install" / "bootstrap-checkout-steps.sh"
+# The bootstrap defines the retry settings. Both scripts call retry_download.
+TEXT = SCRIPT.read_text(encoding="utf-8") + STEPS.read_text(encoding="utf-8")
 LOGS = 'log_info() { echo "INFO $*"; }\nlog_ok() { echo "OK $*"; }\nlog_warn() { echo "WARN $*"; }\nlog_err() { echo "ERR $*"; }\n'
 TIMED_OUT = "ERROR: HTTPSConnectionPool(host='pypi.org', port=443): Read timed out."
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -22,13 +24,13 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootst
 
 def function(name):
     found = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", TEXT, re.M | re.S)
-    assert found, f"{name}() is not in scripts/atlas-bootstrap.sh"
+    assert found, f"{name}() is not in {SCRIPT.name} or {STEPS.name}"
     return found.group(0)
 
 
 def setting(name):
     found = re.search(rf"^{name}='[^'\n]*'\n", TEXT, re.M)
-    assert found, f"{name} is not set in scripts/atlas-bootstrap.sh"
+    assert found, f"{name} is not set in {SCRIPT.name} or {STEPS.name}"
     return found.group(0)
 
 
