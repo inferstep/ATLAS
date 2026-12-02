@@ -5,11 +5,11 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-BOOTSTRAP = ROOT / "scripts" / "atlas-bootstrap.sh"
+STEPS = ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh"
 
 
 def shell_function(name):
-    return re.search(rf"^{name}\(\) \{{.*?^\}}", BOOTSTRAP.read_text(), re.M | re.S).group()
+    return re.search(rf"^{name}\(\) \{{.*?^\}}", STEPS.read_text(), re.M | re.S).group()
 
 
 FUNCTIONS = ("env_file_value", "set_env_file_value", "keep_or_set_env_file_value", "ensure_service_token")

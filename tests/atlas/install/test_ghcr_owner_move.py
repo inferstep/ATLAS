@@ -224,9 +224,9 @@ def test_config_migrate_dry_run_reports_without_writing(tmp_path, capsys):
 
 
 def _bootstrap_function(name):
-    text = (REPO / "scripts" / "atlas-bootstrap.sh").read_text()
+    text = (REPO / "scripts" / "install" / "bootstrap-checkout-steps.sh").read_text()
     m = re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", text, re.M | re.S)
-    assert m, f"{name}() not found in atlas-bootstrap.sh"
+    assert m, f"{name}() not found in bootstrap-checkout-steps.sh"
     return m.group(0)
 
 

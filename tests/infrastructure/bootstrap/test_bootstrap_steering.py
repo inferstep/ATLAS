@@ -7,16 +7,16 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-BOOTSTRAP = ROOT / "scripts" / "atlas-bootstrap.sh"
+STEPS = ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh"
 needs_getent = pytest.mark.skipif(shutil.which("getent") is None, reason="the bootstrap runs on Linux")
 
 
 def shell_function(name):
-    return re.search(rf"^{name}\(\) \{{.*?^\}}", BOOTSTRAP.read_text(), re.M | re.S).group()
+    return re.search(rf"^{name}\(\) \{{.*?^\}}", STEPS.read_text(), re.M | re.S).group()
 
 
 def test_the_steering_build_runs_as_the_target_user():
-    script = BOOTSTRAP.read_text()
+    script = STEPS.read_text()
     start = script.index('docker run --rm "${gpu_run_args[@]}"')
     run = script[start:script.index("--entrypoint llama-cvector-generator")]
 
