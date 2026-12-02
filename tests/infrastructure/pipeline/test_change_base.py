@@ -17,7 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 USERS = ("integrity.yml", "checks-ran.yml", "golangci-lint.yml", "hadolint.yml", "dev-results-check.yml", "dependency-review.yml", "fix-tests.yml",
-         "smoke-result.yml")
+         "smoke-result.yml", "codeql.yml")
 
 
 def load(name):
