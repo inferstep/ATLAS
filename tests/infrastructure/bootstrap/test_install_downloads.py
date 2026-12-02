@@ -122,21 +122,12 @@ def test_another_go_version_is_unpacked_when_it_matches_atlas_go_sha256(tmp_path
 
 
 INSTALL_SH_TEXT = SCRIPTS[1].read_text(encoding="utf-8")
-INSTALL_SH_PINS = ["K3S_VERSION", "K3S_INSTALLER_SHA256", "HELM_VERSION", "HELM_INSTALLER_SHA256", "GPU_OPERATOR_VERSION"]
-# The installers that the curl stand-in serves in the K3s and Helm tests. Each one writes down how it ran.
+INSTALL_SH_PINS = ["K3S_VERSION", "K3S_INSTALL_SHA256", "HELM_VERSION", "HELM_SHA256_AMD64", "HELM_SHA256_ARM64", "GPU_OPERATOR_VERSION"]
 K3S_INSTALLER = 'echo "INSTALL_K3S_VERSION=$INSTALL_K3S_VERSION $*" > installer.ran\n'
-HELM_INSTALLER = """echo "DESIRED_VERSION=$DESIRED_VERSION" > installer.ran
-# Like get-helm-3, it puts helm on the path. This helm only writes down its arguments.
-cat > helm <<'END'
-#!/bin/bash
-echo "$*" >> helm.calls
-END
-chmod +x helm
-"""
 
 
 def install_sh_pin(name):
-    found = re.search(rf"^{name}='([^'\n]*)'$", INSTALL_SH_TEXT, re.M)
+    found = re.search(rf"""^{name}=['"]([^'"\n]+)['"]$""", INSTALL_SH_TEXT, re.M)
     assert found, f"{name} is not set in scripts/install/install.sh"
     return found.group(1)
 
@@ -150,7 +141,7 @@ def install_sh_function(name):
 def run_install_sh(folder, body):
     """Run `body` in bash after install.sh's pins. The run finds only the commands in `folder`."""
     # k3s and helm are not on this path, so the functions install them.
-    for name in ["bash", "sh", "cat", "chmod", "cp", "grep", "mktemp", "rm", "sha256sum"]:
+    for name in ["bash", "sh", "cp", "grep", "gzip", "mktemp", "rm", "sha256sum", "tar"]:
         (folder / name).symlink_to(shutil.which(name))
     (folder / "tmp").mkdir()
     script = ("set -euo pipefail\n" + 'log_info() { echo "INFO $*"; }\nlog_error() { echo "ERROR $*"; }\n'
@@ -168,10 +159,10 @@ def run_install_sh(folder, body):
 def test_a_k3s_installer_that_did_not_download_or_does_not_match_its_sha256_does_not_run(tmp_path, curl_status, sha256):
     curl_stand_in(tmp_path, served=K3S_INSTALLER, status=curl_status)
     done = run_install_sh(tmp_path, install_sh_function("install_k3s")
-                          + f"SKIP_K3S=false\nK3S_INSTALLER_SHA256='{sha256}'\ninstall_k3s\n")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n")
     assert done.returncode == 1, done.stdout + done.stderr
     assert done.stdout.splitlines()[-1] == ("ERROR The K3s installer did not download, or it does not match "
-                                            "K3S_INSTALLER_SHA256. It did not run.")
+                                            "K3S_INSTALL_SHA256. It did not run.")
     assert not (tmp_path / "installer.ran").exists()
     assert list((tmp_path / "tmp").iterdir()) == []
 
@@ -182,7 +173,7 @@ def test_a_k3s_installer_that_matches_its_sha256_runs_with_the_pinned_version(tm
     stand_in(tmp_path, "sleep", "exit 0\n")
     sha256 = hashlib.sha256(K3S_INSTALLER.encode()).hexdigest()
     done = run_install_sh(tmp_path, install_sh_function("install_k3s")
-                          + f"SKIP_K3S=false\nK3S_INSTALLER_SHA256='{sha256}'\ninstall_k3s\n")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n")
     assert done.returncode == 0, done.stdout + done.stderr
     k3s_version = install_sh_pin("K3S_VERSION")
     assert (f"https://raw.githubusercontent.com/k3s-io/k3s/{k3s_version}/install.sh"
@@ -192,37 +183,42 @@ def test_a_k3s_installer_that_matches_its_sha256_runs_with_the_pinned_version(tm
 
 
 @pytest.mark.parametrize(("curl_status", "sha256"), [
-    # curl writes a matching file and then fails, so only the failed download can stop the step.
-    pytest.param(22, hashlib.sha256(HELM_INSTALLER.encode()).hexdigest(), id="a-failed-download"),
+    pytest.param(22, DOWNLOADED_SHA256, id="a-failed-download"),
     pytest.param(0, "0" * 64, id="a-sha256-mismatch"),
 ])
-def test_a_helm_installer_that_did_not_download_or_does_not_match_its_sha256_does_not_run(tmp_path, curl_status,
-                                                                                           sha256):
-    curl_stand_in(tmp_path, served=HELM_INSTALLER, status=curl_status)
-    # The cluster has a GPU only after helm has run.
-    stand_in(tmp_path, "kubectl", "[ -e helm.calls ] && echo '\"nvidia.com/gpu\"'\n")
-    done = run_install_sh(tmp_path, install_sh_function("check_gpu_available") + install_sh_function("install_gpu_operator")
-                          + f"SKIP_GPU=false\nHELM_INSTALLER_SHA256='{sha256}'\ninstall_gpu_operator\n")
+def test_a_failed_helm_download_or_wrong_hash_stops_before_extraction(tmp_path, curl_status, sha256):
+    curl_stand_in(tmp_path, status=curl_status)
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "install", ": > install.called\n")
+    done = run_install_sh(tmp_path, install_sh_function("install_helm")
+                          + f"HELM_SHA256_AMD64='{sha256}'\ninstall_helm\n")
     assert done.returncode == 1, done.stdout + done.stderr
-    assert done.stdout.splitlines()[-1] == ("ERROR The Helm installer did not download, or it does not match "
-                                            "HELM_INSTALLER_SHA256. It did not run.")
-    assert not (tmp_path / "installer.ran").exists()
-    assert not (tmp_path / "helm").exists()
+    assert "The Helm archive did not download or did not match its pinned SHA-256" in done.stdout
+    assert not (tmp_path / "install.called").exists()
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
-def test_a_helm_installer_that_matches_its_sha256_runs_with_the_pinned_version(tmp_path):
-    curl_stand_in(tmp_path, served=HELM_INSTALLER)
-    # The cluster has a GPU only after helm has run.
+@pytest.mark.parametrize(("machine", "arch"), [("x86_64", "amd64"), ("aarch64", "arm64")])
+def test_a_matching_helm_archive_installs_and_runs_the_pinned_gpu_chart(tmp_path, machine, arch):
+    curl_stand_in(tmp_path)
+    archive = tmp_path / "served.txt"
+    release = tmp_path / f"linux-{arch}"
+    release.mkdir()
+    stand_in(release, "helm", 'echo "$*" >> helm.calls\n')
+    subprocess.run(["tar", "-czf", archive, "-C", tmp_path, release.name], check=True)
+    sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    stand_in(tmp_path, "uname", f"echo {machine}\n")
+    # Check the real destination and permissions, then install inside the test directory.
+    stand_in(tmp_path, "install", '[[ $1 == -m && $2 == 0755 && $4 == /usr/local/bin/helm ]] || exit 1\n'
+                                  'exec /usr/bin/install -m "$2" "$3" helm\n')
     stand_in(tmp_path, "kubectl", "[ -e helm.calls ] && echo '\"nvidia.com/gpu\"'\n")
-    sha256 = hashlib.sha256(HELM_INSTALLER.encode()).hexdigest()
-    done = run_install_sh(tmp_path, install_sh_function("check_gpu_available") + install_sh_function("install_gpu_operator")
-                          + f"SKIP_GPU=false\nHELM_INSTALLER_SHA256='{sha256}'\ninstall_gpu_operator\n")
+    done = run_install_sh(tmp_path, install_sh_function("install_helm") + install_sh_function("check_gpu_available")
+                          + install_sh_function("install_gpu_operator")
+                          + f"SKIP_GPU=false\nHELM_SHA256_{arch.upper()}='{sha256}'\ninstall_gpu_operator\n")
     assert done.returncode == 0, done.stdout + done.stderr
     helm_version = install_sh_pin("HELM_VERSION")
-    assert (f"https://raw.githubusercontent.com/helm/helm/{helm_version}/scripts/get-helm-3"
-            in (tmp_path / "curl.calls").read_text())
-    assert (tmp_path / "installer.ran").read_text() == f"DESIRED_VERSION={helm_version}\n"
+    assert f"https://get.helm.sh/helm-{helm_version}-linux-{arch}.tar.gz" in (tmp_path / "curl.calls").read_text()
     assert (f"install gpu-operator nvidia/gpu-operator --version {install_sh_pin('GPU_OPERATOR_VERSION')} "
             in (tmp_path / "helm.calls").read_text())
     assert list((tmp_path / "tmp").iterdir()) == []
