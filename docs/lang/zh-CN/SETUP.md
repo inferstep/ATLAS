@@ -28,7 +28,7 @@
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | 预览 —— 预期只有 CPU 级性能 |
 | Intel Mac（2020 年前） | macOS | [方式 1：Docker - Vulkan](#vulkan跨厂商回退) | 不支持 —— 需要 Docker Desktop（未测试）；Metal 仅限 Apple Silicon |
 | 仅 CPU、无 GPU | 任意 | [仅 CPU 安装](#cpu-only) | 预览 —— 仅用于冒烟测试，非常慢 |
-| Kubernetes 集群 | Linux | [方式 3：K3s](#方式-3k3s) | 预览 —— 模板经 CI 校验；没有自动化的真实集群测试 |
+| Kubernetes 集群 | Linux | [方式 3：K3s](#方式-3k3s) | 预览。CI 检查模板以及 K3s 和 Helm 的安装 |
 | 裸机 / 开发环境 | Linux | [方式 2：裸机](#方式-2裸机) | 预览 —— 仅手动验证 |
 
 没有找到你的环境？请附上 `uname -a` 输出和 `lspci | grep -i vga`（Linux）/ `system_profiler SPDisplaysDataType`（Mac）提交一个 issue，我们会补上对应的行。
@@ -601,7 +601,7 @@ atlas    # Checks atlas-proxy is reachable, then launches the TUI
 
 ## 方式 3：K3s
 
-支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。预览 (Preview) 级别 —— 模板在 CI 中校验并渲染；没有自动化的真实集群测试。
+支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。此方式处于预览阶段。CI 渲染模板，安装 K3s 和 Helm，并检查节点是否处于 Ready 状态。测试不涵盖 GPU Operator 或 ATLAS 在集群上的部署。
 
 > **网络暴露。** 此方式将全部五个服务以 NodePort 发布（默认 `30080`、`32735`、`31144`、`30070`、`30820`）。NodePort 会在节点的每个网络地址上应答，而不仅是 `127.0.0.1`，因此同一网络上的其他机器可以访问这些服务。K3s 模板不挂载服务令牌，因此在此方式下没有任何服务检查令牌。请仅在可信网络上使用此方式，或用主机防火墙对其他机器关闭这些端口。Docker Compose 方式会把每个发布的端口绑定到 `127.0.0.1`。
 

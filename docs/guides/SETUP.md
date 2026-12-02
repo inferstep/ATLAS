@@ -22,7 +22,7 @@ The install steps depend on your hardware + OS. Find the row that matches your s
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | Preview — expect CPU-tier perf |
 | Intel Mac (pre-2020) | macOS | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Unsupported — requires Docker Desktop (untested); Metal is Apple-Silicon-only |
 | CPU only, no GPU | any | [CPU-only install](#cpu-only) | Preview — smoke-test only, very slow |
-| Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview — templates CI-validated; no automated live-cluster test |
+| Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview. CI checks the templates and the K3s and Helm install. |
 | Bare-metal / development | Linux | [Method 2: Bare Metal](#method-2-bare-metal) | Preview — manual validation only |
 
 Don't see your setup? File an issue with `uname -a` output and `lspci | grep -i vga` (Linux) / `system_profiler SPDisplaysDataType` (Mac) and we'll add a row.
@@ -646,7 +646,9 @@ atlas    # Checks atlas-proxy is reachable, then launches the TUI
 
 ## Method 3: K3s
 
-Kubernetes deployment with GPU scheduling, health probes, and resource limits. Preview — templates are validated and rendered in CI; there is no automated live-cluster test.
+Kubernetes deployment with GPU scheduling, health probes, and resource limits. This method is in preview.
+CI renders the templates, installs K3s and Helm, and checks that a node is Ready.
+The GPU Operator and the deployment of ATLAS on the cluster remain outside this test.
 
 > **Network exposure.** This method publishes all five services as NodePorts (defaults `30080`, `32735`, `31144`, `30070`, `30820`). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The K3s templates do not mount the service token, so no service checks a token on this method. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
 

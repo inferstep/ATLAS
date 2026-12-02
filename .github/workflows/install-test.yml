@@ -235,3 +235,49 @@ jobs:
 
               echo "=== sudo/non-root repeat install: PASS ==="
             '
+
+  k3s-helm:
+    name: K3s and Helm from the pins
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the download guard and install the pinned releases
+        working-directory: scripts/install
+        run: |
+          # Keep the relative library path and omit the call that starts the full installer.
+          test "$(tail -n 1 install.sh)" = 'main "$@"'
+          sed '$d' install.sh > install-functions.sh
+
+          # A bad checksum must stop the installer before the K3s binary reaches the host.
+          sed "s/^K3S_INSTALL_SHA256=.*/K3S_INSTALL_SHA256=$(printf '%064d' 0)/" install-functions.sh > wrong-hash.sh
+          if sudo LC_ALL=C bash -ec 'source ./wrong-hash.sh; SKIP_K3S=false; install_k3s' > wrong-hash.log 2>&1; then
+            cat wrong-hash.log
+            echo "::error::The K3s installer accepted the wrong checksum"
+            exit 1
+          fi
+          cat wrong-hash.log
+          grep -Fq ': FAILED' wrong-hash.log
+          if command -v k3s; then
+            echo "::error::K3s is on PATH after the failed install"
+            exit 1
+          fi
+
+          # Point the runner's kubectl at the cluster that install_k3s starts.
+          sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml bash -e <<'ROOT'
+          source ./install-functions.sh
+          SKIP_K3S=false
+          install_k3s
+          install_helm
+
+          # Check the installed binaries against the pins and read the node status from the cluster.
+          k3s --version | grep -F "k3s version $K3S_VERSION "
+          helm_release=$(/usr/local/bin/helm version --short)
+          if [[ "${helm_release%%+*}" != "$HELM_VERSION" ]]; then
+            echo "::error::Expected Helm $HELM_VERSION, found $helm_release"
+            exit 1
+          fi
+          kubectl get nodes --no-headers | awk '{print $2}' | grep -Fx Ready
+          ROOT
