@@ -4,7 +4,7 @@
 #   log_step, log_info, log_ok, log_skip, log_warn, log_err, die, retry_download,
 #   target_home_dir, run_as_target, ensure_target_profile_path, compose_files_args
 #   ATLAS_INSTALL_DIR, ATLAS_RUN_DIR, TARGET_USER, TARGET_UID, TARGET_GID, SUDO,
-#   DISTRO_FAMILY, PKG, GPU_VENDOR, DOCKER_PREFIX, BOLD, DIM, GREEN, CYAN, NC,
+#   PKG, GPU_VENDOR, DOCKER_PREFIX, BOLD, DIM, GREEN, CYAN, NC,
 #   GO_VERSION, GO_SHA256_AMD64, GO_SHA256_ARM64, PIP_NETWORK_ERROR,
 #   GO_NOT_A_NETWORK_ERROR, CURL_NOT_A_NETWORK_ERROR
 
@@ -209,10 +209,7 @@ install_atlas_cli() {
     # pip is sometimes a separate package on RHEL minimal installs.
     if ! python3 -m pip --version &>/dev/null; then
         log_info "python3-pip missing — installing…"
-        case "$DISTRO_FAMILY" in
-            debian) $SUDO $PKG install -y python3-pip >/dev/null 2>&1 ;;
-            rhel)   $SUDO $PKG install -y python3-pip >/dev/null 2>&1 ;;
-        esac
+        $SUDO $PKG install -y python3-pip >/dev/null 2>&1
         if ! python3 -m pip --version &>/dev/null; then
             log_warn "couldn't install pip — skipping CLI install."
             log_warn "  Install pip then run: pip install --user -e ."
