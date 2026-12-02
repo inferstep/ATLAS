@@ -105,6 +105,8 @@ def test_streamed_chat_tool_call(llama_client):
     print("parts of the tool call", parts)
     assert all(type(part["index"]) is int and part["index"] == 0 for part in parts), parts
     assert {part["type"] for part in parts if "type" in part} == {"function"}, parts
+    # A later part of the same call can omit the id. A second id is a second call.
+    assert len({part["id"] for part in parts if part.get("id")}) <= 1, parts
     functions = [part.get("function") or {} for part in parts]
     name = "".join(function.get("name") or "" for function in functions)
     arguments = "".join(function.get("arguments") or "" for function in functions)

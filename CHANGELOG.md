@@ -61,8 +61,9 @@ default image, with the 30 tests of `test_llm.py`.
 - A stream that does not end with `[DONE]` fails the stream test. The test
   stops at the first marker and does not wait for more lines.
 - A stream that mixes the parts of two answers fails: two choices in one chunk,
-  two calls in one choice, an index other than the integer 0, a call that is
-  not a function, or a part of a call after the finish.
+  two calls in one choice, two call identifiers in the stream, an index other
+  than the integer 0, a call that is not a function, or a part of a call after
+  the finish.
 - The cache test sends two prompts with the same long start and different ends
   of equal token length. The slot number of each reply must be the integer 0.
   **This test fails on the default image:** the engine processes the second
