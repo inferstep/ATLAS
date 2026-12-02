@@ -593,8 +593,14 @@ download_nvidia_file() {
 }
 
 install_nvidia_driver_libs() {
+    # The toolkit installer calls this when ldconfig -p lacks libnvidia-ml.so.1.
+    # The toolkit needs host userspace libraries such as libnvidia-ml and
+    # libcuda for containers. A loaded kernel driver alone cannot supply them.
     case "$DISTRO_FAMILY" in
         rhel)
+            # The Red Hat Enterprise Linux (RHEL) family branch includes Fedora.
+            # It uses NVIDIA's CUDA repository and EPEL dependencies to install
+            # nvidia-driver:open-dkms.
             local cuda_repo="/etc/yum.repos.d/cuda-rhel9.repo"
             if [[ ! -f "$cuda_repo" ]]; then
                 log_info "Adding NVIDIA CUDA repo for RHEL 9…"
@@ -605,7 +611,9 @@ install_nvidia_driver_libs() {
                 log_ok "CUDA repo already present"
             fi
 
-            # CodeReady Builder (RHEL) and CRB (rebuilds) supply dkms and kernel-devel.
+            # The open driver build needs dependencies from extra repositories.
+            # On RHEL with subscription-manager, try CodeReady Builder.
+            # Otherwise, try the crb repository, including on Rocky and AlmaLinux.
             if [[ "$DISTRO_ID" == "rhel" ]] && command -v subscription-manager &>/dev/null; then
                 log_info "Enabling CodeReady Builder repo…"
                 $SUDO subscription-manager repos --enable=codeready-builder-for-rhel-9-x86_64-rpms \
@@ -640,6 +648,7 @@ install_nvidia_driver_libs() {
             fi
             ;;
         debian)
+            # Debian and Ubuntu request libnvidia-compute for the driver's major version.
             local drv_major
             drv_major=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null \
                         | head -1 | cut -d. -f1)
@@ -707,10 +716,12 @@ install_nvidia_toolkit() {
     $SUDO nvidia-ctk runtime configure --runtime=docker >/dev/null \
         || die "nvidia-ctk runtime configure failed."
 
-    # Refresh the cache so the toolkit can find newly installed driver libraries.
+    # Refresh the linker cache. The libnvidia-ml.so.1 link can exist on disk
+    # while its cache entry is missing, which can give the toolkit a load error.
     $SUDO ldconfig 2>/dev/null || true
 
-    # nvidia-smi can work on the host while containers still lack the userspace libraries.
+    # nvidia-smi can work on the host even when the toolkit cannot find the
+    # userspace libraries it needs to load into containers.
     if ! $SUDO ldconfig -p 2>/dev/null | grep -q 'libnvidia-ml\.so\.1'; then
         log_warn "libnvidia-ml.so.1 not in ld.so cache — installing missing driver libs."
         install_nvidia_driver_libs || die "could not install NVIDIA driver libraries; see hints above."

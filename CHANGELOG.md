@@ -31,7 +31,9 @@ come from your checkout, so run `git pull` first.
 `scripts/install/install.sh` runs as root. `scripts/atlas-bootstrap.sh` runs its
 system steps as root, with `sudo` when a normal user starts it.
 Both scripts require HTTPS for downloads with `curl`.
-They check SHA-256 values before running the Docker and K3s installers or unpacking Go and Helm.
+Neither script pipes a download directly into a shell.
+They check SHA-256 values before running the Docker and K3s installers from local files.
+They also check the Go and Helm archives before unpacking them.
 
 - Docker's convenience script comes from the `docker/docker-install` repository
   at a pinned commit, and no longer from `get.docker.com`.
@@ -46,6 +48,10 @@ They check SHA-256 values before running the Docker and K3s installers or unpack
   longer from an address with `latest` in it. If the package manager cannot install
   it by name on RHEL 9, the step installs the pinned EPEL 9 release package after
   its SHA-256 matches.
+
+The bootstrap pins are under `The pinned downloads` in `scripts/atlas-bootstrap.sh`.
+In `scripts/install/install.sh`, the chart pins are near the top.
+The K3s pins are above `install_k3s`. The Helm pins are above `install_helm`.
 
 If an NVIDIA check fails, check your connection and run the installer again.
 If it still fails, report the checksum name from the message to ATLAS. (#336)

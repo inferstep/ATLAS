@@ -45,15 +45,16 @@
 
 name: Build & publish container images
 
-# Cancel an in-progress build for the same ref when a newer commit arrives.
-# Branch refs (`refs/heads/dev`, `refs/heads/main`) get cancelled; tag refs
-# (`refs/tags/v1.0.0`) won't conflict because the same tag can't be pushed
-# twice. Per-ref grouping prevents a dev push from killing a main release.
-# A cancelled run can strand :sha-* tags for some services, but never a
-# moving tag — promotion is all-or-nothing in phase 2.
+# On dev, the active run can finish while the newest push waits.
+# A cold CUDA build takes more than 30 minutes and saves its cache only at the end (GF-482).
+# On main and pull requests, a newer run for the same ref still cancels the active run.
+# Release tags are pushed once, so their refs do not conflict.
+# The group for each ref keeps a dev push from cancelling a main release.
+# A cancelled run can leave :sha-* tags for some services. Only the promote job
+# updates the moving tags after all builds and tests pass.
 concurrency:
   group: build-images-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
 
 on:
   push:
