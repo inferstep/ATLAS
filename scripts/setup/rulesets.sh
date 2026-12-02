@@ -82,7 +82,7 @@ CHECKS=(
     "shellcheck" "docker compose config" "yamllint (workflows)"
     "bootstrap on ubuntu-22.04" "bootstrap on ubuntu-24.04" "bootstrap on debian-12"
     "bootstrap on rockylinux-9" "ruff (python lint)" "codeql (python)" "codeql (go)"
-    "pytest (tests/v3-service)" "pytest (tests/contracts)" "pytest (tests/infrastructure)"
+    "pytest (tests/atlas)" "pytest (tests/v3-service)" "pytest (tests/contracts)" "pytest (tests/infrastructure)"
     "pytest (geometric-lens/tests)" "llama.cpp patches apply to pinned SHA"
     "e2e acceptance (proxy + sandbox + fake llama)" "bootstrap via sudo for a regular user"
     "dependency review" "pr title"
@@ -95,13 +95,6 @@ DEV_ONLY_CHECKS=(
     "golangci-lint (proxy)" "golangci-lint (tui)" "hadolint (dockerfiles)" "actionlint (workflows)"
     "zizmor (workflows)" "codeql (javascript-typescript)" "perf budget gate" "pytest (tests/concurrency)"
     "pytest (tests/perf)" "sandbox tests (containerized)" "proxy and TUI tests (no model)" "codeql (java-kotlin)"
-    "pytest (tests/atlas)"
-)
-# Required on staging and main only: the names their test jobs report until a
-# release brings them the renamed folders of dev. At the release these go, and
-# "pytest (tests/atlas)" moves from DEV_ONLY_CHECKS into CHECKS.
-RELEASE_ONLY_CHECKS=(
-    "pytest (tests/v3)" "pytest (tests/cli)"
 )
 
 checks_json() {  # the given check names, each pinned to GitHub Actions
@@ -137,10 +130,11 @@ PULL_REQUEST='{"type":"pull_request","parameters":{
       "dismiss_stale_reviews_on_push":false,"require_last_push_approval":false,
       "required_review_thread_resolution":true,"allowed_merge_methods":["squash","rebase"]}}'
 # The queue runs the required checks on the merged result and squashes each
-# pull request into one commit.
+# pull request into one commit. It builds at most 2 pull requests at once, so
+# fewer runs compete for the runners, and it still merges up to 5 at once.
 MERGE_QUEUE='{"type":"merge_queue","parameters":{
       "merge_method":"SQUASH","grouping_strategy":"ALLGREEN",
-      "max_entries_to_build":5,"min_entries_to_merge":1,"max_entries_to_merge":5,
+      "max_entries_to_build":2,"min_entries_to_merge":1,"max_entries_to_merge":5,
       "min_entries_to_merge_wait_minutes":1,"check_response_timeout_minutes":60}}'
 
 checks_ruleset() {  # name, branch list, strict (true: the branch must be up to date), check names
@@ -181,7 +175,7 @@ EOF
  "bypass_actors":[]}
 EOF
     checks_ruleset "Release branches: required checks" "$PROMOTED_BRANCHES" true \
-        "${CHECKS[@]}" "${RELEASE_ONLY_CHECKS[@]}" > "$OUT/5-release-branches-checks.json"
+        "${CHECKS[@]}" > "$OUT/5-release-branches-checks.json"
     cat > "$OUT/6-release-branches-review.json" <<EOF
 {"name":"Release branches: review","target":"branch","enforcement":"active",
  "conditions":{"ref_name":{"include":[$PROMOTED_BRANCHES],"exclude":[]}},

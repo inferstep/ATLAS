@@ -23,6 +23,8 @@ ISSUES.md
 DELETE_BEFORE_PUSH/
 /plans/
 docs/plans/
+# The 4.0 plan stays local.
+/docs/project/plan-4.0
 
 # ----- AI/Assistant Related (should not exist) -----
 *claude*
