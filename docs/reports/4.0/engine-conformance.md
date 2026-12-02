@@ -3,6 +3,21 @@
 **The stock image passed the engine suite.** All six cases ran in 4.70 seconds, with zero failures, errors, or skips.
 This meets the stock-image condition of Gate G1. Experiment E-1 covers the engine revision decision (4.0 plan: Part 8, `8-roadmap.md`, Phase 1; Part 5, `5-experiments.md`, Experiment E-1).
 
+## Open defect for Gate G1: the cache is not reused for a shared start, 2026-12-02
+
+**The stock image fails the prompt reuse case since the case sends two different ends.**
+The run below sent two identical prompts. An engine that reuses only an identical prompt passes that.
+The case now sends two prompts with the same long start and different ends of equal token length.
+
+- Booking `gpu-3MSCU8` ran the model tests five times on the same CUDA image, with 16,384 context tokens in two slots.
+  In each run 35 tests passed and `test_prompt_reuse_on_one_slot` failed.
+- The processed prompt tokens of the first and the second request were 674/674, 674/674, 670/670, 675/675 and 675/675.
+- For each such request the engine logged `forcing full prompt re-processing due to lack of cache data (likely due to
+  SWA or hybrid/recurrent memory ...)`, with `n_swa = 1024`.
+- Not verified: the effect of other engine settings. Board item GF-534 holds the investigation.
+
+The stock-image condition of Gate G1 is not met until this case passes.
+
 ## Run
 
 | Item | Value |

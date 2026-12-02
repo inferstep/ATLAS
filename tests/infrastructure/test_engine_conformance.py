@@ -99,6 +99,8 @@ def test_streamed_chat_tool_call(llama_client):
     finishes = [choice.get("finish_reason") for choice in choices]
     assert finishes[-1] == "tool_calls" and set(finishes[:-1]) <= {None}, finishes
 
+    # One entry in a choice at most: two entries are two calls, and the request asks for one call.
+    assert all(len(choice["delta"].get("tool_calls") or []) <= 1 for choice in choices), choices
     parts = [part for choice in choices for part in choice["delta"].get("tool_calls") or []]
     print("parts of the tool call", parts)
     assert all(type(part["index"]) is int and part["index"] == 0 for part in parts), parts
@@ -138,12 +140,20 @@ class TestStockLlamaCpp:
         assert all(type(token) is int and token >= 0 for token in tokens)
 
     def test_prompt_reuse_on_one_slot(self, llama_client):
-        # The two requests send the same prompt. With the default model (sliding window attention, no context
-        # checkpoints) the engine processes a prompt with a shared start and another end completely again.
-        # An open experiment of the 4.0 plan decides the setting for that. Then this test can use two ends.
-        prompt = f"{uuid4().hex}\n" + "The sky is blue. " * 128
+        # The prefix starts with a new random value, so the slot holds no part of it before the first request.
+        prefix = f"{uuid4().hex}\n" + "The sky is blue. " * 128
+        prompts = [prefix + "Number 1", prefix + "Number 2"]
+
+        # With the same number of tokens in the two prompts, only a reused prefix makes the second count smaller.
+        lengths = []
+        for prompt in prompts:
+            response = llama_client.post("/tokenize", json={"content": prompt})
+            response.raise_for_status()
+            lengths.append(len(response.json()["tokens"]))
+        assert lengths[0] == lengths[1], lengths
+
         processed = []
-        for _ in range(2):
+        for prompt in prompts:
             response = llama_client.post("/completion", json={
                 "prompt": prompt, "id_slot": 0, "cache_prompt": True, "n_predict": 1,
             })
@@ -153,7 +163,7 @@ class TestStockLlamaCpp:
             assert type(reply["id_slot"]) is int and reply["id_slot"] == 0, reply["id_slot"]
             processed.append(reply["timings"]["prompt_n"])
         first, second = processed
-        print("processed prompt tokens on slot 0", first, second)
+        print("prompt tokens", lengths, "processed on slot 0", first, second)
         assert all(type(count) is int for count in processed)
         assert 0 <= second < first
 

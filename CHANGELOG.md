@@ -57,12 +57,14 @@ default image, with the 30 tests of `test_llm.py`.
 - A stream that does not end with `[DONE]` fails the stream test. The test
   stops at the first marker and does not wait for more lines.
 - A stream that mixes the parts of two answers fails: two choices in one chunk,
-  an index other than the integer 0, a call that is not a function, or a part
-  of a call after the finish.
-- The cache test sends the same prompt two times, and the slot number of each
-  reply must be the integer 0. The test does not check a prompt with the same
-  start and another end: the default model processes such a prompt completely
-  again, and an open experiment of the 4.0 plan decides the setting for that.
+  two calls in one choice, an index other than the integer 0, a call that is
+  not a function, or a part of a call after the finish.
+- The cache test sends two prompts with the same long start and different ends
+  of equal token length. The slot number of each reply must be the integer 0.
+  **This test fails on the default image:** the engine processes the second
+  prompt completely again (674 and 674 tokens). So the nightly run of the model
+  tests is red until the defect is repaired. The defect is recorded for Gate G1
+  in [the conformance report](docs/reports/4.0/engine-conformance.md).
 - Without the client package `httpx`, a run skips the six tests.
 
 Nothing changes for a user of ATLAS.
