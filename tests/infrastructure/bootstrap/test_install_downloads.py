@@ -304,6 +304,16 @@ def test_a_k3s_installer_that_matches_its_sha256_runs_with_the_pinned_version(tm
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
+def test_k3s_removes_the_installer_when_it_fails(tmp_path):
+    installer = "exit 23\n"
+    curl_stand_in(tmp_path, served=installer)
+    sha256 = hashlib.sha256(installer.encode()).hexdigest()
+    done = run_install_sh(tmp_path, install_sh_function("install_k3s")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n")
+    assert done.returncode == 23, done.stdout + done.stderr
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
 @pytest.mark.parametrize(("curl_status", "sha256"), [
     pytest.param(22, DOWNLOADED_SHA256, id="a-failed-download"),
     pytest.param(0, "0" * 64, id="a-sha256-mismatch"),
@@ -317,6 +327,17 @@ def test_a_failed_helm_download_or_wrong_hash_stops_before_extraction(tmp_path, 
     assert done.returncode == 1, done.stdout + done.stderr
     assert "The Helm archive did not download or did not match its pinned SHA-256" in done.stdout
     assert not (tmp_path / "install.called").exists()
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_helm_removes_the_temporary_directory_when_extraction_fails(tmp_path):
+    archive = "not a gzip archive\n"
+    curl_stand_in(tmp_path, served=archive)
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    sha256 = hashlib.sha256(archive.encode()).hexdigest()
+    done = run_install_sh(tmp_path, install_sh_function("install_helm")
+                          + f"HELM_SHA256_AMD64='{sha256}'\ninstall_helm\n")
+    assert done.returncode != 0, done.stdout + done.stderr
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
