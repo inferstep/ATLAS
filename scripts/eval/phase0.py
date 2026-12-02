@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -28,13 +29,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from driver import refused, select
-from grading import FAIL, PASS, build_workspace, check_controls, grade, resolve_image
+from grading import FAIL, PASS, build_workspace, check_controls, copy_to_grade, resolve_image
 from phase0_relay import ENGINE_CALL, OPEN, EngineDoor, Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
 KEY_ENV = "PHASE0_API_KEY"  # the key of the engine or the endpoint, if it needs one
 CLIENT_PORT = 8080          # where forward.js listens in the client container
+UNVERIFIED = "unverified"   # the grade of a run that the harness could not measure
 
 
 def main(argv=None, docker=subprocess.run) -> int:
@@ -56,22 +58,44 @@ def main(argv=None, docker=subprocess.run) -> int:
     out = Path(args.out).resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=True)  # the private folder of the records
     folder = os.open(out, os.O_RDONLY)
+    engine = os.open(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        return run_all(tasks, args, context, out, folder, docker)
+        return run_all(tasks, args, context, out, (folder, engine), docker)
     finally:
-        os.close(folder)  # this ends the lock
+        os.close(folder)  # this ends the locks
+        os.close(engine)
 
 
-def run_all(tasks: list, args, context: dict, out: Path, folder: int, docker) -> int:
+def engine_lock_file(engine_url: str) -> Path:
+    """The file whose lock says that a command uses this engine. Each run must
+    start with an empty engine cache, and a second command would fill it or erase it.
+    shortcut: the lock holds for the commands of one user on one host and for one spelling of the URL,
+    upgrade to a lock at the engine if commands run from two hosts."""
+    name = hashlib.sha256(engine_url.rstrip("/").encode()).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"phase0-engine-{name}.lock"
+
+
+def lock(file: int) -> bool:
+    """Take the lock of an open file or folder. False: another command holds it."""
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def run_all(tasks: list, args, context: dict, out: Path, locks: tuple, docker) -> int:
     """Do each run that has no row. The command holds a lock on the output
     folder from before it reads the rows to its last write: two commands on
-    one folder would do the same run and write over each other's records."""
-    try:
-        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        refused([f"another command writes into {out}: wait for it, or use a new --out"])
-        return 2
-    done, problems = runs_done(out, context)
+    one folder would do the same run and write over each other's records. It
+    holds a lock on the engine for the same time."""
+    folder, engine = locks
+    if not lock(folder):
+        problems = [f"another command writes into {out}: wait for it, or use a new --out"]
+    elif not lock(engine):
+        problems = [f"another command uses the engine {args.engine_url}: wait for it, or use another engine"]
+    else:
+        done, problems = runs_done(out, context)
     if refused(problems):
         return 2
     # The task specification: a task whose check fails a control gets no run.
@@ -94,9 +118,8 @@ def runs_done(out: Path, context: dict) -> tuple:
     """Give (the run ids that have a row, why the command must not write
     into this folder, if it must not)."""
     rows = out / "runs.jsonl"
-    old = [json.loads(line) for line in rows.read_text().splitlines()] if rows.exists() else []
+    old, problems = complete_rows(rows)
     changed = sorted({key for row in old for key in context if row.get(key) != context[key]})
-    problems = []
     if out.stat().st_mode & 0o077:
         problems.append(f"{out} is open to other users, and the records are private: chmod 700 it")
     if changed:
@@ -104,6 +127,26 @@ def runs_done(out: Path, context: dict) -> tuple:
     if not problems:
         (out / "requests").mkdir(exist_ok=True)
     return {row["run"] for row in old}, problems
+
+
+def complete_rows(rows: Path) -> tuple:
+    """Give (the rows of the file, the problems of the file). A command that
+    was stopped can leave a part of a row at the end, with no line end. This
+    function removes that part, so the command does that run again. A line
+    before the end that is no row is a damaged file: the command must not continue it."""
+    text = rows.read_text() if rows.exists() else ""
+    complete, line_end, part = text.rpartition("\n")
+    if part:
+        print(f"{rows}: removed the part of a row that a stopped command left; its run starts again", file=sys.stderr)
+        with open(rows, "r+") as f:
+            f.truncate(len((complete + line_end).encode()))
+    try:
+        old = [json.loads(line) for line in complete.splitlines()]
+    except ValueError:
+        old = [None]
+    if all(isinstance(row, dict) and "run" in row for row in old):
+        return old, []
+    return [], [f"{rows} has a line that is no row of a run: repair the file, or use a new --out"]
 
 
 def run_context(args, docker) -> tuple:
@@ -135,7 +178,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     workspace = out / "workspaces" / run_id
     key = os.environ.get(KEY_ENV, "")
     relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens,
-                  lambda: grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
+                  lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
                   engine_url="" if args.arm == "A" else args.engine_url)
     started = time.time()
     exits, error = [], ""
@@ -156,8 +199,11 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             container = f"phase0-{run_id}-{os.getpid()}"
             doors = open_doors(relay, Path(tmp) / "relay" / "sock", args)
             try:
-                exits, error = run_client(messages, container, workspace, Path(tmp), relay,
-                                          context["client_image"]["id"], out / "client" / f"{run_id}.log", docker)
+                error = run_client(messages, exits, container, workspace, Path(tmp), relay,
+                                   context["client_image"]["id"], out / "client" / f"{run_id}.log", docker)
+                # The doors stay open until each request has its reply: in arm B
+                # or C, the endpoint still makes calls at the engine door for it.
+                relay.close(client_broke=bool(error))
             finally:
                 for door in doors:
                     door.shutdown()
@@ -165,7 +211,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
     except (OSError, ValueError, subprocess.SubprocessError) as e:  # UnicodeError is a ValueError
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
-    final = relay.finish(client_broke=bool(error))
+    final = relay.finish(client_broke=True)  # it closes the run only if a fault came before close()
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:
         for record in relay.records:
             f.write(json.dumps(dict(record, run=run_id)) + "\n")
@@ -174,7 +220,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     without_usage, upstream_errors, fault = count_faults(admitted)
     error = error or fault
     # "check" is what the check said of the final work folder. "grade" is a pass only for a delivered run.
-    undelivered = not_delivered(relay.tokens, task, len(exits)) if final["outcome"] == PASS else ""
+    grade, grade_reason = delivery(final, error, relay.tokens, task, len(exits))
     return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, **task.metadata, "seed": seed,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
@@ -189,8 +235,9 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
             "messages": task.message_count, "messages_sent": len(exits), "client_exits": exits,
             "check": final["outcome"], "check_reason": final["reason"],
-            "grade": FAIL if undelivered else final["outcome"], "grade_reason": undelivered or final["reason"],
-            "grade_output": final["output"],
+            "grade": grade, "grade_reason": grade_reason, "grade_output": final["output"],
+            "obligations": len(task.obligations),
+            "obligations_met": obligations_met(task, final["output"], len(exits)),
             "grader_errors": relay.grader_errors,
             "requests_file": f"requests/{run_id}.jsonl"}
 
@@ -205,16 +252,29 @@ def open_doors(relay: Relay, sock: Path, args) -> list:
     return doors
 
 
-def not_delivered(tokens: int, task, messages_sent: int) -> str:
-    """Why a run whose final work folder passes the check is not delivered, or
-    "". These are the rules of the task specification: a run outside its limits
-    is not delivered, and the obligations of a message that the client did not
-    get count as not met."""
+def delivery(final: dict, error: str, tokens: int, task, messages_sent: int) -> tuple:
+    """(the grade of the run, its reason). The check of the final work folder
+    gives the grade, with two exceptions. A run that the harness could not
+    measure is "unverified": the check alone cannot say that it is delivered.
+    A run whose check passes is not delivered by the rules of the task
+    specification when it is outside its token limit, or when the client did
+    not get each message: the obligations of that message count as not met."""
+    if error:
+        return UNVERIFIED, error
+    if final["outcome"] != PASS:
+        return final["outcome"], final["reason"]
     if tokens > task.limit_tokens:
-        return f"the run used {tokens} tokens, and its limit is {task.limit_tokens}"
+        return FAIL, f"the run used {tokens} tokens, and its limit is {task.limit_tokens}"
     if messages_sent < task.message_count:
-        return f"the client got {messages_sent} of the {task.message_count} messages of the task"
-    return ""
+        return FAIL, f"the client got {messages_sent} of the {task.message_count} messages of the task"
+    return PASS, final["reason"]
+
+
+def obligations_met(task, check_output: str, messages_sent: int) -> int:
+    """How many obligations of the task the final work folder meets, by the
+    lines of the check. An obligation of a message that the client did not get counts as not met."""
+    lines = {line.strip() for line in check_output.splitlines()}
+    return sum(o["message"] <= messages_sent and f"{o['name']}: met" in lines for o in task.obligations)
 
 
 def count_faults(admitted: list) -> tuple:
@@ -226,7 +286,10 @@ def count_faults(admitted: list) -> tuple:
     over_allowance = sum((r.get("completion_tokens") or 0) > r["allowance"] for r in model_calls)
     upstream_errors = sum(r.get("status") != 200 for r in admitted)
     fault = ""
-    if without_usage:
+    if any(r.get("uncounted") for r in admitted):
+        fault = ("the endpoint answered a request with no call at the engine door, so the relay could not count: "
+                 "set --engine-door as the engine of the endpoint")
+    elif without_usage:
         fault = "a reply of the model had no valid token count, so the token limit could not be applied"
     elif over_allowance:
         fault = "a reply of the model reported more tokens than the relay permitted"
@@ -251,29 +314,33 @@ def clear_engine(engine_url: str, key: str) -> None:
             pass  # A status that is not 2xx raises. The body of the reply has no use.
 
 
-def run_client(messages: list, container: str, workspace: Path, tmp: Path, relay: Relay,
-               image: str, log: Path, docker) -> tuple:
+def run_client(messages: list, exits: list, container: str, workspace: Path, tmp: Path, relay: Relay,
+               image: str, log: Path, docker) -> str:
     """Send the messages of the task into one client session, each one after the
-    reply to the one before. Give (the exit code of each message, an error or "")."""
+    reply to the one before. Add the exit code of each message to `exits` when
+    the message ends, so a later fault does not lose it. Give an error or ""."""
     started = docker(client_argv(container, workspace, tmp, image), capture_output=True, text=True)
     if started.returncode != 0:
-        return [], f"the client container did not start: {(started.stderr or '').strip()[:300]}"
+        return f"the client container did not start: {(started.stderr or '').strip()[:300]}"
     log.parent.mkdir(parents=True, exist_ok=True)
-    exits = []
     with open(log, "w") as transcript:
-        for message in messages:
+        for number, message in enumerate(messages, 1):
             relay.wait_until_idle()  # a side call in flight can use the last tokens of the run
             relay.stop = relay.stop or relay.limit_reached()
             if relay.stop:  # no call or no token is left: no more work
                 break
-            relay.message = len(exits) + 1  # the grade of a request tests the obligations up to this message
-            p = docker(message_argv(container, message, first=not exits),
-                       capture_output=True, text=True, errors="replace")
+            relay.message = number  # the grade of a request tests the obligations up to this message
+            try:
+                p = docker(message_argv(container, message, first=number == 1),
+                           capture_output=True, text=True, errors="replace")
+            except (OSError, subprocess.SubprocessError) as e:
+                transcript.write(f"[message {number} did not start: {e}]\n")
+                return f"the client did not start on message {number}: {type(e).__name__}: {e}"
             transcript.write(f"{p.stdout or ''}\n[stderr]\n{p.stderr or ''}\n[exit {p.returncode}]\n")
             exits.append(p.returncode)
             if p.returncode != 0:
-                return exits, f"the client exited {p.returncode} on message {len(exits)}"
-    return exits, ""
+                return f"the client exited {p.returncode} on message {number}"
+    return ""
 
 
 def client_argv(container: str, workspace: Path, tmp: Path, image: str) -> list:

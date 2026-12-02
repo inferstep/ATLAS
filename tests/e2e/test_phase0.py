@@ -579,7 +579,7 @@ def test_an_engine_that_does_not_erase_its_cache_gives_a_row_and_the_model_gets_
 
     _, [row], _ = run_phase0(tmp_path, FakeDocker(), model)
 
-    assert (row["status"], row["calls"], row["grade"]) == ("infra_error", 0, "fail")
+    assert (row["status"], row["calls"], row["grade"]) == ("infra_error", 0, "unverified")
     assert "501" in row["error"]
     assert model.seen == []
 
@@ -594,7 +594,7 @@ def test_a_message_that_is_no_text_gives_a_row_and_the_next_task_runs(tmp_path):
 
     assert code == 0
     assert [(r["run"], r["status"], r["messages_sent"], r["grade"]) for r in rows] == [
-        ("t01-A-s1", "infra_error", 0, "fail"), ("t02-A-s1", "ok", 1, "pass")]
+        ("t01-A-s1", "infra_error", 0, "unverified"), ("t02-A-s1", "ok", 1, "pass")]
     assert "UnicodeDecodeError" in rows[0]["error"]
     # The first task started no client.
     assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 1
@@ -609,7 +609,7 @@ def test_a_message_with_a_null_character_gives_a_row_and_the_next_task_runs(tmp_
 
     assert code == 0
     assert [(r["run"], r["status"], r["messages_sent"], r["grade"]) for r in rows] == [
-        ("t01-A-s1", "infra_error", 0, "fail"), ("t02-A-s1", "ok", 1, "pass")]
+        ("t01-A-s1", "infra_error", 0, "unverified"), ("t02-A-s1", "ok", 1, "pass")]
     assert "null character" in rows[0]["error"]
     assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 1
 
@@ -701,7 +701,7 @@ def test_a_model_that_cannot_be_reached_still_gives_a_row(tmp_path):
     _, [row], out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), arm="B", endpoint=endpoint)
 
     # In arm B the model calls are those at the engine door, and the endpoint made none.
-    assert (row["status"], row["upstream_errors"], row["grade"], row["calls"]) == ("infra_error", 1, "fail", 0)
+    assert (row["status"], row["upstream_errors"], row["grade"], row["calls"]) == ("infra_error", 1, "unverified", 0)
     assert requests_of(out, row)[0]["status"] == 502
 
 
@@ -727,7 +727,7 @@ def test_a_reply_with_no_token_count_stops_the_run(tmp_path):
     [request] = requests_of(out, row)
     assert (request["completion_tokens"], request["withheld"]) == (None, True)
     # The client did not get the write of a reply that the relay could not count.
-    assert row["grade"] == "fail"
+    assert (row["check"], row["grade"]) == ("fail", "unverified")
 
 
 def test_a_reply_with_more_tokens_than_the_relay_permitted_stops_the_run(tmp_path):
@@ -750,7 +750,7 @@ def test_an_error_reply_that_has_a_token_count_is_in_the_status_of_the_run(tmp_p
     _, [row], out = run_phase0(tmp_path, FakeDocker(title_call=True), model)
 
     assert [r["status"] for r in requests_of(out, row)] == [400, 200, 200]
-    assert (row["status"], row["upstream_errors"], row["stop"], row["grade"]) == ("infra_error", 1, "client_ended", "pass")
+    assert (row["status"], row["upstream_errors"], row["stop"], row["grade"]) == ("infra_error", 1, "client_ended", "unverified")
     assert "1 request(s)" in row["error"]
 
 
@@ -817,7 +817,7 @@ def test_a_local_fault_of_one_run_gives_a_row_and_the_next_run_starts(tmp_path):
     _, rows, _ = run_phase0(tmp_path, docker, model)
 
     assert [(r["run"], r["status"], r["grade"]) for r in rows] == [
-        ("t01-A-s1", "infra_error", "fail"), ("t02-A-s1", "ok", "pass")]
+        ("t01-A-s1", "infra_error", "unverified"), ("t02-A-s1", "ok", "pass")]
     assert "docker is gone" in rows[0]["error"]
 
 
@@ -921,7 +921,10 @@ def test_a_second_command_on_the_same_output_folder_is_refused_and_changes_nothi
 
 def serve_relay(tmp_path, upstream_url: str, grade=lambda: Grade("fail", "", "")) -> tuple:
     """A relay, with a grader that always fails if the test gives no other. Gives (the relay, its socket)."""
-    relay = Relay(upstream_url, KEY, 1, 10, 10000, grade)
+    def copy_workspace():
+        at_the_copy = grade()
+        return lambda: at_the_copy
+    relay = Relay(upstream_url, KEY, 1, 10, 10000, copy_workspace)
     server = RelayServer(str(tmp_path / "sock"), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return relay, tmp_path / "sock"
@@ -1098,9 +1101,9 @@ def test_a_request_that_waits_for_its_turn_keeps_the_state_of_its_arrival_and_st
 
 
 def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_lines(tmp_path, monkeypatch):
-    def out_of_time(request):
+    def out_of_time(connection):
         raise TimeoutError("timed out")
-    monkeypatch.setattr("phase0_relay.OPEN", out_of_time)
+    monkeypatch.setattr("http.client.HTTPConnection.connect", out_of_time)
     relay, sock = serve_relay(tmp_path, "http://127.0.0.1:1")
 
     status, reply = post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
@@ -1121,7 +1124,7 @@ def test_a_reply_whose_total_is_not_the_sum_of_its_counts_stops_the_run(tmp_path
     assert (row["status"], row["stop"], row["requests_without_usage"]) == ("infra_error", "usage_unknown", 1)
     # The client did not get the write of a reply that the relay could not count.
     assert [r["withheld"] for r in requests_of(out, row)] == [True]
-    assert row["grade"] == "fail"
+    assert (row["check"], row["grade"]) == ("fail", "unverified")
 
 
 class RetryingEndpoint:
@@ -1200,7 +1203,7 @@ def test_the_row_carries_the_fields_of_the_task_specification_that_the_harness_d
     assert {key: row[key] for key in fields} == fields
 
 
-def test_the_report_of_the_driver_reads_the_rows_of_a_passed_and_a_failed_run(tmp_path, capsys):
+def test_the_report_of_the_driver_gives_the_phase_0_numbers_of_a_passed_and_a_failed_run(tmp_path, capsys):
     make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
     model = ScriptedModel([{"write": "42"}, {"say": "Done."}, {"write": "41"}, {"say": "Done."}])
     _, _, out = run_phase0(tmp_path, FakeDocker(), model)
@@ -1210,5 +1213,206 @@ def test_the_report_of_the_driver_reads_the_rows_of_a_passed_and_a_failed_run(tm
 
     summary = json.loads(capsys.readouterr().out)
     assert code == 0
-    assert (summary["sessions"], summary["graded"], summary["passed"]) == (2, 2, 1)
-    assert summary["endings_of_failures"] == {"ok/client_ended": 1}
+    assert (summary["runs"], summary["not_valid"], summary["final_check_errors"]) == (2, 0, 0)
+    assert (summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 2)
+    assert summary["endings_of_runs_not_delivered"] == {"client_ended": 1}
+    assert "sessions" not in summary and "passed_not_completed" not in summary  # the words of the driver's own rows
+
+
+def test_the_report_counts_a_broken_check_of_a_request_and_gives_the_session_scripts_and_the_obligations(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": three_message_task(stratum="long"), "t02": {}})
+    # The session script does messages 1 and 3 and does not do message 2. The task of one message passes.
+    model = ScriptedModel([{"write": "1"}, {"say": "Done."}, {"write": "1"}, {"say": "Done."},
+                           {"write": "13"}, {"say": "Done."}, {"write": "42"}, {"say": "Done."}])
+    fake = FakeDocker(obligations=THREE_OBLIGATIONS)
+    checks_of_the_runs = []
+
+    def docker(argv, **kw):
+        """The first check after the client started breaks. The toy grader of t02 has no obligations."""
+        if argv[:3] == ["docker", "run", "--rm"] and fake.client_started:
+            checks_of_the_runs.append(argv)
+            if len(checks_of_the_runs) == 1:
+                return subprocess.CompletedProcess(argv, 3, "the grader broke", "")
+        fake.obligations = THREE_OBLIGATIONS if any("/t01/" in a for a in argv) else None
+        return fake(argv, **kw)
+
+    _, rows, out = run_phase0(tmp_path, docker, model)
+    capsys.readouterr()
+    driver.main(["report", str(out / "runs.jsonl")])
+
+    summary = json.loads(capsys.readouterr().out)
+    assert [(r["check"], r["obligations_met"], r["obligations"]) for r in rows] == [("fail", 2, 3), ("pass", 0, 0)]
+    assert (summary["runs"], summary["final_check_errors"], summary["check_errors_of_all_checks"]) == (2, 0, 1)
+    assert (summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 2)
+    assert summary["obligations_met_share_of_each_long_task"] == [0.6667]
+    scripts = summary["session_scripts"]
+    assert (scripts["runs"], scripts["delivered"]["k"], scripts["obligations_met"]["share"]) == (1, 0, 0.6667)
+
+
+def test_a_run_with_a_reply_that_has_no_token_total_is_not_delivered_also_when_its_check_passes(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # The write is valid. The reply to the side call, which ends after the client, reports no total.
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], delay_s=0.05, side_reported={"total_tokens": None})
+    docker = FakeDocker(late_side_call=model.got_side_call)
+
+    _, [row], out = run_phase0(tmp_path, docker, model)
+    capsys.readouterr()
+    driver.main(["report", str(out / "runs.jsonl")])
+
+    summary = json.loads(capsys.readouterr().out)
+    assert (row["check"], row["status"], row["grade"]) == ("pass", "infra_error", "unverified")
+    assert "no valid token count" in row["grade_reason"]
+    assert (summary["runs"], summary["not_valid"], summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 1, 0, 0)
+
+
+def test_in_arm_b_an_endpoint_that_does_not_use_the_engine_door_gives_no_valid_run(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=1)}})
+    engine = ScriptedModel([])
+    # This endpoint answers each request itself, as an endpoint does that calls the engine at another address.
+    endpoint = ScriptedModel([{"write": "42"}, {"write": "42"}, {"say": "Done."}])
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=endpoint)
+
+    # The relay counted no call for the first reply, so it stopped the run. The client did not get the write.
+    [request] = requests_of(out, row)
+    assert (request["status"], request["uncounted"], request["withheld"]) == (200, True, True)
+    assert len(endpoint.seen) == 1
+    assert (row["status"], row["stop"], row["calls"], row["check"], row["grade"]) == (
+        "infra_error", "uncounted_reply", 0, "fail", "unverified")
+    assert "--engine-door" in row["error"]
+
+
+def test_in_arm_b_the_engine_door_stays_open_for_a_request_that_the_client_did_not_wait_for(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    # Each reply of the engine takes 0.3 s. The client ends when the engine has the first call
+    # of the side call. The endpoint makes the second call after that.
+    engine = ScriptedModel([{"say": "Done."}, {"say": "Done."}], delay_s=0.1)
+    door = free_address()
+    docker = FakeDocker(late_side_call=engine.got_side_call)
+
+    _, [row], out = run_phase0(tmp_path, docker, engine, arm="B", endpoint=RetryingEndpoint(door), door=door)
+
+    kinds = [(r["kind"], r.get("status")) for r in requests_of(out, row)]
+    assert kinds == [("work", 200), ("engine_call", 200), ("engine_call", 200),
+                     ("side", 200), ("engine_call", 200), ("engine_call", 200)]
+    assert (row["status"], row["engine_calls"], row["tokens"], row["upstream_errors"]) == ("ok", 4, 440, 0)
+
+
+def test_a_launch_of_the_client_that_fails_keeps_the_messages_before_it(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"messages/2.md": "More.\n"}})
+    fake = FakeDocker()
+
+    def docker(argv, **kw):
+        if argv[:2] == ["docker", "exec"] and "--continue" in argv:  # the launch of message 2
+            raise OSError("docker is gone")
+        return fake(argv, **kw)
+
+    _, [row], out = run_phase0(tmp_path, docker, ScriptedModel([{"write": "42"}, {"say": "Done."}]))
+
+    assert (row["messages_sent"], row["client_exits"], row["status"]) == (1, [0], "infra_error")
+    assert row["error"] == "the client did not start on message 2: OSError: docker is gone"
+    assert "[exit 0]\n[message 2 did not start: docker is gone]" in (out / "client" / "t01-A-s1.log").read_text()
+
+
+def test_a_second_command_on_the_same_engine_is_refused_also_with_its_own_output_folder(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"say": "Done."}])
+    # The first command still runs: it holds the lock of the engine.
+    first_command = os.open(phase0.engine_lock_file(model.url), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(first_command, fcntl.LOCK_EX)
+
+    code, _, _ = run_phase0(tmp_path, FakeDocker(), model)
+    os.close(first_command)
+
+    assert code == 2
+    assert f"another command uses the engine {model.url}" in capsys.readouterr().err
+    assert model.cache_seen == []  # the second command sent nothing to the engine
+    code, rows, _ = run_phase0(tmp_path, FakeDocker(), model)
+    assert code == 0 and len(rows) == 1
+
+
+def test_the_command_continues_after_a_row_that_a_stopped_command_wrote_in_part(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"say": "Done."}, {"say": "Done."}])
+    _, [first], out = run_phase0(tmp_path, FakeDocker(), model, seeds="1")
+    with open(out / "runs.jsonl", "a") as f:
+        f.write('{"run": "t01-A-s2", "task": "t0')  # the command stopped in the write of the second row
+
+    code, rows, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
+
+    assert code == 0
+    assert rows[0] == first and [row["run"] for row in rows] == ["t01-A-s1", "t01-A-s2"]
+
+
+def test_the_command_refuses_a_file_of_rows_with_a_damaged_line_before_its_end(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"say": "Done."}])
+    _, _, out = run_phase0(tmp_path, FakeDocker(), model, seeds="1")
+    damaged = '{"run": "t01-A-s0", "ta\n' + (out / "runs.jsonl").read_text()
+    (out / "runs.jsonl").write_text(damaged)
+
+    code, _, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
+
+    assert code == 2
+    assert "has a line that is no row of a run" in capsys.readouterr().err
+    assert (out / "runs.jsonl").read_text() == damaged
+
+
+def test_a_request_that_arrives_while_a_check_runs_is_in_the_line_and_keeps_the_state_of_its_arrival(tmp_path, monkeypatch):
+    monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
+    model = ScriptedModel([{"say": "Done."}, {"say": "Done."}])
+    work_folder = {"outcome": "fail"}
+    checks_can_end = threading.Event()
+
+    def copy_workspace():
+        at_the_copy = work_folder["outcome"]
+
+        def slow_check():
+            checks_can_end.wait(30)
+            return Grade(at_the_copy, "", "")
+        return slow_check
+    relay = Relay(model.url, KEY, 1, 10, 10000, copy_workspace)
+    server = RelayServer(str(tmp_path / "sock"), relay)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    replies = []
+    work = {"stream": True, "tools": [{"type": "function"}]}
+    senders = [threading.Thread(target=lambda session=session: replies.append(
+        post(tmp_path / "sock", "/v1/chat/completions", work, session=session))) for session in ("one", "two")]
+
+    senders[0].start()
+    while len(relay.records) < 1:
+        time.sleep(0.01)
+    senders[1].start()  # the check of the first request still runs
+    while len(relay.records) < 2:
+        time.sleep(0.01)
+    work_folder["outcome"] = "pass"  # the work folder changes after both requests arrived
+    idle_while_the_checks_run = relay.wait_until_idle(0.3)
+    checks_can_end.set()
+    for sender in senders:
+        sender.join(30)
+
+    assert idle_while_the_checks_run is False
+    assert [r["observed"]["outcome"] for r in relay.records] == ["fail", "fail"]
+    # Each client got lines while its check ran, and then the reply of the model.
+    assert all(reply.count(": the model works") >= 2 and "Done." in reply for _, reply in replies)
+
+
+def test_a_broken_client_does_not_hold_the_command_until_the_model_replies(tmp_path, monkeypatch):
+    monkeypatch.setattr("phase0_relay.FINISH_WAIT_S", 0.1)
+    model = ScriptedModel([])
+    model.release_side_call.clear()  # the model gives no reply
+    relay, sock = serve_relay(tmp_path, model.url)
+    replies = []
+    request = threading.Thread(target=lambda: replies.append(post(sock, "/v1/chat/completions", {"stream": True})))
+    request.start()
+    assert model.got_side_call.wait(30)
+
+    relay.close(client_broke=True)
+    request.join(10)  # the relay cut the connection to the model, so the request ends
+    the_request_ended_before_the_model_replied = not request.is_alive() and not model.release_side_call.is_set()
+    model.release_side_call.set()
+
+    assert the_request_ended_before_the_model_replied
+    [(_, reply)] = replies
+    assert REFUSAL_TEXT in reply
+    assert relay.records[0]["unfinished"] is True and "status" not in relay.records[0]

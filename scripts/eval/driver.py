@@ -26,7 +26,7 @@ from atlas_arm import run_atlas
 from baseline_arm import Workspace, run_baseline
 from grading import build_workspace, check_controls, grade, resolve_image
 from run_context import run_context
-from report import arm_summary, compare
+from report import arm_summary, compare, phase0_summary
 from suite import SuiteError, load_suite
 
 REPO = HERE.parents[1]
@@ -78,7 +78,12 @@ def cmd_run(args) -> int:
 
 def cmd_report(args) -> int:
     runs = read_records(args.results)
-    if args.against:
+    if runs and "check" in runs[0]:  # rows of phase0.py: one file is one arm
+        if args.against:
+            refused(["--against is not for rows of phase0.py: report each arm alone"])
+            return 2
+        print(json.dumps(phase0_summary(runs), indent=2))
+    elif args.against:
         print(json.dumps(compare(runs, read_records(args.against)), indent=2))
     else:
         print(json.dumps(arm_summary(runs), indent=2))
