@@ -1426,6 +1426,7 @@ Checks with no violation, and why:
 | `.github/dependabot.yml` | GitHub's own check of the Dependabot settings file. No planted file changes that file |
 | `codecov/patch` | The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary |
 | `dependency review` | It turns red only for a dependency with a published advisory, and none is planted |
+| `K3s and Helm from the pins` | No canary fault changes `scripts/install/install.sh`. Each run checks that a wrong checksum stops the K3s installer. |
 | the six `PR build check` jobs (`lens`, `proxy`, `sandbox`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
 | `integrity check` | It reports and does not fail |
 | `checks ran` | Its violation is a job that had to run and reported nothing. A plant for that takes a job out of the run, and then the red of that job is missing on the canary. It passes there, with a note: `coverage upload (extension)` is skipped behind the failed job `lint + test + build` |
