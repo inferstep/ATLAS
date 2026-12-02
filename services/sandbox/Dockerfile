@@ -53,10 +53,14 @@ RUN case "$(dpkg --print-architecture)" in \
     && echo "${sha}  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner \
     && rm /tmp/node.tar.xz \
-    # npm's bundled dependencies need fixes beyond the Node archive.
-    # npm checks registry integrity metadata for this fixed package.
-    && npm install -g --ignore-scripts npm@11.21.2 \
-    && node --version && npm --version
+    # Keep Node's npm and npx links. Replace the whole npm tree, including its bundled dependencies.
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/npm.tgz https://registry.npmjs.org/npm/-/npm-11.21.2.tgz \
+    && echo 'ec73c0a64f807e53146af4ac78bd4f9ba0a762a3081e4e77c7e2a6ba1aa64c3a8f9233cc8312294cf713aac13dd4428dc3880504957d7e75e249d1a6d435eaf4  /tmp/npm.tgz' | sha512sum -c - \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && mkdir /usr/local/lib/node_modules/npm \
+    && tar -xzf /tmp/npm.tgz -C /usr/local/lib/node_modules/npm --strip-components=1 --no-same-owner \
+    && rm /tmp/npm.tgz \
+    && node --version && npm --version && npx --version
 
 # Install Go, checked against the published SHA-256
 ARG GO_VERSION=1.27.4

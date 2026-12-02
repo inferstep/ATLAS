@@ -104,7 +104,7 @@ source. Package revisions can differ between builds and architectures.
 | Python | 3.13.18, included in the [base image][python-image]. | Python 3.13 receives security fixes until **2029-10**, under the [Python release schedule][python-support]. |
 | pip, the Python package manager | 26.2.2, bundled through [Python's `ensurepip` module][python-pip]. | The [pip release process][pip-support] schedules regular releases. It gives no fixed support end date for this version. |
 | Node.js | 24.22.2, from the [release archive][node-download]. The Dockerfile records SHA-256 checksums for amd64 and arm64. | Node 24 is in maintenance long-term support (LTS). The [Node schedule][node-support] ends support on **2028-04-30**. |
-| npm and its `npx` command | 11.21.2, installed from the [versioned registry package][npm-package]. This replaces the Node archive's npm to fix vulnerable bundled dependencies. | The [npm version policy][npm-support] describes stable and prerelease channels. It gives no separate fixed support end date. |
+| npm and its `npx` command | 11.21.2. The build checks the [registry archive][npm-package] against its pinned SHA-512 hash before replacing the Node archive's npm and its bundled dependencies. | The [npm version policy][npm-support] describes stable and prerelease channels. It gives no separate fixed support end date. |
 | Corepack, the package-manager launcher | 0.36.0, included in the [Node 24.22.2 archive][node-corepack]. | The [Corepack security policy][corepack-support] gives no fixed support end date. |
 | TypeScript compiler (`tsc`) | 7.0.2, installed through npm from the [versioned registry package][typescript-package]. | The [TypeScript release process][typescript-support] defines regular and patch releases. It gives no fixed support end date. |
 | TypeScript runner (`tsx`) | 4.23.15, installed through npm from the [versioned registry package][tsx-package]. | The [tsx security policy][tsx-support] covers only the latest release. It gives no fixed calendar end date. |
@@ -139,7 +139,7 @@ Package managers provide different verification boundaries:
 
 - `apt` checks signed Debian metadata and the package hashes that it records.
   Unpinned packages permit Debian security updates.
-- The Dockerfile pins npm and disables installation scripts. For TypeScript,
+- The Dockerfile extracts npm directly from the checked archive. For TypeScript,
   tsx, pnpm, and Yarn, npm checks every package against `services/sandbox/js-tools/package-lock.json`.
 - rustup checks downloads against the selected release manifest.
 - pip checks every installed dependency against the committed requirement
