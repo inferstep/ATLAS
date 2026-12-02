@@ -16,8 +16,10 @@ The case now sends two prompts with the same long start and different ends of eq
 - Booking `gpu-3MSCU8` ran the model tests five times on the same CUDA image, with 16,384 context tokens in two slots.
   In each run 35 tests passed and `test_prompt_reuse_on_one_slot` failed.
 - The processed prompt tokens of the first and the second request were 674/674, 674/674, 670/670, 675/675 and 675/675.
-- Booking `gpu-THF9PG` repeated the five runs on the final test revision, with the same result.
+- Booking `gpu-THF9PG` repeated the five runs, with the same result.
   The processed prompt tokens were 674/674, 670/670, 672/672, 675/675 and 673/673.
+- Booking `gpu-X4FUGY` repeated the five runs on the final test revision, with the same result.
+  The processed prompt tokens were 674/674, 676/676, 675/675, 674/674 and 674/674.
 - For each such request the engine logged `forcing full prompt re-processing due to lack of cache data (likely due to
   SWA or hybrid/recurrent memory ...)`, with `n_swa = 1024`.
 - Not verified: the effect of other engine settings. Board item GF-534 holds the investigation.
