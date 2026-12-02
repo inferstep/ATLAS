@@ -22,14 +22,15 @@ come from your checkout, so run `git pull` first.
 - A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
-- If you set `ATLAS_GO_VERSION` to a version other than 1.26.11, also set
-  `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from https://go.dev/dl/.
-  Without it, the Go step stops before the download.
+- If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.11 for the
+  bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
+  https://go.dev/dl/. Without it, the Go step stops before the download.
 
-### Security: the install scripts force HTTPS and check four downloads by SHA-256
+### Security: the install scripts force HTTPS and check the Docker, Go, K3s and Helm downloads
 
-`scripts/atlas-bootstrap.sh` and `scripts/install/install.sh` run some steps as
-root. Every `curl` in them now has `--proto '=https' --tlsv1.2`, so a redirect
+`scripts/install/install.sh` runs as root. `scripts/atlas-bootstrap.sh` runs its
+system steps as root, with `sudo` when a normal user starts it.
+Every `curl` in them now has `--proto '=https' --tlsv1.2`, so a redirect
 cannot move a download to plain HTTP. No download goes into a shell. Docker, Go,
 K3s and Helm each get a SHA-256 check before they run or unpack. The changes are:
 
@@ -42,7 +43,12 @@ K3s and Helm each get a SHA-256 check before they run or unpack. The changes are
 - The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
   longer from an address with `latest` in it.
 
-Each script keeps its pins and their SHA-256 values in named variables. (#336)
+The NVIDIA downloads use HTTPS but have no SHA-256 check: the Container Toolkit
+key and repository files, the CUDA repository file on RHEL 9, and the GPU
+operator chart.
+
+The pins and their SHA-256 values are in one block of each script, under the
+comment `The pinned downloads`. (#336)
 
 ### Changed: the inference images build stock llama.cpp
 

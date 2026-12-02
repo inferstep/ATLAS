@@ -1,6 +1,7 @@
 """The two install scripts take HTTPS only, and they check each installer before it runs.
 
-scripts/atlas-bootstrap.sh and scripts/install/install.sh run as root. One test
+scripts/install/install.sh runs as root. scripts/atlas-bootstrap.sh runs its
+system steps as root, with sudo when a normal user starts it. One test
 reads both scripts. The others run a function of one script in bash, with
 stand-ins for curl, sudo and the other commands that the function looks up.
 So nothing is downloaded, installed or unpacked, and each run has a time limit.
