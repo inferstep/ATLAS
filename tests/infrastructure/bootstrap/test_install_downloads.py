@@ -2,7 +2,7 @@
 
 scripts/install/install.sh runs as root. scripts/atlas-bootstrap.sh runs its
 system steps as root, with sudo when a normal user starts it. One test
-reads both scripts. The others run a function of one script in bash, with
+reads both scripts and the bootstrap's checkout steps. The others run a function in bash, with
 stand-ins for curl, sudo and the other commands that the function looks up.
 So nothing is downloaded, installed or unpacked, and each run has a time limit.
 """
@@ -17,10 +17,14 @@ import pytest
 from tests.infrastructure.bootstrap.test_bootstrap_download_retry import LOGS, function, setting
 
 ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS = [ROOT / "scripts" / "atlas-bootstrap.sh", ROOT / "scripts" / "install" / "install.sh"]
+SCRIPTS = [
+    ROOT / "scripts" / "atlas-bootstrap.sh",
+    ROOT / "scripts" / "install" / "install.sh",
+    ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh",
+]
 PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
-        "GO_SHA256_ARM64", "NVIDIA_TOOLKIT_KEY_SHA256", "NVIDIA_TOOLKIT_LIST_SHA256",
-        "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
+        "GO_SHA256_ARM64", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256", "NVIDIA_TOOLKIT_KEY_SHA256",
+        "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
 DOWNLOADED = "the downloaded file\n"
 DOWNLOADED_SHA256 = hashlib.sha256(DOWNLOADED.encode()).hexdigest()
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -66,10 +70,11 @@ def curl_stand_in(folder, served=DOWNLOADED, status=0):
 
 
 def run(folder, body, **settings):
-    """Run `body` in bash after the bootstrap's pins and retry_download. $SUDO only writes down each command."""
+    """Record each sudo command. FAIL_SUDO_CALL makes the matching command fail."""
     (folder / "run").mkdir()
     script = ("set -euo pipefail\n" + LOGS + 'log_step() { echo "STEP $*"; }\n' + 'die() { echo "DIE $*"; exit 1; }\n'
-              + f'sudo_stand_in() {{ echo "$*" >> "{folder}/sudo.calls"; }}\nSUDO=sudo_stand_in\n'
+              + f'sudo_stand_in() {{\n  echo "$*" >> "{folder}/sudo.calls"\n'
+              + '  [[ "$*" != "${FAIL_SUDO_CALL:-}" ]]\n}\nSUDO=sudo_stand_in\n'
               + "".join(setting(name) for name in PINS) + function("retry_download")
               + function("download_nvidia_file") + body)
     env = {"PATH": f"{folder}:/usr/bin:/bin", "ATLAS_RUN_DIR": str(folder / "run"), "ATLAS_DOWNLOAD_WAIT_SECONDS": "0",
@@ -87,6 +92,66 @@ def test_a_docker_installer_that_does_not_match_its_sha256_does_not_run(tmp_path
     assert re.search(r"https://raw\.githubusercontent\.com/docker/docker-install/[0-9a-f]{40}/install\.sh",
                      (tmp_path / "curl.calls").read_text())
     assert not (tmp_path / "sudo.calls").exists()
+
+
+def driver_with_existing_cuda_repo(tmp_path):
+    """Give the driver step an existing CUDA repository so the tests reach the EPEL step."""
+    repo = tmp_path / "cuda-rhel9.repo"
+    repo.touch()
+    return function("install_nvidia_driver_libs").replace("/etc/yum.repos.d/cuda-rhel9.repo", str(repo))
+
+
+def test_rhel_9_rejects_an_epel_package_with_the_wrong_sha256(tmp_path):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path, served="wrong package\n")
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + "install_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID="rhel", DISTRO_VERSION_ID="9.7",
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "The NVIDIA driver needs it." in done.stdout
+    assert "https://docs.fedoraproject.org/en-US/epel/getting-started/" in done.stdout
+    assert (tmp_path / "run" / "epel-release.rpm").read_text() == "wrong package\n"
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert [call for call in calls if call.startswith(("dnf install ", "dnf module install "))] == [
+        "dnf install -y epel-release",
+    ]
+
+
+def test_rhel_9_installs_a_matching_epel_package_before_the_driver(tmp_path):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path, served=DOWNLOADED)
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + f"EPEL9_RELEASE_SHA256='{DOWNLOADED_SHA256}'\ninstall_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID="rhel", DISTRO_VERSION_ID="9.7",
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == 0, done.stdout + done.stderr
+    pinned_url = setting("EPEL9_RELEASE_URL").split("'")[1]
+    assert (tmp_path / "curl.calls").read_text().split()[-1] == pinned_url
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert [call for call in calls if call.startswith(("dnf install ", "dnf module install "))] == [
+        "dnf install -y epel-release",
+        f"dnf install -y {tmp_path / 'run' / 'epel-release.rpm'}",
+        "dnf module install -y nvidia-driver:open-dkms",
+    ]
+
+
+@pytest.mark.parametrize(("distro", "version", "status", "message"), [
+    ("fedora", "43", 0, "WARN EPEL install failed (continuing)"),
+    ("rhel", "10", 1, "https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/"),
+])
+def test_other_releases_do_not_download_the_epel_9_package(tmp_path, distro, version, status, message):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path)
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + "install_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID=distro, DISTRO_VERSION_ID=version,
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == status, done.stdout + done.stderr
+    assert message in done.stdout
+    assert not (tmp_path / "curl.calls").exists()
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert ("dnf module install -y nvidia-driver:open-dkms" in calls) == (status == 0)
 
 
 def go_stand_ins(folder):
@@ -199,16 +264,17 @@ def install_sh_function(name):
     return found.group(0)
 
 
-def run_install_sh(folder, body):
+def run_install_sh(folder, body, tmpdir_name="tmp"):
     """Run `body` in bash after install.sh's pins. The run finds only the commands in `folder`."""
     # k3s and helm are not on this path, so the functions install them.
     for name in ["bash", "sh", "cp", "grep", "gzip", "mktemp", "rm", "sha256sum", "tar"]:
         (folder / name).symlink_to(shutil.which(name))
-    (folder / "tmp").mkdir()
+    tmpdir = folder / tmpdir_name
+    tmpdir.mkdir()
     script = ("set -euo pipefail\n" + 'log_info() { echo "INFO $*"; }\nlog_error() { echo "ERROR $*"; }\n'
               + "".join(f"{name}='{install_sh_pin(name)}'\n" for name in INSTALL_SH_PINS) + body)
-    # mktemp makes the installer's file in folder/tmp, so a test can see that the function removed it.
-    env = {"PATH": str(folder), "TMPDIR": str(folder / "tmp")}
+    # Give mktemp a separate folder so the tests can check cleanup.
+    env = {"PATH": str(folder), "TMPDIR": str(tmpdir)}
     return subprocess.run(["bash", "-c", script], cwd=folder, env=env, capture_output=True, text=True, timeout=20)
 
 
@@ -243,6 +309,31 @@ def test_a_k3s_installer_that_matches_its_sha256_runs_with_the_pinned_version(tm
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
+@pytest.mark.parametrize("tmpdir_name", ["temp dir", "temp\ndir"], ids=["space", "line-break"])
+def test_k3s_runs_with_whitespace_in_tmpdir(tmp_path, tmpdir_name):
+    curl_stand_in(tmp_path, served=K3S_INSTALLER)
+    stand_in(tmp_path, "kubectl", "exit 0\n")
+    stand_in(tmp_path, "sleep", "exit 0\n")
+    sha256 = hashlib.sha256(K3S_INSTALLER.encode()).hexdigest()
+
+    done = run_install_sh(tmp_path, install_sh_function("install_k3s")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n", tmpdir_name)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "installer.ran").is_file()
+    assert list((tmp_path / tmpdir_name).iterdir()) == []
+
+
+def test_k3s_removes_the_installer_when_it_fails(tmp_path):
+    installer = "exit 23\n"
+    curl_stand_in(tmp_path, served=installer)
+    sha256 = hashlib.sha256(installer.encode()).hexdigest()
+    done = run_install_sh(tmp_path, install_sh_function("install_k3s")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n")
+    assert done.returncode == 23, done.stdout + done.stderr
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
 @pytest.mark.parametrize(("curl_status", "sha256"), [
     pytest.param(22, DOWNLOADED_SHA256, id="a-failed-download"),
     pytest.param(0, "0" * 64, id="a-sha256-mismatch"),
@@ -256,6 +347,37 @@ def test_a_failed_helm_download_or_wrong_hash_stops_before_extraction(tmp_path, 
     assert done.returncode == 1, done.stdout + done.stderr
     assert "The Helm archive did not download or did not match its pinned SHA-256" in done.stdout
     assert not (tmp_path / "install.called").exists()
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+@pytest.mark.parametrize("tmpdir_name", ["temp dir", "temp\ndir"], ids=["space", "line-break"])
+def test_helm_installs_with_whitespace_in_tmpdir(tmp_path, tmpdir_name):
+    release = tmp_path / "linux-amd64"
+    release.mkdir()
+    (release / "helm").write_text("test helm binary\n")
+    archive = tmp_path / f"helm-{install_sh_pin('HELM_VERSION')}-linux-amd64.tar.gz"
+    subprocess.run(["tar", "-czf", archive, "-C", tmp_path, release.name], check=True)
+    sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+    curl_stand_in(tmp_path)
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "install", 'cp "$3" installed-helm\n')
+
+    done = run_install_sh(tmp_path, install_sh_function("install_helm")
+                          + f"HELM_SHA256_AMD64='{sha256}'\ninstall_helm\n", tmpdir_name)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "installed-helm").read_text() == "test helm binary\n"
+    assert list((tmp_path / tmpdir_name).iterdir()) == []
+
+
+def test_helm_removes_the_temporary_directory_when_extraction_fails(tmp_path):
+    archive = "not a gzip archive\n"
+    curl_stand_in(tmp_path, served=archive)
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    sha256 = hashlib.sha256(archive.encode()).hexdigest()
+    done = run_install_sh(tmp_path, install_sh_function("install_helm")
+                          + f"HELM_SHA256_AMD64='{sha256}'\ninstall_helm\n")
+    assert done.returncode != 0, done.stdout + done.stderr
     assert list((tmp_path / "tmp").iterdir()) == []
 
 

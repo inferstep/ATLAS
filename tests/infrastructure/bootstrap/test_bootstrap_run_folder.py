@@ -72,6 +72,17 @@ def paths_given(done, folder):
     return sorted(set(found))
 
 
+def test_missing_checkout_steps_stop_the_install_and_name_the_recovery_command(tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+
+    done = run(tmp_path, function("load_checkout_steps") + "load_checkout_steps\n", ATLAS_INSTALL_DIR=str(checkout))
+
+    assert done.returncode == 1
+    assert str(checkout / "scripts/install/bootstrap-checkout-steps.sh") in done.stderr
+    assert "Run ./scripts/atlas-bootstrap.sh from the checkout" in done.stderr
+
+
 def test_no_line_of_the_script_names_a_file_directly_in_the_shared_temporary_folder():
     # The name that mktemp makes from a template is new each time, so a template is not a fixed name.
     found = [f"line {number}: {line.strip()}" for number, line in code_lines()

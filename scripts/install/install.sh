@@ -321,16 +321,17 @@ install_k3s() {
     fi
 
     log_info "Installing K3s $K3S_VERSION..."
-    local installer
+    local installer status=0
     installer=$(mktemp)
     if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$installer" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh" \
-        || ! echo "$K3S_INSTALL_SHA256  $installer" | sha256sum -c -; then
+        || ! sha256sum --check <(printf '%s  -\n' "$K3S_INSTALL_SHA256") < "$installer"; then
         rm -f "$installer"
         log_error "The K3s installer did not download, or it does not match K3S_INSTALL_SHA256. It did not run."
         exit 1
     fi
-    INSTALL_K3S_VERSION="$K3S_VERSION" sh "$installer" --write-kubeconfig-mode 644
+    INSTALL_K3S_VERSION="$K3S_VERSION" sh "$installer" --write-kubeconfig-mode 644 || status=$?
     rm -f "$installer"
+    [[ $status -eq 0 ]] || exit "$status"
 
     # Wait for K3s to be ready
     log_info "Waiting for K3s to be ready..."
@@ -366,18 +367,21 @@ install_helm() {
     esac
 
     log_info "Installing Helm $HELM_VERSION..."
-    local dir
+    local dir status=0
     dir="$(mktemp -d)"
     if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/helm.tar.gz" \
         "https://get.helm.sh/helm-${HELM_VERSION}-linux-${arch}.tar.gz" \
-        || ! echo "${sha}  ${dir}/helm.tar.gz" | sha256sum -c -; then
+        || ! sha256sum --check <(printf '%s  -\n' "$sha") < "$dir/helm.tar.gz"; then
         rm -rf "$dir"
         log_error "The Helm archive did not download or did not match its pinned SHA-256. Helm was not installed."
         exit 1
     fi
-    tar -xzf "$dir/helm.tar.gz" -C "$dir"
-    install -m 0755 "$dir/linux-${arch}/helm" /usr/local/bin/helm
+    tar -xzf "$dir/helm.tar.gz" -C "$dir" || status=$?
+    if [[ $status -eq 0 ]]; then
+        install -m 0755 "$dir/linux-${arch}/helm" /usr/local/bin/helm || status=$?
+    fi
     rm -rf "$dir"
+    [[ $status -eq 0 ]] || exit "$status"
 }
 
 # Install NVIDIA GPU Operator (or skip if GPU already available)
