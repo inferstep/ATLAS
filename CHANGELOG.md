@@ -41,7 +41,9 @@ They check SHA-256 values before running the Docker and K3s installers or unpack
   On the RHEL family, it checks the toolkit and CUDA repository files it downloads.
 - Helm installs the checked NVIDIA GPU Operator chart archive for version `v26.7.2`.
 - The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
-  longer from an address with `latest` in it.
+  longer from an address with `latest` in it. If the package manager cannot install
+  it by name on RHEL 9, the step installs the pinned EPEL 9 release package after
+  its SHA-256 matches.
 
 If an NVIDIA check fails, check your connection and run the installer again.
 If it still fails, report the checksum name from the message to ATLAS. (#336)

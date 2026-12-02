@@ -19,8 +19,8 @@ from tests.infrastructure.bootstrap.test_bootstrap_download_retry import LOGS, f
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = [ROOT / "scripts" / "atlas-bootstrap.sh", ROOT / "scripts" / "install" / "install.sh"]
 PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
-        "GO_SHA256_ARM64", "NVIDIA_TOOLKIT_KEY_SHA256", "NVIDIA_TOOLKIT_LIST_SHA256",
-        "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
+        "GO_SHA256_ARM64", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256", "NVIDIA_TOOLKIT_KEY_SHA256",
+        "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
 DOWNLOADED = "the downloaded file\n"
 DOWNLOADED_SHA256 = hashlib.sha256(DOWNLOADED.encode()).hexdigest()
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -66,10 +66,11 @@ def curl_stand_in(folder, served=DOWNLOADED, status=0):
 
 
 def run(folder, body, **settings):
-    """Run `body` in bash after the bootstrap's pins and retry_download. $SUDO only writes down each command."""
+    """Record each sudo command. FAIL_SUDO_CALL makes the matching command fail."""
     (folder / "run").mkdir()
     script = ("set -euo pipefail\n" + LOGS + 'log_step() { echo "STEP $*"; }\n' + 'die() { echo "DIE $*"; exit 1; }\n'
-              + f'sudo_stand_in() {{ echo "$*" >> "{folder}/sudo.calls"; }}\nSUDO=sudo_stand_in\n'
+              + f'sudo_stand_in() {{\n  echo "$*" >> "{folder}/sudo.calls"\n'
+              + '  [[ "$*" != "${FAIL_SUDO_CALL:-}" ]]\n}\nSUDO=sudo_stand_in\n'
               + "".join(setting(name) for name in PINS) + function("retry_download")
               + function("download_nvidia_file") + body)
     env = {"PATH": f"{folder}:/usr/bin:/bin", "ATLAS_RUN_DIR": str(folder / "run"), "ATLAS_DOWNLOAD_WAIT_SECONDS": "0",
@@ -87,6 +88,66 @@ def test_a_docker_installer_that_does_not_match_its_sha256_does_not_run(tmp_path
     assert re.search(r"https://raw\.githubusercontent\.com/docker/docker-install/[0-9a-f]{40}/install\.sh",
                      (tmp_path / "curl.calls").read_text())
     assert not (tmp_path / "sudo.calls").exists()
+
+
+def driver_with_existing_cuda_repo(tmp_path):
+    """Give the driver step an existing CUDA repository so the tests reach the EPEL step."""
+    repo = tmp_path / "cuda-rhel9.repo"
+    repo.touch()
+    return function("install_nvidia_driver_libs").replace("/etc/yum.repos.d/cuda-rhel9.repo", str(repo))
+
+
+def test_rhel_9_rejects_an_epel_package_with_the_wrong_sha256(tmp_path):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path, served="wrong package\n")
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + "install_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID="rhel", DISTRO_VERSION_ID="9.7",
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "The NVIDIA driver needs it." in done.stdout
+    assert "https://docs.fedoraproject.org/en-US/epel/getting-started/" in done.stdout
+    assert (tmp_path / "run" / "epel-release.rpm").read_text() == "wrong package\n"
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert [call for call in calls if call.startswith(("dnf install ", "dnf module install "))] == [
+        "dnf install -y epel-release",
+    ]
+
+
+def test_rhel_9_installs_a_matching_epel_package_before_the_driver(tmp_path):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path, served=DOWNLOADED)
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + f"EPEL9_RELEASE_SHA256='{DOWNLOADED_SHA256}'\ninstall_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID="rhel", DISTRO_VERSION_ID="9.7",
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == 0, done.stdout + done.stderr
+    pinned_url = setting("EPEL9_RELEASE_URL").split("'")[1]
+    assert (tmp_path / "curl.calls").read_text().split()[-1] == pinned_url
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert [call for call in calls if call.startswith(("dnf install ", "dnf module install "))] == [
+        "dnf install -y epel-release",
+        f"dnf install -y {tmp_path / 'run' / 'epel-release.rpm'}",
+        "dnf module install -y nvidia-driver:open-dkms",
+    ]
+
+
+@pytest.mark.parametrize(("distro", "version", "status", "message"), [
+    ("fedora", "43", 0, "WARN EPEL install failed (continuing)"),
+    ("rhel", "10", 1, "https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/"),
+])
+def test_other_releases_do_not_download_the_epel_9_package(tmp_path, distro, version, status, message):
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path)
+    done = run(tmp_path, function("install_rhel_epel_release") + driver_with_existing_cuda_repo(tmp_path)
+               + "install_nvidia_driver_libs || exit $?\n",
+               DISTRO_FAMILY="rhel", DISTRO_ID=distro, DISTRO_VERSION_ID=version,
+               FAIL_SUDO_CALL="dnf install -y epel-release")
+    assert done.returncode == status, done.stdout + done.stderr
+    assert message in done.stdout
+    assert not (tmp_path / "curl.calls").exists()
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert ("dnf module install -y nvidia-driver:open-dkms" in calls) == (status == 0)
 
 
 def go_stand_ins(folder):
