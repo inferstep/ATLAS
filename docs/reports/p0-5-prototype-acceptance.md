@@ -15,15 +15,15 @@ this item adds to the repository.
 | Item | Value |
 |---|---|
 | Experiment branch | `experiments/p0-5-1091`, a local branch. It is not pushed and not merged. |
-| Commit | `65901d6b238f40b1b530bf08366dc8e667f744b6` |
+| Commit | `71aef82d1f36c3dddd85d64b16d12f750d8911c1` |
 | Base commit on `dev` | `fca6942c02a1daac512f970d842b72c07ace1595` |
 | Bundle | `p0-5-1091.bundle`, a Git bundle of the range from the base commit to the commit |
-| Bundle SHA-256 | `791b94da6554e03047cd88d9d8f97d9790aa538c1ba6d576f5dad19c36ca6009` |
+| Bundle SHA-256 | `3b2752c817284e291f1d7f3e39a5488340a887d793679d333ad5c8ade9c092ff` |
 | Artifact location | The folder `p0-5-artifacts` in the session folder of this item on the agent host |
 | Code | The folder `experiments/p0-5/` of the commit: 6 Python files, 1 shell script, 2 fixtures, 1 README |
 
-Earlier revisions were `fb808af2` (first revision) and `39a61be1` (first replacement). The parser review
-below caused the replacements.
+Earlier revisions were `fb808af2` (first revision), `39a61be1` and `65901d6b` (replacements). The two parser
+reads below caused the replacements.
 
 ## How to reproduce from the bundle
 
@@ -35,9 +35,9 @@ below caused the replacements.
     python3 test_prototype.py
     python3 replay.py REQUESTS.jsonl LEDGER.jsonl
 
-I did these steps in a new, empty checkout. The commit was `65901d6b`. The 18 checks passed. The replay of
-the probe session gave 19 ledger lines. Two replays in the new checkout and one replay in the work folder
-gave the same output file (SHA-256 `19723ef8...494ab`).
+I did these steps in a new, empty checkout. The commit was `71aef82d`. The 20 checks passed. The replay of
+the probe session gave 19 ledger lines. Two replays in the new checkout gave the same output file
+(SHA-256 `e04c6f58...5763c`).
 
 ## The arms and their launch commands
 
@@ -56,8 +56,9 @@ engine slot 0 and side calls to engine slot 1.
 
 ### The prototype with the merged harness
 
-The harness came to `dev` after the pinned commit. I ran it with the pinned prototype and no change to the
-prototype. The run used the fake client and the scripted engine of the harness tests.
+The harness came to `dev` after the commit `65901d6b`. I ran it with that revision and with the pinned
+revision, and it needed no change to the prototype. The run used the fake client and the scripted engine of
+the harness tests.
 
 - Arm B and arm C: the run ended with the status `ok` and the grade `pass`. The harness counted 3 model calls
   at the engine door: 1 side call and 2 work requests. The engine got slot 1 for the side call and slot 0 for
@@ -71,7 +72,7 @@ prototype. The run used the fake client and the scripted engine of the harness t
 
 | Acceptance check | Result | Evidence |
 |---|---|---|
-| A bypasses the endpoint | Pass | Real client session in arm A: the engine got 11 requests, the endpoint got 0. A malformed call reached the client, and the client log has 1 error. |
+| A bypasses the endpoint | Pass | Real client session in arm A, at `65901d6b`: the engine got 11 requests, the endpoint got 0. A malformed call reached the client, and the client log has 1 error. |
 | B: masking and tool pairing | Pass | Check `test_old_results_become_one_line_and_the_rest_stays`. Real client session in arm B: 10 endpoint records, 0 client errors. |
 | A valid call | Pass | Check `test_a_valid_call_goes_to_the_client_with_no_repair`. |
 | A malformed call | Pass | Check `test_a_malformed_call_gets_the_exact_error_and_one_repair`. In the real sessions of arms B and C, one malformed call got one repair. |
@@ -83,10 +84,12 @@ prototype. The run used the fake client and the scripted engine of the harness t
 | A second reviewer reads the ledger parser at the same commit | **Open** | See "Parser review". |
 | The reviewer verifies that the bundle can reproduce the replay | **Open** for the second reviewer | I verified it. See "How to reproduce from the bundle". |
 | The board diff contains only the report | Pass | `git diff --stat dev...gf-259` shows this file only. |
-| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 65901d6b gf-259` gives "no". |
+| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 71aef82d gf-259` gives "no". |
 
 The checks ran on Python 3.12 and on Python 3.9. The real client was OpenCode 2.2.7 in the client image of
-the harness. In each arm, the session had two user messages and ended with the correct file content.
+the harness. In each arm, the session had two user messages and ended with the correct file content. The real
+client sessions ran at `65901d6b`. The pinned revision changes the ledger rules and the packet text only, so
+I did not run the real client again.
 
 ## Parser review
 
@@ -100,11 +103,29 @@ reproduced each one. Examples:
 - A tool such as `execute` did not mark the file copies as old.
 - A read copy got a last line end that the client did not show.
 
-The replacement revisions correct 19 faults. Where a rule cannot know, the ledger now gives the careful
+The revisions `39a61be1` and `65901d6b` correct 19 faults. Where a rule cannot know, the ledger now gives the careful
 answer: the copy gets the mark "can be old". One fault stays as a known limit: two calls of one assistant
 message with no call id get the same result. The README of the prototype lists the limits.
 
-Because the revision changed, the second reviewer must read `ledger.py` at `65901d6b`, not at an earlier
+### The second read, at `65901d6b`
+
+A second independent reader, again with no knowledge of my conclusions, read `ledger.py` and `prompt.py` at
+`65901d6b` and ran its own transcripts. The reader found 7 faults, and I reproduced each one:
+
+1. A complete read did not set the names that the file defines, so old names stayed with no mark.
+2. An `rm` in another directory (the argument `workdir`, or a `cd`) voided the copy of the wrong file.
+3. An `rm` that did not run, or that was text in quotes, voided a copy.
+4. With no copy, the names of a file only grew. A renamed function kept its old name.
+5. `npm test -- -u`, `git log --output=FILE` and `cat <(...)` read as "changes no file".
+6. The name rule did not read `var count int`, `export default`, `function*` and `let total`.
+7. The packet showed "exit code None" for a command with a client error. It said that the request named two
+   files with one file name. A rule with "e.g." before a capital letter was cut.
+
+The pinned revision `71aef82d` corrects each one, and 2 new checks and new lines in 2 checks cover them. The
+rule for `mv` and `rm` now reads only a command that is one `mv` or one `rm`. Each other case gets the mark
+"can be old". The README of the prototype lists the limits that stay.
+
+Because the revision changed, the second reviewer must read `ledger.py` at `71aef82d`, not at an earlier
 commit.
 
 ## The registered ledger fields
@@ -130,6 +151,8 @@ Each decision is inside the planned scope. The README of the prototype gives the
    calls to different engine slots.
 9. The ledger gives no end state of a task and no test outcome. No rule can read them yet.
 10. After the review: where a rule cannot know, the copy is "can be old".
+11. After the second read: a faster replacement revision is better than a fault that the 60 comparisons find.
+    So I asked for the read while the calibration sessions do not exist.
 
 ## What is open
 
