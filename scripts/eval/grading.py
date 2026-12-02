@@ -11,6 +11,8 @@ from typing import Optional
 
 PASS, FAIL, GRADER_ERROR = "pass", "fail", "grader_error"
 TIMEOUT_EXIT = 124  # what coreutils `timeout` exits with
+KILLED_EXIT = 137   # what it exits with after the kill signal
+KILL_AFTER_S = 5    # a grader that does not stop at its time limit gets the kill signal after this
 OUTPUT_CAP = 1_000_000  # characters of grader output kept per session
 
 
@@ -31,23 +33,56 @@ def build_workspace(task, dest: Path, overlay: Optional[Path] = None) -> None:
 
 def grade(task, workspace: Path, image: str, run=subprocess.run) -> Grade:
     """The task's grader on a copy of the workspace, so it cannot change the original."""
-    with tempfile.TemporaryDirectory(prefix="eval-grade-") as tmp:
-        copy = Path(tmp) / "w"
+    return copy_to_grade(task, workspace, image, run)()
+
+
+def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
+    """Copy the workspace now. Give the function that runs the grader on the
+    copy and then removes the copy: call it one time. The copy is fast and the
+    grader is slow, so a caller can keep the state of one moment and grade it later."""
+    tmp = tempfile.TemporaryDirectory(prefix="eval-grade-")
+    copy = Path(tmp.name) / "w"
+    try:
+        # Links stay links, as the sandbox saw them: the host never follows
+        # one out of the workspace, and a dangling one is part of the work.
+        shutil.copytree(workspace, copy, symlinks=True)
+    except OSError as e:  # shutil.Error too: one task's copy must not stop the block
+        tmp.cleanup()
+        not_copied = Grade(GRADER_ERROR, f"the workspace could not be copied: {str(e)[:200]}")
+        return lambda: not_copied
+
+    def grade_the_copy() -> Grade:
         try:
-            # Links stay links, as the sandbox saw them: the host never follows
-            # one out of the workspace, and a dangling one is part of the work.
-            shutil.copytree(workspace, copy, symlinks=True)
-        except OSError as e:  # shutil.Error too: one task's copy must not stop the block
-            return Grade(GRADER_ERROR, f"the workspace could not be copied: {str(e)[:200]}")
-        try:
-            p = run(grader_argv(task, copy, image), capture_output=True, text=True,
-                    timeout=task.grader_timeout_s + 60)
-        except subprocess.TimeoutExpired:
-            return Grade(GRADER_ERROR, f"the grader container outlived {task.grader_timeout_s} s")
-        except OSError as e:
-            return Grade(GRADER_ERROR, f"the grader could not start: {e}")
+            return run_grader(task, copy, image, run)
+        finally:
+            tmp.cleanup()
+    return grade_the_copy
+
+
+def run_grader(task, copy: Path, image: str, run) -> Grade:
+    try:
+        # errors="replace": a grader that prints bytes that are not text is still graded
+        p = run(grader_argv(task, copy, image), capture_output=True, text=True, errors="replace",
+                timeout=task.grader_timeout_s + KILL_AFTER_S + 60)
+    except subprocess.TimeoutExpired:
+        not_removed = remove_container(copy.parent.name, run)
+        return Grade(GRADER_ERROR, f"the grader container outlived {task.grader_timeout_s} s{not_removed}")
+    except OSError as e:
+        return Grade(GRADER_ERROR, f"the grader could not start: {e}")
     g = outcome_of(p.returncode, p.stdout, p.stderr, task.grader_timeout_s)
     return Grade(g.outcome, g.reason, full_output(p.stdout, p.stderr))
+
+
+def remove_container(name: str, run) -> str:
+    """Stop and remove a grader container that outlived its time limit. Give
+    "" or, for the reason of the grade, why the container can still run."""
+    try:
+        p = run(["docker", "rm", "-f", name], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"; docker did not remove the container {name}: {e}"
+    if p.returncode != 0 and "No such container" not in (p.stderr or ""):
+        return f"; docker did not remove the container {name}: {(p.stderr or '').strip()[:200]}"
+    return ""
 
 
 def full_output(stdout: str, stderr: str) -> str:
@@ -72,15 +107,16 @@ def resolve_image(image: str, run=subprocess.run) -> str:
 
 def grader_argv(task, copy: Path, image: str) -> list:
     """A throwaway container from the sandbox image: no network, the caller's
-    uid, the copy at /w, the grader (and its data, if any) read-only."""
-    argv = ["docker", "run", "--rm", "--network", "none",
+    uid, the copy at /w, the grader (and its data, if any) read-only. Its name
+    is the name of the copy's temporary folder, which no other grade has."""
+    argv = ["docker", "run", "--rm", "--network", "none", "--name", copy.parent.name,
             "--user", f"{os.getuid()}:{os.getgid()}",
             "-v", f"{copy}:/w", "-v", f"{task.grader}:/grade:ro"]
     data = task.dir / "grader"
     if data.is_dir():
         argv += ["-v", f"{data}:/grader:ro"]
     return argv + ["-w", "/w", "--entrypoint", "timeout", image,
-                   str(task.grader_timeout_s), "/grade", "/w"]
+                   "-k", str(KILL_AFTER_S), str(task.grader_timeout_s), "/grade", "/w"]
 
 
 def outcome_of(code: int, stdout: str, stderr: str, timeout_s: int) -> Grade:
@@ -92,23 +128,27 @@ def outcome_of(code: int, stdout: str, stderr: str, timeout_s: int) -> Grade:
         return Grade(FAIL, line)
     if code == TIMEOUT_EXIT:
         return Grade(GRADER_ERROR, f"the grader ran past {timeout_s} s")
+    if code == KILLED_EXIT:
+        return Grade(GRADER_ERROR, f"the grader was killed: it gets a kill signal {KILL_AFTER_S} s after its {timeout_s} s")
     return Grade(GRADER_ERROR, f"the grader exited {code}: {line}")
 
 
 def check_controls(task, image: str, run=subprocess.run) -> list:
     """Why this task's grader cannot be trusted, if it can't: its reference
-    must pass and its plausible wrong answer must fail."""
+    must pass, and its plausible wrong answer and its untouched seed must fail."""
     problems = []
-    for kind, want in (("pass", PASS), ("fail", FAIL)):
-        if not task.control(kind).is_dir():
-            problems.append(f"{task.id}: no controls/{kind}")
+    for name, overlay, want in (("controls/pass", task.control("pass"), PASS),
+                                ("controls/fail", task.control("fail"), FAIL),
+                                ("the untouched seed", None, FAIL)):
+        if overlay is not None and not overlay.is_dir():
+            problems.append(f"{task.id}: no {name}")
             continue
         with tempfile.TemporaryDirectory(prefix="eval-control-") as tmp:
             ws = Path(tmp) / "w"
-            build_workspace(task, ws, overlay=task.control(kind))
+            build_workspace(task, ws, overlay=overlay)
             got = grade(task, ws, image, run)
         if got.outcome != want:
-            problems.append(f"{task.id}: controls/{kind} graded {got.outcome} ({got.reason})")
+            problems.append(f"{task.id}: {name} graded {got.outcome} ({got.reason})")
     return problems
 
 
