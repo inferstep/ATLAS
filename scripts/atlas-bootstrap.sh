@@ -227,6 +227,16 @@ GO_SHA256_ARM64='6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757
 EPEL9_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/9.7/Everything/x86_64/Packages/e/epel-release-9-10.el9.noarch.rpm'
 # SHA-256 from the primary package index in the same Fedora archive.
 EPEL9_RELEASE_SHA256='f37633d205b3af14ced35e858da38c6275b12b16f7e8d3f809af725c7077cec5'
+# https://nvidia.github.io/libnvidia-container/gpgkey
+NVIDIA_TOOLKIT_KEY_SHA256='c880576d6cf75a48e5027a871bac70fd0421ab07d2b55f30877b21f1c87959c9'
+# https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
+NVIDIA_TOOLKIT_LIST_SHA256='bc6cb10d15243cfcf5c1506c46d7fed4037ce16f84a3f592482cb4ac874c528f'
+# https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo
+NVIDIA_TOOLKIT_REPO_SHA256='586fe78bf404b11e32268e4b5f619a60f1ee5f3275d29532c49e30b2a4cca6fc'
+# https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo
+NVIDIA_CUDA_RHEL9_REPO_SHA256='2c1977ee01b56f664de5d747d90ecb7fed692be7749efed51b999f82e27e6797'
+# dnf fetches the toolkit key and D42D0685.pub from the URLs in the checked repo files.
+# apt and dnf use signed toolkit metadata and package checksums. dnf checks CUDA package signatures.
 
 # ---------------------------------------------------------------------------
 # sudo wrapper — uses sudo if we're not root, fails fast if blocked
@@ -573,38 +583,29 @@ install_rhel_epel_release() {
     return 1
 }
 
+download_nvidia_file() {
+    local url=$1 pin_name=$2 expected=$3
+    local file="$ATLAS_RUN_DIR/${url##*/}"
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
+        log_err "Could not verify $url against $pin_name. Check your connection and retry. If the error persists, report it to ATLAS."
+        return 1
+    fi
+}
+
 install_nvidia_driver_libs() {
-    # Called when libnvidia-ml.so.1 isn't in the ld.so cache. Installs the
-    # NVIDIA userspace driver libraries (libnvidia-ml, libcuda, etc) that
-    # nvidia-container-cli needs to bind into containers. The kernel module
-    # alone (which makes `nvidia-smi` work on the host) isn't enough.
-    #
-    # Per-distro logic:
-    #   - RHEL 9:        add CUDA repo + enable codeready-builder via
-    #                    subscription-manager + EPEL, then dnf module install
-    #                    nvidia-driver:open-dkms (Blackwell 50xx requires open).
-    #   - Rocky/Alma 9:  same but with `dnf config-manager --set-enabled crb`
-    #                    instead of subscription-manager.
-    #   - Fedora:        rpmfusion-nonfree + akmod-nvidia-open is the standard
-    #                    path; we add CUDA repo as the simpler universal route.
-    #   - Ubuntu/Debian: matched libnvidia-compute-NN package from the running
-    #                    driver's major version.
     case "$DISTRO_FAMILY" in
         rhel)
             local cuda_repo="/etc/yum.repos.d/cuda-rhel9.repo"
             if [[ ! -f "$cuda_repo" ]]; then
                 log_info "Adding NVIDIA CUDA repo for RHEL 9…"
-                $SUDO dnf config-manager --add-repo \
-                    "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
-                    >/dev/null 2>&1 \
-                    || { log_err "failed to add NVIDIA CUDA repo"; return 1; }
+                download_nvidia_file "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
+                    NVIDIA_CUDA_RHEL9_REPO_SHA256 "$NVIDIA_CUDA_RHEL9_REPO_SHA256" || return 1
+                $SUDO install -m 0644 "$ATLAS_RUN_DIR/cuda-rhel9.repo" "$cuda_repo" || return 1
             else
                 log_ok "CUDA repo already present"
             fi
 
-            # CodeReady Builder (RHEL with subscription) or CRB (rebuilds)
-            # provides the dkms / kernel-devel packages the open-dkms
-            # module needs. Try both — only one applies to a given host.
+            # CodeReady Builder (RHEL) and CRB (rebuilds) supply dkms and kernel-devel.
             if [[ "$DISTRO_ID" == "rhel" ]] && command -v subscription-manager &>/dev/null; then
                 log_info "Enabling CodeReady Builder repo…"
                 $SUDO subscription-manager repos --enable=codeready-builder-for-rhel-9-x86_64-rpms \
@@ -676,23 +677,27 @@ install_nvidia_toolkit() {
         return
     fi
 
+    local toolkit_url=https://nvidia.github.io/libnvidia-container
     log_info "Installing nvidia-container-toolkit…"
     case "$DISTRO_FAMILY" in
         debian)
-            # Add NVIDIA's repo
-            curl --proto '=https' --tlsv1.2 -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
-                | $SUDO gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg 2>/dev/null \
+            download_nvidia_file "$toolkit_url/gpgkey" NVIDIA_TOOLKIT_KEY_SHA256 "$NVIDIA_TOOLKIT_KEY_SHA256" || return 1
+            download_nvidia_file "$toolkit_url/stable/deb/nvidia-container-toolkit.list" \
+                NVIDIA_TOOLKIT_LIST_SHA256 "$NVIDIA_TOOLKIT_LIST_SHA256" || return 1
+            $SUDO gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg < "$ATLAS_RUN_DIR/gpgkey" \
                 || die "Failed to add NVIDIA GPG key."
-            curl --proto '=https' --tlsv1.2 -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
-                | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-                | $SUDO tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null
+            sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+                "$ATLAS_RUN_DIR/nvidia-container-toolkit.list" \
+                | $SUDO tee /etc/apt/sources.list.d/nvidia-container-toolkit.list >/dev/null || return 1
             $SUDO $PKG update -y >/dev/null
             $SUDO $PKG install -y nvidia-container-toolkit >/dev/null \
                 || die "nvidia-container-toolkit install failed."
             ;;
         rhel)
-            curl --proto '=https' --tlsv1.2 -fsSL https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo \
-                | $SUDO tee /etc/yum.repos.d/nvidia-container-toolkit.repo >/dev/null
+            download_nvidia_file "$toolkit_url/stable/rpm/nvidia-container-toolkit.repo" \
+                NVIDIA_TOOLKIT_REPO_SHA256 "$NVIDIA_TOOLKIT_REPO_SHA256" || return 1
+            $SUDO install -m 0644 "$ATLAS_RUN_DIR/nvidia-container-toolkit.repo" \
+                /etc/yum.repos.d/nvidia-container-toolkit.repo || return 1
             $SUDO $PKG install -y nvidia-container-toolkit >/dev/null \
                 || die "nvidia-container-toolkit install failed."
             ;;
@@ -702,15 +707,10 @@ install_nvidia_toolkit() {
     $SUDO nvidia-ctk runtime configure --runtime=docker >/dev/null \
         || die "nvidia-ctk runtime configure failed."
 
-    # Refresh ld.so cache. On RHEL after a fresh nvidia-driver install the
-    # libnvidia-ml.so.1 symlink may exist but not be in /etc/ld.so.cache,
-    # which makes nvidia-container-cli fail with "load library failed".
+    # Refresh the cache so the toolkit can find newly installed driver libraries.
     $SUDO ldconfig 2>/dev/null || true
 
-    # Sanity-check the host has the userspace driver libs the toolkit needs.
-    # nvidia-smi working on the host means the kernel module is loaded, but
-    # the userspace libs (libnvidia-ml, libcuda) come from a separate package
-    # on RHEL and may be missing on minimal installs / fresh CUDA setups.
+    # nvidia-smi can work on the host while containers still lack the userspace libraries.
     if ! $SUDO ldconfig -p 2>/dev/null | grep -q 'libnvidia-ml\.so\.1'; then
         log_warn "libnvidia-ml.so.1 not in ld.so cache — installing missing driver libs."
         install_nvidia_driver_libs || die "could not install NVIDIA driver libraries; see hints above."

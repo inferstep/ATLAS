@@ -9,6 +9,9 @@ source "$SCRIPT_DIR/../lib/config.sh"
 
 # The version of NVIDIA's gpu-operator Helm chart.
 GPU_OPERATOR_VERSION='v26.7.2'
+# SHA-256 of gpu-operator-v26.7.2.tgz in https://helm.ngc.nvidia.com/nvidia/index.yaml.
+GPU_OPERATOR_CHART_SHA256='a94a88628a90fac1df8d47469baf14dd352126553f30fd1ecd8e182516ae1bf6'
+# Kubernetes pulls the container images named by the chart. Their contents are outside the chart archive.
 
 # Colors for output
 RED='\033[0;31m'
@@ -407,17 +410,26 @@ install_gpu_operator() {
         install_helm
     fi
 
-    # Add Helm repo
-    helm repo add nvidia https://helm.ngc.nvidia.com/nvidia || true
-    helm repo update
+    local chart helm_status=0
+    chart=$(mktemp)
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$chart" \
+        "https://helm.ngc.nvidia.com/nvidia/charts/gpu-operator-${GPU_OPERATOR_VERSION}.tgz" \
+        || [[ "$(sha256sum < "$chart")" != "$GPU_OPERATOR_CHART_SHA256  -" ]]; then
+        rm -f "$chart"
+        log_error "Could not verify the NVIDIA chart against GPU_OPERATOR_CHART_SHA256. Check your connection and retry. If the error persists, report it to ATLAS."
+        exit 1
+    fi
 
     # Install GPU Operator
     kubectl create namespace gpu-operator || true
-    helm install gpu-operator nvidia/gpu-operator \
-        --version "$GPU_OPERATOR_VERSION" \
+    helm install gpu-operator "$chart" \
         --namespace gpu-operator \
         --set driver.enabled=false \
-        --wait --timeout 10m
+        --wait --timeout 10m || helm_status=$?
+    rm -f "$chart"
+    if (( helm_status != 0 )); then
+        exit "$helm_status"
+    fi
 
     # Wait for GPU to be available
     log_info "Waiting for GPU to be available in cluster..."
