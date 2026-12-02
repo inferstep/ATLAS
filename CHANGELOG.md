@@ -26,29 +26,25 @@ come from your checkout, so run `git pull` first.
   bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
   https://go.dev/dl/. Without it, the Go step stops before the download.
 
-### Security: the install scripts force HTTPS and check the Docker, Go, K3s and Helm downloads
+### Security checks for installer and NVIDIA downloads
 
 `scripts/install/install.sh` runs as root. `scripts/atlas-bootstrap.sh` runs its
 system steps as root, with `sudo` when a normal user starts it.
-Every `curl` in them now has `--proto '=https' --tlsv1.2`, so a redirect
-cannot move a download to plain HTTP. No download goes into a shell. Docker, Go,
-K3s and Helm each get a SHA-256 check before they run or unpack. The changes are:
+Both scripts require HTTPS for downloads with `curl`.
+They check SHA-256 values before running the Docker and K3s installers or unpacking Go and Helm.
 
 - Docker's convenience script comes from the `docker/docker-install` repository
   at a pinned commit, and no longer from `get.docker.com`.
 - The Go archive is checked before it is unpacked.
-- The K3s installer and the Helm 3 installer come from pinned tags. They install
-  that same version of K3s and Helm.
-- The NVIDIA GPU operator chart has a pinned version.
+- The K3s installer comes from a pinned tag. The Helm 3 binary comes from a checked release archive.
+- The bootstrap checks the NVIDIA Container Toolkit key and sources list on Debian and Ubuntu.
+  On the RHEL family, it checks the toolkit and CUDA repository files it downloads.
+- Helm installs the checked NVIDIA GPU Operator chart archive for version `v26.7.2`.
 - The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
   longer from an address with `latest` in it.
 
-The NVIDIA downloads use HTTPS but have no SHA-256 check: the Container Toolkit
-key and repository files, the CUDA repository file on RHEL 9, and the GPU
-operator chart.
-
-The pins and their SHA-256 values are in one block of each script, under the
-comment `The pinned downloads`. (#336)
+If an NVIDIA check fails, check your connection and run the installer again.
+If it still fails, report the checksum name from the message to ATLAS. (#336)
 
 ### Changed: the inference images build stock llama.cpp
 
