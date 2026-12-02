@@ -46,11 +46,11 @@ type verificationEvidenceRequest struct {
 	// consumed, never synthesised here, and it carries no conclusion: the
 	// executor reports hashes and an exit status, and what those mean is
 	// decided below.
-	Result stagingCommandResult
+	Result wire.StagingCommandResult
 	// Identity is what the proxy bound the staging run to. Evidence is
 	// stamped with the workspace this run actually saw, not with whatever the
 	// workspace happens to be by the time anyone reads the record.
-	Identity stagingIdentity
+	Identity wire.StagingIdentity
 }
 
 // produceDeclaredVerificationEvidence is THE client-declared verification
@@ -100,7 +100,7 @@ func produceDeclaredVerificationEvidence(ctx *AgentContext, req verificationEvid
 	if strings.TrimSpace(requestID) == "" || req.Identity.RequestID != requestID {
 		return proxyEvidence{}, false
 	}
-	if ok, _ := req.Identity.complete(); !ok {
+	if ok, _ := req.Identity.Complete(); !ok {
 		return proxyEvidence{}, false
 	}
 	// The staged bytes must have been the candidate. The executor reported
@@ -112,7 +112,7 @@ func produceDeclaredVerificationEvidence(ctx *AgentContext, req verificationEvid
 
 	p := declaredVerificationProvenance(ctx, req, requestID, requirement)
 	outcome := wire.ValidationFailed
-	if req.Result.passedClean() {
+	if req.Result.PassedClean() {
 		outcome = wire.ValidationPassed
 	}
 	return proxyEvidence{Provenance: p, Outcome: outcome}, true
@@ -137,7 +137,7 @@ func verificationRunAdmissible(ctx *AgentContext, req verificationEvidenceReques
 	if !taskcontract.IsVerificationKind(req.Obligation.RequiredStrength) {
 		return false
 	}
-	if !stagingCommandOutcomes[req.Result.Outcome] {
+	if !wire.IsStagingCommandOutcome(req.Result.Outcome) {
 		return false
 	}
 	return true

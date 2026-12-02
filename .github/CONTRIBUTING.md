@@ -6,7 +6,8 @@ issue.
 
 **Quick links:** [Start Here](https://github.com/orgs/inferstep/projects/1/views/1) (issues ready for newcomers) ·
 [Roadmap board](https://github.com/orgs/inferstep/projects/1) ·
-[ARCHITECTURE](../docs/reference/ARCHITECTURE.md) · [MAP](../docs/README.md#repository-map) ·
+[ARCHITECTURE](../docs/reference/ARCHITECTURE.md) ·
+[Release 4.0 architecture](../docs/architecture/README.md) · [MAP](../docs/README.md#repository-map) ·
 [Development workflow](#development-workflow) · [GOVERNANCE](GOVERNANCE.md) ·
 [Security reports](SECURITY.md)
 
@@ -193,7 +194,8 @@ the hardware you ran it on (or "untested on hardware").
 
 Under **What users will notice**, say what a user of ATLAS sees differently
 after your change, in plain sentences or a list. If users notice nothing,
-write only "Nothing." The changelog of a release is made from that part. A pull
+write only "Nothing." The changelog of a release is made from that part, and
+the `pr title` check fails with the reason when the release cannot use it. A pull
 request edits `CHANGELOG.md` only for a note a user must act on when upgrading,
 under `[Unreleased]`.
 
@@ -311,6 +313,7 @@ security-model changes, release-policy or support-matrix changes, and any
 breaking change. An RFC gets a 7-day comment period and then a decision:
 Accepted, Revise, or Declined. An accepted RFC becomes an Epic with
 sub-issues. The whole flow is in [GOVERNANCE](GOVERNANCE.md#proposals-rfc--adr--epic).
+[The architecture of release 4.0](../docs/architecture/README.md) lists the open requests for its decision records.
 
 ## 12. Getting help
 
@@ -443,8 +446,8 @@ its report short:
   body becomes a helper that your tests call.
 
 ```bash
-python scripts/integrity_check.py                 # your branch against origin/dev
-python scripts/integrity_check.py --base <commit>
+python scripts/ci/integrity_check.py                 # your branch against origin/dev
+python scripts/ci/integrity_check.py --base <commit>
 ```
 
 ## Development workflow

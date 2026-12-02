@@ -154,20 +154,20 @@ func TestEvidenceMissingIsReservedForAnAvailableProducer(t *testing.T) {
 // Only a command that ran and failed, or ran and rewrote the candidate, gets it.
 func TestNoFailureIsDescribedAsACandidateFailure(t *testing.T) {
 	for _, c := range []struct {
-		outcome stagingCommandOutcome
+		outcome wire.StagingCommandOutcome
 		mutated bool
 		want    AuthorizationReason
 	}{
-		{stagingUnavailable, false, ReasonProducerUnavailable},
-		{stagingRefused, false, ReasonEvidenceRefused},
-		{stagingTimedOut, false, ReasonEvidenceTimedOut},
-		{stagingBudgetExceeded, false, ReasonEvidenceTimedOut},
-		{stagingCancelled, false, ReasonEvidenceCancelled},
-		{stagingUnobservable, false, ReasonProducerNotRun},
-		{stagingExitedNonZero, false, ReasonEvidenceExecutionFailed},
-		{stagingExitedZero, true, ReasonEvidenceExecutionFailed},
+		{wire.StagingUnavailable, false, ReasonProducerUnavailable},
+		{wire.StagingRefused, false, ReasonEvidenceRefused},
+		{wire.StagingTimedOut, false, ReasonEvidenceTimedOut},
+		{wire.StagingBudgetExceeded, false, ReasonEvidenceTimedOut},
+		{wire.StagingCancelled, false, ReasonEvidenceCancelled},
+		{wire.StagingUnobservable, false, ReasonProducerNotRun},
+		{wire.StagingExitedNonZero, false, ReasonEvidenceExecutionFailed},
+		{wire.StagingExitedZero, true, ReasonEvidenceExecutionFailed},
 	} {
-		got := stagingUnmetReason(stagingCommandResult{
+		got := stagingUnmetReason(wire.StagingCommandResult{
 			Outcome: c.outcome, MutatedTarget: c.mutated})
 		if got != c.want {
 			t.Errorf("%s (mutated %v) -> %q, want %q", c.outcome, c.mutated, got, c.want)

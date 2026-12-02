@@ -56,7 +56,7 @@ llama-server is the only GPU-using service; every other ATLAS service runs on CP
 
 **Bring-your-own-model surface (V3.1.1).** `atlas lens check` is a cheap pre-flight against a running llama-server that reports whether the loaded model is Lens-compatible. `atlas lens build --samples <path>` wraps `services/geometric-lens/geometric_lens/training.py` to train fresh C(x) (`cost_field.pt`) **and** G(x) (XGBoost) artifacts at the model's native embedding dim. Together they let users swap in non-default GGUFs without forking the lens code — the C(x) constructor accepts arbitrary `input_dim`, so the only thing that changes per-model is the trained weights. See [CLI.md § atlas lens](CLI.md#atlas-lens) for the user-facing flow; `atlas lens publish` (or the combined `atlas publish`) uploads the artifacts to HuggingFace and opens the registry PR that pins their hashes.
 
-**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, self-embeddings (`/embedding`), per-layer hidden states, ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the entire outer agent loop, V3 pipeline, Geometric Lens, and sandbox.
+**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, self-embeddings (`/embedding`), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the entire outer agent loop, V3 pipeline, Geometric Lens, and sandbox.
 
 **What differs per backend:**
 - **Flash attention.** CUDA + ROCm: full support. Metal: limited (llama.cpp Metal backend supports flash-attn for some head sizes; defaults to off if unsupported). Vulkan: driver-dependent.
@@ -72,7 +72,7 @@ The K3s deployment path (`scripts/install/install.sh`, manifests in `deploy/k3s/
 
 | Service | Port | Language | Purpose |
 |---------|------|----------|---------|
-| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON, self-embeddings, per-layer residual hidden states |
+| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON, self-embeddings |
 | **atlas-proxy** | 8090 | Go | Agent loop, tool-call routing, tier classification, `/v1/agent` SSE, `/events` typed SSE, `/cancel`. `/v1/chat/completions` forwards to llama-server with only a `max_tokens` clamp applied (see API.md). |
 | **atlas-tui** | (client) | Go | Bubbletea TUI; consumes `/events` and `/v1/agent` SSE streams. |
 | **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.) |
@@ -92,7 +92,7 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `server.go` | HTTP server, routes, auth, passthrough, error envelope, private-value log filter |
 | `loop.go` | `runAgentLoop`, the fenced fetch and toolchain detection |
 | `model_call.go`, `model_reply.go` | One call to llama-server, and reading what the model sent back. `model_reply.go` decodes a JSON escape in model text, a UTF-16 surrogate pair as one character; `\b` and `\f` stay letters, so no backspace or form feed reaches a terminal |
-| `model_prompt.go`, `task_tier.go` | The system prompt and context budget; the tier a message earns |
+| `model_prompt.go` | The system prompt and context budget |
 | `server_agent.go` | The `/v1/agent` and `/cancel` endpoints |
 | `plan_generation.go`, `task_intake.go` | Whether a request earns a plan and the call that asks the planner for one; the task contract a request declares |
 | `loop_end.go`, `loop_recovery.go` | How a run ends: its terminal, time budget and summary; what a stuck model is shown and the work a run still owes |
@@ -128,6 +128,9 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `internal/wire/tool_io.go` | Each tool's arguments and output, as the JSON the model reads and writes |
 | `internal/wire/tool_classification.go` | The closed words a tool result uses for what happened |
 | `internal/wire/events.go` | The `/events` envelope |
+| `internal/turnpolicy/task_tier.go` | The tier a message earns |
+| `internal/turnpolicy/tier.go` | The type `Tier` and its four values |
+| `internal/turnpolicy/intent.go` | Whether a message asks for a fix, for a change or only for an explanation |
 | `internal/taskcontract/task_contract.go` | The task contract and the deliverable record: what a request asked for |
 | `internal/taskcontract/obligation_kinds.go` | The closed obligation words, the strength each needs, and how one is built |
 | `internal/taskcontract/verification_requirements.go` | The typed client verification requirements, the record of a run, and their checks |
@@ -157,7 +160,7 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `candidate_route_disposition.go` | Tracks how each candidate route ended and whether its delivery permission resulted in content reaching disk |
 | `candidate_route_entry.go` | Creates a unique identity for each candidate-generation attempt so its evidence, authorization, and delivery records can be linked |
 | `evidence_staged_command.go` | Credits staged verification toward completion only while its candidate bytes, workspace, and delivery remain current |
-| `evidence_staging_contract.go` | Defines and validates sandbox staging requests, observations, execution budgets, and their identity bindings |
+| `internal/wire/staging.go` | Defines and validates sandbox staging requests, observations, execution budgets, and their identity bindings |
 | `candidate_mutation_target.go` | Checks whether a parsed mutation call grounds candidate delivery to its exact target when the client has not declared output paths |
 | `evidence_syntax.go` | Turns proxy syntax-check observations into evidence bound to exact candidate bytes and structural obligations |
 | `delivery_v3_fallback.go` | Tracks files written after V3 failed or timed out and discloses still-current unchecked content in the final summary |
@@ -612,13 +615,13 @@ Each `write_file`/`edit_file` call is classified independently:
 | T2 (Feature) | 0 (uncapped) | V3 pipeline fires |
 | T3 (Hard) | 0 (uncapped) | V3 pipeline fires |
 
-The two columns above belong to two different classifiers, and the table reads as one only by coincidence. **Turns** comes from the message tier (`services/proxy/internal/app/task_tier.go:classifyAgentTier`), which scores what the user typed. **Behavior** comes from the file tier (`services/proxy/internal/app/tools.go:classifyFileTier`), which scores the file being edited and is what actually gates V3 — the message tier is forwarded to v3-service but only lands in a log line.
+The two columns above belong to two different classifiers, and the table reads as one only by coincidence. **Turns** comes from the message tier (`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`), which scores what the user typed. **Behavior** comes from the file tier (`services/proxy/internal/app/tools.go:classifyFileTier`), which scores the file being edited and is what actually gates V3 — the message tier is forwarded to v3-service but only lands in a log line.
 
 Because the turn cap is the same for T1/T2/T3, the message tier has exactly one decision to make: conversational or not. T0 caps the run and skips Plan Mode; every other value behaves identically. It therefore requires positive evidence to call something conversational — a sub-12-character greeting or a question shape — and treats everything else as work. The asymmetry is deliberate: misreading conversation as work costs one wasted planner call, while misreading work as conversation caps a real request and skips its plan, which fails it.
 
-A client that declares `task_mode: work` is never tiered as conversational (`declaredTier`): only the declaration can tell a request phrased as a question ("Can the page also show today's date") from a question. The classifier is the fallback for callers that declare nothing.
+A client that declares `task_mode: work` is never tiered as conversational (`DeclaredTier`): only the declaration can tell a request phrased as a question ("Can the page also show today's date") from a question. The classifier is the fallback for callers that declare nothing.
 
-That asymmetry also governs the question-shape test (`isQuestionMessage`). A `?` that ends a clause (followed by the end, a space or a quote, and outside brackets and backticks) is a question; a `?` in a URL query or a regex is not. An interrogative opener is a question when the wh-word is a whole word — "Whole-number…", "Whenever…" and "However…" are not — and "when"/"where" openers must be inverted ("when does"), because "When the timer hits zero, …" opens a request. An opening "do" needs a pronoun ("do you"), so "Do the same for the /users route" is work, and a mid-message auxiliary needs a subject, so ". Do not hardcode the answer." is not a question. A wh-word opening a mid-message clause is a question only when the clause is INVERTED — the auxiliary follows the wh-word, as in "what DOES x do". A relative clause keeps subject-verb order ("what it is", "where it was found") and is descriptive, so a field list like "post an item (what it is, where it was found)" is not read as a question. Past-tense auxiliaries are left out of the inverted set on the same asymmetry: a build request must not be capped, and missing a rare past-tense mid-clause question with no `?` costs only a planner call. A build request that reads as a question was the failure this closed: a lost-and-found web app was classified conversational, capped, and unplanned, on the words "where it was found".
+That asymmetry also governs the question-shape test (`IsQuestionMessage`). A `?` that ends a clause (followed by the end, a space or a quote, and outside brackets and backticks) is a question; a `?` in a URL query or a regex is not. An interrogative opener is a question when the wh-word is a whole word — "Whole-number…", "Whenever…" and "However…" are not — and "when"/"where" openers must be inverted ("when does"), because "When the timer hits zero, …" opens a request. An opening "do" needs a pronoun ("do you"), so "Do the same for the /users route" is work, and a mid-message auxiliary needs a subject, so ". Do not hardcode the answer." is not a question. A wh-word opening a mid-message clause is a question only when the clause is INVERTED — the auxiliary follows the wh-word, as in "what DOES x do". A relative clause keeps subject-verb order ("what it is", "where it was found") and is descriptive, so a field list like "post an item (what it is, where it was found)" is not read as a question. Past-tense auxiliaries are left out of the inverted set on the same asymmetry: a build request must not be capped, and missing a rare past-tense mid-clause question with no `?` costs only a planner call. A build request that reads as a question was the failure this closed: a lost-and-found web app was classified conversational, capped, and unplanned, on the words "where it was found".
 
 Tier caps are 0 (uncapped); the detector stack inside the loop decides when to break: lens regression (`agent_lens_intervention`), reasoning repetition (`agent_reasoning_intervention`), tool-call repetition (`agent_repeat_intervention`), path-aware error breaker, done-without-action gate, claim-check gate, evidence gate, plan adherence threshold, and the empty-response fallback. Operators can override with `ATLAS_MAX_TURNS=<n>` for one-off "fix the entire app" prompts — see `services/proxy/internal/app/loop_state.go::envOverrideMaxTurns`.
 
@@ -1105,16 +1108,18 @@ between two different models.
 
 Isolated code execution with compilation, testing, and linting.
 
+The [sandbox toolchain table](../project/CONTAINER_PACKAGING.md#sandbox-toolchains) records versions, installation sources, verification, and support policies.
+
 ```mermaid
 graph LR
     subgraph executors["Language Executors"]
         Py["Python\npylint (0-10) + pytest"]
         JS["JavaScript\nNode.js 24"]
         TS["TypeScript\ntsc --noEmit + tsx"]
-        Go["Go 1.27.2\ngo build + run"]
+        Go["Go 1.27.4\ngo build + run"]
         Java["Java 21\njavac + java -cp"]
         Kotlin["Kotlin 2.4.0\nkotlinc + java -jar"]
-        Rust["Rust stable\nrustc + run"]
+        Rust["Rust 1.99.1\nrustc + run"]
         C["C / C++\ngcc/g++ -Wall"]
         Ruby["Ruby\nruby -c + run"]
         PHP["PHP\nphp -l + run"]

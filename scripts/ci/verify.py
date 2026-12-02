@@ -50,6 +50,9 @@ SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
 # senders, with the task mode it declares.
 AGENT_ENDPOINT = "/v1/agent"
 SENDER_CONTRACT = "tests/contracts/test_api_version_contract.py"
+# The 4.0 plan folder stays local and must never be tracked in Git.
+PLAN_DIR = "docs/project/plan-4.0"
+PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 
 FIXES = {
     "go-proxy-vet": "Fix the line `go vet` names (run it in services/proxy/).",
@@ -112,6 +115,8 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
                and (ROOT / p).is_file() and not p.startswith(tuple(suites))]
     if any(sends_to_the_agent(p) for p in changed) and not SENDER_CONTRACT.startswith(tuple(suites)):
         suites.append(SENDER_CONTRACT)
+    if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
+        suites.append(PLAN_GUARD)
     lens = any(p.startswith("services/geometric-lens/") for p in changed)
     return list(dict.fromkeys(gates)), list(dict.fromkeys(suites)), lens
 
@@ -143,7 +148,7 @@ def failing_lines(output: str, limit: int = 40) -> list[str]:
 def advisory(changed: list[str], base: str) -> list[str]:
     """Output of the checks that report and do not fail, as CI runs them."""
     out = []
-    script = ROOT / "scripts" / "integrity_check.py"
+    script = ROOT / "scripts" / "ci" / "integrity_check.py"
     if script.is_file():
         done = subprocess.run([sys.executable, str(script), "--base", base], cwd=ROOT, capture_output=True, text=True, check=False)
         if "nothing found" not in done.stdout:
@@ -154,16 +159,16 @@ def advisory(changed: list[str], base: str) -> list[str]:
 def golangci_notes(changed: list[str], base: str) -> list[str]:
     """What golangci-lint finds in the Go code this change adds."""
     out = []
-    modules = [m for m, folder in (("proxy", "services/proxy"), ("tui", "clients/tui")) if any(p.startswith(folder + "/") for p in changed)]
-    if not modules or not (ROOT / ".golangci.yml").is_file():
+    folders = [folder for folder in ("services/proxy", "clients/tui") if any(p.startswith(folder + "/") for p in changed)]
+    if not folders or not (ROOT / ".golangci.yml").is_file():
         return out
     if not shutil.which("golangci-lint"):
         return out + ["skip golangci-lint: it is not installed (https://golangci-lint.run/welcome/install/)"]
-    for module in modules:
+    for folder in folders:
         done = subprocess.run(["golangci-lint", "run", "./...", f"--new-from-merge-base={base}", "--issues-exit-code=0"],
-                              cwd=ROOT / module, capture_output=True, text=True, check=False)
+                              cwd=ROOT / folder, capture_output=True, text=True, check=False)
         if "0 issues" not in done.stdout:
-            out += [f"note golangci-lint in {module}/ (reports, does not fail):"]
+            out += [f"note golangci-lint in {folder}/ (reports, does not fail):"]
             out += ["  " + line for line in done.stdout.splitlines()]
     return out
 

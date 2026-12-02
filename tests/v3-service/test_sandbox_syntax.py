@@ -715,3 +715,67 @@ def test_the_html_check_can_fail(tmp_path, code, valid):
     errors = sandbox._syntax_check_impl("html", code, tmp_path, "index.html")
 
     assert (errors == []) is valid, errors
+
+
+@pytest.mark.parametrize("canonical, names", [
+    ("python", "py python3"), ("javascript", "js node"), ("typescript", "ts"),
+    ("go", "golang"), ("rust", "rs"), ("cpp", "c++"), ("bash", "sh shell"),
+    ("html", "htm"), ("yaml", "yml"), ("kotlin", "kt kts"), ("ruby", "rb"),
+    ("c", ""), ("xml", ""), ("json", ""), ("java", ""), ("php", ""), ("unknown", ""),
+])
+def test_normalize_language(canonical, names):
+    sandbox = _load_sandbox_module()
+    for name in [canonical, *names.split()]:
+        assert sandbox.normalize_language("  " + name.upper() + "  ") == canonical
+
+
+@pytest.mark.parametrize("lang, name", [
+    ("python", "check.py"), ("typescript", "check.ts"), ("go", "main.go"),
+    ("kotlin", "Source.kt"), ("rust", "check.rs"), ("c", "check.c"), ("cpp", "check.cpp"),
+    ("ruby", "main.rb"), ("php", "main.php"), ("bash", "check.sh"),
+])
+def test_syntax_checker_writes_its_default_filename(tmp_path, monkeypatch, lang, name):
+    sandbox = _load_sandbox_module()
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", _ended(sandbox, "completed", returncode=0))
+
+    assert sandbox._syntax_check_impl(lang, "sample", tmp_path) == []
+    assert (tmp_path / name).read_text() == "sample"
+
+
+def test_java_syntax_checker_uses_the_declared_package_and_class(tmp_path, monkeypatch):
+    sandbox = _load_sandbox_module()
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", _ended(sandbox, "completed", returncode=0))
+    code = "package app.tools;\npublic class Example {}"
+
+    assert sandbox._syntax_check_impl("java", code, tmp_path, "Other.java") == []
+    assert (tmp_path / "app/tools/Example.java").read_text() == code
+
+
+def test_syntax_checker_checks_the_filename_before_dispatch(tmp_path):
+    sandbox = _load_sandbox_module()
+    with pytest.raises(HTTPException) as refused:
+        sandbox._syntax_check_impl("unknown", "", tmp_path, "../example")
+    assert refused.value.status_code == 400
+    assert sandbox._syntax_check_impl("unknown", "", tmp_path) == [
+        "syntax verification is unavailable for language: unknown"
+    ]
+
+
+@pytest.mark.parametrize("stderr, expected", [
+    ('File "src.py", line 3\nIndentationError: indent', ["IndentationError: indent (line 3)"]),
+    ('File "src.py", line 4\nTabError: tabs on line 4', ["TabError: tabs on line 4"]),
+    ("File description\nSyntaxError: invalid", ["SyntaxError: invalid"]),
+    ("other output\nlast message\n", ["last message"]),
+    ("", []),
+])
+def test_python_checker_reports_compiler_diagnostics(tmp_path, monkeypatch, stderr, expected):
+    sandbox = _load_sandbox_module()
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", _ended(sandbox, "completed", stderr=stderr))
+
+    assert sandbox._syntax_check_impl("python", "sample", tmp_path) == expected
+
+
+@pytest.mark.parametrize("lang, code", [("htm", "<p>ok</p>"), ("yml", "ok: true")])
+def test_syntax_checker_accepts_markup_aliases(tmp_path, lang, code):
+    sandbox = _load_sandbox_module()
+    assert sandbox._syntax_check_impl(lang, code, tmp_path) == []

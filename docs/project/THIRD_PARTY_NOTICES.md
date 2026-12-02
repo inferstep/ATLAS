@@ -8,11 +8,13 @@ cited; this document records identity and license.
 
 | Component | License | Where pinned |
 |---|---|---|
-| llama.cpp (ggml-org) | MIT | `LLAMA_CPP_REV` in all `services/inference/Dockerfile*` (CI verifies the ATLAS patches apply to the pinned rev) |
+| llama.cpp (ggml-org) | MIT | `LLAMA_CPP_REV` in all `services/inference/Dockerfile*` (CI verifies that the Dockerfiles agree on the pinned rev) |
 
-ATLAS carries one patch (`services/inference/patches/expose-hidden-states.patch`,
-per-layer hidden-state extraction) and one in-Dockerfile `sed` fix on
-top of the pinned revision — both against MIT-licensed code.
+The default images build llama.cpp at the pinned revision with no change to
+its source. ATLAS carries one patch against this MIT-licensed code
+(`services/inference/patches/expose-hidden-states.patch`, per-layer
+hidden-state extraction). Only the research build applies it; the research
+image is not a release image.
 
 ## Go dependencies (TUI)
 

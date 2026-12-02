@@ -498,7 +498,7 @@ func TestTwoDeclaredCommandsBothPassing(t *testing.T) {
 
 func TestADeclaredSetLargerThanTheStagingBudget(t *testing.T) {
 	var commands []string
-	for i := 0; i < defaultStagingBudget().MaxCommands+1; i++ {
+	for i := 0; i < wire.DefaultStagingBudget().MaxCommands+1; i++ {
 		commands = append(commands, "check-"+string(rune('a'+i)))
 	}
 	w := stagedWorld(t, commands...)

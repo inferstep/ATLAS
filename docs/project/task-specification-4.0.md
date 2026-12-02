@@ -2,7 +2,7 @@
 
 This guide sets the rules for each task of the 4.0 evaluation. It holds no task.
 
-Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `7-benchmark.md`, the Part 7 file. A citation such as 8.9 names a section of `8-roadmap.md`. A citation such as Part 3c, section 3c.5 names `3c-turn-verifier.md`. A citation to code names a file under `scripts/eval/`, unless it gives another folder. The harness contract is in [scripts/eval/README.md](../../../scripts/eval/README.md). This guide calls that file the harness README. It calls the README of the plan the plan README. A rule with no citation comes from this guide.
+Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `7-benchmark.md`, the Part 7 file. A citation such as 8.9 names a section of `8-roadmap.md`. A citation such as Part 3c, section 3c.5 names `3c-turn-verifier.md`. A citation to code names a file under `scripts/eval/`, unless it gives another folder. The harness contract is in [scripts/eval/README.md](../../scripts/eval/README.md). This guide calls that file the harness README. It calls the README of the plan the plan README. A rule with no citation comes from this guide.
 
 ## Status
 
@@ -10,7 +10,7 @@ Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `
 - Both authoring items wait for this guide to merge into dev. They are the development tasks (issue #1090) and the confirmation split (issue #1103).
 - The development tasks also wait for the harness (row 0.0, issue #1088).
 - The confirmation split also waits for Gate G0 to give GO or NO DIFFERENCE (8.2). A STOP result goes to the owner first (8.9, item 3).
-- The plan folder reaches dev with issue #1085. Until then, the plan files are not on dev. This guide cites them by file and line only.
+- The plan files are not in the repository. This guide cites them by part, file and line.
 - This guide sets rules only. It does not write tasks, run calibration or change the harness.
 
 ## Terms
