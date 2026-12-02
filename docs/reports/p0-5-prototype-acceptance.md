@@ -15,10 +15,10 @@ this item adds to the repository.
 | Item | Value |
 |---|---|
 | Experiment branch | `experiments/p0-5-1091`, a local branch. It is not pushed and not merged. |
-| Commit | `71aef82d1f36c3dddd85d64b16d12f750d8911c1` |
+| Commit | `889fbe0044994e657edd94728a93f205806e8424` |
 | Base commit on `dev` | `fca6942c02a1daac512f970d842b72c07ace1595` |
 | Bundle | `p0-5-1091.bundle`, a Git bundle of the range from the base commit to the commit |
-| Bundle SHA-256 | `3b2752c817284e291f1d7f3e39a5488340a887d793679d333ad5c8ade9c092ff` |
+| Bundle SHA-256 | `35d2a5e23f37ba9c6b7fad12109435ec02d03e1cd22a486743c6d796ba2810f9` |
 | Artifact location | The folder `p0-5-artifacts` in the session folder of this item on the agent host |
 | Code | The folder `experiments/p0-5/` of the commit: 6 Python files, 1 shell script, 2 fixtures, 1 README |
 
@@ -35,7 +35,7 @@ reads below caused the replacements.
     python3 test_prototype.py
     python3 replay.py REQUESTS.jsonl LEDGER.jsonl
 
-I did these steps in a new, empty checkout. The commit was `71aef82d`. The 20 checks passed. The replay of
+I did these steps in a new, empty checkout. The commit was `889fbe00`. The 20 checks passed. The replay of
 the probe session gave 19 ledger lines. Two replays in the new checkout gave the same output file
 (SHA-256 `e04c6f58...5763c`).
 
@@ -84,7 +84,7 @@ the harness tests.
 | A second reviewer reads the ledger parser at the same commit | **Open** | See "Parser review". |
 | The reviewer verifies that the bundle can reproduce the replay | **Open** for the second reviewer | I verified it. See "How to reproduce from the bundle". |
 | The board diff contains only the report | Pass | `git diff --stat dev...gf-259` shows this file only. |
-| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 71aef82d gf-259` gives "no". |
+| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 889fbe00 gf-259` gives "no". |
 
 The checks ran on Python 3.12 and on Python 3.9. The real client was OpenCode 2.2.7 in the client image of
 the harness. In each arm, the session had two user messages and ended with the correct file content. The real
@@ -121,12 +121,32 @@ A second independent reader, again with no knowledge of my conclusions, read `le
 7. The packet showed "exit code None" for a command with a client error. It said that the request named two
    files with one file name. A rule with "e.g." before a capital letter was cut.
 
-The pinned revision `71aef82d` corrects each one, and 2 new checks and new lines in 2 checks cover them. The
+The revision `71aef82d` corrects each one, and 2 new checks and new lines in 2 checks cover them. The
 rule for `mv` and `rm` now reads only a command that is one `mv` or one `rm`. Each other case gets the mark
 "can be old". The README of the prototype lists the limits that stay.
 
-Because the revision changed, the second reviewer must read `ledger.py` at `71aef82d`, not at an earlier
-commit.
+### The third read, at `71aef82d`
+
+A third independent reader read `ledger.py` and `prompt.py` at `71aef82d` and ran its own transcripts. The
+reader found 7 faults, and I reproduced each one:
+
+1. The packet did not say that the request names a file when the name was in quotes or brackets with a full
+   stop after it, or had `@`, `*` or `:<line>`.
+2. With no copy, an edit inside a line (`foo(` to `compute(`) left the old name with no mark.
+3. The packet repeated the full error text of the last step. A long test output put the packet above the cap.
+4. `node --test --test-update-snapshots` and `pytest --inline-snapshot=fix` read as "changes no file".
+5. A client error with an empty message read as a success with exit code 0.
+6. `mv -n`, and an `rm` with the argument `background`, gave the mark "moved, deleted or replaced by a
+   command", but the ledger cannot know that the file moved.
+7. `export default class extends Base` gave the name `extends`.
+
+The pinned revision `889fbe00` corrects each one. New lines in 4 of the 20 checks cover faults 1, 2, 5, 6 and
+7. For faults 3 and 4, the cases of the reader give the correct output, and no check of the prototype covers
+them. The reader also saw that a file that only a command changed is not in the line "Files that task N
+changed". The registered field counts only `write` and `edit`, and the README of the prototype now says so.
+
+Because the revision changed, the second reviewer must read `ledger.py` at `889fbe00`, not at an earlier
+commit. No independent reader has read `889fbe00`.
 
 ## The registered ledger fields
 
@@ -153,6 +173,9 @@ Each decision is inside the planned scope. The README of the prototype gives the
 10. After the review: where a rule cannot know, the copy is "can be old".
 11. After the second read: a faster replacement revision is better than a fault that the 60 comparisons find.
     So I asked for the read while the calibration sessions do not exist.
+12. After the third read: no more reads of this kind before the calibration sessions exist. Each read found
+    fewer faults that a real session is likely to meet (3 of 7 in the third read). The 60 comparisons and the
+    second reviewer are the registered checks.
 
 ## What is open
 
