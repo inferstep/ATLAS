@@ -306,11 +306,9 @@ def test_stale_baseline_entries_fail_and_matching_ones_pass():
         ("cognitive", {}),
         ("cyclomatic", {"b.go:same": 18}),
     )
+    fix = "run scripts/ci/code_health.py --update, or lower or delete the entry by hand"
     assert ch.stale_problems(measured, base) == [
-        "stale baseline entry: functions a.go:shrunk (120 -> 105); "
-        "run scripts/ci/code_health.py --update, or lower or delete the entry by hand",
-        "stale baseline entry: proxy_main files (82 -> 81); "
-        "run scripts/ci/code_health.py --update, or lower or delete the entry by hand",
-        "stale baseline entry: cognitive atlas/none.py:gone (20 -> gone); "
-        "run scripts/ci/code_health.py --update, or lower or delete the entry by hand",
+        f"stale baseline entry: functions a.go:shrunk (120 -> 105); {fix}",
+        f"stale baseline entry: proxy_main files (82 -> 81); {fix}",
+        f"stale baseline entry: cognitive atlas/none.py:gone (20 -> gone); {fix}",
     ]
