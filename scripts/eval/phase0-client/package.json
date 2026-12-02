@@ -1,0 +1,7 @@
+{
+  "name": "atlas-phase0-client",
+  "private": true,
+  "dependencies": {
+    "@opencode/cli": "2.2.7"
+  }
+}
