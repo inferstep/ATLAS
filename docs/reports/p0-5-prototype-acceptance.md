@@ -48,9 +48,22 @@ two slots of 32,768 tokens.
 - **Arm B.** `python3 endpoint.py --arm B --engine-url http://ENGINE_HOST:PORT --records records-B.jsonl --port 8091`
 - **Arm C.** `python3 endpoint.py --arm C --engine-url http://ENGINE_HOST:PORT --records records-C.jsonl --port 8092`
 
-The harness of [#1088](https://github.com/inferstep/ATLAS/issues/1088) gets the engine address for arm A and
-the endpoint address for arms B and C. The endpoint sends work requests to engine slot 0 and side calls to
-engine slot 1.
+The harness of [#1088](https://github.com/inferstep/ATLAS/issues/1088) is `scripts/eval/phase0.py`. It gets
+the engine address for arm A and the endpoint address for arms B and C. For arm B or C, the harness opens an
+engine door (`--engine-door HOST:PORT`) and counts the model calls there. Start the endpoint with the address
+of the door as its `--engine-url`, not with the address of the engine. The endpoint sends work requests to
+engine slot 0 and side calls to engine slot 1.
+
+### The prototype with the merged harness
+
+The harness came to `dev` after the pinned commit. I ran it with the pinned prototype and no change to the
+prototype. The run used the fake client and the scripted engine of the harness tests.
+
+- Arm B and arm C: the run ended with the status `ok` and the grade `pass`. The harness counted 3 model calls
+  at the engine door: 1 side call and 2 work requests. The engine got slot 1 for the side call and slot 0 for
+  each work request.
+- `replay.py` read a request file that the harness wrote in arm A, and wrote one ledger line for each work
+  request.
 
 ## Results of the acceptance checks
 
@@ -127,7 +140,9 @@ Each decision is inside the planned scope. The README of the prototype gives the
 4. **The second review.** A different reviewer reads `ledger.py` at the pinned commit, verifies the bundle
    and records the result.
 5. **The slot field with a real engine.** The endpoint sends `id_slot`. No real llama-server has received it
-   yet, because no check of this report used the graphics processor.
+   yet, because no check of this report used the graphics processor. One booking of the graphics processor
+   waited 20 minutes behind other work, and I stopped it. The first run of #1092 with a real engine shows
+   the result.
 6. **The hand-over to #1092.** It gets the bundle after items 1 to 4 pass.
 
 If an open step finds a fault, a replacement revision is necessary, and the affected review must run again.
