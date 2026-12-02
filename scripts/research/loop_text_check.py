@@ -12,8 +12,8 @@ Labels: a loop is a stream that the recorded detector cut (a content_loop_cut ev
 A loop is found only if the check fires at or after the start of the loop. A fire before it is an early fire.
 The size of the tail and the two limits are set on the runs of FIT_RUNS. The result is reported on the other runs.
 
-Usage: python3 loop_text_check.py <folder>      (the folder has one folder for each run, with one .jsonl file for each session)
-       python3 loop_text_check.py --self-check
+Usage: python3 scripts/research/loop_text_check.py <folder>      (the folder has one folder for each run, with one .jsonl file for each session)
+       python3 scripts/research/loop_text_check.py --self-check
 """
 import bisect
 import glob
@@ -28,7 +28,7 @@ TAIL_SIZES = (250, 500, 1000)   # characters
 MIN_CHARS = 200                 # no check on a shorter stream: the signals of a short text mean nothing
 SEQUENCE_WORDS = 4
 PROBE_CHARS = 48                # the recorded detector looked for repeats of the last 48 characters
-LONG_TOKENS = 700               # each stream of this length or more with no cut was read (see loop-text-check-replay.md)
+LONG_TOKENS = 700               # each stream of this length or more with no cut was read (see docs/reports/4.0/loop-text-check-replay.md)
 
 FIT_RUNS = ("38eaa0a", "66c61a0", "84296fd", "9756223")     # the first four run names in sorted order
 MAX_FALSE_ALARM_RATE = 0.01
@@ -36,7 +36,8 @@ RATIO_LIMITS = [n / 4 for n in range(8, 41)]                # 2.0 to 10.0
 REPEAT_LIMITS = list(range(4, 61, 2))
 
 # Loops that the recorded detector did not cut, found by reading. The key is "run/session file/number of the
-# stream in the file". The value is the character where the loop starts. loop-text-check-replay.md lists each one.
+# stream in the file". The value is the character where the loop starts.
+# docs/reports/4.0/loop-text-check-replay.md lists each one.
 READ_LOOPS = {
     "38eaa0a/aoc_slope-rep1.jsonl/6": 76,   # counts line numbers ("92..", "93..") to the token limit
     "38eaa0a/aoc_slope-rep1.jsonl/7": 76,   # the same text, ended by the time limit
@@ -50,8 +51,9 @@ def load_streams(folder):
         run, session = path.split(os.sep)[-2:]
         number = 0
         stream = None
-        for line in open(path, encoding="utf-8"):
-            event = json.loads(line)
+        with open(path, encoding="utf-8") as handle:
+            events = [json.loads(line) for line in handle]
+        for event in events:
             kind = event["type"]
             if kind == "llm_call_start":
                 number += 1
@@ -207,7 +209,8 @@ def report_delay(found):
 
 def self_check():
     loop = "import sys; " + "print(sys.path)  # the search path\n" * 60
-    code = open(os.path.abspath(__file__), encoding="utf-8").read()[:6000]
+    with open(os.path.abspath(__file__), encoding="utf-8") as handle:
+        code = handle.read()[:6000]
     assert first_fire(signals(list(loop), 500), 6.0, 60) is not None, "a made loop must fire"
     assert first_fire(signals(list(code), 500), 6.0, 60) is None, "normal code must not fire"
     assert count_repeats("a b c d a b c d") == 1

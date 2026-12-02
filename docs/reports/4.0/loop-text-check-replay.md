@@ -3,7 +3,7 @@
 **Date:** 2026-11-30. **Cause:** issue #1100 (4.0 plan: Part 8, `8-roadmap.md`, row 1.9 of the work breakdown). **Machines:** a CPU only. No process used a GPU.
 
 The 4.0 plan makes the loop detector of the endpoint a plain text check (Part 4, `4-research-items.md`, section 4.1). The plan files are not in the repository. This note gives the check its first numbers.
-Each number here is [MEASURED] with `docs/reports/4.0/loop_text_check.py`.
+Each number here is [MEASURED] with `scripts/research/loop_text_check.py`.
 
 ## 1. The data is not the 1,180 streams of #261
 
@@ -113,7 +113,7 @@ What the numbers say:
 1. **On the test runs, the check finds 24 of 26 loops with 7 false alarms in 1,023 streams (0.68 %).** It fires a median of 169 tokens (6.3 seconds) after the start of the loop. The detector of that time cut after a median of 667 tokens (24.7 seconds).
 2. **The test is weak.** The runs repeat the same tasks, so 834 of the 1,049 test streams have a text that is also in the fit runs. One text (a run of zeros in a `run_command` call) is 29 of the 64 cut streams.
    On the 215 test streams with a new text, the check finds 3 of 3 loops, but it has 5 false alarms in 212 streams (2.36 %). This is above 1 %.
-3. **The false alarms are healthy repeated text.** 6 of the 15 are an edit call: the new text of an edit repeats its old text. The others are print lines, test rows and code blocks that are almost the same.
+3. **The false alarms are healthy repeated text.** 9 of the 15 are a call with old text and new text (4 `edit_file` calls and 5 `replace_lines` calls): the new text repeats the old text. The other 6 are print lines, test rows, code blocks and comments that are almost the same.
 4. **The check does not find a loop with a long period.** The 6 loops that it did not find and the 2 early fires are all in the task smallrung_toml. There the model writes one `elif` branch after the other for a list of languages. The period is 158 to 347 characters, so a tail of 250 characters holds less than two copies.
 5. **The check finds 2 loops that the detector of that time did not cut** (the counted line numbers). Both are in the fit runs.
 
@@ -131,8 +131,8 @@ What the numbers say:
 ## 6. How to run it again
 
 ```
-python3 docs/reports/4.0/loop_text_check.py --self-check
-python3 docs/reports/4.0/loop_text_check.py <folder>
+python3 scripts/research/loop_text_check.py --self-check
+python3 scripts/research/loop_text_check.py <folder>
 ```
 
 The folder has one folder for each run, and each run folder has the 28 `.jsonl` files of the run. The script prints each number of section 4, each false alarm, each early fire and each loop that the check did not find.
