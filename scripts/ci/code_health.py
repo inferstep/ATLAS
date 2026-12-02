@@ -7,8 +7,10 @@ shell. File length is read for those and for Kotlin (the JetBrains plugin),
 TypeScript and JavaScript (the VS Code extension). The extension's ESLint
 settings hold its functions. Code that was already over the limit is
 listed in .github/code-health-baseline.json with its size then. It may
-shrink but not grow. So the check stops new oversized code and keeps the
-old from getting worse while it is refactored.
+shrink and must not grow. When a listed item shrinks or goes away, the
+check fails until the baseline is lowered or the entry is deleted. So the
+check stops new oversized code and keeps the old from getting worse while
+it is refactored.
 
 Complexity works the same way, with COMPLEXITY_MAX for each function: its
 cognitive complexity (how hard it is to follow; SonarQube's rule S3776) for
@@ -30,7 +32,7 @@ note and never a failure: a sub-folder that makes a list harder to read is no
 gain, so a folder can stay flat with a reason.
 
 Usage:
-  scripts/ci/code_health.py           check; exit 1 on a new or grown item
+  scripts/ci/code_health.py           check; exit 1 on a new, grown or stale item
   scripts/ci/code_health.py --update  write the baseline from the current code
                                    (after a refactor made items smaller)
   scripts/ci/code_health.py --report  list the largest items and the totals
@@ -394,6 +396,20 @@ def complexity_problems(scores: dict, base: dict) -> list:
     return problems
 
 
+def stale_problems(measured, base: dict) -> list:
+    """A failure for each baseline entry whose current value is lower or absent."""
+    problems = []
+    for section, current in measured:
+        for key, listed in sorted(base.get(section, {}).items()):
+            now = current.get(key)
+            if now is None or now < listed:
+                problems.append(
+                    f"stale baseline entry: {section} {key} ({listed} -> {now if now is not None else 'gone'}); "
+                    "run scripts/ci/code_health.py --update, or lower or delete the entry by hand"
+                )
+    return problems
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     mode = ap.add_mutually_exclusive_group()
@@ -432,18 +448,15 @@ def main() -> int:
               f"cyclomatic complexity {COMPLEXITY_MAX}")
         return 0
 
-    problems = check(funcs, files, base) + complexity_problems(scores, base) + main_package_problems(main_size, base)
     measured = (("functions", funcs), ("files", files), ("proxy_main", main_size),
                 ("cognitive", scores["cognitive"]), ("cyclomatic", scores["cyclomatic"]))
-    shrunk = [k for kind, cur in measured for k, v in base.get(kind, {}).items() if cur.get(k, 0) < v]
+    problems = (check(funcs, files, base) + complexity_problems(scores, base)
+                + main_package_problems(main_size, base) + stale_problems(measured, base))
     pinned_files = base.get("proxy_main", {}).get("files", "none")
     print(f"note: the package {MAIN_PACKAGE}: {main_size['files']} files (pinned: {pinned_files}), "
           f"{main_size['lines']:,} lines")
     for p in problems:
         print(f"FAIL {p}")
-    if shrunk:
-        print(f"note: {len(shrunk)} baseline item(s) got smaller or went away; "
-              "run scripts/ci/code_health.py --update and commit the baseline")
     crowded = crowded_folders(tracked_paths())
     if crowded:
         listed = ", ".join(f"{folder} ({n})" for folder, n in sorted(crowded.items(), key=lambda kv: -kv[1]))
@@ -451,7 +464,7 @@ def main() -> int:
     if problems:
         print("See docs/project/CODE_STYLE.md: split the function or file into parts with one job each.")
         return 1
-    print(f"code health ok: no new or grown items ({len(funcs)} functions and {len(files)} files on the size "
+    print(f"code health ok: no new, grown or stale items ({len(funcs)} functions and {len(files)} files on the size "
           f"baseline, {len(scores['cognitive'])} cognitive and {len(scores['cyclomatic'])} cyclomatic)")
     return 0
 

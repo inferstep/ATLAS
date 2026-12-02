@@ -100,6 +100,9 @@ def test_a_folder_over_the_soft_limit_counts_files_and_sub_folders():
 
 def test_a_crowded_folder_is_a_note_and_never_a_failure(monkeypatch, capsys):
     monkeypatch.setattr(ch, "tracked_paths", lambda: [f"crowded/file{i}" for i in range(26)])
+    monkeypatch.setattr(ch, "measure", lambda: ({}, {}, {"files": 0, "functions": 0, "lines": 0}))
+    monkeypatch.setattr(ch, "main_package_size", lambda: {"files": 1, "lines": 10})
+    monkeypatch.setattr(ch, "load_baseline", lambda: {"functions": {}, "files": {}, "proxy_main": {"files": 1}})
     monkeypatch.setattr(ch, "measure_complexity", lambda base, update: {"cognitive": {}, "cyclomatic": {}})
     monkeypatch.setattr(sys, "argv", ["code_health.py"])
     assert ch.main() == 0
@@ -212,6 +215,15 @@ def test_in_ci_a_machine_without_go_fails_and_names_the_install(monkeypatch, cap
 def test_a_local_run_without_go_skips_go_says_so_and_still_checks_python(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(ch.shutil, "which", lambda name: None)
+    monkeypatch.setattr(ch, "measure", lambda: ({}, {}, {"files": 0, "functions": 0, "lines": 0}))
+    monkeypatch.setattr(ch, "main_package_size", lambda: {"files": 1, "lines": 10})
+    monkeypatch.setattr(ch, "load_baseline", lambda: {
+        "functions": {},
+        "files": {},
+        "proxy_main": {"files": 1},
+        "cognitive": {"services/proxy/internal/app/a.go:f": 20},
+        "cyclomatic": {"services/proxy/internal/app/a.go:f": 18},
+    })
     monkeypatch.setattr(ch, "python_cognitive", lambda paths: {"scripts/new.py:tangled": 16})
     monkeypatch.setattr(sys, "argv", ["code_health.py"])
     assert ch.main() == 1
@@ -276,4 +288,27 @@ def test_a_new_or_risen_complexity_fails_and_a_fallen_one_passes():
     assert ch.complexity_problems(scores, base) == [
         "cognitive complexity grew: a.go:rises (20 -> 21); the baseline allows no growth",
         "new function over cognitive complexity 15: c.py:new (16)",
+    ]
+
+
+def test_stale_baseline_entries_fail_and_matching_ones_pass():
+    base = {
+        "functions": {"a.go:shrunk": 120, "a.go:same": 110},
+        "files": {},
+        "proxy_main": {"files": 82},
+        "cognitive": {"atlas/none.py:gone": 20},
+        "cyclomatic": {"b.go:same": 18},
+    }
+    measured = (
+        ("functions", {"a.go:shrunk": 105, "a.go:same": 110}),
+        ("files", {}),
+        ("proxy_main", {"files": 81, "lines": 40000}),
+        ("cognitive", {}),
+        ("cyclomatic", {"b.go:same": 18}),
+    )
+    fix = "run scripts/ci/code_health.py --update, or lower or delete the entry by hand"
+    assert ch.stale_problems(measured, base) == [
+        f"stale baseline entry: functions a.go:shrunk (120 -> 105); {fix}",
+        f"stale baseline entry: proxy_main files (82 -> 81); {fix}",
+        f"stale baseline entry: cognitive atlas/none.py:gone (20 -> gone); {fix}",
     ]

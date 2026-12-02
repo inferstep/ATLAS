@@ -252,9 +252,12 @@ How to read the coverage rows:
 
 ## Keeping the baselines honest
 
-- The size and lint counts may go down and may not go up. When something on
-  the code-health baseline shrinks, a size or a complexity score, run
-  `python scripts/ci/code_health.py --update` and commit the baseline with the change.
+- The size and lint counts may go down and may not go up. The code-health
+  check fails on a stale baseline entry whose size, complexity score or
+  `proxy_main` file count is larger than the code or gone. Run
+  `python scripts/ci/code_health.py --update` and commit the baseline with the
+  change, or lower or delete the entry by hand if you do not have the Go
+  tools.
 - When a listed function of the extension shrinks, lower its number in
   `clients/extensions/vscode/eslint.config.mjs`. The extension's test
   `test/sizeRules.test.ts` fails while a listed number is larger than the
