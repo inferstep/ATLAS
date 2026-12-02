@@ -287,6 +287,7 @@ def pytest_collection_modifyitems(config, items):
         path = str(item.fspath).replace("\\", "/")
         live_infrastructure = path.endswith((
             "/tests/infrastructure/test_llm.py",
+            "/tests/infrastructure/test_engine_conformance.py",
             "/tests/infrastructure/sandbox/test_sandbox.py",
             "/tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
             "/tests/infrastructure/sandbox/test_sandbox_ruby_php.py",

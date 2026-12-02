@@ -41,9 +41,15 @@ the night's hour starts the night again. The lock is the one of
 the server's queue of heavy runs, ~/atlas-queue/lock
 (scripts/server/atlas_queue.py), so a queued job and the run never hold it at
 once. A night asks for the lock as the queue's own nightly does: a job that
-yields stops, and no queued job takes the lock before the night. Unlike the
-queue's nightly, it never stops a job itself. A run of another kind that uses
-the card goes through that queue, or takes the same lock:
+yields stops. The night's request keeps back development jobs only. A
+development job that sees the request waits before it tries the lock. These
+runs do not read the night's request: a queued smoke run, a smoke run of one
+commit, and a run that takes the lock with flock. Any of them can take a freed
+lock first. The night waits for the lock until one deadline:
+--yield-wait-minutes (20 minutes by default) after the wait starts. If another
+run takes the lock first, the night keeps waiting until that deadline. Unlike
+the queue's nightly, it never stops a job itself. A run of another kind that
+uses the card goes through that queue, or takes the same lock:
 `flock ~/atlas-queue/lock <command>`.
 
 The run is best effort. A night with no run (the card was in use, the images
@@ -80,7 +86,7 @@ docs/project/gates.md, sections "The result on GitHub" and "The timer". The
 server only calls out: nothing of this listens.
 
 With --commit <id> it is the smoke run of one commit of a branch, for a pull
-request that changes text every request carries (scripts/smoke_result.py
+request that changes text every request carries (scripts/ci/smoke_result.py
 asks for its result). A look of the timer starts it, or a maintainer by
 hand. Then it:
 
@@ -106,7 +112,7 @@ hand. Then it:
   - removes the images that it built, by their own names, and nothing else.
     The copy of the commit's build folders stays in the folder of the run;
   - prints one result line for the person who started it, with the mark
-    from the copy of scripts/smoke_result.py that `dev` has. When the
+    from the copy of scripts/ci/smoke_result.py that `dev` has. When the
     commit's mark is not the one of `dev` and the proxy is not built from
     the commit, the run does not take place: no session would carry the
     text that the line names.
@@ -161,7 +167,7 @@ FROM_DEV = {"scripts/nightly_run.py": "the script of this run",
             "scripts/eval/reliability_detectors.py": "a module of the driver, which runs on the server itself",
             "scripts/eval/reliability_records.py": "a module of the driver, which runs on the server itself",
             "scripts/eval/reliability_sandbox.py": "a module of the driver, which runs on the server itself",
-            "scripts/smoke_result.py": "the script that makes the mark of the result line",
+            "scripts/ci/smoke_result.py": "the script that makes the mark of the result line",
             "services/inference/": "the model server, whose image is never built on the server and whose start script the "
                           "stack mounts from the tree",
             "services/geometric-lens/geometric_lens/models/": "the model files of the lens, which the stack mounts"}
@@ -709,8 +715,13 @@ def smoke(args, head: str, folder: Path) -> list:
 def model_tests(args, folder: Path) -> dict:
     """Run the tests that need a real model. Gives the numbers of the result file, as the judge of such runs reads them."""
     result = folder / "tests.xml"
+    settings = must("read the model server's launch settings",
+                    [*compose(args), "exec", "-T", "llama-server", "printenv", "CONTEXT_LENGTH", "PARALLEL_SLOTS"], 30)
+    # Compose can print warnings before the two values from the container.
+    context, slots = settings.splitlines()[-2:]
+    env = {**run_environment(args), "ATLAS_CTX_SIZE": context, "ATLAS_PARALLEL_SLOTS": slots}
     done = command([args.python, "-m", "pytest", "-m", "integration", *TESTS.files, "-q", "-p", "no:cacheprovider",
-                    f"--junitxml={result}"], args.test_seconds, cwd=args.dir / "tree", env=run_environment(args))
+                    f"--junitxml={result}"], args.test_seconds, cwd=args.dir / "tree", env=env)
     (folder / "tests.log").write_text(done.stdout, encoding="utf-8")
     try:
         numbers = counted.read(result.read_text(encoding="utf-8"))
@@ -825,10 +836,10 @@ def carried_by_the_sessions(report: dict) -> None:
 
 def mark_of_the_text(args, commit: str) -> str:
     """The mark of the text that every request carries at the commit, from the copy of the script that `dev` has."""
-    printed = must("the mark of the commit's text", [args.python, "scripts/smoke_result.py", "--mark", commit], 120,
+    printed = must("the mark of the commit's text", [args.python, "scripts/ci/smoke_result.py", "--mark", commit], 120,
                    cwd=args.dir / "tree").strip()
     if not re.fullmatch(r"[0-9a-f]{12}", printed):
-        raise StepFailed(f"the mark of the commit's text: scripts/smoke_result.py printed no mark: {printed[-200:]}")
+        raise StepFailed(f"the mark of the commit's text: scripts/ci/smoke_result.py printed no mark: {printed[-200:]}")
     return printed
 
 

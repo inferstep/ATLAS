@@ -16,6 +16,7 @@ SCRIPT = ROOT / "scripts" / "ci" / "verify.py"
 ALWAYS = ["test-integrity", "dockerfile-sources"]
 PYTHON = ["python-compile", "min-python", "ruff"]
 SENDERS = "tests/contracts/test_api_version_contract.py"
+PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 CHANGED_TEST = "tests/v3-service/structural_edit/test_structural_edit.py"
 
 
@@ -56,6 +57,12 @@ def verify():
                  id="a file that does not send to the agent does not run that test"),
     pytest.param(["atlas/cli.py", "tests/replay/stage.py"], False, PYTHON, ["tests/atlas", "tests/contracts"], False,
                  id="the test that lists the senders is not added when its suite already runs"),
+    pytest.param(["docs/project/plan-4.0/x.md"], False, [], [PLAN_GUARD], False,
+                 id="a file under the local plan folder runs the plan guard"),
+    pytest.param(["docs/project/plan-4.0"], False, [], [PLAN_GUARD], False,
+                 id="a tracked symlink at the local plan path runs the plan guard"),
+    pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON, ["tests/infrastructure"], False,
+                 id="the plan guard is not added when its suite already runs"),
     pytest.param(["services/geometric-lens/main.py"], False, PYTHON, [], True,
                  id="a lens change runs the lens suite in its own process"),
     pytest.param(["scripts/install.sh"], False, ["shellcheck"], [], False, id="a shell script picks shellcheck"),
@@ -124,6 +131,24 @@ def test_a_dockerfile_change_shows_the_findings_of_its_own_files(verify, monkeyp
         "note hadolint (reports, does not fail):", "  services/proxy/Dockerfile:2: DL3003 warning: Use WORKDIR"]
 
 
+def test_the_advisory_shows_what_the_integrity_check_finds(verify, monkeypatch):
+    # The advisory skips the integrity check without a word when the script is not at the path that it names.
+    found = "scripts/ci/integrity_check.py: change to the gate list\n"
+    monkeypatch.setattr(verify.subprocess, "run", lambda *args, **kwargs: verify.subprocess.CompletedProcess(args, 0, found, ""))
+    assert verify.advisory(["README.md"], "origin/dev") == [
+        "note integrity check (reports, does not fail):", "  scripts/ci/integrity_check.py: change to the gate list"]
+
+
 def test_a_change_with_no_dockerfile_does_not_run_hadolint(verify):
     assert verify.hadolint_notes(["services/proxy/internal/app/loop.go", "scripts/ci/check_dockerfile_sources.py"]) == []
 
+
+
+def test_golangci_lint_runs_in_the_folder_of_each_go_module_the_change_touches(verify, monkeypatch):
+    monkeypatch.setattr(verify.shutil, "which", lambda name: "/usr/bin/" + name)
+    folders = []
+    monkeypatch.setattr(verify.subprocess, "run", lambda args, cwd, **kwargs: folders.append(cwd) or
+                        verify.subprocess.CompletedProcess(args, 0, "0 issues.\n", ""))
+    assert verify.golangci_notes(["services/proxy/x.go", "clients/tui/y.go"], "origin/dev") == []
+    assert folders == [verify.ROOT / "services" / "proxy", verify.ROOT / "clients" / "tui"]
+    assert all(folder.is_dir() for folder in folders)

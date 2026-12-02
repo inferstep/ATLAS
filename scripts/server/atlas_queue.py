@@ -13,15 +13,17 @@ not through this queue: run through the queue, it would find the lock held by th
 A night of nightly_run.py waits for the lock with wait_for_the_lock below, so it asks a job to yield as the nightly
 does here; it never stops a job itself, and when the job has not yielded in its wait it skips the night.
 
-The order is the nightly, then the smoke, then development jobs:
-  - The nightly: when the lock is held, it asks for the queue (it writes <queue>/yield, with the time), so
-    that no job takes the lock before it. A job that yields and holds the lock gets up to 20 minutes; then
-    the nightly stops the holder's process group itself with SIGTERM and waits up to 2 more minutes. When the
-    holder still holds the lock then, the nightly runs nothing and ends with status 75: it never uses the card
-    beside another run.
+Only a development job reads the nightly's request, so the request keeps back development jobs only:
+  - The nightly: when the lock is held, it asks for the queue (it writes <queue>/yield, with the time). A development
+    job that sees the request waits before it tries the lock. A queued smoke run does not read the request. It can take
+    a freed lock before the nightly looks again. The nightly then waits for that short run. A job that yields and holds
+    the lock gets up to 20 minutes; then the nightly stops the holder's process group itself with SIGTERM and waits up
+    to 2 more minutes. When the holder still holds the lock then, the nightly runs nothing and ends with status 75: it
+    never uses the card beside another run.
     It never stops a smoke run, which is short and bounded. Its request stands until it ends; a request older
     than 12 hours comes from a nightly run that crashed, and is ignored.
   - The smoke: it waits for the lock as many minutes as it is given, and then gives up until its next look.
+    It does not wait for the nightly's request.
   - A development job: it waits for the lock, and for no request of the nightly to stand, and never stops
     another run. It runs with nice, and it stops its own command with SIGTERM when the nightly asks it to
     yield, when the free space of "/" (Docker's data) falls under its floor, or when it gets SIGTERM, SIGHUP
