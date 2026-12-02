@@ -29,8 +29,20 @@ come from your checkout, so run `git pull` first.
 4.0 endpoint needs from a model server: a tool call without a stream and with a
 stream, the context of a slot, `/tokenize`, the reuse of the prompt cache, and
 the log-probabilities of the first token. The nightly run runs them on the
-default image, with the 30 tests of `test_llm.py`. Nothing changes for a user
-of ATLAS.
+default image, with the 30 tests of `test_llm.py`.
+
+- A stream that does not end with `[DONE]` fails the stream test. The test
+  stops at the first marker and does not wait for more lines.
+- A stream that mixes the parts of two answers fails: two choices in one chunk,
+  an index other than the integer 0, a call that is not a function, or a part
+  of a call after the finish.
+- The cache test sends the same prompt two times, and the slot number of each
+  reply must be the integer 0. The test does not check a prompt with the same
+  start and another end: the default model processes such a prompt completely
+  again, and an open experiment of the 4.0 plan decides the setting for that.
+- Without the client package `httpx`, a run skips the six tests.
+
+Nothing changes for a user of ATLAS.
 
 ### Changed: the inference images build stock llama.cpp
 

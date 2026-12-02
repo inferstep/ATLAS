@@ -17,8 +17,8 @@ def needs_httpx():
     pytest.importorskip("httpx")
 
 
-def tool_request():
-    return {
+def test_chat_tool_call(llama_client):
+    response = llama_client.post(CHAT, json={
         "model": os.environ["ATLAS_MODEL_NAME"],
         "messages": [{"role": "user", "content": "Call echo_color once with the color blue."}],
         "tools": [{
@@ -37,23 +37,10 @@ def tool_request():
         "tool_choice": "required",
         "temperature": 0,
         "max_tokens": 256,
-    }
-
-
-def assert_usage(usage, max_tokens):
-    print("usage", usage)
-    for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
-        assert type(usage[field]) is int, usage
-    assert usage["prompt_tokens"] > 0
-    assert 0 < usage["completion_tokens"] <= max_tokens
-    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
-
-
-def test_chat_tool_call(llama_client):
-    request = tool_request()
-    response = llama_client.post(CHAT, json=request)
+    })
     response.raise_for_status()
     reply = response.json()
+
     choice, = reply["choices"]
     assert choice["finish_reason"] == "tool_calls"
     call, = choice["message"]["tool_calls"]
@@ -61,39 +48,73 @@ def test_chat_tool_call(llama_client):
     assert call["type"] == "function"
     assert call["function"]["name"] == "echo_color"
     assert json.loads(call["function"]["arguments"]) == {"color": "blue"}
-    assert_usage(reply["usage"], request["max_tokens"])
+    usage = reply["usage"]
+    print("usage", usage)
+    for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        assert type(usage[field]) is int, usage
+    assert usage["prompt_tokens"] > 0
+    assert 0 < usage["completion_tokens"] <= 256
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
 
 
 def test_streamed_chat_tool_call(llama_client):
-    request = {**tool_request(), "stream": True, "stream_options": {"include_usage": True}}
-    with llama_client.stream("POST", CHAT, json=request) as response:
+    events = []
+    with llama_client.stream("POST", CHAT, json={
+        "model": os.environ["ATLAS_MODEL_NAME"],
+        "messages": [{"role": "user", "content": "Call echo_color once with the color blue."}],
+        "tools": [{
+            "type": "function",
+            "function": {
+                "name": "echo_color",
+                "description": "Return the given color.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"color": {"type": "string"}},
+                    "required": ["color"],
+                    "additionalProperties": False,
+                },
+            },
+        }],
+        "tool_choice": "required",
+        "temperature": 0,
+        "max_tokens": 256,
+        "stream": True,
+        "stream_options": {"include_usage": True},
+    }) as response:
         response.raise_for_status()
-        events = [line[5:].lstrip() for line in response.iter_lines() if line.startswith("data:")]
+        for line in response.iter_lines():
+            if line.startswith("data:"):
+                events.append(line[5:].strip())
+            if events[-1:] == ["[DONE]"]:
+                break  # A client stops here. The test does not wait for more lines.
+    assert events[-1:] == ["[DONE]"], events
+    chunks = [json.loads(event) for event in events[:-1]]
 
-    # A client stops at the first [DONE] marker, so a chunk after the marker does not count.
-    assert "[DONE]" in events, events
-    chunks = [json.loads(event) for event in events[:events.index("[DONE]")]]
-    calls = {}
-    finishes = []
-    for chunk in chunks:
-        for choice in chunk["choices"]:
-            # type(...) is int: JSON false is equal to 0 in Python, and it is not an index.
-            assert type(choice["index"]) is int and choice["index"] == 0, choice
-            if choice.get("finish_reason") is not None:
-                finishes.append(choice["finish_reason"])
-            for delta in choice["delta"].get("tool_calls") or []:
-                assert type(delta["index"]) is int and delta["index"] == 0, delta
-                call = calls.setdefault(delta["index"], {"name": "", "arguments": ""})
-                function = delta.get("function") or {}
-                call["name"] += function.get("name") or ""
-                call["arguments"] += function.get("arguments") or ""
+    # No choice in the last chunk, which holds only the usage. Two choices in a chunk are two answers, not one.
+    assert all(len(chunk["choices"]) <= 1 for chunk in chunks), chunks
+    choices = [choice for chunk in chunks for choice in chunk["choices"]]
+    # type(...) is int: JSON false is equal to 0 in Python, and it is not an index.
+    assert all(type(choice["index"]) is int and choice["index"] == 0 for choice in choices), choices
+    # The finish is in the last choice of the stream, so no part of a tool call comes after it.
+    finishes = [choice.get("finish_reason") for choice in choices]
+    assert finishes[-1] == "tool_calls" and set(finishes[:-1]) <= {None}, finishes
 
-    print("tool calls", calls, "finish reasons", finishes)
-    assert finishes == ["tool_calls"]
-    assert set(calls) == {0}
-    assert calls[0]["name"] == "echo_color"
-    assert json.loads(calls[0]["arguments"]) == {"color": "blue"}
-    assert_usage(chunks[-1]["usage"], request["max_tokens"])
+    parts = [part for choice in choices for part in choice["delta"].get("tool_calls") or []]
+    print("parts of the tool call", parts)
+    assert all(type(part["index"]) is int and part["index"] == 0 for part in parts), parts
+    assert {part["type"] for part in parts if "type" in part} == {"function"}, parts
+    functions = [part.get("function") or {} for part in parts]
+    name = "".join(function.get("name") or "" for function in functions)
+    arguments = "".join(function.get("arguments") or "" for function in functions)
+    assert name == "echo_color"
+    assert json.loads(arguments) == {"color": "blue"}
+    usage = chunks[-1]["usage"]
+    print("usage", usage)
+    for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        assert type(usage[field]) is int, usage
+    assert usage["prompt_tokens"] > 0
+    assert 0 < usage["completion_tokens"] <= 256
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
 
 
 class TestStockLlamaCpp:
@@ -117,14 +138,19 @@ class TestStockLlamaCpp:
         assert all(type(token) is int and token >= 0 for token in tokens)
 
     def test_prompt_reuse_on_one_slot(self, llama_client):
+        # The two requests send the same prompt. With the default model (sliding window attention, no context
+        # checkpoints) the engine processes a prompt with a shared start and another end completely again.
+        # An open experiment of the 4.0 plan decides the setting for that. Then this test can use two ends.
         prompt = f"{uuid4().hex}\n" + "The sky is blue. " * 128
-        request = {"prompt": prompt, "id_slot": 0, "cache_prompt": True, "n_predict": 1}
         processed = []
         for _ in range(2):
-            response = llama_client.post("/completion", json=request)
+            response = llama_client.post("/completion", json={
+                "prompt": prompt, "id_slot": 0, "cache_prompt": True, "n_predict": 1,
+            })
             response.raise_for_status()
             reply = response.json()
-            assert reply["id_slot"] == request["id_slot"]
+            # type(...) is int: JSON false is equal to 0 in Python, and it is not a slot number.
+            assert type(reply["id_slot"]) is int and reply["id_slot"] == 0, reply["id_slot"]
             processed.append(reply["timings"]["prompt_n"])
         first, second = processed
         print("processed prompt tokens on slot 0", first, second)
