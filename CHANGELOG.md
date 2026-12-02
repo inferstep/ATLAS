@@ -37,6 +37,7 @@ They check SHA-256 values before running the Docker and K3s installers or unpack
   at a pinned commit, and no longer from `get.docker.com`.
 - The Go archive is checked before it is unpacked.
 - The K3s installer comes from a pinned tag. The Helm 3 binary comes from a checked release archive.
+- If K3s or Helm installation fails, the setup script removes its temporary files and exits with the original error status.
 - The bootstrap checks the NVIDIA Container Toolkit key and sources list on Debian and Ubuntu.
   On the RHEL family, it checks the toolkit and CUDA repository files it downloads.
 - Helm installs the checked NVIDIA GPU Operator chart archive for version `v26.7.2`.
