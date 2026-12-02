@@ -734,17 +734,17 @@ except curses.error:
 
 **증상:** ATLAS에 HTML/CSS/JSON 파일 작성을 요청하면 PR-CoT 수리 시도와 LLM 타임아웃을 동반한 ~5분의 정지가 발생합니다. 파일은 결국 직접 쓰기 폴백으로 저장됩니다.
 
-**무슨 일인가:** V3 스모크 체크는 언어 인식입니다 — 대상 파일의 확장자에서 언어를 도출해 알맞은 검사기로 라우팅합니다(`.py` → Python compile, `.js` → `node --check`, `.ts` → `tsc --noEmit`, `.go` → `gofmt -e`, `.rs` → `rustc`, `.sh` → `bash -n`, `.html` → `html.parser`, `.xml` → `ElementTree`, `.json` → `json.loads`, `.yaml` → `yaml.safe_load`). 인식되지 않는 확장자는 Python으로 폴백해 실패하고, 이것이 수리로 연쇄됩니다. `.c`/`.cpp`/`.h`는 확장자 맵(`services/v3-service/pipeline.py`의 `_ext_to_lang`)에 없으므로, 샌드박스 자체에는 C/C++ 검사기가 있음에도 C/C++ 파일은 Python 폴백을 탑니다.
+**무슨 일인가:** V3 스모크 체크는 언어 인식입니다 — 대상 파일의 확장자에서 언어를 도출해 알맞은 검사기로 라우팅합니다(`.py` → Python compile, `.js` → `node --check`, `.ts` → `tsc --noEmit`, `.go` → `gofmt -e`, `.rs` → `rustc`, `.sh` → `bash -n`, `.html` → `html.parser`, `.xml` → `ElementTree`, `.json` → `json.loads`, `.yaml` → `yaml.safe_load`). 인식되지 않는 확장자는 Python으로 폴백해 실패하고, 이것이 수리로 연쇄됩니다. `.c`/`.cpp`/`.h`는 확장자 맵(`services/v3-service/run_steps.py`의 `_ext_to_lang`)에 없으므로, 샌드박스 자체에는 C/C++ 검사기가 있음에도 C/C++ 파일은 Python 폴백을 탑니다.
 
 `/v3/generate`가 승인된 프로젝트 빌드 명령을 받으면, V3는 구문/셀프 테스트 검증 후에 `build_verify` 이벤트를 내보냅니다. 명령은 후보를 프로젝트에 겹쳐 얹은 일시적 샌드박스 워크스페이스에서 실행되므로, 실패한 빌드 증거가 실제 체크아웃에 후보를 쓰지 않은 채 `passed=true`를 차단합니다. 오버레이 스냅샷은 의존성 캐시, 시크릿, 모델/데이터 아티팩트, 심링크, 대용량 파일을 건너뛰며 파일 수와 바이트 제한을 강제합니다. 프로젝트 빌드에 무거운 의존성이 필요하면, 명시적 검증 워크플로의 일부로 샌드박스 워크스페이스 안에 설치하세요.
 
-**할 일:** 인식되지 않는 확장자는 `services/v3-service/pipeline.py`의 `_ext_to_lang`에 추가하고 `v3-service` 이미지를 재빌드하세요. V3가 오류로 끝나면 프록시가 직접 쓰기로 폴백하므로 파일은 어쨌든 저장됩니다 — 느릴 뿐입니다. `docker compose logs v3-service | grep smoke_check`로 올바른 언어가 라우팅되었는지 확인하세요.
+**할 일:** 인식되지 않는 확장자는 `services/v3-service/run_steps.py`의 `_ext_to_lang`에 추가하고 `v3-service` 이미지를 재빌드하세요. V3가 오류로 끝나면 프록시가 직접 쓰기로 폴백하므로 파일은 어쨌든 저장됩니다 — 느릴 뿐입니다. `docker compose logs v3-service | grep smoke_check`로 올바른 언어가 라우팅되었는지 확인하세요.
 
 ### "다시 고쳐줘" 프롬프트에서 V3 파이프라인이 실행되지 않음
 
 **증상:** 첫 요청은 파일을 생성하고 V3가 실행됩니다. "ok"나 "yes" 같은 짧은 후속 요청은 대화형 응답만 받습니다 — 도구 호출도 V3 이벤트도 없습니다.
 
-**무슨 일인가:** 에이전트 루프의 등급 분류기(`services/proxy/task_tier.go:classifyAgentTier`)는 하나의 질문에 답합니다: 이것은 대화인가, 작업인가? 기본값은 작업이며 T0에는 적극적인 근거가 필요합니다. 두 종류의 실수가 치르는 대가가 매우 다르기 때문입니다. 대화를 작업으로 잘못 읽으면 모델이 한 턴에 끝낼 메시지에 플래너 호출 한 번을 낭비하는 데 그치지만, 작업을 대화로 잘못 읽으면 턴이 12로 제한되고 플래닝도 건너뛰어 요청 자체가 실패합니다.
+**무슨 일인가:** 에이전트 루프의 등급 분류기(`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`)는 하나의 질문에 답합니다: 이것은 대화인가, 작업인가? 기본값은 작업이며 T0에는 적극적인 근거가 필요합니다. 두 종류의 실수가 치르는 대가가 매우 다르기 때문입니다. 대화를 작업으로 잘못 읽으면 모델이 한 턴에 끝낼 메시지에 플래너 호출 한 번을 낭비하는 데 그치지만, 작업을 대화로 잘못 읽으면 턴이 12로 제한되고 플래닝도 건너뛰어 요청 자체가 실패합니다.
 
 메시지가 대화형으로 판정되는 경우는 12자 미만(`hi`, `thanks`, `ok`)이거나 질문 형태일 때뿐입니다 — 절을 끝내는 `?`가 있거나, 의문사(`why`, `what`, `how`, `is`, `can`, …)가 단어 단위로 문두에 오는 경우. 다만 작업을 뜻하는 표현이 둘 모두를 앞서므로, `can you fix the login bug?`는 물음표가 있어도 작업입니다. `task_mode: work`를 선언하는 클라이언트(TUI가 그렇습니다)는 결코 대화형으로 분류되지 않습니다. 그 외에는 전부 작업입니다: `still doesn't work, try again`과 `the snake is moving way too fast, slow it down`은 파일명을 대지도, 작업 동사 목록에 맞지도 않지만 둘 다 파이프라인을 받습니다.
 

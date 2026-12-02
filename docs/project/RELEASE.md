@@ -78,8 +78,9 @@ is running, while `min-python` compares it against the `requires-python` floor
 in `pyproject.toml`. The distinction matters for syntax that parses on every
 version but is only *evaluated* correctly on newer ones — a PEP 604 annotation
 (`str | None`) is valid syntax on 3.9 and raises `TypeError` at import, which
-`compileall` cannot see and the CI test matrix misses because it runs 3.12
-only (3.11 appears in the separate perf-gate job). Adding `from __future__ import annotations` to the file clears it. They do not require a GPU, model
+`compileall` cannot see and the CI test matrix misses because it never runs
+3.9: it runs the tests of each container on that container's Python (3.13),
+the other tests on 3.12, and the separate perf-gate job on 3.11. Adding `from __future__ import annotations` to the file clears it. They do not require a GPU, model
 download, or running ATLAS services. The developer gate also includes contract
 tests for V3 language-aware syntax verification and sandbox overlay behavior.
 Full project build-command qualification still belongs to the container and
@@ -99,7 +100,7 @@ python scripts/ci/staging-integration.py --keep   # leave the executor running
 
 The runner starts `services/sandbox/executor_server.py` on a free port against a
 throwaway workspace, points the proxy at the same directory (the alignment
-production requires), runs `services/proxy/evidence_staging_integration_test.go`, and tears it
+production requires), runs `services/proxy/internal/app/evidence_staging_integration_test.go`, and tears it
 down. Without `ATLAS_STAGING_SANDBOX_URL` and `ATLAS_STAGING_SANDBOX_WORKSPACE`
 those Go tests skip with a reason naming what to set — they never pass silently.
 
@@ -156,16 +157,228 @@ AMD or a Vulkan GPU or on K3s. Before 3.2.0, on a host of each kind:
 - On K3s, llama-server starts as uid 1001 from the template's `securityContext`
   and reaches the GPU.
 
+### Rollback check for 3.2.0
+
+`atlas rollback` returns an install to the release that ran before the last
+`atlas upgrade`. It has not run on a real install since the images moved to
+`ghcr.io/inferstep` in 3.1.4. Its tests mock every Docker step.
+
+The restore point keeps a copy of `.env`, but `atlas rollback` does not use
+it. The command reads `previous_tag` from the restore point and then does what
+`atlas rollback --to <tag>` does (`run_rollback` in `atlas/upgrade_engine.py`):
+
+1. It checks the image signatures for the owner that `.env` names.
+2. It changes only `ATLAS_IMAGE_TAG` in `.env`.
+3. It runs `docker compose pull`, with a timeout of 3600 s
+   (`ATLAS_UPGRADE_PULL_TIMEOUT`). Then it runs `docker compose up -d`, with
+   a timeout of 600 s.
+4. It waits for the proxy's `/ready`.
+
+The code leaves these questions, which only a real run answers:
+
+- The upgrade moves a legacy `ATLAS_GHCR_OWNER=itigges22` to `inferstep`.
+  The rollback does not move it back, and `inferstep` has no 3.1.3 images.
+  Run 1 shows what the pull does then.
+- Every service has a `build:` section. When the pull fails, Compose may build
+  the images from the checkout under the previous release's tag.
+- The rollback moves neither the checkout nor the CLI, so the previous images
+  run under the new compose file. The 3.2.0 one changes the embedding pooling
+  default and the users the services run as.
+
+The pass conditions below describe a correct rollback. Do not change them to
+fit the current code: the run records each difference as a failure.
+
+Run the check twice, on a Linux CUDA host. Start run 1 only after the
+code-health work ([#262](https://github.com/inferstep/ATLAS/issues/262)) and
+its follow-ups are finished:
+
+| Run | When | `PREV` | `PREV_OWNER` | `NEXT` |
+|---|---|---|---|---|
+| 1 | After the code-health work | `3.1.3` | `itigges22` | `3.1.7` |
+| 2 | Once the candidate is tagged (release process, step 2) | `3.1.7` | `inferstep` | `3.2.0-rc.N` |
+
+Each run has two cases:
+
+- **Case A:** the previous images stay on the host.
+- **Case B:** the previous images are removed before the upgrade, so the
+  restore point holds no image (`previous_digests` in
+  `.atlas-upgrade/restore-point.json` is `{}`) and the rollback has to pull
+  them.
+
+Each upgrade names its target with `atlas upgrade --to <release>`, not the
+default `latest`. After a refresh of a mutable tag, `atlas rollback` cannot
+return to the earlier images
+([OPERATIONS.md](../guides/OPERATIONS.md#automated-upgrade-atlas-upgrade)),
+and `latest` never points at a candidate.
+
+The host needs git, Python 3.9 or newer with `venv`, Docker with the Compose
+and Buildx plugins, `jq`, `curl` and cosign 3. The upgrade and the rollback
+check the image signatures with cosign 3; without it, set `ATLAS_UPGRADE_SKIP_VERIFY=1` and say
+so in the record. Stop any other ATLAS stack on the host first, since this one
+uses the same ports. Keep one shell for the whole run: every step reads its
+variables.
+
+**1. Install the previous release**, once per run. The folder name
+`atlas-rollback` is also the Compose project name, so this stack cannot touch
+the containers of another install:
+
+```bash
+PREV=3.1.3 PREV_OWNER=itigges22 NEXT=3.1.7   # run 2: PREV=3.1.7 PREV_OWNER=inferstep NEXT=3.2.0-rc.N
+CHECK=~/rollback-check/$NEXT
+export PYTHONUNBUFFERED=1   # keeps the CLI's lines in order with Docker's in the logs
+git clone https://github.com/inferstep/ATLAS.git "$CHECK/atlas-rollback"
+cd "$CHECK/atlas-rollback"
+python3 -m venv "$CHECK/venv" && . "$CHECK/venv/bin/activate"
+git checkout "v$PREV" && pip install -e .
+atlas init --yes --image-tag "$PREV" --ghcr-owner "$PREV_OWNER"
+grep -E '^ATLAS_(GHCR_OWNER|IMAGE_TAG)=' .env
+```
+
+The `grep` shows `ATLAS_GHCR_OWNER=$PREV_OWNER` and `ATLAS_IMAGE_TAG=$PREV`.
+`atlas init --models-dir <dir>` reuses a models folder you already have.
+
+**2. Start each case on the previous release**, case A first. The CLI comes
+from the checkout, so `pip install -e .` follows every `git checkout`. If case
+A failed, copy `$CHECK/case-A/env-before` back to `.env` before case B.
+
+```bash
+CASE=A   # then CASE=B
+OUT=$CHECK/case-$CASE && mkdir -p "$OUT"
+git checkout "v$PREV" && pip install -e .
+docker compose pull && docker compose up -d && echo "started"
+deadline=$((SECONDS + 600))
+until curl -fsS -m 5 -o /dev/null http://localhost:${ATLAS_PROXY_PORT:-8090}/ready; do
+  if [ "$SECONDS" -ge "$deadline" ]; then echo "not ready after 600 s"; break; fi
+  sleep 5
+done
+docker compose images | tee "$OUT/images-before.txt"
+```
+
+If `started` does not appear, or the wait prints `not ready after 600 s`, the
+previous release did not start. Save the diagnostics with these commands.
+Then stop the case and record it as a failure.
+
+```bash
+docker compose ps -a > "$OUT/start-ps.txt"
+docker compose logs --no-color > "$OUT/start-logs.txt"
+```
+
+**3. Move the checkout to the new release and take the baseline.** An
+operator updates the checkout before `atlas upgrade`
+([OPERATIONS.md](../guides/OPERATIONS.md#what-an-upgrade-can-and-cannot-touch)). The baseline runs
+`atlas doctor` from the same checkout as the check after the rollback:
+
+```bash
+git checkout "v$NEXT" && pip install -e .
+atlas doctor --json > "$OUT/doctor-before.json"
+cp .env "$OUT/env-before"
+```
+
+**4. Case B only: remove the previous images.** Removing them by ID removes
+every tag they have, so the rollback has to download them again:
+
+```bash
+docker compose images --format json | jq -r '.[].ID' | sort -u > "$OUT/prev-image-ids.txt"
+docker compose down
+xargs docker image rm -f < "$OUT/prev-image-ids.txt"
+```
+
+**5. Upgrade:**
+
+```bash
+atlas upgrade --to "$NEXT" --yes 2>&1 | tee "$OUT/upgrade.txt"
+cp .atlas-upgrade/restore-point.json "$OUT/"
+jq '{previous_tag, target_tag, previous_digests, env_backup}' "$OUT/restore-point.json"
+```
+
+The upgrade ends with `Upgraded to $NEXT.` In the restore point,
+`previous_tag` is `$PREV`, `target_tag` is `$NEXT`, `env_backup` names a file
+in `.atlas-upgrade/`, and `previous_digests` holds the five image IDs in case
+A and `{}` in case B. An upgrade that fails restores the previous release by
+itself; that is a failure of the run, and the rollback was not tested.
+
+**6. Roll back:**
+
+```bash
+git describe | tee "$OUT/git-describe.txt"
+time atlas rollback --yes 2>&1 | tee "$OUT/rollback.txt"
+echo "exit ${PIPESTATUS[0]}"
+```
+
+`git describe` prints `v$NEXT`: the rollback runs from the new release's
+checkout and does not move it.
+
+**7. Check:**
+
+```bash
+cmp "$OUT/env-before" .env && echo ".env is as before the upgrade"
+docker compose ps --format '{{.Service}} {{.Image}}'
+curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://localhost:${ATLAS_PROXY_PORT:-8090}/ready
+docker compose images | tee "$OUT/images-after.txt"
+atlas doctor --json > "$OUT/doctor-after.json"
+diff <(jq -r '.checks[] | "\(.name): \(.status)"' "$OUT/doctor-before.json") \
+     <(jq -r '.checks[] | "\(.name): \(.status)"' "$OUT/doctor-after.json")
+```
+
+Case A, the images are the ones the restore point recorded:
+
+```bash
+jq -r '.previous_digests[]' "$OUT/restore-point.json" | sort -u > "$OUT/ids-before.txt"
+docker compose images --format json | jq -r '.[].ID' | sort -u > "$OUT/ids-after.txt"
+diff "$OUT/ids-before.txt" "$OUT/ids-after.txt" && echo "same images as before the upgrade"
+```
+
+Case B, each image that a container runs came from the registry and was not
+built from the checkout:
+
+```bash
+docker compose images --format json | jq -r '.[] | "\(.Repository) \(.Tag)"' | sort -u |
+while read -r repo tag; do
+  digest=$(docker buildx imagetools inspect "$repo:$tag" --format '{{.Manifest.Digest}}')
+  if docker image inspect "$repo:$tag" --format '{{join .RepoDigests "\n"}}' | grep -qxF "$repo@$digest"
+  then echo "pulled: $repo:$tag"; else echo "NOT the registry's image: $repo:$tag"; fi
+done
+```
+
+The case passes when all of these hold:
+
+- `atlas rollback --yes` prints `Rolled back to $PREV.` and `exit 0`.
+- `cmp` finds no difference: `.env` is byte-identical to the copy taken before
+  the upgrade, so the owner and the tag are back.
+- Each container runs `ghcr.io/$PREV_OWNER/atlas-<name>:$PREV`.
+- Case A: the image IDs are the restore point's `previous_digests`.
+- Case B: every image prints `pulled:`, so it has a `RepoDigests` entry equal
+  to the registry's digest for the tag. An image built on the host has none.
+- `/ready` returns `200`.
+- The doctor `diff` prints nothing, or only checks that got better (from fail
+  to warn or pass, from warn to pass). A check that got worse, or that skips,
+  appears or is missing only after the rollback, fails the case.
+
+Record for each case, besides pass or fail:
+
+- The rollback's wall time, the `real` line of `time`.
+- Case B: the size of the pulled images, the `SIZE` column of
+  `images-after.txt`. The rollback's pull has a timeout of 3600 s.
+- `git describe` of the checkout during the rollback.
+- The GPU, the model (`ATLAS_MODEL_FILE` in `.env`), `docker compose version`,
+  and whether the signatures were checked or skipped.
+
+Post the record of each run on
+[#211](https://github.com/inferstep/ATLAS/issues/211). Each failure gets its
+own GitHub issue that links #211 and includes the command output (the files in
+`$OUT`). #211 closes only when both runs pass, or when every problem has its
+own issue.
+
 ## Branches and versions
 
 | Branch | Job | Gets code by | Artifacts |
 |---|---|---|---|
-| `dev` | Integration | Pull requests, merged by the merge queue | `:dev` and an immutable `:sha-<commit>` image per push |
+| `dev` | Integration | Pull requests, merged by the merge queue | `:dev` and a `:sha-<commit>` image per push |
 | `staging` | Release candidate | Fast-forward from `dev`, by the release step | `vX.Y.Z-rc.N` tag, RC images |
 | `main` | Released | Fast-forward from `staging` after qualification, by the release step | Signed `vX.Y.Z` tag, `:latest`, version images |
 
-Contributors always target `dev`. Commits get no version: each one gets an
-immutable `sha-*` image and moves `:dev`. A version is decided at release
+Contributors always target `dev`. Commits get no version: each one gets a
+`sha-*` image and moves `:dev`. A version is decided at release
 time by what the release contains (semantic versioning):
 
 - any breaking change → **MAJOR**
@@ -180,8 +393,12 @@ Image tags drop the `v`: the git tag `v3.2.0` publishes `:3.2.0`,
 `:v3.2.0` and `:3.2`. A release candidate `v3.2.0-rc.1` publishes
 `:3.2.0-rc.1` and `:v3.2.0-rc.1` only, never `:3.2` or `:latest`.
 
-The release notes come from the conventional pull request titles between
-two tags, edited by hand in `CHANGELOG.md`.
+The changelog section of a release comes from the "What users will
+notice" part of each pull request since the last tag, through
+`python3 scripts/release/release_changelog.py --version X.Y.Z`. The type in
+the title of each pull request gives the first word of its entry. The
+`pr title` check runs the same rules on each pull request, so a part that
+the release cannot use fails before the merge.
 
 ## Release rhythm
 
@@ -244,25 +461,30 @@ Publishing is gated by the `production` environment
 the waiting deployment does the pipeline move `:latest` or a version tag.
 `dev` pushes deploy to `dev` and release-candidate tags to `staging`,
 without approval. Each promotion leaves a timestamped deployment record.
+[Release safety steps](#release-safety-steps) tells what the workflows do
+for the approval, the digests and the attestations.
 
-**Before the 3.2.0 candidate.** `staging` and `main` still require
-`pytest (tests/v3)` and `pytest (tests/cli)`, the names these test jobs had
-before their folders were renamed on `dev`. A `dev` commit reports
-`pytest (tests/v3-service)` and `pytest (tests/atlas)` instead, so step 2
-would stop: the release step finds no green check under the old names.
-First, in a pull request into `dev`, change `scripts/setup/rulesets.sh`:
-delete the `RELEASE_ONLY_CHECKS` array and its use in the release branches'
-checks (`"${RELEASE_ONLY_CHECKS[@]}"`), because the script runs with
-`set -u` and stops on a name that is no longer set; and move
-`"pytest (tests/atlas)"` from `DEV_ONLY_CHECKS` into `CHECKS`. Change the
-test that pins those lists
-(`tests/infrastructure/pipeline/test_branch_rules_setup.py`) to match, and
-remove the two old names from `not_covered` in `.github/canary.json`. Once
-it is merged, the release owner runs `scripts/setup/rulesets.sh`.
+**Before the 3.2.0 candidate.** The live rules of `staging` and `main`
+may still require `pytest (tests/v3)` and `pytest (tests/cli)`. These are
+the names that the test jobs had before their folders were renamed on
+`dev`. A `dev` commit reports `pytest (tests/v3-service)` and
+`pytest (tests/atlas)` instead. With the old names, step 2 stops, because
+the release step finds no green check under them.
+`scripts/setup/rulesets.sh` on `dev` already writes the new names for all
+three branches. The release owner applies it before step 2. First, from a
+checkout of `dev`, run `scripts/setup/rulesets.sh --dry-run`. Make sure
+that only "Release branches: required checks" changes, and only by those
+check names. Find the cause of any other difference before you continue.
+Then run `scripts/setup/rulesets.sh`. Last, run the dry run again: it must
+say that 10 of 10 are the same as the live rulesets.
 
 1. **Notes.** On `dev`, bump the "Applies to" line at the top of
-   [SUPPORT_MATRIX.md](../guides/SUPPORT_MATRIX.md) and write the
-   `CHANGELOG.md` entry.
+   [SUPPORT_MATRIX.md](../guides/SUPPORT_MATRIX.md). Then make the
+   `CHANGELOG.md` section in this order. First, run
+   `python3 scripts/release/release_changelog.py --version X.Y.Z` and read
+   the section that it prints and the list beside it. Next, run it again
+   with `--write`. Then, for each pull request under "TO DECIDE BY HAND",
+   write its entry in the section or leave it out.
 2. **Candidate.** Fast-forward `staging` to that `dev` commit with
    [the release step](#the-release-step): open a pull request from `dev`
    into `staging`, then run `release_step.py staging <commit>`. No
@@ -272,9 +494,25 @@ it is merged, the release owner runs `scripts/setup/rulesets.sh`.
    you're not on `main`; answer `y`, since candidates are tagged on
    `staging`. Push the tag. See
    [Signed release tags](#signed-release-tags).
+   Only after the tag build's `promote moving tags` job is green, publish
+   a GitHub pre-release for the tag:
+
+   ```bash
+   gh release create vX.Y.Z-rc.N --verify-tag --prerelease \
+     --title vX.Y.Z-rc.N --notes "Release candidate of vX.Y.Z."
+   ```
+
+   When you publish the pre-release, GitHub runs `release-files.yml`.
+   This workflow attaches the image list `atlas-X.Y.Z-rc.N-images.txt`
+   and its keyless cosign bundle `atlas-X.Y.Z-rc.N-images.txt.sigstore.json`.
+   If `release-files.yml` fails with `no image`, run it again when the
+   `promote moving tags` job is green.
 3. **Test.** Keep the candidate on `staging` for at least 3 days. Qualify
-   it per the verification levels above, on release hardware. A fix found
-   now lands on `dev` and is promoted again as `-rc.2`.
+   it per the verification levels above, on release hardware. Make sure
+   that the pre-release shows the image list and its bundle. Download the
+   two files. Make sure that `cosign verify-blob` passes on them with the
+   candidate tag (see [Signed release tags](#signed-release-tags)). A fix
+   found now lands on `dev` and is promoted again as `-rc.2`.
 4. **Release.** Fast-forward `main` to `staging` with the release step:
    open a pull request from `staging` into `main`, wait for its checks,
    then run `release_step.py main <commit>`. In the build run for that
@@ -284,7 +522,21 @@ it is merged, the release owner runs `scripts/setup/rulesets.sh`.
 5. **Tag.** Check out `main`, cut and push the signed `vX.Y.Z` tag, then
    approve the tag build's `production` deployment the same way. This
    publishes `:X.Y.Z`, `:vX.Y.Z` and `:X.Y`, and `verify-tags` checks the
-   signature.
+   signature. Then check the attestation of each of the six images of the
+   new version tag:
+
+   ```bash
+   failed=""
+   for svc in proxy v3 lens sandbox llama llama-vulkan; do
+     gh attestation verify "oci://ghcr.io/inferstep/atlas-${svc}:X.Y.Z" --repo inferstep/ATLAS ||
+       failed="$failed atlas-$svc"
+   done
+   if [ -n "$failed" ]; then echo "Attestation check failed for:$failed"; false; fi
+   ```
+
+   The commands check all six images, then name each image that failed.
+   A failed check stops the release before step 6, the announcement. Find
+   the cause first ([Build attestation](#build-attestation)).
 6. **Announce** the release (GitHub release, Discussions Announcements).
    Publishing the GitHub release runs `release-files.yml`, which attaches
    `atlas-X.Y.Z-images.txt` (every image digest of the release) and its
@@ -294,6 +546,94 @@ it is merged, the release owner runs `scripts/setup/rulesets.sh`.
 manually from `main`; it also needs `production` approval) repoints every
 service's tag at an earlier one, e.g. `alias_tag: 3.2.0=latest` puts
 `:latest` back on 3.2.0. Nothing is rebuilt.
+From 3.2.0, also give `alias_digests`: the six lines of the release's
+`atlas-X.Y.Z-images.txt`, separated by spaces. Then no tag moves unless
+each source tag points at the digest in the file. With an empty
+`alias_digests`, the job does not compare digests. For example, the
+commands below check the file's signature, as
+[Signed release tags](#signed-release-tags) shows. Each command runs only
+when the command before it passed:
+
+```bash
+gh release download v3.2.0 --pattern 'atlas-3.2.0-images.txt*' &&
+cosign verify-blob --bundle atlas-3.2.0-images.txt.sigstore.json \
+  --certificate-identity https://github.com/inferstep/ATLAS/.github/workflows/release-files.yml@refs/tags/v3.2.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  atlas-3.2.0-images.txt &&
+digests=$(tr '\n' ' ' < atlas-3.2.0-images.txt) &&
+[ -n "$digests" ] &&
+gh workflow run build-images.yml --ref main -f alias_tag=3.2.0=latest \
+  -f alias_digests="$digests"
+```
+
+## Release safety steps
+
+Issue [#361](https://github.com/inferstep/ATLAS/issues/361) asks for three
+safety steps for a release. This section tells what the workflows do today
+for each step. The jobs named here are in
+`.github/workflows/build-images.yml`.
+
+### Approval
+
+`scripts/setup/environments.sh` makes the `production` environment. Its
+required reviewer is the release owner. `production` accepts runs only from
+the branch `main` and from `v*` tags.
+
+- The `promote` job waits in `production` for a push to `main` and for a
+  `vX.Y.Z` tag.
+- The `alias` job always waits in `production`.
+- A push to `dev` deploys to `dev`, and a release-candidate tag
+  (`vX.Y.Z-rc.N`) deploys to `staging`. Neither needs approval.
+
+### Promotion and rollback by digest
+
+The `build` job pushes each image as `:sha-<commit>`, with the first 7
+characters of the commit. The `promote` job then copies the manifest that
+`:sha-<commit>` points at to the moving tags. It copies the tag, not the
+digest that the `build` job pushed. The `promote` job builds no image.
+
+A push of a `vX.Y.Z` tag builds the release commit again, and pushes
+`:sha-<commit>` again. Thus `:latest` and `:X.Y.Z` are two builds of the
+same commit, with different digests. For example, for 3.1.7:
+
+- `atlas-proxy:latest` is `sha256:0bc6c091…`, and `atlas-proxy:3.1.7` is
+  `sha256:2c21e26a…`. Both images carry the label of commit `d57d259`.
+- `atlas-proxy:sha-d57d259` now points at the `:3.1.7` digest.
+- Each of the other five images also has two digests.
+
+The `alias` job moves a tag by digest. It reads the digest of each of the
+six source tags, then copies those digests. With `alias_digests`, it moves
+no tag unless each source tag points at the digest given for its image.
+These two checks are in the `dev` copy of the workflow. Because `alias` runs
+from `main`, they apply from the 3.2.0 release. Until then, `alias` on
+`main` copies the source tag.
+
+### Build attestation
+
+The `build` job has the step "Attest where the image was built"
+(`actions/attest`). After each push, the step makes a signed SLSA (Supply-chain
+Levels for Software Artifacts) provenance attestation for the pushed digest.
+The attestation names the repository, the workflow, the commit and the
+digest. GitHub keeps the attestation, and the step also pushes it beside the
+image. A pull request makes no attestation, because it pushes no image.
+
+The step uses three permissions of the `build` job:
+
+- `id-token: write`, to sign the attestation as this workflow. The cosign
+  signature also uses it.
+- `attestations: write`, to keep the attestation at GitHub.
+- `packages: write`, to push the attestation beside the image. The image
+  push also uses it.
+
+Check an image:
+
+```bash
+gh attestation verify oci://ghcr.io/inferstep/atlas-<svc>@<digest> --repo inferstep/ATLAS
+```
+
+Images up to 3.1.7 have no attestation. `dev` images since
+[#475](https://github.com/inferstep/ATLAS/pull/475) have one. Release images
+have one from 3.2.0, when the step gets to `main`.
 
 ## Hotfixes
 
@@ -370,6 +710,12 @@ cosign verify-blob --bundle atlas-3.2.0-images.txt.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   atlas-3.2.0-images.txt
 ```
+
+The tag at the end of `--certificate-identity` is the tag of the release
+that you check: `vX.Y.Z`, or `vX.Y.Z-rc.N` for a candidate. For the
+candidate `v3.2.0-rc.1`, the identity ends in
+`.../release-files.yml@refs/tags/v3.2.0-rc.1`, and the files are
+`atlas-3.2.0-rc.1-images.txt` and its bundle.
 
 Release tags from [`v3.1.3`](https://github.com/inferstep/ATLAS/releases/tag/v3.1.3)
 on are signed with the key in `.github/allowed_signers`, so `git verify-tag`

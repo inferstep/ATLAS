@@ -80,7 +80,7 @@ def test_the_check_gives_the_same_result_for_a_relative_and_an_absolute_path(tmp
     assert driver.main(["check", str(suite), "--image", "img"]) == 0
     # The grader is mounted by the same absolute path both times: docker
     # reads a relative host path as a volume name.
-    assert len(seen) == 4
+    assert len(seen) == 6  # two checks of three controls
     assert len(set(seen)) == 1
     assert Path(seen[0].split(":")[0]).is_absolute()
 
@@ -124,7 +124,7 @@ def test_the_grader_runs_sealed(tmp_path):
     assert argv[:4] == ["docker", "run", "--rm", "--network"]
     assert argv[4] == "none"
     assert f"{task.grader}:/grade:ro" in argv
-    assert argv[-4:] == ["sandbox:x", "60", "/grade", "/w"]
+    assert argv[-6:] == ["sandbox:x", "-k", "5", "60", "/grade", "/w"]
 
 
 def test_grading_uses_a_copy_and_leaves_the_workspace_alone(tmp_path):
@@ -163,11 +163,60 @@ def test_a_workspace_that_cannot_be_copied_is_a_grader_error(tmp_path, monkeypat
     assert "could not be copied" in got.reason
 
 
+def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    calls = []
+
+    def docker(argv, **kw):
+        calls.append(argv)
+        if argv[:2] == ["docker", "run"]:
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    got = G.grade(task, task.seed, "img", run=docker)
+
+    assert got.outcome == G.GRADER_ERROR
+    run, remove = calls
+    assert remove == ["docker", "rm", "-f", run[run.index("--name") + 1]]
+
+
+def test_a_grader_container_that_docker_cannot_remove_is_named_in_the_grade(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+
+    def docker(argv, **kw):
+        if argv[:2] == ["docker", "run"]:
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+        return subprocess.CompletedProcess(argv, 1, "", "permission denied")
+
+    got = G.grade(task, task.seed, "img", run=docker)
+
+    assert got.outcome == G.GRADER_ERROR
+    assert "outlived 60 s; docker did not remove the container eval-grade-" in got.reason
+    assert got.reason.endswith("permission denied")
+
+
+def test_a_grader_that_does_not_stop_at_its_time_limit_gets_a_kill_signal(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "s"))[0]
+    argv = G.grader_argv(task, tmp_path / "copy", "sandbox:x")
+
+    # `timeout -k 5 60` sends the kill signal 5 s after the time limit, and then exits 137.
+    assert argv[argv.index("timeout"):] == ["timeout", "sandbox:x", "-k", "5", "60", "/grade", "/w"]
+    assert G.outcome_of(137, "", "", 60).outcome == G.GRADER_ERROR
+
+
 def test_controls_that_do_not_separate_are_named(tmp_path):
     root = make_suite(tmp_path, extra={"controls/fail/answer.txt": "42\n"})
     task = S.load_suite(root)[0]
     assert G.check_controls(task, "img", run=fake_docker) == [
         "t01: controls/fail graded pass (found 42)"]
+
+
+def test_a_grader_that_passes_the_untouched_seed_is_named(tmp_path):
+    # The seed has the answer already. The two overlays still separate.
+    root = make_suite(tmp_path, extra={"seed/answer.txt": "42\n"})
+    task = S.load_suite(root)[0]
+    assert G.check_controls(task, "img", run=fake_docker) == [
+        "t01: the untouched seed graded pass (found 42)"]
 
 
 # --- the ATLAS arm ---------------------------------------------------------------

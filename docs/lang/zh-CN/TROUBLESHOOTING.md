@@ -714,17 +714,17 @@ except curses.error:
 
 **现象：** 让 ATLAS 写一个 HTML/CSS/JSON 文件导致约 5 分钟的停顿，伴随 PR-CoT 修复尝试和 LLM 超时。文件最终经由直接写入回退落盘。
 
-**发生了什么：** V3 冒烟检查是语言感知的 —— 它从目标文件的扩展名推导语言并路由到正确的检查器（`.py` → Python 编译、`.js` → `node --check`、`.ts` → `tsc --noEmit`、`.go` → `gofmt -e`、`.rs` → `rustc`、`.sh` → `bash -n`、`.html` → `html.parser`、`.xml` → `ElementTree`、`.json` → `json.loads`、`.yaml` → `yaml.safe_load`）。无法识别的扩展名会回退到 Python 并失败，进而级联进修复。注意 `.c`/`.cpp`/`.h` 不在扩展名映射（`services/v3-service/pipeline.py` 的 `_ext_to_lang`）中，因此即使 sandbox 本身有 C/C++ 检查器，C/C++ 文件也会撞上 Python 回退。
+**发生了什么：** V3 冒烟检查是语言感知的 —— 它从目标文件的扩展名推导语言并路由到正确的检查器（`.py` → Python 编译、`.js` → `node --check`、`.ts` → `tsc --noEmit`、`.go` → `gofmt -e`、`.rs` → `rustc`、`.sh` → `bash -n`、`.html` → `html.parser`、`.xml` → `ElementTree`、`.json` → `json.loads`、`.yaml` → `yaml.safe_load`）。无法识别的扩展名会回退到 Python 并失败，进而级联进修复。注意 `.c`/`.cpp`/`.h` 不在扩展名映射（`services/v3-service/run_steps.py` 的 `_ext_to_lang`）中，因此即使 sandbox 本身有 C/C++ 检查器，C/C++ 文件也会撞上 Python 回退。
 
 如果 `/v3/generate` 收到了被批准的项目构建命令，V3 会在语法/自测验证之后发出一个 `build_verify` 事件。命令在一个临时 sandbox 工作区中运行，候选会覆盖到项目上，因此失败的构建证据会阻止 `passed=true`，而不会把候选写进真实的检出。覆盖快照会跳过依赖缓存、密钥、模型/数据工件、符号链接和大文件，并强制文件数与字节数限制。如果一个项目的构建需要重量级依赖，请把它们作为显式验证工作流的一部分装进 sandbox 工作区。
 
-**怎么做：** 对无法识别的扩展名，把它加进 `services/v3-service/pipeline.py` 的 `_ext_to_lang` 并重建 `v3-service` 镜像。V3 出错时代理会回退到直接写入，因此文件无论如何都会落盘 —— 只是慢。检查 `docker compose logs v3-service | grep smoke_check` 确认路由到了正确的语言。
+**怎么做：** 对无法识别的扩展名，把它加进 `services/v3-service/run_steps.py` 的 `_ext_to_lang` 并重建 `v3-service` 镜像。V3 出错时代理会回退到直接写入，因此文件无论如何都会落盘 —— 只是慢。检查 `docker compose logs v3-service | grep smoke_check` 确认路由到了正确的语言。
 
 ### "再修一次"的提示词不触发 V3 Pipeline
 
 **现象：** 第一个请求创建了文件且 V3 运行了。像 "ok" 或 "yes" 这样简短的跟进只得到一句对话式回复 —— 没有工具调用、没有 V3 事件。
 
-**发生了什么：** agent 循环的 tier 分类器（`services/proxy/task_tier.go:classifyAgentTier`）只回答一个问题：这是对话，还是工作？默认是工作，T0 需要正面证据，因为两类错误的代价相差很大。把对话读成工作，只是为一条模型一轮就能收尾的消息浪费一次 planner 调用；把工作读成对话，则会把该轮次上限压到 12 并跳过 planning，直接让请求失败。
+**发生了什么：** agent 循环的 tier 分类器（`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`）只回答一个问题：这是对话，还是工作？默认是工作，T0 需要正面证据，因为两类错误的代价相差很大。把对话读成工作，只是为一条模型一轮就能收尾的消息浪费一次 planner 调用；把工作读成对话，则会把该轮次上限压到 12 并跳过 planning，直接让请求失败。
 
 只有当消息少于 12 个字符（`hi`、`thanks`、`ok`），或呈现为疑问句时才算对话式 —— 以结束一个子句的 `?` 结尾，或以整词匹配的疑问词开头（`why`、`what`、`how`、`is`、`can` 等）。但表示任务的措辞优先于二者，因此 `can you fix the login bug?` 尽管带问号仍是工作。声明了 `task_mode: work` 的客户端（TUI 即如此）永远不会被分类为对话。但表示任务的措辞优先于二者，因此 `can you fix the login bug?` 尽管带问号仍是工作。其余一律视为工作：`still doesn't work, try again` 和 `the snake is moving way too fast, slow it down` 都不指名文件、也不匹配任务动词列表，但两者都会走 pipeline。
 

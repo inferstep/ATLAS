@@ -50,15 +50,18 @@ SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
 # senders, with the task mode it declares.
 AGENT_ENDPOINT = "/v1/agent"
 SENDER_CONTRACT = "tests/contracts/test_api_version_contract.py"
+# The 4.0 plan folder stays local and must never be tracked in Git.
+PLAN_DIR = "docs/project/plan-4.0"
+PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 
 FIXES = {
     "go-proxy-vet": "Fix the line `go vet` names (run it in services/proxy/).",
     "go-tui-vet": "Fix the line `go vet` names (run it in clients/tui/).",
     "go-proxy-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
     "go-tui-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
-    "go-proxy-test": "Run `go test -run '<TestName>' .` in services/proxy/ for a test that failed, then fix the code or the test.",
+    "go-proxy-test": "Run `go test -run '<TestName>' ./...` in services/proxy/ for a test that failed, then fix the code or the test.",
     "go-tui-test": "Run `go test -run '<TestName>' ./...` in clients/tui/ for a test that failed, then fix the code or the test.",
-    "go-proxy-changed-tests": "Run `go test -run '<TestName>' .` in services/proxy/ for a test that failed, then fix the code or the test.",
+    "go-proxy-changed-tests": "Run `go test -run '<TestName>' ./...` in services/proxy/ for a test that failed, then fix the code or the test.",
     "python-compile": "A file does not compile. Fix the syntax error at the line shown.",
     "min-python": "The code uses a form Python 3.9 cannot run. Write it in a form 3.9 accepts.",
     "ruff": (
@@ -72,7 +75,7 @@ FIXES = {
     "shellcheck": "Fix the line shellcheck names. Its code (SCnnnn) is explained at https://www.shellcheck.net/wiki/.",
     "workflow-yaml": "Fix the YAML at the line shown.",
     "dockerfile-sources": "A Dockerfile copies a path that is not there. Fix the COPY line or add the file.",
-    "code-health": "Split the function or file it names (docs/project/CODE_STYLE.md). If something got smaller, run `python scripts/ci/code_health.py --update` and commit the baseline.",
+    "code-health": "Split the function or file it names (docs/project/CODE_STYLE.md). For a stale baseline entry, run `python scripts/ci/code_health.py --update` or lower or delete the entry in .github/code-health-baseline.json.",
 }
 FIXES.update(dict.fromkeys(COMPOSE_GATES, "Run `docker compose -f <files> config` and fix the key it rejects."))
 FAILING_LINE = re.compile(r"FAIL|[Ee]rror|panic:|\.(?:go|py|sh|yml|ts):\d+|^E {2}")
@@ -112,6 +115,8 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
                and (ROOT / p).is_file() and not p.startswith(tuple(suites))]
     if any(sends_to_the_agent(p) for p in changed) and not SENDER_CONTRACT.startswith(tuple(suites)):
         suites.append(SENDER_CONTRACT)
+    if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
+        suites.append(PLAN_GUARD)
     lens = any(p.startswith("services/geometric-lens/") for p in changed)
     return list(dict.fromkeys(gates)), list(dict.fromkeys(suites)), lens
 
@@ -143,7 +148,7 @@ def failing_lines(output: str, limit: int = 40) -> list[str]:
 def advisory(changed: list[str], base: str) -> list[str]:
     """Output of the checks that report and do not fail, as CI runs them."""
     out = []
-    script = ROOT / "scripts" / "integrity_check.py"
+    script = ROOT / "scripts" / "ci" / "integrity_check.py"
     if script.is_file():
         done = subprocess.run([sys.executable, str(script), "--base", base], cwd=ROOT, capture_output=True, text=True, check=False)
         if "nothing found" not in done.stdout:
@@ -154,16 +159,16 @@ def advisory(changed: list[str], base: str) -> list[str]:
 def golangci_notes(changed: list[str], base: str) -> list[str]:
     """What golangci-lint finds in the Go code this change adds."""
     out = []
-    modules = [m for m, folder in (("proxy", "services/proxy"), ("tui", "clients/tui")) if any(p.startswith(folder + "/") for p in changed)]
-    if not modules or not (ROOT / ".golangci.yml").is_file():
+    folders = [folder for folder in ("services/proxy", "clients/tui") if any(p.startswith(folder + "/") for p in changed)]
+    if not folders or not (ROOT / ".golangci.yml").is_file():
         return out
     if not shutil.which("golangci-lint"):
         return out + ["skip golangci-lint: it is not installed (https://golangci-lint.run/welcome/install/)"]
-    for module in modules:
+    for folder in folders:
         done = subprocess.run(["golangci-lint", "run", "./...", f"--new-from-merge-base={base}", "--issues-exit-code=0"],
-                              cwd=ROOT / module, capture_output=True, text=True, check=False)
+                              cwd=ROOT / folder, capture_output=True, text=True, check=False)
         if "0 issues" not in done.stdout:
-            out += [f"note golangci-lint in {module}/ (reports, does not fail):"]
+            out += [f"note golangci-lint in {folder}/ (reports, does not fail):"]
             out += ["  " + line for line in done.stdout.splitlines()]
     return out
 
@@ -193,7 +198,7 @@ def gates_to_run(pr, changed: list[str], full: bool) -> list:
         run.append(gates["python-tests-lens"])
     pattern = changed_go_tests(changed)
     if pattern and "go-proxy-test" not in names:
-        run.append(pr.Gate("go-proxy-changed-tests", ("go", "test", "-count=1", "-run", pattern, "."),
+        run.append(pr.Gate("go-proxy-changed-tests", ("go", "test", "-count=1", "-run", pattern, "./..."),
                            cwd=ROOT / "services" / "proxy", available=lambda: shutil.which("go") is not None,
                            unavailable_reason="Go is not installed", env=gates["go-proxy-vet"].env))
     if any(p.endswith((".go", ".py")) for p in changed):

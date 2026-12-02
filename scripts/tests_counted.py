@@ -46,8 +46,9 @@ GROUPS = {
         "tests/infrastructure/test_tui_render.py",
         "tests/infrastructure/test_tui_commands.py",
         "tests/infrastructure/test_control_plane.py")),
-    "model": Group("a running model server", "the nightly run, on the development server", 30, (
-        "tests/infrastructure/test_llm.py",)),
+    "model": Group("a running model server", "the nightly run, on the development server", 36, (
+        "tests/infrastructure/test_llm.py",
+        "tests/infrastructure/test_engine_conformance.py")),
     "docker": Group("a Docker engine and the network", "the job `sandbox tests (containerized)`", 1, (
         "tests/infrastructure/test_nightly_images_docker.py",)),
 }

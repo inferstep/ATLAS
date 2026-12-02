@@ -12,24 +12,39 @@ change one thing without reading everything else.
 ## Size
 
 - **A function does one job.** Aim for under 50 lines. **Over 100 lines
-  fails the code-health check** for new functions. A long function becomes
-  named steps, each with one job.
+  fails the code-health check** for new functions in Go, Python and shell.
+  ESLint sets the same limit for the VS Code extension's TypeScript and
+  `media/*.js`. Kotlin function length is not measured yet (#981). A long
+  function becomes named steps, each with one job.
 - **A file holds one concern.** New files stay under 1,500 lines, or the
-  check fails.
+  check fails. This limit covers Go, Python, shell, Kotlin, and the
+  extension's TypeScript and JavaScript. Test files and test folders are
+  not measured for size.
 - **Oversized code doesn't grow.** A function or file on the baseline
-  (`.github/code-health-baseline.json`) may shrink but not grow. If your
-  change makes one shorter, lower its number in the same pull request.
+  (`.github/code-health-baseline.json`) may shrink and must not grow. When a
+  listed item shrinks or goes away, the check fails on the stale entry. Run
+  `python scripts/ci/code_health.py --update` in the same pull request, or
+  lower or delete the entry by hand if you do not have the Go tools.
 - **A function stays easy to follow.** Its cognitive complexity (how hard it
   is to follow, SonarQube's rule S3776) and its cyclomatic complexity (how
   many paths it has) stay at 15 or under. Over 15 **fails the code-health
   check** for a new function: cognitive for Go and Python, cyclomatic for Go,
   and tests count too, in both. Python's cyclomatic complexity is ruff's C901, at
-  the same 15. A function already over is on the baseline with its score: it
-  may fall but not rise. When your change lowers one, run
-  `python scripts/ci/code_health.py --update` and commit the baseline.
+  the same 15. In the VS Code extension, ESLint holds both at 15 for
+  TypeScript and `media/*.js`, and tests count too. Shell has no complexity
+  limit, and Kotlin complexity is not measured yet (#981). A function
+  already over is on the baseline with its score: it may fall and must not
+  rise. When a listed score falls or goes away, the check fails on the stale
+  entry. Run `python scripts/ci/code_health.py --update` and commit the
+  baseline, or lower or delete the entry by hand if you do not have the Go
+  tools.
   Without Go and its two tools the check skips Go on your machine and names
-  the install; CI always measures it.
-- **The proxy's main package gains no file.** Its file count is pinned on the
+  the install; CI always measures it. The check's score is the one that
+  counts. SonarQube Cloud can score the same Python function higher or lower
+  than the check does. So a function can pass the check and still have an
+  open S3776 finding. [gates.md](gates.md) lists the known causes of the
+  difference.
+- **The proxy's package `app` gains no file.** Its file count is pinned on the
   baseline (`proxy_main`), so a new subject goes into its own package under
   `services/proxy/internal/`. Its line count is printed on every run as a trend. If
   your change takes a file out, lower the number in the same pull request.

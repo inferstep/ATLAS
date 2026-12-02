@@ -22,7 +22,7 @@ def load(name, path):
 
 rules = load("pr_labels", "scripts/bot/pr_labels.py")
 bot = load("atlas_bot_for_labels", "scripts/bot/atlas_bot.py")
-integrity = load("integrity_check_for_labels", "scripts/integrity_check.py")
+integrity = load("integrity_check_for_labels", "scripts/ci/integrity_check.py")
 SETTINGS = bot.load_config()["pull_requests"]
 # Settings made for the tests, so that a test of a rule holds when the real numbers move.
 MADE = {"sizes": {"S": 0, "M": 10, "L": 40, "XL": 100}, "high_risk_from": "L", "risk_label": "risk:high",
@@ -183,11 +183,11 @@ def test_the_sizes_start_at_zero_and_go_up_and_the_high_risk_size_is_one_of_them
 def test_the_high_risk_size_and_the_files_that_do_not_count_are_the_integrity_checks_own():
     assert SETTINGS["sizes"][SETTINGS["high_risk_from"]] == integrity.LARGE_CHANGE_LINES, (
         "the bot calls a pull request large from another number of lines than the integrity check does. Fix: give "
-        "`sizes` in .github/atlas-bot.yml and LARGE_CHANGE_LINES in scripts/integrity_check.py the same number.")
+        "`sizes` in .github/atlas-bot.yml and LARGE_CHANGE_LINES in scripts/ci/integrity_check.py the same number.")
     lock_files = sorted(entry for entry, kind in SETTINGS["not_counted"].items() if kind == "lock files")
     assert lock_files == sorted(integrity.LOCK_FILES), (
         "the bot and the integrity check take other files for lock files. Fix: give the lock files of `not_counted` "
-        "in .github/atlas-bot.yml and LOCK_FILES in scripts/integrity_check.py the same files.")
+        "in .github/atlas-bot.yml and LOCK_FILES in scripts/ci/integrity_check.py the same files.")
     assert list(dict.fromkeys(SETTINGS["not_counted"].values())) == ["lock files", "tests", "documents"]
 
 
@@ -198,6 +198,21 @@ def test_every_core_path_of_the_settings_names_a_file_that_is_there():
         f"{gone} in `core_paths` of .github/atlas-bot.yml name no file of the repository, so a change to what they "
         "meant is no longer marked high risk. Fix: give each the path that the file or folder has now.")
     assert set(SETTINGS["core_paths"].values()) == {"the agent loop", "the tool handlers", "the guards"}
+
+
+def test_every_executor_module_of_the_sandbox_is_named_as_a_guard() -> None:
+    shared_copies = {"services/sandbox/private_values.py", "services/sandbox/structured_log.py"}
+    modules = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "services" / "sandbox").glob("*.py"))]
+    executor_modules = [path for path in modules if path not in shared_copies]
+    assert len(executor_modules) >= 6, executor_modules
+    missing = [
+        path for path in executor_modules
+        if rules.labels_for([changed(path, 2, 1)], False, SETTINGS)
+        != rules.Labels("size/S", 3, (f"it changes the guards ({path})",))
+    ]
+    assert not missing, (
+        f"{missing} in services/sandbox/ are not named as `the guards` in `core_paths` of .github/atlas-bot.yml, so a "
+        "pull request that changes only them is not marked high risk. Fix: add each to `core_paths` with `the guards`.")
 
 
 def files_with_text_for_the_model():
@@ -246,7 +261,7 @@ def test_a_change_to_a_workflow_is_not_high_risk_by_the_label_and_the_integrity_
 
 
 @pytest.mark.parametrize("path", ["tests/infrastructure/test_x.py", "services/geometric-lens/tests/test_y.py", "clients/extensions/vscode/test/z.test.ts",
-                                  "services/proxy/main_test.go", "docs/SETUP.md", "docs/images/a.svg", "README.md", "services/proxy/go.sum"])
+                                  "services/proxy/internal/app/server_test.go", "docs/SETUP.md", "docs/images/a.svg", "README.md", "services/proxy/go.sum"])
 def test_the_tests_the_documents_and_the_lock_files_of_this_repository_do_not_count(path):
     assert rules.labels_for([changed(path, 700, 600), changed("atlas/env.py", 5, 1)], False, SETTINGS) == rules.Labels("size/S", 6, ())
 
@@ -274,9 +289,9 @@ def test_the_label_script_gives_each_label_the_description_that_the_settings_giv
 
 
 def test_a_change_to_the_agent_loop_of_this_repository_is_high_risk_and_a_small_change_to_the_docs_is_not():
-    loop = rules.labels_for([changed("services/proxy/loop.go", 3, 1)], False, SETTINGS)
-    assert loop == rules.Labels("size/S", 4, ("it changes the agent loop (services/proxy/loop.go)",))
-    assert rules.labels_for([changed("docs/SETUP.md", 60, 20), changed("services/proxy/main_test.go", 10)], False, SETTINGS) == (
+    loop = rules.labels_for([changed("services/proxy/internal/app/loop.go", 3, 1)], False, SETTINGS)
+    assert loop == rules.Labels("size/S", 4, ("it changes the agent loop (services/proxy/internal/app/loop.go)",))
+    assert rules.labels_for([changed("docs/SETUP.md", 60, 20), changed("services/proxy/internal/app/server_test.go", 10)], False, SETTINGS) == (
         rules.Labels("size/S", 0, ()))
     lock = rules.labels_for([changed(".github/requirements/ci.txt", 900, 800), changed("pyproject.toml", 2, 2)], False, SETTINGS)
     assert lock == rules.Labels("size/S", 4, ())

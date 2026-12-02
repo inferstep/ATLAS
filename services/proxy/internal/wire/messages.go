@@ -12,6 +12,10 @@ import (
 // a client, echoes it back, and forwards it to the services it calls.
 const RequestIDHeader = "X-ATLAS-Request-ID"
 
+// MaxTaskContractEntries bounds each list in a TaskContract, matching the
+// ceiling the session's other per-path state already uses.
+const MaxTaskContractEntries = 64
+
 // SupersededWrite is what a completed write turned out to be.
 type SupersededWrite struct {
 	// Path is the resolved target, as the filesystem knows it.

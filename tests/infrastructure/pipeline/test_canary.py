@@ -103,7 +103,7 @@ def only(found):
 
 def job_names(root=ROOT):
     """Each job of the workflows: the pattern of its names, how many letters of a name it fixes, and its `name:`."""
-    checks = load("checks_ran.py")
+    checks = load("ci/checks_ran.py")
     return [(*checks.name_regex(job_id, job or {}), str((job or {}).get("name") or ""))
             for workflow in checks.read_workflows(root).values() for job_id, job in (workflow.get("jobs") or {}).items()]
 
@@ -224,7 +224,7 @@ def test_a_planted_file_stays_valid_where_its_reader_needs_that(canary, manifest
     canary.apply_plants(checkout, manifest)
     budgets = json.loads((checkout / "tests/perf/budgets.json").read_text(encoding="utf-8"))
     assert budgets["deterministic_max"]["proxy_binary_bytes"] == 1
-    changed = [line for line in (checkout / "services/proxy/model_call.go").read_text(encoding="utf-8").splitlines()
+    changed = [line for line in (checkout / "services/proxy/internal/app/model_call.go").read_text(encoding="utf-8").splitlines()
                if "canaryreference" in line]
     assert len(changed) == 1
     assert changed[0].startswith("\tsb.WriteString(")
@@ -1121,7 +1121,8 @@ def test_each_pytest_plant_is_written_into_the_folder_its_check_runs(manifest):
     # include, as for the lens's tests after their folder moved) runs the
     # folder the label stands for.
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8"))
-    folders = {entry["label"]: entry["subset"] for entry in workflow["jobs"]["python-tests"]["strategy"]["matrix"]["include"]}
+    folders = {entry["label"]: entry["subset"] for entry in workflow["jobs"]["python-tests"]["strategy"]["matrix"]["include"]
+               if "label" in entry}
     for plant in manifest["plants"]:
         for check in plant.get("red", []):
             named = re.fullmatch(r"pytest \((.+)\)", check)

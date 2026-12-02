@@ -40,7 +40,7 @@ jobs:
       - name: the base to compare with
         id: base
         # The base branch as it is now, not as it was when the event was
-        # made; see scripts/change_base.py. The base branch's copy of that
+        # made; see scripts/ci/change_base.py. The base branch's copy of that
         # script gives the answer, so a change cannot choose its own base.
         # The change's copy runs only when the parent commit is here and has
         # no copy, as on a pull request into a branch that has none yet.
@@ -49,10 +49,10 @@ jobs:
             echo "::error::The parent of the checked-out commit is not in this checkout, so the base cannot be read and no script was run. Fix: give the checkout step of this job fetch-depth 0 (or 2 or more) and no ref."
             exit 1
           fi
-          if git cat-file -e "HEAD^1:scripts/change_base.py" 2>/dev/null; then
-            git show "HEAD^1:scripts/change_base.py" > "$RUNNER_TEMP/change_base.py"
+          if git cat-file -e "HEAD^1:scripts/ci/change_base.py" 2>/dev/null; then
+            git show "HEAD^1:scripts/ci/change_base.py" > "$RUNNER_TEMP/change_base.py"
           else
-            cp scripts/change_base.py "$RUNNER_TEMP/change_base.py"
+            cp scripts/ci/change_base.py "$RUNNER_TEMP/change_base.py"
           fi
           sha=$(python3 "$RUNNER_TEMP/change_base.py")
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -82,10 +82,16 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: the reports of that run are here
+        # Reports expire after 14 days (see test.yml), so a download with no reports can mean they expired.
         env:
           RUN: ${{ steps.run.outputs.run-id }}
         run: |
           shopt -s nullglob
+          found=("$RUNNER_TEMP"/reports/coverage-*)
+          if [ "${#found[@]}" -eq 0 ]; then
+            echo "::error title=the run kept no report::Run $RUN of the merge queue has no coverage artifact. GitHub keeps these artifacts for 14 days, so they are gone when the base branch had no merge for longer. Fix: run the jobs of that run again (gh run rerun $RUN), then run this job again. If GitHub refuses because the run is older than 30 days, merge a pull request into the base branch first."
+            exit 1
+          fi
           missing=0
           for file in coverage-go-proxy/go-proxy.out coverage-go-tui/go-tui.out coverage-go-proxy/go-proxy.junit.xml coverage-go-tui/go-tui.junit.xml; do
             if [ ! -f "$RUNNER_TEMP/reports/$file" ]; then

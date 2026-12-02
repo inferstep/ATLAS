@@ -46,7 +46,7 @@ def test_version_constants_present():
 
 
 def test_version_endpoint_registered():
-    src = (REPO / "services" / "proxy" / "main.go").read_text()
+    src = (REPO / "services" / "proxy" / "internal" / "app" / "server.go").read_text()
     assert '"/version"' in src
     assert "handleVersion" in src
 
@@ -69,6 +69,7 @@ def test_sse_envelope_schema_present():
 import ast
 import pathlib
 import subprocess
+import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
@@ -80,6 +81,12 @@ def _tracked_python_files():
     out = subprocess.run(["git", "ls-files", "*.py"], cwd=REPO,
                          capture_output=True, text=True, check=True)
     return [REPO / line for line in out.stdout.splitlines() if line]
+
+
+def _posts_to_the_agent(call_source):
+    """True when the text of a call names the agent endpoint and a request."""
+    names_a_request = "request" in call_source or "Request" in call_source
+    return "/v1/agent" in call_source and names_a_request
 
 
 def _owned_python_senders():
@@ -97,9 +104,33 @@ def _owned_python_senders():
             if not isinstance(node, ast.Call):
                 continue
             src = ast.get_source_segment(text, node) or ""
-            if "/v1/agent" in src and ("request" in src or "Request" in src):
+            if _posts_to_the_agent(src):
                 hits.append((str(path.relative_to(REPO)), node.lineno, src[:90]))
     return hits
+
+
+def test_owned_python_senders_finds_each_call_that_posts_to_the_agent(tmp_path, monkeypatch):
+    """A sender is a call that names the agent endpoint and a request, in
+    either spelling. A call that has only one of the two is not a sender."""
+    # The source is a plain string, not an argument of a call: as an argument
+    # it would make this file a sender in the inventory below.
+    source = (
+        'requests.post(url + "/v1/agent")\n'
+        'Request(url + "/v1/agent")\n'
+        'print("see /v1/agent")\n'
+        'requests.post(url + "/v1/models")\n'
+    )
+    (tmp_path / "sender.py").write_text(source)
+    monkeypatch.setattr(sys.modules[__name__], "REPO", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "_tracked_python_files",
+                        lambda: [tmp_path / "sender.py"])
+
+    senders = _owned_python_senders()
+
+    assert senders == [
+        ("sender.py", 1, 'requests.post(url + "/v1/agent")'),
+        ("sender.py", 2, 'Request(url + "/v1/agent")'),
+    ]
 
 
 def test_owned_python_senders_are_inventoried():
