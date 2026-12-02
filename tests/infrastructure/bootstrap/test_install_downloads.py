@@ -264,16 +264,17 @@ def install_sh_function(name):
     return found.group(0)
 
 
-def run_install_sh(folder, body):
+def run_install_sh(folder, body, tmpdir_name="tmp"):
     """Run `body` in bash after install.sh's pins. The run finds only the commands in `folder`."""
     # k3s and helm are not on this path, so the functions install them.
     for name in ["bash", "sh", "cp", "grep", "gzip", "mktemp", "rm", "sha256sum", "tar"]:
         (folder / name).symlink_to(shutil.which(name))
-    (folder / "tmp").mkdir()
+    tmpdir = folder / tmpdir_name
+    tmpdir.mkdir()
     script = ("set -euo pipefail\n" + 'log_info() { echo "INFO $*"; }\nlog_error() { echo "ERROR $*"; }\n'
               + "".join(f"{name}='{install_sh_pin(name)}'\n" for name in INSTALL_SH_PINS) + body)
-    # mktemp makes the installer's file in folder/tmp, so a test can see that the function removed it.
-    env = {"PATH": str(folder), "TMPDIR": str(folder / "tmp")}
+    # Give mktemp a separate folder so the tests can check cleanup.
+    env = {"PATH": str(folder), "TMPDIR": str(tmpdir)}
     return subprocess.run(["bash", "-c", script], cwd=folder, env=env, capture_output=True, text=True, timeout=20)
 
 
@@ -308,6 +309,21 @@ def test_a_k3s_installer_that_matches_its_sha256_runs_with_the_pinned_version(tm
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
+@pytest.mark.parametrize("tmpdir_name", ["temp dir", "temp\ndir"], ids=["space", "line-break"])
+def test_k3s_runs_with_whitespace_in_tmpdir(tmp_path, tmpdir_name):
+    curl_stand_in(tmp_path, served=K3S_INSTALLER)
+    stand_in(tmp_path, "kubectl", "exit 0\n")
+    stand_in(tmp_path, "sleep", "exit 0\n")
+    sha256 = hashlib.sha256(K3S_INSTALLER.encode()).hexdigest()
+
+    done = run_install_sh(tmp_path, install_sh_function("install_k3s")
+                          + f"SKIP_K3S=false\nK3S_INSTALL_SHA256='{sha256}'\ninstall_k3s\n", tmpdir_name)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "installer.ran").is_file()
+    assert list((tmp_path / tmpdir_name).iterdir()) == []
+
+
 def test_k3s_removes_the_installer_when_it_fails(tmp_path):
     installer = "exit 23\n"
     curl_stand_in(tmp_path, served=installer)
@@ -332,6 +348,26 @@ def test_a_failed_helm_download_or_wrong_hash_stops_before_extraction(tmp_path, 
     assert "The Helm archive did not download or did not match its pinned SHA-256" in done.stdout
     assert not (tmp_path / "install.called").exists()
     assert list((tmp_path / "tmp").iterdir()) == []
+
+
+@pytest.mark.parametrize("tmpdir_name", ["temp dir", "temp\ndir"], ids=["space", "line-break"])
+def test_helm_installs_with_whitespace_in_tmpdir(tmp_path, tmpdir_name):
+    release = tmp_path / "linux-amd64"
+    release.mkdir()
+    (release / "helm").write_text("test helm binary\n")
+    archive = tmp_path / f"helm-{install_sh_pin('HELM_VERSION')}-linux-amd64.tar.gz"
+    subprocess.run(["tar", "-czf", archive, "-C", tmp_path, release.name], check=True)
+    sha256 = hashlib.sha256(archive.read_bytes()).hexdigest()
+    curl_stand_in(tmp_path)
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "install", 'cp "$3" installed-helm\n')
+
+    done = run_install_sh(tmp_path, install_sh_function("install_helm")
+                          + f"HELM_SHA256_AMD64='{sha256}'\ninstall_helm\n", tmpdir_name)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "installed-helm").read_text() == "test helm binary\n"
+    assert list((tmp_path / tmpdir_name).iterdir()) == []
 
 
 def test_helm_removes_the_temporary_directory_when_extraction_fails(tmp_path):

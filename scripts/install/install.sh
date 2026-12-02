@@ -324,7 +324,7 @@ install_k3s() {
     local installer status=0
     installer=$(mktemp)
     if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$installer" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh" \
-        || ! echo "$K3S_INSTALL_SHA256  $installer" | sha256sum -c -; then
+        || ! sha256sum --check <(printf '%s  -\n' "$K3S_INSTALL_SHA256") < "$installer"; then
         rm -f "$installer"
         log_error "The K3s installer did not download, or it does not match K3S_INSTALL_SHA256. It did not run."
         exit 1
@@ -371,7 +371,7 @@ install_helm() {
     dir="$(mktemp -d)"
     if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/helm.tar.gz" \
         "https://get.helm.sh/helm-${HELM_VERSION}-linux-${arch}.tar.gz" \
-        || ! echo "${sha}  ${dir}/helm.tar.gz" | sha256sum -c -; then
+        || ! sha256sum --check <(printf '%s  -\n' "$sha") < "$dir/helm.tar.gz"; then
         rm -rf "$dir"
         log_error "The Helm archive did not download or did not match its pinned SHA-256. Helm was not installed."
         exit 1
