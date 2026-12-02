@@ -172,8 +172,8 @@ class Relay:
             if self.closed:  # finish() marked it "unfinished": it got no reply
                 return False
             model_call = record["kind"] == ENGINE_CALL or not self.engine_url
-            if model_call:
-                self.stop = self.stop or self.limit_reached()
+            # Also for a client request in arm B or C: the endpoint can make no call for it at a limit.
+            self.stop = self.stop or self.limit_reached()
             if self.stop:
                 record["refused"] = self.stop
                 return False
@@ -212,7 +212,8 @@ class Relay:
                 self.stop = self.stop or UNCOUNTED_REPLY
             # The sender gets only a reply that the relay counted, of a run inside its token limit.
             # A refused call stops the run too, but what the endpoint made before it is inside the limits.
-            withheld = status != 200 or self.tokens > self.limit_tokens or self.stop in NOT_COUNTED
+            withheld = (status != 200 or self.tokens > self.limit_tokens or self.stop in NOT_COUNTED
+                        or bool(record.get("uncounted")))
             record.update(status=status, reply=reply, finish_reason=finish,
                           elapsed_s=round(elapsed_s, 3), withheld=withheld)
             # With no action for the client to do, the work of this request ends here.
@@ -221,7 +222,9 @@ class Relay:
         if check:
             grade = check()  # slow: no lock is held
             with self.state:
-                if not self.closed:  # after close(), finish() gives the grade of the final work folder
+                # After close(), finish() gives the grade of the final work folder.
+                # A request of the same session that arrived during the check gave the grade first.
+                if not self.closed and self.ungraded.get(record["session"]) is record:
                     del self.ungraded[record["session"]]
                     record["grade"] = self.keep(grade)
         return not withheld
@@ -253,7 +256,8 @@ class Relay:
                     record["unfinished"] = True
             for connection in self.in_flight:
                 try:
-                    connection.sock.shutdown(socket.SHUT_RDWR)  # the read of send_upstream() ends with an error
+                    if connection.sock is not None:  # None: the connection closed itself after an error
+                        connection.sock.shutdown(socket.SHUT_RDWR)  # the read of send_upstream() ends with an error
                 except OSError:
                     pass  # the upstream closed it first
         with self.turn:

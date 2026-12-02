@@ -78,13 +78,16 @@ def cmd_run(args) -> int:
 
 def cmd_report(args) -> int:
     runs = read_records(args.results)
-    if runs and "check" in runs[0]:  # rows of phase0.py: one file is one arm
-        if args.against:
-            refused(["--against is not for rows of phase0.py: report each arm alone"])
-            return 2
+    against = read_records(args.against) if args.against else []
+    # Rows of phase0.py have "check". One file of them is one arm.
+    phase0 = any("check" in rows[0] for rows in (runs, against) if rows)
+    if phase0 and args.against:
+        refused(["--against is not for rows of phase0.py: report each arm alone"])
+        return 2
+    if phase0:
         print(json.dumps(phase0_summary(runs), indent=2))
     elif args.against:
-        print(json.dumps(compare(runs, read_records(args.against)), indent=2))
+        print(json.dumps(compare(runs, against), indent=2))
     else:
         print(json.dumps(arm_summary(runs), indent=2))
     return 0

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 import shutil
@@ -118,31 +119,29 @@ def runs_done(out: Path, context: dict) -> tuple:
     """Give (the run ids that have a row, why the command must not write
     into this folder, if it must not)."""
     rows = out / "runs.jsonl"
-    old, problems = complete_rows(rows)
+    # A command that was stopped can leave a part of a row at the end, with no line end.
+    complete, _, part = (rows.read_bytes() if rows.exists() else b"").rpartition(b"\n")
+    old, problems = complete_rows(rows, complete)
     changed = sorted({key for row in old for key in context if row.get(key) != context[key]})
     if out.stat().st_mode & 0o077:
         problems.append(f"{out} is open to other users, and the records are private: chmod 700 it")
     if changed:
         problems.append(f"{rows} has rows of a command with other settings ({', '.join(changed)}): use a new --out")
-    if not problems:
-        (out / "requests").mkdir(exist_ok=True)
+    if problems:  # a refused folder does not change
+        return set(), problems
+    if part:
+        print(f"{rows}: removed the part of a row that a stopped command left; its run starts again", file=sys.stderr)
+        os.truncate(rows, rows.stat().st_size - len(part))
+    (out / "requests").mkdir(exist_ok=True)
     return {row["run"] for row in old}, problems
 
 
-def complete_rows(rows: Path) -> tuple:
-    """Give (the rows of the file, the problems of the file). A command that
-    was stopped can leave a part of a row at the end, with no line end. This
-    function removes that part, so the command does that run again. A line
-    before the end that is no row is a damaged file: the command must not continue it."""
-    text = rows.read_text() if rows.exists() else ""
-    complete, line_end, part = text.rpartition("\n")
-    if part:
-        print(f"{rows}: removed the part of a row that a stopped command left; its run starts again", file=sys.stderr)
-        with open(rows, "r+") as f:
-            f.truncate(len((complete + line_end).encode()))
+def complete_rows(rows: Path, complete: bytes) -> tuple:
+    """Give (the rows of the complete lines of the file, the problems of the
+    file). A line that is no row is a damaged file: the command must not continue it."""
     try:
-        old = [json.loads(line) for line in complete.splitlines()]
-    except ValueError:
+        old = [json.loads(line) for line in complete.decode().splitlines()]
+    except ValueError:  # also bytes that are no UTF-8 text
         old = [None]
     if all(isinstance(row, dict) and "run" in row for row in old):
         return old, []
@@ -209,7 +208,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
                     door.shutdown()
                     door.server_close()
                 docker(["docker", "rm", "-f", container], capture_output=True, text=True)
-    except (OSError, ValueError, subprocess.SubprocessError) as e:  # UnicodeError is a ValueError
+    # UnicodeError is a ValueError. HTTPException: the engine gave a reply that is no HTTP.
+    except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as e:
         error = f"{type(e).__name__}: {e}"  # a local fault of one run must not stop the runs after it
     final = relay.finish(client_broke=True)  # it closes the run only if a fault came before close()
     with open(out / "requests" / f"{run_id}.jsonl", "w") as f:

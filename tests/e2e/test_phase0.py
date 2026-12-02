@@ -29,6 +29,7 @@ import phase0
 import suite as S
 from grading import Grade
 import driver
+import report
 from phase0_relay import REFUSAL_TEXT, Relay, RelayServer
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
@@ -1129,9 +1130,9 @@ def test_a_reply_whose_total_is_not_the_sum_of_its_counts_stops_the_run(tmp_path
 
 class RetryingEndpoint:
     """An endpoint of arm B or C. For each request of the client it makes two
-    model calls at the engine door of the relay, and gives the first reply."""
+    model calls (or `calls`) at the engine door of the relay, and gives the first reply."""
 
-    def __init__(self, door: str):
+    def __init__(self, door: str, calls: int = 2):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
@@ -1139,7 +1140,7 @@ class RetryingEndpoint:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 replies = []
-                for _ in range(2):
+                for _ in range(calls):
                     connection = http.client.HTTPConnection(door)
                     connection.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
                     replies.append(connection.getresponse().read())
@@ -1416,3 +1417,100 @@ def test_a_broken_client_does_not_hold_the_command_until_the_model_replies(tmp_p
     [(_, reply)] = replies
     assert REFUSAL_TEXT in reply
     assert relay.records[0]["unfinished"] is True and "status" not in relay.records[0]
+
+
+@pytest.mark.parametrize("limit, stop", [({"limit_calls": 1}, "call_limit"), ({"limit_tokens": 110}, "token_limit")])
+def test_in_arm_b_a_run_that_reaches_its_limit_with_one_call_for_each_request_is_valid(tmp_path, limit, stop):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", **limit)}})
+    engine = ScriptedModel([{"write": "42"}])  # the one call uses 110 tokens
+    door = free_address()
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=RetryingEndpoint(door, calls=1), door=door)
+
+    # The relay refused the second request of the client itself. The endpoint did not get it.
+    kinds = [(r["kind"], r.get("refused"), r.get("uncounted")) for r in requests_of(out, row)]
+    assert kinds == [("work", None, None), ("engine_call", None, None), ("work", stop, None)]
+    assert (row["status"], row["stop"], row["calls"], row["tokens"], row["grade"]) == ("ok", stop, 1, 110, "pass")
+
+
+def phase0_row(task: str, **fields) -> dict:
+    """A row of phase0.py with the fields that the report reads."""
+    return dict({"run": f"{task}-A-s1", "task": task, "status": "ok", "stop": "client_ended", "check": "fail",
+                 "grade": "fail", "grader_errors": 0, "messages": 1, "obligations": 0, "obligations_met": 0}, **fields)
+
+
+def test_the_share_of_a_long_task_leaves_out_a_broken_final_check_and_a_task_with_no_obligations():
+    rows = [phase0_row("t01", stratum="long", obligations=4, obligations_met=1),
+            phase0_row("t02", stratum="long", obligations=4, obligations_met=4, check="grader_error", grade="grader_error"),
+            phase0_row("t03", stratum="long")]
+
+    summary = report.phase0_summary(rows)
+
+    assert summary["obligations_met_share_of_each_long_task"] == [0.25]
+    assert (summary["final_check_errors"], summary["obligations_met"]) == (1, {"met": 1, "of": 4, "share": 0.25})
+
+
+@pytest.mark.parametrize("phase0_side", ["results", "against"])
+def test_the_report_refuses_to_compare_rows_of_phase_0_on_each_side(tmp_path, capsys, phase0_side):
+    driver_rows, phase0_rows = tmp_path / "driver.jsonl", tmp_path / "phase0.jsonl"
+    driver_rows.write_text(json.dumps({"status": "completed", "grade": "pass", "task": "t01", "kind": "bugfix"}) + "\n")
+    phase0_rows.write_text(json.dumps(phase0_row("t01", status="infra_error", grade="unverified")) + "\n")
+    results, against = (phase0_rows, driver_rows) if phase0_side == "results" else (driver_rows, phase0_rows)
+
+    code = driver.main(["report", str(results), "--against", str(against)])
+
+    printed = capsys.readouterr()
+    assert code == 2 and printed.out == ""
+    assert "--against is not for rows of phase0.py" in printed.err
+
+
+@pytest.mark.parametrize("part", [b'{"run": "t01-A-s2", "task": "t0', b'{"run": "t01-A-s2", "task": "\xe2\x80'])
+def test_the_command_changes_no_file_of_rows_that_it_refuses(tmp_path, capsys, part):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    model = ScriptedModel([{"say": "Done."}, {"say": "Done."}])
+    _, _, out = run_phase0(tmp_path, FakeDocker(), model, seeds="1")
+    row = (out / "runs.jsonl").read_bytes()
+    # The part of a row at the end has no line end. The second part ends inside a character of three bytes.
+    damaged_before_the_end = b'{"run": "t01-A-s0", "ta\n' + row + part
+    rows_of_arm_a = row + part
+
+    (out / "runs.jsonl").write_bytes(damaged_before_the_end)
+    code_damaged, _, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
+    file_after_damaged = (out / "runs.jsonl").read_bytes()
+    (out / "runs.jsonl").write_bytes(rows_of_arm_a)
+    code_settings, _, _ = run_phase0(tmp_path, FakeDocker(), model, arm="B", endpoint=ScriptedModel([]), seeds="1,2")
+    file_after_settings = (out / "runs.jsonl").read_bytes()
+    code_same, rows, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
+
+    assert (code_damaged, file_after_damaged) == (2, damaged_before_the_end)
+    assert (code_settings, file_after_settings) == (2, rows_of_arm_a)
+    # The command with the same settings removes the part and does that run again.
+    assert code_same == 0 and [r["run"] for r in rows] == ["t01-A-s1", "t01-A-s2"]
+
+
+def test_a_file_of_rows_with_bytes_that_are_no_text_in_a_complete_line_is_refused(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    (tmp_path / "out").mkdir(mode=0o700)
+    (tmp_path / "out" / "runs.jsonl").write_bytes(b'{"run": "\xff"}\n')
+
+    code, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]))
+
+    assert code == 2
+    assert "has a line that is no row of a run" in capsys.readouterr().err
+
+
+def test_an_engine_whose_reply_is_no_http_gives_a_row_and_the_next_run_starts(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    replies = [http.client.BadStatusLine("no http"), None]  # the erase of the cache: run 1 fails, run 2 works
+
+    def clear_engine(engine_url, key):
+        reply = replies.pop(0)
+        if reply:
+            raise reply
+    monkeypatch.setattr(phase0, "clear_engine", clear_engine)
+
+    code, rows, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"write": "42"}, {"say": "Done."}]), seeds="1,2")
+
+    assert code == 0
+    assert [(r["status"], r["grade"]) for r in rows] == [("infra_error", "unverified"), ("ok", "pass")]
+    assert "BadStatusLine" in rows[0]["error"]

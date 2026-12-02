@@ -60,10 +60,12 @@ def phase0_summary(rows: list) -> dict:
     share of obligations met of each long task. The shares have no task name."""
     long_tasks = defaultdict(list)
     for r in rows:
-        if r.get("stratum") == "long" and r["status"] == "ok":
+        if r.get("stratum") == "long" and r["status"] == "ok" and r["check"] != GRADER_ERROR:
             long_tasks[r["task"]].append(r)
+    shares = [_obligations(rs)["share"] for rs in long_tasks.values()]
     return dict(_phase0_group(rows),
-                obligations_met_share_of_each_long_task=sorted(_obligations(rs)["share"] for rs in long_tasks.values()),
+                # A long task that names no obligations has no share.
+                obligations_met_share_of_each_long_task=sorted(s for s in shares if s is not None),
                 session_scripts=_phase0_group([r for r in rows if r["messages"] > 1]))
 
 
