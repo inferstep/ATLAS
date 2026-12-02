@@ -358,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
             self.wfile.flush()
         except OSError:
-            pass
+            pass  # The client went away. The record of the request is complete without it.
 
 
 class RelayServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

@@ -26,7 +26,6 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "eval"))
 
 import phase0
-import phase0_relay
 import suite as S
 from grading import Grade
 from phase0_relay import REFUSAL_TEXT, Relay, RelayServer
@@ -75,7 +74,8 @@ class EngineCache(BaseHTTPRequestHandler):
     def do_POST(self):
         model = self.server.model
         if not self.path.startswith("/slots/"):
-            return self.chat()
+            self.chat()
+            return
         self.rfile.read(int(self.headers.get("Content-Length", "0")))
         if model.erase_status == 200:
             model.cache[int(self.path[len("/slots/")])] = 0
@@ -379,7 +379,7 @@ def test_a_run_that_passed_the_token_limit_fails_also_when_its_work_folder_passe
 
 
 def test_a_stream_client_gets_a_line_while_the_relay_holds_a_slow_reply(tmp_path, monkeypatch):
-    monkeypatch.setattr(phase0_relay, "HEARTBEAT_S", 0.05)
+    monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
     model = ScriptedModel([{"write": "42"}], delay_s=0.2)  # the reply takes 0.6 s
     relay, sock = serve_relay(tmp_path, model.url)
 
