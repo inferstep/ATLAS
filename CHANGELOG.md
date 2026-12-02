@@ -41,7 +41,9 @@ K3s and Helm each get a SHA-256 check before they run or unpack. The changes are
   that same version of K3s and Helm.
 - The NVIDIA GPU operator chart has a pinned version.
 - The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
-  longer from an address with `latest` in it.
+  longer from an address with `latest` in it. If the package manager cannot install
+  it by name on RHEL 9, the step installs the pinned EPEL 9 release package after
+  its SHA-256 matches.
 
 The NVIDIA downloads use HTTPS but have no SHA-256 check: the Container Toolkit
 key and repository files, the CUDA repository file on RHEL 9, and the GPU

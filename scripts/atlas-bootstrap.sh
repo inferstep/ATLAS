@@ -223,6 +223,10 @@ GO_VERSION='1.26.11'
 GO_SHA256_AMD64='9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec'
 # SHA-256 of go1.26.11.linux-arm64.tar.gz.
 GO_SHA256_ARM64='6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e'
+# Fedora's archived EPEL 9 release package for Red Hat Enterprise Linux 9.
+EPEL9_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/9.7/Everything/x86_64/Packages/e/epel-release-9-10.el9.noarch.rpm'
+# SHA-256 from the primary package index in the same Fedora archive.
+EPEL9_RELEASE_SHA256='f37633d205b3af14ced35e858da38c6275b12b16f7e8d3f809af725c7077cec5'
 
 # ---------------------------------------------------------------------------
 # sudo wrapper — uses sudo if we're not root, fails fast if blocked
@@ -546,22 +550,27 @@ install_docker() {
 # Step 2: nvidia-container-toolkit
 # ---------------------------------------------------------------------------
 
-# Prints the fix for a RHEL host where EPEL cannot be installed by name.
-print_epel_fix() {
+# RHEL 9 can use Fedora's archived package when dnf cannot install EPEL by name.
+install_rhel_epel_release() {
     case "$DISTRO_VERSION_ID" in
         9 | 9.*)
-            log_err "  Fix: install the EPEL 9 release package, then run this script again:"
-            log_err "    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm"
-            ;;
-        10 | 10.*)
-            log_err "  Fix: follow the RHEL 10 steps in NVIDIA's driver guide, then run this script again:"
-            log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
+            local rpm_file="$ATLAS_RUN_DIR/epel-release.rpm"
+            # Read the package on standard input so its path stays out of the checksum record.
+            if curl --proto '=https' --tlsv1.2 -fsSL -o "$rpm_file" "$EPEL9_RELEASE_URL" &&
+                sha256sum --check --status <(echo "$EPEL9_RELEASE_SHA256  -") < "$rpm_file" &&
+                $SUDO dnf install -y "$rpm_file"; then
+                return 0
+            fi
+            log_err "Could not install EPEL 9 (Extra Packages for Enterprise Linux). The NVIDIA driver needs it."
+            log_err "  Fix: enable EPEL 9 using https://docs.fedoraproject.org/en-US/epel/getting-started/ and run this script again."
             ;;
         *)
-            log_err "  Fix: follow NVIDIA's driver guide for your release, then run this script again:"
+            log_err "dnf could not install epel-release (Extra Packages for Enterprise Linux), and the NVIDIA driver needs it."
+            log_err "  Fix: follow NVIDIA's driver guide for RHEL $DISTRO_VERSION_ID, then run this script again:"
             log_err "    https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/red-hat-enterprise-linux.html"
             ;;
     esac
+    return 1
 }
 
 install_nvidia_driver_libs() {
@@ -608,13 +617,10 @@ install_nvidia_driver_libs() {
             fi
 
             # Make sure EPEL is present (dkms lives there).
-            if ! rpm -q epel-release &>/dev/null; then
-                if ! $SUDO dnf install -y epel-release >/dev/null 2>&1; then
-                    if [[ "$DISTRO_ID" == "rhel" ]]; then
-                        log_err "dnf could not install epel-release (Extra Packages for Enterprise Linux), and the NVIDIA driver needs it."
-                        print_epel_fix
-                        return 1
-                    fi
+            if ! rpm -q epel-release &>/dev/null && ! $SUDO dnf install -y epel-release >/dev/null 2>&1; then
+                if [[ "$DISTRO_ID" == "rhel" ]]; then
+                    install_rhel_epel_release || return 1
+                else
                     log_warn "EPEL install failed (continuing)"
                 fi
             fi
