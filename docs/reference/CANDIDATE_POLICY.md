@@ -722,7 +722,7 @@ something about bytes that no longer exist.
 ### Budget
 
 `TaskContract`'s 64-command maximum is an **input-validation ceiling**, not an
-execution budget. Staging has its own, much smaller (`defaultStagingBudget`):
+execution budget. Staging has its own, much smaller (`wire.DefaultStagingBudget`):
 
 ```
 MaxCommands            4
