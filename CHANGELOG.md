@@ -22,6 +22,27 @@ come from your checkout, so run `git pull` first.
 - A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
+- If you set `ATLAS_GO_VERSION` to a version other than 1.26.11, also set
+  `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from https://go.dev/dl/.
+  Without it, the Go step stops before the download.
+
+### Security: the install scripts force HTTPS and check four downloads by SHA-256
+
+`scripts/atlas-bootstrap.sh` and `scripts/install/install.sh` run some steps as
+root. Every `curl` in them now has `--proto '=https' --tlsv1.2`, so a redirect
+cannot move a download to plain HTTP. No download goes into a shell. Docker, Go,
+K3s and Helm each get a SHA-256 check before they run or unpack. The changes are:
+
+- Docker's convenience script comes from the `docker/docker-install` repository
+  at a pinned commit, and no longer from `get.docker.com`.
+- The Go archive is checked before it is unpacked.
+- The K3s installer and the Helm 3 installer come from pinned tags. They install
+  that same version of K3s and Helm.
+- The NVIDIA GPU operator chart has a pinned version.
+- The NVIDIA driver step installs EPEL by its package name `epel-release`, and no
+  longer from an address with `latest` in it.
+
+Each script keeps its pins and their SHA-256 values in named variables. (#336)
 
 ### Changed: the inference images build stock llama.cpp
 
