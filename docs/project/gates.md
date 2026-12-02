@@ -113,7 +113,7 @@ job on this list that does not start gives no red:
 | `llama.cpp patches apply to pinned SHA` | The llama.cpp Dockerfiles agree on the pinned upstream commit, and the research patch applies to it |
 | `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system |
 | `codeql (go)`, `codeql (python)` | CodeQL analysis ran to its end |
-| `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only) |
+| `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only). In the merge queue, `codeql (java-kotlin)` builds and scans the plugin only when the change has a file in `clients/extensions/jetbrains/` or changes `.github/workflows/codeql.yml`. For each other change it does not build or scan, and it reports success. The run on the pull request does the full scan |
 | `zizmor (workflows)`, `actionlint (workflows)` | The workflow files themselves: security mistakes and mistakes GitHub shows only at run time. A finding fails the job (`dev` only) |
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
