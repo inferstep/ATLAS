@@ -9,6 +9,7 @@ from typing import Optional
 
 MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
+PROMPT_FILENAME = "prompt.md"
 # Keys of the task specification of the 4.0 plan that the harness only carries into its rows.
 METADATA_KEYS = ("stratum", "text_tokens", "tokenizer", "reference_files", "early_fact", "unrelated_messages")
 
@@ -35,7 +36,7 @@ class Task:
 
     @property
     def prompt(self) -> str:
-        return (self.dir / "prompt.md").read_text()
+        return (self.dir / PROMPT_FILENAME).read_text()
 
     @property
     def message_count(self) -> int:
@@ -47,7 +48,7 @@ class Task:
         """The user messages of one session, in order: prompt.md, then
         messages/2.md, messages/3.md and so on."""
         later = [self.dir / "messages" / f"{n}.md" for n in range(2, self.message_count + 1)]
-        return [path.read_text(encoding="utf-8") for path in [self.dir / "prompt.md", *later]]
+        return [path.read_text(encoding="utf-8") for path in [self.dir / PROMPT_FILENAME, *later]]
 
     @property
     def seed(self) -> Path:
@@ -128,7 +129,7 @@ def _check_task(task: Task, listed_id: str) -> None:
         problems.append("grader_timeout_s must be a positive whole number")
     if not isinstance(task.kind, str) or not isinstance(task.lang, str):
         problems.append("kind and lang must be strings")
-    for need in ("prompt.md", "grade"):
+    for need in (PROMPT_FILENAME, "grade"):
         if not (task.dir / need).is_file():
             problems.append(f"no {need}")
     problems += _limit_and_message_problems(task)
