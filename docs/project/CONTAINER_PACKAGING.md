@@ -89,15 +89,6 @@ These are deliberately unpinned, for the reasons recorded here:
   live Debian repository at build time; exact `apt` version pins fight
   distro security patching.
 
-- **Dependencies of the global npm tools**: the Dockerfile pins TypeScript,
-  tsx, pnpm, and Yarn, but it has no npm lockfile. Their dependency ranges
-  can select different versions on later builds. For example, tsx 4.23.15
-  permits esbuild through `~0.28.0`.
-
-Neither these npm installations nor the distribution packages provide exact
-reproducibility. The base image digest and direct archive checksums do not
-freeze packages that a later installation resolves.
-
 ### Sandbox toolchains
 
 Review date: **2026-11-11**. The [sandbox Dockerfile](../../services/sandbox/Dockerfile)
@@ -113,11 +104,11 @@ source. Package revisions can differ between builds and architectures.
 | Python | 3.13.18, included in the [base image][python-image]. | Python 3.13 receives security fixes until **2029-10**, under the [Python release schedule][python-support]. |
 | pip, the Python package manager | 26.2.2, bundled through [Python's `ensurepip` module][python-pip]. | The [pip release process][pip-support] schedules regular releases. It gives no fixed support end date for this version. |
 | Node.js | 24.22.2, from the [release archive][node-download]. The Dockerfile records SHA-256 checksums for amd64 and arm64. | Node 24 is in maintenance long-term support (LTS). The [Node schedule][node-support] ends support on **2028-04-30**. |
-| npm and its `npx` command | 11.21.2, installed from the [versioned registry package][npm-package]. This replaces the Node archive's npm to fix vulnerable bundled dependencies. | The [npm version policy][npm-support] describes stable and prerelease channels. It gives no separate fixed support end date. |
+| npm and its `npx` command | 11.21.2. The build checks the [registry archive][npm-package] against its pinned SHA-512 hash before replacing the Node archive's npm and its bundled dependencies. | The [npm version policy][npm-support] describes stable and prerelease channels. It gives no separate fixed support end date. |
 | Corepack, the package-manager launcher | 0.36.0, included in the [Node 24.22.2 archive][node-corepack]. | The [Corepack security policy][corepack-support] gives no fixed support end date. |
 | TypeScript compiler (`tsc`) | 7.0.2, installed through npm from the [versioned registry package][typescript-package]. | The [TypeScript release process][typescript-support] defines regular and patch releases. It gives no fixed support end date. |
 | TypeScript runner (`tsx`) | 4.23.15, installed through npm from the [versioned registry package][tsx-package]. | The [tsx security policy][tsx-support] covers only the latest release. It gives no fixed calendar end date. |
-| esbuild compiler, used by `tsx` | 0.28.2, resolved from the [registry package][esbuild-package] during this build. Its version can change on later builds. | The [esbuild security page][esbuild-support] publishes no security policy. The support end date is unknown. |
+| esbuild compiler, used by `tsx` | The sandbox lockfile pins the [registry package][esbuild-package] to 0.28.2. | The [esbuild security page][esbuild-support] publishes no security policy. The support end date is unknown. |
 | Go compiler and module tools | 1.27.4, from the [Go release manifest][go-download]. The Dockerfile records SHA-256 checksums for amd64 and arm64. | The [Go release policy][go-support] supports a release until two newer major releases exist. Go 1.27 support ends with Go 1.29; the date is not fixed. |
 | Rust compiler (`rustc`) and Cargo package manager | Rust 1.99.1 and Cargo 1.99.1, selected by the [toolchain manifest][rust-download]. rustup installs them. | The [Rust release process][rust-support] gives fixes only to the newest stable release. Rust 1.99 was released on 2026-10-01. It stops getting fixes when the next stable release ships, about six weeks later. |
 | rustup, the Rust toolchain installer | 1.29.1, from the [rustup archives][rustup-download]. The Dockerfile checks the installer before execution. | The [rustup security policy][rustup-support] gives no fixed support end date. |
@@ -148,15 +139,15 @@ Package managers provide different verification boundaries:
 
 - `apt` checks signed Debian metadata and the package hashes that it records.
   Unpinned packages permit Debian security updates.
-- npm checks registry integrity metadata. The Dockerfile disables installation
-  scripts and pins npm itself and four global tools. The global tools' dependencies remain unlocked.
+- The Dockerfile extracts npm directly from the checked archive. For TypeScript,
+  tsx, pnpm, and Yarn, npm checks every package against `services/sandbox/js-tools/package-lock.json`.
 - rustup checks downloads against the selected release manifest.
 - pip checks every installed dependency against the committed requirement
   hashes. It permits only built packages.
 
 For a support review, record the image identifier, build date, architecture,
-tool versions, and `dpkg-query -W` output. Record `npm ls -g --all` to identify
-resolved dependencies. Scan that same image before publication.
+tool versions, and `dpkg-query -W` output. Record `npm ls -g --all` for global packages.
+Record `npm ls --prefix /opt/js-tools --all` for the four tools and their dependencies. Scan that same image before publication.
 Report findings in the installed Go and Node tools separately from findings
 in bundled binaries, such as esbuild or the TypeScript compiler.
 Keep unrelated findings in the scan report.

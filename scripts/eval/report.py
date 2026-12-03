@@ -46,11 +46,53 @@ def arm_summary(records: list) -> dict:
         "false_completed_rate": _rate(false_completed, len(completed)),
         "passed_not_completed": sum(1 for r in graded
                                     if r["grade"] == PASS and r["status"] != COMPLETED),
-        "endings_of_failures": dict(Counter(f"{r['status']}/{r['reason']}"
+        # A row of phase0.py has "stop" where a row of driver.py has "reason".
+        "endings_of_failures": dict(Counter(f"{r['status']}/{r['reason'] if 'reason' in r else r['stop']}"
                                             for r in graded if r["grade"] != PASS)),
         "tasks_whose_repeats_disagree": _disagreeing_tasks(graded),
         "pass_rate_by_kind": _by_kind(graded),
     }
+
+
+def phase0_summary(rows: list) -> dict:
+    """One arm of Phase 0: the rows of one phase0.py output folder. The task
+    specification asks for the session scripts as a subgroup, and for the
+    share of obligations met of each long task. The shares have no task name."""
+    long_tasks = defaultdict(list)
+    for r in rows:
+        if r.get("stratum") == "long" and r["status"] == "ok" and r["check"] != GRADER_ERROR:
+            long_tasks[r["task"]].append(r)
+    shares = [_obligations(rs)["share"] for rs in long_tasks.values()]
+    return dict(_phase0_group(rows),
+                # A long task that names no obligations has no share.
+                obligations_met_share_of_each_long_task=sorted(s for s in shares if s is not None),
+                session_scripts=_phase0_group([r for r in rows if r["messages"] > 1]))
+
+
+def _phase0_group(rows: list) -> dict:
+    """The numbers of a group of Phase 0 rows. A run that the harness could
+    not measure (not valid) and a run whose final check broke are counted
+    apart, and are in no rate. A delivered run has the grade "pass"."""
+    valid = [r for r in rows if r["status"] == "ok"]
+    checked = [r for r in valid if r["check"] != GRADER_ERROR]
+    return {
+        "runs": len(rows),
+        "not_valid": len(rows) - len(valid),
+        "final_check_errors": len(valid) - len(checked),
+        # Each check of a run: after each request, and the final one.
+        "check_errors_of_all_checks": sum(r["grader_errors"] for r in rows),
+        "delivered": _rate(sum(r["grade"] == PASS for r in checked), len(checked)),
+        "check_passed_not_delivered": sum(r["check"] == PASS and r["grade"] != PASS for r in checked),
+        "endings_of_runs_not_delivered": dict(Counter(r["stop"] for r in checked if r["grade"] != PASS)),
+        "tasks_whose_repeats_disagree": _disagreeing_tasks(checked),
+        "delivered_by_kind": _by_kind(checked),
+        "obligations_met": _obligations(checked),
+    }
+
+
+def _obligations(rows: list) -> dict:
+    met, of = sum(r["obligations_met"] for r in rows), sum(r["obligations"] for r in rows)
+    return {"met": met, "of": of, "share": round(met / of, 4) if of else None}
 
 
 def compare(atlas: list, baseline: list) -> dict:

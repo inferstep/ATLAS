@@ -194,7 +194,8 @@ the hardware you ran it on (or "untested on hardware").
 
 Under **What users will notice**, say what a user of ATLAS sees differently
 after your change, in plain sentences or a list. If users notice nothing,
-write only "Nothing." The changelog of a release is made from that part. A pull
+write only "Nothing." The changelog of a release is made from that part, and
+the `pr title` check fails with the reason when the release cannot use it. A pull
 request edits `CHANGELOG.md` only for a note a user must act on when upgrading,
 under `[Unreleased]`.
 
@@ -300,6 +301,16 @@ goes into `dev`. So the bot closes the issue for you within a few hours of
 the merge, and the board marks it Done. Its milestone shows the release that
 ships your change. If the issue should stay open after your change lands
 (it still needs a check after a deploy), write `Refs #N` instead.
+
+The maintainer responsible for the merge checks linked issues after each board or contributor pull request merges.
+To catch up, start at the cutoff in the [last issue review](../docs/reports/2026-12-02-linked-issues.md).
+Page through later merges on every target branch, including merges at the cutoff second.
+Check each link against the issue, its requirements, and later maintainer decisions.
+Check the issue's milestone and any owner hold before changing its state.
+Compare each requirement with the merged change and any required test, deployment, release, or approval.
+Close a complete issue as completed and link the evidence in an issue comment.
+Keep an incomplete or held issue open and record the outstanding requirement.
+Reuse an accurate reason on a repeat check. Record the new cutoff after checking every merge in the interval.
 
 Minor releases ship when `dev` is ready; there's no fixed calendar. Fixes
 and security releases can ship any time. [RELEASE.md](../docs/project/RELEASE.md) has
@@ -445,8 +456,8 @@ its report short:
   body becomes a helper that your tests call.
 
 ```bash
-python scripts/integrity_check.py                 # your branch against origin/dev
-python scripts/integrity_check.py --base <commit>
+python scripts/ci/integrity_check.py                 # your branch against origin/dev
+python scripts/ci/integrity_check.py --base <commit>
 ```
 
 ## Development workflow

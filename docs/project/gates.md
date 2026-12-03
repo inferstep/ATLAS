@@ -111,9 +111,9 @@ job on this list that does not start gives no red:
 | `docker compose config` | Every compose file and overlay parses |
 | `code health (size)` | No new Go, Python or shell function over 100 lines, no new Go or Python function over complexity 15 (cognitive for Go and Python, cyclomatic for Go), no new Go, Python, shell, Kotlin, TypeScript or JavaScript file over 1,500 lines, and nothing on the baseline grows (`dev` only) |
 | `llama.cpp patches apply to pinned SHA` | The llama.cpp Dockerfiles agree on the pinned upstream commit, and the research patch applies to it |
-| `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system |
+| `bootstrap on debian-12`, `bootstrap on rockylinux-9`, `bootstrap on ubuntu-22.04`, `bootstrap on ubuntu-24.04`, `bootstrap via sudo for a regular user` | The installer's dry run on each system. The same workflow runs the optional `K3s and Helm from the pins` job below. |
 | `codeql (go)`, `codeql (python)` | CodeQL analysis ran to its end |
-| `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only) |
+| `codeql (javascript-typescript)`, `codeql (java-kotlin)` | CodeQL analysis of the VS Code extension and of the JetBrains plugin ran to its end (`dev` only). In the merge queue, `codeql (java-kotlin)` builds and scans the plugin only when the change has a file in `clients/extensions/jetbrains/` or changes `.github/workflows/codeql.yml`. For each other change it does not build or scan, and it reports success. The run on the pull request does the full scan |
 | `zizmor (workflows)`, `actionlint (workflows)` | The workflow files themselves: security mistakes and mistakes GitHub shows only at run time. A finding fails the job (`dev` only) |
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
@@ -126,6 +126,7 @@ job on this list that does not start gives no red:
 
 | Check | What it does | Why it reports and does not block |
 |---|---|---|
+| `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
 | `checks ran` | Fails when a workflow did not start, a job with no condition was skipped or cancelled, or a required check was skipped | It waits for every other job, so as a required check it would be the last job of every merge, and a fault in GitHub's own answers would hold a merge (seen on 2026-10-13). |
 | `replay (proxy)` | The proxy, built from the change, does on each recorded session what the recording says. Runs when `services/proxy/` or `tests/replay/` changed, and in the merge queue | It starts only when `services/proxy/` or `tests/replay/` changes; GitHub waits without end for a required check that does not start. |
@@ -145,7 +146,7 @@ job on this list that does not start gives no red:
 
 A check that compares a change with its base compares with the base branch
 as it is now: the first parent of the merge commit that the job checks out.
-`scripts/change_base.py` gives that commit to the integrity check, `checks
+`scripts/ci/change_base.py` gives that commit to the integrity check, `checks
 ran`, golangci-lint and hadolint, and each takes its script from there. The
 base commit that the event names is the branch as it was when the event was
 made; compared with that one, everything the base branch got since would read
@@ -210,13 +211,13 @@ It cannot judge these, and says so when it meets one:
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
 | Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `geometric-lens`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same four flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
-| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/` |
+| SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `pythonsecurity:S6350` and `pythonsecurity:S6549` are ignored on `services/sandbox/executor_server.py`, in the same file: the sandbox runs the caller's command by design, and a caller that can run any command can also read any path that the cwd check could reveal |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
 | Dockerfile lint | `.github/workflows/hadolint.yml`, `scripts/ci/dockerfile_lint.py` | hadolint v2.15.1, its release binary held against the checksum the workflow records. Dependabot does not update this version; a maintainer moves it. Every rule is on. The findings in a Dockerfile a change touches are annotations; all counts are in the job summary |
 | Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `lens.in`, `lens.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The lens job installs the lens image's own hashed lock, `services/geometric-lens/requirements-lock.txt`, on the image's Python. The `tests/atlas` job also installs a second lock, `lens.txt` (the CPU-only torch, the lens packages, and huggingface_hub for the CLI's publish commands, made by the same script with uv for the Linux runners), and a contract test holds it to `services/geometric-lens/requirements.txt`. The extension's job runs `npm ci --ignore-scripts`. |
 | Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans six published images: proxy, v3, lens, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
-| Integrity check | `scripts/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
+| Integrity check | `scripts/ci/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
 
 ## Baselines on `dev`
 
@@ -252,9 +253,12 @@ How to read the coverage rows:
 
 ## Keeping the baselines honest
 
-- The size and lint counts may go down and may not go up. When something on
-  the code-health baseline shrinks, a size or a complexity score, run
-  `python scripts/ci/code_health.py --update` and commit the baseline with the change.
+- The size and lint counts may go down and may not go up. The code-health
+  check fails on a stale baseline entry whose size, complexity score or
+  `proxy_main` file count is larger than the code or gone. Run
+  `python scripts/ci/code_health.py --update` and commit the baseline with the
+  change, or lower or delete the entry by hand if you do not have the Go
+  tools.
 - When a listed function of the extension shrinks, lower its number in
   `clients/extensions/vscode/eslint.config.mjs`. The extension's test
   `test/sizeRules.test.ts` fails while a listed number is larger than the
@@ -442,7 +446,7 @@ made twice.
 | A change whose checks did not run fails. A job that was skipped behind a failed job is not counted twice | #303, #403 | `checks ran` |
 | The script that judges a change is the base branch's copy, so a change cannot rewrite its own judge | #390 | review |
 | The evaluation task names that judge reads come from the base branch's runner, run in a child process in a copy of the base's tree, so nothing in a change runs while it is judged, except while the base has no runner. The runner is a file that configures the checks | #864 | `tests/infrastructure/pipeline/test_integrity_check.py` |
-| A check that compares with the base uses the base branch as it is now, and stops when the base is not in the checkout | #390, #392 | `scripts/change_base.py`, `tests/infrastructure/pipeline/test_change_base.py` |
+| A check that compares with the base uses the base branch as it is now, and stops when the base is not in the checkout | #390, #392 | `scripts/ci/change_base.py`, `tests/infrastructure/pipeline/test_change_base.py` |
 | Every job names its runner image, so the image changes in a pull request and not on the day the label moves | #299 | review |
 | The guide's rule for a checkout step and for a value from the event ([Code style](../../.github/CONTRIBUTING.md#code-style), Workflows). The one exception has its reason on its line | #377 | `workflow lint` (zizmor), `tests/infrastructure/pipeline/test_workflow_lint.py` |
 | A workflow that starts on a push to `dev` or `main` is on a list that says whether a newer push may cancel its run | #394 | `tests/infrastructure/pipeline/test_workflow_concurrency.py` |
@@ -636,7 +640,7 @@ What the result says, and what it does not say:
   new text, so they pass. The line, with the mark of the text:
   `No smoke run: the server is not available. Not tried with a real model; the first nightly run after the server is back covers this text (text <mark>).`
   The mark is made from the text that every request carries
-  (`scripts/smoke_result.py --mark <commit>` prints it). The line counts
+  (`scripts/ci/smoke_result.py --mark <commit>` prints it). The line counts
   only while the server wrote no status for the head commit.
 
 The limits of the job:
@@ -696,7 +700,8 @@ in one place.
   none failed and none was skipped. pytest ends with status 0 for a run in
   which tests were skipped, and a missing package skips a whole file with
   no other sign: the four sandbox and model files import `httpx` with
-  `importorskip`. So no job reads the status of pytest here.
+  `importorskip`, and `test_engine_conformance.py` skips each of its tests
+  when `httpx` is absent. So no job reads the status of pytest here.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
 - `sandbox tests (containerized)` builds the sandbox image from the change
@@ -1422,16 +1427,21 @@ Checks with no violation, and why:
 | `.github/dependabot.yml` | GitHub's own check of the Dependabot settings file. No planted file changes that file |
 | `codecov/patch` | The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary |
 | `dependency review` | It turns red only for a dependency with a published advisory, and none is planted |
-| the four `PR build check` jobs | A build that fails makes other jobs red for the wrong reason |
+| `K3s and Helm from the pins` | No canary fault changes `scripts/install/install.sh`. Each run checks that a wrong checksum stops the K3s installer. |
+| the six `PR build check` jobs (`lens`, `proxy`, `sandbox`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
 | `integrity check` | It reports and does not fail |
 | `checks ran` | Its violation is a job that had to run and reported nothing. A plant for that takes a job out of the run, and then the red of that job is missing on the canary. It passes there, with a note: `coverage upload (extension)` is skipped behind the failed job `lint + test + build` |
 | `coverage upload`, `coverage upload (extension)`, `test results upload`, `test results upload (extension)` | They send numbers to Codecov and judge nothing. On the canary the extension's coverage upload is skipped, because the job it needs is red, and the extension's results upload has nothing to send and says so |
 | `dev results lookup (sends nothing)` | It reads what the merge queue's run of a commit of `dev` kept. No planted file changes that. It runs only on a pull request that changes the files of the push-to-dev results |
 | the image jobs of a push (`alias image tag`, `promote moving tags`) | They are skipped on a pull request |
 
-No check with no violation of its own is red on the canary today. When one
-is red through the violation of another check, it stands under `side_effects`
-in the list with the path, and this page names it here.
+No check with no violation of its own is red on the canary today, except
+`PR build check (llama-vulkan)`. It is red through the plant of
+`llama.cpp patches apply to pinned SHA`: the plant sets the llama.cpp revision
+in `services/inference/Dockerfile.vulkan` to forty zeros, and this job builds
+that file, so the fetch of that revision fails. When one is red through the
+violation of another check, it stands under `side_effects` in the list with
+the path, and this page names it here.
 
 A violation must fail every time. The time measures of the performance gate
 have none for that reason: a planted slowdown fails only on some runs. The

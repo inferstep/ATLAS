@@ -7,6 +7,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../lib/config.sh"
 
+# The version of NVIDIA's gpu-operator Helm chart.
+GPU_OPERATOR_VERSION='v26.7.2'
+# SHA-256 of gpu-operator-v26.7.2.tgz in https://helm.ngc.nvidia.com/nvidia/index.yaml.
+GPU_OPERATOR_CHART_SHA256='a94a88628a90fac1df8d47469baf14dd352126553f30fd1ecd8e182516ae1bf6'
+# Kubernetes pulls the container images named by the chart. Their contents are outside the chart archive.
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -287,6 +293,13 @@ detect_existing_setup() {
     echo ""
 }
 
+# The K3s release that install_k3s installs, and the SHA-256 of the install
+# script at that tag. To move the pin, take the tag that
+# https://update.k3s.io/v1-release/channels/stable redirects to, and run
+# sha256sum on https://raw.githubusercontent.com/k3s-io/k3s/<tag>/install.sh.
+K3S_VERSION="v1.37.2+k3s1"
+K3S_INSTALL_SHA256="ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
+
 # Install K3s
 install_k3s() {
     if [[ "$SKIP_K3S" == "true" ]]; then
@@ -307,8 +320,18 @@ install_k3s() {
         return
     fi
 
-    log_info "Installing K3s..."
-    curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+    log_info "Installing K3s $K3S_VERSION..."
+    local installer status=0
+    installer=$(mktemp)
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$installer" "https://raw.githubusercontent.com/k3s-io/k3s/$K3S_VERSION/install.sh" \
+        || ! sha256sum --check <(printf '%s  -\n' "$K3S_INSTALL_SHA256") < "$installer"; then
+        rm -f "$installer"
+        log_error "The K3s installer did not download, or it does not match K3S_INSTALL_SHA256. It did not run."
+        exit 1
+    fi
+    INSTALL_K3S_VERSION="$K3S_VERSION" sh "$installer" --write-kubeconfig-mode 644 || status=$?
+    rm -f "$installer"
+    [[ $status -eq 0 ]] || exit "$status"
 
     # Wait for K3s to be ready
     log_info "Waiting for K3s to be ready..."
@@ -321,6 +344,44 @@ install_k3s() {
 # Check if GPU is already available in cluster
 check_gpu_available() {
     kubectl get nodes -o json 2>/dev/null | grep -q '"nvidia.com/gpu"'
+}
+
+# The Helm 3 release that install_helm installs, and the SHA-256 of its
+# archives. To move the pin, take the newest v3 tag of
+# https://github.com/helm/helm/releases, and read the hashes from the
+# .sha256sum file next to each archive on https://get.helm.sh.
+HELM_VERSION="v3.22.1"
+HELM_SHA256_AMD64="896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea"
+HELM_SHA256_ARM64="4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d"
+
+# Install Helm to /usr/local/bin
+install_helm() {
+    local arch sha
+    case "$(uname -m)" in
+        x86_64) arch=amd64; sha="$HELM_SHA256_AMD64" ;;
+        aarch64|arm64) arch=arm64; sha="$HELM_SHA256_ARM64" ;;
+        *)
+            log_error "No Helm archive is pinned for the architecture $(uname -m)"
+            exit 1
+            ;;
+    esac
+
+    log_info "Installing Helm $HELM_VERSION..."
+    local dir status=0
+    dir="$(mktemp -d)"
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$dir/helm.tar.gz" \
+        "https://get.helm.sh/helm-${HELM_VERSION}-linux-${arch}.tar.gz" \
+        || ! sha256sum --check <(printf '%s  -\n' "$sha") < "$dir/helm.tar.gz"; then
+        rm -rf "$dir"
+        log_error "The Helm archive did not download or did not match its pinned SHA-256. Helm was not installed."
+        exit 1
+    fi
+    tar -xzf "$dir/helm.tar.gz" -C "$dir" || status=$?
+    if [[ $status -eq 0 ]]; then
+        install -m 0755 "$dir/linux-${arch}/helm" /usr/local/bin/helm || status=$?
+    fi
+    rm -rf "$dir"
+    [[ $status -eq 0 ]] || exit "$status"
 }
 
 # Install NVIDIA GPU Operator (or skip if GPU already available)
@@ -349,21 +410,30 @@ install_gpu_operator() {
 
     log_info "Installing NVIDIA GPU Operator..."
 
-    # Add Helm repo
     if ! command -v helm &> /dev/null; then
-        log_info "Installing Helm..."
-        curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+        install_helm
     fi
 
-    helm repo add nvidia https://helm.ngc.nvidia.com/nvidia || true
-    helm repo update
+    local chart helm_status=0
+    chart=$(mktemp)
+    if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$chart" \
+        "https://helm.ngc.nvidia.com/nvidia/charts/gpu-operator-${GPU_OPERATOR_VERSION}.tgz" \
+        || [[ "$(sha256sum < "$chart")" != "$GPU_OPERATOR_CHART_SHA256  -" ]]; then
+        rm -f "$chart"
+        log_error "Could not verify the NVIDIA chart against GPU_OPERATOR_CHART_SHA256. Check your connection and retry. If the error persists, report it to ATLAS."
+        exit 1
+    fi
 
     # Install GPU Operator
     kubectl create namespace gpu-operator || true
-    helm install gpu-operator nvidia/gpu-operator \
+    helm install gpu-operator "$chart" \
         --namespace gpu-operator \
         --set driver.enabled=false \
-        --wait --timeout 10m
+        --wait --timeout 10m || helm_status=$?
+    rm -f "$chart"
+    if (( helm_status != 0 )); then
+        exit "$helm_status"
+    fi
 
     # Wait for GPU to be available
     log_info "Waiting for GPU to be available in cluster..."

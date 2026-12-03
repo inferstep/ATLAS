@@ -3,11 +3,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 MODES = ("work", "question")
 RUNTIMES = ("python3.13", "go", "node")
+PROMPT_FILENAME = "prompt.md"
+# Keys of the task specification of the 4.0 plan that the harness only carries into its rows.
+METADATA_KEYS = ("stratum", "text_tokens", "tokenizer", "reference_files", "early_fact", "unrelated_messages")
 
 
 class SuiteError(Exception):
@@ -24,10 +28,27 @@ class Task:
     grader_timeout_s: int
     kind: str = ""  # the suite's category; report gives pass rates by kind
     lang: str = ""
+    # The fields below are those of the task specification of the 4.0 plan.
+    limit_calls: Optional[int] = None   # the most model calls of a run
+    limit_tokens: Optional[int] = None  # the most tokens of a run, prompt and output together
+    obligations: tuple = ()             # {"name": ..., "message": N}: what the check tests, and from which message
+    metadata: dict = field(default_factory=dict)  # the METADATA_KEYS of task.json, for the row of each run
 
     @property
     def prompt(self) -> str:
-        return (self.dir / "prompt.md").read_text()
+        return (self.dir / PROMPT_FILENAME).read_text()
+
+    @property
+    def message_count(self) -> int:
+        """The user messages of one session: prompt.md and each file of messages/."""
+        return 1 + len(_later_messages(self.dir))
+
+    @property
+    def messages(self) -> list:
+        """The user messages of one session, in order: prompt.md, then
+        messages/2.md, messages/3.md and so on."""
+        later = [self.dir / "messages" / f"{n}.md" for n in range(2, self.message_count + 1)]
+        return [path.read_text(encoding="utf-8") for path in [self.dir / PROMPT_FILENAME, *later]]
 
     @property
     def seed(self) -> Path:
@@ -71,7 +92,10 @@ def _load_task(task_dir: Path, entry: dict) -> Task:
                 mode=meta.get("mode", "work"), runtime=meta.get("runtime", ""),
                 network=meta.get("network", False),
                 grader_timeout_s=meta.get("grader_timeout_s", 120),
-                kind=meta.get("kind", ""), lang=meta.get("lang", ""))
+                kind=meta.get("kind", ""), lang=meta.get("lang", ""),
+                limit_calls=meta.get("limit_calls"), limit_tokens=meta.get("limit_tokens"),
+                obligations=meta.get("obligations", ()),
+                metadata={key: meta.get(key) for key in METADATA_KEYS})
     _check_task(task, entry["id"])
     return task
 
@@ -105,11 +129,43 @@ def _check_task(task: Task, listed_id: str) -> None:
         problems.append("grader_timeout_s must be a positive whole number")
     if not isinstance(task.kind, str) or not isinstance(task.lang, str):
         problems.append("kind and lang must be strings")
-    for need in ("prompt.md", "grade"):
+    for need in (PROMPT_FILENAME, "grade"):
         if not (task.dir / need).is_file():
             problems.append(f"no {need}")
+    problems += _limit_and_message_problems(task)
     if problems:
         raise SuiteError(f"task {listed_id}: " + "; ".join(problems))
+
+
+def _limit_and_message_problems(task: Task) -> list:
+    """What is wrong in the fields of the task specification of the 4.0 plan."""
+    problems = [f"{name} must be a whole number from 1" for name in ("limit_calls", "limit_tokens")
+                if getattr(task, name) is not None and not _from_one(getattr(task, name))]
+    later = _later_messages(task.dir)
+    if later != {f"{n}.md" for n in range(2, len(later) + 2)}:
+        problems.append(f"messages/ must hold 2.md, 3.md and so on with no gap, but it has {sorted(later)}")
+    if not all(_is_obligation(o, task.message_count) for o in _as_list(task.obligations)):
+        problems.append('obligations must be a list of {"name": text, "message": the number of a message}')
+    return problems
+
+
+def _as_list(value) -> list:
+    return list(value) if isinstance(value, (list, tuple)) else [None]
+
+
+def _is_obligation(value, message_count: int) -> bool:
+    return (isinstance(value, dict) and isinstance(value.get("name"), str)
+            and _from_one(value.get("message")) and value["message"] <= message_count)
+
+
+def _from_one(value) -> bool:
+    return type(value) is int and value >= 1  # type(): true is no number here
+
+
+def _later_messages(task_dir: Path) -> set:
+    """The file names in messages/: the user messages after prompt.md."""
+    folder = task_dir / "messages"
+    return {p.name for p in folder.iterdir()} if folder.is_dir() else set()
 
 
 def _read_json(path: Path) -> dict:
