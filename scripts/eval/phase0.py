@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE))
 
 from driver import refused, select
 from grading import FAIL, PASS, build_workspace, check_controls, copy_to_grade, resolve_image
-from phase0_relay import ENGINE_CALL, OPEN, EngineDoor, Relay, RelayServer
+from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -339,8 +339,22 @@ def run_client(messages: list, exits: list, container: str, workspace: Path, tmp
             transcript.write(f"{p.stdout or ''}\n[stderr]\n{p.stderr or ''}\n[exit {p.returncode}]\n")
             exits.append(p.returncode)
             if p.returncode != 0:
+                if refused_summary(p, relay):
+                    break
                 return f"the client exited {p.returncode} on message {number}"
     return ""
+
+
+def refused_summary(result, relay: Relay) -> bool:
+    """OpenCode exits with a format error when it receives a limit refusal for its summary."""
+    if result.returncode != 1 or relay.stop not in (CALL_LIMIT, TOKEN_LIMIT):
+        return False
+    if not (result.stderr or "").rstrip().endswith("Compaction summary did not match the required template"):
+        return False
+    for record in reversed(relay.records):
+        if record["kind"] == "work":
+            return record.get("refused") == relay.stop or bool(record.get("withheld"))
+    return False
 
 
 def client_argv(container: str, workspace: Path, tmp: Path, image: str) -> list:

@@ -395,6 +395,28 @@ def test_a_run_that_passed_the_token_limit_fails_also_when_its_work_folder_passe
     assert row["grade_reason"] == "the run used 220 tokens, and its limit is 150"
 
 
+@pytest.mark.parametrize(("client_error", "status", "grade"), [
+    ("Compaction summary did not match the required template", "ok", "fail"),
+    ("Cannot open the session", "infra_error", "unverified"),
+])
+def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, status, grade):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=150)}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Summary"}])
+    docker = FakeDocker(client_exit=1)
+
+    def run(argv, **kwargs):
+        result = docker(argv, **kwargs)
+        if argv[:2] == ["docker", "exec"]:
+            result.stderr = client_error
+        return result
+
+    _, [row], out = run_phase0(tmp_path, run, model)
+
+    assert requests_of(out, row)[-1]["withheld"]
+    assert (row["tokens"], row["check"], row["client_exits"]) == (220, "pass", [1])
+    assert (row["status"], row["stop"], row["grade"]) == (status, "token_limit", grade)
+
+
 def test_a_stream_client_gets_a_line_while_the_relay_holds_a_slow_reply(tmp_path, monkeypatch):
     monkeypatch.setattr("phase0_relay.HEARTBEAT_S", 0.05)
     model = ScriptedModel([{"write": "42"}], delay_s=0.2)  # the reply takes 0.6 s
