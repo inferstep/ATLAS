@@ -3,15 +3,22 @@
 Issue: [#1091](https://github.com/inferstep/ATLAS/issues/1091), row 0.3 of the 4.0 plan, part of
 [#1086](https://github.com/inferstep/ATLAS/issues/1086).
 
-**Result: not accepted yet.** At the final revision `756018e2`, each acceptance check passes except one: a
+**Result: not accepted yet.** At the final revision `d6c74ac4`, each acceptance check passes except one: a
 person has not compared the 60 selected turns with the source sessions. The comparison sheet, the inputs and
-the instructions are ready at `756018e2`. The prototype passes only when a person signs 60 correct rows, with
-0 incorrect facts and 0 missing registered facts.
+the instructions are ready at `d6c74ac4`. The prototype passes only when a person signs 60 correct rows, with
+0 incorrect facts and 0 missing registered facts. The runs of
+[#1092](https://github.com/inferstep/ATLAS/issues/1092) wait for that signed comparison.
 
 An earlier version of this report said "accepted at `875da254`". The third board review withdrew that result.
 It found faults in the compaction, the work state, the token cap, the masking, the form gate, the private
 files and the slot hand-over. It also found that AI agents, not a person, did the comparisons. The section
 "The changes after the third board review" gives each correction and its check.
+
+The fourth board review read `756018e2`. It found 7 more faults: the recent steps after a client checkpoint,
+the token count, the session key, optional argument types, line ends in the mask, private files and
+container clean-up, and the engine key. The section "The changes after the fourth board review" gives each
+correction and its check. The repeat review of the corrections at `b001707a` found 2 new faults, corrected in
+`d6c74ac4`.
 
 The prototype is throwaway code of Phase 0. It is not the product proxy. This report is the only file that
 this item adds to the repository.
@@ -21,34 +28,39 @@ this item adds to the repository.
 | Item | Value |
 |---|---|
 | Experiment branch | `experiments/p0-5-1091`, a local branch. It is not pushed and not merged. |
-| Commit | `756018e2db6218b31ea3b8694727d80c9a459817` |
+| Commit | `d6c74ac4b99515f91d96d108a6492a996fd2842e` |
 | Base commit on `dev` | `fca6942c02a1daac512f970d842b72c07ace1595` |
-| Bundle | `p0-5-1091-756018e2.bundle`, a Git bundle of the range from the base commit to the commit |
-| Bundle SHA-256 | `1cee3417237d9a7c7c66faf86ac532576841b21c9c441bc5c773f5eb0194723f` |
+| Bundle | `p0-5-1091-d6c74ac4.bundle`, a Git bundle of the range from the base commit to the commit |
+| Bundle SHA-256 | `0c69acdb6819e2125bd737b06467aa247ded2ba3e4c6361e8a446e72d30b4f7b` |
 | Artifact location | The folder `p0-5-artifacts` in the session folder of this item on the agent host |
 | Code | The folder `experiments/p0-5/` of the commit: 9 Python files (the test included), 2 shell scripts, 2 fixtures, 1 README |
 
 The revisions before it, in order: `fb808af2`, `39a61be1`, `65901d6b`, `71aef82d`, `889fbe00`, `875da254`,
-`6b39ee39`, `7df84425`, `ba6ca730`, `2a1e11cf`, `478b02d2`, `f1fbe443` and `06c933f1`. The bundle of
-`875da254` has 7 Python files, the test included. The earlier version of this report said 6, which was
-wrong. The artifact folder keeps the bundles of `889fbe00`, `875da254`, `6b39ee39`, `7df84425`, `ba6ca730`,
-`2a1e11cf` and `f1fbe443`, because a review or a check read them.
+`6b39ee39`, `7df84425`, `ba6ca730`, `2a1e11cf`, `478b02d2`, `f1fbe443`, `06c933f1`, `756018e2` and
+`b001707a`. The bundle of `875da254` has 7 Python files, the test included. The earlier version of this
+report said 6, which was wrong. The artifact folder keeps the bundles of `889fbe00`, `875da254`, `6b39ee39`,
+`7df84425`, `ba6ca730`, `2a1e11cf`, `f1fbe443`, `756018e2` and `b001707a`, because a review or a check read
+them.
 
 ## How to reproduce from the bundle
 
     git init p0-5 && cd p0-5
     git fetch --depth 1 https://github.com/inferstep/ATLAS.git fca6942c02a1daac512f970d842b72c07ace1595
-    git fetch /path/to/p0-5-1091-756018e2.bundle experiments/p0-5-1091
+    git fetch /path/to/p0-5-1091-d6c74ac4.bundle experiments/p0-5-1091
     git checkout FETCH_HEAD
     cd experiments/p0-5
     python3 test_prototype.py
-    python3 replay.py SOURCE.jsonl OUT/SESSION.ledger.jsonl    # once for each of the 20 source files
-    cd OUT && sha256sum -c /path/to/replay-756018e2.sha256
+    python3 replay.py SOURCE.jsonl OUT/SESSION.ledger.jsonl ENGINE_URL    # once for each of the 20 source files
+    cd OUT && sha256sum -c /path/to/replay-d6c74ac4.sha256
 
-I did these steps in a new, empty checkout, with Python 3.12. The 27 checks passed. The 20 replay outputs
-have the digests of `calibration-replay/replay-756018e2.sha256` in the artifact folder (the SHA-256 of that
-file is `197e531a26bd584dc69fdbc0108545935ccebafc3211514bd7d753a4c0aa52af`). The second reviewer did the
-same steps in a different checkout and got the same 20 digests.
+The replay generates nothing, but it counts the tokens of each prompt with the engine. ENGINE_URL is the
+address of the engine below, started with the command of the README of the prototype. I did these steps in
+a new, empty checkout, with Python 3.12 for the checks. The 33 checks passed. The replay ran on the graphics
+card machine with its Python 3.9, through the script `token-check/token-check.sh` of the artifact folder.
+The 20 replay outputs have the digests of `calibration-replay/replay-d6c74ac4.sha256` in the artifact folder
+(the SHA-256 of that file is
+`97f9ac549555e265e0b605a204909110881223d30a82797c4acba6149ca97e5e`). The second reviewer did the same
+steps in a different checkout and got the same 20 digests.
 
 ## The engine and the arms
 
@@ -71,16 +83,24 @@ replay come from this engine.
 These are the commands of the README of the prototype. Each one listens on the local address 127.0.0.1 only.
 ENGINE_PORT is the `--port` value of the engine command.
 
-    python3 slot_relay.py --engine-url http://127.0.0.1:ENGINE_PORT --port 8090
-    python3 endpoint.py --arm B --engine-url http://127.0.0.1:8095 --records records-B.jsonl --port 8091
-    python3 endpoint.py --arm C --engine-url http://127.0.0.1:8096 --records records-C.jsonl --port 8092
+    PHASE0_API_KEY=... python3 slot_relay.py --engine-url http://127.0.0.1:ENGINE_PORT --port 8090
+    python3 endpoint.py --arm B --engine-url http://127.0.0.1:8095 --tokenizer-url http://127.0.0.1:8090 \
+      --records records-B.jsonl --port 8091
+    python3 endpoint.py --arm C --engine-url http://127.0.0.1:8096 --tokenizer-url http://127.0.0.1:8090 \
+      --records records-C.jsonl --port 8092
+
+`PHASE0_API_KEY` is the variable of the engine key that the harness reads. The relay sends that key to the
+engine with each request. The harness sends no key with the model calls of an endpoint, so arms B and C get
+the key at the relay. No record holds the key. Arm C counts its prompt tokens at the relay, because the
+door of the harness passes only the chat route.
 
 - **Arm A.** The client talks to the engine through the slot relay. The relay adds `id_slot` (0 for a work
-  request, 1 for a side call) and changes nothing else. No other file of the prototype runs.
+  request, 1 for a side call) and the key, and changes nothing else. No other file of the prototype runs.
 - **Arm B.** The endpoint masks old tool results, reads the form of each reply and repairs a bad reply at
   most two times.
 - **Arm C.** The form gate and the repair of arm B, with the ledger and the compiled prompt in place of the
-  mask.
+  mask. Before each engine request, arm C counts the prompt with the chat format and the tokenizer of the
+  engine.
 
 The harness of [#1088](https://github.com/inferstep/ATLAS/issues/1088) is `scripts/eval/phase0.py`. Give it
 the relay address `http://127.0.0.1:8090` as `--engine-url` in each arm. For arm B, also give
@@ -90,9 +110,10 @@ call of the endpoint at its door and sends it on to the relay.
 
 ### The slot evidence
 
-The slot check of the prototype (`slot-check.sh`) ran once with the engine above, through the booking
-service of the graphics card machine, at `7df84425`. It sent side, work, side, work three times: directly,
-through the relay and through the arm C endpoint. It then read the engine log line of each engine call.
+The slot check of the prototype (`slot-check.sh`) ran with the engine above, through the booking service of
+the graphics card machine, at `7df84425`, `b001707a` and `d6c74ac4`. It sent side, work, side, work three
+times: directly, through the relay and through the arm C endpoint. It then read the engine log line of each
+engine call.
 
 | Path | Side calls | Work requests |
 |---|---|---|
@@ -100,27 +121,39 @@ through the relay and through the arm C endpoint. It then read the engine log li
 | Through the slot relay of arm A | slot 1 | slot 0 |
 | Through the endpoint of arm C | slot 1 | slot 0 |
 
-The log had 12 engine calls, and the check mapped each one to its request. The check passed. The folder is
-`slot-evidence/run-7df84425/` in the artifact folder, with the engine log, `/props` and `/slots`
-(`slot-evidence.json` SHA-256 `98d0c1f2ce52bd39f48ef287c8168a36fbe7229997d0eeeb3de5fe724a2cbe22`). The relay
-and the endpoint did not change after `7df84425`.
+In each run, the log had 12 engine calls, and the check mapped each one to its request. Each run gave the
+table above, and the check passed. The folders are in `slot-evidence/` in the artifact folder, with the
+engine log, `/props` and `/slots`:
+
+| Revision | Folder | `slot-evidence.json` SHA-256 |
+|---|---|---|
+| `7df84425` | `run-7df84425/` | `98d0c1f2ce52bd39f48ef287c8168a36fbe7229997d0eeeb3de5fe724a2cbe22` |
+| `b001707a` | `run-b001707a/` | `5fb3826ad6ddee8a99af2fc04c2e9f9c2093281f3e1ccb86e15ae54211da4579` |
+| `d6c74ac4` | `run-d6c74ac4/` | `9a870d8f249bd569244170441f69f6a32193fb507a0d0516f366c69489edffc9` |
+
+At `b001707a` and at `d6c74ac4`, the check exited with the status 0.
 
 ### The prototype with the merged harness and the real client
 
 - **The launch block, run as written.** I started the three commands as processes, with the scripted model of
-  the harness tests as the engine. Then I ran the harness in each arm with the addresses above, with its fake
-  client (`slot-evidence/test_readme_launch_block.py`, SHA-256
-  `f026e5dbc8a1eb10fd4d6696fc6b4e318e89f43632618b27b9331e4a2003a933`). Each arm ran 2 tasks with the status `ok`
-  and the grade `pass`. Each work request got slot 0 and each side call got slot 1. With the engine address
-  in place of the door, arm B stopped each run with `uncounted_reply`.
+  the harness tests as the engine. This engine refuses each request that does not have the test key, as an
+  engine with a key does. Only the relay command got the key. Then I ran the harness in each arm with the
+  addresses above, with its fake client and the key in its own environment
+  (`slot-evidence/test_readme_launch_block.py`, SHA-256
+  `fd34f73e72d9bf7fe13bbf8b6b8a7c8014e9e5b14610bab2c87ca7f11f7a99c0`). At `d6c74ac4`, each arm ran 2 tasks
+  with the status `ok` and the grade `pass`. The engine refused 0 requests. Each work request got slot 0 and
+  each side call got slot 1. The records of arms B and C have the mode 0600 and do not hold the key.
 - **The real client.** OpenCode 2.2.7, in the client image of the harness, ran one session in each arm
-  against the scripted engine of the prototype, at `ba6ca730`. In each arm, the engine got 11 requests: each
+  against the scripted engine of the prototype, at `b001707a`. In each arm, the engine got 11 requests: each
   work request on slot 0 and each side call on slot 1. Each session wrote the correct file. In arm A, the
   endpoint got 0 requests, and the malformed call reached the client (1 client error). In arms B and C, the
-  endpoint made 10 records and 1 repair, and the client had 0 errors. The files are in
-  `client-check-ba6ca730/` (digest list SHA-256
-  `6bb85ce741c7c0107b01d5ad556f868a484c9a420318b17aee4080627378ee7c`). After `ba6ca730`, only the README and one
-  comment changed.
+  endpoint made 10 records and 1 repair, and the client had 0 errors. The records of arm C have the session
+  identifier of the client. After the three sessions, no client container stayed. The files are in
+  `client-check-b001707a/` (digest list SHA-256
+  `7067ed509f8885b72c90ad2e2a0e70b0961987b0476df1fc6561bd1d093b8b54`). The same check at `ba6ca730` gave the
+  same counts (`client-check-ba6ca730/`). I did not repeat this check at `d6c74ac4`. That revision changes
+  only the cut loop and the answer when the engine does not count a prompt. In this check, the packet had no
+  cut and each count was answered.
 
 ## Results of the acceptance checks
 
@@ -129,19 +162,107 @@ and the endpoint did not change after `7df84425`.
 | Acceptance check | Result | Evidence |
 |---|---|---|
 | A bypasses the endpoint | Pass | The real client in arm A: 11 engine requests through the relay, 0 to the endpoint. Check `test_arm_a_gets_the_slots_through_the_relay_and_no_other_change`. |
-| B: masking and tool pairing | Pass | Check `test_old_results_become_one_line_and_the_rest_stays`. In the 20 sessions, each of the 1,695 replaced results is one line. |
+| B: masking and tool pairing | Pass | Check `test_old_results_become_one_line_and_the_rest_stays`. In the 20 sessions, each of the 1,695 replaced results is one line. A command with a carriage return also gives one line. |
 | A valid call | Pass | Check `test_a_valid_call_goes_to_the_client_with_no_repair`. |
-| A malformed call | Pass | Checks `test_a_malformed_call_gets_the_exact_error_and_one_repair` and `test_the_arguments_follow_each_rule_of_the_tool_definitions`. The real client in arms B and C: 1 repair each. |
+| A malformed call | Pass | Checks `test_a_malformed_call_gets_the_exact_error_and_one_repair` and `test_the_arguments_follow_each_rule_of_the_tool_definitions`. An optional field that is present gets the type check. The real client in arms B and C: 1 repair each. |
 | Bounded repair | Pass | Checks `test_the_repairs_stop_at_two` and `test_arm_c_sends_no_request_that_is_over_the_cap`. |
-| C's extra facts | Pass | Checks `test_packet_facts_and_recent_steps`, `test_work_state_reads_the_order_of_the_calls`, `test_a_checkpoint_of_the_client_keeps_the_earlier_facts` and `test_a_repeat_from_before_a_checkpoint_has_the_mark`. |
-| C keeps the tool definitions, the recent steps and the token cap | Pass | Checks `test_arm_c_sends_the_packet_the_tools_and_the_recent_steps`, `test_long_commands_stay_out_of_the_packet_and_the_recent_steps_stay_complete`, `test_the_old_copies_go_first_then_the_middle_of_the_packet` and `test_arm_c_sends_no_request_that_is_over_the_cap`. The recent steps are 3. The cap is 16,384 tokens. |
+| C's extra facts | Pass | Checks `test_packet_facts_and_recent_steps`, `test_work_state_reads_the_order_of_the_calls`, `test_a_checkpoint_of_the_client_keeps_the_earlier_facts`, `test_a_repeat_from_before_a_checkpoint_has_the_mark` and `test_a_subagent_session_does_not_change_the_facts_of_its_parent`. |
+| C keeps the tool definitions, the recent steps and the token cap | Pass | Checks `test_arm_c_sends_the_packet_the_tools_and_the_recent_steps`, `test_long_commands_stay_out_of_the_packet_and_the_recent_steps_stay_complete`, `test_the_old_copies_go_first_then_the_middle_of_the_packet`, `test_a_cut_of_the_packet_does_not_reach_the_current_request`, `test_the_cut_goes_on_when_a_larger_size_cuts_the_same_lines`, `test_arm_c_sends_no_request_that_is_over_the_cap` and `test_a_count_that_the_engine_refuses_goes_to_the_client_and_the_record`. The recent steps are 3, also after a checkpoint of the client. The cap is 16,384 tokens, as the engine counts them. |
 | Replay 20 calibration sessions through C with no model | Pass | See "The replay of the 20 sessions". |
-| A person makes 60 comparisons, with zero incorrect and zero missing facts | **Not done** | The sheet and the inputs are ready at `756018e2`. No person has compared them. See "The 60 comparisons". |
+| A person makes 60 comparisons, with zero incorrect and zero missing facts | **Not done** | The sheet and the inputs are ready at `d6c74ac4`. No person has compared them. See "The 60 comparisons". |
 | A second reviewer reads the ledger parser at the same commit | Done | Each revision from `889fbe00` got a review. See "The second review". |
-| The affected review is repeated on each replacement revision | Done | Reviews at `6b39ee39`, `ba6ca730`, `2a1e11cf`, `f1fbe443`, `06c933f1` and `756018e2`. |
+| The affected review is repeated on each replacement revision | Done | Reviews at `6b39ee39`, `ba6ca730`, `2a1e11cf`, `f1fbe443`, `06c933f1`, `756018e2`, `b001707a` and `d6c74ac4`. |
 | The reviewer verifies that the bundle can reproduce the replay | Pass | At each reviewed revision: the bundle digest, a new checkout, the checks and the 20 replay digests. |
 | The board diff contains only the report | Pass | `git diff --stat origin/dev...gf-259` shows this file only. |
-| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 756018e2 gf-259` gives "no". The same is true for each earlier experiment commit. |
+| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor d6c74ac4 gf-259` gives "no". The same is true for each earlier experiment commit. |
+
+## The changes after the fourth board review
+
+The board review of `756018e2` asked for 8 changes. The revision `b001707a` makes changes 1 to 7. The
+numbers are those of the review. The 31 checks pass at `b001707a`. I undid each correction in a copy, and
+its check then failed.
+
+1. **The recent steps after a checkpoint of the client.** Arm C now takes the latest three steps from the
+   full history of the session: the kept messages from before the newest checkpoint, then the request. Each
+   step keeps its tool results, in the order of the history. The system text of the current request stays
+   first. In the 352 replayed turns, the old selection had fewer assistant messages than the history (at most
+   3) in 22 turns. The new selection has 0 such turns. At `d13-A-s1` turn 13 and at `d23-A-s2` turn 20, the
+   prompt now has 3 of 3. Check: `test_a_checkpoint_of_the_client_keeps_the_earlier_facts`.
+2. **The token cap, as the engine counts it.** Arm C counts each prompt with the engine: `/apply-template`
+   gives the prompt text in the chat format of the model, with the tools, and `/tokenize` gives its tokens.
+   The cap check uses this count, also for a repair. The replay makes the same two calls. The fixed 4
+   characters for each token now only sets the size of a cut, and the count after the cut decides. The
+   current request is now the last part of the packet, and a cut stops before it. Checks:
+   `test_a_cut_of_the_packet_does_not_reach_the_current_request` (28 shell steps and a last result of 45,000
+   characters: `756018e2` lost the first sentence of the request) and
+   `test_arm_c_sends_no_request_that_is_over_the_cap` (the read result of 20,000 digits). With the engine of
+   the calibration runs (`token-check/` in the artifact folder):
+   - For 341 of 341 work requests of the 20 sessions with a valid usage, the count was equal to the
+     `prompt_tokens` that the engine reported in the calibration run.
+   - Through arm C, the record of the probe session has 5,706 tokens, and the engine reply reported 5,706.
+   - The 20,000 digits alone are 20,000 tokens. Arm C counted 22,979 tokens after the cut, answered 400 with
+     `exceed_context_size_error`, and sent no chat request: the engine log has no task for it.
+   - In the replay of the 20 sessions, arm C left out 14 old file copies in 4 turns of `d22-A-s1` (turns 26
+     to 29). It cut the middle of the packet in 2 of these turns. Each packet keeps the current request. The
+     largest prompt has 16,380 tokens. None of these turns is one of the 60 selected turns.
+3. **The session of a subagent.** The endpoint keeps the messages of each session under
+   `x-opencode-session-id`, as the harness and the replay do. The client sends `x-opencode-session` with one
+   value for a parent and its subagent. Check: `test_a_subagent_session_does_not_change_the_facts_of_its_parent`
+   sends the sequence of the review with both headers: a parent request, a child request and a parent
+   checkpoint. The third packet has the task of the parent, not the task of the child. The replay check has
+   a child session too. In the real client check, the records have the session identifier of the client.
+4. **Optional fields.** The form gate checks the type of each field that is present, also an optional field.
+   A `read` call with `limit` set to null gets the error `the field "limit" must be of type integer`. A call
+   with no `limit` stays valid. The earlier check expected the invalid call to pass, and it now expects the
+   error. Checks: `test_each_form_error` and `test_forms_that_are_good`.
+5. **Line ends in the mask.** The subject of a removed result ends at the first line end: a line feed, a
+   carriage return with a line feed, or a carriage return alone. The call id and the result id stay. Check:
+   `test_old_results_become_one_line_and_the_rest_stays`. In the 20 sessions, the mask still replaces 1,695
+   results. Each has one line, and the longest has 121 characters.
+6. **Private files and the clean-up of containers.** The endpoint creates its records file with the mode
+   0600 and does not follow a link. Before it writes, it refuses a file that other accounts can read. The
+   replay writes only a new file, with the mode 0600. `slot-check.sh` and `run_client.sh` keep the
+   identifier that `docker run` gives, and they remove only that container. If a script stops before
+   `docker run`, it removes nothing. Checks: `test_the_records_file_must_be_private` and the replay check.
+   After the three sessions of the real client check, no client container stayed. I checked the early stop
+   of the two scripts by reading them only.
+7. **The engine key.** The relay sends the key of `PHASE0_API_KEY` to the engine with each request. Arms B
+   and C send their model calls through the door of the harness to the relay, and their token counts to the
+   relay. So each arm reaches an engine that needs a key, and no record holds the key. Checks:
+   `test_each_arm_reaches_an_engine_that_needs_a_key`, and the launch block check with an engine that
+   refuses each request with no key: 3 of 3 arms pass, with 0 refused requests. The slot check now exits
+   with the status 1 when its result is false. On a copy of the 12-call log with each call on slot 0, it
+   exits with 1. On the original log, it exits with 0 and gives the 12 assignments.
+8. **The person comparison.** It is not done. The comparison set is new at `d6c74ac4` (see "The 60
+   comparisons"). The 60 transcripts and the 60 ledgers are the same as at `756018e2`, and only the packets
+   changed. The parser review and the bundle replay are repeated at `b001707a` and `d6c74ac4` (see "The
+   second review").
+   The runs of #1092 wait for the signed comparison.
+
+### The corrections after the review at `b001707a`
+
+The second reviewer read `b001707a` and confirmed that changes 1 to 5 are correct. The reviewer also found
+2 new faults in the code of change 2 and reproduced each one. `d6c74ac4` corrects both. Each new check fails
+at `b001707a` and passes at `d6c74ac4`. The 33 checks pass.
+
+1. **The cut loop stopped too early.** The cut removes whole lines. After a cut that removed a long line, the
+   next larger size cut the same lines, and the loop stopped. Then arm C refused a request that a larger cut
+   would fit. Now the loop goes on until the cut size reaches the length of the facts. It counts only a
+   packet that changed. Check: `test_the_cut_goes_on_when_a_larger_size_cuts_the_same_lines` (a count of 6
+   characters for each token: `b001707a` refused the request at 16,403 tokens, and `d6c74ac4` sends it at
+   16,284).
+2. **A failed count gave no answer.** If the engine did not answer a count, the client got no reply, and
+   the records file got no line. Now the client gets the status of the count answer, or 502 if no answer
+   came. The record has the field `count_error`, and the engine gets no chat request. Check:
+   `test_a_count_that_the_engine_refuses_goes_to_the_client_and_the_record`. The launch block of the README
+   sends the counts through the relay with the key, so a run of #1092 meets this case only if the engine
+   fails.
+
+The reviewer also gave 2 hypotheses. The README of the prototype now lists both as known limits:
+
+- Before a checkpoint of the client, the recent steps keep only the assistant messages and the tool
+  results. A user message in that range is not in the recent steps. The 20 sessions do not have this case.
+- Each count is two more requests to the engine. The time of these requests is not measured.
 
 ## The changes after the third board review
 
@@ -172,7 +293,8 @@ The board review of the report at `1d9ed330` and of `875da254` asked for 8 chang
    is not sent. The estimate is a fixed 4 characters for each token, in the endpoint and in the replay
    (decision 4). In the case of the review (12 shell commands of about 2,000 characters, and results of 5,000
    characters for the last three), the estimate goes from 13,966 to 11,046 tokens, and the last three steps
-   and the 12 tools do not change.
+   and the 12 tools do not change. The fourth review showed that this estimate is false for digits. The
+   count of the engine replaced it at `b001707a`.
 5. **The mask of arm B.** Each old result becomes one line:
    `[result removed: <tool> of <subject>, N lines]`. The subject is the first line of the command, at most 120
    characters. The call id and the result id stay. In the 352 work requests of the 20 sessions, the mask
@@ -256,7 +378,10 @@ paths, user names and key patterns found nothing (Part 3, section 3.14 of the pl
 
 `replay.py` ran on each of the 20 source files with no model. Each output file has one ledger line for each
 work request, with the ledger and the packet of that turn. At each reviewed revision, my replay and the
-replay of the second reviewer gave the same 20 files. At `756018e2`, the 352 replayed turns have 0 cut packets and 0 turns over the cap.
+replay of the second reviewer gave the same 20 files. From `b001707a`, the replay counts the tokens with the
+engine. At `b001707a` and at `d6c74ac4`, the 352 replayed turns have 14 left-out file copies, 2 cut packets
+and 0 turns over the cap (see change 2 of the fourth review). The 2 cuts are in `d22-A-s1`, turns 26 and 27.
+The largest prompt has 16,380 tokens.
 
 | Revision | Digest list in the artifact folder | SHA-256 of the digest list |
 |---|---|---|
@@ -264,27 +389,31 @@ replay of the second reviewer gave the same 20 files. At `756018e2`, the 352 rep
 | `875da254` | `calibration-replay/replay-875da254.sha256` | `1f242d0e...60b4ef21` |
 | `6b39ee39` and `7df84425` | `calibration-replay/replay-6b39ee39.sha256`, `replay-7df84425.sha256` | `3da8cdf5...bb6dfc73` |
 | `ba6ca730` to `756018e2` | `calibration-replay/replay-ba6ca730.sha256` to `replay-756018e2.sha256` | `197e531a...c0aa52af` |
+| `b001707a` and `d6c74ac4` | `calibration-replay/replay-b001707a.sha256`, `replay-d6c74ac4.sha256` | `97f9ac54...4ca97e5e` |
 
 From `ba6ca730` to `756018e2`, the 20 replay outputs are the same, because only the README and one comment
-changed.
+changed. At `b001707a`, the 352 ledgers are the same as at `756018e2`. Each packet changed, because the
+current request is now the last part of the packet. At `d6c74ac4`, the 20 replay outputs are the same as at
+`b001707a`: no cut in the 20 sessions meets the fault of the cut loop.
 
 ## The 60 comparisons
 
-**The person comparison at `756018e2`: not done.** The comparison set is in `calibration-replay/` in the
+**The person comparison at `d6c74ac4`: not done.** The comparison set is in `calibration-replay/` in the
 artifact folder:
 
 | File | SHA-256 |
 |---|---|
-| `comparison-sheet-756018e2.csv`: 60 rows with the session, the turn, the request, the source reference and the ledger file, and empty columns for the expected facts, the observed facts, the incorrect facts, the missing facts and the result | `cbd5528c35c2bca0f3a35242e66b67bdc83a5005295ca610c59498be1ca10863` |
-| `comparison-instructions-756018e2.md`: the steps and the pass rule for the person | `d790a743855022cde8e2d3eed82779dab52a807690ef397db6964132c22183e1` |
-| `comparison-inputs-756018e2.sha256`: the digest list of the 120 input files and the README copy | `b989a3c4dd24eb514f93d42351dfae583b509953e9ab21215bbe398d5813c23d` |
+| `comparison-sheet-d6c74ac4.csv`: 60 rows with the session, the turn, the request, the source reference and the ledger file, and empty columns for the expected facts, the observed facts, the incorrect facts, the missing facts and the result | `cbd5528c35c2bca0f3a35242e66b67bdc83a5005295ca610c59498be1ca10863` |
+| `comparison-instructions-d6c74ac4.md`: the steps and the pass rule for the person | `10f9c9d891b1992adeacc0dea005d88a8a17a7c47ca938a04590265083ed732d` |
+| `comparison-inputs-d6c74ac4.sha256`: the digest list of the 120 input files and the README copy | `ea6815e348b88127c51f6c6436498bd7cb05f99a2bc5e9fb2a02e0b99e309854` |
 
 For each turn, the inputs have the transcript that the ledger read (the kept messages and the request
 messages) and the replay line of that turn. The source reference of each row names the source file, the
 request and the kept messages. The person writes the expected and the observed facts of each registered field,
-and then signs the file `comparison-signature-756018e2.txt` with the sentence "I compared all 60 rows
+and then signs the file `comparison-signature-d6c74ac4.txt` with the sentence "I compared all 60 rows
 myself against the source sessions." The rows hold text of the private task set, so they stay in the artifact
-folder (decision 15).
+folder (decision 15). The 120 input files at `d6c74ac4` are the same as at `b001707a`. Only the README copy
+changed.
 
 **Review metadata.** The README of the prototype registered this rule before the person comparison
 (decision 16). Four values only locate or repeat a registered fact: `steps[].message`,
@@ -315,6 +444,8 @@ compared the 20 replay digests.
 | `f1fbe443` | `review-f1fbe443.md` | `6fff7e5f...45a1f41c` | Accepted. One text point about the launch block. |
 | `06c933f1` | `review-06c933f1.md` | `21abb545...a925a8e9` | Accepted |
 | `756018e2` | `review-756018e2.md` | `a78f519d...0ab72128` | Accepted |
+| `b001707a` | `review-b001707a.md` | `e3de1554...37236b99` | Not accepted: changes 1 to 5 correct, 2 new faults, corrected in `d6c74ac4` |
+| `d6c74ac4` | `review-d6c74ac4.md` | `9ce81717...0b7dd77` | Accepted: both faults corrected, 0 new faults |
 
 ### At `889fbe00`
 
@@ -365,6 +496,32 @@ README of the prototype lists it as a known limit.
 These revisions change only the README and one comment. The reviewer confirmed that no rule changed and
 that each new README sentence agrees with the code and the harness. The text points that the reviewer found
 (a wrong sentence about Go channel types, and the launch block) are corrected in the next revision.
+
+### At `b001707a`
+
+The reviewer read the change after `756018e2` in full and checked changes 1 to 5 of the fourth board review.
+Each is correct. With the engine, under its own booking, the reviewer got 341 of 341 counts equal to the
+recorded counts and 20 of 20 replay digests equal to mine. The 2 new faults and the 2 hypotheses are in
+"The corrections after the review at `b001707a`".
+
+### At `d6c74ac4`
+
+The reviewer read the change after `b001707a` in full. Both faults are corrected:
+
+1. The cut loop stops only when the count is below the cap, or after the largest cut. The reviewer ran the
+   case of the earlier review again, a sweep of the output size, and a random check of 2,000 sessions.
+   The earlier review gave the output size of its case as about 29,500 characters. That was wrong: the case
+   has 24,810 characters, and at 29,500 even the largest cut is over the cap.
+2. A count that fails with an error status, no connection or an answer that is not JSON now gives the client
+   an error and writes `count_error` in the record. No request then goes to the engine.
+
+With the engine, under its own booking, the reviewer got 341 of 341 counts equal to the recorded counts and
+20 of 20 replay digests equal to mine. The reviewer found no new fault. A rest of fault 2 remains: a count
+answer with the status 200 that ends too early, or that has no `prompt` field, still gives the client no reply
+and no record. The reviewer got these only from a stand-in count server. Through the slot relay of the
+documented launch, the short answer gives 502 and a record. I record this rest as a known limit in this
+report and do not correct it (decision 20). The README of the prototype does not list it, because a change
+of the README makes a new revision that needs a new review.
 
 ## Earlier parser reads
 
@@ -433,16 +590,18 @@ the four values that only locate or repeat a fact.
 ## Decisions
 
 Each decision is inside the planned scope. The README of the prototype gives the options and the reasons of
-the design decisions in its own numbered list. I decided 14 to 19 by Part 8, section 8.9 of the plan.
+the design decisions in its own numbered list. I decided 14 to 20 by Part 8, section 8.9 of the plan.
 
 1. Python with the standard library only.
 2. Measure the result texts of the real client before the parser reads them.
 3. A step is one assistant message with its tool results. A task starts at each user message of the user,
    not at a message of the client.
-4. The token estimate is a fixed 4 characters for each token, in the endpoint and in the replay. Part 3b
-   gives this rule for the capped replay, and the replay must give the packet that the endpoint sent. In the
-   work requests of the 20 sessions, the real ratio was 3.10 to 7.99. At 3.10, a prompt of 16,384 estimated
-   tokens is about 21,200 real tokens. With 4,096 output tokens, this is below the slot size of 32,768.
+4. **The token count.** The engine counts each prompt, with its chat format and its tokenizer, in the
+   endpoint and in the replay. Part 3b measured its capped replay at 4 characters for each token, and it
+   names that estimate as a limit: no tokenizer ran. Until `756018e2`, the prototype used the same estimate.
+   The fourth review showed that the estimate is false for digits: 20,000 digits are 20,000 tokens. Each
+   count costs two short requests to the engine, which use no engine slot. With the cap of 16,384 tokens and
+   4,096 output tokens, a request fits in the slot size of 32,768.
 5. The packet is one user message after the system text, with the stable parts first.
 6. The packet has a file copy only if the copy is older than the recent steps. Above the cap, the oldest
    file copies go first, then the middle of the packet. Then, if the prompt is still over the cap, the client
@@ -478,15 +637,31 @@ the design decisions in its own numbered list. I decided 14 to 19 by Part 8, sec
 19. **Hypotheses a to h of the review at `6b39ee39` stay as hypotheses.** The reviewer did not confirm them,
     and their forms do not occur in the 20 sessions. The stop rule of decision 14 applies. The review file
     keeps them for #1092.
+20. **The stop rule after four board reviews.** Each review found faults, so I checked the loop. Each fault
+    of the fourth review is a confirmed fault of the prototype code, and no fault was a limit of the model.
+    Each correction has a check that fails without it. The 60 ledgers did not change. From now on, a new
+    revision corrects only a fault that changes a fact or a packet of the 60 selected turns, or that changes
+    what a run of #1092 sends to the engine. Other faults go to the known limits of the README. The next
+    point of decision is the signed person comparison. The 2 faults of the review at `b001707a` meet this
+    rule: the first can refuse a request of a run, and the second loses the record of a request. Its 2
+    hypotheses do not meet it. The rest of fault 2 at `d6c74ac4` does not meet it: the reviewer did not get
+    it through the documented launch, and the pinned engine gave a `prompt` field in each count of the real
+    runs.
 
 ## What is open
 
-1. **The person comparison.** A person must compare the 60 turns at `756018e2` and sign. If a row is
+1. **The person comparison.** A person must compare the 60 turns at `d6c74ac4` and sign. If a row is
    incorrect or has a missing fact, the prototype fails this check. Then a correction needs a replacement
    revision, the affected review and a new comparison of the changed turns.
-2. **One turn over the cap.** In the 48 recorded calibration sessions, 1 of the 790 work turns is over the
-   cap in arm C: `d25-A-s2` turn 14. Arm C sends the context error there, and the engine gets no request.
-   This session is not one of the 20. The report of [#1092](https://github.com/inferstep/ATLAS/issues/1092)
-   should say if a run meets this case.
+2. **Four turns over the cap.** In the replay of the 48 recorded calibration sessions at `d6c74ac4`, with
+   the count of the engine, 4 of the 790 work turns are over the cap in arm C: `d25-A-s2` turns 14 to 17.
+   In these turns, arm C cut all it can of the packet, and the prompt still had 29,583 to 32,113 tokens. The
+   system text, the tools, the latest three steps and the request alone are over the cap. Arm C sends the
+   context error there, and the engine gets no request. This session is not one of the 20. With the old
+   estimate, only turn 14 was over the cap. Over the 48 sessions, the count of the engine was equal to the
+   recorded count for 762 of 762 work requests with a valid usage (`token-check/run48-d6c74ac4/` in the
+   artifact folder). The report of [#1092](https://github.com/inferstep/ATLAS/issues/1092) should say if a
+   run meets this case.
 3. **Known limits.** Faults 5 and 6, note N1, hypothesis j and hypotheses a to h stay (decisions 14 and 19).
-   The README of the prototype lists the limits.
+   The README of the prototype lists the limits. The rest of fault 2 at `d6c74ac4` also stays (decision 20).
+   Only this report lists it.
