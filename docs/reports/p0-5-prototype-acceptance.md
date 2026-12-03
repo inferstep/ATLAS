@@ -91,6 +91,61 @@ the harness. In each arm, the session had two user messages and ended with the c
 client sessions ran at `65901d6b`. The pinned revision changes the ledger rules and the packet text only, so
 I did not run the real client again.
 
+## The capture manifest
+
+I pinned this manifest before the first replay of a calibration session. The source is the selected
+calibration of [#1090](https://github.com/inferstep/ATLAS/issues/1090): 48 recorded sessions of arm A, 24
+tasks with 2 seeds each. The harness of #1088 wrote them, with a clean client in its client image.
+
+| Item | Value |
+|---|---|
+| Source record file | `selected-calibration/runs.jsonl` of #1090, SHA-256 `e3b3f17789e0cf1ea34356d53159482805950f6d5058d150739d7fb35f73c178` |
+| Harness commit of the source | `e991d4b2df74c1d68bac9018304215433f26b194` |
+| Manifest file | `calibration-replay/manifest.json` in the artifact folder, SHA-256 `c5ccc98adde88697d6f1f5ac98d96089f4f92180f1d044979bad69dbab76b6b1` |
+| Script that makes the manifest | `calibration-replay/make_manifest.py` in the artifact folder, SHA-256 `5575a49f912308eec9adb2c7666447ca33c62eed6d40cacb4a93b2c8326f8c05` |
+| Field list | `experiments/p0-5/README.md` at the pinned commit, section "The registered ledger fields" |
+
+The selection rule reads the task ids, the seeds, the user messages sent and the request counts. It reads
+no replay result.
+
+- One session for each task: the session that sent more user messages, then seed 1. A session with fewer
+  than 3 work requests is not eligible, because the check needs three different turns.
+- All 8 long tasks, and the first 6 short and the first 6 medium tasks by task id.
+- With n work requests in the session, the turns are ceil(n/3), ceil(2n/3) and n.
+
+A turn is the number of the work request in the session. The side call does not count. The request number
+is the field `request` of the harness record, and also the line number in the file.
+
+Only one of the 48 sessions sent a second user message: the session scripts of the bare arm stopped at the
+call limit during the first message. The rule takes that session (`d23-A-s2`), so the check covers one
+session with two tasks.
+
+| Session | Stratum | User messages sent | Work requests | Turns | Request numbers | File SHA-256 |
+|---|---|---|---|---|---|---|
+| `d01-A-s1` | short | 1 | 6 | 2, 4, 6 | 3, 5, 7 | `36d41e0462710f725307f9228d0f952f1bebf1e9a973441526238c0432191ee6` |
+| `d02-A-s2` | short | 1 | 9 | 3, 6, 9 | 4, 7, 10 | `ffef5208c953660f64be417e63275a7640cdbc5c2f70c5f95da8f9c7493fec17` |
+| `d04-A-s2` | short | 1 | 9 | 3, 6, 9 | 4, 7, 10 | `ddad96472a3cbea8de4ee1d0879b6e68373d682b885ba700c59d427cffb96731` |
+| `d05-A-s1` | short | 1 | 9 | 3, 6, 9 | 4, 7, 10 | `9cefc88ffc4ac8168f2d0505299db7ce328eecced93f8d905f1348c750142d8f` |
+| `d07-A-s1` | short | 1 | 3 | 1, 2, 3 | 2, 3, 4 | `9240beae8ba7236e3a82e48374eacdb595eb26fa3ae7b7214b4ff8e892b3e560` |
+| `d08-A-s1` | short | 1 | 9 | 3, 6, 9 | 4, 7, 10 | `fc6a7211085789fb53f2613ab9ef71bdb47345a6b03538a2e3ff1d239ad6e10f` |
+| `d11-A-s1` | medium | 1 | 16 | 6, 11, 16 | 7, 12, 17 | `caf161340d99829a4f0403f55a3f6c82b9854c0da9d52e7428cb11f411a85f29` |
+| `d12-A-s1` | medium | 1 | 14 | 5, 10, 14 | 6, 11, 15 | `050bdda9600272fb4f9c7be8b02dfa8054b490b9679b973bd0731ec8ccb048e8` |
+| `d13-A-s1` | medium | 1 | 13 | 5, 9, 13 | 6, 10, 14 | `4b0a41dc63ede417ba4437afe73e6b1de0ef5f5fcae296b1abb3930c270bd371` |
+| `d14-A-s1` | medium | 1 | 7 | 3, 5, 7 | 4, 6, 8 | `27d81edb9dbe3b87b11f4a1ba37fe80eb76aad5282bb6a8b4639ee088ce70788` |
+| `d15-A-s1` | medium | 1 | 13 | 5, 9, 13 | 6, 10, 14 | `711f3d6ea51b3acf9d120a5609bd677f011a7e88d538d9452c5f3335e35c1a16` |
+| `d17-A-s1` | medium | 1 | 13 | 5, 9, 13 | 6, 10, 14 | `6fce813141a3f836c620a233231efd3d2964ef98064f1c442ba3bb59dd7dc280` |
+| `d21-A-s1` | long | 1 | 30 | 10, 20, 30 | 11, 21, 31 | `156aa652b522cc7845788f77d37cf003672b1d2079cc8432597aaf812e941536` |
+| `d22-A-s1` | long | 1 | 30 | 10, 20, 30 | 11, 21, 31 | `dafc007ca7ba56a95da01a2c3042835f6fba22d1100e261f3225189aa49a068c` |
+| `d23-A-s2` | long | 2 | 30 | 10, 20, 30 | 11, 21, 31 | `54fe4b039586790e9af0854599a88f2f2293e12cd8fad83b08cf817df1bd5e02` |
+| `d25-A-s1` | long | 1 | 29 | 10, 20, 29 | 11, 21, 30 | `a079c4e5eb09aed9ade61ccf231a0defdd366ca28aab0f9af6522ac7117244af` |
+| `d26-A-s1` | long | 1 | 30 | 10, 20, 30 | 11, 21, 31 | `9adcf83810b61685b72cf0ea20a963ac5ab0facdc9cb492997bd2886ee09a2a5` |
+| `d27-A-s1` | long | 1 | 22 | 8, 15, 22 | 9, 16, 23 | `cc0ee26af421e6e42e36e24d78c1157c4157c707dd989e509f125951c0f253b7` |
+| `d29-A-s1` | long | 1 | 30 | 10, 20, 30 | 11, 21, 31 | `21bfc5588766141b8e9d9993cef91bf8856fefc193be40f93445c523f608feaa` |
+| `d30-A-s1` | long | 1 | 30 | 10, 20, 30 | 11, 21, 31 | `1e1e7e2c7db43a98424deaebbc0a7babb7c827caf90d3d3ddc80edda338699b5` |
+
+The 20 source files are in `calibration-replay/source/` in the artifact folder. A search of them for home
+paths, user names and key patterns found nothing (Part 3, section 3.14 of the plan).
+
 ## Parser review
 
 This review is not the review by the second reviewer. I asked an independent reader, with no knowledge of my
@@ -179,7 +234,7 @@ Each decision is inside the planned scope. The README of the prototype gives the
 
 ## What is open
 
-1. **The capture manifest.** #1090 must supply 20 different recorded sessions of the bare arm.
+1. **The capture manifest.** Done: see "The capture manifest".
 2. **The replay of the 20 sessions** with `replay.py`, at the pinned commit.
 3. **The 60 comparisons.** A person compares the ledger with the source transcript at three different turns
    of each session. Each row has: session, turn, expected facts, observed facts, source reference, result.
