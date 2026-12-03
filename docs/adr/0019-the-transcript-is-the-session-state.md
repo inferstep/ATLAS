@@ -40,11 +40,9 @@ The options that lost:
 - A database for the store. Append-only files are enough for one user on one machine, and a person
   can read them.
 
-The plan has the full table of reconcile rules:
-[Part 3, section 3.4](../project/plan-4.0/3-architecture.md#34-session-identity-and-the-session-store).
-The work state is in
-[Part 3a, section 3a.5](../project/plan-4.0/3a-turn-flow.md#3a5-the-check-of-the-work-the-work-state),
-and the units are in [Part 3b](../project/plan-4.0/3b-session-task-turn.md).
+Part 3, section 3.4, gives the rules for retries, forks and compaction. Part 3a, section 3a.5,
+describes the work state. Part 3b, section 3b.1, defines a session, a task and a turn.
+[Request for comment #1226](https://github.com/inferstep/ATLAS/issues/1226)
 
 ## Consequences
 - The session store is a new on-disk state. It holds code and prompts of the user, so it has

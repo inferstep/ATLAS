@@ -37,8 +37,8 @@ The options that lost:
 - Keep V3 as the gate of a file write, as in 3.x. The endpoint does not write files, so this gate
   has no place.
 
-The plan has the flow and the evidence: [Part 3a](../project/plan-4.0/3a-turn-flow.md) and
-[Part 4, section 4.3](../project/plan-4.0/4-research-items.md#43-the-v3-pipeline).
+Part 3a, sections 3a.3 to 3a.5, describes a turn. Part 4, section 4.3, gives the rules for V3.
+[Request for comment #1224](https://github.com/inferstep/ATLAS/issues/1224)
 
 ## Consequences
 - The input and the output of the V3 service change. The service is internal, but its contract is

@@ -41,10 +41,9 @@ The options that lost:
 - Keep the lens as an option or in a side folder. Code that is off by default became an unmeasured
   second path in 3.x.
 
-The plan has the evidence:
-[Part 4, section 4.1](../project/plan-4.0/4-research-items.md#41-the-geometric-lens) and
-[Part 6, section 6.11](../project/plan-4.0/6-code-ci-quality.md#611-the-pipeline-each-connection-each-gap-and-each-proof).
-Item 2.8 is in [Part 8, section 8.8](../project/plan-4.0/8-roadmap.md#88-the-work-breakdown).
+Part 4, section 4.1, gives the evidence for removal. Part 6, section 6.11, lists the connections.
+Part 8, section 8.8, gives the order of the work in item 2.8.
+[Request for comment #1221](https://github.com/inferstep/ATLAS/issues/1221)
 
 ## Consequences
 - This record supersedes ADR 0011 when it is accepted. Until then, ADR 0011 stays in force.

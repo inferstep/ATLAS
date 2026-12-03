@@ -40,10 +40,9 @@ The options that lost:
 - Delete the loop at once. Until the endpoint passes the acceptance of Phase 2, `dev` keeps the 3.x
   path and its nightly run.
 
-The plan has the inventory and the options:
-[Part 6, section 6.3](../project/plan-4.0/6-code-ci-quality.md#63-decision-d2-the-reference-client-and-the-editor-extensions)
-(decision D2 of 2026-11-17). Item 2.8 is in
-[Part 8, section 8.8](../project/plan-4.0/8-roadmap.md#88-the-work-breakdown).
+Part 6, section 6.3, gives the inventory and the reason for deleting the loop.
+Part 8, section 8.8, lists the work in item 2.8.
+[Request for comment #1222](https://github.com/inferstep/ATLAS/issues/1222)
 
 ## Consequences
 - The routes of the loop leave. The public interface is in [ADR 0022](0022-the-public-interface.md).

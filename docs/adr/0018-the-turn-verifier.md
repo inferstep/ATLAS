@@ -47,16 +47,14 @@ The options that lost:
 - Training of our own scorer. It is a last resort, and the plan does not include it.
 - The Geometric Lens. See ADR 0014.
 
-The plan has the design and the tests: [Part 3c](../project/plan-4.0/3c-turn-verifier.md) and
-[Part 3, section 3.2](../project/plan-4.0/3-architecture.md#32-three-levels-of-work).
+Part 3c, sections 3c.2 to 3c.6, describes the verifier and its tests. Part 3, section 3.2,
+places it at Level 2.
+[Request for comment #1225](https://github.com/inferstep/ATLAS/issues/1225)
 
 ## Consequences
 - The verifier adds no model and no library. It adds one field to the model profile.
 - The test before the build ran on 2026-11-17: part 1 passed, and part 2 did not fail.
-- The open items are in
-  [Part 3c, section 3c.8](../project/plan-4.0/3c-turn-verifier.md#3c8-open).
+- Part 3c, section 3c.8, lists the open questions.
 - This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
   the project owner. Gate G0 does not test the verifier.
-- This record also waits for the first experiment of item 2.14
-  ([Part 8, section 8.8](../project/plan-4.0/8-roadmap.md#88-the-work-breakdown)). That experiment
-  must have a written result.
+- Acceptance also requires a written result from the first experiment of item 2.14 (Part 8, section 8.8).

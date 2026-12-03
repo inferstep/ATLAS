@@ -11,9 +11,7 @@ In release 3.x, ATLAS is a coding agent. It owns the tools, the workspace and th
 - In the recorded runs, most failures came from the guards of ATLAS itself.
 - No measurement shows today that ATLAS improves a small model. The gain is a goal, not a result.
 
-[Part 1](../project/plan-4.0/1-evidence.md) of the 4.0 plan has the records.
-[Part 2, section 2.9](../project/plan-4.0/2-product.md#29-the-two-directions-compared) compares the
-two directions.
+Part 1, section 1.1, gives the results from release 3.x. Part 2, section 2.9, compares the two designs.
 
 ## Decision
 In release 4.0, ATLAS is an endpoint: a server with the OpenAI Chat Completions interface, between a
@@ -49,8 +47,8 @@ The option that lost is to continue the 3.x harness. ATLAS then sees the file by
 and the disk. But ATLAS must build and maintain the tools, the permissions, the shell policy and the
 terminal interface, and the harness itself caused failures.
 
-The plan has the full text: [Part 2](../project/plan-4.0/2-product.md) and
-[Part 3, sections 3.1 and 3.2](../project/plan-4.0/3-architecture.md#31-the-boundary).
+The 4.0 plan defines this boundary in Part 2, section 2.1, and Part 3, sections 3.1 and 3.2.
+[Request for comment #1104](https://github.com/inferstep/ATLAS/issues/1104)
 
 ## Consequences
 - This record decides only the boundary and the levels. ADR 0014 to ADR 0024 decide the parts.

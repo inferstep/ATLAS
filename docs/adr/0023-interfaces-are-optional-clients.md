@@ -49,8 +49,9 @@ The options that lost:
 - A plugin system. Two interfaces do not need it.
 - Move the interfaces to their own repositories. A move has a cost and no gain now.
 
-The plan has the design and the work:
-[Part 2a](../project/plan-4.0/2a-commands-and-interfaces.md).
+Part 2a, section 2a.3, defines the layers. Sections 2a.7 and 2a.8 describe the terminal interface
+and the extensions.
+[Request for comment #1230](https://github.com/inferstep/ATLAS/issues/1230)
 
 ## Consequences
 - `atlas` with no argument does not start the terminal interface, and `atlas tui` leaves the core.

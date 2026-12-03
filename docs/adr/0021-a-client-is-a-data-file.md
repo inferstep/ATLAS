@@ -44,14 +44,13 @@ The options that lost:
 - Support one client only. The project owner decided on 2026-11-11 that ATLAS is not exclusive to
   one client.
 
-The plan has the tiers and the profile:
-[Part 2, section 2.7](../project/plan-4.0/2-product.md#27-client-tiers) and
-[Part 3, section 3.8](../project/plan-4.0/3-architecture.md#38-the-tool-surface-and-client-profiles).
+Part 2, section 2.7, defines the client tiers. Part 3, section 3.8, defines the client profile.
+[Request for comment #1228](https://github.com/inferstep/ATLAS/issues/1228)
 
 ## Consequences
 - The client tiers are a new part of the support matrix.
 - The tier-2 list comes from the source code of the clients. No tier-2 client ran against ATLAS yet.
 - The second client for the live task is not selected yet (item 2.10 of
-  [Part 8, section 8.8](../project/plan-4.0/8-roadmap.md#88-the-work-breakdown)).
+  Part 8, section 8.8).
 - This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
   the project owner.

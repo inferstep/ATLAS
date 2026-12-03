@@ -40,8 +40,9 @@ The options that lost:
   text match found them in the replay.
 - A tree search over the paths of the task. It needs a model call for each node.
 
-The plan has the packet and the replay: [Part 3b](../project/plan-4.0/3b-session-task-turn.md) and
-[Part 3, sections 3.2, 3.7 and 3.12](../project/plan-4.0/3-architecture.md#37-the-context-compiler).
+Part 3b, section 3b.7, describes the packet and the replay. Part 3, sections 3.2, 3.7 and 3.12,
+covers the levels, the compiler and the stream to the client.
+[Request for comment #1227](https://github.com/inferstep/ATLAS/issues/1227)
 
 ## Consequences
 - At Level 2, with the compiled prompt on, the model sees a prompt that ATLAS built. The token
@@ -50,7 +51,6 @@ The plan has the packet and the replay: [Part 3b](../project/plan-4.0/3b-session
   model needed, with a median packet of 6,068 tokens. These numbers are a fit on old sessions. They
   are not a prediction.
 - The layout of the parts of the packet after the first is open. An experiment of Phase 0 decides
-  it. The other open points are in
-  [Part 3b, section 3b.11](../project/plan-4.0/3b-session-task-turn.md#3b11-what-stays-open).
+  it. Part 3b, section 3b.11, lists the other open questions.
 - This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
   the project owner.

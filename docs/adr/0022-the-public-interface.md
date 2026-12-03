@@ -38,8 +38,8 @@ format. Release 4.0 adds no OpenTelemetry library.
 - `atlas connect <client>` prints the settings that the client needs. With `--write`, it shows the
   lines that change. It writes only its own provider entry in the configuration of the client, and
   only after a "yes". It sets the default model of the client only after a second "yes".
-- `atlas connect --remove` deletes that entry. If ATLAS set the default model, it also puts back the
-  value from before, but only while the default model is still the model of ATLAS.
+- `atlas connect <client> --remove` deletes that entry. If ATLAS set the default model, it restores
+  the previous value only if the ATLAS model is still the default.
 - `atlas` with no argument prints the state and the commands. It does not start the terminal
   interface ([ADR 0023](0023-interfaces-are-optional-clients.md)).
 
@@ -51,9 +51,9 @@ The options that lost:
 - `atlas --serve` as a flag. Each other function of `atlas` is a subcommand.
 - OpenTelemetry as the stored format. An export to such tools is a candidate after release 4.0.
 
-The plan has the full text:
-[Part 2a, sections 2a.4 to 2a.6](../project/plan-4.0/2a-commands-and-interfaces.md#2a4-the-public-interface-of-the-endpoint)
-and [Part 3, section 3.14](../project/plan-4.0/3-architecture.md#314-security-and-privacy).
+Part 2a, sections 2a.4 to 2a.6, lists the routes, commands and client settings.
+Part 3, section 3.14, gives the security rules.
+[Request for comment #1229](https://github.com/inferstep/ATLAS/issues/1229)
 
 ## Consequences
 - The routes and the commands change, and `atlas` no longer starts the terminal interface.

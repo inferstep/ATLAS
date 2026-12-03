@@ -60,9 +60,9 @@ The options that lost:
   as the product, and it stays a cost.
 - Accept a gain on a proxy number. A proxy number can improve while delivery does not.
 
-The plan has the rule, the experiments and the gates:
-[Part 4, section 4.5](../project/plan-4.0/4-research-items.md#45-the-rule-for-research-in-the-product),
-[Part 5](../project/plan-4.0/5-experiments.md) and [Part 8](../project/plan-4.0/8-roadmap.md).
+Part 4, section 4.5, defines the entry rule. Part 5, sections 5.5 to 5.7, gives the tests.
+Part 8, sections 8.2 and 8.3, gives the gate conditions and the rules for a failed gate.
+[Request for comment #1231](https://github.com/inferstep/ATLAS/issues/1231)
 
 ## Consequences
 - A release holds only mechanisms with a written result. Each claim of a release points to a number

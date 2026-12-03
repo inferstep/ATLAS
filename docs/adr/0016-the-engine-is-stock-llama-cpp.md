@@ -12,9 +12,12 @@ Until 1 Dec 2026, the default image of release 3.x built llama.cpp with the patc
 - With the patch in the default image, each engine upgrade had to carry it.
 - [ADR 0014](0014-the-lens-is-removed.md) removes the lens. The two flags then have no user.
 
-On `dev`, #1108 changed the default image: it builds stock llama.cpp at the same pin. The stock image
-passed the six cases of the engine suite
-([the results](../project/plan-4.0/engine-conformance.md)).
+The default image now builds stock llama.cpp at the same revision. [Build change #1108](https://github.com/inferstep/ATLAS/pull/1108)
+
+On 1 December 2026, the stock image passed all six engine tests. The test for cache reuse sent
+the same prompt twice. On 2 December, that test used prompts with the same start and different
+endings. Five tests passed. The engine processed the shared start again, so the cache test failed.
+[Engine test results](../reports/4.0/engine-conformance.md)
 
 ## Decision
 1. The default image builds stock llama.cpp without the hidden-state patch. The flags `--embeddings`
@@ -34,6 +37,7 @@ passed the six cases of the engine suite
    - The reuse of the prompt cache is not lower.
    - The context-window report, the stream form and the start script pass their check.
 
+   E-1 repeats the tool-call and cache checks for each other model in a run.
    If the candidate release fails, E-1 tests one other release. If that release fails too, the pin
    stays and the report names the defect.
 8. A research build that needs a patch is a separate image. It is not in the release.
@@ -46,15 +50,13 @@ The options that lost:
 - Support a second engine in release 4.0. The contract permits it later, but each engine needs its
   own conformance run. Release 4.0 does not plan that work.
 
-The plan has the full text:
-[Part 4, section 4.4](../project/plan-4.0/4-research-items.md#44-the-engine),
-[Part 3, section 3.15](../project/plan-4.0/3-architecture.md#315-the-engine-contract) and experiment
-E-1 in [Part 5, section 5.7](../project/plan-4.0/5-experiments.md#57-the-other-experiments).
+Part 4, section 4.4, gives the reason for using stock llama.cpp. Part 3, section 3.15, defines the
+engine contract. Part 5, section 5.7, defines experiment E-1.
+[Request for comment #1223](https://github.com/inferstep/ATLAS/issues/1223)
 
 ## Consequences
 - The patched image and two engine flags leave the default install.
 - The supported engine is stock llama.cpp at one pin.
-- Experiment E-1 has no result yet. Its result is the new pin, or the pin of today with the named
-  defect.
+- Experiment E-1 determines whether to change the pin. If the pin stays, its report names the defect.
 - This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
   the project owner.
