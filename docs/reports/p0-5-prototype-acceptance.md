@@ -3,11 +3,15 @@
 Issue: [#1091](https://github.com/inferstep/ATLAS/issues/1091), row 0.3 of the 4.0 plan, part of
 [#1086](https://github.com/inferstep/ATLAS/issues/1086).
 
-**Result: accepted at `875da254`.** All 60 comparisons are correct: 0 incorrect facts and 0 missing registered
-facts. The second reviewer verified that the bundle reproduces the replay, and read the parser at each
-revision of the comparisons. The last read found 2 faults in the name rule for Go and TypeScript code. The
-tasks of P0-5 have no such code, so I did not correct them (decision 14). The readers and the reviewer are
-AI agents, not people (decision 13).
+**Result: not accepted yet.** At the final revision `756018e2`, each acceptance check passes except one: a
+person has not compared the 60 selected turns with the source sessions. The comparison sheet, the inputs and
+the instructions are ready at `756018e2`. The prototype passes only when a person signs 60 correct rows, with
+0 incorrect facts and 0 missing registered facts.
+
+An earlier version of this report said "accepted at `875da254`". The third board review withdrew that result.
+It found faults in the compaction, the work state, the token cap, the masking, the form gate, the private
+files and the slot hand-over. It also found that AI agents, not a person, did the comparisons. The section
+"The changes after the third board review" gives each correction and its check.
 
 The prototype is throwaway code of Phase 0. It is not the product proxy. This report is the only file that
 this item adds to the repository.
@@ -17,91 +21,184 @@ this item adds to the repository.
 | Item | Value |
 |---|---|
 | Experiment branch | `experiments/p0-5-1091`, a local branch. It is not pushed and not merged. |
-| Commit | `875da2542cc82e2bede03d0ab7e4416b5d21bb6a` |
+| Commit | `756018e2db6218b31ea3b8694727d80c9a459817` |
 | Base commit on `dev` | `fca6942c02a1daac512f970d842b72c07ace1595` |
-| Bundle | `p0-5-1091-875da254.bundle`, a Git bundle of the range from the base commit to the commit |
-| Bundle SHA-256 | `49f7d54fca27ef6a438a46c897af5e79c5ec9b1df6f267482c8cd63e712d2054` |
+| Bundle | `p0-5-1091-756018e2.bundle`, a Git bundle of the range from the base commit to the commit |
+| Bundle SHA-256 | `1cee3417237d9a7c7c66faf86ac532576841b21c9c441bc5c773f5eb0194723f` |
 | Artifact location | The folder `p0-5-artifacts` in the session folder of this item on the agent host |
-| Code | The folder `experiments/p0-5/` of the commit: 6 Python files, 1 shell script, 2 fixtures, 1 README |
+| Code | The folder `experiments/p0-5/` of the commit: 9 Python files (the test included), 2 shell scripts, 2 fixtures, 1 README |
 
-Earlier revisions were `fb808af2` (first revision), and `39a61be1`, `65901d6b`, `71aef82d` and `889fbe00`
-(replacements). The artifact folder also keeps `p0-5-1091.bundle` of `889fbe00` (SHA-256
-`35d2a5e2...2810f9`), because the first round of the comparisons and of the second review read that revision.
+The revisions before it, in order: `fb808af2`, `39a61be1`, `65901d6b`, `71aef82d`, `889fbe00`, `875da254`,
+`6b39ee39`, `7df84425`, `ba6ca730`, `2a1e11cf`, `478b02d2`, `f1fbe443` and `06c933f1`. The bundle of
+`875da254` has 7 Python files, the test included. The earlier version of this report said 6, which was
+wrong. The artifact folder keeps the bundles of `889fbe00`, `875da254`, `6b39ee39`, `7df84425`, `ba6ca730`,
+`2a1e11cf` and `f1fbe443`, because a review or a check read them.
 
 ## How to reproduce from the bundle
 
     git init p0-5 && cd p0-5
     git fetch --depth 1 https://github.com/inferstep/ATLAS.git fca6942c02a1daac512f970d842b72c07ace1595
-    git fetch /path/to/p0-5-1091-875da254.bundle experiments/p0-5-1091
+    git fetch /path/to/p0-5-1091-756018e2.bundle experiments/p0-5-1091
     git checkout FETCH_HEAD
     cd experiments/p0-5
     python3 test_prototype.py
     python3 replay.py SOURCE.jsonl OUT/SESSION.ledger.jsonl    # once for each of the 20 source files
-    cd OUT && sha256sum -c /path/to/replay-875da254.sha256
+    cd OUT && sha256sum -c /path/to/replay-756018e2.sha256
 
-I did these steps in a new, empty checkout, with Python 3.12. The 20 checks passed. The 20 replay outputs
-have the digests of `calibration-replay/replay-875da254.sha256` in the artifact folder (the SHA-256 of that
-file is `1f242d0e27884302ac66239a16a1eb2dd0b97fd8c8630ac01a863c2c60b4ef21`). The second reviewer did the
+I did these steps in a new, empty checkout, with Python 3.12. The 27 checks passed. The 20 replay outputs
+have the digests of `calibration-replay/replay-756018e2.sha256` in the artifact folder (the SHA-256 of that
+file is `197e531a26bd584dc69fdbc0108545935ccebafc3211514bd7d753a4c0aa52af`). The second reviewer did the
 same steps in a different checkout and got the same 20 digests.
 
-## The arms and their launch commands
+## The engine and the arms
 
-All arms must use the same engine: stock llama-server, the default model, the same flags, steering off and
-two slots of 32,768 tokens.
+### The engine of all arms
 
-- **Arm A.** Nothing is between the client and the engine. No file of the prototype runs.
-- **Arm B.** `python3 endpoint.py --arm B --engine-url http://ENGINE_HOST:PORT --records records-B.jsonl --port 8091`
-- **Arm C.** `python3 endpoint.py --arm C --engine-url http://ENGINE_HOST:PORT --records records-C.jsonl --port 8092`
+All arms use the engine of the calibration runs of
+[#1090](https://github.com/inferstep/ATLAS/issues/1090) (decision 17). The 20 recorded sessions of the
+replay come from this engine.
 
-The harness of [#1088](https://github.com/inferstep/ATLAS/issues/1088) is `scripts/eval/phase0.py`. It gets
-the engine address for arm A and the endpoint address for arms B and C. For arm B or C, the harness opens an
-engine door (`--engine-door HOST:PORT`) and counts the model calls there. Start the endpoint with the address
-of the door as its `--engine-url`, not with the address of the engine. The endpoint sends work requests to
-engine slot 0 and side calls to engine slot 1.
+| Item | Value |
+|---|---|
+| Stock llama.cpp engine | Build 12921, commit `08dc1cea9e96f2f6fab5ba0dcb29d5f2b802090d` |
+| Stock engine image manifest for Linux x86-64 | `sha256:850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6` |
+| Engine runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Engine flags | `--parallel 2 -c 65536 --no-kv-unified --host 127.0.0.1`, steering off. The full command is in the README of the prototype. |
 
-### The prototype with the merged harness
+### The launch block
 
-The harness came to `dev` after the commit `65901d6b`. I ran it with `65901d6b` and with `889fbe00`, and it
-needed no change to the prototype. The run used the fake client and the scripted engine of the harness tests.
+These are the commands of the README of the prototype. Each one listens on the local address 127.0.0.1 only.
+ENGINE_PORT is the `--port` value of the engine command.
 
-- Arm B and arm C: the run ended with the status `ok` and the grade `pass`. The harness counted 3 model calls
-  at the engine door: 1 side call and 2 work requests. The engine got slot 1 for the side call and slot 0 for
-  each work request.
-- `replay.py` read a request file that the harness wrote in arm A, and wrote one ledger line for each work
-  request.
+    python3 slot_relay.py --engine-url http://127.0.0.1:ENGINE_PORT --port 8090
+    python3 endpoint.py --arm B --engine-url http://127.0.0.1:8095 --records records-B.jsonl --port 8091
+    python3 endpoint.py --arm C --engine-url http://127.0.0.1:8096 --records records-C.jsonl --port 8092
 
-The pinned revision `875da254` changes only `ledger.py`, the README and the checks. I did not run the harness
-with it again.
+- **Arm A.** The client talks to the engine through the slot relay. The relay adds `id_slot` (0 for a work
+  request, 1 for a side call) and changes nothing else. No other file of the prototype runs.
+- **Arm B.** The endpoint masks old tool results, reads the form of each reply and repairs a bad reply at
+  most two times.
+- **Arm C.** The form gate and the repair of arm B, with the ledger and the compiled prompt in place of the
+  mask.
+
+The harness of [#1088](https://github.com/inferstep/ATLAS/issues/1088) is `scripts/eval/phase0.py`. Give it
+the relay address `http://127.0.0.1:8090` as `--engine-url` in each arm. For arm B, also give
+`--endpoint-url http://127.0.0.1:8091` and `--engine-door 127.0.0.1:8095`. For arm C, give
+`--endpoint-url http://127.0.0.1:8092` and `--engine-door 127.0.0.1:8096`. The harness counts each model
+call of the endpoint at its door and sends it on to the relay.
+
+### The slot evidence
+
+The slot check of the prototype (`slot-check.sh`) ran once with the engine above, through the booking
+service of the graphics card machine, at `7df84425`. It sent side, work, side, work three times: directly,
+through the relay and through the arm C endpoint. It then read the engine log line of each engine call.
+
+| Path | Side calls | Work requests |
+|---|---|---|
+| Directly, with no slot field | slot 0 (the choice of the engine) | slot 1 (the choice of the engine) |
+| Through the slot relay of arm A | slot 1 | slot 0 |
+| Through the endpoint of arm C | slot 1 | slot 0 |
+
+The log had 12 engine calls, and the check mapped each one to its request. The check passed. The folder is
+`slot-evidence/run-7df84425/` in the artifact folder, with the engine log, `/props` and `/slots`
+(`slot-evidence.json` SHA-256 `98d0c1f2ce52bd39f48ef287c8168a36fbe7229997d0eeeb3de5fe724a2cbe22`). The relay
+and the endpoint did not change after `7df84425`.
+
+### The prototype with the merged harness and the real client
+
+- **The launch block, run as written.** I started the three commands as processes, with the scripted model of
+  the harness tests as the engine. Then I ran the harness in each arm with the addresses above, with its fake
+  client (`slot-evidence/test_readme_launch_block.py`, SHA-256
+  `f026e5dbc8a1eb10fd4d6696fc6b4e318e89f43632618b27b9331e4a2003a933`). Each arm ran 2 tasks with the status `ok`
+  and the grade `pass`. Each work request got slot 0 and each side call got slot 1. With the engine address
+  in place of the door, arm B stopped each run with `uncounted_reply`.
+- **The real client.** OpenCode 2.2.7, in the client image of the harness, ran one session in each arm
+  against the scripted engine of the prototype, at `ba6ca730`. In each arm, the engine got 11 requests: each
+  work request on slot 0 and each side call on slot 1. Each session wrote the correct file. In arm A, the
+  endpoint got 0 requests, and the malformed call reached the client (1 client error). In arms B and C, the
+  endpoint made 10 records and 1 repair, and the client had 0 errors. The files are in
+  `client-check-ba6ca730/` (digest list SHA-256
+  `6bb85ce741c7c0107b01d5ad556f868a484c9a420318b17aee4080627378ee7c`). After `ba6ca730`, only the README and one
+  comment changed.
 
 ## Results of the acceptance checks
 
-"Scripted engine" is a small server that answers from a list. No model ran in a check of this report.
+"Scripted engine" is a small server that answers from a list. Only the slot check used a model.
 
 | Acceptance check | Result | Evidence |
 |---|---|---|
-| A bypasses the endpoint | Pass | Real client session in arm A, at `65901d6b`: the engine got 11 requests, the endpoint got 0. A malformed call reached the client, and the client log has 1 error. |
-| B: masking and tool pairing | Pass | Check `test_old_results_become_one_line_and_the_rest_stays`. Real client session in arm B: 10 endpoint records, 0 client errors. |
+| A bypasses the endpoint | Pass | The real client in arm A: 11 engine requests through the relay, 0 to the endpoint. Check `test_arm_a_gets_the_slots_through_the_relay_and_no_other_change`. |
+| B: masking and tool pairing | Pass | Check `test_old_results_become_one_line_and_the_rest_stays`. In the 20 sessions, each of the 1,695 replaced results is one line. |
 | A valid call | Pass | Check `test_a_valid_call_goes_to_the_client_with_no_repair`. |
-| A malformed call | Pass | Check `test_a_malformed_call_gets_the_exact_error_and_one_repair`. In the real sessions of arms B and C, one malformed call got one repair. |
-| Bounded repair | Pass | Check `test_the_repairs_stop_at_two`. |
-| C's extra facts | Pass | Checks `test_packet_facts_and_recent_steps` and `test_work_state_reads_the_order_of_the_calls`. |
-| C keeps the tool definitions, the recent steps and the token cap | Pass | Checks `test_arm_c_sends_the_packet_the_tools_and_the_recent_steps` and `test_prompt_stays_below_the_cap`. The recent steps are 3. The cap is 16,384 tokens. |
+| A malformed call | Pass | Checks `test_a_malformed_call_gets_the_exact_error_and_one_repair` and `test_the_arguments_follow_each_rule_of_the_tool_definitions`. The real client in arms B and C: 1 repair each. |
+| Bounded repair | Pass | Checks `test_the_repairs_stop_at_two` and `test_arm_c_sends_no_request_that_is_over_the_cap`. |
+| C's extra facts | Pass | Checks `test_packet_facts_and_recent_steps`, `test_work_state_reads_the_order_of_the_calls`, `test_a_checkpoint_of_the_client_keeps_the_earlier_facts` and `test_a_repeat_from_before_a_checkpoint_has_the_mark`. |
+| C keeps the tool definitions, the recent steps and the token cap | Pass | Checks `test_arm_c_sends_the_packet_the_tools_and_the_recent_steps`, `test_long_commands_stay_out_of_the_packet_and_the_recent_steps_stay_complete`, `test_the_old_copies_go_first_then_the_middle_of_the_packet` and `test_arm_c_sends_no_request_that_is_over_the_cap`. The recent steps are 3. The cap is 16,384 tokens. |
 | Replay 20 calibration sessions through C with no model | Pass | See "The replay of the 20 sessions". |
-| 60 comparisons, zero incorrect and zero missing facts | Pass | 60 of 60 correct at `875da254`. See "The 60 comparisons". The readers are agents (decision 13). |
-| A second reviewer reads the ledger parser at the same commit | Done | Read at `889fbe00` (4 faults, corrected) and again at `875da254` (2 faults, not corrected). See "The second review". |
-| The reviewer verifies that the bundle can reproduce the replay | Pass | At both revisions: the bundle digest, a new checkout, the 20 checks and the 20 replay digests. |
+| A person makes 60 comparisons, with zero incorrect and zero missing facts | **Not done** | The sheet and the inputs are ready at `756018e2`. No person has compared them. See "The 60 comparisons". |
+| A second reviewer reads the ledger parser at the same commit | Done | Each revision from `889fbe00` got a review. See "The second review". |
+| The affected review is repeated on each replacement revision | Done | Reviews at `6b39ee39`, `ba6ca730`, `2a1e11cf`, `f1fbe443`, `06c933f1` and `756018e2`. |
+| The reviewer verifies that the bundle can reproduce the replay | Pass | At each reviewed revision: the bundle digest, a new checkout, the checks and the 20 replay digests. |
 | The board diff contains only the report | Pass | `git diff --stat origin/dev...gf-259` shows this file only. |
-| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 875da254 gf-259` gives "no". The same is true for each earlier experiment commit. |
+| The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor 756018e2 gf-259` gives "no". The same is true for each earlier experiment commit. |
 
-The real client was OpenCode 2.2.7 in the client image of the harness. In each arm, the session had two
-user messages and ended with the correct file content. The real client sessions ran at `65901d6b`. The later
-revisions change the ledger rules and the packet text only, so I did not run the real client again.
+## The changes after the third board review
+
+The board review of the report at `1d9ed330` and of `875da254` asked for 8 changes. The revisions
+`6b39ee39` to `756018e2` make them. The numbers are those of the review.
+
+1. **A person compares.** Decision 13 is withdrawn. The sheet, the inputs and the instructions for a person
+   are ready at `756018e2` (see "The 60 comparisons"). The README of the prototype registers the review
+   metadata before the new comparison (decision 16). The independent parser review stays, and each
+   replacement revision got the affected review again.
+2. **Facts stay after a client summary.** The endpoint keeps the messages of each session. When the first user
+   message of a request is a checkpoint of the client, the ledger reads the kept messages first, then the
+   request. The replay uses the same kept messages. The four marker texts of OpenCode 2.2.7 identify a client
+   message, and a client message starts no task. A fact from before the newest checkpoint gets the mark
+   `from before compaction` (Part 3, sections 3.4 and 3.6). At `d13-A-s1` turn 13, the packet now keeps the 4
+   file rows and the 3 command rows of turn 12. Checks: `test_a_checkpoint_of_the_client_keeps_the_earlier_facts`,
+   `test_a_repeat_from_before_a_checkpoint_has_the_mark` and
+   `test_the_replay_keeps_the_prefix_and_does_not_write_over_its_input`.
+3. **The work state.** A failure stays open until the same command succeeds (Part 3b, section 3b.5). At
+   `d04-A-s2` turn 6, the packet now has the open failure. In the 352 replayed turns, 157 packets have an open
+   failure line. A file that the request names gets a line before its first tool call (Part 3a, section 3a.5).
+   The "last changed" line now says "The last write or edit of `<file>` in this task was in step N", with the
+   commands after it. Check: `test_work_state_reads_the_order_of_the_calls`.
+4. **Both limits of arm C before each engine request.** The packet goes below the cap first: the oldest file
+   copies go, then the middle of the packet. The system text, the tools and the latest three steps stay
+   intact. If the prompt is still over the cap, the endpoint sends no engine request. The client gets error
+   400 with the type `exceed_context_size_error`. A repair gets the same size check, and a repair over the cap
+   is not sent. The estimate is a fixed 4 characters for each token, in the endpoint and in the replay
+   (decision 4). In the case of the review (12 shell commands of about 2,000 characters, and results of 5,000
+   characters for the last three), the estimate goes from 13,966 to 11,046 tokens, and the last three steps
+   and the 12 tools do not change.
+5. **The mask of arm B.** Each old result becomes one line:
+   `[result removed: <tool> of <subject>, N lines]`. The subject is the first line of the command, at most 120
+   characters. The call id and the result id stay. In the 352 work requests of the 20 sessions, the mask
+   replaces 1,695 results. None has a line break, and the longest line has 121 characters.
+6. **The form gate reads the tool definitions of the pinned client.** It checks nested required fields,
+   types, allowed values, minimum and maximum values, lengths, item counts, patterns and fields that a
+   definition does not name. The error names the exact field, for example
+   `the required field "questions[0].question" is missing`. Check:
+   `test_the_arguments_follow_each_rule_of_the_tool_definitions`.
+7. **Private evidence.** The artifact folder and its subfolders have the mode 0700, and each file has 0600.
+   A search for files that other users can read finds 0. The endpoint, the relay, the replay and the client
+   script make their outputs with the file mode mask 077. Each listener uses 127.0.0.1 or a socket file. The
+   replay refuses an output path that is its input before it opens the output. The client script needs a new
+   output folder, so it removes no file of an earlier run.
+8. **The hand-over.** The slot relay gives arm A separate slots, and arm A still does not use the
+   prototype. The README gives the engine command and the launch block. The slot evidence with the stock
+   engine and the real client check are recorded above, before any arm comparison. The approval and
+   hand-over claims are removed until the person comparison passes. The digest of the replay at `889fbe00` is
+   corrected (it ends in `d8360e`). The pull request gets the closing line of the issue only when the item is
+   complete.
 
 ## The capture manifest
 
 I pinned this manifest before the first replay of a calibration session. The source is the selected
-calibration of [#1090](https://github.com/inferstep/ATLAS/issues/1090): 48 recorded sessions of arm A, 24
-tasks with 2 seeds each. The harness of #1088 wrote them, with a clean client in its client image.
+calibration of #1090: 48 recorded sessions of arm A, 24 tasks with 2 seeds each. The harness of #1088 wrote
+them, with a clean client in its client image.
 
 | Item | Value |
 |---|---|
@@ -158,130 +255,116 @@ paths, user names and key patterns found nothing (Part 3, section 3.14 of the pl
 ## The replay of the 20 sessions
 
 `replay.py` ran on each of the 20 source files with no model. Each output file has one ledger line for each
-work request, with the ledger and the packet of that turn. Two replays gave the same 20 files.
+work request, with the ledger and the packet of that turn. At each reviewed revision, my replay and the
+replay of the second reviewer gave the same 20 files. At `756018e2`, the 352 replayed turns have 0 cut packets and 0 turns over the cap.
 
-| Revision | Outputs | Digest list in the artifact folder |
+| Revision | Digest list in the artifact folder | SHA-256 of the digest list |
 |---|---|---|
-| `889fbe00` | `calibration-replay/replay/` | `calibration-replay/replay.sha256` (SHA-256 `8f36ee32...4b0ef21`) |
-| `875da254` | `calibration-replay/replay-875da254/` | `calibration-replay/replay-875da254.sha256` (SHA-256 `1f242d0e...60b4ef21`) |
+| `889fbe00` | `calibration-replay/replay.sha256` | `8f36ee32...13d8360e` |
+| `875da254` | `calibration-replay/replay-875da254.sha256` | `1f242d0e...60b4ef21` |
+| `6b39ee39` and `7df84425` | `calibration-replay/replay-6b39ee39.sha256`, `replay-7df84425.sha256` | `3da8cdf5...bb6dfc73` |
+| `ba6ca730` to `756018e2` | `calibration-replay/replay-ba6ca730.sha256` to `replay-756018e2.sha256` | `197e531a...c0aa52af` |
+
+From `ba6ca730` to `756018e2`, the 20 replay outputs are the same, because only the README and one comment
+changed.
 
 ## The 60 comparisons
 
-**Method.** Ten readers each compared two sessions, at the three turns of the manifest. A reader got the
-transcript of the recorded request and the replay line of that turn. The reader derived the expected facts
-of each registered field from the transcript and the README field list, and then compared them fact by fact.
-The readers did not read the code of the prototype, this report or the reviews. Each row has the session, the
-turn, the request number, the source reference, the expected facts, the observed facts, the incorrect facts,
-the missing facts, the ambiguities, the packet notes and the result.
+**The person comparison at `756018e2`: not done.** The comparison set is in `calibration-replay/` in the
+artifact folder:
 
-**The first round, at `889fbe00`.** 55 turns were correct, and 5 turns had an incorrect fact: `d13-A-s1`
-turn 13, `d23-A-s2` turns 20 and 30, and `d25-A-s1` turns 20 and 29. All 5 faults are in the field "rules"
-of a task. All 5 have one cause: the parser ended a rule sentence only at a full stop with a space, so a
-heading, a tag or a list item on the next line went into the rule. No fact was missing.
+| File | SHA-256 |
+|---|---|
+| `comparison-sheet-756018e2.csv`: 60 rows with the session, the turn, the request, the source reference and the ledger file, and empty columns for the expected facts, the observed facts, the incorrect facts, the missing facts and the result | `cbd5528c35c2bca0f3a35242e66b67bdc83a5005295ca610c59498be1ca10863` |
+| `comparison-instructions-756018e2.md`: the steps and the pass rule for the person | `d790a743855022cde8e2d3eed82779dab52a807690ef397db6964132c22183e1` |
+| `comparison-inputs-756018e2.sha256`: the digest list of the 120 input files and the README copy | `b989a3c4dd24eb514f93d42351dfae583b509953e9ab21215bbe398d5813c23d` |
 
-**The replacement revision `875da254`.** A sentence now also ends at a line end, unless the next line starts
-with a small letter. In the 52 distinct user messages of the 20 sessions, each of the 148 line ends with no
-end mark before it comes after a heading (98), a tag (46) or a list item (4). The revision also corrects the
-4 faults of the second review at `889fbe00`. The replay at `875da254` changed the 5 faulty turns in the
-field "rules" only. The 55 other selected turns have the same replay line at both revisions, packet included,
-so their comparisons apply to `875da254` without change. The same readers then compared the 5 changed turns
-again, and found all 5 correct.
+For each turn, the inputs have the transcript that the ledger read (the kept messages and the request
+messages) and the replay line of that turn. The source reference of each row names the source file, the
+request and the kept messages. The person writes the expected and the observed facts of each registered field,
+and then signs the file `comparison-signature-756018e2.txt` with the sentence "I compared all 60 rows
+myself against the source sessions." The rows hold text of the private task set, so they stay in the artifact
+folder (decision 15).
 
-**The result at `875da254`: 60 of 60 correct, 0 incorrect facts, 0 missing facts.**
+**Review metadata.** The README of the prototype registered this rule before the person comparison
+(decision 16). Four values only locate or repeat a registered fact: `steps[].message`,
+`client_messages[].message`, `calls[].signature` and `calls[].exit`. The person checks each one. A false
+value is an incorrect fact. A value that is not there is not a missing fact. A message index counts from 0 in
+the messages that the ledger read: the kept messages, then the request messages.
 
-| Session | Turns | Reader | First round at `889fbe00` | Result at `875da254` |
-|---|---|---|---|---|
-| `d01-A-s1` | 2, 4, 6 | Reader 3 | 3 correct | 3 correct |
-| `d02-A-s2` | 3, 6, 9 | Reader 8 | 3 correct | 3 correct |
-| `d04-A-s2` | 3, 6, 9 | Reader 10 | 3 correct | 3 correct |
-| `d05-A-s1` | 3, 6, 9 | Reader 2 | 3 correct | 3 correct |
-| `d07-A-s1` | 1, 2, 3 | Reader 1 | 3 correct | 3 correct |
-| `d08-A-s1` | 3, 6, 9 | Reader 4 | 3 correct | 3 correct |
-| `d11-A-s1` | 6, 11, 16 | Reader 7 | 3 correct | 3 correct |
-| `d12-A-s1` | 5, 10, 14 | Reader 2 | 3 correct | 3 correct |
-| `d13-A-s1` | 5, 9, 13 | Reader 7 | Turn 13 incorrect | 3 correct |
-| `d14-A-s1` | 3, 5, 7 | Reader 5 | 3 correct | 3 correct |
-| `d15-A-s1` | 5, 9, 13 | Reader 4 | 3 correct | 3 correct |
-| `d17-A-s1` | 5, 9, 13 | Reader 9 | 3 correct | 3 correct |
-| `d21-A-s1` | 10, 20, 30 | Reader 6 | 3 correct | 3 correct |
-| `d22-A-s1` | 10, 20, 30 | Reader 5 | 3 correct | 3 correct |
-| `d23-A-s2` | 10, 20, 30 | Reader 9 | Turns 20 and 30 incorrect | 3 correct |
-| `d25-A-s1` | 10, 20, 29 | Reader 1 | Turns 20 and 29 incorrect | 3 correct |
-| `d26-A-s1` | 10, 20, 30 | Reader 6 | 3 correct | 3 correct |
-| `d27-A-s1` | 8, 15, 22 | Reader 10 | 3 correct | 3 correct |
-| `d29-A-s1` | 10, 20, 30 | Reader 8 | 3 correct | 3 correct |
-| `d30-A-s1` | 10, 20, 30 | Reader 3 | 3 correct | 3 correct |
-
-The 60 rows are in `calibration-replay/comparisons.jsonl` in the artifact folder (SHA-256
-`eef48eddbd436477bf6e4992f8e2a9c22ac93177858416f60fd09436b75f32c3`). Each row also names the revision of its
-comparison and its ledger input. The rows hold text of the private task set, so they stay there (decision 15).
-
-**Ambiguities.** The rows have 290 ambiguity notes. Each one gives a case where the field list allows more
-than one reading, and the reading of the reader. None was counted as a fault. Two kinds came from most
-readers:
-
-- The ledger has three helper values that the field list does not name: the message number of a step, and
-  the signature and the exit code of a call. The readers found each value true.
-- The README does not list the commands that the ledger reads as "changes no file". Each reader read this
-  from the transcript, and each reading agreed with the marks.
-
-**Packet notes.** The readers also read the packet, the text that the model sees. These notes do not change
-the result, but #1092 should know them. 26 notes are in 19 rows. 6 notes say only "no contradiction".
-
-- Format (13 notes): the first line of a command result loses its leading spaces, and a list rule shows
-  two list marks.
-- After the client summary of a long session (4 notes): the packet shows the summary as the request, says
-  that task 1 changed no file, and counts repeats only after the summary. The ledger reads only what the
-  client sends, and the summary replaces the earlier steps.
-- One packet line said that the task last changed a file in step 14. A command replaced the file in step 15.
-  The copy has the correct mark, but the line counts only `write` and `edit`.
-- One result in the work state was cut inside a line.
-- One note was an ambiguity about `sort` and `uniq`. Both can write a file, so the mark is correct.
+**The earlier rounds by AI agents.** Ten agent readers compared the 60 turns at `889fbe00` (5 incorrect turns,
+one cause in the field "rules") and again at `875da254` (60 correct). The third board review showed that
+these rounds missed facts: at `d13-A-s1` turn 13, a round marked an empty file table correct. These rounds
+are not the acceptance. Their rows stay in the artifact folder (`comparisons.jsonl`, SHA-256
+`eef48eddbd436477bf6e4992f8e2a9c22ac93177858416f60fd09436b75f32c3`).
 
 ## The second review
 
 The second reviewer did not write the parser and was not a reader of the comparisons. The reviewer did not
-read this report, the comparisons or the earlier reads. The reviews are in `calibration-replay/parser-review/`
-in the artifact folder.
+read this report or the comparisons. The reviews are in `calibration-replay/parser-review/` in the artifact
+folder. At each revision, the reviewer verified the bundle digest, made a new checkout, ran the checks and
+compared the 20 replay digests.
+
+| Revision | File | SHA-256 | Result |
+|---|---|---|---|
+| `889fbe00` | `review-889fbe00.md` | `5d24ad46...76787805` | 4 faults, corrected in `875da254` |
+| `875da254` | `review-875da254.md` | `e1fd1d9a...0b975300` | 2 faults in the name rule for Go and TypeScript, recorded (decision 14) |
+| `6b39ee39` | `review-6b39ee39.md` | `74fa6372...902a35c0` | Not accepted: 2 faults in the packet text, corrected in `ba6ca730` |
+| `ba6ca730` | `review-ba6ca730.md` | `8d71f833...dde831a1` | Accepted: 0 new faults, 1 new hypothesis |
+| `2a1e11cf` | `review-2a1e11cf.md` | `8a61e262...134ad08e` | Accepted for the code and the replay. One README sentence was wrong. |
+| `f1fbe443` | `review-f1fbe443.md` | `6fff7e5f...45a1f41c` | Accepted. One text point about the launch block. |
+| `06c933f1` | `review-06c933f1.md` | `21abb545...a925a8e9` | Accepted |
+| `756018e2` | `review-756018e2.md` | `a78f519d...0ab72128` | Accepted |
 
 ### At `889fbe00`
 
-File `review-889fbe00.md`, SHA-256 `5d24ad4653cc185c59fd116596b26210a29e03b62b6511b54aa3aeec76787805`.
+4 faults, each reproduced with a minimal transcript:
 
-- The bundle digest was correct. A new checkout gave the commit. The 20 checks passed. The 20 replay digests
-  were equal to `replay.sha256`.
-- 4 faults, each reproduced with a minimal transcript:
-  1. The snapshot rule applied to each command, so `diff -u` gave a false mark "can be old".
-  2. The name rule did not read some Go `const` and `var` lines, and JavaScript names with `$`.
-  3. A `shell` call with no command text, which the client did not run, got a command row. This occurs in
-     one source session.
-  4. A replace-all edit could make a wrong copy with no mark, because a read does not show if the file ends
-     with a line end.
-- Note N1, not counted: `rm -i` with no answer keeps the file, but the ledger removes the copy.
+1. The snapshot rule applied to each command, so `diff -u` gave a false mark "can be old".
+2. The name rule did not read some Go `const` and `var` lines, and JavaScript names with `$`.
+3. A `shell` call with no command text, which the client did not run, got a command row.
+4. A replace-all edit could make a wrong copy with no mark, because a read does not show if the file ends
+   with a line end.
 
-`875da254` corrects faults 1 to 4. For fault 4, the copy now gets the mark "can be old".
+Note N1, not counted: `rm -i` with no answer keeps the file, but the ledger removes the copy. `875da254`
+corrects faults 1 to 4.
 
 ### At `875da254`
 
-File `review-875da254.md`, SHA-256 `e1fd1d9a89aa2ead67317836603575dafd659e129620f71d925153490b975300`.
+2 faults, each reproduced with a minimal transcript. Neither occurs in the 20 sessions:
 
-- The bundle digest was correct. A new checkout gave the commit with a clean work tree. The 20 checks passed.
-  The 20 replay digests were equal to `replay-875da254.sha256`.
-- Each correction removes its fault and agrees with the README. The reviewer accepted the mark "can be old"
-  for fault 4, because the transcript cannot show the last line end.
-- Between the two replays, only the rules and the empty command row of one session changed. No file row and
-  no step changed.
-- 2 faults, each reproduced with a minimal transcript. Neither occurs in the 20 sessions:
-  5. Some Go `var` lines give no name: a line comment after the type, a function type or a channel type.
-     `889fbe00` has the same fault.
-  6. TypeScript `export const enum Direction {` gives the false name `enum`. The new Go rule of `875da254`
-     causes it.
-- Notes, not counted: N1 has not changed. A replace-all edit whose old text has only line ends can make a
-  wrong copy with no mark.
-- Not checked by the reviewer: a time limit, an interrupted call, a result with more than 1 replacement,
-  files with Windows line ends, and the name rule for other languages.
+5. Some Go `var` lines give no name: a line comment after the type, a function type or a directional
+   channel type.
+6. TypeScript `export const enum Direction {` gives the false name `enum`.
 
-I did not correct faults 5 and 6 (decision 14).
+The README of the prototype lists both as known limits (decision 14).
+
+### At `6b39ee39`
+
+The reviewer read `ledger.py` in full and the packet lines of `prompt.py`. 2 faults, both in the 20
+sessions:
+
+1. A Repeat line had no mark `from before compaction`: 115 lines in 45 packets of 6 sessions.
+2. The line "The request names `<name>`: no call showed it." was false when a shell command showed the file.
+
+`ba6ca730` adds the mark to the Repeat line, and the line now says "no read, write or edit call showed it".
+The reviewer also gave 9 hypotheses (a to i) that it did not confirm. Hypothesis i (the message index) is
+closed by a README rule. Hypothesis b is note N1. The forms of the others do not occur in the 20 sessions
+(decision 19).
+
+### At `ba6ca730`
+
+Both faults are corrected. Between the replays of `6b39ee39` and `ba6ca730`, 293 packets changed, only in
+the two line kinds. No ledger field changed. One new hypothesis (j): a read of a named directory, or of a
+named file that is not text, makes no file row, so the line "no read, write or edit call showed it" is then
+false. In the 48 recorded sessions, 0 of the 1,638 lines of this kind have a read call of that name. The
+README of the prototype lists it as a known limit.
+
+### At `2a1e11cf`, `f1fbe443`, `06c933f1` and `756018e2`
+
+These revisions change only the README and one comment. The reviewer confirmed that no rule changed and
+that each new README sentence agrees with the code and the harness. The text points that the reviewer found
+(a wrong sentence about Go channel types, and the launch block) are corrected in the next revision.
 
 ## Earlier parser reads
 
@@ -342,58 +425,68 @@ changed". The registered field counts only `write` and `edit`, and the README of
 
 The README of the prototype has the list of registered fields, the transcript event that supports each
 field, and the rules for unknown and old values. I wrote the list before any calibration session was
-replayed. The parser reviews changed the support rules, not the field list, with one addition: each call has
-an `order` number. At `875da254`, the README also says that a call with no command text gives no command row,
-and when a replace-all edit marks a copy "can be old".
+replayed. The parser reviews changed the support rules, not the field list, with these additions: each call
+has an `order` number, the ledger has the client messages and the kept messages of a session, and a fact
+from before the newest checkpoint has the mark `from before compaction`. The section "Review metadata" names
+the four values that only locate or repeat a fact.
 
 ## Decisions
 
 Each decision is inside the planned scope. The README of the prototype gives the options and the reasons of
-decisions 1 to 10. I decided 13 to 16 by Part 8, section 8.9 of the plan.
+the design decisions in its own numbered list. I decided 14 to 19 by Part 8, section 8.9 of the plan.
 
 1. Python with the standard library only.
 2. Measure the result texts of the real client before the parser reads them.
-3. A step is one assistant message with its tool results. A task starts at each user message.
-4. The token estimate starts at 4 characters for each token. The endpoint corrects it from the engine count.
+3. A step is one assistant message with its tool results. A task starts at each user message of the user,
+   not at a message of the client.
+4. The token estimate is a fixed 4 characters for each token, in the endpoint and in the replay. Part 3b
+   gives this rule for the capped replay, and the replay must give the packet that the endpoint sent. In the
+   work requests of the 20 sessions, the real ratio was 3.10 to 7.99. At 3.10, a prompt of 16,384 estimated
+   tokens is about 21,200 real tokens. With 4,096 output tokens, this is below the slot size of 32,768.
 5. The packet is one user message after the system text, with the stable parts first.
 6. The packet has a file copy only if the copy is older than the recent steps. Above the cap, the oldest
-   file copies go first, then the middle of the largest recent result.
+   file copies go first, then the middle of the packet. Then, if the prompt is still over the cap, the client
+   gets the context error and the engine gets no request.
 7. A repair request shows the rejected reply as text and the exact error.
-8. A repair gets what is left of the output limit of the client. The endpoint sends work requests and side
-   calls to different engine slots.
+8. A repair gets what is left of the output limit of the client. Work requests and side calls go to
+   different engine slots in each arm: the endpoint sets the slot in arms B and C, and the slot relay sets it
+   in arm A.
 9. The ledger gives no end state of a task and no test outcome. No rule can read them yet.
 10. After the review: where a rule cannot know, the copy is "can be old".
 11. After the second read: a faster replacement revision is better than a fault that the 60 comparisons find.
     So I asked for the read while the calibration sessions do not exist.
-12. After the third read: no more reads of this kind before the calibration sessions exist. Each read found
-    fewer faults that a real session is likely to meet (3 of 7 in the third read). The 60 comparisons and the
-    second reviewer are the registered checks.
-13. **Who compares and who reviews.** The check says that a person compares. The options were the owner, me,
-    or independent AI agents. Section 8.9 does not list this work as an item for the owner, and I wrote the
-    parser, so I am not independent. I chose ten AI agent readers and one AI agent reviewer. None of them wrote
-    the parser or saw my conclusions, and the readers did not read the code. The aim of the check is an
-    independent comparison with the transcript, and this keeps Phase 0 moving (rule 3). No person read the
-    rows. The owner can change this decision. Then a person reads the 60 rows in the artifact folder.
-14. **Faults 5 and 6 of the second review stay open.** The options were a third replacement revision, with a
-    new bundle, a new replay and a new review, or a record of the faults. I chose the record. Neither fault
-    occurs in the 20 sessions. P0-5 runs the 24 tasks of the development split (Part 5, section P0-5). Their
-    folders have no Go, TypeScript or JavaScript file. The tool calls of the 48 recorded sessions name no Go file
-    and no TypeScript file. Each of the last four reads found new rare forms of the line rule for names, and each
-    new revision starts the review again. The stop rule: correct a parser fault only when it occurs in the
-    sources or can occur in the tasks of P0-5. If a run of P0-5 writes Go or TypeScript, the report of #1092
-    must name these faults.
+12. After the third read: no more reads of this kind before the calibration sessions exist. The 60
+    comparisons and the second reviewer are the registered checks.
+13. Withdrawn. This decision put AI agents in place of the person who compares. Part 5, P0-5 requires a
+    person, and section 8.9 gives no exception.
+14. **Faults 5 and 6 of the second review stay open.** Neither fault occurs in the 20 sessions. The tasks of
+    P0-5 have no Go, TypeScript or JavaScript file. The stop rule: correct a parser fault only when it occurs
+    in the sources or can occur in the tasks of P0-5. If a run of P0-5 writes Go or TypeScript, the report of
+    #1092 must name these faults.
 15. **The full rows stay in the artifact folder.** The expected and observed facts quote the task text of the
     private task set. This report gives the results only.
-16. **The helper values are not incorrect facts.** The step message number, the call signature and the call
-    exit code are not in the field list. Each reader found them true. They do not add a fact that the
-    transcript does not support.
+16. **Review metadata.** This replaces the earlier decision 16, which exempted three values after the
+    scoring. The README of the prototype names the four values before the person comparison, and one rule
+    applies to each row: a false value is an incorrect fact, and a value that is not there is not a missing
+    fact.
+17. **The engine.** The options were the image of the engine conformance run or the engine of the calibration
+    runs. I chose the calibration engine, because the recorded sessions of the replay come from it. Then arm A
+    differs from the calibration only by the slot field.
+18. **Text corrections before the person comparison.** A README sentence that a reviewer finds wrong gets a
+    new revision before the person starts, with a new bundle, the same replay check and a short review. After
+    the person starts, a new revision needs a new comparison of each changed turn.
+19. **Hypotheses a to h of the review at `6b39ee39` stay as hypotheses.** The reviewer did not confirm them,
+    and their forms do not occur in the 20 sessions. The stop rule of decision 14 applies. The review file
+    keeps them for #1092.
 
 ## What is open
 
-1. **The slot field with a real engine.** The endpoint sends `id_slot`. No real llama-server has received it
-   yet, because no check of this report used the graphics processor. The first run of #1092 with a real
-   engine shows the result.
-2. **The hand-over to [#1092](https://github.com/inferstep/ATLAS/issues/1092).** Use the bundle
-   `p0-5-1091-875da254.bundle` and the launch commands above. Read the packet notes and decision 14 before
-   the runs.
-3. **Faults 5 and 6 and note N1.** They stay in the pinned revision (decision 14).
+1. **The person comparison.** A person must compare the 60 turns at `756018e2` and sign. If a row is
+   incorrect or has a missing fact, the prototype fails this check. Then a correction needs a replacement
+   revision, the affected review and a new comparison of the changed turns.
+2. **One turn over the cap.** In the 48 recorded calibration sessions, 1 of the 790 work turns is over the
+   cap in arm C: `d25-A-s2` turn 14. Arm C sends the context error there, and the engine gets no request.
+   This session is not one of the 20. The report of [#1092](https://github.com/inferstep/ATLAS/issues/1092)
+   should say if a run meets this case.
+3. **Known limits.** Faults 5 and 6, note N1, hypothesis j and hypotheses a to h stay (decisions 14 and 19).
+   The README of the prototype lists the limits.
