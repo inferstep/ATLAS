@@ -3,11 +3,13 @@
 Issue: [#1091](https://github.com/inferstep/ATLAS/issues/1091), row 0.3 of the 4.0 plan, part of
 [#1086](https://github.com/inferstep/ATLAS/issues/1086).
 
-**Result: not accepted yet.** At the final revision `c2204f0b`, each acceptance check passes except one: a
-person has not compared the 60 selected turns with the source sessions. The comparison sheet, the inputs and
-the instructions are ready at `c2204f0b`. The prototype passes only when a person signs 60 correct rows, with
-0 incorrect facts and 0 missing registered facts. The runs of
-[#1092](https://github.com/inferstep/ATLAS/issues/1092) wait for that signed comparison.
+**Result: accepted.** At the final revision `c2204f0b`, both acceptance checks of the plan pass (Part 5,
+section 5.4, P0-5). The replay of the 20 recorded calibration sessions through arm C with no model passes. The
+second review of the ledger parser accepts `c2204f0b`. The other checks of the issue also pass. The plan moved
+the person comparison of the ledger with the transcripts to a later test in a different form. That test is
+pending: no person did the comparison, and no person signed it. The runs of
+[#1092](https://github.com/inferstep/ATLAS/issues/1092) can start from `c2204f0b` and its bundle (see "The
+handoff to #1092").
 
 An earlier version of this report said "accepted at `875da254`". The third board review withdrew that result.
 It found faults in the compaction, the work state, the token cap, the masking, the form gate, the private
@@ -23,6 +25,9 @@ correction and its check. The repeat review of the corrections at `b001707a` fou
 The fifth board review read `d6c74ac4`. It found that the record of a repair did not have the changes to the
 prompt of that repair. `c2204f0b` records them. The section "The changes after the fifth board review" gives
 the correction and its check.
+
+The earlier versions of this report required a signed person comparison before the result and before #1092.
+That requirement is historical. The section "The rule change of the plan" gives the change.
 
 The prototype is throwaway code of Phase 0. It is not the product proxy. This report is the only file that
 this item adds to the repository.
@@ -163,7 +168,9 @@ repairs in a record.
 
 ## Results of the acceptance checks
 
-"Scripted engine" is a small server that answers from a list. Only the slot check used a model.
+"Scripted engine" is a small server that answers from a list. Only the slot check used a model. The 2
+acceptance checks of the plan are the replay row and the second reviewer row. The other rows are the checks
+of the issue.
 
 | Acceptance check | Result | Evidence |
 |---|---|---|
@@ -175,12 +182,43 @@ repairs in a record.
 | C's extra facts | Pass | Checks `test_packet_facts_and_recent_steps`, `test_work_state_reads_the_order_of_the_calls`, `test_a_checkpoint_of_the_client_keeps_the_earlier_facts`, `test_a_repeat_from_before_a_checkpoint_has_the_mark` and `test_a_subagent_session_does_not_change_the_facts_of_its_parent`. |
 | C keeps the tool definitions, the recent steps and the token cap | Pass | Checks `test_arm_c_sends_the_packet_the_tools_and_the_recent_steps`, `test_long_commands_stay_out_of_the_packet_and_the_recent_steps_stay_complete`, `test_the_old_copies_go_first_then_the_middle_of_the_packet`, `test_a_cut_of_the_packet_does_not_reach_the_current_request`, `test_the_cut_goes_on_when_a_larger_size_cuts_the_same_lines`, `test_arm_c_sends_no_request_that_is_over_the_cap` and `test_a_count_that_the_engine_refuses_goes_to_the_client_and_the_record`. The recent steps are 3, also after a checkpoint of the client. The cap is 16,384 tokens, as the engine counts them. |
 | Replay 20 calibration sessions through C with no model | Pass | See "The replay of the 20 sessions". |
-| A person makes 60 comparisons, with zero incorrect and zero missing facts | **Not done** | The sheet and the inputs are ready at `c2204f0b`. No person has compared them. See "The 60 comparisons". |
-| A second reviewer reads the ledger parser at the same commit | Done | Each revision from `889fbe00` got a review. See "The second review". |
+| A person makes 60 comparisons, with zero incorrect and zero missing facts | Historical: not a check now | The plan moved this comparison to a later test in a different form. That test is pending. No person did or signed the comparison. See "The rule change of the plan". |
+| A second reviewer reads the ledger parser at the same commit | Pass | Each revision from `889fbe00` got a review. The review of `c2204f0b` accepts it. See "The second review". |
 | The affected review is repeated on each replacement revision | Done | Reviews at `6b39ee39`, `ba6ca730`, `2a1e11cf`, `f1fbe443`, `06c933f1`, `756018e2`, `b001707a`, `d6c74ac4` and `c2204f0b`. |
 | The reviewer verifies that the bundle can reproduce the replay | Pass | At each reviewed revision: the bundle digest, a new checkout, the checks and the 20 replay digests. |
 | The board diff contains only the report | Pass | `git diff --stat origin/dev...gf-259` shows this file only. |
 | The experiment commit is outside the board branch's ancestry | Pass | `git merge-base --is-ancestor c2204f0b gf-259` gives "no". The same is true for each earlier experiment commit. |
+
+## The handoff to #1092
+
+The runs of P0-5 ([#1092](https://github.com/inferstep/ATLAS/issues/1092)) use this revision:
+
+- The commit `c2204f0b75b39a76cd6d4eda59f2ca30949f3bcf` on the local branch `experiments/p0-5-1091`.
+- The bundle `p0-5-1091-c2204f0b.bundle`, SHA-256
+  `0dec2eabd7b0dc3a4de9d23241475635beb005599d4f7f338edde782486d64e3`. Its base commit on `dev` is
+  `fca6942c02a1daac512f970d842b72c07ace1595`.
+- The engine and the launch commands of "The engine and the arms".
+
+The bundle is verified. A new checkout from the bundle passes the 34 checks, and the replay gives the 20
+digests of `calibration-replay/replay-c2204f0b.sha256`. The second reviewer did these steps again in its own
+checkout. The board review checked the bundle, the review and the 20 digests again after the rule change. No
+signature holds the runs. The report of #1092 must name a known limit of "What is open" when a run meets it.
+
+## The rule change of the plan
+
+After the fifth board review, the plan changed the acceptance check of P0-5 (Part 5, section 5.4). The check
+now has 2 parts:
+
+1. Replay all 20 recorded calibration sessions through arm C without a model.
+2. A second reviewer reads the ledger parser.
+
+Both parts pass at `c2204f0b`. The plan moved the person comparison of the ledger with the transcripts to a
+later test in a different form. That test is pending. No person did the comparison, and no person signed it.
+The plan records the result of the prototype without a comparison sheet or a signature.
+
+The earlier text of this report requires a signed person comparison before the result or before #1092. That
+text is historical. It gives the rule at the time of each review. The comparison set at `c2204f0b` stays in
+the artifact folder. The later test can use it or a different form.
 
 ## The changes after the fifth board review
 
@@ -201,9 +239,10 @@ The board review of `d6c74ac4` asked for 2 changes.
    recent assistant messages, and the template text of the repair prompt has none of it. The template code
    was not read.
 2. **The person comparison.** It is not done. Part 5, P0-5 of the plan requires a person, and no agent takes
-   the place of the person (decision 13). The comparison set is new at `c2204f0b` (see "The 60
-   comparisons"). The parser review and the bundle replay are repeated at `c2204f0b` (see "The
-   second review"). The runs of #1092 wait for the signed comparison.
+   the place of the person (decision 13). The comparison set is new at `c2204f0b` (see "The 60 comparisons").
+   The parser review and the bundle replay are repeated at `c2204f0b` (see "The second review"). The runs of
+   #1092 wait for the signed comparison. (Historical. The plan later moved the person comparison to a later
+   test; see "The rule change of the plan".)
 
 ## The changes after the fourth board review
 
@@ -264,9 +303,9 @@ its check then failed.
    exits with 1. On the original log, it exits with 0 and gives the 12 assignments.
 8. **The person comparison.** It is not done. The comparison set is new at `d6c74ac4` (see "The 60
    comparisons"). The 60 transcripts and the 60 ledgers are the same as at `756018e2`, and only the packets
-   changed. The parser review and the bundle replay are repeated at `b001707a` and `d6c74ac4` (see "The
-   second review").
-   The runs of #1092 wait for the signed comparison.
+   changed. The parser review and the bundle replay are repeated at `b001707a` and `d6c74ac4` (see "The second
+   review"). The runs of #1092 wait for the signed comparison. (Historical. The plan later moved the person
+   comparison to a later test; see "The rule change of the plan".)
 
 ### The corrections after the review at `b001707a`
 
@@ -301,7 +340,8 @@ The board review of the report at `1d9ed330` and of `875da254` asked for 8 chang
 1. **A person compares.** Decision 13 is withdrawn. The sheet, the inputs and the instructions for a person
    are ready at `756018e2` (see "The 60 comparisons"). The README of the prototype registers the review
    metadata before the new comparison (decision 16). The independent parser review stays, and each
-   replacement revision got the affected review again.
+   replacement revision got the affected review again. (Historical. The plan later moved the person
+   comparison to a later test; see "The rule change of the plan".)
 2. **Facts stay after a client summary.** The endpoint keeps the messages of each session. When the first user
    message of a request is a checkpoint of the client, the ledger reads the kept messages first, then the
    request. The replay uses the same kept messages. The four marker texts of OpenCode 2.2.7 identify a client
@@ -343,7 +383,8 @@ The board review of the report at `1d9ed330` and of `875da254` asked for 8 chang
    engine and the real client check are recorded above, before any arm comparison. The approval and
    hand-over claims are removed until the person comparison passes. The digest of the replay at `889fbe00` is
    corrected (it ends in `d8360e`). The pull request gets the closing line of the issue only when the item is
-   complete.
+   complete. (Historical. After the rule change of the plan, the item is complete, and "The handoff to #1092"
+   gives the hand-over.)
 
 ## The capture manifest
 
@@ -428,8 +469,10 @@ are the same again, because only the record of a repair changed, and the replay 
 
 ## The 60 comparisons
 
-**The person comparison at `c2204f0b`: not done.** The comparison set is in `calibration-replay/` in the
-artifact folder:
+**Historical. The person comparison is not a check of P0-5 now.** The plan moved it to a later test in a
+different form (see "The rule change of the plan"). That test is pending. No person did the comparison, and no
+person signed it. This section gives the comparison set as the earlier rule required it. The comparison set
+is in `calibration-replay/` in the artifact folder:
 
 | File | SHA-256 |
 |---|---|
@@ -667,10 +710,12 @@ the design decisions in its own numbered list. I decided 14 to 20 by Part 8, sec
 10. After the review: where a rule cannot know, the copy is "can be old".
 11. After the second read: a faster replacement revision is better than a fault that the 60 comparisons find.
     So I asked for the read while the calibration sessions do not exist.
-12. After the third read: no more reads of this kind before the calibration sessions exist. The 60
-    comparisons and the second reviewer are the registered checks.
-13. Withdrawn. This decision put AI agents in place of the person who compares. Part 5, P0-5 requires a
-    person, and section 8.9 gives no exception.
+12. After the third read: no more reads of this kind before the calibration sessions exist. The 60 comparisons
+    and the second reviewer are the registered checks. (Historical. The plan later moved the person comparison
+    to a later test; see "The rule change of the plan".)
+13. Withdrawn. This decision put AI agents in place of the person who compares. Part 5, P0-5 required a
+    person, and section 8.9 gave no exception. (Historical. The plan later moved the person comparison to a
+    later test; see "The rule change of the plan".)
 14. **Faults 5 and 6 of the second review stay open.** Neither fault occurs in the 20 sessions. The tasks of
     P0-5 have no Go, TypeScript or JavaScript file. The stop rule: correct a parser fault only when it occurs
     in the sources or can occur in the tasks of P0-5. If a run of P0-5 writes Go or TypeScript, the report of
@@ -686,30 +731,31 @@ the design decisions in its own numbered list. I decided 14 to 20 by Part 8, sec
     differs from the calibration only by the slot field.
 18. **Text corrections before the person comparison.** A README sentence that a reviewer finds wrong gets a
     new revision before the person starts, with a new bundle, the same replay check and a short review. After
-    the person starts, a new revision needs a new comparison of each changed turn.
+    the person starts, a new revision needs a new comparison of each changed turn. (Historical. The plan later
+    moved the person comparison to a later test; see "The rule change of the plan".)
 19. **Hypotheses a to h of the review at `6b39ee39` stay as hypotheses.** The reviewer did not confirm them,
     and their forms do not occur in the 20 sessions. The stop rule of decision 14 applies. The review file
     keeps them for #1092.
-20. **The stop rule after four board reviews.** Each review found faults, so I checked the loop. Each fault
-    of the fourth review is a confirmed fault of the prototype code, and no fault was a limit of the model.
-    Each correction has a check that fails without it. The 60 ledgers did not change. From now on, a new
-    revision corrects only a fault that changes a fact or a packet of the 60 selected turns, or that changes
-    what a run of #1092 sends to the engine. Other faults go to the known limits of the README. The next
-    point of decision is the signed person comparison. The 2 faults of the review at `b001707a` meet this
-    rule: the first can refuse a request of a run, and the second loses the record of a request. Its 2
-    hypotheses do not meet it. The rest of fault 2 at `d6c74ac4` does not meet it: the reviewer did not get
-    it through the documented launch, and the pinned engine gave a `prompt` field in each count of the real
-    runs. The fault of the fifth board review does not change what a run sends to the engine. I corrected it
-    because the board asked for the correction before #1092 starts. The older limit of the review at
-    `c2204f0b` does not meet the rule. It occurs only when the count for the record fails, and no count failed
-    in the 762 counts of the replay of the 48 recorded sessions. Its record has `count_error`, so a reader
-    can find it.
+20. **The stop rule after four board reviews.** Each review found faults, so I checked the loop. Each fault of
+    the fourth review is a confirmed fault of the prototype code, and no fault was a limit of the model. Each
+    correction has a check that fails without it. The 60 ledgers did not change. From now on, a new revision
+    corrects only a fault that changes a fact or a packet of the 60 selected turns, or that changes what a run
+    of #1092 sends to the engine. Other faults go to the known limits of the README. The next point of
+    decision was the signed person comparison; after the rule change of the plan, it is the runs of #1092. The
+    2 faults of the review at `b001707a` meet this rule: the first can refuse a request of a run, and the
+    second loses the record of a request. Its 2 hypotheses do not meet it. The rest of fault 2 at `d6c74ac4`
+    does not meet it: the reviewer did not get it through the documented launch, and the pinned engine gave a
+    `prompt` field in each count of the real runs. The fault of the fifth board review does not change what a
+    run sends to the engine. I corrected it because the board asked for the correction before #1092 starts.
+    The older limit of the review at `c2204f0b` does not meet the rule. It occurs only when the count for the
+    record fails, and no count failed in the 762 counts of the replay of the 48 recorded sessions. Its record
+    has `count_error`, so a reader can find it.
 
 ## What is open
 
-1. **The person comparison.** A person must compare the 60 turns at `c2204f0b` and sign. If a row is
-   incorrect or has a missing fact, the prototype fails this check. Then a correction needs a replacement
-   revision, the affected review and a new comparison of the changed turns.
+1. **The human comparison: pending for a later test.** The plan moved the comparison of the ledger with the
+   transcripts to a later test in a different form. No person did the comparison, and no person signed it. It
+   is not a condition of this result or of the runs of #1092.
 2. **Four turns over the cap.** In the replay of the 48 recorded calibration sessions at `d6c74ac4`, with
    the count of the engine, 4 of the 790 work turns are over the cap in arm C: `d25-A-s2` turns 14 to 17.
    In these turns, arm C cut all it can of the packet, and the prompt still had 29,583 to 32,113 tokens. The
