@@ -17,3 +17,13 @@ The reader labels each row before seeing any prediction.
 - **Test outcome.** For a test command, mark pass when the output confirms the expected result or reports passing tests.
   Mark fail for a failure, a mismatch or an error that stops the test. Use unknown when the result gives insufficient evidence.
 - **Edit application.** Mark applies when the result says that the edit took effect. Mark does not apply when the client refused the edit.
+
+## Blind reading
+
+An independent AI agent read all 150 sampled results under the rules above. It had no access to the parser code or predictions.
+No person made the labels. The sample and labels stay on the development server.
+
+| Private input | SHA-256 digest |
+|---|---|
+| Reader's sample | `04405149dfc0633bc6909cc8263d09e173d634d8f478e04b3018481bb1f0bfc3` |
+| Reader's labels | `378384c56cfdb0aefda1a881a3d5f0fdd57c2815f1490c6323e47dcd1bcb9d79` |
