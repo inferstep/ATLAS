@@ -76,23 +76,47 @@ def compare(pairs, expected, repaired, min_sessions):
 
 
 def valid(row, slot, kind, size, target):
-    if not row or not row.get("valid") or row.get("http") != 200 or row["kind"] != kind:
+    if not row or not row.get("valid") or row.get("http") != 200 or row.get("kind") != kind:
         return False
-    if row["slot"] != slot or row["asked_slot"] != slot or row["recorded_prompt"] != size:
+    if (row.get("slot"), row.get("asked_slot"), row.get("recorded_prompt")) != (slot, slot, size):
         return False
-    if row["generated"] != target or row["target"] != target or row["prompt"] != row["reused"] + row["evaluated"]:
+    fields = ("prompt", "generated", "reused", "evaluated", "total_s", "prep_s", "engine_wall_s",
+              "prompt_ms", "generation_ms")
+    if not all(isinstance(row.get(k), (float, int)) and math.isfinite(row[k]) and row[k] >= 0 for k in fields):
         return False
-    if row["label"] == "A" and row["prompt"] != size:
+    if row["generated"] != target or row.get("target") != target or row["prompt"] != row["reused"] + row["evaluated"]:
         return False
-    return all(math.isfinite(row[k]) and row[k] >= 0 for k in
-               ("total_s", "prep_s", "engine_wall_s", "prompt_ms", "generation_ms", "reused", "evaluated"))
+    return row["label"] != "A" or row["prompt"] == size
+
+
+def setting_matches(log, setting):
+    """Check the launched flags against the engine's live slot and build records."""
+    engine = log / ("gf553-" + log.name.lower())
+    try:
+        flags, image = engine.with_suffix(".flags").read_text().strip().rsplit(" ", 1)
+        args = json.loads(flags)
+        props = json.loads(engine.with_suffix(".props").read_text())
+        slots = json.loads(engine.with_suffix(".slots").read_text())
+    except (FileNotFoundError, ValueError):
+        return False
+    count, attention = setting.split("-")
+    if ("--swa-full" in args) != (attention == "full"):
+        return False
+    launch = dict(zip(args, args[1:]))
+    return (image == "sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb"
+            and props.get("build_info") == "b12921-08dc1cea9" and props.get("total_slots") == int(count)
+            and launch.get("--parallel") == count and launch.get("-c") == str(32768 * int(count))
+            and [(s.get("id"), s.get("n_ctx")) for s in slots] == [(i, 32768) for i in range(int(count))])
 
 
 def session_rows(folder, setting, suite, index, form, phase):
     marker = folder / "finished" / f"{setting}-{suite}-{index}-{form}-{phase}"
     if not marker.is_file():
         return {}
-    log = folder / "logs" / Path(marker.read_text().strip()).name / "rows.jsonl"
+    run = folder / "logs" / Path(marker.read_text().strip()).name
+    if not setting_matches(run, setting):
+        return {}
+    log = run / "rows.jsonl"
     rows = {}
     for row in map(json.loads, log.read_text().splitlines()):
         if (row.get("suite"), row.get("index"), row.get("label"), row.get("phase")) != (suite, index, form, phase):
@@ -137,8 +161,8 @@ def comparison(folder, sample, setting, suite, form, phase):
     if pairs:
         result["observed_prompt_range"] = [min(p.prompt for p in pairs), max(p.prompt for p in pairs)]
         fields = ("prep_s", "engine_wall_s", "prompt_ms", "generation_ms", "reused", "generated", "prompt")
-        for arm, rows in metrics.items():
-            result[arm] = {key: median(r[key] for r in rows) for key in fields}
+        result["median_counters"] = {arm: {key: median(r[key] for r in rows) for key in fields}
+                                     for arm, rows in metrics.items()}
     return result
 
 
@@ -165,7 +189,17 @@ def tables(folder):
                 if suite == "layout" and result["decision"] == "pass":
                     passing.append((RECALL[form], -result["form_s"], form))
     return {"comparisons": comparisons, "highest_recall_passing_layout": max(passing)[2] if passing else None,
-            "attempts": [attempt(log) for log in sorted((folder / "logs").iterdir()) if log.is_dir()]}
+            "attempts": [attempt(log) for log in sorted((folder / "logs").iterdir()) if log.is_dir()],
+            "bookings": [booking(path) for path in sorted(folder.glob("booking-*")) if path.is_dir()]}
+
+
+def booking(folder):
+    identifier = folder / "booking-id"
+    end_file = folder / "end"
+    start = int((folder / "start").read_text())
+    end = int(end_file.read_text()) if end_file.exists() else None
+    return {"id": identifier.read_text().strip() if identifier.exists() else None, "start": start,
+            "end": end, "elapsed_hours": (end - start) / 3600 if end is not None else None}
 
 
 def read_rows(path):
@@ -222,6 +256,13 @@ def self_check():
     crossing = slow + [Pair(index, 9000, 1, 0.5) for index in (0, 0, 1)]
     assert compare(crossing, 8, True, 2)["threshold_tokens"] == 8192
     assert crossover(crossing[:-1], 2) is None
+    row = dict(label="A", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
+               target=1, generated=1, prompt=8, reused=6, evaluated=2, total_s=1, prep_s=0.2,
+               engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
+    assert valid(row, 0, "work", 8, 1)
+    assert not valid(row, 1, "work", 8, 1)
+    del row["prompt_ms"]
+    assert not valid(row, 0, "work", 8, 1)
 
 
 def main():

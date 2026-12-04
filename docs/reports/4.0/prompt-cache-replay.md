@@ -2,7 +2,8 @@
 
 The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
 Two slots preserved the work prompt. Both small models fit beside the main model.
-The layout, prompt form and attention comparisons are still open.
+All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
+The ten-session prompt form and attention comparisons are still open.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
 It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
@@ -112,14 +113,19 @@ The recall figures come from the earlier CPU study in Part 3b, section 3b.7.
 It tested 450 names and 38 edit anchors across 92 outputs. These figures describe that earlier sample.
 Among layouts that pass timing, name recall ranks first, then anchor recall, then median time.
 
-| Layout | Prior name recall | Prior anchors found |
-| --- | ---: | ---: |
-| Rebuilt packet | 98.0% | 36/38 |
-| Append, rebuild to 75% | 96.9% | 34/38 |
-| Append, rebuild to 60% | 95.3% | 34/38 |
-| Append, rebuild to 50% | 94.9% | 30/38 |
-| Mixed, 1,000-token tail | 97.3% | 35/38 |
-| Mixed, 2,000-token tail | 97.8% | 35/38 |
+| Layout | Prior name recall | Prior anchors found | Median total time (s) | Difference from transcript (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Transcript reference | — | — | 7.768 | 0.000 |
+| Rebuilt packet | 98.0% | 36/38 | 7.019 | −0.749 |
+| Append, rebuild to 75% | 96.9% | 34/38 | 7.018 | −0.750 |
+| Append, rebuild to 60% | 95.3% | 34/38 | 7.013 | −0.755 |
+| Append, rebuild to 50% | 94.9% | 30/38 | 7.042 | −0.726 |
+| Mixed, 1,000-token tail | 97.3% | 35/38 | 7.032 | −0.736 |
+| Mixed, 2,000-token tail | 97.8% | 35/38 | 7.036 | −0.732 |
+
+Each median uses the same six work turns under two-slot stock attention. All 49 requests, including the seven side calls, matched their recorded output lengths.
+The timing rule admitted every layout on the first replay. The recall rule selected the rebuilt packet, which also had the highest prior anchor recall.
+This session supplies timing evidence. The earlier study supplies recall evidence.
 
 ## Evidence and reproduction
 
@@ -137,6 +143,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | Selected input manifest | `54fbe7198c6bb37751a7a62d46b2a0cb8e7264ed148864ccc6aeaae7615afbc6` |
 | First-booking driver, input and source fingerprint list | `0d9213c0412fe3cd8e6a212593e2bd5a15931ec0876737c22b1b707687721abe` |
 | Completed stock probe evidence list | `d4b4546284e96839bbc675301a8f889a75e69392261050da581e761240277fa9` |
+| First booking, layout and main replay evidence list | `45cd9d1e8c333a8a8afd02a64d50fefcf3946cbde863d43d22df0e9ca0872974` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -144,6 +151,7 @@ It disabled automatic fitting, unified key and value storage, context checkpoint
 Each configuration sets the total context to 32,768 times the slot count. The full-attention configurations add `--swa-full`.
 
 Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside the private evidence directory.
+Use `sha256sum -c first-block.sha256` for the first booking's layout and main measurements.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
 ```sh
@@ -153,7 +161,9 @@ python3 scripts/research/prompt_cache.py --layout-turns "$EVIDENCE"
 ```
 
 The last command prints individual layout observations for private review.
-Booking `gpu-SMJFWP` started the stock controls and the matched layout replay.
+Booking `gpu-SMJFWP` ran for 1.633 hours, from 20:37:29 to 22:15:29 UTC on December 4, 2026.
+It finished both stock probes, all layouts and seven main replay sessions across all three forms.
+The saved engine logs confirm the slot, evaluated token count and evaluation time for all 49 layout requests and all 225 main requests.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 
