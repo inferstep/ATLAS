@@ -1,0 +1,167 @@
+# Phase 0 prompt cache replay (P0-6)
+
+The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
+Two slots preserved the work prompt. Both small models fit beside the main model.
+The layout, prompt form and attention comparisons are still open.
+
+This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
+It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
+and the [accepted prototype](https://github.com/inferstep/ATLAS/pull/1265).
+The design references are Part 5, sections 5.4 and 5.5, Part 3, section 3.8,
+Part 3b, section 3b.7, and Part 3c, section 3c.8.
+
+## Stock attention controls
+
+Each probe used the same recorded work prompt, with 5,094 tokens. Each probe generated one token.
+The warm variant changed the end of the last user message. It had 5,096 tokens.
+Time to first token starts when the driver sends the prepared prompt to the engine.
+The rate comes from the engine's prompt evaluation counter. Each cell has one observation.
+
+| Slots | Cold first token (s) | Cold tokens/s | Warm first token (s) | Warm reused tokens | Fresh evaluation of changed prompt (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.970 | 1,717 | 0.042 | 5,089 | 2,944.891 |
+| 2 | 3.043 | 1,684 | 0.067 | 5,089 | 2,944.316 |
+
+Both save operations wrote 5,094 tokens. After each save, the driver erased the slot and restored the file.
+Both restore operations read all 5,094 tokens. The next request still evaluated the full changed prompt.
+The two-slot engine log records a full evaluation because cache data was missing. These runs show no time saving from the saved prefix.
+
+| Slots | File (bytes) | Restore wall time (ms) | Next evaluation (ms) | Next reused tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 419,099,436 | 190.896 | 2,963.435 | 0 |
+| 2 | 419,099,444 | 115.694 | 2,941.980 | 0 |
+
+The following table gives the engine's evaluation time for the same next work request. It had 5,360 tokens.
+Each sequence started with an empty cache and the same first work request.
+The title and self-check probes each generated one token. The self-check included the first work prompt as its prefix.
+
+| Slots | Inserted request | Actual inserted slot | Next reused tokens | Next evaluation (ms) |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | None | — | 5,094 | 185.736 |
+| 1 | Title | 0 | 0 | 3,095.675 |
+| 1 | Self-check | 0 | 5,094 | 187.120 |
+| 2 | None | — | 5,094 | 186.384 |
+| 2 | Title | 1 | 5,094 | 186.446 |
+| 2 | Self-check | 1 | 5,094 | 187.016 |
+
+The self-check returned one token and its log-probability in each run.
+The values were −0.0000119210 with one slot and −0.0000116826 with two.
+The next request retained the same prefix as the control in both runs.
+This measures cache reuse for the chosen self-check. It does not measure the correctness of a self-check answer.
+
+## Small-model memory
+
+The main model had two slots with 32,768 tokens each and used stock attention.
+Each small model had one 4,096-token slot. The driver loaded one small model at a time.
+The engine placed all 49 main-model layers and all 25 small-model layers on the card.
+The process records tie each engine process to the same card.
+Both engines generated a token on slot 0 while resident together.
+
+| Resident models | Free memory (MiB) | Change from main alone (MiB) |
+| --- | ---: | ---: |
+| Gemma 4 12B | 5,341 | 0 |
+| Gemma and Qwen3.5-0.8B | 4,444 | −897 |
+| Gemma and Qwen3.5-2B | 3,650 | −1,691 |
+
+A mebibyte (MiB) is 1,048,576 bytes. The two smaller Q4_K_M files matched their publisher fingerprints.
+
+| Model | SHA-256 |
+| --- | --- |
+| Gemma 4 12B IT Q4_K_M | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Qwen3.5-0.8B Q4_K_M | `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517` |
+| Qwen3.5-2B Q4_K_M | `aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223` |
+
+## Sample and timing method
+
+The driver ranked all 60 original recordings by their largest recorded work prompt. The file's SHA-256 breaks ties.
+It selected ranks `round(i × 59 / 9)` for integers zero through nine, counting ranks from zero.
+The ten recordings contain 136 work requests, ten side calls and 96,572 recorded output tokens.
+Four additional requests stopped before an engine call. The selected session peaks range from 5,187 to 30,800 tokens.
+
+The private registration preceded the first replay. The driver keeps each recording in order.
+Each input uses the recorded history. Generated text stays inside the replay driver.
+The original transcript is A. Form B uses the accepted old-result mask. Form C uses the accepted history and prompt compiler.
+The separate layout experiment uses one fixed recording and begins with the 2,000-token mixed layout.
+
+For a measured turn, the clock starts before form preparation. It stops after the driver reads and decodes the final engine reply.
+This includes compilation, application of the chat template, tokenization and generation. Engine evaluation and generation times come from separate counters.
+The driver forces the original output count for the layout and main replays. It uses greedy sampling, seed 42 and no stop string.
+It disables the end-of-sequence stop. It checks the actual slot, prompt counts and output count.
+
+The driver erases every slot before each session and form. It retains the slot contents between the requests of a session.
+Every work request uses slot 0. Side calls use slot 1 when available. A single-slot replay routes them to slot 0.
+The driver rotates the three forms by session and setting. It compares matched work requests within each setting.
+A missing counter, wrong slot, rejected request or incomplete session leaves the comparison unresolved.
+
+## Engineering decisions
+
+Part 8, section 8.9 gives precedence to the experiment rules.
+The lower median sampled session supplies all layout and probe inputs. This fixes the choice before timing.
+The six layouts share packet content rules. The packet cap is 8,096 tokens and excludes the client system text and tools.
+The accepted compiler separately applies a strict 16,384-token cap to the entire prompt.
+A labeled converted-call fixture tests the engine template. No sampled arm A request came from a plain-text conversion endpoint.
+
+The primary layout decision uses two slots with stock attention. A timing tie passes.
+A slower complete comparison gets one stable-first repair and a fresh transcript baseline.
+The registered crossover thresholds are 8,192, 16,384 and 24,576 original work tokens.
+A crossover needs three matched turns from at least two sessions for the main replay.
+The one-session layout study needs three turns. Higher bands with sufficient evidence must also favor the form.
+Each conclusion applies only within its observed range.
+
+The recall figures come from the earlier CPU study in Part 3b, section 3b.7.
+It tested 450 names and 38 edit anchors across 92 outputs. These figures describe that earlier sample.
+Among layouts that pass timing, name recall ranks first, then anchor recall, then median time.
+
+| Layout | Prior name recall | Prior anchors found |
+| --- | ---: | ---: |
+| Rebuilt packet | 98.0% | 36/38 |
+| Append, rebuild to 75% | 96.9% | 34/38 |
+| Append, rebuild to 60% | 95.3% | 34/38 |
+| Append, rebuild to 50% | 94.9% | 30/38 |
+| Mixed, 1,000-token tail | 97.3% | 35/38 |
+| Mixed, 2,000-token tail | 97.8% | 35/38 |
+
+## Evidence and reproduction
+
+The private evidence directory is `phase0-gf553` in the experiment account on the development server.
+Its `inputs` directory contains the sample manifest. Its `logs` directory contains the engine counters and actual flags.
+Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda59f2ca30949f3bcf`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prototype bundle | `0dec2eabd7b0dc3a4de9d23241475635beb005599d4f7f338edde782486d64e3` |
+| Engine build 12921, Linux x86-64 image manifest | `850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6` |
+| Runtime image | `8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| Gemma chat template | `36e3a42e5cf14cd0020e72d92e1fdd9970f59b82170e421f0cbe1bb42bead3f0` |
+| Registration list | `aa6e8f2f4f69c52c7d1f31d234aa43950c81064a9f3cba81f90d15f17dfecc81` |
+| Selected input manifest | `54fbe7198c6bb37751a7a62d46b2a0cb8e7264ed148864ccc6aeaae7615afbc6` |
+| First-booking driver, input and source fingerprint list | `0d9213c0412fe3cd8e6a212593e2bd5a15931ec0876737c22b1b707687721abe` |
+| Completed stock probe evidence list | `d4b4546284e96839bbc675301a8f889a75e69392261050da581e761240277fa9` |
+
+The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
+The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
+It disabled automatic fitting, unified key and value storage, context checkpoints and host prompt caching.
+Each configuration sets the total context to 32,768 times the slot count. The full-attention configurations add `--swa-full`.
+
+Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside the private evidence directory.
+Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
+
+```sh
+python3 scripts/research/prompt_cache.py --self-check
+python3 scripts/research/prompt_cache.py "$EVIDENCE"
+python3 scripts/research/prompt_cache.py --layout-turns "$EVIDENCE"
+```
+
+The last command prints individual layout observations for private review.
+Booking `gpu-SMJFWP` started the stock controls and the matched layout replay.
+The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
+This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
+
+For a fresh GPU replay, restore the private input and driver directories in a clean development snapshot.
+Run the private registration check before booking the card. Start the first block with the following command.
+
+```sh
+gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/booking.sh first
+```
+
+Each finished session and form has a completion record. Later bookings resume at the next session and form.
