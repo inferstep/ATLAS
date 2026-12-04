@@ -128,27 +128,20 @@ def history_calls(messages: list) -> Iterator[tuple]:
             continue
         for call in pending:
             if call["id"] in results:
-                text = result_text(results[call["id"]])
-                yield call["id"], completed_call(call["function"], text)
+                yield call, results[call["id"]]
         results.clear()
         pending = (message.get("tool_calls") or []) if message["role"] == "assistant" else []
 
 
 def tool_calls(work: list) -> list:
-    """Use only the final histories. Order calls by when each result first appeared."""
-    last_history = {}
-    first_seen = {}
-    for index, record in enumerate(work):
-        session = record["session"]
-        messages = record["body"]["messages"]
-        last_history[session] = messages
-        for message in messages:
-            if message["role"] == "tool":
-                first_seen.setdefault((session, message["tool_call_id"]), index)
-    ordered = [(first_seen[session, call_id], call)
-               for session, messages in last_history.items()
-               for call_id, call in history_calls(messages)]
-    return [call for _, call in sorted(ordered, key=lambda pair: pair[0])]
+    """Keep each completed call when its result first appears, before or after compaction."""
+    calls = {}
+    for record in work:
+        for call, result in history_calls(record["body"]["messages"]):
+            key = (record["session"], call["id"])
+            if key not in calls:
+                calls[key] = completed_call(call["function"], result_text(result))
+    return list(calls.values())
 
 
 def repeated_calls(calls: list) -> int:
@@ -176,15 +169,28 @@ def repeated_failures(calls: list) -> int:
 
 
 def regressions(work: list) -> int:
-    """Count each observed pass that precedes a later observed fail."""
+    """Count a partial pass only if a later grade loses one of its met obligations."""
     later_fail = False
+    met_in_all_later_grades = None
     count = 0
     for record in reversed(work):
-        grade = record.get("observed", {}).get("outcome")
+        observed = record.get("observed", {})
+        grade = observed.get("outcome")
+        if grade not in ("pass", "fail"):
+            continue
+        met = {line.strip() for line in observed.get("output", "").splitlines()
+               if line.strip().endswith(": met")}
         if grade == "fail":
             later_fail = True
-        elif grade == "pass" and later_fail:
-            count += 1
+        elif observed.get("check") == "fail":
+            if met_in_all_later_grades is not None:
+                count += not met.issubset(met_in_all_later_grades)
+        else:
+            count += later_fail
+        if met_in_all_later_grades is None:
+            met_in_all_later_grades = met
+        else:
+            met_in_all_later_grades.intersection_update(met)
     return count
 
 

@@ -74,7 +74,7 @@ def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, proba
         assert "| F6 | Pooled median seconds: A 1.1, C 1.2, p = 1/16 | holds |" in result.stdout
 
 
-def test_counts_from_final_histories(tmp_path: Path) -> None:
+def test_counts_across_two_sessions(tmp_path: Path) -> None:
     """Count completed calls and observed grades across two sessions of one run."""
     messages = []
     for index, (name, arguments, answer) in enumerate([
@@ -116,6 +116,41 @@ def test_counts_from_final_histories(tmp_path: Path) -> None:
         "16384.5", "16385", 1, "1.5", "8.5", 1,
     ]
     assert compare.prompt_tokens(records, "C") == [17500]
+
+
+def test_repeated_actions_after_compaction() -> None:
+    """A checkpoint drops old messages from the client history during a run."""
+    work = []
+    for prefix in ("before", "after"):
+        messages = []
+        if prefix == "after":
+            messages.append(dict(role="user", content="<conversation-checkpoint>summary"))
+        for name, arguments, result in [("read", {"path": "f"}, "text"),
+                                        ("shell", {"command": "x"}, "Exit code: 1")]:
+            call_id = f"{prefix}-{name}"
+            call = {"id": call_id, "function": dict(name=name, arguments=json.dumps(arguments))}
+            messages.append(dict(role="assistant", tool_calls=[call]))
+            messages.append(dict(role="tool", tool_call_id=call_id, content=result))
+        work.append(dict(kind="work", session="main", body={"messages": messages}))
+
+    calls = compare.tool_calls([work[0], work[0], work[1]])
+    assert len(calls) == 4
+    assert compare.repeated_calls(calls) == 2
+    assert compare.repeated_reads(calls) == 1
+    assert compare.repeated_failures(calls) == 1
+
+
+def test_regression_on_a_session_script() -> None:
+    """Introducing a new obligation preserves the credit for earlier work."""
+    work = [
+        {"observed": {"outcome": "pass", "check": "fail", "output": "first: met"}},
+        {"observed": {"outcome": "grader_error", "check": "grader_error", "output": ""}},
+        {"observed": {"outcome": "fail", "check": "fail", "output": "first: met\nsecond: not met"}},
+    ]
+    assert compare.regressions(work) == 0
+
+    work.append({"observed": {"outcome": "fail", "check": "fail", "output": "first: not met"}})
+    assert compare.regressions(work) == 1
 
 
 @pytest.mark.parametrize(("change", "missing", "message"), [

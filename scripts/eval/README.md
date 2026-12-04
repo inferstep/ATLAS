@@ -431,13 +431,13 @@ The command reads the request file for each run. Its Markdown tables contain agg
 | Delivered | Count a run if its status is `ok` and its grade is `pass`. Count every other status as unverified and include it in the run total. |
 | Share of hidden checks | Divide `obligations_met` by `obligations`. With no named obligations, use 1 for a final check of `pass` and 0 otherwise. Average the shares across runs. |
 | Turn | Count each request record of kind `work`, including a refused request. |
-| Tool call | Use the last work request of each client session. Count each assistant call in its history that has a matching tool result. Order calls across sessions by the first work request that shows their result. |
+| Tool call | Read every work request in arrival order. Count an assistant call when its matching result first appears. Use the session and call identifier to count it once. This retains earlier calls when the client replaces old messages with a summary. |
 | Call signature | Use the tool name and its arguments. Serialize a JSON object with sorted keys. For other arguments, keep the original text. JSON is the data format of the records. |
 | Failed call | Use the client error form from the prototype ledger at `c2204f0b`. The result starts with `{"error":` and consists of exactly an error object and empty `content` list. Also count a shell result whose last line is `Exit code: N` with a nonzero exit code. |
 | Repeated identical call | Count each call after the first with the same signature in the run. |
 | Repeated file read | Count a read if the run already read that path since its last edit or write call on the path. Resolve relative paths from the client working directory. |
 | Repeated failed action | Count each failed call after the first failure with that signature in the run. |
-| Regression | Count each observed pass with a later observed fail among the work requests. Use the `observed.outcome` grade. Skip grader errors. |
+| Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Skip grader errors. |
 | Prompt tokens | Use the engine's `prompt_tokens` from work records in A and `engine_call` records in B and C. Count each measured call above 16,384 tokens. |
 | Wall time | Use each work record's `elapsed_s` for turn time. Use the row's `wall_s` for run time. Both use seconds. Omit absent measurements from medians. |
 | False completion | Count a stop of `client_ended` if the final check differs from `pass`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
