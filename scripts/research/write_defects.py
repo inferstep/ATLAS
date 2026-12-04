@@ -8,6 +8,11 @@ from pathlib import Path
 from client_results import record_files, reply_calls, work_requests
 
 
+INVALID_JSON = "invalid JSON"
+DOUBLE_ESCAPE = "double escape"
+WITHOUT_DEFECT = "without defect"
+
+
 def defect(call, finish):
     # A cut can also leave invalid arguments. Charge the call to the cut first.
     if finish == "length":
@@ -15,12 +20,12 @@ def defect(call, finish):
     try:
         args = json.loads(call["arguments"])
     except ValueError:
-        return "invalid JSON"
+        return INVALID_JSON
     field = "content" if call["name"] == "write" else "newString"
     body = args.get(field) if isinstance(args, dict) else None
     if isinstance(body, str) and "\n" not in body and body.count(r"\n") >= 2:
-        return "double escape"
-    return "without defect"
+        return DOUBLE_ESCAPE
+    return WITHOUT_DEFECT
 
 
 def count_requests(requests):
@@ -43,11 +48,11 @@ def self_check():
     ]
     reply = "\n".join("data: " + json.dumps({"choices": [{"delta": {"tool_calls": calls}}]}) for calls in parts)
     counts = count_requests([{"reply": reply, "finish_reason": "tool_calls"}])
-    assert counts == {"write": 1, "edit": 1, "without defect": 1, "invalid JSON": 1}
+    assert counts == {"write": 1, "edit": 1, WITHOUT_DEFECT: 1, INVALID_JSON: 1}
     cuts = count_requests([{"reply": reply, "finish_reason": "length", "withheld": True}])
     assert cuts == {"write": 1, "edit": 1, "length": 2}
     for field, tool in (("content", "write"), ("newString", "edit")):
-        for text, expected in ((r"a\nb\nc", "double escape"), ("a\nb\nc", "without defect")):
+        for text, expected in ((r"a\nb\nc", DOUBLE_ESCAPE), ("a\nb\nc", WITHOUT_DEFECT)):
             assert defect({"name": tool, "arguments": json.dumps({field: text})}, "stop") == expected
 
 
@@ -69,9 +74,9 @@ def main():
         work += len(requests)
         counts.update(count_requests(requests))
     total = counts["write"] + counts["edit"]
-    damaged = total - counts["without defect"]
+    damaged = total - counts[WITHOUT_DEFECT]
     print("sessions", len(files), "work requests", work)
-    for kind in ("write", "edit", "length", "invalid JSON", "double escape"):
+    for kind in ("write", "edit", "length", INVALID_JSON, DOUBLE_ESCAPE):
         print(kind, counts[kind])
     print(f"defects: {damaged} of {total} ({damaged / total:.2%})")
     for path in files:
