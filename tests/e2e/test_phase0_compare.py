@@ -1,0 +1,157 @@
+"""The Phase 0 comparison on synthetic rows and recorded client histories."""
+from fractions import Fraction
+from itertools import product
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
+sys.path.insert(0, str(EVAL))
+import phase0_compare as compare
+
+
+def test_exact_sign_changes() -> None:
+    """Ties belong to the upper tail, including zero differences."""
+    assert compare.sign_test([1, 1, 1]) == Fraction(1, 8)
+    assert compare.sign_test([0, 0]) == 1
+    assert compare.sign_test([Fraction(1, 3), Fraction(1, 3), Fraction(-1, 3), 0]) == Fraction(1, 2)
+
+
+@pytest.mark.parametrize(("passing", "expected", "probabilities", "long_counts", "short_counts"), [
+    ("C", "GO", "| 1/16 | 1 | 1 |", "B 0, C 9 | does not hold", "A 0, C 3 | does not hold"),
+    ("A", "STOP", "| 1 | 1/16 | 1/16 |", "B 0, C 0 | holds", "A 3, C 0 | holds"),
+    ("ABC", "NO DIFFERENCE", "| 1 | 1 | 1 |", "B 9, C 9 | holds", "A 3, C 3 | does not hold"),
+])
+def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, probabilities: str,
+                              long_counts: str, short_counts: str) -> None:
+    """Exercise each gate result through the public command."""
+    command = [sys.executable, str(EVAL / "phase0_compare.py")]
+    strata = ("short", "medium", "long", "long")
+    for arm in "ABC":
+        folder = tmp_path / arm
+        (folder / "requests").mkdir(parents=True)
+        command += [f"--{arm.lower()}", str(folder)]
+        grade = "pass" if arm in passing else "fail"
+        work = dict(kind="work", session="main", elapsed_s=1.1, prompt_tokens=20,
+                    observed={"outcome": "pass"}, body={"messages": []})
+        records = [work, dict(work)]
+        if arm == "C" and passing != "ABC":
+            records[1].update(elapsed_s=1.3, observed={"outcome": "fail"})
+        if arm != "A":
+            records.append(dict(kind="engine_call", prompt_tokens=17000))
+        with (folder / "runs.jsonl").open("w") as rows:
+            for (index, stratum), seed in product(enumerate(strata), (3, 4, 5)):
+                request_file = f"requests/private-{index}-{seed}.jsonl"
+                row = dict(task=f"private-{index}", seed=seed, stratum=stratum,
+                           messages=3 if index == 3 else 1, arm=arm, suite_sha256="suite",
+                           model="model", context_tokens=32768, output_tokens=4096,
+                           grader_image={"id": "grader"}, client_image={"id": "client"},
+                           driver={"commit": "clean", "dirty": False}, status="ok",
+                           stop="client_ended",
+                           check=grade, grade=grade, obligations=0, obligations_met=0, wall_s=8,
+                           requests_file=request_file, grade_output="private check output")
+                print(json.dumps(row), file=rows)
+                (folder / request_file).write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert f"Gate G0: **{expected}**" in result.stdout
+    assert probabilities in result.stdout
+    assert "private" not in result.stdout + result.stderr
+    assert "### Table 1, session scripts" in result.stdout
+    assert f"| F1 | Medium and long delivered: {long_counts} |" in result.stdout
+    assert f"| F2 | Short delivered: {short_counts} |" in result.stdout
+    assert "| F4 |  | moved to Phase 3 |" in result.stdout
+    assert "two persons label the failed long runs" in result.stdout
+    assert "not measured: the prototype adds no completion note" in result.stdout
+    if passing == "ABC":
+        assert "| F3 | Mean task difference 0, p = 1 | does not hold |" in result.stdout
+        assert "Pooled median seconds: A 1.1, C 1.1, p = 1 | does not hold" in result.stdout
+    else:
+        assert "| F3 | Mean task difference 1, p = 1/16 | holds |" in result.stdout
+        assert "| F6 | Pooled median seconds: A 1.1, C 1.2, p = 1/16 | holds |" in result.stdout
+
+
+def test_counts_from_final_histories(tmp_path: Path) -> None:
+    """Count completed calls and observed grades across two sessions of one run."""
+    messages = []
+    for index, (name, arguments, answer) in enumerate([
+        ("read", '{"path":"f"}', "first"),
+        ("read", '{"path": "./f"}', "second"),
+        ("edit", '{"path":"f"}', "edited"),
+        ("read", '{"path":"f"}', "after edit"),
+        ("shell", '{"command":"x","description":"y"}', "output\nExit code: 1"),
+        ("shell", '{"description":"y", "command":"x"}', [{"text": "output\nExit code: 1"}]),
+        ("other", "bad arguments", '{"error":{"message":"bad"},"content":[]}'),
+        ("other", "bad arguments", '{"error":{"message":"bad"},"content":["text"]}'),
+        ("shell", "{}", "Exit code: 2\nmore output"),
+        ("shell", "{}", None),
+    ]):
+        call = {"id": str(index), "function": {"name": name, "arguments": arguments}}
+        messages.append(dict(role="assistant", tool_calls=[call]))
+        if answer is not None:
+            messages.append(dict(role="tool", tool_call_id=str(index), content=answer))
+    first = dict(kind="work", session="main", body={"messages": messages[:4]},
+                 observed={"outcome": "pass"}, prompt_tokens=16384, elapsed_s=1)
+    other = dict(kind="work", session="child", body={"messages": messages[8:10]},
+                 observed={"outcome": "grader_error"}, elapsed_s=2, prompt_tokens=16385)
+    last = dict(kind="work", session="main", body={"messages": messages},
+                observed={"outcome": "fail"})
+    records = [first, other, dict(kind="side", prompt_tokens=99999),
+               dict(kind="engine_call", prompt_tokens=17500), last]
+    row = dict(task="private-counts", arm="A", seed=1, stratum="long", messages=3,
+               suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
+               grader_image="grader", client_image="client",
+               driver={"commit": "clean", "dirty": False},
+               status="infra_error", grade="pass", check="fail", obligations_met=1, obligations=4,
+               stop="client_ended", wall_s=8.5, requests_file="requests.jsonl")
+    (tmp_path / "runs.jsonl").write_text(json.dumps(row) + "\n")
+    (tmp_path / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+
+    runs = compare.load_arm(tmp_path, "A", {})
+    assert compare.summary_row("A", list(runs.values())) == [
+        "A", 1, 0, 1, "0.25", "3", 10, 4, "4 / 4", "1 / 1", "2 / 2", "1 / 1",
+        "16384.5", "16385", 1, "1.5", "8.5", 1,
+    ]
+    assert compare.prompt_tokens(records, "C") == [17500]
+
+
+@pytest.mark.parametrize(("change", "missing", "message"), [
+    ({"model": "other"}, "", "differs in model"),
+    ({"driver": {"commit": "other", "dirty": False}}, "", "differs in driver commit"),
+    ({}, "run", "different sets of tasks and seeds"),
+    ({"seed": 3}, "", "duplicate task and seed"),
+    ({"driver": {"commit": "clean", "dirty": True}}, "", "dirty driver"),
+    ({"arm": "A"}, "", "another arm"),
+    ({}, "file", "missing or unreadable arm C request file"),
+])
+def test_refuses_incomparable_folders(tmp_path: Path, capsys: pytest.CaptureFixture, change: dict,
+                                      missing: str, message: str) -> None:
+    """Each refusal identifies the problem without exposing private inputs."""
+    args = []
+    for arm in "ABC":
+        folder = tmp_path / arm
+        folder.mkdir()
+        args += [f"--{arm.lower()}", str(folder)]
+        row = dict(task="private-id", arm=arm, seed=3, stratum="short", messages=1,
+                   suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
+                   grader_image="grader", client_image="client",
+                   driver={"commit": "clean", "dirty": False},
+                   status="ok", grade="pass", check="pass", obligations_met=0, obligations=0,
+                   stop="client_ended", wall_s=1, requests_file="private-requests")
+        rows = [row, dict(row, seed=4)]
+        if arm == "C":
+            rows[1].update(change)
+            if missing == "run":
+                rows.pop()
+        (folder / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        if arm != "C" or missing != "file":
+            (folder / "private-requests").write_text(json.dumps({"kind": "side"}) + "\n")
+
+    assert compare.main(args) != 0
+    captured = capsys.readouterr()
+    assert message in captured.err
+    assert captured.out == ""
+    assert "private" not in captured.err
