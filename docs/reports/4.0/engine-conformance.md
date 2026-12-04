@@ -1,7 +1,8 @@
-# Stock llama.cpp conformance, 2026-12-01 and 2026-12-02
+# Stock llama.cpp conformance, December 2026
 
-**The stock image does not pass the engine suite.** On December 2, 2026, five of the six cases passed and the prompt
-reuse case failed in each run. The stock-image condition of Gate G1 is not met.
+**The shipped cache setting fails the prompt reuse case.** On December 2, 2026, five of the six cases passed and the
+prompt reuse case failed in each run. On December 4, two experimental settings passed all six cases. The stock-image
+condition of Gate G1 stays open.
 
 The pass of December 1, 2026 is a historical result: all six cases passed in 4.70 seconds, but the prompt reuse case
 of that day sent two identical prompts. The section "Run" records it.
@@ -22,9 +23,73 @@ The case now sends two prompts with the same long start and different ends of eq
   The processed prompt tokens were 674/674, 676/676, 675/675, 674/674 and 674/674.
 - For each such request the engine logged `forcing full prompt re-processing due to lack of cache data (likely due to
   SWA or hybrid/recurrent memory ...)`, with `n_swa = 1024`.
-- Not verified: the effect of other engine settings. Board item GF-534 holds the investigation.
 
 The stock-image condition of Gate G1 is not met until this case passes.
+
+## Cache setting comparison, 2026-12-04
+
+Board item GF-534 compares the shipped setting with two candidates for the prompt-cache experiment
+(4.0 plan, Part 5, experiment P0-6). The comparison uses the image, engine revision and model file
+listed in [Run](#run). It uses the smaller slots from December 2.
+
+| Item | Value |
+|---|---|
+| Test checkout | `1b8eb6780a04baf4403ce031a6c7fc78c16537e9` |
+| Booking | `gpu-HDCREJ`, 30-minute limit. The command ran from 20:15:49 to 20:16:29 UTC. |
+| Context | 16,384 tokens in two slots of 8,192 tokens each |
+| Graphics card | NVIDIA GeForce RTX 5060 Ti, 16,311 MiB, driver 595.71.05. Each server loaded all 49 layers on the card. |
+
+The running servers reported two slots of 8,192 tokens in `/props`.
+
+**Common launch arguments**
+
+```text
+/usr/local/bin/llama-server -m /models/gemma-4-12b-it-Q4_K_M.gguf -c 16384
+-ctk f16 -ctv f16 --parallel 2 --cont-batching -ngl 99 --fit off --host 0.0.0.0
+--port 8080 --flash-attn on --mlock -b 1024 -ub 1024 --slot-save-path /tmp/slots
+--embeddings --pooling none --jinja
+```
+
+| Setting | Cache arguments |
+|---|---|
+| Shipped | Normal sliding-window attention, `--ctx-checkpoints 0` |
+| Full sliding-window cache | `--ctx-checkpoints 0 --swa-full` |
+| Context checkpoints | Normal sliding-window attention, `--ctx-checkpoints 32` |
+
+The engine help reports a default maximum of 32 checkpoints per slot and a checkpoint interval of 8,192 processed tokens.
+The shipped entrypoint sets the maximum to zero. The checkpoint candidate restores the default maximum and uses the default
+interval. For each candidate, the run changed only the cache arguments in a temporary copy of the entrypoint.
+
+Each setting starts a new server. Each pair runs the nightly prompt reuse case on slot 0 with a fresh
+prefix and two different endings of equal token length. A smaller second `timings.prompt_n` passes.
+A candidate must pass all five pairs and all six engine conformance cases without skips to qualify
+for wider testing.
+
+Booking `gpu-3HF5KR` ended before any of the three settings started. The version probe lacked access
+to the CUDA driver library. The booking service refused a second request while it was closing the first booking.
+The probe ran with card access in the next booking.
+
+All three settings started in `gpu-HDCREJ`. The run logged no launch or memory failure in that booking.
+The table gives the first and second processed-token counts for each completed pair.
+
+| Run | Shipped | Full sliding-window cache | Context checkpoints |
+|---|---|---|---|
+| Pair 1 | 674 / 674 | 672 / 1 | 675 / 5 |
+| Pair 2 | 673 / 673 | 673 / 1 | 668 / 5 |
+| Pair 3 | 673 / 673 | 673 / 1 | 672 / 5 |
+| Pair 4 | 674 / 674 | 674 / 1 | 672 / 5 |
+| Pair 5 | 674 / 674 | 673 / 1 | 673 / 5 |
+| Pairs passed | 0 of 5 | 5 of 5 | 5 of 5 |
+| Conformance suite | Not run | 6 passed, 0 skipped | 6 passed, 0 skipped |
+| Pair in the conformance suite | No measurement | 671 / 1 | 671 / 5 |
+
+The shipped setting logged full prompt reprocessing on five second requests and four first requests. The engine reported
+`n_swa = 1024`, the sliding-window size. The logs for the shipped setting and the full sliding-window cache showed no
+checkpoint creation or restoration. The checkpoint candidate logged 8 creations and 13 restorations across the five pairs
+and the suite. It restored a checkpoint on the second request of every pair.
+
+**Both experimental settings qualify for wider testing.** Experiment P0-6 owns the ten-session replay, the time and
+memory measurements, and the release setting decision.
 
 ## Run
 
@@ -58,7 +123,7 @@ The stock-image condition of Gate G1 is not met until this case passes.
 | 101 | -13.81830883026123 |
 | 236820 | -14.482624053955078 |
 
-## Reproduce the run
+## Reproduce the runs
 
 On the graphics card machine, use the tested checkout and a Python environment with pytest and httpx.
 The recorded run used pytest 8.4.2 and httpx 0.28.1. Save this script as `/tmp/engine-check.sh` on that machine.
@@ -70,18 +135,65 @@ cd "$1"
 model_file=$2
 python=$3
 export ATLAS_MODEL_NAME=gemma-4-12b-it-Q4_K_M
-export ATLAS_CTX_SIZE=65536 ATLAS_PARALLEL_SLOTS=2
+export ATLAS_CTX_SIZE="${4:-65536}" ATLAS_PARALLEL_SLOTS=2
 image=ghcr.io/inferstep/atlas-llama@sha256:300e0ca4b21c4b4650f8a9678085629bb384d04a5893e29324f1c6e2532b98b9
+setting=${5:-stock}
+case "$setting" in
+  stock) cache_flags='--ctx-checkpoints 0' ;;
+  swa-full) cache_flags='--ctx-checkpoints 0 --swa-full' ;;
+  checkpoints) cache_flags='--ctx-checkpoints 32' ;;
+  *) exit 2 ;;
+esac
+container=
+entrypoint=
+cleanup() {
+  if [[ -n "$container" ]]; then
+    docker logs "$container" || true
+    docker rm -f "$container" >/dev/null
+  fi
+  if [[ -n "$entrypoint" ]]; then
+    rm -f "$entrypoint"
+  fi
+}
+trap cleanup EXIT
+entrypoint_args=()
+if [[ "$setting" != stock ]]; then
+  entrypoint=$(mktemp)
+  docker run --rm --entrypoint cat "$image" /entrypoint.sh |
+    sed "s/--ctx-checkpoints 0 /$cache_flags /" >"$entrypoint"
+  chmod 755 "$entrypoint"
+  entrypoint_args=(-v "$entrypoint:/entrypoint.sh:ro")
+fi
 container=$(docker run -d --gpus all -p 127.0.0.1::8080 \
   -v "$model_file:/models/$ATLAS_MODEL_NAME.gguf:ro" \
   -e "MODEL_PATH=/models/$ATLAS_MODEL_NAME.gguf" \
   -e CONTEXT_LENGTH="$ATLAS_CTX_SIZE" -e PARALLEL_SLOTS="$ATLAS_PARALLEL_SLOTS" \
-  -e KV_CACHE_TYPE_K=f16 -e KV_CACHE_TYPE_V=f16 -e BATCH_SIZE=1024 -e UBATCH_SIZE=1024 "$image")
-trap 'docker rm -f "$container" >/dev/null' EXIT
+  -e KV_CACHE_TYPE_K=f16 -e KV_CACHE_TYPE_V=f16 -e BATCH_SIZE=1024 -e UBATCH_SIZE=1024 \
+  "${entrypoint_args[@]}" "$image")
 LLAMA_URL="http://$(docker port "$container" 8080/tcp)"
 export LLAMA_URL
 curl -fsS --retry 120 --retry-delay 1 --retry-connrefused --max-time 3 "$LLAMA_URL/health"
-"$python" -m pytest -m integration -v -rA tests/infrastructure/test_engine_conformance.py
+test_file=tests/infrastructure/test_engine_conformance.py
+if [[ "$ATLAS_CTX_SIZE" == 65536 ]]; then
+  "$python" -m pytest -m integration -v -rA "$test_file"
+else
+  docker exec "$container" cat /proc/1/cmdline | tr '\0' ' '
+  printf '\n'
+  curl -fsS "$LLAMA_URL/props"
+  reuse_case="$test_file::TestStockLlamaCpp::test_prompt_reuse_on_one_slot"
+  passes=0
+  for pair in 1 2 3 4 5; do
+    echo "$setting pair $pair"
+    if output=$("$python" -m pytest -m integration -s "$reuse_case" 2>&1) &&
+      grep -Eq '= 1 passed in .* =' <<<"$output"; then
+      passes=$((passes + 1))
+    fi
+    printf '%s\n' "$output"
+  done
+  if [[ "$setting" != stock && "$passes" == 5 ]]; then
+    "$python" -m pytest -m integration -rA "$test_file"
+  fi
+fi
 ```
 
 Set `CHECKOUT`, `MODEL_FILE`, and `PYTHON` to absolute paths on the graphics card machine.
@@ -91,4 +203,14 @@ Start the script through the booking service.
 gemba-gpu-run --minutes 30 --on-vm -- bash /tmp/engine-check.sh "$CHECKOUT" "$MODEL_FILE" "$PYTHON"
 ```
 
-The prompt reuse case starts with a fresh random prefix. Its first token count can vary between runs.
+For the cache comparison, use the December 4 checkout and run the three settings in one booking.
+
+```bash
+gemba-gpu-run --minutes 30 --on-vm -- bash -c '
+  for setting in stock swa-full checkpoints; do
+    bash /tmp/engine-check.sh "$@" 16384 "$setting"
+  done
+' bash "$CHECKOUT" "$MODEL_FILE" "$PYTHON"
+```
+
+Each prompt reuse case starts with a fresh random prefix. The first token count can vary between runs.
