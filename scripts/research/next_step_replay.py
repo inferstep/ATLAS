@@ -12,6 +12,8 @@ KINDS = {
     "read": "look", "grep": "look", "glob": "look", "list": "look",
     "websearch": "web", "webfetch": "web",
 }
+BASELINE_ANSWERS = "baseline answers"
+BASELINE_CORRECT = "baseline correct"
 
 
 def next_hint(levels):
@@ -34,8 +36,8 @@ def replay(events):
         kind = KINDS.get(event.tool, "other")
         levels = full[before, last, changed], short[last], every
         if every:
-            totals["baseline answers"] += 1
-            totals["baseline correct"] += every.most_common(1)[0][0] == kind
+            totals[BASELINE_ANSWERS] += 1
+            totals[BASELINE_CORRECT] += every.most_common(1)[0][0] == kind
         hint = next_hint(levels)
         if hint is not None:
             totals["hints"] += 1
@@ -55,7 +57,7 @@ def self_check():
     counts = replay(["user", look, look, look, run, run])
     assert counts["steps"] == 5 and counts["look"] == 3 and counts["run"] == 2
     assert counts["hints"] == 3 and counts["correct"] == 1
-    assert counts["baseline correct"] == 2 and counts["baseline answers"] == 4
+    assert counts[BASELINE_CORRECT] == 2 and counts[BASELINE_ANSWERS] == 4
     assert replay([look])["hints"] == 0
     assert replay(["user"])["steps"] == 0
 
@@ -80,8 +82,8 @@ def main():
     print("sessions", len(files), "work requests", work, "steps", totals["steps"])
     for kind in ("run", "change", "look", "web", "other"):
         print(kind, totals[kind])
-    for name, denom in (("hints", "steps"), ("correct", "hints"), ("baseline correct", "steps"),
-                        ("baseline correct", "baseline answers")):
+    for name, denom in (("hints", "steps"), ("correct", "hints"), (BASELINE_CORRECT, "steps"),
+                        (BASELINE_CORRECT, BASELINE_ANSWERS)):
         hits, total = totals[name], totals[denom]
         share = f"{hits / total:.2%}" if total else "undefined"
         print(f"{name}: {hits} of {total} {denom} ({share})")
