@@ -277,18 +277,7 @@ func TestHandleEventsStreamsEmittedEnvelopeToConnectedClient(t *testing.T) {
 
 	got := make(chan string, 1)
 	go func() {
-		// Read until we see a `data:` line.
-		for {
-			line, err := r.ReadString('\n')
-			if err != nil {
-				got <- ""
-				return
-			}
-			if strings.HasPrefix(line, "data:") {
-				got <- strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-				return
-			}
-		}
+		got <- firstDataLine(r)
 	}()
 
 	select {
@@ -308,6 +297,18 @@ func TestHandleEventsStreamsEmittedEnvelopeToConnectedClient(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("emitted envelope didn't reach connected client within 2s")
+	}
+}
+
+func firstDataLine(r *bufio.Reader) string {
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return ""
+		}
+		if strings.HasPrefix(line, "data:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		}
 	}
 }
 

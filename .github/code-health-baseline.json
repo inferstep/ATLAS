@@ -116,7 +116,6 @@
   "services/proxy/internal/app/tools_test.go:TestEditToolsClassifyTheirSyntaxGate": 45,
   "services/proxy/internal/app/tools_test.go:TestEditToolsReportTheDecisiveStructuralRefusal": 35,
   "services/proxy/internal/app/tools_test.go:TestStructuralEditAnswersEachShapeOfItsCall": 21,
-  "services/proxy/internal/events/events_test.go:TestHandleEventsStreamsEmittedEnvelopeToConnectedClient": 19,
   "tests/e2e/conftest.py:drive_agent_turn": 20,
   "tests/infrastructure/nightly/test_nightly_run.py:GitHub.take": 23,
   "tests/infrastructure/nightly/test_nightly_run.py:Night.did": 22,
