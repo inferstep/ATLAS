@@ -32,6 +32,7 @@ LONG_TOKENS = 700               # each stream of this length or more with no cut
 
 FIT_RUNS = ("38eaa0a", "66c61a0", "84296fd", "9756223")     # the first four run names in sorted order
 MAX_FALSE_ALARM_RATE = 0.01
+FALSE_ALARM = "false alarm"
 RATIO_LIMITS = [n / 4 for n in range(8, 41)]                # 2.0 to 10.0
 REPEAT_LIMITS = list(range(4, 61, 2))
 
@@ -131,7 +132,7 @@ def outcome(stream, setting):
     tail_chars, ratio_limit, repeat_limit = setting
     fire = first_fire(stream["signals"][tail_chars], ratio_limit, repeat_limit)
     if not stream["loop"]:
-        return ("quiet" if fire is None else "false alarm"), fire
+        return ("quiet" if fire is None else FALSE_ALARM), fire
     if fire is None:
         return "missed", fire
     return ("found" if fire > stream["tokens_before_loop"] else "early"), fire
@@ -148,7 +149,7 @@ def set_limits(streams):
     for setting in itertools.product(TAIL_SIZES, RATIO_LIMITS, REPEAT_LIMITS):
         results = [(stream, *outcome(stream, setting)) for stream in streams]
         delays = [fire - stream["tokens_before_loop"] for stream, kind, fire in results if kind == "found"]
-        false_alarms = sum(1 for _, kind, _ in results if kind == "false alarm")
+        false_alarms = sum(1 for _, kind, _ in results if kind == FALSE_ALARM)
         if false_alarms > allowed or not delays:
             continue
         rank = (-len(delays), statistics.median(delays), setting)
@@ -178,13 +179,13 @@ def report(title, streams, setting):
     loops = [s for s in streams if s["loop"]]
     others = [s for s in streams if not s["loop"]]
     found = kinds.get("found", [])
-    false_alarms = kinds.get("false alarm", [])
+    false_alarms = kinds.get(FALSE_ALARM, [])
     print(f"\n{title}: {len(streams)} streams, {len(loops)} loops ({texts(loops)} different texts), "
           f"{len(others)} streams with no loop ({texts(others)} different texts)")
     print(f"  loops found: {len(found)} of {len(loops)} ({texts(s for s, _ in found)} of {texts(loops)} texts)")
     print(f"  false alarms: {len(false_alarms)} of {len(others)} ({100 * len(false_alarms) / len(others):.2f} %, "
           f"{texts(s for s, _ in false_alarms)} texts)")
-    for kind in ("false alarm", "early", "missed"):
+    for kind in (FALSE_ALARM, "early", "missed"):
         for stream, fire in kinds.get(kind, []):
             print(f"    {kind}: {stream['name']} ({len(stream['tokens'])} tokens, fire at token {fire})")
     print(f"  tokens from the start of the stream to the fire: {spread([fire for _, fire in found])}")
