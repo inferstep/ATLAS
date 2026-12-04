@@ -53,10 +53,14 @@ RUN case "$(dpkg --print-architecture)" in \
     && echo "${sha}  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner \
     && rm /tmp/node.tar.xz \
-    # npm's bundled dependencies need fixes beyond the Node archive.
-    # npm checks registry integrity metadata for this fixed package.
-    && npm install -g --ignore-scripts npm@11.21.2 \
-    && node --version && npm --version
+    # Keep Node's npm and npx links. Replace the whole npm tree, including its bundled dependencies.
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/npm.tgz https://registry.npmjs.org/npm/-/npm-11.21.2.tgz \
+    && echo 'ec73c0a64f807e53146af4ac78bd4f9ba0a762a3081e4e77c7e2a6ba1aa64c3a8f9233cc8312294cf713aac13dd4428dc3880504957d7e75e249d1a6d435eaf4  /tmp/npm.tgz' | sha512sum -c - \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && mkdir /usr/local/lib/node_modules/npm \
+    && tar -xzf /tmp/npm.tgz -C /usr/local/lib/node_modules/npm --strip-components=1 --no-same-owner \
+    && rm /tmp/npm.tgz \
+    && node --version && npm --version && npx --version
 
 # Install Go, checked against the published SHA-256
 ARG GO_VERSION=1.27.4
@@ -127,14 +131,19 @@ RUN case "$(dpkg --print-architecture)" in \
     && rm /tmp/rustup-init \
     && chmod -R a+rX /opt/rustup /opt/cargo
 ENV PATH="/opt/cargo/bin:${PATH}"
-RUN rustc --version && cargo --version \
-    # Install JavaScript/TypeScript verification tools and package managers.
-    # Project detection may select npm, pnpm, yarn, or bun from lockfiles; the
-    # sandbox needs all of them available for build-command verification to be
-    # accurate.
-    # npm checks registry integrity metadata. Dependency ranges remain unlocked; the package manager resolves platform packages.
-    && npm install -g --ignore-scripts typescript@7.0.2 tsx@4.23.15 pnpm@12.14.0 yarn@1.22.22 \
-    && tsc --version && pnpm --version && yarn --version
+RUN rustc --version && cargo --version
+
+# Install JavaScript/TypeScript verification tools and package managers.
+# Project detection may select npm, pnpm, yarn, or bun from lockfiles; the
+# sandbox needs all of them available for build-command verification to be
+# accurate. npm ci installs the exact versions of js-tools/package-lock.json
+# and checks each package against its integrity hash there (under /opt for
+# non-root reads). Dependabot moves the pins of js-tools/package.json.
+COPY js-tools/package.json js-tools/package-lock.json /opt/js-tools/
+RUN npm ci --prefix /opt/js-tools --ignore-scripts \
+    && chmod -R a+rX /opt/js-tools
+ENV PATH="/opt/js-tools/node_modules/.bin:${PATH}"
+RUN tsc --version && pnpm --version && yarn --version
 
 # Install Bun for bun.lockb projects (under /opt for non-root reads),
 # checked against the published SHA-256.

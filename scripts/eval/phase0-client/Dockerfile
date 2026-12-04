@@ -8,10 +8,17 @@ FROM ${SANDBOX_IMAGE}
 # The registration of an experiment names this version. A new version is a new image.
 ARG OPENCODE_VERSION=2.2.7
 USER root
-# No package runs an install script, but the client needs its own: the script
-# puts the program of this platform in place. So the build runs that one script.
-RUN npm install --global --ignore-scripts --no-fund --no-audit "@opencode/cli@${OPENCODE_VERSION}" \
-    && cd "$(npm root --global)/@opencode/cli" && node ./postinstall.mjs
+WORKDIR /opt/phase0-client
+COPY package.json package-lock.json ./
+RUN --mount=type=tmpfs,target=/tmp/npm-cache set -e; \
+    locked="$(node -p "require('./package-lock.json').packages['node_modules/@opencode/cli'].version")"; \
+    if [ "${OPENCODE_VERSION}" != "${locked}" ]; then \
+        echo "OPENCODE_VERSION=${OPENCODE_VERSION}, lockfile requires ${locked}" >&2; exit 1; \
+    fi; \
+    npm ci --ignore-scripts --no-fund --no-audit --cache /tmp/npm-cache
+ENV PATH="/opt/phase0-client/node_modules/.bin:${PATH}"
+# The launcher tests the selected binary and writes a log. Give it a temporary home.
+RUN --network=none --mount=type=tmpfs,target=/tmp HOME=/tmp node node_modules/@opencode/cli/postinstall.mjs
 COPY forward.js /forward.js
 USER sandbox
 WORKDIR /workspace

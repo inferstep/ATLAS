@@ -22,7 +22,7 @@ The install steps depend on your hardware + OS. Find the row that matches your s
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | Preview — expect CPU-tier perf |
 | Intel Mac (pre-2020) | macOS | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Unsupported — requires Docker Desktop (untested); Metal is Apple-Silicon-only |
 | CPU only, no GPU | any | [CPU-only install](#cpu-only) | Preview — smoke-test only, very slow |
-| Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview — templates CI-validated; no automated live-cluster test |
+| Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview. CI checks the templates and the K3s and Helm install. |
 | Bare-metal / development | Linux | [Method 2: Bare Metal](#method-2-bare-metal) | Preview — manual validation only |
 
 Don't see your setup? File an issue with `uname -a` output and `lspci | grep -i vga` (Linux) / `system_profiler SPDisplaysDataType` (Mac) and we'll add a row.
@@ -158,6 +158,13 @@ bash atlas-bootstrap.sh
 | `ATLAS_DOWNLOAD_WAIT_SECONDS=5` | The wait between two tries of a download |
 
 **Downloads and logs.** The installer keeps its downloads and logs in a private temporary folder that it makes for the run. An install that passed removes the folder at the end. When the install failed, or a step warned and named its log, the folder is kept, and the last line of the output gives its path.
+
+**NVIDIA downloads.** On Debian and Ubuntu, the installer checks the NVIDIA Container Toolkit signing key and sources list before it installs either file.
+On the RHEL family, it checks each toolkit or CUDA repository file it downloads.
+The script compares the SHA-256 checksum of each file with the value recorded in the script.
+If a check fails, check your connection and run the installer again.
+If it still fails, include the checksum name from the message in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
+Use an ATLAS release with an updated checksum if NVIDIA has changed the file.
 
 **Why `/opt/atlas`?** It's the standard FHS prefix for system-wide third-party software, and it survives `$HOME` cleanup. One user owns the install: the service token is theirs alone. If you'd rather it land in your home dir:
 
@@ -646,7 +653,9 @@ atlas    # Checks atlas-proxy is reachable, then launches the TUI
 
 ## Method 3: K3s
 
-Kubernetes deployment with GPU scheduling, health probes, and resource limits. Preview — templates are validated and rendered in CI; there is no automated live-cluster test.
+Kubernetes deployment with GPU scheduling, health probes, and resource limits. This method is in preview.
+CI renders the templates, installs K3s and Helm, and checks that a node is Ready.
+The GPU Operator and the deployment of ATLAS on the cluster remain outside this test.
 
 > **Network exposure.** This method publishes all five services as NodePorts (defaults `30080`, `32735`, `31144`, `30070`, `30820`). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The K3s templates do not mount the service token, so no service checks a token on this method. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
 
@@ -675,11 +684,15 @@ sudo scripts/install/install.sh
 The installer will:
 1. Check prerequisites (NVIDIA drivers, GPU VRAM, system RAM)
 2. Install K3s if not already running
-3. Install NVIDIA GPU Operator via Helm (if GPU not visible to cluster)
+3. Install the checked NVIDIA GPU Operator chart with Helm if the cluster cannot see the GPU
 4. Build container images and import to K3s containerd
 5. Generate manifests from `atlas.conf` via envsubst
 6. Deploy to the `atlas` namespace
 7. Wait for all services to be healthy
+
+The installer checks the SHA-256 checksum of the chart before it calls Helm.
+If the chart check fails again after you retry, report `GPU_OPERATOR_CHART_SHA256` in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
+Use an ATLAS release with an updated checksum if NVIDIA has changed the chart.
 
 ### Manual Deploy
 

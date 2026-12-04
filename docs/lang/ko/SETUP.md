@@ -28,7 +28,7 @@
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | 프리뷰 — CPU급 성능 예상 |
 | Intel Mac (2020년 이전) | macOS | [방법 1: Docker — Vulkan](#vulkan--크로스-벤더-폴백) | 미지원 — Docker Desktop 필요(테스트되지 않음); Metal은 Apple Silicon 전용 |
 | GPU 없는 CPU 전용 | 무관 | [CPU 전용 설치](#cpu-only) | 프리뷰 — 스모크 테스트 전용, 매우 느림 |
-| Kubernetes 클러스터 | Linux | [방법 3: K3s](#방법-3-k3s) | 프리뷰 — 템플릿은 CI 검증됨; 자동화된 라이브 클러스터 테스트 없음 |
+| Kubernetes 클러스터 | Linux | [방법 3: K3s](#방법-3-k3s) | 프리뷰. CI에서 템플릿과 K3s 및 Helm 설치를 검사합니다. |
 | 베어메탈 / 개발 | Linux | [방법 2: 베어메탈](#방법-2-베어메탈) | 프리뷰 — 수동 검증만 |
 
 본인 환경이 없나요? `uname -a` 출력과 `lspci | grep -i vga`(Linux) / `system_profiler SPDisplaysDataType`(Mac)을 첨부해 이슈를 열어 주시면 행을 추가하겠습니다.
@@ -602,7 +602,7 @@ atlas    # Checks atlas-proxy is reachable, then launches the TUI
 
 ## 방법 3: K3s
 
-GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 프리뷰(Preview) — 템플릿은 CI에서 검증·렌더링되며, 자동화된 라이브 클러스터 테스트는 없습니다.
+GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 이 방법은 프리뷰 단계입니다. CI에서 템플릿을 렌더링하고 K3s와 Helm을 설치한 다음 노드가 Ready 상태인지 확인합니다. GPU Operator와 클러스터에 ATLAS를 배포하는 과정은 테스트 범위에서 제외됩니다.
 
 > **네트워크 노출.** 이 방법은 다섯 서비스를 모두 NodePort로 게시합니다(기본값 `30080`, `32735`, `31144`, `30070`, `30820`). NodePort는 `127.0.0.1`뿐 아니라 노드의 모든 네트워크 주소에서 응답하므로, 같은 네트워크의 다른 머신이 서비스에 접근할 수 있습니다. K3s 템플릿은 서비스 토큰을 마운트하지 않으므로, 이 방법에서는 어떤 서비스도 토큰을 확인하지 않습니다. 이 방법은 신뢰할 수 있는 네트워크에서만 사용하거나, 호스트 방화벽으로 이 포트들을 다른 머신에 대해 닫으세요. Docker Compose 방법은 게시하는 모든 포트를 `127.0.0.1`에 바인딩합니다.
 

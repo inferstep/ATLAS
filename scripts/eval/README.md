@@ -146,20 +146,34 @@ message is UTF-8 text.
 
 ### One working example
 
-Build the client image one time, on the sandbox image that grades. The image
-adds OpenCode at one version; the version is an argument of the build. The
-client's shell thus has the runtimes that a task can declare (Python, Go and
-Node), at the versions that the grader has.
+For a registered run, resolve the published sandbox tag to its immutable digest once.
+Use the same digest and platform for the client build, the controls and the grader.
+This gives the client and grader the same Python, Go and Node runtimes.
 
+```sh
+repository=ghcr.io/inferstep/atlas-sandbox
+digest=$(docker buildx imagetools inspect "$repository:dev" --format '{{.Manifest.Digest}}')
+SANDBOX_IMAGE="$repository@$digest"
+docker pull "$SANDBOX_IMAGE"
 ```
-docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE=SANDBOX_IMAGE scripts/eval/phase0-client
+
+For a local build, set `SANDBOX_IMAGE` to the local sandbox tag instead.
+Keep that tag on the same image for the entire run.
+
+```sh
+docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE="$SANDBOX_IMAGE" scripts/eval/phase0-client
 ```
+
+The lockfile pins OpenCode and its platform packages. To register another version,
+run `npm install --package-lock-only --ignore-scripts --save-exact @opencode/cli@VERSION` in a clean `scripts/eval/phase0-client` directory.
+Set the Dockerfile's `OPENCODE_VERSION` default to that version and commit both package files with it.
+Use the new version in the client image tag.
 
 Check the controls of the suite with the grader image. Each grader must pass
 `controls/pass`, and must fail `controls/fail` and the untouched `seed/`:
 
 ```
-python3 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
+python3 scripts/eval/driver.py check SUITE --image "$SANDBOX_IMAGE"
 ```
 
 `phase0.py` does the same check on each task of the command before the first
@@ -169,7 +183,7 @@ Run the tasks `t01` and `t02` in arm A with seed 1:
 
 ```
 python3 scripts/eval/phase0.py SUITE --arm A --seeds 1 --tasks t01,t02 --out out-a \
-    --grader-image SANDBOX_IMAGE --client-image phase0-client:2.2.7 \
+    --grader-image "$SANDBOX_IMAGE" --client-image phase0-client:2.2.7 \
     --engine-url http://127.0.0.1:8080
 ```
 

@@ -15,7 +15,7 @@ Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `
 
 ## Terms
 
-The plan is the folder `docs/project/plan-4.0/`. The plan uses some words in other senses. This guide uses the words below.
+The plan uses some words in other senses. This guide uses the words below.
 
 - **ATLAS**: the product under test.
 - **Owner**: the person who owns the plan. The owner decides the owner items of section 8.9.
