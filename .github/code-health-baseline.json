@@ -172,7 +172,6 @@
   "services/proxy/internal/app/tools_test.go:TestEditToolsClassifyANotApplicableArtifact": 22,
   "services/proxy/internal/app/tools_test.go:TestEditToolsClassifyTheirSyntaxGate": 19,
   "services/proxy/internal/app/tools_test.go:TestEditToolsReportTheDecisiveStructuralRefusal": 16,
-  "services/proxy/internal/shellcmd/command_evidence.go:makeTargetKind": 43,
   "services/proxy/internal/workspacefs/confined_dir_test.go:TestConfinedDirReadsInsideAndRefusesOutside": 16
  }
 }
