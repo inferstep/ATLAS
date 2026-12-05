@@ -59,14 +59,19 @@ def crossover(pairs, min_sessions):
     return None
 
 
-def compare(pairs, expected, repaired, min_sessions):
-    result = {"matched": len(pairs), "expected": expected, "decision": "unresolved"}
+def paired_summary(pairs):
+    result = {"matched": len(pairs), "sessions": len({p.session for p in pairs})}
     if pairs:
         baseline, form = medians(pairs)
         result.update(transcript_s=baseline, form_s=form, difference_s=form - baseline)
+    return result
+
+
+def compare(pairs, expected, repaired, min_sessions):
+    result = dict(paired_summary(pairs), expected=expected, decision="unresolved")
     if len(pairs) != expected or not pairs:
         return result
-    if form <= baseline:
+    if result["difference_s"] <= 0:
         result["decision"] = "pass"
     elif not repaired:
         result["decision"] = "repair"
@@ -74,6 +79,10 @@ def compare(pairs, expected, repaired, min_sessions):
         threshold = crossover(pairs, min_sessions)
         result["decision"] = "omit in measured range" if threshold is None else "use above threshold"
         result["threshold_tokens"] = threshold
+        result["threshold_results"] = [
+            dict(paired_summary([p for p in pairs if p.prompt >= lower]), at_least_tokens=lower)
+            for lower in THRESHOLDS
+        ]
     return result
 
 
@@ -288,7 +297,12 @@ def self_check():
     assert compare(slow, 5, False, 2)["decision"] == "repair"
     assert compare(slow, 5, True, 2)["decision"] == "omit in measured range"
     crossing = slow + [Pair(index, 9000, 1, 0.5) for index in (0, 0, 1)]
-    assert compare(crossing, 8, True, 2)["threshold_tokens"] == 8192
+    result = compare(crossing, 8, True, 2)
+    assert result["threshold_tokens"] == 8192
+    first, second, third = result["threshold_results"]
+    assert (first["matched"], first["sessions"], first["difference_s"]) == (3, 2, -0.5)
+    assert second == {"matched": 0, "sessions": 0, "at_least_tokens": 16384}
+    assert third == {"matched": 0, "sessions": 0, "at_least_tokens": 24576}
     assert crossover(crossing[:-1], 2) is None
     row = dict(label="A", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
                target=1, generated=1, prompt=8, reused=6, evaluated=2, total_s=1, prep_s=0.2,

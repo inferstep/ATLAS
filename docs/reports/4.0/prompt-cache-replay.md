@@ -4,7 +4,8 @@ The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title requ
 Two slots preserved the work prompt. Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
 With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
-Both settings require a repair. Four requests exceeded the compiler's prompt cap in each setting, leaving its comparisons unresolved.
+With two slots, the repaired mask was faster at and above the 16,384-token threshold on four work turns from two sessions.
+Four requests exceeded the compiler's prompt cap in each stock setting, leaving its comparisons unresolved.
 Full attention exceeded the card's memory with one slot and with two. Use stock attention at the measured context size.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
@@ -127,6 +128,8 @@ The analysis counts excluded pairs by reason. It counts a verified pair from an 
 | 1 | 136 | Masked | 0.031 | 7.226 | 1,006.3 | 4,279.7 | 7,660 | 5,546.5 | 178.5 |
 | 1 | 107 | Transcript | 0.033 | 5.125 | 313.5 | 4,279.3 | 8,328 | 6,655 | 178 |
 | 1 | 107 | Compiled | 0.061 | 9.323 | 5,485.0 | 4,276.2 | 9,418 | 0 | 178 |
+| 2 | 136 | Fresh transcript for repair | 0.030 | 5.646 | 341.5 | 4,297.6 | 8,198 | 6,745 | 178.5 |
+| 2 | 136 | Repaired mask | 0.029 | 5.924 | 793.5 | 4,269.1 | 6,368 | 5,307.5 | 178.5 |
 
 Each column gives its own median over the matched work turns.
 
@@ -134,6 +137,21 @@ Both full-attention launches requested 32,768 context tokens per slot. The card 
 The engine loaded all 49 layers into a 6,776.91 MiB model buffer. It then requested the full sliding-window attention cache.
 That allocation required 10,240 MiB with one slot and 20,480 MiB with two. The card rejected both requests.
 Each engine exited with code 1 before serving any of the three prompt forms.
+
+### Mask repair with two stock slots
+
+The repair leaves numbered references at the original tool-result positions and moves their bodies to the end of the prompt.
+Across all 136 work turns, the repaired mask took 5.957 seconds at the median. The fresh transcript took 5.671 seconds.
+The difference was +0.285 seconds. All differences use the unrounded medians.
+
+| Original prompt size | Work pairs | Sessions | Transcript median (s) | Repaired median (s) | Difference (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| At least 8,192 tokens | 68 | 8 | 6.882 | 6.931 | +0.049 |
+| At least 16,384 tokens | 4 | 2 | 29.527 | 28.782 | −0.746 |
+| At least 24,576 tokens | 1 | 1 | 33.077 | 32.483 | −0.594 |
+
+Use the repaired mask with two stock slots from 16,384 tokens within the measured range, which ended at 30,800 tokens.
+This was the lowest registered threshold that passed. Only one turn reached 24,576 tokens, below the minimum for a separate conclusion.
 
 ## Engineering decisions
 
@@ -191,6 +209,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | Third booking, continuation driver and main replay evidence list | `b039847094bfb436a17920d1011ef2d490f80b611e8f0642813647a8217aceb1` |
 | Fourth booking, one-slot stock replay and two-slot full-attention failure | `587f8baeda5db3c4715435b7a97a5cdd9265b6ef84832b868b9f862ba9a7a52e` |
 | Fifth booking and one-slot full-attention failure | `1dc2f58c0ae5e28e7fa8fd7eba3ea590ae8b5e7b872cdeb68ced0e4b2345712b` |
+| Sixth booking and matched repair runs | `32bcd2b65f0fa1c219d907eed87745aa8a16fb7856c042dbf165051a32e03664` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -203,6 +222,7 @@ Use `sha256sum -c second-block.sha256` for the second booking.
 Use `sha256sum -c third-block.sha256` for the third booking.
 Use `sha256sum -c fourth-block.sha256` for the completed stock measurements and the failed full-attention launch.
 Use `sha256sum -c fifth-block.sha256` for the one-slot full-attention launch.
+Use `sha256sum -c sixth-block.sha256` for the two-slot repair and the start of the one-slot repair.
 Check the continuation scripts with `sha256sum -c continuation.sha256` and `sha256sum -c booking-window.sha256`.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
@@ -224,6 +244,8 @@ Booking `gpu-5YWET3` ran for 0.474 hours, from 11:34:00 to 12:02:28 UTC on Decem
 It finished the one-slot stock replay. All 116 generated requests matched the engine counters. The two-slot full-attention launch then failed.
 Booking `gpu-RJKCX2` ran for 11 seconds (0.003 hours), from 12:43:23 to 12:43:34 UTC on December 5, 2026.
 It recorded the one-slot full-attention memory failure.
+Booking `gpu-EWCY7X` ran for 1.635 hours, from 14:05:51 to 15:43:58 UTC on December 5, 2026.
+The two-slot repair finished all ten sessions. The one-slot repair finished one session. All 300 requests matched the engine counters.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 
