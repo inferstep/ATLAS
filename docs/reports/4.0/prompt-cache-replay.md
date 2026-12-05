@@ -1,0 +1,313 @@
+# Phase 0 prompt cache replay (P0-6)
+
+All runs used a GeForce RTX 5060 Ti with context checkpoints off (`--ctx-checkpoints 0`).
+The [engine conformance report](engine-conformance.md) records an open Gate G1 defect with this setting. Stock attention can discard a shared prompt start.
+The title request displaced the work prompt with one slot. With two stock slots, a separate title slot preserved all 5,094 reusable work tokens.
+Both small models fit beside the main model.
+All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
+With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
+At the 16,384-token threshold, the repaired mask saved 0.662 seconds with one slot and 0.746 seconds with two at the median.
+Both results cover the same four work turns from two sessions.
+Four requests exceeded the compiler's prompt cap in each stock setting, leaving its comparisons unresolved.
+Full attention exceeded the card's memory with one slot and with two at 32,768 tokens per slot.
+The masking, compiled prompt and attention results apply only with checkpoints off.
+This replay did not test the other candidate, `--ctx-checkpoints 32`. The release setting decision stays open.
+
+This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
+It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
+and the [accepted prototype](https://github.com/inferstep/ATLAS/pull/1265).
+The design references are Part 5, sections 5.4 and 5.5, Part 3, section 3.8,
+Part 3b, section 3b.7, and Part 3c, section 3c.8.
+
+## Stock attention controls
+
+Each probe used the same recorded work prompt, with 5,094 tokens. Each probe generated one token.
+The warm variant changed the end of the last user message. It had 5,096 tokens.
+Time to first token starts when the driver sends the prepared prompt to the engine.
+The rate comes from the engine's prompt evaluation counter. Each cell has one observation.
+
+| Slots | Cold first token (s) | Cold tokens/s | Warm first token (s) | Warm tokens/s | Warm reused tokens | Fresh evaluation of changed prompt (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.970 | 1,717 | 0.042 | 181 | 5,089 | 2,944.891 |
+| 2 | 3.043 | 1,684 | 0.067 | 111 | 5,089 | 2,944.316 |
+
+The warm rate covers the seven tokens the engine evaluated. The cold rate covers all 5,094 prompt tokens.
+
+Both save operations wrote 5,094 tokens. After each save, the driver erased the slot and restored the file.
+Both restore operations read all 5,094 tokens. The next prompt had a changed end and shared the first 5,089 tokens with the saved prompt.
+The engine needed to go back five tokens. It evaluated all 5,096 tokens at both slot counts.
+The two-slot engine log reported missing cache data. These runs show no time saving from the saved prefix for a changed end.
+Neither run tested a request that only added tokens after the saved 5,094 tokens.
+
+| Slots | File (bytes) | Restore wall time (ms) | Next evaluation (ms) | Next reused tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 419,099,436 | 190.896 | 2,963.435 | 0 |
+| 2 | 419,099,444 | 115.694 | 2,941.980 | 0 |
+
+The following table gives the engine's evaluation time for the same next work request. It had 5,360 tokens.
+Each sequence started with an empty cache and the same first work request.
+The title and self-check probes each generated one token. The self-check included the first work prompt as its prefix.
+
+| Slots | Inserted request | Actual inserted slot | Next reused tokens | Next evaluation (ms) |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | None | — | 5,094 | 185.736 |
+| 1 | Title | 0 | 0 | 3,095.675 |
+| 1 | Self-check | 0 | 5,094 | 187.120 |
+| 2 | None | — | 5,094 | 186.384 |
+| 2 | Title | 1 | 5,094 | 186.446 |
+| 2 | Self-check | 1 | 5,094 | 187.016 |
+
+The self-check returned one token and its log-probability in each run.
+The values were −0.0000119210 with one slot and −0.0000116826 with two.
+The next request retained the same prefix as the control in both runs.
+The self-check itself took 0.074 seconds on the shared slot, where it reused 5,094 tokens.
+On the separate slot it took 3.052 seconds and reused zero tokens. These totals include prompt preparation.
+This measures cache reuse for the chosen self-check. It does not measure the correctness of a self-check answer.
+
+## Small-model memory
+
+The main model had two slots with 32,768 tokens each and used stock attention.
+Each small model had one 4,096-token slot. The driver loaded one small model at a time.
+The engine placed all 49 main-model layers and all 25 small-model layers on the card.
+The process records tie each engine process to the same card.
+Both engines generated a token on slot 0 while resident together.
+
+| Resident models | Free memory (MiB) | Change from main alone (MiB) |
+| --- | ---: | ---: |
+| Gemma 4 12B | 5,341 | 0 |
+| Gemma and Qwen3.5-0.8B | 4,444 | −897 |
+| Gemma and Qwen3.5-2B | 3,650 | −1,691 |
+
+A mebibyte (MiB) is 1,048,576 bytes. The two smaller Q4_K_M files matched their publisher fingerprints.
+
+| Model | SHA-256 |
+| --- | --- |
+| Gemma 4 12B IT Q4_K_M | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Qwen3.5-0.8B Q4_K_M | `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517` |
+| Qwen3.5-2B Q4_K_M | `aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223` |
+
+## Sample and timing method
+
+The driver ranked all 60 original recordings by their largest recorded work prompt. The file's SHA-256 breaks ties.
+It selected ranks `round(i × 59 / 9)` for integers zero through nine, counting ranks from zero.
+The ten recordings contain 136 work requests, ten side calls and 96,572 recorded output tokens.
+Four additional requests stopped before an engine call. The selected session peaks range from 5,187 to 30,800 tokens.
+
+The driver registered the method at 20:30:24 UTC on December 4, 2026. The first booking began at 20:37:29 UTC.
+The driver keeps each recording in order.
+Each input uses the recorded history. Generated text stays inside the replay driver.
+The original transcript is A. Form B uses the accepted old-result mask. Form C uses the accepted history and prompt compiler.
+The separate layout experiment uses one fixed recording and begins with the 2,000-token mixed layout.
+
+For a measured turn, the clock starts before form preparation. It stops after the driver reads and decodes the final engine reply.
+This includes compilation, application of the chat template, tokenization and generation. Engine evaluation and generation times come from separate counters.
+The driver forces the original output count for the layout and main replays. It uses greedy sampling, seed 42 and no stop string.
+It disables the end-of-sequence stop. It checks the actual slot, prompt counts and output count.
+
+The driver erases every slot before each session and form. It retains the slot contents between the requests of a session.
+Every work request uses slot 0. Side calls use slot 1 when available. A single-slot replay routes them to slot 0.
+The driver rotates the three forms by session and setting. It compares matched work requests within each setting.
+A missing counter, wrong slot, rejected request or incomplete session leaves the comparison unresolved.
+
+## Main replay
+
+All runs used `--ctx-checkpoints 0`. With stock attention, the engine can evaluate a shared prompt start again when the end changes.
+The [engine conformance report](engine-conformance.md) records this open Gate G1 defect and qualifies full attention and 32 context checkpoints for wider testing.
+This replay did not test `--ctx-checkpoints 32`. The masking, compiled prompt and attention comparisons apply only with checkpoints off.
+The release setting decision stays open.
+
+The table counts work turns where the engine reported zero reused tokens. Each denominator counts work requests that reached the engine for that form.
+
+| Prompt form | One stock slot | Two stock slots |
+| --- | ---: | ---: |
+| Original transcript | 29/136 | 29/136 |
+| Masked transcript | 50/136 | 50/136 |
+| Fresh transcript for repair | 29/136 | 29/136 |
+| Repaired mask | 50/136 | 50/136 |
+| Compiled prompt | 100/132 | 100/132 |
+
+In the first two-slot main replay log, the engine reported `forcing full prompt re-processing due to lack of cache data` for 68 of 225 requests.
+That log count includes work and side requests. The work-turn counts above cover all ten sessions.
+
+Each transcript median uses the same work turns as the form beside it, under the same server settings.
+A positive difference means that the form took longer.
+
+| Slots | Attention | Form, first replay | Matched work turns | Transcript median (s) | Form median (s) | Difference (s) | Decision |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 2 | Stock | Masked transcript | 136/136 | 5.696 | 7.252 | +1.556 | Run one repair |
+| 2 | Stock | Compiled prompt | 107/136 | 5.173 | 9.410 | +4.238 | Unresolved |
+| 1 | Stock | Masked transcript | 136/136 | 5.710 | 7.257 | +1.547 | Run one repair |
+| 1 | Stock | Compiled prompt | 107/136 | 5.169 | 9.384 | +4.215 | Unresolved |
+| 2 | Full | Masked transcript | 0/136 | — | — | — | Insufficient card memory |
+| 2 | Full | Compiled prompt | 0/136 | — | — | — | Insufficient card memory |
+| 1 | Full | Masked transcript | 0/136 | — | — | — | Insufficient card memory |
+| 1 | Full | Compiled prompt | 0/136 | — | — | — | Insufficient card memory |
+
+At each stock setting, the compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
+The registered completeness rule excludes all 29 from the matched medians. The other nine sessions contribute 107 pairs.
+The four refusals here are separate from the four requests the original calibration harness stopped.
+The analysis counts excluded pairs by reason. It counts a verified pair from an incomplete session separately from the request that failed.
+
+| Stock slots | Matched turns | Prompt form | Preparation (s) | Engine wall time (s) | Prompt evaluation (ms) | Generation (ms) | Prompt tokens | Reused tokens | Generated tokens |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 136 | Transcript | 0.032 | 5.667 | 344.9 | 4,296.0 | 8,198 | 6,745 | 178.5 |
+| 2 | 136 | Masked | 0.032 | 7.221 | 1,009.6 | 4,277.0 | 7,660 | 5,546.5 | 178.5 |
+| 2 | 107 | Transcript | 0.033 | 5.133 | 313.0 | 4,264.7 | 8,328 | 6,655 | 178 |
+| 2 | 107 | Compiled | 0.063 | 9.332 | 5,487.6 | 4,260.6 | 9,418 | 0 | 178 |
+| 1 | 136 | Transcript | 0.032 | 5.684 | 341.0 | 4,308.1 | 8,198 | 6,745 | 178.5 |
+| 1 | 136 | Masked | 0.031 | 7.226 | 1,006.3 | 4,279.7 | 7,660 | 5,546.5 | 178.5 |
+| 1 | 107 | Transcript | 0.033 | 5.125 | 313.5 | 4,279.3 | 8,328 | 6,655 | 178 |
+| 1 | 107 | Compiled | 0.061 | 9.323 | 5,485.0 | 4,276.2 | 9,418 | 0 | 178 |
+| 2 | 136 | Fresh transcript for repair | 0.030 | 5.646 | 341.5 | 4,297.6 | 8,198 | 6,745 | 178.5 |
+| 2 | 136 | Repaired mask | 0.029 | 5.924 | 793.5 | 4,269.1 | 6,368 | 5,307.5 | 178.5 |
+| 1 | 136 | Fresh transcript for repair | 0.030 | 5.661 | 343.2 | 4,310.7 | 8,198 | 6,745 | 178.5 |
+| 1 | 136 | Repaired mask | 0.028 | 5.938 | 795.4 | 4,248.8 | 6,368 | 5,307.5 | 178.5 |
+
+Each column gives its own median over the matched work turns.
+
+Both full-attention launches requested 32,768 context tokens per slot. The card had 15,841 MiB free before each launch.
+The engine loaded all 49 layers into a 6,776.91 MiB model buffer. It then requested the full sliding-window attention cache.
+That allocation required 10,240 MiB with one slot and 20,480 MiB with two. The card rejected both requests.
+Each engine exited with code 1 before serving any of the three prompt forms.
+
+### Mask repair with stock attention
+
+The repair leaves numbered references at the original tool-result positions and moves their bodies to the end of the prompt.
+Each repair ran once on all ten sessions with a fresh transcript baseline. Both repairs were slower across the full sample.
+The threshold rows use the token count of the original transcript. All differences use the unrounded medians.
+
+| Stock slots | Original prompt size | Work pairs | Sessions | Transcript median (s) | Repaired median (s) | Difference (s) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | All measured sizes | 136 | 10 | 5.671 | 5.957 | +0.285 |
+| 2 | At least 8,192 tokens | 68 | 8 | 6.882 | 6.931 | +0.049 |
+| 2 | At least 16,384 tokens | 4 | 2 | 29.527 | 28.782 | −0.746 |
+| 2 | At least 24,576 tokens | 1 | 1 | 33.077 | 32.483 | −0.594 |
+| 1 | All measured sizes | 136 | 10 | 5.690 | 5.967 | +0.277 |
+| 1 | At least 8,192 tokens | 68 | 8 | 6.889 | 6.890 | +0.001 |
+| 1 | At least 16,384 tokens | 4 | 2 | 29.453 | 28.792 | −0.662 |
+| 1 | At least 24,576 tokens | 1 | 1 | 33.031 | 32.546 | −0.484 |
+
+With checkpoints off, use the original transcript below 16,384 tokens and the repaired mask from that threshold through 30,800 tokens.
+The smallest measured prompt had 5,065 tokens.
+This was the lowest registered threshold that passed for either slot count. The four qualifying turns ranged from 16,421 to 30,800 tokens.
+Only one turn reached 24,576 tokens, below the minimum for a separate conclusion.
+
+## Engineering decisions
+
+Part 8, section 8.9 gives precedence to the experiment rules.
+The lower median sampled session supplies all layout and probe inputs. This fixes the choice before timing.
+The six layouts share packet content rules. The packet cap is 8,096 tokens and excludes the client system text and tools.
+The accepted compiler separately applies a strict 16,384-token cap to the entire prompt.
+Of the 146 sampled requests, 119 contained native tool calls in their recorded history. None contained the older four-backtick call in an assistant message.
+A separate fixture supplied that call and its text result to the template. In both stock settings the engine accepted its 59 tokens and generated one token.
+The fixture contributes no work turns to the comparison.
+
+The primary layout decision uses two slots with stock attention. A timing tie passes.
+A slower complete comparison gets one stable-first repair and a fresh transcript baseline.
+The registered crossover thresholds are 8,192, 16,384 and 24,576 original work tokens.
+A crossover needs three matched turns from at least two sessions for the main replay.
+The one-session layout study needs three turns. Higher bands with sufficient evidence must also favor the form.
+Each conclusion applies only within its observed range.
+
+The recall figures come from the earlier CPU study in Part 3b, section 3b.7.
+It tested 450 names and 38 edit anchors across 92 outputs. These figures describe that earlier sample.
+Among layouts that pass timing, name recall ranks first, then anchor recall, then median time.
+
+| Layout | Prior name recall | Prior anchors found | Median total time (s) | Difference from transcript (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Transcript reference | — | — | 7.768 | 0.000 |
+| Rebuilt packet | 98.0% | 36/38 | 7.019 | −0.749 |
+| Append, rebuild to 75% | 96.9% | 34/38 | 7.018 | −0.750 |
+| Append, rebuild to 60% | 95.3% | 34/38 | 7.013 | −0.755 |
+| Append, rebuild to 50% | 94.9% | 30/38 | 7.042 | −0.726 |
+| Mixed, 1,000-token tail | 97.3% | 35/38 | 7.032 | −0.736 |
+| Mixed, 2,000-token tail | 97.8% | 35/38 | 7.036 | −0.732 |
+
+Each median uses the same six work turns under two-slot stock attention. All 49 requests, including the seven side calls, matched their recorded output lengths.
+The timing rule admitted every layout on the first replay. The recall rule selected the rebuilt packet, which also had the highest prior anchor recall.
+This session supplies timing evidence. The earlier study supplies recall evidence.
+
+## Evidence and reproduction
+
+The private evidence directory is `phase0-gf553` in the experiment account on the development server.
+Its `inputs` directory contains the sample manifest. Its `logs` directory contains the engine counters and actual flags.
+Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda59f2ca30949f3bcf`.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Prototype bundle | `0dec2eabd7b0dc3a4de9d23241475635beb005599d4f7f338edde782486d64e3` |
+| Engine build 12921, Linux x86-64 image manifest | `850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6` |
+| Runtime image | `8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| Gemma chat template | `36e3a42e5cf14cd0020e72d92e1fdd9970f59b82170e421f0cbe1bb42bead3f0` |
+| Registration list | `aa6e8f2f4f69c52c7d1f31d234aa43950c81064a9f3cba81f90d15f17dfecc81` |
+| Selected input manifest | `54fbe7198c6bb37751a7a62d46b2a0cb8e7264ed148864ccc6aeaae7615afbc6` |
+| First-booking driver, input and source fingerprint list | `0d9213c0412fe3cd8e6a212593e2bd5a15931ec0876737c22b1b707687721abe` |
+| Private replay driver (`driver/replay.py`) | `bbd5cdbe22d51cb61943257b9679eefab7369f14b703a78cb05b41ffa37f330b` |
+| Final evidence list (`final-evidence.sha256`) | `174d1d5cc254f2a6e4ff9d41820d77678fd7bf602fc6b4dd2aee42c3ab3806ce` |
+
+The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
+The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
+It disabled automatic fitting, unified key and value storage, context checkpoints and host prompt caching.
+Each configuration sets the total context to 32,768 times the slot count. The full-attention configurations add `--swa-full`.
+
+The final fingerprint list covers the source recordings, replay scripts, two small model files, engine logs, completion records, bookings and final analysis.
+On the development server, run these checks inside the private evidence directory.
+
+```sh
+sha256sum final-evidence.sha256
+sha256sum --check --quiet final-evidence.sha256
+python3 driver/audit_logs.py
+```
+
+Compare the first command's output with the final evidence fingerprint above.
+The audit checks the actual slot, evaluation and generation token counts, and engine timings against the independent server logs.
+Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
+
+```sh
+python3 scripts/research/prompt_cache.py --self-check
+python3 scripts/research/prompt_cache.py "$EVIDENCE"
+python3 scripts/research/prompt_cache.py --layout-turns "$EVIDENCE"
+```
+
+The last command prints the 42 individual layout work-turn measurements for private review, including six for the transcript.
+The first layout block suggested 8.3 card hours for all planned main configurations before repairs or restarts.
+Seven bookings used **7.765 card hours** in total. Both full-attention launches stopped during startup. The total includes both stock repairs.
+
+| Booking | Date (2026, UTC) | Start | End | Hours | Result |
+| --- | --- | --- | --- | ---: | --- |
+| `gpu-SMJFWP` | Dec 4 | 20:37:29 | 22:15:29 | 1.633 | Both stock probes, all layouts and seven two-slot stock sessions |
+| `gpu-E23KMF` | Dec 5 | 01:01:53 | 02:40:55 | 1.651 | Finished two-slot stock and started one-slot stock |
+| `gpu-XB4AUD` | Dec 5 | 09:00:32 | 10:09:24 | 1.148 | Continued one-slot stock |
+| `gpu-5YWET3` | Dec 5 | 11:34:00 | 12:02:28 | 0.474 | Finished one-slot stock. Two-slot full attention exceeded card memory. |
+| `gpu-RJKCX2` | Dec 5 | 12:43:23 | 12:43:34 | 0.003 | One-slot full attention exceeded card memory. |
+| `gpu-EWCY7X` | Dec 5 | 14:05:51 | 15:43:58 | 1.635 | Finished the two-slot repair and started the one-slot repair |
+| `gpu-464G9Y` | Dec 5 | 17:11:34 | 18:24:49 | 1.221 | Finished the one-slot repair |
+
+All 1,529 replay and control requests with generation timings matched the independent engine counters.
+Four additional one-token generations verified that the main model and each small model worked together.
+The compiler refused eight additional replay requests before generation, four in each stock setting.
+
+For a fresh GPU replay, use a clean development snapshot with the calibration recordings, pinned engine and main model.
+Restore `driver`, `experiments`, `research`, `inputs`, `models`, `prompt_cache.py` and the fingerprint lists in its private experiment directory.
+Start with empty `logs`, `finished` and `unavailable` directories. Verify the frozen sources and recordings there before booking the card.
+
+```sh
+sha256sum --check --quiet registration.sha256 before-first.sha256 inputs/population.sha256
+```
+
+Start the first block from the booking client.
+
+```sh
+gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/booking.sh first
+```
+
+To continue the replay, request another booking after the previous one ends. Pass the booked duration to the driver.
+
+```sh
+gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/continue-window.sh 120
+```
+
+The driver skips completed sessions and forms. It reserves 23 minutes for the last session and shutdown.
+After a startup failure, verify the launch flags, engine log and exit code before continuing.
+For a confirmed memory failure, record the cause and its evidence paths in `unavailable/1-full` or `unavailable/2-full`.
+After the initial settings, the driver runs each required repair once against a fresh transcript.
