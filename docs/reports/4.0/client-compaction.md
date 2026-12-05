@@ -15,6 +15,9 @@ The sections after them hold the results.
 and the request after a summary in 20 of 20, with 0 false marks on 192 requests.
 The client recovers from the engine's context error in 5 of 5 sessions, when the reply to its summary request is valid.
 
+**Correction of the trigger.** The section "The controlled check of the tool result" is from a later commit.
+It corrects the rule of the trigger: the client also counts its estimate of the rows after the last reply.
+
 ## Method
 
 A scripted endpoint takes the place of the model. It is a throwaway program, and it stays off the repository.
@@ -130,6 +133,9 @@ The recognizer also ran on the 60 calibration runs, which gave the second summar
 
 The client starts a compaction when the prompt count plus the completion count of a reply reaches a fixed number.
 It does not read the reported total.
+The controlled check, later in this report, corrects this rule.
+The numbers of the table below are correct only for the tool row of the trigger search, which has 82 characters.
+The other probes of this section have other rows after the reply. For example, a cut reply has a recovery message.
 
 | Context limit | Output limit | Largest number without a summary request | Smallest number with one |
 |---:|---:|---:|---:|
@@ -184,26 +190,44 @@ For 16 of the 20, the sum of the prompt count and the completion count is 16,747
 The recognizer finds 2 more summary requests, with the second summary prompt. Their totals are 17,118 and 19,789.
 The two sums are 16,747 or more. Thus the rule explains 18 of the 22 summary requests.
 For 4 of the 22, the sum is below 16,747. Three of these replies end with a tool call, and one is cut.
-The rule does not explain these 4. This experiment has no evidence for their cause.
-The option `--calibration` of the script prints these counts.
+The rule of the first measurement does not explain these 4.
+
+The corrected rule of the controlled check adds the estimate of the tool rows after the reply.
+The estimate that this count uses is a quarter of the character count of those tool rows.
+The client's own estimate was not measured. The trigger of the corrected rule is 16,768 for these runs.
+
+| Work replies | Count | Sum with the estimate is 16,768 or more |
+|---|---:|---:|
+| Before a summary request | 22 | 22 |
+| Other, with a next request | 814 | 0 |
+
+A reply to a summary request is not in this count.
+30 more work replies with usage numbers are the last record of their run. They have no next request, so they are not in this count.
+For 2 of them, the sum without an estimate is 16,768 or more. The records do not show what the client did after them.
+The option `--calibration` of the script prints the counts for each summary prompt and the counts of the table.
+It does not print the two counts about the last replies.
 
 ## Result: the context limit to name
 
-This advice is correct only if the fitted rule of the trigger is correct.
-Four calibration observations are below the threshold of the rule, so the rule is not complete.
+This advice uses the corrected rule of the controlled check.
+It is correct only for a context limit from 32,000 to 106,673, where the reading of the client program gives the buffer 16,000.
 
 Let W be the slot window of the engine and T the target size of ATLAS.
 Let O be the output allowance: the output limit of the client config.
-Let R be the allowance for new tool content: the largest number of tokens that one step can add to the next request.
-The client does not count R before it sends the next request.
+The client counts the rows after the last reply with its own estimate.
+Let D be the largest number of tokens by which the engine's count of those rows is above the client's estimate.
 
-- The trigger is above T when: T + 16,022 <= context limit.
-- A request at the trigger with a full output fits in W when: context limit <= W - O - R + 16,021.
+- The client starts no compaction while the token count of the last reply plus the estimate is T or less, when:
+  T + 16,001 <= context limit.
+- A request below the trigger with a full output fits in W when: context limit <= W - O - D + 16,001.
 
-Together: T + 16,022 <= context limit <= W - O - R + 16,021. A value exists when T + O + R + 1 <= W.
-Example: with the context limit 32,768 the trigger is 16,747, and a full output of 4,096 needs a window of 20,843 or more.
+Together: T + 16,001 <= context limit <= W - O - D + 16,001.
+The context limit must also be in the range where the buffer is 16,000: from 32,000 to 106,673.
+A setting exists only if the two ranges have a whole number in common.
+Thus the context limit is from the larger of T + 16,001 and 32,000 to the smaller of W - O - D + 16,001 and 106,673.
+Example: with the context limit 32,768 the trigger is 16,768, and a full output of 4,096 needs a window of 20,863 plus D or more.
 The measured runs do not show an effect of the output limit on the trigger.
-No value keeps each request in W for tool content of any size.
+The estimate is not the engine's count, and D was not measured, so a request can still be longer than the slot window.
 A request that is too long gets the engine's context error. The section about the error cases shows what the client does then.
 
 ## Result: the 20 forced cases
@@ -330,9 +354,10 @@ The cause to test is: the client adds its estimate of the rows after the last re
 A tool result is such a row. The client compares the sum with the context limit minus a buffer.
 
 A reading of the client program in the image gives the buffer. This is not a measurement.
-The buffer is the larger of two numbers: 15 percent of the context limit, and 16,000 when the context limit is 32,000 or more.
-Thus the buffer is 16,000 for a context limit from 32,000 to 106,666, and 15 percent of the limit for each other limit.
-For the context limit 32,768, the client compares the sum with 16,768.
+For the context limit 32,768, the buffer is 16,000. Thus the client compares the sum with 16,768.
+The section "The corrected rule" gives the rule of the buffer for the other context limits.
+The review of the results corrected this paragraph: its first text gave a wrong end of the range of the buffer.
+The 4 sessions, their expected results and the decision rule did not change.
 The reading does not give the size of the estimate. The check uses a quarter of the character count as a guide only.
 
 ### Method of the check
@@ -376,16 +401,69 @@ The case builder has one new case list. The endpoint file did not change.
 ### What ran before the check
 
 No scripted session ran for this check before this commit.
-Before this commit, the corrected rule was counted on the 60 calibration runs, with a quarter of the character count
-of the tool rows as the estimate. That count is an observation. It is the source of the cause to test.
+Before this commit, the corrected rule was counted on the 60 calibration runs.
+The estimate of that count was a quarter of the character count of the tool rows.
+That count is an observation. It is the source of the cause to test.
+
+### Result of the check
+
+The 4 sessions ran one time, after the commit with the method. Each session ended with exit code 0.
+
+| Session | Prompt plus completion of the reply | Characters of the tool row in the next request | Next request is a summary request | Expected | Match |
+|---|---:|---:|---|---|---|
+| 1 | 15,768 | 2,020 | no | no | yes |
+| 2 | 15,768 | 8,022 | yes | yes | yes |
+| 3 | 12,768 | 8,022 | no | no | yes |
+| 4 | 12,768 | 24,222 | yes | yes | yes |
+
+**4 of 4 sessions match. The cause holds.**
+
+The client's record of the session agrees with the recorded requests in each session: it shows a compaction in sessions 2 and 4 only.
+The summary requests of sessions 2 and 4 hold the tool row.
+The rule of the first measurement expects no summary request in sessions 2 and 4.
+
+### The corrected rule
+
+The client adds two numbers: the token count of the last reply, and its estimate of the rows after that reply.
+The token count of the reply is its prompt count plus its completion count.
+The client starts a compaction when this sum reaches the context limit minus a buffer.
+
+This is the default rule of the buffer:
+
+- The client program takes 15 percent of the context limit and rounds it down to a whole number.
+- Below a context limit of 32,000, the buffer is this number.
+- At a context limit of 32,000 or more, the buffer is the larger of this number and 16,000.
+
+Thus the buffer is 16,000 for a context limit from 32,000 to 106,673. From 106,674, the buffer is above 16,000.
+The source of the numbers 16,000 and 15 percent is a reading of the client program in the image, not a measurement.
+The runs used the context limits 32,768 and 65,536 only, where the buffer is 16,000.
+The client program has a setting that replaces the default buffer. No run used it.
+
+The number 16,021 of the first measurement holds the estimate of the small tool result of those probes.
+In each of the 65 sessions of the trigger search, an 82-character tool row follows the probe reply.
+The difference between 16,768 and the measured 16,747 is 21. Thus the client's estimate of that row is 21.
+The same difference fits the context limit 65,536: 49,536 minus the measured 49,515 is 21.
+The table of the first measurement stays as it is.
+
+The 4 sessions give only a range for the estimate. For the tool row with 8,022 characters, it is from 1,000 to 3,999.
+For 2,020 characters it is below 1,000, and for 24,222 characters it is 4,000 or more.
+A quarter of the character count is in this range. It also fits the 82-character row, when the client rounds up.
 
 ## Limits
 
-- The scripted endpoint is not a model. Its summaries are always valid, and its tool results are small.
+- The controlled check has 4 sessions only.
+- The controlled check used one tool: the file read.
+- The ratio of the client's estimate to the character count is not measured. The 4 sessions give a range only.
+- The client program also has a background compaction path. This experiment did not examine it.
+- The buffer of 16,000 and the 15 percent are a reading of the client program. No run used a context limit below 32,000 or above 65,536.
+- The scripted endpoint is not a model. Its summaries are always valid.
+  Its tool results are small in the first measurement. The controlled check has tool results of up to 24,222 characters.
 - One client version ran: OpenCode 2.2.7. A different version can have a different trigger and different prompts.
 - The recognizer reads the start of fixed texts of the client. A client that changes these texts is not recognized.
 - The number 16,021 comes from two context limits. The trigger for the output limit 8,192 is known to 64 tokens.
-- The rule for the trigger does not explain 4 of the 22 summary requests of the calibration runs.
+- The count on the calibration runs is an observation.
+  Its estimate is a quarter of the character count of the tool rows.
+  It does not include a reply that has no next request.
 - The three probes with equal counts ran after the review, with the second endpoint file. The method commit does not name them.
 - After the review, the script scores the two labels apart, and it counts only a work request after the summary request.
   The saved records give the same results: 20 of 20 for each label, and 5 of 5.
@@ -445,6 +523,26 @@ python3 driver.py cases sum.json records/sum.jsonl
 python3 "$private"/client_compaction.py records
 ```
 
+The private folder of the controlled check is `phase0-gf567` in the same account. To build its table from the saved record:
+
+```bash
+python3 scripts/research/client_compaction.py --tool-result ~/phase0-gf567/records
+sha256sum ~/phase0-gf567/records/estimate.jsonl
+```
+
+To run the 4 sessions again, use a new temporary folder:
+
+```bash
+set -e
+private=~/phase0-gf567
+work=$(mktemp -d)
+cp -r "$private"/driver.py "$private"/endpoint.py "$private"/harness "$private"/toy "$private"/estimate.json "$work"
+cd "$work"
+mkdir records
+python3 driver.py cases estimate.json records/estimate.jsonl
+python3 "$private"/client_compaction.py --tool-result records
+```
+
 ## Appendix: SHA-256
 
 | File | Sessions | SHA-256 |
@@ -457,11 +555,12 @@ python3 "$private"/client_compaction.py records
 | `control.jsonl` | 6 | `611b1b9c1c55616bc892fa23a4c7dc874a42ce378616a502d6483e599f21236d` |
 | `error.jsonl` (second run) | 5 | `09c1957e7b7fe39b6dae25d9738ca1d1f632323bc4789b2f7669cbb919b60832` |
 | `error-first-run.jsonl` (not valid) | 5 | `cb15711e6267d01492e671b35fdce4c2b66ded63974a3abdea75a6418615adac` |
+| `estimate.jsonl` (the controlled check) | 4 | `e9d5d455c8c1e3c3592977c103f5ffa8a58a2087e6fa3a8ca3335faa5d81f698` |
 
 | Private file | SHA-256 |
 |---|---|
-| First scripted endpoint: all runs but the second error run and the three probes with equal counts | `f41438d4c2e05d8699988b573407d80147f22933346c9bcb31f3f85c11a2d559` |
-| Second scripted endpoint: the second error run and the three probes with equal counts | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
+| First scripted endpoint: all runs of the first measurement but the second error run and the three probes with equal counts | `f41438d4c2e05d8699988b573407d80147f22933346c9bcb31f3f85c11a2d559` |
+| Second scripted endpoint: the second error run, the three probes with equal counts and the 4 sessions of the controlled check | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
 | Driver | `7f513d945e7fa312e8398e2491490af8abaa2a0c6b4c5171da5cce006bd6326c` |
 | The cut probes (`cut.json`) | `22f5a441da137bfcbaee1d47fb06d7a3bc849bc5a4fc2af8f9b2cbe51a397c29` |
 | The three probes with equal counts (`sum.json`) | `162e87fcc9d5c77e3ea1ec3cafbce6869df89ca0adbf498626745e7ad2b229b8` |
@@ -469,3 +568,6 @@ python3 "$private"/client_compaction.py records
 | The engine's error reply (`engine-error.json`) | `bbdb965ced828fe97bf621225c44655e68cc1ca07601aec026fd0820d1d842b2` |
 | The capture of the request that was too long | `d45acfb658f0fb89b60d9456ec23ed38075becddd57dd12082330c798ca46c91` |
 | The capture of the stream that became full | `b2323af399732c8fe73738a2eed71829f4df749a547739cd10f8fe939e7a12ba` |
+| Driver of the controlled check: two new lines | `ab6e3c92c1c9a98d556a04cf74731e3956b8e9dc5cd18e92d3026fc99410482a` |
+| Case builder of the controlled check: one new case list | `795ba868393184d555bbaa62ddc0ec6684c1cd3ac63febc8695dcc9752de4fd9` |
+| The 4 cases of the controlled check (`estimate.json`) | `323ec8e1541c8ec0cfe6ad5e794bca703822d8d1490b6b79bdb930cbc27df365` |
