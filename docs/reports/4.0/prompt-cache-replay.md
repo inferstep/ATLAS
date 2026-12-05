@@ -1,14 +1,17 @@
 # Phase 0 prompt cache replay (P0-6)
 
-The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
-Use two stock slots when title requests share the server. A separate title slot preserved all 5,094 reusable work tokens in the probe.
+All runs used a GeForce RTX 5060 Ti with context checkpoints off (`--ctx-checkpoints 0`).
+The [engine conformance report](engine-conformance.md) records an open Gate G1 defect with this setting. Stock attention can discard a shared prompt start.
+The title request displaced the work prompt with one slot. With two stock slots, a separate title slot preserved all 5,094 reusable work tokens.
 Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
 With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
 At the 16,384-token threshold, the repaired mask saved 0.662 seconds with one slot and 0.746 seconds with two at the median.
 Both results cover the same four work turns from two sessions.
 Four requests exceeded the compiler's prompt cap in each stock setting, leaving its comparisons unresolved.
-Full attention exceeded the card's memory with one slot and with two. Use stock attention at the measured context size.
+Full attention exceeded the card's memory with one slot and with two at 32,768 tokens per slot.
+The masking, compiled prompt and attention results apply only with checkpoints off.
+This replay did not test the other candidate, `--ctx-checkpoints 32`. The release setting decision stays open.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
 It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
@@ -31,8 +34,10 @@ The rate comes from the engine's prompt evaluation counter. Each cell has one ob
 The warm rate covers the seven tokens the engine evaluated. The cold rate covers all 5,094 prompt tokens.
 
 Both save operations wrote 5,094 tokens. After each save, the driver erased the slot and restored the file.
-Both restore operations read all 5,094 tokens. The next request still evaluated the full changed prompt.
-The two-slot engine log records a full evaluation because cache data was missing. These runs show no time saving from the saved prefix.
+Both restore operations read all 5,094 tokens. The next prompt had a changed end and shared the first 5,089 tokens with the saved prompt.
+The engine needed to go back five tokens. It evaluated all 5,096 tokens at both slot counts.
+The two-slot engine log reported missing cache data. These runs show no time saving from the saved prefix for a changed end.
+Neither run tested a request that only added tokens after the saved 5,094 tokens.
 
 | Slots | File (bytes) | Restore wall time (ms) | Next evaluation (ms) | Next reused tokens |
 | ---: | ---: | ---: | ---: | ---: |
@@ -106,6 +111,24 @@ A missing counter, wrong slot, rejected request or incomplete session leaves the
 
 ## Main replay
 
+All runs used `--ctx-checkpoints 0`. With stock attention, the engine can evaluate a shared prompt start again when the end changes.
+The [engine conformance report](engine-conformance.md) records this open Gate G1 defect and qualifies full attention and 32 context checkpoints for wider testing.
+This replay did not test `--ctx-checkpoints 32`. The masking, compiled prompt and attention comparisons apply only with checkpoints off.
+The release setting decision stays open.
+
+The table counts work turns where the engine reported zero reused tokens. Each denominator counts work requests that reached the engine for that form.
+
+| Prompt form | One stock slot | Two stock slots |
+| --- | ---: | ---: |
+| Original transcript | 29/136 | 29/136 |
+| Masked transcript | 50/136 | 50/136 |
+| Fresh transcript for repair | 29/136 | 29/136 |
+| Repaired mask | 50/136 | 50/136 |
+| Compiled prompt | 100/132 | 100/132 |
+
+In the first two-slot main replay log, the engine reported `forcing full prompt re-processing due to lack of cache data` for 68 of 225 requests.
+That log count includes work and side requests. The work-turn counts above cover all ten sessions.
+
 Each transcript median uses the same work turns as the form beside it, under the same server settings.
 A positive difference means that the form took longer.
 
@@ -164,7 +187,8 @@ The threshold rows use the token count of the original transcript. All differenc
 | 1 | At least 16,384 tokens | 4 | 2 | 29.453 | 28.792 | −0.662 |
 | 1 | At least 24,576 tokens | 1 | 1 | 33.031 | 32.546 | −0.484 |
 
-Use the original transcript below 16,384 tokens and the repaired mask from that threshold within the measured range of 5,065 to 30,800 tokens.
+With checkpoints off, use the original transcript below 16,384 tokens and the repaired mask from that threshold through 30,800 tokens.
+The smallest measured prompt had 5,065 tokens.
 This was the lowest registered threshold that passed for either slot count. The four qualifying turns ranged from 16,421 to 30,800 tokens.
 Only one turn reached 24,576 tokens, below the minimum for a separate conclusion.
 
