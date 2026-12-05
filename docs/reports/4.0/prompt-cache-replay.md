@@ -108,6 +108,7 @@ A positive difference means that the form took longer.
 The compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
 The registered completeness rule excludes all 29 from the matched medians. The other nine sessions contribute 107 pairs.
 The four refusals here are separate from the four requests the original calibration harness stopped.
+The analysis counts excluded pairs by reason. It counts a verified pair from an incomplete session separately from the request that failed.
 
 | Matched sample | Prompt form | Preparation (s) | Engine wall time (s) | Prompt evaluation (ms) | Generation (ms) | Prompt tokens | Reused tokens | Generated tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

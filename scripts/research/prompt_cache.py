@@ -135,9 +135,21 @@ def complete_session(rows, entry, slots):
                for number, kind, size, target in entry["requests"])
 
 
+def exclusion_reason(base, form, size, target):
+    for row in (base, form):
+        if row and row.get("error") == "prototype refused the whole prompt cap" and row.get("http") is None:
+            return "prototype_cap"
+    if base is None or form is None:
+        return "missing_verified_record"
+    if not all(valid(row, 0, "work", size, target) for row in (base, form)):
+        return "invalid_measurement"
+    return "incomplete_session"
+
+
 def matched(folder, sample, setting, suite, form, phase):
     pairs = []
     expected = 0
+    exclusions = Counter()
     metrics = {"form": [], "transcript": []}
     for entry in sample:
         index = entry["index"]
@@ -147,17 +159,20 @@ def matched(folder, sample, setting, suite, form, phase):
         other = session_rows(folder, setting, suite, index, form, phase)
         slots = int(setting[0])
         if not all(complete_session(rows, entry, slots) for rows in (base, other)):
+            for number, _, size, target in work:
+                exclusions[exclusion_reason(base.get(number), other.get(number), size, target)] += 1
             continue
         for number, _, size, _ in work:
             pairs.append(Pair(index, size, base[number]["total_s"], other[number]["total_s"]))
             metrics["form"].append(other[number])
             metrics["transcript"].append(base[number])
-    return pairs, expected, metrics
+    return pairs, expected, metrics, exclusions
 
 
 def comparison(folder, sample, setting, suite, form, phase):
-    pairs, expected, metrics = matched(folder, sample, setting, suite, form, phase)
+    pairs, expected, metrics, exclusions = matched(folder, sample, setting, suite, form, phase)
     result = compare(pairs, expected, phase != "first", 1 if suite == "layout" else 2)
+    result["excluded_work_pairs"] = dict(exclusions)
     if pairs:
         result["observed_prompt_range"] = [min(p.prompt for p in pairs), max(p.prompt for p in pairs)]
         fields = ("prep_s", "engine_wall_s", "prompt_ms", "generation_ms", "reused", "generated", "prompt")
@@ -261,8 +276,12 @@ def self_check():
                engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
     assert valid(row, 0, "work", 8, 1)
     assert not valid(row, 1, "work", 8, 1)
+    assert exclusion_reason(row, row, 8, 1) == "incomplete_session"
+    assert exclusion_reason(row, None, 8, 1) == "missing_verified_record"
+    assert exclusion_reason(row, {"error": "prototype refused the whole prompt cap"}, 8, 1) == "prototype_cap"
     del row["prompt_ms"]
     assert not valid(row, 0, "work", 8, 1)
+    assert exclusion_reason(row, row, 8, 1) == "invalid_measurement"
 
 
 def main():
