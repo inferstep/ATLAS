@@ -118,8 +118,16 @@ def user_kind(text):
         return "checkpoint"
     if text.startswith("Your last response hit the output token limit"):
         return "length recovery"
-    if text.startswith("You MUST summarize the conversation"):
+    # The client sends the second form when the session already has a checkpoint.
+    if text.startswith((
+        "You MUST summarize the conversation",
+        "Update the existing checkpoint in the conversation above",
+    )):
         return "summary request"
+    if text.startswith(
+        "The previous response did not fill in the required summary template"
+    ):
+        return "summary retry"
     return "user"
 
 
@@ -292,6 +300,10 @@ def self_check():
     assert test_command("python -m unittest") and not test_command("echo pytest")
     assert test_outcome("2 passed") == "pass" and test_outcome("FAILED") == "fail"
     assert test_outcome("") == "unknown" and has_diagnostic("<diagnostics>ERROR</diagnostics>")
+    second_form = "Update the existing checkpoint in the conversation above."
+    retry_form = "The previous response did not fill in the required summary template."
+    assert (user_kind(second_form) == "summary request"
+            and user_kind(retry_form) == "summary retry")
 
 
 def main():

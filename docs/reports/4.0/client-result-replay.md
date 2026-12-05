@@ -75,14 +75,15 @@ The reader labels each row before seeing any prediction.
 | Observation | Count |
 |---|---:|
 | Model work replies with more than one tool call | 0 of 888 |
-| Client-written user rows | 90 |
+| Client-written user rows | 92 |
 | Recovery after a length stop | 48 |
 | Compaction checkpoint | 22 |
-| Request for a summary | 20 |
+| Request for a summary | 22 |
 | Edit results with language server errors | 0 of 42 |
 | Write results with language server errors | 0 of 176 |
 
-The user-row count excludes repeated history in later requests. It includes 90 new rows in the three client forms above.
+The user-row count excludes repeated history in later requests. It includes 92 new rows in the three client forms above.
+The first issue of this report counted 20 summary requests, because the script did not know the client's second summary prompt.
 The parser found no language server error marker in the returned edit or write results.
 
 ## Limits
