@@ -5,7 +5,7 @@ Two slots preserved the work prompt. Both small models fit beside the main model
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
 With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
 Both settings require a repair. Four requests exceeded the compiler's prompt cap in each setting, leaving its comparisons unresolved.
-Two slots with full attention exceeded the card's memory before the engine could serve a request.
+Full attention exceeded the card's memory with one slot and with two. Use stock attention at the measured context size.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
 It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
@@ -109,6 +109,8 @@ A positive difference means that the form took longer.
 | 1 | Stock | Compiled prompt | 107/136 | 5.169 | 9.384 | +4.215 | Unresolved |
 | 2 | Full | Masked transcript | 0/136 | — | — | — | Insufficient card memory |
 | 2 | Full | Compiled prompt | 0/136 | — | — | — | Insufficient card memory |
+| 1 | Full | Masked transcript | 0/136 | — | — | — | Insufficient card memory |
+| 1 | Full | Compiled prompt | 0/136 | — | — | — | Insufficient card memory |
 
 At each stock setting, the compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
 The registered completeness rule excludes all 29 from the matched medians. The other nine sessions contribute 107 pairs.
@@ -128,9 +130,10 @@ The analysis counts excluded pairs by reason. It counts a verified pair from an 
 
 Each column gives its own median over the matched work turns.
 
-The two-slot full-attention launch requested 65,536 context tokens. The card had 15,841 MiB free before the model loaded.
-The engine accepted the full-attention flag, then requested 20,480 MiB for the sliding-window attention cache.
-The card rejected the allocation. The engine exited with code 1 before serving any of the three forms.
+Both full-attention launches requested 32,768 context tokens per slot. The card had 15,841 MiB free before each launch.
+The engine loaded all 49 layers into a 6,776.91 MiB model buffer. It then requested the full sliding-window attention cache.
+That allocation required 10,240 MiB with one slot and 20,480 MiB with two. The card rejected both requests.
+Each engine exited with code 1 before serving any of the three prompt forms.
 
 ## Engineering decisions
 
@@ -138,7 +141,9 @@ Part 8, section 8.9 gives precedence to the experiment rules.
 The lower median sampled session supplies all layout and probe inputs. This fixes the choice before timing.
 The six layouts share packet content rules. The packet cap is 8,096 tokens and excludes the client system text and tools.
 The accepted compiler separately applies a strict 16,384-token cap to the entire prompt.
-A labeled converted-call fixture tests the engine template. No sampled arm A request came from a plain-text conversion endpoint.
+Of the 146 sampled requests, 119 contained native tool calls in their recorded history. None contained the older four-backtick call in an assistant message.
+A separate fixture supplied that call and its text result to the template. In both stock settings the engine accepted its 59 tokens and generated one token.
+The fixture contributes no work turns to the comparison.
 
 The primary layout decision uses two slots with stock attention. A timing tie passes.
 A slower complete comparison gets one stable-first repair and a fresh transcript baseline.
@@ -185,6 +190,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | Second booking and main replay evidence list | `a7ee5a9c414afdbba262ae762f57c1d0215f43c7407269cbe7b6d32049c8f7ee` |
 | Third booking, continuation driver and main replay evidence list | `b039847094bfb436a17920d1011ef2d490f80b611e8f0642813647a8217aceb1` |
 | Fourth booking, one-slot stock replay and two-slot full-attention failure | `587f8baeda5db3c4715435b7a97a5cdd9265b6ef84832b868b9f862ba9a7a52e` |
+| Fifth booking and one-slot full-attention failure | `1dc2f58c0ae5e28e7fa8fd7eba3ea590ae8b5e7b872cdeb68ced0e4b2345712b` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -196,6 +202,7 @@ Use `sha256sum -c first-block.sha256` for the first booking's layout and main me
 Use `sha256sum -c second-block.sha256` for the second booking.
 Use `sha256sum -c third-block.sha256` for the third booking.
 Use `sha256sum -c fourth-block.sha256` for the completed stock measurements and the failed full-attention launch.
+Use `sha256sum -c fifth-block.sha256` for the one-slot full-attention launch.
 Check the continuation scripts with `sha256sum -c continuation.sha256` and `sha256sum -c booking-window.sha256`.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
@@ -215,6 +222,8 @@ Booking `gpu-XB4AUD` ran for 1.148 hours, from 09:00:32 to 10:09:24 UTC on Decem
 It completed 13 more one-slot stock session and form combinations. The engine counters confirmed all 245 requests and their 147,297 generated tokens.
 Booking `gpu-5YWET3` ran for 0.474 hours, from 11:34:00 to 12:02:28 UTC on December 5, 2026.
 It finished the one-slot stock replay. All 116 generated requests matched the engine counters. The two-slot full-attention launch then failed.
+Booking `gpu-RJKCX2` ran for 11 seconds (0.003 hours), from 12:43:23 to 12:43:34 UTC on December 5, 2026.
+It recorded the one-slot full-attention memory failure.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 
@@ -232,4 +241,6 @@ gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/continue-window.
 ```
 
 The driver skips completed sessions and forms. It reserves 23 minutes for the last session and shutdown.
-After the initial settings, it runs each required repair once against a fresh transcript.
+After a startup failure, verify the launch flags, engine log and exit code before continuing.
+For a confirmed memory failure, record the cause and its evidence paths in `unavailable/1-full` or `unavailable/2-full`.
+After the initial settings, the driver runs each required repair once against a fresh transcript.
