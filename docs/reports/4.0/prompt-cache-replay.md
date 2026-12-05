@@ -5,7 +5,8 @@ Use two stock slots when title requests share the server. A separate title slot 
 Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
 With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
-With two slots, the repaired mask was faster at and above the 16,384-token threshold on four work turns from two sessions.
+At the 16,384-token threshold, the repaired mask saved 0.662 seconds with one slot and 0.746 seconds with two at the median.
+Both results cover the same four work turns from two sessions.
 Four requests exceeded the compiler's prompt cap in each stock setting, leaving its comparisons unresolved.
 Full attention exceeded the card's memory with one slot and with two. Use stock attention at the measured context size.
 
@@ -136,6 +137,8 @@ The analysis counts excluded pairs by reason. It counts a verified pair from an 
 | 1 | 107 | Compiled | 0.061 | 9.323 | 5,485.0 | 4,276.2 | 9,418 | 0 | 178 |
 | 2 | 136 | Fresh transcript for repair | 0.030 | 5.646 | 341.5 | 4,297.6 | 8,198 | 6,745 | 178.5 |
 | 2 | 136 | Repaired mask | 0.029 | 5.924 | 793.5 | 4,269.1 | 6,368 | 5,307.5 | 178.5 |
+| 1 | 136 | Fresh transcript for repair | 0.030 | 5.661 | 343.2 | 4,310.7 | 8,198 | 6,745 | 178.5 |
+| 1 | 136 | Repaired mask | 0.028 | 5.938 | 795.4 | 4,248.8 | 6,368 | 5,307.5 | 178.5 |
 
 Each column gives its own median over the matched work turns.
 
@@ -144,20 +147,26 @@ The engine loaded all 49 layers into a 6,776.91 MiB model buffer. It then reques
 That allocation required 10,240 MiB with one slot and 20,480 MiB with two. The card rejected both requests.
 Each engine exited with code 1 before serving any of the three prompt forms.
 
-### Mask repair with two stock slots
+### Mask repair with stock attention
 
 The repair leaves numbered references at the original tool-result positions and moves their bodies to the end of the prompt.
-Across all 136 work turns, the repaired mask took 5.957 seconds at the median. The fresh transcript took 5.671 seconds.
-The difference was +0.285 seconds. All differences use the unrounded medians.
+Each repair ran once on all ten sessions with a fresh transcript baseline. Both repairs were slower across the full sample.
+The threshold rows use the token count of the original transcript. All differences use the unrounded medians.
 
-| Original prompt size | Work pairs | Sessions | Transcript median (s) | Repaired median (s) | Difference (s) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| At least 8,192 tokens | 68 | 8 | 6.882 | 6.931 | +0.049 |
-| At least 16,384 tokens | 4 | 2 | 29.527 | 28.782 | −0.746 |
-| At least 24,576 tokens | 1 | 1 | 33.077 | 32.483 | −0.594 |
+| Stock slots | Original prompt size | Work pairs | Sessions | Transcript median (s) | Repaired median (s) | Difference (s) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | All measured sizes | 136 | 10 | 5.671 | 5.957 | +0.285 |
+| 2 | At least 8,192 tokens | 68 | 8 | 6.882 | 6.931 | +0.049 |
+| 2 | At least 16,384 tokens | 4 | 2 | 29.527 | 28.782 | −0.746 |
+| 2 | At least 24,576 tokens | 1 | 1 | 33.077 | 32.483 | −0.594 |
+| 1 | All measured sizes | 136 | 10 | 5.690 | 5.967 | +0.277 |
+| 1 | At least 8,192 tokens | 68 | 8 | 6.889 | 6.890 | +0.001 |
+| 1 | At least 16,384 tokens | 4 | 2 | 29.453 | 28.792 | −0.662 |
+| 1 | At least 24,576 tokens | 1 | 1 | 33.031 | 32.546 | −0.484 |
 
-Use the repaired mask with two stock slots from 16,384 tokens within the measured range, which ended at 30,800 tokens.
-This was the lowest registered threshold that passed. Only one turn reached 24,576 tokens, below the minimum for a separate conclusion.
+Use the original transcript below 16,384 tokens and the repaired mask from that threshold within the measured range of 5,065 to 30,800 tokens.
+This was the lowest registered threshold that passed for either slot count. The four qualifying turns ranged from 16,421 to 30,800 tokens.
+Only one turn reached 24,576 tokens, below the minimum for a separate conclusion.
 
 ## Engineering decisions
 
@@ -209,27 +218,25 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | Registration list | `aa6e8f2f4f69c52c7d1f31d234aa43950c81064a9f3cba81f90d15f17dfecc81` |
 | Selected input manifest | `54fbe7198c6bb37751a7a62d46b2a0cb8e7264ed148864ccc6aeaae7615afbc6` |
 | First-booking driver, input and source fingerprint list | `0d9213c0412fe3cd8e6a212593e2bd5a15931ec0876737c22b1b707687721abe` |
-| Completed stock probe evidence list | `d4b4546284e96839bbc675301a8f889a75e69392261050da581e761240277fa9` |
-| First booking, layout and main replay evidence list | `45cd9d1e8c333a8a8afd02a64d50fefcf3946cbde863d43d22df0e9ca0872974` |
-| Second booking and main replay evidence list | `a7ee5a9c414afdbba262ae762f57c1d0215f43c7407269cbe7b6d32049c8f7ee` |
-| Third booking, continuation driver and main replay evidence list | `b039847094bfb436a17920d1011ef2d490f80b611e8f0642813647a8217aceb1` |
-| Fourth booking, one-slot stock replay and two-slot full-attention failure | `587f8baeda5db3c4715435b7a97a5cdd9265b6ef84832b868b9f862ba9a7a52e` |
-| Fifth booking and one-slot full-attention failure | `1dc2f58c0ae5e28e7fa8fd7eba3ea590ae8b5e7b872cdeb68ced0e4b2345712b` |
-| Sixth booking and matched repair runs | `32bcd2b65f0fa1c219d907eed87745aa8a16fb7856c042dbf165051a32e03664` |
+| Private replay driver (`driver/replay.py`) | `bbd5cdbe22d51cb61943257b9679eefab7369f14b703a78cb05b41ffa37f330b` |
+| Final evidence list (`final-evidence.sha256`) | `174d1d5cc254f2a6e4ff9d41820d77678fd7bf602fc6b4dd2aee42c3ab3806ce` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
 It disabled automatic fitting, unified key and value storage, context checkpoints and host prompt caching.
 Each configuration sets the total context to 32,768 times the slot count. The full-attention configurations add `--swa-full`.
 
-Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside the private evidence directory.
-Use `sha256sum -c first-block.sha256` for the first booking's layout and main measurements.
-Use `sha256sum -c second-block.sha256` for the second booking.
-Use `sha256sum -c third-block.sha256` for the third booking.
-Use `sha256sum -c fourth-block.sha256` for the completed stock measurements and the failed full-attention launch.
-Use `sha256sum -c fifth-block.sha256` for the one-slot full-attention launch.
-Use `sha256sum -c sixth-block.sha256` for the two-slot repair and the start of the one-slot repair.
-Check the continuation scripts with `sha256sum -c continuation.sha256` and `sha256sum -c booking-window.sha256`.
+The final fingerprint list covers the source recordings, replay scripts, two small model files, engine logs, completion records, bookings and final analysis.
+On the development server, run these checks inside the private evidence directory.
+
+```sh
+sha256sum final-evidence.sha256
+sha256sum --check --quiet final-evidence.sha256
+python3 driver/audit_logs.py
+```
+
+Compare the first command's output with the final evidence fingerprint above.
+The audit checks the actual slot, evaluation and generation token counts, and engine timings against the independent server logs.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
 ```sh
@@ -238,25 +245,33 @@ python3 scripts/research/prompt_cache.py "$EVIDENCE"
 python3 scripts/research/prompt_cache.py --layout-turns "$EVIDENCE"
 ```
 
-The last command prints individual layout observations for private review.
-Booking `gpu-SMJFWP` ran for 1.633 hours, from 20:37:29 to 22:15:29 UTC on December 4, 2026.
-It finished both stock probes, all layouts and seven main replay sessions across all three forms.
-The saved engine logs confirm the slot, evaluated token count and evaluation time for all 49 layout requests and all 225 main requests.
-Booking `gpu-E23KMF` ran for 1.651 hours, from 01:01:53 to 02:40:55 UTC on December 5, 2026.
-It finished the two-slot stock sample and started the one-slot stock sample. All 282 generated requests matched the independent engine counters.
-Booking `gpu-XB4AUD` ran for 1.148 hours, from 09:00:32 to 10:09:24 UTC on December 5, 2026.
-It completed 13 more one-slot stock session and form combinations. The engine counters confirmed all 245 requests and their 147,297 generated tokens.
-Booking `gpu-5YWET3` ran for 0.474 hours, from 11:34:00 to 12:02:28 UTC on December 5, 2026.
-It finished the one-slot stock replay. All 116 generated requests matched the engine counters. The two-slot full-attention launch then failed.
-Booking `gpu-RJKCX2` ran for 11 seconds (0.003 hours), from 12:43:23 to 12:43:34 UTC on December 5, 2026.
-It recorded the one-slot full-attention memory failure.
-Booking `gpu-EWCY7X` ran for 1.635 hours, from 14:05:51 to 15:43:58 UTC on December 5, 2026.
-The two-slot repair finished all ten sessions. The one-slot repair finished one session. All 300 requests matched the engine counters.
-The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
-This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
+The last command prints the 42 individual layout work-turn measurements for private review, including six for the transcript.
+The first layout block suggested 8.3 card hours for all planned main configurations before repairs or restarts.
+Seven bookings used **7.765 card hours** in total. Both full-attention launches stopped during startup. The total includes both stock repairs.
 
-For a fresh GPU replay, restore the private input and driver directories in a clean development snapshot.
-Run the private registration check before booking the card. Start the first block with the following command.
+| Booking | Date (2026, UTC) | Start | End | Hours | Result |
+| --- | --- | --- | --- | ---: | --- |
+| `gpu-SMJFWP` | Dec 4 | 20:37:29 | 22:15:29 | 1.633 | Both stock probes, all layouts and seven two-slot stock sessions |
+| `gpu-E23KMF` | Dec 5 | 01:01:53 | 02:40:55 | 1.651 | Finished two-slot stock and started one-slot stock |
+| `gpu-XB4AUD` | Dec 5 | 09:00:32 | 10:09:24 | 1.148 | Continued one-slot stock |
+| `gpu-5YWET3` | Dec 5 | 11:34:00 | 12:02:28 | 0.474 | Finished one-slot stock. Two-slot full attention exceeded card memory. |
+| `gpu-RJKCX2` | Dec 5 | 12:43:23 | 12:43:34 | 0.003 | One-slot full attention exceeded card memory. |
+| `gpu-EWCY7X` | Dec 5 | 14:05:51 | 15:43:58 | 1.635 | Finished the two-slot repair and started the one-slot repair |
+| `gpu-464G9Y` | Dec 5 | 17:11:34 | 18:24:49 | 1.221 | Finished the one-slot repair |
+
+All 1,529 replay and control requests with generation timings matched the independent engine counters.
+Four additional one-token generations verified that the main model and each small model worked together.
+The compiler refused eight additional replay requests before generation, four in each stock setting.
+
+For a fresh GPU replay, use a clean development snapshot with the calibration recordings, pinned engine and main model.
+Restore `driver`, `experiments`, `research`, `inputs`, `models`, `prompt_cache.py` and the fingerprint lists in its private experiment directory.
+Start with empty `logs`, `finished` and `unavailable` directories. Verify the frozen sources and recordings there before booking the card.
+
+```sh
+sha256sum --check --quiet registration.sha256 before-first.sha256 inputs/population.sha256
+```
+
+Start the first block from the booking client.
 
 ```sh
 gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/booking.sh first
