@@ -1,0 +1,237 @@
+"""Recognize the client's own compaction in recorded requests (Phase 0, experiment P0-7).
+
+  client_compaction.py RECORDS_FOLDER              the tables of the report
+  client_compaction.py --calibration RUN_FOLDER    counts on recorded runs of a real model
+  client_compaction.py --self-check
+
+RECORDS_FOLDER holds one JSON-lines file for each group of scripted sessions. One
+line is one client session: its case, its requests, what the user saw and the
+client's own export of the session. The records stay off the repository.
+"""
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from client_results import record_files, user_kind
+
+SUMMARY, AFTER, OTHER = "summary request", "request after a summary", "other"
+# The client sends this form when the session already has a checkpoint.
+UPDATE_FORM = "Update the existing checkpoint in the conversation above"
+SESSION_HEADER = "x-opencode-session-id"
+# The scripted endpoint writes this mark, with the request number, into each reply.
+MARK = re.compile(r"mark-\S+?-r(\d+)")
+
+
+def recognize(headers, body, checkpoints):
+    """Name one request with only what an endpoint sees: its headers and its body.
+
+    `checkpoints` is the state. It maps a session to the checkpoint row that the
+    session last showed. A request is the request after a summary when it starts
+    with a checkpoint row that its session did not show before.
+    """
+    rows = body.get("messages") or []
+    last = rows[-1] if rows else {}
+    end = last.get("content") if last.get("role") == "user" else None
+    if isinstance(end, str) and (user_kind(end) == SUMMARY or end.startswith(UPDATE_FORM)):
+        return SUMMARY
+    texts = [row["content"] for row in rows if row.get("role") == "user" and isinstance(row.get("content"), str)]
+    session = session_of(headers)
+    if texts and user_kind(texts[0]) == "checkpoint" and checkpoints.get(session) != texts[0]:
+        checkpoints[session] = texts[0]
+        return AFTER
+    return OTHER
+
+
+def session_of(headers):
+    for name, value in headers.items():
+        if name.lower() == SESSION_HEADER:
+            return value
+    return ""
+
+
+def marks(requests):
+    """The label of each request of one record, by request number."""
+    checkpoints = {}
+    return {number: recognize(r["headers"], r["body"], checkpoints) for number, r in enumerate(requests, 1)}
+
+
+def client_truth(export):
+    """Read the client's own record. Give (the numbers of the summary requests,
+    the numbers of the requests after a summary)."""
+    summaries, after = [], []
+    for session in export.values():
+        waits = False  # a summary waits for the reply to the request after it
+        for message in session.get("messages", []):
+            kind, number = message["type"], mark_number(message)
+            if kind == "compaction" and number:
+                summaries.append(number)
+            if kind == "assistant" and waits and number:
+                after.append(number)
+            if kind in ("compaction", "assistant"):
+                waits = kind == "compaction" and bool(number)
+    return summaries, after
+
+
+def mark_number(message):
+    """The number of the request whose reply made this message of the client's record."""
+    parts = [part.get("text", "") for part in message.get("content", []) if part["type"] == "text"]
+    found = MARK.search(message.get("summary") or "".join(parts))
+    return int(found[1]) if found else None
+
+
+def read_group(folder, group):
+    path = folder / f"{group}.jsonl"
+    with path.open(encoding="utf-8") as stream:
+        return [json.loads(line) for line in stream]
+
+
+def compacted(record):
+    return bool(client_truth(record["export"])[0])
+
+
+def trigger_table(folder):
+    print("context limit | output limit | largest total without a summary request | smallest total with one")
+    totals = defaultdict(lambda: {True: [], False: []})
+    for record in read_group(folder, "trigger"):
+        totals[record["context"], record["output"]][compacted(record)].append(record["probe"][2])
+    for (context, output), found in sorted(totals.items()):
+        print(context, output, max(found[False]), min(found[True]), sep=" | ")
+
+
+def probe_table(folder, group):
+    print(f"{group}: case | context limit | output limit | prompt | completion | total | summary request")
+    for record in read_group(folder, group):
+        print(record["run"], record["context"], record["output"], *record["probe"],
+              "yes" if compacted(record) else "no", sep=" | ")
+
+
+def compare(record):
+    """Give (the client's numbers, the recognizer's numbers) of one session, for the two labels."""
+    truth = dict(zip((SUMMARY, AFTER), client_truth(record["export"])))
+    found = marks(record["requests"])
+    marked = {label: [number for number, mark in found.items() if mark == label] for label in truth}
+    return truth, marked
+
+
+def forced_table(folder):
+    """The decision rule: each compaction of the client's record has its two marks."""
+    hits, shapes = Counter(), Counter()
+    for record in read_group(folder, "forced"):
+        truth, marked = compare(record)
+        paired = len(truth[AFTER]) == len(truth[SUMMARY])
+        for label in truth:
+            hits[label] += bool(truth[label]) and paired and set(truth[label]) <= set(marked[label])
+        print(record["run"], record["shape"], record["context"], truth, marked, sep=" | ")
+        for number in truth[AFTER]:
+            shapes.update(after_shape(record["requests"], number, max(s for s in truth[SUMMARY] if s < number)))
+    for label in (SUMMARY, AFTER):
+        print(f"{label}: {hits[label]} of 20, {'holds' if hits[label] == 20 else 'does not hold'}")
+    for fact, count in sorted(shapes.items()):
+        print(f"after a summary: {fact}: {count}")
+    for group in ("forced", "control"):
+        false_marks(folder, group)
+
+
+def false_marks(folder, group):
+    """A false mark is a mark on a request that the client's record does not name."""
+    records = read_group(folder, group)
+    count = 0
+    for record in records:
+        truth, marked = compare(record)
+        count += sum(len(set(marked[label]) - set(truth[label])) for label in truth)
+    requests = sum(len(record["requests"]) for record in records)
+    print(f"{group}: {len(records)} sessions, {requests} requests, {count} false marks")
+
+
+def after_shape(requests, number, summary_number):
+    """Facts about one request after a summary, against the request before the summary request."""
+    body, before = requests[number - 1]["body"], requests[summary_number - 2]["body"]
+    first = body["messages"][1]["content"]
+    summary_text = MARK.search(requests[summary_number - 1]["reply"])[0]
+    same_session = session_of(requests[number - 1]["headers"]) == session_of(requests[summary_number - 2]["headers"])
+    return ["rows " + ",".join(row["role"] for row in body["messages"]),
+            f"summary text in the first user row: {summary_text in first}",
+            f"recent context in the first user row: {'<recent-context>' in first}",
+            f"system row unchanged: {body['messages'][0] == before['messages'][0]}",
+            f"tool definitions unchanged: {body.get('tools') == before.get('tools')}",
+            f"session header unchanged: {same_session}"]
+
+
+def error_table(folder):
+    """A session recovers when, after the error reply, the client sends a summary
+    request and then a work request, and the message ends with exit code 0."""
+    recovered = 0
+    records = read_group(folder, "error")
+    print("case | point | summary request after the error | work request after the error | exit codes | user sees")
+    for record in records:
+        requests = record["requests"]
+        at = next(n for n, r in enumerate(requests, 1) if r["answer"] == "raw")
+        later = [mark for number, mark in marks(requests).items() if number > at and requests[number - 1]["kind"] == "work"]
+        summary, work = SUMMARY in later, any(mark != SUMMARY for mark in later)
+        exits = [message["exit"] for message in record["user_sees"]]
+        recovered += summary and work and set(exits) == {0}
+        seen = [line for message in record["user_sees"] for line in message["stderr"].splitlines() if "rror" in line]
+        print(record["run"], record["shape"], summary, work, exits, seen[-1:] or "", sep=" | ")
+    print(f"recovers in {recovered} of {len(records)}")
+
+
+def calibration_counts(folder):
+    """Counts only: the records of the calibration runs are private."""
+    counts = Counter()
+    files = record_files(folder)
+    for path in files:
+        with path.open(encoding="utf-8") as stream:
+            requests = [json.loads(line) for line in stream]
+        counts.update(marks(requests).values())
+    print("runs", len(files), dict(counts))
+
+
+def self_check():
+    summary = {"role": "user", "content": "You MUST summarize the conversation above into a summary."}
+    update = {"role": "user", "content": UPDATE_FORM + " into one consolidated summary."}
+    checkpoint = {"role": "user", "content": "<conversation-checkpoint>\n<summary>one</summary>"}
+    recovery = {"role": "user", "content": "Your last response hit the output token limit (stop reason: length)."}
+    task, system = {"role": "user", "content": "Read the notes."}, {"role": "system", "content": "You are an agent."}
+    answer = {"role": "assistant", "content": "The notes."}
+    work = {"messages": [system, task, answer, recovery], "tools": [{}]}
+    side = {"messages": [{"role": "system", "content": "You name conversations."}, task]}
+    after = {"messages": [system, checkpoint], "tools": [{}]}
+    bodies = [side, work, {"messages": [system, task, summary]}, after,
+              {"messages": [system, checkpoint, answer, task]}, {"messages": [system, checkpoint, update]}]
+    headers = {"X-OpenCode-Session-Id": "one"}
+    requests = [{"headers": headers, "body": body} for body in bodies]
+    assert list(marks(requests).values()) == [OTHER, OTHER, SUMMARY, AFTER, OTHER, SUMMARY]
+    checkpoints = {}
+    assert recognize(headers, after, checkpoints) == AFTER and recognize({}, after, checkpoints) == AFTER
+    assert recognize(headers, {}, checkpoints) == OTHER
+    export = {"one": {"messages": [{"type": "user"}, {"type": "compaction", "summary": "## Objective\n- mark-a-r4 x"},
+                                   {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r5"}]},
+                                   {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r6"}]}]}}
+    assert client_truth(export) == ([4], [5])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", nargs="?", type=Path)
+    parser.add_argument("--calibration", type=Path)
+    parser.add_argument("--self-check", action="store_true")
+    args = parser.parse_args()
+    if args.self_check:
+        self_check()
+    if args.calibration:
+        calibration_counts(args.calibration)
+    if args.folder:
+        trigger_table(args.folder)
+        for group in ("reads", "cut"):
+            probe_table(args.folder, group)
+        forced_table(args.folder)
+        error_table(args.folder)
+        for path in sorted(args.folder.glob("*.jsonl")):
+            print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name)
+
+
+if __name__ == "__main__":
+    main()
