@@ -23,6 +23,13 @@ RECALL = {
     "append50": (94.9, 30),
 }
 THRESHOLDS = (8192, 16384, 24576)
+# The registered tolerance: a reuse this many tokens below the shared prefix still counts as full reuse.
+REUSE_TOLERANCE = 16
+ENGINE_LOG_LINES = {
+    "checkpoints_created": "created context checkpoint",
+    "checkpoints_restored": "restored context checkpoint",
+    "forced_full_evaluations": "forcing full prompt re-processing",
+}
 
 
 class Pair(NamedTuple):
@@ -100,7 +107,7 @@ def valid(row, slot, kind, size, target):
     return row["label"] != "A" or row["prompt"] == size
 
 
-def setting_matches(log, setting):
+def setting_matches(log, setting, checkpoints):
     """Check the launched flags against the engine's live slot and build records."""
     engine = log / ("gf553-" + log.name.lower())
     try:
@@ -114,18 +121,30 @@ def setting_matches(log, setting):
     if ("--swa-full" in args) != (attention == "full"):
         return False
     launch = dict(zip(args, args[1:]))
+    if launch.get("--ctx-checkpoints") != checkpoints:
+        return False
     return (image == "sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb"
             and props.get("build_info") == "b12921-08dc1cea9" and props.get("total_slots") == int(count)
             and launch.get("--parallel") == count and launch.get("-c") == str(32768 * int(count))
             and [(s.get("id"), s.get("n_ctx")) for s in slots] == [(i, 32768) for i in range(int(count))])
 
 
-def session_rows(folder, setting, suite, index, form, phase):
+def launched_checkpoints(log):
+    """Give the --ctx-checkpoints value in the recorded launch flags of one run, or None."""
+    try:
+        flags = (log / ("gf553-" + log.name.lower())).with_suffix(".flags").read_text().strip().rsplit(" ", 1)[0]
+        args = json.loads(flags)
+    except (FileNotFoundError, ValueError):
+        return None
+    return dict(zip(args, args[1:])).get("--ctx-checkpoints")
+
+
+def session_rows(folder, setting, suite, index, form, phase, checkpoints):
     marker = folder / "finished" / f"{setting}-{suite}-{index}-{form}-{phase}"
     if not marker.is_file():
         return {}
     run = folder / "logs" / Path(marker.read_text().strip()).name
-    if not setting_matches(run, setting):
+    if not setting_matches(run, setting, checkpoints):
         return {}
     log = run / "rows.jsonl"
     rows = {}
@@ -157,7 +176,7 @@ def exclusion_reason(base, form, size, target):
     return "incomplete_session"
 
 
-def matched(folder, sample, setting, suite, form, phase):
+def matched(folder, sample, setting, suite, form, phase, checkpoints):
     pairs = []
     expected = 0
     exclusions = Counter()
@@ -166,8 +185,8 @@ def matched(folder, sample, setting, suite, form, phase):
         index = entry["index"]
         work = [r for r in entry["requests"] if r[1] == "work"]
         expected += len(work)
-        base = session_rows(folder, setting, suite, index, "A", phase)
-        other = session_rows(folder, setting, suite, index, form, phase)
+        base = session_rows(folder, setting, suite, index, "A", phase, checkpoints)
+        other = session_rows(folder, setting, suite, index, form, phase, checkpoints)
         slots = int(setting[0])
         if not all(complete_session(rows, entry, slots) for rows in (base, other)):
             for number, _, size, target in work:
@@ -180,8 +199,8 @@ def matched(folder, sample, setting, suite, form, phase):
     return pairs, expected, metrics, exclusions
 
 
-def comparison(folder, sample, setting, suite, form, phase):
-    pairs, expected, metrics, exclusions = matched(folder, sample, setting, suite, form, phase)
+def comparison(folder, sample, setting, suite, form, phase, checkpoints):
+    pairs, expected, metrics, exclusions = matched(folder, sample, setting, suite, form, phase, checkpoints)
     result = compare(pairs, expected, phase != "first", 1 if suite == "layout" else 2)
     result["excluded_work_pairs"] = dict(exclusions)
     if pairs:
@@ -192,16 +211,16 @@ def comparison(folder, sample, setting, suite, form, phase):
     return result
 
 
-def rounds(folder, sample, setting, suite, form):
+def rounds(folder, sample, setting, suite, form, checkpoints):
     row = dict(suite=suite, setting=setting, form=form)
-    first = comparison(folder, sample, setting, suite, form, "first")
+    first = comparison(folder, sample, setting, suite, form, "first", checkpoints)
     yield dict(row, phase="first", **first)
     if first["decision"] == "repair":
-        second = comparison(folder, sample, setting, suite, form, "repair-" + form)
+        second = comparison(folder, sample, setting, suite, form, "repair-" + form, checkpoints)
         yield dict(row, phase="repair", **second)
 
 
-def tables(folder):
+def tables(folder, checkpoints):
     sample = json.loads((folder / "inputs/sample.json").read_text())
     comparisons = []
     passing = []
@@ -210,13 +229,26 @@ def tables(folder):
     ):
         for setting in settings:
             for form in forms:
-                comparisons.extend(rounds(folder, entries, setting, suite, form))
+                comparisons.extend(rounds(folder, entries, setting, suite, form, checkpoints))
                 result = comparisons[-1]
                 if suite == "layout" and result["decision"] == "pass":
                     passing.append((RECALL[form], -result["form_s"], form))
     return {"comparisons": comparisons, "highest_recall_passing_layout": max(passing)[2] if passing else None,
-            "attempts": [attempt(log) for log in sorted((folder / "logs").iterdir()) if log.is_dir()],
+            "attempts": [attempt(log, checkpoints) for log in sorted((folder / "logs").iterdir()) if log.is_dir()],
             "bookings": [booking(path) for path in sorted(folder.glob("booking-*")) if path.is_dir()]}
+
+
+def part_of_sample(folder, checkpoints, sessions):
+    """Compare the forms of the two-slot main replay on the given sessions only.
+
+    The registered rule needs the whole sample, so the result has no decision."""
+    sample = [entry for entry in json.loads((folder / "inputs/sample.json").read_text()) if entry["index"] in sessions]
+    results = []
+    for form in ("B", "C"):
+        result = comparison(folder, sample, "2-stock", "main", form, "first", checkpoints)
+        del result["decision"]
+        results.append(dict(form=form, sessions_given=sessions, **result))
+    return results
 
 
 def booking(folder):
@@ -252,8 +284,12 @@ def failed_engine(log):
     engine = log / ("gf553-" + log.name.lower())
     state = engine.with_suffix(".state")
     output = engine.with_suffix(".log")
-    code = json.loads(state.read_text()).get("ExitCode") if state.is_file() else None
+    recorded = json.loads(state.read_text()) if state.is_file() else {}
+    code = recorded.get("ExitCode")
     failure = {"engine_exit": code, "cause": "unclassified"}
+    if recorded.get("OOMKilled"):
+        failure["cause"] = "host memory: the kernel killed the engine at the memory limit of its container"
+        return failure
     if not code or not output.is_file():
         return failure
     message = output.read_text(errors="replace")
@@ -263,11 +299,17 @@ def failed_engine(log):
     return failure
 
 
-def attempt(log):
-    rows = read_rows(log / "rows.jsonl")
-    counts = Counter((row["suite"], row["valid"]) for row in rows)
+def attempt(log, checkpoints):
+    """Summarize one engine launch. A launch with another checkpoint value stays visible without its measurements."""
     exit_file = log / "exit"
     status = int(exit_file.read_text()) if exit_file.exists() else None
+    launched = launched_checkpoints(log)
+    if launched != checkpoints:
+        # Return before the rows are read: a stopped run can end with a partial record.
+        return {"run": log.name, "exit": status, "failure": failed_engine(log) if status else None,
+                "rejected": f"the launch flags have --ctx-checkpoints {launched}, not {checkpoints}"}
+    rows = read_rows(log / "rows.jsonl")
+    counts = Counter((row["suite"], row["valid"]) for row in rows)
     return {
         "run": log.name,
         "exit": status,
@@ -281,12 +323,91 @@ def attempt(log):
     }
 
 
-def layout_turns(folder):
-    """Print individual layout observations only in the reviewer's private checkout."""
+def lost_reuse(rows, entry, shared):
+    """Count the work turns of one session and form that lost cache reuse, and split the lost tokens by cause.
+
+    `shared` gives, for each request number, the CPU-rendered token count of the prompt, of the
+    request before it on the slot, and of the start that the two have in common.
+    A work turn without a valid measurement on slot 0 adds to its exclusion count only.
+    The shared start is known only when the work request before it is verified on slot 0, and each side
+    request between the two is verified on slot 1. If it is not, the turn is reached and adds to `unverified_predecessor`, but not to the counts that need the shared start."""
+    count = Counter(reached=0, zero_reuse=0, below_shared=0, engine_lost_tokens=0, form_lost_tokens=0,
+                    prototype_cap=0, missing_verified_record=0, invalid_measurement=0, unverified_predecessor=0)
+    predecessor_verified = True  # The first work turn has no predecessor: its shared start is zero.
+    for number, kind, size, target in entry["requests"]:
+        row = rows.get(number)
+        if kind != "work":
+            # The render skips side requests. One that is not verified on slot 1 can have changed slot 0.
+            predecessor_verified = predecessor_verified and valid(row, 1, kind, size, target)
+            continue
+        if not valid(row, 0, "work", size, target):
+            reason = exclusion_reason(row, row, size, target)
+            count[reason] += 1
+            # A refused request sends nothing, so slot 0 keeps the request before it. The render skips it also.
+            if reason != "prototype_cap":
+                predecessor_verified = False
+            continue
+        rendered = shared[number]
+        if rendered["prompt"] != row["prompt"]:
+            raise ValueError(f"The rendered prompt of request {number} does not match its timed row")
+        count["reached"] += 1
+        count["zero_reuse"] += row["reused"] == 0
+        if not predecessor_verified:
+            count["unverified_predecessor"] += 1
+            predecessor_verified = True
+            continue
+        count["below_shared"] += row["reused"] < rendered["shared"] - REUSE_TOLERANCE
+        count["engine_lost_tokens"] += max(0, rendered["shared"] - row["reused"])
+        count["form_lost_tokens"] += (rendered["previous"] or 0) - rendered["shared"]
+    return count
+
+
+def engine_log(run):
+    """Count the engine's own checkpoint lines in one run, and read the memory that the launcher saved."""
+    text = (run / ("gf553-" + run.name.lower())).with_suffix(".log").read_text(errors="replace")
+    sizes = [float(size) for size in re.findall(r"created context checkpoint .* size = ([\d.]+) MiB", text)]
+    result = {"run": run.name, **{name: text.count(line) for name, line in ENGINE_LOG_LINES.items()}}
+    if sizes:
+        result["checkpoint_MiB"] = {"smallest": min(sizes), "median": median(sizes), "largest": max(sizes)}
+    result["host_kB"] = {p.stem: {line.split()[0].rstrip(":"): int(line.split()[1])
+                                  for line in p.read_text().splitlines()} for p in sorted(run.glob("host-*.txt"))}
+    return result
+
+
+def reuse_tables(folder, shared_file, checkpoints, sessions):
+    """Compare the reused tokens of the two-slot main replay with the shared prefix of each request.
+
+    `sessions` limits the counts to those session indexes; an empty list keeps all sessions."""
+    sample = [entry for entry in json.loads((folder / "inputs/sample.json").read_text())
+              if not sessions or entry["index"] in sessions]
+    shared = {}
+    for row in read_rows(shared_file):
+        if not row["repair"] and not row.get("refused"):
+            shared.setdefault((row["index"], row["form"]), {})[row["number"]] = row
+    forms = []
+    for form in "ABC":
+        count = Counter()
+        for entry in sample:
+            rows = session_rows(folder, "2-stock", "main", entry["index"], form, "first", checkpoints)
+            count.update(lost_reuse(rows, entry, shared.get((entry["index"], form), {})))
+        forms.append({"form": form, **count})
+    runs = {(folder / "logs" / Path(marker.read_text().strip()).name)
+            for marker in (folder / "finished").glob("2-stock-main-*-first")}
+    # The engine log totals cover each whole run: a session filter does not limit them.
+    return {"ctx_checkpoints": checkpoints, "tolerance_tokens": REUSE_TOLERANCE, "forms": forms,
+            "sessions": sessions or "all",
+            "engine_logs_of_whole_runs": [engine_log(run) for run in sorted(runs)
+                                          if setting_matches(run, "2-stock", checkpoints)]}
+
+
+def layout_turns(folder, checkpoints):
+    """Give individual layout observations, for the reviewer's private checkout only."""
     for log in sorted((folder / "logs").glob("*/rows.jsonl")):
+        if launched_checkpoints(log.parent) != checkpoints:
+            continue
         for row in read_rows(log):
             if row["suite"] == "layout" and row["kind"] == "work":
-                print(json.dumps(dict(control_row(row), phase=row["phase"], number=row["number"], run=log.parent.name)))
+                yield dict(control_row(row), phase=row["phase"], number=row["number"], run=log.parent.name)
 
 
 def self_check():
@@ -315,6 +436,7 @@ def self_check():
     del row["prompt_ms"]
     assert not valid(row, 0, "work", 8, 1)
     assert exclusion_reason(row, row, 8, 1) == "invalid_measurement"
+    self_check_lost_reuse()
     with TemporaryDirectory() as directory:
         log = Path(directory)
         engine = log / ("gf553-" + log.name.lower())
@@ -324,20 +446,111 @@ def self_check():
         with engine.with_suffix(".log").open("a") as output:
             output.write("\nfailed to allocate buffer for kv cache")
         assert failed_engine(log) == {"engine_exit": 1, "cause": "insufficient GPU cache memory", "requested_MiB": 64}
+        flags = ["--parallel", "2", "-c", "65536", "--ctx-checkpoints", "32"]
+        engine.with_suffix(".flags").write_text(
+            json.dumps(flags) + " sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb")
+        engine.with_suffix(".props").write_text('{"build_info": "b12921-08dc1cea9", "total_slots": 2}')
+        engine.with_suffix(".slots").write_text('[{"id": 0, "n_ctx": 32768}, {"id": 1, "n_ctx": 32768}]')
+        assert setting_matches(log, "2-stock", "32")
+        assert not setting_matches(log, "2-stock", "0")
+        marker = log / "finished" / "2-stock-main-0-A-first"
+        marker.parent.mkdir()
+        marker.write_text(str(log / "logs" / "run") + "\n")
+        run = log / "logs" / "run"
+        run.mkdir(parents=True)
+        for suffix in (".flags", ".props", ".slots"):
+            (run / "gf553-run").with_suffix(suffix).write_text(engine.with_suffix(suffix).read_text())
+        timed = dict(row, prompt_ms=100, suite="main", index=0, phase="first", number=1, setting="2-stock")
+        layout = dict(timed, suite="layout")
+        probe = dict(timed, suite="probe")
+        (run / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (timed, layout, probe)))
+        (run / "gf553-run.log").write_text("created context checkpoint 1 of 32 (size = 320.013 MiB)")
+        (run / "gf553-run.state").write_text('{"ExitCode": 137, "OOMKilled": true}')
+        (run / "exit").write_text("1")
+        entry = {"index": 0, "requests": [[1, "work", 8, 1]]}
+        (log / "inputs").mkdir()
+        (log / "inputs" / "sample.json").write_text(json.dumps([entry]))
+        shared = log / "shared.jsonl"
+        shared.write_text(json.dumps(dict(index=0, form="A", repair=False, number=1, prompt=8, previous=None, shared=0)))
+
+        assert comparison(log, [entry], "2-stock", "main", "A", "first", "32")["decision"] == "pass"
+        accepted = tables(log, "32")["attempts"][0]
+        assert accepted["failure"]["cause"].startswith("host memory") and len(accepted["controls"]) == 1
+        assert reuse_tables(log, shared, "32", [])["engine_logs_of_whole_runs"][0]["checkpoints_created"] == 1
+        assert reuse_tables(log, shared, "32", [])["forms"][0]["reached"] == 1
+        assert len(list(layout_turns(log, "32"))) == 1
+        assert part_of_sample(log, "32", [0])[0]["expected"] == 1
+        assert part_of_sample(log, "32", [7])[0]["expected"] == 0
+        assert "decision" not in part_of_sample(log, "32", [0])[0]
+
+        # A run without the expected checkpoint flag gives no measurement on any output path.
+        # Its rows are not read: a partial last record of a stopped run does not stop the tables.
+        with (run / "rows.jsonl").open("a") as stream:
+            stream.write('{"suite": "ma')
+        assert comparison(log, [entry], "2-stock", "main", "A", "first", "0")["decision"] == "unresolved"
+        rejected = tables(log, "0")["attempts"][0]
+        assert rejected["exit"] == 1 and "controls" not in rejected and "32, not 0" in rejected["rejected"]
+        assert reuse_tables(log, shared, "0", [])["engine_logs_of_whole_runs"] == []
+        assert reuse_tables(log, shared, "0", [])["forms"][0]["reached"] == 0
+        assert list(layout_turns(log, "0")) == []
+
+
+def self_check_lost_reuse():
+    row = dict(label="B", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
+               target=1, generated=1, prompt=8, evaluated=8, total_s=1, prep_s=0.2,
+               engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
+    side = dict(row, kind="side", slot=1, asked_slot=1, reused=0)
+    kinds = ["side", "work", "work", "work", "work", "work", "side", "work", "work", "work"]
+    entry = {"requests": [[number, kind, 8, 1] for number, kind in enumerate(kinds)]}
+    rows = {
+        0: side,  # A side request on slot 1 leaves slot 0 as it is.
+        1: dict(row, reused=0),
+        2: dict(row, prompt=110, reused=84, evaluated=26),
+        # The engine answered this request on the other slot: it is not a reached turn.
+        3: dict(row, prompt=100, reused=0, evaluated=100, slot=1),
+        # Slot 0 still holds request 2, so the rendered shared start with request 3 does not apply to this turn.
+        4: dict(row, prompt=120, reused=0, evaluated=120),
+        5: dict(row, prompt=130, reused=120, evaluated=10),
+        # The engine answered this side request on slot 0, so the shared start of request 7 does not apply.
+        6: dict(side, slot=0),
+        7: dict(row, prompt=130, reused=0, evaluated=130),
+        8: dict(row, prompt=140, reused=100, evaluated=40),
+    }
+    shared = {1: dict(prompt=8, previous=None, shared=0), 2: dict(prompt=110, previous=120, shared=100),
+              3: dict(prompt=100, previous=110, shared=90), 4: dict(prompt=120, previous=100, shared=100),
+              5: dict(prompt=130, previous=120, shared=120), 7: dict(prompt=130, previous=130, shared=130),
+              8: dict(prompt=140, previous=130, shared=130)}
+
+    lost = lost_reuse(rows, entry, shared)
+
+    # Requests 2 and 8 lose 16 and 30 engine tokens, and 20 and 0 form tokens. Requests 4 and 7 are unverified.
+    assert lost == dict(reached=6, zero_reuse=3, below_shared=1, engine_lost_tokens=46, form_lost_tokens=20,
+                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1, unverified_predecessor=2)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--self-check", action="store_true")
+    parser.add_argument("--ctx-checkpoints", default="0", metavar="N",
+                        help="the checkpoint limit that each accepted run must have in its launch flags")
+    parser.add_argument("--reuse", type=Path, metavar="SHARED",
+                        help="print the lost cache reuse; SHARED is the private file of rendered shared prefixes")
+    parser.add_argument("--sessions", type=int, nargs="+", default=[], metavar="INDEX",
+                        help="count only these sessions of the main replay; the result is then no decision")
     parser.add_argument("--layout-turns", action="store_true", help="print private per-turn layout results")
     args = parser.parse_args()
     if args.self_check:
         self_check()
+    elif args.folder and args.reuse:
+        print(json.dumps(reuse_tables(args.folder, args.reuse, args.ctx_checkpoints, args.sessions), indent=2))
     elif args.folder and args.layout_turns:
-        layout_turns(args.folder)
+        for turn in layout_turns(args.folder, args.ctx_checkpoints):
+            print(json.dumps(turn))
+    elif args.folder and args.sessions:
+        print(json.dumps(part_of_sample(args.folder, args.ctx_checkpoints, args.sessions), indent=2))
     elif args.folder:
-        print(json.dumps(tables(args.folder), indent=2, allow_nan=False))
+        print(json.dumps(tables(args.folder, args.ctx_checkpoints), indent=2, allow_nan=False))
     else:
         parser.error("give the private evidence directory or --self-check")
 
