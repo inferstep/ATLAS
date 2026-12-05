@@ -329,15 +329,17 @@ def lost_reuse(rows, entry, shared):
     `shared` gives, for each request number, the CPU-rendered token count of the prompt, of the
     request before it on the slot, and of the start that the two have in common.
     A work turn without a valid measurement on slot 0 adds to its exclusion count only.
-    The shared start is known only when the work request before it is verified on slot 0. If it is not,
-    the turn is reached and adds to `unverified_predecessor`, but not to the counts that need the shared start."""
+    The shared start is known only when the work request before it is verified on slot 0, and each side
+    request between the two is verified on slot 1. If it is not, the turn is reached and adds to `unverified_predecessor`, but not to the counts that need the shared start."""
     count = Counter(reached=0, zero_reuse=0, below_shared=0, engine_lost_tokens=0, form_lost_tokens=0,
                     prototype_cap=0, missing_verified_record=0, invalid_measurement=0, unverified_predecessor=0)
     predecessor_verified = True  # The first work turn has no predecessor: its shared start is zero.
     for number, kind, size, target in entry["requests"]:
-        if kind != "work":
-            continue
         row = rows.get(number)
+        if kind != "work":
+            # The render skips side requests. One that is not verified on slot 1 can have changed slot 0.
+            predecessor_verified = predecessor_verified and valid(row, 1, kind, size, target)
+            continue
         if not valid(row, 0, "work", size, target):
             reason = exclusion_reason(row, row, size, target)
             count[reason] += 1
@@ -497,26 +499,33 @@ def self_check_lost_reuse():
     row = dict(label="B", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
                target=1, generated=1, prompt=8, evaluated=8, total_s=1, prep_s=0.2,
                engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
-    entry = {"requests": [[1, "work", 8, 1], [2, "work", 8, 1], [3, "side", 8, 1], [4, "work", 8, 1],
-                          [5, "work", 8, 1], [6, "work", 8, 1], [7, "work", 8, 1]]}
+    side = dict(row, kind="side", slot=1, asked_slot=1, reused=0)
+    kinds = ["side", "work", "work", "work", "work", "work", "side", "work", "work", "work"]
+    entry = {"requests": [[number, kind, 8, 1] for number, kind in enumerate(kinds)]}
     rows = {
+        0: side,  # A side request on slot 1 leaves slot 0 as it is.
         1: dict(row, reused=0),
         2: dict(row, prompt=110, reused=84, evaluated=26),
-        3: dict(row, kind="side"),
         # The engine answered this request on the other slot: it is not a reached turn.
-        4: dict(row, prompt=100, reused=0, evaluated=100, slot=1),
-        # Slot 0 still holds request 2, so the rendered shared start with request 4 does not apply to this turn.
-        5: dict(row, prompt=120, reused=0, evaluated=120),
-        6: dict(row, prompt=130, reused=120, evaluated=10),
+        3: dict(row, prompt=100, reused=0, evaluated=100, slot=1),
+        # Slot 0 still holds request 2, so the rendered shared start with request 3 does not apply to this turn.
+        4: dict(row, prompt=120, reused=0, evaluated=120),
+        5: dict(row, prompt=130, reused=120, evaluated=10),
+        # The engine answered this side request on slot 0, so the shared start of request 7 does not apply.
+        6: dict(side, slot=0),
+        7: dict(row, prompt=130, reused=0, evaluated=130),
+        8: dict(row, prompt=140, reused=100, evaluated=40),
     }
     shared = {1: dict(prompt=8, previous=None, shared=0), 2: dict(prompt=110, previous=120, shared=100),
-              4: dict(prompt=100, previous=110, shared=90), 5: dict(prompt=120, previous=100, shared=100),
-              6: dict(prompt=130, previous=120, shared=120)}
+              3: dict(prompt=100, previous=110, shared=90), 4: dict(prompt=120, previous=100, shared=100),
+              5: dict(prompt=130, previous=120, shared=120), 7: dict(prompt=130, previous=130, shared=130),
+              8: dict(prompt=140, previous=130, shared=130)}
 
     lost = lost_reuse(rows, entry, shared)
 
-    assert lost == dict(reached=4, zero_reuse=2, below_shared=0, engine_lost_tokens=16, form_lost_tokens=20,
-                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1, unverified_predecessor=1)
+    # Requests 2 and 8 lose 16 and 30 engine tokens, and 20 and 0 form tokens. Requests 4 and 7 are unverified.
+    assert lost == dict(reached=6, zero_reuse=3, below_shared=1, engine_lost_tokens=46, form_lost_tokens=20,
+                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1, unverified_predecessor=2)
 
 
 def main():
