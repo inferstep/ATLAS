@@ -305,6 +305,8 @@ The rows "all measured" are the registered totals: each work request with a vali
 With checkpoints on, they cover a different count of turns for each form, because the run stopped.
 Not measured there: 83 transcript turns without a record and 15 with a failed request, 112 masked turns and 83 compiled turns.
 The rows for sessions 0 to 4 compare the two settings on the same turns.
+The shared start of a turn is known only when the work request before it is verified on slot 0.
+The script counts a measured turn without such a request as `unverified_predecessor`. That count is zero in each row.
 
 Observations on sessions 0 to 4:
 
@@ -378,8 +380,8 @@ All 445 fingerprints of the main replay evidence still pass.
 | Rendered shared prefixes (`prefix/shared.jsonl`) | `df51cf20b437131fa0c48e81ab3edc9634bb9f26580bd52f67d943379d35de81` |
 | Final evidence list (`final-evidence.sha256`), 130 files | `84b396f2fbdc92f03a7c703c952ada366039f51805decf46c857e14114fb334a` |
 | Private analysis script, registered before the timings (`prompt_cache.py`) | `14206db384f9936fea11e97127dbd90856481be1b33dff72fdbbb2ed55702ca6` |
-| Final analysis script, `scripts/research/prompt_cache.py` of this repository | `99495c6e495a6d18b7b1b21f6c0839963b7c313b66916eceaf1919812f8bf7b3` |
-| Render check (`driver/prefix-check.sh`), added after the run, not in the final list | `81a0d032bafa4a4bfa4ad9f4d03ab0e4c5bb13b3f07527d36145083e6ab8c355` |
+| Final analysis script, `scripts/research/prompt_cache.py` of this repository | `411bd48e6c049738f4610e42e0e7cf30b09f65675e6a7b2e8c0c30c60026ffe6` |
+| Render check (`driver/prefix-check.sh`), added after the run, not in the final list | `bc0c47cbe64b5714f7c17c09f701217315d5b60999c3e19cc45b659ebb4b476e` |
 
 The registered analysis script only had the check of the checkpoint flag. It served during the booking.
 The final analysis script made all values of this section. It adds the lost-reuse counts and applies the flag check to each output.
@@ -396,6 +398,7 @@ The audit matched all 144 timed requests to the engine logs: 132 of the main run
 Do not run `driver/prefix.sh` again. It writes into the evidence directory. The table commands below use the verified prefix file.
 To render the shared prefixes again on the CPU, give the render check a new directory outside the evidence directory.
 It refuses a directory that exists. It writes only there, and it compares the result with the evidence byte for byte.
+It removes only the engine container that it started, so two checks can run at the same time.
 
 ```sh
 bash driver/prefix-check.sh "$NEW_PRIVATE_DIRECTORY"

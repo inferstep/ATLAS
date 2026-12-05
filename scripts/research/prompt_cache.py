@@ -301,14 +301,15 @@ def failed_engine(log):
 
 def attempt(log, checkpoints):
     """Summarize one engine launch. A launch with another checkpoint value stays visible without its measurements."""
-    rows = read_rows(log / "rows.jsonl")
-    counts = Counter((row["suite"], row["valid"]) for row in rows)
     exit_file = log / "exit"
     status = int(exit_file.read_text()) if exit_file.exists() else None
     launched = launched_checkpoints(log)
     if launched != checkpoints:
+        # Return before the rows are read: a stopped run can end with a partial record.
         return {"run": log.name, "exit": status, "failure": failed_engine(log) if status else None,
                 "rejected": f"the launch flags have --ctx-checkpoints {launched}, not {checkpoints}"}
+    rows = read_rows(log / "rows.jsonl")
+    counts = Counter((row["suite"], row["valid"]) for row in rows)
     return {
         "run": log.name,
         "exit": status,
@@ -327,9 +328,12 @@ def lost_reuse(rows, entry, shared):
 
     `shared` gives, for each request number, the CPU-rendered token count of the prompt, of the
     request before it on the slot, and of the start that the two have in common.
-    A work turn without a valid measurement on slot 0 adds to its exclusion count only."""
+    A work turn without a valid measurement on slot 0 adds to its exclusion count only.
+    The shared start is known only when the work request before it is verified on slot 0. If it is not,
+    the turn is reached and adds to `unverified_predecessor`, but not to the counts that need the shared start."""
     count = Counter(reached=0, zero_reuse=0, below_shared=0, engine_lost_tokens=0, form_lost_tokens=0,
-                    prototype_cap=0, missing_verified_record=0, invalid_measurement=0)
+                    prototype_cap=0, missing_verified_record=0, invalid_measurement=0, unverified_predecessor=0)
+    predecessor_verified = True  # The first work turn has no predecessor: its shared start is zero.
     for number, kind, size, target in entry["requests"]:
         if kind != "work":
             continue
@@ -337,12 +341,19 @@ def lost_reuse(rows, entry, shared):
         if not valid(row, 0, "work", size, target):
             reason = exclusion_reason(row, row, size, target)
             count[reason] += 1
+            # A refused request sends nothing, so slot 0 keeps the request before it. The render skips it also.
+            if reason != "prototype_cap":
+                predecessor_verified = False
             continue
         rendered = shared[number]
         if rendered["prompt"] != row["prompt"]:
             raise ValueError(f"The rendered prompt of request {number} does not match its timed row")
         count["reached"] += 1
         count["zero_reuse"] += row["reused"] == 0
+        if not predecessor_verified:
+            count["unverified_predecessor"] += 1
+            predecessor_verified = True
+            continue
         count["below_shared"] += row["reused"] < rendered["shared"] - REUSE_TOLERANCE
         count["engine_lost_tokens"] += max(0, rendered["shared"] - row["reused"])
         count["form_lost_tokens"] += (rendered["previous"] or 0) - rendered["shared"]
@@ -466,38 +477,46 @@ def self_check():
         assert reuse_tables(log, shared, "32", [])["engine_logs_of_whole_runs"][0]["checkpoints_created"] == 1
         assert reuse_tables(log, shared, "32", [])["forms"][0]["reached"] == 1
         assert len(list(layout_turns(log, "32"))) == 1
+        assert part_of_sample(log, "32", [0])[0]["expected"] == 1
+        assert part_of_sample(log, "32", [7])[0]["expected"] == 0
+        assert "decision" not in part_of_sample(log, "32", [0])[0]
 
         # A run without the expected checkpoint flag gives no measurement on any output path.
+        # Its rows are not read: a partial last record of a stopped run does not stop the tables.
+        with (run / "rows.jsonl").open("a") as stream:
+            stream.write('{"suite": "ma')
         assert comparison(log, [entry], "2-stock", "main", "A", "first", "0")["decision"] == "unresolved"
         rejected = tables(log, "0")["attempts"][0]
         assert rejected["exit"] == 1 and "controls" not in rejected and "32, not 0" in rejected["rejected"]
         assert reuse_tables(log, shared, "0", [])["engine_logs_of_whole_runs"] == []
         assert reuse_tables(log, shared, "0", [])["forms"][0]["reached"] == 0
         assert list(layout_turns(log, "0")) == []
-        assert part_of_sample(log, "32", [0])[0]["expected"] == 1
-        assert part_of_sample(log, "32", [7])[0]["expected"] == 0
-        assert "decision" not in part_of_sample(log, "32", [0])[0]
 
 
 def self_check_lost_reuse():
     row = dict(label="B", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
                target=1, generated=1, prompt=8, evaluated=8, total_s=1, prep_s=0.2,
                engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
-    entry = {"requests": [[1, "work", 8, 1], [2, "work", 8, 1], [3, "side", 8, 1], [4, "work", 8, 1], [5, "work", 8, 1]]}
+    entry = {"requests": [[1, "work", 8, 1], [2, "work", 8, 1], [3, "side", 8, 1], [4, "work", 8, 1],
+                          [5, "work", 8, 1], [6, "work", 8, 1], [7, "work", 8, 1]]}
     rows = {
         1: dict(row, reused=0),
         2: dict(row, prompt=110, reused=84, evaluated=26),
         3: dict(row, kind="side"),
         # The engine answered this request on the other slot: it is not a reached turn.
         4: dict(row, prompt=100, reused=0, evaluated=100, slot=1),
+        # Slot 0 still holds request 2, so the rendered shared start with request 4 does not apply to this turn.
+        5: dict(row, prompt=120, reused=0, evaluated=120),
+        6: dict(row, prompt=130, reused=120, evaluated=10),
     }
     shared = {1: dict(prompt=8, previous=None, shared=0), 2: dict(prompt=110, previous=120, shared=100),
-              4: dict(prompt=100, previous=110, shared=90)}
+              4: dict(prompt=100, previous=110, shared=90), 5: dict(prompt=120, previous=100, shared=100),
+              6: dict(prompt=130, previous=120, shared=120)}
 
     lost = lost_reuse(rows, entry, shared)
 
-    assert lost == dict(reached=2, zero_reuse=1, below_shared=0, engine_lost_tokens=16, form_lost_tokens=20,
-                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1)
+    assert lost == dict(reached=4, zero_reuse=2, below_shared=0, engine_lost_tokens=16, form_lost_tokens=20,
+                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1, unverified_predecessor=1)
 
 
 def main():
