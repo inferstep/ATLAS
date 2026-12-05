@@ -1,6 +1,6 @@
 # Phase 0 prompt cache replay (P0-6)
 
-All runs used a GeForce RTX 5060 Ti with context checkpoints off (`--ctx-checkpoints 0`).
+All runs of the original replay used a GeForce RTX 5060 Ti with context checkpoints off (`--ctx-checkpoints 0`).
 The [engine conformance report](engine-conformance.md) records an open Gate G1 defect with this setting. Stock attention can discard a shared prompt start.
 The title request displaced the work prompt with one slot. With two stock slots, a separate title slot preserved all 5,094 reusable work tokens.
 Both small models fit beside the main model.
@@ -198,8 +198,10 @@ This section tests one hypothesis from the main replay. It is Part 5, experiment
 The hypothesis: the extra time of the masked form and of the compiled form comes from `--ctx-checkpoints 0`, not from the forms.
 The [engine conformance report](engine-conformance.md) measured `--ctx-checkpoints 32` on a small case. That run used batch sizes of 1,024. This run used 2,048.
 
-**Result: the setting is unavailable at this size. The hypothesis is not decided for the two forms.**
-The engine with `--ctx-checkpoints 32` ran out of host memory in the sixth of ten sessions. The registered stop rule then ended the experiment.
+**Result: under the tested 10 GiB host memory limit, the setting did not complete the replay. The hypothesis is not decided for the two forms.**
+The engine with `--ctx-checkpoints 32` reached the memory limit of its container in the sixth of ten sessions. The kernel then killed it.
+The registered stop rule ended the experiment. This run set the limit. The original replay had no such limit.
+How far this replay goes without the limit is not known.
 The engine keeps each checkpoint in host memory. One checkpoint used 320.013 MiB, and one slot held 28 checkpoints when the engine stopped.
 
 ### One changed flag
@@ -216,7 +218,8 @@ The engine recorded these launch flags:
 
 These are the two-slot stock flags of the main replay with `--ctx-checkpoints 32` in place of `--ctx-checkpoints 0`.
 The launcher also gave the engine container a host memory limit of 10 GiB with no swap. This limit is not an engine flag.
-It protects the shared development server, and the registration names it. The rotation of the three forms is that of the two-slot stock run.
+It protects the shared development server, and the registration names it. The launcher of the original replay had no such limit.
+Thus this run differs from the original replay in one engine flag and in this limit. The rotation of the three forms is that of the two-slot stock run.
 
 The registration was saved on December 5, 2026 at 19:14:53 UTC. The booking started at 19:44:05 UTC.
 The registration names the changed flag, the two probes, the shared-prefix measure, the primary rule, the nine-session comparison,
@@ -240,8 +243,11 @@ The warm request changes only the end of the last message. The extend request ad
 
 The restore took 0.107 seconds with checkpoints off and 0.320 seconds with checkpoints on.
 The saved slot file was 419,099,444 bytes with checkpoints off and 1,090,214,744 bytes with checkpoints on. It then holds two checkpoints.
-Both settings reused the same tokens in both probes. With checkpoints on, the engine made two new checkpoints in each warm request.
-The warm requests then took about 0.24 seconds longer. These probes do not show an advantage of the setting.
+Both settings reused the same tokens in both probes.
+With checkpoints on, the warm requests had about 0.24 seconds more prompt evaluation time: 285.8 and 293.7 ms beside 51.7 and 47.1 ms.
+The engine log shows two checkpoint creations in each of these two warm requests.
+The probes did not isolate the time of checkpoint creation, so they do not show the cause of the added time.
+These probes do not show an advantage of the setting.
 
 ### Main replay
 
@@ -253,9 +259,9 @@ The registered rule needs all 136 pairs. Both comparisons are unresolved, and no
 | Masked | 24 of 136 | 8.433 | 8.344 | -0.089 | Unresolved |
 | Compiled | 24 of 136 | 8.433 | 8.480 | +0.047 | Unresolved |
 
-For the masked form, 112 pairs have no completed record. For the compiled form, 83 pairs have no completed record.
-A further 29 compiled pairs are in session 5, where the transcript has 15 failed requests: 14 pairs are incomplete and 15 are invalid.
-The compiled form finished session 5 with no refused request. The four refusals of the main replay are in a session that this run did not reach.
+Excluded pairs, as totals across the sample: for the masked form, 112 pairs have no completed record.
+For the compiled form, 83 pairs have no completed record, 15 pairs have a failed transcript request and 14 pairs are in an incomplete session.
+The prototype refused no request in this run. The four refusals of the original replay are in a session that this run did not reach.
 The registered nine-session comparison for the compiled form does not exist, because only five sessions are complete.
 
 | Median on the 24 matched turns | Transcript | Masked | Compiled |
@@ -269,7 +275,7 @@ The registered nine-session comparison for the compiled form does not exist, bec
 
 These 24 turns are the five shortest sessions. They do not represent the sample.
 With checkpoints off, the same 24 pairs give -0.061 seconds for the masked form and +1.005 seconds for the compiled form.
-These two values come directly from the rows of the main replay. The analysis script does not print them.
+The analysis script prints these two values from the evidence of the original replay. It gives no decision for a part of the sample.
 Thus the 24 turns cannot show the 1.556-second cost of the masked form with either setting.
 
 ### Lost reuse
@@ -288,9 +294,17 @@ The first turn of each session has no shared prefix. Sessions 0 to 4 have five s
 | Transcript | off | 0 to 4 | 24 | 10 | 5 | 28,931 | 0 |
 | Masked | off | 0 to 4 | 24 | 14 | 9 | 50,344 | 19,158 |
 | Compiled | off | 0 to 4 | 24 | 17 | 12 | 61,223 | 37,516 |
+| Transcript | on | all measured | 38 | 6 | 0 | 25 | 0 |
+| Masked | on | all measured | 24 | 5 | 5 | 1,865 | 19,158 |
+| Compiled | on | all measured | 53 | 6 | 30 | 38,069 | 124,176 |
 | Transcript | on | 0 to 4 | 24 | 5 | 0 | 25 | 0 |
 | Masked | on | 0 to 4 | 24 | 5 | 5 | 1,865 | 19,158 |
 | Compiled | on | 0 to 4 | 24 | 5 | 11 | 12,318 | 37,516 |
+
+The rows "all measured" are the registered totals: each work request with a valid measurement on slot 0.
+With checkpoints on, they cover a different count of turns for each form, because the run stopped.
+Not measured there: 83 transcript turns without a record and 15 with a failed request, 112 masked turns and 83 compiled turns.
+The rows for sessions 0 to 4 compare the two settings on the same turns.
 
 Observations on sessions 0 to 4:
 
@@ -300,10 +314,7 @@ Observations on sessions 0 to 4:
 - The form loss does not depend on the setting. It stays 19,158 tokens for the masked form and 37,516 tokens for the compiled form.
 - The compiled form stayed below its shared prefix on 11 of 24 turns with checkpoints on. This run does not show the cause.
 
-In session 5, the compiled form reached all 29 work turns with both settings. Zero reuse fell from 20 turns to 1.
-Below shared stayed at 19 turns, and the engine loss fell from 105,493 to 25,751 tokens.
-
-The engine log of the main run with checkpoints on has 247 checkpoint creations, 46 restorations and no forced full evaluation.
+The whole engine log of the main run with checkpoints on has 247 checkpoint creations, 46 restorations and no forced full evaluation.
 It erased 105 checkpoints that a changed prompt made invalid. The two-slot stock logs of the main replay have 149 forced full evaluations.
 
 ### Memory
@@ -312,7 +323,7 @@ It erased 105 checkpoints that a changed prompt made invalid. The two-slot stock
 | --- | ---: | ---: | --- |
 | Free card memory (MiB) | 15,841 | 5,341 | Not read: the engine was killed |
 | Available host memory (MiB) | 13,550 | 13,022 | Not read: the engine was killed |
-| Engine resident host memory (MiB) | - | 1,295 | 9,942 anonymous memory at the kill, from the kernel log |
+| Engine resident host memory (MiB) | - | 1,295 | At the kill, from the kernel log: 10,844 total resident, of which 9,942 anonymous |
 | Engine peak resident host memory (MiB) | - | 7,203 | Not read: the engine was killed |
 
 The peak with the model loaded is from the model load. The engine logged checkpoint sizes from 162.507 to 320.013 MiB. The median is 320.013 MiB.
@@ -321,14 +332,16 @@ Failure class: host memory. The container state shows an out-of-memory kill and 
 The kernel log names the memory limit of the container as the cause. Slot 0 then held 28 checkpoints: 8,960 MiB. Slot 1 held one of 207.509 MiB.
 The card did not run out of memory. The 15 transcript requests after the kill are recorded as failed, not as zero.
 
-The 10 GiB limit is a decision of this experiment, not a property of the host. A full slot of 32 checkpoints needs 10,240 MiB.
-With the engine's 1,295 MiB, that is 11,535 MiB beside 13,022 MiB of available host memory. This run did not test that case.
-Two full slots need 20,480 MiB. The development server has 15,731 MiB of host memory.
+The 10 GiB limit is a decision of this experiment, not a property of the host. The kernel names this limit as the cause of the kill.
+How far this replay goes without the limit is not known. The following figures are estimates from the checkpoint size, not measurements.
+A full slot of 32 checkpoints of 320.013 MiB is 10,240 MiB. With the engine's 1,295 MiB, that is 11,535 MiB.
+The host had 13,022 MiB available. Two full slots are 20,480 MiB. The development server has 15,731 MiB of host memory.
 
 ### Conclusion and limits
 
 Observed: with checkpoints on, the engine kept almost all shared tokens for the transcript and the masked form on 24 turns.
-It made no forced full evaluation. Checkpoint creation added time to warm requests in the probes. The engine ran out of host memory at 28 checkpoints.
+It made no forced full evaluation. The warm probe requests took about 0.24 seconds longer with checkpoints on.
+The engine reached the 10 GiB memory limit of its container with 28 checkpoints on one slot.
 
 Hypothesis, by the registered reading:
 
@@ -339,8 +352,10 @@ Hypothesis, by the registered reading:
 No conclusion of the main replay changes. Its masking, compiled prompt and attention results still apply only with checkpoints off.
 One statement gets more evidence: with checkpoints off, stock attention discards shared tokens also for the transcript.
 
-For the 4.0 release decision, these measurements do not support `--ctx-checkpoints 32` with two slots of 32,768 tokens on a host of this size.
-The setting can need about 10 GiB of host memory for each slot. The measurements also do not reject a smaller checkpoint count.
+For the 4.0 release decision, these measurements support one limited statement.
+With two slots of 32,768 tokens, `--ctx-checkpoints 32` does not complete this replay in 10 GiB of host memory.
+They do not show whether the setting completes the replay with more host memory. By estimate, one full slot needs about 10 GiB for checkpoints.
+The measurements also do not reject a smaller checkpoint count.
 This experiment did not test one, because the registered stop rule permits no other value. The release setting decision stays open.
 
 Limits: one card, one host, one model, two slots, one run. The results are timing and memory only. They say nothing about answer quality.
@@ -362,26 +377,55 @@ All 445 fingerprints of the main replay evidence still pass.
 | Booking block (`driver/window.sh`), new | `b3269e0f9a98a04b7e30ca54d5e2cc2fab3a5e3362592ee48ac05fb4cd231257` |
 | Rendered shared prefixes (`prefix/shared.jsonl`) | `df51cf20b437131fa0c48e81ab3edc9634bb9f26580bd52f67d943379d35de81` |
 | Final evidence list (`final-evidence.sha256`), 130 files | `84b396f2fbdc92f03a7c703c952ada366039f51805decf46c857e14114fb334a` |
+| Private analysis script, registered before the timings (`prompt_cache.py`) | `14206db384f9936fea11e97127dbd90856481be1b33dff72fdbbb2ed55702ca6` |
+| Final analysis script, `scripts/research/prompt_cache.py` of this repository | `99495c6e495a6d18b7b1b21f6c0839963b7c313b66916eceaf1919812f8bf7b3` |
+| Render check (`driver/prefix-check.sh`), added after the run, not in the final list | `81a0d032bafa4a4bfa4ad9f4d03ab0e4c5bb13b3f07527d36145083e6ab8c355` |
 
-Run these checks inside the private evidence directory. The third command renders the shared prefixes again on the CPU.
+The registered analysis script only had the check of the checkpoint flag. It served during the booking.
+The final analysis script made all values of this section. It adds the lost-reuse counts and applies the flag check to each output.
+
+Run these two checks inside the private evidence directory. They only read.
 
 ```sh
 sha256sum --check --quiet final-evidence.sha256
 python3 driver/audit_logs.py .
-bash driver/prefix.sh
 ```
 
 The audit matched all 144 timed requests to the engine logs: 132 of the main run and 6 of each probe run.
-Run the analysis from the repository. `EVIDENCE` is a private copy of this directory, and `MAIN` is a copy of the main replay evidence.
+
+Do not run `driver/prefix.sh` again. It writes into the evidence directory. The table commands below use the verified prefix file.
+To render the shared prefixes again on the CPU, give the render check a new directory outside the evidence directory.
+It refuses a directory that exists. It writes only there, and it compares the result with the evidence byte for byte.
 
 ```sh
+bash driver/prefix-check.sh "$NEW_PRIVATE_DIRECTORY"
+```
+
+A run of this check on December 5, 2026 gave the same bytes as `prefix/shared.jsonl`. The 130 fingerprints passed after it.
+
+Run the analysis from the repository. All commands only read. `EVIDENCE` is a private copy of this directory.
+`MAIN` is a private copy of the evidence of the original replay.
+
+```sh
+SHARED="$EVIDENCE/prefix/shared.jsonl"
+# The comparison table, the excluded pairs, the failure class and the booking.
 python3 scripts/research/prompt_cache.py "$EVIDENCE" --ctx-checkpoints 32
-python3 scripts/research/prompt_cache.py "$EVIDENCE" --ctx-checkpoints 32 --reuse "$EVIDENCE/prefix/shared.jsonl" --sessions 0 1 2 3 4
-python3 scripts/research/prompt_cache.py "$MAIN" --reuse "$EVIDENCE/prefix/shared.jsonl"
+# Lost reuse with checkpoints on: all measured turns, then sessions 0 to 4. Also the engine log totals and host memory.
+python3 scripts/research/prompt_cache.py "$EVIDENCE" --ctx-checkpoints 32 --reuse "$SHARED"
+python3 scripts/research/prompt_cache.py "$EVIDENCE" --ctx-checkpoints 32 --reuse "$SHARED" --sessions 0 1 2 3 4
+# Lost reuse with checkpoints off: all turns, then sessions 0 to 4.
+python3 scripts/research/prompt_cache.py "$MAIN" --reuse "$SHARED"
+python3 scripts/research/prompt_cache.py "$MAIN" --reuse "$SHARED" --sessions 0 1 2 3 4
+# The timing differences of the same 24 pairs with checkpoints off: -0.061 and +1.005 seconds.
+python3 scripts/research/prompt_cache.py "$MAIN" --sessions 0 1 2 3 4
+# The probe run with checkpoints off.
+python3 scripts/research/prompt_cache.py "$EVIDENCE"
 ```
 
 The script refuses each run whose recorded launch flags do not have the given checkpoint value.
+A refused run stays in the list of attempts with its exit status and failure class, but without its measurements.
 The first command also lists the settings that this run did not plan. They show zero matched turns.
+The engine log totals always cover whole runs. A session filter does not limit them.
 
 | Booking | Date (2026, UTC) | Start | End | Hours | Result |
 | --- | --- | --- | --- | ---: | --- |
