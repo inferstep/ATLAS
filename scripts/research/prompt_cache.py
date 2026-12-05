@@ -322,9 +322,12 @@ def engine_log(run):
     return result
 
 
-def reuse_tables(folder, shared_file, checkpoints):
-    """Compare the reused tokens of the two-slot main replay with the shared prefix of each request."""
-    sample = json.loads((folder / "inputs/sample.json").read_text())
+def reuse_tables(folder, shared_file, checkpoints, sessions):
+    """Compare the reused tokens of the two-slot main replay with the shared prefix of each request.
+
+    `sessions` limits the counts to those session indexes; an empty list keeps all sessions."""
+    sample = [entry for entry in json.loads((folder / "inputs/sample.json").read_text())
+              if not sessions or entry["index"] in sessions]
     shared = {}
     for row in read_rows(shared_file):
         if not row["repair"] and not row.get("refused"):
@@ -334,11 +337,12 @@ def reuse_tables(folder, shared_file, checkpoints):
         count = Counter()
         for entry in sample:
             rows = session_rows(folder, "2-stock", "main", entry["index"], form, "first", checkpoints)
-            count += lost_reuse(rows, shared.get((entry["index"], form), {}))
+            count.update(lost_reuse(rows, shared.get((entry["index"], form), {})))
         forms.append({"form": form, **count})
     runs = {(folder / "logs" / Path(marker.read_text().strip()).name)
             for marker in (folder / "finished").glob("2-stock-main-*-first")}
     return {"ctx_checkpoints": checkpoints, "tolerance_tokens": REUSE_TOLERANCE, "forms": forms,
+            "sessions": sessions or "all",
             "engine_logs": [engine_log(run) for run in sorted(runs)]}
 
 
@@ -417,12 +421,14 @@ def main():
                         help="the checkpoint limit that each accepted run must have in its launch flags")
     parser.add_argument("--reuse", type=Path, metavar="SHARED",
                         help="print the lost cache reuse; SHARED is the private file of rendered shared prefixes")
+    parser.add_argument("--sessions", type=int, nargs="+", default=[], metavar="INDEX",
+                        help="with --reuse: count only these sessions of the sample")
     parser.add_argument("--layout-turns", action="store_true", help="print private per-turn layout results")
     args = parser.parse_args()
     if args.self_check:
         self_check()
     elif args.folder and args.reuse:
-        print(json.dumps(reuse_tables(args.folder, args.reuse, args.ctx_checkpoints), indent=2))
+        print(json.dumps(reuse_tables(args.folder, args.reuse, args.ctx_checkpoints, args.sessions), indent=2))
     elif args.folder and args.layout_turns:
         layout_turns(args.folder)
     elif args.folder:
