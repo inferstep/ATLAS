@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
@@ -154,16 +155,31 @@ def complete(url, body):
         return json.load(response)
 
 
-def replay(sessions, send):
+def replay(sessions, send, step=None, workers=1):
     requests, sample = select(sessions)
+    if step != 2:
+        yield from parse_records(requests, send, workers)
+    if step != 1:
+        yield from cache_records(sample, send)
+
+
+def parse_records(requests, send, workers):
     for body in requests:
         for tool in body["tools"]:
             check_schema(tool["function"]["parameters"])
-    for i, body in enumerate(requests, 1):
+
+    def parse(body):
         schemas = {t["function"]["name"]: t["function"]["parameters"] for t in body["tools"]}
         request = dict(body, stream=False, temperature=0, seed=1)
         request.pop("stream_options", None)
-        yield {"step": 1, "sample": i, "outcome": classify(send(request), schemas)}
+        return classify(send(request), schemas)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for i, outcome in enumerate(pool.map(parse, requests), 1):
+            yield {"step": 1, "sample": i, "outcome": outcome}
+
+
+def cache_records(sample, send):
     for i, session in enumerate(sample, 1):
         for turn, body in enumerate(session, 1):
             request = dict(body, stream=False, temperature=0, seed=1, id_slot=0, cache_prompt=True, max_tokens=1)
@@ -225,6 +241,8 @@ def main():
     mode.add_argument("--calibration", type=Path, help="private directory containing runs.jsonl and requests/")
     parser.add_argument("--data", type=Path, default=DATA, help="directory of sanitized JSONL files to render")
     parser.add_argument("--url", help="base URL of the running llama-server")
+    parser.add_argument("--step", type=int, choices=(1, 2), help="run only the parse (1) or cache (2) sample")
+    parser.add_argument("--workers", type=int, choices=(1, 2), default=1, help="concurrent parse requests")
     parser.add_argument("--output", type=Path, help="new numeric JSONL file for one pin")
     args = parser.parse_args()
     if args.render:
@@ -234,7 +252,7 @@ def main():
         parser.error("replay requires --url and --output")
     sessions = read_sessions(args.calibration)
     with args.output.open("x", encoding="utf-8") as stream:
-        for row in replay(sessions, lambda body: complete(args.url, body)):
+        for row in replay(sessions, lambda body: complete(args.url, body), args.step, args.workers):
             print(json.dumps(row, separators=(",", ":")), file=stream, flush=True)
 
 

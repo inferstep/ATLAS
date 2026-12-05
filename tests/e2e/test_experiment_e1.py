@@ -2,6 +2,7 @@
 
 import json
 import sys
+from threading import Barrier
 
 import pytest
 
@@ -122,3 +123,36 @@ def test_public_records_and_render(tmp_path, monkeypatch, capsys):
     output.write_text(json.dumps(rows[0]) + "\n")
     with pytest.raises(ValueError, match="200 replies"):
         e1.main()
+
+
+def test_parallel_parse_keeps_sample_order_and_excludes_cache_turns():
+    sessions = [[{"tools": [], "messages": [run * 40 + turn]} for turn in range(40)] for run in range(5)]
+    first_pair = Barrier(2, timeout=5)
+
+    def send(body):
+        assert "id_slot" not in body
+        index, = body["messages"]
+        if index < 2:
+            first_pair.wait()
+        calls = [{}] if index % 2 else []
+        return {"choices": [{"message": {"tool_calls": calls}}]}
+
+    rows = list(e1.replay(sessions, send, step=1, workers=2))
+
+    assert rows == [{"step": 1, "sample": i+1, "outcome": e1.MALFORMED if i % 2 else e1.TEXT_ONLY}
+                    for i in range(200)]
+
+
+def test_cache_step_sends_ten_serial_turns_per_session():
+    sessions = [[{"messages": [run, turn]} for turn in range(40)] for run in range(5)]
+    seen = []
+
+    def send(body):
+        assert body["id_slot"] == 0 and body["max_tokens"] == 1 and body["cache_prompt"]
+        seen.append(body["messages"])
+        return {"usage": {"prompt_tokens": 10}, "timings": {"prompt_n": 3}}
+
+    rows = list(e1.replay(sessions, send, step=2))
+
+    assert seen == [[run, turn] for run in range(5) for turn in range(10)]
+    assert all(row["step"] == 2 and row["reused"] == 7 for row in rows)
