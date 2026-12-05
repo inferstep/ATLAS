@@ -72,12 +72,6 @@ The reader labels each row before seeing any prediction.
 
 ## Counts across all 60 runs
 
-The script prints this first line for the 60 runs:
-
-```text
-sessions 60 results 787 {'work requests': 918, 'work replies': 888, 'multiple calls': 0, 'user': 61, 'write results': 176, 'write diagnostics': 0, 'length recovery': 48, 'edit results': 42, 'edit diagnostics': 0, 'summary request': 22, 'checkpoint': 22}
-```
-
 | Observation | Count |
 |---|---:|
 | Model work replies with more than one tool call | 0 of 888 |
