@@ -3,7 +3,8 @@
 The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
 Two slots preserved the work prompt. Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
-The ten-session prompt form and attention comparisons are still open.
+With two slots and stock attention, the masked transcript was 1.556 seconds slower per work turn at the median.
+The registered rule requires one repair. Four requests exceeded the compiler's prompt cap, leaving its comparison unresolved.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
 It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
@@ -94,6 +95,29 @@ Every work request uses slot 0. Side calls use slot 1 when available. A single-s
 The driver rotates the three forms by session and setting. It compares matched work requests within each setting.
 A missing counter, wrong slot, rejected request or incomplete session leaves the comparison unresolved.
 
+## Main replay
+
+The following rows use two slots with stock attention. Each transcript median uses the same work turns as the form beside it.
+A positive difference means that the form took longer.
+
+| Form | Matched work turns | Transcript median (s) | Form median (s) | Difference (s) | Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Masked transcript, first replay | 136/136 | 5.696 | 7.252 | +1.556 | Run one repair |
+| Compiled prompt, first replay | 107/136 | 5.173 | 9.410 | +4.238 | Unresolved |
+
+The compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
+The registered completeness rule excludes all 29 from the matched medians. The other nine sessions contribute 107 pairs.
+The four refusals here are separate from the four requests the original calibration harness stopped.
+
+| Matched sample | Prompt form | Preparation (s) | Engine wall time (s) | Prompt evaluation (ms) | Generation (ms) | Prompt tokens | Reused tokens | Generated tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 136 turns | Transcript | 0.032 | 5.667 | 344.9 | 4,296.0 | 8,198 | 6,745 | 178.5 |
+| 136 turns | Masked | 0.032 | 7.221 | 1,009.6 | 4,277.0 | 7,660 | 5,546.5 | 178.5 |
+| 107 turns | Transcript | 0.033 | 5.133 | 313.0 | 4,264.7 | 8,328 | 6,655 | 178 |
+| 107 turns | Compiled | 0.063 | 9.332 | 5,487.6 | 4,260.6 | 9,418 | 0 | 178 |
+
+Each column gives its own median over the matched work turns.
+
 ## Engineering decisions
 
 Part 8, section 8.9 gives precedence to the experiment rules.
@@ -144,6 +168,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | First-booking driver, input and source fingerprint list | `0d9213c0412fe3cd8e6a212593e2bd5a15931ec0876737c22b1b707687721abe` |
 | Completed stock probe evidence list | `d4b4546284e96839bbc675301a8f889a75e69392261050da581e761240277fa9` |
 | First booking, layout and main replay evidence list | `45cd9d1e8c333a8a8afd02a64d50fefcf3946cbde863d43d22df0e9ca0872974` |
+| Second booking and main replay evidence list | `a7ee5a9c414afdbba262ae762f57c1d0215f43c7407269cbe7b6d32049c8f7ee` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -152,6 +177,7 @@ Each configuration sets the total context to 32,768 times the slot count. The fu
 
 Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside the private evidence directory.
 Use `sha256sum -c first-block.sha256` for the first booking's layout and main measurements.
+Use `sha256sum -c second-block.sha256` for the second booking.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
 ```sh
@@ -164,6 +190,8 @@ The last command prints individual layout observations for private review.
 Booking `gpu-SMJFWP` ran for 1.633 hours, from 20:37:29 to 22:15:29 UTC on December 4, 2026.
 It finished both stock probes, all layouts and seven main replay sessions across all three forms.
 The saved engine logs confirm the slot, evaluated token count and evaluation time for all 49 layout requests and all 225 main requests.
+Booking `gpu-E23KMF` ran for 1.651 hours, from 01:01:53 to 02:40:55 UTC on December 5, 2026.
+It finished the two-slot stock sample and started the one-slot stock sample. All 282 generated requests matched the independent engine counters.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 
