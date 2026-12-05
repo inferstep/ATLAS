@@ -3,6 +3,7 @@
   client_compaction.py RECORDS_FOLDER              the tables of the report
   client_compaction.py --calibration RUN_FOLDER    counts on recorded runs of a real model
   client_compaction.py --calibration RUN_FOLDER --trigger 16747
+  client_compaction.py --tool-result RECORDS_FOLDER   the 4 sessions of the tool result check
   client_compaction.py --self-check
 
 RECORDS_FOLDER holds one JSON-lines file for each group of scripted sessions. One
@@ -24,6 +25,9 @@ UPDATE_FORM = "Update the existing checkpoint in the conversation above"
 SESSION_HEADER = "x-opencode-session-id"
 # The scripted endpoint writes this mark, with the request number, into each reply.
 MARK = re.compile(r"mark-\S+?-r(\d+)")
+# The calibration runs used the context limit 32,768. A reading of the client program
+# gives the buffer 16,000 for a context limit from 32,000 to 106,673.
+CALIBRATION_TRIGGER = 32768 - 16000
 
 
 def recognize(headers, body, checkpoints):
@@ -222,6 +226,45 @@ def calibration_counts(folder, trigger):
               f"{lowest_and_others(totals[prompt])}, sum at or above {trigger}: {reached}")
 
 
+def tool_estimate(requests, number):
+    """A quarter of the character count of the tool rows that follow reply `number` in the next request."""
+    before = len(requests[number - 1]["body"]["messages"])
+    rows = requests[number]["body"]["messages"][before + 1:]
+    return sum(len(row["content"]) for row in rows if row["role"] == "tool" and isinstance(row["content"], str)) // 4
+
+
+def estimate_counts(folder):
+    """Counts only. Each work reply that has a next request: its prompt count plus its
+    completion count plus the estimate of the tool rows after it, against the corrected trigger."""
+    reached = {True: [], False: []}  # by: the next request is a summary request
+    for path in record_files(folder):
+        with path.open(encoding="utf-8") as stream:
+            requests = [json.loads(line) for line in stream]
+        labels = marks(requests)
+        for number, request in enumerate(requests[:-1], 1):
+            if request["kind"] == "work" and labels[number] != SUMMARY:
+                usage = reply_usage(request["reply"])
+                total = usage["prompt_tokens"] + usage["completion_tokens"] + tool_estimate(requests, number)
+                reached[labels[number + 1] == SUMMARY].append(total >= CALIBRATION_TRIGGER)
+    print(f"with a quarter of the characters of the tool rows added, sum at or above {CALIBRATION_TRIGGER}: "
+          f"{sum(reached[True])} of {len(reached[True])} replies before a summary request, "
+          f"{sum(reached[False])} of {len(reached[False])} other work replies")
+
+
+def tool_result_table(folder):
+    """The 4 sessions of the tool result check. The probe is the first work reply."""
+    print("case | prompt | completion | sum | characters of the tool row in the next request | summary request")
+    for record in read_group(folder, "estimate"):
+        requests = record["requests"]
+        probe = next(number for number, request in enumerate(requests, 1) if request["kind"] == "work")
+        rows = [row for row in requests[probe]["body"]["messages"] if row["role"] == "tool"]
+        prompt, completion, _ = record["probe"]
+        summary = marks(requests)[probe + 1] == SUMMARY
+        assert summary == compacted(record)
+        print(record["run"], prompt, completion, prompt + completion, len(rows[-1]["content"]),
+              "yes" if summary else "no", sep=" | ")
+
+
 def lowest_and_others(values):
     """The lowest value alone, then the range of the other values when there are some."""
     ordered = sorted(values)
@@ -259,6 +302,8 @@ def self_check():
     steps = [dict(step, headers=headers, body=step.get("body", work)) for step in (tool, error, tool, ask, tool)]
     assert after_error(steps) == (True, True)
     assert lowest_and_others([7]) == "lowest 7" and lowest_and_others([9, 7, 8]) == "lowest 7, the others 8 to 9"
+    grown = {"body": {"messages": [system, task, answer, {"role": "tool", "content": "x" * 82}, summary]}}
+    assert tool_estimate([{"body": {"messages": [system, task]}}, grown], 1) == 20
     # Work before the summary request does not count.
     assert after_error(steps[:4]) == (True, False) and after_error(steps[:3]) == (False, False)
 
@@ -268,12 +313,16 @@ def main():
     parser.add_argument("folder", nargs="?", type=Path)
     parser.add_argument("--calibration", type=Path)
     parser.add_argument("--trigger", type=int, default=16747, help="the sum that starts a compaction")
+    parser.add_argument("--tool-result", type=Path)
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     if args.self_check:
         self_check()
     if args.calibration:
         calibration_counts(args.calibration, args.trigger)
+        estimate_counts(args.calibration)
+    if args.tool_result:
+        tool_result_table(args.tool_result)
     if args.folder:
         trigger_table(args.folder)
         for group in ("reads", "cut", "sum"):
