@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import re
 
-from client_results import record_files, user_kind
+from client_results import SECOND_SUMMARY_PREFIX, record_files, user_kind
 
 SUMMARY, AFTER, OTHER = "summary request", "request after a summary", "other"
 SESSION_HEADER = "x-opencode-session-id"
@@ -198,10 +198,9 @@ def reply_usage(reply):
     return next(frame["usage"] for frame in reversed(frames) if frame.get("usage"))
 
 
-def holds_checkpoint(body):
-    """A checkpoint row means the client sends its second summary prompt."""
-    texts = [row.get("content") for row in body["messages"] if row.get("role") == "user"]
-    return any(isinstance(text, str) and user_kind(text) == "checkpoint" for text in texts)
+def is_second_prompt(body):
+    """True when the final message is the client's second summary prompt."""
+    return body["messages"][-1]["content"].startswith(SECOND_SUMMARY_PREFIX)
 
 
 def calibration_counts(folder, trigger):
@@ -215,7 +214,7 @@ def calibration_counts(folder, trigger):
         labels = marks(requests)
         counts.update(labels.values())
         for number in (number for number, label in labels.items() if label == SUMMARY):
-            prompt = "second" if holds_checkpoint(requests[number - 1]["body"]) else "first"
+            prompt = "second" if is_second_prompt(requests[number - 1]["body"]) else "first"
             usage = reply_usage(requests[number - 2]["reply"])
             totals[prompt].append(usage["total_tokens"])
             sums[prompt].append(usage["prompt_tokens"] + usage["completion_tokens"])
@@ -249,7 +248,10 @@ def self_check():
     headers = {"X-OpenCode-Session-Id": "one"}
     requests = [{"headers": headers, "body": body} for body in bodies]
     assert list(marks(requests).values()) == [OTHER, OTHER, SUMMARY, AFTER, OTHER, SUMMARY]
-    assert [holds_checkpoint(body) for body in bodies] == [False, False, False, True, True, True]
+    assert not is_second_prompt({"messages": [system, task, summary]})
+    # A quoted checkpoint tag in the history does not make the final prompt the second one.
+    assert not is_second_prompt({"messages": [system, checkpoint, summary]})
+    assert is_second_prompt({"messages": [system, checkpoint, update]})
     checkpoints = {}
     assert recognize(headers, after, checkpoints) == AFTER and recognize({}, after, checkpoints) == AFTER
     assert recognize(headers, {}, checkpoints) == OTHER

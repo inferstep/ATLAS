@@ -113,15 +113,18 @@ def test_outcome(text):
     return "unknown"
 
 
+# The client sends the second form when the session already has a checkpoint.
+SECOND_SUMMARY_PREFIX = "Update the existing checkpoint in the conversation above"
+
+
 def user_kind(text):
     if text.startswith("<conversation-checkpoint>"):
         return "checkpoint"
     if text.startswith("Your last response hit the output token limit"):
         return "length recovery"
-    # The client sends the second form when the session already has a checkpoint.
     if text.startswith((
         "You MUST summarize the conversation",
-        "Update the existing checkpoint in the conversation above",
+        SECOND_SUMMARY_PREFIX,
     )):
         return "summary request"
     if text.startswith(
