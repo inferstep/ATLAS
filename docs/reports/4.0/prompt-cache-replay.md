@@ -3,8 +3,9 @@
 The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
 Two slots preserved the work prompt. Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
-With two slots and stock attention, the masked transcript was 1.556 seconds slower per work turn at the median.
-The registered rule requires one repair. Four requests exceeded the compiler's prompt cap, leaving its comparison unresolved.
+With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
+Both settings require a repair. Four requests exceeded the compiler's prompt cap in each setting, leaving its comparisons unresolved.
+Two slots with full attention exceeded the card's memory before the engine could serve a request.
 
 This experiment supports [issue #1093](https://github.com/inferstep/ATLAS/issues/1093).
 It uses the [calibration recordings](https://github.com/inferstep/ATLAS/pull/1264)
@@ -97,27 +98,39 @@ A missing counter, wrong slot, rejected request or incomplete session leaves the
 
 ## Main replay
 
-The following rows use two slots with stock attention. Each transcript median uses the same work turns as the form beside it.
+Each transcript median uses the same work turns as the form beside it, under the same server settings.
 A positive difference means that the form took longer.
 
-| Form | Matched work turns | Transcript median (s) | Form median (s) | Difference (s) | Decision |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Masked transcript, first replay | 136/136 | 5.696 | 7.252 | +1.556 | Run one repair |
-| Compiled prompt, first replay | 107/136 | 5.173 | 9.410 | +4.238 | Unresolved |
+| Slots | Attention | Form, first replay | Matched work turns | Transcript median (s) | Form median (s) | Difference (s) | Decision |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 2 | Stock | Masked transcript | 136/136 | 5.696 | 7.252 | +1.556 | Run one repair |
+| 2 | Stock | Compiled prompt | 107/136 | 5.173 | 9.410 | +4.238 | Unresolved |
+| 1 | Stock | Masked transcript | 136/136 | 5.710 | 7.257 | +1.547 | Run one repair |
+| 1 | Stock | Compiled prompt | 107/136 | 5.169 | 9.384 | +4.215 | Unresolved |
+| 2 | Full | Masked transcript | 0/136 | — | — | — | Insufficient card memory |
+| 2 | Full | Compiled prompt | 0/136 | — | — | — | Insufficient card memory |
 
-The compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
+At each stock setting, the compiler refused four work requests in one session before generation. That session had 25 other work requests with valid timings.
 The registered completeness rule excludes all 29 from the matched medians. The other nine sessions contribute 107 pairs.
 The four refusals here are separate from the four requests the original calibration harness stopped.
 The analysis counts excluded pairs by reason. It counts a verified pair from an incomplete session separately from the request that failed.
 
-| Matched sample | Prompt form | Preparation (s) | Engine wall time (s) | Prompt evaluation (ms) | Generation (ms) | Prompt tokens | Reused tokens | Generated tokens |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 136 turns | Transcript | 0.032 | 5.667 | 344.9 | 4,296.0 | 8,198 | 6,745 | 178.5 |
-| 136 turns | Masked | 0.032 | 7.221 | 1,009.6 | 4,277.0 | 7,660 | 5,546.5 | 178.5 |
-| 107 turns | Transcript | 0.033 | 5.133 | 313.0 | 4,264.7 | 8,328 | 6,655 | 178 |
-| 107 turns | Compiled | 0.063 | 9.332 | 5,487.6 | 4,260.6 | 9,418 | 0 | 178 |
+| Stock slots | Matched turns | Prompt form | Preparation (s) | Engine wall time (s) | Prompt evaluation (ms) | Generation (ms) | Prompt tokens | Reused tokens | Generated tokens |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 136 | Transcript | 0.032 | 5.667 | 344.9 | 4,296.0 | 8,198 | 6,745 | 178.5 |
+| 2 | 136 | Masked | 0.032 | 7.221 | 1,009.6 | 4,277.0 | 7,660 | 5,546.5 | 178.5 |
+| 2 | 107 | Transcript | 0.033 | 5.133 | 313.0 | 4,264.7 | 8,328 | 6,655 | 178 |
+| 2 | 107 | Compiled | 0.063 | 9.332 | 5,487.6 | 4,260.6 | 9,418 | 0 | 178 |
+| 1 | 136 | Transcript | 0.032 | 5.684 | 341.0 | 4,308.1 | 8,198 | 6,745 | 178.5 |
+| 1 | 136 | Masked | 0.031 | 7.226 | 1,006.3 | 4,279.7 | 7,660 | 5,546.5 | 178.5 |
+| 1 | 107 | Transcript | 0.033 | 5.125 | 313.5 | 4,279.3 | 8,328 | 6,655 | 178 |
+| 1 | 107 | Compiled | 0.061 | 9.323 | 5,485.0 | 4,276.2 | 9,418 | 0 | 178 |
 
 Each column gives its own median over the matched work turns.
+
+The two-slot full-attention launch requested 65,536 context tokens. The card had 15,841 MiB free before the model loaded.
+The engine accepted the full-attention flag, then requested 20,480 MiB for the sliding-window attention cache.
+The card rejected the allocation. The engine exited with code 1 before serving any of the three forms.
 
 ## Engineering decisions
 
@@ -171,6 +184,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | First booking, layout and main replay evidence list | `45cd9d1e8c333a8a8afd02a64d50fefcf3946cbde863d43d22df0e9ca0872974` |
 | Second booking and main replay evidence list | `a7ee5a9c414afdbba262ae762f57c1d0215f43c7407269cbe7b6d32049c8f7ee` |
 | Third booking, continuation driver and main replay evidence list | `b039847094bfb436a17920d1011ef2d490f80b611e8f0642813647a8217aceb1` |
+| Fourth booking, one-slot stock replay and two-slot full-attention failure | `587f8baeda5db3c4715435b7a97a5cdd9265b6ef84832b868b9f862ba9a7a52e` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -181,6 +195,7 @@ Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside t
 Use `sha256sum -c first-block.sha256` for the first booking's layout and main measurements.
 Use `sha256sum -c second-block.sha256` for the second booking.
 Use `sha256sum -c third-block.sha256` for the third booking.
+Use `sha256sum -c fourth-block.sha256` for the completed stock measurements and the failed full-attention launch.
 Check the continuation scripts with `sha256sum -c continuation.sha256` and `sha256sum -c booking-window.sha256`.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
@@ -198,6 +213,8 @@ Booking `gpu-E23KMF` ran for 1.651 hours, from 01:01:53 to 02:40:55 UTC on Decem
 It finished the two-slot stock sample and started the one-slot stock sample. All 282 generated requests matched the independent engine counters.
 Booking `gpu-XB4AUD` ran for 1.148 hours, from 09:00:32 to 10:09:24 UTC on December 5, 2026.
 It completed 13 more one-slot stock session and form combinations. The engine counters confirmed all 245 requests and their 147,297 generated tokens.
+Booking `gpu-5YWET3` ran for 0.474 hours, from 11:34:00 to 12:02:28 UTC on December 5, 2026.
+It finished the one-slot stock replay. All 116 generated requests matched the engine counters. The two-slot full-attention launch then failed.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 

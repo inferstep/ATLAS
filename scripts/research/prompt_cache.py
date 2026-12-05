@@ -6,7 +6,9 @@ import csv
 import json
 import math
 from pathlib import Path
+import re
 from statistics import median
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 
@@ -237,13 +239,30 @@ def memory_free(path):
         return [int(row[-1]) for row in csv.reader(stream)]
 
 
+def failed_engine(log):
+    engine = log / ("gf553-" + log.name.lower())
+    state = engine.with_suffix(".state")
+    output = engine.with_suffix(".log")
+    code = json.loads(state.read_text()).get("ExitCode") if state.is_file() else None
+    failure = {"engine_exit": code, "cause": "unclassified"}
+    if not code or not output.is_file():
+        return failure
+    message = output.read_text(errors="replace")
+    allocation = re.search(r"allocating (\d+(?:\.\d+)?) MiB on device 0: cudaMalloc failed: out of memory", message)
+    if allocation and "failed to allocate buffer for kv cache" in message:
+        failure.update(cause="insufficient GPU cache memory", requested_MiB=float(allocation[1]))
+    return failure
+
+
 def attempt(log):
     rows = read_rows(log / "rows.jsonl")
     counts = Counter((row["suite"], row["valid"]) for row in rows)
     exit_file = log / "exit"
+    status = int(exit_file.read_text()) if exit_file.exists() else None
     return {
         "run": log.name,
-        "exit": int(exit_file.read_text()) if exit_file.exists() else None,
+        "exit": status,
+        "failure": failed_engine(log) if status else None,
         "counts": [{"suite": suite, "valid": valid_row, "count": count}
                    for (suite, valid_row), count in sorted(counts.items())],
         "controls": [control_row(row) for row in rows if row["suite"] in ("probe", "fixture")],
@@ -282,6 +301,15 @@ def self_check():
     del row["prompt_ms"]
     assert not valid(row, 0, "work", 8, 1)
     assert exclusion_reason(row, row, 8, 1) == "invalid_measurement"
+    with TemporaryDirectory() as directory:
+        log = Path(directory)
+        engine = log / ("gf553-" + log.name.lower())
+        engine.with_suffix(".state").write_text('{"ExitCode": 1}')
+        engine.with_suffix(".log").write_text("allocating 64.00 MiB on device 0: cudaMalloc failed: out of memory")
+        assert failed_engine(log)["cause"] == "unclassified"
+        with engine.with_suffix(".log").open("a") as output:
+            output.write("\nfailed to allocate buffer for kv cache")
+        assert failed_engine(log) == {"engine_exit": 1, "cause": "insufficient GPU cache memory", "requested_MiB": 64}
 
 
 def main():
