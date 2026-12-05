@@ -318,6 +318,67 @@ These are counts only. The records are private.
 The earlier count was 20 summary requests. The 2 more requests use the second summary prompt.
 No request of these runs has the row "The previous response did not fill in the required summary template".
 
+## The controlled check of the tool result
+
+This section is from a later commit than the first measurement. Its method and its decision rule are from the commit
+before its 4 sessions ran.
+
+### The cause to test
+
+The rule of the first measurement does not explain 4 of the 22 summary requests of the calibration runs.
+The cause to test is: the client adds its estimate of the rows after the last reply to the token count of that reply.
+A tool result is such a row. The client compares the sum with the context limit minus a buffer.
+
+A reading of the client program in the image gives the buffer. This is not a measurement.
+The buffer is the larger of two numbers: 15 percent of the context limit, and 16,000 when the context limit is 32,000 or more.
+Thus the buffer is 16,000 for a context limit from 32,000 to 106,666, and 15 percent of the limit for each other limit.
+For the context limit 32,768, the client compares the sum with 16,768.
+The reading does not give the size of the estimate. The check uses a quarter of the character count as a guide only.
+
+### Method of the check
+
+The check has 4 scripted sessions with the limits 32,768 (context) and 4,096 (output).
+The first work reply of each session is a tool call that reads one file of a chosen size in the made-up work folder.
+The reply reports a prompt count and a completion count of 50. The table gives their sum.
+The request after this reply holds the tool row with the content of the file.
+The record of the session gives the character count of this tool row and tells if the request is a summary request.
+
+| Session | Prompt | Completion | Sum | Tool row, about | Sum with a quarter of the characters | Expected |
+|---|---:|---:|---:|---:|---:|---|
+| 1 | 15,718 | 50 | 15,768 | 2,000 characters | 16,268 | no summary request |
+| 2 | 15,718 | 50 | 15,768 | 8,000 characters | 17,768 | summary request |
+| 3 | 12,718 | 50 | 12,768 | 8,000 characters | 14,768 | no summary request |
+| 4 | 12,718 | 50 | 12,768 | 24,000 characters | 18,768 | summary request |
+
+Each sum is below 16,747, the trigger of the first measurement. Thus the rule of the first measurement expects
+no summary request in each of the 4 sessions.
+Sessions 2 and 3 have the same tool row, and sessions 1 and 2 have the same counts.
+Each expected sum is 500 or more away from 16,768, because the size of the estimate is not known.
+
+The private folder of this check is a copy of the driver, the second endpoint file and the case builder.
+The driver has two new lines, which write the file of the case into the work folder.
+The case builder has one new case list. The endpoint file did not change.
+
+| Private file | SHA-256 |
+|---|---|
+| Driver, with the two new lines | `ab6e3c92c1c9a98d556a04cf74731e3956b8e9dc5cd18e92d3026fc99410482a` |
+| Case builder, with the new case list | `795ba868393184d555bbaa62ddc0ec6684c1cd3ac63febc8695dcc9752de4fd9` |
+| The 4 cases (`estimate.json`) | `323ec8e1541c8ec0cfe6ad5e794bca703822d8d1490b6b79bdb930cbc27df365` |
+| Scripted endpoint, the second file of the first measurement | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
+
+### Decision rule of the check
+
+1. **The cause holds only with 4 of 4.** A session matches when its record agrees with the column "Expected".
+2. **With fewer than 4,** the cause is not confirmed. The report then says so in plain words.
+   It keeps the sentence that the rule does not explain the 4 summary requests, and it gives no other cause.
+3. **One round.** No more sessions run after the result, and this rule does not change.
+
+### What ran before the check
+
+No scripted session ran for this check before this commit.
+Before this commit, the corrected rule was counted on the 60 calibration runs, with a quarter of the character count
+of the tool rows as the estimate. That count is an observation. It is the source of the cause to test.
+
 ## Limits
 
 - The scripted endpoint is not a model. Its summaries are always valid, and its tool results are small.
