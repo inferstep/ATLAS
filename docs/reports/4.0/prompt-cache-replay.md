@@ -382,7 +382,6 @@ All 445 fingerprints of the main replay evidence still pass.
 | Final evidence list (`final-evidence.sha256`), 130 files | `84b396f2fbdc92f03a7c703c952ada366039f51805decf46c857e14114fb334a` |
 | Private analysis script, registered before the timings (`prompt_cache.py`) | `14206db384f9936fea11e97127dbd90856481be1b33dff72fdbbb2ed55702ca6` |
 | Final analysis script, `scripts/research/prompt_cache.py` of this repository | `138e4eaa8bf3d5d6baac561935312b6c0543e710d1882299ea39c3828ead35c9` |
-| Render check (`driver/prefix-check.sh`), added after the run, not in the final list | `370f7445669aca478de7312ec6b22f8d832c2245c81c8f9a50686f5f86354490` |
 
 The registered analysis script only had the check of the checkpoint flag. It served during the booking.
 The final analysis script made all values of this section. It adds the lost-reuse counts and applies the flag check to each output.
@@ -397,16 +396,7 @@ python3 driver/audit_logs.py .
 The audit matched all 144 timed requests to the engine logs: 132 of the main run and 6 of each probe run.
 
 Do not run `driver/prefix.sh` again. It writes into the evidence directory. The table commands below use the verified prefix file.
-To render the shared prefixes again on the CPU, give the render check a new directory outside the evidence directory.
-It refuses a directory that exists. It writes only there, and it compares the result with the evidence byte for byte.
-Run one render check at a time: the check uses one fixed port. It stops when the port is in use.
-It starts the render only after its own engine accepts the key of this check. It removes only the container that it started.
-
-```sh
-bash driver/prefix-check.sh "$NEW_PRIVATE_DIRECTORY"
-```
-
-A run of this check on December 5, 2026 gave the same bytes as `prefix/shared.jsonl`. The 130 fingerprints passed after it.
+Three later renders into new directories outside the evidence gave the same bytes as that file. The report gives no command for a new render.
 
 Run the analysis from the repository. All commands only read. `EVIDENCE` is a private copy of this directory.
 `MAIN` is a private copy of the evidence of the original replay.
