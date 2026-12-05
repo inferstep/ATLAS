@@ -169,8 +169,9 @@ def error_table(folder):
     for record in records:
         requests = record["requests"]
         at = next(n for n, r in enumerate(requests, 1) if r["answer"] == "raw")
-        later = [mark for number, mark in marks(requests).items() if number > at and requests[number - 1]["kind"] == "work"]
-        summary, work = SUMMARY in later, any(mark != SUMMARY for mark in later)
+        # After a context error the client sends its summary request without tool definitions.
+        summary = SUMMARY in [mark for number, mark in marks(requests).items() if number > at]
+        work = any(request["kind"] == "work" for request in requests[at:])
         exits = [message["exit"] for message in record["user_sees"]]
         recovered += summary and work and set(exits) == {0}
         seen = [line for message in record["user_sees"] for line in message["stderr"].splitlines() if "rror" in line]
