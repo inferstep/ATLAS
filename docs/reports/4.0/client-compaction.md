@@ -120,6 +120,7 @@ The earlier count of 20 summary requests did not include them, because it used t
 ## What ran before this commit
 
 14 sessions ran to build the endpoint and to test the tables of the script. None of them is a forced case.
+At least two of these pilot sessions had a compaction. They are not part of the 20 scored cases.
 They showed three facts. The export names each compaction.
 A total of 24,576 started a compaction with the limits 32,768 and 4,096, and a total of 16,384 did not.
 With an error text that was not the engine's own, the client did not send the request again.
@@ -137,14 +138,28 @@ It does not read the reported total.
 | 65,536 | 4,096 | 49,514 | 49,515 |
 | 65,536 | 8,192 | 49,472 | 49,536 |
 
-The formula that fits is: trigger = context limit - 16,021. The output limit does not move the trigger.
+The rule that fits is: a compaction starts when prompt count + completion count >= context limit - 16,021.
 Two context limits support the number 16,021. No third context limit ran.
+The runs with the output limit 8,192 find the trigger only to 64 tokens. Their range includes the exact number
+of the output limit 4,096. Thus the runs show no effect of the output limit, but they do not prove that there is none.
 
 | Probe | Prompt | Completion | Total | Summary request |
 |---|---:|---:|---:|---|
 | Only the prompt count is high | 30,000 | 50 | 1,050 | yes |
 | Only the completion count is high | 1,000 | 30,000 | 1,050 | yes |
 | Only the total is high | 1,000 | 50 | 30,000 | no |
+
+A second rule also fits all rows above and the cut replies below: the larger of the two counts >= context limit - 16,071.
+Three probes with equal counts ran after the review of this report, to separate the two rules.
+They used the limits 32,768 and 4,096. The second rule expects no summary request in any of them.
+
+| Prompt | Completion | Sum | Summary request |
+|---:|---:|---:|---|
+| 9,000 | 9,000 | 18,000 | yes |
+| 8,400 | 8,400 | 16,800 | yes |
+| 8,300 | 8,300 | 16,600 | no |
+
+The second rule does not fit. The sum rule fits all 76 probes.
 
 A reply cut at the output limit does not start a compaction below the trigger.
 All rows use the limits 32,768 and 4,096, with a trigger of 16,747.
@@ -163,23 +178,33 @@ After a cut reply below the trigger, the client adds a user row that starts with
 ### Comparison with the calibration runs
 
 This part is an observation. The calibration runs used a real model with the limits 32,768 and 4,096.
-The recognizer finds 22 summary requests in the 60 runs.
-For 18 of them, the reply before the summary request has a sum of 16,747 or more. The rule explains these.
-For 4 of them, the sum is below 16,747. Three of these replies end with a tool call, and one is cut.
+The earlier count found 20 summary requests in the 60 runs. All 20 use the first summary prompt.
+Before 19 of them, the reply reported a total from 15,867 to 20,517. Before one, it reported 11,333.
+For 16 of the 20, the sum of the prompt count and the completion count is 16,747 or more.
+The recognizer finds 2 more summary requests, with the second summary prompt. Their totals are 17,118 and 19,789.
+The two sums are 16,747 or more. Thus the rule explains 18 of the 22 summary requests.
+For 4 of the 22, the sum is below 16,747. Three of these replies end with a tool call, and one is cut.
 The rule does not explain these 4. This experiment has no evidence for their cause.
+The option `--calibration` of the script prints these counts.
 
 ## Result: the context limit to name
 
-Let W be the slot window of the engine, T the target size of ATLAS and O the output limit of the client config.
-Let R be the largest tool result that one step can add. The client does not count R before it sends the next request.
+This advice is correct only if the fitted rule of the trigger is correct.
+Four calibration observations are below the threshold of the rule, so the rule is not complete.
 
-- The trigger is above T when: context limit >= T + 16,022.
-- A request at the trigger with a full output fits in W when: context limit <= W - O - R + 16,022.
+Let W be the slot window of the engine and T the target size of ATLAS.
+Let O be the output allowance: the output limit of the client config.
+Let R be the allowance for new tool content: the largest number of tokens that one step can add to the next request.
+The client does not count R before it sends the next request.
 
-A value exists only when T + O + R <= W. Any output limit is permitted, because it does not move the trigger.
-No value keeps each request in W for a tool result of any size.
+- The trigger is above T when: T + 16,022 <= context limit.
+- A request at the trigger with a full output fits in W when: context limit <= W - O - R + 16,021.
+
+Together: T + 16,022 <= context limit <= W - O - R + 16,021. A value exists when T + O + R + 1 <= W.
+Example: with the context limit 32,768 the trigger is 16,747, and a full output of 4,096 needs a window of 20,843 or more.
+The measured runs do not show an effect of the output limit on the trigger.
+No value keeps each request in W for tool content of any size.
 A request that is too long gets the engine's context error. The section about the error cases shows what the client does then.
-The 4 calibration cases above also show that a compaction can start below the trigger.
 
 ## Result: the 20 forced cases
 
@@ -216,8 +241,9 @@ These facts are the same for all 22 requests after a summary.
 - The session header `x-opencode-session-id` keeps its value.
 
 The summary request itself has the old rows, then one user row with the summary prompt. It has the tool definitions.
-Its output limit was 1,024 in the 16 cases after a tool call or a cut reply, and 4,096 in the 6 cases after a new
-user message. The experiment did not look for the cause of this difference.
+Its output limit was 1,024 in 16 summary requests. They are in the 14 sessions with a tool call or a cut reply.
+It was 4,096 in the 6 summary requests of the 6 sessions with a new user message.
+The experiment did not look for the cause of this difference.
 
 ## Result: the 5 error cases
 
@@ -251,7 +277,7 @@ The scripted endpoint returned the status, the content type and the body above.
 |---|---|---|---|---|
 | First work request | yes | yes | 0 | no error |
 | Third work request, in a tool loop | yes | yes | 0 | no error |
-| Sixth work request, in a tool loop | yes | yes | 0 | no error |
+| Sixth work request, in a tool loop | yes | yes | 0 | "ripgrep execution failed" from a tool, before the context error |
 | First work request after a new user message | yes | yes | 0, 0 | no error |
 | In the tool loop after a new user message | yes | yes | 0, 0 | no error |
 
@@ -299,22 +325,50 @@ No request of these runs has the row "The previous response did not fill in the 
 - The recognizer reads the start of fixed texts of the client. A client that changes these texts is not recognized.
 - The number 16,021 comes from two context limits. The trigger for the output limit 8,192 is known to 64 tokens.
 - The rule for the trigger does not explain 4 of the 22 summary requests of the calibration runs.
+- The three probes with equal counts ran after the review, with the second endpoint file. The method commit does not name them.
+- After the review, the script scores the two labels apart, and it counts only a work request after the summary request.
+  The saved records give the same results: 20 of 20 for each label, and 5 of 5.
 - The forced cases have no summary that is not valid. The recognizer marks the client's second try as "other".
 - The engine ran with a 0.8B model file and a context of 1,024. The error body of a larger context has other numbers.
 - The 5 error sessions used the body with the numbers 3,020 and 1,024, also for the larger context limits of the client.
-- In one error session a later tool of the client failed with "ripgrep execution failed". The session ended with exit code 0.
+- In one error session a tool of the client failed with "ripgrep execution failed" before the context error.
+  The user saw this text. The client then recovered and ended with exit code 0.
 - The error table of the script changed after the first run of the error cases, as the section above tells.
 
 ## How to run it again
 
-The scripted endpoint, the driver and the records are private. They are on the development server.
+The private folder is `phase0-gf554` in the experiment account on the development server.
+It holds the driver (`driver.py`), the two endpoint files, the case lists and the folder `records`.
+The analysis script is `scripts/research/client_compaction.py` of this repository.
+
+To build the tables from the saved records, run these commands from the repository on the development server:
 
 ```bash
 python3 scripts/research/client_compaction.py --self-check
-python3 driver.py search 32768 4096 1 records/trigger.jsonl   # also 65536 4096 1, 32768 8192 64, 65536 8192 64
-python3 driver.py cases reads.json records/reads.jsonl        # and cut, forced, control, error
-python3 scripts/research/client_compaction.py records
-python3 scripts/research/client_compaction.py --calibration CALIBRATION_FOLDER
+python3 scripts/research/client_compaction.py ~/phase0-gf554/records
+python3 scripts/research/client_compaction.py --calibration ~/phase0-gf258/calibration --trigger 16747
+sha256sum ~/phase0-gf554/records/*.jsonl
+```
+
+To run the sessions again, use a new folder. Do not use `records`: the search adds lines to its file,
+and the case runner does not run a case that the file already holds.
+The driver loads the file with the name `endpoint.py`.
+`endpoint-first.py` is the first endpoint file, for all runs but the second error run and the three probes with equal counts.
+The current `endpoint.py` is the second endpoint file. The only difference is the order of two tests:
+the second file tests for a summary prompt before it tests for a request without tool definitions.
+
+```bash
+cd ~/phase0-gf554 && mkdir again
+cp endpoint.py endpoint-second.py && cp endpoint-first.py endpoint.py
+python3 driver.py search 32768 4096 1 again/trigger.jsonl
+python3 driver.py search 65536 4096 1 again/trigger.jsonl
+python3 driver.py search 32768 8192 64 again/trigger.jsonl
+python3 driver.py search 65536 8192 64 again/trigger.jsonl
+for group in reads cut forced control; do python3 driver.py cases $group.json again/$group.jsonl; done
+cp endpoint-second.py endpoint.py
+python3 driver.py cases error.json again/error.jsonl
+python3 driver.py cases sum.json again/sum.jsonl
+python3 client_compaction.py again
 ```
 
 ## Appendix: SHA-256
@@ -325,6 +379,7 @@ python3 scripts/research/client_compaction.py --calibration CALIBRATION_FOLDER
 | `reads.jsonl` | 3 | `0a4270d17efdad0d8046ad3790ef3c7d0b9174331ae72f576695ec76ee56e71d` |
 | `cut.jsonl` | 5 | `01eeba009b667ecabbafa335eedcaaa6fb34d59e9682d8b3ce32b5fe291065d2` |
 | `forced.jsonl` | 20 | `c0cf232c9606858e0cbecb4e68913ff295333d427f772a78fb371becbfb0284a` |
+| `sum.jsonl` (after the review) | 3 | `dcf4c4b3d230361d7307dd332c8cf86037971b909689287d1b62b40df751b8fd` |
 | `control.jsonl` | 6 | `611b1b9c1c55616bc892fa23a4c7dc874a42ce378616a502d6483e599f21236d` |
 | `error.jsonl` (second run) | 5 | `09c1957e7b7fe39b6dae25d9738ca1d1f632323bc4789b2f7669cbb919b60832` |
 | `error-first-run.jsonl` (not valid) | 5 | `cb15711e6267d01492e671b35fdce4c2b66ded63974a3abdea75a6418615adac` |
@@ -332,9 +387,10 @@ python3 scripts/research/client_compaction.py --calibration CALIBRATION_FOLDER
 | Private file | SHA-256 |
 |---|---|
 | Scripted endpoint for all runs but the second error run | `f41438d4c2e05d8699988b573407d80147f22933346c9bcb31f3f85c11a2d559` |
-| Scripted endpoint for the second error run | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
+| Scripted endpoint for the second error run and the three probes with equal counts | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
 | Driver | `7f513d945e7fa312e8398e2491490af8abaa2a0c6b4c5171da5cce006bd6326c` |
 | The cut probes (`cut.json`) | `22f5a441da137bfcbaee1d47fb06d7a3bc849bc5a4fc2af8f9b2cbe51a397c29` |
+| The three probes with equal counts (`sum.json`) | `162e87fcc9d5c77e3ea1ec3cafbce6869df89ca0adbf498626745e7ad2b229b8` |
 | The error cases (`error.json`) | `2b3d85655cf9dcd99063cc499a2b3e5a715b2876f14e368933ad091bd649dd67` |
 | The engine's error reply (`engine-error.json`) | `bbdb965ced828fe97bf621225c44655e68cc1ca07601aec026fd0820d1d842b2` |
 | The capture of the request that was too long | `d45acfb658f0fb89b60d9456ec23ed38075becddd57dd12082330c798ca46c91` |

@@ -2,6 +2,7 @@
 
   client_compaction.py RECORDS_FOLDER              the tables of the report
   client_compaction.py --calibration RUN_FOLDER    counts on recorded runs of a real model
+  client_compaction.py --calibration RUN_FOLDER --trigger 16747
   client_compaction.py --self-check
 
 RECORDS_FOLDER holds one JSON-lines file for each group of scripted sessions. One
@@ -121,9 +122,8 @@ def forced_table(folder):
     hits, shapes = Counter(), Counter()
     for record in read_group(folder, "forced"):
         truth, marked = compare(record)
-        paired = len(truth[AFTER]) == len(truth[SUMMARY])
         for label in truth:
-            hits[label] += bool(truth[label]) and paired and set(truth[label]) <= set(marked[label])
+            hits[label] += hit(truth[label], marked[label])
         print(record["run"], record["shape"], record["context"], truth, marked, sep=" | ")
         for number in truth[AFTER]:
             shapes.update(after_shape(record["requests"], number, max(s for s in truth[SUMMARY] if s < number)))
@@ -133,6 +133,11 @@ def forced_table(folder):
         print(f"after a summary: {fact}: {count}")
     for group in ("forced", "control"):
         false_marks(folder, group)
+
+
+def hit(truth, marked):
+    """A case counts for one label when the client's record names a request and each one has its mark."""
+    return bool(truth) and set(truth) <= set(marked)
 
 
 def false_marks(folder, group):
@@ -160,18 +165,28 @@ def after_shape(requests, number, summary_number):
             f"session header unchanged: {same_session}"]
 
 
+def after_error(requests):
+    """Give (the client sent a summary request after the error reply,
+    the client sent a work request after that summary request)."""
+    labels = marks(requests)
+    error = next(number for number, request in enumerate(requests, 1) if request["answer"] == "raw")
+    summaries = [number for number, label in labels.items() if number > error and label == SUMMARY]
+    if not summaries:
+        return False, False
+    # After a context error the client sends its summary request without tool definitions.
+    work = any(request["kind"] == "work" and labels[number] != SUMMARY
+               for number, request in enumerate(requests, 1) if number > summaries[0])
+    return True, work
+
+
 def error_table(folder):
     """A session recovers when, after the error reply, the client sends a summary
     request and then a work request, and the message ends with exit code 0."""
     recovered = 0
     records = read_group(folder, "error")
-    print("case | point | summary request after the error | work request after the error | exit codes | user sees")
+    print("case | point | summary request after the error | work request after it | exit codes | user sees")
     for record in records:
-        requests = record["requests"]
-        at = next(n for n, r in enumerate(requests, 1) if r["answer"] == "raw")
-        # After a context error the client sends its summary request without tool definitions.
-        summary = SUMMARY in [mark for number, mark in marks(requests).items() if number > at]
-        work = any(request["kind"] == "work" for request in requests[at:])
+        summary, work = after_error(record["requests"])
         exits = [message["exit"] for message in record["user_sees"]]
         recovered += summary and work and set(exits) == {0}
         seen = [line for message in record["user_sees"] for line in message["stderr"].splitlines() if "rror" in line]
@@ -179,15 +194,33 @@ def error_table(folder):
     print(f"recovers in {recovered} of {len(records)}")
 
 
-def calibration_counts(folder):
+def reply_usage(reply):
+    """The usage numbers that one recorded stream reply reports."""
+    frames = [json.loads(line[5:]) for line in reply.splitlines() if line.startswith("data: {")]
+    return next(frame["usage"] for frame in reversed(frames) if frame.get("usage"))
+
+
+def calibration_counts(folder, trigger):
     """Counts only: the records of the calibration runs are private."""
     counts = Counter()
+    totals, sums = defaultdict(list), defaultdict(list)  # by summary prompt
     files = record_files(folder)
     for path in files:
         with path.open(encoding="utf-8") as stream:
             requests = [json.loads(line) for line in stream]
-        counts.update(marks(requests).values())
+        labels = marks(requests)
+        counts.update(labels.values())
+        for number in (number for number, label in labels.items() if label == SUMMARY):
+            prompt = "second" if requests[number - 1]["body"]["messages"][-1]["content"].startswith(UPDATE_FORM) else "first"
+            usage = reply_usage(requests[number - 2]["reply"])
+            totals[prompt].append(usage["total_tokens"])
+            sums[prompt].append(usage["prompt_tokens"] + usage["completion_tokens"])
     print("runs", len(files), dict(counts))
+    for prompt in sorted(totals):
+        ordered = sorted(totals[prompt])
+        reached = sum(value >= trigger for value in sums[prompt])
+        print(f"{prompt} summary prompt: {len(ordered)} requests, reported total before: lowest {ordered[0]}, "
+              f"the others {ordered[1]} to {ordered[-1]}, sum at or above {trigger}: {reached}")
 
 
 def self_check():
@@ -212,21 +245,30 @@ def self_check():
                                    {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r5"}]},
                                    {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r6"}]}]}}
     assert client_truth(export) == ([4], [5])
+    # A missing request after a summary does not cancel the mark of the summary request.
+    assert hit([4], [4]) and not hit([], [5]) and not hit([4, 8], [4])
+    error, tool = {"answer": "raw", "kind": "work"}, {"answer": "tool", "kind": "work"}
+    ask = {"answer": "summary", "kind": "side", "body": {"messages": [system, task, summary]}}
+    steps = [dict(step, headers=headers, body=step.get("body", work)) for step in (tool, error, tool, ask, tool)]
+    assert after_error(steps) == (True, True)
+    # Work before the summary request does not count.
+    assert after_error(steps[:4]) == (True, False) and after_error(steps[:3]) == (False, False)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", nargs="?", type=Path)
     parser.add_argument("--calibration", type=Path)
+    parser.add_argument("--trigger", type=int, default=16747, help="the sum that starts a compaction")
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     if args.self_check:
         self_check()
     if args.calibration:
-        calibration_counts(args.calibration)
+        calibration_counts(args.calibration, args.trigger)
     if args.folder:
         trigger_table(args.folder)
-        for group in ("reads", "cut"):
+        for group in ("reads", "cut", "sum"):
             probe_table(args.folder, group)
         forced_table(args.folder)
         error_table(args.folder)
