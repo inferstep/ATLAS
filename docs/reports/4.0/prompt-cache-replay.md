@@ -1,7 +1,8 @@
 # Phase 0 prompt cache replay (P0-6)
 
 The first booking measured prompt reuse on a GeForce RTX 5060 Ti. The title request displaced the work prompt with one slot.
-Two slots preserved the work prompt. Both small models fit beside the main model.
+Use two stock slots when title requests share the server. A separate title slot preserved all 5,094 reusable work tokens in the probe.
+Both small models fit beside the main model.
 All six packet layouts passed the timing rule on the fixed session. The rebuilt packet had the highest prior recall.
 With stock attention, masking added 1.556 seconds per work turn at the median with two slots and 1.547 seconds with one.
 With two slots, the repaired mask was faster at and above the 16,384-token threshold on four work turns from two sessions.
@@ -21,10 +22,12 @@ The warm variant changed the end of the last user message. It had 5,096 tokens.
 Time to first token starts when the driver sends the prepared prompt to the engine.
 The rate comes from the engine's prompt evaluation counter. Each cell has one observation.
 
-| Slots | Cold first token (s) | Cold tokens/s | Warm first token (s) | Warm reused tokens | Fresh evaluation of changed prompt (ms) |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 2.970 | 1,717 | 0.042 | 5,089 | 2,944.891 |
-| 2 | 3.043 | 1,684 | 0.067 | 5,089 | 2,944.316 |
+| Slots | Cold first token (s) | Cold tokens/s | Warm first token (s) | Warm tokens/s | Warm reused tokens | Fresh evaluation of changed prompt (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2.970 | 1,717 | 0.042 | 181 | 5,089 | 2,944.891 |
+| 2 | 3.043 | 1,684 | 0.067 | 111 | 5,089 | 2,944.316 |
+
+The warm rate covers the seven tokens the engine evaluated. The cold rate covers all 5,094 prompt tokens.
 
 Both save operations wrote 5,094 tokens. After each save, the driver erased the slot and restored the file.
 Both restore operations read all 5,094 tokens. The next request still evaluated the full changed prompt.
@@ -51,6 +54,8 @@ The title and self-check probes each generated one token. The self-check include
 The self-check returned one token and its log-probability in each run.
 The values were −0.0000119210 with one slot and −0.0000116826 with two.
 The next request retained the same prefix as the control in both runs.
+The self-check itself took 0.074 seconds on the shared slot, where it reused 5,094 tokens.
+On the separate slot it took 3.052 seconds and reused zero tokens. These totals include prompt preparation.
 This measures cache reuse for the chosen self-check. It does not measure the correctness of a self-check answer.
 
 ## Small-model memory
@@ -82,7 +87,8 @@ It selected ranks `round(i × 59 / 9)` for integers zero through nine, counting 
 The ten recordings contain 136 work requests, ten side calls and 96,572 recorded output tokens.
 Four additional requests stopped before an engine call. The selected session peaks range from 5,187 to 30,800 tokens.
 
-The private registration preceded the first replay. The driver keeps each recording in order.
+The driver registered the method at 20:30:24 UTC on December 4, 2026. The first booking began at 20:37:29 UTC.
+The driver keeps each recording in order.
 Each input uses the recorded history. Generated text stays inside the replay driver.
 The original transcript is A. Form B uses the accepted old-result mask. Form C uses the accepted history and prompt compiler.
 The separate layout experiment uses one fixed recording and begins with the 2,000-token mixed layout.
