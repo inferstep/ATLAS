@@ -170,6 +170,7 @@ Fingerprint lists use SHA-256. The pinned prototype is `c2204f0b75b39a76cd6d4eda
 | Completed stock probe evidence list | `d4b4546284e96839bbc675301a8f889a75e69392261050da581e761240277fa9` |
 | First booking, layout and main replay evidence list | `45cd9d1e8c333a8a8afd02a64d50fefcf3946cbde863d43d22df0e9ca0872974` |
 | Second booking and main replay evidence list | `a7ee5a9c414afdbba262ae762f57c1d0215f43c7407269cbe7b6d32049c8f7ee` |
+| Third booking, continuation driver and main replay evidence list | `b039847094bfb436a17920d1011ef2d490f80b611e8f0642813647a8217aceb1` |
 
 The tokenizer comes from the pinned Gemma file. The driver calls the build's template and tokenizer endpoints with special-token parsing enabled.
 The engine used CUDA device 0, full layer offload, flash attention, half-precision key and value caches, and batch sizes of 2,048.
@@ -179,6 +180,8 @@ Each configuration sets the total context to 32,768 times the slot count. The fu
 Use `sha256sum -c before-first.sha256` and `sha256sum -c probes.sha256` inside the private evidence directory.
 Use `sha256sum -c first-block.sha256` for the first booking's layout and main measurements.
 Use `sha256sum -c second-block.sha256` for the second booking.
+Use `sha256sum -c third-block.sha256` for the third booking.
+Check the continuation scripts with `sha256sum -c continuation.sha256` and `sha256sum -c booking-window.sha256`.
 Run the following commands from the repository. Set `EVIDENCE` to a private copy of the evidence directory.
 
 ```sh
@@ -193,6 +196,8 @@ It finished both stock probes, all layouts and seven main replay sessions across
 The saved engine logs confirm the slot, evaluated token count and evaluation time for all 49 layout requests and all 225 main requests.
 Booking `gpu-E23KMF` ran for 1.651 hours, from 01:01:53 to 02:40:55 UTC on December 5, 2026.
 It finished the two-slot stock sample and started the one-slot stock sample. All 282 generated requests matched the independent engine counters.
+Booking `gpu-XB4AUD` ran for 1.148 hours, from 09:00:32 to 10:09:24 UTC on December 5, 2026.
+It completed 13 more one-slot stock session and form combinations. The engine counters confirmed all 245 requests and their 147,297 generated tokens.
 The first complete layout block gives an estimate of 8.3 card hours for the main replay's 1,158,864 requested tokens.
 This estimate excludes restarts, the separate layouts and repairs. It uses one session and one layout.
 
@@ -203,4 +208,11 @@ Run the private registration check before booking the card. Start the first bloc
 gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/booking.sh first
 ```
 
-Each finished session and form has a completion record. Later bookings resume at the next session and form.
+To continue the replay, request another booking after the previous one ends. Pass the booked duration to the driver.
+
+```sh
+gemba-gpu-run --minutes 120 --on-vm -- bash phase0-gf553/driver/continue-window.sh 120
+```
+
+The driver skips completed sessions and forms. It reserves 23 minutes for the last session and shutdown.
+After the initial settings, it runs each required repair once against a fresh transcript.
