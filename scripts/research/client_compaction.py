@@ -217,10 +217,17 @@ def calibration_counts(folder, trigger):
             sums[prompt].append(usage["prompt_tokens"] + usage["completion_tokens"])
     print("runs", len(files), dict(counts))
     for prompt in sorted(totals):
-        ordered = sorted(totals[prompt])
         reached = sum(value >= trigger for value in sums[prompt])
-        print(f"{prompt} summary prompt: {len(ordered)} requests, reported total before: lowest {ordered[0]}, "
-              f"the others {ordered[1]} to {ordered[-1]}, sum at or above {trigger}: {reached}")
+        print(f"{prompt} summary prompt: {len(totals[prompt])} requests, reported total before: "
+              f"{lowest_and_others(totals[prompt])}, sum at or above {trigger}: {reached}")
+
+
+def lowest_and_others(values):
+    """The lowest value alone, then the range of the other values when there are some."""
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return f"lowest {ordered[0]}"
+    return f"lowest {ordered[0]}, the others {ordered[1]} to {ordered[-1]}"
 
 
 def self_check():
@@ -251,6 +258,7 @@ def self_check():
     ask = {"answer": "summary", "kind": "side", "body": {"messages": [system, task, summary]}}
     steps = [dict(step, headers=headers, body=step.get("body", work)) for step in (tool, error, tool, ask, tool)]
     assert after_error(steps) == (True, True)
+    assert lowest_and_others([7]) == "lowest 7" and lowest_and_others([9, 7, 8]) == "lowest 7, the others 8 to 9"
     # Work before the summary request does not count.
     assert after_error(steps[:4]) == (True, False) and after_error(steps[:3]) == (False, False)
 

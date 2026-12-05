@@ -338,7 +338,7 @@ No request of these runs has the row "The previous response did not fill in the 
 ## How to run it again
 
 The private folder is `phase0-gf554` in the experiment account on the development server.
-It holds the driver (`driver.py`), the two endpoint files, the case lists and the folder `records`.
+It holds the driver (`driver.py`), the two endpoint files, the case lists, a copy of the analysis script and the folder `records`.
 The analysis script is `scripts/research/client_compaction.py` of this repository.
 
 To build the tables from the saved records, run these commands from the repository on the development server:
@@ -350,25 +350,38 @@ python3 scripts/research/client_compaction.py --calibration ~/phase0-gf258/calib
 sha256sum ~/phase0-gf554/records/*.jsonl
 ```
 
-To run the sessions again, use a new folder. Do not use `records`: the search adds lines to its file,
-and the case runner does not run a case that the file already holds.
-The driver loads the file with the name `endpoint.py`.
-`endpoint-first.py` is the first endpoint file, for all runs but the second error run and the three probes with equal counts.
-The current `endpoint.py` is the second endpoint file. The only difference is the order of two tests:
+To run the sessions again, use a new temporary folder. Do not run the driver in the private folder.
+There, the search adds lines to the saved record file, and the case runner does not run a case that the file already holds.
+The commands below copy the driver and its inputs into the new folder. They do not write to the private folder.
+The driver loads the file with the name `endpoint.py` from its own folder, so the commands change this file only in the copy.
+`endpoint-first.py` is the first endpoint file and `endpoint-second.py` is the second endpoint file.
+The only difference is the order of two tests:
 the second file tests for a summary prompt before it tests for a request without tool definitions.
 
+The five searches are in the recorded order and give the 65 sessions of `trigger.jsonl`.
+If a command fails, stop. Then start again from the first line, which makes a new folder.
+
 ```bash
-cd ~/phase0-gf554 && mkdir again
-cp endpoint.py endpoint-second.py && cp endpoint-first.py endpoint.py
-python3 driver.py search 32768 4096 1 again/trigger.jsonl
-python3 driver.py search 65536 4096 1 again/trigger.jsonl
-python3 driver.py search 32768 8192 64 again/trigger.jsonl
-python3 driver.py search 65536 8192 64 again/trigger.jsonl
-for group in reads cut forced control; do python3 driver.py cases $group.json again/$group.jsonl; done
-cp endpoint-second.py endpoint.py
-python3 driver.py cases error.json again/error.jsonl
-python3 driver.py cases sum.json again/sum.jsonl
-python3 client_compaction.py again
+set -e
+private=~/phase0-gf554
+work=$(mktemp -d)
+cp -r "$private"/driver.py "$private"/harness "$private"/toy "$private"/*.json "$work"
+cd "$work"
+mkdir records
+
+cp "$private"/endpoint-first.py endpoint.py
+python3 driver.py search 32768 4096 1 records/trigger.jsonl
+python3 driver.py search 65536 4096 64 records/trigger.jsonl
+python3 driver.py search 32768 8192 64 records/trigger.jsonl
+python3 driver.py search 65536 8192 64 records/trigger.jsonl
+for group in reads cut forced control; do python3 driver.py cases $group.json records/$group.jsonl; done
+python3 driver.py cases error.json records/error-first-run.jsonl
+python3 driver.py search 65536 4096 1 records/trigger.jsonl
+
+cp "$private"/endpoint-second.py endpoint.py
+python3 driver.py cases error.json records/error.jsonl
+python3 driver.py cases sum.json records/sum.jsonl
+python3 "$private"/client_compaction.py records
 ```
 
 ## Appendix: SHA-256
@@ -386,8 +399,8 @@ python3 client_compaction.py again
 
 | Private file | SHA-256 |
 |---|---|
-| Scripted endpoint for all runs but the second error run | `f41438d4c2e05d8699988b573407d80147f22933346c9bcb31f3f85c11a2d559` |
-| Scripted endpoint for the second error run and the three probes with equal counts | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
+| First scripted endpoint: all runs but the second error run and the three probes with equal counts | `f41438d4c2e05d8699988b573407d80147f22933346c9bcb31f3f85c11a2d559` |
+| Second scripted endpoint: the second error run and the three probes with equal counts | `31f1d8ba677d032c908d5dc9e4f7373a92f51a9419878e4bb979592585521b94` |
 | Driver | `7f513d945e7fa312e8398e2491490af8abaa2a0c6b4c5171da5cce006bd6326c` |
 | The cut probes (`cut.json`) | `22f5a441da137bfcbaee1d47fb06d7a3bc849bc5a4fc2af8f9b2cbe51a397c29` |
 | The three probes with equal counts (`sum.json`) | `162e87fcc9d5c77e3ea1ec3cafbce6869df89ca0adbf498626745e7ad2b229b8` |
