@@ -17,11 +17,9 @@ import json
 from pathlib import Path
 import re
 
-from client_results import record_files, user_kind
+from client_results import SECOND_SUMMARY_PREFIX, record_files, user_kind
 
 SUMMARY, AFTER, OTHER = "summary request", "request after a summary", "other"
-# The client sends this form when the session already has a checkpoint.
-UPDATE_FORM = "Update the existing checkpoint in the conversation above"
 SESSION_HEADER = "x-opencode-session-id"
 # The scripted endpoint writes this mark, with the request number, into each reply.
 MARK = re.compile(r"mark-\S+?-r(\d+)")
@@ -40,7 +38,7 @@ def recognize(headers, body, checkpoints):
     rows = body.get("messages") or []
     last = rows[-1] if rows else {}
     end = last.get("content") if last.get("role") == "user" else None
-    if isinstance(end, str) and (user_kind(end) == SUMMARY or end.startswith(UPDATE_FORM)):
+    if isinstance(end, str) and user_kind(end) == SUMMARY:
         return SUMMARY
     texts = [row["content"] for row in rows if row.get("role") == "user" and isinstance(row.get("content"), str)]
     session = session_of(headers)
@@ -204,6 +202,11 @@ def reply_usage(reply):
     return next(frame["usage"] for frame in reversed(frames) if frame.get("usage"))
 
 
+def is_second_prompt(body):
+    """True when the final message is the client's second summary prompt."""
+    return body["messages"][-1]["content"].startswith(SECOND_SUMMARY_PREFIX)
+
+
 def calibration_counts(folder, trigger):
     """Counts only: the records of the calibration runs are private."""
     counts = Counter()
@@ -215,7 +218,7 @@ def calibration_counts(folder, trigger):
         labels = marks(requests)
         counts.update(labels.values())
         for number in (number for number, label in labels.items() if label == SUMMARY):
-            prompt = "second" if requests[number - 1]["body"]["messages"][-1]["content"].startswith(UPDATE_FORM) else "first"
+            prompt = "second" if is_second_prompt(requests[number - 1]["body"]) else "first"
             usage = reply_usage(requests[number - 2]["reply"])
             totals[prompt].append(usage["total_tokens"])
             sums[prompt].append(usage["prompt_tokens"] + usage["completion_tokens"])
@@ -275,7 +278,7 @@ def lowest_and_others(values):
 
 def self_check():
     summary = {"role": "user", "content": "You MUST summarize the conversation above into a summary."}
-    update = {"role": "user", "content": UPDATE_FORM + " into one consolidated summary."}
+    update = {"role": "user", "content": "Update the existing checkpoint in the conversation above into one consolidated summary."}
     checkpoint = {"role": "user", "content": "<conversation-checkpoint>\n<summary>one</summary>"}
     recovery = {"role": "user", "content": "Your last response hit the output token limit (stop reason: length)."}
     task, system = {"role": "user", "content": "Read the notes."}, {"role": "system", "content": "You are an agent."}
@@ -288,6 +291,10 @@ def self_check():
     headers = {"X-OpenCode-Session-Id": "one"}
     requests = [{"headers": headers, "body": body} for body in bodies]
     assert list(marks(requests).values()) == [OTHER, OTHER, SUMMARY, AFTER, OTHER, SUMMARY]
+    assert not is_second_prompt({"messages": [system, task, summary]})
+    # A quoted checkpoint tag in the history does not make the final prompt the second one.
+    assert not is_second_prompt({"messages": [system, checkpoint, summary]})
+    assert is_second_prompt({"messages": [system, checkpoint, update]})
     checkpoints = {}
     assert recognize(headers, after, checkpoints) == AFTER and recognize({}, after, checkpoints) == AFTER
     assert recognize(headers, {}, checkpoints) == OTHER
