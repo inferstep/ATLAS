@@ -39,6 +39,7 @@ ROWS = (
 CUT_READ = re.compile(r"^\[Output truncated\. Continue reading with offset: \d+\]$"
                       r"|\.\.\. \(line truncated to \d+ chars\)$", re.MULTILINE)
 EXIT_CODE = re.compile(r"(?:^|\n)Exit code: (-?\d+(?: \(SIG\w+\))?|unknown)\s*\Z")
+CLEARED_TOOL_RESULT = "[Old tool result content cleared]"
 
 
 def select_sessions(runs, suite):
@@ -207,7 +208,7 @@ def shell_outcome(results):
             continue
         # A completed command with no notice exited zero in OpenCode 2.2.7.
         if not args.get("command") or text.startswith(('{"error":', "Command moved to the background",
-                                                        "[Old tool result content cleared]")):
+                                                        CLEARED_TOOL_RESULT)):
             return "absent"
     return "present"
 
@@ -217,7 +218,7 @@ def workspace_listing(messages, results):
     if any(re.search(r"<files>\s*\S.*?</files>", text, re.DOTALL) for text in system):
         return "present"
     for name, args, text in results:
-        if text.startswith(('{"error":', "[Old tool result content cleared]")):
+        if text.startswith(('{"error":', CLEARED_TOOL_RESULT)):
             continue
         if name == "glob":
             return "present"
@@ -278,7 +279,7 @@ def self_check():
     assert task_text([[first], [{"role": "user", "content": "ab"}]]) == "present"
     assert task_text([[first], [{"role": "user", "content": "summary"}]]) == "absent"
     tool = {"role": "tool", "tool_call_id": "1", "content": "value"}
-    assert result_text([[tool], [dict(tool, content="[Old tool result content cleared]")]]) == "absent"
+    assert result_text([[tool], [dict(tool, content=CLEARED_TOOL_RESULT)]]) == "absent"
     actions = [("write", {"path": "/work/sample", "content": "old"}, "Created file successfully: sample"),
                ("edit", {"path": "sample", "oldString": "old", "newString": "new"}, "Edited sample (1 replacement)")]
     with TemporaryDirectory() as tmp:
