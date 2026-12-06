@@ -191,19 +191,26 @@ def cache_records(sample, send):
 def read_results(path):
     with path.open(encoding="utf-8") as stream:
         rows = list(map(json.loads, stream))
-    if len(rows) != 250 or any(type(v) is not int for row in rows for v in row.values()):
+    if any(not isinstance(row, dict) or any(type(v) is not int for v in row.values()) for row in rows):
+        raise ValueError("Expected numeric E-1 records")
+    replies = 200
+    if rows and rows[-1].keys() == {"unmeasured"}:
+        missing = rows.pop()["unmeasured"]
+        if not 1 <= missing <= 200:
+            raise ValueError("Invalid number of unmeasured replies")
+        replies -= missing
+    if len(rows) != replies + 50:
         raise ValueError("Expected 200 replies and 50 cache records with integer fields")
-    for i, row in enumerate(rows[:200], 1):
+    parse_rows, cache_rows = rows[:replies], rows[replies:]
+    for i, row in enumerate(parse_rows, 1):
         if row != {"step": 1, "sample": i, "outcome": row["outcome"]} or row["outcome"] not in (1, 2, 3):
             raise ValueError("Invalid parse record")
-    for i, row in enumerate(rows[200:]):
+    for i, row in enumerate(cache_rows):
         session, turn = divmod(i, 10)
-        if (row["step"], row["session"], row["turn"]) != (2, session + 1, turn + 1):
-            raise ValueError("Invalid session or turn order")
         counts = cache_counts({"usage": row, "timings": row})
         if row != {"step": 2, "session": session + 1, "turn": turn + 1, **counts}:
             raise ValueError("Invalid cache record")
-    return rows
+    return parse_rows, cache_rows
 
 
 def cache_summary(pin, session, turns):
@@ -219,15 +226,18 @@ def cache_summary(pin, session, turns):
 def render(paths):
     if not paths:
         raise ValueError("No E-1 result files")
-    rates = ["| Pin | Valid | Malformed | Text only | Parse rate |", "|---|---:|---:|---:|---:|"]
+    rates = ["| Pin | Valid | Malformed | Text only | Unmeasured | Valid / recorded replies |",
+             "|---|---:|---:|---:|---:|---:|"]
     cache = ["| Pin | Session | Prompt tokens | prompt_n | cache_n | Turns with cache_n | Reused | Reuse ratio |",
              "|---|---|---:|---:|---:|---:|---:|---:|"]
     for path in sorted(paths):
-        rows = read_results(path)
-        counts = Counter(row["outcome"] for row in rows[:200])
+        parse_rows, cache_rows = read_results(path)
+        counts = Counter(row["outcome"] for row in parse_rows)
+        n = len(parse_rows)
+        rate = f"{counts[VALID]}/{n} ({counts[VALID] / n:.1%})" if n else "—"
         rates.append(f"| {path.stem} | {counts[VALID]} | {counts[MALFORMED]} | {counts[TEXT_ONLY]} "
-                     f"| {counts[VALID]}/200 ({counts[VALID] / 200:.1%}) |")
-        turns = [row for row in rows[200:] if row["turn"] > 1]
+                     f"| {200 - n} | {rate} |")
+        turns = [row for row in cache_rows if row["turn"] > 1]
         for session in range(1, 6):
             cache.append(cache_summary(path.stem, session, [r for r in turns if r["session"] == session]))
         cache.append(cache_summary(path.stem, "All", turns))

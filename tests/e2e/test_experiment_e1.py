@@ -156,3 +156,18 @@ def test_cache_step_sends_ten_serial_turns_per_session():
 
     assert seen == [[run, turn] for run in range(5) for turn in range(10)]
     assert all(row["step"] == 2 and row["reused"] == 7 for row in rows)
+
+
+def test_render_counts_only_recorded_replies_when_the_budget_stops_a_run(tmp_path):
+    path = tmp_path / "fallback.jsonl"
+    rows = [{"step": 1, "sample": 1, "outcome": e1.VALID},
+            {"step": 1, "sample": 2, "outcome": e1.TEXT_ONLY}]
+    rows.extend({"step": 2, "session": session, "turn": turn, "prompt_tokens": 10, "prompt_n": 3, "reused": 7}
+                for session in range(1, 6) for turn in range(1, 11))
+    path.write_text("\n".join(map(json.dumps, rows + [{"unmeasured": 198}])))
+
+    assert "| fallback | 1 | 0 | 1 | 198 | 1/2 (50.0%) |" in e1.render([path])
+    for trailer in ([], [{"unmeasured": 197}], [{"unmeasured": -1}]):
+        path.write_text("\n".join(map(json.dumps, rows + trailer)))
+        with pytest.raises(ValueError):
+            e1.render([path])
