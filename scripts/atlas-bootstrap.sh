@@ -850,12 +850,12 @@ install_rocm_setup() {
     if [[ ! -c /dev/kfd ]]; then
         log_err "/dev/kfd missing — AMDGPU kernel driver not loaded with compute support."
         log_err "Install the amdgpu-dkms / rocm-dkms driver:"
-        case "$DISTRO_FAMILY" in
-            rhel)
+        case "$DISTRO_FAMILY-$DISTRO_VERSION_ID" in
+            rhel-9 | rhel-9.*)
                 log_err "  $SUDO dnf install -y https://repo.radeon.com/amdgpu-install/6.2/rhel/9.4/amdgpu-install-6.2.60200-1.el9.noarch.rpm"
                 log_err "  $SUDO amdgpu-install --usecase=dkms,rocm"
                 ;;
-            debian)
+            *)
                 log_err "  Follow https://rocm.docs.amd.com/projects/install-on-linux/en/latest/"
                 log_err "  Typical: amdgpu-install --usecase=dkms,rocm  (after adding the AMDGPU repo)"
                 ;;
