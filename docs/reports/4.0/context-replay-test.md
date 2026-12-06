@@ -200,7 +200,7 @@ The text score adds numbers in the order of a Python set. `PYTHONHASHSEED=0` mak
 ## Result of the count
 
 The count is made. The method passes the decision rule on the main count.
-The agreement of the two labels is open: a review session makes the second labels, and a later change adds the agreement here.
+A review session made the second labels. The part "The agreement of the two labels" gives the agreement.
 
 ### How the count was made
 
@@ -317,7 +317,17 @@ The 5 sessions with a miss are sessions of the full calibration. The list stays 
 
 ### The agreement of the two labels
 
-Open. No second label file exists yet.
+The first review session made the second labels for the 10 registered tasks. It made them before it opened the first label file, the result part or the list of the misses.
+This is the output of the registered `--agreement` command on the two label files.
+
+| Number | Value |
+| --- | --- |
+| Tasks with two labels | 10 |
+| Tasks where the two labels agree that the task has, or has not, a need with no name | 10 |
+| Needs with the same output and the same kind in the two labels | 33 of 41 |
+
+- SHA-256 of the first label file: `78f830d768977e91a2ab7aa98621e34b450da10ba31fb8a6fcbd9152b863f47a`
+- SHA-256 of the second label file: `9e39b4c31236f8bb31515798132df2ecea4173c9e631c89008399f6db94337cb`
 
 ### Decision
 
@@ -377,7 +387,8 @@ What the test set limits:
 
 What the labels limit:
 
-- One session made the first labels, and it is a model, not a person. The agreement of the two labels is not measured yet.
+- One session made the first labels, and it is a model, not a person. A second model session, not a person, made the second labels.
+- The two labels agree on 10 of 10 tasks, and on 33 of 41 needs. The build did not examine the needs on which they differ.
 - The number of the needs depends on how the label session read the rule. The part "The needs with no name" gives that reading.
 - A private helper in the private folder read the 27 needs that the method misses. It is not a registered command.
 
