@@ -223,7 +223,7 @@ The two files are older than the start of the booking. The engine log has 29,145
 
 ### Observed: control, the C1 session
 
-Three repeats of run c04-A-s10 with seed 10, each on erased slots. Requests 1 to 6:
+Three repeats of attempt 9 of the C1 collection (script 4, seed 10), each on erased slots. Requests 1 to 6:
 
 | Repeat | Request | Generated tokens | Token lines | Recorded generated tokens | Cached tokens | Recorded cached tokens | Delivered text equal to the record |
 |---:|---:|---:|---:|---:|---:|---:|---|
@@ -262,7 +262,7 @@ Request 7: reproduced: 3 of 3. The recorded pause is 69 seconds. The three repea
 
 ### Observed: the arm C session
 
-Three repeats of run d01-C-s4 with seed 4, each on erased slots. The requests are the two calls of the prototype to the engine, with the recorded slot number: request 3 on slot 1, request 4 on slot 0.
+Three repeats of the replayed run of P0-5 arm C (seed 4), each on erased slots. The requests are the two calls of the prototype to the engine, with the recorded slot number: request 3 on slot 1, request 4 on slot 0.
 The record of request 3 has 413 generated tokens. The record of request 4 has 4,096 generated tokens and 0 cached tokens.
 
 | Repeat | Request | Generated tokens | Token lines | Cached tokens | Finish reason | Delivered characters: reasoning | text | tool call | Longest pause | Silent | Delivered text equal to the record |
@@ -294,7 +294,7 @@ An empty thinking part is these four tokens: `<|channel>`, the word `thought`, a
 - Request 7 of the C1 session: tokens 1 to 89 are one thinking part with text, and the stream delivered it as reasoning.
   Then the stream had no event for 70 or 71 seconds. Tokens 2,934 to 2,948 are a line of 11 hyphens and a short text in a thinking part that does not close.
   The stream delivered them as reasoning. Token 2,949 ends the turn. The reply has no answer text and no tool call.
-- Request 4 of arm C: tokens 1 to 2,000 are 500 empty thinking parts. The stream had no event for 49 seconds.
+- Request 4 of arm C: tokens 1 to 2,000 are 500 empty thinking parts. The stream had no event for 49 or 50 seconds.
   Token 2,001 is one sign that is not a marker. The stream delivered it and the two tokens after it as 9 characters of text.
   Tokens 2,004 to 4,096 are more empty thinking parts, some signs, and from token 2,275 the hyphen line in a thinking part that does not close.
   The stream had no other event for 52 or 53 seconds, up to the output limit.
@@ -315,7 +315,7 @@ The replay tested none of these.
 - Attempt 9 of the C1 collection: the cause of the silent reply is established.
   The engine generated 710 empty thinking parts after the first thinking part, and the stream of the engine has no event for an empty thinking part.
   The client thus got no event for about 70 seconds while the engine generated 2,843 tokens.
-- Request 4 of run d01-C-s4 of P0-5 arm C: the cause of the silent reply is established. It is the same: empty thinking parts from the first token up to the output limit.
+- Request 4 of the replayed run of P0-5 arm C (seed 4): the cause of the silent reply is established. It is the same: empty thinking parts from the first token up to the output limit.
 - Established for the two requests: the reply is a function of the session, the seed of the run and the erased slots. It came 3 of 3 times with the same token identifiers.
   So the load, the time and the path through the relays are not necessary for it.
 - Not established: why the model generates empty thinking parts at these two points. See the hypotheses.
