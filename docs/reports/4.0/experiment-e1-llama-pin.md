@@ -193,7 +193,7 @@ This test did not run. Its condition was a candidate that fails with `--ctx-chec
 
 ### Decision
 
-- **Shipped cache setting.** dev ships `--ctx-checkpoints 8` since board item GF-294. GF-570 measured this count on the baseline inside the 10 GiB limit, and GF-294 verified it on the default image. [Engine conformance](engine-conformance.md)
+- **Shipped cache setting.** On December 6, 2026, dev at `770e9e5678e5832654a0785633bac2f30a8e06a7` ships `--ctx-checkpoints 0`. The decision is to ship `--ctx-checkpoints 8`. GF-570 measured this count on the baseline inside the 10 GiB limit. GF-294 made the change and verified it on the default image, and its review approved it. That change is not merged yet. This change does not edit the start script. [Engine conformance](engine-conformance.md#shared-prefix-test-on-three-engine-versions-2026-12-06)
 - **Version.** This change keeps llama.cpp at `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`. It changes no build file and no start script.
 - **Open risk and next step.** With eight checkpoints, v1.1.1 meets result 4 of the [decision rule](#decision-rule). E-1 measured results 1 and 2 with `--ctx-checkpoints 0`. A separate board item decides the change to v1.1.1. It must remove `--mlock`, measure host memory with eight checkpoints, and verify each backend image.
 
