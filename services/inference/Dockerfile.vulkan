@@ -71,7 +71,7 @@ ENV TMPDIR=/llama.cpp/tmp
 # Pin llama.cpp to a known-good SHA (same rationale as Dockerfile.v31).
 # Keep this aligned with the other Dockerfiles. This image builds stock
 # llama.cpp: nothing edits its source.
-ARG LLAMA_CPP_REV=2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1
+ARG LLAMA_CPP_REV=0000000000000000000000000000000000000000
 # #117: Fetch and build are separate RUN layers. ccache mount (below)
 # further mitigates SHA bumps by caching
 # compiled object files keyed on source content hash.
