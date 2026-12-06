@@ -171,9 +171,9 @@ The frozen check stopped the collection at attempt 9, so attempt 10 was not star
 
 The booking was one slot of 120 minutes on one GPU. It started at 2026-12-06T10:26:53Z and ended at 2026-12-06T10:39:35Z: 13 minutes used.
 These are the same as in the calibration: the harness commit `e991d4b2df74c1d68bac9018304215433f26b194`, arm A (the bare client),
-the model file (SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`), the stock engine from the same folder with the same start command (it reports build `b12921-08dc1cea9`),
- and the limits of 30 calls and 340,000 tokens.
-The three images are also the same: the engine image `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb`,
+the model file (SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`), the stock engine from the same folder with the same start command,
+and the limits of 30 calls and 340,000 tokens.
+The engine reports build `b12921-08dc1cea9`. The three images are also the same: the engine image `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb`,
 the grader image `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`
 and the client image `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`.
 The differences are the suite (new scripts with new seeds) and the port of the engine.
