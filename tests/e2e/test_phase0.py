@@ -947,7 +947,7 @@ def serve_relay(tmp_path, upstream_url: str, grade=lambda: Grade("fail", "", "")
     def copy_workspace():
         at_the_copy = grade()
         return lambda: at_the_copy
-    relay = Relay(upstream_url, KEY, 1, 10, 10000, copy_workspace)
+    relay = Relay(upstream_url, KEY, 1, 10, 10000, 4096, copy_workspace)
     server = RelayServer(str(tmp_path / "sock"), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return relay, tmp_path / "sock"
@@ -961,6 +961,20 @@ def test_the_relay_serves_only_the_model_route(tmp_path):
 
     assert status == 404
     assert (model.seen, relay.records) == ([], [])
+
+
+def test_a_request_with_no_output_limit_gets_the_output_limit_of_the_command(tmp_path):
+    model = ScriptedModel([])
+    # The run has 10000 tokens left, and the output limit of the command is 4096.
+    relay = Relay(model.url, KEY, 1, 10, 10000, 4096, copy_workspace=lambda: lambda: Grade("fail", "", ""))
+    server = RelayServer(str(tmp_path / "sock"), relay)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    # A side call, as the title call of the client: it names no max_tokens and no max_completion_tokens.
+    status, _ = post(tmp_path / "sock", "/v1/chat/completions", {"messages": [{"role": "user", "content": "A title"}]})
+
+    assert status == 200
+    assert [body["max_tokens"] for _, body in model.seen] == [4096]
 
 
 def test_the_relay_does_not_follow_a_redirect_with_the_key(tmp_path):
@@ -1394,7 +1408,7 @@ def test_a_request_that_arrives_while_a_check_runs_is_in_the_line_and_keeps_the_
             checks_can_end.wait(30)
             return Grade(at_the_copy, "", "")
         return slow_check
-    relay = Relay(model.url, KEY, 1, 10, 10000, copy_workspace)
+    relay = Relay(model.url, KEY, 1, 10, 10000, 4096, copy_workspace)
     server = RelayServer(str(tmp_path / "sock"), relay)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     replies = []
