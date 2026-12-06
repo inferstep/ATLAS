@@ -5,11 +5,13 @@ or more between two stream events. The time of a stream event is its "created" f
 
 Usage: python3 phase0_silent_replies.py --self-check
        python3 phase0_silent_replies.py --count RECORD_FOLDER
-       python3 phase0_silent_replies.py --replay REQUESTS_FILE REQUEST_NUMBER OUT_FOLDER
+       python3 phase0_silent_replies.py --replay REQUESTS_FILE REQUEST_NUMBER OUT_FOLDER [RECORDED_SEED]
 
 --replay reads the address of the engine from PHASE0_ENGINE_URL and its key from PHASE0_API_KEY.
 For each seed it sends two requests: the recorded request (the delivered stream), and the prompt of that
 request on the plain completion route (the raw output). It writes each pair to OUT_FOLDER.
+The harness relay adds the seed of the run to a model call, and the record does not keep it. When the engine
+got that seed, give it as RECORDED_SEED: the replay then starts with it.
 """
 from collections import Counter
 import json
@@ -147,12 +149,12 @@ def replay_pair(body, seed):
             "raw_prompt_tokens": raw["tokens_evaluated"], "raw_stop": raw.get("stop_type"), "pieces": pieces}
 
 
-def replay(requests_file, number, out_folder):
+def replay(requests_file, number, out_folder, seeds):
     with requests_file.open(encoding="utf-8") as rows:
         bodies = [row["body"] for line in rows if (row := json.loads(line))["request"] == number]
     if len(bodies) != 1:
         raise ValueError("Expected one recorded request with this number")
-    for seed in SEEDS:
+    for seed in seeds:
         pair = replay_pair(bodies[0], seed)
         (out_folder / f"pair-seed-{seed}.json").write_text(json.dumps(pair), encoding="utf-8")
         row, missing = pair_row(pair)
@@ -200,7 +202,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] == "--count":
         for arm, totals in sorted(count(Path(sys.argv[2])).items()):
             print(f"arm {arm}: " + ", ".join(f"{name} {number}" for name, number in totals.items()))
-    elif len(sys.argv) == 5 and sys.argv[1] == "--replay":
-        replay(Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]))
+    elif len(sys.argv) in (5, 6) and sys.argv[1] == "--replay":
+        recorded_seed = tuple(int(seed) for seed in sys.argv[5:])
+        replay(Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]), recorded_seed + SEEDS)
     else:
         sys.exit(__doc__)
