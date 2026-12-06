@@ -206,6 +206,28 @@ def test_rhel_10_stops_when_the_release_9_cuda_repository_is_enabled(tmp_path):
     assert (tmp_path / "dnf.calls").read_text().splitlines() == ["-q repolist --enabled"]
 
 
+@pytest.mark.skipif(Path("/dev/kfd").exists(), reason="the AMD driver is loaded on this host, so no hint is shown")
+@pytest.mark.parametrize(("family", "version", "shows_release_9_package"), [
+    ("rhel", "9.7", True),
+    ("rhel", "10.3", False),
+    ("rhel", "10", False),
+    ("rhel", "8.10", False),
+    ("rhel", "43", False),  # Fedora 43 reports the rhel family
+    ("debian", "12", False),
+])
+def test_the_amd_driver_hint_names_the_release_9_package_only_on_release_9(tmp_path, family, version,
+                                                                           shows_release_9_package):
+    done = run(tmp_path, function("install_rocm_setup") + "install_rocm_setup\n",
+               HAS_AMD="1", DISTRO_FAMILY=family, DISTRO_VERSION_ID=version)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "DIE" in done.stdout
+    if shows_release_9_package:
+        assert "el9.noarch.rpm" in done.stdout
+    else:
+        assert "https://rocm.docs.amd.com/projects/install-on-linux/en/latest/" in done.stdout
+        assert "el9" not in done.stdout
+
+
 def go_stand_ins(folder):
     # The machine is x86_64, so the amd64 pin applies. Its Go is too old, so install_go installs one.
     stand_in(folder, "uname", "echo x86_64\n")

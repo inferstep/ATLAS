@@ -28,6 +28,7 @@ come from your checkout, so run `git pull` first.
 - On Red Hat Enterprise Linux 10, disable any release 9 CUDA repository left by
   an earlier setup before you run the NVIDIA driver repair again.
   Run `sudo dnf config-manager --set-disabled cuda-rhel9-x86_64` for the repository that ATLAS added.
+- On Red Hat Enterprise Linux (RHEL) family hosts other than release 9, a missing AMD driver now gets a link to AMD's install guide. Release 9 hosts still get the release 9 package command.
 
 ### Security checks for installer and NVIDIA downloads
 
