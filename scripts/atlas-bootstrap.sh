@@ -1131,7 +1131,7 @@ load_checkout_steps() {
     if [[ ! -f "$steps" ]]; then
         die "Missing $steps. Run ./scripts/atlas-bootstrap.sh from the checkout."
     fi
-    # shellcheck source=scripts/install/bootstrap-checkout-steps.sh
+    # shellcheck source=install/bootstrap-checkout-steps.sh
     source "$steps"
 }
 
