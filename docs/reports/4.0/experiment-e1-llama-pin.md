@@ -2,6 +2,8 @@
 
 **Keep llama.cpp at `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`.** Both v1.1.1 and v1.1.0 processed the entire prompt again in the required shared-prefix test. Each candidate passed the other five conformance tests. The stock-engine condition for Gate G1 remains open. [Issue #1099](https://github.com/inferstep/ATLAS/issues/1099)
 
+**Update of December 6, 2026.** The cache setting `--ctx-checkpoints 0` caused that failure on all three versions. With `--ctx-checkpoints 8`, each version passed the shared-prefix test five times and all six conformance tests. This change keeps the version. [Shared-prefix cause test](#shared-prefix-cause-test-2026-12-06)
+
 ## Decision rule
 
 Part 4, section 4.4 and Part 5, section 5.7 require four results before the default version can change.
@@ -87,9 +89,156 @@ slot update_slots: id  0 | task 182 | forcing full prompt re-processing due to l
 
 The cache replay measures how many tokens the engine reuses over recorded turns. The conformance test specifically requires reuse when only the prompt ending changes. The engines reused 91.06% of measured tokens across the recorded turns and still failed that test.
 
-E-1 held the Gemma 4 sliding-window attention setting and `--ctx-checkpoints 0` fixed across all three versions. The baseline log reported missing cache data and a sliding-window size of 1,024. In GF-534, enabling the full sliding-window cache or restoring 32 checkpoints repaired the baseline test at 8,192 tokens per slot. E-1 did not vary these settings on either candidate, so their individual effects on the candidate failures remain unmeasured. [GF-534 cache comparison](engine-conformance.md#cache-setting-comparison-2026-12-04)
+E-1 held the Gemma 4 sliding-window attention setting and `--ctx-checkpoints 0` fixed across all three versions. The baseline log reported missing cache data and a sliding-window size of 1,024. In GF-534, enabling the full sliding-window cache or restoring 32 checkpoints repaired the baseline test at 8,192 tokens per slot. E-1 did not vary these settings on either candidate. The [shared-prefix cause test](#shared-prefix-cause-test-2026-12-06) of December 6 varied the checkpoint count on each version. [GF-534 cache comparison](engine-conformance.md#cache-setting-comparison-2026-12-04)
 
 P0-6 found that full sliding-window caches exceeded card memory at 32,768 tokens per slot. Its later 32-checkpoint run reached the container's host memory limit in the sixth session with a batch size of 2,048. The release cache setting remains open. [P0-6 measurements](prompt-cache-replay.md#context-checkpoints-on)
+
+## Shared-prefix cause test, 2026-12-06
+
+**Result: the setting `--ctx-checkpoints 0` caused the shared-prefix failure on all three versions.** No version has a defect of its own in this test. Board item GF-579 ran the test for [issue #1099](https://github.com/inferstep/ATLAS/issues/1099) (Part 4, section 4.4 and Part 5, section 5.7).
+
+### Method
+
+The test used the three images and the model file listed in [Versions and input](#versions-and-input). Before each candidate run, the image label `org.opencontainers.image.revision` matched the commit.
+
+Each version ran two times, and only the checkpoint count changed: `--ctx-checkpoints 0` (control) and `--ctx-checkpoints 8` (treatment). Eight is the count that board items GF-570 and GF-294 chose for the shipped setting.
+
+All six runs used the same settings:
+
+- 65,536 context tokens in two slots of 32,768 tokens each. Each server reported these slots in `/props`.
+- Key and value cache types of `f16`, and batch and microbatch sizes of 1,024.
+- Normal sliding-window attention and `--verbosity 4`.
+- A container memory limit of 10 GiB with no swap (`--memory=10g --memory-swap=10g`).
+- Only the model file in the model folder, so the engine loaded no control vector.
+
+Each run used a copy of `services/inference/entrypoint-v3.1.sh`. For the candidates, the copy used the executable `/app/llama-server` and had no `--mlock`, as in E-1.
+
+Each run started a new server. It ran `TestStockLlamaCpp::test_prompt_reuse_on_one_slot` five times on slot 0. Each pair has a new random prefix and two endings of equal token length. After five passes, it ran the full suite of six tests one time.
+
+### Engine flags
+
+The help text of each engine gives these flags. The two candidates have the same help text.
+
+| Flag | Baseline `2e97c5f9` | v1.1.1 and v1.1.0 |
+|---|---|---|
+| `--swa-full` | Full-size sliding-window cache. Default: false. | The same. |
+| `--ctx-checkpoints N` (also `--swa-checkpoints`) | Maximum number of checkpoints for each slot. Default: 32. | The same. |
+| Checkpoint spacing | `--checkpoint-every-n-tokens N`. Default: 8,192. The value -1 disables it. | `--checkpoint-min-step N`. Default: 8,192. The value 0 sets no minimum. |
+| `--mlock` | Present. | Removed. `--load-mode mlock` replaces it. |
+
+### Measurements
+
+The first table gives the processed prompt tokens (`timings.prompt_n`) of the first and the second request of each pair.
+
+| Version | `--ctx-checkpoints` | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 | Pairs passed | Full suite |
+|---|---:|---|---|---|---|---|---|---|
+| Baseline | 0 | 675 / 675 | 676 / 676 | 673 / 673 | 674 / 674 | 672 / 672 | 0 of 5 | Not run |
+| Baseline | 8 | 673 / 5 | 671 / 5 | 672 / 5 | 675 / 5 | 673 / 5 | 5 of 5 | 6 passed, 0 failed, 0 skipped. Pair: 674 / 5. |
+| v1.1.1 | 0 | 675 / 675 | 676 / 676 | 671 / 671 | 673 / 673 | 672 / 672 | 0 of 5 | Not run |
+| v1.1.1 | 8 | 675 / 5 | 676 / 5 | 674 / 5 | 672 / 5 | 670 / 5 | 5 of 5 | 6 passed, 0 failed, 0 skipped. Pair: 672 / 5. |
+| v1.1.0 | 0 | 670 / 670 | 674 / 674 | 672 / 672 | 672 / 672 | 673 / 673 | 0 of 5 | Not run |
+| v1.1.0 | 8 | 673 / 5 | 674 / 5 | 676 / 5 | 675 / 5 | 674 / 5 | 5 of 5 | 6 passed, 0 failed, 0 skipped. Pair: 675 / 5. |
+
+The second table gives counts from the engine log of each run. For the runs with eight checkpoints, the counts include the full suite. "Forced full" counts the line `forcing full prompt re-processing due to lack of cache data`.
+
+| Version | Commit | Image digest | `--ctx-checkpoints` | Created | Restored | Forced full | Peak container memory (bytes) |
+|---|---|---|---:|---:|---:|---:|---:|
+| Baseline | `2e97c5f9` | `sha256:300e0ca4…` | 0 | 0 | 0 | 9 | 6,947,049,472 |
+| Baseline | `2e97c5f9` | `sha256:300e0ca4…` | 8 | 8 | 13 | 0 | 697,704,448 |
+| v1.1.1 | `1579b025` | `sha256:ff3ec44c…` | 0 | 0 | 0 | 9 | 6,674,485,248 |
+| v1.1.1 | `1579b025` | `sha256:ff3ec44c…` | 8 | 24 | 7 | 6 | 4,743,008,256 |
+| v1.1.0 | `17152752` | `sha256:3d2ef403…` | 0 | 0 | 0 | 9 | 1,596,821,504 |
+| v1.1.0 | `17152752` | `sha256:3d2ef403…` | 8 | 24 | 7 | 6 | 4,744,040,448 |
+
+[Versions and input](#versions-and-input) gives the full commits and digests. No run reached the memory limit, and the kernel stopped no process.
+
+With `--ctx-checkpoints 0`, each version logged the forced full line on the second request of each of the five pairs. It also logged the line on the first request of pairs 2 to 5. This is the line from v1.1.1:
+
+```text
+I slot   operator(): id  0 | task 2 | forcing full prompt re-processing due to lack of cache data (likely due to SWA or hybrid/recurrent memory, see https://github.com/ggml-org/llama.cpp/pull/13194#issuecomment-2868343055)
+```
+
+Each candidate also logged `context checkpoints disabled` at startup. Each version reported `n_swa = 1024`, the sliding-window size.
+
+With `--ctx-checkpoints 8`, each version restored a checkpoint on the second request of each pair. This is the line from v1.1.1:
+
+```text
+I slot   operator(): id  0 | task 3 | restored context checkpoint (pos_min = 0, pos_max = 670, n_tokens = 671, n_past = 670, size = 209.696 MiB)
+```
+
+The candidates logged the forced full line six times with eight checkpoints. Four were the first requests of pairs 2 to 5, each with a new prefix. Two were in the full suite: the first request of its pair, and one request on slot 1. No second request of a pair logged it.
+
+### Conditional test with `--swa-full`
+
+This test did not run. Its condition was a candidate that fails with `--ctx-checkpoints 8`, and no candidate failed.
+
+### Conclusion
+
+**Observations.**
+
+- With `--ctx-checkpoints 0`, the baseline, v1.1.1 and v1.1.0 each failed the shared-prefix test in 5 of 5 pairs.
+- With `--ctx-checkpoints 8`, each version passed 5 of 5 pairs and 6 of 6 conformance tests with no skip.
+- The checkpoint count was the only difference between the two runs of a version.
+- The candidates created more checkpoints than the baseline (24 and 8) and restored fewer (7 and 13).
+- The peak memory readings differ by a factor of ten between runs of the same engine.
+
+**Established cause.** The failures of v1.1.1 and v1.1.0 in E-1 came from the setting `--ctx-checkpoints 0` with the sliding-window attention of Gemma 4. They did not come from a regression in a llama.cpp version. Three results support this. The baseline failed in the same way. One changed flag repaired each version. Each engine named the missing cache data in its log.
+
+**Hypotheses, not tested.**
+
+- The peak memory readings include page cache of the model file, which depends on the earlier state of the host. This test does not compare memory between versions. P0-6 measured the memory of eight checkpoints on the baseline only. [P0-6 measurements](prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)
+- The candidates save a second checkpoint on the second request of a pair, which the baseline does not. Their host memory in long sessions can differ from the baseline.
+
+**Limits.** The test used one model, one card and a prompt of about 675 tokens, which is shorter than the sliding window. It did not repeat the 200-request replay or the cache replay of E-1 with eight checkpoints.
+
+### Decision
+
+- **Shipped cache setting.** dev ships `--ctx-checkpoints 8` since board item GF-294. GF-570 measured this count on the baseline inside the 10 GiB limit, and GF-294 verified it on the default image. [Engine conformance](engine-conformance.md)
+- **Version.** This change keeps llama.cpp at `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`. It changes no build file and no start script.
+- **Open risk and next step.** With eight checkpoints, v1.1.1 meets result 4 of the [decision rule](#decision-rule). E-1 measured results 1 and 2 with `--ctx-checkpoints 0`. A separate board item decides the change to v1.1.1. It must remove `--mlock`, measure host memory with eight checkpoints, and verify each backend image.
+
+### Card time and commands
+
+Times use UTC on December 6, 2026. Each time covers the booked command, including startup and teardown.
+
+| Booking | Version | Start | End | Seconds |
+|---|---|---|---|---:|
+| `gpu-PNCK44` | Baseline | 11:37:24 | 11:39:27 | 123 |
+| `gpu-7MA4GZ` | v1.1.1 | 13:24:32 | 13:25:25 | 53 |
+| `gpu-KFBAPT` | v1.1.0 | 14:39:14 | 14:39:45 | 31 |
+
+The three bookings used 207 seconds (0.0575 card hours). Only one candidate image was on the machine at a time, and each was removed after its run.
+
+To repeat one run, set `IMAGE` to an image from [Versions and input](#versions-and-input) and `COUNT` to 0 or 8. Set `MODEL_FILE` to the model file. Run the commands from a checkout of the repository, inside a booking.
+
+```bash
+# The copy of the start script changes only the checkpoint count and the verbosity.
+sed "s|--ctx-checkpoints 0 |--ctx-checkpoints $COUNT --verbosity 4 |" \
+  services/inference/entrypoint-v3.1.sh > test-entrypoint.sh
+# For v1.1.1 and v1.1.0 only: use the upstream executable and remove --mlock.
+sed -i -e 's|^exec /usr/local/bin/llama-server |exec /app/llama-server |' -e '/^  --mlock \\$/d' test-entrypoint.sh
+chmod 755 test-entrypoint.sh
+
+export ATLAS_MODEL_NAME=gemma-4-12b-it-Q4_K_M ATLAS_CTX_SIZE=65536 ATLAS_PARALLEL_SLOTS=2
+container=$(docker run -d --pull=never --gpus all -p 127.0.0.1::8080 \
+  --memory=10g --memory-swap=10g --ulimit memlock=-1 \
+  --entrypoint /bin/bash -v "$PWD/test-entrypoint.sh:/test-entrypoint.sh:ro" \
+  -v "$MODEL_FILE:/models/$ATLAS_MODEL_NAME.gguf:ro" -e "MODEL_PATH=/models/$ATLAS_MODEL_NAME.gguf" \
+  -e CONTEXT_LENGTH=65536 -e PARALLEL_SLOTS=2 -e KV_CACHE_TYPE_K=f16 -e KV_CACHE_TYPE_V=f16 \
+  -e BATCH_SIZE=1024 -e UBATCH_SIZE=1024 "$IMAGE" /test-entrypoint.sh)
+export LLAMA_URL="http://$(docker port "$container" 8080/tcp)"
+curl -fsS --retry 240 --retry-delay 2 --retry-connrefused --max-time 3 "$LLAMA_URL/health"
+
+test_file=tests/infrastructure/test_engine_conformance.py
+for pair in 1 2 3 4 5; do
+  python3 -m pytest -m integration -s "$test_file::TestStockLlamaCpp::test_prompt_reuse_on_one_slot"
+done
+python3 -m pytest -m integration -rA "$test_file"
+
+docker exec "$container" cat /sys/fs/cgroup/memory.peak
+docker logs "$container" > engine.log 2>&1
+docker rm -f "$container"
+```
 
 ## Versions and input
 
