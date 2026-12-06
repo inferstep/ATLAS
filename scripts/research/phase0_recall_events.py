@@ -17,7 +17,7 @@ def user_messages(messages, seen):
         if message["role"] != "user":
             continue
         text = result_text(message)
-        if user_kind(text) != "user" or text.startswith("Update the existing checkpoint in the conversation above"):
+        if user_kind(text) != "user":
             continue
         visible[text] += 1
         if visible[text] > seen[text]:
