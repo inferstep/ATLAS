@@ -31,23 +31,43 @@ def user_messages(messages, seen):
     seen |= visible
 
 
-def call_output(call_id, later, gaps):
-    """The result of a delivered tool call. `later` holds the messages of each later work request, nearest first."""
+def checkpoints(messages):
+    """The checkpoint texts of one work request. A client that compacts its history starts from one."""
+    texts = [result_text(m) for m in messages if m["role"] == "user"]
+    return {text for text in texts if user_kind(text) == "checkpoint"}
+
+
+def tool_result(messages, call_id):
+    """The text of the result of a call in these messages, or None when they hold no result for it."""
+    for message in messages:
+        if message["role"] == "tool" and message["tool_call_id"] == call_id:
+            return result_text(message)
+    return None
+
+
+def call_output(call_id, sent, later, gaps):
+    """The result of a delivered tool call. `sent` holds the messages of the request that got the call;
+    `later` holds the messages of each later work request, nearest first."""
     if not call_id or not later:
         raise ValueError("A delivered tool call has no matching result in the next work request")
-    for messages in later:
-        for message in messages:
-            if message["role"] == "tool" and message["tool_call_id"] == call_id:
-                return result_text(message)
-        calls = [call for message in messages for call in message.get("tool_calls") or []]
-        if messages is later[0] and any(call.get("id") == call_id for call in calls):
-            raise ValueError("A delivered tool call has no matching result in the next work request")
+    text = tool_result(later[0], call_id)
+    if text is not None:
+        return text
+    calls = [call for message in later[0] for call in message.get("tool_calls") or []]
+    # A missing result is compaction only if the next request omits the call and has a checkpoint
+    # that the request of the call did not have. Otherwise the log dropped the result.
+    if any(call.get("id") == call_id for call in calls) or not checkpoints(later[0]) - checkpoints(sent):
+        raise ValueError("A delivered tool call has no matching result in the next work request")
+    for messages in later[1:]:
+        text = tool_result(messages, call_id)
+        if text is not None:
+            return text
     # The client compacted the history after the call: no request shows the call with its result.
     gaps["calls with no result"] += 1
     return ""
 
 
-def turn_calls(reply, later, gaps):
+def turn_calls(reply, sent, later, gaps):
     chunks = []
     calls = {}
     for choice, message in reply_messages(reply):
@@ -64,7 +84,7 @@ def turn_calls(reply, later, gaps):
     for key in sorted(calls):
         call = calls[key]
         tool = call["function"]["name"]
-        output = call_output(call["id"], later, gaps)
+        output = call_output(call["id"], sent, later, gaps)
         turn.append({"tool": tool, "input": arguments(call), "output": output, "failed": failed_call(tool, output)})
     return turn
 
@@ -85,7 +105,7 @@ def session_events(work, messages_sent):
             # The length limit cut the last reply inside a tool call. The call is not complete and has no result.
             gaps["cut last replies with no event"] += 1
             continue
-        calls = turn_calls(request["reply"], later, gaps)
+        calls = turn_calls(request["reply"], request["body"]["messages"], later, gaps)
         if calls:
             events.append(("turn", calls))
     if sum(seen.values()) != messages_sent:
@@ -202,9 +222,17 @@ def self_check():
     assert events[1] == read_turn and not gaps
 
     # (c) Each other delivered call with no result is an error: the last reply is complete,
-    # or the next request holds the call with no result.
+    # or the next request holds the call with no result, or it has no new checkpoint.
     call_only = dict(second, body={"messages": [user, history[1]]})
-    for work in ([first], [first, call_only]):
+    no_checkpoint = dict(second, body={"messages": [user]})
+    old_checkpoint_call = dict(first, body={"messages": [checkpoint]})
+    old_checkpoint_next = dict(second, body={"messages": [checkpoint]})
+    for work in (
+        [first],
+        [first, call_only],
+        [first, no_checkpoint],
+        [old_checkpoint_call, old_checkpoint_next],
+    ):
         try:
             session_events(work, 1)
         except ValueError as error:
