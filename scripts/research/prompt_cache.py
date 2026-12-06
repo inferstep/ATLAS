@@ -13,6 +13,11 @@ from typing import NamedTuple
 
 
 SETTINGS = ("2-stock", "1-stock", "2-full", "1-full")
+FLAGS_SUFFIX = ".flags"
+PROPS_SUFFIX = ".props"
+SLOTS_SUFFIX = ".slots"
+ROWS_FILE = "rows.jsonl"
+SAMPLE_FILE = "inputs/sample.json"
 # Prior name and edit-anchor recall from Part 3b, section 3b.7.
 RECALL = {
     "rebuilt": (98.0, 36),
@@ -111,10 +116,10 @@ def setting_matches(log, setting, checkpoints):
     """Check the launched flags against the engine's live slot and build records."""
     engine = log / ("gf553-" + log.name.lower())
     try:
-        flags, image = engine.with_suffix(".flags").read_text().strip().rsplit(" ", 1)
+        flags, image = engine.with_suffix(FLAGS_SUFFIX).read_text().strip().rsplit(" ", 1)
         args = json.loads(flags)
-        props = json.loads(engine.with_suffix(".props").read_text())
-        slots = json.loads(engine.with_suffix(".slots").read_text())
+        props = json.loads(engine.with_suffix(PROPS_SUFFIX).read_text())
+        slots = json.loads(engine.with_suffix(SLOTS_SUFFIX).read_text())
     except (FileNotFoundError, ValueError):
         return False
     count, attention = setting.split("-")
@@ -132,7 +137,7 @@ def setting_matches(log, setting, checkpoints):
 def launched_checkpoints(log):
     """Give the --ctx-checkpoints value in the recorded launch flags of one run, or None."""
     try:
-        flags = (log / ("gf553-" + log.name.lower())).with_suffix(".flags").read_text().strip().rsplit(" ", 1)[0]
+        flags = (log / ("gf553-" + log.name.lower())).with_suffix(FLAGS_SUFFIX).read_text().strip().rsplit(" ", 1)[0]
         args = json.loads(flags)
     except (FileNotFoundError, ValueError):
         return None
@@ -146,7 +151,7 @@ def session_rows(folder, setting, suite, index, form, phase, checkpoints):
     run = folder / "logs" / Path(marker.read_text().strip()).name
     if not setting_matches(run, setting, checkpoints):
         return {}
-    log = run / "rows.jsonl"
+    log = run / ROWS_FILE
     rows = {}
     for row in map(json.loads, log.read_text().splitlines()):
         if (row.get("suite"), row.get("index"), row.get("label"), row.get("phase")) != (suite, index, form, phase):
@@ -221,7 +226,7 @@ def rounds(folder, sample, setting, suite, form, checkpoints):
 
 
 def tables(folder, checkpoints):
-    sample = json.loads((folder / "inputs/sample.json").read_text())
+    sample = json.loads((folder / SAMPLE_FILE).read_text())
     comparisons = []
     passing = []
     for suite, settings, entries, forms in (
@@ -242,7 +247,7 @@ def part_of_sample(folder, checkpoints, sessions):
     """Compare the forms of the two-slot main replay on the given sessions only.
 
     The registered rule needs the whole sample, so the result has no decision."""
-    sample = [entry for entry in json.loads((folder / "inputs/sample.json").read_text()) if entry["index"] in sessions]
+    sample = [entry for entry in json.loads((folder / SAMPLE_FILE).read_text()) if entry["index"] in sessions]
     results = []
     for form in ("B", "C"):
         result = comparison(folder, sample, "2-stock", "main", form, "first", checkpoints)
@@ -308,7 +313,7 @@ def attempt(log, checkpoints):
         # Return before the rows are read: a stopped run can end with a partial record.
         return {"run": log.name, "exit": status, "failure": failed_engine(log) if status else None,
                 "rejected": f"the launch flags have --ctx-checkpoints {launched}, not {checkpoints}"}
-    rows = read_rows(log / "rows.jsonl")
+    rows = read_rows(log / ROWS_FILE)
     counts = Counter((row["suite"], row["valid"]) for row in rows)
     return {
         "run": log.name,
@@ -378,7 +383,7 @@ def reuse_tables(folder, shared_file, checkpoints, sessions):
     """Compare the reused tokens of the two-slot main replay with the shared prefix of each request.
 
     `sessions` limits the counts to those session indexes; an empty list keeps all sessions."""
-    sample = [entry for entry in json.loads((folder / "inputs/sample.json").read_text())
+    sample = [entry for entry in json.loads((folder / SAMPLE_FILE).read_text())
               if not sessions or entry["index"] in sessions]
     shared = {}
     for row in read_rows(shared_file):
@@ -402,7 +407,7 @@ def reuse_tables(folder, shared_file, checkpoints, sessions):
 
 def layout_turns(folder, checkpoints):
     """Give individual layout observations, for the reviewer's private checkout only."""
-    for log in sorted((folder / "logs").glob("*/rows.jsonl")):
+    for log in sorted((folder / "logs").glob(f"*/{ROWS_FILE}")):
         if launched_checkpoints(log.parent) != checkpoints:
             continue
         for row in read_rows(log):
@@ -447,10 +452,10 @@ def self_check():
             output.write("\nfailed to allocate buffer for kv cache")
         assert failed_engine(log) == {"engine_exit": 1, "cause": "insufficient GPU cache memory", "requested_MiB": 64}
         flags = ["--parallel", "2", "-c", "65536", "--ctx-checkpoints", "32"]
-        engine.with_suffix(".flags").write_text(
+        engine.with_suffix(FLAGS_SUFFIX).write_text(
             json.dumps(flags) + " sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb")
-        engine.with_suffix(".props").write_text('{"build_info": "b12921-08dc1cea9", "total_slots": 2}')
-        engine.with_suffix(".slots").write_text('[{"id": 0, "n_ctx": 32768}, {"id": 1, "n_ctx": 32768}]')
+        engine.with_suffix(PROPS_SUFFIX).write_text('{"build_info": "b12921-08dc1cea9", "total_slots": 2}')
+        engine.with_suffix(SLOTS_SUFFIX).write_text('[{"id": 0, "n_ctx": 32768}, {"id": 1, "n_ctx": 32768}]')
         assert setting_matches(log, "2-stock", "32")
         assert not setting_matches(log, "2-stock", "0")
         marker = log / "finished" / "2-stock-main-0-A-first"
@@ -458,12 +463,12 @@ def self_check():
         marker.write_text(str(log / "logs" / "run") + "\n")
         run = log / "logs" / "run"
         run.mkdir(parents=True)
-        for suffix in (".flags", ".props", ".slots"):
+        for suffix in (FLAGS_SUFFIX, PROPS_SUFFIX, SLOTS_SUFFIX):
             (run / "gf553-run").with_suffix(suffix).write_text(engine.with_suffix(suffix).read_text())
         timed = dict(row, prompt_ms=100, suite="main", index=0, phase="first", number=1, setting="2-stock")
         layout = dict(timed, suite="layout")
         probe = dict(timed, suite="probe")
-        (run / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (timed, layout, probe)))
+        (run / ROWS_FILE).write_text("".join(json.dumps(r) + "\n" for r in (timed, layout, probe)))
         (run / "gf553-run.log").write_text("created context checkpoint 1 of 32 (size = 320.013 MiB)")
         (run / "gf553-run.state").write_text('{"ExitCode": 137, "OOMKilled": true}')
         (run / "exit").write_text("1")
@@ -485,7 +490,7 @@ def self_check():
 
         # A run without the expected checkpoint flag gives no measurement on any output path.
         # Its rows are not read: a partial last record of a stopped run does not stop the tables.
-        with (run / "rows.jsonl").open("a") as stream:
+        with (run / ROWS_FILE).open("a") as stream:
             stream.write('{"suite": "ma')
         assert comparison(log, [entry], "2-stock", "main", "A", "first", "0")["decision"] == "unresolved"
         rejected = tables(log, "0")["attempts"][0]
