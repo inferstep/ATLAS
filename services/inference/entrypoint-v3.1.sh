@@ -237,7 +237,7 @@ exec /usr/local/bin/llama-server \
   -b "$BATCH_SIZE" \
   -ub "$UBATCH_SIZE" \
   --slot-save-path "$SLOT_SAVE_PATH" \
-  --ctx-checkpoints 0 \
+  --ctx-checkpoints 8 \
   --embeddings \
   --pooling "$ATLAS_EMBED_POOLING" \
   --jinja \
