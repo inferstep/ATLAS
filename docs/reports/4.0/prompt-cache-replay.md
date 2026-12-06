@@ -381,10 +381,11 @@ All 445 fingerprints of the main replay evidence still pass.
 | Rendered shared prefixes (`prefix/shared.jsonl`) | `df51cf20b437131fa0c48e81ab3edc9634bb9f26580bd52f67d943379d35de81` |
 | Final evidence list (`final-evidence.sha256`), 130 files | `84b396f2fbdc92f03a7c703c952ada366039f51805decf46c857e14114fb334a` |
 | Private analysis script, registered before the timings (`prompt_cache.py`) | `14206db384f9936fea11e97127dbd90856481be1b33dff72fdbbb2ed55702ca6` |
-| Final analysis script, `scripts/research/prompt_cache.py` of this repository | `138e4eaa8bf3d5d6baac561935312b6c0543e710d1882299ea39c3828ead35c9` |
+| Final analysis script, `scripts/research/prompt_cache.py` at commit `f231a84e` of this repository | `138e4eaa8bf3d5d6baac561935312b6c0543e710d1882299ea39c3828ead35c9` |
 
 The registered analysis script only had the check of the checkpoint flag. It served during the booking.
 The final analysis script made all values of this section. It adds the lost-reuse counts and applies the flag check to each output.
+A later change gave names to five file names in the script. The changed script prints the same bytes for each command below.
 
 Run these two checks inside the private evidence directory. They only read.
 
