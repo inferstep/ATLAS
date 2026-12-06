@@ -13,6 +13,7 @@ Usage: python3 context_replay.py --self-check
        PYTHONHASHSEED=0 python3 context_replay.py --arms VECTORS [RECORD_FOLDER ...] [qualifying RECORD_FOLDER ...]
        PYTHONHASHSEED=0 python3 context_replay.py --labels VECTORS LABEL_FILE RECORD_FOLDER [RECORD_FOLDER ...]
        python3 context_replay.py --agreement FIRST_LABEL_FILE SECOND_LABEL_FILE
+       PYTHONHASHSEED=0 python3 context_replay.py --misses [RECORD_FOLDER ...] [qualifying RECORD_FOLDER ...]
 
 VECTORS is a text file of word vectors: one word and its numbers on each line.
 After the word "qualifying", `--arms` counts only the sessions with a delivered reply to the third task.
@@ -510,6 +511,19 @@ def arms_table(sessions, table):
     return lines
 
 
+def misses(sessions):
+    """One line for each name that the packet of the full method with the text match does not hold: the number
+    of the session in the order of the count (from 1), the place of the output in its events (from 0), and the name."""
+    lines = []
+    for number, events in enumerate(sessions, 1):
+        for position, names, users, items, task_start, turn in session_turns(events):
+            if not names:
+                continue
+            text = full_method(users, items, task_start, turn, text_order)["text"]
+            lines += [f"{number} {position} {name}" for name in sorted(names) if name not in text]
+    return lines
+
+
 # The needs with no name. A label file has one JSON object on each line:
 #   {"records": name of the record folder, "run": run, "task": number of the task in the run, from 1, "kind": "none"}
 #   or, for each need: {..., "kind": one of KINDS, "need_event": N, "source_event": M, "quote": text}
@@ -689,6 +703,8 @@ def self_check():
     assert totals["full method, text match"]["names found"] == 3
     assert arms_table(one_need, table)[2] == "| turn scope | 3 | 3 | 3 | 0 | 1 | 3 |"
 
+    misses_self_check(events + one_need[0][5:])
+
     # A need with no name: the quote is in the write of event 2. At the last output (event 10) the write is
     # an old item, and the rank by text holds it. The turn scope does not. The small table of this check
     # has no word of the write, thus the embeddings order does not hold it.
@@ -721,6 +737,14 @@ def self_check():
     assert agreement(first, [dict(label, kind="none")]) == (1, 0, 0, 1)
 
 
+def misses_self_check(session):
+    """`session` is the session of the self-check with one more output, at event 11, that uses old_marker_name."""
+    # The full method finds each name of that session: the request of task 2 has old_marker_name.
+    # In the second session, the request of task 2 does not have the name, and the read with the name is superseded.
+    missed = session[:4] + [("user", "Look at each row_number.")] + session[5:]
+    assert misses([session, missed]) == ["2 11 old_marker_name"]
+
+
 def main(arguments):
     command, rest = (arguments[0], arguments[1:]) if arguments else ("", [])
     if command == "--self-check" and not rest:
@@ -739,6 +763,8 @@ def main(arguments):
         print(f"tasks with two labels: {tasks}")
         print(f"tasks where the two labels agree that the task has, or has not, a need with no name: {same_answer}")
         print(f"needs with the same output and the same kind in the two labels: {same_needs} of {all_needs}")
+    elif command == "--misses" and rest:
+        print("\n".join(misses(selected_sessions(rest))))
     else:
         sys.exit(__doc__)
 
