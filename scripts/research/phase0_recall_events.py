@@ -166,6 +166,7 @@ def count(folder):
 
 
 def self_check():
+    follow_up = "Give its color."
     user = {"role": "user", "content": "Read the sample."}
     call = {"id": "read-1", "function": {"name": "read", "arguments": '{"path":"sample"}'}}
     first = {"session": "one", "body": {"messages": [user]},
@@ -173,7 +174,7 @@ def self_check():
     history = [user, {"role": "assistant", "tool_calls": [call]},
                {"role": "tool", "tool_call_id": "read-1", "content": "blue"},
                {"role": "user", "content": "Your last response hit the output token limit."},
-               {"role": "user", "content": "Give its color."}]
+               {"role": "user", "content": follow_up}]
     second = {"session": "one", "body": {"messages": history},
               "reply": 'data: {"choices":[{"delta":{"content":"Bl"}}]}\n'
                        'data: {"choices":[{"delta":{"content":"ue."}}]}\ndata: [DONE]'}
@@ -181,10 +182,10 @@ def self_check():
     assert session_events([first, second], 2) == ([
         ("user", "Read the sample."),
         read_turn,
-        ("user", "Give its color."),
+        ("user", follow_up),
         ("turn", [{"tool": "text", "input": {"text": "Blue."}, "output": "", "failed": False}]),
     ], Counter())
-    assert session_events([first, dict(second, withheld=True)], 2)[0][-1] == ("user", "Give its color.")
+    assert session_events([first, dict(second, withheld=True)], 2)[0][-1] == ("user", follow_up)
 
     # (a) The length limit cut the last reply inside a tool call: no turn event, no error.
     cut = dict(first, finish_reason="length")
