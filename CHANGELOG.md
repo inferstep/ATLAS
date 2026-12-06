@@ -25,6 +25,9 @@ come from your checkout, so run `git pull` first.
 - If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.11 for the
   bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
   https://go.dev/dl/. Without it, the Go step stops before the download.
+- On Red Hat Enterprise Linux 10, disable any release 9 CUDA repository left by
+  an earlier setup before you run the NVIDIA driver repair again.
+  Run `sudo dnf config-manager --set-disabled cuda-rhel9-x86_64` for the repository that ATLAS added.
 
 ### Security checks for installer and NVIDIA downloads
 
