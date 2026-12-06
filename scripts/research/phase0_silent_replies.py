@@ -28,6 +28,8 @@ SEEDS = (1, 2, 3, 4, 5)
 SILENT_REPLIES = "silent replies"
 TOOL_CALL = "tool call"
 VALID_PAIR = "valid pair"
+# The key of the count of the raw pieces that hold only spaces.
+SPACES_ONLY = "(spaces only)"
 
 
 def frames(reply):
@@ -109,7 +111,7 @@ def undelivered(pieces, delivered):
             missing["(tool call)"] += 1
             in_tool_call = piece != "<tool_call|>"
         elif piece and not bare:
-            missing["(spaces only)"] += 1
+            missing[SPACES_ONLY] += 1
         elif bare and text.startswith(bare, position):
             position += len(bare)
         else:
@@ -203,7 +205,7 @@ def self_check():
     assert row == {"seed": 1, "generated tokens, delivered request": 6, "generated tokens, raw request": 6,
                    "delivered characters": {"reasoning": 7, "text": 0, TOOL_CALL: 0},
                    "longest pause, seconds": 40, "silent": True, VALID_PAIR: True}
-    assert missing == {"<marker>": 3, "(spaces only)": 1}
+    assert missing == {"<marker>": 3, SPACES_ONLY: 1}
     # A tool call is delivered as JSON, and the raw output has the model's own form: its pieces are counted apart.
     tool_stream = "\n".join([event(0, {"reasoning_content": "Plan"}),
                              event(1, {"tool_calls": [{"function": {"name": "read", "arguments": '{"path": "a"}'}}]}),
@@ -213,7 +215,7 @@ def self_check():
                             "15": "<tool_call|>", "16": "\n"}}
     row, missing = pair_row(tool_pair)
     assert row[VALID_PAIR]
-    assert missing == {"(tool call)": 4, "(spaces only)": 1}
+    assert missing == {"(tool call)": 4, SPACES_ONLY: 1}
     # A raw output with one token less is not a valid pair, and it is not the source of the delivered text.
     row, missing = pair_row(dict(pair, raw_tokens=[5, 7, 7, 7, 8]))
     assert not row[VALID_PAIR] and missing is None
