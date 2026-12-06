@@ -85,6 +85,10 @@ def without_spaces(text):
 def undelivered(pieces, delivered):
     """Walk the raw token pieces along the delivered text, and count the pieces that the delivered text does not hold.
 
+    The delivered text is the reasoning and the text. A tool call is delivered as JSON, but the raw output has the
+    model's own form. So the walk counts each piece from "<|tool_call>" to "<tool_call|>" under "(tool call)".
+    Both markers are included. It does not compare these pieces with the delivered text.
+
     The engine trims spaces around the parts of a reply, so the walk ignores spaces. A piece of spaces only is
     counted apart. The result is None when the walk does not use all of the delivered text: then the raw output
     is not the source of the delivered text, and the pieces cannot be put in a class.
@@ -92,9 +96,15 @@ def undelivered(pieces, delivered):
     text = without_spaces(delivered)
     position = 0
     missing = Counter()
+    in_tool_call = False
     for piece in pieces:
         bare = without_spaces(piece)
-        if piece and not bare:
+        if piece == "<|tool_call>":
+            in_tool_call = True
+        if in_tool_call:
+            missing["(tool call)"] += 1
+            in_tool_call = piece != "<tool_call|>"
+        elif piece and not bare:
             missing["(spaces only)"] += 1
         elif bare and text.startswith(bare, position):
             position += len(bare)
@@ -124,7 +134,7 @@ def pair_row(pair):
                       == (pair["raw_prompt_tokens"], len(pair["raw_tokens"])),
     }
     pieces = [pair["pieces"][str(token)] for token in pair["raw_tokens"]]
-    return row, undelivered(pieces, "".join(text for _, text in parts))
+    return row, undelivered(pieces, "".join(text for kind, text in parts if kind != "tool call"))
 
 
 def post(route, body):
@@ -190,6 +200,16 @@ def self_check():
                    "delivered characters": {"reasoning": 7, "text": 0, "tool call": 0},
                    "longest pause, seconds": 40, "silent": True, "valid pair": True}
     assert missing == {"<marker>": 3, "(spaces only)": 1}
+    # A tool call is delivered as JSON, and the raw output has the model's own form: its pieces are counted apart.
+    tool_stream = "\n".join([event(0, {"reasoning_content": "Plan"}),
+                             event(1, {"tool_calls": [{"function": {"name": "read", "arguments": '{"path": "a"}'}}]}),
+                             usage])
+    tool_pair = {"seed": 1, "delivered": tool_stream, "raw_tokens": [11, 12, 13, 14, 15, 16], "raw_prompt_tokens": 9,
+                 "pieces": {"11": "Plan", "12": "<|tool_call>", "13": "call:read", "14": "{path:a}",
+                            "15": "<tool_call|>", "16": "\n"}}
+    row, missing = pair_row(tool_pair)
+    assert row["valid pair"]
+    assert missing == {"(tool call)": 4, "(spaces only)": 1}
     # A raw output with one token less is not a valid pair, and it is not the source of the delivered text.
     row, missing = pair_row(dict(pair, raw_tokens=[5, 7, 7, 7, 8]))
     assert not row["valid pair"] and missing is None
@@ -204,6 +224,7 @@ if __name__ == "__main__":
             print(f"arm {arm}: " + ", ".join(f"{name} {number}" for name, number in totals.items()))
     elif len(sys.argv) in (5, 6) and sys.argv[1] == "--replay":
         recorded_seed = tuple(int(seed) for seed in sys.argv[5:])
-        replay(Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]), recorded_seed + SEEDS)
+        # dict.fromkeys drops the repeated seeds and keeps the order, so the recorded seed runs first.
+        replay(Path(sys.argv[2]), int(sys.argv[3]), Path(sys.argv[4]), tuple(dict.fromkeys(recorded_seed + SEEDS)))
     else:
         sys.exit(__doc__)
