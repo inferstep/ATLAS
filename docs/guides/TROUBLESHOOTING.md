@@ -176,6 +176,14 @@ libnvidia-ml.so.1: cannot open shared object file: no such file or directory
 
    > Note: the `nvidia-driver-cuda-libs` package only exists once the NVIDIA CUDA repo is added. RHEL 9's stock `BaseOS`/`AppStream` repos do not ship NVIDIA packages. The `nvidia-driver:open-dkms` module is **required** for Blackwell GPUs (RTX 5060/70/80/90); older GPUs accept either open or proprietary.
 
+   On **RHEL 10 (x86_64)**, the bootstrap uses the release 10 CUDA and CodeReady Builder repositories and Extra Packages for Enterprise Linux (EPEL) 10.
+   It installs `nvidia-open`, `kernel-devel-matched`, and `kernel-headers`. On Rocky, AlmaLinux, and CentOS Stream 10, it uses the `crb` repository.
+   If an earlier setup enabled the release 9 CUDA repository, use this command before running the bootstrap again.
+
+   ```bash
+   sudo dnf config-manager --set-disabled cuda-rhel9-x86_64
+   ```
+
 3. **Ubuntu/Debian — install matching userspace libs:**
    ```bash
    DRV_MAJOR=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | cut -d. -f1)

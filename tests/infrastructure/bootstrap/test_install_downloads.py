@@ -24,7 +24,8 @@ SCRIPTS = [
 ]
 PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
         "GO_SHA256_ARM64", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256", "NVIDIA_TOOLKIT_KEY_SHA256",
-        "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256"]
+        "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256",
+        "NVIDIA_CUDA_RHEL10_REPO_SHA256", "EPEL10_RELEASE_URL", "EPEL10_RELEASE_SHA256"]
 DOWNLOADED = "the downloaded file\n"
 DOWNLOADED_SHA256 = hashlib.sha256(DOWNLOADED.encode()).hexdigest()
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -76,7 +77,7 @@ def run(folder, body, **settings):
               + f'sudo_stand_in() {{\n  echo "$*" >> "{folder}/sudo.calls"\n'
               + '  [[ "$*" != "${FAIL_SUDO_CALL:-}" ]]\n}\nSUDO=sudo_stand_in\n'
               + "".join(setting(name) for name in PINS) + function("retry_download")
-              + function("download_nvidia_file") + body)
+              + function("download_checked_file") + body)
     env = {"PATH": f"{folder}:/usr/bin:/bin", "ATLAS_RUN_DIR": str(folder / "run"), "ATLAS_DOWNLOAD_WAIT_SECONDS": "0",
            **settings}
     return subprocess.run(["bash", "-c", script], cwd=folder, env=env, capture_output=True, text=True, timeout=20)
@@ -138,7 +139,7 @@ def test_rhel_9_installs_a_matching_epel_package_before_the_driver(tmp_path):
 
 @pytest.mark.parametrize(("distro", "version", "status", "message"), [
     ("fedora", "43", 0, "WARN EPEL install failed (continuing)"),
-    ("rhel", "10", 1, "https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/"),
+    ("rhel", "8", 1, "https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/"),
 ])
 def test_other_releases_do_not_download_the_epel_9_package(tmp_path, distro, version, status, message):
     stand_in(tmp_path, "rpm", "exit 1\n")
@@ -152,6 +153,57 @@ def test_other_releases_do_not_download_the_epel_9_package(tmp_path, distro, ver
     assert not (tmp_path / "curl.calls").exists()
     calls = (tmp_path / "sudo.calls").read_text().splitlines()
     assert ("dnf module install -y nvidia-driver:open-dkms" in calls) == (status == 0)
+
+
+@pytest.mark.parametrize(("version", "repo_release"), [("8.10", 9), ("9.7", 9), ("10", 10), ("10.3", 10)])
+def test_rhel_driver_repositories_and_packages_match_the_release(tmp_path, version, repo_release):
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "subscription-manager", "exit 0\n")
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path)
+    driver = function("install_rhel10_nvidia_driver") + function("install_nvidia_driver_libs")
+    body = (f"NVIDIA_CUDA_RHEL{repo_release}_REPO_SHA256='{DOWNLOADED_SHA256}'\n"
+            + f"EPEL10_RELEASE_SHA256='{DOWNLOADED_SHA256}'\n"
+            + driver.replace("/etc/yum.repos.d", str(tmp_path)) + "install_nvidia_driver_libs\n")
+    done = run(tmp_path, body, DISTRO_FAMILY="rhel", DISTRO_ID="rhel", DISTRO_VERSION_ID=version)
+    assert done.returncode == 0, done.stdout + done.stderr
+    urls = [line.split()[-1] for line in (tmp_path / "curl.calls").read_text().splitlines()]
+    cuda_repo = f"cuda-rhel{repo_release}.repo"
+    cuda_url = f"https://developer.download.nvidia.com/compute/cuda/repos/rhel{repo_release}/x86_64/{cuda_repo}"
+    calls = (tmp_path / "sudo.calls").read_text().splitlines()
+    assert f"install -m 0644 {tmp_path / 'run' / cuda_repo} {tmp_path / cuda_repo}" in calls
+    crb = f"--enable=codeready-builder-for-rhel-{repo_release}-x86_64-rpms"
+    assert any(crb in call.split() for call in calls if call.startswith("subscription-manager repos "))
+    packages = [call for call in calls if call.startswith(("dnf install ", "dnf module "))]
+    if repo_release == 10:
+        epel_url = setting("EPEL10_RELEASE_URL").split("'")[1]
+        assert urls == [epel_url, cuda_url]
+        assert "epel-release-10-" in epel_url
+        assert packages == [f"dnf install -y {tmp_path / 'run' / epel_url.split('/')[-1]}",
+                            "dnf install -y nvidia-open kernel-devel-matched kernel-headers"]
+    else:
+        assert urls == [cuda_url]
+        assert packages == ["dnf install -y epel-release", "dnf module install -y nvidia-driver:open-dkms"]
+
+
+def test_rhel_10_stops_before_installing_an_unverified_epel_package(tmp_path):
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "rpm", "exit 1\n")
+    curl_stand_in(tmp_path, served="wrong package\n")
+    done = run(tmp_path, function("install_rhel10_nvidia_driver") + "install_rhel10_nvidia_driver\n", DISTRO_ID="rhel")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "against EPEL10_RELEASE_SHA256" in done.stdout
+    assert "dnf install " not in (tmp_path / "sudo.calls").read_text()
+
+
+def test_rhel_10_stops_when_the_release_9_cuda_repository_is_enabled(tmp_path):
+    stand_in(tmp_path, "uname", "echo x86_64\n")
+    stand_in(tmp_path, "dnf", 'echo "$*" >> dnf.calls\necho "cuda-rhel9-x86_64 CUDA"\n')
+    done = run(tmp_path, function("install_rhel10_nvidia_driver") + 'SUDO=""\ninstall_rhel10_nvidia_driver\n',
+               DISTRO_ID="rhel")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "Disable the release 9 CUDA repository" in done.stdout
+    assert (tmp_path / "dnf.calls").read_text().splitlines() == ["-q repolist --enabled"]
 
 
 def go_stand_ins(folder):
@@ -222,7 +274,7 @@ def test_an_unverified_cuda_repository_returns_failure_before_dnf_uses_it(tmp_pa
     driver = function("install_nvidia_driver_libs").replace(
         "/etc/yum.repos.d/cuda-rhel9.repo", str(tmp_path / "cuda-rhel9.repo"))
     done = run(tmp_path, driver + f"NVIDIA_CUDA_RHEL9_REPO_SHA256='{sha256}'\n"
-               + 'install_nvidia_driver_libs || echo "driver returned $?"\n', DISTRO_FAMILY="rhel")
+               + 'install_nvidia_driver_libs || echo "driver returned $?"\n', DISTRO_FAMILY="rhel", DISTRO_VERSION_ID="9")
     assert done.returncode == 0, done.stdout + done.stderr
     assert "against NVIDIA_CUDA_RHEL9_REPO_SHA256. Check your connection and retry." in done.stdout
     assert done.stdout.splitlines()[-1] == "driver returned 1"
