@@ -1,15 +1,89 @@
 # Stock llama.cpp conformance, December 2026
 
-**The shipped cache setting fails the prompt reuse case.** On December 2, 2026, five of the six cases passed and the
-prompt reuse case failed in each run. On December 4, two experimental settings passed all six cases. The stock-image
-condition of Gate G1 stays open.
+**With eight context checkpoints, the stock image passes all six cases.** On December 6, 2026, the model tests passed
+five times in sequence with `--ctx-checkpoints 8`, the setting that this change ships. The section
+"Eight checkpoints, 2026-12-06" records it. Before that, with `--ctx-checkpoints 0`, the prompt reuse case failed
+in each run of December 2. On December 4, two experimental settings passed all six cases.
+The stock-image condition of Gate G1 stays open until a nightly run passes on the image that the `dev` branch publishes.
 On December 6, the shipped revision and two newer llama.cpp versions each passed all six cases with `--ctx-checkpoints 8`.
 
 The pass of December 1, 2026 is a historical result: all six cases passed in 4.70 seconds, but the prompt reuse case
 of that day sent two identical prompts. The section "Run" records it.
 Experiment E-1 covers the engine revision decision (4.0 plan: Part 8, `8-roadmap.md`, Phase 1; Part 5, `5-experiments.md`, Experiment E-1).
 
-## Open defect for Gate G1: the cache is not reused for a shared start, 2026-12-02
+## Eight checkpoints, 2026-12-06
+
+Board item GF-294 changed both launchers from `--ctx-checkpoints 0` to `--ctx-checkpoints 8` (4.0 plan, Part 8, Phase 1, row 1.8).
+The [prompt cache replay report](prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget) gives the measurement behind the value 8.
+
+| Item | Value |
+|---|---|
+| Tested ATLAS branch revision | `963045018013967be4a002570cbe29d0a1c86f1c` |
+| CUDA image | `ghcr.io/inferstep/atlas-llama@sha256:300e0ca4b21c4b4650f8a9678085629bb384d04a5893e29324f1c6e2532b98b9`, the image of [Run](#run) |
+| Entrypoint | The file `services/inference/entrypoint-v3.1.sh` of the tested revision (SHA-256 `00b7a669df95133deca5d10dca02726cd8432ac3a161440d04a4e7769d14d771`), mounted over the entrypoint of the image |
+| Stock llama.cpp revision | `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`. The server logged `b1-2e97c5f`. |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Launch settings | 65,536 context tokens, two slots, the default cache types and batch sizes of the entrypoint |
+| Host memory limit | 10 GiB on the container, with no swap (`--memory 10g --memory-swap 10g`) |
+| Graphics card | NVIDIA GeForce RTX 5060 Ti, 16,311 MiB, driver 595.71.05. The server loaded all 49 layers on the card. |
+| Booking | `gpu-HX2J4B`, 30-minute limit. The command ran from 10:23:14 to 10:26:02 UTC: 0.047 card hours. |
+
+The image was not built again. No file in `services/inference` changed between the image build revision and the tested
+revision, except the one argument in the entrypoint. The run mounted the entrypoint of the branch, so the image and the
+branch differ in no other file of the image.
+
+The running server reported this command, and `/props` reported two slots of 32,768 tokens:
+
+```text
+/usr/local/bin/llama-server -m /models/gemma-4-12b-it-Q4_K_M.gguf -c 65536 -ctk f16 -ctv f16 --parallel 2
+--cont-batching -ngl 99 --fit off --host 0.0.0.0 --port 8080 --flash-attn on --mlock -b 1024 -ub 1024
+--slot-save-path /tmp/slots --ctx-checkpoints 8 --embeddings --pooling none --jinja
+--control-vector-scaled /models/ast_edit_steering.gguf:0.5
+```
+
+The entrypoint added the control vector because the mounted model folder holds one for this model.
+The runs of December 2 mounted the same folder.
+
+Each run is the full model group: the 30 tests of `tests/infrastructure/test_llm.py` and the six conformance cases.
+`scripts/tests_counted.py model` accepted each result file.
+
+| Run | Collected | Passed | Skipped | Processed prompt tokens on slot 0, first / second request |
+|---|---:|---:|---:|---|
+| 1 | 36 | 36 | 0 | 674 / 5 |
+| 2 | 36 | 36 | 0 | 674 / 5 |
+| 3 | 36 | 36 | 0 | 670 / 5 |
+| 4 | 36 | 36 | 0 | 671 / 5 |
+| 5 | 36 | 36 | 0 | 671 / 5 |
+
+**Memory.** The peak memory of the container was 6,547,529,728 bytes (6,244 MiB) of the 10,240 MiB limit.
+The kernel counted no memory limit event and no kill. These five runs use short prompts.
+They do not show the memory of long sessions; the replay report measures that.
+
+**Engine log.** Across the five runs the engine logged 6 checkpoint creations and 14 restorations.
+It also logged `forcing full prompt re-processing due to lack of cache data` 140 times.
+This run did not find which requests cause these lines. The second request of each prompt reuse pair is not one of them:
+it processed 5 tokens.
+
+**Commands.** On the graphics card machine, inside the booking:
+
+```bash
+docker run -d --name engine --gpus all -p 127.0.0.1:18294:8080 \
+  --memory 10g --memory-swap 10g --ulimit memlock=-1 \
+  -v "$ENTRYPOINT:/entrypoint.sh:ro" -v "$MODELS:/models:ro" \
+  -e MODEL_PATH=/models/gemma-4-12b-it-Q4_K_M.gguf -e CONTEXT_LENGTH=65536 -e PARALLEL_SLOTS=2 "$IMAGE"
+docker exec engine cat /proc/1/cmdline | tr '\0' ' '
+docker exec engine cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+```
+
+In the tested checkout, with pytest 9.1.1 and httpx 0.28.1, five times with `n` from 1 to 5:
+
+```bash
+export LLAMA_URL=http://127.0.0.1:18294 ATLAS_MODEL_NAME=gemma-4-12b-it-Q4_K_M ATLAS_CTX_SIZE=65536 ATLAS_PARALLEL_SLOTS=2
+python -m pytest -q -rA -m integration $(python scripts/tests_counted.py --files model) --junitxml="r$n.xml"
+python scripts/tests_counted.py model "r$n.xml"
+```
+
+## Defect with checkpoints off: the cache is not reused for a shared start, 2026-12-02
 
 **The stock image fails the prompt reuse case since the case sends two different ends.**
 The run of December 1, 2026 sent two identical prompts. An engine that reuses only an identical prompt passes that.
@@ -25,7 +99,7 @@ The case now sends two prompts with the same long start and different ends of eq
 - For each such request the engine logged `forcing full prompt re-processing due to lack of cache data (likely due to
   SWA or hybrid/recurrent memory ...)`, with `n_swa = 1024`.
 
-The stock-image condition of Gate G1 is not met until this case passes.
+With `--ctx-checkpoints 0`, the stock image does not pass this case. The section "Eight checkpoints, 2026-12-06" records the repair.
 
 ## Cache setting comparison, 2026-12-04
 
@@ -108,8 +182,8 @@ With eight checkpoints, the second request of each pair processed 5 tokens.
 The [E-1 report](experiment-e1-llama-pin.md#shared-prefix-cause-test-2026-12-06) gives the method, the token counts, the engine log lines and the bookings.
 
 **Decision on the shipped setting.** The setting to ship is `--ctx-checkpoints 8` on the current engine revision.
-On December 6, 2026, dev at `770e9e5678e5832654a0785633bac2f30a8e06a7` ships `--ctx-checkpoints 0`. Board item GF-294 holds the change to 8, and that change is not merged yet.
-The stock-image condition of Gate G1 stays open until dev ships the change and a nightly run passes on the new image.
+At the time of this test, dev at `770e9e5678e5832654a0785633bac2f30a8e06a7` had `--ctx-checkpoints 0`. The change of board item GF-294 sets 8 in both launchers, and the section "Eight checkpoints, 2026-12-06" records it.
+The stock-image condition of Gate G1 stays open until a nightly run passes on the new image.
 
 ## Run
 
