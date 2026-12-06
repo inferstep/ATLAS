@@ -42,6 +42,8 @@ SHA-256 is the file fingerprint used in this report.
 | Selected suite SHA-256 | `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f` |
 | Final candidate commit on the private branch | `2a0087b0baac45ea2ede0aa10133db241dc258da` |
 | Final candidate suite SHA-256 | `0210ce8c8aa8d027bbfc0289b307d0032697b3743de6316efec1c903f580fbda` |
+| Corrected selected private commit | `9f3909650952c2444dab0735cdc30e59cf4d6619` |
+| Corrected selected suite SHA-256 | `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde` |
 | Gemma 4 12B model and tokenizer file SHA-256 | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
 | Stock llama.cpp engine | Build 12921, commit `08dc1cea9e96f2f6fab5ba0dcb29d5f2b802090d` |
 | Stock engine image manifest for Linux x86-64 | `sha256:850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6` |
@@ -128,6 +130,62 @@ Across all attempts, 15 records were unverified. No grading check broke.
 | Final revision, calibration | 60 | 54 | 21 | 6 | 0 | 4.28 |
 | Selected tasks, calibration | 48 | 48 | 18 | 0 | 0 | 3.79 |
 
+## Correction of the number comparison
+
+The 24 checks compared each answer with the reference as JSON text.
+A whole number with a decimal point (5.0) then failed against the same number without it (5).
+The first comparison round of the three designs found the fault. Its run R007 failed with 166 correct values.
+
+Each check now uses one comparison function, with the same text in all 24 files.
+Two numbers are equal when they have the same exact value. The function uses no tolerance.
+True and false, text, null, lists and objects stay different types. A true or false value never equals a number.
+The author read the request and each later message of all 24 tasks before the change.
+No task (0 of 24) gives a rule for the decimal form of a result.
+
+The corrected private commit is `9f3909650952c2444dab0735cdc30e59cf4d6619`. Its parent is the selected private commit.
+The private tag `phase0-development-split-v2` points to it. The tag `phase0-development-split-v1` still points to the selected commit.
+The corrected suite SHA-256 is `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde`.
+The commit changes the 24 check files, the suite manifest and the private calibration note.
+No request text, starting workspace, control, expected value or limit changed.
+The grading sandbox image is the same as in the table of frozen inputs.
+The controls ran with evaluation harness commit `93ead40336da0cc290a1e0b064928ddecc4a8973`, which the comparison round uses. No harness file changed.
+
+All controls ran in the grading sandbox. All expected numbers are whole numbers, and 21 tasks have a number in their expected data.
+A negative control applies only when the expected data of a task has a place for the change.
+
+| Control | Required result | Applied | Result as required | No place in the expected data |
+| --- | --- | ---: | ---: | ---: |
+| Reference solution | Pass | 24 | 24 | 0 |
+| Wrong answer | Fail | 24 | 24 | 0 |
+| Untouched starting workspace | Fail | 24 | 24 | 0 |
+| Each whole number of the reference written with a decimal point | Pass | 21 | 21 | 0 |
+| One number changed by one | Fail | 21 | 21 | 0 |
+| One number written as text | Fail | 21 | 21 | 0 |
+| One number 1 or 0 replaced by true or false | Fail | 12 | 12 | 9 |
+| Two list items in another order | Fail | 9 | 9 | 12 |
+| One object with a missing key | Fail | 16 | 16 | 5 |
+
+The first line of each wrong-answer result still names the obligation that it misses.
+The output lines of the first three controls are the same with both tags in all 72 results.
+One task has whole numbers that a floating-point number cannot hold exactly. Its positive control left those numbers unchanged.
+
+The saved workspace of R007 fails with the tag v1 and passes with the tag v2.
+The same workspace with one value changed by one fails with the tag v2. Each check ran on a copy.
+
+The corrected checks scored the saved workspaces of the calibration again. No new model run was necessary.
+The six candidates outside the selection used the corrected check text with their own data. Nothing is committed for them.
+The limits of calls and tokens applied as before. The six unverified candidate runs stay unverified.
+
+| Run group | Runs | Changed results | Delivered before | Delivered after |
+| --- | ---: | ---: | ---: | ---: |
+| Final revision, calibration | 60 | 0 | 21 | 21 |
+| Selected tasks, calibration | 48 | 0 | 18 | 18 |
+
+The frozen selection rule gave the same 24 tasks: no quick pass, and a measured pair for each selected task.
+The selected runs keep 18 deliveries of 48: 12 short, four medium and two long. The target of 10 through 28 still holds.
+The 48 selected records keep their original suite fingerprint. Later runs use the corrected suite SHA-256.
+The first comparison round keeps its original scores. That round starts again with new seeds on the corrected suite.
+
 ## Resource use
 
 Each booking measures elapsed time from the experiment command's start through cleanup.
@@ -170,3 +228,5 @@ The ATLAS arms, confirmation split, and release benchmark remain untested here.
 - **Calibration after the correction.** The options were to combine records from two harness versions or to restart. A restart gives every scored run the same harness commit. The evaluation side keeps the first attempt for audit.
 - **Missing measurements.** The options were to rerun the affected seed or keep the original record. The original record preserves the sampling rule. Selection requires two measured runs per task.
 - **Second change round.** The options were to change the client settings or reduce the data handling work in the long tasks. The second option preserves the bare client and applies one difficulty change across a whole group.
+- **Number comparison.** The options were to compare numbers with a tolerance or by exact value. All expected numbers are whole numbers. Exact value keeps each wrong number detectable.
+- **Corrected suite.** The options were to move the first tag or to add a second tag. A second tag keeps the old records reproducible with the checks that scored them.

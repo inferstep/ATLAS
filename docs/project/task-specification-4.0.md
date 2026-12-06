@@ -189,6 +189,7 @@ A failed task is a result of the work. A broken check is a fault in the check. T
 - Exit 1 only when the work misses an obligation.
 - Catch each error inside the check. Print what failed, and exit 2. An uncaught error makes some runtimes exit 1, which reads as a failed task.
 - If the check compares the work with its own data, make it check that each path resolves inside `/w` (harness README, lines 42 to 44).
+- Compare numbers by value, not by their written form: `5.0` equals `5`. Apply a rule for the written form only when the request gives one. For each task with a whole number in its expected data, run a positive control that writes the number with a decimal point.
 - Make `grade` executable. Otherwise the harness records a broken check.
 
 The harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 88). The reason is cut to 200 characters (grading.py, lines 115 to 119). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, line 14; harness README, lines 85 and 86).
@@ -366,6 +367,7 @@ Before a task enters a split, its author confirms each item:
 - The three controls gave the required results (section 2). If the harness does not run the empty workspace control, the author ran it by hand (decision 15).
 - The first line of the wrong-answer control's result names the obligation that it misses.
 - Each obligation has a line in the check output.
+- The check compares numbers by value (section 2). For each task with a whole number in its expected data, the reference answer with a decimal point passed.
 - The task is ready for calibration (section 6).
 
 ## 10. Decisions
