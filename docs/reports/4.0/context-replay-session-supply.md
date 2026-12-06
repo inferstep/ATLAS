@@ -5,6 +5,7 @@ Nine of those ten runs reached a shared resource limit. One client exited with a
 
 For the context replay (experiment C1, step 1), use a separate collection of short opening tasks in the same client session.
 Pilot one session before spending time on the other nine. The replay has no pass or fail result yet.
+The collection is done: eight of nine attempts qualify, and ten qualifying sessions are not reached. See "Collection result".
 
 ## Where the runs stopped
 
@@ -89,3 +90,97 @@ PY
 
 Expected fingerprint: `cbaf8dbff3637a105fe977df7b76610e1d784638efeb51e040183ddf1c0a8e58`.
 From the repository root, run the loader check with `python3 scripts/research/phase0_recall_events.py --self-check`.
+
+The loader also prints the counts of a record folder. Each count of sessions, observed tasks and needs in this report comes from this command.
+
+```sh
+python3 scripts/research/phase0_recall_events.py --count RECORD_FOLDER
+```
+
+It prints the runs, the sessions with three or more observed tasks, the sessions with a delivered reply to task three, the observed tasks,
+the needs, the cut last replies with no event, and the calls with no result.
+A need is a name in a tool call that occurs earlier in the same session. A name is an identifier of six or more characters or the base name of a path.
+A cut last reply is a last reply that the output length limit cut inside a tool call. The loader gives it no event.
+A call with no result is a tool call whose result the client removed when it compacted the history. The loader keeps the call with an empty output.
+
+| Record set | Runs | Sessions with three or more observed tasks | Observed tasks | Needs | Cut last replies | Calls with no result |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full calibration | 60 | 0 | 61 | 1,589 | 0 | 0 |
+| Selected calibration | 48 | 0 | 49 | 1,342 | 0 | 0 |
+| Arm comparison, arm A | 55 | 0 | 55 | 1,034 | 2 | 1 |
+| Arm comparison, arm B | 56 | 0 | 57 | 1,138 | 1 | 0 |
+| Arm comparison, arm C | 55 | 0 | 55 | 586 | 0 | 0 |
+| New C1 collection | 9 | 9 | 27 | 43 | 0 | 0 |
+
+Fingerprint of the selected calibration: `3ba5b2ed5e8e0b1a5409a6fcad59e9b076fe9146cdaa5353995e715131d09582`.
+
+## The arm comparison has no three-task session
+
+The arm comparison is the Phase 0 run of the same suite with three arms (A, B and C). It was not complete when this count was made.
+The count uses a snapshot of 166 runs. Its fingerprint is `b172e98971d9e19bc15a14e7c40f2a34d40f1cde43253f305efebd07526bfba4`.
+The fingerprint is the SHA-256 of the manifest and the request files of arm A, then of arm B, then of arm C.
+
+The snapshot has no session with three observed tasks. The count command gives 0 for each arm.
+Twenty-two runs had three tasks scheduled: seven in arm A, eight in arm B and seven in arm C.
+Twenty-one of them stopped in task one. One run of arm B reached task two.
+Sixteen runs used all 30 model calls. In the other six, the client ended in task one before the harness sent task two.
+This command prints the tasks observed, the stop and the run count for the runs with three tasks scheduled. Run it in the folder of each arm.
+
+```sh
+jq -sr 'map(select(.messages >= 3) | [.messages_sent, .stop]) | group_by(.)[] | [.[0][], length] | @tsv' runs.jsonl
+```
+
+## Collection result
+
+Ten qualifying sessions: not reached. Eight sessions qualify.
+
+The collection used the private C1 suite at commit `b1fdf63ababf2271c3e092c50654f3da2794c63b`, made at 2026-12-06T09:47:15Z.
+The SHA-256 of its suite file is `843770495ef89aff130fb3b3983de453b2d5215c3453c1dd9f8fa8df77b025d0`.
+The suite has five scripts on the five candidate workspaces of the calibration. The commit also holds the order, the seeds and the check of a session.
+The loader and the count command were committed before the collection (commit `712b43bc`).
+
+A session qualifies only if three different scheduled prompts are in work requests under one session identifier,
+the third task has a delivered reply, and the request log is complete.
+The frozen check counts a reply as delivered when it has visible text or a tool call.
+
+| Attempt | Script | Seed | Messages sent | Tasks observed | Calls | Tokens | What ended the run | Qualifies |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 1 (pilot) | 1 | 9 | 3 | 3 | 8 | 39,734 | The client ended after task three. | yes |
+| 2 | 2 | 9 | 3 | 3 | 8 | 39,458 | The client ended after task three. | yes |
+| 3 | 3 | 9 | 3 | 3 | 8 | 39,973 | The client ended after task three. | yes |
+| 4 | 4 | 9 | 3 | 3 | 8 | 39,093 | The client ended after task three. | yes |
+| 5 | 5 | 9 | 3 | 3 | 9 | 45,630 | The client ended after task three. | yes |
+| 6 | 1 | 10 | 3 | 3 | 8 | 39,361 | The client ended after task three. | yes |
+| 7 | 2 | 10 | 3 | 3 | 9 | 49,624 | The client ended after task three. | yes |
+| 8 | 3 | 10 | 3 | 3 | 8 | 40,622 | The client ended after task three. | yes |
+| 9 | 4 | 10 | 3 | 3 | 7 | 37,284 | The client ended after task three. | no |
+| 10 | 5 | 10 | | | | | Not started. The collection stopped after attempt 9. | |
+
+Each call count includes one side call. No run reached a limit, and no request log has a gap.
+The eight qualifying sessions have 24 observed tasks and 40 needs. The nine recorded sessions have 27 observed tasks and 43 needs.
+The replay requires 500 needs (Part 5, section 5.7). The new sessions do not supply that number.
+The fingerprint of the new record set (nine runs) is `bf23a0acf3aa78cdce04575d8b4b3a61eb4e41eb549054216759b388b47da32c`.
+
+Attempt 9 is in the group "not decidable from the record" (Part 5, section 5.1, rule 5).
+Its reply to task three ended normally with status 200. The engine counted 2,949 generated tokens for it.
+The delivered reply holds 374 characters of reasoning text, no visible text and no tool call.
+The record does not show where the other generated tokens went. The engine log does not keep the generated text.
+One hypothesis is a fault in how the engine divides its output into reasoning, text and tool calls. No test of that hypothesis was made.
+If a reply with reasoning text only counts as delivered, nine sessions qualify. Ten are not reached with either reading.
+The frozen check stopped the collection at attempt 9, so attempt 10 was not started. No attempt was replaced or left out.
+
+The booking was one slot of 120 minutes on one GPU. It started at 2026-12-06T10:26:53Z and ended at 2026-12-06T10:39:35Z: 13 minutes used.
+These are the same as in the calibration: the harness commit `e991d4b2df74c1d68bac9018304215433f26b194`, arm A (the bare client),
+the model file (SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`), the stock engine from the same folder with the same start command,
+and the limits of 30 calls and 340,000 tokens.
+The engine reports build `b12921-08dc1cea9`. The three images are also the same: the engine image `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb`,
+the grader image `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`
+and the client image `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`.
+The differences are the suite (new scripts with new seeds) and the port of the engine.
+
+## Limits of the new sessions
+
+- The opening tasks are short by design. The sessions do not show how a long task uses earlier names.
+- The sessions are five scripts with two seeds each. They are not ten independent sessions.
+- The collection has one model and one client.
+- The nine sessions have 4.8 needs each on average. The calibration runs have 26.5.

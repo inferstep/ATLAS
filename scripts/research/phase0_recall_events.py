@@ -1,10 +1,16 @@
-"""Read Phase 0 work requests as user and turn events for the context replay."""
+"""Read Phase 0 work requests as user and turn events for the context replay, and count the needs.
+
+Usage: python3 phase0_recall_events.py --self-check
+       python3 phase0_recall_events.py --count RECORD_FOLDER
+"""
 from collections import Counter
 import json
+import os
 from pathlib import Path
+import re
 import sys
 
-from client_results import add_calls, arguments, reply_messages, user_kind, work_requests
+from client_results import add_calls, arguments, reply_calls, reply_messages, user_kind, work_requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 from phase0_compare import failed_call, result_text
@@ -25,7 +31,23 @@ def user_messages(messages, seen):
     seen |= visible
 
 
-def turn_calls(reply, next_messages):
+def call_output(call_id, later, gaps):
+    """The result of a delivered tool call. `later` holds the messages of each later work request, nearest first."""
+    if not call_id or not later:
+        raise ValueError("A delivered tool call has no matching result in the next work request")
+    for messages in later:
+        for message in messages:
+            if message["role"] == "tool" and message["tool_call_id"] == call_id:
+                return result_text(message)
+        calls = [call for message in messages for call in message.get("tool_calls") or []]
+        if messages is later[0] and any(call.get("id") == call_id for call in calls):
+            raise ValueError("A delivered tool call has no matching result in the next work request")
+    # The client compacted the history after the call: no request shows the call with its result.
+    gaps["calls with no result"] += 1
+    return ""
+
+
+def turn_calls(reply, later, gaps):
     chunks = []
     calls = {}
     for choice, message in reply_messages(reply):
@@ -38,34 +60,37 @@ def turn_calls(reply, next_messages):
         if not text:
             return []
         return [{"tool": "text", "input": {"text": text}, "output": "", "failed": False}]
-    results = {m["tool_call_id"]: result_text(m) for m in next_messages if m["role"] == "tool"}
     turn = []
     for key in sorted(calls):
         call = calls[key]
-        if not call["id"] or call["id"] not in results:
-            raise ValueError("A delivered tool call has no matching result in the next work request")
         tool = call["function"]["name"]
-        output = results[call["id"]]
+        output = call_output(call["id"], later, gaps)
         turn.append({"tool": tool, "input": arguments(call), "output": output, "failed": failed_call(tool, output)})
     return turn
 
 
 def session_events(work, messages_sent):
+    """The events of one session, and how many times each gap of the records occurred."""
     if not work or len({r["session"] for r in work}) != 1 or not work[0]["session"]:
         raise ValueError("Expected work requests from one client session")
     seen = Counter()
     events = []
+    gaps = Counter()
     for i, request in enumerate(work):
         events.extend(user_messages(request["body"]["messages"], seen))
         if request.get("refused") or request.get("withheld") or request.get("unfinished"):
             continue
-        next_messages = work[i + 1]["body"]["messages"] if i + 1 < len(work) else []
-        calls = turn_calls(request["reply"], next_messages)
+        later = [later_request["body"]["messages"] for later_request in work[i + 1:]]
+        if not later and request.get("finish_reason") == "length" and reply_calls(request["reply"]):
+            # The length limit cut the last reply inside a tool call. The call is not complete and has no result.
+            gaps["cut last replies with no event"] += 1
+            continue
+        calls = turn_calls(request["reply"], later, gaps)
         if calls:
             events.append(("turn", calls))
     if sum(seen.values()) != messages_sent:
         raise ValueError("The recorded user tasks differ from the number of messages the harness sent")
-    return events
+    return events, gaps
 
 
 def load_runs(folder):
@@ -80,7 +105,64 @@ def load_runs(folder):
             if run in seen:
                 raise ValueError("Duplicate run in the record set")
             seen.add(run)
-            yield row, session_events(work_requests(folder / path), row["messages_sent"])
+            events, gaps = session_events(work_requests(folder / path), row["messages_sent"])
+            yield row, events, gaps
+
+
+def names_in(text):
+    """The identifiers with structure: 6 characters or more, in camelCase or snake_case."""
+    found = set()
+    for word in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text):
+        if len(word) >= 6 and ("_" in word.strip("_") or re.search(r"[a-z][A-Z]", word)):
+            found.add(word)
+    return found
+
+
+def make_item(call):
+    given = call["input"]
+    path = given.get("path") or given.get("filePath") or ""
+    new_text = given.get("content") or given.get("newString") or ""
+    other = " ".join(str(given.get(key, "")) for key in ("command", "pattern", "oldString", "url", "query", "text"))
+    return {
+        "tool": call["tool"], "path": path,
+        "used": f"{path}\n{new_text}\n{other}",                       # what the model wrote in this call
+        "text": f"{call['tool']} {path}\n{other}\n{new_text}\n{call['output']}",
+    }
+
+
+def needs(events):
+    """The need rule of the context replay. For each turn: the names in its tool calls that occur earlier in the transcript."""
+    history = ""
+    for kind, payload in events:
+        if kind == "user":
+            history += "\n" + payload
+            continue
+        items = [make_item(call) for call in payload]
+        used = set()
+        for item in items:
+            if item["tool"] != "text":
+                used |= names_in(item["used"])
+                used |= {os.path.basename(item["path"])} - {""}
+        yield {name for name in used if name in history}
+        history += "\n" + "\n".join(item["text"] for item in items)
+
+
+def count(folder):
+    """The numbers of a record folder that the reports of the context replay give."""
+    totals = dict.fromkeys((
+        "runs", "sessions with 3 or more observed tasks", "sessions with a delivered reply to task 3",
+        "observed tasks", "needs", "cut last replies with no event", "calls with no result"), 0)
+    for _, events, gaps in load_runs(folder):
+        tasks = [position for position, (kind, _) in enumerate(events) if kind == "user"]
+        totals["runs"] += 1
+        totals["sessions with 3 or more observed tasks"] += len(tasks) >= 3
+        after_task_3 = tasks[2] + 1 if len(tasks) >= 3 else len(events)
+        totals["sessions with a delivered reply to task 3"] += after_task_3 < len(events) and events[after_task_3][0] == "turn"
+        totals["observed tasks"] += len(tasks)
+        totals["needs"] += sum(len(names) for names in needs(events))
+        for gap, times in gaps.items():
+            totals[gap] += times
+    return totals
 
 
 def self_check():
@@ -96,17 +178,54 @@ def self_check():
     second = {"session": "one", "body": {"messages": history},
               "reply": 'data: {"choices":[{"delta":{"content":"Bl"}}]}\n'
                        'data: {"choices":[{"delta":{"content":"ue."}}]}\ndata: [DONE]'}
-    assert session_events([first, second], 2) == [
+    read_turn = ("turn", [{"tool": "read", "input": {"path": "sample"}, "output": "blue", "failed": False}])
+    assert session_events([first, second], 2) == ([
         ("user", "Read the sample."),
-        ("turn", [{"tool": "read", "input": {"path": "sample"}, "output": "blue", "failed": False}]),
+        read_turn,
         ("user", follow_up),
         ("turn", [{"tool": "text", "input": {"text": "Blue."}, "output": "", "failed": False}]),
-    ]
-    assert session_events([first, dict(second, withheld=True)], 2)[-1] == ("user", follow_up)
+    ], Counter())
+    assert session_events([first, dict(second, withheld=True)], 2)[0][-1] == ("user", follow_up)
+
+    # (a) The length limit cut the last reply inside a tool call: no turn event, no error.
+    cut = dict(first, finish_reason="length")
+    assert session_events([cut], 1) == ([("user", "Read the sample.")], Counter({"cut last replies with no event": 1}))
+
+    # (b) The client compacted the history after the call: the next request holds no call and no result.
+    checkpoint = {"role": "user", "content": "<conversation-checkpoint>The sample was read."}
+    compacted = dict(second, body={"messages": [checkpoint]})
+    no_result = ("turn", [dict(read_turn[1][0], output="")])
+    events, gaps = session_events([first, compacted], 1)
+    assert events[1] == no_result and gaps == Counter({"calls with no result": 1})
+    # A later request has the result: the turn keeps it.
+    events, gaps = session_events([first, compacted, second], 2)
+    assert events[1] == read_turn and not gaps
+
+    # (c) Each other delivered call with no result is an error: the last reply is complete,
+    # or the next request holds the call with no result.
+    call_only = dict(second, body={"messages": [user, history[1]]})
+    for work in ([first], [first, call_only]):
+        try:
+            session_events(work, 1)
+        except ValueError as error:
+            assert "no matching result" in str(error)
+        else:
+            raise AssertionError("A delivered call with no result must stop the loader")
+
+    # The need rule: a name in a tool call is a need when it occurs earlier in the transcript.
+    assert names_in("call getUserName(x) in text_utils and ok") == {"getUserName", "text_utils"}
+    shell = {"tool": "shell", "input": {"command": "grep parse_row notes.txt"}, "output": "", "failed": False}
+    read = {"tool": "read", "input": {"path": "src/notes.txt"}, "output": "", "failed": False}
+    session = [("user", "Fix parse_row."), ("turn", [shell]), ("turn", [read]), ("turn", [dict(shell, tool="text")])]
+    assert list(needs(session)) == [{"parse_row"}, {"notes.txt"}, set()]
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--self-check"]:
-        sys.exit("Usage: python3 phase0_recall_events.py --self-check")
-    self_check()
-    print("Phase 0 recall loader self-check passed")
+    if sys.argv[1:] == ["--self-check"]:
+        self_check()
+        print("Phase 0 recall loader self-check passed")
+    elif len(sys.argv) == 3 and sys.argv[1] == "--count":
+        for name, number in count(Path(sys.argv[2])).items():
+            print(f"{name}: {number}")
+    else:
+        sys.exit(__doc__)
