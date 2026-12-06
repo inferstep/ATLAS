@@ -14,6 +14,9 @@ See [Second replay](#second-replay-the-seed-of-the-run-the-cache-state-and-the-t
 The design reference is Part 5, sections 5.1 and 5.7.
 The C1 collection is in the [session supply report](context-replay-session-supply.md).
 
+A third experiment replayed the title request of script 3 with seed 11. It reached the output limit in 3 of 3 replays.
+See [Title request replay](#title-request-replay-script-3-with-seed-11).
+
 ## The rule and the script
 
 The script is `scripts/research/phase0_silent_replies.py`.
@@ -320,6 +323,139 @@ The replay tested none of these.
   So the load, the time and the path through the relays are not necessary for it.
 - Not established: why the model generates empty thinking parts at these two points. See the hypotheses.
 - Not established: the cause of the other 33 silent replies.
+
+## Title request replay: script 3 with seed 11
+
+A title request is the side call with which the client asks the model for a session title.
+In attempt 4 of the second C1 collection (script 3, seed 11), two requests with a prompt of 501 tokens did not end.
+The run has no record. See "Second collection" in the [session supply report](context-replay-session-supply.md).
+This experiment sent the recorded title request of script 3 to the stock engine again, with the seeds 9, 10 and 11.
+
+Result: reproduced: 3 of 3. Each of the three replays with seed 11 reached the limit of 4,096 tokens.
+The three replays have the same 4,096 tokens. The thinking part repeats one unit and does not close.
+The reply is not a silent reply: the stream delivered the repeated text as reasoning text, and the longest pause is 1 second.
+
+### Setup
+
+The body is the recorded body of script 3, request 1, of the first C1 collection.
+The record of seed 9 and the record of seed 10 hold the same body: the two have one SHA-256.
+The body has 501 prompt tokens. The replay added an output limit of 4,096 tokens to it.
+
+The replay has two differences from the request of attempt 4:
+
+- The output limit is 4,096 tokens. The relay of the harness had sent `max_tokens` 340,000.
+- The slots do not hold the sessions of attempts 1 to 3. The driver erased the two slots before each pair.
+  The engine log of attempt 4 shows that the slot of the first title request was also empty.
+
+| Item | Value | Compared with `suite/collect2.sh` |
+|---|---|---|
+| Engine build | b12921-08dc1cea9 | same |
+| Runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` | same |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` | same |
+| Engine flags | `--parallel 2 -c 65536 --no-kv-unified --device CUDA0 -ngl 99 --verbosity 4 --fit off --flash-attn on -ctk f16 -ctv f16 -b 2048 -ub 2048 --jinja --cont-batching --ctx-checkpoints 0 --slot-save-path` | same |
+| Container name, port, log folder | new for this booking | different |
+| Engine properties | equal to the second collection in each field but the random media marker | same |
+| Path to the engine | direct | The request of attempt 4 went through the harness relay. |
+| Script | `scripts/research/phase0_silent_replies.py`, SHA-256 `455dc856581cf31b2a8aef7690aea3475d80f782bfc95ae1248dbda18279e55a` (commit `3b1fd459`) | |
+| Booking | `gpu-UG9D65`, 20 minutes requested, 2026-12-06 15:10:04 to 15:20:50 UTC, 10.8 minutes used, exit status 0 | one booking |
+
+The private suite commit `7c273052` holds the body file, the driver and the engine command.
+Its date is 2026-12-06 15:00:22 UTC, 9.7 minutes before the start of the booking.
+The driver imports `replay_pair` and `pair_row` from the script and writes each pair to its own file.
+The order of the seeds was frozen in the driver: 9, 10, 11, 11, 11. The stopping rule was three replays with seed 11.
+
+### Observed
+
+#### Control: seeds 9 and 10
+
+| Seed | Generated tokens, delivered request | Generated tokens, raw request | Recorded generated tokens | Finish reason | Pair |
+|---:|---:|---:|---:|---|---|
+| 9 | 574 | 574 | 574 | stop | valid |
+| 10 | 765 | 765 | 765 | stop | valid |
+
+The replay equals the record: each control gave the recorded number of generated tokens.
+In each control the thinking part opened one time and closed one time, and the reply has visible text (21 and 25 characters).
+
+#### Seed 11
+
+The rows are in the order of the run. No row is replaced or left out.
+
+| Replay | Generated tokens, delivered request | Generated tokens, raw request | Finish reason | Delivered characters: reasoning | text | tool call | Longest pause | Pair |
+|---:|---:|---:|---|---:|---:|---:|---:|---|
+| 1 | 4,096 | 4,096 | length | 14,640 | 0 | 0 | 1 s | valid |
+| 2 | 4,096 | 4,096 | length | 14,640 | 0 | 0 | 1 s | valid |
+| 3 | 4,096 | 4,096 | length | 14,640 | 0 | 0 | 1 s | valid |
+
+- Reproduced: 3 of 3.
+- The raw requests of the three replays have the same 4,096 token identifiers.
+- For each pair, the walk of the raw tokens along the delivered text used all of the delivered text.
+  So the raw output is the source of the delivered text, also where the two counts are equal only because of the limit.
+- Each of the 10 requests of the booking started with no cached prompt tokens (engine log of the booking).
+
+SHA-256 of the private pair files:
+
+| Pair | Seed | SHA-256 |
+|---:|---:|---|
+| 1 | 9 | `3d59993fdef941373e9b7a0add9ba4790752f73ecf0a06ddc8ebec6740ef0602` |
+| 2 | 10 | `65fa1cb2c4a7d9d99262e470408c609f33f7c104d7efdb959fde88bb9f4fce14` |
+| 3 | 11 | `4b3dc748a29a75c865336cf4268b0879e6771fc44f6ca52349719b70582ace96` |
+| 4 | 11 | `758b5c2ad920a6521d66832a7ed57d471780f6b95e3d885841077e3dba78327d` |
+| 5 | 11 | `03cf08fd872c2d743c308d12573fd1c77afe5fcf749d385c430fd91fd0feb8c0` |
+
+#### The class of the generated tokens of seed 11
+
+The three valid pairs are in class (a), text that repeats. The numbers are the same for each of the three pairs.
+
+- Kind of the unit: lines of reasoning text with words in quotation marks. The unit is not a template marker and not a line of signs.
+- Length of the unit: 22 tokens (79 characters).
+- Start: the exact repetition starts at token 2,390 and continues to the limit: 77.6 units in 1,707 tokens.
+  The unit occurs for the first time at token 2,279. The 4,096 tokens have only 241 different token identifiers.
+- The thinking part did not close. The raw output has one opening marker (`<|channel>`) at token 1 and no closing marker (`<channel|>`).
+- Tokens that the stream did not deliver: 2 of 4,096 (0.05 %), the opening marker and the word `thought` after it.
+  673 more tokens (16.4 %) are spaces only. The walk ignores spaces, so it cannot tell if the stream delivered them.
+
+#### The engine log of attempt 4
+
+- Task 7566 had a prompt of 501 tokens and started in an empty slot with no cached prompt tokens.
+  It generated 32,267 tokens in 787 seconds, until the window of the slot was full.
+- Four work requests came after it. The fourth ended at log time 19:29.695.
+- Task 40073 came at log time 19:31.999, 2.3 seconds after the fourth work request.
+  Its slot check gives 501 of 501 tokens equal to the start of the slot of task 7566. So its prompt is the prompt of task 7566.
+  The engine processed the full prompt again, with no cached prompt tokens. The task generated 27,212 tokens until the booking ended.
+- The relay sends each request to the engine one time (`scripts/eval/phase0_relay.py`, function `send_upstream`).
+  It adds the seed of the run to each model call (function `upstream_request`).
+- The first collection has one title request in each run of script 3 (seeds 9 and 10), not two.
+- The delivered stream of each replay with seed 11 holds 0 characters of text. So the client got no title text from this reply.
+
+### Hypotheses
+
+- (a) "The same class as the silent replies": not correct in one part. The thinking text repeats, as in hypothesis 1 of the first replay.
+  But the stream delivered the repeated text, and no pause is longer than 1 second. The replay does not explain a silent reply.
+- The repetition continued after token 4,096 in attempt 4, until the window was full. The replay stopped at 4,096 tokens, so it did not observe this.
+  The engine log agrees with it: task 7566 ended only when the window was full.
+- (b) The reason why the client sent the title request again is that the first reply gave no title. This stays a hypothesis.
+  The build did not read the rule in the source of the client (OpenCode 2.2.7).
+- Why seed 11 starts the repetition and seeds 9 and 10 do not is not known. No test of this was made.
+
+### Established causes
+
+A cause is established here only with a valid pair.
+
+- The title request of script 3 with seed 11 gives thinking text that repeats and does not close, on this engine build with this model file.
+  Three valid pairs with the same tokens show it. The request has no output limit in the harness, so nothing stopped the reply before the window was full.
+- The first 4,096 tokens of task 7566 and of task 40073 are this text. The same body, the same seed and a slot with no cached prompt tokens
+  gave the same tokens in 3 of 3 replays, and the controls gave the recorded token counts.
+- The client sent the same title request again. The engine log (the same 501 prompt tokens), the relay (one send for each request)
+  and the delivered stream (no title text) agree.
+- Attempt 4 moves from "not decidable from the record" to this cause for its two requests that did not end.
+  The group of attempt 4 by Part 5, section 5.1, rule 5 stays with the session supply report.
+
+### What the result does and does not show
+
+- It shows one request and one seed. It does not show how frequently a title request repeats its thinking text.
+- It does not show the tokens of attempt 4 after token 4,096.
+- It does not show a defect of the engine: the engine delivered what the model generated.
+- A repair is not part of this experiment.
 
 ## Open work
 
