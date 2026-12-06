@@ -5,7 +5,7 @@ Nine of those ten runs reached a shared resource limit. One client exited with a
 
 For the context replay (experiment C1, step 1), use a separate collection of short opening tasks in the same client session.
 Pilot one session before spending time on the other nine. The replay has no pass or fail result yet.
-The collection is done: eight of nine attempts qualify, and ten qualifying sessions are not reached. See "Collection result".
+The two collections are done. Ten qualifying sessions: reached. Eleven sessions qualify. See "Collection result" and "Second collection".
 
 ## Where the runs stopped
 
@@ -111,6 +111,7 @@ A call with no result is a tool call whose result the client removed when it com
 | Arm comparison, arm B | 56 | 0 | 57 | 1,138 | 1 | 0 |
 | Arm comparison, arm C | 55 | 0 | 55 | 586 | 0 | 0 |
 | New C1 collection | 9 | 9 | 27 | 43 | 0 | 0 |
+| Second C1 collection | 3 | 3 | 9 | 16 | 0 | 0 |
 
 Fingerprint of the selected calibration: `3ba5b2ed5e8e0b1a5409a6fcad59e9b076fe9146cdaa5353995e715131d09582`.
 
@@ -132,7 +133,8 @@ jq -sr 'map(select(.messages >= 3) | [.messages_sent, .stop]) | group_by(.)[] | 
 
 ## Collection result
 
-Ten qualifying sessions: not reached. Eight sessions qualify.
+Ten qualifying sessions: reached. Eleven sessions qualify: eight in the first collection and three in the second collection.
+The rest of this part is the first collection. It gave eight qualifying sessions, which is below ten.
 
 The collection used the private C1 suite at commit `b1fdf63ababf2271c3e092c50654f3da2794c63b`, made at 2026-12-06T09:47:15Z.
 The SHA-256 of its suite file is `843770495ef89aff130fb3b3983de453b2d5215c3453c1dd9f8fa8df77b025d0`.
@@ -178,9 +180,58 @@ the grader image `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b65
 and the client image `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`.
 The differences are the suite (new scripts with new seeds) and the port of the engine.
 
+## Second collection
+
+Ten qualifying sessions: reached. The two collections together have eleven qualifying sessions.
+
+The first collection ended with eight qualifying sessions. The second collection ran six more attempts in a registered order.
+It used the private C1 suite at commit `1137bce24d1cee8bd596d82b7fb6363221d1b8ba`, made at 2026-12-06T12:49:12Z.
+That commit adds only a second order file and a second collection script. The suite file, the tasks and the check of a session are not changed.
+
+| Attempt | Script | Seed | Messages sent | Tasks observed | Calls | Tokens | What ended the run | Qualifies |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 1 | 5 | 10 | 3 | 3 | 12 | 65,699 | The client ended after task three. | yes |
+| 2 | 1 | 11 | 3 | 3 | 8 | 40,861 | The client ended after task three. | yes |
+| 3 | 2 | 11 | 3 | 3 | 8 | 40,351 | The client ended after task three. | yes |
+| 4 | 3 | 11 | no record | no record | no record | no record | The booking ended during the run. | no |
+| 5 | 4 | 11 | | | | | Not started. Attempt 4 used the rest of the booking. | no |
+| 6 | 5 | 11 | | | | | Not started. Attempt 4 used the rest of the booking. | no |
+
+Each call count includes one side call. The three recorded runs reached no limit, and their request logs have no gap.
+The frozen check gives "yes" for attempts 1 to 3. It cannot read attempt 4, because the harness wrote no run row and no request log for it.
+No attempt was replaced or left out.
+
+Attempt 4 is in the group "not decidable from the record" (Part 5, section 5.1, rule 5).
+The harness writes the record of a run when the run ends. The booking ended first, so the run has no record.
+The engine log shows six requests in attempt 4. Two of them had a prompt of 501 tokens each.
+The first of the two generated until the window of 32,768 tokens was full. That took 13 minutes.
+The second generated for 11 minutes, until the booking ended. The four other requests ended in one to six seconds each.
+The engine log does not keep the generated text. The record does not show why the two replies did not end.
+No test of a cause was made. Attempts 5 and 6 did not run, so they have no group.
+
+The second record set has three runs. Its fingerprint is `e42110ee4d2f18e303e5ec602f7e2e750c12051d6e5700cc741e8840b286c0e1`.
+The fingerprint of the first record set is not changed.
+The eleven qualifying sessions have 33 observed tasks and 56 needs: 24 tasks and 40 needs in the first collection, 9 tasks and 16 needs in the second.
+
+The booking was one slot of 30 minutes on one GPU. It started at 2026-12-06T13:25:36Z and ended at 2026-12-06T13:56:10Z: 31 minutes.
+The booking system stopped the script at the end of the slot. The start is after the time of the suite commit.
+
+These are the differences from the first collection: the order file, the booking of 30 minutes, the record folder,
+the minute after which no attempt starts (20, not 100), and no stop on a session that does not qualify.
+The seeds are 10 and 11, not 9 and 10. The harness commit, the model file, the engine start command, the three images and the limits are the same.
+
+### How to read the minimum of 500 needs
+
+The replay requires ten three-task sessions and 500 needs (Part 5, section 5.7). The 500 needs are a number of the whole test set.
+The full calibration supplies 1,589 needs. The new sessions supply the three-task sessions, with 56 needs.
+The replay must give the found share of the three-task sessions as its own row, apart from the row of the whole test set.
+
 ## Limits of the new sessions
 
 - The opening tasks are short by design. The sessions do not show how a long task uses earlier names.
-- The sessions are five scripts with two seeds each. They are not ten independent sessions.
+- The scripts are five, with up to three seeds each. The sessions are not independent sessions.
+- The second collection started after the first collection ended below ten. Its order was not part of the first frozen suite.
+- The second collection did not stop on a session that did not qualify.
+- No count of a context method existed when the second collection started.
 - The collection has one model and one client.
-- The nine sessions have 4.8 needs each on average. The calibration runs have 26.5.
+- The twelve recorded sessions have 4.9 needs each on average. The calibration runs have 26.5.
