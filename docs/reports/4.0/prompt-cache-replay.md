@@ -454,7 +454,7 @@ The registration names these items:
   A failed start, a killed engine or a host or card memory failure ends the experiment with no other count and no other limit.
   Each booking starts at a boundary of the driver: no replay of one session in one form is cut.
 
-No stop rule applied. Available host memory before the four launches was 14,321, 14,305, 14,305 and 14,308 MiB.
+No stop rule applied. Available host memory before the four launches was 14,321, 14,305, 14,302 and 14,308 MiB.
 
 **One changed flag.** The image, engine build, model file, ten sessions, sampling, rotation of forms and replay driver are those of the run with 32 checkpoints.
 The replay driver fingerprint is the same: `bbd5cdbe22d51cb61943257b9679eefab7369f14b703a78cb05b41ffa37f330b`.
