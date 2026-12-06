@@ -15,6 +15,9 @@ from client_results import add_calls, arguments, reply_calls, reply_messages, us
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 from phase0_compare import failed_call, result_text
 
+CALLS_WITH_NO_RESULT = "calls with no result"
+CUT_LAST_REPLIES = "cut last replies with no event"
+
 
 def user_messages(messages, seen):
     """Count each task once, even when the client repeats or compacts history."""
@@ -63,7 +66,7 @@ def call_output(call_id, sent, later, gaps):
         if text is not None:
             return text
     # The client compacted the history after the call: no request shows the call with its result.
-    gaps["calls with no result"] += 1
+    gaps[CALLS_WITH_NO_RESULT] += 1
     return ""
 
 
@@ -103,7 +106,7 @@ def session_events(work, messages_sent):
         later = [later_request["body"]["messages"] for later_request in work[i + 1:]]
         if not later and request.get("finish_reason") == "length" and reply_calls(request["reply"]):
             # The length limit cut the last reply inside a tool call. The call is not complete and has no result.
-            gaps["cut last replies with no event"] += 1
+            gaps[CUT_LAST_REPLIES] += 1
             continue
         calls = turn_calls(request["reply"], request["body"]["messages"], later, gaps)
         if calls:
@@ -171,7 +174,7 @@ def count(folder):
     """The numbers of a record folder that the reports of the context replay give."""
     totals = dict.fromkeys((
         "runs", "sessions with 3 or more observed tasks", "sessions with a delivered reply to task 3",
-        "observed tasks", "needs", "cut last replies with no event", "calls with no result"), 0)
+        "observed tasks", "needs", CUT_LAST_REPLIES, CALLS_WITH_NO_RESULT), 0)
     for _, events, gaps in load_runs(folder):
         tasks = [position for position, (kind, _) in enumerate(events) if kind == "user"]
         totals["runs"] += 1
@@ -187,7 +190,8 @@ def count(folder):
 
 def self_check():
     follow_up = "Give its color."
-    user = {"role": "user", "content": "Read the sample."}
+    first_task = "Read the sample."
+    user = {"role": "user", "content": first_task}
     call = {"id": "read-1", "function": {"name": "read", "arguments": '{"path":"sample"}'}}
     first = {"session": "one", "body": {"messages": [user]},
              "reply": json.dumps({"choices": [{"message": {"tool_calls": [call]}}]})}
@@ -200,7 +204,7 @@ def self_check():
                        'data: {"choices":[{"delta":{"content":"ue."}}]}\ndata: [DONE]'}
     read_turn = ("turn", [{"tool": "read", "input": {"path": "sample"}, "output": "blue", "failed": False}])
     assert session_events([first, second], 2) == ([
-        ("user", "Read the sample."),
+        ("user", first_task),
         read_turn,
         ("user", follow_up),
         ("turn", [{"tool": "text", "input": {"text": "Blue."}, "output": "", "failed": False}]),
@@ -209,14 +213,14 @@ def self_check():
 
     # (a) The length limit cut the last reply inside a tool call: no turn event, no error.
     cut = dict(first, finish_reason="length")
-    assert session_events([cut], 1) == ([("user", "Read the sample.")], Counter({"cut last replies with no event": 1}))
+    assert session_events([cut], 1) == ([("user", first_task)], Counter({CUT_LAST_REPLIES: 1}))
 
     # (b) The client compacted the history after the call: the next request holds no call and no result.
     checkpoint = {"role": "user", "content": "<conversation-checkpoint>The sample was read."}
     compacted = dict(second, body={"messages": [checkpoint]})
     no_result = ("turn", [dict(read_turn[1][0], output="")])
     events, gaps = session_events([first, compacted], 1)
-    assert events[1] == no_result and gaps == Counter({"calls with no result": 1})
+    assert events[1] == no_result and gaps == Counter({CALLS_WITH_NO_RESULT: 1})
     # A later request has the result: the turn keeps it.
     events, gaps = session_events([first, compacted, second], 2)
     assert events[1] == read_turn and not gaps
