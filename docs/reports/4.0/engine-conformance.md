@@ -3,6 +3,7 @@
 **The shipped cache setting fails the prompt reuse case.** On December 2, 2026, five of the six cases passed and the
 prompt reuse case failed in each run. On December 4, two experimental settings passed all six cases. The stock-image
 condition of Gate G1 stays open.
+On December 6, the shipped revision and two newer llama.cpp versions each passed all six cases with `--ctx-checkpoints 8`.
 
 The pass of December 1, 2026 is a historical result: all six cases passed in 4.70 seconds, but the prompt reuse case
 of that day sent two identical prompts. The section "Run" records it.
@@ -90,6 +91,25 @@ and the suite. It restored a checkpoint on the second request of every pair.
 
 **Both experimental settings qualify for wider testing.** Experiment P0-6 owns the ten-session replay, the time and
 memory measurements, and the release setting decision.
+
+## Shared-prefix test on three engine versions, 2026-12-06
+
+Board item GF-579 ran the prompt reuse case on the shipped engine revision and on llama.cpp v1.1.1 and v1.1.0.
+Each version ran with `--ctx-checkpoints 0` and with `--ctx-checkpoints 8`, at 65,536 context tokens in two slots.
+
+| Version | `--ctx-checkpoints 0` | `--ctx-checkpoints 8` | Conformance suite with 8 |
+|---|---|---|---|
+| Shipped revision `2e97c5f9` | 0 of 5 pairs | 5 of 5 pairs | 6 passed, 0 skipped |
+| v1.1.1 | 0 of 5 pairs | 5 of 5 pairs | 6 passed, 0 skipped |
+| v1.1.0 | 0 of 5 pairs | 5 of 5 pairs | 6 passed, 0 skipped |
+
+**The setting `--ctx-checkpoints 0` causes the failure of the prompt reuse case, on each version.**
+With eight checkpoints, the second request of each pair processed 5 tokens.
+The [E-1 report](experiment-e1-llama-pin.md#shared-prefix-cause-test-2026-12-06) gives the method, the token counts, the engine log lines and the bookings.
+
+**Decision on the shipped setting.** The setting to ship is `--ctx-checkpoints 8` on the current engine revision.
+On December 6, 2026, dev at `770e9e5678e5832654a0785633bac2f30a8e06a7` ships `--ctx-checkpoints 0`. Board item GF-294 holds the change to 8, and that change is not merged yet.
+The stock-image condition of Gate G1 stays open until dev ships the change and a nightly run passes on the new image.
 
 ## Run
 
