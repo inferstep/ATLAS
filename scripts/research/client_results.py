@@ -21,24 +21,29 @@ def work_requests(path):
         return [row for line in stream if (row := json.loads(line))["kind"] == "work"]
 
 
-def reply_calls(reply):
-    """Join argument fragments by choice and call index, including unfinished calls."""
+def reply_messages(reply):
+    """Read assistant messages or stream fragments in the order they arrived."""
     frames = [line[5:].strip() for line in reply.splitlines() if line.startswith("data:")]
-    calls = {}
     for frame in frames or [reply]:
         if frame and frame != "[DONE]":
-            add_calls(json.loads(frame), calls)
-    return list(calls.values())
+            for choice in json.loads(frame).get("choices", []):
+                yield choice.get("index", 0), choice.get("delta") or choice.get("message") or {}
 
 
-def add_calls(frame, calls):
-    for choice in frame.get("choices", []):
-        message = choice.get("delta") or choice.get("message") or {}
-        for position, call in enumerate(message.get("tool_calls") or []):
-            key = choice.get("index", 0), call.get("index", position)
-            parts = calls.setdefault(key, {"name": "", "arguments": ""})
-            for field in parts:
-                parts[field] += call["function"].get(field) or ""
+def add_calls(choice_index, message, calls):
+    for position, call in enumerate(message.get("tool_calls") or []):
+        key = choice_index, call.get("index", position)
+        joined = calls.setdefault(key, {"id": "", "function": {"name": "", "arguments": ""}})
+        joined["id"] += call.get("id") or ""
+        for field in joined["function"]:
+            joined["function"][field] += (call.get("function") or {}).get(field) or ""
+
+
+def reply_calls(reply):
+    calls = {}
+    for choice, message in reply_messages(reply):
+        add_calls(choice, message, calls)
+    return [call["function"] for call in calls.values()]
 
 
 def arguments(call):
