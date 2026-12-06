@@ -84,6 +84,7 @@ def load_runs(folder):
 
 
 def self_check():
+    follow_up = "Give its color."
     user = {"role": "user", "content": "Read the sample."}
     call = {"id": "read-1", "function": {"name": "read", "arguments": '{"path":"sample"}'}}
     first = {"session": "one", "body": {"messages": [user]},
@@ -91,17 +92,17 @@ def self_check():
     history = [user, {"role": "assistant", "tool_calls": [call]},
                {"role": "tool", "tool_call_id": "read-1", "content": "blue"},
                {"role": "user", "content": "Your last response hit the output token limit."},
-               {"role": "user", "content": "Give its color."}]
+               {"role": "user", "content": follow_up}]
     second = {"session": "one", "body": {"messages": history},
               "reply": 'data: {"choices":[{"delta":{"content":"Bl"}}]}\n'
                        'data: {"choices":[{"delta":{"content":"ue."}}]}\ndata: [DONE]'}
     assert session_events([first, second], 2) == [
         ("user", "Read the sample."),
         ("turn", [{"tool": "read", "input": {"path": "sample"}, "output": "blue", "failed": False}]),
-        ("user", "Give its color."),
+        ("user", follow_up),
         ("turn", [{"tool": "text", "input": {"text": "Blue."}, "output": "", "failed": False}]),
     ]
-    assert session_events([first, dict(second, withheld=True)], 2)[-1] == ("user", "Give its color.")
+    assert session_events([first, dict(second, withheld=True)], 2)[-1] == ("user", follow_up)
 
 
 if __name__ == "__main__":
