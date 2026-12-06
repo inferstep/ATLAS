@@ -196,3 +196,213 @@ The text score adds numbers in the order of a Python set. `PYTHONHASHSEED=0` mak
 - The 11 qualifying sessions come from a small number of scripts with more than one seed. They are not 11 independent sessions.
 - The word vector table is for English text. Many words of code are not in it.
 - The arm comparison is a snapshot of 166 runs, made before that run was complete.
+
+## Result of the count
+
+The count is made. The method passes the decision rule on the main count.
+The agreement of the two labels is open: a review session makes the second labels, and a later change adds the agreement here.
+
+### How the count was made
+
+- The script is that of dev commit `d4382857`, with one more command, `--misses`. The change that adds `--misses` changes no function of the method.
+- The count ran on the evaluation server with Python 3.9 and `PYTHONHASHSEED=0`.
+- Before the count, the build made each of the four fingerprints of the part "Test set" again. Each one was equal to the registered fingerprint.
+  The SHA-256 of the word vector table was also equal to the registered one.
+- The build made the label file and recorded its SHA-256 before the first run of `--labels`, `--arms` or `--misses`.
+  The script refused no label, thus no label was repaired.
+
+### The arms on the main count
+
+This is the output of the registered command of the main count: the full calibration and the 11 qualifying sessions.
+
+sessions: 71
+
+| Arm | names found | names | at or below the cap | superseded, selected by the rank | superseded, in the last turns | packets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| turn scope | 1607 | 1645 | 532 | 0 | 164 | 532 |
+| full method, text match | 1629 | 1645 | 532 | 0 | 42 | 532 |
+| typed match | 1629 | 1645 | 532 | 0 | 42 | 532 |
+| graph step | 1629 | 1645 | 532 | 0 | 42 | 532 |
+| static embeddings | 1628 | 1645 | 532 | 0 | 42 | 532 |
+| rank only | 1645 | 1645 | 507 | 191 | 164 | 532 |
+
+### The arms on the 11 qualifying sessions
+
+This is the output of the registered command of the 11 qualifying sessions.
+
+sessions: 11
+
+| Arm | names found | names | at or below the cap | superseded, selected by the rank | superseded, in the last turns | packets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| turn scope | 56 | 56 | 45 | 0 | 1 | 45 |
+| full method, text match | 56 | 56 | 45 | 0 | 1 | 45 |
+| typed match | 56 | 56 | 45 | 0 | 1 | 45 |
+| graph step | 56 | 56 | 45 | 0 | 1 | 45 |
+| static embeddings | 56 | 56 | 45 | 0 | 1 | 45 |
+| rank only | 56 | 56 | 45 | 0 | 1 | 45 |
+
+### The arms on the subgroup of the arm comparison
+
+This is the output of the registered command of the subgroup. The subgroup is not in the decision.
+
+sessions: 166
+
+| Arm | names found | names | at or below the cap | superseded, selected by the rank | superseded, in the last turns | packets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| turn scope | 2681 | 2758 | 959 | 0 | 301 | 959 |
+| full method, text match | 2735 | 2758 | 959 | 0 | 76 | 959 |
+| typed match | 2735 | 2758 | 959 | 0 | 76 | 959 |
+| graph step | 2735 | 2758 | 959 | 0 | 76 | 959 |
+| static embeddings | 2735 | 2758 | 959 | 0 | 76 | 959 |
+| rank only | 2758 | 2758 | 944 | 340 | 301 | 959 |
+
+### The needs with no name
+
+The build session made the labels by hand, by the registered label rule. It labelled 43 tasks:
+the 33 tasks of the 11 qualifying sessions, and the 10 tasks of the first 10 runs of the full calibration. Each of these runs has one task.
+The label file has 357 needs and no label of the kind "none".
+
+- SHA-256 of the label file: `78f830d768977e91a2ab7aa98621e34b450da10ba31fb8a6fcbd9152b863f47a`
+
+This is the output of the registered `--labels` command on the label file.
+
+tasks: 43
+
+| Arm | rule: found of 247 | intent: found of 14 | paraphrase: found of 96 | found of the 27 that the full method with the text match misses |
+| --- | ---: | ---: | ---: | ---: |
+| turn scope | 247 | 14 | 94 | 27 |
+| full method, text match | 247 | 14 | 69 | 0 |
+| typed match | 247 | 14 | 69 | 0 |
+| graph step | 247 | 14 | 69 | 0 |
+| static embeddings | 247 | 14 | 69 | 0 |
+| rank only | 247 | 14 | 96 | 27 |
+
+The decision rule reads the three kinds together. This table adds the three columns of the kinds for each arm.
+
+| Arm | Needs with no name found | Needs with no name |
+| --- | ---: | ---: |
+| turn scope | 355 | 357 |
+| full method, text match | 330 | 357 |
+| typed match | 330 | 357 |
+| graph step | 330 | 357 |
+| static embeddings | 330 | 357 |
+| rank only | 357 | 357 |
+
+How the build session read the label rule:
+
+- "rule": a rule sentence of a user message is a need of each output that writes the thing that the rule governs.
+  That thing is an implementation, its tests, or an answer that states the rule. A rule on actions is a need of each output of its task.
+- "paraphrase": the output states, in its own form, a fact that an earlier event holds.
+  Examples are an answer from a file that was read, a file made from an earlier report, and a summary of a write.
+  A summary of a write needs the result line of the write, which says that the write had success. It also needs the written text when it repeats that text.
+- "intent": the output repairs or repeats an earlier action after an error. The source is the event with the error.
+
+### The misses of the main count
+
+The command `--misses` lists each name that the packet of the arm "full method, text match" does not hold.
+It takes the record arguments of the main count:
+
+```sh
+PYTHONHASHSEED=0 python3 scripts/research/context_replay.py --misses CALIBRATION qualifying C1_FIRST C1_SECOND
+```
+
+| Number | Value |
+| --- | --- |
+| Misses (lines of the output) | 16 |
+| Names minus names found of the arm "full method, text match" | 16 |
+| Sessions with a miss | 5 |
+| SHA-256 of the output | `eb83953a5a182d541d0a7eae88eb83b150573944386d8b561bf6c25635ee9c3d` |
+
+The 5 sessions with a miss are sessions of the full calibration. The list stays private.
+
+### The agreement of the two labels
+
+Open. No second label file exists yet.
+
+### Decision
+
+Each line reads the main count.
+
+| Line of the decision rule | Number | Line | Result |
+| --- | --- | --- | --- |
+| The method: share of the names found | 1629 of 1645 (99.0 %) | 97 % or more | reached |
+| The method: share of the packets at or below the cap | 532 of 532 (100 %) | 95 % or more | reached |
+| The method: packets with a region of a superseded item that the rank selected | 0 | 0 | reached |
+| Typed match: names found more than the method | 1629 of 1645 against 1629 of 1645 (0.0 points) | 1 point or more | not reached |
+| Typed match: needs with no name found | 330 of 357 | 1 of 4 or more | reached, see the next part |
+| Graph step: names found more than the method | 1629 of 1645 against 1629 of 1645 (0.0 points) | 1 point or more | not reached |
+| Graph step: needs with no name found | 330 of 357 | 1 of 4 or more | reached, see the next part |
+| Static embeddings: needs found of the needs with no name that the method misses | 0 of 27 | 1 of 4 or more | not reached |
+
+- Pass or fail: the method passes. It finds 1629 of 1645 names, 532 of 532 packets are at or below the cap, and the first superseded number is 0.
+- Typed match: not built. The difference to the arm "full method, text match" is 0.0 percentage points. It finds 330 of 357 needs with no name.
+  The next part gives the reason for "not built".
+- Graph step: not built. The difference to the arm "full method, text match" is 0.0 percentage points. It finds 330 of 357 needs with no name.
+  The next part gives the reason for "not built".
+- Static embeddings: the arm finds 0 of the 27 needs with no name that the method misses. No owner decision.
+- The share of the names is not below 97 %, thus the last line of the rule does not apply. No rule of the method changes.
+
+### A registered line that does not separate the arms
+
+The registered part reads "1 of 4 or more of the needs with no name" as a share of each need of the three kinds.
+This reading cannot tell if the typed match or the graph step adds something.
+The two arms change only the order of the old regions, and each other part of their packet is that of the arm "full method, text match".
+That arm finds 330 of 357 needs with no name without the typed match and without the graph step.
+
+The two results:
+
+| Reading | Typed match | Graph step | Result for each arm |
+| --- | --- | --- | --- |
+| As registered: the needs with no name found | 330 of 357 | 330 of 357 | built |
+| The needs found of the needs with no name that the method misses | 0 of 27 | 0 of 27 | not built |
+
+The decision above uses the second reading. By the first reading, each change of the order of the old regions is "built", also a change that does nothing.
+The registered part stays as it is.
+
+### Limits
+
+What the replay cannot show (Part 5, section 5.7 of the ATLAS 4.0 plan):
+
+- The model of the recorded sessions had the full transcript for each output. The replay does not show what a model does with a packet only.
+- A need is a name that the model wrote. Thus the replay cannot test a recall that the model starts after a miss.
+
+What the test set limits:
+
+- The 11 qualifying sessions are not independent: they come from 5 session scripts with more than one seed.
+  Each arm finds 56 of 56 names in them, thus they do not separate the arms. Each of the 16 misses is in the full calibration.
+- The three arms "typed match", "graph step" and "static embeddings" differ from the method only in the order of the old regions.
+  When each old region fits the room, the order changes nothing. The build did not count the packets in which an old region did not fit.
+  Thus the equal numbers of these arms do not show that the order has no effect in longer sessions.
+- The 43 labelled tasks are short. The build did not label a task of a long session.
+
+What the labels limit:
+
+- One session made the first labels, and it is a model, not a person. The agreement of the two labels is not measured yet.
+- The number of the needs depends on how the label session read the rule. The part "The needs with no name" gives that reading.
+- A private helper in the private folder read the 27 needs that the method misses. It is not a registered command.
+
+| The 27 needs with no name that the method misses | Needs |
+| --- | ---: |
+| The quote is the result line of a write | 26 |
+| The quote is the written text of a file | 1 |
+
+Observed:
+
+- The method misses 27 needs with no name, and the arms "turn scope" and "rank only" find each of them.
+- For 26 of them, the quote is the result line of a write, and the summary after the write is the output with the need.
+- For 1 of them, the quote is the written text of a file, and a later read of that file is between the write and the output.
+- The arm "static embeddings" finds 1628 names, and the method finds 1629.
+- The second superseded number is 42 for the method and 164 for the arm "turn scope". This number is information only.
+
+Established:
+
+- The frozen method puts one line in the last turns for a read or a write of a working file. The file copy holds the text of the file, not the result of the call.
+  Thus the packet does not hold the result line of such a write. This is in the code of the method.
+
+Not explained:
+
+- The build did not test if a model needs the result line of a write when the packet shows the write and the file copy.
+  The 26 misses are a need only by the reading of the label session.
+- The build did not examine which name the arm "static embeddings" misses, or why.
+- The build did not examine the cause of the 16 misses of names.
+- The count ran with one Python version. The build did not test if another version gives the same order of a set with `PYTHONHASHSEED=0`.
