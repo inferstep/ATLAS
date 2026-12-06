@@ -24,6 +24,10 @@ from urllib.request import Request, urlopen
 SILENT_SECONDS = 30
 # The frozen seeds of a replay. The replay of a request stops at its first valid silent pair.
 SEEDS = (1, 2, 3, 4, 5)
+# The keys of the counts and of the report row that more than one function uses.
+SILENT_REPLIES = "silent replies"
+TOOL_CALL = "tool call"
+VALID_PAIR = "valid pair"
 
 
 def frames(reply):
@@ -46,12 +50,12 @@ def delivered_parts(stream):
                 yield "text", delta["content"]
             for call in delta.get("tool_calls") or []:
                 function = call.get("function", {})
-                yield "tool call", function.get("name", "") + function.get("arguments", "")
+                yield TOOL_CALL, function.get("name", "") + function.get("arguments", "")
 
 
 def count_run(request_rows, totals):
     """Add the replies of one run to the totals of its arm."""
-    silent_before = totals["silent replies"]
+    silent_before = totals[SILENT_REPLIES]
     for line in request_rows:
         row = json.loads(line)
         tokens = row.get("completion_tokens")
@@ -60,10 +64,10 @@ def count_run(request_rows, totals):
         silent = longest_pause(frames(row["reply"])) >= SILENT_SECONDS
         totals["replies"] += 1
         totals["generated tokens"] += tokens
-        totals["silent replies"] += silent
+        totals[SILENT_REPLIES] += silent
         totals["tokens in silent replies"] += tokens * silent
     totals["runs"] += 1
-    totals["runs with a silent reply"] += totals["silent replies"] > silent_before
+    totals["runs with a silent reply"] += totals[SILENT_REPLIES] > silent_before
 
 
 def count(folder):
@@ -126,15 +130,15 @@ def pair_row(pair):
         "seed": pair["seed"],
         "generated tokens, delivered request": usage["completion_tokens"],
         "generated tokens, raw request": len(pair["raw_tokens"]),
-        "delivered characters": {kind: characters[kind] for kind in ("reasoning", "text", "tool call")},
+        "delivered characters": {kind: characters[kind] for kind in ("reasoning", "text", TOOL_CALL)},
         "longest pause, seconds": pause,
         "silent": pause >= SILENT_SECONDS,
         # A valid pair: the two requests have the same number of prompt tokens and of generated tokens.
-        "valid pair": (usage["prompt_tokens"], usage["completion_tokens"])
+        VALID_PAIR: (usage["prompt_tokens"], usage["completion_tokens"])
                       == (pair["raw_prompt_tokens"], len(pair["raw_tokens"])),
     }
     pieces = [pair["pieces"][str(token)] for token in pair["raw_tokens"]]
-    return row, undelivered(pieces, "".join(text for kind, text in parts if kind != "tool call"))
+    return row, undelivered(pieces, "".join(text for kind, text in parts if kind != TOOL_CALL))
 
 
 def post(route, body):
@@ -170,7 +174,7 @@ def replay(requests_file, number, out_folder, seeds):
         row, missing = pair_row(pair)
         print(json.dumps(row))
         print("not delivered:", "not decidable" if missing is None else missing.most_common(12))
-        if row["silent"] and row["valid pair"]:
+        if row["silent"] and row[VALID_PAIR]:
             break
 
 
@@ -189,7 +193,7 @@ def self_check():
                     json.dumps({"reply": ""})]
     totals = Counter()
     count_run(request_rows, totals)
-    assert totals == {"replies": 2, "silent replies": 1, "generated tokens": 8, "tokens in silent replies": 6,
+    assert totals == {"replies": 2, SILENT_REPLIES: 1, "generated tokens": 8, "tokens in silent replies": 6,
                       "runs": 1, "runs with a silent reply": 1}
 
     # The raw output has 6 tokens. The stream delivered 2 of them; a marker came 3 times and a line break 1 time.
@@ -197,8 +201,8 @@ def self_check():
             "pieces": {"5": "Plan", "6": " ok", "7": "<marker>", "8": "\n"}}
     row, missing = pair_row(pair)
     assert row == {"seed": 1, "generated tokens, delivered request": 6, "generated tokens, raw request": 6,
-                   "delivered characters": {"reasoning": 7, "text": 0, "tool call": 0},
-                   "longest pause, seconds": 40, "silent": True, "valid pair": True}
+                   "delivered characters": {"reasoning": 7, "text": 0, TOOL_CALL: 0},
+                   "longest pause, seconds": 40, "silent": True, VALID_PAIR: True}
     assert missing == {"<marker>": 3, "(spaces only)": 1}
     # A tool call is delivered as JSON, and the raw output has the model's own form: its pieces are counted apart.
     tool_stream = "\n".join([event(0, {"reasoning_content": "Plan"}),
@@ -208,11 +212,11 @@ def self_check():
                  "pieces": {"11": "Plan", "12": "<|tool_call>", "13": "call:read", "14": "{path:a}",
                             "15": "<tool_call|>", "16": "\n"}}
     row, missing = pair_row(tool_pair)
-    assert row["valid pair"]
+    assert row[VALID_PAIR]
     assert missing == {"(tool call)": 4, "(spaces only)": 1}
     # A raw output with one token less is not a valid pair, and it is not the source of the delivered text.
     row, missing = pair_row(dict(pair, raw_tokens=[5, 7, 7, 7, 8]))
-    assert not row["valid pair"] and missing is None
+    assert not row[VALID_PAIR] and missing is None
 
 
 if __name__ == "__main__":
