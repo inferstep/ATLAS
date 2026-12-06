@@ -42,8 +42,18 @@ RESULT = 8000           # characters of one call and its result in the turn scop
 RANK_ONLY_ROOM = 6000 + 32000    # characters of old regions in the arm "rank only"
 LINK_NAME = 6           # the graph step: a shorter defined name makes no link. The need rule has the same length.
 
-ARMS = ["turn scope", "full method, text match", "typed match", "graph step", "static embeddings", "rank only"]
+TURN_SCOPE = "turn scope"
+TEXT_MATCH = "full method, text match"
+TYPED_MATCH = "typed match"
+GRAPH_STEP = "graph step"
+STATIC_EMBEDDINGS = "static embeddings"
+RANK_ONLY = "rank only"
+ARMS = [TURN_SCOPE, TEXT_MATCH, TYPED_MATCH, GRAPH_STEP, STATIC_EMBEDDINGS, RANK_ONLY]
 KINDS = ["rule", "intent", "paraphrase"]    # the kinds of a need with no name
+# The keys of the counts of one packet and of one arm.
+SUPERSEDED_SELECTED = "superseded selected"
+SUPERSEDED_RECENT = "superseded recent"
+NAMES_FOUND = "names found"
 
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+")
 WORD_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
@@ -298,8 +308,8 @@ def full_method(users, items, task_start, turn, order):
     part["old"] = "\n".join(regions[number] for number in sorted(chosen))
     return {
         "parts": part, "text": "\n".join(part.values()), "chars": used(part),
-        "superseded selected": any(is_superseded(owners[number], newest_full) for number in chosen),
-        "superseded recent": any(text and is_superseded(item, newest_full) and not is_file_pointer(item, working)
+        SUPERSEDED_SELECTED: any(is_superseded(owners[number], newest_full) for number in chosen),
+        SUPERSEDED_RECENT: any(text and is_superseded(item, newest_full) and not is_file_pointer(item, working)
                                  for item, text in shown),
     }
 
@@ -410,7 +420,7 @@ def turn_scope(users, items, turn):
         texts.append("\n".join(regions[number] for number in chosen))
         superseded = superseded or (bool(chosen) and is_superseded(item, newest_full))
     text = "\n".join(users) + "\n" + "\n".join(texts)
-    return {"text": text, "chars": len(text), "superseded selected": False, "superseded recent": superseded}
+    return {"text": text, "chars": len(text), SUPERSEDED_SELECTED: False, SUPERSEDED_RECENT: superseded}
 
 
 def rank_only(users, items, turn):
@@ -426,8 +436,8 @@ def rank_only(users, items, turn):
     text = scope["text"] + "\n" + "\n".join(chosen_texts)
     return {
         "text": text, "chars": len(text),
-        "superseded selected": any(is_superseded(owners[number], newest_full) for number in chosen),
-        "superseded recent": scope["superseded recent"],
+        SUPERSEDED_SELECTED: any(is_superseded(owners[number], newest_full) for number in chosen),
+        SUPERSEDED_RECENT: scope[SUPERSEDED_RECENT],
         # The number "stale" of the original counts by equal text. Only `--compare` reads it.
         "stale": sum(1 for owner, region in zip(owners, regions)
                      if is_superseded(owner, newest_full) and region in chosen_texts),
@@ -439,12 +449,12 @@ def rank_only(users, items, turn):
 def packets(users, items, task_start, turn, table):
     """The packet of each arm before the output of this turn."""
     return {
-        "turn scope": turn_scope(users, items, turn),
-        "full method, text match": full_method(users, items, task_start, turn, text_order),
-        "typed match": full_method(users, items, task_start, turn, typed_order),
-        "graph step": full_method(users, items, task_start, turn, graph_order),
-        "static embeddings": full_method(users, items, task_start, turn, partial(embeddings_order, table)),
-        "rank only": rank_only(users, items, turn),
+        TURN_SCOPE: turn_scope(users, items, turn),
+        TEXT_MATCH: full_method(users, items, task_start, turn, text_order),
+        TYPED_MATCH: full_method(users, items, task_start, turn, typed_order),
+        GRAPH_STEP: full_method(users, items, task_start, turn, graph_order),
+        STATIC_EMBEDDINGS: full_method(users, items, task_start, turn, partial(embeddings_order, table)),
+        RANK_ONLY: rank_only(users, items, turn),
     }
 
 
@@ -479,10 +489,10 @@ def count_arms(sessions, table):
             for arm, packet in packets(users, items, task_start, turn, table).items():
                 totals[arm]["packets"] += 1
                 totals[arm]["names"] += len(names)
-                totals[arm]["names found"] += sum(name in packet["text"] for name in names)
+                totals[arm][NAMES_FOUND] += sum(name in packet["text"] for name in names)
                 totals[arm]["at or below the cap"] += packet["chars"] // 4 <= CAP_TOKENS
-                totals[arm]["superseded, selected by the rank"] += packet["superseded selected"]
-                totals[arm]["superseded, in the last turns"] += packet["superseded recent"]
+                totals[arm]["superseded, selected by the rank"] += packet[SUPERSEDED_SELECTED]
+                totals[arm]["superseded, in the last turns"] += packet[SUPERSEDED_RECENT]
     return totals
 
 
@@ -503,7 +513,7 @@ def selected_sessions(arguments):
 def arms_table(sessions, table):
     """The table of the arms, as lines of text."""
     totals = count_arms(sessions, table)
-    columns = ["names found", "names", "at or below the cap", "superseded, selected by the rank",
+    columns = [NAMES_FOUND, "names", "at or below the cap", "superseded, selected by the rank",
                "superseded, in the last turns", "packets"]
     lines = [f"sessions: {len(sessions)}", "| Arm | " + " | ".join(columns) + " |"]
     for arm in ARMS:
@@ -557,7 +567,7 @@ def arms_with_quote(label, events, table):
 def labels_table(labels, runs, table):
     """The table of the needs with no name, as lines of text: for each arm, the needs of each kind whose
     quote is in the packet, and how many of them the full method with the text match misses."""
-    method = "full method, text match"
+    method = TEXT_MATCH
     needs_of_kind = Counter()
     found = {arm: Counter() for arm in ARMS}
     for label in labels:
@@ -600,12 +610,12 @@ def agreement(first, second):
 
 def differing_parts(port, capped, uncapped):
     """The names of the parts where the port and the original scripts differ for one output."""
-    full, scope, control = port["full method, text match"], port["turn scope"], port["rank only"]
+    full, scope, control = port[TEXT_MATCH], port[TURN_SCOPE], port[RANK_ONLY]
     different = [name for name, text in capped.items() if full["parts"].get(name, "") != text]
     if scope["text"] != uncapped["recency"]:
         different.append("recency")
-    if control["text"] != uncapped["rank only"]:
-        different.append("rank only")
+    if control["text"] != uncapped[RANK_ONLY]:
+        different.append(RANK_ONLY)
     if control["stale"] != uncapped["stale"]:
         different.append("stale")
     return different
@@ -621,9 +631,9 @@ def compare(original_folder, record_folder):
         original_items = []
         for position, names, users, items, task_start, turn in session_turns(events):
             if names:
-                port = {"turn scope": turn_scope(users, items, turn),
-                        "full method, text match": full_method(users, items, task_start, turn, text_order),
-                        "rank only": rank_only(users, items, turn)}
+                port = {TURN_SCOPE: turn_scope(users, items, turn),
+                        TEXT_MATCH: full_method(users, items, task_start, turn, text_order),
+                        RANK_ONLY: rank_only(users, items, turn)}
                 capped = recall_cap.capped_packet(users, original_items, task_start, turn, recall_cap.VARIANTS["no map"])
                 parts = differing_parts(port, capped, recall_replay.packets(users, original_items, task_start, turn))
                 compared += 1
@@ -634,6 +644,16 @@ def compare(original_folder, record_folder):
     print(f"differences: {different}")
     if first:
         print(f"first difference: the part \"{first}\"")
+
+
+def check_typed_match():
+    # (b) Typed match: the region that defines a name of the query comes before a region with a higher text score.
+    regions = ["def parse_row(line): pass", "parse_row parse_row parse_row parse_row"]
+    query = "fix parse_row"
+    scores = text_scores(regions, query)
+    assert scores[1] > scores[0] > 0
+    assert text_order(regions, query, None) == [1, 0]
+    assert typed_order(regions, query, None) == [0, 1]
 
 
 def self_check():
@@ -656,19 +676,15 @@ def self_check():
     # (d) The read of turn 1 is older than the complete copy of turn 2: it is superseded.
     # The query has its name, but the full method does not select it. The rank alone does.
     assert is_superseded(items[0], newest_full_copies(items)) and "old_marker_name" in method_query(users, items)
-    assert "def old_marker_name" not in full["text"] and "def new_marker_name" in full["text"]
-    assert not full["superseded selected"] and not full["superseded recent"]
+    old_definition = "def old_marker_name"
+    assert old_definition not in full["text"] and "def new_marker_name" in full["text"]
+    assert not full[SUPERSEDED_SELECTED] and not full[SUPERSEDED_RECENT]
     control = rank_only(users, items, turn)
-    assert "def old_marker_name" in control["text"] and control["superseded selected"] and control["stale"] == 1
+    assert old_definition in control["text"] and control[SUPERSEDED_SELECTED] and control["stale"] == 1
     # In turn 3 the superseded read is in the last turns.
-    assert turn_scope(users[:1], items[:2], 3)["superseded recent"]
+    assert turn_scope(users[:1], items[:2], 3)[SUPERSEDED_RECENT]
 
-    # (b) Typed match: the region that defines a name of the query comes before a region with a higher text score.
-    regions = ["def parse_row(line): pass", "parse_row parse_row parse_row parse_row"]
-    scores = text_scores(regions, "fix parse_row")
-    assert scores[1] > scores[0] > 0
-    assert text_order(regions, "fix parse_row", None) == [1, 0]
-    assert typed_order(regions, "fix parse_row", None) == [0, 1]
+    check_typed_match()
 
     # (c) Graph step: the hit is a write of table.py. A read of the same file has no word of the query,
     # and gets half of the score of the hit. An item with no link gets no score.
@@ -699,8 +715,8 @@ def self_check():
     one_need = [events[:5] + [("turn", [dict(shell, input={"command": "grep old_marker_name"})])]]
     # Three outputs have one need each: notes.py two times, then old_marker_name. The requests have these names.
     totals = count_arms(one_need, table)
-    assert totals["turn scope"]["packets"] == 3 and totals["turn scope"]["names"] == 3
-    assert totals["full method, text match"]["names found"] == 3
+    assert totals[TURN_SCOPE]["packets"] == 3 and totals[TURN_SCOPE]["names"] == 3
+    assert totals[TEXT_MATCH][NAMES_FOUND] == 3
     assert arms_table(one_need, table)[2] == "| turn scope | 3 | 3 | 3 | 0 | 1 | 3 |"
 
     misses_self_check(events + one_need[0][5:])
@@ -710,7 +726,7 @@ def self_check():
     # has no word of the write, thus the embeddings order does not hold it.
     label = {"records": "r", "run": "1", "task": 2, "kind": "intent", "need_event": 10, "source_event": 2,
              "quote": "def new_marker_name"}
-    assert arms_with_quote(label, events, table) == ["full method, text match", "typed match", "graph step", "rank only"]
+    assert arms_with_quote(label, events, table) == [TEXT_MATCH, TYPED_MATCH, GRAPH_STEP, RANK_ONLY]
     try:
         arms_with_quote(dict(label, quote="not in the event"), events, table)
     except ValueError:
@@ -718,7 +734,7 @@ def self_check():
     else:
         raise AssertionError("A quote that is not in its source event must stop the count")
     # A second need at event 2: each arm finds it. The full method misses no need, thus the last column is 0.
-    turn_scope_misses = dict(label, need_event=2, source_event=1, quote="def old_marker_name")
+    turn_scope_misses = dict(label, need_event=2, source_event=1, quote=old_definition)
     titles = ("| Arm | rule: found of 0 | intent: found of 2 | paraphrase: found of 0 "
               "| found of the 0 that the full method with the text match misses |")
     assert labels_table([label, turn_scope_misses, dict(label, task=1, kind="none")], {("r", "1"): events}, table) == [
