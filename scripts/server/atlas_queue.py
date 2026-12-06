@@ -65,6 +65,7 @@ NOT_STARTED = 75
 JOB_CPUS = 6
 STOPPING_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 YIELD_REQUEST_LIFETIME = timedelta(hours=12)
+YIELD_REQUESTS_DIR = "yield.requests"
 
 
 def now() -> datetime:
@@ -103,7 +104,7 @@ def _yield_state_lock(queue: Path):
 
 def _sync_yield_file(queue: Path, reference_time: datetime) -> None:
     """Refresh <queue>/yield from the live per-caller requests, pruning expired or unreadable entries."""
-    requests_dir = queue / "yield.requests"
+    requests_dir = queue / YIELD_REQUESTS_DIR
     freshest: datetime | None = None
     if requests_dir.is_dir():
         for entry in list(requests_dir.iterdir()):
@@ -123,7 +124,7 @@ def _sync_yield_file(queue: Path, reference_time: datetime) -> None:
 def publish_yield_request(queue: Path, request_id: str) -> None:
     """Record this caller's yield request and update <queue>/yield to the freshest live timestamp."""
     with _yield_state_lock(queue):
-        requests_dir = queue / "yield.requests"
+        requests_dir = queue / YIELD_REQUESTS_DIR
         requests_dir.mkdir(exist_ok=True)
         asked = now()
         (requests_dir / request_id).write_text(asked.isoformat(timespec="seconds") + "\n", encoding="utf-8")
@@ -136,7 +137,7 @@ def withdraw_yield_request(queue: Path, request_id: str | None) -> None:
         return
     with _yield_state_lock(queue):
         try:
-            (queue / "yield.requests" / request_id).unlink()
+            (queue / YIELD_REQUESTS_DIR / request_id).unlink()
         except FileNotFoundError:
             return
         _sync_yield_file(queue, now())
