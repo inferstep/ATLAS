@@ -176,7 +176,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     "infra_error", so each attempted run has one row."""
     workspace = out / "workspaces" / run_id
     key = os.environ.get(KEY_ENV, "")
-    relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens,
+    relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
                   lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
                   engine_url="" if args.arm == "A" else args.engine_url)
     started = time.time()

@@ -298,7 +298,11 @@ those of the task specification of the 4.0 plan.
    call. The relay accepts a total only if it is the sum of the prompt tokens
    and the generated tokens of the same reply. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
-   that number. The relay knows the size of a prompt only from the reply. So
+   that number. A request that names no output limit gets the value of
+   `--output-tokens`, or what is left of `limit_tokens` if that is less. This
+   rule holds for each arm and for each kind of request. The records of P0-5
+   and of the two C1 collections were made before this rule: there, such a
+   request could generate all that was left of the run. The relay knows the size of a prompt only from the reply. So
    the relay holds each reply until it is complete. If the count then passed
    `limit_tokens`, the client gets the refusal text in place of the reply, and
    the record has `withheld`. The client thus does no action that the limit
