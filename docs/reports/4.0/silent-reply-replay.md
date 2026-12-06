@@ -8,11 +8,14 @@ For each seed it made the delivered stream and the raw output.
 Result: no silent reply came in 10 replays. Not reproduced: 0 of 5 for each request. No cause is established.
 The cause of attempt 9 of the C1 collection stays "not decidable from the record".
 
+A second replay reproduced the two silent replies and established their cause.
+See [Second replay](#second-replay-the-seed-of-the-run-the-cache-state-and-the-token-lines).
+
 The design reference is Part 5, sections 5.1 and 5.7.
 The C1 collection is in the [session supply report](context-replay-session-supply.md).
 
-A second experiment replayed the title request of script 3 with seed 11. It reached the output limit in 3 of 3 replays.
-See "Second experiment: the title request of script 3 with seed 11".
+A third experiment replayed the title request of script 3 with seed 11. It reached the output limit in 3 of 3 replays.
+See [Title request replay](#title-request-replay-script-3-with-seed-11).
 
 ## The rule and the script
 
@@ -155,13 +158,173 @@ SHA-256 of the private pair files:
 The script that ran in the booking has SHA-256 `7adb8950e8ba68381252a9e70b37436e1df5aaf4bf9c94be1e0f674cce56a0ab`.
 This is the file of commit `7114875f`.
 
-## Open work
+## Second replay: the seed of the run, the cache state and the token lines
 
-- Replay request 1 with seed 10, the seed that the relay sent with attempt 9.
-- Get the raw output from the same generation as the delivered stream, so that each pair is valid.
-- Find if the prototype of arm C sends a sampler seed to the engine.
+This part reports a second booking. It replaces the result of the first replay for the two requests.
 
-## Second experiment: the title request of script 3 with seed 11
+Result: the two silent replies came again in each repeat.
+The engine generated thinking parts with no text in them, many hundreds of times, and the stream has no event for such a part.
+This is the established cause of the two silent replies. Why the model generates these parts is not established.
+
+### Method
+
+- The replay sends the full recorded session, not one request. Before each repeat it erases the two engine slots, as the harness does before a run.
+- Each sent body is the recorded body plus three things: the seed of the run, the recorded allowance as the output limit,
+  and the request for the token count of the stream. This is what `upstream_request` of the harness relay sends.
+- The raw output of a request is the set of "next token" lines of the engine log for that request.
+  The engine writes one such line for each generated token at `--verbosity 5` (public engine source, `tools/server/server-context.cpp`).
+  So the raw output and the delivered stream come from one generation. The plain completion route is not used.
+- The detokenize route gives the text of each token identifier.
+- The requests go one at a time. The tasks with token lines in the engine log are thus the sent requests, in the order of sending.
+- The comparison of token text and delivered text uses the reasoning and the text of the stream.
+  The engine parses a tool call and writes it again as JSON, so the token text of a tool call is not equal to its delivered text.
+- A private driver did this. It imports `frames`, `longest_pause`, `delivered_parts` and `undelivered` from the script.
+  It used the script of commit `3b1fd459`, SHA-256 `455dc856581cf31b2a8aef7690aea3475d80f782bfc95ae1248dbda18279e55a`.
+
+CPU test before the booking: the same engine binary ran on the CPU with a small model (Qwen3.5 0.8B, Q4_K_M) and `--verbosity 5`.
+One request with a tool, seed 10, sent two times on erased slots:
+
+| Repeat | Generated tokens (`completion_tokens`) | Token lines | Delivered text equal to the first request |
+|---:|---:|---:|---|
+| 1 | 95 | 95 | yes |
+| 2 | 95 | 95 | yes |
+
+The pieces of the token lines hold the delivered reasoning in full. They hold the name and the argument of the delivered tool call in the tool format of the model.
+
+### Setup
+
+| Item | Value | Compared with `suite/collect.sh` of the C1 collection |
+|---|---|---|
+| Engine build | b12921-08dc1cea9 | same |
+| Runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` | same |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf` | same |
+| Engine flags | `--parallel 2 -c 65536 --no-kv-unified --device CUDA0 -ngl 99 --verbosity 5 --fit off --flash-attn on -ctk f16 -ctv f16 -b 2048 -ub 2048 --jinja --cont-batching --ctx-checkpoints 0 --slot-save-path` | different: `--verbosity 5` in place of `--verbosity 4` |
+| Size limit of the container log | `max-size=500m` | different: the collection had `max-size=12m` |
+| Container name, port, log folder | new for this booking | different |
+| Engine properties | equal to the C1 collection in each field but the random media marker | same |
+| Booking | `gpu-3NG229`, 30 minutes requested, 2026-12-06 15:21:34 to 15:34:00 UTC, 12.4 minutes used, exit status 0 | one booking |
+
+| Private file | SHA-256 | Last change (UTC) |
+|---|---|---|
+| Replay script | `c592632893ba3d0a7cb348ded4985ed9f6bb246fe90fb3d4f8b85e11f3827d9c` | 2026-12-06 15:08:21 |
+| Driver | `bb373bbb84e9baab519589b10109cce94f06d258a57ad7c380f7baf761082faf` | 2026-12-06 15:07:55 |
+| Engine log of the booking | `06049a361505707ede838281d801fa5453537644f251e51bc03d6f3604cb31e1` | written by the booking |
+
+The two files are older than the start of the booking. The engine log has 29,145 token lines. This is the sum of the generated tokens of all 27 requests.
+
+### Observed: the seed
+
+- The recorded body of the prototype has no seed.
+- The harness relay adds the seed of the run to each model call at the engine door (`scripts/eval/phase0_relay.py`, functions `admit` and `upstream_request`).
+  `admit` gives a call number to each call of the prototype to the engine. `upstream_request` adds the seed to each request with a call number.
+- The slot relay of the prototype is between the engine door and the engine. It adds the slot number to the body and keeps each other field, also the seed.
+- So the prototype of arm C sends no seed, and the engine gets the seed of the run from the harness: seed 4 for this run.
+- No engine log of the recorded runs shows the applied seed: the logs of the C1 collection, of the first replay and of the 18 bookings of P0-5 have no line with a seed.
+  The log of this booking, at `--verbosity 5`, shows the seed in the slot parameters: seed 10 and seed 4.
+- In the first replay, the pair for request 2 with seed 4 had 5,219 cached tokens and 1,672 generated tokens. The record had 0 cached tokens and 4,096 generated tokens.
+  So seed 4 with a full prompt cache gave another reply than seed 4 with an empty slot.
+
+### Observed: control, the C1 session
+
+Three repeats of attempt 9 of the C1 collection (script 4, seed 10), each on erased slots. Requests 1 to 6:
+
+| Repeat | Request | Generated tokens | Token lines | Recorded generated tokens | Cached tokens | Recorded cached tokens | Delivered text equal to the record |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 1 | 1 | 1,692 | 1,692 | 1,692 | 0 | 0 | yes |
+| 1 | 2 | 87 | 87 | 87 | 0 | 0 | yes |
+| 1 | 3 | 129 | 129 | 129 | 5,113 | 5,113 | yes |
+| 1 | 4 | 127 | 127 | 127 | 5,043 | 5,043 | yes |
+| 1 | 5 | 154 | 154 | 154 | 5,262 | 5,262 | yes |
+| 1 | 6 | 68 | 68 | 68 | 5,442 | 5,442 | yes |
+| 2 | 1 | 1,692 | 1,692 | 1,692 | 0 | 0 | yes |
+| 2 | 2 | 87 | 87 | 87 | 0 | 0 | yes |
+| 2 | 3 | 129 | 129 | 129 | 5,113 | 5,113 | yes |
+| 2 | 4 | 127 | 127 | 127 | 5,043 | 5,043 | yes |
+| 2 | 5 | 154 | 154 | 154 | 5,262 | 5,262 | yes |
+| 2 | 6 | 68 | 68 | 68 | 5,442 | 5,442 | yes |
+| 3 | 1 | 1,692 | 1,692 | 1,692 | 0 | 0 | yes |
+| 3 | 2 | 87 | 87 | 87 | 0 | 0 | yes |
+| 3 | 3 | 129 | 129 | 129 | 5,113 | 5,113 | yes |
+| 3 | 4 | 127 | 127 | 127 | 5,043 | 5,043 | yes |
+| 3 | 5 | 154 | 154 | 154 | 5,262 | 5,262 | yes |
+| 3 | 6 | 68 | 68 | 68 | 5,442 | 5,442 | yes |
+
+The replay is equal to the record up to request 7: each of the 18 rows has the recorded numbers and the recorded text. No row has a difference between token lines and generated tokens.
+
+### Observed: request 7 of the C1 session
+
+The rows are in the order of the run. No row is replaced or left out. The record has 2,949 generated tokens and 5,155 cached tokens.
+
+| Repeat | Generated tokens | Token lines | Cached tokens | Finish reason | Delivered characters: reasoning | text | tool call | Longest pause | Silent | Delivered text equal to the record |
+|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---|
+| 1 | 2,949 | 2,949 | 5,155 | stop | 374 | 0 | 0 | 71 s | yes | yes |
+| 2 | 2,949 | 2,949 | 5,155 | stop | 374 | 0 | 0 | 70 s | yes | yes |
+| 3 | 2,949 | 2,949 | 5,155 | stop | 374 | 0 | 0 | 71 s | yes | yes |
+
+Request 7: reproduced: 3 of 3. The recorded pause is 69 seconds. The three repeats have the same token identifiers.
+
+### Observed: the arm C session
+
+Three repeats of the replayed run of P0-5 arm C (seed 4), each on erased slots. The requests are the two calls of the prototype to the engine, with the recorded slot number: request 3 on slot 1, request 4 on slot 0.
+The record of request 3 has 413 generated tokens. The record of request 4 has 4,096 generated tokens and 0 cached tokens.
+
+| Repeat | Request | Generated tokens | Token lines | Cached tokens | Finish reason | Delivered characters: reasoning | text | tool call | Longest pause | Silent | Delivered text equal to the record |
+|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---|
+| 1 | 3 | 413 | 413 | 0 | stop | 1,526 | 28 | 0 | 1 s | no | yes |
+| 1 | 4 | 4,096 | 4,096 | 0 | length | 0 | 9 | 0 | 52 s | yes | yes |
+| 2 | 3 | 413 | 413 | 0 | stop | 1,526 | 28 | 0 | 1 s | no | yes |
+| 2 | 4 | 4,096 | 4,096 | 0 | length | 0 | 9 | 0 | 53 s | yes | yes |
+| 3 | 3 | 413 | 413 | 0 | stop | 1,526 | 28 | 0 | 1 s | no | yes |
+| 3 | 4 | 4,096 | 4,096 | 0 | length | 0 | 9 | 0 | 52 s | yes | yes |
+
+Request 4 of arm C: reproduced: 3 of 3. The recorded pause is 51 seconds. The three repeats have the same token identifiers.
+
+The control was equal to the record, and the two silent replies came again in each repeat.
+So the recorded session on erased slots with the seed of the run is sufficient to get the silent reply.
+The first replay did not get it, because it had other seeds or another cache state.
+
+### Observed: the tokens that the stream did not deliver
+
+Each of the six silent replies has a complete set of token lines. No token renders as empty text. Each of the six is class (a): text that the stream does not hold.
+The marker `<|channel>` opens a thinking part and the marker `<channel|>` closes it.
+An empty thinking part is these four tokens: `<|channel>`, the word `thought`, a line break, `<channel|>`.
+
+| Reply | Kind of the text | Starts at token | Thinking part closed before it | Tokens not delivered | Share of the generated tokens |
+|---|---|---:|---|---:|---:|
+| Request 7 of the C1 session | 710 empty thinking parts, one after the other, and the start of one more | 91 | yes, at token 90 | 2,843 of 2,949 (tokens 91 to 2,933) | 96.4 % |
+| Request 4 of arm C | empty thinking parts from the first token; later the start of a thinking part and a line of 11 hyphens, 364 times, up to the output limit | 1 | no thinking part with text came before it | 4,093 of 4,096 | 99.9 % |
+
+- Request 7 of the C1 session: tokens 1 to 89 are one thinking part with text, and the stream delivered it as reasoning.
+  Then the stream had no event for 70 or 71 seconds. Tokens 2,934 to 2,948 are a line of 11 hyphens and a short text in a thinking part that does not close.
+  The stream delivered them as reasoning. Token 2,949 ends the turn. The reply has no answer text and no tool call.
+- Request 4 of arm C: tokens 1 to 2,000 are 500 empty thinking parts. The stream had no event for 49 or 50 seconds.
+  Token 2,001 is one sign that is not a marker. The stream delivered it and the two tokens after it as 9 characters of text.
+  Tokens 2,004 to 4,096 are more empty thinking parts, some signs, and from token 2,275 the hyphen line in a thinking part that does not close.
+  The stream had no other event for 52 or 53 seconds, up to the output limit.
+- The count of not delivered tokens includes the markers and the word `thought`: the engine does not deliver them in a normal reply either.
+
+### Hypotheses of the second replay
+
+The replay tested none of these.
+
+1. The rendered prompt of the two requests makes a new thinking part the most probable next text after a closed one. No experiment changed the prompt.
+2. The sampler settings permit the loop: the engine log shows the sampler of each of the 27 requests with a repeat penalty of 1.000 and no other penalty for repeated tokens.
+3. The state of the prompt cache changes the sampled tokens with the same seed.
+   The first replay agrees with this (1,672 tokens with a full cache, 4,096 with an empty slot), but one pair does not establish it.
+4. The other 33 silent replies of the records have the same cause. No other reply was replayed.
+
+### Established causes of the second replay
+
+- Attempt 9 of the C1 collection: the cause of the silent reply is established.
+  The engine generated 710 empty thinking parts after the first thinking part, and the stream of the engine has no event for an empty thinking part.
+  The client thus got no event for about 70 seconds while the engine generated 2,843 tokens.
+- Request 4 of the replayed run of P0-5 arm C (seed 4): the cause of the silent reply is established. It is the same: empty thinking parts from the first token up to the output limit.
+- Established for the two requests: the reply is a function of the session, the seed of the run and the erased slots. It came 3 of 3 times with the same token identifiers.
+  So the load, the time and the path through the relays are not necessary for it.
+- Not established: why the model generates empty thinking parts at these two points. See the hypotheses.
+- Not established: the cause of the other 33 silent replies.
+
+## Title request replay: script 3 with seed 11
 
 A title request is the side call with which the client asks the model for a session title.
 In attempt 4 of the second C1 collection (script 3, seed 11), two requests with a prompt of 501 tokens did not end.
@@ -266,7 +429,7 @@ The three valid pairs are in class (a), text that repeats. The numbers are the s
 
 ### Hypotheses
 
-- (a) "The same class as the silent replies": not correct in one part. The thinking text repeats, as in hypothesis 1 of the first experiment.
+- (a) "The same class as the silent replies": not correct in one part. The thinking text repeats, as in hypothesis 1 of the first replay.
   But the stream delivered the repeated text, and no pause is longer than 1 second. The replay does not explain a silent reply.
 - The repetition continued after token 4,096 in attempt 4, until the window was full. The replay stopped at 4,096 tokens, so it did not observe this.
   The engine log agrees with it: task 7566 ended only when the window was full.
@@ -293,3 +456,11 @@ A cause is established here only with a valid pair.
 - It does not show the tokens of attempt 4 after token 4,096.
 - It does not show a defect of the engine: the engine delivered what the model generated.
 - A repair is not part of this experiment.
+
+## Open work
+
+The second replay did the three points of the first replay: the replay with seed 10, the raw output from the same generation, and the seed of arm C.
+
+- Find why the model generates empty thinking parts at the two replayed points.
+- Replay the other 27 silent replies of P0-5 arm C and the 6 of the other record sets, or find a rule that decides the cause from the recorded stream.
+- Decide the repair: a reply that is a run of empty thinking parts uses the output limit and gives the client no event.

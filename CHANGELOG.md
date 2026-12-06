@@ -76,13 +76,32 @@ default image, with the 30 tests of `test_llm.py`.
   the finish.
 - The cache test sends two prompts with the same long start and different ends
   of equal token length. The slot number of each reply must be the integer 0.
-  **This test fails on the default image:** the engine processes the second
-  prompt completely again (674 and 674 tokens). So the nightly run of the model
-  tests is red until the defect is repaired. The defect is recorded for Gate G1
-  in [the conformance report](docs/reports/4.0/engine-conformance.md).
+  This test failed on the default image while the launchers set
+  `--ctx-checkpoints 0`: the engine processed the second prompt completely
+  again (674 and 674 tokens). See "Changed: llama-server keeps eight context
+  checkpoints" below and
+  [the conformance report](docs/reports/4.0/engine-conformance.md).
 - Without the client package `httpx`, a run skips the six tests.
 
 Nothing changes for a user of ATLAS.
+
+### Changed: llama-server keeps eight context checkpoints
+
+Both launchers (`services/inference/entrypoint-v3.1.sh` and
+`scripts/install/atlas-llama-macos.sh`) now start llama-server with
+`--ctx-checkpoints 8`. The value was 0.
+
+- With 0, the engine processed a whole prompt again when only its end changed.
+  With 8, it restores the shared start: in the prompt reuse test the second
+  request processed 5 tokens, not 674.
+- Checkpoints use host memory, not VRAM, for each slot. Measured with two slots
+  of 32,768 tokens: at most 320 MiB for one checkpoint, and 2,625 to 3,917 MiB
+  of host memory at the end of a ten-session replay. Other slot counts and slot
+  sizes are estimates only. If you set `ATLAS_LLAMA_MEM`, include this memory.
+  See [CONFIGURATION.md](docs/guides/CONFIGURATION.md).
+- On the default CUDA image, the 36 model tests passed five times in sequence
+  ([conformance report](docs/reports/4.0/engine-conformance.md)).
+- The entrypoint comes from your checkout: run `git pull`.
 
 ### Changed: the inference images build stock llama.cpp
 
