@@ -85,6 +85,29 @@ default image, with the 30 tests of `test_llm.py`.
 
 Nothing changes for a user of ATLAS.
 
+### Changed: the inference images build llama.cpp v1.1.1
+
+The three Dockerfiles (CUDA, ROCm, Vulkan) pin llama.cpp at
+`1579b02545274244eb159d204218d8dfab37baf0`, which is release v1.1.1. The pin
+was `2e97c5f9`. The
+[E-1 report](docs/reports/4.0/experiment-e1-llama-pin.md#move-to-v111-2026-12-06)
+gives the decision and the measurements.
+
+**What users will notice.**
+
+- llama.cpp v1.1.1 removed the flag `--mlock`. The start script
+  (`services/inference/entrypoint-v3.1.sh`) now gives `--load-mode mmap+mlock`,
+  which is the same behavior: the engine maps the model file and locks it in
+  RAM. The script comes from your checkout: run `git pull` before you start a
+  new image. An old script does not start the new image, and the new script
+  does not start an old image.
+- llama-server answers a request body that is not valid JSON with HTTP 400. The
+  earlier pin answered 500.
+- `/props` and `system_fingerprint` report the build `b1-1579b02`.
+- The research build (`HIDDEN_STATES_PATCH=1`) continues to work:
+  `services/inference/patches/expose-hidden-states.patch` is ported to v1.1.1.
+- No AMD card ran the ROCm image, and no Mac built or ran this version.
+
 ### Changed: llama-server keeps eight context checkpoints
 
 Both launchers (`services/inference/entrypoint-v3.1.sh` and
@@ -106,8 +129,8 @@ Both launchers (`services/inference/entrypoint-v3.1.sh` and
 ### Changed: the inference images build stock llama.cpp
 
 The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
-llama.cpp at the pinned commit with no change to its source. The pin stays at
-`2e97c5f9`. The default lens score does not change: it reads `/embedding`
+llama.cpp at the pinned commit with no change to its source. That change kept the
+pin at `2e97c5f9`. The default lens score does not change: it reads `/embedding`
 without the extension.
 
 - `atlas asa build`, and the `layer` option of `/internal/lens/score-per-step`,

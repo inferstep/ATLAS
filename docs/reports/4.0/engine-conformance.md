@@ -6,6 +6,7 @@ five times in sequence with `--ctx-checkpoints 8`, the setting that this change 
 in each run of December 2. On December 4, two experimental settings passed all six cases.
 The stock-image condition of Gate G1 stays open until a nightly run passes on the image that the `dev` branch publishes.
 On December 6, the shipped revision and two newer llama.cpp versions each passed all six cases with `--ctx-checkpoints 8`.
+Board item GF-608 then moved the images to llama.cpp v1.1.1 (`1579b02545274244eb159d204218d8dfab37baf0`). The image that it built from the branch passed the 36 model tests; the [E-1 report](experiment-e1-llama-pin.md#move-to-v111-2026-12-06) records that run. The sections below keep the results of the earlier revision `2e97c5f9`.
 
 The pass of December 1, 2026 is a historical result: all six cases passed in 4.70 seconds, but the prompt reuse case
 of that day sent two identical prompts. The section "Run" records it.

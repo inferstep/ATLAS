@@ -368,7 +368,7 @@ docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
 docker compose up -d llama-server --no-deps
 ```
 
-The prebuilt GHCR images need no local build. Build only when you need an architecture that is newer than the published image. A newer llama.cpp can remove a flag that the start script gives; if the server does not start, read `docker compose logs llama-server`.
+The prebuilt GHCR images need no local build. Build only when you need an architecture that is newer than the published image. A newer llama.cpp can remove a flag that the start script gives; if the server does not start, read `docker compose logs llama-server`. The start script gives `--load-mode mmap+mlock`, the flag that replaced `--mlock` in llama.cpp v1.1.1. A llama.cpp commit that does not know `--load-mode` does not start with this script.
 
 To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree.
 
