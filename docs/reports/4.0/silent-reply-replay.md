@@ -52,7 +52,7 @@ The first part is correct for the record. The second part is not correct for the
 - The request record keeps the body that the client sent. That body has no sampler seed.
 - The harness relay adds the seed of the run to each model call (`scripts/eval/phase0_relay.py`, function `upstream_request`).
   The harness commits of the C1 collection and of P0-5 both have this line.
-- Attempt 9 of the C1 collection is run c04-A-s10. Its seed of the run is 10. The relay sent seed 10 to the engine with request 7.
+- Attempt 9 of the C1 collection used script 4 with seed 10 as the seed of the run. The relay sent seed 10 to the engine with request 7.
 - The arm C request is a call of the prototype to the engine. Its recorded body has no seed.
 - No engine log records the seed that the engine applied.
 
@@ -68,7 +68,7 @@ and the same limit of 4,096 tokens. The template route of the engine renders the
 The plain completion route returns the token identifiers. The detokenize route gives the text of each token.
 The engine document at build b12921 gives these three routes.
 
-Request 1 is c04-A-s10, request 7, of the C1 collection (attempt 9). Request 2 is d01-C-s4, request 4, of P0-5 arm C.
+Request 1 is request 7 of attempt 9 of the C1 collection (script 4, seed 10). Request 2 is request 4 of one run of P0-5 arm C (seed 4).
 The rows are in the order of the run.
 
 | Request | Seed | Generated tokens, delivered request | Generated tokens, raw request | Delivered characters: reasoning | text | tool call | Longest pause | Silent | Pair |
