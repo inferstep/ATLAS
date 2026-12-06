@@ -1000,16 +1000,13 @@ def take_the_card(args, report: dict):
     """
     folder = args.queue
     folder.mkdir(parents=True, exist_ok=True)
-    wait = args.yield_wait_minutes if report["mode"] == "night" else 0
-    try:
-        # The infinite waits keep the queue's nightly from stopping the job: the run skips the night instead.
-        return queue.wait_for_the_lock(folder, "nightly", queue.now() + dt.timedelta(minutes=wait), poll_s=1,
-                                       yield_wait_s=math.inf, stop_wait_s=math.inf)
-    finally:
-        # Once the run holds the lock no job takes it, so the request ends with the wait.
-        # A run for one commit gives up before it asks, so a request that is there is not its own.
-        if report["mode"] == "night":
-            (folder / "yield").unlink(missing_ok=True)
+    is_night = report["mode"] == "night"
+    role = "nightly" if is_night else "smoke"
+    wait = args.yield_wait_minutes if is_night else 0
+    # The infinite waits keep the queue's nightly from stopping the job: the run skips the night instead.
+    # wait_for_the_lock owns and withdraws only its own request when the wait ends.
+    return queue.wait_for_the_lock(folder, role, queue.now() + dt.timedelta(minutes=wait), poll_s=1,
+                                   yield_wait_s=math.inf, stop_wait_s=math.inf)
 
 
 def on_the_card(args, report: dict, folder: Path) -> None:

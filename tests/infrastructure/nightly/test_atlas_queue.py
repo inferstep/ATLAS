@@ -10,10 +10,12 @@ The only real signals are the ones a queue run sends to its own command's group,
 import fcntl
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
 import time
+from argparse import Namespace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -255,3 +257,156 @@ def test_the_nightly_run_and_a_queued_job_never_hold_the_lock_of_the_card_at_onc
                                cwd=tmp_path, timeout=20)
     assert smoke.returncode == atlas_queue.NOT_STARTED
     assert not (tmp_path / "ran").exists()
+
+
+TIMER_TAKE_THE_CARD = """
+import argparse, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import nightly_run
+args = argparse.Namespace(queue=Path(sys.argv[2]), yield_wait_minutes=float(sys.argv[3]))
+held = nightly_run.take_the_card(args, {"mode": "night"})
+if held is None:
+    sys.exit(75)
+with held:
+    Path(sys.argv[4]).write_text("acquired\\n", encoding="utf-8")
+"""
+
+
+def start_timer_take_the_card(tmp_path, wait_minutes, marker_name="timer-ran"):
+    scripts_dir = str(Path(nightly_run.__file__).resolve().parent)
+    return subprocess.Popen(
+        [sys.executable, "-c", TIMER_TAKE_THE_CARD, scripts_dir, str(tmp_path / "q"),
+         str(wait_minutes), str(tmp_path / marker_name)],
+        cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+
+
+def wait_for_output(process, needle, seconds=15):
+    deadline = time.monotonic() + seconds
+    seen = []
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select([process.stdout], [], [], 0.1)
+        if not ready:
+            assert process.poll() is None, f"process exited early ({process.returncode}): {''.join(seen)}"
+            continue
+        line = process.stdout.readline()
+        if not line:
+            break
+        seen.append(line)
+        if needle in line:
+            return "".join(seen)
+    raise AssertionError(f"{needle!r} did not appear in output: {''.join(seen)}")
+
+
+def stop_processes(*processes):
+    for proc in processes:
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=10)
+
+
+@pytest.mark.parametrize("leaver", ["timer", "queue"])
+def test_a_remaining_overnight_request_survives_when_the_other_overnight_caller_ends(tmp_path, sleeping_group, leaver):
+    q = tmp_path / "q"
+    held = hold_the_lock(tmp_path, {"what": "a smoke run", "command": ["sleep", "60"],
+                                    "process_group": sleeping_group.pid, "yields": False})
+    nightly = timer = dev = None
+    try:
+        nightly = start_queue(tmp_path, "nightly", command="touch nightly-ran")
+        timer = start_timer_take_the_card(tmp_path, wait_minutes=0.04 if leaver == "timer" else 1)
+        wait_for_output(nightly, "asked for it")
+        wait_for_output(timer, "asked for it")
+
+        if leaver == "timer":
+            assert timer.wait(timeout=20) == atlas_queue.NOT_STARTED
+            assert nightly.poll() is None
+            survivor, marker = nightly, tmp_path / "nightly-ran"
+        else:
+            nightly.send_signal(signal.SIGTERM)
+            assert nightly.wait(timeout=20) == 128 + signal.SIGTERM
+            assert timer.poll() is None
+            survivor, marker = timer, tmp_path / "timer-ran"
+
+        assert atlas_queue.a_yield_request_stands(q)
+        asked = datetime.fromisoformat((q / "yield").read_text(encoding="utf-8").strip())
+        assert atlas_queue.now() - asked < atlas_queue.YIELD_REQUEST_LIFETIME
+
+        dev = start_queue(tmp_path, "dev", command="touch dev-ran")
+        time.sleep(0.5)
+        assert dev.poll() is None
+        assert not (tmp_path / "dev-ran").exists()
+
+        held.close()
+        held = None
+
+        assert survivor.wait(timeout=20) == 0
+        assert marker.exists()
+        assert dev.wait(timeout=20) == 0
+        assert (tmp_path / "dev-ran").exists()
+        assert not atlas_queue.a_yield_request_stands(q)
+        assert not (q / "yield").exists()
+    finally:
+        if held is not None:
+            held.close()
+        stop_processes(nightly, timer, dev)
+
+
+def test_cleanup_by_a_caller_that_never_published_a_request_leaves_other_requests_intact(tmp_path, sleeping_group):
+    q = tmp_path / "q"
+    held = hold_the_lock(tmp_path, {"what": "a smoke run", "command": ["sleep", "60"],
+                                    "process_group": sleeping_group.pid, "yields": False})
+    nightly = None
+    try:
+        nightly = start_queue(tmp_path, "nightly", command="touch nightly-ran")
+        wait_for_output(nightly, "asked for it")
+
+        # Both calls give up before publishing a request: neither may erase the waiting nightly's request.
+        assert nightly_run.take_the_card(Namespace(queue=q, yield_wait_minutes=0), {"mode": "night"}) is None
+        assert nightly_run.take_the_card(Namespace(queue=q, yield_wait_minutes=1), {"mode": "one commit"}) is None
+        assert atlas_queue.a_yield_request_stands(q)
+        assert (q / "yield").exists()
+
+        held.close()
+        held = None
+        assert nightly.wait(timeout=20) == 0
+        assert (tmp_path / "nightly-ran").exists()
+        assert not (q / "yield").exists()
+    finally:
+        if held is not None:
+            held.close()
+        stop_processes(nightly)
+
+
+def test_a_stale_yield_request_cannot_hide_a_fresh_one(tmp_path, sleeping_group):
+    q = tmp_path / "q"
+    held = hold_the_lock(tmp_path, {"what": "a smoke run", "command": ["sleep", "60"],
+                                    "process_group": sleeping_group.pid, "yields": False})
+    stale = (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat(timespec="seconds") + "\n"
+    (q / "yield").write_text(stale, encoding="utf-8")
+    (q / "yield.requests").mkdir(exist_ok=True)
+    (q / "yield.requests" / "stale-caller").write_text(stale, encoding="utf-8")
+    assert not atlas_queue.a_yield_request_stands(q)
+
+    nightly = None
+    try:
+        nightly = start_queue(tmp_path, "nightly", command="touch nightly-ran")
+        wait_for_output(nightly, "asked for it")
+
+        assert atlas_queue.a_yield_request_stands(q)
+        asked = datetime.fromisoformat((q / "yield").read_text(encoding="utf-8").strip())
+        assert atlas_queue.now() - asked < timedelta(minutes=1)
+
+        held.close()
+        held = None
+        assert nightly.wait(timeout=20) == 0
+        assert (tmp_path / "nightly-ran").exists()
+        assert not (q / "yield").exists()
+    finally:
+        if held is not None:
+            held.close()
+        stop_processes(nightly)
