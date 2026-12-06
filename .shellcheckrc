@@ -1,0 +1,3 @@
+# Follow sourced scripts from the script's own folder, so the warnings match the CI gate.
+external-sources=true
+source-path=SCRIPTDIR
