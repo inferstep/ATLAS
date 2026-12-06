@@ -66,7 +66,7 @@ COPY patches/ /patches/
 # The three Dockerfiles in this folder and scripts/install/atlas-setup-macos.sh
 # hold the same value; the job "llama.cpp patches apply to pinned SHA" checks it.
 # Override at build time: --build-arg LLAMA_CPP_REV=<sha>
-ARG LLAMA_CPP_REV=2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1
+ARG LLAMA_CPP_REV=1579b02545274244eb159d204218d8dfab37baf0
 # #117: Fetch, patch and build are three RUN layers so a
 # LLAMA_CPP_REV bump invalidates only the affected
 # layer + everything below, not the whole giant step. The build is the

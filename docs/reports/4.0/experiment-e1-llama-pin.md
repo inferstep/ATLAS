@@ -1,5 +1,7 @@
 # E-1 engine version decision
 
+**Decision of December 6, 2026: move to llama.cpp v1.1.1 (`1579b02545274244eb159d204218d8dfab37baf0`).** The first two paragraphs below are the earlier record. With eight checkpoints, v1.1.1 passed the 36 model tests and a ten-session replay inside the 10 GiB limit. [Move to v1.1.1](#move-to-v111-2026-12-06)
+
 **Keep llama.cpp at `2e97c5f96f9fe2bb26f794a348e05d7a1c74baa1`.** Both v1.1.1 and v1.1.0 processed the entire prompt again in the required shared-prefix test. Each candidate passed the other five conformance tests. The stock-engine condition for Gate G1 remains open. [Issue #1099](https://github.com/inferstep/ATLAS/issues/1099)
 
 **Update of December 6, 2026.** The cache setting `--ctx-checkpoints 0` caused that failure on all three versions. With `--ctx-checkpoints 8`, each version passed the shared-prefix test five times and all six conformance tests. This change keeps the version. [Shared-prefix cause test](#shared-prefix-cause-test-2026-12-06)
@@ -239,6 +241,62 @@ docker exec "$container" cat /sys/fs/cgroup/memory.peak
 docker logs "$container" > engine.log 2>&1
 docker rm -f "$container"
 ```
+
+## Move to v1.1.1, 2026-12-06
+
+Board item GF-608 changed the pin in the three Dockerfiles to v1.1.1 (`1579b02545274244eb159d204218d8dfab37baf0`). It built the default CUDA image and the research image from the changed `Dockerfile.v31` and tested those two images. The engine reports the build `b1-1579b02`.
+
+### Decision
+
+- **Version.** The images build llama.cpp v1.1.1. The checkpoint count stays 8.
+- **Start flag.** v1.1.1 removed `--mlock`. The start script gives `--load-mode mmap+mlock`. The old `--mlock` locked a mapped model file, and `mmap+mlock` does the same. `--load-mode mlock` alone also stops the mapping of the file.
+- **Research build.** `expose-hidden-states.patch` is ported to v1.1.1. The port is more than a context refresh: 6 of 13 hunks did not apply, because upstream renamed the decode call, the batch type and the model field. The patch adds the same data to `/embedding` as before.
+- **No new 200-request replay.** E-1 measured results 1 and 2 of the [decision rule](#decision-rule) on v1.1.1 with `--ctx-checkpoints 0`. This item did not repeat that replay with eight checkpoints. The ten-session replay below measures prompt reuse and memory with eight checkpoints.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Model tests on the default CUDA image (`pytest -m integration`, 36 tests, 6 of them the conformance tests) | 36 passed, 0 skipped. `scripts/tests_counted.py model` accepted the junit file |
+| `/props` | 2 slots of 32,768 tokens |
+| Shared-prefix test | The second request processed 5 of 676 prompt tokens |
+| Hidden-state request on the research image (`/embedding` with `layers` 0 and 24) | HTTP 200; 15 tokens of 3,840 values for each layer, all finite |
+| Default image on CPU (`--device none -ngl 0`) | `/health` and one chat request returned HTTP 200 |
+
+One test changed. v1.1.1 answers a request body that is not valid JSON with HTTP 400; the earlier pin answered 500. The cause is in the source: the request wrapper of the v1.1.1 server has a new branch that reports a JSON error as an invalid request. `test_invalid_json_rejected` now expects 400.
+
+### Ten-session replay with eight checkpoints
+
+The replay used the ten recorded sessions and the driver of the [prompt cache replay report](prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget), with the same engine flags: two slots, `-c 65536`, `--ctx-checkpoints 8`, `--cache-ram 0`, a container limit of 10 GiB and no swap. It ran the recorded transcript form (form A) only. The baseline run also ran two prototype prompt forms, which this item does not need.
+
+All ten sessions completed. All 146 requests returned HTTP 200 with a valid reply. The kernel killed no process (`oom_kill 0`).
+
+| Reading | Baseline `2e97c5f9` (prompt cache replay report) | v1.1.1 |
+|---|---:|---:|
+| Engine peak resident host memory | 7,203 MiB (7,375,196 kB) | 7,204 MiB (7,377,120 kB = 7,554,170,880 bytes) |
+| Engine resident host memory after the model load | 1,296 MiB | 1,277 MiB (1,307,588 kB) |
+| Engine resident host memory at the end of a run | 2,625 to 3,917 MiB | 3,888 MiB (3,981,124 kB) |
+
+- The peak is the same as the baseline within 2 MiB. The model load causes it, as in the baseline: the peak had its final value directly after the load.
+- The engine reused 1,021,387 of 1,249,377 prompt tokens (81.8%).
+- The engine made 282 checkpoints. The largest was 320 MiB. No slot held more than seven at one time.
+- The memory counter of the container had a peak of 3,358,924,800 bytes.
+
+**Limits.** One model, one card, one run. The replay container does not lock the model in memory, as in the baseline run; memory with `--load-mode mmap+mlock` in long sessions is not measured. No AMD card ran the ROCm image, and no machine ran the Vulkan image: for those two, only the build checks of the pull request apply. No Mac built or ran v1.1.1.
+
+### Card time
+
+Times use UTC on December 6, 2026. Each time covers the booked command.
+
+| Booking | Use | Start | End | Seconds |
+|---|---|---|---|---:|
+| `gpu-9B28QP` | Model tests, started before the model load ended: all failed, not a result | 16:56:55 | 16:57:00 | 5 |
+| `gpu-S27A8H` | Model tests: 35 passed, the JSON test expected 500 | 17:01:28 | 17:02:08 | 40 |
+| `gpu-HTEXCJ` | Model tests: 36 passed | 17:06:09 | 17:06:29 | 20 |
+| `gpu-DA69YC` | Hidden-state request | 17:10:54 | 17:11:00 | 6 |
+| `gpu-TNN37C` | Ten-session replay | 17:15:45 | 17:55:26 | 2,381 |
+
+The five bookings used 2,452 seconds (0.68 card hours). The two images were built without the card and were removed after the runs.
 
 ## Versions and input
 

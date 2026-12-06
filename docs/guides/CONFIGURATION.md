@@ -537,7 +537,7 @@ The entrypoint always launches with this flag set (regardless of deployment mode
 | `--host` | `0.0.0.0` | Listen on all interfaces |
 | `--port` | `$PORT` | Listen port |
 | `--flash-attn` | `on` | Flash attention |
-| `--mlock` | — | Lock model in RAM (prevents swapping) |
+| `--load-mode mmap+mlock` | — | Map the model file and lock it in RAM (prevents swapping). llama.cpp v1.1.1 removed `--mlock`; this is the same behavior |
 | `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; batch cannot exceed micro-batch while embeddings are enabled) |
 | `--slot-save-path` | `$SLOT_SAVE_PATH` | Where llama-server persists slot state |
 | `--ctx-checkpoints` | `8` | Keep at most eight context checkpoints for each slot, so the engine reuses a shared prompt start when only the end changes. Checkpoints use host memory, not VRAM: see the note below the table. |
