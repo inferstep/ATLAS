@@ -141,7 +141,8 @@ def replay_pair(body, seed):
         raw_body["id_slot"] = body["id_slot"]
     raw = json.loads(post("/completion", raw_body))
     # The plain completion route renders a marker token as empty text. The detokenize route gives its text.
-    pieces = {token: json.loads(post("/detokenize", {"tokens": [token]}))["content"] for token in set(raw["tokens"])}
+    # The keys are text, as in the pair file.
+    pieces = {str(token): json.loads(post("/detokenize", {"tokens": [token]}))["content"] for token in set(raw["tokens"])}
     return {"seed": seed, "delivered": delivered, "raw_text": raw["content"], "raw_tokens": raw["tokens"],
             "raw_prompt_tokens": raw["tokens_evaluated"], "raw_stop": raw.get("stop_type"), "pieces": pieces}
 
