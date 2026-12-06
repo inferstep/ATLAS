@@ -540,12 +540,19 @@ The entrypoint always launches with this flag set (regardless of deployment mode
 | `--mlock` | — | Lock model in RAM (prevents swapping) |
 | `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; batch cannot exceed micro-batch while embeddings are enabled) |
 | `--slot-save-path` | `$SLOT_SAVE_PATH` | Where llama-server persists slot state |
-| `--ctx-checkpoints` | `0` | Disable context checkpoints |
+| `--ctx-checkpoints` | `8` | Keep at most eight context checkpoints for each slot, so the engine reuses a shared prompt start when only the end changes. Checkpoints use host memory, not VRAM: see the note below the table. |
 | `--embeddings` | — | Enable self-embedding endpoint (lens C(x)/G(x) needs this) |
 | `--jinja` | — | Jinja chat-template support |
 | `--control-vector-scaled` | `$ATLAS_CONTROL_VECTOR:$ATLAS_CONTROL_VECTOR_SCALE` | Added only when the vector exists and its `.model` marker matches the selected model |
 | `--pooling` | `$ATLAS_EMBED_POOLING` | Embedding pooling (Docker default `none`; the K3s template sets `mean`) |
 | `--api-key-file` | `$ATLAS_SERVICE_TOKEN_FILE` | Added only when the token file is present and not empty |
+
+Context checkpoints use host memory for each slot. Measured with two slots of 32,768 tokens: one checkpoint used at most 320 MiB,
+and the engine held 2,625 to 3,917 MiB of host memory at the end of a ten-session replay, beside 1,295 MiB with no checkpoints.
+The process peak was 7,203 MiB, which the model load also causes with checkpoints off
+([measurement](../reports/4.0/prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)).
+Other slot counts and slot sizes are not measured. As an estimate only, plan for the slot count x 8 x the size of one checkpoint;
+a larger slot can make a larger checkpoint. If you set `ATLAS_LLAMA_MEM`, include this memory.
 
 Prompt caching stays enabled so each agent-loop turn reuses its encoded prefix; cross-session isolation comes from the proxy erasing the KV slot at session start (`ATLAS_FRESH_SLOT_PER_SESSION`, § 2), not from disabling the cache.
 

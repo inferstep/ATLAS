@@ -236,7 +236,7 @@ SERVER_ARGS=(
   -b "$BATCH_SIZE"
   -ub "$UBATCH_SIZE"
   --slot-save-path "$SLOT_SAVE_PATH"
-  --ctx-checkpoints 0
+  --ctx-checkpoints 8
   --embeddings
   --jinja
 )
