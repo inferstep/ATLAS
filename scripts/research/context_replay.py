@@ -703,10 +703,11 @@ def self_check():
         raise AssertionError("A quote that is not in its source event must stop the count")
     # A second need at event 2: each arm finds it. The full method misses no need, thus the last column is 0.
     turn_scope_misses = dict(label, need_event=2, source_event=1, quote="def old_marker_name")
+    titles = ("| Arm | rule: found of 0 | intent: found of 2 | paraphrase: found of 0 "
+              "| found of the 0 that the full method with the text match misses |")
     assert labels_table([label, turn_scope_misses, dict(label, task=1, kind="none")], {("r", "1"): events}, table) == [
         "tasks: 2",
-        "| Arm | rule: found of 0 | intent: found of 2 | paraphrase: found of 0 "
-        "| found of the 0 that the full method with the text match misses |",
+        titles,
         "| turn scope | 0 | 1 | 0 | 0 |",
         "| full method, text match | 0 | 2 | 0 | 0 |",
         "| typed match | 0 | 2 | 0 | 0 |",
