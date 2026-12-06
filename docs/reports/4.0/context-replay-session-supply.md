@@ -208,6 +208,7 @@ The first of the two generated until the window of 32,768 tokens was full. That 
 The second generated for 11 minutes, until the booking ended. The four other requests ended in one to six seconds each.
 The engine log does not keep the generated text. The record does not show why the two replies did not end.
 No test of a cause was made. Attempts 5 and 6 did not run, so they have no group.
+A later replay of this title request gave thinking text that repeats: see the second experiment of the [silent reply replay](silent-reply-replay.md).
 
 The second record set has three runs. Its fingerprint is `e42110ee4d2f18e303e5ec602f7e2e750c12051d6e5700cc741e8840b286c0e1`.
 The fingerprint of the first record set is not changed.
