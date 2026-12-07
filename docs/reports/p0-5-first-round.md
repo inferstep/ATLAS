@@ -341,6 +341,8 @@ For B and C, the test reads the request that the engine received. A reply at the
 Later requests with a client summary in place of the task text do not change the group.
 A private script applied these rules to the records of all 137 runs, and each review row agrees with its result.
 
+Correction of 7 December: the script of the round did not find the engine requests of B and C. It compared request numbers that are never equal, and it read the client request instead. A corrected script matches each client request to its engine calls by the call counter of the records. With the corrected script, the facts of 8 rows of C changed, and no row of the 137 changed its group. The fact that the rule reads did not change in these 8 rows. The corrected script and its output are in a new private folder. The SHA-256 fingerprint of its manifest is `7d934718725dc304c9c18d3a7f5f8579a57a986b4035e279efee327511f1312a`.
+
 Observations across the designs, without an established cause:
 
 - Medium and long tasks failed far more often than short tasks in each design. No design delivered a session-script run.
