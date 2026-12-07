@@ -137,6 +137,49 @@ These checks are aggregate measurements. The review of each undelivered run is a
 
 Missing measurements: the false-alarm rate of a completion note (the prototype adds no note), F4 and the two-person labels of F5.
 
+## Design check F5: two blind labels for each failed long run
+
+### The registered rule
+
+This rule was written before a label existed. The commit that added it holds no label and no count.
+Plan Part 5, section 5.4 asks for two labels for each failed long run, from labellers who do not see the design.
+The plan gives no list of step kinds and no count rule. This section fixes both.
+
+- The check uses the 66 failed long runs of the replacement round: 20 of design A, 24 of design B and 22 of design C.
+- Each labeller gives each run one step kind and one answer on the facts.
+- The step is the one at which the run failed: the step after which the work could not pass, by the labeller's reading of the record.
+- The step kind comes from this fixed list, in this order:
+  1. file write or edit;
+  2. shell command;
+  3. read or search;
+  4. summary of the conversation by the client;
+  5. final reply with no more action;
+  6. no failed step visible;
+  7. other.
+- The answer on the facts is "yes" when the request of that step held the facts that the step needed. The other answers are "no" and "not decidable".
+- K is the step kind with the most runs, over all 66 runs, in which both labellers chose that kind. A tie takes the kind earlier in the list.
+- A run counts when both labellers gave kind K and the answer "yes" on the facts.
+- F5 holds when the counted runs are 60 % or more of the failed long runs in each design: at least 12 of 20 in A, 15 of 24 in B and 14 of 22 in C.
+  If not, F5 does not hold.
+- There is no adjudication and no second round. A disagreement does not count.
+- A reply outside the form of the brief is asked again one time with the same input.
+  A run with no valid label after that has the label "no label" and does not count.
+
+### The labellers and the blind packet
+
+- Each label comes from a new process. The process gets only the brief and one packet file. It has no tools, and its working folder is empty.
+- Neither labeller gets the labels of the other.
+- Labeller 1 is Claude Code 2.1.337 with the model `claude-opus-5-5`. Labeller 2 is Claude Code 2.1.337 with the model `claude-fable-5-2`.
+  Decision 8 below gives the reason.
+- The brief is frozen. Its SHA-256 fingerprint is `e24fe98492368f83d204f63df1064e0db9c2d5467bdeee39e8cc97e6a8ed29ab`.
+  The brief does not describe the designs and does not say how many designs there are.
+- The packet has one text file for each run, under a random identifier. The private map of these identifiers stays apart from the packet.
+- Each packet file has the task text, the ordered steps (tool, arguments, shortened result), the grader output and the stop reason.
+  It also has the full request that the engine received at the last file write and at the last step, each with its reply.
+  For B and C, this is the request after the prototype changed it.
+- The packet leaves out the system text of the client and the tool definitions, because they are the same in each run.
+- The packet holds no run key, report identifier, design name, session identifier, seed, booking number, token count or time of the run.
+
 ## Recommendations for each mechanism
 
 Under Part 8, section 8.3, the design checks decide which parts the factory builds, and each part stays gated until its own measurement in Phase 3.
@@ -222,6 +265,13 @@ Observations across the designs, without an established cause:
    The options were a rule on all requests of a run or a rule on the failed turn. We chose the failed turn, because item criterion 7 names it.
    The rule is in "Undelivered runs by evidence group". It changed the group of 18 rows: 12 to "wrong output with the correct facts" and 6 to "not decidable".
    No row changed to a confirmed defect, so the repair decision and the Gate G0 result did not change.
+8. **Two agent sessions label the failed long runs for design check F5.** The options were two persons or two agent sessions.
+   The factory has no two persons for this work. Part 5, section 5.1, rule 5 lets a person or an agent read the record of a failed run.
+   We chose two agent sessions. The labellers are agents and not persons.
+   Labeller 1 is Claude Code 2.1.337 with the model `claude-opus-5-5`. Labeller 2 is Claude Code 2.1.337 with the model `claude-fable-5-2`.
+   The plan of this check named Codex 0.172.0 as labeller 2. A test without run data showed that its command line kept its tools
+   and the shared instruction file of the agent host. The registered rule permits neither, so the two labellers are two different models of one vendor.
+   A person can label the same packet later.
 
 ## Why the first attempt stopped
 
