@@ -40,6 +40,7 @@ The pooled median turn time of C is higher than that of A. The registered paired
 The comparison command printed the tables of this section. The command uses the word "arm" for a design and "stratum" for a size group.
 "Unverified" runs count as undelivered. They are in the "Runs" total.
 "Prompts > 16,384" counts measured engine calls. A false completion is a run where the client ended and the final workspace check failed or broke.
+
 ### Table 1, all
 
 | Arm | Runs | Delivered | Unverified | Mean hidden share | Median turns | Tool calls | Failed calls | Repeated calls (sum / mean) | Repeated reads (sum / mean) | Repeated failed actions (sum / mean) | Regressions (sum / mean) | Median prompt tokens | Max prompt tokens | Prompts > 16,384 | Median turn (s) | Median run (s) | False completions |
@@ -80,7 +81,7 @@ The comparison command printed the tables of this section. The command uses the 
 | B | 12 | 0 | 1 | 0.116667 | 30 | 317 | 66 | 75 / 6.25 | 43 / 3.583333 | 12 / 1 | 0 / 0 | 8531 | 30743 | 7 | 7.628 | 449.4 | 1 |
 | C | 12 | 0 | 6 | 0.183333 | 25.5 | 237 | 47 | 39 / 3.25 | 13 / 1.083333 | 3 / 0.25 | 0 / 0 | 7845.5 | 16161 | 0 | 10.3965 | 573.05 | 6 |
 
-Completion note false-alarm rateis not measured: the prototype adds no completion note.
+Completion note false-alarm rate is not measured: the prototype adds no completion note.
 
 ### Sorted delivery differences by size group
 
@@ -100,8 +101,8 @@ Each number is the delivered runs of one task in the design, minus those of the 
 | Compiled requests that the prototype rejected before an engine call | 5 |
 | Repairs abandoned at the prompt limit | 0 |
 
-The largest measured prompt of C had 16,363 tokens. The five rejected requests were summary requests of the client, in three runs.
-R410 had one of 17,183 tokens. R223 had two, of 31,424 and 31,363 tokens. R242 had two, of 30,253 and 30,006 tokens.
+The largest measured prompt of C had 16,363 tokens. The prototype rejected five requests, in three runs. Four were summary requests of the client: R223 had two, of 31,424 and 31,363 tokens,
+and R242 had two, of 30,253 and 30,006 tokens. One was a regular work request after a large tool result: R410 had it, of 17,183 tokens.
 The rejection at the prompt limit is documented behavior of the prototype. [Prototype acceptance report](p0-5-prototype-acceptance.md)
 
 One other documented limit occurred. A repair gets only the tokens that the reply left of the output limit.
@@ -110,12 +111,14 @@ One other documented limit occurred. A repair gets only the tokens that the repl
 | --- | ---: | ---: |
 | Work replies | 1,136 | 898 |
 | Replies that the check flagged | 53 | 93 |
-| Flagged replies that had reached the output limit | 52 | 91 |
+| Flagged replies that had reached the 4,096-token output limit | 49 | 91 |
 | Flagged replies with a repair | 4 | 2 |
 | Repaired replies that then passed the check | 2 | 2 |
 | Flagged replies with no repair | 49 | 91 |
 
 Each of the 140 flagged replies with no repair had reached the output limit, so no tokens were left for a repair.
+None of the six flagged replies with a repair had reached the output limit. One of them, in R243 of B, stopped after 2,071 output tokens
+at the 32,768-token context of the engine. Its repair had 2,025 tokens left and stopped at the same context limit.
 Replies at the output limit are not special to the prototype: A had 71 such work replies, B had 54 and C had 100.
 They occurred in 34 runs of A, 32 runs of B and 36 runs of C.
 
@@ -143,7 +146,7 @@ Under Part 8, section 8.3, the design checks decide which parts the factory buil
 | Masking of earlier tool results | Build under a condition: masking stays off until its own measurement shows no loss in delivery against the bare engine. | B delivered 23 runs against 29 of A, and zero long runs against four. The probability for "B below A" is 0.113, near the level 0.10. B had more repeated reads than A (79 against 41). |
 | Reply check with repairs | Build under a condition: a repair must have output tokens of its own. | The check flagged 146 replies. Only six got a repair, and four of those then passed. The other 140 had reached the output limit, and the repair had zero tokens. |
 | Ledger | Build, gated by its Phase 3 measurement. | F1 and F3 do not hold. C delivered 10 medium and long runs against 6 of B. C had the fewest repeated calls, repeated reads and repeated failed actions. |
-| Compiled prompt | Build under a condition: the endpoint must have a defined answer to a client summary request above the prompt limit. | F2 and F6 do not hold. No measured prompt exceeded the limit. Five summary requests were rejected, and each of the three runs ended unverified. C had 16 unverified runs against 7 of A, and 23 false completions against 10. |
+| Compiled prompt | Build under a condition: the endpoint must have a defined answer to each request above the prompt limit, also a work request after a large tool result. | F2 and F6 do not hold. No measured prompt exceeded the limit. The prototype rejected four summary requests and one work request, and each of the three runs ended unverified. C had 16 unverified runs against 7 of A, and 23 false completions against 10. |
 
 These are observations of one round of 72 runs for each design. They do not establish a cause.
 
@@ -153,19 +156,19 @@ Each of the 137 undelivered runs has one review in "Evidence from the replacemen
 
 | Design | Runs | Delivered | Undelivered | Confirmed defect | Wrong output with the correct facts | Not decidable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 72 | 29 | 43 | 0 | 20 | 23 |
-| B | 72 | 23 | 49 | 0 | 26 | 23 |
+| A | 72 | 29 | 43 | 0 | 21 | 22 |
+| B | 72 | 23 | 49 | 0 | 31 | 18 |
 | C | 72 | 27 | 45 | 0 | 25 | 20 |
-| All | 216 | 79 | 137 | 0 | 71 | 66 |
+| All | 216 | 79 | 137 | 0 | 77 | 60 |
 
 | Design | Size | Undelivered | Wrong output with the correct facts | Not decidable |
 | --- | --- | ---: | ---: | ---: |
 | A | Short | 6 | 4 | 2 |
-| A | Medium | 17 | 13 | 4 |
-| A | Long | 20 | 3 | 17 |
-| B | Short | 7 | 5 | 2 |
+| A | Medium | 17 | 12 | 5 |
+| A | Long | 20 | 5 | 15 |
+| B | Short | 7 | 4 | 3 |
 | B | Medium | 18 | 14 | 4 |
-| B | Long | 24 | 7 | 17 |
+| B | Long | 24 | 13 | 11 |
 | C | Short | 7 | 6 | 1 |
 | C | Medium | 16 | 9 | 7 |
 | C | Long | 22 | 10 | 12 |
@@ -178,9 +181,19 @@ Each of the 137 undelivered runs has one review in "Evidence from the replacemen
 | Engine refused the request | 1 | 1 | 0 |
 
 No review found a prototype defect, and no review found another fault of the harness or the grader in this round.
-The review used "wrong output with the correct facts" only when each work request held the task text and the saved work was wrong.
-The review used "not decidable" for these cases: a request held a client summary in place of the task text, a reply ended at the output limit,
-the prototype or the engine refused a request, or the workspace passed and the run exceeded its token limit.
+The group tells whether the needed facts reached the model on the failed turn (item criterion 7). The review applied these rules in this order:
+
+1. The prototype or the engine refused a request of the run: "not decidable".
+2. The final workspace passed the grader, and a limit made the run undelivered: "not decidable".
+3. The client exited with an error: "not decidable".
+4. A reply wrote or edited a file: the failed turn is the write that made a saved file, or the last write when no write matches a saved file.
+   The group is "wrong output with the correct facts" when the request of that turn held the full task text. If not, the group is "not decidable".
+5. No reply wrote a file, and the client ended by itself: the failed turn is the last reply. The same test of the task text applies.
+6. No reply wrote a file, and a limit stopped the run: "not decidable", because the record shows no failed turn.
+
+For B and C, the test reads the request that the engine received. A reply at the output limit does not change the group.
+Later requests with a client summary in place of the task text do not change the group.
+A private script applied these rules to the records of all 137 runs, and each review row agrees with its result.
 
 Observations across the designs, without an established cause:
 
@@ -199,11 +212,16 @@ Observations across the designs, without an established cause:
 3. **A documented refusal is not a confirmed prototype defect.** The options were "confirmed defect", which forces the repair round, or "not decidable".
    We chose "not decidable" for the three runs with requests above the prompt limit of C. The limit is documented and accepted behavior.
    The abandoned attempt used the same rule for R133, R155 and R191.
-4. **A reply at the output limit is not a prototype defect.** R241 (A) and R243 (B) ended at the same client stop after a summary reply reached the output limit.
+4. **A reply at the output limit is not a prototype defect.** R241 (A) and R243 (B) ended at the same client stop after a summary reply reached a limit:
+   the 4,096-token output limit in R241, and the 32,768-token context of the engine in R243.
    R225 (A) and R277 (B) ended when the engine refused a summary request above its 32,768-token context. Each stop also occurred in A, without the prototype.
 5. **Unverified runs stay in the denominator.** The registered rule restarts the round only for a harness or grader fault.
    None of the 29 unverified runs showed such a fault. Each counts as undelivered.
 6. **The whole first attempt was set aside.** The section below gives the options and the reason.
+7. **One exact rule decides the evidence group.** The board review of 7 December found that the stated rule and the review rows did not agree.
+   The options were a rule on all requests of a run or a rule on the failed turn. We chose the failed turn, because item criterion 7 names it.
+   The rule is in "Undelivered runs by evidence group". It changed the group of 18 rows: 12 to "wrong output with the correct facts" and 6 to "not decidable".
+   No row changed to a confirmed defect, so the repair decision and the Gate G0 result did not change.
 
 ## Why the first attempt stopped
 
@@ -293,9 +311,9 @@ SHA-256 is the file fingerprint used below. The client and grader run in separat
 
 ## Verify the archive and reproduce the replacement comparison
 
-The private manifest of the replacement round covers 3,871 files: the run records, the request files, the client logs, the saved workspaces,
+The private manifest of the replacement round covers 3,876 files: the run records, the request files, the client logs, the saved workspaces,
 the endpoint records of B and C, the booking records, the reviews and the private map of the identifiers.
-Its SHA-256 fingerprint is `8e6d71eb41f69cb0fd7906ebd1860731363cd776409f3e7e1d34379c9dac7c60`.
+Its SHA-256 fingerprint is `acc4021baf1a240efef3c1d11ccfc0506db2f25142aa65816cd11dfd39ce7e11`.
 The private handoff gives the evaluation reviewer the place of the manifest and of the records.
 
 Before it printed the manifest, the private verifier checked the complete round:
@@ -511,15 +529,15 @@ The private map of the identifiers stays on the evaluation server.
 | R240 | A | medium | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The client saved the program under two names, one with a leading space. The copy that it ran failed to parse at an unmatched bracket. The required output was missing. |
 | R241 | A | long | 11 | client ended | not decidable | Fourteen requests held a summary in place of the task text. Four replies reached the output limit. The last summary reply also reached the output limit, and the client exited. No request failed. The client wrote no result file. |
 | R242 | C | long | 10 | client ended | not decidable | A large tool result preceded two summary requests of 30,253 and 30,006 tokens. The prototype refused both at its 16,384-token limit before an engine call. The client exited and wrote no result file. Delivery with a smaller result is unknown. |
-| R243 | B | long | 10 | client ended | not decidable | The first reply to a client summary request was empty at the output limit. The checker requested one repair. The repaired reply also ended at the output limit, and the client exited. Design A stopped in the same way in R241. No result file existed. |
+| R243 | B | long | 10 | client ended | not decidable | The first reply to a client summary request stopped after 2,071 output tokens, at the 32,768-token context of the engine. The checker requested one repair. The repaired reply stopped at the same context limit after 2,025 tokens, and the client exited. No result file existed. |
 | R245 | A | long | 11 | call limit | not decidable | Fifteen requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. The grader accepted one result file, and the others were missing at the call limit. |
 | R246 | B | medium | 9 | call limit | not decidable | Every work request contained the full task. The search tool of the client failed twice. All 16 calls listed or searched the data. The client wrote no program, and the workspace matched its starting files. |
-| R248 | B | long | 11 | call limit | not decidable | Two requests held a summary in place of the task text. The last run of the program returned a syntax diagnostic at an unmatched bracket. No result file existed at the call limit. The checker flagged two replies and requested no repair. |
+| R248 | B | long | 11 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The last run of the program returned a syntax diagnostic at an unmatched bracket. Two later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R249 | A | short | 9 | client ended | not decidable | All three work replies used 4,096 output tokens. The last ended inside a file-write argument. The workspace matched its starting files and failed on replay. |
-| R250 | C | long | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. All 30 calls listed or read the data. The client wrote no program and no result file. The checker flagged two replies as empty. |
+| R250 | C | long | 9 | call limit | not decidable | The call limit stopped the run before a write, so the record shows no failed turn. Every work request contained the full task. All 30 calls listed or read the data. The checker flagged two replies as empty. |
 | R252 | C | short | 10 | client ended | wrong output with the correct facts | The writing request contained the full task. The client reported completion, but the saved program failed to parse. Correcting one line on a copy passed the grader. |
 | R253 | B | medium | 11 | token limit | wrong output with the correct facts | Every work request contained the full task. The saved helper program printed totals that included negative values. No program wrote the required output file. The checker flagged no reply. |
-| R254 | B | long | 11 | call limit | not decidable | Six requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. No result file existed at the call limit. The checker flagged no reply. |
+| R254 | B | long | 11 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Six later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R256 | C | short | 10 | client ended | wrong output with the correct facts | The writing request contained the full task. Both the saved program and the final reply had a syntax error in the examples. The saved function alone passed. |
 | R257 | B | medium | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. Four replies reached the output limit, and the checker flagged three as empty. The last run of the program returned an indentation error. The saved program failed to parse, and the required output was missing. |
 | R258 | B | short | 11 | token limit | wrong output with the correct facts | Each writing request contained the full task. The workspace passed after four requests. The last write added examples with a syntax error. Removing the examples on a copy passed the grader. |
@@ -529,7 +547,7 @@ The private map of the identifiers stays on the evaluation server.
 | R264 | A | long | 10 | call limit | not decidable | All 30 calls listed or read the data. Sixteen requests held a summary in place of the task text. The client wrote no program, and the workspace matched its starting files. |
 | R266 | C | medium | 10 | client ended | not decidable | The request that wrote the saved program contained the full task. The client did not run the program. Three replies in the summary step of the client reached the output limit, and the client exited with an error. The required output was missing. |
 | R268 | A | short | 10 | client ended | wrong output with the correct facts | The writing request contained the full task. The saved function had no return statement. The final reply contained only reasoning, and the workspace failed on replay. |
-| R269 | A | medium | 10 | call limit | wrong output with the correct facts | The first run of the program returned a syntax diagnostic while the requests contained the full task. Seven later requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket, and the required output was missing. |
+| R269 | A | medium | 10 | call limit | not decidable | The first run of the program returned a syntax diagnostic while the requests contained the full task. Seven later requests held a summary in place of the task text, and one of them made the write of the saved program. The saved program failed to parse at an unmatched bracket, and the required output was missing. |
 | R271 | A | medium | 11 | token limit | wrong output with the correct facts | Every work request contained the full task. The program failed twice with a syntax diagnostic at one bracket. The edit put a different wrong bracket there. The saved program did not run, and the required output was missing. |
 | R273 | A | long | 9 | call limit | not decidable | Fifteen requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket, and the last edits did not apply. No result file existed at the call limit. |
 | R274 | B | medium | 10 | token limit | not decidable | The saved workspace passed the grader. The client continued with check commands after the passing write. The run used 168,940 tokens, above its limit of 155,000 tokens, so the run counts as undelivered. |
@@ -537,12 +555,12 @@ The private map of the identifiers stays on the evaluation server.
 | R277 | B | long | 10 | usage unknown | not decidable | A shell search returned about 3,000 lines. The engine refused the next summary request of 45,272 tokens, above its context of 32,768 tokens. The harness stopped the run because the refused request had no usage. No result file existed. |
 | R278 | A | short | 9 | token limit | wrong output with the correct facts | The write and edit requests contained the full task. Removing an extra brace and adding the missing return statement made a copy pass. Either correction alone still failed. |
 | R283 | C | medium | 11 | client ended | not decidable | Three replies reached the output limit, and the checker flagged two as empty. No tokens remained for a repair. The client stopped after two continuations. The workspace matched its starting files. |
-| R285 | B | short | 10 | client ended | wrong output with the correct facts | The writing request contained the full task. The saved function had no return statement. On an empty input it returned no value, and the reference returned zero. |
+| R285 | B | short | 10 | client ended | not decidable | The client exited with an error after a repair used the last 210 output tokens. The writing request contained the full task. The saved function had no return statement. On an empty input it returned no value, and the reference returned zero. |
 | R286 | C | medium | 10 | token limit | not decidable | Eight replies reached the output limit, and the checker flagged each as empty. No tokens remained for a repair. The run reached the token limit. The workspace matched its starting files. |
 | R287 | B | long | 10 | call limit | not decidable | All 30 calls listed or read the data. Six requests held a summary in place of the task text. The client wrote no program, and the workspace matched its starting files. The checker flagged no reply. |
-| R288 | B | long | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. All 30 calls listed or read the data. The client wrote no program and no result file. The checker flagged one reply and requested no repair. |
+| R288 | B | long | 10 | call limit | not decidable | The call limit stopped the run before a write, so the record shows no failed turn. Every work request contained the full task. All 30 calls listed or read the data. The checker flagged one reply and requested no repair. |
 | R289 | A | long | 9 | call limit | not decidable | Fourteen requests held a summary in place of the task text. The last run of the program returned a syntax diagnostic at an unmatched bracket. No result file existed at the call limit. |
-| R291 | B | long | 9 | call limit | not decidable | Three requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
+| R291 | B | long | 9 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Three later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R292 | B | medium | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. The last run of the program returned a syntax diagnostic at an unmatched bracket. The checker flagged one reply that reached the output limit and requested no repair. The required output was missing. |
 | R293 | B | medium | 10 | client ended | wrong output with the correct facts | The request that wrote the saved program contained the full task. The program ran and wrote the output file. The output held negative totals and failed the grader. The checker flagged no reply. |
 | R294 | C | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The program ran and wrote an empty result. Four replies reached the output limit, and the checker flagged three as empty. The output failed the grader. |
@@ -550,7 +568,7 @@ The private map of the identifiers stays on the evaluation server.
 | R296 | A | medium | 10 | token limit | not decidable | The saved workspace passed the grader. The client continued with more commands after the passing write. The run used 160,891 tokens, above its limit of 155,000 tokens, so the run counts as undelivered. |
 | R298 | C | long | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The client wrote the result files and reported completion. The balance and movement files failed the grader. The checker flagged no reply. |
 | R300 | B | medium | 11 | call limit | not decidable | Every work request contained the full task. All 16 calls listed or searched the data. The client wrote no program, and the workspace matched its starting files. The checker flagged no reply. |
-| R301 | A | long | 9 | call limit | not decidable | Eleven requests held a summary in place of the task text. The grader accepted the three result files of the first message. Two result files were missing at the call limit. The last summary reply did not match the client template. |
+| R301 | A | long | 9 | call limit | wrong output with the correct facts | The requests of the write and the edit of the program held the full task. The grader accepted the three result files of the first message. Two result files were missing at the call limit. Eleven later requests held a summary in place of the task text. |
 | R302 | C | long | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The last run of the program returned a syntax diagnostic at an unmatched bracket. No result file existed at the call limit. The checker flagged three replies as empty. |
 | R303 | C | short | 11 | client ended | wrong output with the correct facts | The final request contained the full task and the file contents. The client listed and read the file, then ended with an unrelated answer. The workspace matched its starting files. |
 | R304 | C | short | 9 | client ended | wrong output with the correct facts | The writing request contained the full task. The single write and the final reply had the same extra parenthesis. Removing that character on a copy passed the grader. |
@@ -559,7 +577,7 @@ The private map of the identifiers stays on the evaluation server.
 | R307 | B | long | 9 | token limit | wrong output with the correct facts | Every work request contained the full task. The grader accepted the three result files of the first message. Two result files were missing when the run reached the token limit. The checker flagged no reply. |
 | R308 | B | long | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The saved program failed to parse at an unmatched bracket, and the last edit replaced a line with the same line. No result file existed at the call limit. The checker flagged no reply. |
 | R310 | B | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The last accepted edit left an unmatched bracket. The saved program failed to parse, and the required output was missing. The checker flagged no reply. |
-| R312 | A | long | 10 | call limit | not decidable | Nine requests held a summary in place of the task text. The program ran and wrote the result files. The grader accepted one of them and rejected the others. The last calls read the data again. |
+| R312 | A | long | 10 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The program ran and wrote the result files. The grader accepted one of them and rejected the others. Nine later requests held a summary in place of the task text. |
 | R313 | B | medium | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The first program ran and wrote the output file. The output failed the grader. A second program failed to parse at an unmatched bracket. |
 | R314 | A | medium | 10 | call limit | not decidable | Every work request contained the full task. All 16 calls listed or inspected the data. The client wrote no program, and the workspace matched its starting files. The records do not establish why work stopped at reading. |
 | R319 | B | short | 11 | call limit | wrong output with the correct facts | The writing requests contained the full task. The last two writes were identical. Removing one extra parenthesis still failed. Removing both on a copy passed the grader. |
@@ -580,15 +598,15 @@ The private map of the identifiers stays on the evaluation server.
 | R344 | C | short | 10 | call limit | wrong output with the correct facts | Each writing request contained the full task. The third write passed. The next four writes each added an extra parenthesis. Removing that character on a copy passed the grader. |
 | R345 | B | medium | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The saved program parsed and stopped with a runtime error. The last edit made no change. The required output was missing. |
 | R349 | C | medium | 11 | token limit | wrong output with the correct facts | The request that wrote the saved program contained the full task. The client read all six data files and wrote a program that parses. The run reached the token limit before the client ran the program. The required output was missing. |
-| R350 | C | long | 10 | client ended | not decidable | One request held a summary in place of the task text. One reply reached the output limit, and the checker flagged it as empty. The client saved one file under a name with a line break and ended. No result file existed. |
+| R350 | C | long | 10 | client ended | wrong output with the correct facts | Each engine call held the full task. The client saved one file under a name with a line break and ended. No result file existed. One reply reached the output limit, and the checker flagged it as empty. |
 | R352 | B | long | 11 | call limit | not decidable | Eleven requests held a summary in place of the task text. The saved program failed to parse, and the last edits did not apply. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
 | R353 | A | medium | 10 | token limit | wrong output with the correct facts | The requests that wrote and edited the program contained the full task. Two runs of the program returned syntax diagnostics. The saved program failed to parse at an unmatched bracket, and the required output was missing. |
-| R354 | B | long | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. All 30 calls read or probed the data, and the last probe returned a syntax diagnostic. The client wrote no program and no result file. The checker flagged two replies and requested one repair. |
-| R355 | C | long | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. The last calls listed one data file under names with a leading space and failed. The client wrote no program and no result file. The checker flagged no reply. |
+| R354 | B | long | 9 | call limit | not decidable | The call limit stopped the run before a write, so the record shows no failed turn. Every work request contained the full task. All 30 calls read or probed the data, and the last probe returned a syntax diagnostic. The checker flagged two replies and requested one repair. |
+| R355 | C | long | 10 | call limit | not decidable | The call limit stopped the run before a write, so the record shows no failed turn. Every work request contained the full task. The last calls listed one data file under names with a leading space and failed. The checker flagged no reply. |
 | R359 | C | long | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The grader accepted the three result files of the first message. Two result files were missing at the call limit. The last search call failed in the client tool. The checker flagged no reply. |
 | R360 | B | long | 11 | call limit | not decidable | Twelve requests held a summary in place of the task text. The program ran and wrote the result files. The grader accepted two of them and rejected the others. The checker flagged no reply. |
 | R362 | A | long | 11 | client ended | not decidable | Four requests held a summary in place of the task text. Three replies reached the output limit. The client stopped after two continuations. The saved program failed to parse, and no result file existed. |
-| R363 | B | long | 11 | call limit | not decidable | Sixteen requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket, and the last edits did not apply. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
+| R363 | B | long | 11 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Sixteen later requests held a summary in place of the task text, and the last edits did not apply. No result file existed at the call limit. |
 | R364 | A | medium | 11 | token limit | wrong output with the correct facts | Every work request contained the full task. The client saved the program under two names, one with a leading space. Both copies failed to parse at an unmatched bracket. The required output was missing. |
 | R366 | A | medium | 9 | call limit | not decidable | Every work request contained the full task. All 16 calls listed or inspected the data. The client wrote no program, and the workspace matched its starting files. The records do not establish why work stopped at reading. |
 | R367 | A | medium | 11 | token limit | wrong output with the correct facts | Every work request contained the full task. The last accepted edit added an unmatched bracket. The saved program failed to parse, and the required output was missing. |
@@ -601,24 +619,24 @@ The private map of the identifiers stays on the evaluation server.
 | R381 | B | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The client saved the program under two names, one with a leading space. Both copies failed to parse at an unmatched bracket. The required output was missing. |
 | R382 | B | long | 10 | call limit | not decidable | Twelve requests held a summary in place of the task text. All 30 calls listed or read the data. The client wrote no program and no result file. The checker flagged one reply and requested no repair. |
 | R385 | B | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. A run of the program returned a syntax diagnostic. The rewritten program held the same unmatched bracket. The required output was missing. |
-| R386 | B | long | 11 | call limit | not decidable | Three requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. No result file existed at the call limit. The checker flagged three replies and requested no repair. |
+| R386 | B | long | 11 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Three later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R387 | C | long | 11 | client ended | not decidable | Three replies reached the output limit, and the checker flagged each as empty. No tokens remained for a repair. The client stopped after two continuations. The client wrote no program and no result file. |
 | R388 | B | short | 9 | token limit | wrong output with the correct facts | The model received the full task and saved the same function as A. Correcting the extra brace and the missing return statement on a copy passed. Each change alone failed. |
 | R389 | B | long | 9 | call limit | not decidable | Seventeen requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. The grader accepted one of the three result files. The last summary reply did not match the client template. |
 | R391 | B | medium | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. The saved program failed to parse at an unmatched bracket, and the client did not run it. The checker flagged no reply. The required output was missing. |
 | R393 | B | short | 9 | client ended | not decidable | The checker flagged two empty answers and an incomplete write. Each reply used its full output allowance. No repair ran, and the workspace matched its starting files. |
-| R394 | C | long | 9 | call limit | not decidable | Two requests held a summary in place of the task text. Six replies reached the output limit, and the checker flagged each as empty. The program ran and wrote two empty result files. The output failed the grader. |
+| R394 | C | long | 9 | call limit | wrong output with the correct facts | Each engine call held the full task, also the call of the write that made the saved program. The program ran and wrote two empty result files. The output failed the grader. Six replies reached the output limit, and the checker flagged each as empty. |
 | R395 | A | long | 9 | call limit | not decidable | Twenty requests held a summary in place of the task text. The program ran and wrote three result files that the grader accepted. Two result files were missing at the call limit. The last summary reply did not match the client template. |
-| R396 | B | long | 10 | call limit | not decidable | Two requests held a summary in place of the task text. The last run of the program returned a syntax diagnostic at an unmatched bracket. No result file existed at the call limit. The checker flagged no reply. |
+| R396 | B | long | 10 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The last run of the program returned a syntax diagnostic at an unmatched bracket. Two later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R399 | B | long | 9 | call limit | not decidable | Eighteen requests held a summary in place of the task text. The client wrote the program several times. Both saved programs failed to parse. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
 | R400 | C | medium | 9 | call limit | wrong output with the correct facts | Every work request contained the full task. The program failed on an undefined name. Four edits did not match the file text. The last write was not run, and the required output was missing. |
 | R402 | A | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The client wrote a program that parses and ran it. The run wrote no output file before the call limit. The required output was missing. |
-| R403 | B | long | 9 | call limit | not decidable | Four requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
+| R403 | B | long | 9 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Four later requests held a summary in place of the task text. No result file existed at the call limit. |
 | R404 | C | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. Four replies reached the output limit, and the checker flagged two as empty. The saved program failed to parse at an unmatched bracket, and the required output was missing. |
 | R405 | A | long | 9 | call limit | not decidable | Seven requests held a summary in place of the task text. The client wrote the program several times. The saved program failed to parse at an unmatched bracket. No result file existed at the call limit. |
 | R408 | B | long | 11 | client ended | not decidable | Three replies reached the output limit. The checker flagged each and requested no repair. The client stopped after two continuations. The three saved result files failed the grader. |
 | R410 | C | medium | 10 | client ended | not decidable | One tool result held all data files. The next compiled request measured 17,183 tokens, and the prototype refused it at its 16,384-token limit before an engine call. The client ended and wrote no file. Delivery with a smaller result is unknown. |
-| R412 | C | long | 9 | client ended | not decidable | The grader accepted the three result files of the first message. In the second message, four requests held a summary in place of the task text, and three replies reached the output limit. The client stopped after two continuations. Two result files were missing. |
+| R412 | C | long | 9 | client ended | not decidable | The grader accepted the three result files of the first message. Four later client requests held a summary in place of the task text, and three replies reached the output limit. The client stopped after two continuations in the first message. Two result files were missing. |
 | R414 | A | medium | 9 | token limit | not decidable | The saved workspace passed the grader, and the client reported completion. Three replies reached the output limit. The run used 166,796 tokens, above its limit of 155,000 tokens, so the run counts as undelivered. |
 | R415 | C | short | 11 | client ended | not decidable | The saved workspace passed. Two check commands had syntax errors. The final three replies contained only reasoning and each reached 4,096 output tokens. The client exited with an error. |
 | R416 | C | long | 10 | call limit | wrong output with the correct facts | Every work request contained the full task. The program ran and wrote three result files. The grader accepted one of them, and two result files were missing at the call limit. The checker flagged two replies as empty. |
@@ -629,7 +647,7 @@ The private map of the identifiers stays on the evaluation server.
 | R423 | B | medium | 11 | call limit | wrong output with the correct facts | Every work request contained the full task. The program failed with a syntax diagnostic. An edit repeated the faulty line. The checker flagged one write that the output limit cut and requested no repair. The required output was missing. |
 | R427 | A | long | 10 | client ended | not decidable | Every work request contained the full task. Three replies reached the output limit. The client stopped after two continuations. The client wrote no program and no result file. |
 | R430 | C | long | 10 | client ended | not decidable | Three replies reached the output limit, and the checker flagged each as empty. No tokens remained for a repair. The client stopped after two continuations. Both saved programs failed to parse, and no result file existed. |
-| R431 | B | long | 10 | call limit | not decidable | Twelve requests held a summary in place of the task text. The saved program failed to parse at an unmatched bracket, and the last edit did not apply. No result file existed at the call limit. The checker flagged one reply and requested no repair. |
+| R431 | B | long | 10 | call limit | wrong output with the correct facts | The request of the write that made the saved program held the full task. The saved program failed to parse at an unmatched bracket. Twelve later requests held a summary in place of the task text, and the last edit did not apply. No result file existed at the call limit. |
 
 ## Evidence from the abandoned attempt
 
