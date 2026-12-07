@@ -21,6 +21,12 @@ def work_requests(path):
         return [row for line in stream if (row := json.loads(line))["kind"] == "work"]
 
 
+def engine_replies(path):
+    """Read the model replies that arm B records before its repair of a tool call."""
+    with path.open(encoding="utf-8") as stream:
+        return [row["reply"] for line in stream if (row := json.loads(line))["kind"] == "engine_call"]
+
+
 def reply_messages(reply):
     """Read assistant messages or stream fragments in the order they arrived."""
     frames = [line[5:].strip() for line in reply.splitlines() if line.startswith("data:")]
@@ -226,6 +232,11 @@ def sample_results(results):
     return [results[i] for i in sorted(edits + draw)]
 
 
+def sample_arm_b(results):
+    draw = random.Random(555).sample(range(len(results)), 50)
+    return [results[i] for i in sorted(draw)]
+
+
 def has_diagnostic(text):
     return bool(re.search(r"(?is)(?:LSP|language server|<diagnostics\b).*?\berror\b", text))
 
@@ -240,6 +251,9 @@ def collect(files):
             if row.get("reply"):
                 totals["work replies"] += 1
                 totals["multiple calls"] += len(reply_calls(row["reply"])) > 1
+        engine = engine_replies(path)
+        totals["engine replies"] += len(engine)
+        totals["engine multiple calls"] += sum(len(reply_calls(reply)) > 1 for reply in engine)
         for event in transcript_events(requests):
             if isinstance(event, str):
                 totals[event] += 1
@@ -312,6 +326,9 @@ def self_check():
     retry_form = "The previous response did not fill in the required summary template."
     assert (user_kind(second_form) == "summary request"
             and user_kind(retry_form) == "summary retry")
+    numbers = list(range(200))
+    arm_b = sample_arm_b(numbers)
+    assert len(set(arm_b)) == 50 and arm_b == sample_arm_b(numbers)
 
 
 def main():
@@ -320,6 +337,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sample", type=Path, help="create a private input for the independent reader")
     mode.add_argument("--labels", type=Path, help="compare with the committed digest's private labels")
+    parser.add_argument("--arm-b", action="store_true", help="draw 50 of all results with seed 555")
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     if args.self_check:
@@ -329,7 +347,7 @@ def main():
         parser.error("give a record folder")
     files = record_files(args.folder)
     results, totals = collect(files)
-    sample = sample_results(results)
+    sample = sample_arm_b(results) if args.arm_b else sample_results(results)
     print("sessions", len(files), "results", len(results), dict(totals))
     print("sample", dict(Counter(r.tool for r in sample)), "unknown edit copies", sum(r.defaulted for r in sample))
     if args.sample:
