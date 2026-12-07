@@ -132,10 +132,156 @@ These checks are aggregate measurements. The review of each undelivered run is a
 | F2 | On the 8 short tasks, C delivers 3 or more runs fewer than A. | A delivered 18 of 24, C delivered 17 of 24. | Does not hold |
 | F3 | By task, repeated reads, repeated failed actions and regressions are higher in C than in A. | Mean task difference −0.430556; p = 16293/16384. | Does not hold |
 | F4 | The ledger with and without the plan element. | Not measured in this round. | Moved to Phase 3 |
-| F5 | Two persons label each failed long run without seeing the design. | No labels exist. The reviews below are from one reviewer who saw the design. | Undecided |
+| F5 | Two persons label each failed long run without seeing the design. | Two agent labellers gave blind labels. The counted runs are 10 of 20 in A, 8 of 24 in B and 7 of 22 in C. The rule needs 12, 15 and 14. | Does not hold |
 | F6 | The median time for each turn is higher in C than in A. | Pooled medians: A 6.216 s, C 10.9635 s; paired test p = 7589267/16777216. | Does not hold |
 
-Missing measurements: the false-alarm rate of a completion note (the prototype adds no note), F4 and the two-person labels of F5.
+Missing measurements: the false-alarm rate of a completion note (the prototype adds no note) and F4.
+
+F5 does not hold, so this check gives no direction to test the tool protocol, the parsing and the verification first.
+
+## Design check F5: two blind labels for each failed long run
+
+### The registered rule
+
+This rule was written before a label existed. The commit that added it holds no label and no count.
+Plan Part 5, section 5.4 asks for two labels for each failed long run, from labellers who do not see the design.
+The plan gives no list of step kinds and no count rule. This section fixes both.
+
+- The check uses the 66 failed long runs of the replacement round: 20 of design A, 24 of design B and 22 of design C.
+- Each labeller gives each run one step kind and one answer on the facts.
+- The step is the one at which the run failed: the step after which the work could not pass, by the labeller's reading of the record.
+- The step kind comes from this fixed list, in this order:
+  1. file write or edit;
+  2. shell command;
+  3. read or search;
+  4. summary of the conversation by the client;
+  5. final reply with no more action;
+  6. no failed step visible;
+  7. other.
+- The answer on the facts is "yes" when the request of that step held the facts that the step needed. The other answers are "no" and "not decidable".
+- K is the step kind with the most runs, over all 66 runs, in which both labellers chose that kind. A tie takes the kind earlier in the list.
+- A run counts when both labellers gave kind K and the answer "yes" on the facts.
+- F5 holds when the counted runs are 60 % or more of the failed long runs in each design: at least 12 of 20 in A, 15 of 24 in B and 14 of 22 in C.
+  If not, F5 does not hold.
+- There is no adjudication and no second round. A disagreement does not count.
+- A reply outside the form of the brief is asked again one time with the same input.
+  A run with no valid label after that has the label "no label" and does not count.
+
+### The labellers and the blind packet
+
+- Each label comes from a new process. The process gets only the brief and one packet file. It has no tools, and its working folder is empty.
+- Neither labeller gets the labels of the other.
+- Labeller 1 is Claude Code 2.1.337 with the model `claude-opus-5-5`. Labeller 2 is Claude Code 2.1.337 with the model `claude-fable-5-2`.
+  Decision 8 below gives the reason.
+- The brief is frozen. Its SHA-256 fingerprint is `e24fe98492368f83d204f63df1064e0db9c2d5467bdeee39e8cc97e6a8ed29ab`.
+  The brief does not describe the designs and does not say how many designs there are.
+- The packet has one text file for each run, under a random identifier. The private map of these identifiers stays apart from the packet.
+- Each packet file has the task text, the ordered steps (tool, arguments, shortened result), the grader output and the stop reason.
+  It also has the full request that the engine received at the last file write and at the last step, each with its reply.
+  For B and C, this is the request after the prototype changed it.
+- The packet leaves out the system text of the client and the tool definitions, because they are the same in each run.
+- The packet holds no run key, report identifier, design name, session identifier, seed, booking number, token count or time of the run.
+
+### The result
+
+**F5: Does not hold.**
+
+K is "file write or edit". Both labellers chose this kind in 32 of the 66 runs.
+The other kinds have these numbers of runs: other 11, shell command 5, summary of the conversation by the client 5, read or search 3,
+final reply with no more action 0 and no failed step visible 0.
+
+| Design | Failed long runs | Counted runs | Share | Needed |
+|---|---:|---:|---:|---:|
+| A | 20 | 10 | 50 % | 12 |
+| B | 24 | 8 | 33 % | 15 |
+| C | 22 | 7 | 32 % | 14 |
+
+- The two labellers agree on the step kind in 56 of 66 runs, on the facts in 57 of 66 runs and on both in 50 of 66 runs.
+- Labeller 1 gave one reply outside the form. It was asked again one time and then gave a valid label. Labeller 2 gave no reply outside the form.
+- Each labeller has 66 valid labels. No run has "no label".
+- Plan Part 5, section 5.4 gives a direction only when F5 holds. F5 does not hold, so this check gives no such direction.
+- These labels are readings of the record by two agents. They establish no cause of a failure.
+
+The limits of this result:
+
+- The form of the request differs between the designs. A labeller could thus tell the designs apart.
+  The labellers were not told what the designs are or how many there are.
+- Two models are not two persons. The two models also come from one vendor, so they can agree more often than two persons.
+- The step list of a packet file shows shortened results. The full text is there only for the last file write and the last step.
+
+The labels are private, because the evidence sentences quote task text.
+The private folder holds the packet, the brief, the map, the labels, the commands of the labellers and the count script.
+Its manifest lists 205 files and has the SHA-256 fingerprint `7b930e77acff77bd19c27d43f12b2a90ea2273fafd5f2860f1b4a708d67e5e2c`.
+On the evaluation server, `sha256sum --check --quiet manifest.sha256` passes in that folder, and `python3 count.py` prints the numbers of this section.
+
+| Run | Design | Kind, labeller 1 | Facts, labeller 1 | Kind, labeller 2 | Facts, labeller 2 | Counts |
+|---|---|---|---|---|---|---|
+| R225 | A | file write or edit | yes | file write or edit | yes | yes |
+| R230 | C | final reply with no more action | yes | file write or edit | yes | no |
+| R239 | A | read or search | yes | read or search | no | no |
+| R241 | A | summary of the conversation by the client | no | summary of the conversation by the client | yes | no |
+| R242 | C | shell command | yes | shell command | yes | no |
+| R243 | B | summary of the conversation by the client | yes | summary of the conversation by the client | yes | no |
+| R245 | A | summary of the conversation by the client | yes | summary of the conversation by the client | yes | no |
+| R248 | B | file write or edit | yes | file write or edit | yes | yes |
+| R250 | C | other | yes | other | yes | no |
+| R254 | B | summary of the conversation by the client | yes | summary of the conversation by the client | yes | no |
+| R259 | B | file write or edit | yes | file write or edit | yes | yes |
+| R263 | C | file write or edit | yes | file write or edit | yes | yes |
+| R264 | A | shell command | yes | shell command | yes | no |
+| R273 | A | file write or edit | yes | file write or edit | yes | yes |
+| R277 | B | shell command | yes | shell command | yes | no |
+| R287 | B | read or search | yes | summary of the conversation by the client | yes | no |
+| R288 | B | shell command | yes | shell command | yes | no |
+| R289 | A | file write or edit | yes | file write or edit | yes | yes |
+| R291 | B | file write or edit | yes | summary of the conversation by the client | yes | no |
+| R295 | C | final reply with no more action | yes | other | yes | no |
+| R298 | C | file write or edit | no | file write or edit | no | no |
+| R301 | A | read or search | yes | read or search | yes | no |
+| R302 | C | file write or edit | yes | file write or edit | yes | yes |
+| R305 | A | file write or edit | yes | file write or edit | yes | yes |
+| R306 | C | other | yes | other | yes | no |
+| R307 | B | file write or edit | no | no failed step visible | not decidable | no |
+| R308 | B | file write or edit | no | file write or edit | yes | no |
+| R312 | A | file write or edit | yes | file write or edit | yes | yes |
+| R321 | C | file write or edit | yes | file write or edit | yes | yes |
+| R324 | C | other | yes | other | yes | no |
+| R325 | C | file write or edit | no | file write or edit | yes | no |
+| R332 | A | file write or edit | yes | file write or edit | yes | yes |
+| R334 | B | file write or edit | no | file write or edit | no | no |
+| R336 | A | other | yes | other | yes | no |
+| R337 | B | file write or edit | yes | file write or edit | yes | yes |
+| R340 | A | read or search | yes | shell command | yes | no |
+| R350 | C | file write or edit | no | final reply with no more action | yes | no |
+| R352 | B | file write or edit | not decidable | file write or edit | yes | no |
+| R354 | B | other | yes | shell command | yes | no |
+| R355 | C | shell command | yes | shell command | yes | no |
+| R359 | C | file write or edit | yes | file write or edit | yes | yes |
+| R360 | B | file write or edit | yes | file write or edit | yes | yes |
+| R362 | A | other | yes | other | yes | no |
+| R363 | B | file write or edit | yes | file write or edit | yes | yes |
+| R372 | C | file write or edit | yes | file write or edit | yes | yes |
+| R378 | A | file write or edit | yes | file write or edit | yes | yes |
+| R382 | B | summary of the conversation by the client | yes | summary of the conversation by the client | yes | no |
+| R386 | B | other | no | file write or edit | yes | no |
+| R387 | C | other | yes | other | yes | no |
+| R389 | B | file write or edit | no | file write or edit | no | no |
+| R394 | C | file write or edit | yes | file write or edit | yes | yes |
+| R395 | A | read or search | yes | read or search | yes | no |
+| R396 | B | file write or edit | yes | file write or edit | yes | yes |
+| R399 | B | file write or edit | no | file write or edit | no | no |
+| R403 | B | final reply with no more action | yes | other | yes | no |
+| R405 | A | file write or edit | yes | file write or edit | yes | yes |
+| R408 | B | file write or edit | yes | file write or edit | yes | yes |
+| R412 | C | other | yes | other | yes | no |
+| R416 | C | file write or edit | yes | file write or edit | yes | yes |
+| R417 | A | file write or edit | yes | file write or edit | yes | yes |
+| R419 | C | other | no | other | yes | no |
+| R420 | A | file write or edit | yes | file write or edit | yes | yes |
+| R421 | C | other | yes | other | yes | no |
+| R427 | A | other | yes | other | yes | no |
+| R430 | C | other | yes | other | yes | no |
+| R431 | B | file write or edit | yes | file write or edit | yes | yes |
 
 ## Recommendations for each mechanism
 
@@ -222,6 +368,13 @@ Observations across the designs, without an established cause:
    The options were a rule on all requests of a run or a rule on the failed turn. We chose the failed turn, because item criterion 7 names it.
    The rule is in "Undelivered runs by evidence group". It changed the group of 18 rows: 12 to "wrong output with the correct facts" and 6 to "not decidable".
    No row changed to a confirmed defect, so the repair decision and the Gate G0 result did not change.
+8. **Two agent sessions label the failed long runs for design check F5.** The options were two persons or two agent sessions.
+   The factory has no two persons for this work. Part 5, section 5.1, rule 5 lets a person or an agent read the record of a failed run.
+   We chose two agent sessions. The labellers are agents and not persons.
+   Labeller 1 is Claude Code 2.1.337 with the model `claude-opus-5-5`. Labeller 2 is Claude Code 2.1.337 with the model `claude-fable-5-2`.
+   The plan of this check named Codex 0.172.0 as labeller 2. A test without run data showed that its command line kept its tools
+   and the shared instruction file of the agent host. The registered rule permits neither, so the two labellers are two different models of one vendor.
+   A person can label the same packet later.
 
 ## Why the first attempt stopped
 
