@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 from phase0_compare import delivered
 from report import wilson
 
-CLASSES = ("in task", "in session", "discovered", "new")
+IN_SESSION = "in session"
+CLASSES = ("in task", IN_SESSION, "discovered", "new")
 NO_TARGET = "no target"
 NO_RESULT = "calls with no recorded result"
 DRIFT_EVENTS = "drift events"
@@ -225,10 +226,10 @@ def self_check():
         request([user, result("k4", "ok")], "grep", "k5", pattern="parse_row", include="*.c"),   # in task
     ]
     assert run_counts(known) == Counter(
-        {"in task": 2, "new": 1, "in session": 1, "discovered": 1, NO_RESULT: 1})
+        {"in task": 2, "new": 1, IN_SESSION: 1, "discovered": 1, NO_RESULT: 1})
     # A target from an earlier task is in session.
     two_tasks = [request([user]), request([user, next_user], "write", "t1", path="src/rows.py")]
-    assert run_counts(two_tasks) == Counter({"in session": 1, NO_RESULT: 1})
+    assert run_counts(two_tasks) == Counter({IN_SESSION: 1, NO_RESULT: 1})
 
     # A plain-text reply ends a sequence: two requests come before it and one comes after it.
     assert run_counts(drift[:2] + more[:1])[DRIFT_EVENTS] == 1
