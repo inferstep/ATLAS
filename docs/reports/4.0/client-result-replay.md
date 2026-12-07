@@ -191,3 +191,11 @@ No person made the labels. The sample and labels stay on the development server.
 |---|---|
 | Reader's sample | `04405149dfc0633bc6909cc8263d09e173d634d8f478e04b3018481bb1f0bfc3` |
 | Reader's labels | `378384c56cfdb0aefda1a881a3d5f0fdd57c2815f1490c6323e47dcd1bcb9d79` |
+
+A second independent AI agent read the 50 sampled arm B results under the same rules. It got only the sample and the label rules.
+No person made the labels. The report recorded these two digests before the comparison ran.
+
+| Private input | SHA-256 digest |
+|---|---|
+| Reader's arm B sample | `610516c3c3f656de38fe70ea8938220df51b8596a796f1a435aa107ddc5cfa51` |
+| Reader's arm B labels | `e5e99638d3b8002699f1e47e4f3956411d61d6882aec3f9b0f94313c7a021e77` |
