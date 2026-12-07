@@ -86,7 +86,53 @@ The records stay private. This report gives counts only.
 
 ## The result
 
-Not counted yet. A later commit adds the result.
+The count ran on 2026-12-07 with Python 3.9, on the script of commit `7b887f3b`. It read 72, 72 and 72 runs.
+4 calls have no recorded result.
+
+**Decision: the drift event stays a count in the event log.** No code acts on it, and the corrective line gets no mechanism test in Phase 3.
+Condition 1 is true and condition 2 is false. The rule needs the two conditions.
+
+**Number 1.** 5 runs have a drift event, and 0 of them are delivered. 211 runs have no drift event, and 79 of them are delivered.
+The difference of the delivery shares is 79 / 211 minus 0 / 5 = +0.374.
+The lower bound of the two-sided 90 % Newcombe interval is +0.019. It is above zero, so condition 1 is true.
+The lower bound of the 80 % interval is +0.124.
+
+**Number 2.** 137 runs are not delivered, and 5 of them have a drift event. The share is 5 / 137 = 3.6 %.
+It is below 10 %, so condition 2 is false.
+
+**False alarms.** 0 delivered runs have a drift event.
+
+The decision follows from the row "all runs" only. The rows for each arm and the row with path targets only do not decide.
+"90 % lower" and "80 % lower" are the lower bounds of the difference. "Share" is the share of the not delivered runs that have a drift event.
+
+| Runs | All | With event | Delivered | No event | Delivered | Difference | 90 % lower | 80 % lower | Not delivered | With event | Share |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| all runs | 216 | 5 | 0 | 211 | 79 | +0.374 | +0.019 | +0.124 | 137 | 5 | 0.036 |
+| arm A | 72 | 1 | 0 | 71 | 29 | +0.408 | -0.327 | -0.217 | 43 | 1 | 0.023 |
+| arm B | 72 | 1 | 0 | 71 | 23 | +0.324 | -0.411 | -0.301 | 49 | 1 | 0.020 |
+| arm C | 72 | 3 | 0 | 69 | 27 | +0.391 | -0.092 | +0.030 | 45 | 3 | 0.067 |
+| all runs, path targets only | 216 | 1 | 0 | 215 | 79 | +0.367 | -0.365 | -0.255 | 137 | 1 | 0.007 |
+
+The tool calls in each class, for all runs and all targets:
+
+| Count | Number |
+|---|---|
+| in task | 998 |
+| in session | 1102 |
+| discovered | 274 |
+| new | 303 |
+| no target | 40 |
+| calls with no recorded result | 4 |
+| drift events | 5 |
+
+The 2,717 tool calls are the sum of the first five rows. Each of the 5 runs with a drift event has one event.
+A call with no recorded result is in its class row too. The count has each call with no tool row in the next work request, and each call of the last request of a run.
+
+What the numbers show, and what they do not show:
+
+- Observed: the drift event is rare in these records. 5 of 216 runs have one.
+- Observed: each run with a drift event failed. But with 5 runs, the lower bound is near zero, and the three arm rows do not show it alone.
+- Not established: a cause. The limits below apply.
 
 ## How to reproduce
 
