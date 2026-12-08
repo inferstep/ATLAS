@@ -790,3 +790,179 @@ f5f955e2b8bdcc9e4f78dfba5e2cdea063c785215d944424c46ab57e1d6884fb  reader.jsonl
 44a75733b506d5ed00ae681379358b1d315a4f48954d5518e3547f908d03278f  r3.jsonl
 627a6c6209404873c32800fe5ad719528690990678ac07a4180c7bf4c1643523  ref.jsonl
 ```
+
+## Comparison
+
+One commit ran the comparison once, on the development server, with the frozen script.
+Before the freeze, the build read the held-out records only for counts and digests. It printed no held-out row.
+After the comparison, the build read the error rows on the development server to sort them into classes.
+This report gives the classes in general words, with no task content.
+
+| Fact | Rows | Rule | Wilson 95 % | Old P0-1 rule | Constant | Threshold | Verdict |
+|---|---:|---:|---|---:|---:|---:|---|
+| 1. Is a shell command a test? | 2,323 | 2,305 (99.2 %) | 98.8 % to 99.5 % | 2,287 (98.5 %) | "not a test": 2,273 (97.8 %) | 95 % | holds |
+| 2. Did the test pass or fail? | 50 | 44 (88.0 %) | 76.2 % to 94.4 % | 44 (88.0 %) | "fail": 28 (56.0 %) | 95 % | dropped |
+| 3. Does an edit apply? | 253 | 245 (96.8 %) | 93.9 % to 98.4 % | 184 (72.7 %) | "applies": 120 (47.4 %) | 98 % | dropped |
+
+Fact 2 has 50 reference test rows. That is not fewer than 50, so its verdict is "dropped" and not "not decided".
+
+The agreement in each held-out folder, as correct rows of the rule, correct rows of the old rule and rows:
+
+| Folder | Fact 1 | Fact 2 | Fact 3 |
+|---|---|---|---|
+| phase0-gf551-restart/A | 390, 383 of 393 | 14, 14 of 14 | 50, 34 of 52 |
+| phase0-gf551-restart/C | 352, 350 of 356 | 5, 5 of 7 | 29, 23 of 30 |
+| phase0-gf551/A | 330, 327 of 333 | 7, 7 of 9 | 40, 28 of 40 |
+| phase0-gf551/B | 437, 432 of 443 | 13, 13 of 15 | 32, 19 of 32 |
+| phase0-gf551/C | 358, 357 of 358 | 1, 1 of 1 | 38, 33 of 40 |
+| phase0-gf556/v1 | 147, 147 of 147 | 2, 2 of 2 | 24, 22 of 25 |
+| phase0-gf556/v2 | 159, 159 of 159 | no test row | 23, 18 of 25 |
+| phase0-gf556/v3 | 132, 132 of 134 | 2, 2 of 2 | 9, 7 of 9 |
+
+The raw agreement of reader 1 and reader 2, before the third reader:
+
+- Fact 1: 2,320 of 2,323 shell rows.
+- Fact 2: 47 of 47 rows that both readers label as a test.
+- Fact 3: 253 of 253 edit rows.
+
+### Fact 1: holds
+
+The recall of "test" is 34 of 50 (68 %). The precision of "test" is 34 of 36 (94.4 %).
+
+| Error class | Rows | Rule | Reference |
+|---|---:|---|---|
+| A script with a name that starts with "check" or "verify". The command has no runner name and no expected value, and the output has no test report. 7 of these runs stop with an error before any check output. | 9 | not a test | test |
+| The test cases or the expected values show only in an error message of the output, for example in a syntax error. The rule reads expected values only in the command. | 4 | not a test | test |
+| The output gives each result and its expected value on separate lines, with no "got" in the line. | 3 | not a test | test |
+| A file with a name that starts with "test" only prints data. The runner sign of P0-1 counts the file name. | 2 | test | not a test |
+
+The fact enters the endpoint only by ADR 0024 ([#1231](https://github.com/inferstep/ATLAS/issues/1231)):
+an experiment with a decision rule, a zero-cost baseline, a switch with CI in both positions, and a measured gain on delivered tasks.
+A Phase 3 item ports the frozen rule into `internal/shellcmd` (Part 3a, section 3a.5).
+That item shows that the port agrees with the frozen rule on the reference rows, and it waits for Gate G2.
+Until that item shows a measured gain, the completion note names no tests.
+The recall of 68 % limits what the completion note can name. The section "Limits" tells more.
+
+### Fact 2: dropped
+
+The rule gives "pass" or "fail" on 39 rows, and the reference agrees on all 39.
+All 6 errors are "unknown" for a row with a known outcome. The old rule has the same count, 44.
+
+| Rule class | Reference "pass" | Reference "fail" | Reference "unknown" |
+|---|---:|---:|---:|
+| pass | 14 | 0 | 0 |
+| fail | 0 | 25 | 0 |
+| unknown | 3 | 3 | 5 |
+
+| Error class | Rows | Can the endpoint see the information? |
+|---|---:|---|
+| The output prints each result with its expected value, as "Expected" and "Result" lines or as a result with "(Expected: ...)" beside it. The rule compares only the expected values that the command states in comments. | 4 (3 "fail", 1 "pass") | Yes. The values are in the result text, and the endpoint gets the result text in the next request. |
+| A check script reports its own finding with no pass word and no expected value. Examples: an empty list of missing items, or a match line for each group. | 2 (both "pass") | In part. The result text holds the finding. Its meaning comes from the words of that script, not from a general sign. |
+
+Both classes need only the result text. So these errors come from gaps of the rule, not from missing information.
+A rule that compares the printed result and expected pairs could find the first class.
+That is a hypothesis. This work did not test it, because the stop rule allows no rule change after the comparison.
+
+The consequence of Part 5, section 5.4 stays:
+the work state gives the result text of a command, with no "passed" and no "failed" (Part 3a, section 3a.5).
+
+### Fact 3: dropped
+
+The precision of "does not apply" is 127 of 129 (98.4 %). The rule finds 127 of the 133 refused edits (95.5 %).
+The threshold needs 248 correct rows. The rule has 245, so it misses the threshold by 3 rows.
+
+| Error class | Rows | Rule | Reference | Can the endpoint see the information? |
+|---|---:|---|---|---|
+| Wrong file name. The call names a file that does not exist: a misspelled name, or a name with a space in front. An earlier text showed the old text, so the rule said "applies". The client refused with "File not found". | 3 | applies | does not apply | In part. The call shows the name. The transcript shows only the file names of earlier calls and results, not the full list of files. |
+| Old text out of date. An earlier text showed the old text, but the file did not hold it at the call. The client refused with "Could not find oldString". In 2 of these rows, the client adds that the new text is already in the file. | 3 | applies | does not apply | Not in full. The rule has no copy of the file at the call: no full read or write, or a shell call after it. A shell call can change a file, and its result does not show the change. |
+| Applied edit that the rule refused. In 1 row, the old text did not occur exactly once in the copy of the rule. In 1 row, no earlier text showed the old text. The client applied both edits. | 2 | does not apply | applies | No. The rule cannot see the file in the workspace. The cause of the first row is not established. The copy can be out of date, or the client can match less strictly than the rule. |
+
+7 of the 8 errors have the sign "shown text". An earlier text showed the old text, and the rule had no copy of the file.
+The two development errors of fact 3 have the same sign.
+A sign that compares the file name of the call with the names in earlier text could find the first class.
+That is a hypothesis. This work did not test it.
+
+The consequence of Part 5, section 5.4 stays: the apply gate is not built (Part 3, section 3.10).
+
+## How to run it again
+
+Run these commands on the development server, from the folder `scripts/research` of the repository.
+The record folders of part d are in the home folder. The label files are private.
+
+The first command checks the rules on invented text. It needs no private file, so it also runs on another machine.
+
+```sh
+python3 client_fact_rules.py --self-check
+```
+
+These commands print the development scores, and the held-out counts with the digests of part i.
+
+```sh
+python3 client_fact_rules.py develop
+python3 client_fact_rules.py counts
+```
+
+The comparison command prints the numbers of the section "Comparison".
+Set `labels` to the private folder that holds the files of the section "Labels". First compare their digests with that section.
+
+```sh
+labels=<private label folder>
+sha256sum "$labels/reader.jsonl" "$labels/r1.jsonl" "$labels/r2.jsonl" "$labels/dis.jsonl" "$labels/r3.jsonl" "$labels/ref.jsonl"
+python3 client_fact_rules.py compare "$labels/reader.jsonl" "$labels/ref.jsonl" "$labels/r1.jsonl" "$labels/r2.jsonl"
+```
+
+To make the labels again, use a new private folder. The new reader file has the digest of the section "Reader file".
+
+```sh
+umask 077
+labels=$(mktemp -d)
+mkdir "$labels/r1" "$labels/r2" "$labels/r3"
+python3 client_fact_rules.py reader-file "$labels/reader.jsonl"
+python3 client_fact_rules.py batches "$labels/reader.jsonl" "$labels/batches"
+```
+
+Give each batch to a new reader agent with the instruction of part g.
+The agent writes its labels to `$labels/r1/batch-NN.jsonl`, with the batch number in place of NN.
+Check each label file. For example, for batch 1:
+
+```sh
+python3 client_fact_rules.py check "$labels/reader.jsonl" 1 "$labels/r1/batch-01.jsonl"
+```
+
+Do the same for reader 2 in `$labels/r2`. Then join the batches, and make the batches of the third reader:
+
+```sh
+cat "$labels"/r1/batch-*.jsonl > "$labels/r1.jsonl"
+cat "$labels"/r2/batch-*.jsonl > "$labels/r2.jsonl"
+python3 client_fact_rules.py disagreements "$labels/reader.jsonl" "$labels/r1.jsonl" "$labels/r2.jsonl" "$labels/dis.jsonl"
+python3 client_fact_rules.py batches "$labels/dis.jsonl" "$labels/dis-batches"
+```
+
+The third reader labels each batch of `$labels/dis-batches` into `$labels/r3`. Check each file against `dis.jsonl`, then merge the labels:
+
+```sh
+python3 client_fact_rules.py check "$labels/dis.jsonl" 1 "$labels/r3/batch-01.jsonl"
+cat "$labels"/r3/batch-*.jsonl > "$labels/r3.jsonl"
+python3 client_fact_rules.py reference "$labels/r1.jsonl" "$labels/r2.jsonl" "$labels/r3.jsonl" "$labels/ref.jsonl"
+```
+
+## Limits
+
+- AI agents of the same kind, with the same instruction, made all labels. Their high agreement (2,573 of 2,576 rows)
+  does not show that a person agrees. No person checked a label.
+- Fact 1: only 50 of the 2,323 shell rows (2.2 %) are tests. So the constant "not a test" agrees on 97.8 % of the rows,
+  and the old P0-1 rule agrees on 98.5 %. Both are above the threshold of 95 %.
+  The verdict "holds" follows the registered rule: at least 95 %, and more correct rows than the constant.
+  The rule has 32 more correct rows than the constant. The recall of "test" (68 %) shows better what the completion note can use.
+  The Phase 3 item measures the gain on delivered tasks.
+- Fact 1: 9 of the 16 missed tests are scripts with a name that starts with "check" or "verify".
+  The readers labelled them from the script name, and 7 of them stop before any check output.
+  The label rules do not name this case. Reader 1 and reader 2 disagreed on 2 of these 9 rows.
+- Fact 2: the count of reference test rows is exactly 50. Reader 1 and reader 2 disagreed on the test label of 3 shell rows,
+  and the third reader marked all 3 as tests. With fewer test rows, the verdict is "not decided: too few test runs".
+  With both verdicts, fact 2 stays dropped.
+- Fact 2: the new rule and the old rule have the same count, 44. The development gain of the new rule (6 of 6 against 5 of 6)
+  does not show on the held-out rows.
+- Fact 3: the Wilson interval (93.9 % to 98.4 %) contains 98 %. The verdict uses the point value, as registered.
+- This work used all held-out records of part d. A test of a changed rule needs records that no rule saw.
+- After the comparison, the build found no error in the script, the rows or the labels.

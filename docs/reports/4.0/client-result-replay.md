@@ -1,5 +1,7 @@
 # Client result rules on arm A and arm B
 
+A later report, [Reading rules for three client facts](client-fact-rules.md), tests new rules for the three dropped facts on held-out records.
+
 Date 2026-12-04, with the arm B results and the final verdicts of 2026-12-07. Issue #1093. Part 8, section 8.8, row 0.5.
 The development server used its central processing unit (CPU) only. Graphics processing unit (GPU) hours were 0.
 
