@@ -751,3 +751,42 @@ The file has 2,576 rows: 2,323 shell rows and 253 edit rows. Its SHA-256 digest:
 ```text
 f5f955e2b8bdcc9e4f78dfba5e2cdea063c785215d944424c46ab57e1d6884fb  reader.jsonl
 ```
+
+## Labels
+
+Reader 1 and reader 2 each labelled every row of the reader file, in the 23 batches of the frozen script.
+Each batch went to a new subagent of the build session. The subagent got only its batch and the instruction of part g.
+Each label file passed the form check on the first try. Reader 1 had 0 repeats, and reader 2 had 0 repeats.
+
+Reader 1 and reader 2 disagreed on 3 rows. The third reader labelled these 3 rows in 1 batch, with 0 repeats.
+The frozen script then merged the three label files into the reference labels by the rule of part g, step 7.
+
+AI agents made the labels. No person made them.
+All readers are agents of the same kind, with the same instruction. Their agreement does not show that a person agrees.
+
+The reference labels give these counts:
+
+- 2,323 shell rows. 50 rows have the label "test".
+- The outcomes of the 50 test rows: 28 "fail", 17 "pass" and 5 "unknown".
+- 253 edit rows. 120 rows have the label "applies".
+
+The build counted these classes before the comparison. No rule ran on a held-out row before the comparison.
+
+The files stay on the development server, with mode 600:
+
+- `reader.jsonl`: the reader file.
+- `r1.jsonl` and `r2.jsonl`: the labels of reader 1 and reader 2, with the batches in row order.
+- `dis.jsonl`: the reader lines of the rows where reader 1 and reader 2 disagree.
+- `r3.jsonl`: the labels of the third reader.
+- `ref.jsonl`: the reference labels.
+
+Their SHA-256 digests:
+
+```text
+f5f955e2b8bdcc9e4f78dfba5e2cdea063c785215d944424c46ab57e1d6884fb  reader.jsonl
+617f61dcaafebd4cc238807370a99e4cb2aa046ea23f70bc495b8376a8b1f7e8  r1.jsonl
+94d2d839eb12ab75feb57c1f468eeebe8baac39ab63803c82efec96cb1a31641  r2.jsonl
+35de9429d6ca4e17a9c99a3c6488b519cfe936aa77f5a92b7e8287457a268065  dis.jsonl
+44a75733b506d5ed00ae681379358b1d315a4f48954d5518e3547f908d03278f  r3.jsonl
+627a6c6209404873c32800fe5ad719528690990678ac07a4180c7bf4c1643523  ref.jsonl
+```
