@@ -77,28 +77,28 @@ def outcome_from_comments(command, text):
 
 
 def test_outcome(command, text):
-    """Fact 2: give the outcome of a test run: "pass", "fail" or "unknown"."""
+    """Fact 2: give the outcome of a test run ("pass", "fail" or "unknown") and the name of its sign."""
     old = p0.test_outcome(text)
     # Errors, failed counts and failed lines: the P0-1 rule (development: an IndentationError stops the check).
     if old == "fail":
-        return "fail"
+        return "fail", "old rule"
     # Stopped run: the client adds a nonzero exit code to the result.
     if EXIT_ERROR.search(text):
-        return "fail"
+        return "fail", "exit code"
     # Mismatch report: the output names a value that differs from the expected value.
     if MISMATCH.search(text):
-        return "fail"
+        return "fail", "mismatch"
     # Expected values in comments (development: a printed value that differs from the value in its "Expected" comment).
     compared = outcome_from_comments(command, text)
     if compared:
-        return compared
+        return compared, "expected values"
     # Pass report: a pass count, "OK" or "All tests passed" (development: "All tests passed!").
     if old == "pass" or PASS_REPORT.search(text):
-        return "pass"
+        return "pass", "pass report"
     # Silent assertions: assertions that stop nothing have passed.
     if ASSERTION.search(command) and text.strip() in ("", "(no output)"):
-        return "pass"
-    return "unknown"
+        return "pass", "silent assertions"
+    return "unknown", ""
 
 
 # Fact 3 reads only the transcript before the call, the call and the finish reason of the reply that holds it.
@@ -252,7 +252,7 @@ def develop():
                                                     for row, label in shells),
               "old", sum(p0.test_command(command_text(row.args)) == label["test"] for row, label in shells),
               "constant", sum(not label["test"] for _, label in shells))
-        print("  fact 2 of", len(tests), "rule", sum(test_outcome(command_text(row.args), row.text) == label["outcome"]
+        print("  fact 2 of", len(tests), "rule", sum(test_outcome(command_text(row.args), row.text)[0] == label["outcome"]
                                                    for row, label in tests),
               "old", sum(p0.test_outcome(row.text) == label["outcome"] for row, label in tests))
         print("  fact 3 of", len(edits), "rule", sum(row.applies == label["applies"] for row, label in edits),
@@ -463,8 +463,9 @@ def compare_fact_1(shells, reference, first, second):
 
 def compare_fact_2(shells, reference, first, second):
     tests = [(number, name, row) for number, name, row in shells if reference[number]["test"]]
-    cases = [(name, test_outcome(command_text(row.args), row.text), p0.test_outcome(row.text),
-              reference[number]["outcome"]) for number, name, row in tests]
+    found = {number: test_outcome(command_text(row.args), row.text) for number, _, row in tests}
+    cases = [(name, found[number][0], p0.test_outcome(row.text), reference[number]["outcome"])
+             for number, name, row in tests]
     if not cases:
         print("## Fact 2: no reference test rows; verdict not decided: too few test runs")
         return
@@ -478,6 +479,8 @@ def compare_fact_2(shells, reference, first, second):
     both = [n for n, _, _ in shells if first[n]["test"] and second[n]["test"]]
     print("reader 1 and reader 2 agree on the outcome of", sum(first[n]["outcome"] == second[n]["outcome"] for n in both),
           "of", len(both), "rows that both label as a test")
+    print_errors((found[number][1], found[number][0], reference[number]["outcome"]) for number, _, _ in tests
+                 if found[number][0] != reference[number]["outcome"])
 
 
 def compare_fact_3(edits, reference, first, second):
@@ -502,13 +505,14 @@ def self_check():
     assert test_sign("cat sky.txt", "Test 1: read the notes") == ""
 
     two_checks = 'python3 -c "\nprint(area(1))  # Expected 1\nprint(area(0))  # Expected None (no shape)\n"'
-    assert test_outcome(two_checks, "Test 1: 1\nTest 2: 5\n") == "fail"
-    assert test_outcome(two_checks, "1\nNone\n") == "pass"
-    assert test_outcome("python3 -m pytest", "3 passed in 0.1s") == "pass"
-    assert test_outcome("python3 shapes.py", "Traceback (most recent call last):\nExit code: 1") == "fail"
-    assert test_outcome("python3 shapes.py", "expected 4, got 5") == "fail"
-    assert test_outcome('python3 -c "assert area(2) == 4"', "(no output)") == "pass"
-    assert test_outcome("python3 -m pytest", "collected 0 items") == "unknown"
+    assert test_outcome(two_checks, "Test 1: 1\nTest 2: 5\n") == ("fail", "expected values")
+    assert test_outcome(two_checks, "1\nNone\n") == ("pass", "expected values")
+    assert test_outcome("python3 -m pytest", "3 passed in 0.1s") == ("pass", "pass report")
+    assert test_outcome("python3 shapes.py", "Traceback (most recent call last):\nExit code: 1") == ("fail", "old rule")
+    assert test_outcome("node shapes.js", "Exit code: 2") == ("fail", "exit code")
+    assert test_outcome("python3 shapes.py", "expected 4, got 5") == ("fail", "mismatch")
+    assert test_outcome('python3 -c "assert area(2) == 4"', "(no output)") == ("pass", "silent assertions")
+    assert test_outcome("python3 -m pytest", "collected 0 items") == ("unknown", "")
 
     edit = {"path": "sky.txt", "oldString": "red", "newString": "blue"}
     assert edit_applies(edit, {"sky.txt": "a red sky"}, [], "tool_calls") == (True, "known copy")
