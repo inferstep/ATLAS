@@ -663,3 +663,59 @@ f1e8198c2d04b0e22accdbd3186ce241e9a11ecd4b36ab3cdf8198ec0df63e5c
 6de861dab548f1616a61048fdf7e0ad3dcd38bf08fe0d2dd7abbf34a1fde6f94
 688234b4b680dce25dc37296121ebe98c27e1566f92278cd4c16bd8826dcf210
 ```
+
+## Rule work on the development pool
+
+The script `scripts/research/client_fact_rules.py` holds the three rules. It uses the standard library only.
+It reads the rows with the shared reading of `scripts/research/client_results.py` and does not change that file.
+The step `develop` stops if its rows differ from the rows of `collect` in that file.
+
+Before the freeze, the script read the held-out pool only to count rows and to compute digests. It printed no held-out row.
+The step `counts` gave the counts of part e and the 419 digests of part i, with no difference.
+
+### Development scores
+
+The labels are the P0-1 labels of the development pool (part d). The rules were made on these rows,
+so these scores are not evidence for the held-out verdict.
+
+| Fact | Rows | New rule | Old P0-1 rule | Constant |
+|---|---:|---:|---:|---:|
+| 1. Is a shell command a test? | 74 | 74 | 69 | 68 ("not a test") |
+| 2. Did the test pass or fail? | 6 | 6 | 5 | 4 ("fail") |
+| 3. Does an edit apply? | 44 | 43 | 33 | 19 ("applies") |
+| 3. Does an edit apply? All development edits, label from the client's result | 108 | 106 | 78 | 46 ("applies") |
+
+The old P0-1 rule gives 69, 5 and 33 correct rows, as in the P0-1 report. This shows that the script reads the same rows.
+
+### The signs of each rule
+
+Fact 1 uses the command and the result text. A shell call is a test if one of these signs is present:
+
+- a test runner, a test file or `diff`: the old P0-1 rule;
+- a command that runs a program and has an expected value in a comment, or an assertion;
+- a command that runs a program and has output that reports test cases or assertions, for example "All tests passed!" or "Test 1:".
+
+Fact 2 uses the command and the result text. It reads these signs in this order:
+
+1. a failure of the old P0-1 rule (an error, a failed count or a failed line) gives "fail";
+2. a nonzero exit code line from the client gives "fail";
+3. a mismatch report, for example "expected 4, got 5", gives "fail";
+4. expected values in comments of the command, compared with the printed lines, give "pass" or "fail"
+   when the number of values and the number of lines are equal;
+5. a pass report, for example a pass count or "All tests passed", gives "pass";
+6. assertions in the command with no output give "pass";
+7. all other runs give "unknown".
+
+Fact 3 uses only the transcript up to the call and the finish reason of the reply that holds the call.
+It reads these signs in this order:
+
+1. a reply that the output limit cut (finish reason "length") gives "does not apply";
+2. a call with no path or no old text gives "does not apply";
+3. an old text equal to the new text gives "does not apply";
+4. a path part above 255 bytes gives "does not apply";
+5. if the transcript gives a known copy of the file, the edit applies only when the old text occurs once in the copy;
+6. with no known copy, the edit applies only when an earlier result, written text or new text holds the old text.
+
+The two development errors of fact 3 are both of sign 6. The rule predicted "applies", and the client refused:
+one old text occurred two times in the file, and one old text was no longer in the file.
+With no known copy, the transcript cannot show these two causes.
