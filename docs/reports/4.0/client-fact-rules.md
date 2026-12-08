@@ -742,3 +742,12 @@ In the commit that added that line, a comparison with a tolerance replaced it. T
 At the first freeze and at the comparison, the script had the digest 615bdfc0c07133c45b68d6671d278a766a621a953aa593f76400fc71480388fc.
 After the first correction, the script had the digest 28406edad832b005d99098a2a9ab84e3d23b2eb8b03101d0a38d5f641eb32b6d.
 The comparison with the new script gives byte-identical output.
+
+## Reader file
+
+The frozen script wrote the reader file on the development server, outside the worktree, with umask 077 and exclusive creation.
+The file has 2,576 rows: 2,323 shell rows and 253 edit rows. Its SHA-256 digest:
+
+```text
+f5f955e2b8bdcc9e4f78dfba5e2cdea063c785215d944424c46ab57e1d6884fb  reader.jsonl
+```
