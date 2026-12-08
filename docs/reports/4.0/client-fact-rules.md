@@ -719,3 +719,26 @@ It reads these signs in this order:
 The two development errors of fact 3 are both of sign 6. The rule predicted "applies", and the client refused:
 one old text occurred two times in the file, and one old text was no longer in the file.
 With no known copy, the transcript cannot show these two causes.
+
+## Freeze
+
+The rules, the reader file, the batches, the label check, the reference labels and the comparison are complete.
+After this commit, the script does not change. The SHA-256 digests:
+
+```text
+4cd96e01941a188607ae697001ed71da0eb48756fa15e2a4235ca8c1d12e044c  scripts/research/client_fact_rules.py
+4a203ae61b5707cd8b774429cec1431dfebfc31d2ae1dea4963c02c82629c998  scripts/research/client_results.py
+```
+
+The script imports `scripts/research/client_results.py`. This work does not change that file.
+Before this commit, a test ran all steps on the development folders with invented labels. It read no held-out row.
+
+A review after the comparison found text from the development records in four comments of the script.
+The invented examples of the self-check also used a file name that one task uses.
+Before the publication, plain descriptions replaced the four comments in the commit that added them.
+In the same commit, a new invented name replaced the file name.
+Later, a code analysis of the pull request found one self-check line that compared two decimal numbers for equality.
+In the commit that added that line, a comparison with a tolerance replaced it. The rules did not change.
+At the first freeze and at the comparison, the script had the digest 615bdfc0c07133c45b68d6671d278a766a621a953aa593f76400fc71480388fc.
+After the first correction, the script had the digest 28406edad832b005d99098a2a9ab84e3d23b2eb8b03101d0a38d5f641eb32b6d.
+The comparison with the new script gives byte-identical output.
