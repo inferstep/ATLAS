@@ -7,7 +7,9 @@ The endpoint must know when an output is good enough to deliver, and when a turn
 
 - The client cannot give this signal. In the recorded tasks, a pass at the client was there for 3 of
   49 tasks.
-- The Geometric Lens gave such a score in 3.x. [ADR 0014](0014-the-lens-is-removed.md) removes it.
+- Release 3.x had no signal for the end of a turn. Its checks had jobs for risk, selection and
+  decision questions. The Geometric Lens scored candidates.
+  [ADR 0014](0014-the-lens-is-removed.md) removes the lens.
 - A score from a trained model needs data from benchmark runs. Such a score can fit the benchmark
   and not the work of a user.
 
@@ -47,8 +49,8 @@ The options that lost:
 - Training of our own scorer. It is a last resort, and the plan does not include it.
 - The Geometric Lens. See ADR 0014.
 
-Part 3c, sections 3c.2 to 3c.6, describes the verifier and its tests. Part 3, section 3.2,
-places it at Level 2.
+Part 3c, section 3c.1, gives the jobs of the 3.x checks. Sections 3c.2 to 3c.6 describe the
+verifier and its tests. Part 3, section 3.2, places it at Level 2.
 [Request for comment #1225](https://github.com/inferstep/ATLAS/issues/1225)
 
 ## Consequences

@@ -19,10 +19,11 @@ ATLAS selects what the model sees, by level ([ADR 0013](0013-atlas-is-an-endpoin
    profile. The start value is 8,096 tokens.
 4. Three scopes select the content: the turn, the task and the session.
 5. Three layers of recall. Layer 1 is always in the packet. Layer 2 is an index of the session, with
-   a rank of file regions. Layer 3 is the recall on a miss. After each output of the model, ATLAS
-   reads the names in the output. A miss is a name that the index holds, while the packet held no
-   fact about it. The model does not have to ask for it. The facts enter the packet of the next
-   request.
+   a rank of regions. A region is at most 20 lines of an item, for example a file, a web page or a
+   log. Layer 3 is the recall on a miss. After each output of the model, ATLAS reads the names in
+   the output. A miss is a name with a row in the state table or an item in the index, while the
+   packet held no fact about it. The model does not have to ask for it. The facts enter the packet
+   of the next request.
 6. The selection uses no model call, no database and no embedding model.
 7. Masking of old tool results is the method of Level 1, and it is the fallback. The compiled packet
    is a mechanism of Level 2. It must give more delivered tasks than masking on medium and long
@@ -40,7 +41,8 @@ The options that lost:
   text match found them in the replay.
 - A tree search over the paths of the task. It needs a model call for each node.
 
-Part 3b, section 3b.7, describes the packet and the replay. Part 3, sections 3.2, 3.7 and 3.12,
+Part 3b, section 3b.6, describes the regions and the recall on a miss. Section 3b.7 describes the
+packet and the replay. Part 3, sections 3.2, 3.7 and 3.12,
 covers the levels, the compiler and the stream to the client.
 [Request for comment #1227](https://github.com/inferstep/ATLAS/issues/1227)
 

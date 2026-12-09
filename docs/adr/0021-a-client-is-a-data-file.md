@@ -11,7 +11,8 @@ new client version needs a code change, and the gates of one client can break a 
 In release 4.0, a client is a data file: the client profile.
 
 1. The endpoint is client-neutral. Each difference between clients is data in a client profile. A CI
-   job ("Name guard") fails when endpoint code names a client or a tool of a client.
+   job ("Name guard") fails when endpoint code outside the profile files names a client. The gate
+   code and the ledger code name tool classes only, not the tools of a client.
 2. A client profile holds: how to recognize the client, the session header, the map from each tool
    to a tool class (`read`, `search`, `write`, `edit`, `shell`, `other`), the short tool
    descriptions, the parsers of the tool results, the blocks of the system prompt that ATLAS can
@@ -44,7 +45,8 @@ The options that lost:
 - Support one client only. The project owner decided on 2026-11-11 that ATLAS is not exclusive to
   one client.
 
-Part 2, section 2.7, defines the client tiers. Part 3, section 3.8, defines the client profile.
+Part 2, section 2.7, defines the client tiers. Part 3, section 3.8, defines the client profile and
+the rule for tool classes. Part 6, section 6.8, defines the Name guard.
 [Request for comment #1228](https://github.com/inferstep/ATLAS/issues/1228)
 
 ## Consequences

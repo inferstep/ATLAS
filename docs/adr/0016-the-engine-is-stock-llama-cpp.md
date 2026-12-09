@@ -4,7 +4,7 @@ Status: Proposed. RFC: #1223
 
 ## Context
 Until 1 Dec 2026, the default image of release 3.x built llama.cpp with the patch
-`expose-hidden-states.patch`. The pin is a commit of 2026-05-10.
+`expose-hidden-states.patch`. The pin was a commit of 2026-05-10.
 
 - The Geometric Lens does not need the patch when it runs. Its default scoring uses the last layer,
   and that works on stock llama.cpp with the flags `--embeddings` and `--pooling none`.
@@ -12,12 +12,18 @@ Until 1 Dec 2026, the default image of release 3.x built llama.cpp with the patc
 - With the patch in the default image, each engine upgrade had to carry it.
 - [ADR 0014](0014-the-lens-is-removed.md) removes the lens. The two flags then have no user.
 
-The default image now builds stock llama.cpp at the same revision. [Build change #1108](https://github.com/inferstep/ATLAS/pull/1108)
+On 1 December 2026, the default image changed to stock llama.cpp at the same revision.
+[Build change #1108](https://github.com/inferstep/ATLAS/pull/1108)
 
 On 1 December 2026, the stock image passed all six engine tests. The test for cache reuse sent
 the same prompt twice. On 2 December, that test used prompts with the same start and different
 endings. Five tests passed. The engine processed the shared start again, so the cache test failed.
+The cause was the setting `--ctx-checkpoints 0`. With `--ctx-checkpoints 8`
+([#1299](https://github.com/inferstep/ATLAS/pull/1299)), the stock image passes all six tests.
 [Engine test results](../reports/4.0/engine-conformance.md)
+
+On 6 December 2026, experiment E-1 moved the pin to llama.cpp v1.1.1
+([#1307](https://github.com/inferstep/ATLAS/pull/1307)). [E-1 report](../reports/4.0/experiment-e1-llama-pin.md)
 
 ## Decision
 1. The default image builds stock llama.cpp without the hidden-state patch. The flags `--embeddings`
@@ -57,6 +63,6 @@ engine contract. Part 5, section 5.7, defines experiment E-1.
 ## Consequences
 - The patched image and two engine flags leave the default install.
 - The supported engine is stock llama.cpp at one pin.
-- Experiment E-1 determines whether to change the pin. If the pin stays, its report names the defect.
+- Experiment E-1 has a result: on 6 December 2026, the pin moved to llama.cpp v1.1.1.
 - This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
   the project owner.

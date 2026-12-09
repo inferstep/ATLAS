@@ -33,9 +33,10 @@ endpoint.
 **The terminal interface** has two functions: a debug view of what ATLAS did on each turn, and a
 test chat. Release 4.0 plans no setup wizard. The setup is the commands.
 
-**The test chat** is a check that the endpoint works. It is not a coding agent. It has 3 file tools
-(list, read, write) and no shell tool, and it works only in a temporary directory. Code checks each
-path.
+**The test chat** is the command `atlas chat` of layer 2. The terminal interface only shows it, and
+holds no tool. The test chat is a check that the endpoint works, not a coding agent. It has 3 file
+tools (list, read, write) and no shell tool, and it works only in a temporary directory. Code
+checks each path.
 
 **The extensions** stay. They get the functions of the commands first. An extension is a harness for
 ATLAS only, and it uses no other AI product.
@@ -46,11 +47,14 @@ The options that lost:
   2026-11-17 that they continue.
 - Keep the terminal interface as the default of `atlas`. The core would then need the interface to
   start.
-- A plugin system. Two interfaces do not need it.
-- Move the interfaces to their own repositories. A move has a cost and no gain now.
+- A plugin system. An interface is a separate program that uses the public interface, so the three
+  interfaces (the terminal interface, the VS Code extension and the JetBrains plugin) do not need it.
+- Move the interfaces to their own repositories now. A repository for each interface is a
+  candidate after release 4.0, so a move now would be a first move before a second one.
 
-Part 2a, section 2a.3, defines the layers. Sections 2a.7 and 2a.8 describe the terminal interface
-and the extensions.
+Part 2a, section 2a.3, defines the layers and rule 7. Sections 2a.7 and 2a.8 describe the terminal
+interface and the extensions, and section 2a.11 lists the decisions. Part 8, section 8.2, keeps
+the move of the interfaces for after release 4.0.
 [Request for comment #1230](https://github.com/inferstep/ATLAS/issues/1230)
 
 ## Consequences

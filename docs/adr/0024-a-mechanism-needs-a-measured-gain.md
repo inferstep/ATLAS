@@ -18,8 +18,9 @@ Release 3.x holds mechanisms that no run measured alone.
 3. A switch, and CI with the switch in both positions.
 4. A measured gain on delivered tasks, not on a proxy number.
 
-**The status of a mechanism.** BASE: part of Level 0 or Level 1, checked at Gate G2. GATED: part of
-Level 2, and it needs its own written result with a gain. LATER: not in release 4.0.
+**The status of a mechanism.** BASE: part of Level 0 or Level 1. It needs no experiment, only tests,
+and Gate G2 checks it. GATED: part of Level 2, and it needs its own written result with a gain.
+LATER: not in release 4.0 unless a measurement asks for it.
 
 **The acceptance in Phase 3.** Each GATED mechanism is tested alone. The exception is the turn
 verifier with the candidate step: the two are one arm, because the candidate step needs the score of
@@ -60,13 +61,15 @@ The options that lost:
   as the product, and it stays a cost.
 - Accept a gain on a proxy number. A proxy number can improve while delivery does not.
 
-Part 4, section 4.5, defines the entry rule. Part 5, sections 5.5 to 5.7, gives the tests.
+Part 4, section 4.5, defines the entry rule. Part 5, sections 5.1 and 5.5, gives the rules for an
+experiment and for Gate G0. The introduction of Part 3 gives the statuses, and Part 3, section 3.13,
+gives the rules for a switch.
 Part 8, sections 8.2 and 8.3, gives the gate conditions and the rules for a failed gate.
 [Request for comment #1231](https://github.com/inferstep/ATLAS/issues/1231)
 
 ## Consequences
-- A release holds only mechanisms with a written result. Each claim of a release points to a number
-  of the proof run.
+- A release holds no GATED mechanism without a written result with a gain. Each claim of a release
+  points to a number of the proof run.
 - Each result is a file in the repository, with the raw records and the script that makes the
   tables.
 - About nine mechanisms are tested on the same development tasks, so some "gain" results will be

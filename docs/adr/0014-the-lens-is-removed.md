@@ -7,12 +7,15 @@ The Geometric Lens is the service that scores a candidate from the hidden states
 [ADR 0011](0011-the-lens-is-required.md) made the lens a required part of each install. The evidence
 does not support that cost.
 
-- No valid measurement shows a gain from the lens. The one A/B run (#281) gave 20 of 28 tasks with
-  the active lens and 23 of 28 with a neutral lens (p = 0.53). The difference is inside the noise.
+- No valid measurement shows a gain from the lens. The one valid A/B (#281) ran 14 tasks, with 2 runs
+  for each arm. It gave 20 of 28 runs with the active lens and 23 of 28 runs with a neutral lens
+  (p = 0.53). The difference is inside the noise.
 - The review found 8 defects in the training and the test of the lens.
-- A control of 2026-11-11 compared the lens signal with features that cost nothing. The measure is
-  the AUROC, the area under the ROC curve: 0.5 is chance, and 1.0 is perfect. The hidden-state probe
-  gave 0.733. The words of the program text gave 0.733, and free features gave 0.743.
+- The stored lens score is 0.0 for each candidate, so no stored data can test the shipped lens. A
+  control of 2026-11-11 fitted a new linear probe on the stored hidden-state vectors, and compared it
+  with features that cost nothing. The measure is the AUROC, the area under the ROC curve: 0.5 is
+  chance, and 1.0 is perfect. The probe gave 0.733. The words of the program text gave 0.733, and
+  all free features gave 0.743.
 - The "required" rule has a price. A model without lens files gets the status 503. The score has a
   limit of 2,048 tokens and needs 3 to 7 seconds for each candidate. The engine must run with the
   flags `--embeddings` and `--pooling none`.
@@ -41,8 +44,8 @@ The options that lost:
 - Keep the lens as an option or in a side folder. Code that is off by default became an unmeasured
   second path in 3.x.
 
-Part 4, section 4.1, gives the evidence for removal. Part 6, section 6.11, lists the connections.
-Part 8, section 8.8, gives the order of the work in item 2.8.
+Part 4, section 4.1, and Part 5, section 5.6 (experiment L1), give the evidence for removal.
+Part 6, section 6.11, lists the connections and gives the order of the deletion.
 [Request for comment #1221](https://github.com/inferstep/ATLAS/issues/1221)
 
 ## Consequences
