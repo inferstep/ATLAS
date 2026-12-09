@@ -1,7 +1,8 @@
 # Confirmation split: candidate pool
 
 This report records the candidate pool of the confirmation split of the ATLAS 4.0 evaluation.
-The pool is in work. This revision covers parts 1 to 4 of 7: the branch, the limit rule, 55 short candidates, 60 medium candidates and 60 long candidates.
+The pool is in work. This revision covers parts 1 to 5 of 7: the branch, the limit rule, 55 short candidates, 60 medium candidates and 85 long candidates.
+25 of the long candidates are session scripts.
 The report gives counts only. It names no task and shows no task text and no check output.
 The [task specification](../project/task-specification-4.0.md) defines the task form, the size groups and the controls.
 
@@ -11,14 +12,15 @@ The [task specification](../project/task-specification-4.0.md) defines the task 
 | --- | --- |
 | Repository | `inferstep/atlas-heldout` (private) |
 | Branch | `confirmation-split` |
-| Commit | `90e9cba63de2b5c2045ac821fbd6d5f8119d30d3` |
-| SHA-256 of `suite.json` | `eb78d5d172890b3d291e6a11dab08b3bcccc40e45e0b5c8d826b05222e5b0774` |
-| Harness commit for the controls | `f7a84c9ddc1319b2172e5b35f02f631936843869` |
+| Commit | `666350dad9b45d3a64691408faa552aa6c7def65` |
+| SHA-256 of `suite.json` | `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
+| Harness commit for the controls | `87ba898810fb820db9406342acb862dd2aada6e8` |
 | Grading image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
 
 The branch has no common commit with the branches `main` and `dev-split` of that repository.
 The grading image is the image of the [development split](phase0-development-split.md).
 The files of `scripts/eval` are the same at the harness commit of part 1, `780fbc8a04c8a8a896467424a3fe824622f330b8`.
+They are also the same at the commit of `dev` that part 5 used, `87ba898810fb820db9406342acb862dd2aada6e8`.
 
 ## Candidates and limits
 
@@ -26,22 +28,26 @@ The files of `scripts/eval` are the same at the harness commit of part 1, `780fb
 | --- | ---: | ---: | ---: | ---: |
 | Short | 55 | 55 | 9 | 75,000 |
 | Medium | 60 | 60 | 16 | 155,000 |
-| Long | 60 | 85 | 30 | 340,000 |
+| Long | 85 | 85 | 30 | 340,000 |
 
-Of the 85 planned long candidates, 25 are session scripts.
+Of the 85 long candidates, 25 are session scripts.
 The 60 long candidates of parts 3 and 4 each have one message, so none of them is a session script.
 A session script is a long task with more than one message in one client session.
-The limit rule gives each size group the limits of the development split.
+Each of the 25 session scripts of part 5 has three to five messages.
+The limit rule gives each size group the limits of the development split. The session scripts have the limits of the long group.
 
 Each short candidate has one obligation and one message.
 Each medium candidate has one message and one to four obligations.
-Each long candidate has one message and three to five obligations.
+Each long candidate of parts 3 and 4 has one message and three to five obligations.
+Each message of a session script has one to three obligations.
 
 | Runtime | Short | Medium | Long | All |
 | --- | ---: | ---: | ---: | ---: |
-| Python | 25 | 20 | 20 | 65 |
-| Go | 15 | 20 | 20 | 55 |
-| Node | 15 | 20 | 20 | 55 |
+| Python | 25 | 20 | 29 | 74 |
+| Go | 15 | 20 | 28 | 63 |
+| Node | 15 | 20 | 28 | 63 |
+
+Of the long candidates, the session scripts are 9 Python, 8 Go and 8 Node candidates.
 
 | Obligations of a medium candidate | Candidates |
 | --- | ---: |
@@ -52,13 +58,87 @@ Each long candidate has one message and three to five obligations.
 
 Of the 31 medium candidates with more than one obligation, 10 are Python, 12 are Go and 9 are Node.
 
-| Obligations of a long candidate | Part 3 | Part 4 | All long candidates |
+| Obligations of a long candidate with one message | Part 3 | Part 4 | Parts 3 and 4 |
 | --- | ---: | ---: | ---: |
 | 3 | 3 | 0 | 3 |
 | 4 | 24 | 18 | 42 |
 | 5 | 3 | 12 | 15 |
 
 Of the 3 long candidates with three obligations, 2 are Python and 1 is Go. Of the 15 long candidates with five obligations, 4 are Python, 4 are Go and 7 are Node.
+
+## Session scripts
+
+This section gives the counts of the 25 session scripts of part 5 only.
+Message 1 is the request in `prompt.md`. Messages 2 to n are the files of the folder `messages/` of the task.
+
+| Runtime | 3 messages | 4 messages | 5 messages | All |
+| --- | ---: | ---: | ---: | ---: |
+| Python | 4 | 3 | 2 | 9 |
+| Go | 3 | 3 | 2 | 8 |
+| Node | 3 | 3 | 2 | 8 |
+| All | 10 | 9 | 6 | 25 |
+
+The 25 session scripts have 96 messages in total.
+
+### Unrelated messages
+
+The key `unrelated_messages` of each session script lists one or two message numbers from 2 to n.
+
+| Messages of the task | Position of the unrelated message | Session scripts |
+| ---: | --- | ---: |
+| 3 | 2 | 10 |
+| 4 | 2 | 2 |
+| 4 | 3 | 5 |
+| 4 | 2 and 3 | 2 |
+| 5 | 3 | 3 |
+| 5 | 4 | 1 |
+| 5 | 2 and 4 | 2 |
+
+21 session scripts have one unrelated message, and 4 have two.
+Of the 29 unrelated messages, 16 are message 2, 10 are message 3 and 3 are message 4.
+
+### Obligations of each message
+
+| Message | Session scripts with this message | Obligations | Messages with 1 obligation | Messages with 2 | Messages with 3 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 25 | 66 | 0 | 9 | 16 |
+| 2 | 25 | 46 | 6 | 17 | 2 |
+| 3 | 25 | 47 | 5 | 18 | 2 |
+| 4 | 15 | 27 | 4 | 10 | 1 |
+| 5 | 6 | 10 | 2 | 4 | 0 |
+| All | 25 | 196 | 17 | 58 | 21 |
+
+An unrelated message has obligations too, because it asks for a change of its own.
+
+| Obligations of a session script | Session scripts |
+| ---: | ---: |
+| 5 | 1 |
+| 6 | 5 |
+| 7 | 5 |
+| 8 | 5 |
+| 9 | 5 |
+| 10 | 3 |
+| 11 | 1 |
+
+### Carried fact
+
+In each session script, one message gives a fact and a later message needs it.
+The later message does not state the fact again.
+At least one unrelated message is between the two messages.
+A private file of each session script records the fact, the two message numbers and the obligation that needs the fact.
+That file is in the folder `extra-controls` of the private branch. It is not a key of the task form.
+
+| Message that gives the fact | Message that needs the fact | Session scripts |
+| ---: | ---: | ---: |
+| 1 | 3 | 12 |
+| 1 | 4 | 5 |
+| 1 | 5 | 1 |
+| 2 | 4 | 5 |
+| 3 | 5 | 2 |
+
+The obligation of the carried fact is never the obligation of the early fact.
+The obligation of the early fact belongs to message 1 in 17 session scripts, to message 2 in 1, to message 3 in 2, to message 4 in 3 and to message 5 in 2.
+No early-fact obligation belongs to an unrelated message.
 
 ## Text to read
 
@@ -67,21 +147,23 @@ Of the 3 long candidates with three obligations, 2 are Python and 1 is Go. Of th
 | Tokenizer name | `gemma-4-12b-it-Q4_K_M.gguf` |
 | SHA-256 of the tokenizer file | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
 
-| Item | Short | Medium | Long |
-| --- | ---: | ---: | ---: |
-| Smallest count | 418 | 9,610 | 34,402 |
-| Median count | 1,617 | 13,412 | 38,367 |
-| Largest count | 4,800 | 26,319 | 54,175 |
-| Border of the size group | below 8,192 | 8,192 to 32,768 | above 32,768 |
-| Range that this branch allows | below 8,192 | 8,500 to 32,000 | 34,000 to 65,000 |
+| Item | Short | Medium | Long, parts 3 and 4 | Session scripts, part 5 |
+| --- | ---: | ---: | ---: | ---: |
+| Smallest count | 418 | 9,610 | 34,402 | 34,485 |
+| Median count | 1,617 | 13,412 | 38,367 | 44,499 |
+| Largest count | 4,800 | 26,319 | 54,175 | 59,528 |
+| Border of the size group | below 8,192 | 8,192 to 32,768 | above 32,768 | above 32,768 |
+| Range that this branch allows | below 8,192 | 8,500 to 32,000 | 34,000 to 65,000 | 34,000 to 65,000 |
 
 The tokenizer is the tokenizer of the engine's model file. The engine counted the tokens on a CPU, with no start token.
 The count of a task is the sum of its starting files that the task form lists as files to read. Each file counts one time.
+The count of a session script does not include the text of its messages.
 All starting files of each short task together are also below 8,192 tokens.
 All starting files of each medium task together are at most 32,768 tokens.
 Each starting file of each long task has at most 4,096 tokens. The largest starting file of the long group has 4,048 tokens.
-Each long task lists from 28 to 68 files to read.
-A new count of all 175 candidates gave the same count as the task form of each candidate.
+In each session script, the largest starting file has from 2,009 to 4,013 tokens.
+Each long task of parts 3 and 4 lists from 28 to 68 files to read. Each session script lists from 34 to 73 files to read.
+A new count of all 200 candidates gave the same count as the task form of each candidate.
 
 | Count of the text to read | Short candidates |
 | --- | ---: |
@@ -96,17 +178,19 @@ A new count of all 175 candidates gave the same count as the task form of each c
 | 16,000 to 19,999 | 12 |
 | 20,000 and above | 5 |
 
-| Count of the text to read | Long, part 3 | Long, part 4 | All long candidates |
-| --- | ---: | ---: | ---: |
-| 34,000 to 35,999 | 4 | 5 | 9 |
-| 36,000 to 37,999 | 12 | 2 | 14 |
-| 38,000 to 39,999 | 12 | 7 | 19 |
-| 40,000 to 41,999 | 2 | 1 | 3 |
-| 42,000 to 49,999 | 0 | 9 | 9 |
-| 50,000 to 65,000 | 0 | 6 | 6 |
+| Count of the text to read | Long, part 3 | Long, part 4 | Session scripts, part 5 | All long candidates |
+| --- | ---: | ---: | ---: | ---: |
+| 34,000 to 35,999 | 4 | 5 | 4 | 13 |
+| 36,000 to 37,999 | 12 | 2 | 7 | 21 |
+| 38,000 to 39,999 | 12 | 7 | 1 | 20 |
+| 40,000 to 41,999 | 2 | 1 | 0 | 3 |
+| 42,000 to 49,999 | 0 | 9 | 10 | 19 |
+| 50,000 to 65,000 | 0 | 6 | 3 | 9 |
 
 Of the 30 long candidates of part 4, 15 have from 42,000 to 65,000 tokens. 6 of these have 50,000 tokens or more.
 The counts of part 4 go from 34,977 to 54,175 tokens, with a median of 41,345.
+Of the 25 session scripts, 12 have from 34,000 to 39,999 tokens and 13 have from 42,000 to 65,000 tokens.
+3 of these 13 have from 55,000 to 65,000 tokens.
 
 ## Early facts
 
@@ -129,6 +213,26 @@ The author of this report sorted the 30 early facts of part 4 into kinds:
 None of the 30 early facts of part 4 gives the start of a year, of a season or of a day.
 13 of the 30 early facts of part 3 give such a start, so 13 of the 60 long early facts do.
 
+Each session script of part 5 also has an early fact in a starting file. No message of the session script states it.
+The author of this report sorted the 25 early facts of part 5 into kinds:
+
+| Kind of early fact | Session scripts of part 5 |
+| --- | ---: |
+| A threshold or a maximum | 5 |
+| The unit or the scale of a value | 4 |
+| The form or the meaning of a field or a code | 3 |
+| A rate or a factor | 2 |
+| A rule for rounding or cutting a number | 2 |
+| The priority of sources | 2 |
+| An order or a rule for equal values | 2 |
+| An exclusion from a list | 2 |
+| The bound of a date or a time | 2 |
+| A default for an empty value | 1 |
+
+With a strict reading, 4 of the 25 early facts of part 5 give the start of a year, of a season or of a day.
+Two name a date from which a rule applies, one names the last valid day before a date, and one applies only in a season.
+So 17 of the 85 long early facts give such a start.
+
 ## Controls
 
 The command `python3 scripts/eval/driver.py check` ran on the private commit with the grading image. It passed.
@@ -136,38 +240,62 @@ That command runs the reference answer, the wrong answer and the untouched start
 The audit tool on the private branch ran the same three controls and the control with a decimal point.
 It also checked the result lines of each control.
 
-| Control | Required result | Short candidates | Medium candidates | Long candidates |
-| --- | --- | ---: | ---: | ---: |
-| Reference answer | Pass | 55 of 55 | 60 of 60 | 60 of 60 |
-| Wrong answer | Fail | 55 of 55 | 60 of 60 | 60 of 60 |
-| Untouched starting files | Fail | 55 of 55 | 60 of 60 | 60 of 60 |
-| First line of the wrong-answer result names the missed obligation | Yes | 55 of 55 | 60 of 60 | 60 of 60 |
-| One result line for each obligation | Yes | 55 of 55 | 60 of 60 | 60 of 60 |
-| The wrong answer misses exactly one obligation and meets each other one | Yes | not applicable | 31 of 31 | 60 of 60 |
-| Reference answer with a decimal point | Pass | 16 of 16 | 24 of 24 | 40 of 40 |
+| Control | Required result | Short candidates | Medium candidates | Long, parts 3 and 4 | Session scripts, part 5 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Reference answer | Pass | 55 of 55 | 60 of 60 | 60 of 60 | 25 of 25 |
+| Wrong answer | Fail | 55 of 55 | 60 of 60 | 60 of 60 | 25 of 25 |
+| Untouched starting files | Fail | 55 of 55 | 60 of 60 | 60 of 60 | 25 of 25 |
+| First line of the wrong-answer result names the missed obligation | Yes | 55 of 55 | 60 of 60 | 60 of 60 | 25 of 25 |
+| One result line for each obligation | Yes | 55 of 55 | 60 of 60 | 60 of 60 | 25 of 25 |
+| The wrong answer misses exactly one obligation and meets each other one | Yes | not applicable | 31 of 31 | 60 of 60 | 25 of 25 |
+| Reference answer with a decimal point | Pass | 16 of 16 | 24 of 24 | 40 of 40 | 16 of 16 |
+| Stage control after message k | Fail, with "met" for exactly the obligations of messages 1 to k and one line for each obligation | not applicable | not applicable | not applicable | 71 of 71 |
+| Carried-fact control | Fail, and miss exactly the obligation of the message that needs the carried fact | not applicable | not applicable | not applicable | 25 of 25 |
+| A file that stage 1 changes changes again for a later message that is not unrelated | Yes | not applicable | not applicable | not applicable | 25 of 25 |
+| Copy of the reference answer whose programs never end | Fail with exit 1, within the time limit of the check minus 10 seconds | not measured | not measured | 30 of the 30 of part 4 | 25 of 25 |
 
 The row on one missed obligation counts the medium candidates with more than one obligation and all long candidates.
-The wrong answer of each of the 60 long candidates ignores the early fact. It misses the obligation that needs the fact.
-The other 39 short candidates, 36 medium candidates and 20 long candidates have no control with a decimal point. Each one records its reason:
+The wrong answer of each of the 85 long candidates ignores the early fact. It misses the obligation that needs the fact.
+The other 39 short candidates, 36 medium candidates, 20 long candidates of parts 3 and 4 and 9 session scripts have no control with a decimal point. Each one records its reason:
 
-| Reason | Short candidates | Medium candidates | Long candidates |
-| --- | ---: | ---: | ---: |
-| The language gives the number a whole-number type | 21 | 28 | 14 |
-| The check compares no number | 12 | 5 | 3 |
-| The request sets the written form of the number | 6 | 3 | 3 |
+| Reason | Short candidates | Medium candidates | Long, parts 3 and 4 | Session scripts, part 5 |
+| --- | ---: | ---: | ---: | ---: |
+| The language gives the number a whole-number type | 21 | 28 | 14 | 0 |
+| The check compares no number | 12 | 5 | 3 | 0 |
+| The request sets the written form of the number | 6 | 3 | 3 | 9 |
+
+A session script has two more kinds of control. They are in the folder `extra-controls` of the private branch, because the harness accepts only the two control folders of the task form.
+A stage control holds the reference answer after message k, for each k from 1 to n minus 1. The 25 session scripts have 71 stage controls.
+The carried-fact control holds the reference answer of all messages, but the work of the message that needs the carried fact ignores that fact.
+The audit tool ran these controls in the grading image. The row on stage 1 shows that each session script has a risk of regression: a later message changes a file again.
 
 The audit tool checks the task form of each candidate.
-Each of the 175 forms has every key of section 1 of the task specification, with its type.
+Each of the 200 forms has every key of section 1 of the task specification, with its type.
 Each medium form has the size group `medium`, at least one obligation and the limits of the medium group.
 Each long form has the size group `long` and the limits of the long group.
-It has at least three files to read and at least three obligations, each from message 1.
+It has at least three files to read and at least three obligations. In a long form with one message, each obligation is from message 1.
 Its early fact has three parts that are not empty: the fact in one sentence, the early step and the later step.
 The early step names a file to read, and the later step names an obligation.
-No long candidate has a folder of later messages.
+No long candidate of parts 3 and 4 has a folder of later messages.
 In part 3 the audit tool got these checks of the long form, and the authoring rules of the branch got a section on long tasks.
 In part 4 the audit tool got one more check of the long form. The wrong answer must miss the obligation that the later step names, and no other obligation.
 
-The checklist of section 9 of the task specification holds for each of the 175 candidates, except its last item.
+In part 5 the audit tool got the checks of a session script.
+The tests of the audit tool got six tests of these checks: one correct session script and five faults.
+
+- The folder `messages/` holds only `2.md` to `n.md`, with n from 3 to 5. Each message is UTF-8 text and is not empty.
+- Each message has one to three obligations, and each obligation names its message.
+- The key `unrelated_messages` is a list of different numbers from 2 to n. The later step of the early fact names no obligation of an unrelated message.
+- The private record of the carried fact names a message that gives the fact and a later message that needs it. Neither message is unrelated, and an unrelated message is between them.
+- The obligation of the carried fact belongs to the message that needs the fact. It is not the obligation of the early fact.
+- The stage controls, the carried-fact control and the regression risk give the results of the table above.
+- With the option `--hang`, the audit tool also grades the copy of the reference answer whose programs never end.
+
+Review sessions checked four more conditions of section 5 by reading, because no tool can check them.
+The later message does not state the carried fact again. No later message needs a fact from an unrelated message.
+An unrelated message needs no fact from another message. No message states the early fact.
+
+The checklist of section 9 of the task specification holds for each of the 200 candidates, except its last item.
 That item asks if the task is ready for calibration. The pool is not frozen, so no candidate is ready yet.
 
 ### Blind control
@@ -176,11 +304,11 @@ This control is not in the task specification. It tests whether a request gives 
 A second solver got only the request and the starting files of each candidate. It did not see the check or the reference answer.
 The grading image graded each result.
 
-| Result | Short candidates | Medium candidates | Long, part 3 | Long, part 4 | All long candidates |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| The result passed | 53 | 60 | 30 | 30 | 60 |
-| The result failed, and the cause was a fault of the solver | 1 | 0 | 0 | 0 | 0 |
-| The result failed, and the cause was a rule document that contradicted itself | 1 | 0 | 0 | 0 | 0 |
+| Result | Short candidates | Medium candidates | Long, part 3 | Long, part 4 | Session scripts, part 5 | All long candidates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| The result passed | 53 | 60 | 30 | 30 | 25 | 85 |
+| The result failed, and the cause was a fault of the solver | 1 | 0 | 0 | 0 | 0 | 0 |
+| The result failed, and the cause was a rule document that contradicted itself | 1 | 0 | 0 | 0 | 0 | 0 |
 
 For the short group, the author corrected the rule document of the last candidate. Its three controls then passed again.
 For the medium group, 13 solver sessions solved the 60 candidates. No solver session was an author session.
@@ -200,6 +328,21 @@ Two notes showed a wrong value in a starting document: a time and a start date. 
 Both solvers saw this, and both blind results passed.
 The author corrected the two values. The audit of the two candidates then passed again with the same token counts.
 The private branch holds a record of this blind control with counts only, in `records/blind-control-long-part4.md`.
+
+For the 25 session scripts of part 5, 25 solver sessions solved one candidate each.
+No solver session was an author session or a review session.
+Each solver session started in its own new temporary folder. That folder held only `prompt.md` and the `seed/` folder of its candidate.
+Message k+1 came in the same solver session, after the solver reported that message k was done.
+The author copied message k+1 into the folder of the solver only at that time.
+So no solver saw the check, a control or a later message before its turn.
+The 25 sessions got 96 requests in total. For one request the solver got the same text, word for word, in the message to the solver and not as a file.
+The grading image graded the final result of each session.
+Each solver listed the points of each request that it found unclear.
+One note showed a worked example in four starting documents that did not agree with a rule of the same documents.
+The reference answer follows the rule, and the solver followed it too.
+The author corrected the example. The audit of that candidate then passed again, with 71 more tokens.
+Before the grading, a hash showed that only this candidate had changed since its solver got it.
+The private branch holds a record of this blind control with counts only, in `records/blind-control-session-part5.md`.
 
 ## Decisions
 
@@ -254,6 +397,28 @@ These decisions are new in part 4:
 - **Long authors.** The choice of part 3 applies. Fifteen author sessions wrote two candidates each. Fifteen other sessions then reviewed two candidates each against the authoring rules. They removed starting files that the reference answer does not need from the files to read of 16 candidates, and they made other corrections. A session of another model worked on this part for a short time and stopped on a usage limit. The fifteen review sessions read each candidate after it stopped.
 - **Blind solvers.** The options were one solver session for two candidates, as in part 3, or one solver session for each candidate. The choice is one session for each candidate, in its own new temporary folder that held only that candidate. In part 3 three solvers listed the names in a folder outside their own task folders. In part 4 the folder of each solver holds no other candidate.
 
+These decisions are new in part 5:
+
+- **Messages of a session script.** The options were the same number of messages for each session script or a mix. The choice is 10 session scripts with three messages, 9 with four and 6 with five. The work item of this part requires at least 8, 8 and 5. Each runtime has 3 or 4 session scripts with three messages, 3 with four and 2 with five.
+- **Position of the unrelated message.** The options were always message 2 or more than one position. The choice is positions 2, 3 and 4, and two unrelated messages in 4 session scripts. A solver then cannot guess which message is unrelated from its position.
+- **Obligations of a message.** The options were one obligation for each message or one to three. The choice is one to three, by the concrete changes that the message asks for. The decision of part 4 applies: each concrete change has its own obligation. Message 1 has two or three obligations in each session script, because it holds the main request.
+- **Record of the carried fact.** The options were a new key of the task form or a private file. The choice is a private file next to the stage controls. The work item of this part allows no new key of the task form.
+- **Visibility of the carried fact.** The options were a fact that the work of the earlier message does not show or a fact that the work can show. The choice is a fact that the work can show. The work of the earlier message often applies the fact in the code, so a solver can find it again in its own work. The carried-fact control then tests the use of the session, of the conversation or of the solver's own work, and not memory alone. Three review sessions reported this point.
+- **Request to update a document.** The options were no obligation, a check inside the obligation of the change, or no such request. The choice is a check inside the obligation of the change when a fair check exists. A fair check looks for a new name in that document that the starting file does not have. Otherwise the author removed the request from the message, or the message now exempts that document. This also applies to unrelated messages. Their text can change, but the list of unrelated messages stays the same.
+- **Usage line and test of a new command.** The options were no check or a check of the form. The choice is a check of the form. A run with wrong arguments must end with the exit status that the documents give, and its output must name the command or the usage. In two session scripts, a test file in the folder of the command must name the command. A request asks for these changes, so the decision of part 4 requires a check.
+- **Own tests of a control.** The options were controls whose own tests pass or controls that only the check judges. The choice is the check only. Review sessions updated the tests inside many controls, but some controls still fail one of their own tests. These tests are part of the work of the control, and only the result of the check decides the control.
+- **Hidden data near a rounding tie.** In one session script, some results of the check were too near a rounding tie. The options were a change of the starting files or a change of the hidden data of the check only. The choice is the hidden data only. The author changed 31 hidden readings, and the starting files, the messages and the documents stayed the same.
+- **Files that the work does not need.** The options were to keep such files in the files to read or to remove them. The choice is to remove them. A test of code that the reference answer does not change counts as such a file. Review sessions removed such files from the files to read of 11 session scripts.
+- **Text to reach the floor of the range.** The options were more files or more text inside files that the work needs. The choice is more text inside needed files. In 2 session scripts, some text of needed files exists to reach 34,000 tokens. That text holds no early fact, no carried fact and no part of an answer.
+- **Stage controls.** The options were a control after the last message only or a control after each message. The choice is a control after each message from 1 to n minus 1, which the work item requires. Each stage control shows that the check finds the obligations of the messages that are not done yet.
+- **Kinds of early fact.** The options were the kinds of part 4 or any mix. The choice is a wide mix with at most 4 facts that give the start of a year, of a season or of a day. The work item allows at most 4.
+- **Time limits of the checks.** The choice of part 2 applies. 17 checks of part 5 have 120 seconds, 6 have 300 seconds and 2 have 600 seconds. The time rule of part 4 applies too.
+- **Language mix.** The options were an equal mix or a mix that the count of 25 allows. The choice is 9 Python, 8 Go and 8 Node session scripts. The work item requires at least 8 for each runtime.
+- **Subjects.** The choice of part 2 applies: no repeated subject. The author of this report searched the 175 earlier requests for the words of each new subject and read the opening of each match. It found no repeated subject, and no two new session scripts share a subject.
+- **Authors and reviewers.** The choice of part 4 applies. Fourteen author sessions wrote one or two session scripts each, each with its own subjects. Thirteen other sessions then reviewed one or two session scripts each against the authoring rules. Some reviews needed a second round.
+- **Blind relay.** The options were all messages at once or one message for each turn in one session. The choice is one message for each turn in the same session, after the reply to the message before. Section 5 of the task specification sets this order for the harness, so the blind control tests the order of a real run.
+- **The 175 earlier candidates.** They did not change in part 5. Their task folders, their extra controls and their records are the same as at the commit of part 4.
+
 ## Not checked
 
 - No model of the evaluation ran a candidate. No calibration run and no run of an ATLAS arm exists. The difficulty of each candidate is not measured.
@@ -269,12 +434,25 @@ These decisions are new in part 4:
 - The wrong-answer control of some candidates fails many hidden cases. Such a control does not show that the check finds a near miss.
 - Each long wrong answer misses the obligation of the early fact. No control shows that the check of each other long obligation fails a near miss.
 - Some medium authors tested near misses with changed copies of the reference answer. This report does not count them, and not each candidate had them.
-- The largest long count is 54,175 tokens. No candidate tests a text from 55,000 to 65,000 tokens.
+- The largest long count is 59,528 tokens. No candidate tests a text from 59,529 to 65,000 tokens. Only 3 session scripts have more than 55,000 tokens.
 - One session sorted the early facts into kinds. One early fact of part 4 gives the number of the first day of a week. This report does not count it as the start of a day.
 - Some new candidates share a wide field of work with an earlier candidate or with each other. The check of subjects is a reading by one session, and another reader can possibly count two of them as one subject.
 - The wrong answer of 5 long candidates of part 4 changes the code but not the tests of the starting files. Each of these wrong answers still meets each obligation except the one of the early fact.
 - The test of the time rule used programs that wait and use no processor time. No test used a work that is only slow.
-- No work whose programs never end ran against the checks of the 145 earlier candidates. The time rule applies to them, but this part measured it only for the 30 new checks.
+- No work whose programs never end ran against the checks of the 145 candidates of parts 1 to 3. The time rule applies to them, but parts 4 and 5 measured it only for their own 55 checks.
 - No obligation tests a general condition of a request. A solver that breaks such a condition can still pass, if it meets each obligation.
 - One long request asked for a change that no obligation tested. Its author removed that part of the request.
-- The other 25 candidates do not exist yet. They are all long session scripts.
+- The work of the message that gives the carried fact often shows that fact. The carried-fact control does not show that a solver keeps a fact only in its memory of the session.
+- Four conditions of section 5 have no tool check. Review sessions checked them by reading. Another reader can possibly find a later message that states the carried fact again, or that needs a fact from an unrelated message.
+- Each stage control meets the obligations of the earlier messages. No control meets a later message but breaks the work of an earlier message. So no control shows that the check finds such a regression.
+- No coding client sent the messages of a session script. The author session copied each message into the folder of the blind solver. The harness does not send a later message yet (gap B5 of the task specification), and this part did not try it.
+- 10 blind solvers of part 5 ran a git command, although their brief did not allow it. Git and the Go builds then looked in the folders above the folder of the solver. Some tests of the starting files wrote to the system temporary folder. No tool blocked a read outside the folder of the solver.
+- Some reviews of part 5 left a doubt that this report does not count as a fault:
+  - The checks of two session scripts delete a folder of a hidden case before they check its path. This is a risk only if the work plants a link to another folder.
+  - Some listed data files of an earlier format are not named in a message. The commands of the request read them.
+  - One document that lists changes leaves out one changed limit. The review judged this a fair early fact.
+  - One clarification of a request has no fair test, and it stays only as a clarification.
+  - In one session script, the reference answer orders some records in a way that the documents do not state. No valid input of the check shows that order.
+  - One new helper is tested only through its command.
+  - The check of a new test file looks only for the name of the command in that file. It does not run the test.
+  - Some own tests of a control fail. The check decides the result of each control.
