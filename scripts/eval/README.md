@@ -298,7 +298,11 @@ those of the task specification of the 4.0 plan.
    call. The relay accepts a total only if it is the sum of the prompt tokens
    and the generated tokens of the same reply. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
-   that number. The relay knows the size of a prompt only from the reply. So
+   that number. A request that names no output limit gets the value of
+   `--output-tokens`, or what is left of `limit_tokens` if that is less. This
+   rule holds for each arm and for each kind of request. The records of P0-5
+   and of the two C1 collections were made before this rule: there, such a
+   request could generate all that was left of the run. The relay knows the size of a prompt only from the reply. So
    the relay holds each reply until it is complete. If the count then passed
    `limit_tokens`, the client gets the refusal text in place of the reply, and
    the record has `withheld`. The client thus does no action that the limit
@@ -409,3 +413,92 @@ request observed the seed. A work record also has `grade`: the grade of the
 work folder after the actions of that request. A refused record has `refused` and no reply.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.
+
+## P0-5: the comparison of the arms
+
+P0-5 compares three ways to run the same client. A uses the bare engine.
+B masks old tool results and checks the form of each reply. C uses the same reply check with a ledger and a compiled prompt.
+Compare the three output folders with Python 3.9 or later.
+
+```sh
+python3 scripts/eval/phase0_compare.py --a out-a --b out-b --c out-c
+```
+
+Each arm must have one row per task and seed, with the same pairs in all three arms.
+Use the same suite, model, context limit, output limit, grader image, client image, and clean harness commit.
+The command reads the request file for each run. Its Markdown tables contain aggregate measures and anonymous differences.
+
+### Measures
+
+| Measure | Counting rule |
+| --- | --- |
+| Delivered | Count a run if its status is `ok` and its grade is `pass`. Count every other status as unverified and include it in the run total. |
+| Share of hidden checks | Divide `obligations_met` by `obligations`. With no named obligations, use 1 for a final check of `pass` and 0 otherwise. Average the shares across runs. |
+| Turn | Count each request record of kind `work`, including a refused request. |
+| Tool call | Read every work request in arrival order. Count an assistant call when its matching result first appears. Use the session and call identifier to count it once. This retains earlier calls when the client replaces old messages with a summary. |
+| Call signature | Use the tool name and its arguments. Serialize a JSON object with sorted keys. For other arguments, keep the original text. JSON is the data format of the records. |
+| Failed call | Use the client error form from the prototype ledger at `c2204f0b`. The result starts with `{"error":` and consists of exactly an error object and empty `content` list. Also count a shell result whose last line is `Exit code: N` with a nonzero exit code. |
+| Repeated identical call | Count each call after the first with the same signature in the run. |
+| Repeated file read | Count a read if the run already read that path since its last edit or write call on the path. Resolve relative paths from the client working directory. |
+| Repeated failed action | Count each failed call after the first failure with that signature in the run. |
+| Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Skip grader errors. |
+| Prompt tokens | Use the engine's `prompt_tokens` from work records in A and `engine_call` records in B and C. Count each measured call above 16,384 tokens. |
+| Wall time | Use each work record's `elapsed_s` for turn time. Use the row's `wall_s` for run time. Both use seconds. Omit absent measurements from medians. |
+| False completion | Count a stop of `client_ended` if the final check differs from `pass`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
+
+Table 1 gives a row per arm for all runs, each size group, and the session scripts.
+A session script has more than one input message. The four repeat and regression columns give the total and the mean per run.
+An empty group has a count of zero. Its mean and median appear as `n/a`.
+
+### Decision rule
+
+For each task, subtract A's delivery count from the other arm's count across the same seeds.
+The one-sided probability is the fraction of all sign assignments with a sum at least as large as the observed sum.
+For a decrease, change the signs of the differences before the test.
+A probability at or below 0.10 counts as evidence in that direction.
+
+- **GO** if C delivers more than A by this test.
+- **STOP** if B and C each deliver fewer than A by this test.
+- **NO DIFFERENCE** in all other cases.
+
+The command also reports six design checks, F1 through F6.
+
+- F1 holds if C delivers at most as many medium and long runs as B.
+- F2 holds if A delivers at least three more short runs than C.
+- F3 adds repeated reads, repeated failed actions, and regressions for each run. Average the sum over seeds for each task. Test the increase from A to C.
+- F4 moves to Phase 3.
+- F5 requires two people to label the failed long runs without knowing the arm.
+- F6 uses the median of all measured turn times for each task and arm. Test the increase from A to C. Report the pooled medians for A and C. If either arm lacks a turn time for an entire task, report F6 as unmeasurable.
+
+### Registered run rules
+
+Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
+Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
+The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
+
+Use the clean merge commit of this comparison command for the harness.
+Use the engine launch and prototype at `c2204f0b` from the accepted handoff. [Prototype handoff](../../docs/reports/p0-5-prototype-acceptance.md)
+
+| Seed | Repair seed | Arm order |
+| --- | --- | --- |
+| 3 | 6 | A, B, C |
+| 4 | 7 | B, C, A |
+| 5 | 8 | C, A, B |
+
+Give each arm its own output folder. For each task and seed, run all three arms together in the listed order.
+The full round has 72 runs per arm across the 24 tasks.
+Start a new triple only if the booking has at least 45 minutes left.
+If the booking stops a run, restart that run in the next booking. Count these restarts in the report.
+
+Stop the round if a harness or grader fault makes a run unverified. Report the fault as a new work item.
+After the fix, start the round again with new seeds. Classify each failed run from its record.
+
+| Group | Evidence |
+| --- | --- |
+| Confirmed defect | The record shows a specific fault. Examples include an upstream error, a reply check error, or a count error. Another example is a fact in the transcript that the failed turn's prompt omits. |
+| Wrong output with the correct facts | The prompt of the failed turn contains the facts needed for that step. |
+| Not decidable | The record cannot establish either cause. |
+
+Run one repair round if a failed run confirms a prototype defect or if F3 or F6 holds.
+After the repair, use only that round to decide the gate.
+Keep the records in a private folder on the development server. Publish their SHA-256 fingerprint with the report.

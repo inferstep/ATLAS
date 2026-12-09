@@ -454,8 +454,8 @@ class TestLlamaErrorHandling:
             headers={"Content-Type": "application/json"},
             timeout=30.0
         )
-        # Llama-server (llama.cpp) returns 500 for invalid JSON
-        assert response.status_code == 500
+        # llama.cpp v1.1.1 answers a JSON parse error with 400. The earlier pin answered 500.
+        assert response.status_code == 400
 
 
 class TestLlamaStreamingAdvanced:

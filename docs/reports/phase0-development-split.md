@@ -1,0 +1,232 @@
+# Phase 0 development split
+
+The bare OpenCode client delivered 18 of 48 runs (37.5%) on the frozen development split. The target was 10 through 28 deliveries.
+The split contains eight short, eight medium, and eight long tasks. Four long tasks use three messages in one client session.
+Both seeds produced valid records for every selected task. No selected task was a quick pass. The median run took 3.79 minutes.
+
+| Selected tasks | Runs | Valid | Delivered | Share of valid runs |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 16 | 16 | 12 | 75.0% |
+| Medium | 16 | 16 | 4 | 25.0% |
+| Long | 16 | 16 | 2 | 12.5% |
+| All | 48 | 48 | 18 | 37.5% |
+| Session scripts (part of long) | 8 | 8 | 0 | 0.0% |
+
+## Candidate pool
+
+| Size group | Candidates | Session scripts | Model calls per run | Total tokens per run |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 10 | 0 | 9 | 75,000 |
+| Medium | 10 | 0 | 16 | 155,000 |
+| Long | 10 | 5 | 30 | 340,000 |
+
+The limits cover all messages and side calls in each run. A token is one unit of text that the model processes.
+
+The bare arm uses the OpenCode client with a stock model server. Part 5, section 5.5 specifies this calibration.
+Seeds 1 and 2 each run once per candidate. A delivered run satisfies every obligation within both limits.
+A quick pass requires two deliveries. Each seed must use at most one quarter of both limits.
+The server uses two independent slots of 32,768 tokens each. It enables slot saving and uses no steering vector.
+The project specification defines the size groups, controls, and selection rules. [Task specification](../project/task-specification-4.0.md)
+
+## Frozen inputs
+
+SHA-256 is the file fingerprint used in this report.
+
+| Input | Identifier |
+| --- | --- |
+| Initial private candidate commit | `91e2a272fa50a0a6761953abf169f080c6bbb267` |
+| Initial candidate suite SHA-256 | `7222fb561d549db7db9553db746f4129f1d7df99b97cb496b2da3e724f8dd45e` |
+| Revised private candidate commit | `eadc08cdaa7a2b6dec8f75b9c9cfada987edda9c` |
+| Revised candidate suite SHA-256 | `4109fd0a0a35eeb9c14971549fb246ac858c4c59ce69e19496733ec5330cd9a4` |
+| Selected private commit | `b9c7078fed99842bd5502820007ae1cbdefbbfcb` |
+| Selected suite SHA-256 | `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f` |
+| Final candidate commit on the private branch | `2a0087b0baac45ea2ede0aa10133db241dc258da` |
+| Final candidate suite SHA-256 | `0210ce8c8aa8d027bbfc0289b307d0032697b3743de6316efec1c903f580fbda` |
+| Corrected selected private commit | `9f3909650952c2444dab0735cdc30e59cf4d6619` |
+| Corrected selected suite SHA-256 | `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde` |
+| Gemma 4 12B model and tokenizer file SHA-256 | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Stock llama.cpp engine | Build 12921, commit `08dc1cea9e96f2f6fab5ba0dcb29d5f2b802090d` |
+| Stock engine image manifest for Linux x86-64 | `sha256:850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6` |
+| Engine runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| Grading sandbox image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+| Client image, OpenCode 2.2.7 | `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db` |
+| Initial evaluation harness commit | `5ccf8ef9373b865f491c6e83a3c7034b7a5515b3` |
+| Corrected evaluation harness commit | `e991d4b2df74c1d68bac9018304215433f26b194` |
+
+## Checks before calibration
+
+The engine tokenizer counted each required starting file once, with the automatic start token disabled. Each candidate met its size rule.
+The grading sandbox accepted all 30 reference solutions. It rejected all 30 wrong answers and all 30 untouched workspaces.
+The independent control audit checked the first verdict and every obligation line in all 90 results.
+
+The initial private candidate commit has no parent. GitHub confirmed that the private development branch and the confirmation branch have no common ancestor.
+The evaluation session fetched neither the contents nor the history of the confirmation branch.
+
+## First smoke test
+
+The first two trials gave one valid run and one unverified run.
+A large file read caused a client summary request to exceed the slot window.
+The model server refused the request and supplied no usage total. The harness recorded the missing measurement.
+
+The author divided each table above 4,096 input tokens into files of at most 160 data rows.
+This rule changed the layout of 10 medium and 10 long candidates. The author verified all rows and their order.
+The same 90 controls passed the audit after the new token count.
+
+## Harness correction
+
+The repeated smoke test produced two valid records and one delivery.
+The first calibration attempt then stopped after 15 records. Fourteen were valid, one was unverified, and no check broke.
+
+OpenCode exited after the relay replaced a summary reply at the token limit. The server had reported usage for every admitted call.
+The harness treated the client exit as an infrastructure error. A regression test reproduced this result with a passing workspace and a measured overrun.
+The correction recognizes the pinned client's summary error only when the last work request received a refusal at a run limit.
+The row keeps the client exit code. The harness still checks for missing usage, server errors, and broken checks.
+
+In a later run, the client stopped after two attempts to continue a truncated reply.
+The server reported usage for every call, and the run was within both limits.
+The harness kept the run unverified. A separate booking repeated the inspection because the client added color codes to the error message.
+
+## First revision
+
+The corrected harness recorded both seeds for all 30 candidates. It measured 53 of the 60 runs and confirmed 20 deliveries.
+Seven runs were unverified. No grading check broke. No candidate with two measured runs met the quick-pass rule.
+
+Eight short tasks, nine medium tasks, and four long single requests had two measured runs.
+Only three long session scripts had two measured runs. The selection rule filled 23 places.
+Those 23 tasks produced 17 deliveries in 46 valid runs.
+
+Five client replies still ended early after two continuations. One summary reached the output limit. Another exceeded the context window.
+The records identify these stopping conditions. The contribution of individual starting inputs remains unknown.
+
+The final candidate revision gives all ten long tasks the same functions for reading large tables and writing results.
+It also provides a bounded preview. The tokenizer counted the new starting file at 211 tokens.
+The change affects the starting support for data handling. The grading controls test the same obligations.
+The evaluation session checked all 90 controls and their obligation lines before freezing the final candidate pool.
+
+## Final measurements
+
+The final pool produced 21 deliveries in 54 valid runs. Six runs ended with truncated replies after two continuations.
+Five candidates therefore lacked a measured pair. None of the other 25 candidates was a quick pass.
+The frozen order selected eight short tasks, eight medium tasks, four long single requests, and four long session scripts.
+
+The selected suite contains the original task files from the final candidate commit.
+All 24 reference solutions passed. Each wrong answer and each untouched starting workspace failed.
+A separate audit verified the first verdict and every obligation line in all 72 control results.
+The 48 selected records retain the candidate suite fingerprint and the original request recordings.
+The private tag `phase0-development-split-v1` points to the selected commit.
+The second change round met the delivery target. The experiment used 10.1422 graphics processing unit (GPU) hours against a 26-hour limit.
+
+The selected rows come from the final calibration. The other groups below are separate attempts.
+Across all attempts, 15 records were unverified. No grading check broke.
+
+| Run group | Runs | Valid | Delivered | Unverified | Broken checks | Median minutes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial smoke | 2 | 1 | 1 | 1 | 0 | 0.82 |
+| First revision, original harness, smoke | 2 | 2 | 1 | 0 | 0 | 2.47 |
+| First revision, original harness, retired calibration | 15 | 14 | 9 | 1 | 0 | 2.56 |
+| First revision, corrected harness, smoke | 2 | 2 | 1 | 0 | 0 | 4.47 |
+| First revision, corrected harness, calibration | 60 | 53 | 20 | 7 | 0 | 3.95 |
+| Final revision, smoke | 2 | 2 | 1 | 0 | 0 | 4.26 |
+| Final revision, calibration | 60 | 54 | 21 | 6 | 0 | 4.28 |
+| Selected tasks, calibration | 48 | 48 | 18 | 0 | 0 | 3.79 |
+
+## Correction of the number comparison
+
+The 24 checks compared each answer with the reference as JSON text.
+A whole number with a decimal point (5.0) then failed against the same number without it (5).
+The first comparison round of the three designs found the fault. Its run R007 failed with 166 correct values.
+
+Each check now uses one comparison function, with the same text in all 24 files.
+Two numbers are equal when they have the same exact value. The function uses no tolerance.
+True and false, text, null, lists and objects stay different types. A true or false value never equals a number.
+The author read the request and each later message of all 24 tasks before the change.
+No task (0 of 24) gives a rule for the decimal form of a result.
+
+The corrected private commit is `9f3909650952c2444dab0735cdc30e59cf4d6619`. Its parent is the selected private commit.
+The private tag `phase0-development-split-v2` points to it. The tag `phase0-development-split-v1` still points to the selected commit.
+The corrected suite SHA-256 is `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde`.
+The commit changes the 24 check files, the suite manifest and the private calibration note.
+No request text, starting workspace, control, expected value or limit changed.
+The grading sandbox image is the same as in the table of frozen inputs.
+The controls ran with evaluation harness commit `93ead40336da0cc290a1e0b064928ddecc4a8973`, which the comparison round uses. No harness file changed.
+
+All controls ran in the grading sandbox. All expected numbers are whole numbers, and 21 tasks have a number in their expected data.
+A negative control applies only when the expected data of a task has a place for the change.
+
+| Control | Required result | Applied | Result as required | No place in the expected data |
+| --- | --- | ---: | ---: | ---: |
+| Reference solution | Pass | 24 | 24 | 0 |
+| Wrong answer | Fail | 24 | 24 | 0 |
+| Untouched starting workspace | Fail | 24 | 24 | 0 |
+| Each whole number of the reference written with a decimal point | Pass | 21 | 21 | 0 |
+| One number changed by one | Fail | 21 | 21 | 0 |
+| One number written as text | Fail | 21 | 21 | 0 |
+| One number 1 or 0 replaced by true or false | Fail | 12 | 12 | 9 |
+| Two list items in another order | Fail | 9 | 9 | 12 |
+| One object with a missing key | Fail | 16 | 16 | 5 |
+
+The first line of each wrong-answer result still names the obligation that it misses.
+The output lines of the first three controls are the same with both tags in all 72 results.
+One task has whole numbers that a floating-point number cannot hold exactly. Its positive control left those numbers unchanged.
+
+The saved workspace of R007 fails with the tag v1 and passes with the tag v2.
+The same workspace with one value changed by one fails with the tag v2. Each check ran on a copy.
+
+The corrected checks scored the saved workspaces of the calibration again. No new model run was necessary.
+The six candidates outside the selection used the corrected check text with their own data. Nothing is committed for them.
+The limits of calls and tokens applied as before. The six unverified candidate runs stay unverified.
+
+| Run group | Runs | Changed results | Delivered before | Delivered after |
+| --- | ---: | ---: | ---: | ---: |
+| Final revision, calibration | 60 | 0 | 21 | 21 |
+| Selected tasks, calibration | 48 | 0 | 18 | 18 |
+
+The frozen selection rule gave the same 24 tasks: no quick pass, and a measured pair for each selected task.
+The selected runs keep 18 deliveries of 48: 12 short, four medium and two long. The target of 10 through 28 still holds.
+The 48 selected records keep their original suite fingerprint. Later runs use the corrected suite SHA-256.
+The first comparison round keeps its original scores. That round starts again with new seeds on the corrected suite.
+
+## Resource use
+
+Each booking measures elapsed time from the experiment command's start through cleanup.
+The first booking ended before that command started because the server had insufficient free disk space.
+The total excludes queue time. It sums seconds before rounding to hours.
+The second booking checked the engine setup. It ended before a smoke run because the startup log omitted the expected message.
+Later bookings verified the engine process on the card and checked the size of both slots.
+
+| Booking | Seconds | GPU hours |
+| --- | ---: | ---: |
+| `gpu-PY9PZD` | 0 | 0.0000 |
+| `gpu-E48J8F` | 67 | 0.0186 |
+| `gpu-B5FK5C` | 111 | 0.0308 |
+| `gpu-A4KBWN` | 2,742 | 0.7617 |
+| `gpu-XMH9D8` | 4,858 | 1.3494 |
+| `gpu-VW2TEA` | 5 | 0.0014 |
+| `gpu-KKD98K` | 486 | 0.1350 |
+| `gpu-WHXJR2` | 1,168 | 0.3244 |
+| `gpu-RSJ8WR` | 5,868 | 1.6300 |
+| `gpu-K9A9QQ` | 3,336 | 0.9267 |
+| `gpu-5K4GBX` | 5,576 | 1.5489 |
+| `gpu-94QDYY` | 5,624 | 1.5622 |
+| `gpu-HXWXBX` | 5,597 | 1.5547 |
+| `gpu-UM8MQ9` | 1,074 | 0.2983 |
+| **Total** | **36,512** | **10.1422** |
+
+## Scope
+
+Calibration covers one bare client, one model, two seeds, and the development split.
+The ATLAS arms, confirmation split, and release benchmark remain untested here.
+
+## Decisions
+
+- **Limits.** The options were one limit for the pool or a limit for each size group. Longer tasks require more reads and checks. The table fixes the group limits before the first run.
+- **Selection.** The options were to rank eligible tasks by their results or use the order in the frozen suite. The frozen order fixes selection before calibration. It preserves four places each for single requests and session scripts among the long tasks.
+- **Input counts.** The options were to estimate token counts or measure them with the model tokenizer. Direct measurement checks the boundaries in the task specification.
+- **Engine installation.** The options were to install the full stock image or extract its verified engine files. The full image put the server below its disk reserve. The extracted files use the same stock engine build.
+- **Client installation.** The options were a fresh client build or an existing client with the current relay file. The existing client freed the required disk space. Its executable matched the fresh build by SHA-256. Its relay file matched the harness commit. The grader uses the same base image as the client.
+- **File layout.** The options were a larger slot, a different candidate, or smaller files. Smaller files test the observed cause across the pool. They preserve the slot size, eligibility rule, and candidate order.
+- **Calibration after the correction.** The options were to combine records from two harness versions or to restart. A restart gives every scored run the same harness commit. The evaluation side keeps the first attempt for audit.
+- **Missing measurements.** The options were to rerun the affected seed or keep the original record. The original record preserves the sampling rule. Selection requires two measured runs per task.
+- **Second change round.** The options were to change the client settings or reduce the data handling work in the long tasks. The second option preserves the bare client and applies one difficulty change across a whole group.
+- **Number comparison.** The options were to compare numbers with a tolerance or by exact value. All expected numbers are whole numbers. Exact value keeps each wrong number detectable.
+- **Corrected suite.** The options were to move the first tag or to add a second tag. A second tag keeps the old records reproducible with the checks that scored them.

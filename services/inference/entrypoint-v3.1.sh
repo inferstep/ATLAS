@@ -233,11 +233,11 @@ exec /usr/local/bin/llama-server \
   --host 0.0.0.0 \
   --port "$PORT" \
   --flash-attn on \
-  --mlock \
+  --load-mode mmap+mlock \
   -b "$BATCH_SIZE" \
   -ub "$UBATCH_SIZE" \
   --slot-save-path "$SLOT_SAVE_PATH" \
-  --ctx-checkpoints 0 \
+  --ctx-checkpoints 8 \
   --embeddings \
   --pooling "$ATLAS_EMBED_POOLING" \
   --jinja \

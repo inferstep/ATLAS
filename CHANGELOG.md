@@ -25,6 +25,10 @@ come from your checkout, so run `git pull` first.
 - If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.11 for the
   bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
   https://go.dev/dl/. Without it, the Go step stops before the download.
+- On Red Hat Enterprise Linux 10, disable any release 9 CUDA repository left by
+  an earlier setup before you run the NVIDIA driver repair again.
+  Run `sudo dnf config-manager --set-disabled cuda-rhel9-x86_64` for the repository that ATLAS added.
+- On Red Hat Enterprise Linux (RHEL) family hosts other than release 9, a missing AMD driver now gets a link to AMD's install guide. Release 9 hosts still get the release 9 package command.
 
 ### Security checks for installer and NVIDIA downloads
 
@@ -72,19 +76,61 @@ default image, with the 30 tests of `test_llm.py`.
   the finish.
 - The cache test sends two prompts with the same long start and different ends
   of equal token length. The slot number of each reply must be the integer 0.
-  **This test fails on the default image:** the engine processes the second
-  prompt completely again (674 and 674 tokens). So the nightly run of the model
-  tests is red until the defect is repaired. The defect is recorded for Gate G1
-  in [the conformance report](docs/reports/4.0/engine-conformance.md).
+  This test failed on the default image while the launchers set
+  `--ctx-checkpoints 0`: the engine processed the second prompt completely
+  again (674 and 674 tokens). See "Changed: llama-server keeps eight context
+  checkpoints" below and
+  [the conformance report](docs/reports/4.0/engine-conformance.md).
 - Without the client package `httpx`, a run skips the six tests.
 
 Nothing changes for a user of ATLAS.
 
+### Changed: the inference images build llama.cpp v1.1.1
+
+The three Dockerfiles (CUDA, ROCm, Vulkan) pin llama.cpp at
+`1579b02545274244eb159d204218d8dfab37baf0`, which is release v1.1.1. The pin
+was `2e97c5f9`. The
+[E-1 report](docs/reports/4.0/experiment-e1-llama-pin.md#move-to-v111-2026-12-06)
+gives the decision and the measurements.
+
+**What users will notice.**
+
+- llama.cpp v1.1.1 removed the flag `--mlock`. The start script
+  (`services/inference/entrypoint-v3.1.sh`) now gives `--load-mode mmap+mlock`,
+  which is the same behavior: the engine maps the model file and locks it in
+  RAM. The script comes from your checkout: run `git pull` before you start a
+  new image. An old script does not start the new image, and the new script
+  does not start an old image.
+- llama-server answers a request body that is not valid JSON with HTTP 400. The
+  earlier pin answered 500.
+- `/props` and `system_fingerprint` report the build `b1-1579b02`.
+- The research build (`HIDDEN_STATES_PATCH=1`) continues to work:
+  `services/inference/patches/expose-hidden-states.patch` is ported to v1.1.1.
+- No AMD card ran the ROCm image, and no Mac built or ran this version.
+
+### Changed: llama-server keeps eight context checkpoints
+
+Both launchers (`services/inference/entrypoint-v3.1.sh` and
+`scripts/install/atlas-llama-macos.sh`) now start llama-server with
+`--ctx-checkpoints 8`. The value was 0.
+
+- With 0, the engine processed a whole prompt again when only its end changed.
+  With 8, it restores the shared start: in the prompt reuse test the second
+  request processed 5 tokens, not 674.
+- Checkpoints use host memory, not VRAM, for each slot. Measured with two slots
+  of 32,768 tokens: at most 320 MiB for one checkpoint, and 2,625 to 3,917 MiB
+  of host memory at the end of a ten-session replay. Other slot counts and slot
+  sizes are estimates only. If you set `ATLAS_LLAMA_MEM`, include this memory.
+  See [CONFIGURATION.md](docs/guides/CONFIGURATION.md).
+- On the default CUDA image, the 36 model tests passed five times in sequence
+  ([conformance report](docs/reports/4.0/engine-conformance.md)).
+- The entrypoint comes from your checkout: run `git pull`.
+
 ### Changed: the inference images build stock llama.cpp
 
 The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
-llama.cpp at the pinned commit with no change to its source. The pin stays at
-`2e97c5f9`. The default lens score does not change: it reads `/embedding`
+llama.cpp at the pinned commit with no change to its source. That change kept the
+pin at `2e97c5f9`. The default lens score does not change: it reads `/embedding`
 without the extension.
 
 - `atlas asa build`, and the `layer` option of `/internal/lens/score-per-step`,

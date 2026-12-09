@@ -1,30 +1,33 @@
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index 4b28033..b7a7a9d 100644
+index d6be656..a283bd0 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -18,11 +18,16 @@
+@@ -28,14 +28,19 @@
  #include <algorithm>
  #include <cstddef>
  #include <cinttypes>
 +#include <cstring>
 +#include <cstdlib>
+ #include <deque>
  #include <exception>
  #include <memory>
  #include <filesystem>
 +#include <set>
+ #include <random>
  #include <utility>
+ #include <fstream>
  
 +#include "ggml-backend.h"
 +
  // fix problem with std::min and std::max
  #if defined(_WIN32)
  #define WIN32_LEAN_AND_MEAN
-@@ -36,6 +41,57 @@ using json = nlohmann::ordered_json;
+@@ -47,6 +52,57 @@
  
  constexpr int HTTP_POLLING_SECONDS = 1;
  
 +// ATLAS PC-202: per-layer residual stream capture for hidden-states extension.
-+// Filled by update_slots() before llama_decode (from the union of hidden_states_layers
++// Filled by decode() before llama_process (from the union of hidden_states_layers
 +// across active embedding slots), populated by atlas_capture_cb_eval during decode,
 +// then consumed by send_embedding which slices per-slot tokens out of the captured
 +// flat buffers. Cleared at the end of each update_slots iteration.
@@ -74,10 +77,10 @@ index 4b28033..b7a7a9d 100644
 +    return true;
 +}
 +
- static void server_prompt_checkpoint_update(server_prompt_checkpoint & ckpt, llama_context * ctx, int id, int64_t n_tokens, bool on_device, llama_pos pos_min = -1, llama_pos pos_max = -1) {
-     if (pos_min == -1) {
-         pos_min = llama_memory_seq_pos_min(llama_get_memory(ctx), id);
-@@ -705,6 +761,10 @@ private:
+ static common_speculative_output_limits server_output_limits(const common_params & params) {
+     if (!params.mmproj.path.empty()) {
+         const auto mcaps = mtmd_get_cap_from_file(params.mmproj.path.c_str());
+@@ -1166,6 +1222,10 @@ private:
  
      bool sleeping = false;
  
@@ -85,12 +88,12 @@ index 4b28033..b7a7a9d 100644
 +    // Lives for the server's lifetime; cb_eval points at it via user_data.
 +    atlas_hidden_states_capture hidden_states_capture;
 +
+     int64_t t_last_load_progress_ms = 0;
+ 
      void destroy() {
-         llama_init.reset();
- 
-@@ -757,6 +817,12 @@ private:
- 
-         params_base = params;
+@@ -1338,6 +1398,12 @@ private:
+             params_base.load_progress_callback_user_data = &load_progress_text;
+         }
  
 +        // ATLAS PC-202: install hidden-states capture callback BEFORE context init.
 +        // The callback always runs (cheap when no layers are requested) and consults
@@ -100,8 +103,8 @@ index 4b28033..b7a7a9d 100644
 +
          llama_init = common_init_from_params(params_base);
  
-         model = llama_init->model();
-@@ -1714,6 +1780,32 @@ private:
+         model_tgt = llama_init->model();
+@@ -2503,6 +2569,32 @@ private:
              res->embedding.emplace_back(embd, embd + n_embd_out);
          }
  
@@ -122,8 +125,8 @@ index 4b28033..b7a7a9d 100644
 +                }
 +                const auto & flat = it->second;
 +                auto & out_layer = res->hidden_states[layer_idx];
-+                for (int j = 0; j < batch.n_tokens; ++j) {
-+                    if (batch.seq_id[j][0] != slot.id) continue;
++                for (int j = 0; j < batch.size(); ++j) {
++                    if (batch.tokens[j].seq_id != slot.id) continue;
 +                    const size_t off = (size_t)j * (size_t)H;
 +                    if (off + (size_t)H > flat.size()) break;  // bounds guard
 +                    out_layer.emplace_back(flat.begin() + off, flat.begin() + off + H);
@@ -134,33 +137,33 @@ index 4b28033..b7a7a9d 100644
          SLT_DBG(slot, "%s", "sending embeddings\n");
  
          queue_results.send(std::move(res));
-@@ -2799,6 +2891,25 @@ private:
-                 batch.logits   + i,
-             };
+@@ -4665,6 +4757,25 @@ private:
+             has_output |= batch.tokens[i].output;
+         }
  
-+            // ATLAS PC-202: populate hidden-states capture state for THIS decode pass.
-+            // The cb_eval already installed at init consults this state; if no slot
-+            // wants hidden states, layers_wanted stays empty and the callback is a no-op
-+            // (just a name strncmp).
-+            hidden_states_capture.clear();
-+            for (auto & slot : slots) {
-+                if (slot.is_processing()
-+                        && slot.task->type == SERVER_TASK_TYPE_EMBEDDING
-+                        && !slot.task->params.hidden_states_layers.empty()) {
-+                    for (int l : slot.task->params.hidden_states_layers) {
-+                        hidden_states_capture.layers_wanted.insert(l);
-+                    }
++        // ATLAS PC-202: populate hidden-states capture state for THIS decode pass.
++        // The cb_eval already installed at init consults this state; if no slot
++        // wants hidden states, layers_wanted stays empty and the callback is a no-op
++        // (just a name strncmp).
++        hidden_states_capture.clear();
++        for (auto & slot : slots) {
++            if (slot.is_processing()
++                    && slot.task->type == SERVER_TASK_TYPE_EMBEDDING
++                    && !slot.task->params.hidden_states_layers.empty()) {
++                for (int l : slot.task->params.hidden_states_layers) {
++                    hidden_states_capture.layers_wanted.insert(l);
 +                }
 +            }
-+            if (!hidden_states_capture.layers_wanted.empty()) {
-+                hidden_states_capture.batch_n_tokens = n_tokens;
-+                hidden_states_capture.hidden_dim     = llama_model_n_embd(model);
-+            }
++        }
++        if (!hidden_states_capture.layers_wanted.empty()) {
++            hidden_states_capture.batch_n_tokens = batch.view.size();
++            hidden_states_capture.hidden_dim     = llama_model_n_embd(model_tgt);
++        }
 +
-             const int ret = llama_decode(ctx, batch_view);
- 
-             metrics.on_decoded(slots);
-@@ -4309,6 +4420,50 @@ std::unique_ptr<server_res_generator> server_routes::handle_embeddings_impl(cons
+         // yield to the queue, so we can still handle metrics tasks while decoding
+         // note: the sync is done here too, so that the wait is also covered by the yield
+         int ret = 0;
+@@ -6843,6 +6954,50 @@ std::unique_ptr<server_res_generator> server_routes::handle_embeddings_impl(cons
          }
      }
  
@@ -187,7 +190,7 @@ index 4b28033..b7a7a9d 100644
 +                ERROR_TYPE_INVALID_REQUEST));
 +            return res;
 +        }
-+        const int n_layer = llama_model_n_layer(ctx_server.model);
++        const int n_layer = llama_model_n_layer(ctx_server.model_tgt);
 +        std::set<int> seen;
 +        for (const auto & v : layers_json) {
 +            if (!v.is_number_integer()) {
@@ -211,7 +214,7 @@ index 4b28033..b7a7a9d 100644
      // create and queue the task
      json responses = json::array();
      auto & rd = res->rd;
-@@ -4324,6 +4479,9 @@ std::unique_ptr<server_res_generator> server_routes::handle_embeddings_impl(cons
+@@ -6858,6 +7013,9 @@ std::unique_ptr<server_res_generator> server_routes::handle_embeddings_impl(cons
              task.params.res_type = res_type;
              task.params.embd_normalize = embd_normalize;
  
@@ -222,7 +225,7 @@ index 4b28033..b7a7a9d 100644
          }
          rd.post_tasks(std::move(tasks));
 diff --git a/tools/server/server-task.cpp b/tools/server/server-task.cpp
-index 45e5168..dcf3149 100644
+index 54c4ae5..941acd6 100644
 --- a/tools/server/server-task.cpp
 +++ b/tools/server/server-task.cpp
 @@ -9,6 +9,7 @@
@@ -231,9 +234,9 @@ index 45e5168..dcf3149 100644
  #include "server-common.h"
 +#include "base64.hpp"
  
- using json = nlohmann::ordered_json;
+ #include <sstream>
  
-@@ -1823,10 +1824,38 @@ json server_task_result_embd::to_json() {
+@@ -1497,10 +1498,38 @@ json server_task_result_embd::to_json() {
  }
  
  json server_task_result_embd::to_json_non_oaicompat() {
@@ -274,10 +277,10 @@ index 45e5168..dcf3149 100644
  
  json server_task_result_embd::to_json_oaicompat() {
 diff --git a/tools/server/server-task.h b/tools/server/server-task.h
-index 289e1fb..1606fd0 100644
+index 865b4c9..bece875 100644
 --- a/tools/server/server-task.h
 +++ b/tools/server/server-task.h
-@@ -87,6 +87,11 @@ struct task_params {
+@@ -128,6 +128,11 @@ struct task_params {
      // Embeddings
      int32_t embd_normalize = 2; // (-1=none, 0=max absolute int16, 1=taxicab, 2=Euclidean/L2, >2=p-norm)
  
@@ -289,7 +292,7 @@ index 289e1fb..1606fd0 100644
      json format_logit_bias(const std::vector<llama_logit_bias> & logit_bias) const;
      json to_json(bool only_metrics = false) const;
  };
-@@ -470,6 +475,12 @@ struct server_task_result_embd : server_task_result {
+@@ -549,6 +554,12 @@ struct server_task_result_embd : server_task_result {
  
      int32_t n_tokens;
  

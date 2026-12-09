@@ -9,7 +9,7 @@
 #   1. Detects distro (RHEL/Fedora/Rocky/Alma, Ubuntu/Debian).
 #   2. Installs Docker Engine + Compose plugin if missing.
 #   3. Detects GPU vendor (NVIDIA or AMD) and installs the matching runtime:
-#        NVIDIA -> nvidia-container-toolkit (+ open-dkms driver libs on RHEL)
+#        NVIDIA -> nvidia-container-toolkit (+ release-specific driver packages on RHEL)
 #        AMD    -> verifies /dev/kfd + adds user to render/video groups
 #        (Apple Silicon / Intel Arc not yet supported — V3.1.2 roadmap)
 #   4. RHEL-family: enables EPEL, warns about nouveau. (Firewalld ports are
@@ -227,6 +227,9 @@ GO_SHA256_ARM64='6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757
 EPEL9_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/9.7/Everything/x86_64/Packages/e/epel-release-9-10.el9.noarch.rpm'
 # SHA-256 from the primary package index in the same Fedora archive.
 EPEL9_RELEASE_SHA256='f37633d205b3af14ced35e858da38c6275b12b16f7e8d3f809af725c7077cec5'
+# Fedora's EPEL 10 release package and its SHA-256 from the archive's primary package index.
+EPEL10_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/10.1/Everything/x86_64/Packages/e/epel-release-10-7.el10_1.noarch.rpm'
+EPEL10_RELEASE_SHA256='78866611d3400844e36af82cc4d68658eb54966c9a320e5e1a871a8bd28443ac'
 # https://nvidia.github.io/libnvidia-container/gpgkey
 NVIDIA_TOOLKIT_KEY_SHA256='c880576d6cf75a48e5027a871bac70fd0421ab07d2b55f30877b21f1c87959c9'
 # https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list
@@ -235,7 +238,9 @@ NVIDIA_TOOLKIT_LIST_SHA256='bc6cb10d15243cfcf5c1506c46d7fed4037ce16f84a3f592482c
 NVIDIA_TOOLKIT_REPO_SHA256='586fe78bf404b11e32268e4b5f619a60f1ee5f3275d29532c49e30b2a4cca6fc'
 # https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo
 NVIDIA_CUDA_RHEL9_REPO_SHA256='2c1977ee01b56f664de5d747d90ecb7fed692be7749efed51b999f82e27e6797'
-# dnf fetches the toolkit key and D42D0685.pub from the URLs in the checked repo files.
+# https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo
+NVIDIA_CUDA_RHEL10_REPO_SHA256='689eb7ff145de980248b3a8f1ac846cf739f22ea640f530e2575e6711bdd6306'
+# dnf fetches the signing keys from the URLs in the checked repository files.
 # apt and dnf use signed toolkit metadata and package checksums. dnf checks CUDA package signatures.
 
 # ---------------------------------------------------------------------------
@@ -583,7 +588,7 @@ install_rhel_epel_release() {
     return 1
 }
 
-download_nvidia_file() {
+download_checked_file() {
     local url=$1 pin_name=$2 expected=$3
     local file="$ATLAS_RUN_DIR/${url##*/}"
     if ! curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url" || [[ "$(sha256sum < "$file")" != "$expected  -" ]]; then
@@ -592,19 +597,66 @@ download_nvidia_file() {
     fi
 }
 
+install_rhel10_nvidia_driver() {
+    local cuda_repo=/etc/yum.repos.d/cuda-rhel10.repo
+    local enabled_repos
+    if [[ "$(uname -m)" != x86_64 ]]; then
+        log_err "Automatic NVIDIA driver installation on release 10 requires x86_64."
+        return 1
+    fi
+    enabled_repos=$($SUDO dnf -q repolist --enabled) || return 1
+    if grep -q '^cuda-rhel9-' <<< "$enabled_repos"; then
+        log_err "Disable the release 9 CUDA repository on this release 10 host and run setup again."
+        return 1
+    fi
+
+    case "$DISTRO_ID" in
+        rhel)
+            $SUDO subscription-manager repos --enable=rhel-10-for-x86_64-baseos-rpms \
+                --enable=rhel-10-for-x86_64-appstream-rpms \
+                --enable=codeready-builder-for-rhel-10-x86_64-rpms || return 1
+            ;;
+        rocky|almalinux|centos)
+            if ! grep -q '^crb[[:space:]]' <<< "$enabled_repos"; then
+                $SUDO dnf install -y 'dnf-command(config-manager)' || return 1
+                $SUDO dnf config-manager --set-enabled crb || return 1
+            fi
+            ;;
+        *)
+            log_err "Install the NVIDIA driver for $DISTRO_ID $DISTRO_VERSION_ID and run setup again."
+            return 1
+            ;;
+    esac
+    if [[ "$(rpm -q --queryformat '%{VERSION}' epel-release 2>/dev/null)" != 10 ]]; then
+        download_checked_file "$EPEL10_RELEASE_URL" EPEL10_RELEASE_SHA256 "$EPEL10_RELEASE_SHA256" || return 1
+        $SUDO dnf install -y "$ATLAS_RUN_DIR/${EPEL10_RELEASE_URL##*/}" || return 1
+    fi
+    if [[ ! -f "$cuda_repo" ]]; then
+        download_checked_file "https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo" \
+            NVIDIA_CUDA_RHEL10_REPO_SHA256 "$NVIDIA_CUDA_RHEL10_REPO_SHA256" || return 1
+        $SUDO install -m 0644 "$ATLAS_RUN_DIR/cuda-rhel10.repo" "$cuda_repo" || return 1
+    fi
+    $SUDO dnf clean expire-cache || return 1
+    $SUDO dnf install -y nvidia-open kernel-devel-matched kernel-headers 2>&1 | tee "$ATLAS_RUN_DIR/atlas-nvidia-install.log"
+}
+
 install_nvidia_driver_libs() {
     # The toolkit installer calls this when ldconfig -p lacks libnvidia-ml.so.1.
     # The toolkit needs host userspace libraries such as libnvidia-ml and
     # libcuda for containers. A loaded kernel driver alone cannot supply them.
     case "$DISTRO_FAMILY" in
         rhel)
+            if [[ "${DISTRO_VERSION_ID%%.*}" == 10 ]]; then
+                install_rhel10_nvidia_driver
+                return $?
+            fi
             # The Red Hat Enterprise Linux (RHEL) family branch includes Fedora.
             # It uses NVIDIA's CUDA repository and EPEL dependencies to install
             # nvidia-driver:open-dkms.
             local cuda_repo="/etc/yum.repos.d/cuda-rhel9.repo"
             if [[ ! -f "$cuda_repo" ]]; then
                 log_info "Adding NVIDIA CUDA repo for RHEL 9…"
-                download_nvidia_file "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
+                download_checked_file "https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo" \
                     NVIDIA_CUDA_RHEL9_REPO_SHA256 "$NVIDIA_CUDA_RHEL9_REPO_SHA256" || return 1
                 $SUDO install -m 0644 "$ATLAS_RUN_DIR/cuda-rhel9.repo" "$cuda_repo" || return 1
             else
@@ -690,8 +742,8 @@ install_nvidia_toolkit() {
     log_info "Installing nvidia-container-toolkit…"
     case "$DISTRO_FAMILY" in
         debian)
-            download_nvidia_file "$toolkit_url/gpgkey" NVIDIA_TOOLKIT_KEY_SHA256 "$NVIDIA_TOOLKIT_KEY_SHA256" || return 1
-            download_nvidia_file "$toolkit_url/stable/deb/nvidia-container-toolkit.list" \
+            download_checked_file "$toolkit_url/gpgkey" NVIDIA_TOOLKIT_KEY_SHA256 "$NVIDIA_TOOLKIT_KEY_SHA256" || return 1
+            download_checked_file "$toolkit_url/stable/deb/nvidia-container-toolkit.list" \
                 NVIDIA_TOOLKIT_LIST_SHA256 "$NVIDIA_TOOLKIT_LIST_SHA256" || return 1
             $SUDO gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg < "$ATLAS_RUN_DIR/gpgkey" \
                 || die "Failed to add NVIDIA GPG key."
@@ -703,7 +755,7 @@ install_nvidia_toolkit() {
                 || die "nvidia-container-toolkit install failed."
             ;;
         rhel)
-            download_nvidia_file "$toolkit_url/stable/rpm/nvidia-container-toolkit.repo" \
+            download_checked_file "$toolkit_url/stable/rpm/nvidia-container-toolkit.repo" \
                 NVIDIA_TOOLKIT_REPO_SHA256 "$NVIDIA_TOOLKIT_REPO_SHA256" || return 1
             $SUDO install -m 0644 "$ATLAS_RUN_DIR/nvidia-container-toolkit.repo" \
                 /etc/yum.repos.d/nvidia-container-toolkit.repo || return 1
@@ -798,12 +850,12 @@ install_rocm_setup() {
     if [[ ! -c /dev/kfd ]]; then
         log_err "/dev/kfd missing — AMDGPU kernel driver not loaded with compute support."
         log_err "Install the amdgpu-dkms / rocm-dkms driver:"
-        case "$DISTRO_FAMILY" in
-            rhel)
+        case "$DISTRO_FAMILY-$DISTRO_VERSION_ID" in
+            rhel-9 | rhel-9.*)
                 log_err "  $SUDO dnf install -y https://repo.radeon.com/amdgpu-install/6.2/rhel/9.4/amdgpu-install-6.2.60200-1.el9.noarch.rpm"
                 log_err "  $SUDO amdgpu-install --usecase=dkms,rocm"
                 ;;
-            debian)
+            *)
                 log_err "  Follow https://rocm.docs.amd.com/projects/install-on-linux/en/latest/"
                 log_err "  Typical: amdgpu-install --usecase=dkms,rocm  (after adding the AMDGPU repo)"
                 ;;
@@ -1079,7 +1131,7 @@ load_checkout_steps() {
     if [[ ! -f "$steps" ]]; then
         die "Missing $steps. Run ./scripts/atlas-bootstrap.sh from the checkout."
     fi
-    # shellcheck source=scripts/install/bootstrap-checkout-steps.sh
+    # shellcheck source=install/bootstrap-checkout-steps.sh
     source "$steps"
 }
 

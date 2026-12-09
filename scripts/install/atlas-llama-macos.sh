@@ -213,7 +213,8 @@ EOF
 #                    host.docker.internal gateway can still reach host
 #                    loopback services. Set ATLAS_LLAMA_HOST explicitly
 #                    only when a different interface is required.
-#   no --mlock       optional on Mac (unified memory makes it less
+#   no --load-mode mmap+mlock
+#                    optional on Mac (unified memory makes it less
 #                    impactful; can be added back if perf testing
 #                    shows it helps)
 # Slot save path: tmp dir so we don't pollute the repo.
@@ -236,7 +237,7 @@ SERVER_ARGS=(
   -b "$BATCH_SIZE"
   -ub "$UBATCH_SIZE"
   --slot-save-path "$SLOT_SAVE_PATH"
-  --ctx-checkpoints 0
+  --ctx-checkpoints 8
   --embeddings
   --jinja
 )

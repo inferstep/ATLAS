@@ -14,13 +14,14 @@ A night of nightly_run.py waits for the lock with wait_for_the_lock below, so it
 does here; it never stops a job itself, and when the job has not yielded in its wait it skips the night.
 
 Only a development job reads the nightly's request, so the request keeps back development jobs only:
-  - The nightly: when the lock is held, it asks for the queue (it writes <queue>/yield, with the time). A development
+  - The nightly: when the lock is held, it asks for the queue (it records its own request under
+    <queue>/yield.requests and keeps <queue>/yield at the freshest live time). A development
     job that sees the request waits before it tries the lock. A queued smoke run does not read the request. It can take
     a freed lock before the nightly looks again. The nightly then waits for that short run. A job that yields and holds
     the lock gets up to 20 minutes; then the nightly stops the holder's process group itself with SIGTERM and waits up
     to 2 more minutes. When the holder still holds the lock then, the nightly runs nothing and ends with status 75: it
     never uses the card beside another run.
-    It never stops a smoke run, which is short and bounded. Its request stands until it ends; a request older
+    It never stops a smoke run, which is short and bounded. Its request stands until its wait ends; a request older
     than 12 hours comes from a nightly run that crashed, and is ignored.
   - The smoke: it waits for the lock as many minutes as it is given, and then gives up until its next look.
     It does not wait for the nightly's request.
@@ -47,6 +48,7 @@ The nightly gives its command ATLAS_QUEUE_LATE_MINUTES, the minutes it waited fo
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import os
@@ -55,6 +57,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -62,6 +65,7 @@ NOT_STARTED = 75
 JOB_CPUS = 6
 STOPPING_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 YIELD_REQUEST_LIFETIME = timedelta(hours=12)
+YIELD_REQUESTS_DIR = "yield.requests"
 
 
 def now() -> datetime:
@@ -79,11 +83,70 @@ def try_to_take(lock_path: Path):
     return handle
 
 
+def _read_timestamp(path: Path) -> datetime | None:
+    try:
+        asked = datetime.fromisoformat(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+    return asked if asked.tzinfo is not None else None
+
+
+@contextlib.contextmanager
+def _yield_state_lock(queue: Path):
+    """Serialize updates to per-caller yield requests and the shared <queue>/yield timestamp."""
+    with open(queue / "yield.lock", "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _sync_yield_file(queue: Path, reference_time: datetime) -> None:
+    """Refresh <queue>/yield from the live per-caller requests, pruning expired or unreadable entries."""
+    requests_dir = queue / YIELD_REQUESTS_DIR
+    freshest: datetime | None = None
+    if requests_dir.is_dir():
+        for entry in list(requests_dir.iterdir()):
+            asked = _read_timestamp(entry)
+            if asked is None or reference_time - asked >= YIELD_REQUEST_LIFETIME:
+                entry.unlink(missing_ok=True)
+            elif freshest is None or asked > freshest:
+                freshest = asked
+    if freshest is None:
+        (queue / "yield").unlink(missing_ok=True)
+        return
+    # Written whole, then renamed into place: a reader never sees a missing or half-written timestamp.
+    (queue / "yield.new").write_text(freshest.isoformat(timespec="seconds") + "\n", encoding="utf-8")
+    os.replace(queue / "yield.new", queue / "yield")
+
+
+def publish_yield_request(queue: Path, request_id: str) -> None:
+    """Record this caller's yield request and update <queue>/yield to the freshest live timestamp."""
+    with _yield_state_lock(queue):
+        requests_dir = queue / YIELD_REQUESTS_DIR
+        requests_dir.mkdir(exist_ok=True)
+        asked = now()
+        (requests_dir / request_id).write_text(asked.isoformat(timespec="seconds") + "\n", encoding="utf-8")
+        _sync_yield_file(queue, asked)
+
+
+def withdraw_yield_request(queue: Path, request_id: str | None) -> None:
+    """Remove only this caller's yield request and keep <queue>/yield alive for any remaining caller."""
+    if not request_id:
+        return
+    with _yield_state_lock(queue):
+        try:
+            (queue / YIELD_REQUESTS_DIR / request_id).unlink()
+        except FileNotFoundError:
+            return
+        _sync_yield_file(queue, now())
+
+
 def a_yield_request_stands(queue: Path) -> bool:
     """Whether the nightly's request for the queue stands. One older than 12 hours is from a crashed nightly."""
-    try:
-        asked = datetime.fromisoformat((queue / "yield").read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
+    asked = _read_timestamp(queue / "yield")
+    if asked is None:
         return False
     return now() - asked < YIELD_REQUEST_LIFETIME
 
@@ -133,25 +196,30 @@ def wait_for_the_lock(queue: Path, role: str, give_up_at: datetime | None, poll_
                       yield_wait_s: float, stop_wait_s: float, kill=os.killpg):
     """Take the lock, waiting as the role may. The open lock file, or None when the wait gave up."""
     asked_at = stopped_at = None
-    while True:
-        handle = None if role == "dev" and a_yield_request_stands(queue) else try_to_take(queue / "lock")
-        if handle is not None:
-            return handle
-        if give_up_at is not None and now() >= give_up_at:
-            return None
-        holder = read_note(queue)
-        if role == "nightly" and asked_at is None:
-            (queue / "yield").write_text(now().isoformat(timespec="seconds") + "\n", encoding="utf-8")
-            asked_at = time.monotonic()
-            print(f"the queue is held ({holder.get('what')}): asked for it", flush=True)
-        elif role == "nightly" and holder.get("yields"):
-            if stopped_at is None and time.monotonic() - asked_at >= yield_wait_s:
-                print(f"the job did not yield in time: {stop_the_holder(holder, kill)}", flush=True)
-                stopped_at = time.monotonic()
-            elif stopped_at is not None and time.monotonic() - stopped_at >= stop_wait_s:
-                print("the stopped job still holds the queue: the nightly gives up", flush=True)
+    request_id = None
+    try:
+        while True:
+            handle = None if role == "dev" and a_yield_request_stands(queue) else try_to_take(queue / "lock")
+            if handle is not None:
+                return handle
+            if give_up_at is not None and now() >= give_up_at:
                 return None
-        time.sleep(poll_s)
+            holder = read_note(queue)
+            if role == "nightly" and asked_at is None:
+                request_id = f"{os.getpid()}-{uuid.uuid4().hex}"
+                publish_yield_request(queue, request_id)
+                asked_at = time.monotonic()
+                print(f"the queue is held ({holder.get('what')}): asked for it", flush=True)
+            elif role == "nightly" and holder.get("yields"):
+                if stopped_at is None and time.monotonic() - asked_at >= yield_wait_s:
+                    print(f"the job did not yield in time: {stop_the_holder(holder, kill)}", flush=True)
+                    stopped_at = time.monotonic()
+                elif stopped_at is not None and time.monotonic() - stopped_at >= stop_wait_s:
+                    print("the stopped job still holds the queue: the nightly gives up", flush=True)
+                    return None
+            time.sleep(poll_s)
+    finally:
+        withdraw_yield_request(queue, request_id)
 
 
 def run_holding_the_queue(queue: Path, command: list, leader: list, what: str, expected_minutes: float | None,
@@ -208,14 +276,10 @@ def main(argv: list) -> int:
         print(f'not started: "/" has less than {args.floor_gib:g} GiB free', flush=True)
         return NOT_STARTED
 
-    # A stop that comes while the run waits ends it through the finally below.
+    # A stop that comes while the run waits ends it through wait_for_the_lock's finally.
     for signum in STOPPING_SIGNALS:
         signal.signal(signum, lambda signum, _frame: sys.exit(128 + signum))
-    try:
-        return wait_and_run(args, command, what, floor_bytes)
-    finally:
-        if args.role == "nightly":
-            (args.queue / "yield").unlink(missing_ok=True)
+    return wait_and_run(args, command, what, floor_bytes)
 
 
 def wait_and_run(args, command: list, what: str, floor_bytes: int | None) -> int:

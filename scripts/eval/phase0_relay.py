@@ -28,7 +28,9 @@ calls that an arm makes to the engine.
   stops the run: the endpoint does not use the door, so the relay cannot count.
 - Calls: the relay admits `limit_calls` model calls.
 - Tokens: the total of each model call, as the engine reports it. A call can
-  generate only what is left of `limit_tokens`. The relay knows the size of a
+  generate only what is left of `limit_tokens`. A call that names no output
+  limit gets the output limit of the command (`output_tokens`), or what is
+  left if that is less. The relay knows the size of a
   prompt only from the reply. So it holds each reply until the reply is
   complete. If the call passed the limit, the sender gets the refusal in place
   of the reply: the client can do no work that the limit does not cover.
@@ -87,13 +89,14 @@ class Relay:
     """The requests, the counts and the grades of one run."""
 
     def __init__(self, upstream_url: str, api_key: str, seed: int, limit_calls: int, limit_tokens: int,
-                 copy_workspace, obligations=(), engine_url: str = ""):
+                 output_tokens: int, copy_workspace, obligations=(), engine_url: str = ""):
         self.upstream_url = upstream_url.rstrip("/")  # where the requests of the client go
         self.engine_url = engine_url.rstrip("/")      # arm B or C: where the calls of the endpoint go
         self.api_key = api_key              # sent to the upstream only; never recorded
         self.seed = seed
         self.limit_calls = limit_calls
         self.limit_tokens = limit_tokens
+        self.output_tokens = output_tokens  # the output limit of a model call that names none
         # () -> (() -> grading.Grade): copies the work folder now. The function that it gives checks the copy.
         self.copy_workspace = copy_workspace
         self.obligations = obligations      # of the task: {"name": ..., "message": N}
@@ -184,7 +187,8 @@ class Relay:
                 record["call"] = self.calls
                 left = self.limit_tokens - self.tokens
                 body = record["body"]
-                asked = whole_count(body.get("max_completion_tokens")) or whole_count(body.get("max_tokens")) or left
+                asked = (whole_count(body.get("max_completion_tokens")) or whole_count(body.get("max_tokens"))
+                         or self.output_tokens)
                 record["allowance"] = min(asked, left)
             else:  # arm B or C: complete() tests that the endpoint made a call for this request
                 record["calls_before"] = self.calls
