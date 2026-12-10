@@ -6,7 +6,8 @@ The paired comparison saved 10,078 recorded output tokens. The switch passed the
 ## Paired results
 
 The [reference replay](loop-text-check-replay.md) defines the source files, labels, token boundaries and fit runs.
-All 224 file digests matched Appendix A. Commit `572a9ef8` fixed the public excerpts and decision rule before implementation.
+All 224 file digests matched Appendix A. We selected the excerpts before implementation. Commit `572a9ef8` recorded the decision rule and the public call cases.
+The repository ignores recording files by default. The public stream excerpts entered Git later, after byte-for-byte comparison with the verified archive.
 Commit `422e836c` fixed the text detector before the held-out comparison.
 
 | Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |

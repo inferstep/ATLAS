@@ -1,9 +1,7 @@
-// Package gates checks a candidate before the endpoint selects it for delivery.
 package gates
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -17,12 +15,12 @@ type LoopGate struct {
 }
 
 // CheckDelta returns the reason to stop the engine and request a repair.
-func (g *LoopGate) CheckDelta(delta openai.Delta) error {
+func (g *LoopGate) CheckDelta(delta openai.Delta) *Failure {
 	if !g.Enabled {
 		return nil
 	}
 	if delta.Content != nil && g.answer.feed(*delta.Content) {
-		return errors.New("answer text repeats")
+		return &Failure{Check: "loop", Reason: "answer text repeats"}
 	}
 	for _, call := range delta.ToolCalls {
 		if call.Function == nil || call.Function.Arguments == "" {
@@ -37,10 +35,28 @@ func (g *LoopGate) CheckDelta(delta openai.Delta) error {
 			g.arguments[call.Index] = history
 		}
 		if history.feed(call.Function.Arguments) {
-			return fmt.Errorf("arguments repeat in tool call %d", call.Index+1)
+			return &Failure{Call: call.Index + 1, Check: "loop", Reason: fmt.Sprintf("arguments repeat in tool call %d", call.Index+1)}
 		}
 	}
 	return nil
+}
+
+// CheckReply checks a complete candidate. Stream producers use CheckDelta as each
+// fragment arrives, followed by CheckCalls when the proposals are complete.
+func (g *LoopGate) CheckReply(task []Execution, reply openai.AssistantReply) *Failure {
+	if !g.Enabled {
+		return nil
+	}
+	if failure := g.CheckDelta(openai.Delta{Content: reply.Content}); failure != nil {
+		return failure
+	}
+	for i, call := range reply.ToolCalls {
+		argument := openai.ToolCallDelta{Index: i, Function: &openai.FunctionDelta{Arguments: call.Function.Arguments}}
+		if failure := g.CheckDelta(openai.Delta{ToolCalls: []openai.ToolCallDelta{argument}}); failure != nil {
+			return failure
+		}
+	}
+	return g.CheckCalls(task, reply.ToolCalls)
 }
 
 const (

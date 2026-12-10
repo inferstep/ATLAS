@@ -70,7 +70,16 @@ func (r loopRecording) checkStream(t *testing.T) {
 	} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
 		t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
 	}
-	for _, fragments := range [][]string{{strings.Join(r.Tokens, "")}, strings.Split(strings.Join(r.Tokens, ""), "")} {
+	joined := strings.Join(r.Tokens, "")
+	reply := openai.AssistantReply{Content: &joined}
+	if r.Channel == "arguments" {
+		reply = openai.AssistantReply{ToolCalls: []openai.ToolCall{{Function: openai.FunctionCall{Arguments: joined}}}}
+	}
+	gate := LoopGate{Enabled: true}
+	if (gate.CheckReply(nil, reply) != nil) != (cut != 0) {
+		t.Fatal("complete reply and streamed fragments gave different decisions")
+	}
+	for _, fragments := range [][]string{{joined}, strings.Split(joined, "")} {
 		if (replayLoop(fragments, r.Channel, true) != 0) != (cut != 0) {
 			t.Fatal("rechunking changed the decision")
 		}
@@ -89,7 +98,7 @@ func TestLoopChannels(t *testing.T) {
 	if err := gate.CheckDelta(delta); err != nil {
 		t.Fatal(err)
 	}
-	if err := gate.CheckDelta(openai.Delta{ToolCalls: delta.ToolCalls[:1]}); err == nil || err.Error() != "arguments repeat in tool call 2" {
+	if err := gate.CheckDelta(openai.Delta{ToolCalls: delta.ToolCalls[:1]}); err == nil || err.Reason != "arguments repeat in tool call 2" || err.Call != 2 {
 		t.Fatalf("wrong repair reason: %v", err)
 	}
 }

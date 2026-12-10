@@ -42,14 +42,14 @@ func (recording recordedCalls) checkCalls(t *testing.T) {
 	}
 	for _, enabled := range []bool{false, true} {
 		gate := LoopGate{Enabled: enabled}
-		if err := gate.CheckCall(task[:1], recording.Proposal); err != nil {
+		if err := gate.CheckCalls(task[:1], []openai.ToolCall{recording.Proposal}); err != nil {
 			t.Fatalf("one execution: %v", err)
 		}
-		err := gate.CheckCall(task, recording.Proposal)
+		err := gate.CheckReply(task, openai.AssistantReply{ToolCalls: []openai.ToolCall{recording.Proposal}})
 		if (err != nil) != (enabled && recording.Repeat) {
 			t.Fatalf("switch %v, expected repeat %v, got %v", enabled, recording.Repeat, err)
 		}
-		if err := gate.CheckCall(nil, recording.Proposal); err != nil {
+		if err := gate.CheckCalls(nil, []openai.ToolCall{recording.Proposal}); err != nil {
 			t.Fatalf("inherited a call from the previous task: %v", err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestCallEvidence(t *testing.T) {
 	proposal := call
 	proposal.Function.Arguments = `{ "line": 3, "path": "a" }`
 	gate := LoopGate{Enabled: true}
-	if err := gate.CheckCall([]Execution{first, second}, proposal); err == nil {
+	if err := gate.CheckCalls([]Execution{first, second}, []openai.ToolCall{proposal}); err == nil {
 		t.Fatal("equivalent arguments passed")
 	}
 	for _, test := range []struct {
@@ -80,7 +80,7 @@ func TestCallEvidence(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			last := second
 			test.change(&last)
-			if err := gate.CheckCall([]Execution{first, last}, proposal); err != nil {
+			if err := gate.CheckCalls([]Execution{first, last}, []openai.ToolCall{proposal}); err != nil {
 				t.Fatal(err)
 			}
 		})
