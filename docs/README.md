@@ -80,8 +80,9 @@ Task-oriented index for everything under `docs/`. The
 - [adr/](adr/README.md) — architecture decision records 0001-0024 (trust
   model, Redis, per-model bundles, fail-soft V3, lens optionality
   (superseded), release strategy, the SQLite store (retired), harness
-  mechanisms, embedding convention, lens capacity, the lens is required, the
-  repository layout, and the 12 proposed records of release 4.0).
+  mechanisms, embedding convention, lens capacity, the lens is required (superseded by 0014), the
+  repository layout, and the 12 records of release 4.0: 11 accepted, 0018
+  proposed).
 
 ### Contribute
 
