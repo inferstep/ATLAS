@@ -35,10 +35,11 @@ type SelectedReply struct {
 
 // WriteManaged sends progress while produce chooses a reply. produce must
 // stop engine work when ctx ends. Its return transfers the reply to the writer.
+// WriteManaged waits for produce to return if it was started.
 func (s Stream) WriteManaged(ctx context.Context, w http.ResponseWriter, thinking bool,
 	produce func(context.Context, func(Progress) error) (SelectedReply, error),
 ) error {
-	return s.run(ctx, w, func(ctx context.Context, send sendEvent) (streamEvent, error) {
+	return s.run(ctx, w, nil, func(ctx context.Context, send sendEvent) (streamEvent, error) {
 		reply, err := produce(ctx, func(p Progress) error {
 			if !thinking {
 				p.Reasoning = ""
