@@ -169,15 +169,21 @@ The harness reads seven of the sixteen keys today (suite.py, lines 67 to 74). Ro
 
 ### Outcomes
 
-| Result of the check | Outcome | Record |
-|---|---|---|
-| Exit code 0 | Pass | Pass |
-| Exit code 1 | Failed task | Fail |
-| Exit code 124, which `timeout` returns when the time limit ends the check | Broken check | Grader error |
-| Any other exit code | Broken check | Grader error |
-| No end within `grader_timeout_s` plus 60 seconds, or the copy or the start fails | Broken check | Grader error |
+| Result of the check | Recorded grader state |
+|---|---|
+| The harness requested no check for this result | `UNCHECKED` |
+| The copy or launch failed, the check timed out, or the check returned an exit code other than 0 or 1 | `INDETERMINATE`, with a reason |
+| The check returned exit code 1 | `FAIL` |
+| The check returned exit code 0 | `PASS` |
 
-A failed task is a result of the work. A broken check is a fault in the check. The harness counts broken checks apart from failed tasks (harness README, lines 47 and 48).
+The measured pass rate divides passes by conclusive grades (`PASS` plus `FAIL`).
+Count both non-verdicts separately. With no conclusive grades, report no rate or interval.
+Only a confirmed final failure counts toward false completions when the client ends a run.
+A side request has no post-action check. Its arrival observation can still have a verdict.
+A suite refusal produces no run.
+
+The final workspace grade survives a missed budget or an infrastructure error.
+Gate G0 counts deliveries across every scheduled task and seed in each arm. An unverified attempt earns zero delivery credit.
 
 ### Writing the check
 

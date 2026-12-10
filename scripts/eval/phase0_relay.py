@@ -69,7 +69,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from grading import FAIL, GRADER_ERROR, PASS
+from grading import FAIL, GRADER_ERROR, PASS, Grade, GraderState
 
 CALL_LIMIT, TOKEN_LIMIT = "call_limit", "token_limit"
 USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE = "usage_unknown", "usage_over_allowance"  # the count cannot be trusted
@@ -276,6 +276,10 @@ class Relay:
             self.grader_errors += final.outcome == GRADER_ERROR
             for record in self.ungraded.values():
                 record["grade"] = self.label(final)
+            for record in self.records:
+                if record["kind"] != ENGINE_CALL and "observed" not in record:
+                    record["observed"] = self.keep(Grade(GRADER_ERROR, "run closed before the arrival check returned"))
+                record["grader_state"] = record.get("grade", {}).get("grader_state", GraderState.UNCHECKED)
             return self.label(final, whole_task=True)
 
     def keep(self, grade) -> dict:
@@ -299,7 +303,8 @@ class Relay:
                 reason = f"not met: {unmet[0]}"
             else:
                 outcome, reason = PASS, f"each obligation of messages 1 to {self.message} is met"
-        return {"outcome": outcome, "reason": reason, "check": grade.outcome, "output": grade.output}
+        return {"outcome": outcome, "reason": reason, "check": grade.outcome,
+                "grader_state": grade.grader_state, "output": grade.output}
 
     def upstream_request(self, record: dict) -> tuple:
         """(URL, headers, body) of the request for the upstream. A model call gets the seed of the run

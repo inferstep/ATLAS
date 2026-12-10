@@ -341,6 +341,8 @@ def test_each_request_gets_the_grade_of_the_work_folder_after_its_actions(tmp_pa
 
     requests = requests_of(out, row)
     assert [r.get("grade", {}).get("outcome") for r in requests] == ["fail", "pass", "fail", None]
+    assert [r["grader_state"] for r in requests] == ["FAIL", "PASS", "FAIL", "UNCHECKED"]
+    assert row["grader_state"] == "FAIL"
     # Each request, also the refused one, shows the state that it saw. The first saw the seed.
     assert [r["observed"]["outcome"] for r in requests] == ["fail", "fail", "pass", "fail"]
     assert [r["call"] for r in requests[:3]] == [1, 2, 3]
@@ -392,6 +394,7 @@ def test_a_run_that_passed_the_token_limit_fails_also_when_its_work_folder_passe
 
     assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["pass", "pass"]
     assert (row["status"], row["stop"], row["tokens"], row["grade"]) == ("ok", "token_limit", 220, "fail")
+    assert row["grader_state"] == "PASS"
     assert row["grade_reason"] == "the run used 220 tokens, and its limit is 150"
 
 
@@ -455,7 +458,9 @@ def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
     # The grader ran when each of the two requests arrived, when the reply
     # with no tool call ended, and one time at the end.
     assert (row["status"], row["grade"], row["grader_errors"]) == ("ok", "grader_error", 4)
-    assert [r["grade"]["outcome"] for r in requests_of(out, row)] == ["grader_error", "grader_error"]
+    assert row["grader_state"] == "INDETERMINATE"
+    assert all(r["grader_state"] == "INDETERMINATE" for r in requests_of(out, row))
+    assert "exited 3" in row["check_reason"]
 
 
 def test_a_grader_that_prints_bytes_that_are_not_text_does_not_stop_the_command(tmp_path):
@@ -486,6 +491,8 @@ def test_a_side_call_is_a_model_call_and_gets_no_grade(tmp_path):
     requests = requests_of(out, row)
     assert [(r["kind"], r["call"]) for r in requests] == [("side", 1), ("work", 2), ("work", 3)]
     assert "grade" not in requests[0]
+    assert requests[0]["grader_state"] == "UNCHECKED"
+    assert requests[0]["observed"]["grader_state"] == "FAIL"
     assert [r["observed"]["outcome"] for r in requests] == ["fail", "fail", "pass"]
     assert (row["calls"], row["side_calls"], row["tokens"], row["prompt_tokens"]) == (3, 1, 330, 300)
 
@@ -528,6 +535,7 @@ def test_the_grade_of_a_request_tests_only_the_obligations_of_the_messages_sent_
     requests = requests_of(out, row)
     # Message 1 is done although the obligations of messages 2 and 3 are not met. Message 2 is done wrong.
     assert [r["grade"]["outcome"] for r in requests] == ["pass", "pass", "fail", "fail", "pass", "pass"]
+    assert requests[0]["grader_state"] == "FAIL"
     assert requests[0]["grade"]["reason"] == "each obligation of messages 1 to 1 is met"
     # The record keeps the verdict of the whole check apart: it fails until message 3 is done.
     assert [r["grade"]["check"] for r in requests] == ["fail", "fail", "fail", "fail", "pass", "pass"]
@@ -1298,6 +1306,7 @@ def test_a_run_with_a_reply_that_has_no_token_total_is_not_delivered_also_when_i
 
     summary = json.loads(capsys.readouterr().out)
     assert (row["check"], row["status"], row["grade"]) == ("pass", "infra_error", "unverified")
+    assert row["grader_state"] == "PASS" and summary["passed"] == 1
     assert "no valid token count" in row["grade_reason"]
     assert (summary["runs"], summary["not_valid"], summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 1, 0, 0)
 
@@ -1473,6 +1482,26 @@ def phase0_row(task: str, **fields) -> dict:
     """A row of phase0.py with the fields that the report reads."""
     return dict({"run": f"{task}-A-s1", "task": task, "status": "ok", "stop": "client_ended", "check": "fail",
                  "grade": "fail", "grader_errors": 0, "messages": 1, "obligations": 0, "obligations_met": 0}, **fields)
+
+
+def test_phase0_report_measures_only_conclusive_workspace_checks(tmp_path, capsys):
+    rows = [phase0_row("private-pass", check="pass", grade="pass"), phase0_row("private-fail"),
+            phase0_row("private-unchecked", check=None, grader_state="UNCHECKED", grade="unverified"),
+            phase0_row("private-error", check="grader_error", grade="grader_error", grader_errors=1)]
+    path = tmp_path / "runs.jsonl"
+    for sample, expected_passes in [(rows, 1), (rows[2:], 0)]:
+        path.write_text("".join(json.dumps(r) + "\n" for r in sample))
+        assert driver.main(["report", str(path)]) == 0
+        output = capsys.readouterr().out
+        assert "private" not in output
+        summary = json.loads(output)
+        assert summary["runs"] == len(sample)
+        assert (summary["unchecked"], summary["indeterminate"]) == (1, 1)
+        assert summary["passed"] == summary["failed"] == summary["false_completed"] == expected_passes
+        assert summary["graded"] == len(sample) - 2
+        assert summary["pass_rate"] == summary["delivered"]
+        assert summary["pass_rate"]["rate"] == (0.5 if expected_passes else None)
+    assert summary["pass_rate"]["ci95"] is None
 
 
 def test_the_share_of_a_long_task_leaves_out_a_broken_final_check_and_a_task_with_no_obligations():

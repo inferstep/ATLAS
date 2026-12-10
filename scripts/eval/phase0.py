@@ -234,7 +234,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "refused_requests": len(relay.records) - len(admitted),
             "requests_without_usage": without_usage, "upstream_errors": upstream_errors,
             "messages": task.message_count, "messages_sent": len(exits), "client_exits": exits,
-            "check": final["outcome"], "check_reason": final["reason"],
+            "grader_state": final["grader_state"], "check": final["check"], "check_reason": final["reason"],
             "grade": grade, "grade_reason": grade_reason, "grade_output": final["output"],
             "obligations": len(task.obligations),
             "obligations_met": obligations_met(task, final["output"], len(exits)),

@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 
-from grading import GRADER_ERROR, PASS
+from grading import CONCLUSIVE, PASS, GraderState, final_workspace_state, read_grader_state
 from result import COMPLETED
 
 Z95 = 1.959964
@@ -30,62 +30,66 @@ def difference(k1: int, n1: int, k2: int, n2: int) -> tuple:
             d + math.hypot(u1 - p1, p2 - l2))
 
 
+def grade_counts(states) -> dict:
+    """Count final workspace checks, including attempts with missing evidence."""
+    counts = Counter(states)
+    passed, failed = counts[GraderState.PASS], counts[GraderState.FAIL]
+    return {"passed": passed, "failed": failed, "graded": passed + failed,
+            "pass_rate": _rate(passed, passed + failed),
+            "unchecked": counts[GraderState.UNCHECKED], "indeterminate": counts[GraderState.INDETERMINATE],
+            "missing_check_evidence": counts[None]}
+
+
 def arm_summary(records: list) -> dict:
-    """One arm's numbers. Grader errors are counted apart and graded neither way."""
-    graded = [r for r in records if r["grade"] != GRADER_ERROR]
-    passed = sum(1 for r in graded if r["grade"] == PASS)
+    """Report measured workspace grades and the coverage of those measurements."""
+    rows = [dict(r, grader_state=read_grader_state(r, "grade")) for r in records]
+    counts = grade_counts(r["grader_state"] for r in rows)
+    graded = [r for r in rows if r["grader_state"] in CONCLUSIVE]
     completed = [r for r in graded if r["status"] == COMPLETED]
-    false_completed = sum(1 for r in completed if r["grade"] != PASS)
+    failed = [r for r in graded if r["grader_state"] == GraderState.FAIL]
+    false_completed = sum(r["status"] == COMPLETED for r in failed)
     return {
-        "sessions": len(records),
-        "grader_errors": len(records) - len(graded),
-        "passed": passed, "graded": len(graded),
-        "pass_rate": _rate(passed, len(graded)),
+        "sessions": len(rows), **counts,
+        "grader_errors": counts["indeterminate"],
         "completed": len(completed),
         "false_completed": false_completed,
         "false_completed_rate": _rate(false_completed, len(completed)),
-        "passed_not_completed": sum(1 for r in graded
-                                    if r["grade"] == PASS and r["status"] != COMPLETED),
-        # A row of phase0.py has "stop" where a row of driver.py has "reason".
-        "endings_of_failures": dict(Counter(f"{r['status']}/{r['reason'] if 'reason' in r else r['stop']}"
-                                            for r in graded if r["grade"] != PASS)),
-        "tasks_whose_repeats_disagree": _disagreeing_tasks(graded),
-        "pass_rate_by_kind": _by_kind(graded),
+        "passed_not_completed": sum(r["grader_state"] == GraderState.PASS and r["status"] != COMPLETED for r in graded),
+        "endings_of_failures": dict(Counter(r["status"] for r in failed)),
+        "tasks_whose_repeats_disagree": _disagreeing_tasks(graded, "grader_state"),
+        "pass_rate_by_kind": _by_kind(graded, "grader_state", GraderState.PASS),
     }
 
 
 def phase0_summary(rows: list) -> dict:
-    """One arm of Phase 0: the rows of one phase0.py output folder. The task
-    specification asks for the session scripts as a subgroup, and for the
-    share of obligations met of each long task. The shares have no task name."""
+    """Report final workspace grades separately from valid deliveries."""
+    rows = [dict(r, grader_state=final_workspace_state(r)) for r in rows]
     long_tasks = defaultdict(list)
     for r in rows:
-        if r.get("stratum") == "long" and r["status"] == "ok" and r["check"] != GRADER_ERROR:
+        if r.get("stratum") == "long" and r["status"] == "ok" and r["grader_state"] in CONCLUSIVE:
             long_tasks[r["task"]].append(r)
     shares = [_obligations(rs)["share"] for rs in long_tasks.values()]
     return dict(_phase0_group(rows),
-                # A long task that names no obligations has no share.
                 obligations_met_share_of_each_long_task=sorted(s for s in shares if s is not None),
                 session_scripts=_phase0_group([r for r in rows if r["messages"] > 1]))
 
 
 def _phase0_group(rows: list) -> dict:
-    """The numbers of a group of Phase 0 rows. A run that the harness could
-    not measure (not valid) and a run whose final check broke are counted
-    apart, and are in no rate. A delivered run has the grade "pass"."""
+    """Measure delivery only for valid runs with a conclusive final check."""
+    counts = grade_counts(r["grader_state"] for r in rows)
     valid = [r for r in rows if r["status"] == "ok"]
-    checked = [r for r in valid if r["check"] != GRADER_ERROR]
+    checked = [r for r in valid if r["grader_state"] in CONCLUSIVE and r["grade"] != "unverified"]
     return {
-        "runs": len(rows),
+        "runs": len(rows), **counts,
         "not_valid": len(rows) - len(valid),
-        "final_check_errors": len(valid) - len(checked),
-        # Each check of a run: after each request, and the final one.
+        "final_check_errors": counts["indeterminate"],
+        "false_completed": sum(r["stop"] == "client_ended" and r["grader_state"] == GraderState.FAIL for r in rows),
         "check_errors_of_all_checks": sum(r["grader_errors"] for r in rows),
         "delivered": _rate(sum(r["grade"] == PASS for r in checked), len(checked)),
-        "check_passed_not_delivered": sum(r["check"] == PASS and r["grade"] != PASS for r in checked),
+        "check_passed_not_delivered": sum(r["grader_state"] == GraderState.PASS and r["grade"] != PASS for r in checked),
         "endings_of_runs_not_delivered": dict(Counter(r["stop"] for r in checked if r["grade"] != PASS)),
-        "tasks_whose_repeats_disagree": _disagreeing_tasks(checked),
-        "delivered_by_kind": _by_kind(checked),
+        "tasks_whose_repeats_disagree": _disagreeing_tasks(checked, "grade"),
+        "delivered_by_kind": _by_kind(checked, "grade", PASS),
         "obligations_met": _obligations(checked),
     }
 
@@ -106,24 +110,26 @@ def compare(atlas: list, baseline: list) -> dict:
 
 
 def _rate(k: int, n: int) -> dict:
+    if not n:
+        return {"k": k, "n": 0, "rate": None, "ci95": None}
     lo, hi = wilson(k, n)
-    return {"k": k, "n": n, "rate": round(k / n, 4) if n else None,
+    return {"k": k, "n": n, "rate": round(k / n, 4),
             "ci95": [round(lo, 4), round(hi, 4)]}
 
 
-def _by_kind(graded: list) -> dict:
+def _by_kind(graded: list, field: str, passing: str) -> dict:
     """Pass rates per suite category. A kind is a label the suite gives to
     several tasks, never a task's name."""
     kinds = defaultdict(list)
     for r in graded:
         kinds[r.get("kind") or "unlabelled"].append(r)
-    return {k: _rate(sum(1 for r in rs if r["grade"] == PASS), len(rs))
+    return {k: _rate(sum(1 for r in rs if r[field] == passing), len(rs))
             for k, rs in sorted(kinds.items())}
 
 
-def _disagreeing_tasks(records: list) -> int:
+def _disagreeing_tasks(records: list, field: str) -> int:
     """Tasks whose repeats did not all grade the same: a count, never a name."""
     grades = defaultdict(set)
     for r in records:
-        grades[r["task"]].add(r["grade"])
+        grades[r["task"]].add(r[field])
     return sum(1 for g in grades.values() if len(g) > 1)

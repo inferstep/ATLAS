@@ -14,6 +14,9 @@ from statistics import mean, median
 import sys
 from typing import Any, Iterable, Iterator, Optional
 
+from grading import CONCLUSIVE, GradeRecordError, GraderState, final_workspace_state, read_grader_state
+from report import grade_counts
+
 
 STRATA = ("short", "medium", "long")
 SETTINGS = ("suite_sha256", "model", "context_tokens", "output_tokens",
@@ -30,11 +33,13 @@ def delivered(row: dict) -> bool:
     return row["status"] == "ok" and row["grade"] == "pass"
 
 
-def hidden_share(row: dict) -> float:
+def hidden_share(row: dict, state: Optional[GraderState]) -> Optional[float]:
     """Share of obligations met, or the binary final check for an unnamed set."""
+    if state not in CONCLUSIVE:
+        return None
     if row["obligations"]:
         return row["obligations_met"] / row["obligations"]
-    return int(row["check"] == "pass")
+    return int(state == GraderState.PASS)
 
 
 def turns(records: list) -> list:
@@ -52,11 +57,6 @@ def prompt_tokens(records: list, arm: str) -> list:
 def turn_times(work: list) -> list:
     """Keep the recorded precision when comparing task medians."""
     return [Fraction(str(r["elapsed_s"])) for r in work if "elapsed_s" in r]
-
-
-def false_completion(row: dict) -> bool:
-    """Count a client that ended with a failing or broken final check."""
-    return row["stop"] == "client_ended" and row["check"] != "pass"
 
 
 def signature(name: str, arguments: Any) -> tuple:
@@ -168,16 +168,42 @@ def repeated_failures(calls: list) -> int:
     return repeated_calls([c for c in calls if c.failed])
 
 
-def regressions(work: list) -> int:
-    """Count a partial pass only if a later grade loses one of its met obligations."""
+def label_state(label: dict) -> Optional[GraderState]:
+    """A request can meet the obligations so far while its whole check still fails."""
+    state = read_grader_state(label, "check" if "check" in label else "outcome")
+    if "outcome" in label and "check" in label:
+        progress = read_grader_state({"outcome": label["outcome"]}, "outcome")
+        if progress != state and (state, progress) != (GraderState.FAIL, GraderState.PASS):
+            raise GradeRecordError("request progress disagrees with the workspace check")
+    return state
+
+
+def validate_request(record: dict) -> None:
+    """The outer state describes the actions. The arrival observation is independent."""
+    if record["kind"] != "work" and "observed" in record:
+        label_state(record["observed"])
+    state = label_state(record["grade"]) if "grade" in record else None
+    if record["kind"] != "work" or "refused" in record or (record.get("unfinished") and "grade" not in record):
+        if state not in (None, GraderState.UNCHECKED):
+            raise GradeRecordError("unexpected post-action check for a request without actions")
+        state = GraderState.UNCHECKED
+    if "grader_state" in record and read_grader_state(record, "check") != state:
+        raise GradeRecordError("request grader_state disagrees with its post-action check")
+
+
+def regressions(work: list) -> tuple:
+    """Count confirmed regressions and work observations without a verdict."""
     later_fail = False
     met_in_all_later_grades = None
     count = 0
+    excluded = 0
     for record in reversed(work):
         observed = record.get("observed", {})
-        grade = observed.get("outcome")
-        if grade not in ("pass", "fail"):
+        state = label_state(observed)
+        if state not in CONCLUSIVE:
+            excluded += 1
             continue
+        grade = observed.get("outcome", state.value.lower())
         met = {line.strip() for line in observed.get("output", "").splitlines()
                if line.strip().endswith(": met")}
         if grade == "fail":
@@ -191,7 +217,7 @@ def regressions(work: list) -> int:
             met_in_all_later_grades = met
         else:
             met_in_all_later_grades.intersection_update(met)
-    return count
+    return count, excluded
 
 
 @dataclass
@@ -200,7 +226,8 @@ class Run:
     session_script: bool
     delivered: bool
     unverified: bool
-    share: float
+    grader_state: Optional[GraderState]
+    share: Optional[float]
     turns: int
     calls: int
     failures: int
@@ -208,6 +235,7 @@ class Run:
     reads: int
     repeated_failures: int
     regressions: int
+    excluded_work_observations: int
     tokens: list
     turn_times: list
     wall_s: float
@@ -216,16 +244,21 @@ class Run:
 
 def measure(row: dict, records: list) -> Run:
     """Reduce one private row and request file to its measures."""
+    state = final_workspace_state(row)
+    for record in records:
+        validate_request(record)
     work = turns(records)
     calls = tool_calls(work)
+    confirmed, excluded = regressions(work)
     return Run(
         stratum=row["stratum"], session_script=row["messages"] > 1,
-        delivered=delivered(row), unverified=row["status"] != "ok", share=hidden_share(row),
+        delivered=delivered(row), unverified=row["status"] != "ok" or row["grade"] == "unverified",
+        grader_state=state, share=hidden_share(row, state),
         turns=len(work), calls=len(calls), failures=sum(c.failed for c in calls),
         repeats=repeated_calls(calls), reads=repeated_reads(calls),
-        repeated_failures=repeated_failures(calls), regressions=regressions(work),
+        repeated_failures=repeated_failures(calls), regressions=confirmed, excluded_work_observations=excluded,
         tokens=prompt_tokens(records, row["arm"]), turn_times=turn_times(work),
-        wall_s=row["wall_s"], false_completion=false_completion(row),
+        wall_s=row["wall_s"], false_completion=row["stop"] == "client_ended" and state == GraderState.FAIL,
     )
 
 
@@ -323,17 +356,24 @@ def table_header(columns: list) -> None:
 def summary_row(arm: str, runs: list) -> list:
     """Aggregate the runs of one group in one arm."""
     tokens = [n for r in runs for n in r.tokens]
+    shares = [r.share for r in runs if r.share is not None]
+    counts = grade_counts(r.grader_state for r in runs)
     row = [arm, len(runs), sum(r.delivered for r in runs), sum(r.unverified for r in runs),
-           number(mean(r.share for r in runs) if runs else None),
+           number(mean(shares) if shares else None),
            number(median_or_none([r.turns for r in runs])),
            sum(r.calls for r in runs), sum(r.failures for r in runs)]
-    for field in ("repeats", "reads", "repeated_failures", "regressions"):
+    for field in ("repeats", "reads", "repeated_failures"):
         total = sum(getattr(r, field) for r in runs)
         row.append(f"{total} / {number(total / len(runs) if runs else None)}")
+    confirmed = sum(r.regressions for r in runs)
+    excluded = sum(r.excluded_work_observations for r in runs)
+    row.append(f"{confirmed} / {number(confirmed / len(runs) if runs and not excluded else None)}")
     return row + [number(median_or_none(tokens)), number(max(tokens, default=None)),
                   sum(n > 16384 for n in tokens), number(median_turn_time(runs)),
                   number(median_or_none([r.wall_s for r in runs])),
-                  sum(r.false_completion for r in runs)]
+                  excluded, sum(r.false_completion for r in runs), counts["graded"], counts["passed"], counts["failed"],
+                  counts["unchecked"], counts["indeterminate"], counts["missing_check_evidence"],
+                  number(counts["pass_rate"]["rate"])]
 
 
 def summary_tables(arms: dict) -> None:
@@ -346,7 +386,8 @@ def summary_tables(arms: dict) -> None:
             "Repeated reads (sum / mean)", "Repeated failed actions (sum / mean)",
             "Regressions (sum / mean)", "Median prompt tokens",
             "Max prompt tokens", "Prompts > 16,384", "Median turn (s)", "Median run (s)",
-            "False completions",
+            "Work observations without a verdict", "False completions", "Conclusive", "PASS", "FAIL", "UNCHECKED", "INDETERMINATE",
+            "Missing check evidence", "Measured pass rate",
         ])
         for arm, runs in arms.items():
             selected = [r for r in runs.values() if group in ("all", r.stratum)
@@ -398,14 +439,16 @@ def falsifiers(arms: dict, by_task: dict) -> None:
 
     b, c = (deliveries(arm, ("medium", "long")) for arm in ("B", "C"))
     short_a, short_c = (deliveries(arm, ("short",)) for arm in ("A", "C"))
-    failures = [failure_mean(runs["C"]) - failure_mean(runs["A"]) for runs in by_task.values()]
-    p3 = sign_test(failures)
     print()
     table_header(["Falsifier", "Measures", "Result"])
     table_row(["F1", f"Medium and long delivered: B {b}, C {c}", holds(c <= b)])
     table_row(["F2", f"Short delivered: A {short_a}, C {short_c}", holds(short_a - short_c >= 3)])
-    table_row(["F3", f"Mean task difference {number(mean(failures))}, p = {p3}",
-               holds(p3 <= SIGNIFICANCE)])
+    if any(r.excluded_work_observations for arm in ("A", "C") for r in arms[arm].values()):
+        table_row(["F3", "", "not measurable: a work observation has no verdict"])
+    else:
+        failures = [failure_mean(runs["C"]) - failure_mean(runs["A"]) for runs in by_task.values()]
+        p3 = sign_test(failures)
+        table_row(["F3", f"Mean task difference {number(mean(failures))}, p = {p3}", holds(p3 <= SIGNIFICANCE)])
     table_row(["F4", "", "moved to Phase 3"])
     table_row(["F5", "", "not decided by this command: two persons label the failed long runs"])
     times = []
@@ -451,7 +494,7 @@ def main(argv: Optional[list] = None) -> int:
     args = parser.parse_args(argv)
     try:
         compare({"A": args.a, "B": args.b, "C": args.c})
-    except InputError as error:
+    except (InputError, GradeRecordError) as error:
         print(error, file=sys.stderr)
         return 2
     except (KeyError, TypeError, ValueError, AttributeError):
