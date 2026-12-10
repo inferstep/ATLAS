@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -38,6 +39,9 @@ func newHistory(rows []messageRecord) *history {
 func childRecord(parent string, m openai.Message, slot int) messageRecord {
 	content := contentHash(m)
 	parts := []string{parent, content}
+	if m.Role == "tool" && slot == 0 {
+		slot = -1
+	}
 	if slot != 0 {
 		parts = append(parts, strconv.Itoa(slot))
 	}
@@ -52,19 +56,25 @@ func (h *history) visit(row messageRecord) {
 	h.path[row.Hash] = true
 }
 
-func (h *history) follow(m openai.Message, slot int) {
+func (h *history) matchingChildren(row messageRecord) []messageRecord {
+	var matches []messageRecord
+	for _, child := range h.children[row.Parent] {
+		if child.ContentHash == row.ContentHash && child.CallSlot == row.CallSlot {
+			matches = append(matches, child)
+		}
+	}
+	return matches
+}
+
+func (h *history) follow(m openai.Message, slot int, rest []openai.Message) {
 	if h == nil {
 		return
 	}
-	if m.Role == "tool" && slot == 0 {
-		slot = -1
-	}
 	row := childRecord(h.head, m, slot)
-	for _, child := range h.children[h.head] {
-		if child.ContentHash == row.ContentHash && child.CallSlot == slot {
-			h.visit(child)
-			return
-		}
+	matches := h.matchingChildren(row)
+	if len(matches) > 0 {
+		h.visit(h.selectOccurrence(matches, m, rest))
+		return
 	}
 	// A client-edited answer has no generation events of its own.
 	if m.Role == "assistant" && slices.ContainsFunc(h.children[h.head], isReply) {
@@ -72,6 +82,83 @@ func (h *history) follow(m openai.Message, slot int) {
 	}
 	h.added = append(h.added, row)
 	h.visit(row)
+}
+
+// Prefer the longest saved continuation, then the one that needs fewer recovered results.
+// The newest recorded attempt wins a tie.
+func (h *history) selectOccurrence(matches []messageRecord, message openai.Message, rest []openai.Message) messageRecord {
+	best := matches[0]
+	if len(matches) == 1 {
+		return best
+	}
+	bestMatch := h.matchContinuation(best.Hash, message, rest)
+	for _, match := range matches[1:] {
+		continuation := h.matchContinuation(match.Hash, message, rest)
+		order := continuation.compare(bestMatch)
+		if order > 0 || (order == 0 && match.ReplyAttempt > best.ReplyAttempt) {
+			best, bestMatch = match, continuation
+		}
+	}
+	return best
+}
+
+type continuationMatch struct {
+	messages  int // Consecutive incoming messages on the saved path.
+	recovered int // Saved tool results that the client shortened or omitted.
+}
+
+func (m continuationMatch) compare(other continuationMatch) int {
+	return cmp.Or(cmp.Compare(m.messages, other.messages), cmp.Compare(other.recovered, m.recovered))
+}
+
+func (h *history) matchResultPrefix(parent string, batch resultBatch, rest []openai.Message) (string, continuationMatch) {
+	// Use the result matcher on this candidate without visiting the real path.
+	probe := history{children: h.children, head: parent, path: make(map[string]bool)}
+	saved := probe.followResults(batch, rest)
+	match := continuationMatch{messages: len(batch.results) - len(probe.added)}
+	for _, row := range saved {
+		if i, ok := batch.position[row.CallSlot]; !ok || batch.hashes[i] != row.ContentHash {
+			match.recovered++
+		}
+	}
+	return probe.head, match
+}
+
+func (h *history) matchContinuation(parent string, message openai.Message, rest []openai.Message) continuationMatch {
+	var matched continuationMatch
+	if len(rest) == 0 || len(h.children[parent]) == 0 {
+		return matched
+	}
+	if message.Role == "assistant" && len(message.ToolCalls) != 0 {
+		batch := incomingResults(message.ToolCalls, rest)
+		rest = rest[len(batch.results):]
+		parent, matched = h.matchResultPrefix(parent, batch, rest)
+		if matched.messages < len(batch.results) {
+			rest = nil
+		}
+	}
+	var best continuationMatch
+	if len(rest) != 0 {
+		for _, child := range h.matchingChildren(childRecord(parent, rest[0], 0)) {
+			next := h.matchContinuation(child.Hash, rest[0], rest[1:])
+			next.messages++
+			if next.compare(best) > 0 {
+				best = next
+			}
+		}
+	}
+	if matched.messages+best.messages == 0 {
+		return continuationMatch{}
+	}
+	return continuationMatch{matched.messages + best.messages, matched.recovered + best.recovered}
+}
+
+func incomingResults(calls []openai.ToolCall, rest []openai.Message) resultBatch {
+	end := 0
+	for end < len(rest) && rest[end].Role == "tool" {
+		end++
+	}
+	return newResultBatch(calls, rest[:end])
 }
 
 func (t *Turn) reconcile(h *history) {
@@ -84,18 +171,15 @@ func (t *Turn) reconcile(h *history) {
 	}
 	for i := 0; i < len(t.Messages); i++ {
 		message := t.Messages[i]
-		h.follow(message, 0)
+		rest := t.Messages[i+1:]
+		h.follow(message, 0, rest)
 		if message.Role != "assistant" || len(message.ToolCalls) == 0 {
 			continue
 		}
-		end := i + 1
-		for end < len(t.Messages) && t.Messages[end].Role == "tool" {
-			end++
-		}
-		batch := newResultBatch(message.ToolCalls, t.Messages[i+1:end])
-		saved := h.followResults(batch, t.Messages[end:])
+		batch := incomingResults(message.ToolCalls, rest)
+		saved := h.followResults(batch, rest[len(batch.results):])
 		t.Facts = batch.appendFacts(t.Facts, i, saved, t.store.resultFacts)
-		i = end - 1
+		i += len(batch.results)
 	}
 }
 
@@ -115,7 +199,7 @@ func (h *history) followResults(batch resultBatch, rest []openai.Message) []mess
 	for i, message := range batch.results {
 		slot := batch.slots[i]
 		if !matched[slot] {
-			h.follow(message, slot)
+			h.follow(message, slot, nil)
 		}
 	}
 	return saved

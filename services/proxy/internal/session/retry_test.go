@@ -1,10 +1,14 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
@@ -18,6 +22,158 @@ func reopenRequest(t *testing.T, options Options, request openai.Request) *Turn 
 	}
 	t.Cleanup(turn.Close)
 	return turn
+}
+
+func recordEvents(turn *Turn, attempt int, events ...Event) []Event {
+	for i := range events {
+		events[i].At = time.Unix(int64(i), 0).UTC()
+		turn.Record(events[i])
+		events[i].Head = turn.head
+		events[i].Attempt = attempt
+	}
+	return events
+}
+
+func recordReply(t *testing.T, turn *Turn, reply openai.Message) {
+	t.Helper()
+	if err := turn.RecordReply(reply); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkReopenedPath(t *testing.T, opts Options, messages []openai.Message, want []Event) {
+	t.Helper()
+	before, err := json.Marshal(messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := reopenRequest(t, opts, openai.Request{Messages: messages})
+	defer turn.Close()
+	after, err := json.Marshal(turn.Messages)
+	if err != nil || !bytes.Equal(after, before) {
+		t.Errorf("reopened transcript = %s, want %s (error %v)", after, before, err)
+	}
+	if !reflect.DeepEqual(turn.Events, want) {
+		t.Errorf("reopened events = %+v, want %+v", turn.Events, want)
+	}
+}
+
+func TestToolCallSelectsEventsOfDeliveredReply(t *testing.T) {
+	call := openai.Message{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("call", "{}")}}
+	withText := call
+	withText.Content = json.RawMessage(`"reading file"`)
+	for _, tc := range []struct {
+		name      string
+		delivered openai.Message
+		edited    bool
+	}{
+		{"client removed text", withText, true},
+		{"only call delivered", call, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := Options{DataDir: t.TempDir()}
+			request := openai.Request{Messages: []openai.Message{textMessage("user", "start")}}
+			prefix := reopenRequest(t, opts, request)
+			common := recordEvents(prefix, 0, Event{Kind: Repair, Repair: "common repair"})
+			prefix.Close()
+
+			request.Messages = append(request.Messages, textMessage("user", "read file"))
+			turn := reopenRequest(t, opts, request)
+			eventsFile := filepath.Join(turn.dir, "events")
+			generated := recordEvents(turn, 0,
+				Event{Kind: ModelSelected, Model: "reader"},
+				Event{Kind: Repair, Repair: "missing path"},
+				Event{Kind: TurnFinished, Usage: &openai.Usage{PromptTokens: 12, CompletionTokens: 3, TotalTokens: 15}},
+			)
+			recordReply(t, turn, tc.delivered)
+			turn.Close()
+
+			all := slices.Concat(common, generated)
+			want := all
+			if tc.edited {
+				want = common
+			}
+			checkReopenedPath(t, opts, append(request.Messages, call), want)
+			checkReopenedPath(t, opts, append(request.Messages, tc.delivered), all)
+			if got := readRecords[Event](t, eventsFile); !reflect.DeepEqual(got, all) {
+				t.Fatalf("events on disk = %+v, want %+v", got, all)
+			}
+		})
+	}
+}
+
+func TestIdenticalRetryKeepsEachAttemptsEvents(t *testing.T) {
+	opts := Options{DataDir: t.TempDir()}
+	request := openai.Request{Messages: []openai.Message{textMessage("user", "start")}}
+	prefix := reopenRequest(t, opts, request)
+	common := recordEvents(prefix, 0, Event{Kind: Repair, Repair: "common repair"})
+	prefix.Close()
+
+	request.Messages = append(request.Messages, textMessage("user", "work"))
+	reply := openai.Message{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("call", "{}")}}
+	bare := append(slices.Clone(request.Messages), reply)
+	continuation := append(slices.Clone(bare), toolResult("call", "original contents"), textMessage("user", "continue"))
+	first := reopenRequest(t, opts, request)
+	dir := first.dir
+	original := recordEvents(first, 0,
+		Event{Kind: ModelSelected, Model: "first model"},
+		Event{Kind: Repair, Repair: "first repair"},
+		Event{Kind: TurnFinished, Usage: &openai.Usage{PromptTokens: 8, CompletionTokens: 2, TotalTokens: 10}},
+	)
+	recordReply(t, first, reply)
+	first.Close()
+	next := reopenRequest(t, opts, openai.Request{Messages: continuation})
+	continued := recordEvents(next, 0, Event{Kind: TurnStarted, Turn: 2})
+	next.Close()
+
+	// The first attempt uses the log format that omits the attempt fields.
+	messageFile := filepath.Join(dir, "messages")
+	prior, err := os.ReadFile(messageFile)
+	if err != nil || bytes.Contains(prior, []byte(`"reply_attempt"`)) {
+		t.Fatalf("expected earlier messages without attempt fields: %s, %v", prior, err)
+	}
+	retry := reopenRequest(t, opts, request)
+	newer := recordEvents(retry, 1,
+		Event{Kind: ModelSelected, Model: "second model"},
+		Event{Kind: Repair, Repair: "second repair"},
+		Event{Kind: TurnFinished, Usage: &openai.Usage{PromptTokens: 9, CompletionTokens: 3, TotalTokens: 12}},
+	)
+	for range 2 {
+		recordReply(t, retry, reply)
+	}
+	retry.Close()
+	rows := readRecords[messageRecord](t, messageFile)
+	if len(rows) != 6 {
+		t.Fatalf("stored %d messages, want 6 including two occurrences of the reply", len(rows))
+	}
+	old, latest := rows[2], rows[5]
+	if old.Parent != rows[1].Hash || latest.Parent != old.Parent || latest.Hash == old.Hash ||
+		old.ReplyAttempt != 0 || latest.ReplyAttempt != 1 || !reflect.DeepEqual(old.Message, latest.Message) {
+		t.Fatalf("expected distinct occurrences under one request, got %+v and %+v", old, latest)
+	}
+
+	other := textMessage("assistant", "different")
+	sibling := reopenRequest(t, opts, request)
+	different := recordEvents(sibling, 2, Event{Kind: Repair, Repair: "sibling repair"})
+	recordReply(t, sibling, other)
+	sibling.Close()
+	unfinished := reopenRequest(t, opts, request)
+	unassigned := recordEvents(unfinished, 3, Event{Kind: Repair, Repair: "unfinished repair"})
+	unfinished.Close()
+
+	checkReopenedPath(t, opts, bare, slices.Concat(common, newer))
+	checkReopenedPath(t, opts, append(slices.Clone(bare), toolResult("call", "original contents and more")), slices.Concat(common, newer))
+	checkReopenedPath(t, opts, continuation[:len(continuation)-1], slices.Concat(common, original))
+	checkReopenedPath(t, opts, continuation, slices.Concat(common, original, continued))
+	checkReopenedPath(t, opts, append(request.Messages, other), slices.Concat(common, different))
+	all := slices.Concat(common, original, continued, newer, different, unassigned)
+	if got := readRecords[Event](t, filepath.Join(dir, "events")); !reflect.DeepEqual(got, all) {
+		t.Errorf("events on disk = %+v, want %+v", got, all)
+	}
+	after, err := os.ReadFile(messageFile)
+	if err != nil || !bytes.HasPrefix(after, prior) {
+		t.Errorf("earlier message records changed: %s, %v", after, err)
+	}
 }
 
 func TestUnansweredRetryKeepsOnlyItsRepairs(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -189,7 +190,7 @@ func (t *Turn) restoreEvents(history *history, events []Event) {
 	}
 }
 
-// RecordReply stores the generated answer as a child of this request.
+// RecordReply stores the completed assistant message as delivered to the client, after any output changes.
 func (t *Turn) RecordReply(reply openai.Message) error {
 	if reply.Role != "assistant" {
 		return errors.New("session: a reply must be an assistant message")
@@ -199,6 +200,10 @@ func (t *Turn) RecordReply(reply openai.Message) error {
 	}
 	row := childRecord(t.head, reply, 0)
 	row.ReplyAttempt = t.attempt
+	// Identical replies from different attempts can have different continuations.
+	if t.attempt > 0 {
+		row.Hash = digest([]string{row.Hash, strconv.Itoa(t.attempt)}).String()
+	}
 	if t.replies[row.Hash] {
 		return nil
 	}
