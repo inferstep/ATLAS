@@ -444,10 +444,10 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
   **Phase 0 update.** Before forwarding another model call, the relay compares the accumulated call and token counts with the task limits.
   It refuses the call if either count has reached its limit. A call admitted within budget can take the run above the token limit when its reply arrives.
   [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170) and [`Relay.limit_reached`](../../scripts/eval/phase0_relay.py#L197).
-- **B9, labels.** The 3.x harness graded the workspace at the end of a run.
-  It made no grading copies and recorded no labels for individual requests.
+- **B9, labels.** The 3.x harness graded one copy of the final workspace.
+  For individual requests, it made no grading copy and recorded no label.
   **Phase 0 update.** The relay copies the workspace when a client request arrives. It checks that copy and records the result as `observed`.
-  A side request can have an arrival observation. The relay makes no workspace copy for a call at the engine door.
+  A side call can have an arrival observation. The relay makes no workspace copy for a call at the engine door.
   Work requests get a separate post-action grade when the relay can check the result. The relay can use the final workspace for work that ends with the run.
   A check can give no verdict.
   [`Relay.arrive`](../../scripts/eval/phase0_relay.py#L118), [`Relay.observe`](../../scripts/eval/phase0_relay.py#L136) and [`Relay.finish`](../../scripts/eval/phase0_relay.py#L270).
