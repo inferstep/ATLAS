@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -115,6 +118,115 @@ func TestForwardDisconnectCancelsSilentEngine(t *testing.T) {
 	})
 	resp.Body.Close()
 	take(t, exited)
+}
+
+type observedEngineBody struct {
+	read     func([]byte) (int, error)
+	closed   chan struct{}
+	closes   atomic.Int32
+	closeErr error
+}
+
+func (b *observedEngineBody) Read(p []byte) (int, error) {
+	return b.read(p)
+}
+
+func (b *observedEngineBody) Close() error {
+	if b.closes.Add(1) == 1 {
+		close(b.closed)
+	}
+	return b.closeErr
+}
+
+func TestForwardWaitsForBlockedReadAfterClose(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		failWrite int32
+		stop      func(context.CancelFunc, *manualClock)
+		wantErr   error
+	}{
+		{"disconnect", 0, func(cancel context.CancelFunc, _ *manualClock) { cancel() }, context.Canceled},
+		{"idle write", 1, func(_ context.CancelFunc, clock *manualClock) { clock.advance(idleInterval) }, errTransport},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			clock := &manualClock{scheduled: make(chan time.Duration, 1)}
+			s := Stream{clock: &streamClock{clock.now, clock.after}}
+			w := &observedWriter{ResponseWriter: httptest.NewRecorder(), failWrite: tc.failWrite}
+			reading := make(chan struct{})
+			closed := make(chan struct{})
+			cleanup := make(chan struct{})
+			release := sync.OnceFunc(func() { close(cleanup) })
+			defer release()
+			errClose := errors.New("engine body close failed")
+			body := &observedEngineBody{
+				read: func([]byte) (int, error) {
+					close(reading)
+					<-closed
+					<-cleanup
+					return 0, io.ErrClosedPipe
+				},
+				closed:   closed,
+				closeErr: errClose,
+			}
+			result := make(chan error, 1)
+			go func() { result <- s.Forward(ctx, w, body) }()
+			take(t, reading)
+			take(t, clock.scheduled)
+			tc.stop(cancel, clock)
+			take(t, closed)
+			select {
+			case err := <-result:
+				t.Fatalf("Forward returned before the engine read ended: %v", err)
+			case <-time.After(cleanupCheckWindow):
+			}
+			release()
+			if err := take(t, result); !errors.Is(err, tc.wantErr) || !errors.Is(err, errClose) {
+				t.Fatalf("Forward error = %v, want %v and %v", err, tc.wantErr, errClose)
+			}
+			if got := body.closes.Load(); got != 1 {
+				t.Errorf("Close called %d times, want 1", got)
+			}
+		})
+	}
+}
+
+func TestForwardClosesBodyOnCompletionAndInitialFlushFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		failFlush int32
+		wantReads int32
+	}{
+		{"completion", 0, 1},
+		{"initial flush", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &observedWriter{ResponseWriter: httptest.NewRecorder(), failFlush: tc.failFlush}
+			engine := strings.NewReader("data: [DONE]\n\n")
+			var reads atomic.Int32
+			errClose := errors.New("engine body close failed")
+			body := &observedEngineBody{
+				read: func(p []byte) (int, error) {
+					reads.Add(1)
+					return engine.Read(p)
+				},
+				closed:   make(chan struct{}),
+				closeErr: errClose,
+			}
+			result := make(chan error, 1)
+			go func() { result <- (Stream{}).Forward(context.Background(), w, body) }()
+			if err := take(t, result); !errors.Is(err, errClose) || errors.Is(err, errTransport) != (tc.failFlush != 0) {
+				t.Errorf("Forward error = %v, want close error and transport error only on flush failure", err)
+			}
+			if got := body.closes.Load(); got != 1 {
+				t.Errorf("Close called %d times, want 1", got)
+			}
+			if got := reads.Load(); got != tc.wantReads {
+				t.Errorf("Read called %d times, want %d", got, tc.wantReads)
+			}
+		})
+	}
 }
 
 func TestForwardLargeEngineEvent(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 
 // Forward streams a preflighted engine response at Level 0. It takes ownership
 // of body. As with an HTTP response body, Close must interrupt a blocked Read.
-func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.ReadCloser) (err error) {
-	defer func() { err = errors.Join(err, body.Close()) }()
-	return s.run(ctx, w, func(_ context.Context, send sendEvent) (streamEvent, error) {
+// Forward closes the body and waits for the reader before it returns.
+func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.ReadCloser) error {
+	return s.run(ctx, w, body.Close, func(_ context.Context, send sendEvent) (streamEvent, error) {
 		reader := bufio.NewReader(body)
 		for {
 			event, terminal, err := readEngineFrame(reader)
