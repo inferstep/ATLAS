@@ -157,3 +157,43 @@ def test_recorded_pre_engine_refusal_has_no_first_reply(round_data):
     write_rows(on / "runs.jsonl", rows)
     write_rows(path, records)
     assert screen.compare(tasks, off, on) == "WITHIN THE NO-HARM MARGIN"
+
+
+def test_reviewed_engine_context_refusal_counts_as_undelivered(round_data, capsys):
+    tasks, off, on = round_data
+    run = "task08-B-s12"
+    rows = screen.read_jsonl(off / "runs.jsonl", "test runs")
+    row = next(r for r in rows if r["run"] == run)
+    row.update(status="infra_error", grade="unverified", stop="usage_unknown", requests=2, calls=1, engine_calls=1)
+    write_rows(off / "runs.jsonl", rows)
+    notes = screen.read_jsonl(off / "masking.jsonl", "test notes")
+    note = next(n for n in notes if n["run"] == run)
+    note["review"] = "Engine call 1 exceeded the context window."
+    write_rows(off / "masking.jsonl", notes)
+    path = off / row["requests_file"]
+    work, _, engine, _ = screen.read_jsonl(path, "test requests")
+    refusal = {"error": {"type": "exceed_context_size_error", "code": 400, "message": "private detail"}}
+    engine.update(request=2, status=400, withheld=True, reply=json.dumps(refusal),
+                  finish_reason="", prompt_tokens=None, usage_valid=False)
+    write_rows(path, [work, engine])
+
+    assert screen.compare(tasks, off, on) == "WITHIN THE NO-HARM MARGIN"
+    output = capsys.readouterr().out
+    assert "| off | 12 | 24 | 22 | 22 | 2 | 24 | 0 | 460000 | 20000 | 15 | 1 |" in output
+    assert "| HTTP 400 / exceed_context_size_error | 1 | 0 |" in output
+    assert "private detail" not in output
+
+    note["review"] = ""
+    write_rows(off / "masking.jsonl", notes)
+    with pytest.raises(screen.InputError, match="review"):
+        screen.compare(tasks, off, on)
+
+
+@pytest.mark.parametrize(("grade", "reply", "expected"), [
+    ("pass", {"error": {"type": "exceed_context_size_error"}}, "unverified run"),
+    ("unverified", {"error": {}}, "recorded error"),
+])
+def test_engine_refusal_requires_matching_evidence(grade, reply, expected):
+    engine = {"status": 400, "reply": json.dumps(reply)}
+    with pytest.raises(screen.InputError, match=expected):
+        screen.engine_error_cause(engine, {"grade": grade})

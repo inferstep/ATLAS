@@ -31,7 +31,7 @@ Visit the selected tasks in identifier order. For each task, run seed 12 with ma
 | Model | Gemma 4 12B IT, Q4_K_M, alias `default`. Model and tokenizer file SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`. Steering off. |
 | Engine | Stock llama.cpp v1.1.1, commit `1579b02545274244eb159d204218d8dfab37baf0`. Gate G1 image `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033`. |
 | Engine settings | Book the development RTX 5060 Ti. Use stock attention, 16-bit key and value caches, batch and microbatch 1,024, and eight context checkpoints per slot. Enable slot saving. |
-| Slots and limits | Two slots of 32,768 tokens each. Route work to slot 0 and side calls to slot 1. Set the output limit to 4,096. Keep the harness's remaining-token cap. |
+| Slots and limits | Two slots of 32,768 tokens each. Let the engine choose the slot under the same settings in both arms. Record each call's assigned slot from the engine log. Set the output limit to 4,096. Keep the harness's remaining-token cap. |
 | Per-run limits | Short, 9 calls and 75,000 tokens. Medium, 16 and 155,000. Long, 30 and 340,000. Count side calls and output tokens against these limits. |
 | Grading | Image ID `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`. Run the suite controls and hidden obligation checks through the harness. |
 | Isolation | Start each run in a fresh client container with a fresh workspace, client configuration and endpoint session store. Disable client network access. Erase both engine slots before each run. |
@@ -43,6 +43,7 @@ Capture the engine build, image digest, actual flags, slot properties and bookin
 - **Invalid first replies.** Score the first engine reply to each admitted work request, including a reply the relay withheld. Count at most one invalid reply per request. Count empty visible output without a call, a tool call cut at the output limit, an unknown name, or arguments that violate the client schema. Reasoning alone is empty. Visible text cut at the limit counts only if another invalid condition holds.
 - **Unknown calls.** Count each call to a name absent from that request's client tool list. Inspect every engine reply, including side calls. Join streamed call fragments by choice and call index. Both arms use the same scorer. Expect one engine call per request that reaches inference. A recorded rejection before inference contributes no model reply or prompt tokens.
 - **Completion and delivery.** Count completed runs by harness status `ok`. Count a delivery only with status `ok` and grade `pass`. Count unverified runs as undelivered, including runs with a passing final workspace. Review every undelivered run. Record the cause when the evidence establishes it. Use “unknown” when it does not.
+- **Engine refusals.** Keep a reviewed, unverified run in the undelivered count when the engine returns an error. Require the recorded error status and error body. A refusal contributes no first reply, unknown calls or prompt tokens. Keep measurements from other calls in that run. Report the number of affected runs in each arm and the counts by status and error type. Group unrecognized error types under “other engine error” and keep the details in the private review. Each run counts once in the arm total and once per observed cause. A missing response or an engine error in a verified run makes the screen inconclusive.
 - **Cost.** Report the total and median engine prompt tokens over work calls. Report the median elapsed seconds over all 24 runs in each arm. Keep the run times, engine usage and task-seed pairs for the reviewer.
 - **No-harm rule.** More invalid first replies with masking fails the screen. A loss of two deliveries in 24 is within the margin. A loss of three or more fails. Compare absolute counts and report deliveries in both arms, each arm alone, and neither arm. Missing evidence or a grading fault makes the result inconclusive.
 
@@ -63,7 +64,7 @@ python3 scripts/eval/phase0.py "$SUITE" --arm B --tasks "$TASK" --seeds "$SEED" 
   --model default --context-tokens 32768 --output-tokens 4096
 ```
 
-`ENGINE` is the bare engine address. `PRODUCT` is the product endpoint address for the selected switch position. `DOOR` is the harness listener in host:port form. Configure the product to send model calls through this listener. Verify the switch and engine routing from the launch and request records.
+`ENGINE` is the bare engine address. `PRODUCT` is the product endpoint address for the selected switch position. `DOOR` is the harness listener in host:port form. Configure the product to send model calls through this listener. Verify the masking switch in the launch record. Match the engine log to the numbered calls, including side calls. If the engine refused a call before assigning a slot, record that outcome.
 
 Keep each arm's `runs.jsonl` and its `requests/` directory. Create a private `masking.jsonl` index from the product records and failure reviews. Write one object per run, including runs with zero eligible requests. Each object contains these fields.
 

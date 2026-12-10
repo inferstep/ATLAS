@@ -40,6 +40,7 @@ class Arm:
     passed: set = field(default_factory=set)
     wall_seconds: list = field(default_factory=list)
     work_tokens: list = field(default_factory=list)
+    refused_runs_by_cause: dict = field(default_factory=dict)
     completed: int = 0
     unverified: int = 0
     invalid: int = 0
@@ -48,16 +49,40 @@ class Arm:
     changed: int = 0
 
 
-def measured_reply(engine):
+def engine_error_cause(engine, row):
+    status = engine["status"]
+    if row["grade"] != "unverified" or type(status) is not int or not 400 <= status <= 599:
+        raise InputError("an engine refusal requires an unverified run and an error status")
+    error = json.loads(engine["reply"]).get("error")
+    if not isinstance(error, dict) or not any(isinstance(error.get(k), str) and error[k].strip()
+                                              for k in ("type", "message")):
+        raise InputError("an engine refusal lacks a recorded error")
+    # Error messages and custom types can contain private task text.
+    kind = error.get("type")
+    if kind not in ("exceed_context_size_error", "invalid_request_error", "authentication_error",
+                    "permission_error", "not_found_error", "rate_limit_error", "server_error", "unavailable_error"):
+        kind = "other engine error"
+    return f"HTTP {status} / {kind}"
+
+
+def score_engine_reply(arm, engine, client, row):
     """Use the engine reply before the relay can withhold or replace it."""
+    if engine["status"] != 200:
+        cause = engine_error_cause(engine, row)
+        arm.refused_runs_by_cause.setdefault(cause, set()).add(row["run"])
+        return
     raw = engine["reply"]
     usage, finish, _ = read_reply(raw)
-    if engine["status"] != 200 or not finish or finish != engine["finish_reason"]:
+    if not finish or finish != engine["finish_reason"]:
         raise InputError("an engine call lacks a complete reply")
     tokens = engine["prompt_tokens"]
     if engine["usage_valid"] is not True or type(tokens) is not int or tokens < 0 or usage.get("prompt_tokens") != tokens:
         raise InputError("an engine call lacks measured prompt tokens")
-    return raw, finish
+    invalid, unknown = reply_counts(raw, finish, client["body"].get("tools", []))
+    arm.unknown += unknown
+    if client["kind"] == "work":
+        arm.invalid += invalid
+        arm.work_tokens.append(tokens)
 
 
 def reply_counts(raw, finish, tools):
@@ -145,12 +170,7 @@ def score_requests(arm, records, row, eligible, enabled):
         if changed and not (enabled and client["request"] in eligible):
             raise InputError("a request changed outside the registered exposure")
         arm.changed += changed
-        raw, finish = measured_reply(engine)
-        invalid, unknown = reply_counts(raw, finish, tools)
-        arm.unknown += unknown
-        if client["kind"] == "work":
-            arm.invalid += invalid
-            arm.work_tokens.append(engine["prompt_tokens"])
+        score_engine_reply(arm, engine, client, row)
     if not eligible <= admitted:
         raise InputError("an eligible request has no client admission")
     arm.eligible += len(eligible)
@@ -208,7 +228,7 @@ def score_arm(folder, enabled, tasks, reference):
         arm.wall_seconds.append(row["wall_s"])
         arm.completed += row["status"] == "ok"
         if row["grade"] == "unverified":
-            if not note["review"].strip():
+            if not note.get("review", "").strip():
                 raise InputError("an unverified run lacks a failure review")
             arm.unverified += 1
         if delivered(row):
@@ -223,11 +243,19 @@ def compare(tasks, off_folder, on_folder):
     on = score_arm(on_folder, True, tasks, reference)
     table_header(["Masking", "Invalid first replies", "Unknown calls", "Completed", "Delivered",
                   "Unverified", "Eligible", "Changed", "Work prompt tokens (sum)", "Median work prompt tokens",
-                  "Median run seconds"])
+                  "Median run seconds", "Runs with engine refusals"])
     for label, arm in (("off", off), ("on", on)):
+        refused_runs = set().union(*arm.refused_runs_by_cause.values())
         table_row([label, arm.invalid, arm.unknown, arm.completed, len(arm.passed), arm.unverified,
                    arm.eligible, arm.changed, sum(arm.work_tokens), number(median_or_none(arm.work_tokens)),
-                   number(median_or_none(arm.wall_seconds))])
+                   number(median_or_none(arm.wall_seconds)), len(refused_runs)])
+    causes = off.refused_runs_by_cause.keys() | on.refused_runs_by_cause.keys()
+    if causes:
+        print()
+        table_header(["Engine refusal cause", "Off runs", "On runs"])
+        for cause in sorted(causes):
+            table_row([cause, len(off.refused_runs_by_cause.get(cause, ())),
+                       len(on.refused_runs_by_cause.get(cause, ()))])
     print(f"Delivered in both {len(on.passed & off.passed)}, off only {len(off.passed - on.passed)}, "
           f"on only {len(on.passed - off.passed)}, neither {24 - len(on.passed | off.passed)}.")
     if not on.changed:
