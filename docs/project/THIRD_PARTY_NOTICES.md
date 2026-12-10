@@ -16,12 +16,16 @@ its source. ATLAS carries one patch against this MIT-licensed code
 hidden-state extraction). Only the research build applies it; the research
 image is not a release image.
 
-## Go dependencies (TUI)
+## Go dependencies
 
 Charm stack — `bubbletea`, `bubbles`, `lipgloss`, `glamour`, `x/*`,
 `colorprofile` (MIT); `chroma` (MIT); `atotto/clipboard` (BSD-3);
 `go-osc52` (MIT); `douceur` (MIT). Full pinned list: `clients/tui/go.mod` /
-`clients/tui/go.sum`. The proxy (`services/proxy/go.mod`) is stdlib-only.
+`clients/tui/go.sum`.
+
+The endpoint checks tool arguments with `github.com/santhosh-tekuri/jsonschema/v6` (Apache-2.0).
+That library uses `golang.org/x/text` (BSD-3-Clause).
+The proxy module records both versions in `services/proxy/go.mod` and their digests in `services/proxy/go.sum`.
 
 ## Python dependencies (service images)
 

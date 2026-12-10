@@ -139,7 +139,7 @@ jobs:
 
       - name: Go module and build cache
         # The key is the module, the Go version and the module's go.mod and
-        # go.sum (proxy has no go.sum). The cache makes the build faster and
+        # go.sum. The cache makes the build faster and
         # never decides a result: Go takes an object from it only for the same
         # source, and the test gate runs with -count=1, so no test result
         # comes from it.
