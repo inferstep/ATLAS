@@ -1,3 +1,4 @@
+// These tests use testing/synctest, which requires Go 1.25 or later.
 //go:build go1.25
 
 package endpoint
