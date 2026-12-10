@@ -50,6 +50,20 @@ flowchart TB
 - A request can still fail. Examples: the API key is missing or wrong, or the engine is down.
 - A check that did not run is reported as "not run". It is never reported as a pass.
 
+## Stored conversations
+
+The endpoint session package uses `~/.local/share/atlas/sessions/` by default.
+Each conversation has a directory named with a hash. Only the owner can access the directories and files.
+The `messages` file holds prompts, code and tool results. The `events` file holds turn boundaries, repairs, times and token counts.
+
+The store removes conversations after 14 idle days. It checks for expired conversations at startup and during use.
+To delete saved conversations, stop the endpoint and delete the `sessions` directory.
+
+The caller can set `session.Options.DataDir` to use another data directory.
+Set `session.Options.Retention` to change the idle interval. Set `session.Options.Disabled` to stop saving conversations.
+These settings apply to the Go package. The endpoint command will expose them when it connects the package.
+After a storage failure, the caller can continue with the incoming transcript. The status `store_off` reports the failure without including conversation text.
+
 ## The decision records
 
 Each architecture decision record (ADR) states one decision of the plan. Each record has a request for
