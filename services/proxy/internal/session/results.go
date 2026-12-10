@@ -91,7 +91,7 @@ func (b resultBatch) appendFacts(facts []Fact, callMessage int, saved []messageR
 
 // The assistant hash already matched the call names, canonical arguments and parent.
 // A result must also match the slot in that specific assistant message.
-func (b resultBatch) compatible(row messageRecord) bool {
+func (b resultBatch) compatible(row messageRecord, hasLaterMessage bool) bool {
 	i, present := b.position[row.CallSlot]
 	if !present {
 		return true
@@ -99,6 +99,10 @@ func (b resultBatch) compatible(row messageRecord) bool {
 	incoming := b.results[i]
 	if b.hashes[i] == row.ContentHash {
 		return true
+	}
+	// A changed final result may come from a fresh tool run.
+	if !hasLaterMessage {
+		return false
 	}
 	form, short := contentIdentity(incoming.Content)
 	storedForm, full := contentIdentity(row.Message.Content)
@@ -140,7 +144,7 @@ func (h *history) walkResults(parent string, b resultBatch, path []messageRecord
 			continue
 		}
 		slot := child.CallSlot
-		if slot < 1 || slot >= len(used) || used[slot] || !b.compatible(child) {
+		if slot < 1 || slot >= len(used) || used[slot] || !b.compatible(child, match.next != "") {
 			continue
 		}
 		used[slot] = true

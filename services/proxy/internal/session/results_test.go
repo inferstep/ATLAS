@@ -101,6 +101,75 @@ func TestShortenedAndOmittedResultsRecoverOnlyMissingFacts(t *testing.T) {
 	}
 }
 
+func TestShorterFinalResultStartsNewPath(t *testing.T) {
+	opts := Options{DataDir: t.TempDir(), ResultFacts: lineFacts}
+	user := textMessage("user", "work")
+	longRequest := openai.Request{Messages: []openai.Message{user,
+		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("old", `{}`)}}, toolResult("old", "FAIL a\nFAIL b")}}
+	key := Identify("", nil, longRequest.Messages)
+	dir := filepath.Join(opts.DataDir, "sessions", key.String())
+	long := reopenRequest(t, opts, longRequest)
+	long.Record(Event{Kind: Repair, Repair: "repair on the longer path"})
+	long.Close()
+
+	shortRequest := openai.Request{Messages: []openai.Message{user,
+		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("new", `{}`)}}, toolResult("new", "FAIL a")}}
+	original, err := json.Marshal(shortRequest.Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantShort := []Fact{{1, 0, "FAIL a", FromRequest}}
+	short := reopenRequest(t, opts, shortRequest)
+	checkResultTurn(t, short, wantShort, "", 0, nil)
+	serialized, err := json.Marshal(short.Messages)
+	if err != nil || string(serialized) != string(original) {
+		t.Fatalf("incoming messages changed: %s, %v", serialized, err)
+	}
+	short.Close()
+
+	messageFile := filepath.Join(dir, "messages")
+	rows := readRecords[messageRecord](t, messageFile)
+	if len(rows) != 4 || rows[1].Message.Role != "assistant" ||
+		rows[2].Parent != rows[1].Hash || rows[3].Parent != rows[1].Hash ||
+		rows[2].Hash != long.head || rows[3].Hash != short.head {
+		t.Fatalf("stored results are not siblings: %+v", rows)
+	}
+
+	shortRequest.Messages[1].ToolCalls[0].ID = "retry-short"
+	shortRequest.Messages[2].ToolCallID = "retry-short"
+	retry := reopenRequest(t, opts, shortRequest)
+	checkResultTurn(t, retry, wantShort, UnansweredRetry, 0, nil)
+	if retry.head != short.head {
+		t.Fatalf("short retry head = %s, want %s", retry.head, short.head)
+	}
+	retry.Close()
+	if got := readRecords[messageRecord](t, messageFile); !reflect.DeepEqual(got, rows) {
+		t.Fatalf("short retry changed saved messages: %+v", got)
+	}
+
+	longRequest.Messages[1].ToolCalls[0].ID = "retry-long"
+	longRequest.Messages[2].ToolCallID = "retry-long"
+	longRetry := reopenRequest(t, opts, longRequest)
+	wantLong := []Fact{{1, 0, "FAIL a", FromRequest}, {1, 0, "FAIL b", FromRequest}}
+	checkResultTurn(t, longRetry, wantLong, UnansweredRetry, 1, long.Events)
+	if longRetry.head != long.head {
+		t.Fatalf("long retry head = %s, want %s", longRetry.head, long.head)
+	}
+	longRetry.Close()
+
+	shortRequest.Messages = append(shortRequest.Messages, textMessage("user", "continue"))
+	continued := reopenRequest(t, opts, shortRequest)
+	checkResultTurn(t, continued, wantShort, "", 0, nil)
+	continued.Close()
+}
+
+func checkResultTurn(t *testing.T, turn *Turn, facts []Fact, retry RetryKind, repairs int, events []Event) {
+	t.Helper()
+	if !reflect.DeepEqual(turn.Facts, facts) || turn.Retry != retry || turn.RepairCount != repairs || !reflect.DeepEqual(turn.Events, events) {
+		t.Fatalf("facts %+v, retry %q, repair count %d, events %+v", turn.Facts, turn.Retry, turn.RepairCount, turn.Events)
+	}
+}
+
 func TestDifferentOrAmbiguousResultsSupplyNoStoredFacts(t *testing.T) {
 	for _, tc := range []struct {
 		name, tool, args, resultID, text string
@@ -158,7 +227,7 @@ func checkNoSiblingEvidence(t *testing.T, changed *Turn) {
 func TestLegacyCallLinksSurviveRegeneratedIDs(t *testing.T) {
 	opts := Options{DataDir: t.TempDir(), ResultFacts: lineFacts}
 	original := []openai.Message{textMessage("user", "work"),
-		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("old", `{}`)}}, toolResult("old", "visible\nhidden")}
+		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("old", `{}`)}}, toolResult("old", "visible\nhidden"), textMessage("user", "continue")}
 	key := Identify("", nil, original)
 	dir := filepath.Join(opts.DataDir, "sessions", key.String())
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -180,7 +249,7 @@ func TestLegacyCallLinksSurviveRegeneratedIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := openai.Request{Messages: []openai.Message{original[0],
-		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("new", `{}`)}}, toolResult("new", "visible")}}
+		{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("new", `{}`)}}, toolResult("new", "visible"), original[3]}}
 	for range 2 {
 		turn := reopenRequest(t, opts, request)
 		if turn.head != parent || !reflect.DeepEqual(turn.Facts, []Fact{{1, 0, "visible", FromRequest}, {1, 0, "hidden", FromStore}}) {
@@ -191,6 +260,17 @@ func TestLegacyCallLinksSurviveRegeneratedIDs(t *testing.T) {
 	saved, err := os.ReadFile(filepath.Join(dir, "messages"))
 	if err != nil || string(saved) != string(lines) {
 		t.Fatalf("legacy rows changed: %s, %v", saved, err)
+	}
+
+	request.Messages = request.Messages[:3]
+	final := reopenRequest(t, opts, request)
+	if !reflect.DeepEqual(final.Facts, []Fact{{1, 0, "visible", FromRequest}}) || final.Retry != "" {
+		t.Fatalf("legacy final result: facts %+v, retry %q", final.Facts, final.Retry)
+	}
+	final.Close()
+	rows := readRecords[messageRecord](t, filepath.Join(dir, "messages"))
+	if len(rows) != 5 || rows[4].Parent != rows[1].Hash || rows[4].Hash != final.head {
+		t.Fatalf("legacy final result did not add a sibling: %+v", rows)
 	}
 }
 
