@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// ErrClientWrite identifies a failed write or flush to the streaming client.
+var ErrClientWrite = errors.New("client stream write failed")
+
 const idleInterval = 15 * time.Second
 
 // Stream supplies stable metadata for the chunks ATLAS creates.
@@ -59,7 +62,7 @@ func (s Stream) run(ctx context.Context, w http.ResponseWriter, closeBody func()
 	out := streamWriter{Stream: s, ctx: ctx, w: w, stage: Progress{Stage: "waiting for engine"}}
 	w.Header().Set("Content-Type", "text/event-stream")
 	if err := http.NewResponseController(w).Flush(); err != nil {
-		return err
+		return errors.Join(ErrClientWrite, err)
 	}
 
 	events := make(chan streamEvent)
@@ -130,14 +133,14 @@ func (out *streamWriter) finish(end streamResult) error {
 	if err := out.ctx.Err(); err != nil {
 		return err
 	}
+	if end.last.raw != nil {
+		return errors.Join(end.err, out.frame(end.last.raw))
+	}
 	if end.err != nil {
 		wireErr := ErrorResponse{Error: ErrorDetail{Message: end.err.Error(), Type: "server_error"}}
 		return errors.Join(end.err, out.data(wireErr))
 	}
-	if end.last.selected != nil {
-		return out.writeSelected(*end.last.selected)
-	}
-	return out.frame(end.last.raw)
+	return out.writeSelected(*end.last.selected)
 }
 
 // Only client-visible data restarts the silence interval.
@@ -153,13 +156,16 @@ func (out *streamWriter) frame(frame []byte) error {
 		return err
 	}
 	n, err := out.w.Write(frame)
+	if err == nil && n != len(frame) {
+		err = io.ErrShortWrite
+	}
+	if err == nil {
+		err = http.NewResponseController(out.w).Flush()
+	}
 	if err != nil {
-		return err
+		return errors.Join(ErrClientWrite, err)
 	}
-	if n != len(frame) {
-		return io.ErrShortWrite
-	}
-	return http.NewResponseController(out.w).Flush()
+	return nil
 }
 
 func (out *streamWriter) data(value any) error {

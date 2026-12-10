@@ -15,13 +15,18 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func newChatServer(t *testing.T, h ChatCompletions) *httptest.Server {
 	t.Helper()
+	if h.Sessions == nil {
+		h.Sessions = session.NewStore(session.Options{DataDir: t.TempDir()})
+	}
 	mux := http.NewServeMux()
 	h.Register(mux)
 	server := httptest.NewServer(mux)
+	server.Client().Timeout = 5 * time.Second
 	t.Cleanup(server.Close)
 	return server
 }
@@ -48,7 +53,8 @@ func postChat(t *testing.T, server *httptest.Server, auth string, body []byte) (
 	return resp, string(reply)
 }
 
-func TestRecordedCompleteRequest(t *testing.T) {
+func recordedRequestFields(t *testing.T) map[string]json.RawMessage {
+	t.Helper()
 	recording, err := os.ReadFile("../../../../tests/conformance/opencode/2.5.1-read-result.json")
 	if err != nil {
 		t.Fatal(err)
@@ -57,9 +63,14 @@ func TestRecordedCompleteRequest(t *testing.T) {
 	if err := json.Unmarshal(recording, &fields); err != nil {
 		t.Fatal(err)
 	}
+	fields["new_engine_option"] = json.RawMessage(`{"value":9007199254740993}`)
+	return fields
+}
+
+func TestRecordedCompleteRequest(t *testing.T) {
+	fields := recordedRequestFields(t)
 	delete(fields, "stream_options")
 	delete(fields, "max_completion_tokens")
-	fields["new_engine_option"] = json.RawMessage(`{"value":9007199254740993}`)
 
 	for _, mode := range []string{"omitted", "false"} {
 		if mode == "false" {
@@ -153,16 +164,42 @@ func TestLoopbackClientKey(t *testing.T) {
 
 func TestLevelZeroContextRejection(t *testing.T) {
 	const rejection = `{ "error": {"type":"exceed_context_size_error", "message":"prompt exceeds the context window", "n_ctx":32} }`
-	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength <= 256 {
+			t.Errorf("expected an oversized request, got %d bytes", r.ContentLength)
+		}
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusBadRequest)
 		io.WriteString(w, rejection)
 	}))
 	t.Cleanup(engine.Close)
 	server := newChatServer(t, ChatCompletions{ClientKey: func() string { return "client" }, EngineURL: engine.URL})
-	resp, body := postChat(t, server, "Bearer client", []byte(`{"messages":[{"role":"user","content":"a long prompt"}]}`))
-	if resp.StatusCode != http.StatusBadRequest || resp.Header.Get("Content-Type") != "application/problem+json" || body != rejection {
-		t.Errorf("context rejection changed: %s, %v, %q", resp.Status, resp.Header, body)
+	for _, mode := range []string{"false", "true"} {
+		bodyIn := `{"messages":[{"role":"user","content":"` + strings.Repeat("long prompt ", 64) + `"}],"stream":` + mode + "}"
+		resp, body := postChat(t, server, "Bearer client", []byte(bodyIn))
+		if resp.StatusCode != http.StatusBadRequest || resp.Header.Get("Content-Type") != "application/problem+json" || body != rejection {
+			t.Errorf("stream=%s: context rejection changed: %s, %v, %q", mode, resp.Status, resp.Header, body)
+		}
+	}
+}
+
+func TestEngineOwnsInvalidRequestError(t *testing.T) {
+	const input = `{"messages":`
+	const rejection = `{"error":{"type":"invalid_request_error","message":"incomplete JSON"}}`
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != input {
+			t.Errorf("engine request = %q, err %v", body, err)
+		}
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, rejection)
+	}))
+	t.Cleanup(engine.Close)
+	server := newChatServer(t, ChatCompletions{ClientKey: func() string { return "client" }, EngineURL: engine.URL})
+	resp, body := postChat(t, server, "Bearer client", []byte(input))
+	if resp.StatusCode != http.StatusBadRequest || body != rejection || resp.Header.Get("Content-Type") != "application/problem+json" {
+		t.Errorf("invalid request response = %s, %v, %q", resp.Status, resp.Header, body)
 	}
 }
 
@@ -177,8 +214,10 @@ func TestEngineUnavailable(t *testing.T) {
 				engine.Close()
 			}
 			server := newChatServer(t, ChatCompletions{ClientKey: func() string { return "client" }, EngineURL: engine.URL})
-			resp, body := postChat(t, server, "Bearer client", []byte("{}"))
-			checkEndpointError(t, resp, body, http.StatusBadGateway, "server_error", "The engine is unavailable.")
+			for _, body := range []string{"{}", `{"stream":true}`} {
+				resp, body := postChat(t, server, "Bearer client", []byte(body))
+				checkEndpointError(t, resp, body, http.StatusBadGateway, "server_error", "The engine is unavailable.")
+			}
 		})
 	}
 }

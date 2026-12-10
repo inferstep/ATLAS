@@ -42,7 +42,8 @@ func readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
 		}
 		line := bytes.TrimRight(frame.Bytes()[start:], "\r\n")
 		if len(line) == 0 {
-			return streamEvent{raw: frame.Bytes(), rawHasData: data.Len() > 0}, terminalData(data.Bytes()), nil
+			terminal, err := terminalData(data.Bytes())
+			return streamEvent{raw: frame.Bytes(), rawHasData: data.Len() > 0}, terminal, err
 		}
 		field, value, _ := bytes.Cut(line, []byte(":"))
 		if bytes.Equal(field, []byte("data")) {
@@ -76,14 +77,14 @@ func readEngineLine(reader *bufio.Reader, frame *bytes.Buffer) error {
 	}
 }
 
-func terminalData(data []byte) bool {
+func terminalData(data []byte) (bool, error) {
 	data = bytes.TrimSpace(data)
 	if bytes.Equal(data, []byte("[DONE]")) {
-		return true
+		return true, nil
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil {
-		return false
+	if json.Unmarshal(data, &fields) == nil && bytes.HasPrefix(fields["error"], []byte("{")) {
+		return true, errors.New("engine sent an error event")
 	}
-	return bytes.HasPrefix(fields["error"], []byte("{"))
+	return false, nil
 }
