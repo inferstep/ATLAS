@@ -53,7 +53,8 @@ flowchart TB
 ## The decision records
 
 Each architecture decision record (ADR) states one decision of the plan. Each record has a request for
-comment: an issue with a comment period of 7 days. Comment there.
+comment on GitHub. The comment period lasts 7 days. Post comments only on open requests. Read closed
+requests for the discussion and the acceptance decision.
 The record files are in [docs/adr/](../adr/README.md), with their status.
 
 The first gate of the plan (Gate G0) gave NO DIFFERENCE: see the [Gate G0 report](../reports/p0-5-first-round.md).

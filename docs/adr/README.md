@@ -19,7 +19,7 @@ Status: Superseded by 0012 (2026-11)
 | Status | Meaning |
 |---|---|
 | Proposed | Under discussion. The RFC's comment period is open, and the ADR is a pull request. |
-| Accepted | Decided. The ADR is merged and the RFC issue became an Epic. |
+| Accepted | Decided. The repository shows the ADR as Accepted. The RFC issue usually becomes an Epic. |
 | Superseded by NNNN | Replaced by a later ADR, which names this one. |
 
 An ADR states its decision as it stands. A later decision gets a new ADR
@@ -28,8 +28,10 @@ status line with a date: *narrowed by NNNN* (a later ADR limits part of it),
 *revised* (a correction, now part of the text), or *retired* (the thing it
 governs was removed). Git keeps the earlier wording.
 
-A record of the 4.0 plan merges with the status Proposed after its comment
-period, and a later one-line change accepts it.
+Each of the twelve 4.0 records first merges with status Proposed after its
+comment period. Maintainers accept the record with a later one-line change and
+close its request for comment as completed. The 4.0 milestone tracks the work
+separately.
 
 ## Writing one
 

@@ -113,7 +113,7 @@ RFCs are issues, so they sit on the same board as all other work.
    **Declined**, with reasons.
 5. **Accepted:** the ADR merges with status Accepted and links the issue.
    The same issue's type changes from RFC to Epic, and its sub-issues are
-   created and specced.
+   created and specced. See [the 4.0 exception](../docs/adr/README.md#status).
 6. **Declined:** the issue is closed as not planned, with the reason, so
    the next person with the same idea finds it.
 
