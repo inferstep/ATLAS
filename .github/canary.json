@@ -113,6 +113,21 @@
       ]
     },
     {
+      "id": "Name guard",
+      "red": [
+        "Name guard"
+      ],
+      "what": "a client name in an endpoint source file",
+      "shows": "client name OpenCode",
+      "action": "write",
+      "path": "services/proxy/internal/endpoint/canary_name.go",
+      "lines": [
+        "package endpoint",
+        "",
+        "// The canary names OpenCode in endpoint code."
+      ]
+    },
+    {
       "id": "go test (proxy)",
       "red": [
         "go test (proxy)"
