@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
 const StoreOff = "store_off"
@@ -19,14 +22,19 @@ type Options struct {
 	DataDir   string
 	Retention time.Duration
 	Disabled  bool
+	// The caller supplies the profiles and derives the facts in each tool result.
+	ModelProfiles map[string]json.RawMessage
+	ResultFacts   func(openai.FunctionCall, openai.Message) []string
 }
 
 // Use one Store for all requests served by the endpoint.
 type Store struct {
-	root      string
-	retention time.Duration
-	disabled  bool
-	failed    atomic.Bool
+	root        string
+	retention   time.Duration
+	disabled    bool
+	profiles    map[string]json.RawMessage
+	resultFacts func(openai.FunctionCall, openai.Message) []string
+	failed      atomic.Bool
 
 	mu        sync.Mutex
 	owners    map[Key]chan struct{}
@@ -34,7 +42,10 @@ type Store struct {
 }
 
 func NewStore(options Options) *Store {
-	store := &Store{disabled: options.Disabled, retention: options.Retention, owners: make(map[Key]chan struct{})}
+	store := &Store{
+		disabled: options.Disabled, retention: options.Retention, owners: make(map[Key]chan struct{}),
+		profiles: options.ModelProfiles, resultFacts: options.ResultFacts,
+	}
 	if store.disabled {
 		return store
 	}
