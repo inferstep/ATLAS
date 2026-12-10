@@ -5,6 +5,10 @@ name: bot · sync
 # welcome first-time PR authors, and close the issues that a commit or
 # merged pull request on dev names with "Closes #N".
 #
+# GitHub starts scheduled runs late and drops many of them: from 2026-12-03
+# to 2026-12-09 this ran one to four times a day. Nothing needs a run each
+# hour. To sync at once: gh workflow run bot-sync.yml -f dry_run=false
+#
 # This polls instead of reacting to pull_request events, because a fork's
 # pull_request run gets no secrets and a read-only token, and
 # pull_request_target is not allowed here. It never checks out PR code:

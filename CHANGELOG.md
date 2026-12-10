@@ -236,7 +236,7 @@ the packaging, and a Stage 1 spike that renders the tool window.
 
 ### Fixed: the bot took a quoted closing line for a closing line
 
-The bot's hourly job closes an issue that a commit or a merged pull request
+The bot's scheduled sync closes an issue that a commit or a merged pull request
 on `dev` names with a closing word (`Closes`, `Fixes`, `Resolves`). It took
 such a word before an issue number anywhere in the text. A commit message
 that described another pull request, and quoted that one's closing line in a

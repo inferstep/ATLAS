@@ -165,7 +165,11 @@ with Status **Triage**, and issue forms add the `needs-triage` label.
 8. Remove `needs-triage`.
 
 Don't set `status/ready` or `status/blocked` by hand. The bot mirrors them
-from the board's Status every hour.
+from the board's Status when its scheduled sync runs. The schedule asks for
+a run each hour, but GitHub starts it late, often only two to four
+times a day. To mirror them at once, a maintainer runs
+`gh workflow run bot-sync.yml -f dry_run=false`.
+`/claim` reads the board's Status, not the label.
 
 ### When a bug closes
 

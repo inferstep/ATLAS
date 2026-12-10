@@ -297,10 +297,11 @@ sync, including commits whose settings cannot be read.
 | `main` | Released (`vX.Y.Z`, `:latest`) | When the candidate passes and the release owner approves |
 
 Your issue: GitHub's `Closes #N` acts only on `main`, and your pull request
-goes into `dev`. So the bot closes the issue for you within a few hours of
-the merge, and the board marks it Done. Its milestone shows the release that
-ships your change. If the issue should stay open after your change lands
-(it still needs a check after a deploy), write `Refs #N` instead.
+goes into `dev`. So the bot closes the issue for you
+at its next scheduled run, usually within a day of the merge. The board
+marks it Done. Its milestone shows the release that ships your change. If
+the issue should stay open after your change lands (it still needs a check
+after a deploy), write `Refs #N` instead.
 
 The maintainer responsible for the merge checks linked issues after each board or contributor pull request merges.
 To catch up, start at the cutoff in the [last issue review](../docs/reports/2026-12-02-linked-issues.md).
