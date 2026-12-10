@@ -13,7 +13,6 @@ sys.path.insert(0, str(EVAL))
 import phase0_compare as compare
 import phase0_relay
 from grading import Grade
-from phase0_relay import MODEL_ROUTE, SESSION_HEADER, Relay
 
 
 def test_exact_sign_changes() -> None:
@@ -207,10 +206,11 @@ def test_overlapping_work_requests_keep_the_unchecked_action_separate_from_its_a
         snapshot = next(checks)
         return lambda: snapshot
 
-    relay = Relay("", "", 1, 10, 100, 10, copy_workspace)
-    headers, body = {SESSION_HEADER: "same"}, {"messages": [], "tools": [{"type": "function"}]}
-    first = relay.arrive(MODEL_ROUTE, headers, body, False)
-    second = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay = phase0_relay.Relay("", "", 1, 10, 100, 10, copy_workspace)
+    headers = {phase0_relay.SESSION_HEADER: "same"}
+    body = {"messages": [], "tools": [{"type": "function"}]}
+    first = relay.arrive(phase0_relay.MODEL_ROUTE, headers, body, False)
+    second = relay.arrive(phase0_relay.MODEL_ROUTE, headers, body, False)
     relay.observe(first)
     relay.observe(second)
 
@@ -241,9 +241,10 @@ def test_client_breaks_before_the_relay_admits_the_next_request(monkeypatch, out
         snapshot = next(checks)
         return lambda: snapshot
 
-    relay = Relay("", "", 1, 10, 100, 10, copy_workspace)
-    headers, body = {SESSION_HEADER: "same"}, {"messages": [], "tools": [{"type": "function"}]}
-    first = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay = phase0_relay.Relay("", "", 1, 10, 100, 10, copy_workspace)
+    headers = {phase0_relay.SESSION_HEADER: "same"}
+    body = {"messages": [], "tools": [{"type": "function"}]}
+    first = relay.arrive(phase0_relay.MODEL_ROUTE, headers, body, False)
     relay.observe(first)
     assert relay.admit(first)
     usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
@@ -251,7 +252,7 @@ def test_client_breaks_before_the_relay_admits_the_next_request(monkeypatch, out
     assert relay.complete(first, 200, reply, 1)
     relay.end_turn(first)
 
-    second = relay.arrive(MODEL_ROUTE, headers, body, False)
+    second = relay.arrive(phase0_relay.MODEL_ROUTE, headers, body, False)
     relay.observe(second)
     relay.finish(client_broke=True)
 
