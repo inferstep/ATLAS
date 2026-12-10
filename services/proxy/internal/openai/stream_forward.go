@@ -17,8 +17,7 @@ func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.Read
 	return s.run(ctx, w, func(_ context.Context, send sendEvent) (streamEvent, error) {
 		reader := bufio.NewReader(body)
 		for {
-			frame, terminal, err := readEngineFrame(reader)
-			event := streamEvent{raw: frame}
+			event, terminal, err := readEngineFrame(reader)
 			if err != nil || terminal {
 				return event, err
 			}
@@ -31,7 +30,7 @@ func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.Read
 
 // Keep the original lines, including comments and line endings. Only the data
 // fields decide whether this is the engine's final event.
-func readEngineFrame(reader *bufio.Reader) ([]byte, bool, error) {
+func readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
 	var frame, data bytes.Buffer
 	for {
 		start := frame.Len()
@@ -39,14 +38,15 @@ func readEngineFrame(reader *bufio.Reader) ([]byte, bool, error) {
 			if errors.Is(err, io.EOF) {
 				err = io.ErrUnexpectedEOF
 			}
-			return nil, false, err
+			return streamEvent{}, false, err
 		}
 		line := bytes.TrimRight(frame.Bytes()[start:], "\r\n")
 		if len(line) == 0 {
-			return frame.Bytes(), terminalData(data.Bytes()), nil
+			return streamEvent{raw: frame.Bytes(), rawHasData: data.Len() > 0}, terminalData(data.Bytes()), nil
 		}
-		if field, ok := bytes.CutPrefix(line, []byte("data:")); ok {
-			data.Write(bytes.TrimPrefix(field, []byte(" ")))
+		field, value, _ := bytes.Cut(line, []byte(":"))
+		if bytes.Equal(field, []byte("data")) {
+			data.Write(bytes.TrimPrefix(value, []byte(" ")))
 			data.WriteByte('\n')
 		}
 	}

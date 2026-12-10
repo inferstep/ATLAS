@@ -8,7 +8,8 @@ import (
 
 // Progress names the current stage and carries one live reasoning fragment.
 // Give each candidate and repair a distinct positive number. Zero denotes a
-// stage outside a candidate. Report private draft tokens with empty Reasoning.
+// stage outside a candidate. Leave Reasoning empty for private draft tokens.
+// Private progress within the same stage preserves the idle update schedule.
 type Progress struct {
 	Stage     string
 	Candidate int
@@ -48,17 +49,18 @@ func (s Stream) WriteManaged(ctx context.Context, w http.ResponseWriter, thinkin
 	})
 }
 
-func (out *streamWriter) writeProgress(p Progress) error {
-	if p.Stage != out.stage.Stage || p.Candidate != out.stage.Candidate {
+func (out *streamWriter) writeProgress(p Progress) (bool, error) {
+	stageChanged := p.Stage != out.stage.Stage || p.Candidate != out.stage.Candidate
+	if stageChanged {
 		out.stage = Progress{Stage: p.Stage, Candidate: p.Candidate}
 		if err := out.status(p.label()); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if p.Reasoning != "" {
-		return out.delta(Delta{ReasoningContent: p.Reasoning})
+		return true, out.delta(Delta{ReasoningContent: p.Reasoning})
 	}
-	return nil
+	return stageChanged, nil
 }
 
 func (out *streamWriter) writeSelected(reply SelectedReply) error {

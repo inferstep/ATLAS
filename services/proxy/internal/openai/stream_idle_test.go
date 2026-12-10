@@ -2,7 +2,9 @@ package openai
 
 import (
 	"bufio"
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -81,16 +83,32 @@ func (w *observedWriter) FlushError() error {
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
+// The writer accepts the next report after it finishes processing the previous one.
+func openProgressStream(t *testing.T, s Stream, thinking bool, observed *observedWriter) (*bufio.Reader, func(Progress)) {
+	t.Helper()
+	reports := make(chan func(Progress) error, 1)
+	resp := openTestStream(t, func(w http.ResponseWriter, r *http.Request) {
+		observed.ResponseWriter = w
+		_ = s.WriteManaged(r.Context(), observed, thinking, func(ctx context.Context, report func(Progress) error) (SelectedReply, error) {
+			reports <- report
+			<-ctx.Done()
+			return SelectedReply{}, ctx.Err()
+		})
+	})
+	report := take(t, reports)
+	return bufio.NewReader(resp.Body), func(p Progress) {
+		t.Helper()
+		if err := report(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestManagedIdleTracksSilence(t *testing.T) {
 	clock := &manualClock{scheduled: make(chan time.Duration, 1)}
 	s := Stream{clock: &streamClock{clock.now, clock.after}}
-	turn := newPausedTurn()
 	observed := &observedWriter{}
-	resp := openTestStream(t, func(w http.ResponseWriter, r *http.Request) {
-		observed.ResponseWriter = w
-		_ = s.WriteManaged(r.Context(), observed, true, turn.produce)
-	})
-	reader := bufio.NewReader(resp.Body)
+	reader, report := openProgressStream(t, s, true, observed)
 	if delay := take(t, clock.scheduled); delay != 15*time.Second {
 		t.Fatalf("initial timer = %v", delay)
 	}
@@ -109,7 +127,8 @@ func TestManagedIdleTracksSilence(t *testing.T) {
 
 	// Tokens arrive every ten seconds. Old alarms must move to the new deadline.
 	clock.advance(10 * time.Second)
-	turn.progress <- Progress{"draft", 2, "a"}
+	report(Progress{"draft", 2, "a"})
+	report(Progress{Stage: "draft", Candidate: 2})
 	checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"\nATLAS: draft (candidate 2)\n"},"finish_reason":null}]`)
 	checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"a"},"finish_reason":null}]`)
 	for range 3 {
@@ -118,11 +137,44 @@ func TestManagedIdleTracksSilence(t *testing.T) {
 			t.Fatalf("remaining silence interval = %v", delay)
 		}
 		clock.advance(5 * time.Second)
-		turn.progress <- Progress{"draft", 2, "b"}
+		report(Progress{"draft", 2, "b"})
+		report(Progress{Stage: "draft", Candidate: 2})
 		checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"b"},"finish_reason":null}]`)
 	}
 	clock.advance(5 * time.Second)
 	take(t, clock.scheduled)
 	clock.advance(10 * time.Second)
 	checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"\nATLAS: draft (candidate 2), 15 s\n"},"finish_reason":null}]`)
+}
+
+func TestPrivateProgressKeepsIdleUpdates(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		thinking  bool
+		reasoning string
+	}{
+		{"thinking off hides reasoning", false, "private"},
+		{"thinking on while drafting", true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := &manualClock{scheduled: make(chan time.Duration, 1)}
+			s := Stream{clock: &streamClock{clock.now, clock.after}}
+			reader, report := openProgressStream(t, s, tc.thinking, &observedWriter{})
+			take(t, clock.scheduled)
+			draft := Progress{Stage: "draft", Candidate: 1, Reasoning: tc.reasoning}
+			report(Progress{Stage: "draft", Candidate: 1})
+			report(draft) // The stage line has now flushed at time zero.
+			checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"\nATLAS: draft (candidate 1)\n"},"finish_reason":null}]`)
+
+			for seconds := 15; seconds <= 180; seconds += 15 {
+				for range 3 {
+					clock.advance(5 * time.Second)
+					report(draft)
+				}
+				take(t, clock.scheduled)
+				want := fmt.Sprintf(`[{"index":0,"delta":{"reasoning_content":"\nATLAS: draft (candidate 1), %d s\n"},"finish_reason":null}]`, seconds)
+				checkJSON(t, readChunk(t, reader).Choices, want)
+			}
+		})
+	}
 }

@@ -27,9 +27,10 @@ type streamClock struct {
 }
 
 type streamEvent struct {
-	progress Progress
-	selected *SelectedReply
-	raw      []byte
+	progress   Progress
+	selected   *SelectedReply
+	raw        []byte
+	rawHasData bool
 }
 
 type sendEvent func(streamEvent) error
@@ -79,7 +80,6 @@ func (out *streamWriter) listen(events <-chan streamEvent, result <-chan streamR
 		clock = &streamClock{time.Now, time.After}
 	}
 	lastActivity := clock.now()
-	nextIdle := lastActivity.Add(idleInterval)
 	tick := clock.after(idleInterval)
 	for {
 		select {
@@ -88,23 +88,29 @@ func (out *streamWriter) listen(events <-chan streamEvent, result <-chan streamR
 		case end := <-result:
 			return out.finish(end)
 		case event := <-events:
-			lastActivity = clock.now()
-			nextIdle = lastActivity.Add(idleInterval)
-			if err := out.writeEvent(event); err != nil {
+			sentData, err := out.writeUpdate(event)
+			if err != nil {
 				return err
 			}
-		case <-tick:
-			now := clock.now()
-			if !now.Before(nextIdle) {
-				label := fmt.Sprintf("%s, %.0f s", out.stage.label(), now.Sub(lastActivity).Seconds())
-				if err := out.status(label); err != nil {
-					return err
-				}
-				nextIdle = now.Add(idleInterval)
+			if sentData {
+				lastActivity = clock.now()
 			}
-			tick = clock.after(nextIdle.Sub(clock.now()))
+		case <-tick:
+			delay, err := out.checkIdle(clock.now().Sub(lastActivity))
+			if err != nil {
+				return err
+			}
+			tick = clock.after(delay)
 		}
 	}
+}
+
+func (out *streamWriter) checkIdle(silence time.Duration) (time.Duration, error) {
+	if silence < idleInterval {
+		return idleInterval - silence, nil
+	}
+	label := fmt.Sprintf("%s, %.0f s", out.stage.label(), silence.Seconds())
+	return idleInterval, out.status(label)
 }
 
 func (out *streamWriter) finish(end streamResult) error {
@@ -115,18 +121,18 @@ func (out *streamWriter) finish(end streamResult) error {
 		wireErr := ErrorResponse{Error: ErrorDetail{Message: end.err.Error(), Type: "server_error"}}
 		return errors.Join(end.err, out.data(wireErr))
 	}
-	return out.writeEvent(end.last)
+	if end.last.selected != nil {
+		return out.writeSelected(*end.last.selected)
+	}
+	return out.frame(end.last.raw)
 }
 
-func (out *streamWriter) writeEvent(event streamEvent) error {
-	switch {
-	case event.raw != nil:
-		return out.frame(event.raw)
-	case event.selected != nil:
-		return out.writeSelected(*event.selected)
-	default:
-		return out.writeProgress(event.progress)
+// Only client-visible data restarts the silence interval.
+func (out *streamWriter) writeUpdate(event streamEvent) (bool, error) {
+	if event.raw != nil {
+		return event.rawHasData, out.frame(event.raw)
 	}
+	return out.writeProgress(event.progress)
 }
 
 func (out *streamWriter) frame(frame []byte) error {

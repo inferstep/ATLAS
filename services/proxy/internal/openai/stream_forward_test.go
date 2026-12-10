@@ -25,8 +25,15 @@ func TestForwardPreservesEngineFramesAroundIdle(t *testing.T) {
 	take(t, clock.scheduled)
 	first := ": keep this comment\r\nx-extension: yes\r\ndata:  " +
 		`{"x-engine":[1,2],"Error":{},"choices":[{"delta":{"tool_calls":[{"index":0,"id":"f","function":{"name":"read","arguments":"{"}}]}}]}` + "\r\n\r\n"
+	clock.advance(5 * time.Second)
+	comment := ": engine heartbeat\n\n"
+	_, _ = io.WriteString(engine, comment)
+	commentBytes := make([]byte, len(comment))
+	if _, err := io.ReadFull(reader, commentBytes); err != nil || string(commentBytes) != comment {
+		t.Fatalf("engine comment = %q, err = %v", commentBytes, err)
+	}
 	_, _ = io.WriteString(engine, first[:40])
-	clock.advance(15 * time.Second)
+	clock.advance(10 * time.Second)
 	checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":"\nATLAS: waiting for engine, 15 s\n"},"finish_reason":null}]`)
 	_, _ = io.WriteString(engine, first[40:])
 	got := make([]byte, len(first))
