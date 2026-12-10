@@ -19,7 +19,7 @@ CREDENTIAL_FIELD = re.compile(
     r"""(?:\b|_)(?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*["']?[^\s"',}]+"""
     r"|\bBearer\s+[\w.~+/=-]+", re.IGNORECASE,
 )
-# This lets CI recognize the recording host's login in free text without publishing the name.
+# The hash keeps the login out of plain text. A dictionary search can still identify a short login.
 CAPTURE_LOGIN_SHA256 = "1fd6227a465211891ddf2da7cd8b8f143097d5ebefa804e65afe3724ee127a20"
 
 
