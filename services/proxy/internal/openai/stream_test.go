@@ -106,7 +106,7 @@ func TestManagedProgressPrecedesSelection(t *testing.T) {
 		want     []string
 	}{
 		{Progress{"draft", 1, "first"}, []string{"\nATLAS: draft (candidate 1)\n", "first"}},
-		{Progress{"draft", 1, " still thinking"}, []string{" still thinking"}},
+		{Progress{"draft", 1, ` checking "a\b"`}, []string{` checking "a\b"`}},
 		{Progress{"draft", 2, "second"}, []string{"\nATLAS: draft (candidate 2)\n", "second"}},
 		{Progress{"repair", 3, "repaired"}, []string{"\nATLAS: repair (candidate 3)\n", "repaired"}},
 		{Progress{Stage: "checking"}, []string{"\nATLAS: checking\n"}},
@@ -114,8 +114,15 @@ func TestManagedProgressPrecedesSelection(t *testing.T) {
 	for _, step := range steps {
 		turn.progress <- step.progress
 		for _, want := range step.want {
-			reasoning, _ := json.Marshal(want)
-			checkJSON(t, readChunk(t, reader).Choices, `[{"index":0,"delta":{"reasoning_content":`+string(reasoning)+`},"finish_reason":null}]`)
+			choices, err := json.Marshal([]map[string]any{{
+				"index":         0,
+				"delta":         map[string]string{"reasoning_content": want},
+				"finish_reason": nil,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkJSON(t, readChunk(t, reader).Choices, string(choices))
 		}
 	}
 	// Each read above completed with the producer still waiting for selection.
