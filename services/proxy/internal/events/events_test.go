@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/wire"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func TestNewEventIDFormat(t *testing.T) {
@@ -57,31 +58,25 @@ func TestNewEnvelopeFieldsAreSet(t *testing.T) {
 	}
 }
 
-func TestEnvelopeJSONShapeMatchesPythonSchema(t *testing.T) {
-	// The Python consumer (atlas/events.py) requires these fields
-	// in this exact spelling. Schema mismatch here breaks the consumer
-	// silently — pin the field names.
-	ev := wire.NewEnvelope(wire.EvtStageEnd, "phase2", map[string]interface{}{
-		"success": true,
-	})
-	ev.DurationMS = 4523
-
-	raw, err := json.Marshal(ev)
+func TestDebugFormatBrokerFrame(t *testing.T) {
+	event := wire.NewEnvelope(wire.EvtStageEnd, "phase2", map[string]any{"success": true})
+	event.DurationMS = 4523
+	response := httptest.NewRecorder()
+	if !sendEvent(response, response, event) {
+		t.Fatal("could not send the event")
+	}
+	line := firstDataLine(bufio.NewReader(response.Body))
+	value, err := jsonschema.UnmarshalJSON(strings.NewReader(line))
 	if err != nil {
-		t.Fatalf("marshal: %v", err)
+		t.Fatal(err)
 	}
-	var roundtrip map[string]interface{}
-	if err := json.Unmarshal(raw, &roundtrip); err != nil {
-		t.Fatalf("unmarshal: %v", err)
+	schema := jsonschema.NewCompiler().MustCompile("debug_format.schema.json#/$defs/event")
+	if err := schema.Validate(value); err != nil {
+		t.Fatal(err)
 	}
-	for _, key := range []string{"event_id", "timestamp", "type", "stage",
-		"payload", "duration_ms"} {
-		if _, ok := roundtrip[key]; !ok {
-			t.Errorf("missing required field %q in JSON: %s", key, raw)
-		}
-	}
-	if roundtrip["type"] != "stage_end" {
-		t.Errorf("type field misspelled: %v", roundtrip["type"])
+	frame := value.(map[string]any)
+	if frame["type"] != "stage_end" || frame["duration_ms"] != json.Number("4523") {
+		t.Fatalf("unexpected stage end in %s", line)
 	}
 }
 

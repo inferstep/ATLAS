@@ -240,7 +240,8 @@ curl -N -H "Authorization: Bearer $(cat secrets/service-token)" http://localhost
 
 Use `/events` when you want a global observability feed (a TUI pipeline pane, a metrics scraper, a debug log viewer). Use `/v1/agent` when you want to drive a specific user turn.
 
-ATLAS services emit a typed JSON event stream over Server-Sent Events (SSE). atlas-proxy (Go) is the live envelope producer. The Go TUI consumes the stream via its own implementation of this contract (`clients/tui/internal/proxyclient/chat.go`); `atlas/events.py` is the canonical Python spec implementation (envelope types, `make_event`, `parse_envelope`), used by the test suite via the consumer harness in `tests/atlas/event_harness.py`.
+One file defines the event envelope and the saved turn. See the [debug format](../../services/proxy/internal/events/debug_format.schema.json).
+The Python package includes the same file as `atlas/debug_format.schema.json`.
 
 #### Transport
 
@@ -271,29 +272,16 @@ The Python `iter_sse_lines` helper already filters comment lines (any line start
 
 atlas-proxy's `/events` endpoint broadcasts every envelope from every concurrent agent session to every connected subscriber — there is no `session_id` field in the envelope and no `?session_id=X` filter on the endpoint. With one ATLAS running at a time, a subscriber sees only its own session. v3-service's SSE endpoints are per-request streaming, so no interleaving occurs there.
 
-#### Envelope
+#### Saved turns
 
-Every event is a JSON object with this shape:
+The 4.0 endpoint reports `format_version` on `GET /version`. Check this value before reading the live stream.
+Each saved turn carries the version on its own line in a JSON Lines file.
 
-```json
-{
-  "event_id":    "evt_<8 hex chars>",
-  "timestamp":   1714600000.123,
-  "type":        "stage_start" | "stage_end" | "tool_call" | "tool_result" | "metric" | "error" | "done",
-  "stage":       "<pipeline stage name>",
-  "duration_ms": 4523,                  // optional — set on stage_end / tool_result / the final done
-  "payload":     { ... type-specific ... }
-}
-```
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `event_id` | string | yes | Format: `evt_` + 8 hex chars. Session-unique. The Go producer draws the 4 bytes from `crypto/rand` (`services/proxy/internal/wire/events.go`); the Python helper truncates a uuid4. |
-| `timestamp` | number | yes | Unix seconds with microsecond precision. Producers MUST emit in monotonically non-decreasing order. |
-| `type` | string | yes | One of the seven legal values listed below. |
-| `stage` | string | yes | Logical pipeline stage (`agent`, `llm`, `tool`, `v3:<stage>`, etc.). The proxy's v3 bridge prefixes the v3-service stage name with `v3:` and passes it through verbatim — suffixes like `_pass`/`_done`/`_failed` are kept (e.g. `v3:sandbox_pass`). |
-| `payload` | object | yes | Type-specific. Always an object, never null. |
-| `duration_ms` | int | optional | Set on `stage_end`, `tool_result` and the final `done` — wall-clock duration of the stage, the tool execution or the pass. |
+The turn identifies its session, task, turn and level. Its summary gives the outcome.
+Requests, stages and verifier scores use the same timing fields as the turn.
+A saved event uses the live envelope with a measured activity in its payload.
+An ordinary record contains only the fields that the format permits.
+With explicit debug capture, the turn can name a separate request file in the session directory.
 
 #### Event types
 
@@ -444,7 +432,9 @@ Consumers reading a mixed stream must filter the non-envelope frames — the Pyt
 
 #### Python implementation: `atlas/events.py`
 
-`atlas/events.py` is the spec module shipped with the CLI: `EVENT_TYPES`, the `Event` dataclass, `make_event(type, stage, payload)` for producers, and `parse_envelope(blob)` for consumers — `parse_envelope` raises `LegacyEventError` if the blob is the v3-service `{stage, detail}` shape and `SchemaError` if it's malformed:
+`atlas/events.py` provides the Python event reader and producer.
+The reader raises `LegacyEventError` for a v3-service stage/detail frame.
+It raises `SchemaError` for a malformed envelope.
 
 ```python
 from atlas.events import parse_envelope
@@ -459,16 +449,18 @@ The streaming consumer helpers (`iter_sse_lines`, `iter_events`) live in the tes
 
 The proxy's v3 bridge emits `v3:` + the v3-service stage name verbatim, suffixes included (`v3:sandbox_pass`). A stage-name change closes the previous stage (`stage_end`, `success: true`) and opens the new one (`stage_start`); a repeated stage name emits a `metric` (`name: "progress"`).
 
-#### Schema versioning
+#### Release 3.x stream versioning
 
 This describes **v1** of the protocol. Future schema changes:
 
 - **Backward-compatible additions** (new event types, new optional payload fields): bump the `Accept` header version (`application/json+envelope; v=2`). Consumers that don't recognize the version still work — they just ignore unknown event types.
 - **Breaking changes** (renamed fields, type changes): require a new endpoint path (`/events/v2`). The old endpoint stays for one release window.
 
-#### Test contract
+#### Contract test
 
-The schema is pinned by `tests/atlas/test_events.py` (Python consumer) and `services/proxy/internal/events/events_test.go` (Go producer). Any change to the wire format MUST update both, in lockstep. Producer/consumer drift (proxy emissions ↔ TUI handlers, envelope-type parity across implementations) is pinned by `tests/contracts/api/test_event_contract.py`.
+From `services/proxy`, run `go test ./internal/events ./internal/endpoint -run TestDebugFormat`.
+This checks the broker frame, a live engine stage, a saved turn and the version route.
+Run `python -m pytest tests/atlas/test_events.py` from the repository root to check the Python reader.
 
 ---
 

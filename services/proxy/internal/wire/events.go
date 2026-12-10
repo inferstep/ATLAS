@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Envelope is the wire-format event. JSON tags match the Python dataclass
-// in atlas/events.py exactly — any change here MUST also be made there.
+// Envelope carries a live event or one event in a saved turn.
+// The public contract is in internal/events/debug_format.schema.json.
 type Envelope struct {
 	EventID    string                 `json:"event_id"`
 	Timestamp  float64                `json:"timestamp"`
@@ -18,7 +18,7 @@ type Envelope struct {
 	DurationMS int64                  `json:"duration_ms,omitempty"`
 }
 
-// Legal Type values. Mirror atlas.events.EVENT_TYPES.
+// Event types on the broker.
 const (
 	EvtStageStart = "stage_start"
 	EvtStageEnd   = "stage_end"
