@@ -1,0 +1,103 @@
+{
+  "model": "toy",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are an AI agent running in OpenCode, a coding agent harness. Help the user accomplish their goals using the tools you have available."
+    },
+    {
+      "role": "user",
+      "content": "Read color.txt and shape.txt. Tell me the color and shape."
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "id": "call_color",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"color.txt\"}"
+          }
+        },
+        {
+          "id": "call_shape",
+          "type": "function",
+          "function": {
+            "name": "read",
+            "arguments": "{\"path\":\"shape.txt\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_color",
+      "content": "Read file color.txt, lines 1-1\n1: violet"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_shape",
+      "content": "Read file shape.txt, lines 1-1\n1: square"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "File or directory to read"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "The line or directory entry to start reading from (1-based)"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The maximum number of lines or directory entries to read (defaults to and capped at 2000)"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "strict": false
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "skill",
+        "description": "Load a specialized skill's instructions and resources into the current conversation when the task at hand matches its description.\n\nThe skill ID must match an available skill or a skill explicitly referenced by the user.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The ID of an available skill or a skill explicitly referenced by the user"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "strict": false
+      }
+    }
+  ],
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  },
+  "max_completion_tokens": 1024
+}

@@ -1,0 +1,51 @@
+{
+  "captures": [
+    {"body": "01.json", "task": 1, "request": 1, "visible_facts": 1},
+    {"body": "02.json", "task": 1, "request": 2, "visible_facts": 5},
+    {"body": "03.json", "task": 1, "request": 3, "visible_facts": 7},
+    {"body": "04.json", "task": 2, "request": 1, "visible_facts": 9}
+  ],
+  "user_origins": {
+    "1": "typed",
+    "6": "client",
+    "8": "typed"
+  },
+  "facts": [
+    {
+      "task": 1, "request": 1, "message": 1, "kind": "typed_user",
+      "text": "Read color.txt and shape.txt. Tell me the color and shape."
+    },
+    {
+      "task": 1, "request": 1, "message": 2, "kind": "tool_call",
+      "id": "call_color", "name": "read", "arguments": "{\"path\":\"color.txt\"}"
+    },
+    {
+      "task": 1, "request": 1, "message": 2, "kind": "tool_call",
+      "id": "call_shape", "name": "read", "arguments": "{\"path\":\"shape.txt\"}"
+    },
+    {
+      "task": 1, "request": 2, "message": 3, "kind": "tool_result",
+      "id": "call_color", "text": "Read file color.txt, lines 1-1\n1: violet"
+    },
+    {
+      "task": 1, "request": 2, "message": 4, "kind": "tool_result",
+      "id": "call_shape", "text": "Read file shape.txt, lines 1-1\n1: square"
+    },
+    {
+      "task": 1, "request": 2, "message": 5, "kind": "assistant_text",
+      "text": "The color is"
+    },
+    {
+      "task": 1, "request": 3, "message": 6, "kind": "client_continuation",
+      "text": "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
+    },
+    {
+      "task": 1, "request": 3, "message": 7, "kind": "assistant_text",
+      "text": "The color is violet. The shape is square."
+    },
+    {
+      "task": 2, "request": 1, "message": 8, "kind": "typed_user",
+      "text": "Copy the words \"Your last response hit the output token limit\"."
+    }
+  ]
+}
