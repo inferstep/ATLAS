@@ -93,18 +93,38 @@ func (s *Store) Begin(ctx context.Context, kind RequestKind, key Key, messages [
 
 // BeginRequest selects the requested model's profile, including when storage is off.
 func (s *Store) BeginRequest(ctx context.Context, kind RequestKind, key Key, request openai.Request) (*Turn, error) {
-	turn := &Turn{store: s, Messages: request.Messages, Profile: slices.Clone(s.profiles[request.Model])}
-	if kind == SideCall {
+	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		turn.reconcile(nil)
-		return turn, nil
+		if kind == SideCall {
+			turn := s.newTurn(request)
+			turn.reconcile(nil)
+			return turn, nil
+		}
+		turn, busy := s.TryBeginRequest(key, request)
+		if turn != nil {
+			return turn, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-busy:
+		}
 	}
-	release, err := s.acquire(ctx, key)
-	if err != nil {
-		return nil, err
+}
+
+func (s *Store) newTurn(request openai.Request) *Turn {
+	return &Turn{store: s, Messages: request.Messages, Profile: slices.Clone(s.profiles[request.Model])}
+}
+
+// TryBeginRequest opens an agent turn or returns the current owner's release signal.
+func (s *Store) TryBeginRequest(key Key, request openai.Request) (*Turn, <-chan struct{}) {
+	release, busy := s.claim(key)
+	if release == nil {
+		return nil, busy
 	}
+	turn := s.newTurn(request)
 	turn.release = release
 	if s.disabled || s.root == "" {
 		turn.Status = StoreOff

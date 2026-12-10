@@ -52,7 +52,11 @@ flowchart TB
 
 ## Level 0 streaming
 
-The registered chat handler checks the engine response before it sends stream headers.
+The chat handler checks the engine before it sends stream headers.
+A streaming agent that finds its session busy checks the engine once with `GET /health`.
+If the engine returns 200, the handler flushes the headers. Its idle updates name the session wait until the agent acquires the session.
+If the engine returns 404 or 405, the handler waits for the session and checks the chat response before sending headers.
+Other readiness failures return a 502 error. An uncontended request checks the chat response directly.
 It forwards each complete engine frame as it arrives. After 15 seconds without data, it sends the stage and elapsed silence in `reasoning_content`.
 An engine failure after headers ends the stream with one error event. Clients differ in how they show it. [Client observations](../../tests/conformance/stream-failures/README.md)
 

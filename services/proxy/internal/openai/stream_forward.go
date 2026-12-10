@@ -8,24 +8,80 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 )
 
 // Forward streams a preflighted engine response at Level 0. It takes ownership
 // of body. As with an HTTP response body, Close must interrupt a blocked Read.
 // Forward closes the body and waits for the reader before it returns.
 func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.ReadCloser) error {
-	return s.run(ctx, w, body.Close, func(_ context.Context, send sendEvent) (streamEvent, error) {
-		reader := bufio.NewReader(body)
-		for {
-			event, terminal, err := readEngineFrame(reader)
-			if err != nil || terminal {
-				return event, err
-			}
-			if err := send(event); err != nil {
-				return streamEvent{}, err
-			}
-		}
+	return s.run(ctx, w, "waiting for engine", body.Close, func(_ context.Context, send sendEvent) (streamEvent, error) {
+		return forwardFrames(body, send)
 	})
+}
+
+// ForwardQueued keeps one writer active through the session wait, engine call and response.
+func (s Stream) ForwardQueued(ctx context.Context, w http.ResponseWriter, wait func(context.Context) error,
+	open func(context.Context) (*http.Response, error),
+) error {
+	return s.run(ctx, w, "waiting for session", nil, func(ctx context.Context, send sendEvent) (streamEvent, error) {
+		if err := wait(ctx); err != nil {
+			return streamEvent{}, err
+		}
+		if err := send(streamEvent{progress: Progress{Stage: "waiting for engine"}}); err != nil {
+			return streamEvent{}, err
+		}
+		resp, err := open(ctx)
+		if err != nil {
+			return streamEvent{}, err
+		}
+		return readQueuedResponse(ctx, resp, send)
+	})
+}
+
+// ErrEngineRejected identifies a chat rejection after the stream headers were sent.
+var ErrEngineRejected = errors.New("the engine rejected the request")
+
+func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent) (last streamEvent, err error) {
+	// The body arrives after the writer starts. Close it even if cancellation races with its arrival.
+	closeBody := sync.OnceValue(resp.Body.Close)
+	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
+	defer func() {
+		stop()
+		err = errors.Join(err, closeBody())
+	}()
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return forwardFrames(resp.Body, send)
+	}
+
+	// Keep the engine's error fields, including context limits. Compact JSON fits one data line.
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return streamEvent{}, err
+	}
+	if !hasEngineError(body) {
+		return streamEvent{}, ErrEngineRejected
+	}
+	var frame bytes.Buffer
+	frame.WriteString("data: ")
+	if err := json.Compact(&frame, body); err != nil {
+		return streamEvent{}, err
+	}
+	frame.WriteString("\n\n")
+	return streamEvent{raw: frame.Bytes()}, ErrEngineRejected
+}
+
+func forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
+	reader := bufio.NewReader(body)
+	for {
+		event, terminal, err := readEngineFrame(reader)
+		if err != nil || terminal {
+			return event, err
+		}
+		if err := send(event); err != nil {
+			return streamEvent{}, err
+		}
+	}
 }
 
 // Keep the original lines, including comments and line endings. Only the data
@@ -82,9 +138,13 @@ func terminalData(data []byte) (bool, error) {
 	if bytes.Equal(data, []byte("[DONE]")) {
 		return true, nil
 	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) == nil && bytes.HasPrefix(fields["error"], []byte("{")) {
+	if hasEngineError(data) {
 		return true, errors.New("engine sent an error event")
 	}
 	return false, nil
+}
+
+func hasEngineError(data []byte) bool {
+	var fields map[string]json.RawMessage
+	return json.Unmarshal(data, &fields) == nil && bytes.HasPrefix(fields["error"], []byte("{"))
 }

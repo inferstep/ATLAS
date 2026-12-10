@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -89,23 +88,6 @@ func (s *Store) claim(key Key) (release func(), busy <-chan struct{}) {
 		delete(s.owners, key)
 		close(done)
 	}, nil
-}
-
-func (s *Store) acquire(ctx context.Context, key Key) (func(), error) {
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		release, busy := s.claim(key)
-		if release != nil {
-			return release, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-busy:
-		}
-	}
 }
 
 func privateDirectory(path string) error {
