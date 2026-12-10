@@ -176,6 +176,32 @@ func TestIdenticalRetryKeepsEachAttemptsEvents(t *testing.T) {
 	}
 }
 
+func TestIdenticalTextRepliesFollowSavedContinuation(t *testing.T) {
+	opts := Options{DataDir: t.TempDir()}
+	request := openai.Request{Messages: []openai.Message{textMessage("user", "start")}}
+	reply := textMessage("assistant", "done")
+	bare := append(slices.Clone(request.Messages), reply)
+	continuation := append(slices.Clone(bare), textMessage("user", "next"))
+
+	first := reopenRequest(t, opts, request)
+	original := recordEvents(first, 0, Event{Kind: Repair, Repair: "first repair"})
+	recordReply(t, first, reply)
+	first.Close()
+
+	next := reopenRequest(t, opts, openai.Request{Messages: continuation})
+	continued := recordEvents(next, 0, Event{Kind: Repair, Repair: "next repair"})
+	next.Close()
+
+	retry := reopenRequest(t, opts, request)
+	newer := recordEvents(retry, 1, Event{Kind: Repair, Repair: "retry repair"})
+	recordReply(t, retry, reply)
+	retry.Close()
+
+	checkReopenedPath(t, opts, bare, newer)
+	checkReopenedPath(t, opts, continuation, slices.Concat(original, continued))
+	checkReopenedPath(t, opts, append(slices.Clone(bare), textMessage("user", "other")), newer)
+}
+
 func TestUnansweredRetryKeepsOnlyItsRepairs(t *testing.T) {
 	opts := Options{DataDir: t.TempDir()}
 	request := openai.Request{Messages: []openai.Message{textMessage("user", "work")}}
