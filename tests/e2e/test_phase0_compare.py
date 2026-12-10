@@ -11,6 +11,8 @@ import pytest
 EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 sys.path.insert(0, str(EVAL))
 import phase0_compare as compare
+from grading import Grade
+from phase0_relay import MODEL_ROUTE, SESSION_HEADER, Relay
 
 
 def test_exact_sign_changes() -> None:
@@ -118,7 +120,12 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
     assert compare.prompt_tokens(records, "C") == [17500]
 
 
-def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, capsys) -> None:
+@pytest.mark.parametrize("work_check", [
+    {"observed": {"outcome": "grader_error"}},
+    {"status": 200, "observed": {"outcome": "pass"}, "grader_state": "UNCHECKED"},
+    {"status": 200, "observed": {"outcome": "pass"}},  # A completed work request in an older relay record.
+])
+def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, capsys, work_check) -> None:
     passed = dict(check="pass", grade="pass")
     failed = dict(check="fail", grade="fail", obligations=1)
     unchecked = dict(grader_state="UNCHECKED", grade="unverified")
@@ -133,7 +140,7 @@ def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, 
                    suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
                    grader_image="grader", client_image="client", driver={"commit": "clean", "dirty": False},
                    obligations_met=0, obligations=0, wall_s=1, requests_file="requests")
-        work = dict(kind="work", body={"messages": []}, observed={"outcome": "grader_error"})
+        work = dict(kind="work", body={"messages": []}, **work_check)
         (folder / "requests").write_text(json.dumps(work) + "\n")
         with (folder / "runs.jsonl").open("w") as out:
             for task, fields in enumerate(outcomes):
@@ -143,7 +150,7 @@ def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, 
     output = capsys.readouterr().out
     arm_a, arm_b = [line for line in output.splitlines() if line.startswith(("| A |", "| B |"))][:2]
     assert arm_a.startswith("| A | 4 | 1 | 1 | 0.5 |")
-    assert arm_a.endswith("| 1 | 2 | 1 | 1 | 1 | 1 | 0 | 0.5 |")
+    assert arm_a.endswith("| 4 | 1 | 2 | 1 | 1 | 1 | 1 | 0 | 0.5 |")
     assert arm_b.startswith("| B | 4 | 0 | 3 | n/a |")
     assert arm_b.endswith("| 0 | 0 | 0 | 0 | 1 | 1 | 2 | n/a |")
     assert "| F3 |  | not measurable: a work observation has no verdict |" in output
@@ -185,6 +192,36 @@ def test_regression_on_a_session_script() -> None:
 
     work.append({"observed": {"outcome": "fail", "check": "fail", "output": "first: not met"}})
     assert compare.regressions(work) == (1, 2)
+
+
+def test_overlapping_work_requests_keep_the_unchecked_action_separate_from_its_arrival() -> None:
+    checks = iter([Grade("pass", ""), Grade("fail", ""), Grade("fail", ""), Grade("fail", "")])
+
+    def copy_workspace():
+        snapshot = next(checks)
+        return lambda: snapshot
+
+    relay = Relay("", "", 1, 10, 100, 10, copy_workspace)
+    headers, body = {SESSION_HEADER: "same"}, {"messages": [], "tools": [{"type": "function"}]}
+    first = relay.arrive(MODEL_ROUTE, headers, body, False)
+    second = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay.observe(first)
+    relay.observe(second)
+
+    usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    for record, message in [(first, {"tool_calls": [{"id": "1"}]}), (second, {"content": "done"})]:
+        assert relay.admit(record)
+        reply = json.dumps({"choices": [{"message": message}], "usage": usage})
+        assert relay.complete(record, 200, reply, 1)
+        relay.end_turn(record)
+    relay.finish(client_broke=False)
+
+    assert first["observed"]["grader_state"] == "PASS"
+    assert first["grader_state"] == "UNCHECKED" and "grade" not in first
+    assert second["grader_state"] == "FAIL"
+    for record in relay.records:
+        compare.validate_request(record)
+    assert compare.regressions(relay.records) == (0, 1)
 
 
 def test_a_side_call_cannot_use_its_arrival_grade_as_its_post_action_state() -> None:

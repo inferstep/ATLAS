@@ -471,6 +471,8 @@ The command reads the request file for each run. Its Markdown tables contain agg
 
 Table 1 gives a row per arm for all runs, each size group, and the session scripts.
 A session script has more than one input message. The four repeat and regression columns give the total and the mean per run.
+Two work requests from one session can overlap. The earlier request can finish without a post-action check.
+Its arrival verdict stays in the record. The comparison excludes that request from regressions and counts it once in the missing observations.
 The regression total counts confirmed losses. A missing work observation can hide a loss, so the regression mean then shows `n/a`.
 An empty group has a count of zero. Its mean and median appear as `n/a`.
 
@@ -497,7 +499,7 @@ The command also reports six design checks, F1 through F6.
 - F3 adds repeated reads, repeated failed actions, and regressions for each run. Average the sum over seeds for each task. Test the increase from A to C. If either arm lacks a verdict for a work observation, report F3 as unmeasurable.
 - F4 moves to Phase 3.
 - F5 requires two people to label the failed long runs without knowing the arm.
-- F6 uses the median of all measured turn times for each task and arm. Test the increase from A to C. If either arm lacks a verdict for a work observation, report F3 as unmeasurable. Report the pooled medians for A and C. If either arm lacks a turn time for an entire task, report F6 as unmeasurable.
+- F6 uses the median of all measured turn times for each task and arm. Test the increase from A to C. Report the pooled medians for A and C. If either arm lacks a turn time for an entire task, report F6 as unmeasurable.
 
 ### Registered run rules
 

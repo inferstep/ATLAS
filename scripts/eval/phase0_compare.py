@@ -183,12 +183,21 @@ def validate_request(record: dict) -> None:
     if record["kind"] != "work" and "observed" in record:
         label_state(record["observed"])
     state = label_state(record["grade"]) if "grade" in record else None
-    if record["kind"] != "work" or "refused" in record or (record.get("unfinished") and "grade" not in record):
+    if record["kind"] != "work" or "refused" in record or "grade" not in record:
         if state not in (None, GraderState.UNCHECKED):
             raise GradeRecordError("unexpected post-action check for a request without actions")
         state = GraderState.UNCHECKED
     if "grader_state" in record and read_grader_state(record, "check") != state:
         raise GradeRecordError("request grader_state disagrees with its post-action check")
+
+
+def missing_work_grade(record: dict) -> bool:
+    """A refused request has only an arrival check. Completed work also needs an action check."""
+    if "refused" in record:
+        return False
+    if "grader_state" in record:
+        return record["grader_state"] == GraderState.UNCHECKED
+    return "status" in record and "grade" not in record
 
 
 def regressions(work: list) -> tuple:
@@ -200,7 +209,7 @@ def regressions(work: list) -> tuple:
     for record in reversed(work):
         observed = record.get("observed", {})
         state = label_state(observed)
-        if state not in CONCLUSIVE:
+        if state not in CONCLUSIVE or missing_work_grade(record):
             excluded += 1
             continue
         grade = observed.get("outcome", state.value.lower())
