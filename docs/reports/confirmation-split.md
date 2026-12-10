@@ -12,7 +12,7 @@ The [task specification](../project/task-specification-4.0.md) defines the task 
 | --- | --- |
 | Repository | `inferstep/atlas-heldout` (private) |
 | Branch | `confirmation-split` |
-| Commit | `666350dad9b45d3a64691408faa552aa6c7def65` |
+| Commit | `6acc056603526a703cfa5bf27f377375c0427d60` |
 | SHA-256 of `suite.json` | `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
 | Harness commit for the controls | `87ba898810fb820db9406342acb862dd2aada6e8` |
 | Grading image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
@@ -21,6 +21,8 @@ The branch has no common commit with the branches `main` and `dev-split` of that
 The grading image is the image of the [development split](phase0-development-split.md).
 The files of `scripts/eval` are the same at the harness commit of part 1, `780fbc8a04c8a8a896467424a3fe824622f330b8`.
 They are also the same at the commit of `dev` that part 5 used, `87ba898810fb820db9406342acb862dd2aada6e8`.
+The commit in the table changes only `AUTHORING.md` after the commit of part 5, `666350dad9b45d3a64691408faa552aa6c7def65`.
+The control results of this report come from the commit of part 5.
 
 ## Candidates and limits
 
@@ -232,6 +234,7 @@ The author of this report sorted the 25 early facts of part 5 into kinds:
 With a strict reading, 4 of the 25 early facts of part 5 give the start of a year, of a season or of a day.
 Two name a date from which a rule applies, one names the last valid day before a date, and one applies only in a season.
 So 17 of the 85 long early facts give such a start.
+The authoring rules of the private branch allow at most 4 such facts among the 25 session scripts, and they name this strict reading.
 
 ## Controls
 
