@@ -1,0 +1,64 @@
+[
+  {
+    "source": "issue 217 reconstructions",
+    "tools": [
+      {"type": "function", "function": {"name": "structural_edit", "parameters": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"], "additionalProperties": false}}},
+      {"type": "function", "function": {"name": "insert_after", "parameters": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"], "additionalProperties": false}}}
+    ],
+    "cases": [
+      {"case": "8b95baa smallrung_toml r1 t3 / channel", "calls": [{"name": "structural_edit", "arguments": "{\"body\":\"pass\",\"<|channel> next message\\n```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c smallrung_toml r1 t3 / quote", "calls": [{"name": "structural_edit", "arguments": "{\"body\":\"print(\"sample\")\"}"}], "want": [{"call": 1, "check": "json"}]},
+      {"case": "fc8321d c smallrung_toml r1 t7 / quote-run-on", "calls": [{"name": "structural_edit", "arguments": "{\"body\":\"print(\",\"sample\\\")\\n<|channel> ```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c smallrung_toml r2 t3 / quote", "calls": [{"name": "structural_edit", "arguments": "{\"body\":\"print(\"sample\")\"}"}], "want": [{"call": 1, "check": "json"}]},
+      {"case": "fc8321d c smallrung_toml r2 t4 / quote-run-on", "calls": [{"name": "structural_edit", "arguments": "{\"body\":\"print(\",\"sample\\\")\\n<|channel> ```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c multiturn_stats r1 t5 / prose", "calls": [{"name": "insert_after", "arguments": "{\"body\":\"pass\",\"- Wait, I should check the result\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c multiturn_stats r2 t6 / channel", "calls": [{"name": "insert_after", "arguments": "{\"body\":\"pass\",\"<|channel> next message\\n```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c multiturn_stats r2 t7 / channel", "calls": [{"name": "insert_after", "arguments": "{\"body\":\"pass\",\"<|channel> next message\\n```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "fc8321d c multiturn_stats r2 t8 / channel", "calls": [{"name": "insert_after", "arguments": "{\"body\":\"pass\",\"<|channel> next message\\n```json\":\"end\"}"}], "want": [{"call": 1, "check": "additionalProperties"}]}
+    ]
+  },
+  {
+    "source": "sanitized controls and boundary cases",
+    "tools": [
+      {"type": "function", "function": {"name": "read", "parameters": {"type": "object", "required": ["path"], "additionalProperties": false, "properties": {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer", "minimum": 0}}}}},
+      {"type": "function", "function": {"name": "write", "parameters": {"type": "object", "required": ["path", "content"], "additionalProperties": false, "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}}},
+      {"type": "function", "function": {"name": "question", "parameters": {"type": "object", "required": ["questions"], "additionalProperties": false, "properties": {"questions": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["question", "header", "options"], "additionalProperties": false, "properties": {"question": {"type": "string"}, "header": {"type": "string"}, "options": {"type": "array", "items": {"type": "object", "required": ["label", "description"], "additionalProperties": false, "properties": {"label": {"type": "string"}, "description": {"type": "string"}}}}, "multiple": {"type": "boolean"}}}}}}}},
+      {"type": "function", "function": {"name": "grep", "parameters": {"type": "object", "required": ["pattern"], "additionalProperties": false, "properties": {"pattern": {"type": "string", "minLength": 1}, "path": {"type": "string"}, "include": {"type": "string"}, "literal": {"type": "boolean"}, "caseSensitive": {"type": "boolean"}, "limit": {"type": "integer", "exclusiveMinimum": 0}}}}},
+      {"type": "function", "function": {"name": "webfetch", "parameters": {"type": "object", "required": ["url"], "additionalProperties": false, "properties": {"url": {"type": "string"}, "format": {"type": "string", "enum": ["text", "markdown", "html"]}, "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 120}}}}},
+      {"type": "function", "function": {"name": "subagent", "parameters": {"type": "object", "required": ["agent", "description", "prompt"], "additionalProperties": false, "properties": {"agent": {"type": "string"}, "description": {"type": "string"}, "prompt": {"type": "string"}, "model": {"type": "string"}, "sessionID": {"type": "string", "pattern": "^ses"}, "background": {"type": "boolean"}}}}}
+    ],
+    "cases": [
+      {"case": "valid quoted body and ordered siblings", "calls": [{"name": "write", "arguments": "{\"path\":\"a\",\"content\":\"print(\\\"sample\\\")\\n<|channel>\\n```json\\n- Wait, I should check the result\"}"}, {"name": "read", "arguments": " { \"path\" : \"a\", \"limit\": 0 } "}]},
+      {"case": "text", "content": "Finished."},
+      {"case": "empty", "want": [{"call": 0, "check": "empty"}]},
+      {"case": "thinking only", "reasoning": "Thinking.", "want": [{"call": 0, "check": "empty"}]},
+      {"case": "partial call", "finish": "length", "calls": [{"name": "write", "arguments": "{\"path\":\"a\",\"content\":\""}], "want": [{"call": 1, "check": "length"}]},
+      {"case": "complete call at the length limit", "finish": "length", "calls": [{"name": "read", "arguments": " { \"path\" : \"a\", \"limit\": 0 } "}]},
+      {"case": "two argument objects", "calls": [{"name": "read", "arguments": "{} {}"}], "want": [{"call": 1, "check": "json"}]},
+      {"case": "arguments must be an object", "calls": [{"name": "read", "arguments": "[]"}], "want": [{"call": 1, "check": "object"}]},
+      {"case": "missing arguments", "calls": [{"name": "read", "arguments": ""}], "want": [{"call": 1, "check": "json"}]},
+      {"case": "unknown second tool", "calls": [{"name": "read", "arguments": " { \"path\" : \"a\", \"limit\": 0 } "}, {"name": "other", "arguments": "{}"}], "want": [{"call": 2, "check": "unknown"}]},
+      {"case": "forbidden property", "calls": [{"name": "read", "arguments": "{\"path\":\"a\",\"other\":4}"}], "want": [{"call": 1, "check": "additionalProperties"}]},
+      {"case": "nested required field", "calls": [{"name": "question", "arguments": "{\"questions\":[{\"header\":\"h\",\"question\":\"q\",\"options\":[{\"label\":\"l\"}]}]}"}], "want": [{"call": 1, "check": "required", "path": "/questions/0/options/0/description"}]},
+      {"case": "array type", "calls": [{"name": "question", "arguments": "{\"questions\":{}}"}], "want": [{"call": 1, "check": "type", "path": "/questions"}]},
+      {"case": "empty array", "calls": [{"name": "question", "arguments": "{\"questions\":[]}"}], "want": [{"call": 1, "check": "minItems", "path": "/questions"}]},
+      {"case": "optional integer", "calls": [{"name": "read", "arguments": "{\"path\":\"a\",\"limit\":\"1\"}"}], "want": [{"call": 1, "check": "type", "path": "/limit"}]},
+      {"case": "optional minimum", "calls": [{"name": "read", "arguments": "{\"path\":\"a\",\"limit\":-1}"}], "want": [{"call": 1, "check": "minimum", "path": "/limit"}]},
+      {"case": "positive limit", "calls": [{"name": "grep", "arguments": "{\"pattern\":\"x\",\"limit\":0}"}], "want": [{"call": 1, "check": "exclusiveMinimum", "path": "/limit"}]},
+      {"case": "empty search", "calls": [{"name": "grep", "arguments": "{\"pattern\":\"\"}"}], "want": [{"call": 1, "check": "minLength", "path": "/pattern"}]},
+      {"case": "format choice", "calls": [{"name": "webfetch", "arguments": "{\"url\":\"sample\",\"format\":\"other\"}"}], "want": [{"call": 1, "check": "enum", "path": "/format"}]},
+      {"case": "maximum wait", "calls": [{"name": "webfetch", "arguments": "{\"url\":\"sample\",\"timeout\":121}"}], "want": [{"call": 1, "check": "maximum", "path": "/timeout"}]},
+      {"case": "session pattern", "calls": [{"name": "subagent", "arguments": "{\"agent\":\"a\",\"description\":\"d\",\"prompt\":\"p\",\"sessionID\":\"other\"}"}], "want": [{"call": 1, "check": "pattern", "path": "/sessionID"}]}
+    ]
+  },
+  {
+    "source": "another request offers read with a different schema",
+    "tools": [
+      {"type": "function", "function": {"name": "read", "parameters": {"type": "object", "properties": {"body": {"type": "string"}}, "required": ["body"], "additionalProperties": true}}}
+    ],
+    "cases": [
+      {"case": "same call fails here", "calls": [{"name": "read", "arguments": " { \"path\" : \"a\", \"limit\": 0 } "}], "want": [{"call": 1, "check": "required", "path": "/body"}]},
+      {"case": "valid for this request", "calls": [{"name": "read", "arguments": "{\"body\":\"hello\"}"}]}
+    ]
+  }
+]
