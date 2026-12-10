@@ -1,6 +1,6 @@
 # ADR 0019: The transcript of the client is the source of the session state
 
-Status: Proposed. RFC: #1226
+Status: Accepted 2026-12. RFC: #1226
 
 ## Context
 The endpoint does not own the conversation ([ADR 0013](0013-atlas-is-an-endpoint.md)). The client can
@@ -51,5 +51,5 @@ Part 3b, section 3b.1, defines a session, a task and a turn.
 - The session store is a new on-disk state. It holds code and prompts of the user, so it has
   owner-only permissions and a retention limit.
 - A known limit: without a session header, a compaction of the client looks like a new session.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

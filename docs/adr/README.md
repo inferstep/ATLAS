@@ -55,17 +55,17 @@ period, and a later one-line change accepts it.
 | [0008](0008-harness-mechanisms-over-model-instructions.md) | Harness mechanisms over model instructions | Accepted, revised 2026-09 |
 | [0009](0009-embedding-convention-owned-client-side.md) | The lens owns its embedding convention | Accepted |
 | [0010](0010-lens-capacity-boundary-is-typed.md) | The embedding capacity limit is a typed boundary, not a score | Accepted |
-| [0011](0011-the-lens-is-required.md) | The lens is required | Accepted, revised 2026-09 |
+| [0011](0011-the-lens-is-required.md) | The lens is required | Superseded by 0014 |
 | [0012](0012-repository-layout.md) | The repository is laid out like a library | Accepted |
-| [0013](0013-atlas-is-an-endpoint.md) | ATLAS is an endpoint between a client and the model | Proposed |
-| [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Proposed |
-| [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Proposed |
-| [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Proposed |
-| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Proposed |
+| [0013](0013-atlas-is-an-endpoint.md) | ATLAS is an endpoint between a client and the model | Accepted |
+| [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Accepted |
+| [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted |
+| [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Accepted |
+| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted |
 | [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Proposed |
-| [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Proposed |
-| [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Proposed |
-| [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Proposed |
-| [0022](0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | Proposed |
-| [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Proposed |
-| [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Proposed |
+| [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Accepted |
+| [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Accepted |
+| [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Accepted |
+| [0022](0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | Accepted |
+| [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Accepted |
+| [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted |

@@ -1,6 +1,6 @@
 # ADR 0023: The interfaces are optional clients of the endpoint
 
-Status: Proposed. RFC: #1230
+Status: Accepted 2026-12. RFC: #1230
 
 ## Context
 In release 3.x, the terminal interface is the front of the agent loop, and the command `atlas`
@@ -64,5 +64,5 @@ the move of the interfaces for after release 4.0.
   own after X1, so this record does not wait for X1.
 - The share of the old display code that the two functions of the terminal interface can use is
   open.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

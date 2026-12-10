@@ -1,6 +1,6 @@
 # ADR 0011: The lens is required
 
-Status: accepted 2026-09; revised 2026-09-27: the lens has no off switch.
+Status: Superseded by [0014](0014-the-lens-is-removed.md) (2026-12)
 Supersedes [0005](0005-lens-optionality.md). Narrows
 [0004](0004-v3-fail-soft.md): a lens that cannot score is no longer a V3
 failure answered with the model's own content.
