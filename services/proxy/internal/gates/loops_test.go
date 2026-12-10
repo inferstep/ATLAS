@@ -1,0 +1,128 @@
+package gates
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+)
+
+type loopRecording struct {
+	Source           string
+	Channel          string
+	Tokens           []string
+	TokensBeforeLoop *int `json:"tokens_before_loop"`
+	RecordedTokens   int  `json:"recorded_tokens"`
+}
+
+// Return the first rejected original token, or zero when the stream finishes.
+func replayLoop(tokens []string, channel string, enabled bool) int {
+	gate := LoopGate{Enabled: enabled}
+	for i, token := range tokens {
+		delta := openai.Delta{Content: &token}
+		if channel == "arguments" {
+			delta = openai.Delta{ToolCalls: []openai.ToolCallDelta{
+				{Index: 0, Function: &openai.FunctionDelta{Arguments: token}},
+			}}
+		}
+		if gate.CheckDelta(delta) != nil {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func TestRecordedLoops(t *testing.T) {
+	file, err := os.Open("testdata/loops/streams.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	rows := bufio.NewScanner(file)
+	count := 0
+	for rows.Scan() {
+		var r loopRecording
+		if err := json.Unmarshal(rows.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		count++
+		t.Run(r.Source, func(t *testing.T) {
+			if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
+				t.Fatalf("switch off cut token %d", off)
+			}
+			cut := replayLoop(r.Tokens, r.Channel, true)
+			if r.TokensBeforeLoop == nil {
+				if cut != 0 {
+					t.Fatalf("healthy stream cut at token %d", cut)
+				}
+			} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
+				t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
+			}
+			for _, fragments := range [][]string{{strings.Join(r.Tokens, "")}, strings.Split(strings.Join(r.Tokens, ""), "")} {
+				if (replayLoop(fragments, r.Channel, true) != 0) != (cut != 0) {
+					t.Fatal("rechunking changed the decision")
+				}
+			}
+		})
+	}
+	if err := rows.Err(); err != nil || count != 6 {
+		t.Fatalf("read %d recordings: %v", count, err)
+	}
+}
+
+func TestLoopChannels(t *testing.T) {
+	gate := LoopGate{Enabled: true}
+	part := strings.Repeat("abcd", 16)
+	delta := openai.Delta{Content: &part, ReasoningContent: strings.Repeat(part, 16),
+		ToolCalls: []openai.ToolCallDelta{
+			{Index: 1, Function: &openai.FunctionDelta{Arguments: part}},
+			{Index: 0, Function: &openai.FunctionDelta{Arguments: part}},
+		},
+	}
+	if err := gate.CheckDelta(delta); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.CheckDelta(openai.Delta{ToolCalls: delta.ToolCalls[:1]}); err == nil || err.Error() != "arguments repeat in tool call 2" {
+		t.Fatalf("wrong repair reason: %v", err)
+	}
+}
+
+// The archive driver verifies digests and labels, then supplies the same tokens to both arms.
+func TestPrivateLoopReplay(t *testing.T) {
+	dir := os.Getenv("ATLAS_LOOP_REPLAY")
+	if dir == "" {
+		t.Skip("private recordings were not requested")
+	}
+	input, err := os.Open(dir + "/streams.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	output, err := os.Create(dir + "/cuts.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := bufio.NewScanner(input)
+	rows.Buffer(make([]byte, 4096), 4<<20)
+	for rows.Scan() {
+		var r loopRecording
+		if err := json.Unmarshal(rows.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		off := replayLoop(r.Tokens, r.Channel, false)
+		on := replayLoop(r.Tokens, r.Channel, true)
+		if _, err := fmt.Fprintf(output, "%s\t%d\t%d\n", r.Source, off, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
