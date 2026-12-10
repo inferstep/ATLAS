@@ -42,10 +42,15 @@ tasks/<id>/
 - The copy keeps links as links, as the sandbox saw them. A link can point
   anywhere in the grader's container, so a grader that compares the work with
   its own data checks that the work's paths resolve inside `/w`.
-- A workspace that cannot be copied is a grader error for that session, and
-  the block goes on.
-- Exit 0 means pass and exit 1 means fail. Any other exit, or a timeout, is a
-  grader error, counted apart. Its first line of output is kept as the reason.
+- Each check has a `grader_state` in the record.
+
+  | State | When to record it |
+  | --- | --- |
+  | `UNCHECKED` | The harness requested no check for this result. |
+  | `INDETERMINATE` | The harness requested a check but got no trustworthy verdict. Record the copy error, launch error, timeout or unexpected exit as the reason. |
+  | `FAIL` | The grader ran and returned exit code 1. |
+  | `PASS` | The grader ran and returned exit code 0. |
+
 - `driver.py check` refuses the suite unless every grader passes
   `controls/pass`, and fails `controls/fail` and the untouched `seed/`.
 
@@ -107,12 +112,17 @@ scripts/eval/driver.py report atlas.jsonl --against baseline.jsonl
 
 `report` prints aggregates only, per arm:
 - the pass rate with a Wilson 95% interval, overall and by kind;
-- completed-but-failed over completed (false completion);
+- confirmed failures among completed sessions with conclusive grades (false completion rate);
 - passed-but-not-completed;
-- failure endings by status and reason;
-- grader errors;
+- failure endings by session status (free-text reasons stay in private records);
+- the number of attempts, conclusive grades, passes, failures and each non-verdict;
 - the number of tasks whose repeats disagree;
 - ATLAS's pass rate minus the baseline's, with Newcombe's interval.
+
+The measured pass rate is `passed / graded`, where `graded` counts only `PASS` and `FAIL`.
+Only conclusive grades enter the intervals, per-kind rates, repeat comparisons and false-completion rate.
+With zero conclusive grades, the rate and interval are both null.
+An arm comparison needs a conclusive grade in each arm.
 
 It names no task and quotes no task text, so only this output goes back to
 development.
@@ -392,17 +402,25 @@ OUT/client/<run>.log         what the client printed
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
   (the suite hash, the two image identifiers, the driver commit).
 
-`driver.py report OUT/runs.jsonl` gives the summary of the rows of one arm,
-in the words of Phase 0. `runs` counts all rows and `not_valid` counts the
-rows with the status `infra_error`. `delivered` is the share with the grade `pass`
-of the valid rows whose final check did not break. `final_check_errors` counts the rows whose final
-check broke, and `check_errors_of_all_checks` counts each check of a request
-that broke too. `obligations_met` is the share of the obligations that the
-valid runs met. `obligations_met_share_of_each_long_task` gives that share
-for each task with the stratum `long`, in order of size and with no task
-name. `session_scripts` gives the same numbers for the tasks of more than
-one message. `--against` is not for these rows: report each arm alone. The
-report of the rows of `driver.py run` does not change.
+`driver.py report OUT/runs.jsonl` summarizes one arm. `runs` counts all attempts.
+The final workspace state comes from the final check, even when a budget or infrastructure fault prevents delivery.
+`pass_rate` measures workspace passes among all conclusive final checks.
+`delivered` measures deliveries among valid runs with conclusive checks and a known delivery outcome.
+`not_valid` counts infrastructure errors. `final_check_errors` counts indeterminate final checks.
+`check_errors_of_all_checks` also includes intermediate check errors.
+`obligations_met` gives the share of obligations met in valid runs with conclusive checks.
+`obligations_met_share_of_each_long_task` gives the long-task shares in order of size.
+`session_scripts` gives the same measures for tasks with multiple messages.
+Report each arm separately with this command.
+
+Earlier records need no migration. The generic driver stores its workspace verdict in `grade`.
+Phase 0 stores the final check in `check` and the delivery result in `grade`.
+The old check values `pass`, `fail` and `grader_error` mean `PASS`, `FAIL` and `INDETERMINATE`.
+Without a separate check, a recorded Phase 0 delivery pass establishes a workspace pass.
+A delivery failure alone can mean the run exceeded its budget.
+An `unverified` delivery alone cannot establish whether the grader ran.
+The reports count these rows under `missing_check_evidence` and exclude them from grade measurements.
+They reject unknown states and contradictions between a state and its check.
 
 A request record has `request` (its number in the order of arrival), the
 request as the sender sent it, the reply, `kind` (`work`, `side`, or
@@ -411,6 +429,11 @@ request as the sender sent it, the reply, `kind` (`work`, `side`, or
 `observed`: the grade of the work folder when the request arrived. The first
 request observed the seed. A work record also has `grade`: the grade of the
 work folder after the actions of that request. A refused record has `refused` and no reply.
+The request's outer `grader_state` describes its post-action check.
+Side calls, engine calls and refused requests have no post-action check. Their post-action state is `UNCHECKED`.
+A side call can still have a conclusive arrival observation.
+Within `observed` and `grade`, the state follows the whole workspace check.
+The separate `outcome` can show a pass for the obligations due so far.
 A record with `withheld` has the reply of the model, which the client did not get. The folders `requests/` and
 `runs.jsonl` hold grader output: keep them on the evaluation side.
 
@@ -432,8 +455,8 @@ The command reads the request file for each run. Its Markdown tables contain agg
 
 | Measure | Counting rule |
 | --- | --- |
-| Delivered | Count a run if its status is `ok` and its grade is `pass`. Count every other status as unverified and include it in the run total. |
-| Share of hidden checks | Divide `obligations_met` by `obligations`. With no named obligations, use 1 for a final check of `pass` and 0 otherwise. Average the shares across runs. |
+| Delivered | Credit a delivery when the status is `ok`, the grade is `pass` and the final check passed. Every scheduled task and seed stays in its arm for Gate G0. Unverified deliveries earn zero credit. |
+| Share of hidden checks | Average the shares from conclusive final checks. For named obligations, divide `obligations_met` by `obligations`. Otherwise use 1 for `PASS` and 0 for `FAIL`. An empty sample has no mean. |
 | Turn | Count each request record of kind `work`, including a refused request. |
 | Tool call | Read every work request in arrival order. Count an assistant call when its matching result first appears. Use the session and call identifier to count it once. This retains earlier calls when the client replaces old messages with a summary. |
 | Call signature | Use the tool name and its arguments. Serialize a JSON object with sorted keys. For other arguments, keep the original text. JSON is the data format of the records. |
@@ -441,14 +464,22 @@ The command reads the request file for each run. Its Markdown tables contain agg
 | Repeated identical call | Count each call after the first with the same signature in the run. |
 | Repeated file read | Count a read if the run already read that path since its last edit or write call on the path. Resolve relative paths from the client working directory. |
 | Repeated failed action | Count each failed call after the first failure with that signature in the run. |
-| Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Skip grader errors. |
+| Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Count only conclusive observations and report how many work observations lack a verdict. |
 | Prompt tokens | Use the engine's `prompt_tokens` from work records in A and `engine_call` records in B and C. Count each measured call above 16,384 tokens. |
 | Wall time | Use each work record's `elapsed_s` for turn time. Use the row's `wall_s` for run time. Both use seconds. Omit absent measurements from medians. |
-| False completion | Count a stop of `client_ended` if the final check differs from `pass`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
+| False completion | Count a stop of `client_ended` only when the final workspace state is `FAIL`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
 
 Table 1 gives a row per arm for all runs, each size group, and the session scripts.
 A session script has more than one input message. The four repeat and regression columns give the total and the mean per run.
+Two work requests from one session can overlap. The earlier request can finish without a post-action check.
+Its arrival verdict stays in the record. The comparison excludes that request from regressions and counts it once in the missing observations.
+The regression total counts confirmed losses. A missing work observation can hide a loss, so the regression mean then shows `n/a`.
 An empty group has a count of zero. Its mean and median appear as `n/a`.
+
+Earlier published tables counted every `client_ended` stop with `check != "pass"` as a false completion, including broken checks.
+Those tables also averaged hidden-check shares over all runs. With no named obligations, any final check other than a pass contributed zero.
+To reproduce the archived table, use the comparison command from commit `93ead403` with the original three output folders.
+The registered delivery count and its paired probabilities use every scheduled attempt under both rules.
 
 ### Decision rule
 
@@ -465,7 +496,7 @@ The command also reports six design checks, F1 through F6.
 
 - F1 holds if C delivers at most as many medium and long runs as B.
 - F2 holds if A delivers at least three more short runs than C.
-- F3 adds repeated reads, repeated failed actions, and regressions for each run. Average the sum over seeds for each task. Test the increase from A to C.
+- F3 adds repeated reads, repeated failed actions, and regressions for each run. Average the sum over seeds for each task. Test the increase from A to C. If either arm lacks a verdict for a work observation, report F3 as unmeasurable.
 - F4 moves to Phase 3.
 - F5 requires two people to label the failed long runs without knowing the arm.
 - F6 uses the median of all measured turn times for each task and arm. Test the increase from A to C. Report the pooled medians for A and C. If either arm lacks a turn time for an entire task, report F6 as unmeasurable.

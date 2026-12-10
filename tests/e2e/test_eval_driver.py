@@ -159,8 +159,19 @@ def test_a_workspace_that_cannot_be_copied_is_a_grader_error(tmp_path, monkeypat
         raise G.shutil.Error([("src", "dst", "unreadable")])
     monkeypatch.setattr(G.shutil, "copytree", fails)
     got = G.grade(task, tmp_path, "img", run=fake_docker)
-    assert got.outcome == G.GRADER_ERROR
+    assert got.grader_state == "INDETERMINATE"
     assert "could not be copied" in got.reason
+
+
+def test_a_grader_that_cannot_start_has_no_verdict(tmp_path):
+    task = S.load_suite(make_suite(tmp_path / "suite"))[0]
+
+    def unavailable(argv, **kwargs):
+        raise OSError("no container runtime")
+
+    grade = G.grade(task, task.seed, "img", run=unavailable)
+    assert grade.grader_state == "INDETERMINATE"
+    assert "could not start" in grade.reason
 
 
 def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(tmp_path):
@@ -175,7 +186,7 @@ def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(
 
     got = G.grade(task, task.seed, "img", run=docker)
 
-    assert got.outcome == G.GRADER_ERROR
+    assert got.grader_state == "INDETERMINATE" and got.reason
     run, remove = calls
     assert remove == ["docker", "rm", "-f", run[run.index("--name") + 1]]
 
@@ -373,6 +384,43 @@ def test_the_summary_counts_false_completions_and_keeps_no_task_text():
     assert "t2" not in json.dumps(s)
 
 
+def test_report_excludes_non_verdicts_from_rates_and_comparisons(tmp_path, capsys):
+    row = dict(task="private task", status="completed", reason="private ending", grade_output="private output")
+    rows = [dict(row, grade="pass"), dict(row, grade="fail"), dict(row, grader_state="UNCHECKED"),
+            dict(row, grade="grader_error", grader_state="INDETERMINATE")]
+    mixed, excluded = tmp_path / "mixed", tmp_path / "excluded"
+    mixed.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    excluded.write_text("".join(json.dumps(r) + "\n" for r in rows[2:]))
+
+    assert driver.main(["report", str(mixed), "--against", str(excluded)]) == 0
+    output = capsys.readouterr().out
+    assert "private" not in output
+    comparison = json.loads(output)
+    arm = comparison["atlas"]
+    assert (arm["sessions"], arm["graded"], arm["passed"], arm["failed"]) == (4, 2, 1, 1)
+    assert (arm["unchecked"], arm["indeterminate"], arm["pass_rate"]["rate"]) == (1, 1, 0.5)
+    assert arm["false_completed_rate"] == arm["pass_rate"]
+    assert arm["false_completed"] == 1
+    other = comparison["baseline"]
+    assert (other["sessions"], other["unchecked"], other["indeterminate"]) == (2, 1, 1)
+    assert other["pass_rate"] == {"n": 0, "k": 0, "rate": None, "ci95": None}
+    assert other["false_completed"] == 0 and "pass_rate_difference" not in comparison
+
+
+@pytest.mark.parametrize(("fields", "error"), [
+    ({"grade": "fail", "grader_state": "private value"}, "unknown grader_state"),
+    ({"grade": "fail", "grader_state": "PASS"}, "disagrees"),
+    ({"grade": "private value"}, "unknown check outcome"),
+])
+def test_report_rejects_bad_state_without_quoting_the_record(tmp_path, capsys, fields, error):
+    path = tmp_path / "runs.jsonl"
+    path.write_text(json.dumps(fields) + "\n")
+    assert driver.main(["report", str(path)]) == 2
+    printed = capsys.readouterr()
+    assert error in printed.err and "private" not in printed.err
+    assert not printed.out
+
+
 def test_the_report_gives_pass_rates_by_kind():
     recs = [dict(_rec("t1", 1, "completed", G.PASS), kind="cli"),
             dict(_rec("t2", 1, "completed", G.FAIL), kind="cli"),
@@ -468,6 +516,7 @@ def test_a_record_ties_its_result_to_suite_image_session_and_model(tmp_path, mon
     assert r["suite_sha256"] == S.sha256_file(suite / "suite.json")
     assert (r["kind"], r["lang"], r["task_network"]) == ("cli", "python", False)
     assert r["grader_image"] == {"ref": "sandbox:eval", "id": "sha256:" + "ab" * 32}
+    assert r["grader_state"] == "PASS"
     assert "graded with sha256:" in r["grade_output"]     # graded by ID, whole output kept
     assert r["subdir"].startswith("eval-baseline-")
     assert r["subdir"] != recs[1]["subdir"]

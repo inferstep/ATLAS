@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Optional
 
@@ -16,11 +17,66 @@ KILL_AFTER_S = 5    # a grader that does not stop at its time limit gets the kil
 OUTPUT_CAP = 1_000_000  # characters of grader output kept per session
 
 
+class GraderState(str, Enum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+    UNCHECKED = "UNCHECKED"          # No check was requested for this result.
+    INDETERMINATE = "INDETERMINATE"  # A requested check gave no trustworthy verdict.
+
+
+LEGACY_STATES = {PASS: GraderState.PASS, FAIL: GraderState.FAIL, GRADER_ERROR: GraderState.INDETERMINATE}
+CONCLUSIVE = (GraderState.PASS, GraderState.FAIL)
+
+
+class GradeRecordError(ValueError):
+    """A grading diagnostic that contains no private record data."""
+
+
+def read_grader_state(record: dict, field: str) -> Optional[GraderState]:
+    """Read the explicit state and cross-check the old verdict for the same check."""
+    state = None
+    if "grader_state" in record:
+        try:
+            state = GraderState(record["grader_state"])
+        except ValueError:
+            raise GradeRecordError("unknown grader_state") from None
+    outcome = record.get(field)
+    if outcome is None or (field == "grade" and outcome == "unverified"):
+        return state  # An absent verdict alone gives no evidence that a check was requested.
+    if not isinstance(outcome, str) or outcome not in LEGACY_STATES:
+        raise GradeRecordError("unknown check outcome")
+    legacy = LEGACY_STATES[outcome]
+    if state is not None and state != legacy:
+        raise GradeRecordError("grader_state disagrees with the recorded check")
+    return legacy
+
+
+def final_workspace_state(row: dict) -> Optional[GraderState]:
+    """A Phase 0 delivery can fail or be unverified even when the workspace passes."""
+    delivery = row["grade"]
+    state = read_grader_state(row, "check")
+    if state is None and "check" not in row and delivery in (PASS, GRADER_ERROR):
+        state = LEGACY_STATES[delivery]
+    if delivery not in (*LEGACY_STATES, "unverified"):
+        raise GradeRecordError("unknown delivery grade")
+    if delivery == PASS and state != GraderState.PASS:
+        raise GradeRecordError("passing delivery lacks a passing final check")
+    if delivery == FAIL and state is not None and state not in CONCLUSIVE:
+        raise GradeRecordError("failed delivery disagrees with the final check")
+    if delivery == GRADER_ERROR and state != GraderState.INDETERMINATE:
+        raise GradeRecordError("delivery grader error disagrees with the final check")
+    return state
+
+
 @dataclass(frozen=True)
 class Grade:
     outcome: str      # PASS, FAIL or GRADER_ERROR
     reason: str       # the grader's first line, or why it could not grade
     output: str = ""  # the grader's whole output, for the private record
+
+    @property
+    def grader_state(self) -> GraderState:
+        return LEGACY_STATES[self.outcome]
 
 
 def build_workspace(task, dest: Path, overlay: Optional[Path] = None) -> None:
@@ -40,14 +96,16 @@ def copy_to_grade(task, workspace: Path, image: str, run=subprocess.run):
     """Copy the workspace now. Give the function that runs the grader on the
     copy and then removes the copy: call it one time. The copy is fast and the
     grader is slow, so a caller can keep the state of one moment and grade it later."""
-    tmp = tempfile.TemporaryDirectory(prefix="eval-grade-")
-    copy = Path(tmp.name) / "w"
+    tmp = None
     try:
+        tmp = tempfile.TemporaryDirectory(prefix="eval-grade-")
+        copy = Path(tmp.name) / "w"
         # Links stay links, as the sandbox saw them: the host never follows
         # one out of the workspace, and a dangling one is part of the work.
         shutil.copytree(workspace, copy, symlinks=True)
     except OSError as e:  # shutil.Error too: one task's copy must not stop the block
-        tmp.cleanup()
+        if tmp is not None:
+            tmp.cleanup()
         not_copied = Grade(GRADER_ERROR, f"the workspace could not be copied: {str(e)[:200]}")
         return lambda: not_copied
 

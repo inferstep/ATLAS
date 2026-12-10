@@ -11,6 +11,8 @@ import pytest
 EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 sys.path.insert(0, str(EVAL))
 import phase0_compare as compare
+from grading import Grade
+from phase0_relay import MODEL_ROUTE, SESSION_HEADER, Relay
 
 
 def test_exact_sign_changes() -> None:
@@ -105,17 +107,55 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
                suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
                grader_image="grader", client_image="client",
                driver={"commit": "clean", "dirty": False},
-               status="infra_error", grade="pass", check="fail", obligations_met=1, obligations=4,
+               status="infra_error", grade="unverified", check="fail", obligations_met=1, obligations=4,
                stop="client_ended", wall_s=8.5, requests_file="requests.jsonl")
     (tmp_path / "runs.jsonl").write_text(json.dumps(row) + "\n")
     (tmp_path / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
 
     runs = compare.load_arm(tmp_path, "A", {})
     assert compare.summary_row("A", list(runs.values())) == [
-        "A", 1, 0, 1, "0.25", "3", 10, 4, "4 / 4", "1 / 1", "2 / 2", "1 / 1",
-        "16384.5", "16385", 1, "1.5", "8.5", 1,
+        "A", 1, 0, 1, "0.25", "3", 10, 4, "4 / 4", "1 / 1", "2 / 2", "1 / n/a",
+        "16384.5", "16385", 1, "1.5", "8.5", 1, 1, 1, 0, 1, 0, 0, 0, "0",
     ]
     assert compare.prompt_tokens(records, "C") == [17500]
+
+
+@pytest.mark.parametrize("work_check", [
+    {"observed": {"outcome": "grader_error"}},
+    {"status": 200, "observed": {"outcome": "pass"}, "grader_state": "UNCHECKED"},
+    {"status": 200, "observed": {"outcome": "pass"}},  # A completed work request in an older relay record.
+])
+def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, capsys, work_check) -> None:
+    passed = dict(check="pass", grade="pass")
+    failed = dict(check="fail", grade="fail", obligations=1)
+    unchecked = dict(grader_state="UNCHECKED", grade="unverified")
+    broken = dict(check="grader_error", grade="grader_error", obligations=1)
+    unknown = dict(status="infra_error", grade="unverified")
+    arms = {"A": [passed, failed, unchecked, broken], "B": [unknown, unknown, unchecked, broken], "C": [passed] * 4}
+
+    for arm, outcomes in arms.items():
+        folder = tmp_path / arm
+        folder.mkdir()
+        row = dict(arm=arm, seed=1, stratum="short", messages=1, stop="client_ended", status="ok",
+                   suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
+                   grader_image="grader", client_image="client", driver={"commit": "clean", "dirty": False},
+                   obligations_met=0, obligations=0, wall_s=1, requests_file="requests")
+        work = dict(kind="work", body={"messages": []}, **work_check)
+        (folder / "requests").write_text(json.dumps(work) + "\n")
+        with (folder / "runs.jsonl").open("w") as out:
+            for task, fields in enumerate(outcomes):
+                print(json.dumps({**row, **fields, "task": f"private-{task}"}), file=out)
+
+    assert compare.main(["--a", str(tmp_path / "A"), "--b", str(tmp_path / "B"), "--c", str(tmp_path / "C")]) == 0
+    output = capsys.readouterr().out
+    arm_a, arm_b = [line for line in output.splitlines() if line.startswith(("| A |", "| B |"))][:2]
+    assert arm_a.startswith("| A | 4 | 1 | 1 | 0.5 |")
+    assert arm_a.endswith("| 4 | 1 | 2 | 1 | 1 | 1 | 1 | 0 | 0.5 |")
+    assert arm_b.startswith("| B | 4 | 0 | 3 | n/a |")
+    assert arm_b.endswith("| 0 | 0 | 0 | 0 | 1 | 1 | 2 | n/a |")
+    assert "| F3 |  | not measurable: a work observation has no verdict |" in output
+    assert "Gate G0: **NO DIFFERENCE**" in output and "| 1/8 | 1 | 1/2 |" in output
+    assert "private" not in output
 
 
 def test_repeated_actions_after_compaction() -> None:
@@ -143,18 +183,58 @@ def test_repeated_actions_after_compaction() -> None:
 def test_regression_on_a_session_script() -> None:
     """Introducing a new obligation preserves the credit for earlier work."""
     work = [
-        {"observed": {"outcome": "pass", "check": "fail", "output": "first: met"}},
+        {"observed": {"grader_state": "FAIL", "outcome": "pass", "check": "fail", "output": "first: met"}},
+        {"observed": {"grader_state": "UNCHECKED"}},
         {"observed": {"outcome": "grader_error", "check": "grader_error", "output": ""}},
         {"observed": {"outcome": "fail", "check": "fail", "output": "first: met\nsecond: not met"}},
     ]
-    assert compare.regressions(work) == 0
+    assert compare.regressions(work) == (0, 2)
 
     work.append({"observed": {"outcome": "fail", "check": "fail", "output": "first: not met"}})
-    assert compare.regressions(work) == 1
+    assert compare.regressions(work) == (1, 2)
+
+
+def test_overlapping_work_requests_keep_the_unchecked_action_separate_from_its_arrival() -> None:
+    checks = iter([Grade("pass", ""), Grade("fail", ""), Grade("fail", ""), Grade("fail", "")])
+
+    def copy_workspace():
+        snapshot = next(checks)
+        return lambda: snapshot
+
+    relay = Relay("", "", 1, 10, 100, 10, copy_workspace)
+    headers, body = {SESSION_HEADER: "same"}, {"messages": [], "tools": [{"type": "function"}]}
+    first = relay.arrive(MODEL_ROUTE, headers, body, False)
+    second = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay.observe(first)
+    relay.observe(second)
+
+    usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    for record, message in [(first, {"tool_calls": [{"id": "1"}]}), (second, {"content": "done"})]:
+        assert relay.admit(record)
+        reply = json.dumps({"choices": [{"message": message}], "usage": usage})
+        assert relay.complete(record, 200, reply, 1)
+        relay.end_turn(record)
+    relay.finish(client_broke=False)
+
+    assert first["observed"]["grader_state"] == "PASS"
+    assert first["grader_state"] == "UNCHECKED" and "grade" not in first
+    assert second["grader_state"] == "FAIL"
+    for record in relay.records:
+        compare.validate_request(record)
+    assert compare.regressions(relay.records) == (0, 1)
+
+
+def test_a_side_call_cannot_use_its_arrival_grade_as_its_post_action_state() -> None:
+    side = dict(kind="side", grader_state="UNCHECKED", observed={"check": "pass", "grader_state": "PASS"})
+    compare.validate_request(side)
+    with pytest.raises(compare.GradeRecordError, match="post-action"):
+        compare.validate_request(dict(side, grader_state="PASS"))
 
 
 @pytest.mark.parametrize(("change", "missing", "message"), [
     ({"model": "other"}, "", "differs in model"),
+    ({"grader_state": "UNCHECKED"}, "", "disagrees with the recorded check"),
+    ({"check": "fail"}, "", "passing delivery lacks a passing final check"),
     ({"driver": {"commit": "other", "dirty": False}}, "", "differs in driver commit"),
     ({}, "run", "different sets of tasks and seeds"),
     ({"seed": 3}, "", "duplicate task and seed"),

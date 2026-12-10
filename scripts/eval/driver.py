@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 
 from atlas_arm import run_atlas
 from baseline_arm import Workspace, run_baseline
-from grading import build_workspace, check_controls, grade, resolve_image
+from grading import GradeRecordError, build_workspace, check_controls, grade, resolve_image
 from run_context import run_context
 from report import arm_summary, compare, phase0_summary
 from suite import SuiteError, load_suite
@@ -38,7 +38,7 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     try:
         return args.func(args)
-    except SuiteError as e:
+    except (SuiteError, GradeRecordError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 
@@ -79,8 +79,7 @@ def cmd_run(args) -> int:
 def cmd_report(args) -> int:
     runs = read_records(args.results)
     against = read_records(args.against) if args.against else []
-    # Rows of phase0.py have "check". One file of them is one arm.
-    phase0 = any("check" in rows[0] for rows in (runs, against) if rows)
+    phase0 = any("check" in row or "stop" in row for rows in (runs, against) for row in rows)
     if phase0 and args.against:
         refused(["--against is not for rows of phase0.py: report each arm alone"])
         return 2
@@ -111,7 +110,7 @@ def run_one(task, rep: int, args, identity: dict, stamp: str, context: dict) -> 
                 task_network=task.network, rep=rep, subdir=subdir, started_utc=started,
                 status=result.status, reason=result.reason, turns=result.turns,
                 tokens=result.tokens, wall_s=result.wall_s, grade=g.outcome,
-                grade_reason=g.reason, grade_output=g.output, budget_s=args.budget_s,
+                grader_state=g.grader_state, grade_reason=g.reason, grade_output=g.output, budget_s=args.budget_s,
                 stack=identity)
 
 
