@@ -1,6 +1,6 @@
 # ADR 0024: A mechanism enters only with a measured gain
 
-Status: Proposed. RFC: #1231
+Status: Accepted 2026-12. RFC: #1231
 
 ## Context
 Release 3.x holds mechanisms that no run measured alone.
@@ -75,5 +75,5 @@ Part 8, sections 8.2 and 8.3, gives the gate conditions and the rules for a fail
 - About nine mechanisms are tested on the same development tasks, so some "gain" results will be
   chance. The plan limits this with new tasks for Phase 3 and with the proof run on tasks that were
   never run.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

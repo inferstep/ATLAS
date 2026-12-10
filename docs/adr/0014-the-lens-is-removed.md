@@ -1,6 +1,6 @@
 # ADR 0014: The Geometric Lens is removed
 
-Status: Proposed. RFC: #1221
+Status: Accepted 2026-12. RFC: #1221
 
 ## Context
 The Geometric Lens is the service that scores a candidate from the hidden states of the model.
@@ -56,5 +56,5 @@ Part 6, section 6.11, lists the connections and gives the order of the deletion.
   lens, and 7 of the 12 replay recordings hold lens calls.
 - The engine no longer needs the two embedding flags
   ([ADR 0016](0016-the-engine-is-stock-llama-cpp.md)).
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

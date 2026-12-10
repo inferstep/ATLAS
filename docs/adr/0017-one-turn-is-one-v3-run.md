@@ -1,6 +1,6 @@
 # ADR 0017: One turn is one run of the V3 pipeline
 
-Status: Proposed. RFC: #1224
+Status: Accepted 2026-12. RFC: #1224
 
 ## Context
 V3 is the pipeline that makes several candidates, tests them and repairs them. In release 3.x, the
@@ -46,5 +46,5 @@ Part 3a, sections 3a.3 to 3a.5, describes a turn. Part 4, section 4.3, gives the
 - The start value of the stop rule is 6 deliveries with failed checks. An experiment can change it.
 - Experiment V1 measures the gain of the candidate step. If it shows no gain, the numbers go to the
   project owner.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

@@ -1,6 +1,6 @@
 # ADR 0021: A client is a data file
 
-Status: Proposed. RFC: #1228
+Status: Accepted 2026-12. RFC: #1228
 
 ## Context
 ATLAS must work with more than one coding client. Each client has its own tool names, its own system
@@ -54,5 +54,5 @@ the rule for tool classes. Part 6, section 6.8, defines the Name guard.
 - The tier-2 list comes from the source code of the clients. No tier-2 client ran against ATLAS yet.
 - The second client for the live task is not selected yet (item 2.10 of
   Part 8, section 8.8).
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

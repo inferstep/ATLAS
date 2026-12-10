@@ -54,16 +54,16 @@ flowchart TB
 
 Each architecture decision record (ADR) states one decision of the plan. Each record has a request for
 comment: an issue with a comment period of 7 days. Comment there.
-The record files are in [docs/adr/](../adr/README.md), with the status Proposed.
+The record files are in [docs/adr/](../adr/README.md), with their status.
 
-A record is accepted only after the first gate of the plan (Gate G0) gives GO or NO DIFFERENCE. A STOP result
-goes to the project owner. ADR 0018 also waits for the written result of its first experiment
+The first gate of the plan (Gate G0) gave NO DIFFERENCE: see the [Gate G0 report](../reports/p0-5-first-round.md).
+The records are accepted, but not ADR 0018. ADR 0018 stays Proposed until its first experiment has a written result
 (4.0 plan, Part 8, section 8.7).
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|
 | [ADR 0013](../adr/0013-atlas-is-an-endpoint.md) | ATLAS is an endpoint between a client and the model | The client owns the tools and the workspace. ATLAS owns the request to the model and the reply, at three levels. | [#1104](https://github.com/inferstep/ATLAS/issues/1104) |
-| [ADR 0014](../adr/0014-the-lens-is-removed.md) | The Geometric Lens is removed | The lens leaves with no return path. A check that did not run is visible as "not run". The record proposes to supersede ADR 0011, which is accepted today. | [#1221](https://github.com/inferstep/ATLAS/issues/1221) |
+| [ADR 0014](../adr/0014-the-lens-is-removed.md) | The Geometric Lens is removed | The lens leaves with no return path. A check that did not run is visible as "not run". The record supersedes ADR 0011. | [#1221](https://github.com/inferstep/ATLAS/issues/1221) |
 | [ADR 0015](../adr/0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | The loop, its tools, its permissions and its routes leave in one series. A 3.1.x release is the way back. | [#1222](https://github.com/inferstep/ATLAS/issues/1222) |
 | [ADR 0016](../adr/0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | The default image has no patch and one pin. A research build stays apart. | [#1223](https://github.com/inferstep/ATLAS/issues/1223) |
 | [ADR 0017](../adr/0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | V3 stays in full. Its input is a request of the client, and its output is text or a tool call. | [#1224](https://github.com/inferstep/ATLAS/issues/1224) |

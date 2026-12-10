@@ -1,6 +1,6 @@
 # ADR 0013: ATLAS is an endpoint between a client and the model
 
-Status: Proposed. RFC: #1104
+Status: Accepted 2026-12. RFC: #1104
 
 ## Context
 In release 3.x, ATLAS is a coding agent. It owns the tools, the workspace and the agent loop.
@@ -58,5 +58,5 @@ and 3.2.
   the transcript does not hold enough for the checks that matter. Phase 0 tests that risk with a
   throwaway prototype before the product is built.
 - The routes and the commands of release 3.x change ([ADR 0022](0022-the-public-interface.md)).
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

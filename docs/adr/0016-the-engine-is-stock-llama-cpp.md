@@ -1,6 +1,6 @@
 # ADR 0016: The engine is stock llama.cpp
 
-Status: Proposed. RFC: #1223
+Status: Accepted 2026-12. RFC: #1223
 
 ## Context
 Until 1 Dec 2026, the default image of release 3.x built llama.cpp with the patch
@@ -64,5 +64,5 @@ engine contract. Part 5, section 5.7, defines experiment E-1.
 - The patched image and two engine flags leave the default install.
 - The supported engine is stock llama.cpp at one pin.
 - Experiment E-1 has a result: on 6 December 2026, the pin moved to llama.cpp v1.1.1.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

@@ -1,6 +1,6 @@
 # ADR 0020: ATLAS selects what the model sees in one turn
 
-Status: Proposed. RFC: #1227
+Status: Accepted 2026-12. RFC: #1227
 
 ## Context
 The client sends the full transcript with each request. A local model has a small context window,
@@ -54,5 +54,5 @@ covers the levels, the compiler and the stream to the client.
   are not a prediction.
 - The layout of the parts of the packet after the first is open. An experiment of Phase 0 decides
   it. Part 3b, section 3b.11, lists the other open questions.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

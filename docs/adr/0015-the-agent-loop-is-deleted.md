@@ -1,6 +1,6 @@
 # ADR 0015: The 3.x agent loop is deleted
 
-Status: Proposed. RFC: #1222
+Status: Accepted 2026-12. RFC: #1222
 
 ## Context
 The 3.x agent loop is the program inside the ATLAS proxy that does a complete task itself. It builds
@@ -49,5 +49,5 @@ Part 8, section 8.8, lists the work in item 2.8.
 - The permission questions move to the client.
 - A user who wants the loop uses a 3.1.x release. That release is the way back.
 - The proxy becomes much smaller.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).

@@ -1,6 +1,6 @@
 # ADR 0022: The public interface: the routes, the API key and the commands
 
-Status: Proposed. RFC: #1229
+Status: Accepted 2026-12. RFC: #1229
 
 ## Context
 The interface of release 3.x serves the agent loop: `/v1/agent`, the permission route and the
@@ -60,5 +60,5 @@ Part 3, section 3.14, gives the security rules.
 - Each request needs a key, except on `/health`, `/ready` and `/version`. The security model changes.
 - The second client and the third client that `atlas connect` has settings for are open. The tier-1
   client of [ADR 0021](0021-a-client-is-a-data-file.md) is the first.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner.
+- Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).
