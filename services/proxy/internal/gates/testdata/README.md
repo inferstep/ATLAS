@@ -54,3 +54,19 @@ From `services/proxy`, run the public replay in both switch positions:
 To repeat the private replay, set `ATLAS_FORM_CALIBRATION` to the selected calibration folder containing `runs.jsonl` and `requests/`:
 
     go test -count=1 -run TestCalibrationReplay -v ./internal/gates
+
+## Replay result
+
+| Replay measure | Gate off | Gate on |
+|---|---:|---:|
+| Recorded incomplete calls flagged | 0/3 | 3/3 |
+| Recorded empty replies flagged | 0/29 | 29/29 |
+| Valid recorded calls changed or flagged | 0/689 | 0/689 |
+| Valid recorded text replies changed or flagged | 0/89 | 0/89 |
+| Historical reconstructions flagged | 0/9 | 9/9 |
+| Additional invalid public cases flagged | 0/19 | 19/19 |
+| Valid public controls changed or flagged | 0/4 | 0/4 |
+
+Each public case gave the same verdict in complete and streamed form.
+The private replay used the recorded stream fragments. All 48 source file digests matched.
+Both runs used zero engine calls. Endpoint delivery and repair measurements belong to the second part of #1141.
