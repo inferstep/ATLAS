@@ -1,7 +1,7 @@
 # golang:1.27-alpine — digest-pinned for reproducible builds (Dependabot maintains)
 FROM docker.io/golang:1.27-alpine@sha256:eb61c3873c97416fff0116553fff65d67a3549f72e11d9758849a689cdd8b523 AS builder
 WORKDIR /build
-COPY go.mod ./
+COPY go.mod go.sum ./
 COPY *.go ./
 COPY internal ./internal
 
