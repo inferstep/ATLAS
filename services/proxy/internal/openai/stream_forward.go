@@ -16,7 +16,7 @@ import (
 // Forward closes the body and waits for the reader before it returns.
 func (s Stream) Forward(ctx context.Context, w http.ResponseWriter, body io.ReadCloser) error {
 	return s.run(ctx, w, "waiting for engine", body.Close, func(_ context.Context, send sendEvent) (streamEvent, error) {
-		return forwardFrames(body, send)
+		return s.forwardFrames(body, send)
 	})
 }
 
@@ -35,14 +35,14 @@ func (s Stream) ForwardQueued(ctx context.Context, w http.ResponseWriter, wait f
 		if err != nil {
 			return streamEvent{}, err
 		}
-		return readQueuedResponse(ctx, resp, send)
+		return s.readQueuedResponse(ctx, resp, send)
 	})
 }
 
 // ErrEngineRejected identifies a chat rejection after the stream headers were sent.
 var ErrEngineRejected = errors.New("the engine rejected the request")
 
-func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent) (last streamEvent, err error) {
+func (s Stream) readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent) (last streamEvent, err error) {
 	// The body arrives after the writer starts. Close it even if cancellation races with its arrival.
 	closeBody := sync.OnceValue(resp.Body.Close)
 	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
@@ -51,7 +51,7 @@ func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent
 		err = errors.Join(err, closeBody())
 	}()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return forwardFrames(resp.Body, send)
+		return s.forwardFrames(resp.Body, send)
 	}
 
 	// Keep the engine's error fields, including context limits. Compact JSON fits one data line.
@@ -59,7 +59,7 @@ func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent
 	if err != nil {
 		return streamEvent{}, err
 	}
-	if !hasEngineError(body) {
+	if !s.inspectEngineData(body) {
 		return streamEvent{}, ErrEngineRejected
 	}
 	var frame bytes.Buffer
@@ -71,10 +71,10 @@ func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent
 	return streamEvent{raw: frame.Bytes()}, ErrEngineRejected
 }
 
-func forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
+func (s Stream) forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
 	reader := bufio.NewReader(body)
 	for {
-		event, terminal, err := readEngineFrame(reader)
+		event, terminal, err := s.readEngineFrame(reader)
 		if err != nil || terminal {
 			return event, err
 		}
@@ -86,7 +86,7 @@ func forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
 
 // Keep the original lines, including comments and line endings. Only the data
 // fields decide whether this is the engine's final event.
-func readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
+func (s Stream) readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
 	var frame, data bytes.Buffer
 	for {
 		start := frame.Len()
@@ -98,7 +98,7 @@ func readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
 		}
 		line := bytes.TrimRight(frame.Bytes()[start:], "\r\n")
 		if len(line) == 0 {
-			terminal, err := terminalData(data.Bytes())
+			terminal, err := s.terminalData(data.Bytes())
 			return streamEvent{raw: frame.Bytes(), rawHasData: data.Len() > 0}, terminal, err
 		}
 		field, value, _ := bytes.Cut(line, []byte(":"))
@@ -133,18 +133,24 @@ func readEngineLine(reader *bufio.Reader, frame *bytes.Buffer) error {
 	}
 }
 
-func terminalData(data []byte) (bool, error) {
+func (s Stream) terminalData(data []byte) (bool, error) {
 	data = bytes.TrimSpace(data)
 	if bytes.Equal(data, []byte("[DONE]")) {
 		return true, nil
 	}
-	if hasEngineError(data) {
+	if s.inspectEngineData(data) {
 		return true, errors.New("engine sent an error event")
 	}
 	return false, nil
 }
 
-func hasEngineError(data []byte) bool {
+func (s Stream) inspectEngineData(data []byte) (hasError bool) {
 	var fields map[string]json.RawMessage
-	return json.Unmarshal(data, &fields) == nil && bytes.HasPrefix(fields["error"], []byte("{"))
+	if json.Unmarshal(data, &fields) == nil {
+		if s.RecordTimings != nil && fields["timings"] != nil {
+			s.RecordTimings(fields["timings"])
+		}
+		return bytes.HasPrefix(fields["error"], []byte("{"))
+	}
+	return false
 }

@@ -18,11 +18,12 @@ const idleInterval = 15 * time.Second
 
 // Stream supplies stable metadata for the chunks ATLAS creates.
 type Stream struct {
-	ID      string
-	Model   string
-	Created int64
-	Options *StreamOptions
-	clock   *streamClock
+	ID            string
+	Model         string
+	Created       int64
+	Options       *StreamOptions
+	RecordTimings func(json.RawMessage) // Optional observer of the engine's timing object in forwarded events.
+	clock         *streamClock
 }
 
 type streamClock struct {

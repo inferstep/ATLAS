@@ -16,6 +16,7 @@ The C1 collection is in the [session supply report](context-replay-session-suppl
 
 A third experiment replayed the title request of script 3 with seed 11. It reached the output limit in 3 of 3 replays.
 See [Title request replay](#title-request-replay-script-3-with-seed-11).
+The endpoint later preserved both control titles and stopped seed 11 at 1,024 tokens. [Phase 2 title limit](#phase-2-title-limit)
 
 ## The rule and the script
 
@@ -464,3 +465,83 @@ The second replay did the three points of the first replay: the replay with seed
 - Find why the model generates empty thinking parts at the two replayed points.
 - Replay the other 27 silent replies of P0-5 arm C and the 6 of the other record sets, or find a rule that decides the cause from the recorded stream.
 - Decide the repair: a reply that is a run of empty thinking parts uses the output limit and gives the client no event.
+
+## Phase 2 title limit
+
+The endpoint preserved both control titles. It stopped seed 11 at 1,024 generated tokens, saving 3,072 tokens against each archived replay.
+
+### Three seeds on an empty cache
+
+The client was OpenCode 2.2.7. We sent script 3, request 1, through the registered `POST /v1/chat/completions` route.
+The original client bodies for seeds 9 and 10 were identical. Both requested streaming and usage counts. Neither supplied tools or an output limit.
+We added only the sampler seed. The endpoint supplied the output limit and requested slot 1.
+
+The engine used build `b12921-08dc1cea9` and the archived two-slot configuration.
+The runtime image digest was `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb`.
+We verified the Gemma 4 12B Q4_K_M model file against SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`.
+Before each seed, we erased both engine slots. Every reply reported 501 prompt tokens and zero cached tokens.
+The endpoint log gave the requested slot. The engine task log gave the actual slot. Elapsed time includes the full streamed reply.
+
+| Seed | Archived output tokens | Endpoint output tokens | Elapsed seconds | Endpoint finish | Actual slot | Visible title |
+| ---: | ---: | ---: | ---: | --- | ---: | --- |
+| 9 | 574 | 574 | 13.016 | `stop` | 1 | 21 characters, same as archived |
+| 10 | 765 | 765 | 17.244 | `stop` | 1 | 25 characters, same as archived |
+| 11 | 4,096 | 1,024 | 23.224 | `length` | 1 | Empty |
+
+The archived controls stopped normally with the same titles. The original collection took 13.294 seconds for seed 9 and 17.549 seconds for seed 10.
+The archived seed 11 hit the 4,096-token limit three times. Each stream had an empty title.
+Its exact repetition started at token 2,390. The new limit stopped generation before that point. [Archived replay and engine settings](#title-request-replay-script-3-with-seed-11)
+
+### Work cache
+
+We replayed the two work requests from the published cache probe through the endpoint.
+Each sequence began with an empty cache. All probe requests enabled prompt caching and generated one token.
+The one-slot run used 32,768 context tokens and disabled the host prompt cache, as in the reference probe.
+The work requests selected slot 0. The endpoint selected the slot for the inserted title.
+The last two columns give the engine's reported cached tokens on the next work request. [Reference probe](prompt-cache-replay.md)
+
+| Configured slots | Requested title slot | Actual title slot | Without title | With title |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 5,094 | 0 |
+| 2 | 1 | 1 | 5,094 | 5,094 |
+
+The title request record flags possible displacement when it uses slot 0.
+The separate `cached_prompt_tokens` field records the title's own `timings.cache_n`. Only the comparison on the next work request measures lost reuse.
+For complete replies of 1 MiB or more, the endpoint skips the timing record and forwards the entire reply.
+
+The first booking (`gpu-VD8R5R`) reproduced all three title outcomes.
+Its synthetic next-work request reused zero tokens both with and without an inserted title.
+That comparison could not measure displacement. The table uses the reference work requests from the confirmation booking (`gpu-KNCE2R`).
+
+### Verification
+
+After the measurements, the work branch added progress messages for queued streams.
+We compared the measured and integrated handlers with a recording engine.
+For each of the three original requests, both handlers sent identical bytes to the engine and forwarded the archived stream in full.
+This comparison checked transport behavior. The elapsed times above come from the model booking.
+
+The private confirmation driver reads request 1 from the original `c03-A-s9.jsonl` and `c03-A-s10.jsonl` recordings.
+The comparison driver at private suite commit `7c273052` supplies the archived controls. Its prepared replay body already contains a 4,096-token limit.
+The private evidence has these SHA-256 fingerprints.
+
+| File | SHA-256 |
+| --- | --- |
+| Confirmation script (`confirm.sh`) | `f008fe82ec52426551200ddbcda854bce98e74a26e3f4f5a216394527f55b4da` |
+| Comparison driver (`confirm.py`) | `f07a4babad78cef1c73630861eb26fc341efba31c41cd670ae684071692a255d` |
+| One-slot results | `1668acea4eba18f89a99e4a1b6b11cb88b82d19d40e35ba99d4946a23a45ef64` |
+| Two-slot results | `16a9d6ab687b5cb08b70274402aef593a66ecd3c2730e30af0fc4e1d40f05512` |
+
+Set `REPLAY_DRIVER` to the confirmation script on the evaluation machine.
+
+```sh
+gemba-gpu-run --minutes 10 --on-vm -- bash "$REPLAY_DRIVER"
+```
+
+The public fixture keeps the exact recorded system prompt and replaces the user conversation. Run these checks from the repository root.
+
+```sh
+(cd services/proxy && GOTOOLCHAIN=go1.26.12 go test -race -count=1 -run 'Test(RecordedTitle|Title|LargeTitle)' ./internal/endpoint)
+(cd services/proxy && GOTOOLCHAIN=go1.26.12 go test -race -count=1 ./...)
+python3 -m pytest -q tests/infrastructure/supply/test_conformance_privacy.py
+make verify
+```

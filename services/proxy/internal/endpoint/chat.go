@@ -23,13 +23,15 @@ import (
 const chatPath = "/v1/chat/completions"
 
 type ChatCompletions struct {
-	ClientKey     func() string // Returns the current client key, or an empty string if unavailable.
-	EngineURL     string        // Base URL of the engine.
-	EngineKey     string
-	Transport     http.RoundTripper // nil uses http.DefaultTransport.
-	Sessions      *session.Store    // Shared by all agent turns on this route.
-	Logger        *slog.Logger      // nil uses the default request log.
-	SessionHeader string            // The client profile can name one header for session identity.
+	ClientKey         func() string // Returns the current client key, or an empty string if unavailable.
+	EngineURL         string        // Base URL of the engine.
+	EngineKey         string
+	Transport         http.RoundTripper // nil uses http.DefaultTransport.
+	Sessions          *session.Store    // Shared by all agent turns on this route.
+	Logger            *slog.Logger      // nil uses the default request log.
+	SessionHeader     string            // The client profile can name one header for session identity.
+	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
+	EngineSlots       int               // Configured engine slot count. Defaults to one.
 }
 
 func (h ChatCompletions) Register(mux *http.ServeMux) {
@@ -65,6 +67,7 @@ type chatFields struct {
 	Tools         []json.RawMessage     `json:"tools"`
 	Stream        bool                  `json:"stream"`
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
+	title         bool
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -159,6 +162,11 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 }
 
 func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte) {
+	body, err := h.routeTitle(id, fields, body)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "server_error", "Could not prepare the title request.")
+		return
+	}
 	started := time.Now()
 	outcome := "engine_unavailable"
 	defer func() { h.recordStage(id, "engine", started, outcome) }()
@@ -172,8 +180,13 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		return
 	}
 	outcome = "complete"
+	var recordTimings func(json.RawMessage)
+	if fields.title && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		recordTimings = func(raw json.RawMessage) { h.recordTitleCache(id, raw) }
+	}
 	if fields.Stream && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
+		stream.RecordTimings = recordTimings
 		outcome = streamOutcome(stream.Forward(ctx, w, resp.Body))
 		return
 	}
@@ -181,7 +194,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	if resp.StatusCode >= 300 {
 		outcome = "engine_rejected"
 	}
-	if err := copyComplete(w, resp); err != nil {
+	if err := copyComplete(w, resp, recordTimings); err != nil {
 		outcome = "engine_error"
 		if ctx.Err() != nil {
 			outcome = "client_gone"
@@ -265,12 +278,15 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 	return transport.RoundTrip(req)
 }
 
-func copyComplete(w http.ResponseWriter, resp *http.Response) error {
+func copyComplete(w http.ResponseWriter, resp *http.Response, recordTimings func(json.RawMessage)) error {
 	w.Header()["Content-Type"] = resp.Header.Values("Content-Type")
 	if encoding := resp.Header.Get("Content-Encoding"); encoding != "" {
 		w.Header().Set("Content-Encoding", encoding)
 	}
 	w.WriteHeader(resp.StatusCode)
+	if recordTimings != nil {
+		return copyTitleReply(w, resp.Body, recordTimings)
+	}
 	_, err := io.Copy(w, resp.Body)
 	return err
 }
