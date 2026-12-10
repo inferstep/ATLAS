@@ -79,19 +79,76 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
-	if len(fields.Tools) > 0 {
-		key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
-		wait := time.Now()
-		request := openai.Request{Model: fields.Model, Messages: fields.Messages}
-		turn, err := h.Sessions.BeginRequest(r.Context(), session.AgentTurn, key, request)
+	ctx := r.Context()
+	if len(fields.Tools) == 0 {
+		h.forward(ctx, w, id, &fields, body)
+		return
+	}
+	key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
+	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
+	wait := time.Now()
+	if ctx.Err() != nil {
+		h.recordStage(id, "session_wait", wait, "client_gone")
+		return
+	}
+	turn, _ := h.Sessions.TryBeginRequest(key, request)
+	if turn == nil && fields.Stream {
+		switch h.readiness(ctx) {
+		case http.StatusOK:
+			stream := openai.Stream{ID: id, Model: fields.Model, Created: wait.Unix(), Options: fields.StreamOptions}
+			h.forwardQueued(ctx, w, stream, key, request, body, wait)
+			return
+		case http.StatusNotFound, http.StatusMethodNotAllowed:
+			// Engines without /health use the chat status before committing the response.
+		default:
+			if ctx.Err() != nil {
+				h.recordStage(id, "session_wait", wait, "client_gone")
+				return
+			}
+			h.recordStage(id, "session_wait", wait, "engine_unavailable")
+			engineUnavailable(w)
+			return
+		}
+	}
+	if turn == nil {
+		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
 			h.recordStage(id, "session_wait", wait, "client_gone")
 			return
 		}
-		defer turn.Close()
-		h.recordStage(id, "session_wait", wait, "acquired")
 	}
-	h.forward(r.Context(), w, id, &fields, body)
+	defer turn.Close()
+	h.recordStage(id, "session_wait", wait, "acquired")
+	h.forward(ctx, w, id, &fields, body)
+}
+
+func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
+	key session.Key, request openai.Request, body []byte, wait time.Time,
+) {
+	var turn *session.Turn
+	// ForwardQueued joins the producer before the handler releases the session.
+	defer func() {
+		if turn != nil {
+			turn.Close()
+		}
+	}()
+	var started time.Time
+	err := stream.ForwardQueued(ctx, w, func(ctx context.Context) error {
+		var err error
+		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
+		if err == nil {
+			started = time.Now()
+			h.recordStage(stream.ID, "session_wait", wait, "acquired")
+		}
+		return err
+	}, func(ctx context.Context) (*http.Response, error) {
+		return h.callEngine(ctx, body)
+	})
+	if turn == nil {
+		h.recordStage(stream.ID, "session_wait", wait, "client_gone")
+		return
+	}
+	h.recordStage(stream.ID, "engine", started, streamOutcome(err))
 }
 
 func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte) {
@@ -107,21 +164,10 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		engineUnavailable(w)
 		return
 	}
-	if resp.StatusCode == http.StatusServiceUnavailable {
-		_ = resp.Body.Close()
-		engineUnavailable(w)
-		return
-	}
 	outcome = "complete"
 	if fields.Stream && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
-		err := stream.Forward(ctx, w, resp.Body)
-		switch {
-		case errors.Is(err, context.Canceled), errors.Is(err, openai.ErrClientWrite):
-			outcome = "client_gone"
-		case err != nil:
-			outcome = "engine_error"
-		}
+		outcome = streamOutcome(stream.Forward(ctx, w, resp.Body))
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -141,13 +187,54 @@ func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcom
 	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", time.Since(started).Milliseconds(), "outcome", outcome)
 }
 
+var errEngineUnavailable = errors.New("engine unavailable")
+
+func streamOutcome(err error) string {
+	switch {
+	case err == nil:
+		return "complete"
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.Is(err, openai.ErrClientWrite):
+		return "client_gone"
+	case errors.Is(err, errEngineUnavailable):
+		return "engine_unavailable"
+	case errors.Is(err, openai.ErrEngineRejected):
+		return "engine_rejected"
+	default:
+		return "engine_error"
+	}
+}
+
+func (h ChatCompletions) readiness(ctx context.Context) int {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resp, err := h.engineRequest(ctx, http.MethodGet, "/health", nil)
+	if err != nil {
+		return 0
+	}
+	_ = resp.Body.Close() // Only the status is needed for readiness.
+	return resp.StatusCode
+}
+
 func (h ChatCompletions) callEngine(ctx context.Context, body []byte) (*http.Response, error) {
-	engineURL := strings.TrimRight(h.EngineURL, "/") + chatPath
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, engineURL, bytes.NewReader(body))
+	resp, err := h.engineRequest(ctx, http.MethodPost, chatPath, bytes.NewReader(body))
+	if err != nil {
+		return nil, errEngineUnavailable
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		_ = resp.Body.Close()
+		return nil, errEngineUnavailable
+	}
+	return resp, nil
+}
+
+func (h ChatCompletions) engineRequest(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(h.EngineURL, "/")+path, body)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Accept-Encoding", "identity")
 	if h.EngineKey != "" {
 		req.Header.Set("Authorization", "Bearer "+h.EngineKey)

@@ -39,7 +39,7 @@ type SelectedReply struct {
 func (s Stream) WriteManaged(ctx context.Context, w http.ResponseWriter, thinking bool,
 	produce func(context.Context, func(Progress) error) (SelectedReply, error),
 ) error {
-	return s.run(ctx, w, nil, func(ctx context.Context, send sendEvent) (streamEvent, error) {
+	return s.run(ctx, w, "waiting for engine", nil, func(ctx context.Context, send sendEvent) (streamEvent, error) {
 		reply, err := produce(ctx, func(p Progress) error {
 			if !thinking {
 				p.Reasoning = ""

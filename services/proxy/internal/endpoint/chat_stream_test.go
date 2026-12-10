@@ -95,6 +95,11 @@ type stageRecord struct {
 
 func engineRecord(t *testing.T, log *bytes.Buffer, id string) stageRecord {
 	t.Helper()
+	return requestStage(t, log, id, "engine")
+}
+
+func requestStage(t *testing.T, log *bytes.Buffer, id, stage string) stageRecord {
+	t.Helper()
 	var records []stageRecord
 	decoder := json.NewDecoder(bytes.NewReader(log.Bytes()))
 	for decoder.More() {
@@ -102,12 +107,12 @@ func engineRecord(t *testing.T, log *bytes.Buffer, id string) stageRecord {
 		if err := decoder.Decode(&row); err != nil {
 			t.Fatal(err)
 		}
-		if row.Stage == "engine" && row.ID == id {
+		if row.Stage == stage && row.ID == id {
 			records = append(records, row)
 		}
 	}
 	if len(records) != 1 {
-		t.Fatalf("engine records for %q = %v", id, records)
+		t.Fatalf("%s records for %q = %v", stage, id, records)
 	}
 	return records[0]
 }

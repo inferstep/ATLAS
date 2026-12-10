@@ -46,7 +46,7 @@ type streamResult struct {
 
 // Only the request goroutine writes to the client. A producer can block on
 // engine input while the writer reports silence or detects a disconnect.
-func (s Stream) run(ctx context.Context, w http.ResponseWriter, closeBody func() error,
+func (s Stream) run(ctx context.Context, w http.ResponseWriter, stage string, closeBody func() error,
 	produce func(context.Context, sendEvent) (streamEvent, error),
 ) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
@@ -59,7 +59,7 @@ func (s Stream) run(ctx context.Context, w http.ResponseWriter, closeBody func()
 		}
 		producer.Wait()
 	}()
-	out := streamWriter{Stream: s, ctx: ctx, w: w, stage: Progress{Stage: "waiting for engine"}}
+	out := streamWriter{Stream: s, ctx: ctx, w: w, stage: Progress{Stage: stage}}
 	w.Header().Set("Content-Type", "text/event-stream")
 	if err := http.NewResponseController(w).Flush(); err != nil {
 		return errors.Join(ErrClientWrite, err)

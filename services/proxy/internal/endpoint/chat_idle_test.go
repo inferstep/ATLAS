@@ -6,7 +6,6 @@ package endpoint
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -64,6 +63,7 @@ func TestRegisteredStreamIdleIntervals(t *testing.T) {
 		done := startTimedChat(w, body, "text/event-stream", request, slog.New(slog.NewJSONHandler(&log, nil)))
 		synctest.Wait()
 
+		id := w.Header().Get("X-Request-ID")
 		time.Sleep(15*time.Second - time.Nanosecond)
 		synctest.Wait()
 		if len(w.frames) != 0 {
@@ -71,10 +71,10 @@ func TestRegisteredStreamIdleIntervals(t *testing.T) {
 		}
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
-		checkIdleFrame(t, w.frames, 15)
+		checkProgressFrame(t, w.frames, id, "waiting for engine, 15 s")
 		time.Sleep(15 * time.Second)
 		synctest.Wait()
-		checkIdleFrame(t, w.frames, 30)
+		checkProgressFrame(t, w.frames, id, "waiting for engine, 30 s")
 
 		time.Sleep(5 * time.Second)
 		const data = "data: " + `{"choices":[{"delta":{"content":"a"}}]}` + "\n\n"
@@ -92,10 +92,10 @@ func TestRegisteredStreamIdleIntervals(t *testing.T) {
 		}
 		time.Sleep(5 * time.Second)
 		synctest.Wait()
-		checkIdleFrame(t, w.frames, 15)
+		checkProgressFrame(t, w.frames, id, "waiting for engine, 15 s")
 		time.Sleep(15 * time.Second)
 		synctest.Wait()
-		checkIdleFrame(t, w.frames, 30)
+		checkProgressFrame(t, w.frames, id, "waiting for engine, 30 s")
 
 		const finish = "data: " + `{"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n"
 		io.WriteString(engine, finish+"data: [DONE]\n\n")
@@ -113,20 +113,21 @@ func TestRegisteredStreamIdleIntervals(t *testing.T) {
 	})
 }
 
-func checkIdleFrame(t *testing.T, frames <-chan string, seconds int) {
+func checkProgressFrame(t *testing.T, frames <-chan string, id, label string) {
 	t.Helper()
 	if len(frames) != 1 {
-		t.Fatalf("at %d seconds of silence got %d frames", seconds, len(frames))
+		t.Fatalf("expected one flushed %q update, got %d", label, len(frames))
 	}
 	frame := <-frames
-	payload, ok := strings.CutPrefix(frame, "data: ")
+	data, ok := strings.CutPrefix(frame, "data: ")
 	var chunk openai.Chunk
-	if !ok || !strings.HasSuffix(payload, "\n\n") || json.Unmarshal([]byte(payload), &chunk) != nil || len(chunk.Choices) != 1 {
-		t.Fatalf("expected one idle update: %q", frame)
+	if !ok || !strings.HasSuffix(data, "\n\n") || json.Unmarshal([]byte(data), &chunk) != nil || len(chunk.Choices) != 1 {
+		t.Fatalf("invalid progress event: %q", frame)
 	}
-	want := fmt.Sprintf("\nATLAS: waiting for engine, %d s\n", seconds)
-	if chunk.Choices[0].Delta.ReasoningContent != want || chunk.Model != "test-model" || chunk.ID == "" {
-		t.Fatalf("idle update = %q", frame)
+	choice := chunk.Choices[0]
+	if id == "" || chunk.ID != id || chunk.Model != "test-model" || choice.Delta.ReasoningContent != "\nATLAS: "+label+"\n" ||
+		choice.Delta.Content != nil || choice.Delta.ToolCalls != nil || choice.FinishReason != nil {
+		t.Fatalf("unexpected progress event: %q", frame)
 	}
 }
 
