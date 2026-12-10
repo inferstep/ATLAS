@@ -11,6 +11,7 @@ import pytest
 EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
 sys.path.insert(0, str(EVAL))
 import phase0_compare as compare
+import phase0_relay
 from grading import Grade
 from phase0_relay import MODEL_ROUTE, SESSION_HEADER, Relay
 
@@ -42,6 +43,8 @@ def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, proba
         records = [work, dict(work)]
         if arm == "C" and passing != "ABC":
             records[1].update(elapsed_s=1.3, observed={"outcome": "fail"})
+        records.append(dict(kind="work", session="main", body={"messages": []}, unfinished=True,
+                            observed=records[1]["observed"], grader_state="UNCHECKED"))
         if arm != "A":
             records.append(dict(kind="engine_call", prompt_tokens=17000))
         with (folder / "runs.jsonl").open("w") as rows:
@@ -68,10 +71,13 @@ def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, proba
     assert "| F4 |  | moved to Phase 3 |" in result.stdout
     assert "two persons label the failed long runs" in result.stdout
     assert "not measured: the prototype adds no completion note" in result.stdout
+    arm_c = next(line for line in result.stdout.splitlines() if line.startswith("| C |"))
     if passing == "ABC":
+        assert "| 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |" in arm_c
         assert "| F3 | Mean task difference 0, p = 1 | does not hold |" in result.stdout
         assert "Pooled median seconds: A 1.1, C 1.1, p = 1 | does not hold" in result.stdout
     else:
+        assert "| 0 / 0 | 0 / 0 | 0 / 0 | 12 / 1 |" in arm_c
         assert "| F3 | Mean task difference 1, p = 1/16 | holds |" in result.stdout
         assert "| F6 | Pooled median seconds: A 1.1, C 1.2, p = 1/16 | holds |" in result.stdout
 
@@ -222,6 +228,49 @@ def test_overlapping_work_requests_keep_the_unchecked_action_separate_from_its_a
     for record in relay.records:
         compare.validate_request(record)
     assert compare.regressions(relay.records) == (0, 1)
+
+
+@pytest.mark.parametrize(("outcome", "expected"), [
+    ("pass", (0, 0)), ("fail", (1, 0)), ("grader_error", (0, 1)),
+])
+def test_client_breaks_before_the_relay_admits_the_next_request(monkeypatch, outcome: str, expected: tuple) -> None:
+    monkeypatch.setattr(phase0_relay, "FINISH_WAIT_S", 0)
+    checks = iter([Grade("pass", ""), Grade(outcome, ""), Grade(outcome, "")])
+
+    def copy_workspace():
+        snapshot = next(checks)
+        return lambda: snapshot
+
+    relay = Relay("", "", 1, 10, 100, 10, copy_workspace)
+    headers, body = {SESSION_HEADER: "same"}, {"messages": [], "tools": [{"type": "function"}]}
+    first = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay.observe(first)
+    assert relay.admit(first)
+    usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+    reply = json.dumps({"choices": [{"message": {"tool_calls": [{"id": "1"}]}}], "usage": usage})
+    assert relay.complete(first, 200, reply, 1)
+    relay.end_turn(first)
+
+    second = relay.arrive(MODEL_ROUTE, headers, body, False)
+    relay.observe(second)
+    relay.finish(client_broke=True)
+
+    assert second["unfinished"] is True and "call" not in second and "calls_before" not in second
+    assert second["grader_state"] == "UNCHECKED" and "grade" not in second
+    assert first["grade"] is second["observed"]
+    for record in relay.records:
+        compare.validate_request(record)
+    assert compare.regressions(relay.records) == expected
+    for record in relay.records:
+        del record["grader_state"]
+    assert compare.regressions(relay.records) == expected
+
+
+@pytest.mark.parametrize(("marker", "value"), [("call", 1), ("calls_before", 0)])
+def test_unfinished_admitted_request_still_needs_an_action_grade(marker: str, value: int) -> None:
+    work = {"kind": "work", "unfinished": True, "grader_state": "UNCHECKED",
+            "observed": {"outcome": "pass"}, marker: value}
+    assert compare.regressions([work]) == (0, 1)
 
 
 def test_a_side_call_cannot_use_its_arrival_grade_as_its_post_action_state() -> None:

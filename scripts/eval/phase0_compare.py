@@ -192,8 +192,10 @@ def validate_request(record: dict) -> None:
 
 
 def missing_work_grade(record: dict) -> bool:
-    """A refused request has only an arrival check. Completed work also needs an action check."""
-    if "refused" in record:
+    """Only admitted work needs a post-action check."""
+    if "refused" in record or (
+        record.get("unfinished") and "call" not in record and "calls_before" not in record
+    ):
         return False
     if "grader_state" in record:
         return record["grader_state"] == GraderState.UNCHECKED
