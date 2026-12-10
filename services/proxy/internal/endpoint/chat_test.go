@@ -294,6 +294,7 @@ func TestClosesEngineBody(t *testing.T) {
 		body := &observedBody{Reader: strings.NewReader("{}")}
 		h := ChatCompletions{
 			ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid",
+			Sessions: session.NewStore(session.Options{DataDir: t.TempDir()}),
 			Transport: transportFunc(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: status, Body: body}, nil
 			}),
