@@ -63,8 +63,12 @@ func TestCallEvidence(t *testing.T) {
 	proposal := call
 	proposal.Function.Arguments = `{ "line": 3, "path": "a" }`
 	gate := LoopGate{Enabled: true}
-	if err := gate.CheckCalls([]Execution{first, second}, []openai.ToolCall{proposal}); err == nil {
-		t.Fatal("equivalent arguments passed")
+	different := proposal
+	different.Function.Arguments = `{"path":"b","line":3}`
+	failure := gate.CheckCalls([]Execution{first, second}, []openai.ToolCall{different, proposal})
+	if failure == nil || failure.Call != 2 || failure.Check != "loop" ||
+		failure.Reason != `tool "read" already ran twice with the same arguments and the same result` {
+		t.Fatalf("wrong repair reason for the second proposal: %+v", failure)
 	}
 	for _, test := range []struct {
 		name   string
