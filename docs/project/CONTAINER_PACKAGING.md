@@ -34,7 +34,7 @@ for those two groups (`ATLAS_VIDEO_GID`, `ATLAS_RENDER_GID`): a name resolves in
 the image, and the device nodes belong to the host's numbers.
 
 The inference images declare no `USER`, so whoever starts one chooses the account,
-and a bare `docker run` is root. A compose file from before 3.2.0 sets no user
+and a bare `docker run` is root. A compose file from before 4.0.0 sets no user
 for llama-server: with a `USER` in the image, that stack could not read its token
 and would run with internal auth off.
 

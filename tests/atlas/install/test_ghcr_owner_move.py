@@ -63,7 +63,7 @@ def test_a_moving_tag_moves_the_legacy_owner(tmp_path, tag):
     assert "ATLAS_MODEL_FILE=m.gguf\n" in text
 
 
-@pytest.mark.parametrize("tag", ["3.1.3", "v3.1.3", "3.2.0-rc.1"])
+@pytest.mark.parametrize("tag", ["3.1.3", "v3.1.3", "4.0.0-rc.1"])
 def test_a_release_pin_keeps_the_legacy_owner(tmp_path, tag):
     path = _env(tmp_path, tag=tag)
     before = path.read_bytes()
@@ -140,7 +140,7 @@ class _Steps:
 def test_upgrade_moves_the_owner_before_verifying(tmp_path):
     _env(tmp_path, tag="3.1.3")
     steps = _Steps(str(tmp_path))
-    res = eng.run_upgrade(str(tmp_path), "3.2.0", steps.build(), "s1")
+    res = eng.run_upgrade(str(tmp_path), "4.0.0", steps.build(), "s1")
     assert res["status"] == "upgraded"
     assert steps.seen[0] == ("verify", "inferstep")
     assert _owner_in(tmp_path / ".env") == "inferstep"
@@ -151,7 +151,7 @@ def test_a_failed_upgrade_puts_the_legacy_owner_back(tmp_path):
     _env(tmp_path, tag="3.1.3")
     steps = _Steps(str(tmp_path), fail_on="pull").build()
     with pytest.raises(eng.UpgradeError):
-        eng.run_upgrade(str(tmp_path), "3.2.0", steps, "s2")
+        eng.run_upgrade(str(tmp_path), "4.0.0", steps, "s2")
     assert _owner_in(tmp_path / ".env") == "itigges22"
     assert eng.read_env_tag(str(tmp_path)) == "3.1.3"
 
@@ -159,7 +159,7 @@ def test_a_failed_upgrade_puts_the_legacy_owner_back(tmp_path):
 def test_rollback_puts_the_legacy_owner_back(tmp_path):
     _env(tmp_path, tag="3.1.3")
     steps = _Steps(str(tmp_path))
-    eng.run_upgrade(str(tmp_path), "3.2.0", steps.build(), "s3")
+    eng.run_upgrade(str(tmp_path), "4.0.0", steps.build(), "s3")
     eng.run_rollback(str(tmp_path), steps.build())
     assert _owner_in(tmp_path / ".env") == "itigges22"
     assert eng.read_env_tag(str(tmp_path)) == "3.1.3"
@@ -189,7 +189,7 @@ def test_target_images_use_the_env_owner(tmp_path, monkeypatch):
         raise OSError("compose unavailable (simulated)")
 
     monkeypatch.setattr(up.compose_config, "command", no_compose)
-    refs = up._target_images(str(tmp_path), "3.2.0")
+    refs = up._target_images(str(tmp_path), "4.0.0")
     assert refs
     assert all(r.startswith("ghcr.io/myfork/") for r in refs)
 
@@ -282,7 +282,7 @@ def test_bootstrap_keeps_a_release_pin_and_a_shell_owner(tmp_path):
 
 @needs_bash
 @pytest.mark.parametrize("tag", ["latest", "dev", "", "main", "3.1.3",
-                                 "v3.1.3", "3.2.0-rc.1"])
+                                 "v3.1.3", "4.0.0-rc.1"])
 def test_bootstrap_and_config_migrate_follow_the_same_rule(tmp_path, tag):
     path = _env(tmp_path, tag=tag)
     expect = eng.legacy_ghcr_owner_applies(

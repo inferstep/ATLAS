@@ -48,7 +48,7 @@ Limits:
 It reads git only: no token and no network. The release owner runs it as one
 step of a release, reads the section, and edits it by hand where needed.
 
-Usage: release_changelog.py --version 3.2.0 [--name NAME] [--since v3.1.6] [--to COMMIT] [--date 2026-11-01] [--write]
+Usage: release_changelog.py --version 4.0.0 [--name NAME] [--since v3.1.6] [--to COMMIT] [--date 2026-11-01] [--write]
        release_changelog.py --check FILE
 
 Without --write it prints the section. With --write it puts the section into
@@ -388,7 +388,7 @@ def checked(pull_request: str) -> int:
 def parse(argv: list | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--version", help="the version of the release, as in 3.2.0")
+    mode.add_argument("--version", help="the version of the release, as in 4.0.0")
     mode.add_argument("--check", metavar="FILE",
                       help="check one pull request: its title on the first line, then its text; - reads stdin")
     parser.add_argument("--name", default="", help="the name of the release line, when the heading carries one")
@@ -412,7 +412,7 @@ def main(argv: list | None = None) -> int:
     path = args.root / "CHANGELOG.md"
     try:
         if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?", args.version):
-            raise Unusable(f"`{args.version}` is not a version as in 3.2.0")
+            raise Unusable(f"`{args.version}` is not a version as in 4.0.0")
         since = args.since or last_release(args.root, args.to)
         found = commits(args.root, since, args.to)
         places = sort_out(found, changed_the_changelog(args.root, since, args.to))

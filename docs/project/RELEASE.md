@@ -141,10 +141,10 @@ hash status, backend, context size, and service image digests.
 - A supported release cannot be qualified while a required release gate is
   failed or unavailable.
 
-### Checks for 3.2.0 on ROCm, Vulkan and K3s
+### Checks for 4.0.0 on ROCm, Vulkan and K3s
 
 llama-server runs as a set account since this cycle, and this has not run on an
-AMD or a Vulkan GPU or on K3s. Before 3.2.0, on a host of each kind:
+AMD or a Vulkan GPU or on K3s. Before 4.0.0, on a host of each kind:
 
 - `atlas init` writes `ATLAS_VIDEO_GID`, `ATLAS_RENDER_GID` and
   `ATLAS_LLAMA_USER`, and llama-server, as the installing user, reaches the GPU
@@ -157,7 +157,7 @@ AMD or a Vulkan GPU or on K3s. Before 3.2.0, on a host of each kind:
 - On K3s, llama-server starts as uid 1001 from the template's `securityContext`
   and reaches the GPU.
 
-### Rollback check for 3.2.0
+### Rollback check for 4.0.0
 
 `atlas rollback` returns an install to the release that ran before the last
 `atlas upgrade`. It has not run on a real install since the images moved to
@@ -182,7 +182,7 @@ The code leaves these questions, which only a real run answers:
 - Every service has a `build:` section. When the pull fails, Compose may build
   the images from the checkout under the previous release's tag.
 - The rollback moves neither the checkout nor the CLI, so the previous images
-  run under the new compose file. The 3.2.0 one changes the embedding pooling
+  run under the new compose file. The 4.0.0 one changes the embedding pooling
   default and the users the services run as.
 
 The pass conditions below describe a correct rollback. Do not change them to
@@ -195,7 +195,7 @@ its follow-ups are finished:
 | Run | When | `PREV` | `PREV_OWNER` | `NEXT` |
 |---|---|---|---|---|
 | 1 | After the code-health work | `3.1.3` | `itigges22` | `3.1.7` |
-| 2 | Once the candidate is tagged (release process, step 2) | `3.1.7` | `inferstep` | `3.2.0-rc.N` |
+| 2 | Once the candidate is tagged (release process, step 2) | `3.1.7` | `inferstep` | `4.0.0-rc.N` |
 
 Each run has two cases:
 
@@ -223,7 +223,7 @@ variables.
 the containers of another install:
 
 ```bash
-PREV=3.1.3 PREV_OWNER=itigges22 NEXT=3.1.7   # run 2: PREV=3.1.7 PREV_OWNER=inferstep NEXT=3.2.0-rc.N
+PREV=3.1.3 PREV_OWNER=itigges22 NEXT=3.1.7   # run 2: PREV=3.1.7 PREV_OWNER=inferstep NEXT=4.0.0-rc.N
 CHECK=~/rollback-check/$NEXT
 export PYTHONUNBUFFERED=1   # keeps the CLI's lines in order with Docker's in the logs
 git clone https://github.com/inferstep/ATLAS.git "$CHECK/atlas-rollback"
@@ -371,6 +371,14 @@ own issue.
 
 ## Branches and versions
 
+`dev` is the 4.0 development line.
+Until 4.0.0 ships, `main` stays on 3.1.x and receives security fixes only.
+Release 3.2.0 will not ship. Release 4.0.0 will deliver a fully capable and reliable ATLAS.
+The release requires a full research-grade benchmark and proof that ATLAS can complete long tasks reliably.
+
+The 3.x agent loop receives security fixes only until its removal.
+[Architecture decision 0015](../adr/0015-the-agent-loop-is-deleted.md) schedules removal after the endpoint passes Phase 2 acceptance.
+
 | Branch | Job | Gets code by | Artifacts |
 |---|---|---|---|
 | `dev` | Integration | Pull requests, merged by the merge queue | `:dev` and a `:sha-<commit>` image per push |
@@ -389,9 +397,9 @@ time by what the release contains (semantic versioning):
 contract, or on-disk state, or dropping a supported backend. Breaking
 changes need an RFC (see [GOVERNANCE](../../.github/GOVERNANCE.md#proposals-rfc--adr--epic)).
 
-Image tags drop the `v`: the git tag `v3.2.0` publishes `:3.2.0`,
-`:v3.2.0` and `:3.2`. A release candidate `v3.2.0-rc.1` publishes
-`:3.2.0-rc.1` and `:v3.2.0-rc.1` only, never `:3.2` or `:latest`.
+Image tags drop the `v`: the git tag `v4.0.0` publishes `:4.0.0`,
+`:v4.0.0` and `:4.0`. A release candidate `v4.0.0-rc.1` publishes
+`:4.0.0-rc.1` and `:v4.0.0-rc.1` only, never `:4.0` or `:latest`.
 
 The changelog section of a release comes from the "What users will
 notice" part of each pull request since the last tag, through
@@ -464,7 +472,7 @@ without approval. Each promotion leaves a timestamped deployment record.
 [Release safety steps](#release-safety-steps) tells what the workflows do
 for the approval, the digests and the attestations.
 
-**Before the 3.2.0 candidate.** The live rules of `staging` and `main`
+**Before the 4.0.0 candidate.** The live rules of `staging` and `main`
 may still require `pytest (tests/v3)` and `pytest (tests/cli)`. These are
 the names that the test jobs had before their folders were renamed on
 `dev`. A `dev` commit reports `pytest (tests/v3-service)` and
@@ -544,9 +552,9 @@ say that 10 of 10 are the same as the live rulesets.
 
 **Rolling back images.** The `alias` option of `build-images` (run it
 manually from `main`; it also needs `production` approval) repoints every
-service's tag at an earlier one, e.g. `alias_tag: 3.2.0=latest` puts
-`:latest` back on 3.2.0. Nothing is rebuilt.
-From 3.2.0, also give `alias_digests`: the six lines of the release's
+service's tag at an earlier one, e.g. `alias_tag: 4.0.0=latest` puts
+`:latest` back on 4.0.0. Nothing is rebuilt.
+From 4.0.0, also give `alias_digests`: the six lines of the release's
 `atlas-X.Y.Z-images.txt`, separated by spaces. Then no tag moves unless
 each source tag points at the digest in the file. With an empty
 `alias_digests`, the job does not compare digests. For example, the
@@ -555,14 +563,14 @@ commands below check the file's signature, as
 when the command before it passed:
 
 ```bash
-gh release download v3.2.0 --pattern 'atlas-3.2.0-images.txt*' &&
-cosign verify-blob --bundle atlas-3.2.0-images.txt.sigstore.json \
-  --certificate-identity https://github.com/inferstep/ATLAS/.github/workflows/release-files.yml@refs/tags/v3.2.0 \
+gh release download v4.0.0 --pattern 'atlas-4.0.0-images.txt*' &&
+cosign verify-blob --bundle atlas-4.0.0-images.txt.sigstore.json \
+  --certificate-identity https://github.com/inferstep/ATLAS/.github/workflows/release-files.yml@refs/tags/v4.0.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  atlas-3.2.0-images.txt &&
-digests=$(tr '\n' ' ' < atlas-3.2.0-images.txt) &&
+  atlas-4.0.0-images.txt &&
+digests=$(tr '\n' ' ' < atlas-4.0.0-images.txt) &&
 [ -n "$digests" ] &&
-gh workflow run build-images.yml --ref main -f alias_tag=3.2.0=latest \
+gh workflow run build-images.yml --ref main -f alias_tag=4.0.0=latest \
   -f alias_digests="$digests"
 ```
 
@@ -605,7 +613,7 @@ The `alias` job moves a tag by digest. It reads the digest of each of the
 six source tags, then copies those digests. With `alias_digests`, it moves
 no tag unless each source tag points at the digest given for its image.
 These two checks are in the `dev` copy of the workflow. Because `alias` runs
-from `main`, they apply from the 3.2.0 release. Until then, `alias` on
+from `main`, they apply from the 4.0.0 release. Until then, `alias` on
 `main` copies the source tag.
 
 ### Build attestation
@@ -633,7 +641,7 @@ gh attestation verify oci://ghcr.io/inferstep/atlas-<svc>@<digest> --repo infers
 
 Images up to 3.1.7 have no attestation. `dev` images since
 [#475](https://github.com/inferstep/ATLAS/pull/475) have one. Release images
-have one from 3.2.0, when the step gets to `main`.
+have one from 4.0.0, when the step gets to `main`.
 
 ## Hotfixes
 
@@ -701,21 +709,21 @@ git config gpg.ssh.allowedSignersFile .github/allowed_signers
 git verify-tag v1.2.0
 ```
 
-Verify a release's image list (from 3.2.0; download both files from the
+Verify a release's image list (from 4.0.0; download both files from the
 release page), then check any image against it:
 
 ```bash
-cosign verify-blob --bundle atlas-3.2.0-images.txt.sigstore.json \
-  --certificate-identity https://github.com/inferstep/ATLAS/.github/workflows/release-files.yml@refs/tags/v3.2.0 \
+cosign verify-blob --bundle atlas-4.0.0-images.txt.sigstore.json \
+  --certificate-identity https://github.com/inferstep/ATLAS/.github/workflows/release-files.yml@refs/tags/v4.0.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  atlas-3.2.0-images.txt
+  atlas-4.0.0-images.txt
 ```
 
 The tag at the end of `--certificate-identity` is the tag of the release
 that you check: `vX.Y.Z`, or `vX.Y.Z-rc.N` for a candidate. For the
-candidate `v3.2.0-rc.1`, the identity ends in
-`.../release-files.yml@refs/tags/v3.2.0-rc.1`, and the files are
-`atlas-3.2.0-rc.1-images.txt` and its bundle.
+candidate `v4.0.0-rc.1`, the identity ends in
+`.../release-files.yml@refs/tags/v4.0.0-rc.1`, and the files are
+`atlas-4.0.0-rc.1-images.txt` and its bundle.
 
 Release tags from [`v3.1.3`](https://github.com/inferstep/ATLAS/releases/tag/v3.1.3)
 on are signed with the key in `.github/allowed_signers`, so `git verify-tag`
