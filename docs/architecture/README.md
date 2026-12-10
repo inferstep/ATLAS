@@ -50,6 +50,16 @@ flowchart TB
 - A request can still fail. Examples: the API key is missing or wrong, or the engine is down.
 - A check that did not run is reported as "not run". It is never reported as a pass.
 
+## Level 0 streaming
+
+The registered chat handler checks the engine response before it sends stream headers.
+It forwards each complete engine frame as it arrives. After 15 seconds without data, it sends the stage and elapsed silence in `reasoning_content`.
+An engine failure after headers ends the stream with one error event. Clients differ in how they show it. [Client observations](../../tests/conformance/stream-failures/README.md)
+
+When a client disconnects, the handler closes the engine response and waits for the reader to stop.
+A request with tools holds its session until cleanup finishes. Other sessions and requests without tools can proceed.
+The response header `X-Request-ID` identifies the request in the stage log. Each entry gives the stage, duration in milliseconds, and outcome.
+
 ## Stored conversations
 
 The endpoint session package uses `~/.local/share/atlas/sessions/` by default.

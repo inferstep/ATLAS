@@ -1,0 +1,130 @@
+opencode 2.5.1 | error | exit 1
+> build · test-model
+Visible partial.
+! retrying (attempt 2): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 3): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 4): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 5): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 6): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 7): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 8): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 9): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 10): Fixture engine stopped.
+> build · test-model
+Visible partial.
+! retrying (attempt 11): Fixture engine stopped.
+> build · test-model
+Visible partial.
+Error: Fixture engine stopped.
+
+opencode 2.5.1 | cut | exit 1
+> build · test-model
+Visible partial.
+! retrying (attempt 2): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 3): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 4): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 5): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 6): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 7): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 8): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 9): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 10): unexpected EOF
+> build · test-model
+Visible partial.
+! retrying (attempt 11): unexpected EOF
+> build · test-model
+Visible partial.
+Error: unexpected EOF
+
+crush 1.0.0 | error | exit 1
+Visible partial.
+
+   ERROR
+
+  Agent processing failed: failed to start agent processing stream: retry error: stream error: Fixture engine
+  stopped..
+
+crush 1.0.0 | cut | exit 1
+Visible partial.
+
+   ERROR
+
+  Agent processing failed: failed to start agent processing stream: retry error: stream error: unexpected EOF.
+
+goose 1.62.0 | error | exit 1
+__( O)>  ● new session · openai test-model
+   \____)    <session> · <test folder>
+     L L     goose is ready
+Visible partial.
+error: Ran into this error: Server error: Fixture engine stopped. (provider request id: <request-id>).
+
+Please retry if you think this is a transient or recoverable error.
+
+Error: Ran into this error: Server error: Fixture engine stopped. (provider request id: <request-id>).
+
+Please retry if you think this is a transient or recoverable error.
+
+goose 1.62.0 | cut | exit 1
+__( O)>  ● new session · openai test-model
+   \____)    <session> · <test folder>
+     L L     goose is ready
+Visible partial.
+error: Ran into this error: Server error: unexpected EOF (provider request id: <request-id>).
+
+Please retry if you think this is a transient or recoverable error.
+
+Error: Ran into this error: Server error: unexpected EOF (provider request id: <request-id>).
+
+Please retry if you think this is a transient or recoverable error.
+
+qwen 0.29.8 | error | exit 1
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+[API Error: Fixture engine stopped. (request_id: <request-id>)]
+
+qwen 0.29.8 | cut | exit 1
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+Retrying provider attempt (0 buffered tool call(s) discarded; preserving delivered text) [kind=provider, reason=upstream-error-without-status].
+[API Error: unexpected EOF (request_id: <request-id>)]
+
+cline 3.0.76 | error | exit 1
+Visible partial.Visible partial.Visible partial.Visible partial.
+error: Fixture engine stopped.
+
+cline 3.0.76 | cut | exit 1
+Visible partial.Visible partial.Visible partial.Visible partial.
+error: unexpected EOF
