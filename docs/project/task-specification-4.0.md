@@ -23,7 +23,7 @@ The plan uses some words in other senses. This guide uses the words below.
 - **Client**: the program that owns the tools and the workspace (plan README, section 4). Both arms use the OpenCode program at a pinned version (7.3, lines 33 and 34).
 - **Engine**: the program that runs the model. It is `llama-server`, from the llama.cpp project (7.3, line 33).
 - **Slot window**: the 32,768 tokens of one engine slot. Each arm has two slots (7.3, line 40).
-- **Bare arm**: arm A in the plan. The client connects directly to the engine (7.3, line 33).
+- **Bare arm**: arm A of the plan. The client talks to the engine, with nothing between them (7.3, line 33).
   The measured Phase 0 runs use a relay between the client and the engine (gap A19).
 - **ATLAS arm**: arm B of the plan. The ATLAS 4.0 release candidate runs between the client and the engine (7.3, line 34).
 - **3.x arms**: the 3.x baseline arm (`baseline_arm.py`) and the 3.x ATLAS arm (`atlas_arm.py`), both in `scripts/eval/`. Neither uses OpenCode, and neither is arm A or arm B. The plan gives ATLAS 3.x no arm, because its agent loop is a different client (7.3, line 45).
@@ -123,10 +123,10 @@ The blank form below is the first JSON block of this guide. Each `null` in it ma
 | Key | What the author gives | Status |
 |---|---|---|
 | `id` | The task name. It is also the folder name. It is unique in the suite. | Read by the harness |
-| `mode` | Use `work` (decision 2). | The harness reads this field. The loader also accepts `question` ([`MODES`](../../scripts/eval/suite.py#L10) and harness README, line 25). |
+| `mode` | `work`. No other value is allowed (decision 2). | Read by the harness. The loader also accepts `question` ([`MODES`](../../scripts/eval/suite.py#L10); harness README, line 25). |
 | `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, line 26). | Read by the harness |
 | `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 110). |
-| `grader_timeout_s` | Give an explicit, positive whole number of seconds. This limit applies only to the check. A run has no time limit (7.3, line 43). | The harness reads this field. The loader uses 120 seconds when the field is absent ([`_load_task`](../../scripts/eval/suite.py#L94)). |
+| `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing ([`_load_task`](../../scripts/eval/suite.py#L94)). This guide allows no default. |
 | `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Required by Phase 0 |
 | `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Required by Phase 0 |
 | `stratum` | `short`, `medium` or `long` (section 4). | Copied into the Phase 0 run record |
@@ -353,7 +353,7 @@ Row 0.0 must do each of these before any task enters a split. Each item names th
 1. Read `limit_calls` and `limit_tokens` for each task. Do not give the suite one shared limit (gap B1).
 2. Give no run a time limit. Apply `grader_timeout_s` to the check only (gap B2; 7.3, line 43).
 3. Count every model call of each arm, including failed calls (decision 1). Use the Phase 0 relay for the call and token counts of arm A (gap B15). [Phase 0 counting rules](../../scripts/eval/README.md#the-two-counting-rules).
-4. Sum the total tokens of each model call of a run. Treat a call with no total as a harness error (gap B7; decision 17).
+4. Sum the total tokens of each model call of a run. Treat a call with no total as a measurement error (gap B7; decision 17).
 5. Check both accumulated counts against the task limits before forwarding a model call. Refuse the call when either count has reached its limit. A reply to an admitted call can take the run above the token limit (gap B8).
 6. Read message 1 from `prompt.md` and later messages from consecutively numbered files in `messages/`, starting at 2. Wait for the client to finish each message. Send the next message in the same session while the run limits permit (gap B5; 7.5, line 87).
 7. Start a new engine process, or clear the engine's slots, before each run (7.10, line 310).
@@ -428,12 +428,12 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 - **A16, a task with no stratum.** Some tasks fit no stratum. Decision 5 rejects them. For example, a task with fewer than 8,192 tokens and two obligations.
 - **A17, quick.** The plan says "in a short time" (7.4, line 60) and gives no number. Decision 3 uses a quarter of each limit.
 - **A18, time limits.** The plan says the held-out suite of today has a time limit in place of the call and token limits (7.4, line 49). Its block 2 has 24 held-out tasks (7.4, line 54). The plan also gives each run no time limit (7.3, line 43). This guide gives block 2 no status.
-
 - **A19, relay in the Phase 0 bare arm.** The plan requires a direct connection from the client to the engine (Part 7, section 7.3, line 33).
   The Phase 0 relay sits between them, so the measured path does not meet that rule.
   The relay sets the run seed. It caps the requested or default output allowance at the remaining token budget.
   It sets `stream_options.include_usage` to `true` only for streaming model requests.
   [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170) and [`Relay.upstream_request`](../../scripts/eval/phase0_relay.py#L309).
+
 ### Group B: harness gaps (row 0.0 closes them)
 
 This list records gaps in the 3.x harness. The Phase 0 updates below name the changes that closed a gap.
