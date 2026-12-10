@@ -1,6 +1,6 @@
 # ADR 0016: The engine is stock llama.cpp
 
-Status: Accepted 2026-12. RFC: #1223
+Status: Accepted 2026-12, revised 2026-12. RFC: #1223
 
 ## Context
 Until 1 Dec 2026, the default image of release 3.x built llama.cpp with the patch
@@ -18,12 +18,14 @@ On 1 December 2026, the default image changed to stock llama.cpp at the same rev
 On 1 December 2026, the stock image passed all six engine tests. The test for cache reuse sent
 the same prompt twice. On 2 December, that test used prompts with the same start and different
 endings. Five tests passed. The engine processed the shared start again, so the cache test failed.
-The cause was the setting `--ctx-checkpoints 0`. With `--ctx-checkpoints 8`
-([#1299](https://github.com/inferstep/ATLAS/pull/1299)), the stock image passes all six tests.
+On 6 December, a test found the cause: the setting `--ctx-checkpoints 0`.
+With `--ctx-checkpoints 8` ([#1299](https://github.com/inferstep/ATLAS/pull/1299)), the pin of
+that day and two newer llama.cpp releases each passed all six tests.
 [Engine test results](../reports/4.0/engine-conformance.md)
 
 On 6 December 2026, experiment E-1 moved the pin to llama.cpp v1.1.1
-([#1307](https://github.com/inferstep/ATLAS/pull/1307)). [E-1 report](../reports/4.0/experiment-e1-llama-pin.md)
+([#1307](https://github.com/inferstep/ATLAS/pull/1307)).
+[E-1 report](../reports/4.0/experiment-e1-llama-pin.md)
 
 ## Decision
 1. The default image builds stock llama.cpp without the hidden-state patch. The flags `--embeddings`
@@ -64,5 +66,6 @@ engine contract. Part 5, section 5.7, defines experiment E-1.
 - The patched image and two engine flags leave the default install.
 - The supported engine is stock llama.cpp at one pin.
 - Experiment E-1 has a result: on 6 December 2026, the pin moved to llama.cpp v1.1.1.
+  [E-1 report](../reports/4.0/experiment-e1-llama-pin.md)
 - Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
   [Gate G0 report](../reports/p0-5-first-round.md).
