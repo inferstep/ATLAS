@@ -428,11 +428,23 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 - **A16, a task with no stratum.** Some tasks fit no stratum. Decision 5 rejects them. For example, a task with fewer than 8,192 tokens and two obligations.
 - **A17, quick.** The plan says "in a short time" (7.4, line 60) and gives no number. Decision 3 uses a quarter of each limit.
 - **A18, time limits.** The plan says the held-out suite of today has a time limit in place of the call and token limits (7.4, line 49). Its block 2 has 24 held-out tasks (7.4, line 54). The plan also gives each run no time limit (7.3, line 43). This guide gives block 2 no status.
-- **A19, relay in the Phase 0 bare arm.** The plan requires a direct connection from the client to the engine (Part 7, section 7.3, line 33).
-  The Phase 0 relay sits between them, so the measured path does not meet that rule.
-  The relay sets the run seed. It caps the requested or default output allowance at the remaining token budget.
-  It sets `stream_options.include_usage` to `true` only for streaming model requests.
-  [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170) and [`Relay.upstream_request`](../../scripts/eval/phase0_relay.py#L309).
+- **A19, relay in the Phase 0 arms.** For the proof run, arm A connects the client directly to the engine (Part 7, section 7.3, line 33).
+  In Phase 0 arm A, the relay sits between them and counts the calls it sends to the engine.
+  For the proof run, only the ATLAS release candidate sits between the client and the engine in arm B (Part 7, section 7.3, line 34).
+  The plan requires ATLAS to leave the sampler settings of a request as sent (Part 7, section 7.3, line 41).
+
+  Phase 0 adds arm C. In Phase 0 arms B and C, the relay forwards the client request body to the endpoint as sent.
+  The relay also sits between the endpoint and the engine, where it counts admitted calls from the endpoint as model calls.
+  [`open_doors`](../../scripts/eval/phase0.py#L245) and [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170).
+
+  The Phase 0 relay changes only the bodies of admitted model calls. It sets the run seed and replaces any seed from the sender.
+  It caps the requested output limit at the remaining token budget. If the sender omits the limit, the relay uses the configured default with the same cap.
+  The relay sets `stream_options.include_usage` to `true` only for streaming calls.
+  [`Relay.upstream_request`](../../scripts/eval/phase0_relay.py#L309).
+
+  The frozen relay in the first round used the remaining token budget when the sender omitted the output limit.
+  [Tasks and run limits in the first-round report](../reports/p0-5-first-round.md#tasks-and-run-limits).
+  If an endpoint used different candidate seeds, the engine would receive the same run seed for each candidate, which could affect benchmark results.
 
 ### Group B: harness gaps (row 0.0 closes them)
 
