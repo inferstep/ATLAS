@@ -68,7 +68,9 @@ def measure(streams):
             cwd=PROXY, env={**os.environ, "ATLAS_LOOP_REPLAY": work}, check=True,
         )
         rows = (directory / "cuts.tsv").read_text(encoding="utf-8").splitlines()
-    for stream, line in zip(streams, rows, strict=True):
+    if len(streams) != len(rows):
+        raise ValueError("missing or extra replay result")
+    for stream, line in zip(streams, rows):
         name, off, on = line.split("\t")
         if name != stream["name"] or int(off) != 0:
             raise ValueError(f"unpaired input or unexpected cut with switch off: {name}")
@@ -78,7 +80,7 @@ def measure(streams):
 
 def report(title, streams):
     found = early = missed = healthy = false_alarms = 0
-    off_waste = on_waste = 0
+    off_waste = saved = 0
     delays = []
     print(f"\n{title} ({len(streams)} streams)")
     for stream in streams:
@@ -94,16 +96,13 @@ def report(title, streams):
         if onset < cut < end:
             found += 1
             delays.append(cut - onset)
-            on_waste += cut - onset
+            saved += end - cut
+        elif cut and cut <= onset:
+            early += 1
+            print(f"  early: {stream['name']} at {cut}, onset {onset}, end {end}")
         else:
-            on_waste += end - onset
-            if cut and cut <= onset:
-                early += 1
-                outcome = "early"
-            else:
-                missed += 1
-                outcome = "missed"
-            print(f"  {outcome}: {stream['name']} (onset {onset}, cut {cut}, end {end})")
+            missed += 1
+            print(f"  missed: {stream['name']} (onset {onset}, end {end})")
     loops = found + early + missed
     print(f"  Off: 0/{loops} loops found, {loops} misses, 0 early, 0/{healthy} healthy cut")
     print(f"  On: {found}/{loops} loops found, {missed} misses, {early} early, "
@@ -111,8 +110,8 @@ def report(title, streams):
     if delays:
         print(f"  Tokens from onset to cut: median {statistics.median(delays):g}, "
               f"range {min(delays)} to {max(delays)}")
-    print(f"  Paired wasted tokens: {off_waste} off, {on_waste} on, {off_waste - on_waste} saved")
-    return false_alarms <= healthy * reference.MAX_FALSE_ALARM_RATE and on_waste < off_waste
+    print(f"  Paired wasted tokens: {off_waste} off, {off_waste - saved} on, {saved} saved")
+    return false_alarms <= healthy * reference.MAX_FALSE_ALARM_RATE and saved > 0
 
 
 def main():

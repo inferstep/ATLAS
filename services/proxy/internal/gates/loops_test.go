@@ -50,27 +50,30 @@ func TestRecordedLoops(t *testing.T) {
 			t.Fatal(err)
 		}
 		count++
-		t.Run(r.Source, func(t *testing.T) {
-			if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
-				t.Fatalf("switch off cut token %d", off)
-			}
-			cut := replayLoop(r.Tokens, r.Channel, true)
-			if r.TokensBeforeLoop == nil {
-				if cut != 0 {
-					t.Fatalf("healthy stream cut at token %d", cut)
-				}
-			} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
-				t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
-			}
-			for _, fragments := range [][]string{{strings.Join(r.Tokens, "")}, strings.Split(strings.Join(r.Tokens, ""), "")} {
-				if (replayLoop(fragments, r.Channel, true) != 0) != (cut != 0) {
-					t.Fatal("rechunking changed the decision")
-				}
-			}
-		})
+		t.Run(r.Source, r.checkStream)
 	}
 	if err := rows.Err(); err != nil || count != 6 {
 		t.Fatalf("read %d recordings: %v", count, err)
+	}
+}
+
+func (r loopRecording) checkStream(t *testing.T) {
+	if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
+		t.Fatalf("switch off cut token %d", off)
+	}
+	cut := replayLoop(r.Tokens, r.Channel, true)
+	t.Logf("first rejected token %d of %d recorded (zero means no cut)", cut, r.RecordedTokens)
+	if r.TokensBeforeLoop == nil {
+		if cut != 0 {
+			t.Fatalf("healthy stream cut at token %d", cut)
+		}
+	} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
+		t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
+	}
+	for _, fragments := range [][]string{{strings.Join(r.Tokens, "")}, strings.Split(strings.Join(r.Tokens, ""), "")} {
+		if (replayLoop(fragments, r.Channel, true) != 0) != (cut != 0) {
+			t.Fatal("rechunking changed the decision")
+		}
 	}
 }
 

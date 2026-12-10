@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 type Request struct {
@@ -63,4 +64,20 @@ func DecodeRequest(body []byte) (*Request, error) {
 	}
 	request.RawBody = bytes.Clone(body)
 	return request, nil
+}
+
+// CanonicalJSON orders object keys and preserves number precision. Malformed input keeps its original bytes.
+func CanonicalJSON(arguments string) string {
+	// A client may resend malformed arguments while recovering a call.
+	if !json.Valid([]byte(arguments)) {
+		return arguments
+	}
+	var value any
+	decoder := json.NewDecoder(strings.NewReader(arguments))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		return arguments
+	}
+	encoded, _ := json.Marshal(value) // Decoded JSON values always marshal.
+	return string(encoded)
 }
