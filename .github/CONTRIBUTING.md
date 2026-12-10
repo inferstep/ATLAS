@@ -321,9 +321,9 @@ the details.
 Use the **RFC** issue form for architecture changes, new dependencies,
 security-model changes, release-policy or support-matrix changes, and any
 breaking change. An RFC gets a 7-day comment period and then a decision:
-Accepted, Revise, or Declined. An accepted RFC becomes an Epic with
+Accepted, Revise, or Declined. An accepted RFC usually becomes an Epic with
 sub-issues. The whole flow is in [GOVERNANCE](GOVERNANCE.md#proposals-rfc--adr--epic).
-[The architecture of release 4.0](../docs/architecture/README.md) lists the open requests for its decision records.
+[The architecture of release 4.0](../docs/architecture/README.md) lists each decision record and its request for comment.
 
 ## 12. Getting help
 
