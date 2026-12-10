@@ -1,7 +1,7 @@
 """The model server runs as a non-root user, and the one who starts the image sets it.
 
 The images create the account and declare no USER (issue #334 asked for a non-root
-server). A compose file from before 3.2.0 sets no user: with a USER in the image,
+server). A compose file from before 4.0.0 sets no user: with a USER in the image,
 that stack could not read the service token and would run with internal auth off.
 """
 from pathlib import Path

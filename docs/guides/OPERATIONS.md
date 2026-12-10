@@ -331,7 +331,7 @@ signed; `sha-*` tags never move.
 ## Version compatibility
 
 N-1 configs are supported: a `.env` written by the previous release
-boots the current one. From 3.1.7 to 3.2.0, on ROCm and Vulkan, that `.env` keeps
+boots the current one. From 3.1.7 to 4.0.0, on ROCm and Vulkan, that `.env` keeps
 llama-server as root, as in 3.1.7, until `atlas init --reconfigure`. Registry/artifact schema changes are additive
 within a minor version (SUPPORT_MATRIX.md § compatibility policy).
 

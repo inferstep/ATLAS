@@ -4,7 +4,12 @@
 
 ## [Unreleased]
 
-### Upgrading to 3.2.0: run `git pull` first
+### Planned endpoint for 4.0.0
+
+ATLAS will provide an OpenAI Chat Completions endpoint between a coding client and a local model.
+The coding client will own the tools and the workspace.
+
+### Upgrading to 4.0.0: run `git pull` first
 
 `atlas upgrade` replaces images only. Compose files, the entrypoint and the CLI
 come from your checkout, so run `git pull` first.

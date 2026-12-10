@@ -97,7 +97,7 @@ def test_the_gpu_overlays_take_the_host_group_numbers(overlay):
 
 @pytest.mark.parametrize("overlay", ["deploy/compose/docker-compose.rocm.yml", "deploy/compose/docker-compose.vulkan.yml"])
 def test_the_gpu_overlays_keep_root_until_the_user_is_written(overlay):
-    # A .env from before 3.2.0 has no group numbers, and a non-root account
+    # A .env from before 4.0.0 has no group numbers, and a non-root account
     # would lose the GPU.
     assert 'user: "${ATLAS_LLAMA_USER:-0:0}"' in (ROOT / overlay).read_text()
 

@@ -410,7 +410,7 @@ def test_the_range_can_be_given(release, made):
 @pytest.mark.parametrize("arguments, changelog, why", [
     pytest.param(["--version", "1.0.0"], CHANGELOG, "CHANGELOG.md has a section for 1.0.0 already; nothing was written",
                  id="a version that has a section"),
-    pytest.param(["--version", "next"], CHANGELOG, "`next` is not a version as in 3.2.0", id="not a version"),
+    pytest.param(["--version", "next"], CHANGELOG, "`next` is not a version as in 4.0.0", id="not a version"),
     pytest.param([], CHANGELOG.replace("## [Unreleased]\n", ""), "CHANGELOG.md must have the heading `## [Unreleased]` once",
                  id="no Unreleased heading"),
     pytest.param(["--since", "v9.9.9"], CHANGELOG, "git log --first-parent ended with status 128", id="a tag that is not there"),

@@ -5,7 +5,7 @@ Papers and research that inform the ATLAS architecture. Organized by **status re
 Two status buckets:
 
 1. **Active** — the paper directly underpins a component that ships in the current release. If you're implementing or extending that component, read these first.
-2. **Roadmap / exploratory** — the paper informs planned but unshipped work (V3.2 exploratory or later).
+2. **Roadmap / exploratory.** The paper informs research that has no scheduled release.
 
 Within each bucket, entries are grouped by the ATLAS subsystem they relate to.
 
@@ -68,9 +68,7 @@ Papers that informed architectural decisions by describing what *not* to do.
 
 ## 2. Roadmap / exploratory
 
-Research that informs planned work. None of these are part of the current release; they are here to give collaborators a reading list for the tracking issues.
-
-### V3.2 (exploratory)
+This reading list gives collaborators background on the exploratory issues.
 
 - **Karan & Chatterji, 2025.** *Reasoning with Sampling: Your Base Model is Smarter Than You Think.* arXiv [2510.14901](https://arxiv.org/abs/2510.14901). MCMC over logits during decoding — tracked as [issue #9](https://github.com/inferstep/ATLAS/issues/9).
 
