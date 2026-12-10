@@ -23,7 +23,7 @@ Crush and Cline each made four requests with tools per fault. The fixture log co
 The five command-line clients exited with status 1 in both cases.
 The transcript removes terminal colors and replaces local paths and generated identifiers with placeholders. [Terminal output](terminal.txt)
 
-The screenshots show Zed's agent panel during automatic retries. [Engine error](zed-error.png) and [cut frame](zed-cut.png)
+The screenshots show Zed's agent panel during automatic retries. [Engine error](../../../docs/reports/4.0/data/stream-failure-zed-error.png) and [cut frame](../../../docs/reports/4.0/data/stream-failure-zed-cut.png)
 
 ## Repeat the observations
 
@@ -40,10 +40,10 @@ Each test used a fresh client configuration or a new Zed thread.
 
 | Client | Settings and entry point |
 | --- | --- |
-| OpenCode | Add provider `fixture` with `npm: "@ai-sdk/openai-compatible"`, `options.baseURL: BASE`, and `options.apiKey: "fixture"`. Add model `test-model` with context 32768 and output 1024. Set `permission` to `{"*":"deny"}`. Run `opencode --standalone run --model fixture/test-model --title "Stream test" "Say hello."`. |
+| OpenCode | Add provider `fixture` with `npm: "@ai-sdk/openai-compatible"` and `options.baseURL: BASE`. Set `options.apiKey` to the test key. Add model `test-model` with context 32768 and output 1024. Set `permission` to `{"*":"deny"}`. Run `opencode --standalone run --model fixture/test-model --title "Stream test" "Say hello."`. |
 | Crush | In `crushrc`, add the two lines below. Run `crush run --model fixture/test-model --small-model fixture/test-model "Say hello."`. |
-| Goose | Set `OPENAI_HOST` to the printed origin without `/v1`. Set `OPENAI_BASE_PATH=v1/chat/completions`, `OPENAI_API_KEY=fixture`, and `GOOSE_CONTEXT_LIMIT=32768`. Run `goose run --no-profile --no-session --provider openai --model test-model --text "Say hello."`. |
-| Zed | Set `FIXTURE_API_KEY=fixture` before starting Zed. Under `language_models.openai_compatible.fixture`, set `api_url` to `BASE`. Add model `test-model` to `available_models` with `max_tokens: 32768`. Select that model in a new agent thread. |
+| Goose | Set `OPENAI_HOST` to the printed origin without `/v1`. Set `OPENAI_BASE_PATH=v1/chat/completions` and `GOOSE_CONTEXT_LIMIT=32768`. Set `OPENAI_API_KEY` to the test key. Run `goose run --no-profile --no-session --provider openai --model test-model --text "Say hello."`. |
+| Zed | Set `FIXTURE_API_KEY` to the test key before starting Zed. Under `language_models.openai_compatible.fixture`, set `api_url` to `BASE`. Add model `test-model` to `available_models` with `max_tokens: 32768`. Select that model in a new agent thread. |
 | Qwen Code | Run `qwen --auth-type openai --openai-api-key fixture --openai-base-url BASE --model test-model -p "Say hello."`. |
 | Cline | Run `cline auth openai-compatible -b BASE -m test-model -k fixture` in a fresh configuration. Run `cline --provider openai-compatible --model test-model --auto-approve false "Say hello."` with the same configuration. |
 
