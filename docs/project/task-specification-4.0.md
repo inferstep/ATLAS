@@ -126,19 +126,19 @@ The blank form below is the first JSON block of this guide. Each `null` in it ma
 | `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, line 26). | Read by the harness |
 | `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 110). |
 | `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing (suite.py, line 73). This guide allows no default. |
-| `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Row 0.0 must read it |
-| `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Row 0.0 must read it |
-| `stratum` | `short`, `medium` or `long` (section 4). | Row 0.0 must read it |
-| `text_tokens` | The number of tokens in the text to read (section 4). | Row 0.0 must read it |
-| `tokenizer` | An object with two keys. `name` is the name of the tokenizer that counted `text_tokens`. `sha256` is the SHA-256 value of its file (decision 12). | Row 0.0 must read it |
-| `obligations` | One entry for each obligation. Each entry has a `name` and a `message` number. A short task has one entry. | Row 0.0 must read it |
-| `reference_files` | The path of each file that the reference solution reads or changes. | Row 0.0 must read it |
-| `early_fact` | Long tasks only: an object with `fact`, `early_step` and `later_step` (section 4). Otherwise `null`. | Row 0.0 must read it |
-| `unrelated_messages` | Session scripts only: a list with the number of each unrelated message (section 5). Otherwise `[]`. | Row 0.0 must read it |
+| `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Required by Phase 0 |
+| `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Required by Phase 0 |
+| `stratum` | `short`, `medium` or `long` (section 4). | Copied into the Phase 0 run record |
+| `text_tokens` | The number of tokens in the text to read (section 4). | Copied into the Phase 0 run record |
+| `tokenizer` | An object with two keys. `name` is the name of the tokenizer that counted `text_tokens`. `sha256` is the SHA-256 value of its file (decision 12). | Copied into the Phase 0 run record |
+| `obligations` | One entry for each obligation. Each entry has a `name` and a `message` number. A short task has one entry. | Used by Phase 0 when present |
+| `reference_files` | The path of each file that the reference solution reads or changes. | Copied into the Phase 0 run record |
+| `early_fact` | Long tasks only: an object with `fact`, `early_step` and `later_step` (section 4). Otherwise `null`. | Copied into the Phase 0 run record |
+| `unrelated_messages` | Session scripts only: a list with the number of each unrelated message (section 5). Otherwise `[]`. | Copied into the Phase 0 run record |
 | `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, lines 27 and 28). Use `""` or omit the key. Never `null`. | Read by the harness |
 | `lang` | Optional. A label for the language of the task (harness README, line 27). Use `""` or omit the key. Never `null`. | Read by the harness |
 
-The harness reads seven of the sixteen keys today (suite.py, lines 67 to 74). Row 0.0 must read the other nine (section 8, item 13).
+The author requirements apply even to fields that Phase 0 only copies into the run record (section 8, item 13 and gap B6).
 
 | Path | What the author gives |
 |---|---|
@@ -346,17 +346,17 @@ Row 0.0 must do each of these before any task enters a split. Each item names th
 
 1. Read `limit_calls` and `limit_tokens` for each task. Do not give the suite one shared limit (gap B1).
 2. Give no run a time limit. Apply `grader_timeout_s` to the check only (gap B2; 7.3, line 43).
-3. Count every model call of each arm, including failed calls (decision 1). Find a source for the counts of arm A (gap B15).
+3. Count every model call of each arm, including failed calls (decision 1). Use the Phase 0 relay for the call and token counts of arm A (gap B15). [Phase 0 counting rules](../../scripts/eval/README.md#the-two-counting-rules).
 4. Sum the total tokens of each model call of a run. Treat a call with no total as a harness error (gap B7; decision 17).
-5. Check both limits before each model call. End the run before a call when a limit is reached (gap B8).
-6. Read the folder `messages/`. Send each message after the reply to the message before it (gap B5; 7.5, line 87).
+5. Check both accumulated counts against the task limits before forwarding a model call. Refuse the call when either count has reached its limit. A reply to an admitted call can take the run above the token limit (gap B8).
+6. Read message 1 from `prompt.md` and later messages from consecutively numbered files in `messages/`, starting at 2. Wait for the client to finish each message. Send the next message in the same session while the run limits permit (gap B5; 7.5, line 87).
 7. Start a new engine process, or clear the engine's slots, before each run (7.10, line 310).
-8. After each request, make a grading copy, run the check on it and record the label (gap B9; 7.5, line 84).
+8. Copy the workspace when each client request arrives. Run the check on that copy and record its result as `observed`. Record a separate grade for work requests after their actions when the result can be checked (gap B9; 7.5, line 84).
 9. Run the check on the final workspace at the end of each run, to decide delivery (7.6, line 110).
 10. Name each check container. Stop it when its time limit ends (gap B3).
 11. Keep broken checks apart from failed tasks in the records and the report (harness README, lines 49 to 52 and 118).
 12. Run all three controls before any run of a task. Refuse a task whose controls give another result (gap B4; 7.10, line 313).
-13. Read every key of section 1, and the folder `messages/`. Today the loader reads seven keys (gaps B5 and B6).
+13. Read every key in section 1 and the folder `messages/`. Require both run limits. Use `obligations` when present. Copy the six fields marked for the run record into that record (gaps B5 and B6).
 14. Take a run seed as an input for each run (7.7, line 132).
 15. Report aggregates per arm. Also report the share of obligations met for each long task, and session scripts as a subgroup (gap B10; 7.5, lines 91 and 106).
 16. Run arm A with the pinned OpenCode client and default settings. Register the client version, the engine commit, the model file hash and the sampler settings (7.3, line 41). Register each allowed client difference (7.3, line 38). The allowed differences are the model address, the API (application programming interface) key and the context limit.
@@ -431,11 +431,26 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
 - **B2, time.** The 3.x baseline arm's time budget can end a run (baseline_arm.py, lines 60 to 62). The 3.x ATLAS arm's timeout adds 180 seconds (driver.py, lines 102 and 103). The plan gives no run a time limit (7.3, line 43).
 - **B3, container.** The harness now names each check container (grading.py, line 170). It requests forced removal after a timeout (grading.py, lines 125 to 127 and 134 to 143).
 - **B4, controls.** The harness now tests the reference solution, the wrong answer and the untouched seed (grading.py, lines 194 to 209).
-- **B5, messages.** The loader reads `prompt.md` and no `messages/` folder (suite.py, lines 30 and 108). No code sends a later message.
-- **B6, keys.** The loader reads seven keys: `id`, `mode`, `runtime`, `network`, `grader_timeout_s`, `kind` and `lang` (suite.py, lines 67 to 74). It reads none of the other nine keys of section 1.
+- **B5, messages.** The 3.x harness sent only the user message in `prompt.md`.
+  **Phase 0 update.** Message 1 comes from `prompt.md`. Later messages come from `messages/2.md`, `messages/3.md` and so on, with no gaps.
+  The client finishes each message before it continues the same session with the next one, while the run limits permit.
+  [`Task.messages`](../../scripts/eval/suite.py#L47) and [`run_client`](../../scripts/eval/phase0.py#L317).
+- **B6, keys.** The 3.x loader read seven keys. These excluded the run limits, obligations and the six task properties below.
+  **Phase 0 update.** Phase 0 requires `limit_calls` and `limit_tokens`. It uses `obligations` when present.
+  It copies `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and `unrelated_messages` into the run record.
+  [Phase 0 task fields](../../scripts/eval/README.md#phase-0-runs), [`_load_task`](../../scripts/eval/suite.py#L88) and [`run_one`](../../scripts/eval/phase0.py#L173).
 - **B7, token totals.** The 3.x baseline arm counts a missing total as zero (baseline_arm.py, line 86). The 3.x ATLAS arm takes the largest total (atlas_arm.py, lines 54 and 55). Section 3 requires a sum.
-- **B8, limits before calls.** The harness does not check a limit before a model call. The 3.x baseline arm adds each call's tokens after the call (baseline_arm.py, line 69).
-- **B9, labels.** The harness copies no workspace after a request, and it records no label. No label code exists in `scripts/eval/`.
+- **B8, limits before calls.** The 3.x harness did not enforce call or token limits. The 3.x baseline arm added each call's tokens after the call (baseline_arm.py, line 69).
+  **Phase 0 update.** Before forwarding another model call, the relay compares the accumulated call and token counts with the task limits.
+  It refuses the call if either count has reached its limit. A call admitted within budget can take the run above the token limit when its reply arrives.
+  [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170) and [`Relay.limit_reached`](../../scripts/eval/phase0_relay.py#L197).
+- **B9, labels.** The 3.x harness graded the workspace at the end of a run.
+  It made no grading copies and recorded no labels for individual requests.
+  **Phase 0 update.** The relay copies the workspace when a client request arrives. It checks that copy and records the result as `observed`.
+  A side request can have an arrival observation. The relay makes no workspace copy for a call at the engine door.
+  Work requests get a separate post-action grade when the relay can check the result. The relay can use the final workspace for work that ends with the run.
+  A check can give no verdict.
+  [`Relay.arrive`](../../scripts/eval/phase0_relay.py#L118), [`Relay.observe`](../../scripts/eval/phase0_relay.py#L136) and [`Relay.finish`](../../scripts/eval/phase0_relay.py#L270).
 - **B10, report.** The generic driver reports aggregates per arm (harness README, lines 113 to 120). The Phase 0 report also gives long-task obligation shares and a session-script subgroup (harness README, lines 411 to 414).
 - **B11, reply cap.** The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, lines 29 and 81). The plan registers the sampler settings (7.3, line 41), not this cap.
 - **B12, end rule.** The 3.x baseline arm ends a run only on a `done` call (baseline_arm.py, lines 72 and 73). Row 0.0 must set the end rule of arm A and arm B to decision 18.
