@@ -10,6 +10,7 @@ Composes existing primitives (no new install/probe/registry logic):
 Then writes:
   * <atlas_root>/.env                       — Compose configuration
   * <atlas_root>/secrets/api-keys.json      — bearer-token auth (mode 0600, parent 0700)
+  * <atlas_root>/secrets/endpoint-key       — raw client key (mode 0600)
 
 Flags:
   --yes              non-interactive, accept all defaults
@@ -31,9 +32,13 @@ import os
 import secrets as secrets_mod
 import shutil
 import sys
+from dataclasses import replace
+from pathlib import Path
 from typing import List, Optional, Tuple
 
+from atlas import endpoint_key
 from atlas.commands import model, model_registry, tier
+from atlas.env import checkout_root
 
 
 # ---------------------------------------------------------------------------
@@ -146,34 +151,26 @@ def _pick_gpu(probe: "tier.Probe", args: argparse.Namespace,
     index, because a multi-vendor host (e.g. NVIDIA + AMD) would have
     colliding indices otherwise — each vendor enumerates from 0.
     """
-    if not probe.gpus:
-        return None
+    if args.gpu_position is not None:
+        if not 1 <= args.gpu_position <= len(probe.gpus):
+            raise ValueError(f"No GPU at position {args.gpu_position}. Detected {len(probe.gpus)} GPUs.")
+        return probe.gpus[args.gpu_position - 1]
     override_vendor, override_index = _gpu_override()
     auto = tier.primary_gpu(probe.gpus, override_vendor=override_vendor,
                             override_index=override_index)
-    if len(probe.gpus) == 1 or not _is_interactive(args):
+    if auto is None or len(probe.gpus) == 1 or not _is_interactive(args):
         return auto
 
     _safe_print(f"  Multiple GPUs detected ({len(probe.gpus)}):")
-    auto_pos = None
+    auto_pos = probe.gpus.index(auto) + 1
     for pos, g in enumerate(probe.gpus, start=1):
-        marker = "*" if auto is not None and g is auto else " "
+        marker = "*" if pos == auto_pos else " "
         _safe_print(f"    {marker} {_gpu_label(pos, g)}")
-        if auto is not None and g is auto:
-            auto_pos = pos
-    _safe_print(f"  Default: position {auto_pos} ({auto.name if auto else 'none'}) "
-                f"— largest VRAM")
+    _safe_print(f"  Default: position {auto_pos} ({auto.name})")
 
     choices = [str(i + 1) for i in range(len(probe.gpus))]
-    default_choice = str(auto_pos) if auto_pos else choices[0]
-    pick_str = _choose("Pick a GPU position", choices, default_choice, args)
-    try:
-        pos = int(pick_str)
-    except ValueError:
-        return auto
-    if 1 <= pos <= len(probe.gpus):
-        return probe.gpus[pos - 1]
-    return auto
+    pick = _choose("Pick a GPU position", choices, str(auto_pos), args)
+    return probe.gpus[int(pick) - 1]
 
 
 def _gpu_override() -> Tuple[Optional[str], Optional[int]]:
@@ -193,26 +190,6 @@ def _gpu_override() -> Tuple[Optional[str], Optional[int]]:
 # Path resolution
 # ---------------------------------------------------------------------------
 
-def _find_atlas_root() -> Optional[str]:
-    """Walk up from CWD looking for docker-compose.yml.
-
-    Returns None if no compose file is found in any ancestor — the wizard
-    refuses to write .env / secrets/ into a non-checkout directory rather
-    than silently dumping config wherever the user happens to be. That
-    refusal is why this is not `env.atlas_root()`: that resolver searches
-    from its own file first and falls back to the cwd, so it always
-    answers with *some* directory.
-    """
-    cur = os.path.abspath(os.getcwd())
-    while True:
-        if os.path.isfile(os.path.join(cur, "docker-compose.yml")):
-            return cur
-        parent = os.path.dirname(cur)
-        if parent == cur:
-            return None
-        cur = parent
-
-
 def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: str) -> str:
     if arg_models_dir:
         return os.path.abspath(arg_models_dir)
@@ -229,16 +206,14 @@ def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: str) -> str:
 def _step_probe(args: argparse.Namespace, color: bool
                  ) -> Tuple[tier.Probe, tier.TierProfile, Optional[tier.GPUInfo]]:
     probe = tier.probe()
-    profile = tier.classify(probe)
+    selected = _pick_gpu(probe, args, color)
+    profile = tier.classify(replace(probe, vram_gb=selected.vram_gb) if selected else probe)
     _safe_print(f"  Detected tier: {BOLD if color else ''}{profile.tier}{RESET if color else ''} "
                 f"({profile.label})")
     if probe.has_gpu:
         _safe_print(f"    Primary GPU: [{probe.gpu_vendor}] "
                     f"{probe.gpu_name or 'unknown'} "
                     f"({probe.vram_gb:.1f} GB VRAM)")
-        if probe.gpu_count > 1:
-            _safe_print(f"    ({probe.gpu_count} GPUs total — wizard will "
-                        f"prompt for selection)")
     else:
         _safe_print("    GPU: none detected")
     _safe_print(f"    System: {probe.system_ram_gb:.1f} GB RAM, "
@@ -251,7 +226,6 @@ def _step_probe(args: argparse.Namespace, color: bool
     if probe.system_arch != "x86_64":
         _safe_print(f"    Architecture: {probe.system_arch} (see "
                     f"docs/guides/SETUP.md#arm64 for backend availability)")
-    selected = _pick_gpu(probe, args, color)
     if selected is not None and probe.gpu_count > 1:
         _safe_print(f"    Selected: {selected.name} "
                     f"(vendor-idx={selected.index})")
@@ -780,8 +754,8 @@ def _print_secrets_dir_refused(secrets_dir: str, st: os.stat_result, color: bool
 
 
 def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
-                          color: bool) -> Tuple[str, Optional[str], str]:
-    """Returns (path, backup_path_or_None, generated_key_or_existing).
+                          color: bool) -> Tuple[str, Optional[str], bool]:
+    """Return the legacy key file path, its backup and whether setup wrote it.
 
     Permissions: parent dir 0700, file 0600. Refuses to fix loose perms
     on existing parent dir without --yes (security guardrail — the user
@@ -789,15 +763,12 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     secrets_dir = os.path.join(atlas_root, "secrets")
     keys_path = os.path.join(secrets_dir, "api-keys.json")
 
-    if not _loose_secrets_dir_accepted(secrets_dir, args, color):
-        return keys_path, None, ""
+    if not _prepare_secrets_dir(secrets_dir, args, color):
+        return keys_path, None, False
 
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {keys_path}")
-        return keys_path, None, ""
-
-    if not _make_private_secrets_dir(secrets_dir, color):
-        return keys_path, None, ""
+        return keys_path, None, False
 
     backup = _backup_if_exists(keys_path) if args.reconfigure else None
     if backup:
@@ -807,9 +778,13 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     _write_api_keys_file(keys_path, key)
 
     _safe_print(f"  Wrote {keys_path} (mode 0600)")
-    _safe_print(f"  API key: {key}")
-    _safe_print("    Set this in your client: Authorization: Bearer <key>")
-    return keys_path, backup, key
+    return keys_path, backup, True
+
+
+def _prepare_secrets_dir(secrets_dir: str, args: argparse.Namespace, color: bool) -> bool:
+    if not _loose_secrets_dir_accepted(secrets_dir, args, color):
+        return False
+    return args.dry_run or _make_private_secrets_dir(secrets_dir, color)
 
 
 def _loose_secrets_dir_accepted(secrets_dir: str, args: argparse.Namespace,
@@ -817,6 +792,9 @@ def _loose_secrets_dir_accepted(secrets_dir: str, args: argparse.Namespace,
     """False when secrets/ exists with loose permissions and the user did
     not agree to set it to 0700. True in all other cases."""
     yellow, reset = (YELLOW, RESET) if color else ("", "")
+    if os.path.islink(secrets_dir):
+        _safe_print(f"  {secrets_dir} must be a directory, not a symbolic link.")
+        return False
     if not os.path.isdir(secrets_dir):
         return True
     mode = os.stat(secrets_dir).st_mode & 0o777
@@ -926,21 +904,27 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
 
 
 # ---------------------------------------------------------------------------
-# Already-configured guard
+# Endpoint key and existing installations
 # ---------------------------------------------------------------------------
 
-def _refuse_if_already_configured(atlas_root: str, args: argparse.Namespace,
-                                    color: bool) -> bool:
-    """True = refused (caller should exit). False = proceed."""
-    env_path = os.path.join(atlas_root, ".env")
-    if not os.path.isfile(env_path):
-        return False
-    if args.reconfigure:
-        return False  # explicit reconfigure — proceed (will back up)
+def _step_endpoint_key(path: Path, dry_run: bool) -> None:
+    if dry_run:
+        _safe_print(f"  (dry-run) endpoint key file: {path}")
+        return
+    endpoint_key.write_key(path)
+    _safe_print(f"  Endpoint key file: {path}. Run `atlas key` to see the key.")
+
+
+def _existing_install(env_path: Path, key_path: Path, args: argparse.Namespace, color: bool) -> int:
+    if (key_path.parent / "service-token").is_file() and not key_path.exists() and not args.rotate_token:
+        if not _prepare_secrets_dir(str(key_path.parent), args, color):
+            return 1
+        _step_endpoint_key(key_path, args.dry_run)
+        return 0
     _safe_print(f"  {RED if color else ''}Already configured: "
                 f"{env_path} exists.{RESET if color else ''}")
     _safe_print("  Pass --reconfigure to back up + regenerate, or edit .env directly.")
-    return True
+    return 1
 
 
 # ---------------------------------------------------------------------------
@@ -949,10 +933,24 @@ def _refuse_if_already_configured(atlas_root: str, args: argparse.Namespace,
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = _parse_args(argv)
+    summary = {}
+    try:
+        if args.json:
+            with contextlib.redirect_stdout(sys.stderr):
+                status = _run_init(args, summary)
+            if status == 0:
+                print(jsonlib.dumps(summary, indent=2))
+            return status
+        return _run_init(args, summary)
+    except (OSError, ValueError) as exc:
+        print(f"atlas init: {exc}", file=sys.stderr)
+        return 1
 
+
+def _run_init(args: argparse.Namespace, summary: dict) -> int:
     color = (not args.no_color) and sys.stdout.isatty()
     red, bold, reset = (RED, BOLD, RESET) if color else ("", "", "")
-    atlas_root = _find_atlas_root()
+    atlas_root = checkout_root(os.getcwd())
     if atlas_root is None:
         _print_no_checkout(color)
         return 1
@@ -963,8 +961,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 f"first-run wizard (atlas_root: {atlas_root})")
     _safe_print("")
 
-    if _refuse_if_already_configured(atlas_root, args, color):
-        return 1
+    key_path = endpoint_key.key_path(atlas_root)
+    summary.update(atlas_root=atlas_root, endpoint_key_path=str(key_path), dry_run=args.dry_run)
+    env_file = Path(atlas_root) / ".env"
+    if env_file.is_file() and not args.reconfigure:
+        return _existing_install(env_file, key_path, args, color)
 
     # Step 1
     _safe_print("[1/5] Probing hardware…")
@@ -995,27 +996,21 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # Step 5
     _safe_print("[5/5] Generating api-keys.json…")
-    keys_path, keys_backup, api_key = _step_write_api_keys(atlas_root, args, color)
-    if api_key or args.dry_run:
-        # Same secured secrets/ dir; skipped when api-keys was refused
-        # (loose perms) so we never write a token into a loose dir.
-        _step_write_service_token(atlas_root, args, color)
-    _safe_print("")
-    if not args.dry_run and not api_key:
-        # api-keys.json was skipped (loose secrets/ perms, declined or
-        # non-interactive) — the install isn't complete, so don't report
-        # success.
+    keys_path, keys_backup, written = _step_write_api_keys(atlas_root, args, color)
+    if not args.dry_run and not written:
         _safe_print(f"  {red}Setup incomplete: "
                     f"api-keys.json was not written.{reset}")
         return 1
+    _step_write_service_token(atlas_root, args, color)
+    _step_endpoint_key(key_path, args.dry_run)
+    _safe_print("")
 
     backend_id = _next_steps_backend(args, selected_gpu)
     if not args.dry_run:
         _print_next_steps(backend_id, color)
 
     if args.json:
-        out = {
-            "atlas_root": atlas_root,
+        summary.update({
             "tier": profile.tier,
             "model": chosen.name,
             "models_dir": models_dir,
@@ -1023,14 +1018,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             "env_backup": env_backup,
             "api_keys_path": keys_path,
             "api_keys_backup": keys_backup,
-            "api_key": api_key,
             "image_tag": args.image_tag,
             "ghcr_owner": args.ghcr_owner,
-            "dry_run": args.dry_run,
             "backend": backend_id,
             "gpu": _gpu_summary(selected_gpu),
-        }
-        _safe_print(jsonlib.dumps(out, indent=2))
+        })
 
     return 0
 
@@ -1080,6 +1072,8 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
         help="machine-readable summary on stdout")
     parser.add_argument("--models-dir", default=None,
         help="override default <atlas_root>/models")
+    parser.add_argument("--gpu-position", type=int,
+        help="select a GPU by its position in the detected list (starts at 1)")
     parser.add_argument("--image-tag", default="latest",
         help="ATLAS_IMAGE_TAG to write into .env (default: latest)")
     parser.add_argument("--ghcr-owner", default="inferstep",

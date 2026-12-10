@@ -8,36 +8,29 @@ importing each other.
 """
 
 import os
+from typing import Optional
 
 from atlas import compose as compose_config
+
+
+def checkout_root(start: str) -> Optional[str]:
+    """The nearest checkout that contains start."""
+    cur = os.path.abspath(start)
+    while True:
+        if os.path.isfile(os.path.join(cur, "docker-compose.yml")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return None
+        cur = parent
 
 
 def atlas_root() -> str:
     """The repo root (the directory holding docker-compose.yml). Resolved from
     this file first so commands work from any cwd, then by walking up from the
     cwd; falls back to the cwd.
-
-    The one resolver — command modules that need a patchable module
-    attribute import it under a local alias (`_atlas_root`,
-    `_find_atlas_root`). Two callers deliberately do NOT use it because
-    they ask a different question: `init._find_atlas_root` walks the cwd
-    only and returns None outside a checkout (the wizard must refuse to
-    write .env/secrets into an arbitrary directory, which this function's
-    cwd fallback would defeat), and `fit._cwd_deployment_root` exists to
-    contrast the cwd's deployment with this one so `--write` can warn.
     """
-    starts = (os.path.dirname(os.path.abspath(__file__)),
-              os.path.abspath(os.getcwd()))
-    for start in starts:
-        cur = start
-        while True:
-            if os.path.isfile(os.path.join(cur, "docker-compose.yml")):
-                return cur
-            parent = os.path.dirname(cur)
-            if parent == cur:
-                break
-            cur = parent
-    return os.path.abspath(os.getcwd())
+    return checkout_root(os.path.dirname(__file__)) or checkout_root(os.getcwd()) or os.getcwd()
 
 
 # The compose .env at the resolved repo root. It is the Docker deployment's

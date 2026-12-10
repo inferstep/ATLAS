@@ -12,6 +12,7 @@ from typing import List
 
 _SUBCOMMAND_HELP = [
     ("init",    "first-run install wizard"),
+    ("key",     "show or replace the endpoint client key"),
     ("doctor",  "install health diagnostic"),
     ("tier",    "hardware tier probe + runtime fit"),
     ("model",   "model registry: list/install/verify/remove"),
