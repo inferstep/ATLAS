@@ -128,26 +128,30 @@
       ]
     },
     {
-      "id": "go test (proxy)",
+      "id": "Protocol conformance",
       "red": [
+        "Protocol conformance",
         "go test (proxy)"
       ],
+      "what": "the scripted engine reports a token limit for a completed greeting",
+      "shows": "\"finish_reason\":\"length\"}],\"usage\":null}",
+      "action": "replace_line",
+      "path": "services/proxy/internal/conformance/testdata/managed/turn.go",
+      "starts_with": "\t\tCandidate: 3, Content: &text, FinishReason:",
+      "lines": [
+        "\t\tCandidate: 3, Content: &text, FinishReason: \"length\","
+      ]
+    },
+    {
+      "id": "golangci-lint (proxy)",
       "reports": [
         "golangci-lint (proxy)"
       ],
-      "what": "a failing test, with a function that nothing calls, in services/proxy/canary_test.go",
-      "shows": "canary: this test fails on purpose",
+      "what": "a function that nothing calls in services/proxy/canary_test.go",
       "action": "write",
       "path": "services/proxy/canary_test.go",
       "lines": [
         "package main",
-        "",
-        "import \"testing\"",
-        "",
-        "// Planted by scripts/canary.py for the canary pull request. Never merge it.",
-        "func TestCanaryMustFail(t *testing.T) {",
-        "\tt.Fatal(\"canary: this test fails on purpose\")",
-        "}",
         "",
         "// canaryNeverCalled is for the linter to report: nothing calls it.",
         "func canaryNeverCalled() {}"
@@ -441,7 +445,7 @@
     "codeql (python)": "The job reports that the analysis ran. A finding does not turn it red.",
     "codeql (javascript-typescript)": "The job reports that the analysis ran. A finding does not turn it red.",
     "codeql (java-kotlin)": "The job reports that the analysis ran. A finding does not turn it red.",
-    "golangci-lint (proxy)": "It reports a finding in new code as a note on the line. A finding does not turn it red. The plant of `go test (proxy)` shows that it still reports.",
+    "golangci-lint (proxy)": "It reports the unused function in the planted file as a note on the line. A finding does not turn it red.",
     "golangci-lint (tui)": "It reports a finding in new code as a note on the line. A finding does not turn it red. The plant of `go test (tui)` shows that it still reports.",
     "hadolint (dockerfiles)": "It reports a finding as a note on the line. A finding does not turn it red. Its plant shows that it still reports.",
     "smoke result": "It turns red only for a pull request that changes text which every request to the model carries. No planted file is such text.",

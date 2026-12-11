@@ -32,13 +32,14 @@ The five command-line clients exited with status 0. Zed completed the conversati
 | OpenCode 2.5.1 | OpenAI-compatible adapter | Printed the model heading and the greeting. The terminal omitted the reasoning. |
 | Crush 1.0.0 | Completions | Printed the greeting alone. |
 | Goose 1.62.0 | OpenAI | Printed the session banner and the greeting. |
-| Zed 1.32.0 | OpenAI-compatible | Showed a collapsed **Thinking** section above the greeting. Its title request carried both drafts, the repair, and the selection marker. |
+| Zed 1.32.0 | OpenAI-compatible | Showed a collapsed **Thinking** section above the greeting. Before the first chat request, Zed showed **Failed to Update**. Its update log identified the missing `rsync` program. |
 | Qwen Code 0.29.8 | OpenAI | Printed the greeting alone. |
 | Cline 3.0.76 | OpenAI-compatible | Printed a thinking label, both draft stages, their reasoning, the repair, the selection marker, and the greeting. |
 
 The terminal transcript omits color codes and replaces Goose's session identifier. The integer after each transcript is the exit status. [Terminal output](terminal.txt)
 
-Zed sent its own parsed conversation back to request a title. Its assistant message has separate reasoning and answer text blocks. [Zed agent panel](../../../docs/reports/4.0/data/managed-stream-zed.png) and [title request](zed-title.json)
+Zed sent both drafts, the repair, and the selection marker back to request a title. Its assistant message has separate reasoning and answer text blocks.
+The screenshot from a second run shows the full update warning and the selected greeting. [Zed agent panel](../../../docs/reports/4.0/data/managed-stream-zed.png) and [title request](zed-title.json)
 
 ## Repeat a capture
 
