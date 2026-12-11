@@ -1124,7 +1124,7 @@ def _print_next_steps(backend_id: str, color: bool) -> None:
                     "-f deploy/compose/docker-compose.macos.yml up -d   "
                     "# proxy + v3 + lens + sandbox")
         _safe_print("  4. atlas doctor               # verify install health")
-        _safe_print("  5. atlas                      # start using ATLAS")
+        _safe_print("  5. atlas                      # show the endpoint state and the commands")
         _safe_print("")
         _safe_print("  See docs/guides/SETUP_MACOS.md for the full walkthrough.")
     else:
@@ -1139,7 +1139,7 @@ def _print_next_steps(backend_id: str, color: bool) -> None:
         else:
             _safe_print("  2. docker compose up -d        # bring up the stack")
         _safe_print("  3. atlas doctor               # verify install health")
-        _safe_print("  4. atlas                      # start using ATLAS")
+        _safe_print("  4. atlas                      # show the endpoint state and the commands")
 
 
 if __name__ == "__main__":
