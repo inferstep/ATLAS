@@ -61,8 +61,9 @@ func compileParameters(raw json.RawMessage) (*jsonschema.Schema, error) {
 }
 
 // Failure identifies one invalid call. Call counts from one. Zero denotes the whole reply.
-// Path is a JSON Pointer relative to the argument object. Keep Path and Reason in the private repair.
-// Only Call and Check belong in ordinary logs.
+// Path is a JSON Pointer relative to the argument object. Path and Reason can hold private text,
+// such as an unexpected key name, so only the private repair reads them.
+// Only Call and Check belong in ordinary logs and client responses.
 type Failure struct {
 	Call   int
 	Check  string

@@ -138,8 +138,9 @@ func (run *formRun) readFailure(number int, err error) error {
 
 type formError gates.Failure
 
+// The client sees only the check and the call. Path and Reason stay in the private repair.
 func (f formError) Error() string {
-	return fmt.Sprintf("check %s failed at call %d, field %q: %s", f.Check, f.Call, f.Path, f.Reason)
+	return fmt.Sprintf("check %s failed at call %d", f.Check, f.Call)
 }
 
 func (c *formCandidate) checkRepair(original formCandidate, failures []gates.Failure) []gates.Failure {
