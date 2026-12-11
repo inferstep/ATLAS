@@ -16,7 +16,8 @@ func main() {
 	mux := http.NewServeMux()
 	handler := endpoint.ChatCompletions{
 		ClientKey: func() string { return "test-client-key" }, EngineURL: os.Args[1],
-		Sessions: session.NewStore(session.Options{Disabled: true}),
+		// The store saves the record under HOME. The command test gives a temporary HOME.
+		Sessions: session.NewStore(session.Options{}), SaveEngineRequests: true,
 	}
 	handler.Register(mux)
 	server := httptest.NewServer(mux)

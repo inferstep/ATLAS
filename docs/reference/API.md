@@ -283,6 +283,25 @@ A saved event uses the live envelope with a measured activity in its payload.
 An ordinary record contains only the fields that the format permits.
 With explicit debug capture, the turn can name a separate request file in the session directory.
 
+The endpoint writes saved turns only when its session store is on.
+Each session has the folder `<data folder>/sessions/<session key>/`. The default data folder is `~/.local/share/atlas`.
+The folder permits only its owner (mode 0700), and each file has mode 0600.
+The endpoint appends each finished turn as one line to the file `record`. Requests without tools get no record.
+
+A turn starts with a request when no turn is open.
+A reply with tool calls keeps the turn open, and the next request of the same task joins the turn.
+A reply without tool calls ends the turn with the outcome `not_verified`.
+An engine error or a form check failure ends the turn with `failed`.
+A lost client, or a new user message while a turn is open, ends the turn with `stopped`.
+The file `open-turn` holds the requests of the open turn until the endpoint writes the turn.
+A turn that stays open after a tool-call reply stays in `open-turn` until the session is deleted.
+
+The debug capture is off by default. The Go field `SaveEngineRequests` of the endpoint turns it on.
+When it is on, the endpoint appends each request body that it sends to the engine to the file `requests`.
+The turn then names this file in `debug.request_file`.
+The `requests` file holds the full messages. The `record` file never holds them.
+Use [`atlas record`](CLI.md#read-the-saved-turns) to read the saved turns.
+
 #### Event types
 
 ##### `stage_start`
