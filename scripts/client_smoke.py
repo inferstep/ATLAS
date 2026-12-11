@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROXY = ROOT / "services" / "proxy"
 PIN = ROOT / "scripts" / "eval" / "phase0-client"
 PACKAGE = "@opencode/cli"
+PACKAGE_JSON = "package.json"
 PROFILE = ROOT / "tests" / "conformance" / "opencode" / "smoke-profile.json"
 # The task and the client settings of the recording of the pinned release (its README has the capture).
 PROMPT = "Read color.txt and shape.txt. Tell me the color and shape."
@@ -49,6 +50,8 @@ LIMITS = {"context": 32768, "output": 1024}
 # The refusal of a request without the key tells the user how to get the key.
 KEY_HINT = "atlas key"
 KEY_ISSUE = 212
+# run writes the issues to this file in its out folder, and publish reads them from it.
+ISSUES_FILE = "issues.json"
 # publish reads only the issues.json of these artifact folders, opens only entries whose title starts so, and at most
 # this many of each file.
 ARTIFACTS = ("client-smoke-pinned", "client-smoke-newest")
@@ -59,7 +62,7 @@ CLIENT_SECONDS = 300
 
 
 def pinned_version() -> str:
-    return json.loads((PIN / "package.json").read_text(encoding="utf-8"))[
+    return json.loads((PIN / PACKAGE_JSON).read_text(encoding="utf-8"))[
         "dependencies"
     ][PACKAGE]
 
@@ -74,7 +77,7 @@ def install(release: str, folder: Path) -> str:
     """Install the pinned release from its lockfile, or the newest release. Give the installed version."""
     folder.mkdir(parents=True)
     if release == "pinned":
-        for name in ("package.json", "package-lock.json"):
+        for name in (PACKAGE_JSON, "package-lock.json"):
             shutil.copy(PIN / name, folder / name)
         subprocess.run(
             ["npm", "ci", "--ignore-scripts", "--no-fund", "--no-audit"],
@@ -103,7 +106,7 @@ def install(release: str, folder: Path) -> str:
         env={**os.environ, "HOME": str(folder)},
         check=True,
     )
-    return json.loads((package / "package.json").read_text(encoding="utf-8"))["version"]
+    return json.loads((package / PACKAGE_JSON).read_text(encoding="utf-8"))["version"]
 
 
 def write_client_config(config_home: Path, base_url: str, key: str) -> None:
@@ -348,7 +351,7 @@ def run(release: str, out: Path) -> int:
     (out / "request.json").write_text(
         json.dumps(normalized(captured or {}), indent=2) + "\n", encoding="utf-8"
     )
-    (out / "issues.json").write_text(
+    (out / ISSUES_FILE).write_text(
         json.dumps(issues, indent=2) + "\n", encoding="utf-8"
     )
     (out / "result.json").write_text(
@@ -396,9 +399,9 @@ def issue_files(folder: Path) -> list:
     failed install, it puts that artifact's files straight into folder.
     """
     in_artifacts = [
-        folder / name / "issues.json" for name in ARTIFACTS if (folder / name).is_dir()
+        folder / name / ISSUES_FILE for name in ARTIFACTS if (folder / name).is_dir()
     ]
-    return in_artifacts or [folder / "issues.json"]
+    return in_artifacts or [folder / ISSUES_FILE]
 
 
 def checked_issues(folder: Path) -> list:
