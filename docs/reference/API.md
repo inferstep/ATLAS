@@ -684,6 +684,8 @@ Run the V3 pipeline for a file generation task. Streams progress events as SSE.
 
 All fields are optional, but a request without `file_path` and `baseline_code` gets HTTP 400. `tier` defaults to 2. `budget_ms` is the wall-clock cap the caller applies to this call; when it is a positive number the pipeline plans every phase against it, and otherwise it reads `ATLAS_V3_TIMEOUT`. The proxy always sends the cap it applies.
 
+`stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
+
 **Response (SSE stream):**
 ```
 data: {"stage": "probe", "detail": "Generating probe candidate..."}

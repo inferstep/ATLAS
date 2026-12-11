@@ -62,6 +62,7 @@ sys.stdout.reconfigure(line_buffering=True)
 import adapters
 import contract
 from pipeline import V3PipelineService, _build_problem_from_request
+from stage_telemetry import stage_switches
 from planning import generate_plan
 from scoring import LensUnavailable
 from symbols import (structural_edit, structural_score, build_project_symbols,
@@ -355,6 +356,8 @@ class V3Handler(BaseHTTPRequestHandler):
                                       caller applies to this call. The run
                                       plans against it instead of
                                       ATLAS_V3_TIMEOUT when it is positive
+            stages: dict            — optional; stage name to true (on) or
+                                      false (off). See stage_switches.
 
         Response format (V3GenerateResponse):
             code: str               — winning candidate
@@ -374,11 +377,8 @@ class V3Handler(BaseHTTPRequestHandler):
             total_tokens: int
             total_time_ms: float
         """
-        content_len = self.body_length
-        try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
-            self._json_response(400, {"error": f"invalid JSON body: {e}"})
+        body = self._generate_body()
+        if body is None:
             return
 
         file_path = body.get("file_path", "")
@@ -391,10 +391,6 @@ class V3Handler(BaseHTTPRequestHandler):
         tier = body.get("tier", 2)
         working_dir = body.get("working_dir", "")
         budget_ms = _positive_budget_ms(body.get("budget_ms"))
-
-        if not file_path and not baseline_code:
-            self._json_response(400, {"error": "file_path or baseline_code required"})
-            return
 
         problem, files = self._pipeline_inputs(file_path, baseline_code, project_context, framework,
                                                build_command, constraints, user_message, tier)
@@ -423,6 +419,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 # pipeline checks and ranks these bytes as a candidate.
                 baseline_code=baseline_code,
                 budget_ms=budget_ms,
+                stages=body.get("stages"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
@@ -433,6 +430,25 @@ class V3Handler(BaseHTTPRequestHandler):
         finally:
             _release_scope(scope, stop_watch, watcher, "generate")
         self._write_generate_result(result, baseline_code)
+
+    def _generate_body(self):
+        """The /v3/generate request body, or None after a 400 answer for a
+        body that cannot run. The checks come before the stream opens, so
+        a bad body never starts a run."""
+        try:
+            body = json.loads(self.rfile.read(self.body_length) or b"{}")
+        except json.JSONDecodeError as e:
+            self._json_response(400, {"error": f"invalid JSON body: {e}"})
+            return None
+        if not body.get("file_path") and not body.get("baseline_code"):
+            self._json_response(400, {"error": "file_path or baseline_code required"})
+            return None
+        try:
+            stage_switches(body.get("stages"))
+        except (TypeError, ValueError) as e:
+            self._json_response(400, {"error": f"invalid stages: {e}"})
+            return None
+        return body
 
     @staticmethod
     def _pipeline_inputs(file_path, baseline_code, project_context, framework,
