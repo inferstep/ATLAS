@@ -65,7 +65,7 @@ func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream
 	}
 	if first.StatusCode < 200 || first.StatusCode >= 300 {
 		defer func() { _ = first.Body.Close() }()
-		if copyComplete(w, first) != nil {
+		if copyComplete(w, first, nil) != nil {
 			panic(http.ErrAbortHandler)
 		}
 		return

@@ -11,3 +11,7 @@ OpenCode read a file containing one line, `violet`.
 
 The recording keeps only the first paragraph of the system message to remove local environment details.
 The fixture uses indentation for review. All other values come from the request body.
+
+OpenCode 2.2.7 sent the streaming request in `2.2.7-title.json` to name a conversation.
+The fixture keeps the recorded system message and replaces the user message with a question about mint.
+The client asked for usage counts and omitted tools and both output limits.

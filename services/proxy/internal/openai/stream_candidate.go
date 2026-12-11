@@ -31,7 +31,7 @@ func ReadSelected(body io.Reader, reasoning func(string) error) (SelectedReply, 
 	var content strings.Builder
 	for {
 		var data bytes.Buffer
-		_, terminal, err := readEngineFrame(reader, &data)
+		_, terminal, err := Stream{}.readEngineFrame(reader, &data)
 		if err != nil {
 			return reply, err
 		}
