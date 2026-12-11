@@ -6,7 +6,7 @@ The 4.0 plan makes the loop detector of the endpoint a plain text check (Part 4,
 Each number here is [MEASURED] with `scripts/research/loop_text_check.py`.
 
 **Correction of 2026-12-11.** The numbers of this note use the historical labels of section 2. A later reading with a written criterion corrected these labels.
-Seven of the 66 cut streams repeat nothing: streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`, and streams 5 and 6 of `66c61a0/smallrung_toml-rep2` and of `a1e2a00/smallrung_toml-rep2`.
+Seven of the 64 cut streams repeat nothing: streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`, and streams 5 and 6 of `66c61a0/smallrung_toml-rep2` and of `a1e2a00/smallrung_toml-rep2`.
 Each one writes one branch for each language of a list, and the detector of that time cut it. So they are not loops.
 The onset of each real loop is now the first repeated copy, and two onsets come from a reading.
 With the corrected labels, the check of this note finds 34 of 35 fit loops and 24 of 24 held-out loops. It has 8 false alarms in 1,025 held-out streams (0.78 %).
