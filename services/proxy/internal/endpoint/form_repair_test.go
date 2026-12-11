@@ -267,6 +267,67 @@ func TestRegisteredValidatorFault(t *testing.T) {
 	}
 }
 
+func TestRegisteredRefusedRepairReportsOriginalCheck(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		for _, status := range []int{http.StatusBadRequest, http.StatusServiceUnavailable} {
+			t.Run(fmt.Sprintf("stream=%t/status=%d", stream, status), func(t *testing.T) {
+				checkRefusedRepair(t, stream, status)
+			})
+		}
+	}
+}
+
+func checkRefusedRepair(t *testing.T, stream bool, status int) {
+	t.Helper()
+	x := scriptedRoute(t, true, nil, func(call int, _ *http.Request) (*http.Response, error) {
+		if call == 1 {
+			return wireResponse(200, engineWire(t, repairMessage(cutArgs), "length", openai.Usage{CompletionTokens: 5}, stream)), nil
+		}
+		return wireResponse(status, `{"error":{"message":"engine detail"}}`), nil
+	})
+	w := x.post(repairRequest(t, stream))
+	got := readClient(t, w.Body.String(), stream)
+	if !strings.Contains(got.failure, "length failed at call 2") || len(got.message.ToolCalls) != 0 || got.finish != "" {
+		t.Fatalf("client got failure %q, %d calls, finish %q", got.failure, len(got.message.ToolCalls), got.finish)
+	}
+	if !stream && w.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", w.Code)
+	}
+	if len(x.generations) != 2 {
+		t.Fatalf("generations = %d, want 2", len(x.generations))
+	}
+	log := x.log.String()
+	if !strings.Contains(log, `"msg":"form repair failed"`) || !strings.Contains(log, `"outcome":"reported"`) {
+		t.Error("missing repair failure log")
+	}
+	if strings.Contains(log, "private") || strings.Contains(log, "engine detail") {
+		t.Error("log holds private text or the engine body")
+	}
+}
+
+func TestRegisteredRepairValidatorFault(t *testing.T) {
+	const tools = `[{"type":"function","function":{"name":"act","parameters":{"type":"object","properties":{"path":{"type":"string"},"command":{"type":"string"}},"required":["path"],"additionalProperties":false}}},{"type":"function","function":{"name":"loop","parameters":{"anyOf":[{"type":"string"},{"$ref":"#"}]}}}]`
+	for _, stream := range []bool{false, true} {
+		body := bytes.Replace(repairRequest(t, stream), []byte(repairTools), []byte(tools), 1)
+		x := scriptedRoute(t, true, nil, func(call int, _ *http.Request) (*http.Response, error) {
+			msg, finish := repairMessage(cutArgs), "length"
+			if call > 1 {
+				msg, finish = repairMessage(fixedArgs), "tool_calls"
+				msg.ToolCalls[1].Function.Name = "loop"
+			}
+			return wireResponse(200, engineWire(t, msg, finish, openai.Usage{CompletionTokens: 5}, stream)), nil
+		})
+		got := readClient(t, x.post(body).Body.String(), stream)
+		if !strings.Contains(got.failure, "length failed at call 2") || len(got.message.ToolCalls) != 0 || len(x.generations) != 2 {
+			t.Fatalf("stream=%t: client got failure %q and %d calls", stream, got.failure, len(got.message.ToolCalls))
+		}
+		log := x.log.String()
+		if !strings.Contains(log, `"msg":"form validator fault"`) || strings.Contains(log, "level_down") {
+			t.Fatalf("stream=%t: wrong validator fault log", stream)
+		}
+	}
+}
+
 func TestChecksBypassSideCallsAndOffForwardsErrors(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		for _, stream := range []bool{false, true} {
