@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,6 +31,7 @@ type queuedChat struct {
 	ownerDone   <-chan struct{}
 	healthCalls atomic.Int32
 	chatCalls   atomic.Int32
+	countCalls  atomic.Int32
 	log         bytes.Buffer
 }
 
@@ -47,13 +49,14 @@ func waitForReply(r *http.Request, release <-chan struct{}, body string) (*http.
 }
 
 // Hold the first chat call inside the registered handler. Both agents use the fingerprint.
-func holdFirstChat(t *testing.T, health, next transportFunc) *queuedChat {
+func holdFirstChat(t *testing.T, masking bool, health, next transportFunc) *queuedChat {
 	t.Helper()
 	q := &queuedChat{mux: http.NewServeMux(), owner: make(chan struct{})}
 	h := ChatCompletions{
 		ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid", EngineKey: "engine",
 		Sessions: session.NewStore(session.Options{DataDir: t.TempDir()}),
 		Logger:   slog.New(slog.NewJSONHandler(&q.log, nil)),
+		Masking:  masking, ContextTokens: 32768,
 		Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 			if r.Header.Get("Authorization") != "Bearer engine" {
 				t.Error("missing engine key")
@@ -67,6 +70,11 @@ func holdFirstChat(t *testing.T, health, next transportFunc) *queuedChat {
 					return next(r)
 				}
 				return waitForReply(r, q.owner, `{"choices":[]}`)
+			case r.Method == http.MethodPost && (r.URL.Path == "/apply-template" || r.URL.Path == "/tokenize"):
+				q.countCalls.Add(1)
+				count := httptest.NewRecorder()
+				countTokensByByte(count, r)
+				return count.Result(), nil
 			default:
 				t.Errorf("unexpected engine request %s %s", r.Method, r.URL)
 				return nil, errors.New("unexpected engine request")
@@ -147,7 +155,7 @@ func TestQueuedStreamProgress(t *testing.T) {
 			"data: " + `{"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
 			"data: " + `{"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}` + "\n\n" +
 			"data: [DONE]\n\n"
-		q := holdFirstChat(t, func(r *http.Request) (*http.Response, error) {
+		q := holdFirstChat(t, false, func(r *http.Request) (*http.Response, error) {
 			return waitForReply(r, ready, "{}")
 		}, func(r *http.Request) (*http.Response, error) {
 			if body, err := io.ReadAll(r.Body); err != nil || string(body) != queuedStream {
@@ -212,7 +220,7 @@ func TestQueuedReadinessFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				body := &observedBody{Reader: strings.NewReader("{}")}
-				q := holdFirstChat(t, func(*http.Request) (*http.Response, error) {
+				q := holdFirstChat(t, false, func(*http.Request) (*http.Response, error) {
 					if tc.fault != nil {
 						return nil, tc.fault
 					}
@@ -234,7 +242,7 @@ func TestQueuedReadinessFailure(t *testing.T) {
 
 func TestQueuedReadinessDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		q := holdFirstChat(t, func(r *http.Request) (*http.Response, error) {
+		q := holdFirstChat(t, false, func(r *http.Request) (*http.Response, error) {
 			<-r.Context().Done()
 			return nil, r.Context().Err()
 		}, replyWith(200, "unexpected generation"))
@@ -262,7 +270,7 @@ func TestQueuedChatFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				q := holdFirstChat(t, replyWith(200, "{}"), tc.generate)
+				q := holdFirstChat(t, false, replyWith(200, "{}"), tc.generate)
 				w, done := q.start(t.Context(), queuedStream, "client")
 				synctest.Wait()
 				id := w.streamHeaders(t)
@@ -289,7 +297,7 @@ func TestQueuedUnsupportedHealthRoute(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				const rejection = " " + contextErrorJSON + "\n"
-				q := holdFirstChat(t, replyWith(status, "{}"), replyWith(400, rejection))
+				q := holdFirstChat(t, false, replyWith(status, "{}"), replyWith(400, rejection))
 				w, done := q.start(t.Context(), queuedStream, "client")
 				time.Sleep(30 * time.Second)
 				synctest.Wait()
@@ -309,7 +317,7 @@ func TestQueuedUnsupportedHealthRoute(t *testing.T) {
 
 func TestQueuedCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		q := holdFirstChat(t, replyWith(200, "{}"), replyWith(200, `{"choices":[]}`))
+		q := holdFirstChat(t, false, replyWith(200, "{}"), replyWith(200, `{"choices":[]}`))
 		badKey, rejected := q.start(t.Context(), queuedStream, "wrong")
 		<-rejected
 		if badKey.Code != 401 {
@@ -347,7 +355,7 @@ func TestQueuedDisconnectHoldsSessionThroughReaderCleanup(t *testing.T) {
 		body, engine := io.Pipe()
 		defer engine.Close()
 		held := &heldReader{ReadCloser: body, reading: make(chan struct{}), closed: make(chan struct{}), release: make(chan struct{})}
-		q := holdFirstChat(t, replyWith(200, "{}"), func(r *http.Request) (*http.Response, error) {
+		q := holdFirstChat(t, false, replyWith(200, "{}"), func(r *http.Request) (*http.Response, error) {
 			if held.closes.Load() == 0 {
 				return &http.Response{StatusCode: 200, Body: held}, nil
 			}
@@ -382,7 +390,7 @@ func TestQueuedDisconnectHoldsSessionThroughReaderCleanup(t *testing.T) {
 
 func TestQueuedCompleteRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		q := holdFirstChat(t, replyWith(503, "unexpected readiness check"), replyWith(200, `{"choices":[]}`))
+		q := holdFirstChat(t, false, replyWith(503, "unexpected readiness check"), replyWith(200, `{"choices":[]}`))
 		omitted, omittedDone := q.start(t.Context(), "{"+agentFields+"}", "client")
 		off, offDone := q.start(t.Context(), "{"+agentFields+`,"stream":false}`, "client")
 		time.Sleep(30 * time.Second)
@@ -407,4 +415,62 @@ func TestQueuedCompleteRequests(t *testing.T) {
 			t.Fatal("each complete request must make exactly one chat call")
 		}
 	})
+}
+
+func TestQueuedStreamMasking(t *testing.T) {
+	for _, masking := range []bool{false, true} {
+		t.Run(fmt.Sprintf("masking=%v", masking), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkQueuedStreamMasking(t, masking) })
+		})
+	}
+}
+
+// A queued stream keeps its progress and its cancellation. Masking counts tokens only after the session is free.
+func checkQueuedStreamMasking(t *testing.T, masking bool) {
+	const tail = "data: " + `{"choices":[{"delta":{"content":"yes"}}]}` + "\n\n" + "data: [DONE]\n\n"
+	request := func(oldest string) []byte {
+		body := agentRequest(readStep("call_1", "big.go", oldest),
+			readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n"))
+		body["stream"] = true
+		return marshal(t, body)
+	}
+	original := request(strings.Repeat("old line\n", 2000))
+	want, counts := original, int32(0)
+	if masking {
+		want, counts = request("[result removed: read of big.go, 2000 lines]"), 2
+	}
+	q := holdFirstChat(t, masking, replyWith(200, "{}"), func(r *http.Request) (*http.Response, error) {
+		if body, err := io.ReadAll(r.Body); err != nil || !bytes.Equal(body, want) {
+			t.Errorf("engine received %s, error %v", body, err)
+		}
+		return engineResponse(200, tail), nil
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancelled, cancelledDone := q.start(ctx, string(original), "client")
+	w, done := q.start(t.Context(), string(original), "client")
+	synctest.Wait()
+	cancelledID, id := cancelled.streamHeaders(t), w.streamHeaders(t)
+	cancel()
+	<-cancelledDone
+	time.Sleep(15 * time.Second)
+	synctest.Wait()
+	checkProgressFrame(t, w.frames, id, "waiting for session, 15 s")
+	if q.countCalls.Load() != 0 {
+		t.Fatal("masking counted tokens before the session was free")
+	}
+
+	close(q.owner)
+	<-q.ownerDone
+	<-done
+	var received strings.Builder
+	for frame := range w.frames {
+		received.WriteString(frame)
+	}
+	if !strings.HasSuffix(received.String(), tail) || q.countCalls.Load() != counts {
+		t.Errorf("client received %q; %d counting calls, want %d", received.String(), q.countCalls.Load(), counts)
+	}
+	q.checkCalls(t, 2, 2)
+	if wait := requestStage(t, &q.log, cancelledID, "session_wait"); wait.Outcome != "client_gone" {
+		t.Errorf("cancelled waiter: %+v", wait)
+	}
 }
