@@ -32,7 +32,7 @@ from candidate_records import (_candidate_lens_payload, _ensure_delivered_eviden
                                _note_lens, _task_identity)
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate, _task_input_file
-from run_steps import (DEFAULT_WORKING_DIR, _TURN_SKIPS, _RunContext, _RunPool, _allocate, _call_chain_context,
+from run_steps import (DEFAULT_WORKING_DIR, TURN_SKIPS, _RunContext, _RunPool, _allocate, _call_chain_context,
                        _check_incumbent, _check_repair, _client_check, _enriched_error,
                        _enter_repair, _evaluate_probe, _exit_with_first_reply, _failing_candidates,
                        _finish_with_best, _generation_problem, _leave_baseline, _new_llm, _new_result,
@@ -359,7 +359,7 @@ class V3PipelineService:
         runs as a first request does from phase one on. A pr_cot or a
         refinement start runs that stage alone. Returns the result."""
         start_stage = ctx.turn["start_stage"]
-        for name in _TURN_SKIPS[start_stage]:
+        for name in TURN_SKIPS[start_stage]:
             _record_stage(ctx, name, "not the stage of the turn")
         task_type, self_tests = self._classify_task(ctx)
         verified_sandbox = _new_verifier(ctx, task_type, self_tests)

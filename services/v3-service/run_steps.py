@@ -397,7 +397,7 @@ def _exit_with_first_reply(ctx):
 
 
 # The stages that a turn request does not run, by its start stage.
-_TURN_SKIPS = {
+TURN_SKIPS = {
     "pr_cot": ("probe", "budget_forcing", "early_exit", "allocation", "plansearch",
                "divsampling", "sandbox_selection", "refinement"),
     "refinement": ("probe", "budget_forcing", "early_exit", "allocation", "plansearch",
