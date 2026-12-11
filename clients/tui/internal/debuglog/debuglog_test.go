@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// "off" is the documented opt-out and the Python wrapper strips it before
-// exec. Anyone running the binary directly bypasses that, and Open
-// used to take the word as a filename — `ATLAS_TUI_LOG=off atlas-tui` left a
-// file called "off" in the working directory (one got committed that way).
+// "off" is the documented opt-out. Open used to take the word as a filename:
+// `ATLAS_TUI_LOG=off atlas-tui` left a file called "off" in the working
+// directory (one got committed that way).
 func TestOpenTreatsOffAsDisabled(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
