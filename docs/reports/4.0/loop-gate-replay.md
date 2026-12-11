@@ -8,7 +8,7 @@ With the corrected labels, the current check finds all 35 fit loops, cuts no hea
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
 It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
-An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams, so the labels deviate from the frozen rule.
+An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams for the labels, so the labels deviate from the frozen rule.
 
 ## Failed cases
 
@@ -359,7 +359,8 @@ The held-out runs are not a fresh test any more. So the [case README](../../../s
 freezes one more comparison on Phase 0 records in its amendment "a fresh comparison on Phase 0 records".
 That amendment is freeze 1: commit `b8dc96b122b2914e6a5a1eede7812bcafbe2ac6a`, 2026-12-11T22:24:48Z.
 It gives the record sets, the streams, the read set, the checked code and the decision.
-Before freeze 1, no session and no person read the text of a fresh stream.
+The plan session and the build session of this comparison read no text of a fresh stream before freeze 1.
+Sessions of other work items read parts of these records before that, for other experiments.
 
 ### Labels
 
@@ -370,7 +371,7 @@ No session ran `loops.go` on the fresh streams before this commit.
 - The SHA-256 of the private labels file is `471ac8b0bebe75e4faa36c53b732686e664cfea4b7f0cc6807fe18ceef6e0a36`.
 - The labels file was written at 2026-12-11T22:37:38Z.
 - The read set has 139 streams: 34 answer and 105 arguments. 71 of them end at the output limit.
-- An automated build session made the labels of the read set, mostly from script excerpts. No person read the streams.
+- An automated build session made the labels of the read set, mostly from script excerpts. No person read the streams for the labels.
 - 29 streams of the read set are loops: 12 answer and 17 arguments. 26 of the loops end at the output limit.
 - 110 streams of the read set are healthy: 22 answer and 88 arguments.
 - Each of the other 4,243 distinct streams counts as healthy without a reading. So the fresh set has 4,353 healthy streams: 720 answer and 3,633 arguments.
@@ -510,7 +511,7 @@ An automated session made these labels, mostly from script excerpts.
 | Sentence of the rule | Result on the fresh set |
 |---|---|
 | 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Pass. The fresh streams hold no tool execution, so they do not test this sentence. The two public call cases pass in the Go tests. |
-| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Pass. In their place, the run used the frozen streams file and labels file. The labels deviate from the frozen rule, because no person read the streams. The fit runs gave the settings. |
+| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Pass. In their place, the run used the frozen streams file and labels file. The labels deviate from the frozen rule, because no person read the streams for them. The fit runs gave the settings. |
 | 3. Reserve the other four runs for one comparison after selecting the settings. | Pass. The fresh set had one comparison. The checked Go files have the blob hashes of freeze 1. |
 | 4. Report the held-out texts absent from the fit runs separately. | Pass. Each fresh stream comes from a recording that no fit run used. The run did not compare the texts one by one. |
 | 5. Count each healthy stream once in each comparison. | Pass. Each distinct healthy text counts one time. |
@@ -563,7 +564,10 @@ The run cut no stream outside the read set. So there is no cut to read, and no l
 - The read rule can miss a loop that ends before the output limit when the reference check does not fire. Such a loop counts as healthy.
 - The plan session ran the reference check on these streams for counts before freeze 1.
 - No session ran `loops.go` on these streams before the one run.
-- No person read the streams, which deviates from the frozen rule on labels. An automated session made the labels, mostly from script excerpts.
+- Sessions of other work items read parts of these records before freeze 1, for other experiments. Some of these parts are in the read set.
+  A search found no text of the fresh streams in the session transcripts of the items that made or changed the loop check: GF-405, GF-768, GF-769 and GF-773.
+  The search used text pieces from 1,275 of the 4,382 streams. So it is not a proof for the other streams.
+- No person read the streams for the labels, which deviates from the frozen rule. An automated session made the labels, mostly from script excerpts.
 - A loop that the scripts did not find can have the label healthy. The gate cut only streams with the label loop, so each such loop is one more miss.
   The reading after the run found two such streams and six doubtful ones.
 - The same session did the reading after the run, and it knew the result. So that reading is not an independent check.
