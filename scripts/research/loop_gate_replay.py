@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROXY = ROOT / "services/proxy"
 REPORT = ROOT / "docs/reports/4.0/loop-text-check-replay.md"
 EXCERPTS = PROXY / "internal/gates/testdata/loops/streams.jsonl"
+SOURCE_SUFFIXES = (".py", ".go", ".md", ".kt", ".sh", ".ts")
 
 
 def verify_archive(folder):
@@ -56,7 +57,8 @@ def check_excerpts(streams):
             raise ValueError(f"excerpt differs from recording: {source['name']}")
 
 
-def measure(streams):
+def replay(streams):
+    """Return the first rejected token of each stream with the switch on."""
     with tempfile.TemporaryDirectory() as work:
         directory = Path(work)
         with (directory / "streams.jsonl").open("w", encoding="utf-8") as output:
@@ -70,12 +72,39 @@ def measure(streams):
         rows = (directory / "cuts.tsv").read_text(encoding="utf-8").splitlines()
     if len(streams) != len(rows):
         raise ValueError("missing or extra replay result")
+    cuts = []
     for stream, line in zip(streams, rows):
         name, off, on = line.split("\t")
         if name != stream["name"] or int(off) != 0:
             raise ValueError(f"unpaired input or unexpected cut with switch off: {name}")
-        stream["cut_token"] = int(on)
+        cuts.append(int(on))
+    return cuts
+
+
+def measure(streams):
+    for stream, cut in zip(streams, replay(streams)):
+        stream["cut_token"] = cut
         stream["onset"] = label(stream)
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+
+
+def report_tracked_files(commit):
+    """Send each tracked source file under 64 KiB as answer text in fragments of seven characters."""
+    streams = []
+    for line in git("ls-tree", "-r", "-l", commit).splitlines():
+        mode, _, _, size, path = line.split(maxsplit=4)
+        if mode in ("100644", "100755") and path.endswith(SOURCE_SUFFIXES) and int(size) < 64 * 1024:
+            text = git("show", f"{commit}:{path}")
+            streams.append({"name": path, "size": int(size), "tokens": [text[i:i + 7] for i in range(0, len(text), 7)]})
+    cut = [(s, c) for s, c in zip(streams, replay(streams)) if c]
+    large = [s for s in streams if s["size"] >= 4096]
+    print(f"Tracked files at {git('rev-parse', '--short=8', commit).strip()}: {len(cut)}/{len(streams)} cut, "
+          f"{sum(s['size'] >= 4096 for s, _ in cut)}/{len(large)} of the files with 4,096 bytes or more")
+    for stream, token in cut:
+        print(f"  cut: {stream['name']} at fragment {token} of {len(stream['tokens'])}")
 
 
 def report(title, streams):
@@ -116,9 +145,15 @@ def report(title, streams):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
+    parser.add_argument("archive", type=Path, nargs="?")
     parser.add_argument("--fit-only", action="store_true")
+    parser.add_argument("--tracked-files", metavar="COMMIT", help="replay healthy source files instead of the archive")
     args = parser.parse_args()
+    if args.tracked_files:
+        report_tracked_files(args.tracked_files)
+        return
+    if args.archive is None:
+        parser.error("give the archive folder or --tracked-files")
     verify_archive(args.archive)
     streams = reference.load_streams(args.archive)
     check_excerpts(streams)

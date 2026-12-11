@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -57,6 +58,10 @@ func TestRecordedLoops(t *testing.T) {
 	}
 }
 
+// The decision rule fails on this public loop, so the switch stays off. No check of sustained
+// repetition stopped it without also stopping healthy test tables (docs/reports/4.0/loop-gate-replay.md).
+const missedLongEdit = "66c61a0/smallrung_toml-rep1.jsonl/5"
+
 func (r loopRecording) checkStream(t *testing.T) {
 	if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
 		t.Fatalf("switch off cut token %d", off)
@@ -66,6 +71,10 @@ func (r loopRecording) checkStream(t *testing.T) {
 	if r.TokensBeforeLoop == nil {
 		if cut != 0 {
 			t.Fatalf("healthy stream cut at token %d", cut)
+		}
+	} else if r.Source == missedLongEdit {
+		if cut != 0 {
+			t.Fatalf("the listed miss was cut at token %d: update the replay report", cut)
 		}
 	} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
 		t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
@@ -86,9 +95,34 @@ func (r loopRecording) checkStream(t *testing.T) {
 	}
 }
 
+// Healthy code repeats symbols, line shapes and test cases. Each control must finish as answer text
+// and as the content argument of a tool call.
+func TestHealthyRepetition(t *testing.T) {
+	names, err := filepath.Glob("testdata/loops/healthy/*.txt")
+	if err != nil || len(names) != 4 {
+		t.Fatalf("found %d healthy controls: %v", len(names), err)
+	}
+	for _, name := range names {
+		text, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		arguments, err := json.Marshal(map[string]string{"path": "example", "content": string(text)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cut := replayLoop(strings.Split(string(text), ""), "answer", true); cut != 0 {
+			t.Errorf("%s as answer text: cut at character %d", name, cut)
+		}
+		if cut := replayLoop(strings.Split(string(arguments), ""), "arguments", true); cut != 0 {
+			t.Errorf("%s as tool arguments: cut at character %d", name, cut)
+		}
+	}
+}
+
 func TestLoopChannels(t *testing.T) {
 	gate := LoopGate{Enabled: true}
-	part := strings.Repeat("abcd", 16)
+	part := strings.Repeat("abcd", 32)
 	delta := openai.Delta{Content: &part, ReasoningContent: strings.Repeat(part, 16),
 		ToolCalls: []openai.ToolCallDelta{
 			{Index: 1, Function: &openai.FunctionDelta{Arguments: part}},

@@ -56,63 +56,68 @@ func (g *LoopGate) CheckReply(reply openai.AssistantReply) *Failure {
 	return nil
 }
 
+// Check at fixed byte offsets so engine chunk boundaries do not affect the decision.
+const checkStep = 32
+
+// A separator line or a few equal fixture lines must finish.
+// So the repeated text must fill 256 bytes with copies of a unit of at most 64 bytes.
 const (
-	shortWindow = 128
-	longWindow  = 4096
-	longStride  = 256
+	repeatWindow = 256
+	repeatUnit   = 64
+)
+
+// A counting loop changes only its digits. Number lists and tables shorter than 512 bytes must finish,
+// and so must rows longer than 16 bytes.
+const (
+	counterWindow = 512
+	counterUnit   = 16
 )
 
 type loopText struct {
 	tail []byte
 }
 
-// Check at fixed byte offsets so engine chunk boundaries do not affect the decision.
 func (t *loopText) feed(fragment string) bool {
 	for len(fragment) > 0 {
-		n := min(32-len(t.tail)%32, len(fragment))
+		n := min(checkStep-len(t.tail)%checkStep, len(fragment))
 		t.tail = append(t.tail, fragment[:n]...)
 		fragment = fragment[n:]
-		end := len(t.tail)
-		if end >= shortWindow && end%32 == 0 && periodic(t.tail[end-shortWindow:]) {
+		if len(t.tail)%checkStep != 0 {
+			continue
+		}
+		if repeatsText(t.tail) || repeatsCounter(t.tail) {
 			return true
 		}
-		if end == longWindow {
-			if repeatedBlocks(t.tail) {
-				return true
-			}
-			t.tail = t.tail[:copy(t.tail, t.tail[longStride:])]
+		if len(t.tail) == counterWindow {
+			t.tail = t.tail[:copy(t.tail, t.tail[checkStep:])]
 		}
 	}
 	return false
 }
 
-func periodic(tail []byte) bool {
-	var shape [shortWindow]byte
-	copy(shape[:], tail)
+func repeatsText(tail []byte) bool {
+	return len(tail) >= repeatWindow && periodic(tail[len(tail)-repeatWindow:], repeatUnit)
+}
+
+func repeatsCounter(tail []byte) bool {
+	if len(tail) < counterWindow {
+		return false
+	}
+	shape := bytes.Clone(tail[len(tail)-counterWindow:])
 	for i, ch := range shape {
-		if ch >= '0' && ch <= '9' {
+		if '0' <= ch && ch <= '9' {
 			shape[i] = '0'
 		}
 	}
-	for period := 1; period <= len(shape)/3; period++ {
-		if bytes.Equal(shape[period:], shape[:len(shape)-period]) {
+	return periodic(shape, counterUnit)
+}
+
+// periodic reports whether the text consists of copies of one unit of at most maxUnit bytes.
+func periodic(text []byte, maxUnit int) bool {
+	for unit := 1; unit <= maxUnit; unit++ {
+		if bytes.Equal(text[unit:], text[:len(text)-unit]) {
 			return true
 		}
 	}
 	return false
-}
-
-// Require a third occurrence. An edit can legitimately copy old text into its replacement.
-func repeatedBlocks(window []byte) bool {
-	const block = 16
-	const probe = 1024
-	matches := 0
-	for i := len(window) - probe; i < len(window); i += block {
-		part := window[i : i+block]
-		first := bytes.Index(window[:i], part)
-		if first >= 0 && bytes.Contains(window[first+block:i], part) {
-			matches++
-		}
-	}
-	return 3*matches >= 2*(probe/block)
 }
