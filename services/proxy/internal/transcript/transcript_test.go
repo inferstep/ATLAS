@@ -152,3 +152,26 @@ func TestEquivalentToolArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestTextPartBoundaries(t *testing.T) {
+	const parts = `[{"type":"text","text":"a"},{"type":"text","text":"b"}]`
+	messages := []openai.Message{
+		{Role: "user", Content: json.RawMessage(parts)},
+		{Role: "user", Content: json.RawMessage(`"ab"`)},
+	}
+	got := Derive(messages, AgentTurn, map[int]UserOrigin{0: Typed, 1: Client})
+	if len(got.Facts) != 2 {
+		t.Fatalf("got %d facts, want 2", len(got.Facts))
+	}
+	for i, fact := range got.Facts {
+		if fact.Text == nil || *fact.Text != "ab" {
+			t.Errorf("fact %d: got text %v, want \"ab\"", i, fact.Text)
+		}
+	}
+	if string(got.Facts[0].RawContent) != parts {
+		t.Errorf("array fact raw content %s, want %s", got.Facts[0].RawContent, parts)
+	}
+	if got.Facts[1].RawContent != nil {
+		t.Errorf("plain string fact has raw content %s", got.Facts[1].RawContent)
+	}
+}
