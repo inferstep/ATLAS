@@ -1,59 +1,8 @@
-"""ATLAS event protocol — typed events streaming over SSE (PC-061).
+"""Read and write the event envelope from the packaged debug format.
 
-This module is the canonical Python definition of the event envelope and
-its parser, shipped with the CLI for clients that read the stream.
-atlas-proxy's `/events` broker emits JSON in this shape; the Go TUI reads it
-with its own implementation of the same contract
-(clients/tui/internal/proxyclient/chat.go). The streaming helpers the tests
-use, `iter_sse_lines` and `iter_events`, live in the test harness
-(tests/atlas/event_harness.py) and are not part of the package.
-
-The schema is also documented in docs/reference/API.md; this docstring is
-the executable spec.
-
-Envelope shape
---------------
-
-    {
-      "event_id":    "evt_<8 hex>",
-      "timestamp":   <float — Unix seconds with microsecond precision>,
-      "type":        "stage_start" | "stage_end" | "tool_call" |
-                     "tool_result" | "metric" | "error" | "done",
-      "stage":       <str — pipeline stage name; e.g., "phase2", "pr_cot">,
-      "duration_ms": <int> | null,           # set on stage_end / tool_result / done
-      "payload":     { ... type-specific ... }
-    }
-
-Per-type payload contracts
---------------------------
-
-  stage_start   {detail?: str, turn?: int, messages?: int}
-  stage_end     {detail?: str, success: bool, summary?: str}
-  tool_call     {name: str, args_summary: str}
-  tool_result   {name: str, success: bool, summary?: str}
-  metric        {name: str, value: number, unit?: str}
-  error         {stage: str, message: str, recoverable: bool}
-  done          {success: bool, total_duration_ms: int, summary?: str,
-                 status?: str, reason?: str}
-
-`status` and `reason` are additive. `summary` keeps its prose meaning, and a
-consumer that predates them reads the event exactly as before; a consumer that
-uses them must pass the raw value through `terminal_status`, which maps
-absent, malformed and unrecognised values to "incomplete" rather than letting
-an unnameable outcome read as success.
-
-One `done` event closes each agent pass. `/events` is a persistent
-broker stream: it keeps heartbeating after a `done`, so EOF-without-done
-only means truncation for consumers reading a single pass.
-
-Legacy shape
-------------
-
-v3-service's own SSE endpoints (`/v3/generate`, `/v3/plan`) emit the
-legacy `{"stage": ..., "detail": ...}` shape (consumed by the Go proxy
-client, services/proxy/internal/v3client/client.go — not by this module).
-`parse_envelope` raises `LegacyEventError` on that shape so callers fall
-back explicitly rather than silently mis-parsing.
+The /events broker stays open across turns. Its payloads can carry stage
+measurements or older producer-specific fields. The v3-service streams use a
+separate stage/detail frame. The reader reports those frames as legacy.
 """
 
 from __future__ import annotations
@@ -62,6 +11,7 @@ import json
 import time
 import uuid
 from dataclasses import dataclass, field
+from importlib.resources import files
 from typing import Any, Dict, Optional
 
 
@@ -95,15 +45,9 @@ def terminal_status(payload: dict | None) -> str:
     return "incomplete"
 
 
-EVENT_TYPES = (
-    "stage_start",
-    "stage_end",
-    "tool_call",
-    "tool_result",
-    "metric",
-    "error",
-    "done",
-)
+_FORMAT = json.loads(files("atlas").joinpath("debug_format.schema.json").read_text(encoding="utf-8"))
+_EVENT = _FORMAT["$defs"]["event"]
+EVENT_TYPES = tuple(_EVENT["properties"]["type"]["enum"])
 
 
 # ---------------------------------------------------------------------------
@@ -112,11 +56,7 @@ EVENT_TYPES = (
 
 @dataclass
 class Event:
-    """A single envelope-shaped event. `payload` is intentionally a dict —
-    the per-type fields are documented above and validated in
-    `parse_envelope`, but kept as `dict` so producers can add new payload
-    fields without breaking the consumer.
-    """
+    """One event from the broker, with the payload from its producer."""
     event_id: str
     timestamp: float
     type: str
@@ -194,10 +134,28 @@ def make_event(type: str, stage: str, payload: Optional[Dict[str, Any]] = None,
 # Parser / validator
 # ---------------------------------------------------------------------------
 
-_REQUIRED = ("event_id", "timestamp", "type", "stage", "payload")
 # v3-service legacy frames are {stage, detail} plus an optional "data" key
 # when structured data rides along (services/v3-service/stage_telemetry.py emit()).
 _LEGACY_KEYS = {"stage", "detail", "data"}
+
+
+def _envelope_object(blob: Any) -> dict:
+    """Decode one frame and identify the older stage/detail protocol."""
+    if isinstance(blob, str):
+        try:
+            blob = json.loads(blob)
+        except json.JSONDecodeError as e:
+            raise SchemaError(f"not valid JSON: {e}") from e
+    if not isinstance(blob, dict):
+        raise SchemaError(f"envelope must be a JSON object, got {type(blob).__name__}")
+
+    if "stage" in blob and blob.keys() <= _LEGACY_KEYS:
+        raise LegacyEventError(
+            f"blob is the legacy {{stage, detail}} shape, not an envelope: "
+            f"{blob!r}. Opt into v2 events via the "
+            f"Accept: application/json+envelope header.")
+
+    return blob
 
 
 def parse_envelope(blob: Any) -> Event:
@@ -207,37 +165,28 @@ def parse_envelope(blob: Any) -> Event:
       LegacyEventError — the blob is the legacy {stage, detail} shape
       SchemaError       — the blob is malformed
     """
-    if isinstance(blob, str):
-        try:
-            blob = json.loads(blob)
-        except json.JSONDecodeError as e:
-            raise SchemaError(f"not valid JSON: {e}") from e
-    if not isinstance(blob, dict):
-        raise SchemaError(f"envelope must be a JSON object, got {type(blob).__name__}")
-
-    # Legacy detection: a subset of the legacy keyset containing "stage",
-    # with no envelope keys.
-    keys = set(blob.keys())
-    if (keys <= _LEGACY_KEYS and "stage" in keys
-            and "type" not in keys and "event_id" not in keys):
-        raise LegacyEventError(
-            f"blob is the legacy {{stage, detail}} shape, not an envelope: "
-            f"{blob!r}. Opt into v2 events via the "
-            f"Accept: application/json+envelope header.")
-
-    for key in _REQUIRED:
+    blob = _envelope_object(blob)
+    for key in _EVENT["required"]:
         if key not in blob:
-            raise SchemaError(f"missing required field {key!r}: {blob!r}")
+            raise SchemaError(f"missing required field {key!r}")
 
     if blob["type"] not in EVENT_TYPES:
         raise SchemaError(f"unknown event type {blob['type']!r}; "
                           f"must be one of {EVENT_TYPES}")
-    if not isinstance(blob["timestamp"], (int, float)):
+    if not isinstance(blob["event_id"], str) or not blob["event_id"]:
+        raise SchemaError("event_id must be a nonempty string")
+    if not isinstance(blob["stage"], str):
+        raise SchemaError("stage must be a string")
+    if isinstance(blob["timestamp"], bool) or not isinstance(blob["timestamp"], (int, float)):
         raise SchemaError(f"timestamp must be a number, got "
                           f"{type(blob['timestamp']).__name__}")
     if not isinstance(blob["payload"], dict):
         raise SchemaError(f"payload must be an object, got "
                           f"{type(blob['payload']).__name__}")
+
+    duration = blob.get("duration_ms")
+    if duration is not None and (type(duration) is not int or duration < 0):
+        raise SchemaError("duration_ms must be a nonnegative integer")
 
     return Event(
         event_id=blob["event_id"],
@@ -245,5 +194,5 @@ def parse_envelope(blob: Any) -> Event:
         type=blob["type"],
         stage=blob["stage"],
         payload=blob["payload"],
-        duration_ms=blob.get("duration_ms"),
+        duration_ms=duration,
     )

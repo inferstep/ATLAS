@@ -11,12 +11,12 @@ import errno
 import grp
 import json
 import os
-import pathlib
 import stat
 
 import pytest
 
 from atlas.commands import init, model_registry, tier
+from atlas.commands import key as key_command
 
 
 # The wizard refuses on a CPU-only host (PC-054), and CI runners have no GPU.
@@ -102,6 +102,98 @@ def test_api_keys_file_holds_one_new_sk_atlas_key(atlas_root):
     assert value == {"user": "local", "created_by": "atlas init"}
 
 
+@pytest.mark.parametrize("options", [[], ["--json"]])
+def test_unattended_setup_keeps_secrets_out_of_both_streams(atlas_root, capsys, options):
+    assert init.main(["--yes", "--skip-download", *options]) == 0
+    output = capsys.readouterr()
+    directory = atlas_root / "secrets"
+    client = (directory / "endpoint-key").read_bytes()
+    internal = (directory / "service-token").read_bytes().strip()
+    legacy, = json.loads((directory / "api-keys.json").read_bytes())
+    assert len(client) >= 32
+    assert client.strip() == client
+    assert len({client, internal, legacy.encode()}) == 3
+    for value in (client.decode(), internal.decode(), legacy):
+        assert value not in output.out + output.err
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert stat.S_IMODE((directory / "endpoint-key").stat().st_mode) == 0o600
+
+    assert key_command.main([]) == 0
+    assert capsys.readouterr().out.encode() == client
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+    assert (directory / "endpoint-key").read_bytes() == client
+
+
+def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypatch):
+    directory = atlas_root / "secrets"
+    directory.mkdir()
+    directory.chmod(0o755)
+    settings = atlas_root / ".env"
+    settings.write_bytes(b"ATLAS_MODEL_FILE=custom.gguf\n")
+    legacy = directory / "api-keys.json"
+    legacy.write_bytes(b'{"old-client-key" : {"user": "local"}}\n')
+    service = directory / "service-token"
+    service.write_bytes(b"existing-service-token\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    client_config = tmp_path / "config" / "opencode" / "opencode.json"
+    client_config.parent.mkdir(parents=True)
+    client_config.write_bytes(b'{ "provider" : {} }\n')
+
+    assert init.main(["--yes"]) == 0
+    client = (directory / "endpoint-key").read_bytes()
+    assert client and client != service.read_bytes().strip()
+    assert settings.read_bytes() == b"ATLAS_MODEL_FILE=custom.gguf\n"
+    assert legacy.read_bytes() == b'{"old-client-key" : {"user": "local"}}\n'
+    assert service.read_bytes() == b"existing-service-token\n"
+    assert client_config.read_bytes() == b'{ "provider" : {} }\n'
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert not list(atlas_root.rglob("*.bak"))
+
+
+def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
+    assert init.main(["--yes", "--skip-download"]) == 0
+    directory = atlas_root / "secrets"
+    path = directory / "endpoint-key"
+    original = path.read_bytes()
+    service = (directory / "service-token").read_bytes()
+    capsys.readouterr()
+
+    assert key_command.main(["--new"]) == 0
+    current = path.read_bytes()
+    assert current != original
+    assert capsys.readouterr().out.encode() == current
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert (directory / "service-token").read_bytes() == service
+
+    def fail_replacement(source, destination):
+        assert destination == path
+        assert len(source.read_bytes()) == len(current)
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", fail_replacement)
+    assert key_command.main(["--new"]) == 1
+    failure = capsys.readouterr()
+    assert not failure.out
+    assert "No space left on device" in failure.err
+    assert key_command.main([]) == 0
+    assert capsys.readouterr().out.encode() == current
+    assert {child.name for child in directory.iterdir()} == {"endpoint-key", "api-keys.json", "service-token"}
+
+
+def test_key_refuses_to_display_a_link_to_the_service_token(atlas_root, capsys):
+    directory = atlas_root / "secrets"
+    directory.mkdir(mode=0o700)
+    service = directory / "service-token"
+    service.write_bytes(b"private-service-token")
+    (directory / "endpoint-key").symlink_to(service)
+
+    assert key_command.main([]) == 1
+    output = capsys.readouterr()
+    assert not output.out
+    assert "regular file" in output.err
+    assert "private-service-token" not in output.err
+
+
 def test_the_backend_help_names_the_setup_script_by_its_path(monkeypatch, capsys):
     monkeypatch.setenv("COLUMNS", "1000")  # argparse wraps at a hyphen, and the path has three
     with pytest.raises(SystemExit):
@@ -128,18 +220,15 @@ def test_json_output_shape_is_stable(atlas_root, capsys):
     """The bootstrap script reads this JSON."""
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
     assert rc == 0
-    out = capsys.readouterr().out
-    # The JSON object is the last thing on stdout.
-    payload = json.loads(out[out.rindex("{"):])
+    payload = json.loads(capsys.readouterr().out)
     assert {"atlas_root", "tier", "model", "models_dir",
             "env_path", "env_backup", "api_keys_path",
-            "api_keys_backup", "api_key", "image_tag",
+            "api_keys_backup", "endpoint_key_path", "image_tag",
             "ghcr_owner", "dry_run", "backend", "gpu"}.issubset(payload.keys())
     assert payload["atlas_root"] == str(atlas_root)
     assert payload["dry_run"] is False
-    # The api_key in the JSON is the one written to the file.
-    file_payload = json.loads(pathlib.Path(payload["api_keys_path"]).read_text())
-    assert payload["api_key"] in file_payload
+    assert payload["endpoint_key_path"] == str(atlas_root / "secrets" / "endpoint-key")
+    assert "api_key" not in payload
 
 
 def test_json_output_describes_the_selected_gpu(atlas_root, monkeypatch, capsys):
@@ -149,12 +238,12 @@ def test_json_output_describes_the_selected_gpu(atlas_root, monkeypatch, capsys)
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
 
     assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
     assert payload["gpu"] == {"vendor": "amd", "name": "AMD Radeon RX 7900 XTX",
                               "vram_gb": 24.0, "index": 0, "compute_target": None}
     assert payload["backend"] == "rocm"
-    assert "docker-compose.rocm.yml up -d" in out
+    assert "docker-compose.rocm.yml up -d" in output.err
 
 
 def test_json_output_without_a_gpu_list_has_no_gpu_and_an_unknown_backend(atlas_root, capsys):
@@ -162,11 +251,11 @@ def test_json_output_without_a_gpu_list_has_no_gpu_and_an_unknown_backend(atlas_
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json"])
 
     assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
     assert payload["gpu"] is None
     assert payload["backend"] == "unknown"
-    assert "  2. docker compose up -d        # bring up the stack" in out
+    assert "  2. docker compose up -d        # bring up the stack" in output.err
 
 
 def test_the_backend_flag_decides_the_json_backend_and_the_next_steps(atlas_root, monkeypatch, capsys):
@@ -176,22 +265,22 @@ def test_the_backend_flag_decides_the_json_backend_and_the_next_steps(atlas_root
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json", "--backend", "vulkan"])
 
     assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
     assert payload["backend"] == "vulkan"
-    assert "docker-compose.vulkan.yml up -d" in out
+    assert "docker-compose.vulkan.yml up -d" in output.err
 
 
 def test_dry_run_prints_the_json_summary_but_not_the_next_steps(atlas_root, capsys):
     rc = init.main(["--yes", "--skip-download", "--no-color", "--json", "--dry-run"])
 
     assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out[out.rindex('{\n  "atlas_root"'):])
+    output = capsys.readouterr()
+    payload = json.loads(output.out)
     assert payload["dry_run"] is True
-    assert payload["api_key"] == ""
-    assert "Setup complete" not in out
-    assert "Next:" not in out
+    assert not (atlas_root / "secrets").exists()
+    assert "Setup complete" not in output.err
+    assert "Next:" not in output.err
 
 
 def test_without_the_json_flag_the_run_ends_with_the_next_steps(atlas_root, capsys):
@@ -531,7 +620,8 @@ def test_reconfigure_prints_the_backup_of_the_api_keys(atlas_root, capsys):
     out = capsys.readouterr().out
     assert f"  Backed up existing api-keys.json → {keys}.bak\n" in out
     new_key, = json.loads(keys.read_text())
-    assert f"  Wrote {keys} (mode 0600)\n  API key: {new_key}\n" in out
+    assert f"  Wrote {keys} (mode 0600)" in out
+    assert new_key not in out
 
 
 def test_without_reconfigure_an_existing_api_keys_file_gets_no_backup(atlas_root, capsys):
@@ -610,7 +700,8 @@ def test_answer_at_the_model_prompt(atlas_root, monkeypatch, answer, expected_rc
     assert (atlas_root / "secrets").is_dir() is files_written
 
 
-def test_the_gpu_picked_at_the_prompt_goes_into_env(atlas_root, monkeypatch):
+@pytest.mark.parametrize("options", [[], ["--yes", "--gpu-position", "2"]])
+def test_the_selected_gpu_goes_into_env(atlas_root, monkeypatch, options):
     """On a host with two GPUs the wizard offers the largest as the default.
     The user picks position 2, so .env names that GPU."""
     big = tier.GPUInfo(vendor="nvidia", name="NVIDIA RTX 4090", vram_gb=24.0, index=0)
@@ -621,13 +712,21 @@ def test_the_gpu_picked_at_the_prompt_goes_into_env(atlas_root, monkeypatch):
         disk_free_gb=500.0, platform="linux")
     monkeypatch.setattr(tier, "probe", lambda install_dir=None: two_gpus)
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
-    answers = iter(["2", ""])  # GPU position 2, then Enter at the model prompt
+    answers = iter([] if options else ["2", ""])
     monkeypatch.setattr("builtins.input", lambda *a, **kw: next(answers))
 
-    rc = init.main(["--skip-download", "--no-color"])
+    rc = init.main(["--skip-download", "--no-color", *options])
 
     assert rc == 0
-    assert "ATLAS_GPU_INDEX=1" in (atlas_root / ".env").read_text()
+    settings = (atlas_root / ".env").read_text()
+    assert "ATLAS_GPU_INDEX=1" in settings
+    assert "# Tier: medium " in settings
+
+
+def test_unavailable_gpu_position_stops_before_setup(atlas_root, capsys):
+    assert init.main(["--yes", "--skip-download", "--gpu-position", "3"]) == 1
+    assert "No GPU at position 3" in capsys.readouterr().err
+    assert not (atlas_root / ".env").exists()
 
 
 @pytest.mark.parametrize("env, picked", [
@@ -647,7 +746,7 @@ def test_the_gpu_named_in_the_environment_is_picked(monkeypatch, env, picked):
         tier.GPUInfo(vendor="amd", name="AMD Radeon RX 7600", vram_gb=8.0, index=0),
     ])
 
-    gpu = init._pick_gpu(three_gpus, argparse.Namespace(yes=True), color=False)
+    gpu = init._pick_gpu(three_gpus, argparse.Namespace(yes=True, gpu_position=None), color=False)
 
     assert gpu.name == picked
 
