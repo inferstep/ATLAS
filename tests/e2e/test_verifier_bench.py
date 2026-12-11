@@ -19,6 +19,7 @@ import math
 import sys
 import threading
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ import phase0_replay
 import verifier_bench_inputs as inputs
 import verifier_bench_inventory as inventory
 import verifier_bench_rules as rules
+import verifier_bench_scores as scores
 from phase0_relay import REFUSAL_TEXT
 
 FIXTURE = REPO / "tests" / "fixtures" / "verifier-bench"
@@ -262,3 +264,176 @@ def test_the_replay_comparison_names_the_requests_that_differ():
     assert result["roles_of_differing_messages"] == {"tool": 1}
     assert result["grade_differ"] == [2]  # request 3 comes after the stop, so only its arrival check counts
     assert result["observed_differ"] == [3]
+
+
+# The scores of step B: scripts/eval/verifier_bench_scores.py.
+
+def a_request(*steps) -> list:
+    """The messages of a request: one user message, then one tool call and its result for each (tool, result)."""
+    messages = [{"role": "user", "content": "Fix the test."}]
+    for number, (tool, result) in enumerate(steps):
+        messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": f"call-{number}", "type": "function", "function": {"name": tool, "arguments": "{}"}}]})
+        messages.append({"role": "tool", "tool_call_id": f"call-{number}", "content": result})
+    return messages
+
+
+TEXT_OUTPUT = {"content": "Done.", "tool_calls": []}
+WRITE_OUTPUT = {"content": "", "tool_calls": [{"id": "call-w", "type": "function",
+                                                "function": {"name": "write", "arguments": "{}"}}]}
+
+
+def test_each_free_fact_sign_adds_one():
+    # Sign 1, sign 3 (the word "error") and one failed call.
+    assert scores.free_facts(a_request(("read", '{"error": "no such file"}')), TEXT_OUTPUT) == 3
+    # Sign 2 and one failed call. A result with no "Exit code" line has the exit code 0.
+    assert scores.free_facts(a_request(("shell", "1 test ran\nExit code: 2")), TEXT_OUTPUT) == 2
+    assert scores.free_facts(a_request(("shell", "1 test ran")), TEXT_OUTPUT) == 0
+    # Sign 3 alone, in any case.
+    assert scores.free_facts(a_request(("read", "a TRACEBACK in the log")), TEXT_OUTPUT) == 1
+    # Sign 4: a change with no shell call after it, in the turn or in the output.
+    assert scores.free_facts(a_request(("write", "Wrote file successfully.")), TEXT_OUTPUT) == 1
+    assert scores.free_facts(a_request(("write", "Wrote file successfully."), ("shell", "ok")), TEXT_OUTPUT) == 0
+    assert scores.free_facts(a_request(("shell", "ok")), WRITE_OUTPUT) == 1
+
+
+def test_the_free_facts_count_each_failed_call_of_the_turn_only():
+    two_failed_shell_calls = a_request(("shell", "Exit code: 1"), ("shell", "Exit code: 1"), ("read", "fine"))
+
+    # Sign 2 (the last shell result failed) and two failed calls.
+    assert scores.free_facts(two_failed_shell_calls, TEXT_OUTPUT) == 3
+    # The turn starts after the last user message.
+    assert scores.free_facts(two_failed_shell_calls + [{"role": "user", "content": "Go on."}], TEXT_OUTPUT) == 0
+
+
+def test_the_gate_reads_the_last_shell_result_after_the_last_change():
+    assert scores.gate(a_request(("write", "ok"), ("shell", "Exit code: 1")))
+    assert not scores.gate(a_request(("write", "ok"), ("shell", "Exit code: 1"), ("shell", "1 passed")))
+    assert not scores.gate(a_request(("shell", "Exit code: 1"), ("edit", "ok"), ("shell", "1 passed")))
+    # No shell call after the change, or no change in the turn: no checked fact.
+    assert not scores.gate(a_request(("shell", "Exit code: 1"), ("edit", "ok")))
+    assert not scores.gate(a_request(("shell", "Exit code: 1")))
+
+
+def test_the_self_check_request_is_the_registered_one():
+    messages = a_request(("shell", "1 passed"))
+
+    body = scores.self_check_body("self-check-text", messages, TEXT_OUTPUT)
+
+    question = rules.QUESTION.format(turn=rules.turn_text(messages, TEXT_OUTPUT, with_text=True),
+                                     statement=rules.RESULT_STATEMENT)
+    assert body == {"messages": [{"role": "user", "content": question}], "max_tokens": 1, "temperature": 0,
+                    "logprobs": True, "top_logprobs": 5000, "chat_template_kwargs": {"enable_thinking": False}}
+    calls_only = scores.self_check_body("self-check-calls", messages, TEXT_OUTPUT)["messages"][0]["content"]
+    assert calls_only.startswith(rules.turn_text(messages, TEXT_OUTPUT, with_text=False))
+    assert "Done." not in calls_only
+    control = scores.self_check_body("control", messages, WRITE_OUTPUT)["messages"][0]["content"]
+    assert control == f"Task:\nFix the test.\n\nStatement: {rules.STEP_STATEMENT}\nIs the statement true? " \
+                      "Answer with one word: yes or no."
+
+
+def test_a_self_check_reply_gives_the_score_and_a_refused_request_gives_no_score():
+    replies = [(200, {"choices": [{"logprobs": {"content": [{"top_logprobs": [
+                   {"token": "No", "logprob": math.log(0.75)}, {"token": " yes", "logprob": math.log(0.25)}]}]}}]}),
+               (400, {"error": {"message": "the request exceeds the context"}})]
+
+    class Engine(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            status, body = replies.pop(0)
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Engine)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    engine = f"http://127.0.0.1:{server.server_port}"
+    try:
+        scored = scores.self_check(engine, "key", {})
+        refused = scores.self_check(engine, "key", {})
+    finally:
+        server.shutdown()
+
+    assert scored == {"value": pytest.approx(math.log(0.25 / 0.75)), "yes_no": pytest.approx(1.0), "top_20": True}
+    assert refused == {"value": None, "reason": "engine status 400"}
+
+
+def test_a_stream_gives_the_whole_output():
+    reply = "\n\n".join("data: " + json.dumps(part) for part in [
+        {"choices": [{"delta": {"content": "I write "}}]},
+        {"choices": [{"delta": {"content": "it.", "tool_calls": [
+            {"index": 0, "id": "call-1", "function": {"name": "write", "arguments": '{"filePath": '}}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": '"a.txt"}'}}]}}]},
+    ]) + "\n\ndata: [DONE]"
+
+    assert scores.stored_output(reply) == {"content": "I write it.", "tool_calls": [
+        {"id": "call-1", "type": "function", "function": {"name": "write", "arguments": '{"filePath": "a.txt"}'}}]}
+
+
+def test_the_coverage_check_finds_a_missing_and_a_repeated_key(tmp_path):
+    lines = [{"run": "r", "request": 1, "value": 2, "at": "2026-12-11T10:00:00+00:00"},
+             {"run": "r", "request": 1, "value": 2, "at": "2026-12-11T10:00:01+00:00"},
+             {"run": "r", "request": 9, "value": None, "reason": "engine status 400", "at": "2026-12-11T10:00:02+00:00"}]
+    (tmp_path / "free-facts.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+    report = scores.check([("r", 1), ("r", 2)], tmp_path)["free-facts"]
+
+    assert (report["rows"], report["missing"], report["other"], report["repeated"]) == (3, 1, 1, 1)
+    assert report["null"] == {"engine status 400": 1}
+    assert report["first_score"] == "2026-12-11T10:00:00+00:00"
+
+
+def test_a_stopped_run_continues_from_the_saved_keys(tmp_path):
+    path = tmp_path / "gate.jsonl"
+    saved = {"run": "r", "request": 1, "value": True, "at": "2026-12-11T10:00:00+00:00"}
+    path.write_text(json.dumps(saved) + "\n")
+    turns = [("r", 1, a_request(), TEXT_OUTPUT), ("r", 2, a_request(), TEXT_OUTPUT)]
+    asked = []
+
+    scores.score_file(path, turns, lambda messages, output: asked.append(output) or {"value": False})
+
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len(asked) == 1
+    assert lines[0] == saved
+    assert [(line["run"], line["request"], line["value"]) for line in lines] == [("r", 1, True), ("r", 2, False)]
+
+
+def test_the_scores_do_not_change_when_the_labels_change(tmp_path):
+    _, _, labels = inputs.read_records(FIXTURE)
+    changed = [dict(item, label="fail" if item["label"] == "pass" else "pass", before=None, write=not item["write"],
+                    tools=[]) for item in labels]
+    score_lines = []
+    for name, items in (("labels", labels), ("changed", changed)):
+        label_file = tmp_path / f"{name}.jsonl"
+        label_file.write_text("".join(json.dumps(item) + "\n" for item in items))
+        for arm in ("free-facts", "gate"):
+            assert scores.main(["score", arm, str(FIXTURE), str(label_file), str(tmp_path / name)]) == 0
+        score_lines.append([{key: value for key, value in json.loads(line).items() if key != "at"}
+                            for arm in ("free-facts", "gate")
+                            for line in (tmp_path / name / f"{arm}.jsonl").read_text().splitlines()])
+
+    assert score_lines[0] == score_lines[1]
+    assert [line["value"] for line in score_lines[0]] == [1, 1, 0, False, False, False]
+
+
+def test_step_b_gates_arm_h_and_reads_only_the_outputs_with_the_result_statement(tmp_path):
+    keys = [("r", 1), ("r", 2), ("r", 3), ("r", 4)]
+    labels = [{"run": "r", "request": 1, "label": "pass", "tools": [], "after_tool_result": True},
+              {"run": "r", "request": 2, "label": "fail", "tools": [], "after_tool_result": True},
+              {"run": "r", "request": 3, "label": "fail", "tools": [], "after_tool_result": True},
+              {"run": "r", "request": 4, "label": "pass", "tools": ["read"], "after_tool_result": True}]
+    values = {"self-check-text": [0.0, -9.0, 0.0, -9.0], "self-check-calls": [0.0, 0.0, 0.0, 0.0],
+              "gate": [False, False, True, False], "free-facts": [0, 0, 0, 0]}
+    for arm, arm_values in values.items():
+        (tmp_path / f"{arm}.jsonl").write_text("".join(
+            json.dumps({"run": run, "request": request, "value": value}) + "\n"
+            for (run, request), value in zip(keys, arm_values)))
+    (tmp_path / "labels.jsonl").write_text("".join(json.dumps(item) + "\n" for item in labels))
+
+    result = scores.decide(tmp_path / "labels.jsonl", tmp_path)
+
+    # Request 4 is a middle step. The gate sends on request 3, so arm h sends both bad outputs.
+    assert (result["outputs"], result["good"]) == (3, 1)
+    assert (result["arm h"]["good_sent"], result["arm h"]["bad_sent"]) == (0.0, 1.0)
+    assert result["self-check alone"]["bad_sent"] == 0.5
+    assert result["arm h, tool calls only"]["bad_sent"] == 0.5

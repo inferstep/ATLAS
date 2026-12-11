@@ -44,3 +44,8 @@ So `route_decision` and `selection_decision` get no T4 value. The result can be 
 The registration says "the last shell result after the last change of the turn". Part 3c, section 3c.6 gives a turn that reads and then answers no checked fact (line 1).
 So a turn with no `write` or `edit` has no checked fact, and the gate is false. The turn is the part of the request after the last user message.
 A shell result is the result of a call of the tool `shell`, the shell tool of the client. A result with no `Exit code: N` line at its end has the exit code 0.
+
+**(f) The scorer reads only the keys of the label file.** Options: a separate file of keys; the run and the request of each label line.
+The issue tells the scorer to read the label file, and it also tells the scorer not to open the label file. The aim of the second rule is that no label reaches a score.
+The scorer keeps only the run and the request of each label line. A test changes the label lines and gets the same score lines.
+One input file is easier to read and to check than two (line 4). Only the step that applies `route_decision` reads the labels.
