@@ -9,6 +9,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 const formRepairLimit = 2
@@ -20,6 +21,8 @@ type formRun struct {
 	stream  bool
 	turn    *session.Turn
 	report  func(openai.Progress) error
+	history transcript.Transcript // The visible messages of the client request.
+	repair  string                // The kind of the next repair: form or loop.
 }
 
 func (run *formRun) progress(stage string, number int, reasoning string) error {
@@ -61,7 +64,16 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		body = run.request.repairBody(candidate, failures)
 		stage = "repairing"
+		run.repair = repairKind(f)
 	}
+}
+
+// repairKind names the repair in the session record.
+func repairKind(f gates.Failure) string {
+	if f.Check == "loop" {
+		return "loop"
+	}
+	return "form"
 }
 
 // The initial generation is the Level 0 result. Never redeliver a known failure after a repair fault.
@@ -88,7 +100,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 	}
 	if resp == nil {
 		if number > 1 {
-			run.turn.Record(session.Event{Kind: session.Repair, Repair: "form"})
+			run.turn.Record(session.Event{Kind: session.Repair, Repair: run.repair})
 			run.Logger.Info("form repair", "request_id", run.id, "repairs", run.turn.RepairCount)
 		}
 		var err error
@@ -97,7 +109,8 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 			return formCandidate{}, err
 		}
 	}
-	candidate, err := readCandidate(ctx, resp, run.stream, publish)
+	loops := gates.LoopGate{Enabled: run.LoopChecks}
+	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops)
 	if err != nil {
 		if ctx.Err() != nil {
 			return formCandidate{}, ctx.Err()
@@ -107,6 +120,9 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		}
 		return formCandidate{}, errors.New("could not read the engine reply")
 	}
+	if candidate.loop == nil {
+		candidate.loop = loops.CheckCalls(run.history, candidate.message.ToolCalls)
+	}
 	candidate.selected.Candidate = number
 	return candidate, nil
 }
@@ -114,10 +130,14 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 type formError gates.Failure
 
 func (f formError) Error() string {
-	return fmt.Sprintf("form check %s failed at call %d, field %q: %s", f.Check, f.Call, f.Path, f.Reason)
+	return fmt.Sprintf("check %s failed at call %d, field %q: %s", f.Check, f.Call, f.Path, f.Reason)
 }
 
 func (c *formCandidate) checkRepair(original formCandidate, failures []gates.Failure) []gates.Failure {
+	// A loop repair must choose a different step, so the operation and call identifiers of the original do not apply.
+	if failures[0].Check == "loop" {
+		return nil
+	}
 	if original.missingIndex != 0 {
 		return failures
 	}

@@ -1,0 +1,100 @@
+func TestEveryDirectMutatorOutcomeIsClassified(t *testing.T) {
+	oneLine := map[string]string{"m.py": "A = 1\n"}
+	twoLines := map[string]string{"m.py": "A = 1\nB = 2\n"}
+	hundredLines := map[string]string{"m.py": strings.Repeat("X = 0\n", 100)}
+	functionSrc := "def f():\n    return 1\n"
+	function := map[string]string{"m.py": functionSrc}
+	spliced := "def f():\n    return 2\n"
+	for _, c := range []struct {
+		name string
+		tool string
+		// Files written before the call, and files to read_file first.
+		seed map[string]string
+		read []string
+		args string
+		// Runs last, after seeding, and may break the filesystem.
+		setup func(t *testing.T, dir string)
+		// Answers structural_edit's splice request when set.
+		v3 func(w http.ResponseWriter, r *http.Request)
+
+		wantMutation wire.MutationStatus
+		// The file this row is about, and its bytes afterwards. An empty
+		// want means it must not exist.
+		path string
+		want string
+		// A branch that exists in production but cannot be reached from a
+		// test process, with the reason.
+		skip string
+	}{
+		{name: "malformed args", tool: "write_file", args: `{"path":123}`,
+			wantMutation: wire.MutationNone},
+		{name: "empty path", tool: "write_file", args: `{"path":" ","content":"x"}`,
+			wantMutation: wire.MutationNone},
+		{name: "deny-list target", tool: "write_file",
+			seed: map[string]string{".env": "S=1\n"}, args: `{"path":".env","content":"S=2\n"}`,
+			wantMutation: wire.MutationNone, path: ".env", want: "S=1\n"},
+		{name: "escapes the workspace", tool: "write_file",
+			args: `{"path":"../out.py","content":"A = 1\n"}`, wantMutation: wire.MutationNone},
+		{name: "echoed write", tool: "write_file",
+			seed:         map[string]string{"m.py": strings.Repeat("A = 1\n", 40)},
+			args:         `{"path":"m.py","content":"` + strings.Repeat("A = 1\\n", 40) + `"}`,
+			wantMutation: wire.MutationRefused, path: "m.py", want: strings.Repeat("A = 1\n", 40)},
+		{name: "written", tool: "write_file",
+			args:         `{"path":"m.py","content":"A = 1\n"}`,
+			wantMutation: wire.MutationApplied, path: "m.py", want: "A = 1\n"},
+		{name: "malformed args", tool: "edit_file", args: `{"path":123}`,
+			wantMutation: wire.MutationNone},
+		{name: "empty path", tool: "edit_file", args: `{"path":" ","old_str":"a","new_str":"b"}`,
+			wantMutation: wire.MutationNone},
+		{name: "old_str empty", tool: "edit_file", seed: twoLines, read: []string{"m.py"},
+			args:         `{"path":"m.py","old_str":"","new_str":"b"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\nB = 2\n"},
+		{name: "file not read", tool: "edit_file", seed: twoLines,
+			args:         `{"path":"m.py","old_str":"A = 1","new_str":"A = 9"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\nB = 2\n"},
+		{name: "file vanished after the read", tool: "edit_file", seed: twoLines, read: []string{"m.py"},
+			setup:        func(t *testing.T, dir string) { os.Remove(filepath.Join(dir, "m.py")) },
+			args:         `{"path":"m.py","old_str":"A = 1","new_str":"A = 9"}`,
+			wantMutation: wire.MutationNone, path: "m.py"},
+		{name: "old_str absent", tool: "edit_file", seed: twoLines, read: []string{"m.py"},
+			args:         `{"path":"m.py","old_str":"ZZZ","new_str":"A = 9"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\nB = 2\n"},
+		{name: "ambiguous match", tool: "edit_file",
+			seed: map[string]string{"m.py": "A = 1\nA = 1\n"}, read: []string{"m.py"},
+			args:         `{"path":"m.py","old_str":"A = 1","new_str":"A = 9"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\nA = 1\n"},
+		{name: "no-op edit", tool: "edit_file", seed: twoLines, read: []string{"m.py"},
+			args:         `{"path":"m.py","old_str":"A = 1","new_str":"A = 1"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\nB = 2\n"},
+		{name: "applied", tool: "edit_file", seed: twoLines, read: []string{"m.py"},
+			args:         `{"path":"m.py","old_str":"A = 1","new_str":"A = 9"}`,
+			wantMutation: wire.MutationApplied, path: "m.py", want: "A = 9\nB = 2\n"},
+		{name: "malformed args", tool: "insert_after", args: `{"line":"x"}`,
+			wantMutation: wire.MutationNone},
+		{name: "path missing", tool: "insert_after", args: `{"line":1,"content":"B = 2"}`,
+			wantMutation: wire.MutationNone},
+		{name: "content empty", tool: "insert_after", seed: oneLine, read: []string{"m.py"},
+			args:         `{"path":"m.py","line":1,"content":""}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\n"},
+		{name: "file not read", tool: "insert_after", seed: oneLine,
+			args:         `{"path":"m.py","line":1,"content":"B = 2"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\n"},
+		{name: "file vanished after the read", tool: "insert_after", seed: oneLine, read: []string{"m.py"},
+			setup:        func(t *testing.T, dir string) { os.Remove(filepath.Join(dir, "m.py")) },
+			args:         `{"path":"m.py","line":1,"content":"B = 2"}`,
+			wantMutation: wire.MutationNone, path: "m.py"},
+		{name: "line past end", tool: "insert_after", seed: oneLine, read: []string{"m.py"},
+			args:         `{"path":"m.py","line":99,"content":"B = 2"}`,
+			wantMutation: wire.MutationNone, path: "m.py", want: "A = 1\n"},
+		{name: "inserted", tool: "insert_after", seed: oneLine, read: []string{"m.py"},
+			args:         `{"path":"m.py","line":1,"content":"B = 2"}`,
+			wantMutation: wire.MutationApplied, path: "m.py", want: "A = 1\nB = 2\n"},
+		{name: "inserted at the top", tool: "insert_after", seed: oneLine, read: []string{"m.py"},
+			args:         `{"path":"m.py","line":0,"content":"B = 2"}`,
+			wantMutation: wire.MutationApplied, path: "m.py", want: "B = 2\nA = 1\n"},
+		{name: "malformed args", tool: "replace_lines", args: `{"start_line":"x"}`,
+			wantMutation: wire.MutationNone},
+		{name: "path missing", tool: "replace_lines", args: `{"start_line":1,"end_line":1}`,
+			wantMutation: wire.MutationNone},
+		{name: "file not read", tool: "replace_lines", seed: twoLines,
+			args:         `{"path":"m.py","start_line":1,"end_line":1,"expected_first_line":"A = 1","expected_last_line":"A = 1","content":"A = 9"}`,

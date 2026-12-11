@@ -1,0 +1,123 @@
+package gates
+
+import (
+	"bytes"
+	"fmt"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+)
+
+// LoopGate checks one candidate. Each tool argument stream has its own history.
+type LoopGate struct {
+	Enabled   bool
+	answer    loopText
+	arguments map[int]*loopText
+}
+
+// CheckDelta returns the reason to stop the engine and request a repair.
+func (g *LoopGate) CheckDelta(delta openai.Delta) *Failure {
+	if !g.Enabled {
+		return nil
+	}
+	if delta.Content != nil && g.answer.feed(*delta.Content) {
+		return &Failure{Check: "loop", Reason: "answer text repeats"}
+	}
+	for _, call := range delta.ToolCalls {
+		if call.Function == nil || call.Function.Arguments == "" {
+			continue
+		}
+		if g.arguments == nil {
+			g.arguments = make(map[int]*loopText)
+		}
+		history := g.arguments[call.Index]
+		if history == nil {
+			history = new(loopText)
+			g.arguments[call.Index] = history
+		}
+		if history.feed(call.Function.Arguments) {
+			return &Failure{Call: call.Index + 1, Check: "loop", Reason: fmt.Sprintf("arguments repeat in tool call %d", call.Index+1)}
+		}
+	}
+	return nil
+}
+
+// CheckReply checks the text of a complete candidate. A stream reader calls CheckDelta
+// for each fragment instead. Both readers call CheckCalls when the proposals are complete.
+func (g *LoopGate) CheckReply(reply openai.AssistantReply) *Failure {
+	if failure := g.CheckDelta(openai.Delta{Content: reply.Content}); failure != nil {
+		return failure
+	}
+	for i, call := range reply.ToolCalls {
+		argument := openai.ToolCallDelta{Index: i, Function: &openai.FunctionDelta{Arguments: call.Function.Arguments}}
+		if failure := g.CheckDelta(openai.Delta{ToolCalls: []openai.ToolCallDelta{argument}}); failure != nil {
+			return failure
+		}
+	}
+	return nil
+}
+
+// Check at fixed byte offsets so engine chunk boundaries do not affect the decision.
+const checkStep = 32
+
+// A separator line or a few equal fixture lines must finish.
+// So the repeated text must fill 256 bytes with copies of a unit of at most 64 bytes.
+const (
+	repeatWindow = 256
+	repeatUnit   = 64
+)
+
+// A counting loop changes only its digits. Number lists and tables shorter than 512 bytes must finish,
+// and so must rows longer than 16 bytes.
+const (
+	counterWindow = 512
+	counterUnit   = 16
+)
+
+type loopText struct {
+	tail []byte
+}
+
+func (t *loopText) feed(fragment string) bool {
+	for len(fragment) > 0 {
+		n := min(checkStep-len(t.tail)%checkStep, len(fragment))
+		t.tail = append(t.tail, fragment[:n]...)
+		fragment = fragment[n:]
+		if len(t.tail)%checkStep != 0 {
+			continue
+		}
+		if repeatsText(t.tail) || repeatsCounter(t.tail) {
+			return true
+		}
+		if len(t.tail) == counterWindow {
+			t.tail = t.tail[:copy(t.tail, t.tail[checkStep:])]
+		}
+	}
+	return false
+}
+
+func repeatsText(tail []byte) bool {
+	return len(tail) >= repeatWindow && periodic(tail[len(tail)-repeatWindow:], repeatUnit)
+}
+
+func repeatsCounter(tail []byte) bool {
+	if len(tail) < counterWindow {
+		return false
+	}
+	shape := bytes.Clone(tail[len(tail)-counterWindow:])
+	for i, ch := range shape {
+		if '0' <= ch && ch <= '9' {
+			shape[i] = '0'
+		}
+	}
+	return periodic(shape, counterUnit)
+}
+
+// periodic reports whether the text consists of copies of one unit of at most maxUnit bytes.
+func periodic(text []byte, maxUnit int) bool {
+	for unit := 1; unit <= maxUnit; unit++ {
+		if bytes.Equal(text[unit:], text[:len(text)-unit]) {
+			return true
+		}
+	}
+	return false
+}

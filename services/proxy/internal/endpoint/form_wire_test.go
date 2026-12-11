@@ -173,14 +173,19 @@ type formExchange struct {
 
 func scriptedRoute(t *testing.T, on bool, store *session.Store, engine func(int, *http.Request) (*http.Response, error)) *formExchange {
 	t.Helper()
-	if store == nil {
-		store = session.NewStore(session.Options{Disabled: true})
+	return switchedRoute(t, ChatCompletions{FormChecks: on, Sessions: store}, engine)
+}
+
+// switchedRoute registers the route with the switches of h and a scripted engine.
+func switchedRoute(t *testing.T, h ChatCompletions, engine func(int, *http.Request) (*http.Response, error)) *formExchange {
+	t.Helper()
+	if h.Sessions == nil {
+		h.Sessions = session.NewStore(session.Options{Disabled: true})
 	}
 	x := &formExchange{handler: http.NewServeMux()}
-	h := ChatCompletions{
-		FormChecks: on, ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid",
-		Sessions: store, Logger: slog.New(slog.NewJSONHandler(&x.log, nil)),
-	}
+	h.ClientKey = func() string { return "client" }
+	h.EngineURL = "http://engine.invalid"
+	h.Logger = slog.New(slog.NewJSONHandler(&x.log, nil))
 	h.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Method == "GET" && req.URL.Path == "/health" {
 			x.probes++

@@ -18,7 +18,7 @@ type formRequest struct {
 	thinking bool
 }
 
-func parseFormRequest(body []byte) (*formRequest, error) {
+func parseFormRequest(body []byte, checkForm bool) (*formRequest, error) {
 	var params struct {
 		Tools    []openai.Tool
 		Template struct {
@@ -28,7 +28,7 @@ func parseFormRequest(body []byte) (*formRequest, error) {
 	if err := json.Unmarshal(body, &params); err != nil {
 		return nil, err
 	}
-	form, err := gates.NewForm(true, params.Tools)
+	form, err := gates.NewForm(checkForm, params.Tools)
 	if err != nil {
 		return nil, err
 	}
@@ -81,17 +81,22 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 	var messages []json.RawMessage
 	_ = json.Unmarshal(r.fields["messages"], &messages)
 	var feedback strings.Builder
-	feedback.WriteString("Correct only the failed form. Preserve the other calls in order. Do not add a call, file or command. The failed reply follows.\n")
-	candidate.message.ReasoningContent = ""
-	failed, _ := json.Marshal(candidate.message)
-	if candidate.missingIndex != 0 {
-		failed, _ = json.Marshal(candidate.selected.ToolCalls)
-	}
-	feedback.Write(failed)
-	for _, failure := range failures {
-		fmt.Fprintf(&feedback, "\nCall %d, check %s, field %q: %s.", failure.Call, failure.Check, failure.Path, failure.Reason)
-		if failure.Check == "length" {
-			feedback.WriteString(" The output limit cut the call. Use a smaller step.")
+	if failures[0].Check == "loop" {
+		// Do not quote the repeated output. It would show the loop to the model again.
+		fmt.Fprintf(&feedback, "A loop check stopped your last reply: %s. Do not repeat it. Choose a different next step.", failures[0].Reason)
+	} else {
+		feedback.WriteString("Correct only the failed form. Preserve the other calls in order. Do not add a call, file or command. The failed reply follows.\n")
+		candidate.message.ReasoningContent = ""
+		failed, _ := json.Marshal(candidate.message)
+		if candidate.missingIndex != 0 {
+			failed, _ = json.Marshal(candidate.selected.ToolCalls)
+		}
+		feedback.Write(failed)
+		for _, failure := range failures {
+			fmt.Fprintf(&feedback, "\nCall %d, check %s, field %q: %s.", failure.Call, failure.Check, failure.Path, failure.Reason)
+			if failure.Check == "length" {
+				feedback.WriteString(" The output limit cut the call. Use a smaller step.")
+			}
 		}
 	}
 	// Quote the bad call as data. A private assistant tool call would require a fabricated tool result.

@@ -8,18 +8,19 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
 	fields *chatFields, body []byte, started time.Time) {
-	form, err := parseFormRequest(body)
+	form, err := parseFormRequest(body, h.FormChecks)
 	if err != nil {
 		h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0)
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
 	body = form.initial(body, fields.Stream)
-	run := formRun{ChatCompletions: h, request: form, id: id, stream: fields.Stream}
+	run := formRun{ChatCompletions: h, request: form, id: id, stream: fields.Stream, history: taskHistory(fields.Messages)}
 	defer func() {
 		if run.turn != nil {
 			run.turn.Close()
@@ -134,4 +135,16 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 		outcome = "reported"
 	}
 	run.Logger.Info("form outcome", "request_id", run.id, "repairs", repairs, "outcome", outcome)
+}
+
+// shortcut: every user message starts a task, so a client continuation also resets the repeated-call count;
+// label the origins when the client profile can name continuations.
+func taskHistory(messages []openai.Message) transcript.Transcript {
+	origins := make(map[int]transcript.UserOrigin)
+	for i, message := range messages {
+		if message.Role == "user" {
+			origins[i] = transcript.Typed
+		}
+	}
+	return transcript.Derive(messages, transcript.AgentTurn, origins)
 }

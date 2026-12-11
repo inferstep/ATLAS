@@ -1,0 +1,174 @@
+package gates
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+)
+
+type loopRecording struct {
+	Source           string
+	Channel          string
+	Tokens           []string
+	TokensBeforeLoop *int `json:"tokens_before_loop"`
+	RecordedTokens   int  `json:"recorded_tokens"`
+}
+
+// Return the first rejected original token, or zero when the stream finishes.
+func replayLoop(tokens []string, channel string, enabled bool) int {
+	gate := LoopGate{Enabled: enabled}
+	for i, token := range tokens {
+		delta := openai.Delta{Content: &token}
+		if channel == "arguments" {
+			delta = openai.Delta{ToolCalls: []openai.ToolCallDelta{
+				{Index: 0, Function: &openai.FunctionDelta{Arguments: token}},
+			}}
+		}
+		if gate.CheckDelta(delta) != nil {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func TestRecordedLoops(t *testing.T) {
+	file, err := os.Open("testdata/loops/streams.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	rows := bufio.NewScanner(file)
+	count := 0
+	for rows.Scan() {
+		var r loopRecording
+		if err := json.Unmarshal(rows.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		count++
+		t.Run(r.Source, r.checkStream)
+	}
+	if err := rows.Err(); err != nil || count != 6 {
+		t.Fatalf("read %d recordings: %v", count, err)
+	}
+}
+
+// The decision rule fails on this public loop, so the switch stays off. No check of sustained
+// repetition stopped it without also stopping healthy test tables (docs/reports/4.0/loop-gate-replay.md).
+const missedLongEdit = "66c61a0/smallrung_toml-rep1.jsonl/5"
+
+func (r loopRecording) checkStream(t *testing.T) {
+	if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
+		t.Fatalf("switch off cut token %d", off)
+	}
+	cut := replayLoop(r.Tokens, r.Channel, true)
+	t.Logf("first rejected token %d of %d recorded (zero means no cut)", cut, r.RecordedTokens)
+	if r.TokensBeforeLoop == nil {
+		if cut != 0 {
+			t.Fatalf("healthy stream cut at token %d", cut)
+		}
+	} else if r.Source == missedLongEdit {
+		if cut != 0 {
+			t.Fatalf("the listed miss was cut at token %d: update the replay report", cut)
+		}
+	} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
+		t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
+	}
+	joined := strings.Join(r.Tokens, "")
+	reply := openai.AssistantReply{Content: &joined}
+	if r.Channel == "arguments" {
+		reply = openai.AssistantReply{ToolCalls: []openai.ToolCall{{Function: openai.FunctionCall{Arguments: joined}}}}
+	}
+	gate := LoopGate{Enabled: true}
+	if (gate.CheckReply(reply) != nil) != (cut != 0) {
+		t.Fatal("complete reply and streamed fragments gave different decisions")
+	}
+	for _, fragments := range [][]string{{joined}, strings.Split(joined, "")} {
+		if (replayLoop(fragments, r.Channel, true) != 0) != (cut != 0) {
+			t.Fatal("rechunking changed the decision")
+		}
+	}
+}
+
+// Healthy code repeats symbols, line shapes and test cases. Each control must finish as answer text
+// and as the content argument of a tool call.
+func TestHealthyRepetition(t *testing.T) {
+	names, err := filepath.Glob("testdata/loops/healthy/*.txt")
+	if err != nil || len(names) != 4 {
+		t.Fatalf("found %d healthy controls: %v", len(names), err)
+	}
+	for _, name := range names {
+		text, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		arguments, err := json.Marshal(map[string]string{"path": "example", "content": string(text)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cut := replayLoop(strings.Split(string(text), ""), "answer", true); cut != 0 {
+			t.Errorf("%s as answer text: cut at character %d", name, cut)
+		}
+		if cut := replayLoop(strings.Split(string(arguments), ""), "arguments", true); cut != 0 {
+			t.Errorf("%s as tool arguments: cut at character %d", name, cut)
+		}
+	}
+}
+
+func TestLoopChannels(t *testing.T) {
+	gate := LoopGate{Enabled: true}
+	part := strings.Repeat("abcd", 32)
+	delta := openai.Delta{Content: &part, ReasoningContent: strings.Repeat(part, 16),
+		ToolCalls: []openai.ToolCallDelta{
+			{Index: 1, Function: &openai.FunctionDelta{Arguments: part}},
+			{Index: 0, Function: &openai.FunctionDelta{Arguments: part}},
+		},
+	}
+	if err := gate.CheckDelta(delta); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.CheckDelta(openai.Delta{ToolCalls: delta.ToolCalls[:1]}); err == nil || err.Reason != "arguments repeat in tool call 2" || err.Call != 2 {
+		t.Fatalf("wrong repair reason: %v", err)
+	}
+}
+
+// The archive driver verifies digests and labels, then supplies the same tokens to both arms.
+func TestPrivateLoopReplay(t *testing.T) {
+	dir := os.Getenv("ATLAS_LOOP_REPLAY")
+	if dir == "" {
+		t.Skip("private recordings were not requested")
+	}
+	input, err := os.Open(dir + "/streams.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	output, err := os.Create(dir + "/cuts.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := bufio.NewScanner(input)
+	rows.Buffer(make([]byte, 4096), 4<<20)
+	for rows.Scan() {
+		var r loopRecording
+		if err := json.Unmarshal(rows.Bytes(), &r); err != nil {
+			t.Fatal(err)
+		}
+		off := replayLoop(r.Tokens, r.Channel, false)
+		on := replayLoop(r.Tokens, r.Channel, true)
+		if _, err := fmt.Fprintf(output, "%s\t%d\t%d\n", r.Source, off, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
