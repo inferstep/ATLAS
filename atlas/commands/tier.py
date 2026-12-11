@@ -995,11 +995,11 @@ def _emit_classify(p: Probe, t: TierProfile, args: argparse.Namespace,
     return 1 if overall == "fail" else 0
 
 
-def _emit_list(args: argparse.Namespace, color: bool) -> int:
+def _emit_list(args: argparse.Namespace, color: bool) -> None:
     if args.json:
         print(json.dumps([asdict(t) for t in TIERS], indent=2,
                          ensure_ascii=not UNICODE_OK))
-        return 0
+        return
     hdr = f"{BOLD}ATLAS tier definitions (PC-055){RESET}" if color else (
         "ATLAS tier definitions (PC-055)")
     _safe_print(hdr)
@@ -1007,7 +1007,6 @@ def _emit_list(args: argparse.Namespace, color: bool) -> int:
     for t in TIERS:
         _print_tier_card(t, None, color)
         _safe_print()
-    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -1042,7 +1041,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     color = sys.stdout.isatty() and not args.no_color and not args.json
 
     if args.subcommand == "list":
-        return _emit_list(args, color)
+        _emit_list(args, color)
+        return 0
 
     if args.subcommand == "fit":
         from atlas.commands import fit as fit_module
