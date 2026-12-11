@@ -176,6 +176,22 @@ def test_an_issues_file_outside_the_two_artifact_folders_opens_no_issue(
     assert "no issue to open" in published.stdout
 
 
+def test_the_files_of_a_single_artifact_straight_in_the_folder_are_read(
+    tmp_path, local_github
+):
+    issue = {
+        "title": "Client smoke: the request of OpenCode 2.5.1 differs from the recording",
+        "body": "text",
+    }
+    (tmp_path / "issues.json").write_text(json.dumps([issue]))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    posts = [request[2] for request in LocalGitHub.requests if request[0] == "POST"]
+    assert posts == [issue]
+
+
 def test_a_changed_tool_description_names_the_field_that_differs():
     captured = recorded_request()
     captured["tools"][0]["function"]["description"] = "Read a file."

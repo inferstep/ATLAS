@@ -15,9 +15,9 @@ The command exits 1 when the task fails, and 0 when it passes, also with issues:
 A failure to install or to start the client is a failed task.
 
 `publish --from DIR` opens the issues of DIR/client-smoke-pinned/issues.json and DIR/client-smoke-newest/issues.json,
-the two artifacts of the run jobs, and of no other file: at most 5 of each file, only with a title that starts with
-"Client smoke: ", and only their title and body. An open issue of the job's account with the same
-title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
+the two artifacts of the run jobs, or of DIR/issues.json when only one artifact was downloaded, and of no other
+file. It opens at most 5 of each file, only with a title that starts with "Client smoke: ", and only their title and
+body. An open issue of the job's account with the same title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
 """
 
 from __future__ import annotations
@@ -389,14 +389,26 @@ def is_issue_text(entry) -> bool:
     )
 
 
-def trusted_issues(folder: Path) -> list:
-    """The title and the body of at most ISSUES_PER_FILE entries of the issues.json of each artifact folder.
+def issue_files(folder: Path) -> list:
+    """The issues.json of each artifact folder, or of folder itself when there is no artifact folder.
+
+    download-artifact puts each artifact in a folder of its name. When only one artifact exists, for example after a
+    failed install, it puts that artifact's files straight into folder.
+    """
+    in_artifacts = [
+        folder / name / "issues.json" for name in ARTIFACTS if (folder / name).is_dir()
+    ]
+    return in_artifacts or [folder / "issues.json"]
+
+
+def checked_issues(folder: Path) -> list:
+    """The title and the body of at most ISSUES_PER_FILE entries of each file of issue_files.
 
     The run job wrote these files while third-party client code ran beside it. So other files below folder are not
     read, and nothing else of an entry is sent.
     """
     issues = []
-    for path in [folder / name / "issues.json" for name in ARTIFACTS]:
+    for path in issue_files(folder):
         if not path.is_file():
             continue
         for number, entry in enumerate(json.loads(path.read_text("utf-8")), start=1):
@@ -410,7 +422,7 @@ def trusted_issues(folder: Path) -> list:
 
 
 def publish(folder: Path, api: str, repo: str, token: str) -> int:
-    issues = trusted_issues(folder)
+    issues = checked_issues(folder)
     if not issues:
         print("client smoke: no issue to open.")
         return 0
