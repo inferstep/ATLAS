@@ -221,21 +221,26 @@ func TestRecordFailedTurns(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		formChecks bool
+		stream     bool
 		engine     func(int, *http.Request) (*http.Response, error)
 		lastEvent  string
 	}{
-		{"engine unavailable", false, noEngine, "request engine_unavailable"},
-		{"engine rejected", false, rejected, "request engine_rejected"},
-		{"checked engine unavailable", true, noEngine, "request engine_unavailable"},
-		{"checked engine rejected", true, rejected, "request engine_rejected"},
-		{"form check failure", true, alwaysCut, "request reported"},
+		{"engine unavailable", false, false, noEngine, "request engine_unavailable"},
+		{"engine rejected", false, false, rejected, "request engine_rejected"},
+		{"checked engine unavailable", true, false, noEngine, "request engine_unavailable"},
+		{"checked engine rejected", true, false, rejected, "request engine_rejected"},
+		{"form check failure", true, false, alwaysCut, "request reported"},
+		{"streamed engine unavailable", false, true, noEngine, "request engine_unavailable"},
+		{"streamed engine rejected", false, true, rejected, "request engine_rejected"},
+		{"streamed checked engine unavailable", true, true, noEngine, "request engine_unavailable"},
+		{"streamed checked engine rejected", true, true, rejected, "request engine_rejected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dataDir := t.TempDir()
 			store := session.NewStore(session.Options{DataDir: dataDir})
 			x := switchedRoute(t, ChatCompletions{FormChecks: tc.formChecks, Sessions: store}, tc.engine)
 
-			x.post(recordRequest(t, false, "Read main.go.", 0))
+			x.post(recordRequest(t, tc.stream, "Read main.go.", 0))
 
 			turns := savedTurns(t, dataDir)
 			if len(turns) != 1 || turns[0].Summary["outcome"] != "failed" {
@@ -249,6 +254,39 @@ func TestRecordFailedTurns(t *testing.T) {
 				t.Fatalf("summary %v has tokens that the engine did not report", turns[0].Summary)
 			}
 			checkNoUnmeasuredValues(t, turns[0].Events)
+		})
+	}
+}
+
+// A stream checks the readiness of the engine first. When that check also fails, the turn fails.
+// The helper switchedRoute always answers the readiness check, so this test has its own engine.
+func TestRecordFailedStreams(t *testing.T) {
+	for _, formChecks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=%t", formChecks), func(t *testing.T) {
+			dataDir := t.TempDir()
+			mux := http.NewServeMux()
+			ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid", FormChecks: formChecks,
+				Sessions:  session.NewStore(session.Options{DataDir: dataDir}),
+				Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				Transport: transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") }),
+			}.Register(mux)
+			req := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, true, "Read main.go.", 0)))
+			req.Header.Set("Authorization", "Bearer client")
+			w := httptest.NewRecorder()
+
+			mux.ServeHTTP(w, req)
+
+			if w.Code != http.StatusBadGateway {
+				t.Fatalf("status %d, want %d", w.Code, http.StatusBadGateway)
+			}
+			turns := savedTurns(t, dataDir)
+			if len(turns) != 1 || turns[0].Summary["outcome"] != "failed" {
+				t.Fatalf("saved turns %+v, want one failed turn", turns)
+			}
+			if got := eventSummaries(turns[0].Events); got[len(got)-1] != "request engine_unavailable" {
+				t.Fatalf("saved events %q, want the last one %q", got, "request engine_unavailable")
+			}
 		})
 	}
 }

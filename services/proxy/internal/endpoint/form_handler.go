@@ -49,15 +49,27 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		case http.StatusMethodNotAllowed, http.StatusNotFound:
 			// Older engines expose readiness only through the status of the chat request.
 		default:
-			if ctx.Err() == nil {
-				engineUnavailable(w)
-			}
+			run.unavailable(ctx, w, key, request, started)
 			return
 		}
 	}
 	if err := acquire(ctx); err == nil {
 		run.preflight(ctx, w, stream, body)
 	}
+}
+
+// unavailable answers a stream when the readiness check of the engine fails. As on the plain path,
+// a free session saves the failed turn, and a busy session does not hold the client in the queue.
+func (run *formRun) unavailable(ctx context.Context, w http.ResponseWriter, key session.Key, request openai.Request, started time.Time) {
+	if ctx.Err() != nil {
+		return
+	}
+	if run.turn, _ = run.Sessions.TryBeginRequest(key, request); run.turn != nil {
+		run.recordStage(run.id, "session_wait", started, "acquired", nil)
+		run.turn.RecordUserFacts()
+		run.record.setOutcome("engine_unavailable")
+	}
+	engineUnavailable(w)
 }
 
 func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream openai.Stream, body []byte) {
