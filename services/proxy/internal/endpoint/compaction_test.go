@@ -672,3 +672,34 @@ func TestLevelZeroRecordsNoReplyOfAnOrdinaryRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedMessageInTheCheckpointPartBecomesACorrection(t *testing.T) {
+	dataDir := t.TempDir()
+	typed := "Print the version on standard error."
+	rules := profiles.Compaction
+	checkpoint := chatRow{"user", rules.Checkpoint + "\n" + rules.SummaryStart + "\n" + inventedSummary + "\n" + rules.SummaryEnd + "\n" +
+		rules.RecentStart + "\n" + rules.UserEntry + typed + "\n" + rules.RecentEnd + "\n</conversation-checkpoint>"}
+	engine := &fakeEngine{replies: []engineReply{
+		streamedReply(t, workReply.Content), streamedReply(t, inventedSummary), streamedReply(t, "Ready."),
+	}}
+	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: rules})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
+	requests := [][]byte{
+		chatRequest(t, true, systemRow, workRow),
+		chatRequest(t, true, systemRow, workRow, workReply, summaryPrompt),
+		chatRequest(t, true, systemRow, checkpoint),
+	}
+
+	for _, body := range requests {
+		if status, reply := sendChat(t, server, body); status != http.StatusOK {
+			t.Fatalf("status %d, reply %q", status, reply)
+		}
+	}
+
+	if corrections := eventTexts(savedEvents(t, dataDir, session.Correction)); !reflect.DeepEqual(corrections, []string{typed}) {
+		t.Fatalf("corrections = %q, want the typed message", corrections)
+	}
+	if !reflect.DeepEqual(engine.bodies(), requests) {
+		t.Fatal("the engine did not receive the bytes that the client sent")
+	}
+}

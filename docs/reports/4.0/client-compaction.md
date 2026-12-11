@@ -449,6 +449,36 @@ The 4 sessions give only a range for the estimate. For the tool row with 8,022 c
 For 2,020 characters it is below 1,000, and for 24,222 characters it is 4,000 or more.
 A quarter of the character count is in this range. It also fits the 82-character row, when the client rounds up.
 
+## The recent-context part of the checkpoint
+
+Date 2026-12-11. Issue [#1138](https://github.com/inferstep/ATLAS/issues/1138).
+This section is from a later commit. It counts the `<recent-context>` part of the checkpoint row on the saved records.
+The script printed counts only. It printed no text of a record.
+
+| Group | Sessions with the part | Requests with the part | Part with exactly one `[User]: ` entry equal to a typed message | Part with other entry lines | Requests with the typed message also as a row of its own |
+|---|---:|---:|---:|---:|---:|
+| Forced cases | 6 | 18 | 18 | 0 | 0 |
+| Error cases | 2 | 4 | 4 | 2 | 3 |
+
+A typed message is one of the messages that the driver sent for the session.
+In each request with the part, the part holds exactly one `[User]: ` entry, and its text equals a typed message.
+In the forced cases, the typed message is never a row of its own. Only the part holds it.
+In the error cases, the typed message is a row of its own in the requests before the context error.
+The 2 requests with other entry lines are in the error session "tool loop after a new user message".
+
+The form of the part comes from a reading of the client program in the image. It is a reading, not a measurement:
+
+- The part holds one entry for each message after a point that the client keeps.
+- A blank line separates two entries.
+- An entry line starts with a marker: `[User]: `, `[Assistant]: `, `[Assistant tool call]: `, `[Tool result]: `, `[Tool error]: `,
+  `[Synthetic context]: `, `[Shell]: `, `[Skill activated: ` or `[Attached `.
+- The client cuts a tool result after 1,250 characters. It does not cut the user text.
+
+The records show only the markers `[User]: `, `[Assistant]: `, `[Assistant tool call]: ` and `[Tool result]: `.
+The endpoint records the text of each `[User]: ` entry as a correction of the new path.
+A user entry ends before the next line that starts with a marker. The client writes no escape.
+Thus a typed line that starts with a marker ends the recorded text early.
+
 ## Limits
 
 - The controlled check has 4 sessions only.
@@ -488,6 +518,12 @@ python3 scripts/research/client_compaction.py --self-check
 python3 scripts/research/client_compaction.py ~/phase0-gf554/records
 python3 scripts/research/client_compaction.py --calibration ~/phase0-gf258/calibration --trigger 16747
 sha256sum ~/phase0-gf554/records/*.jsonl
+```
+
+To count the recent-context part of the checkpoint on the saved records:
+
+```bash
+python3 scripts/research/client_compaction.py --recent-context ~/phase0-gf554/records
 ```
 
 To run the sessions again, use a new temporary folder. Do not run the driver in the private folder.

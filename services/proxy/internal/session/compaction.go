@@ -18,6 +18,14 @@ type CompactionRules struct {
 	Checkpoint   string
 	SummaryStart string
 	SummaryEnd   string
+	// RecentStart opens the part of the checkpoint after SummaryEnd that holds the messages after the summary.
+	RecentStart string
+	// RecentEnd closes that part.
+	RecentEnd string
+	// UserEntry starts a line of the part that holds a message that the user typed.
+	UserEntry string
+	// EntryMarkers start each entry line of the part: a typed message, a reply, a tool call or a tool result.
+	EntryMarkers []string
 }
 
 // FromBeforeCompaction marks a fact that a verified compaction carried from the summarized path.
@@ -60,10 +68,19 @@ func (r CompactionRules) writtenByClient(message openai.Message) bool {
 
 // RecordUserFacts records the first user row of the path as the pinned request and each later user row as a correction.
 // A summary request gives no fact, and neither does a row that the client wrote for a compaction.
+// A typed message in the part of the checkpoint after the summary is a correction.
 // A fact that the path holds already is not recorded again.
 func (t *Turn) RecordUserFacts() {
 	if t.summary {
 		return
+	}
+	first := slices.IndexFunc(t.Messages, func(m openai.Message) bool { return m.Role == "user" })
+	if first >= 0 {
+		for _, text := range t.store.compaction.recentUserTexts(t.Messages[first]) {
+			if !t.holdsUserFact(text) {
+				t.Record(Event{Kind: Correction, Text: text})
+			}
+		}
 	}
 	kind := PinnedRequest
 	for _, message := range t.Messages {
@@ -77,6 +94,66 @@ func (t *Turn) RecordUserFacts() {
 			t.Record(fact)
 		}
 	}
+}
+
+// holdsUserFact tells if the path or the carried facts hold the text as a pinned request or a correction.
+func (t *Turn) holdsUserFact(text string) bool {
+	return slices.ContainsFunc(t.Events, func(e Event) bool { return (e.Kind == PinnedRequest || e.Kind == Correction) && e.Text == text }) ||
+		slices.ContainsFunc(t.Carried, func(f PathFact) bool { return f.Text == text })
+}
+
+// recentUserTexts gives the typed messages in the part of a checkpoint row that follows the summary.
+// A user entry starts at a line that begins with UserEntry and ends before the next entry line or at the end of the part.
+func (r CompactionRules) recentUserTexts(message openai.Message) []string {
+	part, ok := r.recentPart(message)
+	if !ok || r.UserEntry == "" {
+		return nil
+	}
+	// shortcut: a typed line that starts with an entry marker ends the text early, because the client writes no escape.
+	// Upgrade when a client profile names an escape.
+	var entries []string
+	inUserEntry := false
+	for line := range strings.Lines(part) {
+		if r.startsEntry(line) {
+			inUserEntry = strings.HasPrefix(line, r.UserEntry)
+			if inUserEntry {
+				entries = append(entries, strings.TrimPrefix(line, r.UserEntry))
+			}
+		} else if inUserEntry {
+			entries[len(entries)-1] += line
+		}
+	}
+	var texts []string
+	for _, entry := range entries {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			texts = append(texts, entry)
+		}
+	}
+	return texts
+}
+
+// recentPart gives the text between RecentStart and the next RecentEnd, after the summary of a checkpoint row.
+func (r CompactionRules) recentPart(message openai.Message) (string, bool) {
+	if r.Checkpoint == "" || r.SummaryEnd == "" || r.RecentStart == "" || r.RecentEnd == "" {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(messageText(message), r.Checkpoint)
+	if !ok {
+		return "", false
+	}
+	if _, rest, ok = strings.Cut(rest, r.SummaryEnd); !ok {
+		return "", false
+	}
+	if _, rest, ok = strings.Cut(rest, r.RecentStart); !ok {
+		return "", false
+	}
+	part, _, ok := strings.Cut(rest, r.RecentEnd)
+	return part, ok
+}
+
+func (r CompactionRules) startsEntry(line string) bool {
+	return strings.HasPrefix(line, r.UserEntry) ||
+		slices.ContainsFunc(r.EntryMarkers, func(marker string) bool { return marker != "" && strings.HasPrefix(line, marker) })
 }
 
 // checkpointSummary reads the summary in the client's checkpoint. Only a completed summary reply can verify it.
