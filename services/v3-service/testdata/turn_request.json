@@ -1,0 +1,17 @@
+{
+  "file_path": "solution.py",
+  "user_message": "Print the total of the numbers on stdin.",
+  "turn": {
+    "start_stage": "refinement",
+    "failures": [
+      {
+        "code": "import sys\nprint(sum(sys.stdin))\n",
+        "error": "Traceback (most recent call last):\n  File \"solution.py\", line 2, in <module>\n    print(sum(sys.stdin))\nTypeError: unsupported operand type(s) for +: 'int' and 'str'\n"
+      },
+      {
+        "code": "import sys\nprint(totl)\n",
+        "error": "Traceback (most recent call last):\n  File \"solution.py\", line 2, in <module>\n    print(totl)\nNameError: name 'totl' is not defined\n"
+      }
+    ]
+  }
+}

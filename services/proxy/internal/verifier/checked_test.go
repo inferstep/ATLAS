@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -75,6 +76,57 @@ func TestCheckedState(t *testing.T) {
 	} {
 		if got := CheckedState(test.messages, openCode); got != test.want {
 			t.Errorf("%s: got %q, want %q", test.name, got, test.want)
+		}
+	}
+}
+
+func TestFailedChecks(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		messages []openai.Message
+		want     []int
+	}{
+		{"a failing run after a change counts", []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r", "shell", "command", "python3 -m pytest test_shapes.py"), result("r", "1 failed, 2 passed in 0.03s"),
+		}, []int{4}},
+		{"the same failing run again with no change does not count", []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r1", "shell", "command", "python3 -m pytest test_shapes.py"), result("r1", "1 failed, 2 passed in 0.03s"),
+			call("r2", "shell", "command", "python3 -m pytest test_shapes.py"), result("r2", "1 failed, 2 passed in 0.03s"),
+		}, []int{4}},
+		{"a failing run before any change does not count", []openai.Message{
+			user("Fix the area."),
+			call("r", "shell", "command", "python3 -m pytest test_shapes.py"), result("r", "1 failed, 2 passed in 0.03s"),
+		}, nil},
+		{"a read does not count", []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r", "read", "filePath", "shapes.py"), result("r", "Error: no such file"),
+		}, nil},
+		{"a passed run does not count", []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r", "shell", "command", "python3 -m pytest test_shapes.py"), result("r", "3 passed in 0.02s"),
+		}, nil},
+		{"a change and then a failing run again counts once more", []openai.Message{
+			user("Fix the area."),
+			call("e1", "edit", "path", "shapes.py"), result("e1", "Edit applied successfully."),
+			call("r1", "shell", "command", "python3 -m pytest test_shapes.py"), result("r1", "1 failed, 2 passed in 0.03s"),
+			call("e2", "edit", "path", "shapes.py"), result("e2", "Edit applied successfully."),
+			call("r2", "shell", "command", "python3 -m pytest test_shapes.py"), result("r2", "1 failed, 2 passed in 0.03s"),
+		}, []int{4, 8}},
+		{"a new user message starts at no failed check", []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r", "shell", "command", "python3 -m pytest test_shapes.py"), result("r", "1 failed, 2 passed in 0.03s"),
+			user("Now fix the perimeter."),
+		}, nil},
+	} {
+		if got := FailedChecks(test.messages, openCode); !slices.Equal(got, test.want) {
+			t.Errorf("%s: got %v, want %v", test.name, got, test.want)
 		}
 	}
 }

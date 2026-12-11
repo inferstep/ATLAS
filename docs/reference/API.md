@@ -719,6 +719,16 @@ All fields are optional, but a request without `file_path` and `baseline_code` g
 
 A request with `first_reply` never gets the old file back. `baseline_code` is the file before the requested change, so V3 does not check it as a candidate, and the repair stage runs when no candidate passes. When the run ends with no code, or with code that is byte for byte equal to `baseline_code`, the response has `phase_solved` `no_replacement`, `passed` false and an empty `code`. `evidence` is then null, and `evidence_unavailable_reason` names the `no_replacement` result. A change of white space only is a real change, so it is not this result.
 
+`turn` is an optional object for a later request of the same client turn, after one or more failed check runs. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot`, `refinement` or `candidates`; `failures` is missing, empty or not a list; a failure is not an object; `code` or `error` is missing, empty or not a string; or the request also has `first_reply`.
+
+A `turn` request runs no probe, no first-reply exit, no incumbent check, no probe evaluation and no allocation. The task classification, the self-tests and the verifier run as usual. `start_stage` selects the stages that run:
+
+- `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`. No other stage makes candidates.
+- `refinement`: the Refinement Loop gets one failing candidate for each failure, oldest first. No other stage makes candidates.
+- `candidates`: PlanSearch and DivSampling make 3 new candidates. Their problem text also has the code and the error of each failure in turn order, and the line `Use a different approach than the failed attempts`. Selection, and repair when no candidate passes, run as in a first request.
+
+The record of each stage that the start stage does not run says `not the stage of the turn`, unless the request switched the stage off. A `turn` request never gets the old file back, as with `first_reply`: `baseline_code` is never a candidate, and a run that ends with no code or with the bytes of `baseline_code` gets `no_replacement`.
+
 **Response (SSE stream):**
 ```
 data: {"stage": "probe", "detail": "Generating probe candidate..."}
@@ -739,7 +749,7 @@ data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_test
 data: [DONE]
 ```
 
-`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `consensus` by agreement alone; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `first_reply` when the caller's `first_reply` left with no V3 check; `no_replacement` when a request with `first_reply` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
+`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `consensus` by agreement alone; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `first_reply` when the caller's `first_reply` left with no V3 check; `no_replacement` when a request with `first_reply` or `turn` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
 
 Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels) — the proxy bridge fans these out into the dedicated `v3_*` events on `/v1/agent`. Stages the bridge has no dedicated event for flow through `v3_progress` as one `message` line.
 

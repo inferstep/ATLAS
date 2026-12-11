@@ -1,0 +1,19 @@
+[
+  {"request": 1, "messages": 2, "stage": "", "failed": [], "stop": false},
+  {"request": 2, "messages": 4, "stage": "", "failed": [], "stop": false},
+  {"request": 3, "messages": 6, "stage": "", "failed": [], "stop": false},
+  {"request": 4, "messages": 8, "stage": "pr_cot", "failed": [7], "stop": false},
+  {"request": 5, "messages": 10, "stage": "pr_cot", "failed": [7], "stop": false},
+  {"request": 6, "messages": 12, "stage": "pr_cot", "failed": [7], "stop": false},
+  {"request": 7, "messages": 14, "stage": "pr_cot", "failed": [7], "stop": false},
+  {"request": 8, "messages": 16, "stage": "refinement", "failed": [7, 15], "stop": false},
+  {"request": 9, "messages": 18, "stage": "refinement", "failed": [7, 15], "stop": false},
+  {"request": 10, "messages": 20, "stage": "candidates", "failed": [7, 15, 19], "stop": false},
+  {"request": 11, "messages": 22, "stage": "candidates", "failed": [7, 15, 19], "stop": false},
+  {"request": 12, "messages": 24, "stage": "pr_cot", "failed": [7, 15, 19, 23], "stop": false},
+  {"request": 13, "messages": 26, "stage": "pr_cot", "failed": [7, 15, 19, 23], "stop": false},
+  {"request": 14, "messages": 28, "stage": "refinement", "failed": [7, 15, 19, 23, 27], "stop": false},
+  {"request": 15, "messages": 30, "stage": "refinement", "failed": [7, 15, 19, 23, 27], "stop": false},
+  {"request": 16, "messages": 32, "stage": "", "failed": [7, 15, 19, 23, 27, 31], "stop": true},
+  {"request": 17, "messages": 34, "stage": "", "failed": [], "stop": false}
+]

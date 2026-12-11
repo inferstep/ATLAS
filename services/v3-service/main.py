@@ -277,6 +277,42 @@ def check_first_reply(value):
         raise ValueError("score needs deliver_threshold")
 
 
+TURN_KEYS = ("start_stage", "failures")
+TURN_START_STAGES = ("pr_cot", "refinement", "candidates")
+TURN_FAILURE_KEYS = ("code", "error")
+
+
+def check_turn(value):
+    """Raise TypeError or ValueError unless the value is a turn object: a
+    start_stage of TURN_START_STAGES, and failures, a list that is not
+    empty of the failed attempts of the turn, oldest first."""
+    if not isinstance(value, dict):
+        raise TypeError("turn must be an object")
+    unknown = sorted(set(value) - set(TURN_KEYS))
+    if unknown:
+        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(TURN_KEYS)}")
+    if value.get("start_stage") not in TURN_START_STAGES:
+        raise ValueError(f"start_stage must be one of: {', '.join(TURN_START_STAGES)}")
+    failures = value.get("failures")
+    if not isinstance(failures, list) or not failures:
+        raise TypeError("failures must be a list with at least one failure")
+    for failure in failures:
+        _check_failure(failure)
+
+
+def _check_failure(value):
+    """Raise TypeError or ValueError unless the value is one failed attempt:
+    code and error, strings that are not empty."""
+    if not isinstance(value, dict):
+        raise TypeError("each failure must be an object")
+    unknown = sorted(set(value) - set(TURN_FAILURE_KEYS))
+    if unknown:
+        raise ValueError(f"unknown failure key(s): {', '.join(unknown)}; known: {', '.join(TURN_FAILURE_KEYS)}")
+    for key in TURN_FAILURE_KEYS:
+        if not isinstance(value.get(key), str) or not value[key]:
+            raise TypeError(f"failure {key} must be a string that is not empty")
+
+
 class V3Handler(BaseHTTPRequestHandler):
     # StreamRequestHandler.setup gives the connection this time limit.
     timeout = REQUEST_SOCKET_TIMEOUT_SECONDS
@@ -396,6 +432,7 @@ class V3Handler(BaseHTTPRequestHandler):
                                       false (off). See stage_switches.
             first_reply: dict       — optional; the model's own reply and its
                                       gate result. See check_first_reply.
+            turn: dict              — optional; a later turn's stage and failures. See check_turn.
 
         Response format (V3GenerateResponse):
             code: str               — winning candidate
@@ -441,7 +478,6 @@ class V3Handler(BaseHTTPRequestHandler):
         # may repeat, and the invocation id is what makes a pool unique.
         trace_id = self.headers.get(REQUEST_ID_HEADER, "") or ""
 
-        # Run V3 pipeline with streaming progress
         try:
             result = pipeline.run(
                 cancel_scope=scope,
@@ -460,7 +496,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 baseline_code=baseline_code,
                 budget_ms=budget_ms,
                 stages=body.get("stages"),
-                first_reply=body.get("first_reply"),
+                first_reply=body.get("first_reply"), turn=body.get("turn"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
@@ -488,6 +524,14 @@ class V3Handler(BaseHTTPRequestHandler):
             stage_switches(body.get("stages"))
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid stages: {e}"})
+            return None
+        try:
+            if "turn" in body:
+                if "first_reply" in body:
+                    raise ValueError("a request cannot have both turn and first_reply")
+                check_turn(body["turn"])
+        except (TypeError, ValueError) as e:
+            self._json_response(400, {"error": f"invalid turn: {e}"})
             return None
         try:
             if "first_reply" in body:
