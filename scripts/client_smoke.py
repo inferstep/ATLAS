@@ -14,8 +14,9 @@ these files to DIR:
 The command exits 1 when the task fails, and 0 when it passes, also with issues: the issues are the report.
 A failure to install or to start the client is a failed task.
 
-`publish --from DIR` opens the issues of each issues.json below DIR: at most 5 of each file, only with a title that
-starts with "Client smoke: ", and only their title and body. An open issue of the job's account with the same
+`publish --from DIR` opens the issues of DIR/client-smoke-pinned/issues.json and DIR/client-smoke-newest/issues.json,
+the two artifacts of the run jobs, and of no other file: at most 5 of each file, only with a title that starts with
+"Client smoke: ", and only their title and body. An open issue of the job's account with the same
 title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
 """
 
@@ -48,7 +49,9 @@ LIMITS = {"context": 32768, "output": 1024}
 # The refusal of a request without the key tells the user how to get the key.
 KEY_HINT = "atlas key"
 KEY_ISSUE = 212
-# publish opens only entries whose title starts so, and at most this many of each issues.json.
+# publish reads only the issues.json of these artifact folders, opens only entries whose title starts so, and at most
+# this many of each file.
+ARTIFACTS = ("client-smoke-pinned", "client-smoke-newest")
 TITLE_START = "Client smoke: "
 ISSUES_PER_FILE = 5
 AUTHOR = "github-actions[bot]"
@@ -332,9 +335,10 @@ def run(release: str, out: Path) -> int:
     if captured is None:
         failures.append("No request with tools reached the engine.")
     # The first status is the refusal without the key. Each later status is a reply to the client.
-    issues = key_issues(result["version"], statuses[1:])
+    # The drift issue comes first: publish opens at most ISSUES_PER_FILE of the list.
     drift = captured and drift_issue(result["version"], profile, recorded, captured)
-    issues += [drift] if drift else []
+    issues = [drift] if drift else []
+    issues += key_issues(result["version"], statuses[1:])
     result.update(
         outcome="failed" if failures else "passed",
         failures=failures,
@@ -386,12 +390,15 @@ def is_issue_text(entry) -> bool:
 
 
 def trusted_issues(folder: Path) -> list:
-    """The title and the body of at most ISSUES_PER_FILE entries of each issues.json below folder.
+    """The title and the body of at most ISSUES_PER_FILE entries of the issues.json of each artifact folder.
 
-    The run job wrote these files while third-party client code ran beside it, so nothing else of an entry is sent.
+    The run job wrote these files while third-party client code ran beside it. So other files below folder are not
+    read, and nothing else of an entry is sent.
     """
     issues = []
-    for path in sorted(folder.rglob("issues.json")):
+    for path in [folder / name / "issues.json" for name in ARTIFACTS]:
+        if not path.is_file():
+            continue
         for number, entry in enumerate(json.loads(path.read_text("utf-8")), start=1):
             if number <= ISSUES_PER_FILE and is_issue_text(entry):
                 issues.append({"title": entry["title"], "body": entry["body"]})

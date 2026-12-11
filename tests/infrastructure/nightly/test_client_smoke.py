@@ -125,7 +125,8 @@ def test_an_open_issue_with_the_same_title_is_not_opened_again(tmp_path, local_g
         "title": "Client smoke: the request of OpenCode 2.5.1 differs from the recording",
         "body": "text",
     }
-    (tmp_path / "issues.json").write_text(json.dumps([issue]))
+    (tmp_path / "client-smoke-newest").mkdir()
+    (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
     LocalGitHub.open_issues = [{"number": 9000, "title": issue["title"]}]
 
     published = publish(tmp_path, local_github)
@@ -141,7 +142,8 @@ def test_publish_sends_only_the_title_and_the_body_of_at_most_five_entries(
         {"title": f"Client smoke: issue {n}", "body": "text"} for n in range(1, 7)
     ]
     entries[0]["labels"] = ["release"]
-    (tmp_path / "issues.json").write_text(json.dumps(entries))
+    (tmp_path / "client-smoke-newest").mkdir()
+    (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps(entries))
 
     published = publish(tmp_path, local_github)
 
@@ -152,6 +154,26 @@ def test_publish_sends_only_the_title_and_the_body_of_at_most_five_entries(
     ]
     assert all(set(post) == {"title", "body"} for post in posts)
     assert "skipped entry 6" in published.stdout
+
+
+def test_an_issues_file_outside_the_two_artifact_folders_opens_no_issue(
+    tmp_path, local_github
+):
+    issue = {
+        "title": "Client smoke: an issue that the run jobs did not write",
+        "body": "text",
+    }
+    (tmp_path / "client-smoke-newest" / "extra").mkdir(parents=True)
+    (tmp_path / "client-smoke-newest" / "extra" / "issues.json").write_text(
+        json.dumps([issue])
+    )
+    (tmp_path / "issues.json").write_text(json.dumps([issue]))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    assert LocalGitHub.requests == []
+    assert "no issue to open" in published.stdout
 
 
 def test_a_changed_tool_description_names_the_field_that_differs():
