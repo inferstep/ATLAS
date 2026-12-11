@@ -296,23 +296,28 @@ def self_check():
     assert not is_second_prompt({"messages": [system, checkpoint, summary]})
     assert is_second_prompt({"messages": [system, checkpoint, update]})
     checkpoints = {}
-    assert recognize(headers, after, checkpoints) == AFTER and recognize({}, after, checkpoints) == AFTER
+    assert recognize(headers, after, checkpoints) == AFTER
+    assert recognize({}, after, checkpoints) == AFTER
     assert recognize(headers, {}, checkpoints) == OTHER
     export = {"one": {"messages": [{"type": "user"}, {"type": "compaction", "summary": "## Objective\n- mark-a-r4 x"},
                                    {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r5"}]},
                                    {"type": "assistant", "content": [{"type": "text", "text": "mark-a-r6"}]}]}}
     assert client_truth(export) == ([4], [5])
     # A missing request after a summary does not cancel the mark of the summary request.
-    assert hit([4], [4]) and not hit([], [5]) and not hit([4, 8], [4])
+    assert hit([4], [4])
+    assert not hit([], [5])
+    assert not hit([4, 8], [4])
     error, tool = {"answer": "raw", "kind": "work"}, {"answer": "tool", "kind": "work"}
     ask = {"answer": "summary", "kind": "side", "body": {"messages": [system, task, summary]}}
     steps = [dict(step, headers=headers, body=step.get("body", work)) for step in (tool, error, tool, ask, tool)]
     assert after_error(steps) == (True, True)
-    assert lowest_and_others([7]) == "lowest 7" and lowest_and_others([9, 7, 8]) == "lowest 7, the others 8 to 9"
+    assert lowest_and_others([7]) == "lowest 7"
+    assert lowest_and_others([9, 7, 8]) == "lowest 7, the others 8 to 9"
     grown = {"body": {"messages": [system, task, answer, {"role": "tool", "content": "x" * 82}, summary]}}
     assert tool_estimate([{"body": {"messages": [system, task]}}, grown], 1) == 20
     # Work before the summary request does not count.
-    assert after_error(steps[:4]) == (True, False) and after_error(steps[:3]) == (False, False)
+    assert after_error(steps[:4]) == (True, False)
+    assert after_error(steps[:3]) == (False, False)
 
 
 def main():

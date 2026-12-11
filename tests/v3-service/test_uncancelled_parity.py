@@ -145,14 +145,17 @@ def test_large_response_is_identical(rec):
     Recorder.mode = "large"
     so, bo = via_urlopen(PAYLOAD)
     sn, bn = via_httpclient(PAYLOAD)
-    assert so == sn and bo == bn and len(bn) > 100_000
+    assert so == sn
+    assert bo == bn
+    assert len(bn) > 100_000
 
 
 def test_empty_response_is_identical(rec):
     Recorder.mode = "empty"
     so, bo = via_urlopen(PAYLOAD)
     sn, bn = via_httpclient(PAYLOAD)
-    assert so == sn == 200 and bo == bn == b""
+    assert so == sn == 200
+    assert bo == bn == b""
 
 
 def test_non_200_raises_the_same_class(rec):

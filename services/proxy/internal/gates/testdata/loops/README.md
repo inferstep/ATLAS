@@ -12,6 +12,7 @@ The count before the loop excludes the first token that overlaps the labeled ons
 The old runner emitted a text envelope. For the endpoint replay, deliver its bytes as answer text or as one tool's argument fragments.
 The channel names describe this adaptation. They do not identify a native client recording.
 The counting streams change the line number on each repetition. The long edit contains a repeated suffix across a 347-character interval.
+Under the amendment of 2026-12-11 below, the long edit is a healthy excerpt. The repeated suffix is text that two different language branches share. The excerpt repeats no completed unit.
 The healthy examples contain repeated print statements and similar old and new text.
 
 The call examples use two completed executions and the next proposal. The source turn numbers start at zero.
@@ -36,3 +37,19 @@ Count all remaining recorded tokens as waste for misses. Report delay in origina
 Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window.
 Include counting sequences by comparing the shape of decimal digits.
 If a candidate misses the decision rule, list the failed cases and keep the gate disabled.
+
+## Amendment of 2026-12-11: the reading criterion for loop labels
+
+The historical labels are the cuts of the 3.x detector, plus two loops found by reading.
+A cut of that detector does not show that the stream repeats itself.
+The ATLAS 4.0 plan defines the loop check as a check for an output stream that repeats itself (Part 3, section 3.10).
+So each labeled loop is read again with this criterion:
+
+- A stream is a loop when it repeats a unit that it already completed.
+  The repeated unit is the same text, the same text with only digits changed, or a run of filler.
+- A list of different items is not a loop, also when the items share a template.
+- The onset is the first token of the first repeated copy.
+- A cut stream with no repeat before its recorded end is not a loop.
+
+The frozen decision rule above does not change. It applies to the labels of this criterion.
+`scripts/research/loop_text_check.py` holds the corrections, and `docs/reports/4.0/loop-gate-replay.md` gives the reason for each one.

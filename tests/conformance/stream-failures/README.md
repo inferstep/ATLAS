@@ -28,7 +28,7 @@ The screenshots show Zed's agent panel during automatic retries. [Engine error](
 ## Repeat the observations
 
 1. Start in `services/proxy`.
-2. Run `go run ./internal/endpoint/testdata/streamfault/serve error`.
+2. Run `go run ./internal/endpoint/streamfault/serve error`.
 3. Set the client base address to the printed address, including `/v1`.
 4. Configure the client as shown below in an empty test folder.
 5. Send `Say hello.` in a new conversation.
@@ -53,4 +53,4 @@ model add fixture/test-model --name Test --context-window 32768 --default-max-to
 ```
 
 The fixture starts a local engine and the registered endpoint on separate loopback ports.
-The handler tests use the same engine faults and check the exact stream termination. [Fault fixture](../../../services/proxy/internal/endpoint/testdata/streamfault/engine.go)
+The handler tests use the same engine faults and check the exact stream termination. [Fault fixture](../../../services/proxy/internal/endpoint/streamfault/engine.go)

@@ -62,7 +62,7 @@ def alive(seconds: int) -> int:
 # --- the operator's budget --------------------------------------------------
 
 # A budget that can be enforced. Each case below changes one field of it.
-BUDGET = dict(wall_seconds=10, memory_bytes=256 * MiB, max_processes=8, output_bytes=1 * MiB)
+BUDGET = {"wall_seconds": 10, "memory_bytes": 256 * MiB, "max_processes": 8, "output_bytes": 1 * MiB}
 
 
 @pytest.mark.parametrize("field, value", [

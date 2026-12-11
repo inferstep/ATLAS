@@ -12,7 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	"github.com/itigges22/atlas-proxy/internal/conformance/testdata/managed"
+	"github.com/itigges22/atlas-proxy/internal/conformance/managed"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -23,7 +23,9 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"object":"list","data":[{"id":"test-model","object":"model","owned_by":"fixture"}]}`)
+		if _, err := fmt.Fprint(w, `{"object":"list","data":[{"id":"test-model","object":"model","owned_by":"fixture"}]}`); err != nil {
+			log.Print(err)
+		}
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)

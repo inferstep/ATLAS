@@ -217,7 +217,7 @@ def comparison(folder, sample, setting, suite, form, phase, checkpoints):
 
 
 def rounds(folder, sample, setting, suite, form, checkpoints):
-    row = dict(suite=suite, setting=setting, form=form)
+    row = {"suite": suite, "setting": setting, "form": form}
     first = comparison(folder, sample, setting, suite, form, "first", checkpoints)
     yield dict(row, phase="first", **first)
     if first["decision"] == "repair":
@@ -430,9 +430,9 @@ def self_check():
     assert second == {"matched": 0, "sessions": 0, "at_least_tokens": 16384}
     assert third == {"matched": 0, "sessions": 0, "at_least_tokens": 24576}
     assert crossover(crossing[:-1], 2) is None
-    row = dict(label="A", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
-               target=1, generated=1, prompt=8, reused=6, evaluated=2, total_s=1, prep_s=0.2,
-               engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
+    row = {"label": "A", "kind": "work", "valid": True, "http": 200, "slot": 0, "asked_slot": 0, "recorded_prompt": 8,
+           "target": 1, "generated": 1, "prompt": 8, "reused": 6, "evaluated": 2, "total_s": 1, "prep_s": 0.2,
+           "engine_wall_s": 0.8, "prompt_ms": 100, "generation_ms": 700}
     assert valid(row, 0, "work", 8, 1)
     assert not valid(row, 1, "work", 8, 1)
     assert exclusion_reason(row, row, 8, 1) == "incomplete_session"
@@ -476,11 +476,12 @@ def self_check():
         (log / "inputs").mkdir()
         (log / "inputs" / "sample.json").write_text(json.dumps([entry]))
         shared = log / "shared.jsonl"
-        shared.write_text(json.dumps(dict(index=0, form="A", repair=False, number=1, prompt=8, previous=None, shared=0)))
+        shared.write_text(json.dumps({"index": 0, "form": "A", "repair": False, "number": 1, "prompt": 8, "previous": None, "shared": 0}))
 
         assert comparison(log, [entry], "2-stock", "main", "A", "first", "32")["decision"] == "pass"
         accepted = tables(log, "32")["attempts"][0]
-        assert accepted["failure"]["cause"].startswith("host memory") and len(accepted["controls"]) == 1
+        assert accepted["failure"]["cause"].startswith("host memory")
+        assert len(accepted["controls"]) == 1
         assert reuse_tables(log, shared, "32", [])["engine_logs_of_whole_runs"][0]["checkpoints_created"] == 1
         assert reuse_tables(log, shared, "32", [])["forms"][0]["reached"] == 1
         assert len(list(layout_turns(log, "32"))) == 1
@@ -494,16 +495,18 @@ def self_check():
             stream.write('{"suite": "ma')
         assert comparison(log, [entry], "2-stock", "main", "A", "first", "0")["decision"] == "unresolved"
         rejected = tables(log, "0")["attempts"][0]
-        assert rejected["exit"] == 1 and "controls" not in rejected and "32, not 0" in rejected["rejected"]
+        assert rejected["exit"] == 1
+        assert "controls" not in rejected
+        assert "32, not 0" in rejected["rejected"]
         assert reuse_tables(log, shared, "0", [])["engine_logs_of_whole_runs"] == []
         assert reuse_tables(log, shared, "0", [])["forms"][0]["reached"] == 0
         assert list(layout_turns(log, "0")) == []
 
 
 def self_check_lost_reuse():
-    row = dict(label="B", kind="work", valid=True, http=200, slot=0, asked_slot=0, recorded_prompt=8,
-               target=1, generated=1, prompt=8, evaluated=8, total_s=1, prep_s=0.2,
-               engine_wall_s=0.8, prompt_ms=100, generation_ms=700)
+    row = {"label": "B", "kind": "work", "valid": True, "http": 200, "slot": 0, "asked_slot": 0, "recorded_prompt": 8,
+           "target": 1, "generated": 1, "prompt": 8, "evaluated": 8, "total_s": 1, "prep_s": 0.2,
+           "engine_wall_s": 0.8, "prompt_ms": 100, "generation_ms": 700}
     side = dict(row, kind="side", slot=1, asked_slot=1, reused=0)
     kinds = ["side", "work", "work", "work", "work", "work", "side", "work", "work", "work"]
     entry = {"requests": [[number, kind, 8, 1] for number, kind in enumerate(kinds)]}
@@ -521,16 +524,16 @@ def self_check_lost_reuse():
         7: dict(row, prompt=130, reused=0, evaluated=130),
         8: dict(row, prompt=140, reused=100, evaluated=40),
     }
-    shared = {1: dict(prompt=8, previous=None, shared=0), 2: dict(prompt=110, previous=120, shared=100),
-              3: dict(prompt=100, previous=110, shared=90), 4: dict(prompt=120, previous=100, shared=100),
-              5: dict(prompt=130, previous=120, shared=120), 7: dict(prompt=130, previous=130, shared=130),
-              8: dict(prompt=140, previous=130, shared=130)}
+    shared = {1: {"prompt": 8, "previous": None, "shared": 0}, 2: {"prompt": 110, "previous": 120, "shared": 100},
+              3: {"prompt": 100, "previous": 110, "shared": 90}, 4: {"prompt": 120, "previous": 100, "shared": 100},
+              5: {"prompt": 130, "previous": 120, "shared": 120}, 7: {"prompt": 130, "previous": 130, "shared": 130},
+              8: {"prompt": 140, "previous": 130, "shared": 130}}
 
     lost = lost_reuse(rows, entry, shared)
 
     # Requests 2 and 8 lose 16 and 30 engine tokens, and 20 and 0 form tokens. Requests 4 and 7 are unverified.
-    assert lost == dict(reached=6, zero_reuse=3, below_shared=1, engine_lost_tokens=46, form_lost_tokens=20,
-                        prototype_cap=0, missing_verified_record=1, invalid_measurement=1, unverified_predecessor=2)
+    assert lost == {"reached": 6, "zero_reuse": 3, "below_shared": 1, "engine_lost_tokens": 46, "form_lost_tokens": 20,
+                    "prototype_cap": 0, "missing_verified_record": 1, "invalid_measurement": 1, "unverified_predecessor": 2}
 
 
 def main():

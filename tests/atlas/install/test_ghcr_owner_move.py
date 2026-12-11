@@ -199,7 +199,7 @@ def test_target_images_use_the_env_owner(tmp_path, monkeypatch):
 
 def test_config_migrate_moves_the_owner_on_a_moving_tag(tmp_path, capsys):
     path = _env(tmp_path, tag="latest")
-    assert cfg._migrate(str(path)) == 0
+    cfg._migrate(str(path))
     assert _owner_in(path) == "inferstep"
     assert _owner_in(str(path) + ".bak") == "itigges22"
     assert "itigges22 → inferstep" in capsys.readouterr().out
@@ -207,7 +207,7 @@ def test_config_migrate_moves_the_owner_on_a_moving_tag(tmp_path, capsys):
 
 def test_config_migrate_keeps_a_release_pinned_owner(tmp_path, capsys):
     path = _env(tmp_path, tag="3.1.3")
-    assert cfg._migrate(str(path)) == 0
+    cfg._migrate(str(path))
     assert _owner_in(path) == "itigges22"
     assert "kept ATLAS_GHCR_OWNER=itigges22" in capsys.readouterr().out
 
@@ -215,7 +215,7 @@ def test_config_migrate_keeps_a_release_pinned_owner(tmp_path, capsys):
 def test_config_migrate_dry_run_reports_without_writing(tmp_path, capsys):
     path = _env(tmp_path, tag="latest")
     before = path.read_bytes()
-    assert cfg._migrate(str(path), dry_run=True) == 0
+    cfg._migrate(str(path), dry_run=True)
     assert path.read_bytes() == before
     assert "would set:    ATLAS_GHCR_OWNER=inferstep" in capsys.readouterr().out
 

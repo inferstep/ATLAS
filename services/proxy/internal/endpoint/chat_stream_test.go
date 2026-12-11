@@ -1,9 +1,6 @@
 package endpoint
 
 import (
-	"github.com/itigges22/atlas-proxy/internal/session"
-	"strings"
-
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -11,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/itigges22/atlas-proxy/internal/endpoint/testdata/streamfault"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/streamfault"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func openChat(t *testing.T, server *httptest.Server, body []byte) *http.Response {

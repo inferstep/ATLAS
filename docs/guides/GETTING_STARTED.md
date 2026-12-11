@@ -81,7 +81,9 @@ proceed on failures — the error index in
 
 ### The TUI at a glance
 
-Run `atlas` in any project directory. You get a chat pane, a files pane, and
+Build and start `atlas-tui` in a project directory
+([CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface)).
+You get a chat pane, a files pane, and
 a live pipeline pane that shows what the agent is doing while it works —
 stages, tool calls, and verification results stream in real time. The layout
 and every keybinding are in [CLI.md](../reference/CLI.md#panes).

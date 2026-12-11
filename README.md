@@ -67,7 +67,7 @@
 
 ## 🧱 What ATLAS Does
 
-1. **[atlas-tui](docs/reference/CLI.md)** - native Bubbletea terminal UI; the canonical chat client. Type `atlas` in any project directory to launch it.
+1. **[atlas-tui](docs/reference/CLI.md)** - native Bubbletea terminal UI; the canonical chat client. Build it and start it by hand ([CLI.md § The terminal interface](docs/reference/CLI.md#the-terminal-interface)).
    - [Live pipeline view](docs/reference/CLI.md#panes) - watch V3 stages stream in a side pane
    - [Slash commands](docs/reference/CLI.md#slash-commands) - `/add`, `/diff`, `/commit`, `/run` for local file context and shell-out
    - [Input modes](docs/reference/CLI.md#input-modes) - chat, `!bash`, and `/slash` with a hint dropdown
@@ -125,7 +125,7 @@ bash atlas-bootstrap.sh
 
 The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and your GPU vendor (NVIDIA → nvidia-container-toolkit; AMD → ROCm device passthrough), installs the appropriate runtime, downloads the model weights, builds the ASA steering vector, and starts the stack. Expect 10-30 minutes; the model download is the bottleneck.
 
-Then in any project directory, run `atlas`.
+Then run `atlas`. It prints the endpoint state and the command list.
 
 **Requirements**
 

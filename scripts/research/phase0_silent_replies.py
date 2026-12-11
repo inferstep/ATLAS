@@ -187,7 +187,8 @@ def self_check():
     usage = "data: " + json.dumps({"created": 40, "choices": [], "usage": {"prompt_tokens": 9, "completion_tokens": 6}})
     silent = "\n".join([event(0, {"reasoning_content": "Plan"}), event(40, {"reasoning_content": " ok"}), usage])
     steady = "\n".join([event(0, {"content": "Plan"}), event(29, {"content": " ok"}), "data: [DONE]"])
-    assert longest_pause(frames(silent)) == 40 and longest_pause(frames(steady)) == 29
+    assert longest_pause(frames(silent)) == 40
+    assert longest_pause(frames(steady)) == 29
 
     # One run with one silent reply of 6 tokens, one reply with no silent pause, and one request with no token count.
     request_rows = [json.dumps({"completion_tokens": 6, "reply": silent}),
@@ -218,7 +219,8 @@ def self_check():
     assert missing == {"(tool call)": 4, SPACES_ONLY: 1}
     # A raw output with one token less is not a valid pair, and it is not the source of the delivered text.
     row, missing = pair_row(dict(pair, raw_tokens=[5, 7, 7, 7, 8]))
-    assert not row[VALID_PAIR] and missing is None
+    assert not row[VALID_PAIR]
+    assert missing is None
 
 
 if __name__ == "__main__":

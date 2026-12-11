@@ -64,7 +64,7 @@
 
 ## 🧱 ATLAS の機能
 
-1. **[atlas-tui](../../reference/CLI.md)** - ネイティブ Bubbletea ターミナル UI。公式チャットクライアント。任意のプロジェクトディレクトリで `atlas` と入力すれば起動します。
+1. **[atlas-tui](../../reference/CLI.md)** - ネイティブ Bubbletea ターミナル UI。公式チャットクライアント。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
    - [ライブパイプライン表示](../../reference/CLI.md#panes) - V3 ステージをサイドペインで監視
    - [スラッシュコマンド](../../reference/CLI.md#slash-commands) - `/add`、`/diff`、`/commit`、`/run` でローカルファイルとシェルを操作
    - [入力モード](../../reference/CLI.md#input-modes) - チャット、`!bash`、`/slash` をヒントドロップダウン付きで切り替え
@@ -122,7 +122,7 @@ bash atlas-bootstrap.sh
 
 スクリプトはディストロ (Ubuntu、Debian、RHEL、Fedora、Rocky、Alma) と GPU ベンダー (NVIDIA → nvidia-container-toolkit; AMD → ROCm デバイスパススルー) を判定し、適切なランタイムをインストールし、モデル重みをダウンロードし、ASA ステアリングベクトルをビルドしてスタックを起動します。所要時間は 10〜30 分程度で、ボトルネックはモデルのダウンロードです。
 
-完了後、任意のプロジェクトディレクトリで `atlas` を実行してください。
+完了後、`atlas` を実行してください。エンドポイントの状態とコマンド一覧を表示します。
 
 **要件**
 

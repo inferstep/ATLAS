@@ -604,7 +604,7 @@ ps aux | grep llama-server | grep ctx-size
 
 **原因：** 你访问的是错误的端点。agent 循环仅在 `POST /v1/agent` 上运行。`POST /v1/chat/completions`（以及 `/v1/` 下的其他路径）是到 llama-server 的透明透传 —— 没有工具、没有 V3、没有流式聊天事件。
 
-**解决方法：** 把客户端指向 `POST http://localhost:8090/v1/agent`。Bubbletea TUI（`atlas` / `atlas tui`）会自动这样做。如果你在编写第三方客户端，`/v1/agent` 的 SSE 事件协议见 [docs/reference/API.md](../../reference/API.md)。`ATLAS_AGENT_LOOP` 环境变量开关已不存在 —— 区分基于端点，而非配置。
+**解决方法：** 把客户端指向 `POST http://localhost:8090/v1/agent`。Bubbletea TUI（`atlas-tui`）会自动这样做。如果你在编写第三方客户端，`/v1/agent` 的 SSE 事件协议见 [docs/reference/API.md](../../reference/API.md)。`ATLAS_AGENT_LOOP` 环境变量开关已不存在 —— 区分基于端点，而非配置。
 
 ### V3 Pipeline 未对功能文件触发
 

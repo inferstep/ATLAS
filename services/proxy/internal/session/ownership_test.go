@@ -136,3 +136,30 @@ func TestCancelledWaitLeavesTheOwnerAndNextWaiterIntact(t *testing.T) {
 	after := beginAgent(t, store, key, nil)
 	after.Close()
 }
+
+func TestPruneSkipsAnUnsafeFolderAndStillExpiresTheOthers(t *testing.T) {
+	store := NewStore(Options{DataDir: t.TempDir()})
+	makeDir(t, store.root, 0o700)
+	// Key{} sorts before Key{0xff}, so the unsafe folder is checked first.
+	unsafe := filepath.Join(store.root, Key{}.String())
+	makeDir(t, unsafe, 0o755)
+	if err := os.WriteFile(filepath.Join(unsafe, "messages"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expired := filepath.Join(store.root, Key{0xff}.String())
+	makeDir(t, expired, 0o700)
+	old := time.Now().Add(-15 * 24 * time.Hour)
+	if err := os.Chtimes(expired, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Prune(time.Now()); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("Prune returned %v, want a permission error", err)
+	}
+	if _, err := os.Stat(expired); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expired folder after the unsafe one was not removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(unsafe, "messages")); err != nil {
+		t.Fatalf("unsafe folder changed: %v", err)
+	}
+}

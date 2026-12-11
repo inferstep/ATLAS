@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
-	"github.com/itigges22/atlas-proxy/internal/gates/testdata"
+	"github.com/itigges22/atlas-proxy/internal/gates/gatestest"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -160,7 +160,7 @@ type publicFormCase struct {
 }
 
 func TestRegisteredFormReplay(t *testing.T) {
-	data := testdata.ReadVerified(t, filepath.Join(fixtureDir, "cases.json"), "be41918ec231dc820ec970383d72638b1284e4d45a3f86b6dfccb24359f03f85")
+	data := gatestest.ReadVerified(t, filepath.Join(fixtureDir, "cases.json"), "be41918ec231dc820ec970383d72638b1284e4d45a3f86b6dfccb24359f03f85")
 	var groups []struct {
 		Source string
 		Tools  json.RawMessage
@@ -211,7 +211,7 @@ func (tc publicFormCase) input(group string, tools json.RawMessage) replayInput 
 func TestRegisteredCalibrationReplay(t *testing.T) {
 	var rows []replayInput
 	missing := 0
-	testdata.EachRecording(t, os.Getenv("ATLAS_FORM_CALIBRATION"), fixtureDir, func(raw []byte, label string) {
+	gatestest.EachRecording(t, os.Getenv("ATLAS_FORM_CALIBRATION"), fixtureDir, func(raw []byte, label string) {
 		var capture struct {
 			Body  map[string]json.RawMessage
 			Reply *string

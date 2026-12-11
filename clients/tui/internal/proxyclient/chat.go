@@ -659,6 +659,25 @@ const (
 	EvtDone       = "done"
 )
 
+// StageSucceeded tells whether a stage_end event reports a successful stage.
+// The 4.0 endpoint marks its records with record_type and reports an outcome
+// with no success flag; of its stage and request outcomes, only acquired and
+// complete are successful. An older event has no record_type and reports the
+// boolean success. Anything else, such as a record type this client does not
+// know, reads as unsuccessful.
+func (e Envelope) StageSucceeded() bool {
+	recordType, isRecord := e.Payload["record_type"]
+	if !isRecord {
+		success, _ := e.Payload["success"].(bool)
+		return success
+	}
+	if recordType != "stage" && recordType != "request" {
+		return false
+	}
+	outcome, _ := e.Payload["outcome"].(string)
+	return outcome == "acquired" || outcome == "complete"
+}
+
 // streamEvents connects to the /events SSE endpoint and pushes parsed
 // envelopes onto out. Returns when ctx is cancelled or the connection
 // dies unrecoverably. The TUI's reconnect loop wraps this.

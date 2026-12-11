@@ -197,8 +197,6 @@ def test_a_message_that_names_a_file_of_the_folder_keeps_the_folder_though_the_i
 
 
 @pytest.mark.parametrize("stand_in, stand_in_text, call, log", [
-    pytest.param("go", '[ "$1" = build ] && { echo "./main.go:9:2: undefined: missing" >&2; exit 1; }\nexit 0\n',
-                 "build_atlas_tui || die 'atlas-tui build failed.'", "atlas-tui-build.log", id="tui-build"),
     pytest.param("python3", 'case "$*" in *"-e ."*) echo "error: invalid command bdist_wheel" >&2; exit 1 ;; esac\nexit 0\n',
                  "install_atlas_cli || die 'ATLAS CLI installation failed.'", "atlas-pip.log", id="cli-install"),
     pytest.param("scripts/install/download-models.sh", 'echo "curl: (28) Operation timed out"\nexit 28\n',
@@ -209,7 +207,7 @@ def test_a_message_that_names_a_file_of_the_folder_keeps_the_folder_though_the_i
                  "start_compose", "atlas-compose.log", id="start-of-the-containers"),
 ])
 def test_the_path_that_a_failed_step_gives_is_a_file_that_is_there_after_the_run(tmp_path, stand_in, stand_in_text, call, log):
-    for folder in ("clients/tui", "home", "scripts/install"):
+    for folder in ("home", "scripts/install"):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / stand_in).write_text("#!/bin/bash\n" + stand_in_text, encoding="utf-8")
     (tmp_path / stand_in).chmod(0o755)
@@ -219,7 +217,7 @@ def test_the_path_that_a_failed_step_gives_is_a_file_that_is_there_after_the_run
                                         f'{{ echo "the stand-in for {stand_in} is not the first on the path"; exit 99; }}\n')
     stubs = ('run_as_target() { "$@"; }\n' + f'target_home_dir() {{ echo "{tmp_path}/home"; }}\n' + f'ATLAS_INSTALL_DIR="{tmp_path}"\n'
              + 'DOCKER_PREFIX=""\nGPU_VENDOR="nvidia"\ncompose_files_args() { echo "-f /no-such-folder/compose.yml"; }\n')
-    retry = function("retry_download") + setting("PIP_NETWORK_ERROR") + setting("GO_NOT_A_NETWORK_ERROR")
+    retry = function("retry_download") + setting("PIP_NETWORK_ERROR")
     # The step's own function from the script, then the call of it as the script makes it.
     done = run(tmp_path, guard + retry + stubs + function(call.split()[0]) + call + "\n")
     assert done.returncode == 1, done.stdout + done.stderr

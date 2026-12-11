@@ -37,26 +37,26 @@ def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, proba
         (folder / "requests").mkdir(parents=True)
         command += [f"--{arm.lower()}", str(folder)]
         grade = "pass" if arm in passing else "fail"
-        work = dict(kind="work", session="main", elapsed_s=1.1, prompt_tokens=20,
-                    observed={"outcome": "pass"}, body={"messages": []})
+        work = {"kind": "work", "session": "main", "elapsed_s": 1.1, "prompt_tokens": 20,
+                "observed": {"outcome": "pass"}, "body": {"messages": []}}
         records = [work, dict(work)]
         if arm == "C" and passing != "ABC":
             records[1].update(elapsed_s=1.3, observed={"outcome": "fail"})
-        records.append(dict(kind="work", session="main", body={"messages": []}, unfinished=True,
-                            observed=records[1]["observed"], grader_state="UNCHECKED"))
+        records.append({"kind": "work", "session": "main", "body": {"messages": []}, "unfinished": True,
+                        "observed": records[1]["observed"], "grader_state": "UNCHECKED"})
         if arm != "A":
-            records.append(dict(kind="engine_call", prompt_tokens=17000))
+            records.append({"kind": "engine_call", "prompt_tokens": 17000})
         with (folder / "runs.jsonl").open("w") as rows:
             for (index, stratum), seed in product(enumerate(strata), (3, 4, 5)):
                 request_file = f"requests/private-{index}-{seed}.jsonl"
-                row = dict(task=f"private-{index}", seed=seed, stratum=stratum,
-                           messages=3 if index == 3 else 1, arm=arm, suite_sha256="suite",
-                           model="model", context_tokens=32768, output_tokens=4096,
-                           grader_image={"id": "grader"}, client_image={"id": "client"},
-                           driver={"commit": "clean", "dirty": False}, status="ok",
-                           stop="client_ended",
-                           check=grade, grade=grade, obligations=0, obligations_met=0, wall_s=8,
-                           requests_file=request_file, grade_output="private check output")
+                row = {"task": f"private-{index}", "seed": seed, "stratum": stratum,
+                       "messages": 3 if index == 3 else 1, "arm": arm, "suite_sha256": "suite",
+                       "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+                       "grader_image": {"id": "grader"}, "client_image": {"id": "client"},
+                       "driver": {"commit": "clean", "dirty": False}, "status": "ok",
+                       "stop": "client_ended",
+                       "check": grade, "grade": grade, "obligations": 0, "obligations_met": 0, "wall_s": 8,
+                       "requests_file": request_file, "grade_output": "private check output"}
                 print(json.dumps(row), file=rows)
                 (folder / request_file).write_text("".join(json.dumps(r) + "\n" for r in records))
 
@@ -97,23 +97,23 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
         ("shell", "{}", None),
     ]):
         call = {"id": str(index), "function": {"name": name, "arguments": arguments}}
-        messages.append(dict(role="assistant", tool_calls=[call]))
+        messages.append({"role": "assistant", "tool_calls": [call]})
         if answer is not None:
-            messages.append(dict(role="tool", tool_call_id=str(index), content=answer))
-    first = dict(kind="work", session="main", body={"messages": messages[:4]},
-                 observed={"outcome": "pass"}, prompt_tokens=16384, elapsed_s=1)
-    other = dict(kind="work", session="child", body={"messages": messages[8:10]},
-                 observed={"outcome": "grader_error"}, elapsed_s=2, prompt_tokens=16385)
-    last = dict(kind="work", session="main", body={"messages": messages},
-                observed={"outcome": "fail"})
-    records = [first, other, dict(kind="side", prompt_tokens=99999),
-               dict(kind="engine_call", prompt_tokens=17500), last]
-    row = dict(task="private-counts", arm="A", seed=1, stratum="long", messages=3,
-               suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
-               grader_image="grader", client_image="client",
-               driver={"commit": "clean", "dirty": False},
-               status="infra_error", grade="unverified", check="fail", obligations_met=1, obligations=4,
-               stop="client_ended", wall_s=8.5, requests_file="requests.jsonl")
+            messages.append({"role": "tool", "tool_call_id": str(index), "content": answer})
+    first = {"kind": "work", "session": "main", "body": {"messages": messages[:4]},
+             "observed": {"outcome": "pass"}, "prompt_tokens": 16384, "elapsed_s": 1}
+    other = {"kind": "work", "session": "child", "body": {"messages": messages[8:10]},
+             "observed": {"outcome": "grader_error"}, "elapsed_s": 2, "prompt_tokens": 16385}
+    last = {"kind": "work", "session": "main", "body": {"messages": messages},
+            "observed": {"outcome": "fail"}}
+    records = [first, other, {"kind": "side", "prompt_tokens": 99999},
+               {"kind": "engine_call", "prompt_tokens": 17500}, last]
+    row = {"task": "private-counts", "arm": "A", "seed": 1, "stratum": "long", "messages": 3,
+           "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+           "grader_image": "grader", "client_image": "client",
+           "driver": {"commit": "clean", "dirty": False},
+           "status": "infra_error", "grade": "unverified", "check": "fail", "obligations_met": 1, "obligations": 4,
+           "stop": "client_ended", "wall_s": 8.5, "requests_file": "requests.jsonl"}
     (tmp_path / "runs.jsonl").write_text(json.dumps(row) + "\n")
     (tmp_path / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
 
@@ -131,20 +131,20 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
     {"status": 200, "observed": {"outcome": "pass"}},  # A completed work request in an older relay record.
 ])
 def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, capsys, work_check) -> None:
-    passed = dict(check="pass", grade="pass")
-    failed = dict(check="fail", grade="fail", obligations=1)
-    unchecked = dict(grader_state="UNCHECKED", grade="unverified")
-    broken = dict(check="grader_error", grade="grader_error", obligations=1)
-    unknown = dict(status="infra_error", grade="unverified")
+    passed = {"check": "pass", "grade": "pass"}
+    failed = {"check": "fail", "grade": "fail", "obligations": 1}
+    unchecked = {"grader_state": "UNCHECKED", "grade": "unverified"}
+    broken = {"check": "grader_error", "grade": "grader_error", "obligations": 1}
+    unknown = {"status": "infra_error", "grade": "unverified"}
     arms = {"A": [passed, failed, unchecked, broken], "B": [unknown, unknown, unchecked, broken], "C": [passed] * 4}
 
     for arm, outcomes in arms.items():
         folder = tmp_path / arm
         folder.mkdir()
-        row = dict(arm=arm, seed=1, stratum="short", messages=1, stop="client_ended", status="ok",
-                   suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
-                   grader_image="grader", client_image="client", driver={"commit": "clean", "dirty": False},
-                   obligations_met=0, obligations=0, wall_s=1, requests_file="requests")
+        row = {"arm": arm, "seed": 1, "stratum": "short", "messages": 1, "stop": "client_ended", "status": "ok",
+               "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+               "grader_image": "grader", "client_image": "client", "driver": {"commit": "clean", "dirty": False},
+               "obligations_met": 0, "obligations": 0, "wall_s": 1, "requests_file": "requests"}
         work = dict(kind="work", body={"messages": []}, **work_check)
         (folder / "requests").write_text(json.dumps(work) + "\n")
         with (folder / "runs.jsonl").open("w") as out:
@@ -159,7 +159,8 @@ def test_gate_keeps_all_pairs_when_workspace_grades_are_missing(tmp_path: Path, 
     assert arm_b.startswith("| B | 4 | 0 | 3 | n/a |")
     assert arm_b.endswith("| 0 | 0 | 0 | 0 | 1 | 1 | 2 | n/a |")
     assert "| F3 |  | not measurable: a work observation has no verdict |" in output
-    assert "Gate G0: **NO DIFFERENCE**" in output and "| 1/8 | 1 | 1/2 |" in output
+    assert "Gate G0: **NO DIFFERENCE**" in output
+    assert "| 1/8 | 1 | 1/2 |" in output
     assert "private" not in output
 
 
@@ -169,14 +170,14 @@ def test_repeated_actions_after_compaction() -> None:
     for prefix in ("before", "after"):
         messages = []
         if prefix == "after":
-            messages.append(dict(role="user", content="<conversation-checkpoint>summary"))
+            messages.append({"role": "user", "content": "<conversation-checkpoint>summary"})
         for name, arguments, result in [("read", {"path": "f"}, "text"),
                                         ("shell", {"command": "x"}, "Exit code: 1")]:
             call_id = f"{prefix}-{name}"
-            call = {"id": call_id, "function": dict(name=name, arguments=json.dumps(arguments))}
-            messages.append(dict(role="assistant", tool_calls=[call]))
-            messages.append(dict(role="tool", tool_call_id=call_id, content=result))
-        work.append(dict(kind="work", session="main", body={"messages": messages}))
+            call = {"id": call_id, "function": {"name": name, "arguments": json.dumps(arguments)}}
+            messages.append({"role": "assistant", "tool_calls": [call]})
+            messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
+        work.append({"kind": "work", "session": "main", "body": {"messages": messages}})
 
     calls = compare.tool_calls([work[0], work[0], work[1]])
     assert len(calls) == 4
@@ -223,7 +224,8 @@ def test_overlapping_work_requests_keep_the_unchecked_action_separate_from_its_a
     relay.finish(client_broke=False)
 
     assert first["observed"]["grader_state"] == "PASS"
-    assert first["grader_state"] == "UNCHECKED" and "grade" not in first
+    assert first["grader_state"] == "UNCHECKED"
+    assert "grade" not in first
     assert second["grader_state"] == "FAIL"
     for record in relay.records:
         compare.validate_request(record)
@@ -256,8 +258,11 @@ def test_client_breaks_before_the_relay_admits_the_next_request(monkeypatch, out
     relay.observe(second)
     relay.finish(client_broke=True)
 
-    assert second["unfinished"] is True and "call" not in second and "calls_before" not in second
-    assert second["grader_state"] == "UNCHECKED" and "grade" not in second
+    assert second["unfinished"] is True
+    assert "call" not in second
+    assert "calls_before" not in second
+    assert second["grader_state"] == "UNCHECKED"
+    assert "grade" not in second
     assert first["grade"] is second["observed"]
     for record in relay.records:
         compare.validate_request(record)
@@ -275,7 +280,7 @@ def test_unfinished_admitted_request_still_needs_an_action_grade(marker: str, va
 
 
 def test_a_side_call_cannot_use_its_arrival_grade_as_its_post_action_state() -> None:
-    side = dict(kind="side", grader_state="UNCHECKED", observed={"check": "pass", "grader_state": "PASS"})
+    side = {"kind": "side", "grader_state": "UNCHECKED", "observed": {"check": "pass", "grader_state": "PASS"}}
     compare.validate_request(side)
     with pytest.raises(compare.GradeRecordError, match="post-action"):
         compare.validate_request(dict(side, grader_state="PASS"))
@@ -300,12 +305,12 @@ def test_refuses_incomparable_folders(tmp_path: Path, capsys: pytest.CaptureFixt
         folder = tmp_path / arm
         folder.mkdir()
         args += [f"--{arm.lower()}", str(folder)]
-        row = dict(task="private-id", arm=arm, seed=3, stratum="short", messages=1,
-                   suite_sha256="suite", model="model", context_tokens=32768, output_tokens=4096,
-                   grader_image="grader", client_image="client",
-                   driver={"commit": "clean", "dirty": False},
-                   status="ok", grade="pass", check="pass", obligations_met=0, obligations=0,
-                   stop="client_ended", wall_s=1, requests_file="private-requests")
+        row = {"task": "private-id", "arm": arm, "seed": 3, "stratum": "short", "messages": 1,
+               "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+               "grader_image": "grader", "client_image": "client",
+               "driver": {"commit": "clean", "dirty": False},
+               "status": "ok", "grade": "pass", "check": "pass", "obligations_met": 0, "obligations": 0,
+               "stop": "client_ended", "wall_s": 1, "requests_file": "private-requests"}
         rows = [row, dict(row, seed=4)]
         if arm == "C":
             rows[1].update(change)

@@ -13,7 +13,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/itigges22/atlas-proxy/internal/conformance/testdata/managed"
+	"github.com/itigges22/atlas-proxy/internal/conformance/managed"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 

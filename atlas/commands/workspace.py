@@ -3,11 +3,9 @@
     atlas workspace              show the proxy + sandbox binds vs this directory
     atlas workspace align        point both at this directory (recreates them)
 
-The alignment itself is runtime._align_workspace, the same code `atlas tui`
-runs on launch — which is why the TUI already works in whatever directory you
-started it from. This exposes it as a command so a client that is not the TUI
-(the VS Code extension, a script) can ask for the same thing instead of
-reimplementing the recreate and getting the two binds out of step.
+A client (the terminal interface, the VS Code extension, a script) runs this command to
+move both binds together. It does not recreate the containers itself, so the
+two binds cannot get out of step.
 """
 
 import argparse
@@ -25,8 +23,8 @@ def _binds() -> tuple:
 
 
 def _covers(bound: Optional[str], target: str) -> bool:
-    """True when `target` is inside `bound` (or is it). Mirrors the rule
-    _align_workspace uses, so `atlas workspace` reports what `align` would do."""
+    """True when `target` is inside `bound` (or is it). `align` uses the same
+    rule, so `atlas workspace` reports what `align` would do."""
     if not bound:
         return False
     try:

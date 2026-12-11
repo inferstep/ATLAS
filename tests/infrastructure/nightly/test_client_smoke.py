@@ -1,0 +1,282 @@
+"""The client smoke test reports drift and unexpected key refusals as issues, and only its reporting job writes them.
+
+The real client runs only in .github/workflows/client-smoke.yml. These tests use the reviewed recording as the
+captured request, and a local server in place of GitHub.
+"""
+
+import http.server
+import importlib.util
+import json
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = ROOT / "scripts" / "client_smoke.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "client-smoke.yml"
+
+_spec = importlib.util.spec_from_file_location("client_smoke", SCRIPT)
+smoke = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(smoke)
+
+
+def recorded_request():
+    return json.loads(
+        smoke.recording(smoke.pinned_version()).read_text(encoding="utf-8")
+    )
+
+
+def profile():
+    return json.loads(smoke.PROFILE.read_text(encoding="utf-8"))
+
+
+class LocalGitHub(http.server.BaseHTTPRequestHandler):
+    """Answers like GitHub's issue list and issue creation, and keeps each request."""
+
+    open_issues = []
+    requests = []
+
+    def do_GET(self):
+        LocalGitHub.requests.append(("GET", self.path, None))
+        self.answer(200, LocalGitHub.open_issues)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        LocalGitHub.requests.append(("POST", self.path, body))
+        self.answer(201, {"number": 9001})
+
+    def answer(self, status, value):
+        data = json.dumps(value).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def local_github():
+    LocalGitHub.open_issues, LocalGitHub.requests = [], []
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LocalGitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+
+
+def publish(folder, api):
+    return subprocess.run(
+        [sys.executable, SCRIPT, "publish", "--from", folder],
+        capture_output=True,
+        text=True,
+        env={
+            "GITHUB_API_URL": api,
+            "GITHUB_REPOSITORY": "inferstep/ATLAS",
+            "GITHUB_TOKEN": "local",
+        },
+    )
+
+
+def test_an_unchanged_recording_and_the_matching_profile_give_no_issue():
+    assert (
+        smoke.drift_issue("2.2.7", profile(), recorded_request(), recorded_request())
+        is None
+    )
+
+
+def test_the_system_text_after_its_first_paragraph_is_not_drift():
+    captured = recorded_request()
+    captured["messages"][0]["content"] += (
+        "\n\nHere is some useful information about the environment."
+    )
+    assert smoke.drift_issue("2.2.7", profile(), recorded_request(), captured) is None
+
+
+def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_version_and_both_names(
+    tmp_path, local_github
+):
+    renamed = profile()
+    renamed["tools"]["view"] = renamed["tools"].pop("read")
+    issue = smoke.drift_issue("2.5.1", renamed, recorded_request(), recorded_request())
+    (tmp_path / "client-smoke-newest").mkdir()
+    (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    posts = [request for request in LocalGitHub.requests if request[0] == "POST"]
+    assert len(posts) == 1
+    path, body = posts[0][1], posts[0][2]
+    assert path == "/repos/inferstep/ATLAS/issues"
+    assert "2.5.1" in body["title"]
+    assert "expects: `skill`, `view`" in body["body"]
+    assert "request has: `read`, `skill`" in body["body"]
+    assert "Fields that differ" not in body["body"]
+
+
+def test_an_open_issue_with_the_same_title_is_not_opened_again(tmp_path, local_github):
+    issue = {
+        "title": "Client smoke: the request of OpenCode 2.5.1 differs from the recording",
+        "body": "text",
+    }
+    (tmp_path / "client-smoke-newest").mkdir()
+    (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
+    LocalGitHub.open_issues = [{"number": 9000, "title": issue["title"]}]
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    assert [request[0] for request in LocalGitHub.requests] == ["GET"]
+
+
+def test_publish_sends_only_the_title_and_the_body_of_at_most_five_entries(
+    tmp_path, local_github
+):
+    entries = [
+        {"title": f"Client smoke: issue {n}", "body": "text"} for n in range(1, 7)
+    ]
+    entries[0]["labels"] = ["release"]
+    (tmp_path / "client-smoke-newest").mkdir()
+    (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps(entries))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    posts = [request[2] for request in LocalGitHub.requests if request[0] == "POST"]
+    assert [post["title"] for post in posts] == [
+        f"Client smoke: issue {n}" for n in range(1, 6)
+    ]
+    assert all(set(post) == {"title", "body"} for post in posts)
+    assert "skipped entry 6" in published.stdout
+
+
+def test_an_issues_file_outside_the_two_artifact_folders_opens_no_issue(
+    tmp_path, local_github
+):
+    issue = {
+        "title": "Client smoke: an issue that the run jobs did not write",
+        "body": "text",
+    }
+    (tmp_path / "client-smoke-newest" / "extra").mkdir(parents=True)
+    (tmp_path / "client-smoke-newest" / "extra" / "issues.json").write_text(
+        json.dumps([issue])
+    )
+    (tmp_path / "issues.json").write_text(json.dumps([issue]))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    assert LocalGitHub.requests == []
+    assert "no issue to open" in published.stdout
+
+
+def test_the_files_of_a_single_artifact_straight_in_the_folder_are_read(
+    tmp_path, local_github
+):
+    issue = {
+        "title": "Client smoke: the request of OpenCode 2.5.1 differs from the recording",
+        "body": "text",
+    }
+    (tmp_path / "issues.json").write_text(json.dumps([issue]))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    posts = [request[2] for request in LocalGitHub.requests if request[0] == "POST"]
+    assert posts == [issue]
+
+
+def test_a_changed_tool_description_names_the_field_that_differs():
+    captured = recorded_request()
+    captured["tools"][0]["function"]["description"] = "Read a file."
+    issue = smoke.drift_issue("2.5.1", profile(), recorded_request(), captured)
+    assert "`$.tools[0].function.description`" in issue["body"]
+
+
+def test_each_401_reply_to_the_client_gives_its_own_issue_under_the_key_issue():
+    replies = [
+        {"method": "POST", "path": "/v1/chat/completions", "status": status}
+        for status in (200, 401, 401)
+    ]
+    issues = smoke.key_issues("2.2.7", replies)
+    assert [issue["title"] for issue in issues] == [
+        "Client smoke: OpenCode 2.2.7 got status 401 for request 2",
+        "Client smoke: OpenCode 2.2.7 got status 401 for request 3",
+    ]
+    assert all(issue["body"].startswith("Part of #212.") for issue in issues)
+    assert smoke.key_issues("2.2.7", replies[:1]) == []
+
+
+class Endpoint(http.server.BaseHTTPRequestHandler):
+    status, message = (
+        401,
+        "The API key is missing or wrong. Run `atlas key` to see the key.",
+    )
+
+    def do_POST(self):
+        data = json.dumps(
+            {"error": {"type": "authentication_error", "message": Endpoint.message}}
+        ).encode()
+        self.send_response(Endpoint.status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "failed"),
+    [
+        (401, Endpoint.message, False),
+        (401, "Unauthorized", True),
+        (200, Endpoint.message, True),
+    ],
+)
+def test_a_request_without_the_key_must_get_401_and_the_way_to_the_key(
+    status, message, failed
+):
+    Endpoint.status, Endpoint.message = status, message
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Endpoint)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert (
+            bool(smoke.refusal_without_key(f"http://127.0.0.1:{server.server_port}/v1"))
+            is failed
+        )
+    finally:
+        server.shutdown()
+
+
+def test_only_the_reporting_job_can_write_issues_and_it_does_not_run_for_a_pull_request():
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow["permissions"] == {}
+    assert workflow["jobs"]["run"]["permissions"] == {"contents": "read"}
+    assert workflow["jobs"]["issue"]["permissions"] == {
+        "contents": "read",
+        "issues": "write",
+    }
+    assert "github.event_name != 'pull_request'" in workflow["jobs"]["issue"]["if"]
+
+
+def test_the_nightly_schedule_runs_the_script_of_dev_for_both_releases():
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow[True]["schedule"]
+    run = workflow["jobs"]["run"]
+    assert run["strategy"]["matrix"]["release"] == ["pinned", "newest"]
+    assert (
+        run["steps"][0]["with"]["ref"]
+        == "${{ github.event_name != 'pull_request' && 'dev' || '' }}"
+    )
+    commands = [step.get("run", "") for step in run["steps"]]
+    assert (
+        'python3 scripts/client_smoke.py run --release "$RELEASE" --out "$RUNNER_TEMP/client-smoke"'
+        in commands
+    )

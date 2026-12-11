@@ -156,7 +156,7 @@ Copying text  (TL;DR: just drag-highlight in chat — auto-copies on release)
     Hold Shift     (Linux/Win) or Option (macOS) while dragging to
                    override capture for one selection without /mouse off.
   Ctrl+C cancels the in-flight turn — it does NOT copy text.
-  Launch with capture pre-disabled: ATLAS_TUI_MOUSE=off atlas tui
+  Launch with capture pre-disabled: ATLAS_TUI_MOUSE=off atlas-tui
 
 Input modes
   message text            Send to agent (Enter).
@@ -458,7 +458,7 @@ func (m *tuiModel) slashMouse(args []string) (consumed bool, cmd tea.Cmd, quit b
 	if want == "off" {
 		m.chat = append(m.chat, sessionstore.ChatMessage{
 			Role: sessionstore.RoleSystem, Meta: "mouse",
-			Body: "mouse capture OFF — drag-highlight to select, then your terminal's own hotkey copies (Ctrl+Shift+C on Linux, Cmd+C on Mac, right-click → Copy elsewhere). Wheel scroll won't work until /mouse on. Tip: launch with ATLAS_TUI_MOUSE=off atlas tui to default to this.",
+			Body: "mouse capture OFF — drag-highlight to select, then your terminal's own hotkey copies (Ctrl+Shift+C on Linux, Cmd+C on Mac, right-click → Copy elsewhere). Wheel scroll won't work until /mouse on. Tip: launch with ATLAS_TUI_MOUSE=off atlas-tui to default to this.",
 		})
 		return true, tea.DisableMouse, false
 	}

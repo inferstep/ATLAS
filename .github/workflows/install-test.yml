@@ -10,8 +10,7 @@ name: install matrix
 #   - .env handling + missing-key patching
 #   - repo step (chown, ownership detection)
 #   - Python CLI install (pip + ~/.local/bin handling)
-#   - Go install (tarball + extract + PATH)
-#   - atlas-tui build (proves Go + module path + build steps work)
+#   - bare `atlas` with no terminal and on a terminal
 #
 # That's the surface where PC-051+ install bugs have actually lived.
 
@@ -106,8 +105,8 @@ jobs:
               cd /work
 
               # Run the bootstrap. With all skip flags set, this exercises
-              # ensure_repo_and_env, install_atlas_cli, install_go,
-              # build_atlas_tui — the parts that historically broke.
+              # ensure_repo_and_env and install_atlas_cli — the parts that
+              # historically broke.
               ./scripts/atlas-bootstrap.sh
 
               # Repeat the exact install to catch upgrade/idempotency failures.
@@ -142,22 +141,26 @@ jobs:
                 || { echo "::error::/root/.local/bin/atlas not built"; ls -la /root/.local/bin/ || true; exit 1; }
               echo "✓ atlas binary at /root/.local/bin/atlas"
 
-              # 4. atlas-tui Go binary built
-              test -x /root/.local/bin/atlas-tui \
-                || { echo "::error::/root/.local/bin/atlas-tui not built"; ls -la /root/.local/bin/ || true; exit 1; }
-              echo "✓ atlas-tui binary at /root/.local/bin/atlas-tui"
+              # 4. The installer builds no terminal interface and installs no Go.
+              [[ ! -e /root/.local/bin/atlas-tui && ! -e /usr/local/go ]] \
+                || { echo "::error::the bootstrap installed atlas-tui or Go"; exit 1; }
+              echo "✓ no atlas-tui and no Go"
 
-              # 5. Go is on PATH (or under /usr/local/go/bin)
-              [[ -x /usr/local/go/bin/go ]] || command -v go >/dev/null \
-                || { echo "::error::go not installed"; exit 1; }
-              echo "✓ go installed: $(/usr/local/go/bin/go version 2>/dev/null || go version)"
-
-              # 6. PATH entries remain usable and are not duplicated on rerun.
+              # 5. The PATH entry works in a login shell after the repeat install.
               bash -lc "command -v atlas >/dev/null" \
                 || { echo "::error::atlas not available in a login shell"; exit 1; }
-              [[ $(grep -Fc "/usr/local/go/bin" /root/.profile) -eq 1 ]] \
-                || { echo "::error::Go PATH entry duplicated in /root/.profile"; exit 1; }
-              echo "✓ repeat install is idempotent and login-shell PATH works"
+              echo "✓ login-shell PATH works"
+
+              # 6. Bare atlas prints the commands with no terminal and on a terminal.
+              # No endpoint runs here, so it reports the endpoint as not reachable.
+              /root/.local/bin/atlas </dev/null >/tmp/atlas-bare.out \
+                || { echo "::error::bare atlas failed with no terminal"; cat /tmp/atlas-bare.out; exit 1; }
+              python3 -c "import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))" \
+                /root/.local/bin/atlas >/tmp/atlas-pty.out \
+                || { echo "::error::bare atlas failed on a terminal"; cat /tmp/atlas-pty.out; exit 1; }
+              grep -q "subcommands:" /tmp/atlas-bare.out && grep -q "subcommands:" /tmp/atlas-pty.out \
+                || { echo "::error::bare atlas printed no command list"; exit 1; }
+              echo "✓ bare atlas prints the state and the commands"
 
               echo
               echo "=== ${{ matrix.distro.name }}: PASS ==="
@@ -213,12 +216,17 @@ jobs:
                 || { echo "::error::checkout is not owned by atlas-user"; exit 1; }
               test -x /home/atlas-user/.local/bin/atlas \
                 || { echo "::error::atlas CLI was not installed for atlas-user"; exit 1; }
-              test -x /home/atlas-user/.local/bin/atlas-tui \
-                || { echo "::error::atlas-tui was not installed for atlas-user"; exit 1; }
+              [[ ! -e /home/atlas-user/.local/bin/atlas-tui && ! -e /usr/local/go ]] \
+                || { echo "::error::the bootstrap installed atlas-tui or Go"; exit 1; }
               sudo -H -u atlas-user bash -lc "command -v atlas >/dev/null && atlas --help >/dev/null" \
                 || { echo "::error::atlas is unavailable to atlas-user in a login shell"; exit 1; }
-              [[ $(grep -Fc "/usr/local/go/bin" /home/atlas-user/.profile) -eq 1 ]] \
-                || { echo "::error::Go PATH entry duplicated for atlas-user"; exit 1; }
+              sudo -H -u atlas-user bash -lc "atlas </dev/null >/tmp/atlas-user-bare.out" \
+                || { echo "::error::bare atlas failed for atlas-user with no terminal"; exit 1; }
+              sudo -H -u atlas-user python3 -c "import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))" \
+                /home/atlas-user/.local/bin/atlas >/tmp/atlas-user-pty.out \
+                || { echo "::error::bare atlas failed for atlas-user on a terminal"; exit 1; }
+              grep -q "subcommands:" /tmp/atlas-user-bare.out && grep -q "subcommands:" /tmp/atlas-user-pty.out \
+                || { echo "::error::bare atlas printed no command list for atlas-user"; exit 1; }
 
               # A missing core prerequisite must fail before the ready banner.
               python_path=$(command -v python3)

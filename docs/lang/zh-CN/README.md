@@ -64,7 +64,7 @@
 
 ## 🧱 ATLAS 的功能
 
-1. **[atlas-tui](../../reference/CLI.md)** - 基于 Bubbletea 的原生终端 UI，是官方聊天客户端。在任意项目目录中输入 `atlas` 即可启动。
+1. **[atlas-tui](../../reference/CLI.md)** - 基于 Bubbletea 的原生终端 UI，是官方聊天客户端。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
    - [实时 Pipeline 视图](../../reference/CLI.md#panes) - 在侧边窗格中观看 V3 各阶段的实时流
    - [斜杠命令](../../reference/CLI.md#slash-commands) - `/add`、`/diff`、`/commit`、`/run` 操作本地文件上下文与 shell
    - [输入模式](../../reference/CLI.md#input-modes) - 聊天、`!bash`、`/slash` 三种模式带提示下拉
@@ -121,7 +121,7 @@ bash atlas-bootstrap.sh
 
 脚本会自动识别发行版（Ubuntu、Debian、RHEL、Fedora、Rocky、Alma）和 GPU 厂商（NVIDIA → nvidia-container-toolkit；AMD → ROCm 设备直通），安装相应的运行时，下载模型权重，构建 ASA 操控向量，并启动整个栈。预计 10-30 分钟，大部分时间花在模型下载上。
 
-完成后，在任意项目目录中执行 `atlas`。
+完成后，执行 `atlas`。它会打印端点状态和命令列表。
 
 **系统要求**
 

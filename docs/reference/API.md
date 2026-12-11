@@ -313,7 +313,25 @@ The agent loop's `llm` stage carries the turn and the message count instead:
 
 ##### `stage_end`
 
-A logical stage finished. `success` is required so consumers can distinguish completed-OK from completed-failed without inspecting the next event.
+A logical stage finished. A `stage_end` has one of two formats. The `record_type` key in the payload tells a reader which format it has.
+
+The 4.0 endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
+
+```json
+{
+  "type": "stage_end",
+  "stage": "engine",
+  "duration_ms": 812,
+  "payload": {
+    "record_type": "stage",
+    "outcome": "complete",
+    "span": {"id": "chatcmpl-abc/engine", "parent_id": "chatcmpl-abc",
+             "started_at": 1714617823.412, "ended_at": 1714617824.224}
+  }
+}
+```
+
+The 3.x agent loop sends the older format. The payload has no `record_type`, and the boolean `success` is required. A missing or non-boolean `success` means that the stage did not succeed. Some of these events also have an `outcome` of their own, for example `fenced_fetch`; a reader of this format uses only `success`.
 
 ```json
 {
@@ -665,6 +683,8 @@ Run the V3 pipeline for a file generation task. Streams progress events as SSE.
 ```
 
 All fields are optional, but a request without `file_path` and `baseline_code` gets HTTP 400. `tier` defaults to 2. `budget_ms` is the wall-clock cap the caller applies to this call; when it is a positive number the pipeline plans every phase against it, and otherwise it reads `ATLAS_V3_TIMEOUT`. The proxy always sends the cap it applies.
+
+`stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
 
 **Response (SSE stream):**
 ```
@@ -1481,7 +1501,7 @@ cwd for a locally-spawned proxy). `containerized` is `true` when
 a container runtime's marker file exists (`/.dockerenv` for Docker,
 `/run/.containerenv` for Podman) or `KUBERNETES_SERVICE_HOST` is set (a
 Kubernetes or K3s pod); `working_dir` is not a container signal, since
-the local launcher sets it too.
+a proxy outside a container can set it too.
 
 This endpoint requires the service token like any other route — it
 discloses a host filesystem path, so it is deliberately **not** in the
@@ -1522,6 +1542,6 @@ A minimal client needs four things (plus one header), and two more are optional:
    unreachable response as "can't tell" — older proxies won't have
    this route yet.
 
-The TUI ([atlas tui](CLI.md)) is a Go reference implementation — its `model.go`/`events.go` show how to handle every event type, and `panes.go` shows one approach to rendering them. Browse `clients/tui/` in the repo for a complete worked example. The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
+The TUI ([atlas-tui](CLI.md#the-terminal-interface)) is a Go reference implementation — its `model.go`/`events.go` show how to handle every event type, and `panes.go` shows one approach to rendering them. Browse `clients/tui/` in the repo for a complete worked example. The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
 
 This document and the TUI source are the canonical reference for building a client.

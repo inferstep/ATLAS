@@ -155,7 +155,7 @@ def options_match(spec, existing) -> bool:
     return have == [tuple(s) for s in spec]
 
 
-def main() -> int:  # noqa: C901
+def main() -> None:  # noqa: C901
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--owner", default="inferstep")
@@ -170,11 +170,12 @@ def main() -> int:  # noqa: C901
         print(f"create  project '{TITLE}' in {args.owner}")
         if dry:
             print("  (fields are shown once the project exists)")
-            return 0
+            return
         created = json.loads(gh("project", "create", "--owner", args.owner,
                                 "--title", TITLE, "--format", "json"))
         project = find_project(args.owner)
-        assert project and project["number"] == created["number"]
+        assert project
+        assert project["number"] == created["number"]
     else:
         print(f"keep    project '{TITLE}' (#{project['number']})")
     pid, num = project["id"], str(project["number"])
@@ -232,7 +233,6 @@ def main() -> int:  # noqa: C901
 
     sync_views(pid, dry)
     print(f"done. https://github.com/orgs/{args.owner}/projects/{num}")
-    return 0
 
 
 def views(project_id: str) -> list:
@@ -282,4 +282,4 @@ def update_view(view_id: str, name: str, layout: str, flt: str, cols: list) -> N
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

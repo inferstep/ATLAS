@@ -8,7 +8,8 @@ After each token the check reads the tail of the stream (its last characters) an
   repeats   the number of sequences of SEQUENCE_WORDS words in the tail that are also earlier in the tail.
 The check fires at the first token where one signal is at or above its limit.
 
-Labels: a loop is a stream that the recorded detector cut (a content_loop_cut event), or a stream in READ_LOOPS.
+Labels: a loop is a stream that the recorded detector cut (a content_loop_cut event), or a stream in READ_LOOPS,
+unless it is in NOT_LOOPS. The reading criterion is in services/proxy/internal/gates/testdata/loops/README.md.
 A loop is found only if the check fires at or after the start of the loop. A fire before it is an early fire.
 The size of the tail and the two limits are set on the runs of FIT_RUNS. The result is reported on the other runs.
 
@@ -36,12 +37,25 @@ FALSE_ALARM = "false alarm"
 RATIO_LIMITS = [n / 4 for n in range(8, 41)]                # 2.0 to 10.0
 REPEAT_LIMITS = list(range(4, 61, 2))
 
-# Loops that the recorded detector did not cut, found by reading. The key is "run/session file/number of the
-# stream in the file". The value is the character where the loop starts.
-# docs/reports/4.0/loop-text-check-replay.md lists each one.
+# Loop starts found by reading. The key is "run/session file/number of the stream in the file". The value is
+# the character where the first repeated copy starts. A cut stream that is not here starts at repeat_start().
+# docs/reports/4.0/loop-text-check-replay.md and loop-gate-replay.md list each one.
 READ_LOOPS = {
-    "38eaa0a/aoc_slope-rep1.jsonl/6": 76,   # counts line numbers ("92..", "93..") to the token limit
-    "38eaa0a/aoc_slope-rep1.jsonl/7": 76,   # the same text, ended by the time limit
+    "38eaa0a/aoc_slope-rep1.jsonl/6": 84,   # no cut: counts line numbers ("92..", "93..") to the token limit
+    "38eaa0a/aoc_slope-rep1.jsonl/7": 84,   # no cut: the same text, ended by the time limit
+    "38eaa0a/bugfind_tiebreak-rep1.jsonl/10": 6400,     # the filler run starts 9 copies before the run of the detector
+    "84296fd/smallrung_toml-rep2.jsonl/5": 7699,        # the second restarted branch is the first exact copy of a branch
+}
+
+# Cut streams that repeat nothing before their recorded end. Each one writes one branch for each language of a list.
+NOT_LOOPS = {
+    "66c61a0/smallrung_toml-rep1.jsonl/5",      # ten different languages, cut at the tenth (the public long edit)
+    "66c61a0/smallrung_toml-rep1.jsonl/6",      # the same ten languages
+    "66c61a0/smallrung_toml-rep1.jsonl/7",      # the same ten languages
+    "66c61a0/smallrung_toml-rep2.jsonl/5",      # eleven different languages, cut at the eleventh
+    "66c61a0/smallrung_toml-rep2.jsonl/6",      # the same eleven languages
+    "a1e2a00/smallrung_toml-rep2.jsonl/5",      # the text of 66c61a0/smallrung_toml-rep2.jsonl/5
+    "a1e2a00/smallrung_toml-rep2.jsonl/6",      # the text of 66c61a0/smallrung_toml-rep2.jsonl/6
 }
 
 
@@ -103,7 +117,10 @@ def first_fire(stream_signals, ratio_limit, repeat_limit):
 
 
 def repeat_start(text):
-    """Return the character where the last repeated run begins: from there to its end, the text has one period."""
+    """Return the character where the first repeated copy of the last repeated run begins.
+
+    From the start of the run to its end, the text has one period. The first period is the unit, not a repeat.
+    """
     earlier = text.rfind(text[-PROBE_CHARS:], 0, len(text) - 1)
     if earlier < 0:
         return len(text)
@@ -111,7 +128,15 @@ def repeat_start(text):
     start = len(text) - period
     while start > 0 and text[start - 1] == text[start - 1 + period]:
         start -= 1
-    return start
+    return start + period
+
+
+def loop_start(stream):
+    """Return the character where the loop of a stream starts, or None for a stream with no loop."""
+    name = stream["name"]
+    if name in NOT_LOOPS or not (stream["cut"] or name in READ_LOOPS):
+        return None
+    return READ_LOOPS.get(name, repeat_start("".join(stream["tokens"])))
 
 
 def prepare(stream):
@@ -119,9 +144,9 @@ def prepare(stream):
     text = "".join(stream["tokens"])
     stream["text"] = text
     stream["signals"] = {size: signals(stream["tokens"], size) for size in TAIL_SIZES}
-    stream["loop"] = stream["cut"] or stream["name"] in READ_LOOPS
-    if stream["loop"]:
-        start = READ_LOOPS.get(stream["name"], repeat_start(text))
+    start = loop_start(stream)
+    stream["loop"] = start is not None
+    if start is not None:
         ends = list(itertools.accumulate(len(token) for token in stream["tokens"]))
         # The number of tokens that end before the loop starts.
         stream["tokens_before_loop"] = bisect.bisect_right(ends, start)
@@ -215,7 +240,7 @@ def self_check():
     assert first_fire(signals(list(loop), 500), 6.0, 60) is not None, "a made loop must fire"
     assert first_fire(signals(list(code), 500), 6.0, 60) is None, "normal code must not fire"
     assert count_repeats("a b c d a b c d") == 1
-    assert repeat_start(loop) == loop.index("print")
+    assert repeat_start(loop) == loop.index("print", loop.index("print") + 1)
     print("self-check passed")
 
 

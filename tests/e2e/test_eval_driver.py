@@ -186,7 +186,8 @@ def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(
 
     got = G.grade(task, task.seed, "img", run=docker)
 
-    assert got.grader_state == "INDETERMINATE" and got.reason
+    assert got.grader_state == "INDETERMINATE"
+    assert got.reason
     run, remove = calls
     assert remove == ["docker", "rm", "-f", run[run.index("--name") + 1]]
 
@@ -385,7 +386,7 @@ def test_the_summary_counts_false_completions_and_keeps_no_task_text():
 
 
 def test_report_excludes_non_verdicts_from_rates_and_comparisons(tmp_path, capsys):
-    row = dict(task="private task", status="completed", reason="private ending", grade_output="private output")
+    row = {"task": "private task", "status": "completed", "reason": "private ending", "grade_output": "private output"}
     rows = [dict(row, grade="pass"), dict(row, grade="fail"), dict(row, grader_state="UNCHECKED"),
             dict(row, grade="grader_error", grader_state="INDETERMINATE")]
     mixed, excluded = tmp_path / "mixed", tmp_path / "excluded"
@@ -404,7 +405,8 @@ def test_report_excludes_non_verdicts_from_rates_and_comparisons(tmp_path, capsy
     other = comparison["baseline"]
     assert (other["sessions"], other["unchecked"], other["indeterminate"]) == (2, 1, 1)
     assert other["pass_rate"] == {"n": 0, "k": 0, "rate": None, "ci95": None}
-    assert other["false_completed"] == 0 and "pass_rate_difference" not in comparison
+    assert other["false_completed"] == 0
+    assert "pass_rate_difference" not in comparison
 
 
 @pytest.mark.parametrize(("fields", "error"), [
@@ -417,7 +419,8 @@ def test_report_rejects_bad_state_without_quoting_the_record(tmp_path, capsys, f
     path.write_text(json.dumps(fields) + "\n")
     assert driver.main(["report", str(path)]) == 2
     printed = capsys.readouterr()
-    assert error in printed.err and "private" not in printed.err
+    assert error in printed.err
+    assert "private" not in printed.err
     assert not printed.out
 
 

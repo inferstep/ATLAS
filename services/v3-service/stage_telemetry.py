@@ -1,7 +1,7 @@
 """Stage telemetry of the V3 pipeline: the table of which stage closes which
 phase, the fold of a run's events into the per-task summary rows, the
-telemetry directory, and the run's emit(), which records its progress
-events and streams them."""
+telemetry directory, the run's emit(), which records its progress
+events and streams them, and the stage switches of a request."""
 
 import os
 import time
@@ -9,6 +9,28 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 _TELEMETRY_DISABLE_VALUES = {"0", "off", "none", "disabled", "false"}
+
+# The stages a request can switch on or off, in the order a run reaches them.
+STAGES = ("probe", "budget_forcing", "self_tests", "early_exit", "allocation",
+          "plansearch", "divsampling", "sandbox_selection", "pr_cot", "refinement")
+
+
+def stage_switches(value) -> Dict[str, bool]:
+    """Each stage, on (True) or off (False), from a request's "stages"
+    object. A stage the object does not name is on; None turns all on.
+    A value that is not an object of known stage names to booleans
+    raises TypeError or ValueError."""
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise TypeError("stages must be an object of stage name to true or false")
+    unknown = sorted(set(value) - set(STAGES))
+    if unknown:
+        raise ValueError(f"unknown stage(s): {', '.join(unknown)}; known: {', '.join(STAGES)}")
+    for name, on in value.items():
+        if not isinstance(on, bool):
+            raise TypeError(f"stage {name} must be true or false")
+    return {name: value.get(name, True) for name in STAGES}
 
 # stage name -> summary phase. Stages not listed (token/llm_*/task_type/…)
 # don't contribute a phase row.

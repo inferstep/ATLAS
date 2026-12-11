@@ -335,5 +335,6 @@ def test_background_cleanup_keeps_output_and_stops_only_overdue_jobs(executor, m
     assert jobs["newly finished"]["ended_at"] == now
     assert jobs["retained"]["ended_at"] == retention
     assert "expired" not in jobs
-    assert "at age limit" in jobs and "over age limit" in jobs
+    assert "at age limit" in jobs
+    assert "over age limit" in jobs
     signal_group.assert_called_once_with(running.pid, executor.signal.SIGKILL)

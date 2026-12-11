@@ -5,6 +5,14 @@
 The 4.0 plan makes the loop detector of the endpoint a plain text check (Part 4, `4-research-items.md`, section 4.1). The plan files are not in the repository. This note gives the check its first numbers.
 Each number here is [MEASURED] with `scripts/research/loop_text_check.py`.
 
+**Correction of 2026-12-11.** The numbers of this note use the historical labels of section 2. A later reading with a written criterion corrected these labels.
+Seven of the 64 cut streams repeat nothing: streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`, and streams 5 and 6 of `66c61a0/smallrung_toml-rep2` and of `a1e2a00/smallrung_toml-rep2`.
+Each one writes one branch for each language of a list, and the detector of that time cut it. So they are not loops.
+The onset of each real loop is now the first repeated copy, and two onsets come from a reading.
+With the corrected labels, the check of this note finds 34 of 35 fit loops and 24 of 24 held-out loops. It has 8 false alarms in 1,025 held-out streams (0.78 %).
+The held-out result is not a fresh test, because the labels changed after the held-out results were known.
+[The replay of the Level 1 loop checks](loop-gate-replay.md) gives the criterion and one reason for each label. The numbers below are not changed.
+
 ## 1. The data is not the 1,180 streams of #261
 
 The plan named the 1,180 recorded streams of #261 (the smoke runs 8b95baa, 4403ae8 and fc8321d a, b and c of 27 to 29 September 2026).

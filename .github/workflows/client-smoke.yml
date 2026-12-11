@@ -1,0 +1,110 @@
+name: client smoke
+
+# The nightly client smoke test and drift watch (docs/project/gates.md, section
+# "The client smoke test"). The pinned and the newest OpenCode release each read
+# one file through the registered chat handler, with a scripted engine. A request
+# that differs from the reviewed recording or from the test profile, and each
+# 401 reply to the client, opens an issue.
+#
+# Two jobs. The first installs and runs the clients with a token that can only
+# read. The second can write issues, and runs no client: it takes the issues that
+# the first made, as data. It does not run for a pull request.
+#
+# GitHub starts a scheduled run from the workflow file of the default branch,
+# main, only. So the schedule becomes active when this file reaches main. That
+# copy is only the starter: both jobs check out `dev` and run the script of `dev`.
+
+on:
+  schedule:
+    - cron: '43 4 * * *'   # nightly, 04:43 UTC
+  workflow_dispatch: {}
+  pull_request:
+    branches: [dev]
+    paths:
+      - '.github/workflows/client-smoke.yml'
+      - 'scripts/client_smoke.py'
+      - 'scripts/eval/phase0-client/package.json'
+      - 'scripts/eval/phase0-client/package-lock.json'
+      - 'services/proxy/internal/endpoint/clientsmoke/**'
+      - 'tests/conformance/opencode/**'
+
+concurrency:
+  group: client-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  run:
+    name: client smoke (${{ matrix.release }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [pinned, newest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # A scheduled run and a run by hand read `dev`. A pull request
+          # reads itself.
+          ref: ${{ github.event_name != 'pull_request' && 'dev' || '' }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: run one task with the client, compare its request
+        # Status 1: the task failed, or the client did not install or start.
+        # Drift and unexpected 401 replies are issues, and the job passes.
+        env:
+          RELEASE: ${{ matrix.release }}
+        run: python3 scripts/client_smoke.py run --release "$RELEASE" --out "$RUNNER_TEMP/client-smoke"
+
+      - name: keep the result, the request and the issues
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: client-smoke-${{ matrix.release }}
+          path: ${{ runner.temp }}/client-smoke/
+          if-no-files-found: warn
+
+  issue:
+    name: client smoke (write the issues)
+    needs: run
+    # The issues of a failed task are opened too. A pull request shows its
+    # result on the page of its run only.
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # The checkout of the script.
+      contents: read
+      # The issues. No other job of this workflow has this right.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: dev
+          sparse-checkout: scripts/client_smoke.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: client-smoke-*
+          path: ${{ runner.temp }}/client-smoke
+
+      - name: open the issues
+        # The issues are data here: their text is sent to GitHub and run nowhere.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/client_smoke.py publish --from "$RUNNER_TEMP/client-smoke"

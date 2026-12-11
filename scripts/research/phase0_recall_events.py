@@ -220,10 +220,12 @@ def self_check():
     compacted = dict(second, body={"messages": [checkpoint]})
     no_result = ("turn", [dict(read_turn[1][0], output="")])
     events, gaps = session_events([first, compacted], 1)
-    assert events[1] == no_result and gaps == Counter({CALLS_WITH_NO_RESULT: 1})
+    assert events[1] == no_result
+    assert gaps == Counter({CALLS_WITH_NO_RESULT: 1})
     # A later request has the result: the turn keeps it.
     events, gaps = session_events([first, compacted, second], 2)
-    assert events[1] == read_turn and not gaps
+    assert events[1] == read_turn
+    assert not gaps
 
     # (c) Each other delivered call with no result is an error: the last reply is complete,
     # or the next request holds the call with no result, or it has no new checkpoint.
