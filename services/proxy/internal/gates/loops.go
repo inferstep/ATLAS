@@ -3,6 +3,7 @@ package gates
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
@@ -103,13 +104,66 @@ func repeatsCounter(tail []byte) bool {
 	if len(tail) < counterWindow {
 		return false
 	}
-	shape := bytes.Clone(tail[len(tail)-counterWindow:])
+	window := tail[len(tail)-counterWindow:]
+	shape := bytes.Clone(window)
 	for i, ch := range shape {
-		if '0' <= ch && ch <= '9' {
+		if isDigit(ch) {
 			shape[i] = '0'
 		}
 	}
-	return periodic(shape, counterUnit)
+	numbers, ok := numbersByStart(window)
+	if !ok {
+		return false
+	}
+	for unit := 1; unit <= counterUnit; unit++ {
+		if bytes.Equal(shape[unit:], shape[:len(shape)-unit]) && constantStep(numbers, unit) {
+			return true
+		}
+	}
+	return false
+}
+
+// A counting loop increments its numbers, and data does not.
+func constantStep(numbers []int64, unit int) bool {
+	for i := 0; i+2*unit < len(numbers); i++ {
+		first, second, third := numbers[i], numbers[i+unit], numbers[i+2*unit]
+		if first >= 0 && second >= 0 && third >= 0 && third-second != second-first {
+			return false
+		}
+	}
+	return true
+}
+
+// numbersByStart gives the value of each number at its start offset, and -1 at other offsets.
+// A number is a maximal run of digits that touches neither end of the window.
+// It reports false when a number does not fit in int64.
+func numbersByStart(window []byte) ([]int64, bool) {
+	numbers := make([]int64, len(window))
+	for i := range numbers {
+		numbers[i] = -1
+	}
+	for start := 1; start < len(window); start++ {
+		if !isDigit(window[start]) || isDigit(window[start-1]) {
+			continue
+		}
+		end := start
+		for end < len(window) && isDigit(window[end]) {
+			end++
+		}
+		if end == len(window) {
+			break
+		}
+		value, err := strconv.ParseInt(string(window[start:end]), 10, 64)
+		if err != nil {
+			return nil, false
+		}
+		numbers[start] = value
+	}
+	return numbers, true
+}
+
+func isDigit(ch byte) bool {
+	return '0' <= ch && ch <= '9'
 }
 
 // periodic reports whether the text consists of copies of one unit of at most maxUnit bytes.
