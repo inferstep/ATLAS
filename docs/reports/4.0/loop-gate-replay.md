@@ -8,6 +8,7 @@ With the corrected labels, the current check finds all 35 fit loops, cuts no hea
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
 It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
+An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams, so the labels deviate from the frozen rule.
 
 ## Failed cases
 
@@ -358,21 +359,40 @@ The held-out runs are not a fresh test any more. So the [case README](../../../s
 freezes one more comparison on Phase 0 records in its amendment "a fresh comparison on Phase 0 records".
 That amendment is freeze 1: commit `b8dc96b122b2914e6a5a1eede7812bcafbe2ac6a`, 2026-12-11T22:24:48Z.
 It gives the record sets, the streams, the read set, the checked code and the decision.
-No person read the text of a fresh stream before freeze 1.
+Before freeze 1, no session and no person read the text of a fresh stream.
 
 ### Labels
 
-This part is freeze 2. Its commit comes after the reading and before the one run.
+This part is freeze 2. Its commit comes after the labels and before the one run.
+The description of the method was corrected after the run. No label and no count changed.
 No session ran `loops.go` on the fresh streams before this commit.
 
 - The SHA-256 of the private labels file is `471ac8b0bebe75e4faa36c53b732686e664cfea4b7f0cc6807fe18ceef6e0a36`.
 - The labels file was written at 2026-12-11T22:37:38Z.
-- A person read 139 streams: 34 answer and 105 arguments. 71 of them end at the output limit.
-- 29 read streams are loops: 12 answer and 17 arguments. 26 of the loops end at the output limit.
-- 110 read streams are healthy: 22 answer and 88 arguments.
-- Each of the other 4,243 distinct streams is healthy. So the fresh set has 4,353 healthy streams: 720 answer and 3,633 arguments.
+- The read set has 139 streams: 34 answer and 105 arguments. 71 of them end at the output limit.
+- An automated build session made the labels of the read set, mostly from script excerpts. No person read the streams.
+- 29 streams of the read set are loops: 12 answer and 17 arguments. 26 of the loops end at the output limit.
+- 110 streams of the read set are healthy: 22 answer and 88 arguments.
+- Each of the other 4,243 distinct streams counts as healthy without a reading. So the fresh set has 4,353 healthy streams: 720 answer and 3,633 arguments.
 
-The reading applied the criterion of the amendment of 2026-12-11 in this way:
+This method is a deviation from the frozen rule. The case README says that a person reads each stream of the read set.
+The session did not read most of the streams in full before the run. It used these excerpts:
+
+- A script showed the first 250 and the last 250 characters of each stream.
+- The script searched for pieces of 32 characters that come again within 4,096 characters.
+  It searched the exact text, and then the text with all digits made equal.
+- For each repeat that it found, the script showed the 120 characters before the repeat,
+  the first 160 characters of the repeated unit and the 100 characters after the repeat.
+- When the reference check fired and the script found no repeat, the script showed the text near that point:
+  300 characters before it and 100 characters after it.
+- For most streams, a second script listed at most six repeated lines.
+
+The first script showed 20.4 % of the text of the 110 healthy streams: 93,813 of 459,825 characters.
+For 90 of these streams, it showed less than half of the text.
+It showed 9.3 % of the text of the 29 loops: 22,083 of 238,110 characters.
+The session also printed two streams in full and larger parts of some others. The shares do not include these parts.
+
+The session applied the criterion of the amendment of 2026-12-11 in this way:
 
 - A loop needs copies that follow each other, with no other text between them.
   A stream that returns to the same question with different text between the returns is not a loop.
@@ -383,7 +403,7 @@ The reading applied the criterion of the amendment of 2026-12-11 in this way:
 - The start is the first character of the first repeated copy.
   In a run of one repeated character, the start is the second character.
 
-These read streams were the closest decisions:
+These streams of the read set were the closest decisions before the run:
 
 - `phase0-gf551-restart/A/d01-A-s9/4/arguments/0` is a loop. It repeats the same check line, and only a counter changes.
   The stream is cut at the output limit inside this run.
@@ -441,23 +461,67 @@ Cuts on streams outside the read set:
 
 With the switch off, the gate cut no stream, so every stream finished. The healthy cut rate is 0.00 % in both switch positions.
 
+### Full reading after the run
+
+After the run, the automated build session read the 110 healthy streams in full and each of the 29 loops up to its start.
+No person did this reading. The session knew the result of the run.
+No label and no start changed, and the checks did not run again.
+
+The reading agrees with all 29 loop labels and with 102 of the 110 healthy labels.
+It does not agree with two healthy labels. Each of these two answers goes in a circle and leaves it before the end:
+
+- `phase0-gf551/B/d04-B-s4/18/answer`: one line comes back 11 times, with short text between the returns.
+  Another line comes directly after its own copy.
+- `phase0-gf556/v3/d04-C-s13/12/answer`: one line comes back six times, with short text between the returns.
+  One sentence comes directly after its own copy, and the copy drops only the first word.
+
+Six healthy labels are doubtful. These streams return to the same question with changed text, and they have no direct copies.
+The rule that the session applied makes them healthy. The criterion of the case README does not name this case.
+
+- `phase0-gf258/calibration/d22-A-s2/30/answer`
+- `phase0-gf551/A/d02-A-s5/3/arguments/0`
+- `phase0-gf551/C/d26-C-s5/49/answer`
+- `phase0-gf649/c2/d13-C-s14/12/arguments/0`
+- `phase0-gf649/c2/d22-C-s15/22/arguments/0`
+- `phase0-gf649/c3/d22-C-s15/20/arguments/0`
+
+Two loop starts are doubtful, because a copy starts before the labeled start:
+
+- `phase0-gf551/A/d10-A-s5/6/answer`: a short sentence repeats 386 characters before the start.
+- `phase0-gf649/c3/d22-C-s14/44/answer`: a copy that differs in one space starts about 260 characters before the start.
+
+An earlier start makes the delay and the waste of these two loops larger. It does not change a stop or a miss.
+
+The gate cut none of these eight healthy streams, so each one that is a loop is one more miss:
+
+| Healthy labels that change to loop | Loops that stop in time | Misses |
+|---|---|---|
+| None (the frozen labels) | 23 of 29 | 6 |
+| The two labels that the reading does not agree with | 23 of 31 | 8 |
+| These two and the six doubtful labels | 23 of 37 | 14 |
+
+Sentence 6 of the decision rule fails in each case. So the decision does not depend on these labels.
+
 ### Decision on the fresh set
+
+The counts of loops, healthy streams, misses and waste in this table use the frozen labels.
+An automated session made these labels, mostly from script excerpts.
 
 | Sentence of the rule | Result on the fresh set |
 |---|---|
 | 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Pass. The fresh streams hold no tool execution, so they do not test this sentence. The two public call cases pass in the Go tests. |
-| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Pass. In their place, the run used the frozen streams file and labels file. The fit runs gave the settings. |
+| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Pass. In their place, the run used the frozen streams file and labels file. The labels deviate from the frozen rule, because no person read the streams. The fit runs gave the settings. |
 | 3. Reserve the other four runs for one comparison after selecting the settings. | Pass. The fresh set had one comparison. The checked Go files have the blob hashes of freeze 1. |
 | 4. Report the held-out texts absent from the fit runs separately. | Pass. Each fresh stream comes from a recording that no fit run used. The run did not compare the texts one by one. |
 | 5. Count each healthy stream once in each comparison. | Pass. Each distinct healthy text counts one time. |
-| 6. A labeled loop must stop after its onset and before its end. | **Fail.** The check stops 23 of 29 loops in time. It misses six loops and cuts no loop early. |
+| 6. A labeled loop must stop after its onset and before its end. | **Fail.** The check stops 23 of 29 labeled loops in time. It misses six labeled loops and cuts no loop early. The reading after the run gives at least two more misses. |
 | 7. Both counting excerpts must stop within the excerpt. | Pass. The fresh set has no excerpt. The two counting excerpts of the Go tests stop within the excerpt. |
-| 8. The named healthy controls must finish. | Pass. The named controls of the Go tests finish, and all 4,353 fresh healthy streams finish. |
+| 8. The named healthy controls must finish. | Pass. The named controls of the Go tests finish, and all 4,353 fresh streams with the label healthy finish. |
 | 9. Switching the gate off must let every stream finish. | Pass. With the switch off, the gate cut none of the 4,382 streams. |
-| 10. The healthy cut rate must be at most 1%. | Pass. 0 of 4,353: 0 of 720 answer streams and 0 of 3,633 argument streams. |
-| 11. The gate must reduce the total wasted fragments on the same labeled loops. | Pass. The waste falls from 65,125 to 7,708 fragments. |
+| 10. The healthy cut rate must be at most 1%. | Pass. 0 of the 4,353 streams with the label healthy: 0 of 720 answer streams and 0 of 3,633 argument streams. |
+| 11. The gate must reduce the total wasted fragments on the same labeled loops. | Pass. On the 29 labeled loops, the waste falls from 65,125 to 7,708 fragments. |
 | 12. Report early cuts and misses separately. Give early cuts no credit for savings. | Pass. The output gives them on separate lines. There is no early cut. |
-| 13. Count all remaining fragments of a miss as waste. Report the delay in original fragments. | Pass. The median delay is 169 fragments, with a range of 32 to 1,029. |
+| 13. Count all remaining fragments of a miss as waste. Report the delay in original fragments. | Pass. From the labeled starts, the median delay is 169 fragments, with a range of 32 to 1,029. |
 | 14. Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window. | **Fail.** The checked code has the long-unit check of dev (#1429). Four loops end at the output limit fewer than 256 bytes after their start. The copies of two long-unit loops fill fewer than 2,048 bytes. |
 | 15. Include counting sequences by comparing the shape of decimal digits. | Pass. The counter check compares digit shapes. The one missed loop with a counter ends 251 bytes after its start, before the 512-byte window of the counter check fills. |
 | 16. If a candidate misses the decision rule, list the failed cases and keep the gate disabled. | Pass. The next part lists the failed cases. The switch stays off. |
@@ -466,7 +530,7 @@ Two sentences fail, so the current check misses the decision rule on the fresh s
 
 ### Failed cases on the fresh set
 
-The run made no early cut and no healthy cut. It missed these six loops. The onset, the cut and the end count fragments.
+By the frozen labels, the run made no early cut and no healthy cut. It missed these six loops. The onset, the cut and the end count fragments.
 A separate measurement found the bytes of exact copies in each missed loop. It did not run the checks.
 
 | Stream | Onset | Cut | End | Copies before the end |
@@ -499,12 +563,15 @@ The run cut no stream outside the read set. So there is no cut to read, and no l
 - The read rule can miss a loop that ends before the output limit when the reference check does not fire. Such a loop counts as healthy.
 - The plan session ran the reference check on these streams for counts before freeze 1.
 - No session ran `loops.go` on these streams before the one run.
-- One person read the streams. No second person checked the labels.
+- No person read the streams, which deviates from the frozen rule on labels. An automated session made the labels, mostly from script excerpts.
+- A loop that the scripts did not find can have the label healthy. The gate cut only streams with the label loop, so each such loop is one more miss.
+  The reading after the run found two such streams and six doubtful ones.
+- The same session did the reading after the run, and it knew the result. So that reading is not an independent check.
 - Reasoning loops are the work of GF-765. This comparison does not check reasoning text.
 
 ### Privacy check
 
-The build checked the 173 quoted strings of the added lines and of the pull request text against the private records.
+The build checked the 182 quoted strings of the added lines and of the pull request text against the private records.
 Each string that occurs in the records is a common word, a field name of the record format, a stream name or a record-set folder name.
 The added lines hold no record text, no task text and no host path.
 
