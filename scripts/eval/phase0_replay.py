@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import threading
 from collections import Counter
@@ -49,10 +50,12 @@ def main(argv=None) -> int:
         raise SystemExit(f"no run {args.run} in {records / 'runs.jsonl'}")
     if row["arm"] != "A":
         raise SystemExit("only a run of arm A has each model reply in its records")
-    name = Path(row["requests_file"])  # file content: check the name before any file access
-    if name.parent != Path("requests") or name.stem != row["run"] or name.suffix != ".jsonl":
-        raise SystemExit(f"run {args.run}: the request file is not requests/{args.run}.jsonl")
-    stored = read_lines(records / name)
+    # The row is file content. normpath reads no disk, so the name is checked before any file access.
+    folder = os.path.abspath(records)
+    path = os.path.normpath(os.path.join(folder, row["requests_file"]))
+    if not path.startswith(folder + os.sep):
+        raise SystemExit(f"run {args.run}: the request file is outside {records}")
+    stored = read_lines(Path(path))
     engine = StoredEngine(stored, args.stop_after)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     try:

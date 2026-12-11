@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -55,12 +56,14 @@ def main(argv=None) -> int:
 def read_records(records: Path):
     """The runs of an output folder of phase0.py, the count of each reason for no label, and the labelled requests."""
     rows = [json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()]
+    folder = os.path.abspath(records)
     counts, labels = Counter(), []
     for row in rows:
-        name = Path(row["requests_file"])  # file content: check the name before any file access
-        if name.parent != Path("requests") or name.stem != row["run"] or name.suffix != ".jsonl":
-            raise ValueError(f"run {row['run']}: the request file is not requests/{row['run']}.jsonl")
-        requests = [json.loads(line) for line in (records / name).read_text().splitlines()]
+        # The row is file content. normpath reads no disk, so the name is checked before any file access.
+        path = os.path.normpath(os.path.join(folder, row["requests_file"]))
+        if not path.startswith(folder + os.sep):
+            raise ValueError(f"run {row['run']}: the request file is outside {records}")
+        requests = [json.loads(line) for line in Path(path).read_text().splitlines()]
         labels.extend(labelled(row, requests, counts))
     return rows, counts, labels
 
