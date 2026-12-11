@@ -18,6 +18,8 @@ A failure to install or to start the client is a failed task.
 title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
