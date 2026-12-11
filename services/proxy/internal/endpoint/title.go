@@ -93,6 +93,6 @@ func (h ChatCompletions) routeTitle(id string, request *chatFields, body []byte)
 	}
 	request.title = true
 	h.Logger.Info("chat request", "request_id", id, "stage", "title", "requested_slot", slot,
-		"output_limit", limit, "work_cache_displacement_possible", slot == 0)
+		"work_cache_displacement_possible", slot == 0) // The engine request body records the output limit.
 	return updated, nil
 }
