@@ -51,6 +51,20 @@ jobs:
           cache: false
       - run: python3 scripts/ci/name_guard.py
 
+  protocol-conformance:
+    name: Protocol conformance
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - run: go test -race -count=1 -v ./internal/conformance
+        working-directory: services/proxy
+
   go-tests:
     name: go test (${{ matrix.module }})
     runs-on: ubuntu-24.04
@@ -154,6 +168,21 @@ jobs:
 
       - name: staticcheck
         run: python scripts/ci/production-readiness.py --only go-${{ matrix.module }}-staticcheck
+
+  transcript-derivation:
+    name: Transcript derivation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Replay the recorded requests and compare their facts
+        working-directory: services/proxy
+        run: go test -race -count=1 -v ./internal/transcript
 
   python-tests:
     name: pytest (${{ matrix.label || matrix.subset }})

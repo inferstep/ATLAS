@@ -1,8 +1,12 @@
 package endpoint
 
 import (
+	"github.com/itigges22/atlas-proxy/internal/session"
+	"strings"
+
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -142,5 +146,58 @@ func TestStreamFailureAfterPartialReply(t *testing.T) {
 				t.Errorf("engine failure recorded as %q", row.Outcome)
 			}
 		})
+	}
+}
+
+type streamFailureCase struct {
+	name         string
+	health       int
+	engineStatus int
+	body         string
+	code         int
+}
+
+func TestFormStreamErrorsBeforeAndAfterHeaders(t *testing.T) {
+	for _, tc := range []streamFailureCase{
+		{"unavailable", 503, 0, "", 502},
+		{"legacy preflight", 404, 422, `{"error":{"message":"invalid engine option"}}`, 422},
+		{"generation rejected", 200, 422, `{"error":{"message":"bad"}}`, 200},
+		{"broken engine frame", 200, 200, "data: {broken}\n\n", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkStreamFailure(t, tc)
+		})
+	}
+}
+
+func checkStreamFailure(t *testing.T, tc streamFailureCase) {
+	t.Helper()
+	var probes, calls int
+	h := ChatCompletions{FormChecks: true, ClientKey: func() string { return "client" }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Sessions: session.NewStore(session.Options{Disabled: true})}
+	h.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method == "GET" {
+			probes++
+			return wireResponse(tc.health, ""), nil
+		}
+		calls++
+		if tc.engineStatus == 0 {
+			return nil, errors.New("unexpected generation")
+		}
+		return wireResponse(tc.engineStatus, tc.body), nil
+	})
+	mux := http.NewServeMux()
+	h.Register(mux)
+	w, done := startFormStream(t.Context(), mux, repairRequest(t, true))
+	<-done
+	wantCalls := 1
+	if tc.engineStatus == 0 {
+		wantCalls = 0
+	}
+	if w.Code != tc.code || probes != 1 || calls != wantCalls {
+		t.Fatalf("status %d, probes %d, calls %d", w.Code, probes, calls)
+	}
+	got := readClient(t, w.Body.String(), tc.code == 200)
+	if got.failure == "" || got.finish != "" || len(got.message.ToolCalls) > 0 || strings.Count(w.Body.String(), `"error":`) != 1 || strings.Contains(w.Body.String(), "[DONE]") {
+		t.Fatal("expected one error and no successful finish")
 	}
 }

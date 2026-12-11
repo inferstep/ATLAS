@@ -122,7 +122,7 @@ func (h *history) matchResults(b resultBatch, rest []openai.Message) []messageRe
 		next = contentHash(rest[0])
 	}
 	match := resultMatch{score: -1, next: next}
-	h.walkResults(h.head, b, nil, make([]bool, len(b.calls)+1), true, &match)
+	h.walkResults(h.head, b, nil, make([]bool, len(b.calls)), true, &match)
 	return match.rows
 }
 
@@ -144,12 +144,12 @@ func (h *history) walkResults(parent string, b resultBatch, path []messageRecord
 			continue
 		}
 		slot := child.CallSlot
-		if slot < 1 || slot >= len(used) || used[slot] || !b.compatible(child, match.next != "") {
+		if slot < 1 || slot > len(used) || used[slot-1] || !b.compatible(child, match.next != "") {
 			continue
 		}
-		used[slot] = true
+		used[slot-1] = true
 		h.walkResults(child.Hash, b, append(path, child), used, singlePath, match)
-		used[slot] = false
+		used[slot-1] = false
 	}
 	if end {
 		match.consider(path, b, continuation, singlePath)

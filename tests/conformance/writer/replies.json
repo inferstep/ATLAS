@@ -1,0 +1,44 @@
+{
+  "two reads": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_color\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"path\\\":\\\"color.txt\\\"}\"}},{\"index\":1,\"id\":\"call_shape\",\"type\":\"function\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"path\\\":\\\"shape.txt\\\"}\"}}]},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "length": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"The color is\"},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "color and shape": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"The color is violet. The shape is square.\"},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "quoted words": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Your last response hit the output token limit\"},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"toy\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "color": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"violet\"},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ],
+  "greeting": [
+    ": engine comment\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello from the selected reply.\"},\"finish_reason\":null}],\"usage\":null,\"engine_extension\":{\"opaque\":9007199254740993}}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+    "data: {\"id\":\"chatcmpl-recording\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"test-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":6,\"total_tokens\":18}}\n\n",
+    "data: [DONE]\n\n"
+  ]
+}

@@ -1,0 +1,137 @@
+package endpoint
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
+)
+
+func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
+	fields *chatFields, body []byte, started time.Time) {
+	form, err := parseFormRequest(body)
+	if err != nil {
+		h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0)
+		h.forwardSession(ctx, w, id, key, request, fields, body, started)
+		return
+	}
+	body = form.initial(body, fields.Stream)
+	run := formRun{ChatCompletions: h, request: form, id: id, stream: fields.Stream}
+	defer func() {
+		if run.turn != nil {
+			run.turn.Close()
+		}
+	}()
+	acquire := func(ctx context.Context) error {
+		var err error
+		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
+		outcome := "acquired"
+		if err != nil {
+			outcome = "client_gone"
+		}
+		h.recordStage(id, "session_wait", started, outcome)
+		return err
+	}
+	stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
+	if fields.Stream {
+		switch h.readiness(ctx) {
+		case http.StatusOK:
+			run.writeStream(ctx, w, stream, body, nil, acquire)
+			return
+		case http.StatusMethodNotAllowed, http.StatusNotFound:
+			// Older engines expose readiness only through the status of the chat request.
+		default:
+			if ctx.Err() == nil {
+				engineUnavailable(w)
+			}
+			return
+		}
+	}
+	if err := acquire(ctx); err == nil {
+		run.preflight(ctx, w, stream, body)
+	}
+}
+
+func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream openai.Stream, body []byte) {
+	first, err := run.callEngine(ctx, body)
+	if err != nil {
+		if ctx.Err() == nil {
+			engineUnavailable(w)
+		}
+		return
+	}
+	if first.StatusCode < 200 || first.StatusCode >= 300 {
+		defer func() { _ = first.Body.Close() }()
+		if copyComplete(w, first, nil) != nil {
+			panic(http.ErrAbortHandler)
+		}
+		return
+	}
+	if run.stream {
+		run.writeStream(ctx, w, stream, body, first, nil)
+		return
+	}
+	selected, err := run.selectReply(ctx, body, first)
+	if err == nil && ctx.Err() == nil {
+		w.Header().Set("Content-Type", "application/json")
+		_, err = w.Write(selected.complete)
+		if err == nil {
+			selected.record(run.turn)
+		}
+	} else if ctx.Err() == nil {
+		writeError(w, http.StatusBadGateway, "server_error", err.Error())
+	}
+	run.logOutcome(ctx, err)
+}
+
+func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stream openai.Stream, body []byte,
+	first *http.Response, acquire func(context.Context) error,
+) {
+	var chosen formCandidate
+	if first != nil {
+		// A failed header flush can prevent the producer from taking the preflighted response.
+		defer func() {
+			if first != nil {
+				_ = first.Body.Close()
+			}
+		}()
+	}
+	err := stream.WriteManaged(ctx, w, run.request.thinking, func(ctx context.Context, report func(openai.Progress) error) (openai.SelectedReply, error) {
+		run.report = report
+		if acquire != nil {
+			if err := run.progress("waiting for session", 0, ""); err != nil {
+				return openai.SelectedReply{}, err
+			}
+			if err := acquire(ctx); err != nil {
+				return openai.SelectedReply{}, err
+			}
+		}
+		var err error
+		chosen, err = run.selectReply(ctx, body, first)
+		first = nil
+		return chosen.selected, err
+	})
+	if err == nil {
+		chosen.record(run.turn)
+	}
+	run.logOutcome(ctx, err)
+}
+
+func (run *formRun) logOutcome(ctx context.Context, err error) {
+	repairs := 0
+	if run.turn != nil {
+		repairs = run.turn.RepairCount
+	}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	outcome := streamOutcome(err)
+	var failure formError
+	if errors.As(err, &failure) {
+		outcome = "reported"
+	}
+	run.Logger.Info("form outcome", "request_id", run.id, "repairs", repairs, "outcome", outcome)
+}
