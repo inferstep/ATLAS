@@ -825,8 +825,9 @@ def _enter_repair(ctx, run_pool, task_type):
                  strategy="repair", task_type=task_type)
             return _finish_with_best(
                 ctx, run_pool, "interactive task: baseline meets the compile bar, repair skipped")
-    emit("phase3", "All candidates failed — entering repair phase...",
-         failing=len([c for c in run_pool.members() if not c.get("passed")]))
+    failing = len(_failing_candidates(run_pool))
+    emit("phase3", f"{failing} checked candidate(s) failed — entering repair phase...",
+         failing=failing)
     return None
 
 
@@ -839,8 +840,10 @@ def _failing_candidates(run_pool):
             error_output=c.get("stderr", ""),
         )
         # The incumbent too: the caller's own file is a candidate, and
-        # when it fails, it is the likeliest one to repair.
-        for c in sorted(run_pool.members(), key=energy_rank_key) if not c.get("passed")
+        # when it fails, it is the likeliest one to repair. A member with
+        # no contract record was never checked, so it has no error to repair.
+        for c in sorted(run_pool.members(), key=energy_rank_key)
+        if "contract_record" in c and not c.get("passed")
     ]
     return failing
 
