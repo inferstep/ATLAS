@@ -98,15 +98,21 @@ def route_decision(outputs: list, transfer_advantage=None) -> dict:
     if None in lines.values():
         return dict(lines, decision=NO_VERDICT)
     advantage = bad_sent - free_facts_bad_sent
-    passed = (good_sent <= GOOD_SENT_MAX and at_least(bad_sent, BAD_SENT_MIN)
-              and at_least(advantage, ADVANTAGE_MIN) and at_least(delivered_good, DELIVERED_GOOD_MIN))
-    if not passed:
+    lines = dict(lines, advantage=advantage)
+    if not all(lines_hold(lines).values()):
         decision = FAIL
     elif transfer_advantage is None:
         decision = NO_VERDICT
     else:
         decision = PASS if at_least(transfer_advantage, TRANSFER_KEPT_MIN * advantage) else FAIL
-    return dict(lines, advantage=advantage, decision=decision)
+    return dict(lines, decision=decision)
+
+
+def lines_hold(lines: dict) -> dict:
+    """Lines 1 to 3 of Step B, each True if it holds. lines: the shares and the advantage of route_decision."""
+    return {1: lines["good_sent"] <= GOOD_SENT_MAX and at_least(lines["bad_sent"], BAD_SENT_MIN),
+            2: at_least(lines["advantage"], ADVANTAGE_MIN),
+            3: at_least(lines["delivered_good"], DELIVERED_GOOD_MIN)}
 
 
 def sent_on(output: dict) -> bool:
@@ -116,13 +122,17 @@ def sent_on(output: dict) -> bool:
 
 
 def best_cut(good: list, bad: list):
-    """The free facts at the limit of line 1: the share of the bad outputs that the smallest count of failure
-    signs sends, among the counts that send at most GOOD_SENT_MAX of the good outputs."""
+    """The free facts at the limit of line 1: the share of the bad outputs that free_facts_cut sends."""
     if not good or not bad:
         return None
-    cuts = sorted({o["failure_signs"] for o in good + bad} | {math.inf})  # the cut math.inf sends no output
-    cut = next(c for c in cuts if share([o["failure_signs"] >= c for o in good]) <= GOOD_SENT_MAX)
+    cut = free_facts_cut(good, bad)
     return share([o["failure_signs"] >= cut for o in bad])
+
+
+def free_facts_cut(good: list, bad: list) -> float:
+    """The smallest count of failure signs that sends at most GOOD_SENT_MAX of the good outputs. good is not empty."""
+    cuts = sorted({o["failure_signs"] for o in good + bad} | {math.inf})  # the cut math.inf sends no output
+    return next(c for c in cuts if share([o["failure_signs"] >= c for o in good]) <= GOOD_SENT_MAX)
 
 
 def share(flags: list):

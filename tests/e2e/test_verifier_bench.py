@@ -30,6 +30,7 @@ sys.path.insert(0, str(REPO / "scripts" / "eval"))
 import phase0_replay
 import verifier_bench_inputs as inputs
 import verifier_bench_inventory as inventory
+import verifier_bench_result as tables
 import verifier_bench_rules as rules
 import verifier_bench_scores as scores
 from phase0_relay import REFUSAL_TEXT
@@ -441,3 +442,109 @@ def test_step_b_gates_arm_h_and_reads_only_the_outputs_with_the_result_statement
     assert result["arm h"]["counts"] == {"good_sent": [0, 1], "bad_sent": [2, 2], "free_facts_bad_sent": [0, 2],
                                          "delivered_good": [1, 2]}
     assert result["arm h, tool calls only"]["counts"]["delivered_good"] == [1, 3]
+
+
+# The tables of the result: scripts/eval/verifier_bench_result.py.
+
+# Each score name of the AUROC arms, with a value that ties all rows. A test changes one name.
+TIED = {"free-facts": 0, "gate": False, "self-check-text": 0.0, "self-check-calls": 0.0, "control": 0.0,
+        "glide-text": 0.0, "glide-calls": 0.0}
+
+
+def test_a_tie_counts_one_half():
+    rows = [{"good": True, "values": {"score": 1.0}},
+            {"good": False, "values": {"score": 1.0}},
+            {"good": False, "values": {"score": 0.0}}]
+
+    wins, pairs = tables.pair_counts(rows, key=lambda values: values["score"])
+
+    # The good row wins over the lower bad row (1) and ties with the other bad row (one half).
+    assert (wins, pairs) == (1.5, 2)
+    assert tables.auroc([(wins, pairs)]) == 0.75
+
+
+def test_the_auroc_inside_one_task_uses_only_the_pairs_of_one_task():
+    rows = [[{"good": True, "values": dict(TIED, **{"self-check-text": 9.0})},
+             {"good": False, "values": dict(TIED, **{"self-check-text": 8.0})}],
+            [{"good": True, "values": dict(TIED, **{"self-check-text": 2.0})},
+             {"good": False, "values": dict(TIED, **{"self-check-text": 1.0})}]]
+
+    result = tables.aurocs(rows)
+
+    # Over all tasks, the good output of the second task (2.0) is below the bad output of the first task (8.0).
+    assert result["The self-check with the text", "all"] == 0.75
+    # Inside one task, the good output wins in each task.
+    assert result["The self-check with the text", "inside"] == 1.0
+    assert result[tables.CONTROL, "all"] == result[tables.CONTROL, "inside"] == 0.5
+
+
+def test_a_set_with_no_good_or_no_bad_output_gives_no_value():
+    only_good = [{"item": {"task": "t1"}, "good": True, "values": TIED},
+                 {"item": {"task": "t2"}, "good": True, "values": TIED}]
+
+    table = tables.auroc_table("result outputs", only_good, [["t1", "t2"], ["t2", "t2"]])
+
+    assert "| Arm, on the 2 result outputs | All tasks (0 pairs) |" in table
+    assert "| The self-check with the text | no value | no value | no value | no value |" in table
+    assert tables.aurocs([]) == {(arm, where): None for arm in tables.AUROC_ARMS for where in ("all", "inside")}
+    # A draw with no value is left out of the interval, and no value in any draw gives no interval.
+    assert tables.interval([None, 0.5, None]) == (0.5, 0.5)
+    assert tables.interval([None, None]) is None
+
+
+def test_the_interval_draws_whole_tasks_and_two_runs_give_the_same_interval():
+    outputs = [{"item": {"task": "t1"}, "good": True},
+               {"item": {"task": "t1"}, "good": False},
+               {"item": {"task": "t2"}, "good": False}]
+
+    def group_sizes(groups):
+        return sorted(len(group) for group in groups)
+
+    def good_share(groups):
+        return sum(output["good"] for group in groups for output in group) / sum(len(group) for group in groups)
+
+    # A draw that takes a task two times gives two groups, and it never splits a task.
+    assert tables.sampled(group_sizes, outputs, [["t1", "t1"], ["t2", "t2"], ["t1", "t2"]]) == (
+        [1, 2], [[2, 2], [1, 1], [1, 2]])
+    first = tables.sampled(good_share, outputs, tables.task_draws(["t1", "t2"]))
+    second = tables.sampled(good_share, outputs, tables.task_draws(["t1", "t2"]))
+    assert first == second
+    assert len(first[1]) == tables.DRAWS == 2000
+    # t1 two times gives 0.5, t2 two times gives 0 and each task one time gives 1 of 3.
+    assert set(first[1]) == {0.5, 0.0, 1 / 3}
+    assert tables.interval(first[1]) == (0.0, 0.5)
+    # The 95 % interval of 40 values leaves out the lowest value and the highest value.
+    assert tables.interval(list(range(40))) == (1, 38)
+
+
+def test_the_result_script_prints_the_step_b_table_of_the_fixture(tmp_path, capsys):
+    labels, out = tmp_path / "labels.jsonl", tmp_path / "out"
+    assert inputs.main([str(FIXTURE), "--labels", str(labels)]) == 0
+    for arm in ("free-facts", "gate"):
+        assert scores.main(["score", arm, str(FIXTURE), str(labels), str(out)]) == 0
+    # The labelled outputs: t1 request 2 (good, a write), t1 request 3 (good, a text reply) and t2 request 1
+    # (bad, a shell command). The free facts are 1, 1 and 0, and no output is gated.
+    keys = [("t1-A-s1", 2), ("t1-A-s1", 3), ("t2-A-s1", 1)]
+    values = {"self-check-text": [0.0, -9.0, 0.0], "self-check-calls": [0.0, 0.0, -9.0],
+              "control": [0.0, 0.0, 0.0], "glide-text": [1.0, 1.0, 0.0], "glide-calls": [0.0, 1.0, 1.0]}
+    for arm, arm_values in values.items():
+        (out / f"{arm}.jsonl").write_text("".join(
+            json.dumps({"run": run, "request": request, "value": value}) + "\n"
+            for (run, request), value in zip(keys, arm_values)))
+    capsys.readouterr()
+
+    assert tables.main([str(labels), str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert tables.main([str(labels), str(out)]) == 0
+    assert capsys.readouterr().out == printed
+
+    # Arm h sends the good text reply (-9.0) and delivers the other two outputs. The tool calls only arm sends
+    # only the bad output, so its lines hold, and with no T4 value it gets no verdict.
+    assert ("| 1: good outputs sent | at most 0.05 | 0.500 (1 of 2) [0.500, 0.500] | 0.500 (1 of 2) [0.500, 0.500] "
+            "| 0.000 (0 of 2) [0.000, 0.000] |\n") in printed
+    assert ("| 3: good share of the delivered outputs | at least 0.90 | 0.500 (1 of 2) [0.000, 1.000] "
+            "| 0.500 (1 of 2) [0.000, 1.000] | 1.000 (2 of 2) [1.000, 1.000] |\n") in printed
+    assert "| Decision | | fail | fail | no verdict |\n" in printed
+    # The fixture has no middle step, so that table has no value and the script goes on.
+    assert "| Arm, on the 0 middle steps | All tasks (0 pairs) |" in printed
+    assert "| Transfer (line 4) | T4 keeps at least 0.50 of the line 2 advantage | no value | no verdict |" in printed
