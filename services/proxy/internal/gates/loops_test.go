@@ -127,6 +127,25 @@ func TestCounterStep(t *testing.T) {
 	}
 }
 
+// A loop can repeat a block of branches. Each copy here is 681 bytes, longer than the 64-byte unit of the repeat rule.
+func TestLongRepeatedUnit(t *testing.T) {
+	var unit strings.Builder
+	for _, color := range []string{"red", "orange", "yellow", "green", "blue", "indigo", "violet", "black", "white", "gray", "brown", "pink"} {
+		fmt.Fprintf(&unit, "\tcase %q:\n\t\treturn colorCode(%q, len(%q))\n", color, strings.ToUpper(color), color)
+	}
+	text := strings.Repeat(unit.String(), 4)
+	arguments, err := json.Marshal(map[string]string{"path": "colors.go", "content": text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onset := unit.Len()
+	for channel, stream := range map[string]string{"answer": text, "arguments": string(arguments)} {
+		tokens := strings.Split(stream, "")
+		r := loopRecording{Source: channel, Channel: channel, Tokens: tokens, TokensBeforeLoop: &onset, RecordedTokens: len(tokens)}
+		t.Run(channel, r.checkStream)
+	}
+}
+
 func TestLoopChannels(t *testing.T) {
 	gate := LoopGate{Enabled: true}
 	part := strings.Repeat("abcd", 32)
