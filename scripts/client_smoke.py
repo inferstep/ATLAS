@@ -3,7 +3,7 @@
 
 `run --release pinned|newest --out DIR` installs one OpenCode release in a test folder of its own. It starts the
 registered chat handler on loopback with the scripted engine of
-services/proxy/internal/endpoint/testdata/clientsmoke, and the client reads one file through it. The command writes
+services/proxy/internal/endpoint/clientsmoke, and the client reads one file through it. The command writes
 these files to DIR:
 
 - result.json: the release, its version, the outcome and each failure.
@@ -251,7 +251,7 @@ def start_endpoint(work: Path, tool: str, value: str, key: str) -> tuple:
     """Build and start the loopback endpoint. Give the process and the base URL."""
     serve = work / "serve"
     subprocess.run(
-        ["go", "build", "-o", serve, "./internal/endpoint/testdata/clientsmoke/serve"],
+        ["go", "build", "-o", serve, "./internal/endpoint/clientsmoke/smokeserve"],
         cwd=PROXY,
         check=True,
     )

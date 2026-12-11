@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture(scope="module")
 def chat_endpoint(tmp_path_factory):
     binary = tmp_path_factory.mktemp("endpoint") / "serve"
-    subprocess.run(["go", "build", "-o", binary, "./internal/endpoint/testdata/chatclient"],
+    subprocess.run(["go", "build", "-o", binary, "./internal/endpoint/chatclient"],
                    cwd=ROOT / "services/proxy", check=True, timeout=180)
     return binary
 

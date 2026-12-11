@@ -136,7 +136,7 @@
       "what": "the scripted engine reports a token limit for a completed greeting",
       "shows": "\"finish_reason\":\"length\"}],\"usage\":null}",
       "action": "replace_line",
-      "path": "services/proxy/internal/conformance/testdata/managed/turn.go",
+      "path": "services/proxy/internal/conformance/managed/turn.go",
       "starts_with": "\t\tCandidate: 3, Content: &text, FinishReason:",
       "lines": [
         "\t\tCandidate: 3, Content: &text, FinishReason: \"length\","

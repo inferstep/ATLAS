@@ -9,7 +9,7 @@ import (
 	"os/signal"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint"
-	"github.com/itigges22/atlas-proxy/internal/endpoint/testdata/streamfault"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/streamfault"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
 

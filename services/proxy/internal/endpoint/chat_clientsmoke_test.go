@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itigges22/atlas-proxy/internal/endpoint/testdata/clientsmoke"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/clientsmoke"
 )
 
 // The client smoke test depends on this exchange through the registered handler.
