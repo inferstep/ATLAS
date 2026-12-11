@@ -64,7 +64,7 @@ separately.
 | [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted |
 | [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Accepted, revised 2026-12 |
 | [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted |
-| [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Proposed |
+| [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Accepted |
 | [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Accepted |
 | [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Accepted |
 | [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Accepted |
