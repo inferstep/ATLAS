@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -155,6 +156,8 @@ func checkMaskingSwitch(t *testing.T, masking, stream bool) {
 		Masking: masking, ContextTokens: 32768, OutputTokens: 4096,
 	})
 	original := request(strings.Repeat("old line\n", 2000))
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
 
 	resp, got := postChat(t, server, "Bearer client", original)
 
@@ -171,6 +174,9 @@ func checkMaskingSwitch(t *testing.T, masking, stream bool) {
 	}
 	if got := maskRecords(t, &log); !slices.Equal(got, records) {
 		t.Errorf("mask records = %+v, want %+v", got, records)
+	}
+	if n := len(stageEvents(drainEvents(t, sub), "mask", "masked")); n != 0 {
+		t.Errorf("%d mask events for a normal masking run, want 0", n)
 	}
 }
 
@@ -382,8 +388,8 @@ func TestOverflowKeepsContextError(t *testing.T) {
 			if resp.StatusCode != http.StatusBadRequest || got != contextError {
 				t.Errorf("client received %s %q", resp.Status, got)
 			}
-			if sent := <-chats; !bytes.Equal(sent, original) {
-				t.Errorf("engine received\n%s", sent)
+			if sent := <-chats; !bytes.Equal(sent, original) || len(chats) != 0 {
+				t.Errorf("engine received\n%s\nand %d more requests", sent, len(chats))
 			}
 			if records := maskRecords(t, &log); masking && (len(records) != 1 || records[0].Outcome != "overflow_unfitted") {
 				t.Errorf("mask records = %+v", records)

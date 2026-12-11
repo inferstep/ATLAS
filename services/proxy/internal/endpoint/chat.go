@@ -37,7 +37,6 @@ type ChatCompletions struct {
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
-	// The form and loop checks do not mask yet.
 	Masking           bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
@@ -163,7 +162,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		}
 	}
 	defer turn.Close()
-	defer h.record.save(turn) // Also after the abort of an incomplete reply.
+	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	turn.RecordUserFacts()
 	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
@@ -192,7 +191,8 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
-		resp, err := h.callEngine(ctx, h.engineBody(ctx, stream.ID, fields, body))
+		sent, _ := h.engineBody(ctx, stream.ID, fields, body)
+		resp, err := h.callEngine(ctx, sent)
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
@@ -204,7 +204,7 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 	}
 	summary.record(err)
 	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
-	h.record.save(turn)
+	h.endTurn(stream.ID, wait, turn)
 }
 
 // endWithoutSession records a request that ended before it held its session. It saves the request as a turn
@@ -223,7 +223,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		writeError(w, http.StatusInternalServerError, "server_error", "Could not prepare the title request.")
 		return
 	}
-	body = h.engineBody(ctx, id, fields, body)
+	body, _ = h.engineBody(ctx, id, fields, body) // A masking fault leaves the client body (Level 0).
 	started := time.Now()
 	outcome := "engine_unavailable"
 	var streamErr error
@@ -274,8 +274,16 @@ func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcom
 		attrs = append(attrs, "error", err.Error())
 	}
 	h.Logger.Info("chat request", attrs...)
+	h.emitStage(id, stage, started, outcome)
+	if stage == "engine" {
+		h.record.setOutcome(outcome)
+	}
+}
+
+// emitStage sends a stage_end event to /events and adds it to the request record. The event holds no request text.
+func (h ChatCompletions) emitStage(id, stage string, started time.Time, outcome string) {
 	event := wire.NewEnvelope(wire.EvtStageEnd, stage, nil)
-	event.DurationMS = duration
+	event.DurationMS = time.Since(started).Milliseconds()
 	event.Payload["record_type"] = "stage"
 	event.Payload["outcome"] = outcome
 	event.Payload["span"] = map[string]any{
@@ -284,8 +292,21 @@ func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcom
 	}
 	events.Emit(event)
 	h.record.add(event)
-	if stage == "engine" {
-		h.record.setOutcome(outcome)
+}
+
+// levelDown reports that an internal error of a Level 1 mechanism moved the request to Level 0.
+// The cause names the mechanism. The error itself can hold request text, so it stays out of the log.
+func (h ChatCompletions) levelDown(id, cause string) {
+	h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0, "cause", cause)
+	h.emitStage(id, "level", time.Now(), "level_down")
+}
+
+// endTurn saves the request record. When the session store could not be written, it reports store_off.
+func (h ChatCompletions) endTurn(id string, started time.Time, turn *session.Turn) {
+	h.record.save(turn)
+	if turn.Status == session.StoreOff {
+		h.Logger.Warn("store_off", "request_id", id)
+		h.emitStage(id, "session_store", started, session.StoreOff)
 	}
 }
 

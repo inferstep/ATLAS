@@ -471,8 +471,8 @@ type faultTurn struct {
 	events  []string
 }
 
-// A form validator fault does not fail a first candidate, which goes out as Level 0 without a form record.
-// On a repair, the fault fails the turn, and the form gate rejects the repaired candidate.
+// A form validator fault does not fail a first candidate, which goes out as Level 0 without a gate record.
+// On a repair, the first candidate failed a check, so the engine answers the client body again at Level 0.
 func TestRecordAValidatorFault(t *testing.T) {
 	// The request offers only "act". Its schema refers to itself, so the form validator faults on the call.
 	const faultTools = `[{"type":"function","function":{"name":"act","parameters":{"anyOf":[{"type":"string"},{"$ref":"#"}]}}}]`
@@ -489,20 +489,20 @@ func TestRecordAValidatorFault(t *testing.T) {
 			replies: []string{engineWire(t, faultCall, "stop", openai.Usage{}, false)},
 			status:  http.StatusOK,
 			outcome: "not_verified",
-			events:  []string{"stage session_wait acquired", "candidate c1", "gate loop pass c1", "request complete"},
+			events:  []string{"stage session_wait acquired", "candidate c1", "stage level level_down", "request complete"},
 		},
 		{
 			name: "repair",
 			replies: []string{
 				engineWire(t, readCall, "tool_calls", openai.Usage{}, false),
 				engineWire(t, faultCall, "tool_calls", openai.Usage{}, false),
+				engineWire(t, finalAnswer, "stop", openai.Usage{}, false),
 			},
-			status:  http.StatusBadGateway,
-			failure: "check unknown failed at call 1",
-			outcome: "failed",
+			status:  http.StatusOK,
+			outcome: "not_verified",
 			events: []string{
 				"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
-				"gate form reject c2", "gate loop pass c2", "request reported",
+				"stage level level_down", "candidate c3", "request complete",
 			},
 		},
 	} {
