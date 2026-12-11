@@ -313,7 +313,25 @@ The agent loop's `llm` stage carries the turn and the message count instead:
 
 ##### `stage_end`
 
-A logical stage finished. `success` is required so consumers can distinguish completed-OK from completed-failed without inspecting the next event.
+A logical stage finished. A `stage_end` has one of two formats. The `record_type` key in the payload tells a reader which format it has.
+
+The 4.0 endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
+
+```json
+{
+  "type": "stage_end",
+  "stage": "engine",
+  "duration_ms": 812,
+  "payload": {
+    "record_type": "stage",
+    "outcome": "complete",
+    "span": {"id": "chatcmpl-abc/engine", "parent_id": "chatcmpl-abc",
+             "started_at": 1714617823.412, "ended_at": 1714617824.224}
+  }
+}
+```
+
+The 3.x agent loop sends the older format. The payload has no `record_type`, and the boolean `success` is required. A missing or non-boolean `success` means that the stage did not succeed. Some of these events also have an `outcome` of their own, for example `fenced_fetch`; a reader of this format uses only `success`.
 
 ```json
 {

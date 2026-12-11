@@ -534,3 +534,39 @@ func TestTheTUISendsNoCandidatePolicy(t *testing.T) {
 		}
 	}
 }
+
+// A stage record from the 4.0 endpoint succeeds only with outcome acquired or
+// complete. An older stage_end without record_type reads its boolean success.
+func TestStageSucceeded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload map[string]interface{}
+		want    bool
+	}{
+		{"session wait acquired", map[string]interface{}{"record_type": "stage", "outcome": "acquired"}, true},
+		{"engine complete", map[string]interface{}{"record_type": "stage", "outcome": "complete"}, true},
+		{"request complete", map[string]interface{}{"record_type": "request", "outcome": "complete"}, true},
+		{"client gone", map[string]interface{}{"record_type": "stage", "outcome": "client_gone"}, false},
+		{"engine unavailable", map[string]interface{}{"record_type": "stage", "outcome": "engine_unavailable"}, false},
+		{"engine rejected", map[string]interface{}{"record_type": "stage", "outcome": "engine_rejected"}, false},
+		{"engine error", map[string]interface{}{"record_type": "stage", "outcome": "engine_error"}, false},
+		{"unknown outcome", map[string]interface{}{"record_type": "stage", "outcome": "finished"}, false},
+		{"missing outcome", map[string]interface{}{"record_type": "stage"}, false},
+		{"outcome not a string", map[string]interface{}{"record_type": "stage", "outcome": true}, false},
+		{"record ignores a legacy success flag", map[string]interface{}{"record_type": "stage", "outcome": "engine_error", "success": true}, false},
+		{"unknown record type", map[string]interface{}{"record_type": "gate", "outcome": "complete"}, false},
+		{"legacy success true", map[string]interface{}{"success": true}, true},
+		{"legacy success false", map[string]interface{}{"success": false}, false},
+		{"legacy success with an outcome", map[string]interface{}{"success": true, "outcome": "used"}, true},
+		{"legacy success missing", map[string]interface{}{}, false},
+		{"legacy success not a boolean", map[string]interface{}{"success": "true"}, false},
+		{"no payload", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := Envelope{Type: EvtStageEnd, Payload: tc.payload}
+			if got := ev.StageSucceeded(); got != tc.want {
+				t.Errorf("StageSucceeded() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
