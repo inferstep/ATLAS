@@ -118,13 +118,22 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		if errors.Is(err, openai.ErrEngineRejected) {
 			return formCandidate{}, openai.ErrEngineRejected
 		}
-		return formCandidate{}, errors.New("could not read the engine reply")
+		return formCandidate{}, run.readFailure(number, err)
 	}
 	if candidate.loop == nil {
 		candidate.loop = loops.CheckCalls(run.history, candidate.message.ToolCalls)
 	}
 	candidate.selected.Candidate = number
 	return candidate, nil
+}
+
+// readFailure logs why a candidate could not be read. The client gets only a fixed message.
+func (run *formRun) readFailure(number int, err error) error {
+	run.Logger.Warn("engine reply failed", "request_id", run.id, "candidate", number, "error", err.Error())
+	if errors.Is(err, openai.ErrEngineStopped) {
+		return openai.ErrEngineStopped
+	}
+	return errors.New("could not read the engine reply")
 }
 
 type formError gates.Failure

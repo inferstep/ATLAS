@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -51,7 +52,7 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	}
 	c.complete, err = io.ReadAll(resp.Body)
 	if err != nil {
-		return c, err
+		return c, fmt.Errorf("%w: %w", openai.ErrEngineStopped, err)
 	}
 	var reply struct {
 		Choices []openai.Choice
