@@ -1,7 +1,7 @@
 # ATLAS CLI Guide
 
 The ATLAS CLI launches the inference stack and drops you into an interactive
-coding session. The chat client is the native Bubbletea TUI: plain `atlas`
+coding session. The interactive coding client is the native Bubbletea TUI: plain `atlas`
 in an interactive terminal launches it (`atlas tui` is the explicit form).
 The TUI needs a real terminal — with piped stdin/stdout, `atlas` prints a
 pointer to `atlas doctor` plus the subcommand list and exits nonzero.
@@ -40,6 +40,7 @@ The top-level `atlas` binary also dispatches to non-TUI subcommands:
 | `atlas init` | Checks hardware, selects a model and writes the settings and keys. |
 | `atlas key` | Shows the endpoint client key. Use `atlas key --new` to replace it. |
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
+| `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
 | `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
 | `atlas workspace [show \| align] [--dir DIR]` | Show the proxy and sandbox `/workspace` binds against this directory, or move them here (see [`atlas workspace`](#atlas-workspace)). |
@@ -83,6 +84,22 @@ atlas tui --demo short                   # launch the split-pane demo directly
 
 If the binary is missing **and** Go is unavailable, the launcher prints
 install instructions and exits.
+
+---
+
+## Test the Chat Completions endpoint
+
+Set `ATLAS_PROXY_URL` to the endpoint address, such as `http://localhost:8090`.
+Set `ATLAS_MODEL_NAME` to the model identifier.
+The chat reads the client key from `ATLAS_API_KEY` or from the installed `atlas key` command.
+
+```bash
+atlas chat "Write a file, then read it."
+printf '%s\n' "List the temporary directory." | atlas chat --json
+```
+
+The text output shows the final reply. The JSON output includes the reply and the messages, with each tool call and result.
+The client removes its temporary directory when the exchange ends.
 
 ---
 

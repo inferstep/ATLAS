@@ -32,7 +32,7 @@ func ReadSelected(body io.Reader, reasoning func(string) error, check func(Delta
 	var content strings.Builder
 	for {
 		var data bytes.Buffer
-		_, terminal, err := readEngineFrame(reader, &data)
+		_, terminal, err := Stream{}.readEngineFrame(reader, &data)
 		if err != nil {
 			return reply, err
 		}
