@@ -469,6 +469,7 @@ made twice.
 | Every shell script is read by shellcheck at warning level, and no line switches a warning off | #342 | `shellcheck` |
 | A script keeps the downloads and logs of a run in a temporary folder that it makes for that run, and says where they are when the run fails | #409 | `tests/infrastructure/bootstrap/test_bootstrap_run_folder.py` |
 | A script that removes a folder names it first, and refuses a setting that is empty, is not a full path, or is or holds the home folder or the repository | #414 | `tests/infrastructure/bootstrap/test_uninstall_script.py` |
+| A research file that a report freezes keeps the bytes whose SHA-256 the report publishes | #1366 | `tests/contracts/docs/test_frozen_research_files.py` |
 
 ### Product code
 
