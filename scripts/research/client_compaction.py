@@ -4,6 +4,7 @@
   client_compaction.py --calibration RUN_FOLDER    counts on recorded runs of a real model
   client_compaction.py --calibration RUN_FOLDER --trigger 16747
   client_compaction.py --tool-result RECORDS_FOLDER   the 4 sessions of the tool result check
+  client_compaction.py --recent-context RECORDS_FOLDER   counts of the recent-context part
   client_compaction.py --self-check
 
 RECORDS_FOLDER holds one JSON-lines file for each group of scripted sessions. One
@@ -26,6 +27,10 @@ MARK = re.compile(r"mark-\S+?-r(\d+)")
 # The calibration runs used the context limit 32,768. A reading of the client program
 # gives the buffer 16,000 for a context limit from 32,000 to 106,673.
 CALIBRATION_TRIGGER = 32768 - 16000
+# The part of a checkpoint row after the summary, and the markers that start its entry lines.
+RECENT_START, RECENT_END, USER_ENTRY = "<recent-context>", "</recent-context>", "[User]: "
+ENTRY_MARKERS = ("[User]: ", "[Assistant]: ", "[Assistant tool call]: ", "[Tool result]: ", "[Tool error]: ",
+                 "[Synthetic context]: ", "[Shell]: ", "[Skill activated: ", "[Attached ")
 
 
 def recognize(headers, body, checkpoints):
@@ -268,6 +273,62 @@ def tool_result_table(folder):
               "yes" if summary else "no", sep=" | ")
 
 
+def recent_part(body):
+    """The recent-context part of the first user row when that row is a checkpoint, else None."""
+    texts = [row["content"] for row in body.get("messages") or [] if row.get("role") == "user"]
+    if not texts or not isinstance(texts[0], str) or user_kind(texts[0]) != "checkpoint":
+        return None
+    _, found, rest = texts[0].partition("</summary>")
+    _, start, rest = rest.partition(RECENT_START)
+    part, end, _ = rest.partition(RECENT_END)
+    return part if found and start and end else None
+
+
+def user_entries(part):
+    """The texts of the user entries. An entry ends before the next line that starts with a marker."""
+    entries, in_user_entry = [], False
+    for line in part.split("\n"):
+        if line.startswith(ENTRY_MARKERS):
+            in_user_entry = line.startswith(USER_ENTRY)
+            if in_user_entry:
+                entries.append(line[len(USER_ENTRY):])
+        elif in_user_entry:
+            entries[-1] += "\n" + line
+    return [text for entry in entries if (text := entry.strip())]
+
+
+def recent_context_row(records):
+    """Five counts: sessions with the part, requests with the part, requests whose part holds exactly
+    one user entry that equals a typed message, requests whose part holds other entry lines, and
+    requests in which a typed message of a part is also a user row of its own."""
+    sessions = requests = single = others = own_rows = 0
+    for record in records:
+        typed = {message.strip() for message in record["messages"]}
+        bodies = [request["body"] for request in record["requests"]]
+        parts = [part for body in bodies if (part := recent_part(body)) is not None]
+        if not parts:
+            continue
+        sessions += 1
+        requests += len(parts)
+        held = set()
+        for part in parts:
+            entries = user_entries(part)
+            single += len(entries) == 1 and entries[0] in typed
+            others += any(line.startswith(ENTRY_MARKERS) and not line.startswith(USER_ENTRY) for line in part.split("\n"))
+            held.update(entry for entry in entries if entry in typed)
+        own_rows += sum(any(row.get("role") == "user" and isinstance(row.get("content"), str) and row["content"].strip() in held
+                            for row in body.get("messages") or []) for body in bodies)
+    return sessions, requests, single, others, own_rows
+
+
+def recent_context_counts(folder):
+    """Counts only: the records are private."""
+    print("group | sessions with the part | requests with the part | one user entry equal to a typed message"
+          " | other entry lines | typed message also a row of its own")
+    for group in ("forced", "error"):
+        print(group, *recent_context_row(read_group(folder, group)), sep=" | ")
+
+
 def lowest_and_others(values):
     """The lowest value alone, then the range of the other values when there are some."""
     ordered = sorted(values)
@@ -318,6 +379,12 @@ def self_check():
     # Work before the summary request does not count.
     assert after_error(steps[:4]) == (True, False)
     assert after_error(steps[:3]) == (False, False)
+    part = "<recent-context>\n[User]: Fix it.\n\nNow.\n\n[Assistant]: Done.\n</recent-context>"
+    recent = {"role": "user", "content": "<conversation-checkpoint>\n<summary>one</summary>\n" + part}
+    session = {"messages": ["Fix it.\n\nNow.", "Read the notes."],
+               "requests": [{"body": {"messages": [system, {"role": "user", "content": "Fix it.\n\nNow."}]}},
+                            {"body": {"messages": [system, recent]}}]}
+    assert recent_context_row([session]) == (1, 1, 1, 1, 1)
 
 
 def main():
@@ -326,6 +393,7 @@ def main():
     parser.add_argument("--calibration", type=Path)
     parser.add_argument("--trigger", type=int, default=16747, help="the sum that starts a compaction")
     parser.add_argument("--tool-result", type=Path)
+    parser.add_argument("--recent-context", type=Path)
     parser.add_argument("--self-check", action="store_true")
     args = parser.parse_args()
     if args.self_check:
@@ -335,6 +403,8 @@ def main():
         estimate_counts(args.calibration)
     if args.tool_result:
         tool_result_table(args.tool_result)
+    if args.recent_context:
+        recent_context_counts(args.recent_context)
     if args.folder:
         trigger_table(args.folder)
         for group in ("reads", "cut", "sum"):

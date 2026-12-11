@@ -16,6 +16,9 @@ import (
 var openCodeCompaction = CompactionRules{
 	SummaryPrompts: []string{"You MUST summarize the conversation", "Update the existing checkpoint in the conversation above"},
 	Checkpoint:     "<conversation-checkpoint>", SummaryStart: "<summary>", SummaryEnd: "</summary>",
+	RecentStart: "<recent-context>", RecentEnd: "</recent-context>", UserEntry: "[User]: ",
+	EntryMarkers: []string{"[User]: ", "[Assistant]: ", "[Assistant tool call]: ", "[Tool result]: ", "[Tool error]: ",
+		"[Synthetic context]: ", "[Shell]: ", "[Skill activated: ", "[Attached "},
 }
 
 const (
@@ -77,6 +80,24 @@ func recordFailedReply(t *testing.T, turn *Turn, reply openai.Message) {
 	if err := os.Chmod(messages, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// savedCorrections reads the texts of the correction events from the session files under dataDir.
+func savedCorrections(t *testing.T, dataDir string) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "events"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, path := range paths {
+		for _, event := range readRecords[Event](t, path) {
+			if event.Kind == Correction {
+				texts = append(texts, event.Text)
+			}
+		}
+	}
+	return texts
 }
 
 func pathFactTexts(events []Event) []string {
@@ -411,5 +432,144 @@ func TestStorageOffKeepsTheTranscriptAndCurrentFacts(t *testing.T) {
 	if turn.Status != "" || !reflect.DeepEqual(turn.Carried, []PathFact{{PinnedRequest, "Add a login page.", FromBeforeCompaction}}) ||
 		!reflect.DeepEqual(turn.Messages, compacted) || !reflect.DeepEqual(turn.Facts, currentFacts) {
 		t.Errorf("usable storage: status %q, carried %+v, facts %+v", turn.Status, turn.Carried, turn.Facts)
+	}
+}
+
+func TestCheckpointPartGivesTheTypedMessageOncePerPath(t *testing.T) {
+	opts := Options{DataDir: t.TempDir(), Compaction: openCodeCompaction}
+	system := textMessage("system", "You are a coding agent.")
+	checkpoint := textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+		"<recent-context>\n[User]: Add a logout link.\n</recent-context>\n</conversation-checkpoint>")
+	call := openai.Message{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("1", `{"path":"app"}`)}}
+
+	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint}})
+	turn.RecordUserFacts()
+	recordReply(t, turn, call)
+	turn.Close()
+	// The tool result continues the same path.
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint, call, toolResult("1", "app.go")}})
+	turn.RecordUserFacts()
+	turn.Close()
+
+	if got := savedCorrections(t, opts.DataDir); !slices.Equal(got, []string{"Add a logout link."}) {
+		t.Fatalf("corrections = %q, want the typed message once", got)
+	}
+}
+
+func TestCheckpointPartGivesOnlyTheUserText(t *testing.T) {
+	cases := []struct {
+		name string
+		part string
+		want []string
+	}{
+		{"two paragraphs", "[User]: Add a logout link.\n\nPut it in the header.\n",
+			[]string{"Add a logout link.\n\nPut it in the header."}},
+		{"assistant, tool call and tool result after it",
+			"[User]: Add a logout link.\n\n[Assistant]: I will read the header.\n[Assistant tool call]: read header.go\n[Tool result]: package app\n",
+			[]string{"Add a logout link."}},
+		{"skill line before it and attachment after it",
+			"[Skill activated: review]\n\n[User]: Add a logout link.\n\n[Attached notes.md]\n",
+			[]string{"Add a logout link."}},
+	}
+	system := textMessage("system", "You are a coding agent.")
+	for _, c := range cases {
+		opts := Options{DataDir: t.TempDir(), Compaction: openCodeCompaction}
+		checkpoint := textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+			"<recent-context>\n"+c.part+"</recent-context>\n</conversation-checkpoint>")
+
+		turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint}})
+		turn.RecordUserFacts()
+		turn.Close()
+
+		if got := savedCorrections(t, opts.DataDir); !slices.Equal(got, c.want) {
+			t.Errorf("%s: corrections = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCheckpointPartTextThatWasCarriedGivesNoNewEvent(t *testing.T) {
+	opts := Options{DataDir: t.TempDir(), Compaction: openCodeCompaction}
+	system := textMessage("system", "You are a coding agent.")
+	work := []openai.Message{system, textMessage("user", "Add a login page."), textMessage("assistant", "The page is ready."),
+		textMessage("user", "Add a logout link.")}
+	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: work})
+	turn.RecordUserFacts()
+	turn.Close()
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: append(slices.Clone(work), textMessage("user", summaryPrompt))})
+	recordReply(t, turn, textMessage("assistant", "Login page with OAuth."))
+	turn.Close()
+	checkpoint := textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+		"<recent-context>\n[User]: Add a logout link.\n</recent-context>\n</conversation-checkpoint>")
+
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint}})
+	turn.RecordUserFacts()
+	turn.Close()
+
+	want := []PathFact{{PinnedRequest, "Add a login page.", FromBeforeCompaction}, {Correction, "Add a logout link.", FromBeforeCompaction}}
+	if !reflect.DeepEqual(turn.Carried, want) || len(turn.Events) != 0 {
+		t.Fatalf("carried %+v, events %+v", turn.Carried, turn.Events)
+	}
+	if got := savedCorrections(t, opts.DataDir); !slices.Equal(got, []string{"Add a logout link."}) {
+		t.Fatalf("corrections = %q, want only the one of the old path", got)
+	}
+}
+
+func TestSecondCompactionCarriesTheTypedMessageOfTheFirstCheckpoint(t *testing.T) {
+	opts := Options{DataDir: t.TempDir(), Compaction: openCodeCompaction}
+	system := textMessage("system", "You are a coding agent.")
+	work := []openai.Message{system, textMessage("user", "Add a login page."), textMessage("assistant", "The page is ready.")}
+	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: work[:2]})
+	turn.RecordUserFacts()
+	recordReply(t, turn, work[2])
+	turn.Close()
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: append(slices.Clone(work), textMessage("user", summaryPrompt))})
+	recordReply(t, turn, textMessage("assistant", "Login page with OAuth."))
+	turn.Close()
+	// The first checkpoint holds the message that the user typed when the client compacted.
+	first := []openai.Message{system, textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+		"<recent-context>\n[User]: Add a logout link.\n</recent-context>\n</conversation-checkpoint>")}
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: first})
+	turn.RecordUserFacts()
+	recordReply(t, turn, textMessage("assistant", "The logout link works."))
+	turn.Close()
+	update := append(slices.Clone(first), textMessage("assistant", "The logout link works."), textMessage("user", updatePrompt))
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: update})
+	turn.RecordUserFacts()
+	recordReply(t, turn, textMessage("assistant", "Login with OAuth and a logout link."))
+	turn.Close()
+
+	turn = openCodeRequest(t, opts, "ses_1",
+		openai.Request{Messages: []openai.Message{system, textMessage("user", checkpointText("Login with OAuth and a logout link."))}})
+	turn.RecordUserFacts()
+	turn.Close()
+
+	want := []PathFact{{PinnedRequest, "Add a login page.", FromBeforeCompaction}, {Correction, "Add a logout link.", FromBeforeCompaction}}
+	if !reflect.DeepEqual(turn.Carried, want) {
+		t.Fatalf("second compaction carried %+v, want %+v", turn.Carried, want)
+	}
+	if saved := savedCompactions(t, opts.DataDir); len(saved) != 2 || !reflect.DeepEqual(saved[1].Carried, want) {
+		t.Fatalf("saved transfers = %+v", saved)
+	}
+}
+
+func TestEmptyRecentStartGivesNoFactFromTheCheckpointPart(t *testing.T) {
+	rules := openCodeCompaction
+	rules.RecentStart = ""
+	opts := Options{DataDir: t.TempDir(), Compaction: rules}
+	system := textMessage("system", "You are a coding agent.")
+	checkpoint := textMessage("user", "<conversation-checkpoint>\n<summary>\nLogin page with OAuth.\n</summary>\n"+
+		"<recent-context>\n[User]: Add a logout link.\n</recent-context>\n</conversation-checkpoint>")
+	call := openai.Message{Role: "assistant", ToolCalls: []openai.ToolCall{readCall("1", `{"path":"app"}`)}}
+
+	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint}})
+	turn.RecordUserFacts()
+	recordReply(t, turn, call)
+	turn.Close()
+	turn = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: []openai.Message{system, checkpoint, call, toolResult("1", "app.go")}})
+	turn.RecordUserFacts()
+	turn.Close()
+
+	if got := savedCorrections(t, opts.DataDir); len(got) != 0 {
+		t.Fatalf("corrections = %q, want none", got)
 	}
 }
