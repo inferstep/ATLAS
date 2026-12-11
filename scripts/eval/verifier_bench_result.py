@@ -272,9 +272,9 @@ def kind_of(item: dict) -> str:
 
 def kinds_table(arm_h: list, draws: list) -> str:
     """Lines 1 and 3 of arm h for each kind of result output, and the outputs whose label is the grade before."""
-    lines = ["| Kind of result output (decides nothing) | Outputs (good, bad) | 1: good outputs sent "
-             "| 1: bad outputs sent | 3: good share of the delivered outputs | Label equals the grade before |",
-             "|---|---:|---:|---:|---:|---:|"]
+    header = ("| Kind of result output (decides nothing) | Outputs (good, bad) | 1: good outputs sent "
+              "| 1: bad outputs sent | 3: good share of the delivered outputs | Label equals the grade before |")
+    lines = [header, "|---|---:|---:|---:|---:|---:|"]
     for kind in KINDS:
         outputs = [o for o in arm_h if kind_of(o["item"]) == kind]
         result = scores.with_counts(outputs)
