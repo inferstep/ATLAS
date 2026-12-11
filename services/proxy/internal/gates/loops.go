@@ -74,6 +74,12 @@ const (
 	counterUnit   = 16
 )
 
+// A loop can repeat a long unit, such as a block of branches, so two copies of one unit must fill the long window.
+const (
+	longWindow = 2048
+	longUnit   = longWindow / 2
+)
+
 type loopText struct {
 	tail []byte
 }
@@ -86,10 +92,10 @@ func (t *loopText) feed(fragment string) bool {
 		if len(t.tail)%checkStep != 0 {
 			continue
 		}
-		if repeatsText(t.tail) || repeatsCounter(t.tail) {
+		if repeatsText(t.tail) || repeatsCounter(t.tail) || repeatsLongText(t.tail) {
 			return true
 		}
-		if len(t.tail) == counterWindow {
+		if len(t.tail) == longWindow {
 			t.tail = t.tail[:copy(t.tail, t.tail[checkStep:])]
 		}
 	}
@@ -98,6 +104,10 @@ func (t *loopText) feed(fragment string) bool {
 
 func repeatsText(tail []byte) bool {
 	return len(tail) >= repeatWindow && periodic(tail[len(tail)-repeatWindow:], repeatUnit)
+}
+
+func repeatsLongText(tail []byte) bool {
+	return len(tail) >= longWindow && periodic(tail[len(tail)-longWindow:], longUnit)
 }
 
 func repeatsCounter(tail []byte) bool {
