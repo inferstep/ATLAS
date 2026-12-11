@@ -27,9 +27,9 @@ Only a development job reads the nightly's request, so the request keeps back de
     It does not wait for the nightly's request.
   - A development job: it waits for the lock, and for no request of the nightly to stand, and never stops
     another run. It runs with nice, and it stops its own command with SIGTERM when the nightly asks it to
-    yield, when the free space of "/" (Docker's data) falls under its floor, or when it gets SIGTERM, SIGHUP
-    (a dropped ssh) or SIGINT itself. A planted-fault run then ends cleanly: it removes its containers and its copy, and
-    writes the records it did not run.
+    yield, when the free space of "/" (Docker's data) or of the home folder (the records of the bookings)
+    falls under its floor, or when it gets SIGTERM, SIGHUP (a dropped ssh) or SIGINT itself. A planted-fault
+    run then ends cleanly: it removes its containers and its copy, and writes the records it did not run.
 
 nice reaches only the job's own process, not the containers it starts: Docker runs those, and their limit is
 each container's --cpus. A job is given ATLAS_QUEUE_CPUS (6 of the server's 8) in its environment, for the
@@ -41,8 +41,10 @@ usage: atlas_queue.py <nightly|smoke|dev> [options] -- <command> [arguments...]
   --expected-minutes N   how long it expects to run, for the note
   --wait-minutes N       smoke: how long it waits for the lock (default: no limit)
   --floor-gib N          dev: the least free space it leaves on "/" (default 6: the nightly's 5 and 1)
+  --home-floor-gib N     dev: the least free space it leaves in the home folder (default 2: room for the
+                         writes that go on after the jobs stop)
   --poll-seconds N, --yield-wait-minutes N, --stop-wait-minutes N   the waits (defaults 5, 20, 2)
-The status is the command's, or 75 when the command did not start (the lock stayed held, or "/" was too full).
+The status is the command's, or 75 when the command did not start (the lock stayed held, or a disk was too full).
 The nightly gives its command ATLAS_QUEUE_LATE_MINUTES, the minutes it waited for the lock, for its report.
 """
 from __future__ import annotations
@@ -222,10 +224,18 @@ def wait_for_the_lock(queue: Path, role: str, give_up_at: datetime | None, poll_
         withdraw_yield_request(queue, request_id)
 
 
+def a_full_disk(floors: dict) -> str | None:
+    """The first folder whose free space is under its floor, as a sentence for the log, or None."""
+    for folder, floor_bytes in floors.items():
+        if shutil.disk_usage(folder).free < floor_bytes:
+            return f'"{folder}" has less than {floor_bytes / 1024**3:g} GiB free'
+    return None
+
+
 def run_holding_the_queue(queue: Path, command: list, leader: list, what: str, expected_minutes: float | None,
-                          yields: bool, poll_s: float, floor_bytes: int | None, environment: dict) -> int:
+                          yields: bool, poll_s: float, floors: dict, environment: dict) -> int:
     """Run the command in a process group of its own, and write the note of the holder. A job that yields
-    is stopped with SIGTERM when the nightly asks for the queue, or when "/" falls under its floor. The status
+    is stopped with SIGTERM when the nightly asks for the queue, or when a disk falls under its floor. The status
     is the command's, or 128 and the signal's number when a signal ended it."""
     child = subprocess.Popen(command, start_new_session=True, env=environment)
     write_note(queue, what, leader, child.pid, expected_minutes, yields)
@@ -244,8 +254,8 @@ def run_holding_the_queue(queue: Path, command: list, leader: list, what: str, e
         while child.poll() is None:
             if yields and a_yield_request_stands(queue):
                 stop("the nightly run asks for the queue")
-            elif floor_bytes is not None and shutil.disk_usage("/").free < floor_bytes:
-                stop(f'"/" has less than {floor_bytes / 1024**3:.0f} GiB free')
+            elif full := a_full_disk(floors):
+                stop(full)
             time.sleep(poll_s)
     finally:
         (queue / "holder.json").unlink(missing_ok=True)
@@ -260,6 +270,7 @@ def main(argv: list) -> int:
     parser.add_argument("--expected-minutes", type=float)
     parser.add_argument("--wait-minutes", type=float)
     parser.add_argument("--floor-gib", type=float, default=6)
+    parser.add_argument("--home-floor-gib", type=float, default=2)
     parser.add_argument("--poll-seconds", type=float, default=5)
     parser.add_argument("--yield-wait-minutes", type=float, default=20)
     parser.add_argument("--stop-wait-minutes", type=float, default=2)
@@ -271,18 +282,20 @@ def main(argv: list) -> int:
     command = argv[split + 1:]
     what = args.what or " ".join(command)
     args.queue.mkdir(parents=True, exist_ok=True)
-    floor_bytes = int(args.floor_gib * 1024**3) if args.role == "dev" else None
-    if floor_bytes is not None and shutil.disk_usage("/").free < floor_bytes:
-        print(f'not started: "/" has less than {args.floor_gib:g} GiB free', flush=True)
+    floors = {}
+    if args.role == "dev":
+        floors = {"/": int(args.floor_gib * 1024**3), str(Path.home()): int(args.home_floor_gib * 1024**3)}
+    if full := a_full_disk(floors):
+        print(f"not started: {full}", flush=True)
         return NOT_STARTED
 
     # A stop that comes while the run waits ends it through wait_for_the_lock's finally.
     for signum in STOPPING_SIGNALS:
         signal.signal(signum, lambda signum, _frame: sys.exit(128 + signum))
-    return wait_and_run(args, command, what, floor_bytes)
+    return wait_and_run(args, command, what, floors)
 
 
-def wait_and_run(args, command: list, what: str, floor_bytes: int | None) -> int:
+def wait_and_run(args, command: list, what: str, floors: dict) -> int:
     asked = now()
     give_up_at = None
     if args.role == "smoke" and args.wait_minutes is not None:
@@ -306,7 +319,7 @@ def wait_and_run(args, command: list, what: str, floor_bytes: int | None) -> int
             print(f"started {late} min late (the queue was held)", flush=True)
     try:
         return run_holding_the_queue(args.queue, command, leader, what, args.expected_minutes, args.role == "dev",
-                                     args.poll_seconds, floor_bytes, environment)
+                                     args.poll_seconds, floors, environment)
     finally:
         handle.close()
 

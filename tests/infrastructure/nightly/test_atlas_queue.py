@@ -226,7 +226,8 @@ def test_the_nightly_refuses_to_signal_a_group_the_note_cannot_name_safely(sleep
 @pytest.mark.parametrize("role, options", [
     ("smoke", ["--wait-minutes", "0"]),
     ("dev", ["--floor-gib", "1000000"]),
-], ids=["a smoke run whose wait has ended", "a job when / is too full"])
+    ("dev", ["--home-floor-gib", "1000000"]),
+], ids=["a smoke run whose wait has ended", "a job when / is too full", "a job when the home folder is too full"])
 def test_a_run_that_cannot_start_runs_nothing_and_ends_with_status_75(tmp_path, sleeping_group, role, options):
     held = hold_the_lock(tmp_path, {"what": "a job", "command": ["sleep", "60"],
                                     "process_group": sleeping_group.pid, "yields": True})
@@ -237,6 +238,18 @@ def test_a_run_that_cannot_start_runs_nothing_and_ends_with_status_75(tmp_path, 
     assert "not started" in run.stdout.read()
     assert not (tmp_path / "ran").exists()
     held.close()
+
+
+def test_a_running_job_stops_when_a_disk_falls_under_its_floor(tmp_path, monkeypatch, capsys):
+    # The queue's own handlers of SIGTERM, SIGHUP and SIGINT stay out of this test's process.
+    monkeypatch.setattr(atlas_queue.signal, "signal", lambda *_: None)
+    (tmp_path / "q").mkdir()
+
+    status = atlas_queue.run_holding_the_queue(tmp_path / "q", ["sleep", "60"], ["sleep", "60"], "a job", None,
+                                               True, 0.1, {str(tmp_path): 10**18}, dict(os.environ))
+
+    assert status == 128 + signal.SIGTERM
+    assert f'"{tmp_path}" has less than' in capsys.readouterr().out
 
 
 def test_the_nightly_run_and_a_queued_job_never_hold_the_lock_of_the_card_at_once(tmp_path, monkeypatch):
