@@ -14,7 +14,7 @@ The live screen reported HARM: 22 invalid first replies with masking on, 20 with
 That screen cannot separate masking from run-to-run variation. Its two live positions took different paths after the first different reply.
 With masking on, masking changed only 10 of the 373 requests that it checked.
 An analysis after the screen found that 4 of the 5 extra invalid replies came before a masked request, or in runs where masking changed nothing.
-In the matched replay of that screen, 319 identical request pairs gave identical replies.
+Up to the first difference between the two live positions, 319 pairs got the same engine input. In all 319 pairs, the engine gave the same reply. [Where the arms differ](product-masking-results.md#where-the-arms-differ)
 Thus a replay of the same request with the same seed removes the variation of the client path.
 
 The screen result is an observation. "The client path, not masking, caused the extra invalid replies" is a hypothesis. This replay tests it.
@@ -96,7 +96,7 @@ An engine error and a reply without a finish reason are also invalid, in both po
 | Outcome | Condition |
 | --- | --- |
 | NO HARM | The upper bound is less than 0.05. |
-| HARM | The lower bound is more than 0. |
+| HARM | The lower bound is more than 0. When both conditions hold, the outcome is HARM. |
 | INCONCLUSIVE | All other results. Missing pairs, fewer than 40 eligible requests, or a GPU cap stop also give this outcome. |
 
 The margin of 0.05 (5 percentage points) comes from the exposure of the screen.
