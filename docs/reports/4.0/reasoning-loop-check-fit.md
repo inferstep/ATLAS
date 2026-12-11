@@ -90,3 +90,67 @@ The report gives how many look like loops, with a 95 % Wilson interval. No label
 - [The reasoning loop count](reasoning-loop-count.md#other-record-sets) already gives counts of the reference setting on the test split, with no reading.
   For example, the reference setting fires on 8.77 %, 7.58 % and 11.37 % of the healthy replies of the first attempt and on 11.37 % of the calibration set, with title requests left out.
 - The pilot of the plan session counted the replies of both splits by structure only. It read no text, and it ran no check.
+
+## Freeze 1
+
+Commit `7276e1516501a5477f742dcf6af80d58c142d4cd` added the rule and the script on 2026-12-11 at 21:18:56 UTC.
+The fit run and all counts on the test split came after this commit.
+
+## Fit run
+
+The fit run started on 2026-12-11 at 21:19:27 UTC and ended at 21:31:43 UTC with exit 0, on the evaluation server with Python 3.9.25.
+A first launch, some seconds earlier, failed before Python started, because the server has no `/usr/bin/time`.
+The script did not run in that launch.
+The script on the server has the SHA-256 of the committed script (`6ce69bdbe9cce3acf4674a1caacb03078536ced76395c543f8dd9cb0f4aa759d`).
+The self-checks of the four scripts pass on the server with this script.
+
+The labels file of the fit split has 108 rows and the SHA-256 of the rule.
+The reproduction check gives the counts of the reasoning loop count, so stop rule (i) does not apply.
+
+`set_limits` chose **tail 1,000, ratio 4.75, repeats 56**.
+This setting finds 24 loops of the fit split, so stop rule (ii) does not apply.
+
+| Fit split | Reference setting (250, 3, 6) | Chosen setting (1,000, 4.75, 56) |
+|---|---|---|
+| Fires on healthy replies | 275 of 2,610, 10.54 % (9.42 % to 11.77 %) | 23 of 2,610, 0.88 % (0.59 % to 1.32 %) |
+| Visible loops (32): early, found, missed | 23, 5, 4 | 8, 22, 2 |
+| Read loops (18): early, found, missed | 13, 1, 4 | 0, 2, 16 |
+| Waste of visible and read loops (tokens) | 109,812 | 109,812 |
+| Saved tokens, saved share | 22,351, 20.35 % | 76,347, 69.53 % |
+| Fires on silent loops (side count) | 90 of 100 | 85 of 100 |
+
+The intervals are 95 % Wilson intervals.
+
+## Test labels and freeze 2 counts
+
+`read-set` ended on 2026-12-11 at 21:27:22 UTC. It ran beside the fit run and does not use the fit result.
+The test split has 2,845 distinct replies.
+The script dropped 132 replies with a text equal to a fit text and 240 replies that repeat an earlier test text.
+The read set has 64 replies. All 64 end at the output limit of 4,096 tokens with reasoning only.
+
+The build read the 64 replies on the evaluation server before any check ran on the test split.
+It used the reading rule and the three reader decisions of the reasoning loop count.
+For close cases, the build compared the reply with similar replies in the labels of that report.
+Those labels count a copy of data that the reply already read as no new fact.
+They give the label "no loop" when a re-check comes only two times.
+The build gave 14 replies the label "loop" and 50 replies the label "no loop".
+It marked 19 labels as close calls: 5 of the loops and 14 of the replies with no loop.
+One reader made all labels. No second reader checked them.
+
+The test labels file is private on the evaluation server. It has 64 rows and the SHA-256
+`e1428717c26cd92d8a1f3b202f050da9493fba4c89e2a60d1d174cbd86e87a6e`.
+It does not change after freeze 2.
+
+`read-set` and the count below call `label_reply` of `reasoning_loop_count.py`.
+That function computes the reference check internally for its own counts.
+The build printed no fire of a check on the test split before the test run.
+
+| Test split | Healthy | Visible loops | Read loops | Silent loops |
+|---|---|---|---|---|
+| First attempt, arm A | 749 | 7 | 2 | 4 |
+| First attempt, arm B | 666 | 8 | 1 | 3 |
+| First attempt, arm C | 649 | 8 | 5 | 27 |
+| Calibration set | 684 | 14 | 6 | 12 |
+| Total | 2,748 | 37 | 14 | 46 |
+
+The test split has 51 visible and read loops, so stop rule (iii) does not apply.
