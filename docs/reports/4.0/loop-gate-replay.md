@@ -173,7 +173,8 @@ The historical tables are the numbers of GF-405. This replay gave the same numbe
 For the changed check, the saved tokens do not change with the labels. The seven streams that are no longer loops were misses of that check, and a miss gets no credit.
 For the first check, the fit savings go from 21,486 tokens under the historical labels to 22,332 tokens under the corrected labels. That check cut three of the seven streams, the long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`. These three cuts are now cuts of healthy streams, so they get no credit.
 Under the historical onset after token 3,204, the first check had an early cut in stream 5 of `84296fd/smallrung_toml-rep2`. Under the corrected onset after token 2,165, the same cut finds the loop and gets credit.
-For both checks, the waste and the median delay change, because the onsets moved and the seven streams are no longer loops.
+For both checks, the waste changes, because the onsets moved and the seven streams are no longer loops.
+For the same reasons, the median delay changes in each column, except in the fit runs of the first check. There, the median stays at 152 tokens, and only its range changes.
 
 With the switch off, all 2,145 streams finished. The check missed each labeled loop and cut no healthy stream.
 Each row of the archive contributes once per switch position. The last column is a subset of the held-out runs.
