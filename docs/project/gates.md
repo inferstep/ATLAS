@@ -1462,7 +1462,7 @@ the npm registry. Each run records the release that it installed.
 
 - The client talks to the registered chat handler, in a test server on the
   loopback address. Behind the handler is a scripted engine
-  (`services/proxy/internal/endpoint/testdata/clientsmoke`), not a model. The
+  (`services/proxy/internal/endpoint/clientsmoke`), not a model. The
   engine asks for one file with the read tool. It gives its answer only when
   the tool result holds the value of that file. The client must show that
   value in its final answer, or the run fails.

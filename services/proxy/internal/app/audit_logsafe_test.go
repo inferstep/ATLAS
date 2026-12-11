@@ -94,9 +94,20 @@ func TestAJSONRecordStaysWholeWithAControlCharacterInIt(t *testing.T) {
 // nothing in the proxy may reach stdout or stderr around it.
 func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	output := regexp.MustCompile(`.*(os\.Std(out|err)|fmt\.Print|log\.New\(|\.SetOutput\().*`)
+	// These test fixture programs are not the proxy. They print their address
+	// or their usage for the person or the script that starts them.
+	fixturePrograms := []string{
+		"../../internal/conformance/observe/",
+		"../../internal/endpoint/chatclient/",
+		"../../internal/endpoint/clientsmoke/smokeserve/",
+		"../../internal/endpoint/streamfault/serve/",
+	}
+	isFixtureProgram := func(path string) bool {
+		return slices.ContainsFunc(fixturePrograms, func(folder string) bool { return strings.HasPrefix(path, folder) })
+	}
 	var found []string
 	for _, path := range moduleGoFiles(t) {
-		if !strings.HasSuffix(path, "_test.go") {
+		if !strings.HasSuffix(path, "_test.go") && !isFixtureProgram(path) {
 			for _, line := range output.FindAllString(readSourceForTest(t, path), -1) {
 				found = append(found, path+": "+strings.TrimSpace(line))
 			}

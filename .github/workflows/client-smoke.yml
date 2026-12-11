@@ -25,7 +25,7 @@ on:
       - 'scripts/client_smoke.py'
       - 'scripts/eval/phase0-client/package.json'
       - 'scripts/eval/phase0-client/package-lock.json'
-      - 'services/proxy/internal/endpoint/testdata/clientsmoke/**'
+      - 'services/proxy/internal/endpoint/clientsmoke/**'
       - 'tests/conformance/opencode/**'
 
 concurrency:

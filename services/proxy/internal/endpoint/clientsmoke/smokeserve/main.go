@@ -17,12 +17,12 @@ import (
 	"syscall"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint"
-	"github.com/itigges22/atlas-proxy/internal/endpoint/testdata/clientsmoke"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/clientsmoke"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func main() {
-	key := os.Getenv("CLIENT_SMOKE_KEY")
+	key := os.Getenv("CLIENT_SMOKE_KEY") //nolint:forbidigo // The smoke test passes its key in the environment. The key is not a proxy setting.
 	if len(os.Args) != 5 || key == "" {
 		fmt.Fprintln(os.Stderr, "usage: CLIENT_SMOKE_KEY=<key> serve TOOL ARGUMENTS WANT RECORD_DIR")
 		os.Exit(2)

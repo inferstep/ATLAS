@@ -45,7 +45,7 @@ The screenshot from a second run shows the full update warning and the selected 
 
 1. Create an empty workspace and a fresh client configuration.
 2. Create a separate private folder for the recorded bodies.
-3. From `services/proxy`, run `go run ./internal/conformance/testdata/observe RECORDING_FOLDER`.
+3. From `services/proxy`, run `go run ./internal/conformance/observe RECORDING_FOLDER`.
 4. Use the printed loopback address and the settings for the client in the [client configuration table](../stream-failures/README.md#repeat-the-observations).
 5. Start the client with the command in that table. In Zed, open a new agent thread.
 6. Send `Say hello.` once.
