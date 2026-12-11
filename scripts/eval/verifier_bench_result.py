@@ -30,6 +30,8 @@ SEED = 415   # the seed of the task draws of verifier_step_screen.py
 DRAWS = 2000
 
 CONTROL = "The control (the task text only)"
+ARM_H = "arm h"  # the key of arm h in the output of step_b_outputs and decide in verifier_bench_scores.py
+NO_VALUE = "no value"  # the table cell of a value that the data cannot give
 # The rank key of each arm for the area under the curve (AUROC): a higher key ranks an output as better.
 AUROC_ARMS = {
     "The free facts (a higher count ranks lower)": lambda v: -v["free-facts"],
@@ -64,7 +66,7 @@ def report(labels: Path, out: Path) -> str:
     results = [row for row in rows if not is_middle_step(row["item"])]
     tables = [inputs_table(labels, out), step_b_table(decided, step_b, draws),
               auroc_table("result outputs", results, draws), auroc_table("middle steps", middle, draws),
-              verdict_table(decided["arm h"]), kinds_table(step_b["arm h"], draws)]
+              verdict_table(decided[ARM_H]), kinds_table(step_b[ARM_H], draws)]
     return "\n\n".join(tables) + "\n"
 
 
@@ -125,7 +127,7 @@ def step_b_lines(cut: float):
 
 def step_b_table(decided: dict, step_b: dict, draws: list) -> str:
     """The lines of step B for each arm, from the decide command, with the interval of each share."""
-    arm_h = step_b["arm h"]
+    arm_h = step_b[ARM_H]
     cut = rules.free_facts_cut([o for o in arm_h if o["good"]], [o for o in arm_h if not o["good"]])
     rows = [("1: good outputs sent", f"at most {rules.GOOD_SENT_MAX:.2f}", "good_sent"),
             ("1: bad outputs sent", f"at least {rules.BAD_SENT_MIN:.2f}", "bad_sent"),
@@ -151,7 +153,7 @@ def cut_text(cut: float) -> str:
 def share_cell(result: dict, name: str, drawn: list) -> str:
     """The share, the count behind it and the interval, for one line of the output of decide."""
     if result[name] is None:
-        return "no value"
+        return NO_VALUE
     counts = result["counts"]
     if name == "advantage":
         part = f"{counts['bad_sent'][0]} minus {counts['free_facts_bad_sent'][0]}"
@@ -225,13 +227,13 @@ def difference(value, control):
 
 
 def auroc_cell(value, drawn: list) -> str:
-    return "no value" if value is None else f"{value:.3f} {interval_text(interval(drawn))}"
+    return NO_VALUE if value is None else f"{value:.3f} {interval_text(interval(drawn))}"
 
 
 def difference_cell(value, control, drawn: list) -> str:
     """The difference to the control and its interval. "above 0" marks an interval that is above 0."""
     if None in (value, control):
-        return "no value"
+        return NO_VALUE
     bounds = interval(drawn)
     above = " above 0" if bounds is not None and bounds[0] > 0 else ""
     return f"{value - control:+.3f} {interval_text(bounds, '+')}{above}"
@@ -249,7 +251,7 @@ def verdict_table(arm_h: dict) -> str:
 
     rows = [("Selection", f"arm h closes at least {rules.GAP_CLOSED_MIN:.2f} of the gap above the best of arms b, c "
                           f"and d, and T4 keeps at least {rules.TRANSFER_KEPT_MIN:.2f} of that gain",
-             "no value", rules.selection_decision(None, None)),
+             NO_VALUE, rules.selection_decision(None, None)),
             ("Route (lines 1 and 2)",
              f"good outputs sent at most {rules.GOOD_SENT_MAX:.2f}, bad outputs sent at least "
              f"{rules.BAD_SENT_MIN:.2f}, and at least {rules.ADVANTAGE_MIN:.2f} above the free facts",
@@ -257,7 +259,7 @@ def verdict_table(arm_h: dict) -> str:
             ("End of a turn (line 3)", f"good share of the delivered outputs at least {rules.DELIVERED_GOOD_MIN:.2f}",
              f"{arm_h['delivered_good']:.3f}", verdict(3)),
             ("Transfer (line 4)", f"T4 keeps at least {rules.TRANSFER_KEPT_MIN:.2f} of the line 2 advantage",
-             "no value", rules.NO_VERDICT)]
+             NO_VALUE, rules.NO_VERDICT)]
     lines = ["| Decision | Threshold | Value of arm h | Verdict |", "|---|---|---|---|"]
     lines.extend(f"| {decision} | {threshold} | {value} | {verdict_} |" for decision, threshold, value, verdict_ in rows)
     return "\n".join(lines)

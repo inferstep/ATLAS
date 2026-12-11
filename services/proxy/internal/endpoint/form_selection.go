@@ -41,7 +41,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		candidate, err := run.generate(ctx, body, first, stage, number)
 		first = nil
 		if err != nil {
-			return formCandidate{}, err
+			return run.generationFailed(ctx, number, originalFailures, err)
 		}
 		failures, err := candidate.check(run.request.form)
 		if number == 1 {
@@ -107,6 +107,15 @@ func (run *formRun) gate(gate, decision string, number int) {
 	run.record.check(gate, map[string]interface{}{
 		"record_type": "gate", "gate": gate, "decision": decision, "candidate_id": candidateID(number),
 	})
+}
+
+// A failed private repair must not hide why the reply was not delivered. A departed client needs no report.
+func (run *formRun) generationFailed(ctx context.Context, number int, originalFailures []gates.Failure, err error) (formCandidate, error) {
+	if number == 1 || ctx.Err() != nil {
+		return formCandidate{}, err
+	}
+	run.Logger.Warn("form repair failed", "request_id", run.id, "error", err)
+	return formCandidate{}, formError(originalFailures[0])
 }
 
 // The initial generation is the Level 0 result. Never redeliver a known failure after a repair fault.

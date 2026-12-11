@@ -50,7 +50,7 @@ Two defaults reduce accidental data exposure:
 **Sensitive-file exclusion** — the agent's file tools keep known
 credential-bearing files (`.env` and variants, `.netrc`, `.npmrc`,
 `.pypirc`, key files, SSH/AWS/kube/docker credential stores,
-`secrets/service-token`, `secrets/api-keys.json`) out of model context
+`secrets/service-token`, `secrets/endpoint-key`, `secrets/api-keys.json`) out of model context
 and session files by default: `read_file` and `outline_file` refuse
 them, `search_files` skips them and never follows a symlink, and
 `move_file` refuses to move one to another name. A user who knows a
