@@ -39,7 +39,7 @@ import (
 //     gnome-terminal with the option enabled / Windows Terminal /
 //     Ghostty) intercepts ESC]52;c;<base64>BEL and pushes the payload
 //     to the local clipboard. The user gets the right behavior whether
-//     they ran `atlas tui` locally or via ssh atlas-host.
+//     they ran `atlas-tui` locally or via ssh atlas-host.
 //
 // Returns nil on the first success. The OSC52 path only fails when we
 // can't write to the TTY at all — even on terminals that don't support

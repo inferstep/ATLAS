@@ -45,8 +45,8 @@ func Sample(workingDir string, maxFiles, maxBytes int) map[string]string {
 	sample := planSample{dir: dir, out: out, maxFiles: maxFiles, maxBytes: maxBytes}
 	sample.readPriorityFiles("", priority)
 	// If priority files yielded nothing at the workspace root, the
-	// project may live one level down -- common when the user's
-	// `atlas tui` cwd was the parent dir (e.g. /workspace) and the app
+	// project may live one level down -- common when the user aligned
+	// the workspace (`atlas workspace align`) to the parent dir and the app
 	// is in a subdirectory. Walk one level looking for the SAME
 	// priority filenames inside subdirectories. Without this the
 	// planner sees no project context and the agent spends turns

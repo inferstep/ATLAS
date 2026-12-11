@@ -385,7 +385,7 @@ func newTUIModel(proxyURL string) tuiModel {
 // turn. Runtime sizing is model/hardware data written by `atlas tier fit`; the
 // UI must not infer context from a model family or parameter count.
 func configuredContextTokens() int {
-	total := 32768 // neutral fallback when launched outside the ATLAS wrapper
+	total := 32768 // neutral fallback when ATLAS_CTX_SIZE is not set
 	if raw := os.Getenv("ATLAS_CTX_SIZE"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
 			total = n

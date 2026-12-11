@@ -1045,8 +1045,8 @@ func handleVersion(w http.ResponseWriter, r *http.Request) {
 var containerMarkers = []string{"/.dockerenv", "/run/.containerenv"}
 
 // isContainerized reports whether this process runs in a container.
-// ATLAS_WORKSPACE_DIR is no signal: the local (non-Docker) proxy launcher
-// sets it too (runtime.py:283). Kubernetes, and so K3s, sets
+// ATLAS_WORKSPACE_DIR is no signal: a proxy that runs on the host can set
+// it too (see .github/CONTRIBUTING.md). Kubernetes, and so K3s, sets
 // KUBERNETES_SERVICE_HOST in every pod, where containerd creates neither
 // marker file.
 func isContainerized() bool {
