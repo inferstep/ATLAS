@@ -57,16 +57,16 @@ this page: [Rules learned from review and from failures](#rules-learned-from-rev
 
 - A job with no condition must have run. That holds for every job definition
   in the workflow files that has no `if:` of its own.
-- 18 job definitions have an `if:` of their own, so they may be skipped by
+- 19 job definitions have an `if:` of their own, so they may be skipped by
   design, and `checks ran` does not report one of them as missing. Every
-  other job is judged for absence. The table below names the 18. On a pull
+  other job is judged for absence. The table below names the 19. On a pull
   request five of them count: Sonar's scan, the `PR build check`, `coverage upload`,
   `test results upload` and `test results upload (extension)`. If one of
   these does not start at all, nothing says so. The rest run only on other
   events: the four bot jobs, the three image jobs of a push, the release
   file job, the scorecard, the staging record, the star chart, the job that
-  writes the weekly cleanup's issue and the job that writes the image scan's
-  issue.
+  writes the weekly cleanup's issue, the job that writes the image scan's
+  issue and the job that writes the client smoke test's issues.
 - For a job with a matrix, one reported leg is enough. The required checks
   cover the required legs by name. A leg that is not required can be missing
   unseen.
@@ -88,6 +88,7 @@ job on this list that does not start gives no red:
 | `bot-stale-claims.yml` | `stale` |
 | `bot-sync.yml` | `sync` |
 | `build-images.yml` | `pr-build`, `alias`, `build`, `promote` |
+| `client-smoke.yml` | `issue` |
 | `container-scan.yml` | `report` |
 | `release-files.yml` | `sign` |
 | `scorecard.yml` | `analysis` |
@@ -139,6 +140,7 @@ job on this list that does not start gives no red:
 | `sonar scan`, `SonarCloud Code Analysis` | The SonarQube Cloud analysis, and Sonar's verdict on the new code | Report only, by the maintainers' decision of 2026-10-06. |
 | `canary check (reads only)` | Once a week, and on a pull request that changes its workflow file or `scripts/canary.py`: the checks of the canary pull request against the list. It only reads. See "The canary" | It runs once a week, and on a pull request only when its own files change. |
 | `weekly cleanup (make the text)` | Once a week, and on a pull request that changes its workflow file or `scripts/weekly_cleanup.py`: what the fixers would change, as a text on the page of the run. It changes nothing. See "The weekly cleanup" | The same: once a week, and when its own files change. |
+| `client smoke (pinned)`, `client smoke (newest)` | Each night, and on a pull request that changes its own files: one task with the real client through the chat handler, and the drift watch. See "The client smoke test" | It runs each night, and on a pull request only when its own files change. A new client release can change the request with no change in this repository. |
 | `dev results lookup (sends nothing)` | On a pull request that changes the `dev results` workflow, the upload actions or the lookup script: the lookup and the download for the newest commit of `dev` that came through the merge queue. It sends nothing | It starts only when its own files change. |
 | `coverage upload`, `coverage upload (extension)`, `codecov/patch`, `codecov/project` | Coverage reports sent to Codecov, and Codecov's two statuses. `coverage upload` and `test results upload` have the head commit of a pull request in their workspace, because Codecov files a report under that commit. They take the upload action from a second checkout, the commit that the workflow file comes from, in the folder `workflow-commit`: a branch that left `dev` before an action was added does not have it. A test holds this for every job that uses an action of this repository | They send numbers to Codecov; a refused upload says nothing about the change, and Codecov's statuses show numbers and fail nothing. |
 | `test results upload`, `test results upload (extension)` | The result of each test sent to Codecov, also when a test job failed. A refused upload turns only this job red. When a job stopped before its tests ran there is no file of results; the upload job then says so and is not red for it | The same: a report to Codecov; a refused upload turns only this job red. |
@@ -1450,6 +1452,46 @@ A violation must fail every time. The time measures of the performance gate
 have none for that reason: a planted slowdown fails only on some runs. The
 gate's violation is a budget of 1 byte for the proxy binary, which every
 build is over.
+
+## The client smoke test
+
+The workflow `client smoke` runs `scripts/client_smoke.py` each night at 04:43
+UTC. It runs one task with the real OpenCode client, two times: with the
+pinned release of `scripts/eval/phase0-client` and with the newest release of
+the npm registry. Each run records the release that it installed.
+
+- The client talks to the registered chat handler, in a test server on the
+  loopback address. Behind the handler is a scripted engine
+  (`services/proxy/internal/endpoint/testdata/clientsmoke`), not a model. The
+  engine asks for one file with the read tool. It gives its answer only when
+  the tool result holds the value of that file. The client must show that
+  value in its final answer, or the run fails.
+- Before the task, one request without the key must get 401, with the
+  message that names `atlas key`. This expected refusal opens no issue.
+- The drift watch compares the first request of the client with the reviewed
+  recording of the pinned release in `tests/conformance/opencode`, and its
+  tool names with `tests/conformance/opencode/smoke-profile.json`. Only the
+  text of the system message after its first paragraph is not compared: it
+  holds the date and the folder of the run.
+- A difference opens one issue that names the release and the expected and
+  observed tool names. Each 401 reply to the client opens its own issue,
+  under #212. An open issue with the same title is not opened again.
+- A run fails (red) when the client does not install, does not start or does
+  not finish the task. Drift and 401 replies are issues, and the run passes.
+- Two jobs. The jobs that run the client have a token that can only read. The
+  job that writes the issues runs no client, and takes the issues as data.
+  It does not run for a pull request. On a pull request the issues are on
+  the page of the run, in the files `client-smoke-pinned` and
+  `client-smoke-newest`.
+- The files of a run hold no key: the key of a run is random, and the
+  recorded request has no headers.
+
+To run it on a checkout, with Go and Node.js:
+`python3 scripts/client_smoke.py run --release pinned --out <folder>`.
+
+GitHub starts a scheduled run from the workflow file of the default branch
+only, so the nightly run starts when `main` has the file. That copy is only
+the starter: both jobs check out `dev` and run the script of `dev`.
 
 ## The weekly cleanup
 
