@@ -97,7 +97,8 @@ def test_streamed_chat_tool_call(llama_client):
     assert all(type(choice["index"]) is int and choice["index"] == 0 for choice in choices), choices
     # The finish is in the last choice of the stream, so no part of a tool call comes after it.
     finishes = [choice.get("finish_reason") for choice in choices]
-    assert finishes[-1] == "tool_calls" and set(finishes[:-1]) <= {None}, finishes
+    assert finishes[-1] == "tool_calls", finishes
+    assert set(finishes[:-1]) <= {None}, finishes
 
     # One entry in a choice at most: two entries are two calls, and the request asks for one call.
     assert all(len(choice["delta"].get("tool_calls") or []) <= 1 for choice in choices), choices
@@ -138,7 +139,8 @@ class TestStockLlamaCpp:
         response.raise_for_status()
         tokens = response.json()["tokens"]
         print("token IDs", tokens)
-        assert isinstance(tokens, list) and tokens
+        assert isinstance(tokens, list)
+        assert tokens
         assert all(type(token) is int and token >= 0 for token in tokens)
 
     def test_prompt_reuse_on_one_slot(self, llama_client):
@@ -162,7 +164,8 @@ class TestStockLlamaCpp:
             response.raise_for_status()
             reply = response.json()
             # type(...) is int: JSON false is equal to 0 in Python, and it is not a slot number.
-            assert type(reply["id_slot"]) is int and reply["id_slot"] == 0, reply["id_slot"]
+            assert type(reply["id_slot"]) is int, reply["id_slot"]
+            assert reply["id_slot"] == 0, reply["id_slot"]
             processed.append(reply["timings"]["prompt_n"])
         first, second = processed
         print("prompt tokens", lengths, "processed on slot 0", first, second)
@@ -188,4 +191,6 @@ class TestStockLlamaCpp:
         for entry in [token, *alternatives]:
             assert isinstance(entry["token"], str)
             value = entry["logprob"]
-            assert type(value) in (float, int) and math.isfinite(value) and value <= 0, entry
+            assert type(value) in (float, int), entry
+            assert math.isfinite(value), entry
+            assert value <= 0, entry

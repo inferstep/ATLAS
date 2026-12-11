@@ -174,7 +174,8 @@ def main() -> int:  # noqa: C901
         created = json.loads(gh("project", "create", "--owner", args.owner,
                                 "--title", TITLE, "--format", "json"))
         project = find_project(args.owner)
-        assert project and project["number"] == created["number"]
+        assert project
+        assert project["number"] == created["number"]
     else:
         print(f"keep    project '{TITLE}' (#{project['number']})")
     pid, num = project["id"], str(project["number"])

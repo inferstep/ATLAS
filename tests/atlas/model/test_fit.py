@@ -426,11 +426,11 @@ def test_sliding_window_layers_and_their_note(tmp_path, extra_keys, local_mask, 
 
 # An 8-layer, 4096-dim model with 8 K/V heads of 128 on every layer: 16384 K+V
 # elements per token over its global layers when none slides.
-FULL_ATTENTION = dict(
-    path="m.gguf", file_size=int(4 * GIB), architecture="fixture", n_layers=8, n_embd=4096, n_head=32,
-    head_dim=128, v_len=128, k_len_swa=128, v_len_swa=128, kv_heads=[8] * 8, n_ctx_train=0,
-    sliding_window=0, local_mask=[False] * 8, swa_note="full attention",
-)
+FULL_ATTENTION = {
+    "path": "m.gguf", "file_size": int(4 * GIB), "architecture": "fixture", "n_layers": 8, "n_embd": 4096, "n_head": 32,
+    "head_dim": 128, "v_len": 128, "k_len_swa": 128, "v_len_swa": 128, "kv_heads": [8] * 8, "n_ctx_train": 0,
+    "sliding_window": 0, "local_mask": [False] * 8, "swa_note": "full attention",
+}
 
 
 @pytest.mark.parametrize("changes, vram_gib, slots, expected", [

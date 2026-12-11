@@ -141,7 +141,8 @@ def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypa
 
     assert init.main(["--yes"]) == 0
     client = (directory / "endpoint-key").read_bytes()
-    assert client and client != service.read_bytes().strip()
+    assert client
+    assert client != service.read_bytes().strip()
     assert settings.read_bytes() == b"ATLAS_MODEL_FILE=custom.gguf\n"
     assert legacy.read_bytes() == b'{"old-client-key" : {"user": "local"}}\n'
     assert service.read_bytes() == b"existing-service-token\n"

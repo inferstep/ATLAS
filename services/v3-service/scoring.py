@@ -157,7 +157,8 @@ def candidate_token_assertion(code: str) -> Optional[Dict[str, int]]:
         raise ValueError(f"{SCORING_CAPACITY_ENV} and {SCORING_MARGIN_ENV} must be set together")
     capacity = _positive_env(SCORING_CAPACITY_ENV)
     margin = _positive_env(SCORING_MARGIN_ENV)
-    assert capacity is not None and margin is not None
+    assert capacity is not None
+    assert margin is not None
     if margin >= capacity:
         raise ValueError("Lens scoring margin must be smaller than qualified capacity")
 

@@ -214,8 +214,8 @@ def test_the_observation_fields_are_hashes_and_counts(executor):
     obs = res.observation
     for name, value in (("workspace_before", obs.workspace_before),
                         ("workspace_after", obs.workspace_after)):
-        assert len(value) == 64 and all(c in "0123456789abcdef" for c in value), \
-            f"{name} is not a sha256"
+        assert len(value) == 64, f"{name} is not a sha256"
+        assert all(c in "0123456789abcdef" for c in value), f"{name} is not a sha256"
     assert isinstance(obs.workspace_files, int)
     assert isinstance(obs.digest_truncated, bool)
 
@@ -268,5 +268,8 @@ def test_an_observed_name_outside_the_snapshot_is_never_hashed(executor, tmp_pat
     got = executor._observe_paths(root, ["inside.py", "../secret.txt", str(secret), "",
                                          "new/dir/file.py"])
     assert got["inside.py"] == sha(CANDIDATE)
-    assert got["../secret.txt"] == "" and got[str(secret)] == "" and got[""] == ""
-    assert got["new/dir/file.py"] == "" and not (root / "new").exists()
+    assert got["../secret.txt"] == ""
+    assert got[str(secret)] == ""
+    assert got[""] == ""
+    assert got["new/dir/file.py"] == ""
+    assert not (root / "new").exists()

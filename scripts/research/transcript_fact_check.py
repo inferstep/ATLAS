@@ -243,9 +243,9 @@ def measure(work, workspace, seed):
     if not cwd:
         raise ValueError("Missing working directory")
     results = list(tool_results(messages))
-    return dict(F1=task_text(work), F2=tool_calls(work), F3=result_text(work),
-                F4=file_bytes(results, cwd[1], workspace, seed), F5=shell_outcome(results),
-                F6=workspace_listing(messages, results), F7=uncut_reads(results))
+    return {"F1": task_text(work), "F2": tool_calls(work), "F3": result_text(work),
+            "F4": file_bytes(results, cwd[1], workspace, seed), "F5": shell_outcome(results),
+            "F6": workspace_listing(messages, results), "F7": uncut_reads(results)}
 
 
 def run(records, suite):
