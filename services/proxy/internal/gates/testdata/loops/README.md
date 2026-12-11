@@ -36,3 +36,19 @@ Count all remaining recorded tokens as waste for misses. Report delay in origina
 Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window.
 Include counting sequences by comparing the shape of decimal digits.
 If a candidate misses the decision rule, list the failed cases and keep the gate disabled.
+
+## Amendment of 2026-12-11: the reading criterion for loop labels
+
+The historical labels are the cuts of the 3.x detector, plus two loops found by reading.
+A cut of that detector does not show that the stream repeats itself.
+The ATLAS 4.0 plan defines the loop check as a check for an output stream that repeats itself (Part 3, section 3.10).
+So each labeled loop is read again with this criterion:
+
+- A stream is a loop when it repeats a unit that it already completed.
+  The repeated unit is the same text, the same text with only digits changed, or a run of filler.
+- A list of different items is not a loop, also when the items share a template.
+- The onset is the first token of the first repeated copy.
+- A cut stream with no repeat before its recorded end is not a loop.
+
+The frozen decision rule above does not change. It applies to the labels of this criterion.
+`scripts/research/loop_text_check.py` holds the corrections, and `docs/reports/4.0/loop-gate-replay.md` gives the reason for each one.
