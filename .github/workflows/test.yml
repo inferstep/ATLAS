@@ -59,11 +59,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         id: go
         with:
-          # 1.26.11 covers both modules (tui's go.mod requires 1.26.11;
+          # 1.26.12 covers both modules (tui's go.mod requires 1.26.12;
           # proxy's 1.24 floor builds fine on it). setup-go pins
           # GOTOOLCHAIN=local, so the version here must satisfy every
           # module — no auto-fetch.
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           # The step below keeps the caches, under a key of this job's own.
           cache: false
 
@@ -280,7 +280,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           # No cache: this job builds the proxy once, in about ten seconds,
           # and restoring a cache takes as long.
           cache: false
@@ -401,7 +401,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           # The Go of the other jobs.
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: false
 
       - name: install gocognit and gocyclo
@@ -446,7 +446,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           # No cache: this job builds the proxy once, in about ten seconds,
           # and restoring a cache takes as long.
           cache: false
@@ -689,7 +689,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           # No cache: the two builds take less time than restoring one.
           cache: false
 
