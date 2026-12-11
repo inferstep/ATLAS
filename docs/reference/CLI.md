@@ -89,6 +89,7 @@ The `atlas` subcommands:
 |---|---|
 | `atlas init` | Checks hardware, selects a model and writes the settings and keys. |
 | `atlas key` | Shows the endpoint client key. Use `atlas key --new` to replace it. |
+| `atlas connect <client>` | Prints the ATLAS entry for the configuration file of a coding client. `--write` puts it into the file. |
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
 | `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. |
@@ -498,6 +499,50 @@ On an older installation with a service token, run `atlas init` to add the clien
 Setup stores the key in `secrets/endpoint-key`. Only the owner can read or write it.
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
+
+## Connect a coding client
+
+`atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
+Run it from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
+An unknown name gives the list of the known clients. The only client now is `opencode` (OpenCode 2.2.7).
+
+| Command | What it does |
+|---------|--------------|
+| `atlas connect opencode` | Prints the path of the client configuration file and the ATLAS entry for it. Writes nothing. |
+| `atlas connect opencode --write` | Shows the changes, asks for "yes", then puts the ATLAS entry into the file. |
+| `atlas connect opencode --remove` | Shows the changes, asks for "yes", then takes the ATLAS entry out of the file. |
+
+Options:
+
+- `--yes` makes the change without a question. Without `--yes` and without a terminal, the command shows the changes and writes nothing.
+- `--set-default` with `--write --yes` also makes ATLAS the default model of the client. On a terminal, the command asks a second question for this change.
+- `--json` prints one JSON object. With `--write` and no `--yes`, the object holds the changes and `"written": false`.
+
+The configuration file of OpenCode is `$XDG_CONFIG_HOME/opencode/opencode.json` when `XDG_CONFIG_HOME` is an absolute path.
+Else it is `~/.config/opencode/opencode.json`.
+The entry is the member `provider.atlas`. It holds the endpoint address `http://127.0.0.1:<proxy port>/v1`,
+the model name `ATLAS_MODEL_NAME` from `.env` and the key as a file reference `{file:<install>/secrets/endpoint-key}`.
+The file and the output never hold the key itself.
+The optional default model is the top-level member `model` with the value `atlas/<model name>`.
+
+How the command writes:
+
+- It changes only the bytes of the ATLAS members. The other settings stay byte for byte.
+- Before it changes a file, it copies the file to a new backup beside it: `opencode.json.atlas-backup-<UTC time>`, with mode 0600.
+- It writes a temporary file in the same directory, then renames it over the file. The file keeps its mode. A new file gets mode 0600.
+- When the entry is already current, it writes nothing and makes no backup.
+- Before it sets the default model, it records the old value in `secrets/connect-<client>-default-model.json` (mode 0600).
+  `--remove` puts the old value back only when this record shows that ATLAS set the current value.
+  When the default model names ATLAS and no record matches, `--remove` changes nothing and stops with exit code 1.
+
+The command refuses to edit a file, writes nothing and prints the entry for a change by hand when:
+
+- the file has comments, trailing commas or other text that is not plain JSON, or it is not UTF-8;
+- the top level is not an object, or a key repeats in one object;
+- `provider`, `provider.atlas` or `model` has a type that the edit cannot use;
+- the path is a symbolic link or not a regular file;
+- the same directory has another configuration file that the client reads (`opencode.jsonc`);
+- the edited text does not parse to the old data plus the ATLAS change.
 
 ## atlas model
 

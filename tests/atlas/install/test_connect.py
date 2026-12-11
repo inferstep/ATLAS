@@ -1,0 +1,583 @@
+"""Tests for atlas connect: the print path, the write, the removal and the refusals.
+
+Each test works in a fake ATLAS install and a fake home folder. HOME and
+XDG_CONFIG_HOME point into the test folder, so no test reads or changes the
+real configuration of a client.
+"""
+
+import io
+import json
+import shutil
+import stat
+import time
+from pathlib import Path
+
+import pytest
+
+from atlas.commands import connect
+
+REPO = Path(__file__).resolve().parents[3]
+KEY = "test-endpoint-key-0123456789"
+OTHER_SECRETS = ("sk-other-secret", "header-secret-value")
+
+# A user file with tabs, CRLF line ends, a member with no spaces, a key spelled
+# with a \u escape, escaped quotes and slashes, text that is not ASCII, other
+# top-level keys and another provider with two secrets.
+ORIGINAL = r"""{
+    "$schema": "https:\/\/opencode.ai\/config.json",
+    "provider": {
+        "other": {"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"http://example.test/v1","apiKey":"sk-other-secret","headers":{"X-Token":"header-secret-value"}}}
+    },
+    "sh\u0061re": "manual",
+    "instructions": ["Say \"hello\" in Café text."],
+    "model": "other/model"
+}
+""".replace("    ", "\t").replace("\n", "\r\n").encode("utf-8")
+# The end of the other provider: the ATLAS entry goes in at this place.
+INSERT_AT = ORIGINAL.index(b"\r\n\t},")
+
+
+@pytest.fixture
+def install(tmp_path, monkeypatch):
+    """A fake ATLAS install with an endpoint key and a model name, made the current directory."""
+    root = tmp_path / "atlas"
+    root.mkdir()
+    (root / "docker-compose.yml").write_text("# fake compose for tests\n")
+    (root / ".env").write_text("ATLAS_MODEL_NAME=test-model\n")
+    (root / "secrets").mkdir()
+    (root / "secrets").chmod(0o700)
+    (root / "secrets" / "endpoint-key").write_text(KEY)
+    (root / "secrets" / "endpoint-key").chmod(0o600)
+    shutil.copytree(REPO / connect.PROFILES, root / connect.PROFILES)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("ATLAS_PROXY_PORT", raising=False)
+    return root
+
+
+@pytest.fixture
+def destination(tmp_path):
+    return tmp_path / "config" / "opencode" / "opencode.json"
+
+
+def atlas_entry(install):
+    return {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "ATLAS",
+        "options": {
+            "baseURL": "http://127.0.0.1:8090/v1",
+            "apiKey": "{file:" + str(install / "secrets" / "endpoint-key") + "}",
+        },
+        "models": {"test-model": {"name": "test-model"}},
+    }
+
+
+def run_connect(capsys, *args):
+    """Runs the command. Checks that no output holds the key or a secret of the other provider."""
+    code = connect.main(list(args))
+    out, err = capsys.readouterr()
+    for secret in (KEY, *OTHER_SECRETS):
+        assert secret not in out + err
+    return code, out, err
+
+
+def snapshot(folder):
+    """Each path under folder with its mode and, for a file, its bytes."""
+    return {str(path): (path.lstat().st_mode, path.read_bytes() if path.is_file() else None)
+            for path in sorted(folder.rglob("*"))}
+
+
+def backups(folder):
+    return sorted(folder.glob("opencode.json.atlas-backup-*"))
+
+
+class Terminal(io.StringIO):
+    """Answers that the user types on a terminal."""
+
+    def isatty(self):
+        return True
+
+
+class Interrupted(Terminal):
+    """A terminal where the user presses Ctrl+C."""
+
+    def readline(self, *args):
+        raise KeyboardInterrupt
+
+
+# ---------------------------------------------------------------------------
+# The profile
+# ---------------------------------------------------------------------------
+
+def test_profile_version_is_the_pinned_client_version():
+    profile = json.loads((REPO / connect.PROFILES / "opencode.json").read_text())
+    lock = json.loads((REPO / "scripts/eval/phase0-client/package-lock.json").read_text())
+    assert profile["version"] == lock["packages"]["node_modules/@opencode/cli"]["version"]
+
+
+# ---------------------------------------------------------------------------
+# The print path
+# ---------------------------------------------------------------------------
+
+def test_print_path_shows_the_block_and_writes_nothing(install, destination, tmp_path, capsys):
+    before = snapshot(tmp_path)
+
+    code, out, _ = run_connect(capsys, "opencode")
+
+    assert code == 0
+    assert snapshot(tmp_path) == before
+    assert str(destination) in out
+    assert '"apiKey": "{file:' + str(install / "secrets" / "endpoint-key") + '}"' in out
+    assert '"baseURL": "http://127.0.0.1:8090/v1"' in out
+    assert '"model": "atlas/test-model"' in out
+    assert "Optional" in out
+
+
+def test_print_path_json_is_one_object(install, destination, capsys):
+    code, out, _ = run_connect(capsys, "opencode", "--json")
+
+    assert code == 0
+    assert json.loads(out) == {
+        "destination": str(destination),
+        "block": {"provider": {"atlas": atlas_entry(install)}},
+        "default_model": {"model": "atlas/test-model"},
+    }
+
+
+def test_print_path_uses_the_proxy_port_of_the_install(install, capsys):
+    (install / ".env").write_text("ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT=9191\n")
+
+    code, out, _ = run_connect(capsys, "opencode", "--json")
+
+    assert code == 0
+    assert json.loads(out)["block"]["provider"]["atlas"]["options"]["baseURL"] == "http://127.0.0.1:9191/v1"
+
+
+@pytest.mark.parametrize("xdg_config_home", ["", "relative/config"])
+def test_destination_is_in_home_without_an_absolute_xdg_config_home(install, tmp_path, monkeypatch, capsys,
+                                                                    xdg_config_home):
+    monkeypatch.setenv("XDG_CONFIG_HOME", xdg_config_home)
+
+    code, out, _ = run_connect(capsys, "opencode", "--json")
+
+    assert code == 0
+    assert json.loads(out)["destination"] == str(tmp_path / "home" / ".config" / "opencode" / "opencode.json")
+
+
+def test_unknown_client_lists_the_known_clients(install, capsys):
+    code, _, err = run_connect(capsys, "editor")
+
+    assert code == 1
+    assert "Known clients: opencode" in err
+
+
+@pytest.mark.parametrize("client", ["../opencode", "clients/opencode", "/opencode"])
+def test_client_name_with_a_path_is_refused(install, capsys, client):
+    code, _, err = run_connect(capsys, client)
+
+    assert code == 1
+    assert "No client profile" in err
+
+
+def test_missing_key_names_the_fix(install, tmp_path, capsys):
+    (install / "secrets" / "endpoint-key").unlink()
+    before = snapshot(tmp_path)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "atlas key --new" in err
+    assert snapshot(tmp_path) == before
+
+
+def test_missing_model_name_names_the_fix(install, tmp_path, capsys):
+    (install / ".env").write_text("ATLAS_PROXY_PORT=8090\n")
+    before = snapshot(tmp_path)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "atlas init" in err
+    assert snapshot(tmp_path) == before
+
+
+def test_outside_an_install_names_the_fix(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+
+    code, _, err = run_connect(capsys, "opencode")
+
+    assert code == 1
+    assert "atlas init" in err
+
+
+# ---------------------------------------------------------------------------
+# The preview
+# ---------------------------------------------------------------------------
+
+def test_write_without_terminal_shows_the_changes_and_writes_nothing(install, destination, tmp_path, monkeypatch,
+                                                                    capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    before = snapshot(tmp_path)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+
+    code, out, _ = run_connect(capsys, "opencode", "--write")
+
+    assert code == 0
+    assert snapshot(tmp_path) == before
+    assert "(it exists)" in out
+    assert "provider.atlas" in out
+    assert "atlas/test-model" in out
+    assert "--yes" in out
+    # The preview shows only the changed members, not the rest of the file.
+    assert "manual" not in out
+
+
+def test_write_json_without_yes_is_one_object_with_secrets_masked(install, destination, tmp_path, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_text(json.dumps({"provider": {"atlas": {
+        "options": {"apiKey": "sk-old-literal-key", "headers": {"X-Ref": "{env:TOKEN}", "X-Raw": "raw-header"}},
+    }}}))
+    before = snapshot(tmp_path)
+
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--json")
+
+    assert code == 0
+    assert snapshot(tmp_path) == before
+    preview = json.loads(out)
+    assert preview["written"] is False
+    assert preview["exists"] is True
+    entry_change, model_change = preview["changes"]
+    assert entry_change["before"] == {"options": {"apiKey": "********",
+                                                  "headers": {"X-Ref": "{env:TOKEN}", "X-Raw": "********"}}}
+    assert entry_change["after"] == atlas_entry(install)
+    assert model_change == {"member": ["model"], "before": None, "after": "atlas/test-model", "own_question": True}
+    assert "sk-old-literal-key" not in out
+    assert "raw-header" not in out
+
+
+# ---------------------------------------------------------------------------
+# The write and the removal
+# ---------------------------------------------------------------------------
+
+def test_write_then_remove_gives_back_the_original_bytes(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    destination.chmod(0o644)
+
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 0
+    written = destination.read_bytes()
+    assert written.startswith(ORIGINAL[:INSERT_AT])
+    assert written.endswith(ORIGINAL[INSERT_AT:])
+    expected = json.loads(ORIGINAL)
+    expected["provider"]["atlas"] = atlas_entry(install)
+    assert json.loads(written) == expected
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o644
+    [first_backup] = backups(destination.parent)
+    assert str(first_backup) in out
+    assert first_backup.read_bytes() == ORIGINAL
+    assert stat.S_IMODE(first_backup.stat().st_mode) == 0o600
+
+    code, out, _ = run_connect(capsys, "opencode", "--remove", "--yes")
+
+    assert code == 0
+    assert destination.read_bytes() == ORIGINAL
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o644
+    [second_backup] = [path for path in backups(destination.parent) if path != first_backup]
+    assert second_backup.read_bytes() == written
+    assert stat.S_IMODE(second_backup.stat().st_mode) == 0o600
+
+
+def test_set_default_then_remove_gives_back_the_original_model(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    record = install / "secrets" / "connect-opencode-default-model.json"
+
+    code, _, _ = run_connect(capsys, "opencode", "--write", "--yes", "--set-default")
+
+    assert code == 0
+    assert json.loads(destination.read_bytes())["model"] == "atlas/test-model"
+    assert json.loads(record.read_text()) == {
+        "destination": str(destination), "previous": "other/model", "set": "atlas/test-model"}
+    assert stat.S_IMODE(record.stat().st_mode) == 0o600
+
+    code, _, _ = run_connect(capsys, "opencode", "--remove", "--yes")
+
+    assert code == 0
+    assert destination.read_bytes() == ORIGINAL
+    assert not record.exists()
+
+
+def test_set_default_then_remove_deletes_a_model_that_was_absent(install, destination, capsys):
+    original = ORIGINAL.replace(b',\r\n\t"model": "other/model"', b"")
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(original)
+
+    assert run_connect(capsys, "opencode", "--write", "--yes", "--set-default")[0] == 0
+    assert run_connect(capsys, "opencode", "--remove", "--yes")[0] == 0
+
+    assert destination.read_bytes() == original
+
+
+def test_terminal_yes_then_no_writes_the_entry_but_not_the_model(install, destination, monkeypatch, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    monkeypatch.setattr("sys.stdin", Terminal("yes\nno\n"))
+
+    code, _, _ = run_connect(capsys, "opencode", "--write")
+
+    assert code == 0
+    data = json.loads(destination.read_bytes())
+    assert data["provider"]["atlas"] == atlas_entry(install)
+    assert data["model"] == "other/model"
+    assert not (install / "secrets" / "connect-opencode-default-model.json").exists()
+
+
+def test_terminal_yes_twice_sets_the_model(install, destination, monkeypatch, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    monkeypatch.setattr("sys.stdin", Terminal("yes\nyes\n"))
+
+    code, _, _ = run_connect(capsys, "opencode", "--write")
+
+    assert code == 0
+    assert json.loads(destination.read_bytes())["model"] == "atlas/test-model"
+    assert (install / "secrets" / "connect-opencode-default-model.json").exists()
+
+
+def test_hand_edits_between_the_commands_stay(install, destination, capsys):
+    def hand_edit(content):
+        content = content.replace(b'"X-Token":"header-secret-value"',
+                                  b'"X-Token":"header-secret-value","X-Team":"blue"')
+        return content.replace(b'"other/model"\r\n}', b'"other/model",\r\n\t"autoupdate": false\r\n}')
+
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    assert run_connect(capsys, "opencode", "--write", "--yes")[0] == 0
+    destination.write_bytes(hand_edit(destination.read_bytes()))
+
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 0
+    assert "already current" in out
+    assert len(backups(destination.parent)) == 1
+
+    assert run_connect(capsys, "opencode", "--remove", "--yes")[0] == 0
+
+    assert destination.read_bytes() == hand_edit(ORIGINAL)
+
+
+def test_provider_key_spelled_with_an_escape_gets_the_entry(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(b'{"provid\\u0065r": {"other": {}}}')
+
+    code, _, _ = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 0
+    written = destination.read_bytes()
+    assert written.count(b'"provid') == 1
+    assert json.loads(written) == {"provider": {"other": {}, "atlas": atlas_entry(install)}}
+
+
+def test_write_without_a_file_makes_a_private_file_with_only_the_atlas_data(install, destination, capsys):
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes", "--set-default")
+
+    assert code == 0
+    assert json.loads(destination.read_bytes()) == {
+        "provider": {"atlas": atlas_entry(install)}, "model": "atlas/test-model"}
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+    assert stat.S_IMODE(destination.parent.stat().st_mode) == 0o700
+    assert backups(destination.parent) == []
+    assert "Backup" not in out
+
+
+def test_current_entry_writes_nothing(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_text(json.dumps({"provider": {"atlas": atlas_entry(install)}}))
+    before = destination.read_bytes()
+
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 0
+    assert "already current" in out
+    assert destination.read_bytes() == before
+    assert backups(destination.parent) == []
+
+
+def test_two_changes_in_one_second_get_two_backups(install, destination, monkeypatch, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    one_second = time.gmtime(1_800_000_000)
+    monkeypatch.setattr(connect.time, "gmtime", lambda: one_second)
+
+    assert run_connect(capsys, "opencode", "--write", "--yes")[0] == 0
+    assert run_connect(capsys, "opencode", "--remove", "--yes")[0] == 0
+
+    assert [path.name for path in backups(destination.parent)] == [
+        "opencode.json.atlas-backup-20270115T080000Z",
+        "opencode.json.atlas-backup-20270115T080000Z-2",
+    ]
+
+
+def test_remove_without_an_entry_writes_nothing(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+
+    code, out, _ = run_connect(capsys, "opencode", "--remove", "--yes")
+
+    assert code == 0
+    assert "no ATLAS entry" in out
+    assert destination.read_bytes() == ORIGINAL
+    assert backups(destination.parent) == []
+
+
+def test_remove_needs_no_model_name(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_text(json.dumps({"provider": {"atlas": {"name": "ATLAS"}}}))
+    (install / ".env").write_text("")
+
+    code, _, _ = run_connect(capsys, "opencode", "--remove", "--yes")
+
+    assert code == 0
+    assert json.loads(destination.read_bytes()) == {"provider": {}}
+
+
+def test_remove_keeps_an_atlas_model_that_has_no_record(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_text(json.dumps({"provider": {"atlas": {"name": "ATLAS"}}, "model": "atlas/test-model"}))
+    before = destination.read_bytes()
+
+    code, _, err = run_connect(capsys, "opencode", "--remove", "--yes")
+
+    assert code == 1
+    assert "no record" in err
+    assert destination.read_bytes() == before
+    assert backups(destination.parent) == []
+
+
+# ---------------------------------------------------------------------------
+# Cancellation and failure
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("terminal", [Terminal("no\n"), Terminal(""), Interrupted("")],
+                         ids=["no", "end of input", "interrupt"])
+def test_cancel_changes_nothing(install, destination, tmp_path, monkeypatch, capsys, terminal):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    before = snapshot(tmp_path)
+    monkeypatch.setattr("sys.stdin", terminal)
+
+    code, _, err = run_connect(capsys, "opencode", "--write")
+
+    assert code == 1
+    assert "Cancelled" in err
+    assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("failing", ["replace", "fsync"])
+def test_failed_write_keeps_the_file(install, destination, monkeypatch, capsys, failing):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    destination.chmod(0o640)
+
+    def fail(*args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(connect.os, failing, fail)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "The write failed" in err
+    assert "No space left on device" in err
+    assert destination.read_bytes() == ORIGINAL
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
+    assert [path.name for path in destination.parent.iterdir() if path.name.startswith(".")] == []
+
+
+# ---------------------------------------------------------------------------
+# Refusals
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("content, reason", [
+    (b'{\n  // a comment\n  "model": "x"\n}\n', "comments"),
+    (b'{"model": "x",}', "trailing commas"),
+    (b'{"model": ', "not plain JSON"),
+    (b'{"model": "caf\xe9"}', "not UTF-8"),
+    (b'["model"]', "not a JSON object"),
+    (b'{"model": "x", "m\\u006fdel": "y"}', "A key repeats"),
+    (b'{"provider": {"atlas": {}, "atlas": {}}}', "A key repeats"),
+    (b'{"provider": []}', "provider has a type"),
+    (b'{"provider": {"atlas": "ATLAS"}}', "provider.atlas has a type"),
+    (b'{"model": 3}', "model has a type"),
+    (b'{"model": null}', "model has a type"),
+])
+def test_file_that_atlas_cannot_edit_is_refused(install, destination, capsys, content, reason):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(content)
+    destination.chmod(0o640)
+
+    code, out, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert reason in err
+    assert destination.read_bytes() == content
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
+    assert backups(destination.parent) == []
+    assert '"apiKey": "{file:' in out
+
+
+def test_symbolic_link_is_refused(install, destination, tmp_path, capsys):
+    target = tmp_path / "elsewhere.json"
+    target.write_bytes(ORIGINAL)
+    destination.parent.mkdir(parents=True)
+    destination.symlink_to(target)
+
+    code, out, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "symbolic link" in err
+    assert destination.is_symlink()
+    assert target.read_bytes() == ORIGINAL
+    assert '"apiKey": "{file:' in out
+
+
+def test_directory_in_place_of_the_file_is_refused(install, destination, capsys):
+    destination.mkdir(parents=True)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "not a regular file" in err
+    assert destination.is_dir()
+
+
+def test_other_config_file_of_the_client_is_refused(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    (destination.parent / "opencode.jsonc").write_text("{}")
+
+    code, out, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "opencode.jsonc" in err
+    assert destination.read_bytes() == ORIGINAL
+    assert backups(destination.parent) == []
+    assert '"apiKey": "{file:' in out
+
+
+def test_edit_that_does_not_parse_to_the_intended_data_is_refused(install, destination, monkeypatch, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    # A broken splice that leaves the text as it is.
+    monkeypatch.setattr(connect, "_put", lambda text, path, value: text)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "does not give the old data plus the ATLAS change" in err
+    assert destination.read_bytes() == ORIGINAL
+    assert backups(destination.parent) == []
