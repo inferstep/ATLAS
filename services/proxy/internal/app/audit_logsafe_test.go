@@ -100,6 +100,7 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 		"../../internal/conformance/observe/",
 		"../../internal/endpoint/chatclient/",
 		"../../internal/endpoint/clientsmoke/smokeserve/",
+		"../../internal/endpoint/maskingscreen/",
 		"../../internal/endpoint/streamfault/serve/",
 	}
 	isFixtureProgram := func(path string) bool {

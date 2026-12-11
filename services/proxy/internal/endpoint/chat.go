@@ -36,6 +36,12 @@ type ChatCompletions struct {
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
+	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
+	// The form and loop checks do not mask yet.
+	Masking           bool
+	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.
+	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
+	CompactionPrompts []string // Starts of the summary instructions from the active profile.
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool
@@ -134,7 +140,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		case http.StatusOK:
 			stream := openai.Stream{ID: id, Model: fields.Model, Created: wait.Unix(), Options: fields.StreamOptions}
 			stream.Observe = h.record.observe
-			h.forwardQueued(ctx, w, stream, key, request, body, wait)
+			h.forwardQueued(ctx, w, stream, key, request, fields, body, wait)
 			return
 		case http.StatusNotFound, http.StatusMethodNotAllowed:
 			// Engines without /health use the chat status before committing the response.
@@ -164,7 +170,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 }
 
 func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
-	key session.Key, request openai.Request, body []byte, wait time.Time,
+	key session.Key, request openai.Request, fields *chatFields, body []byte, wait time.Time,
 ) {
 	var turn *session.Turn
 	// ForwardQueued joins the producer before the handler releases the session.
@@ -186,7 +192,7 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
-		resp, err := h.callEngine(ctx, body)
+		resp, err := h.callEngine(ctx, h.engineBody(ctx, stream.ID, fields, body))
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
@@ -209,6 +215,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		writeError(w, http.StatusInternalServerError, "server_error", "Could not prepare the title request.")
 		return
 	}
+	body = h.engineBody(ctx, id, fields, body)
 	started := time.Now()
 	outcome := "engine_unavailable"
 	var streamErr error
