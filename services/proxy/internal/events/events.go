@@ -1,8 +1,6 @@
 // Typed event protocol for atlas-proxy.
 //
-// Mirrors the schema defined in atlas/events.py so the same Python
-// consumer (atlas/events.py) can read events from both v3-service
-// and atlas-proxy. The envelope shape is documented in docs/reference/API.md.
+// debug_format.schema.json defines the public event and saved turn formats.
 //
 // Architecture: a global pub/sub Broker. Producers (agent loop, tool
 // dispatch, etc.) call Emit() with an Envelope. Subscribers (SSE clients

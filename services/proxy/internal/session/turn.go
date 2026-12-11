@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 type messageRecord struct {
@@ -51,11 +52,11 @@ type Event struct {
 	Usage         *openai.Usage `json:"usage,omitempty"`
 }
 
-type RequestKind int
+type RequestKind = transcript.RequestKind
 
 const (
-	AgentTurn RequestKind = iota
-	SideCall
+	AgentTurn = transcript.AgentTurn
+	SideCall  = transcript.SideCall
 )
 
 type RetryKind string

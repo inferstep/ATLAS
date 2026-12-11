@@ -8,6 +8,8 @@ detected (not silently mis-parsed), and the round-trip
 """
 
 import io
+import json
+from pathlib import Path
 import re
 import urllib.request
 
@@ -50,6 +52,12 @@ def test_make_event_builds_every_legal_type_with_defaults(etype):
     assert "duration_ms" not in ev.to_dict()  # unset optional fields are left out
 
 
+def test_saved_turn_events_round_trip_through_the_python_reader():
+    record = Path(__file__).resolve().parents[1] / "contracts/api/fixtures/debug-turn.jsonl"
+    turn = json.loads(record.read_text(encoding="utf-8"))
+    assert [parse_envelope(event).to_dict() for event in turn["events"]] == turn["events"]
+
+
 def test_event_round_trips_through_compact_json_and_through_dict():
     ev = make_event("tool_result", "phase2", payload={"name": "edit_file", "success": True},
                     duration_ms=4523, timestamp=1.5)
@@ -82,6 +90,10 @@ VALID_ENVELOPE = {
                  id="unknown type"),
     pytest.param({**VALID_ENVELOPE, "timestamp": "not-a-number"}, "timestamp must be a number",
                  id="text timestamp"),
+    pytest.param({**VALID_ENVELOPE, "timestamp": True}, "timestamp must be a number", id="boolean timestamp"),
+    pytest.param({**VALID_ENVELOPE, "stage": 3}, "stage must be a string", id="numeric stage"),
+    pytest.param({**VALID_ENVELOPE, "event_id": ""}, "event_id", id="empty identifier"),
+    pytest.param({**VALID_ENVELOPE, "duration_ms": False}, "duration_ms", id="boolean duration"),
     pytest.param({**VALID_ENVELOPE, "payload": "not-an-object"}, "payload must be an object",
                  id="text payload"),
 ])

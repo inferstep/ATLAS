@@ -113,6 +113,21 @@
       ]
     },
     {
+      "id": "Name guard",
+      "red": [
+        "Name guard"
+      ],
+      "what": "a client name in an endpoint source file",
+      "shows": "client name OpenCode",
+      "action": "write",
+      "path": "services/proxy/internal/endpoint/canary_name.go",
+      "lines": [
+        "package endpoint",
+        "",
+        "// The canary names OpenCode in endpoint code."
+      ]
+    },
+    {
       "id": "go test (proxy)",
       "red": [
         "go test (proxy)"
@@ -136,6 +151,26 @@
         "",
         "// canaryNeverCalled is for the linter to report: nothing calls it.",
         "func canaryNeverCalled() {}"
+      ]
+    },
+    {
+      "id": "Transcript derivation",
+      "red": [
+        "Transcript derivation"
+      ],
+      "what": "a failing test in services/proxy/internal/transcript/canary_test.go",
+      "shows": "canary: this transcript test fails on purpose",
+      "action": "write",
+      "path": "services/proxy/internal/transcript/canary_test.go",
+      "lines": [
+        "package transcript",
+        "",
+        "import \"testing\"",
+        "",
+        "// Planted by scripts/canary.py for the canary pull request. Never merge it.",
+        "func TestCanaryMustFail(t *testing.T) {",
+        "\tt.Fatal(\"canary: this transcript test fails on purpose\")",
+        "}"
       ]
     },
     {

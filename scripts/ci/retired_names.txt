@@ -1,0 +1,1 @@
+# Add one literal name per line when the component leaves the repository.

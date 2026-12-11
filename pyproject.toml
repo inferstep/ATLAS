@@ -94,4 +94,5 @@ build-backend = "setuptools.build_meta"
 include = ["atlas*"]
 
 [tool.setuptools.package-data]
+atlas = ["debug_format.schema.json"]
 "atlas.commands" = ["chat_profile.json"]

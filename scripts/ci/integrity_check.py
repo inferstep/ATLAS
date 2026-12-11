@@ -59,7 +59,7 @@ GATE_FILES = (
     "tests/perf/budgets.json", "tests/replay/recordings/",
     "tests/infrastructure/gradle_wrapper_jar_sums.txt",
     "scripts/ci/integrity_check.py", "scripts/ci/code_health.py", "scripts/ci/production-readiness.py",
-    "scripts/ci/fix_tests.py",
+    "scripts/ci/fix_tests.py", "scripts/ci/name_guard.py", "scripts/ci/retired_names.txt",
     # The runner the evaluation task names are read from.
     str(TASK_SOURCE),
     "scripts/ci/checks_ran.py", "scripts/ci/change_base.py", "scripts/ci/queue_run.py", "scripts/ci/go_test_build.py",
