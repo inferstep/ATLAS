@@ -94,6 +94,7 @@ class _RunContext:
     stages: Dict[str, bool]
     stream_stages: bool
     first_reply: Optional[Dict[str, Any]] = None
+    turn: Optional[Dict[str, Any]] = None
 
 
 class _Probe(NamedTuple):
@@ -393,6 +394,35 @@ def _exit_with_first_reply(ctx):
     result["total_time_ms"] = (time.time() - ctx.start) * 1000
     result["events"] = ctx.events
     return result
+
+
+# The stages that a turn request does not run, by its start stage.
+_TURN_SKIPS = {
+    "pr_cot": ("probe", "budget_forcing", "early_exit", "allocation", "plansearch",
+               "divsampling", "sandbox_selection", "refinement"),
+    "refinement": ("probe", "budget_forcing", "early_exit", "allocation", "plansearch",
+                   "divsampling", "sandbox_selection", "pr_cot"),
+    "candidates": ("probe", "early_exit", "allocation"),
+}
+
+
+def _turn_failing(turn):
+    """The failed attempts of a turn as the FailingCandidate list of repair:
+    the last attempt alone for a pr_cot start, else each one, oldest first."""
+    failing = [FailingCandidate(index=i, code=f["code"], error_output=f["error"])
+               for i, f in enumerate(turn["failures"])]
+    return failing[-1:] if turn["start_stage"] == "pr_cot" else failing
+
+
+def _generation_problem(ctx):
+    """The problem text that PlanSearch and DivSampling get. For a turn
+    request, it also has the code and the error of each failed attempt,
+    oldest first, so that the new candidates do not repeat them."""
+    if ctx.turn is None:
+        return ctx.problem
+    attempts = [f"Failed attempt {n}:\n```\n{f['code']}\n```\nError:\n{f['error']}"
+                for n, f in enumerate(ctx.turn["failures"], start=1)]
+    return "\n\n".join([ctx.problem, *attempts, "Use a different approach than the failed attempts"])
 
 
 def _evaluate_probe(ctx, probe, _task):
@@ -803,7 +833,7 @@ def _test_and_select(ctx, run_pool, verified_sandbox, self_tests, _task):
 
 def _enter_repair(ctx, run_pool, task_type):
     """Phase 3's entry. With the budget spent, or for an interactive task
-    whose submitted baseline compiles (not for a first-reply caller), the
+    whose submitted baseline compiles (not for a first-reply or turn caller), the
     best so far is the result: it is returned. Else None, and repair runs."""
     check_client, emit, sandbox = ctx.check_client, ctx.emit, ctx.sandbox
     baseline_code, smoke_language, file_path = ctx.baseline_code, ctx.smoke_language, ctx.file_path
@@ -817,7 +847,7 @@ def _enter_repair(ctx, run_pool, task_type):
     # generations. An import comparison rejects observed regressions;
     # it does not prove requested features or justify relaxing this
     # rule. A compiling baseline is NOT necessarily a runnable app.
-    if task_type == "interactive" and baseline_code and ctx.first_reply is None:
+    if task_type == "interactive" and baseline_code and ctx.first_reply is None and ctx.turn is None:
         base_ok, _, _ = scoring.smoke_compile_check(
             baseline_code, sandbox, language=smoke_language, filename=file_path)
         if base_ok:

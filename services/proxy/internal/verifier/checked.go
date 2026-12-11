@@ -34,7 +34,16 @@ type Tools struct {
 // CheckedState gives the checked state of the open turn: the messages after the last user message.
 // Only client tool results set the state. The words of the model never do.
 func CheckedState(messages []openai.Message, tools Tools) State {
-	return checkTurn(messages, tools).state()
+	checks, _ := checkTurn(messages, tools)
+	return checks.state()
+}
+
+// FailedChecks gives the index in messages of each failed check result of the open turn, oldest first.
+// A failed check is a check run that fails and is the first deciding run of a changed file since
+// its last change. The same failing run again, with no change between, is no new failed check.
+func FailedChecks(messages []openai.Message, tools Tools) []int {
+	_, failed := checkTurn(messages, tools)
+	return failed
 }
 
 // checkRun is the deciding run of one changed file: the last check run that covers it.
@@ -46,10 +55,13 @@ type checkRun struct {
 // turnChecks holds, for each changed file, its deciding run, or nil when no run covers its last change.
 type turnChecks map[string]*checkRun
 
-func checkTurn(messages []openai.Message, tools Tools) turnChecks {
-	turn := messages[lastUserMessage(messages)+1:]
+// checkTurn also gives the index in messages of each failed check result (FailedChecks).
+func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
+	start := lastUserMessage(messages) + 1
+	turn := messages[start:]
 	history := transcript.Derive(turn, transcript.AgentTurn, nil)
 	checks := turnChecks{}
+	var failed []int
 	for _, result := range history.Facts {
 		call, ok := history.CallForResult(result)
 		if !ok || result.Text == nil {
@@ -63,10 +75,13 @@ func checkTurn(messages []openai.Message, tools Tools) turnChecks {
 			}
 		case call.Name == tools.Shell:
 			command := argument(call, "command")
-			checks.addRun(command, succeeded(*result.Text, true))
+			passed := succeeded(*result.Text, true)
+			if checks.addRun(command, passed) && !passed {
+				failed = append(failed, start+result.Message)
+			}
 		}
 	}
-	return checks
+	return checks, failed
 }
 
 func (checks turnChecks) state() State {
@@ -87,10 +102,11 @@ func (checks turnChecks) state() State {
 
 // addRun makes a check run the deciding run of each changed file that it covers.
 // A check run ran the program or its tests, and its line reports that exit status.
-func (checks turnChecks) addRun(command string, passed bool) {
+// It reports whether the run is the first deciding run of a file since the last change of that file.
+func (checks turnChecks) addRun(command string, passed bool) (first bool) {
 	evidence := shellcmd.ClassifyCommandEvidence(command)
 	if !evidence.Kind.Verifies() || evidence.Masked {
-		return
+		return false
 	}
 	words := commandWords(evidence.Covering)
 	// shortcut: no Go file is a candidate, because RunnerEntries reads the package folder to find
@@ -108,9 +124,11 @@ func (checks turnChecks) addRun(command string, passed bool) {
 		byTest := slices.ContainsFunc(words, func(word string) bool { return namesTestOf(word, file) }) ||
 			slices.Contains(discovered, file)
 		if named || byTest {
+			first = first || checks[file] == nil
 			checks[file] = &checkRun{passed: passed, byTest: byTest}
 		}
 	}
+	return first
 }
 
 // commandWords gives the words of the covering segments of a command.

@@ -50,6 +50,23 @@ type V3GenerateRequest struct {
 	// candidate 1 in place of V3's probe. nil sends no field. The 3.x
 	// callers never set it.
 	FirstReply *V3FirstReply `json:"first_reply,omitempty"`
+	// Turn asks for a later turn: the stage to start at and the failed
+	// attempts of the turn, oldest first. A request has FirstReply or Turn,
+	// not both. nil sends no field. The 3.x callers never set it.
+	Turn *V3Turn `json:"turn,omitempty"`
+}
+
+// V3Turn is the turn object of a V3GenerateRequest. StartStage is
+// "pr_cot", "refinement" or "candidates".
+type V3Turn struct {
+	StartStage string      `json:"start_stage"`
+	Failures   []V3Failure `json:"failures"`
+}
+
+// V3Failure is one failed attempt of a turn: its code and the exact error of its check run.
+type V3Failure struct {
+	Code  string `json:"code"`
+	Error string `json:"error"`
 }
 
 // V3FirstReply is the first_reply object of a V3GenerateRequest.

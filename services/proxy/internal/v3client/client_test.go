@@ -412,6 +412,43 @@ func TestGenerateStreamingSendsTheFirstReply(t *testing.T) {
 	}
 }
 
+// The turn object goes out in the shape the V3 service reads: the service's
+// own test posts the same request file.
+func TestGenerateStreamingSendsTheTurn(t *testing.T) {
+	var got map[string]interface{}
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
+	})
+	defer srv.Close()
+	fixture, err := os.ReadFile("../../../v3-service/testdata/turn_request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string]interface{}
+	if err := json.Unmarshal(fixture, &want); err != nil {
+		t.Fatal(err)
+	}
+	turn := &wire.V3Turn{StartStage: "refinement", Failures: []wire.V3Failure{
+		{Code: "import sys\nprint(sum(sys.stdin))\n", Error: "Traceback (most recent call last):\n" +
+			"  File \"solution.py\", line 2, in <module>\n    print(sum(sys.stdin))\n" +
+			"TypeError: unsupported operand type(s) for +: 'int' and 'str'\n"},
+		{Code: "import sys\nprint(totl)\n", Error: "Traceback (most recent call last):\n" +
+			"  File \"solution.py\", line 2, in <module>\n    print(totl)\n" +
+			"NameError: name 'totl' is not defined\n"},
+	}}
+	req := wire.V3GenerateRequest{FilePath: "solution.py", UserMessage: "Print the total of the numbers on stdin.", Turn: turn}
+
+	if _, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap, req, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(got["turn"], want["turn"]) {
+		t.Errorf("sent turn %v, want the turn of the file %v", got["turn"], want["turn"])
+	}
+}
+
 // The request id a caller passes travels to the service as a header, and a
 // call without one sends none: it joins a candidate pool to the request that
 // caused it.

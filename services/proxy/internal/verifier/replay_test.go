@@ -218,7 +218,7 @@ func turnKey(messages []openai.Message) string {
 func countClientResult(messages []openai.Message, check string, turn *turnEnd, counts *replayCounts) {
 	counts.ClientResults++
 	turn.eligible = turn.eligible || check == "pass"
-	checks := checkTurn(messages, openCode)
+	checks, _ := checkTurn(messages, openCode)
 	switch checks.state() {
 	case Failed:
 		counts.FailedStates.add(check)
