@@ -76,7 +76,10 @@ To delete saved conversations, stop the endpoint and delete the `sessions` direc
 The caller can set `session.Options.DataDir` to use another data directory.
 Set `session.Options.Retention` to change the idle interval. Set `session.Options.Disabled` to stop saving conversations.
 These settings apply to the Go package. The endpoint command will expose them when it connects the package.
-After a storage failure, the caller can continue with the incoming transcript. The status `store_off` reports the failure without including conversation text.
+The store checks each conversation directory before it removes it. A conversation directory that other accounts can access stays in place. The store still removes the other expired conversations.
+A cleanup that cannot check or remove a conversation directory writes one warning to the log. The warning contains no path, key or conversation text.
+The status `store_off` means that storage is disabled, the `sessions` directory cannot be used, or the latest write failed. The status contains no conversation text. A later turn that saves without error clears the status.
+After a failed write, the caller can continue with the incoming transcript. The failed turn keeps the status `store_off`.
 
 ## The decision records
 
