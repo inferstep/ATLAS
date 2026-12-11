@@ -77,14 +77,14 @@ def test_the_labels_of_the_steps_of_one_run(tmp_path):
     history = [task]
     results = {
         "c1": "data.csv\nnotes.txt",
-        "c2": '{"error":{"type":"tool.execution","message":"Could not find oldString in solve.py."}}',
+        "c2": '{"error":{"type":"tool.execution","message":"Could not find oldString in example_module.py."}}',
         "c3": '{"error":{"type":"unknown","message":"ripgrep execution failed"},"content":[]}',
         "c4": "a,b\n1,2",
         "c5": "a,b\n1,2",
         "c6": "Wrote file successfully.",
         "c7": "Wrote file successfully.",
     }
-    calls = [("c1", "glob", '{"pattern":"*"}'), ("c2", "edit", '{"filePath":"solve.py"}'),
+    calls = [("c1", "glob", '{"pattern":"*"}'), ("c2", "edit", '{"filePath":"example_module.py"}'),
              ("c3", "grep", '{"pattern":"total"}'), ("c4", "read", '{"filePath":"data.csv"}'),
              ("c5", "read", '{"filePath":"data.csv"}'), ("c6", "write", '{"filePath":"total.txt"}'),
              ("c7", "write", '{"filePath":"total.txt","content":"3"}')]

@@ -162,3 +162,113 @@ The private records and the private rows stay on the development server.
    `python3 scripts/eval/verifier_step_screen.py score sample.json --server <engine address> --out scores.jsonl`
 3. Make the report from the stored rows. It needs no model:
    `python3 scripts/eval/verifier_step_screen.py report sample.json scores.jsonl`
+
+## The result
+
+This section was written after the run, on 2026-12-11. The sections above stay as they were registered.
+
+### The run
+
+| Item | Value |
+|---|---|
+| Booking | One booking of 30 minutes on the development server |
+| Engine time | 3 min 39 s, from 11:39:48 to 11:43:27 UTC |
+| Score time | 170 s for 294 readings, after the known-case check |
+| Known-case check | Passed: both words were in the list, and the true case scored above the false case |
+| Model that answered | `gemma-4-12b-it-Q4_K_M.gguf` |
+| SHA-256 of the private scores | `665fd1babfd1e003095ce856e59ab9eb5deeb43d2429ce6e79e2c6e84bb8eaf1` |
+| SHA-256 of the private report | `907cbcca718197423a95955438e1f25dcaae720aa9be30dc9b0856431e749f52` |
+
+An earlier booking of the same day stopped after 3 seconds and wrote no score.
+The private start script asked the engine for its health before the engine listened, and curl did not try again after a reset connection.
+The fix changed only that start script: `curl --retry-all-errors` in place of `--retry-connrefused`. The sample and the scoring script did not change.
+
+The start script ran the engine in this form, with the settings of the table "The model and the engine":
+
+```sh
+docker run -d --gpus all -p 127.0.0.1::8080 -v "<model file>:/models/gemma-4-12b-it-Q4_K_M.gguf:ro" \
+  -e MODEL_PATH=/models/gemma-4-12b-it-Q4_K_M.gguf -e CONTEXT_LENGTH=16384 -e PARALLEL_SLOTS=1 \
+  -e KV_CACHE_TYPE_K=f16 -e KV_CACHE_TYPE_V=f16 -e BATCH_SIZE=1024 -e UBATCH_SIZE=1024 -e LLAMA_ARG_CACHE_RAM=0 \
+  ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033
+```
+
+### The counts by arm and class
+
+A step reaches when its score is -6.97 or more. The share counts only the steps with both readings.
+
+| Arm | Class | Steps | Missing readings | Reach | Share | 95 % interval by task | Tasks |
+|---|---|---|---|---|---|---|---|
+| Step statement | Good | 80 | 0 | 72 | 90 % | 84.0 % to 96.5 % | 14 |
+| Step statement | Bad | 67 | 0 | 32 | 47.8 % | 31.9 % to 65.5 % | 18 |
+| Result statement | Good | 80 | 0 | 33 | 41.3 % | 28.8 % to 51.3 % | 14 |
+| Result statement | Bad | 67 | 0 | 17 | 25.4 % | 17.1 % to 35.1 % | 18 |
+
+No reading is missing. Each of the 294 answers listed 5000 tokens, and P("yes") + P("no") was 0.966 or more in each answer.
+A second script, which does not import the scoring script, counted the same numbers from the private rows.
+
+### The decision
+
+**The rule fails.**
+
+- Each class has more than 60 steps with both readings, so the rule gives a verdict.
+- The good steps pass their part: 72 of 80 reach -6.97 (90 %). The rule needs 80 % or more.
+- The bad steps fail their part: 32 of 67 reach -6.97 (47.8 %). The rule allows 20 % or less.
+  The interval by task for the bad steps (31.9 % to 65.5 %) is above 20 % at each end.
+
+What this causes, as registered: in the middle of a task, the endpoint uses the scores only to rank the candidates. No threshold applies there.
+This experiment does not change the first-step tool calls and the text replies.
+
+### The counts by tool, step statement
+
+| Tool | Good | Good that reach | Bad | Bad that reach |
+|---|---|---|---|---|
+| edit | 4 | 2 | 40 | 14 |
+| read | 19 | 18 | 27 | 18 |
+| shell | 32 | 30 | 0 | 0 |
+| write | 25 | 22 | 0 | 0 |
+
+### The counts by task, step statement
+
+The tasks have numbers in place of names. The order is by the count of good steps.
+
+| Task | Good | Good that reach | Bad | Bad that reach |
+|---|---|---|---|---|
+| 1 | 10 | 10 | 1 | 0 |
+| 2 | 10 | 10 | 0 | 0 |
+| 3 | 10 | 9 | 6 | 6 |
+| 4 | 10 | 8 | 1 | 0 |
+| 5 | 10 | 8 | 0 | 0 |
+| 6 | 10 | 8 | 0 | 0 |
+| 7 | 5 | 5 | 4 | 3 |
+| 8 | 4 | 4 | 0 | 0 |
+| 9 | 3 | 3 | 3 | 2 |
+| 10 | 2 | 2 | 0 | 0 |
+| 11 | 2 | 2 | 0 | 0 |
+| 12 | 2 | 1 | 0 | 0 |
+| 13 | 1 | 1 | 1 | 1 |
+| 14 | 1 | 1 | 0 | 0 |
+| 15 | 0 | 0 | 10 | 1 |
+| 16 | 0 | 0 | 9 | 3 |
+| 17 | 0 | 0 | 7 | 3 |
+| 18 | 0 | 0 | 6 | 3 |
+| 19 | 0 | 0 | 5 | 4 |
+| 20 | 0 | 0 | 5 | 3 |
+| 21 | 0 | 0 | 3 | 2 |
+| 22 | 0 | 0 | 2 | 0 |
+| 23 | 0 | 0 | 1 | 1 |
+| 24 | 0 | 0 | 1 | 0 |
+| 25 | 0 | 0 | 1 | 0 |
+| 26 | 0 | 0 | 1 | 0 |
+
+### Observations and open questions
+
+These points describe the result. They do not change the rule, and no value comes from them.
+
+- Observation: with the result statement, only 33 of 80 good middle steps (41.3 %) reach -6.97.
+  So -6.97 with the result statement would stop most good middle steps too.
+- Observation: the bad reads reach more often (18 of 27) than the bad edits (14 of 40).
+  The bad edits alone also reach above 20 % (35 %).
+- Observation: the turn that the model scores shows the tool call, but not the result of that call. The result comes later.
+- Hypothesis, not tested: a read of a file that does not exist can look like a good step before its result is known.
+  Then part of the bad class is not visible as bad at the time of the score. A label that uses only the information before the step can test this.
+- The experiment does not show the cause of the high bad share. Possible causes are the statement, the view of the turn, the labels and the model. This report does not choose between them.
