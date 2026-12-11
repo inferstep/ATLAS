@@ -72,7 +72,7 @@ func withStages(t *testing.T, width, height, n int) tuiModel {
 }
 
 // One turn gets the configured context divided among the parallel slots; a
-// model-neutral 32768 when the launcher set neither.
+// model-neutral 32768 when neither variable is set.
 func TestConfiguredContextTokens(t *testing.T) {
 	cases := []struct {
 		name        string

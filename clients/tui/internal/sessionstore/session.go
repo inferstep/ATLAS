@@ -1,5 +1,5 @@
 // Package sessionstore is session persistence: the chat transcript is
-// written to a per-session JSON file so `atlas --continue` / `atlas --resume`
+// written to a per-session JSON file so `atlas-tui --continue` / `atlas-tui --resume`
 // can reload it later. The raw ChatMessage rows are stored verbatim so both
 // rendering (renderChatPane) and the /v1/agent history (buildChatHistory)
 // reconstruct exactly.
