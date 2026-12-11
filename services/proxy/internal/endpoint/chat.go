@@ -48,6 +48,7 @@ type ChatCompletions struct {
 	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
 }
 
+// Register adds the routes of the public interface (ADR 0022) to mux.
 func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Sessions == nil {
 		h.Sessions = session.NewStore(session.Options{Compaction: profiles.Compaction})
@@ -58,7 +59,11 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Logger == nil {
 		h.Logger = slog.Default()
 	}
-	mux.HandleFunc("POST "+chatPath, h.serve)
+	mux.HandleFunc("POST "+chatPath, h.keyed(h.serve))
+	mux.HandleFunc("GET /v1/models", h.keyed(h.models))
+	mux.HandleFunc("GET /events", h.keyed(serveEvents))
+	mux.HandleFunc("GET /health", health)
+	mux.HandleFunc("GET /ready", h.ready)
 	version := events.FormatVersion()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(headerContentType, "application/json")
@@ -88,12 +93,6 @@ type chatFields struct {
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(r) {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-		writeError(w, http.StatusUnauthorized, "authentication_error", "The API key is missing or wrong. Run `atlas key` to see the key.")
-		return
-	}
-
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "Could not read the request.")

@@ -128,6 +128,21 @@
       ]
     },
     {
+      "id": "Import boundary",
+      "red": [
+        "Import boundary"
+      ],
+      "what": "an import of a package of the 3.x agent loop in endpoint code",
+      "shows": "depends on github.com/itigges22/atlas-proxy/internal/workspacefs",
+      "action": "write",
+      "path": "services/proxy/internal/endpoint/canary_import.go",
+      "lines": [
+        "package endpoint",
+        "",
+        "import _ \"github.com/itigges22/atlas-proxy/internal/workspacefs\""
+      ]
+    },
+    {
       "id": "Protocol conformance",
       "red": [
         "Protocol conformance",
