@@ -22,9 +22,10 @@ type Choice struct {
 }
 
 type AssistantReply struct {
-	Role      string     `json:"role"`
-	Content   *string    `json:"content"`
-	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	Role             string     `json:"role"`
+	ReasoningContent string     `json:"reasoning_content,omitempty"`
+	Content          *string    `json:"content"`
+	ToolCalls        []ToolCall `json:"tool_calls,omitempty"`
 }
 
 // NewCompletion returns the selected reply and the usage reported by the engine.

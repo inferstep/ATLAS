@@ -26,11 +26,12 @@ func (p Progress) label() string {
 // SelectedReply contains only the chosen output. Keep tool argument fragments
 // in engine order with their original tool indices.
 type SelectedReply struct {
-	Candidate    int
-	Content      *string
-	ToolCalls    []ToolCallDelta
-	FinishReason string
-	Usage        Usage
+	Candidate          int
+	Content            *string
+	ToolCalls          []ToolCallDelta
+	FinishReason       string
+	Usage              Usage
+	HasCompletionCount bool // The engine supplied a count, including an explicit zero.
 }
 
 // WriteManaged sends progress while produce chooses a reply. produce must
