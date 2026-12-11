@@ -47,8 +47,8 @@ export function activate(context: vscode.ExtensionContext) {
 
 		// Moves the proxy + sandbox binds onto the open folder. It shells out
 		// to `atlas workspace align` rather than driving docker from here:
-		// that command wraps runtime._align_workspace, the same path `atlas
-		// tui` takes on launch, which recreates BOTH containers together.
+		// that command calls runtime._recreate_docker_proxy, which recreates
+		// BOTH containers together.
 		// Recreating one alone splits the binds and the agent goes
 		// split-brained with every health check still green.
 		vscode.commands.registerCommand('atlas.useThisFolder', async () => {
