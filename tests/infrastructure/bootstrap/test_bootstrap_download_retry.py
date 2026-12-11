@@ -57,8 +57,7 @@ def calls(folder):
 
 
 def run(folder, body, tries=None, wait="0"):
-    script = "set -euo pipefail\n" + LOGS + function("retry_download") + setting("PIP_NETWORK_ERROR") + setting(
-        "GO_NOT_A_NETWORK_ERROR") + setting("CURL_NOT_A_NETWORK_ERROR") + body
+    script = "set -euo pipefail\n" + LOGS + function("retry_download") + setting("PIP_NETWORK_ERROR") + body
     # The folder of the run, which the script makes at its start, is given here.
     (folder / "run").mkdir(exist_ok=True)
     env = {"PATH": f"{folder}:/usr/bin:/bin", "ATLAS_DOWNLOAD_WAIT_SECONDS": wait, "ATLAS_RUN_DIR": str(folder / "run")}
@@ -101,24 +100,6 @@ def test_a_download_that_fails_twice_and_then_passes_goes_on_with_two_retry_line
     pytest.param('--only-if "$PIP_NETWORK_ERROR"',
                  "NewConnectionError: Failed to establish a new connection: [Errno -3] Temporary failure in name resolution", 3,
                  id="pip-network-name-resolution"),
-    # A download that checks what it got: a file that fails its check is not tried again.
-    pytest.param('--not-if "$GO_NOT_A_NETWORK_ERROR"', "verifying github.com/x/y@v1.2.3: checksum mismatch", 1,
-                 id="go-failed-check-checksum-mismatch"),
-    pytest.param('--not-if "$GO_NOT_A_NETWORK_ERROR"', "SECURITY ERROR", 1, id="go-failed-check-security-error"),
-    pytest.param('--not-if "$GO_NOT_A_NETWORK_ERROR"', "go: errors parsing go.mod:", 1,
-                 id="go-failed-check-errors-parsing-go-mod"),
-    pytest.param('--not-if "$GO_NOT_A_NETWORK_ERROR"', "stream error: stream ID 5; INTERNAL_ERROR; received from peer", 3,
-                 id="go-network-stream-error"),
-    pytest.param('--not-if "$GO_NOT_A_NETWORK_ERROR"', "dial tcp: lookup proxy.golang.org: i/o timeout", 3,
-                 id="go-network-dial-timeout"),
-    # The Go download: an answer that the file is not there is the same on every try.
-    pytest.param('--not-if "$CURL_NOT_A_NETWORK_ERROR"',
-                 "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)", 3,
-                 id="curl-network-http2-stream-not-closed"),
-    pytest.param('--not-if "$CURL_NOT_A_NETWORK_ERROR"', "curl: (6) Could not resolve host: go.dev", 3,
-                 id="curl-network-host-lookup"),
-    pytest.param('--not-if "$CURL_NOT_A_NETWORK_ERROR"', "curl: (22) The requested URL returned error: 404", 1,
-                 id="curl-file-not-there-404"),
 ])
 def test_a_failing_step_is_tried_again_unless_its_error_is_the_same_on_every_try(tmp_path, option, says, tried):
     stand_in(tmp_path, fails=99, says=says)
@@ -194,63 +175,13 @@ def test_the_command_is_run_as_it_is_written_with_its_arguments(tmp_path):
     assert wrong.stdout.rstrip().endswith("status 2")
 
 
-@pytest.mark.parametrize("download_fails, download_says, build_fails, asked, says, last_line", [
-    pytest.param(0, "", 0,
-                 ["mod download", "build"], "OK atlas-tui built", "built", id="go-on-the-path-downloads-and-builds"),
-    pytest.param(2, "stream error: stream ID 5; INTERNAL_ERROR; received from peer", 0,
-                 ["mod download"] * 3 + ["build"], "OK atlas-tui built", "built", id="module-download-tried-again-then-one-build"),
-    pytest.param(0, "", 1,
-                 ["mod download", "build"], "undefined: missing", "not built", id="compile-error-not-tried-again"),
-    pytest.param(99, "dial tcp: lookup proxy.golang.org: i/o timeout", 0,
-                 ["mod download"] * 3, "atlas-tui build failed (exit 1)", "not built", id="modules-not-downloaded-build-not-started"),
-])
-def test_the_tui_build_tries_only_the_module_download_again(tmp_path, download_fails, download_says, build_fails, asked,
-                                                            says, last_line):
-    # The script's own build step, with a stand-in `go` that writes down what it was asked to do.
-    (tmp_path / "clients" / "tui").mkdir(parents=True)
-    (tmp_path / "home").mkdir()
-    (tmp_path / "go").write_text(f"""#!/bin/bash
-echo "$*" >> "{tmp_path}/go.asked"
-if [ "$1 $2" = "mod download" ]; then
-  n=$(grep -c '^mod download' "{tmp_path}/go.asked")
-  if [ "$n" -le {download_fails} ]; then echo "{download_says}" >&2; exit 1; fi
-  exit 0
-fi
-if [ "$1" = "build" ]; then
-  if [ {build_fails} = 1 ]; then echo "./main.go:9:2: undefined: missing" >&2; exit 1; fi
-  : > "$3"; chmod +x "$3"
-fi
-""", encoding="utf-8")
-    (tmp_path / "go").chmod(0o755)
-    # Like sudo, the stand-in for the target user's command gives that command a PATH of its own,
-    # which does not hold the stand-in go: the script must run the go it found itself.
-    done = run(tmp_path, function("build_atlas_tui") + 'run_as_target() { env PATH=/usr/bin:/bin "$@"; }\n'
-               + f'target_home_dir() {{ echo "{tmp_path}/home"; }}\n' + f'ATLAS_INSTALL_DIR="{tmp_path}"\n'
-               + 'build_atlas_tui && echo "built" || echo "not built"\n')
-    # The stand-in go is on the path only, not under /usr/local/go, and each go command found it.
-    assert [line.split(" -o ")[0] for line in (tmp_path / "go.asked").read_text().splitlines()] == asked
-    # Each new try of the module download prints one line.
-    assert len(retry_lines(done)) == asked.count("mod download") - 1
-    assert all("The Go module download failed (exit 1)" in line for line in retry_lines(done))
-    assert says in done.stdout
-    assert done.stdout.splitlines()[-1] == last_line
-    assert (tmp_path / "home" / ".local" / "bin" / "atlas-tui").exists() == (last_line == "built")
-
-
-def test_only_the_four_download_steps_go_through_the_retry_each_with_the_errors_it_tries_again():
+def test_only_the_two_download_steps_go_through_the_retry_each_with_the_errors_it_tries_again():
     after_the_helper = TEXT.split("\nretry_download() {", 1)[1]
     assert re.findall(r'retry_download "([^"]+)"', after_the_helper) == [
-        "The pip and setuptools download", "The download for the ATLAS CLI install", "The Go download",
-        "The Go module download"]
+        "The pip and setuptools download", "The download for the ATLAS CLI install"]
     assert dict(re.findall(r'retry_download "([^"]+)"((?: --[a-z-]+ \S+)*) -- ', after_the_helper)) == {
         "The pip and setuptools download": ' --only-if "$PIP_NETWORK_ERROR" --log "$ATLAS_RUN_DIR/atlas-pip.log"',
-        "The download for the ATLAS CLI install": ' --only-if "$PIP_NETWORK_ERROR"',
-        "The Go download": ' --not-if "$CURL_NOT_A_NETWORK_ERROR"',
-        "The Go module download": ' --not-if "$GO_NOT_A_NETWORK_ERROR"'}
-    # The build is not tried again, and it comes after the module download.
-    build = re.search(r"^.*'\$go_cmd' build -o '\$out'.*$", TEXT, re.M).group(0)
-    assert "retry_download" not in build
-    assert TEXT.index("'$go_cmd' mod download\"") < TEXT.index("'$go_cmd' build -o '$out'")
+        "The download for the ATLAS CLI install": ' --only-if "$PIP_NETWORK_ERROR"'}
 
 
 def test_the_wait_between_two_tries_is_kept(tmp_path):

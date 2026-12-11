@@ -5,8 +5,7 @@
 #   target_home_dir, run_as_target, ensure_target_profile_path, compose_files_args
 #   ATLAS_INSTALL_DIR, ATLAS_RUN_DIR, TARGET_USER, TARGET_UID, TARGET_GID, SUDO,
 #   PKG, GPU_VENDOR, DOCKER_PREFIX, BOLD, DIM, GREEN, CYAN, NC,
-#   GO_VERSION, GO_SHA256_AMD64, GO_SHA256_ARM64, PIP_NETWORK_ERROR,
-#   GO_NOT_A_NETWORK_ERROR, CURL_NOT_A_NETWORK_ERROR
+#   PIP_NETWORK_ERROR
 
 configure_checkout() {
     migrate_legacy_ghcr_owner
@@ -15,8 +14,6 @@ configure_checkout() {
     ensure_service_token
 
     install_atlas_cli || die "ATLAS CLI installation failed."
-    install_go || die "Go installation failed; atlas-tui cannot be built."
-    build_atlas_tui || die "atlas-tui build failed."
 }
 
 # Read a key's value from ./.env (first match, raw text after `=`).
@@ -196,7 +193,7 @@ ensure_service_token() {
 }
 
 install_atlas_cli() {
-    # The Python CLI (`atlas`, `atlas tui`, `atlas doctor`, `atlas tier`)
+    # The Python CLI (`atlas`, `atlas doctor`, `atlas tier`)
     # lives in the `atlas/` Python package. Without `pip install -e .`
     # the user has the repo on disk but no `atlas` command on PATH —
     # they hit "command not found" right after install completes.
@@ -246,7 +243,7 @@ install_atlas_cli() {
     fi
 
     # Ensure ~/.local/bin is on PATH for future shells. pip puts the
-    # `atlas` script there; without it on PATH, `atlas tui` says
+    # `atlas` script there; without it on PATH, `atlas` says
     # "command not found" until the user manually adds it. Append to the
     # target user's .bashrc only if it's not already present.
     local target_home
@@ -262,161 +259,6 @@ install_atlas_cli() {
         return 1
     fi
     return 0
-}
-
-install_go() {
-    # The TUI is a Go binary. services/proxy/go.mod requires 1.24+, clients/tui/go.mod
-    # requires 1.26+. With Go 1.21+ auto-toolchain (default), installing
-    # any 1.24+ is enough — Go transparently downloads the newer
-    # toolchain when building tui. We pick 1.24 as the install target
-    # since it's the proven floor and the smallest stable download.
-    local need_version="1.24"
-    local install_version="${ATLAS_GO_VERSION:-$GO_VERSION}"
-
-    # Already have new-enough Go? A previous bootstrap may have installed it
-    # under /usr/local/go while this non-login process still lacks that PATH.
-    local go_cmd=""
-    go_cmd=$(command -v go 2>/dev/null || true)
-    if [[ -z "$go_cmd" && -x /usr/local/go/bin/go ]]; then
-        go_cmd="/usr/local/go/bin/go"
-    fi
-    if [[ -n "$go_cmd" ]]; then
-        local cur
-        cur=$("$go_cmd" version 2>/dev/null | awk '{print $3}' | sed 's/^go//')
-        if [[ -n "$cur" ]]; then
-            # Compare major.minor only — patch is irrelevant for capability.
-            local cur_mm need_mm
-            cur_mm=$(echo "$cur" | awk -F. '{printf "%d.%d", $1, $2}')
-            need_mm=$(echo "$need_version" | awk -F. '{printf "%d.%d", $1, $2}')
-            if [[ "$(printf '%s\n%s\n' "$need_mm" "$cur_mm" | sort -V | head -1)" == "$need_mm" ]]; then
-                if [[ "$go_cmd" == /usr/local/go/bin/go ]]; then
-                    export PATH="/usr/local/go/bin:$PATH"
-                    ensure_target_profile_path '/usr/local/go/bin' 'export PATH="/usr/local/go/bin:$PATH"' \
-                        || { log_warn "could not persist /usr/local/go/bin on PATH"; return 1; }
-                fi
-                log_ok "Go $cur already installed (need $need_version+)"
-                return 0
-            fi
-            log_info "Go $cur is older than $need_version — installing $install_version…"
-        fi
-    else
-        log_info "Installing Go $install_version (required for atlas-tui)…"
-    fi
-
-    local arch go_sha256
-    case "$(uname -m)" in
-        x86_64)  arch="amd64"; go_sha256="$GO_SHA256_AMD64" ;;
-        aarch64) arch="arm64"; go_sha256="$GO_SHA256_ARM64" ;;
-        *) log_warn "Unsupported architecture for Go install: $(uname -m). Skipping — atlas-tui will need manual build."; return 1 ;;
-    esac
-
-    local go_file="go${install_version}.linux-${arch}.tar.gz"
-    # ATLAS_GO_SHA256 replaces the pin. Another version has no pin, so it needs ATLAS_GO_SHA256.
-    if [[ -n "${ATLAS_GO_SHA256:-}" ]]; then
-        # The value must be one 64-character hash. A bad value stops before the download.
-        if [[ ! "$ATLAS_GO_SHA256" =~ ^[0-9a-fA-F]{64}$ ]]; then
-            log_warn "ATLAS_GO_SHA256 is not 64 hexadecimal characters, so the Go download did not start."
-            log_warn "  Fix: set ATLAS_GO_SHA256 to the 64-character SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
-            return 1
-        fi
-        # sha256sum prints lowercase hashes, so the comparison uses lowercase too.
-        go_sha256="${ATLAS_GO_SHA256,,}"
-    elif [[ "$install_version" != "$GO_VERSION" ]]; then
-        log_warn "ATLAS_GO_VERSION=$install_version has no pinned SHA-256, so the Go download did not start."
-        log_warn "  Fix: set ATLAS_GO_SHA256 to the SHA-256 of $go_file from https://go.dev/dl/ and run this script again."
-        return 1
-    fi
-
-    local go_url="https://go.dev/dl/$go_file"
-    local tmp="$ATLAS_RUN_DIR/atlas-go.tar.gz"
-    log_info "  Downloading $go_url…"
-    if ! retry_download "The Go download" --not-if "$CURL_NOT_A_NETWORK_ERROR" -- curl --proto '=https' --tlsv1.2 -fL -# -o "$tmp" "$go_url"; then
-        log_warn "Go download failed — atlas-tui binary will need manual install."
-        log_warn "  Recovery: install Go from https://go.dev/dl/ then re-run this script."
-        return 1
-    fi
-    # Hash the file through standard input, so the file path is never read as a list entry.
-    if [[ "$(sha256sum < "$tmp")" != "$go_sha256  -" ]]; then
-        rm -f "$tmp"
-        log_warn "$go_file does not match the SHA-256 $go_sha256, so it was not unpacked."
-        log_warn "  Recovery: compare the SHA-256 with https://go.dev/dl/ and run this script again."
-        return 1
-    fi
-
-    $SUDO rm -rf /usr/local/go
-    $SUDO tar -C /usr/local -xzf "$tmp" \
-        || { log_warn "Go tarball extract failed."; return 1; }
-    rm -f "$tmp"
-
-    # Make Go available in this script's PATH for the build step that follows.
-    export PATH="/usr/local/go/bin:$PATH"
-
-    # Persist for the target user's future shells. Skip if already added.
-    ensure_target_profile_path '/usr/local/go/bin' 'export PATH="/usr/local/go/bin:$PATH"' \
-        || { log_warn "could not persist /usr/local/go/bin on PATH"; return 1; }
-
-    log_ok "Go installed: $(/usr/local/go/bin/go version | awk '{print $3}')"
-    return 0
-}
-
-build_atlas_tui() {
-    # Pre-build the TUI binary so `atlas tui` works immediately. The Python
-    # wrapper at atlas/commands/tui.py CAN build on first run, but it
-    # only does so silently — and if Go isn't on PATH for that shell yet
-    # (because .bashrc wasn't sourced) the user just gets "binary not found
-    # and Go is not available". Pre-building dodges both.
-    #
-    # The Go that install_go() checked or installed, found the same way: the
-    # one on the path, else the one under /usr/local/go.
-    local go_cmd
-    go_cmd=$(command -v go 2>/dev/null || true)
-    if [[ -z "$go_cmd" && -x /usr/local/go/bin/go ]]; then
-        go_cmd="/usr/local/go/bin/go"
-    fi
-    if [[ -z "$go_cmd" ]]; then
-        log_warn "Go not available — skipping atlas-tui build."
-        log_warn "  Recovery: cd $ATLAS_INSTALL_DIR/clients/tui && go build -o ~/.local/bin/atlas-tui ."
-        return 1
-    fi
-
-    local target_home
-    target_home=$(target_home_dir)
-    local bin_dir="$target_home/.local/bin"
-    local out="$bin_dir/atlas-tui"
-
-    log_info "Building atlas-tui (~30s, downloads Go modules first time)…"
-
-    # Ensure the bin dir exists and is owned by the target user.
-    run_as_target mkdir -p "$bin_dir" 2>/dev/null || return 1
-
-    # GOTOOLCHAIN=auto (Go 1.21+ default) handles the tui's go.mod
-    # requirement of Go 1.26+ — auto-downloads the newer toolchain even
-    # if the installed go is 1.24.
-    #
-    # The modules are downloaded in a step of their own, which is tried again
-    # when it fails. The build then needs no network, and a compile error is
-    # not tried again.
-    #
-    # Go is run by its full path: through sudo, the target user's command
-    # gets sudo's own PATH, which may not hold the Go found above.
-    set +e
-    retry_download "The Go module download" --not-if "$GO_NOT_A_NETWORK_ERROR" -- \
-        run_as_target sh -c "cd '$ATLAS_INSTALL_DIR/clients/tui' && '$go_cmd' mod download" | tee "$ATLAS_RUN_DIR/atlas-tui-build.log"
-    local rc=${PIPESTATUS[0]}
-    if [[ $rc -eq 0 ]]; then
-        run_as_target sh -c "cd '$ATLAS_INSTALL_DIR/clients/tui' && '$go_cmd' build -o '$out' ." 2>&1 | tee -a "$ATLAS_RUN_DIR/atlas-tui-build.log"
-        rc=${PIPESTATUS[0]}
-    fi
-    set -e
-
-    if [[ $rc -eq 0 && -x "$out" ]]; then
-        log_ok "atlas-tui built: $out"
-        return 0
-    else
-        log_warn "atlas-tui build failed (exit $rc). Log: $ATLAS_RUN_DIR/atlas-tui-build.log"
-        log_warn "  Recovery: cd $ATLAS_INSTALL_DIR/clients/tui && go build -o $out ."
-        return 1
-    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -866,9 +708,7 @@ print_ready_banner() {
     echo -e "${GREEN}${BOLD}╰─────────────────────────────────────────────╯${NC}"
     echo
     echo -e "  ${BOLD}Quick start${NC}"
-    echo -e "    ${DIM}# In any project directory you want to code in:${NC}"
-    echo -e "    ${CYAN}cd /path/to/your/project${NC}"
-    echo -e "    ${CYAN}atlas${NC}                   ${DIM}# launches the TUI chat UI${NC}"
+    echo -e "    ${CYAN}atlas${NC}                   ${DIM}# shows the endpoint state and the commands${NC}"
     echo
     echo -e "  ${BOLD}Diagnostics${NC}"
     echo -e "    ${CYAN}atlas doctor${NC}            ${DIM}# verify all services are healthy${NC}"

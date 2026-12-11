@@ -20,12 +20,10 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = [
     ROOT / "scripts" / "atlas-bootstrap.sh",
     ROOT / "scripts" / "install" / "install.sh",
-    ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh",
 ]
-PINS = ["CURL_NOT_A_NETWORK_ERROR", "DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "GO_VERSION", "GO_SHA256_AMD64",
-        "GO_SHA256_ARM64", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256", "NVIDIA_TOOLKIT_KEY_SHA256",
-        "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256", "NVIDIA_CUDA_RHEL9_REPO_SHA256",
-        "NVIDIA_CUDA_RHEL10_REPO_SHA256", "EPEL10_RELEASE_URL", "EPEL10_RELEASE_SHA256"]
+PINS = ["DOCKER_INSTALL_COMMIT", "DOCKER_INSTALL_SHA256", "EPEL9_RELEASE_URL", "EPEL9_RELEASE_SHA256",
+        "NVIDIA_TOOLKIT_KEY_SHA256", "NVIDIA_TOOLKIT_LIST_SHA256", "NVIDIA_TOOLKIT_REPO_SHA256",
+        "NVIDIA_CUDA_RHEL9_REPO_SHA256", "NVIDIA_CUDA_RHEL10_REPO_SHA256", "EPEL10_RELEASE_URL", "EPEL10_RELEASE_SHA256"]
 DOWNLOADED = "the downloaded file\n"
 DOWNLOADED_SHA256 = hashlib.sha256(DOWNLOADED.encode()).hexdigest()
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
@@ -226,46 +224,6 @@ def test_the_amd_driver_hint_names_the_release_9_package_only_on_release_9(tmp_p
     else:
         assert "https://rocm.docs.amd.com/projects/install-on-linux/en/latest/" in done.stdout
         assert "el9" not in done.stdout
-
-
-def go_stand_ins(folder):
-    # The machine is x86_64, so the amd64 pin applies. Its Go is too old, so install_go installs one.
-    stand_in(folder, "uname", "echo x86_64\n")
-    stand_in(folder, "go", 'echo "go version go1.20 linux/amd64"\n')
-    curl_stand_in(folder)
-
-
-@pytest.mark.parametrize("settings", [
-    pytest.param({}, id="the-pinned-sha256"),
-    pytest.param({"ATLAS_GO_SHA256": "0" * 64}, id="atlas-go-sha256"),
-])
-def test_a_go_archive_that_does_not_match_its_sha256_is_removed_and_not_unpacked(tmp_path, settings):
-    go_stand_ins(tmp_path)
-    done = run(tmp_path, function("install_go") + 'install_go || echo "install_go returned $?"\n', **settings)
-    assert done.stdout.splitlines()[-1] == "install_go returned 1", done.stdout + done.stderr
-    assert ".linux-amd64.tar.gz does not match the SHA-256" in done.stdout
-    assert not (tmp_path / "run" / "atlas-go.tar.gz").exists()
-    # Nothing ran as root: /usr/local/go was not removed, and the archive was not unpacked.
-    assert not (tmp_path / "sudo.calls").exists()
-
-
-def test_another_go_version_without_atlas_go_sha256_stops_before_the_download(tmp_path):
-    go_stand_ins(tmp_path)
-    done = run(tmp_path, function("install_go") + 'install_go || echo "install_go returned $?"\n', ATLAS_GO_VERSION="1.27.3")
-    assert done.stdout.splitlines()[-1] == "install_go returned 1", done.stdout + done.stderr
-    assert ("Fix: set ATLAS_GO_SHA256 to the SHA-256 of go1.27.3.linux-amd64.tar.gz from https://go.dev/dl/"
-            in done.stdout)
-    assert not (tmp_path / "curl.calls").exists()
-
-
-def test_another_go_version_is_unpacked_when_it_matches_atlas_go_sha256(tmp_path):
-    go_stand_ins(tmp_path)
-    done = run(tmp_path, function("install_go") + "ensure_target_profile_path() { :; }\ninstall_go\n",
-               ATLAS_GO_VERSION="1.27.3", ATLAS_GO_SHA256=DOWNLOADED_SHA256)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "https://go.dev/dl/go1.27.3.linux-amd64.tar.gz" in (tmp_path / "curl.calls").read_text()
-    archive = tmp_path / "run" / "atlas-go.tar.gz"
-    assert (tmp_path / "sudo.calls").read_text().splitlines() == ["rm -rf /usr/local/go", f"tar -C /usr/local -xzf {archive}"]
 
 
 @pytest.mark.parametrize(("distro", "pin"), [

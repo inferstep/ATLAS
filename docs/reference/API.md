@@ -1501,7 +1501,7 @@ cwd for a locally-spawned proxy). `containerized` is `true` when
 a container runtime's marker file exists (`/.dockerenv` for Docker,
 `/run/.containerenv` for Podman) or `KUBERNETES_SERVICE_HOST` is set (a
 Kubernetes or K3s pod); `working_dir` is not a container signal, since
-the local launcher sets it too.
+a proxy outside a container can set it too.
 
 This endpoint requires the service token like any other route — it
 discloses a host filesystem path, so it is deliberately **not** in the
@@ -1542,6 +1542,6 @@ A minimal client needs four things (plus one header), and two more are optional:
    unreachable response as "can't tell" — older proxies won't have
    this route yet.
 
-The TUI ([atlas tui](CLI.md)) is a Go reference implementation — its `model.go`/`events.go` show how to handle every event type, and `panes.go` shows one approach to rendering them. Browse `clients/tui/` in the repo for a complete worked example. The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
+The TUI ([atlas-tui](CLI.md#the-terminal-interface)) is a Go reference implementation — its `model.go`/`events.go` show how to handle every event type, and `panes.go` shows one approach to rendering them. Browse `clients/tui/` in the repo for a complete worked example. The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
 
 This document and the TUI source are the canonical reference for building a client.
