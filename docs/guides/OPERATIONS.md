@@ -455,7 +455,7 @@ What actually holds state, where it lives, and what losing it costs.
 | Lens/ASA bundles | `services/geometric-lens/geometric_lens/models/` + `models/*.gguf(.model)` | Published bundles re-download; **locally-trained calibration does not** | copy the dir after any `atlas lens build` |
 | Lens training data | `benchmark/results/` | Lose the ability to rebuild calibration from your own bench runs | copy before pruning |
 | TUI sessions | `<user cache dir>/atlas-tui/sessions/` (`~/.cache/atlas-tui/sessions/` on Linux, `~/Library/Caches/atlas-tui/sessions/` on macOS) | Lose `--resume` history | copy the dir |
-| Secrets | `secrets/` (`service-token`, `api-keys.json`) | Clients need new API keys | copy the dir (`atlas init` makes new ones) |
+| Secrets | `secrets/` (`service-token`, `api-keys.json`), and `secrets/endpoint-key` on installations with an endpoint client key | Clients need new API keys. If you lose `secrets/endpoint-key` and cannot restore it, update each endpoint client with the replacement from `atlas key --new`. | copy the dir (`atlas init` makes new ones) |
 | V3 telemetry | the `v3-telemetry` volume | Lose the pipeline's stage records | copy the volume's contents |
 | Upgrade restore points | `.atlas-upgrade/` | Lose `atlas rollback`'s target and the `.env` backups | copy the dir |
 | Diagnostic captures | `diagnostics/` (`ATLAS_DIAGNOSTIC_HOST_DIR`) | Lose captures taken with `ATLAS_SHADOW_CAPTURE` | copy the dir |
