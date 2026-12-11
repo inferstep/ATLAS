@@ -155,7 +155,9 @@ class V3PipelineService:
                 reads it. A reply that passed its gates with a score at or
                 above the deliver threshold leaves at once, unchecked
                 (_exit_with_first_reply); otherwise its code is candidate 1
-                in place of the probe.
+                in place of the probe. With it, baseline_code is no
+                candidate, and a run that ends on no code or on the
+                baseline_code bytes returns phase_solved "no_replacement".
 
         Writes one pipeline-summary telemetry line per task (fail-soft;
         see _write_pipeline_summary) around the actual pipeline body.
@@ -189,6 +191,15 @@ class V3PipelineService:
                 request_identity=adapters.RequestIdentity(
                     request_id=trace_request_id or "",
                     invocation_id=v3_invocation_id or ""))
+            # A first-reply caller never gets the old file back as its answer.
+            # Only byte-equal counts: a white-space change can be the request.
+            code = result.get("code") or ""
+            if (first_reply is not None and result.get("phase_solved") != "first_reply"
+                    and (not code or code == baseline_code)):
+                result.update(passed=False, code="", phase_solved="no_replacement",
+                              verification_evidence=[])
+                result.pop("evidence_record", None)
+                result.pop("contract_selection", None)
             _ensure_delivered_evidence(result, file_path=file_path, problem=problem)
             return result
         except Exception as e:

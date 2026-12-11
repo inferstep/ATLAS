@@ -87,7 +87,7 @@ class FakeEngine(BaseHTTPRequestHandler):
         user = "".join(m["content"] for m in body["messages"] if m["role"] == "user")
         stage = stage_of(user, body["temperature"])
         FakeEngine.requests.append({
-            "stage": stage, "system": system,
+            "stage": stage, "system": system, "user": user,
             "request_id": self.headers.get(adapters.REQUEST_ID_HEADER, ""),
             "invocation_id": self.headers.get(adapters.INVOCATION_ID_HEADER, ""),
         })

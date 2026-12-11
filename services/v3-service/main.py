@@ -410,7 +410,8 @@ class V3Handler(BaseHTTPRequestHandler):
                                       passed, consensus by agreement alone,
                                       incumbent when the caller's own bytes
                                       held (code is then those bytes),
-                                      first_reply when it left unchecked
+                                      first_reply when it left unchecked,
+                                      no_replacement when only the old file passed (code "")
             candidates_tested: int
             winning_score: float
             total_tokens: int
@@ -560,10 +561,11 @@ class V3Handler(BaseHTTPRequestHandler):
 
     def _write_generate_result(self, result, baseline_code):
         """The final result of /v3/generate: the baseline when the run gave no
-        code, the response fields, and the evidence envelope."""
+        code (not for no_replacement), the response fields, and the evidence
+        envelope."""
         # If baseline code was provided and pipeline didn't produce anything better,
         # use the baseline
-        if not result.get("code") and baseline_code:
+        if not result.get("code") and baseline_code and result.get("phase_solved") != "no_replacement":
             result["code"] = baseline_code
             result["phase_solved"] = "baseline"
 
@@ -576,6 +578,8 @@ class V3Handler(BaseHTTPRequestHandler):
         evidence_envelope, evidence_unavailable = None, ""
         if result.get("phase_solved") == "first_reply":
             evidence_unavailable = "the first-reply exit delivered the reply with no V3 check"
+        elif result.get("phase_solved") == "no_replacement":
+            evidence_unavailable = "no_replacement: no candidate other than the old file passed"
         try:
             evidence_envelope = adapters.evidence_envelope(
                 result, delivered_code=result.get("code", ""))
