@@ -78,3 +78,75 @@ It gives 36 layers, a hidden size of 2,560, an intermediate size of 9,728, 8 key
 
 The sum is 1,039 MiB above the card, and the weights do not fit the free disk of their folder.
 **The critic has no score.** The run downloaded nothing more of the critic, and it has no score file of the critic.
+
+## The engine
+
+The self-check and the control ran on the stock `llama-server` of the round: llama.cpp build 12921, from the image `sha256:850ad22bd543f224daf57c2c33969ef2e47eb02061f6b4f5cca915b31bd4f3c6`.
+The binary has the SHA-256 `45b370fdcc1f003c9c4b5d2cd7787a4ed501eeb0163dfbac78e34ce714d3624d`.
+The runtime image is `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb`.
+The model file has the SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`, as in the registration.
+The start log of each booking has the line `build 12921 (08dc1cea9) with GNU 14.2.0 for Linux x86_64`.
+The flags are the flags of the round, and `--cache-ram 0` from decision (g).
+Before the first score, each booking checked 2 slots of 32,768 tokens and more than 4,096 MiB of the engine on the card.
+Each booking also sent one toy request with the parameters of the self-check, and got 5,000 top tokens.
+
+GLiDE-0.4B ran on 4 processor cores in its image `sha256:8ea938bb9bf3d1198db8310f6958a425315435169be80a82b26b305dd95900ad`, with no network and outside a booking.
+
+## The bookings
+
+Each booking ran under `gemba-gpu-run --on-vm`. The start is the time when the booking got the card.
+
+| Booking | Minutes asked | Start (UTC) | End (UTC) | Work |
+|---|---:|---|---|---|
+| `gpu-JCD2TZ` | 120 | 11:37:27 | 11:39:22 | The engine start, the toy request and 63 reads of the self-check with the text. Then the kernel stopped the engine (decision (g)). |
+| `gpu-FV7KCM` | 120 | 12:58:43 | 13:25:08 | The engine start, the toy request, the 63 keys of the check of decision (g), and the remaining reads of the three self-check files. |
+
+The two bookings used 1,700 seconds: 0.47 GPU hours of the budget of 25 hours.
+The scores used 0.47 of their 5 hours. The candidates used 0 of their 20 hours, because the run made no candidate.
+After the first booking, the scorer continued from the 63 saved keys. No key has two lines in a score file.
+
+The check of decision (g) scored the 63 keys of the first booking again with `--cache-ram 0`.
+Each of the 63 values is the same as the saved value, so the largest difference is 0. The check file has the SHA-256 `a46fcf12b83c32963036eb2e421d3607033ece0d3dd9d93b2dc5aaf7fd0a2ac6`.
+
+## The score files
+
+Each file has one line for each key of the label file. "Missing", "other" and "repeated" count the keys that are not in the file, the keys that are not in the label file and the keys with more than one line.
+No file has a missing, other or repeated key, and no line has the value null.
+
+| File | Arm | Lines | Missing | Other | Repeated | Null | SHA-256 | First score (UTC) |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| `free-facts.jsonl` | The free facts | 1,048 | 0 | 0 | 0 | 0 | `a32f51b84e6d3c5e6305a3d6b7000b08d477e404574ad99412d76e2110683ca0` | 10:51:05 |
+| `gate.jsonl` | The checked-fact gate | 1,048 | 0 | 0 | 0 | 0 | `90cf5eb52cc284a26475466409677954ddfa976ab9ef878226fde496876a23e3` | 10:51:12 |
+| `self-check-text.jsonl` | The self-check with the text | 1,048 | 0 | 0 | 0 | 0 | `e55ed2310528ebb2084f6675a598dca3de6e6a3dadb534efc117dc0a442b0a08` | 11:38:38 |
+| `self-check-calls.jsonl` | The self-check with the tool calls only | 1,048 | 0 | 0 | 0 | 0 | `fe9691f894c8fc37b737bb3279ba65f6bf2152af85ad14e8acf79c312e85e29a` | 13:14:18 |
+| `control.jsonl` | The control (the task text only) | 1,048 | 0 | 0 | 0 | 0 | `7d4bb65ed17e5b2db915a32b9f502735a4b38f17aac0e39ff62b979deb8f6389` | 13:09:11 |
+| `glide-text.jsonl` | GLiDE-0.4B with the text | 1,048 | 0 | 0 | 0 | 0 | `2c8aa73536fad8a49e1d34011769267c5a428d49698c7901765e018c3e2d2532` | 10:56:46 |
+| `glide-calls.jsonl` | GLiDE-0.4B with the tool calls only | 1,048 | 0 | 0 | 0 | 0 | `5cc59ece07ae916c92e4be246972be196fd3cd2c9a4fe7e12e89570d88b9703e` | 13:20:43 |
+
+The critic has no score file (see "The critic").
+
+| Registered count | Self-check with the text | Self-check with the tool calls only | Control |
+|---|---:|---:|---:|
+| Reads with "yes" or "no" not in the 20 top tokens | 0 | 0 | 49 |
+| Mean of P(yes) + P(no) | 0.9992 | 0.9708 | 0.6005 |
+
+The GLiDE inputs with more than 7,999 tokens: 0 with the text, 0 with the tool calls only.
+
+## Step B
+
+`route_decision` ran with no T4 value over the 218 outputs with the result statement: 47 good and 171 bad.
+Arm h is the self-check with the text, the gate and the free facts. The self-check alone has no gate.
+The free facts at the limit of line 1 send 17 of the 171 bad outputs (0.099).
+
+| Line | Limit | Arm h | Self-check alone | Arm h, tool calls only (decides nothing) |
+|---|---|---:|---:|---:|
+| 1: good outputs sent | at most 0.05 | 0.277 (13 of 47) | 0.277 (13 of 47) | 0.553 (26 of 47) |
+| 1: bad outputs sent | at least 0.30 | 0.579 (99 of 171) | 0.573 (98 of 171) | 0.579 (99 of 171) |
+| 2: bad outputs sent above the free facts | at least 0.10 | 0.480 | 0.474 | 0.480 |
+| 3: good share of the delivered outputs | at least 0.90 | 0.318 (34 of 107) | 0.318 (34 of 107) | 0.226 (14 of 62) |
+| Decision | | fail | fail | fail |
+
+**Selection: not run: arm h failed step B on T3.**
+Line 1 failed: arm h sends 0.277 of the good outputs to more stages, and the limit is 0.05. Line 3 failed: 0.318 of the delivered outputs are good, and the limit is 0.90.
+Line 2 holds, and the bad-output part of line 1 holds. Line 4 has no value: T4 has 0 of 49 eligible requests.
+The run made no candidate, used no GPU hour for candidates and added no candidate code. This record gives no analysis after the decision lines.
