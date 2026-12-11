@@ -42,6 +42,14 @@ func (s Stream) ForwardQueued(ctx context.Context, w http.ResponseWriter, wait f
 // ErrEngineRejected identifies a chat rejection after the stream headers were sent.
 var ErrEngineRejected = errors.New("the engine rejected the request")
 
+// The client sees this when an engine read fails. The request log keeps the read error.
+const engineStoppedMessage = "The engine stopped before the reply was complete."
+
+// ErrEngineStopped marks a failed read of an engine reply. Its text is the message for the client.
+//
+//lint:ignore ST1005 The text is the exact message for the client. Wrapped forms of it go only to the request log.
+var ErrEngineStopped = errors.New(engineStoppedMessage)
+
 func (s Stream) readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent) (last streamEvent, err error) {
 	// The body arrives after the writer starts. Close it even if cancellation races with its arrival.
 	closeBody := sync.OnceValue(resp.Body.Close)
@@ -57,7 +65,7 @@ func (s Stream) readQueuedResponse(ctx context.Context, resp *http.Response, sen
 	// Keep the engine's error fields, including context limits. Compact JSON fits one data line.
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return streamEvent{}, err
+		return streamEvent{clientErr: engineStoppedMessage}, err
 	}
 	if !s.inspectEngineData(body) {
 		return streamEvent{}, ErrEngineRejected
@@ -95,7 +103,7 @@ func (s Stream) readEngineFrame(reader *bufio.Reader, data *bytes.Buffer) (strea
 			if errors.Is(err, io.EOF) {
 				err = io.ErrUnexpectedEOF
 			}
-			return streamEvent{}, false, err
+			return streamEvent{clientErr: engineStoppedMessage}, false, err
 		}
 		line := bytes.TrimRight(frame.Bytes()[start:], "\r\n")
 		if len(line) == 0 {
@@ -148,8 +156,8 @@ func (s Stream) terminalData(data []byte) (bool, error) {
 func (s Stream) inspectEngineData(data []byte) (hasError bool) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) == nil {
-		if s.RecordTimings != nil && fields["timings"] != nil {
-			s.RecordTimings(fields["timings"])
+		if s.Observe != nil {
+			s.Observe(fields)
 		}
 		return bytes.HasPrefix(fields["error"], []byte("{"))
 	}

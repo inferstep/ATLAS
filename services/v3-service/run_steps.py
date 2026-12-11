@@ -93,6 +93,7 @@ class _RunContext:
     result: Dict[str, Any]
     stages: Dict[str, bool]
     stream_stages: bool
+    first_reply: Optional[Dict[str, Any]] = None
 
 
 class _Probe(NamedTuple):
@@ -367,6 +368,28 @@ def _check_incumbent(ctx, verified_sandbox, _task, probe_code):
             result["events"] = events
             return incumbent, result
     return incumbent, None
+
+
+def _exit_with_first_reply(ctx):
+    """The finished run when the caller's first reply may leave unchecked,
+    else None. It leaves when it passed the caller's gates, its score is at
+    or above the deliver threshold, and the early_exit stage is on. V3
+    checked nothing, so the result holds no evidence record."""
+    reply = ctx.first_reply
+    if reply is None or not reply["gates_passed"] or "score" not in reply:
+        return None
+    # A plain >= on two numbers of one unit: negative scores work.
+    if reply["score"] < reply["deliver_threshold"] or not _start_stage(ctx, "early_exit"):
+        return None
+    ctx.emit("first_reply_pass", "The first reply passed its gates and score — returning it")
+    result = ctx.result
+    result["passed"] = True
+    result["code"] = reply["code"]
+    result["phase_solved"] = "first_reply"
+    result["candidates_generated"] = 1
+    result["total_time_ms"] = (time.time() - ctx.start) * 1000
+    result["events"] = ctx.events
+    return result
 
 
 def _evaluate_probe(ctx, probe, _task):

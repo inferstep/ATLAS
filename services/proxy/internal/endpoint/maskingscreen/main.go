@@ -51,7 +51,7 @@ func main() {
 		Sessions: session.NewStore(session.Options{DataDir: *data}),
 		Logger:   slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		Masking:  *masking, ContextTokens: contextTokens, OutputTokens: outputTokens,
-		CompactionPrompts: profiles.CompactionPrompts,
+		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil {

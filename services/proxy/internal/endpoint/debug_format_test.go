@@ -116,6 +116,28 @@ func savedTurn(t *testing.T) map[string]any {
 	return turn
 }
 
+// The record reader tests use this session of three turns.
+func TestDebugFormatSavedSession(t *testing.T) {
+	schema := jsonschema.NewCompiler().MustCompile(debugSchema + "#/$defs/turn")
+	raw, err := os.ReadFile("../../../../tests/contracts/api/fixtures/debug-session.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 turns, got %d", len(lines))
+	}
+	for number, line := range lines {
+		var turn any
+		if err := json.Unmarshal(line, &turn); err != nil {
+			t.Fatalf("line %d: %v", number+1, err)
+		}
+		if err := schema.Validate(turn); err != nil {
+			t.Fatalf("line %d: %v", number+1, err)
+		}
+	}
+}
+
 func TestDebugFormatSavedTurnAndVersion(t *testing.T) {
 	schema := jsonschema.NewCompiler().MustCompile(debugSchema)
 	turn := savedTurn(t)

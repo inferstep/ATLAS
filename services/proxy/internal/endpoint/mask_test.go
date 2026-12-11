@@ -450,24 +450,26 @@ func TestMaskingLeavesOtherRequests(t *testing.T) {
 	summary := marshal(t, map[string]any{"model": "test-model", "messages": []any{
 		map[string]any{"role": "system", "content": "help"},
 		map[string]any{"role": "user", "content": "The conversation as text"},
-		map[string]any{"role": "user", "content": profiles.CompactionPrompts[0] + " so far."},
+		map[string]any{"role": "user", "content": profiles.Compaction.SummaryPrompts[0] + " so far."},
 	}})
 	for _, tc := range []struct {
-		name    string
-		body    []byte
-		records int
+		name       string
+		body       []byte
+		records    int
+		compaction bool
 	}{
-		{"chat without tools", chat, 0},
-		{"title call", title, 0},
-		{"unknown request", []byte(`{"messages":"not a list","tools":[{}]}`), 0},
-		{"summary request without tools", summary, 1},
+		{"chat without tools", chat, 0, false},
+		{"title call", title, 0, false},
+		// The tools decode, so the request is checked, and the engine gets it unchanged.
+		{"unknown request", []byte(`{"messages":"not a list","tools":[{}]}`), 1, false},
+		{"summary request without tools", summary, 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
 			var log bytes.Buffer
 			server := newChatServer(t, ChatCompletions{
 				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
-				Masking: true, ContextTokens: 32768, TitleSystemPrompt: profiles.TitlePrompt, CompactionPrompts: profiles.CompactionPrompts,
+				Masking: true, ContextTokens: 32768, TitleSystemPrompt: profiles.TitlePrompt, CompactionPrompts: profiles.Compaction.SummaryPrompts,
 			})
 
 			postChat(t, server, "Bearer client", tc.body)
@@ -480,7 +482,7 @@ func TestMaskingLeavesOtherRequests(t *testing.T) {
 				t.Errorf("engine received a masked request\n%s", sent)
 			}
 			records := maskRecords(t, &log)
-			if len(records) != tc.records || tc.records == 1 && (records[0].Outcome != "unchanged" || !records[0].Compaction) {
+			if len(records) != tc.records || tc.records == 1 && (records[0].Outcome != "unchanged" || records[0].Compaction != tc.compaction) {
 				t.Errorf("mask records = %+v", records)
 			}
 		})
@@ -492,14 +494,14 @@ func TestMaskingCompactionCall(t *testing.T) {
 		body := agentRequest(readStep("call_1", "big.go", oldest),
 			readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n"))
 		delete(body, "tools")
-		body["messages"] = append(body["messages"].([]any), map[string]any{"role": "user", "content": profiles.CompactionPrompts[1] + "."})
+		body["messages"] = append(body["messages"].([]any), map[string]any{"role": "user", "content": profiles.Compaction.SummaryPrompts[1] + "."})
 		return marshal(t, body)
 	}
 	engine, chats := startEngine(t, http.StatusOK, `{"choices":[]}`)
 	var log bytes.Buffer
 	server := newChatServer(t, ChatCompletions{
 		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
-		Masking: true, ContextTokens: 32768, CompactionPrompts: profiles.CompactionPrompts,
+		Masking: true, ContextTokens: 32768, CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	})
 
 	postChat(t, server, "Bearer client", request(strings.Repeat("old line\n", 2000)))

@@ -283,6 +283,25 @@ A saved event uses the live envelope with a measured activity in its payload.
 An ordinary record contains only the fields that the format permits.
 With explicit debug capture, the turn can name a separate request file in the session directory.
 
+The endpoint writes saved turns only when its session store is on.
+Each session has the folder `<data folder>/sessions/<session key>/`. The default data folder is `~/.local/share/atlas`.
+The folder permits only its owner (mode 0700), and each file has mode 0600.
+The endpoint appends each finished turn as one line to the file `record`. Requests without tools get no record.
+
+A turn starts with a request when no turn is open.
+A reply with tool calls keeps the turn open, and the next request of the same task joins the turn.
+A reply without tool calls ends the turn with the outcome `not_verified`.
+An engine error or a form check failure ends the turn with `failed`.
+A lost client, or a new user message while a turn is open, ends the turn with `stopped`.
+The file `open-turn` holds the requests of the open turn until the endpoint writes the turn.
+A turn that stays open after a tool-call reply stays in `open-turn` until the session is deleted.
+
+The debug capture is off by default. The Go field `SaveEngineRequests` of the endpoint turns it on.
+When it is on, the endpoint appends each request body that it sends to the engine to the file `requests`.
+The turn then names this file in `debug.request_file`.
+The `requests` file holds the full messages. The `record` file never holds them.
+Use [`atlas record`](CLI.md#read-the-saved-turns) to read the saved turns.
+
 #### Event types
 
 ##### `stage_start`
@@ -686,6 +705,8 @@ All fields are optional, but a request without `file_path` and `baseline_code` g
 
 `stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
 
+`first_reply` is an optional object that gives the model's own first reply to V3, for example `{"code": "print(1)\n", "gates_passed": true, "score": -1.5, "deliver_threshold": -1.5}`. `code` is the file text after the model's call, and `gates_passed` is the result of the caller's response gates. `score` is the turn verifier score of the reply, and `deliver_threshold` is the score that a reply needs. Both are plain numbers in the same unit, and they can be negative. A request with `score` must also have `deliver_threshold`. A value that is not of this shape gets HTTP 400, also an unknown key, a boolean, `NaN` or `Infinity` as a number. When `gates_passed` is true, `score` is at or above `deliver_threshold` and the `early_exit` stage is on, the run stops before any model call. The response then has `code` byte for byte, `passed` true, `phase_solved` `first_reply` and `candidates_tested` 1. V3 checked nothing in that case, so `evidence` is null and `evidence_unavailable_reason` says why. Any other reply is the first candidate in place of V3's own probe, and the run continues as usual. With `first_reply`, the `probe` stage record says `the first reply was supplied`, unless the request switched the stage off.
+
 **Response (SSE stream):**
 ```
 data: {"stage": "probe", "detail": "Generating probe candidate..."}
@@ -706,7 +727,7 @@ data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_test
 data: [DONE]
 ```
 
-`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `consensus` by agreement alone; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
+`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `consensus` by agreement alone; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `first_reply` when the caller's `first_reply` left with no V3 check; `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
 
 Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels) — the proxy bridge fans these out into the dedicated `v3_*` events on `/v1/agent`. Stages the bridge has no dedicated event for flow through `v3_progress` as one `message` line.
 

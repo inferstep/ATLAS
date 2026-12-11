@@ -89,8 +89,8 @@ requests for the discussion and the acceptance decision.
 The record files are in [docs/adr/](../adr/README.md), with their status.
 
 The first gate of the plan (Gate G0) gave NO DIFFERENCE: see the [Gate G0 report](../reports/p0-5-first-round.md).
-The records are accepted, but not ADR 0018. ADR 0018 stays Proposed until its first experiment has a written result
-(4.0 plan, Part 8, section 8.7).
+The 12 records are accepted. ADR 0018 was accepted after its first experiment had a written result:
+see the [experiment One report](../reports/4.0/verifier-step-screen.md).
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|

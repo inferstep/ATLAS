@@ -18,12 +18,12 @@ const idleInterval = 15 * time.Second
 
 // Stream supplies stable metadata for the chunks ATLAS creates.
 type Stream struct {
-	ID            string
-	Model         string
-	Created       int64
-	Options       *StreamOptions
-	RecordTimings func(json.RawMessage) // Optional observer of the engine's timing object in forwarded events.
-	clock         *streamClock
+	ID      string
+	Model   string
+	Created int64
+	Options *StreamOptions
+	Observe func(map[string]json.RawMessage) // Optional observer of each JSON object that the engine sends.
+	clock   *streamClock
 }
 
 type streamClock struct {
@@ -36,6 +36,7 @@ type streamEvent struct {
 	selected   *SelectedReply
 	raw        []byte
 	rawHasData bool
+	clientErr  string // Optional error message for the client. Empty uses the error's own text.
 }
 
 type sendEvent func(streamEvent) error
@@ -138,7 +139,11 @@ func (out *streamWriter) finish(end streamResult) error {
 		return errors.Join(end.err, out.frame(end.last.raw))
 	}
 	if end.err != nil {
-		wireErr := ErrorResponse{Error: ErrorDetail{Message: end.err.Error(), Type: "server_error"}}
+		message := end.err.Error()
+		if end.last.clientErr != "" {
+			message = end.last.clientErr
+		}
+		wireErr := ErrorResponse{Error: ErrorDetail{Message: message, Type: "server_error"}}
 		return errors.Join(end.err, out.data(wireErr))
 	}
 	return out.writeSelected(*end.last.selected)

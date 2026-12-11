@@ -1,0 +1,167 @@
+package session
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+)
+
+// CompactionRules come from the client profile. The zero value recognizes no compaction.
+type CompactionRules struct {
+	// The last user message of a summary request starts with one of these prompts.
+	SummaryPrompts []string
+	// The first user message after a summary starts with Checkpoint.
+	// The summary is the text between SummaryStart and the next SummaryEnd.
+	Checkpoint   string
+	SummaryStart string
+	SummaryEnd   string
+}
+
+// FromBeforeCompaction marks a fact that a verified compaction carried from the summarized path.
+const FromBeforeCompaction FactSource = "from before compaction"
+
+// PathFact is a pinned task request, a user correction or a ledger fact.
+type PathFact struct {
+	Kind   EventKind  `json:"kind"`
+	Text   string     `json:"text"`
+	Source FactSource `json:"source"`
+}
+
+func messageText(message openai.Message) string {
+	form, text := contentIdentity(message.Content)
+	if form != "text" {
+		return ""
+	}
+	return strings.TrimSpace(text)
+}
+
+// IsSummaryRequest tells if the last row is a user row that starts with a summary prompt of the client profile.
+func (s *Store) IsSummaryRequest(messages []openai.Message) bool {
+	return s.compaction.isSummaryRequest(messages)
+}
+
+func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
+	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
+		return false
+	}
+	text := messageText(messages[len(messages)-1])
+	return slices.ContainsFunc(r.SummaryPrompts, func(prompt string) bool {
+		return prompt != "" && strings.HasPrefix(text, prompt)
+	})
+}
+
+// writtenByClient tells if the client wrote the user row for a compaction: a summary prompt or a checkpoint.
+func (r CompactionRules) writtenByClient(message openai.Message) bool {
+	return r.isSummaryRequest([]openai.Message{message}) || (r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
+}
+
+// RecordUserFacts records the first user row of the path as the pinned request and each later user row as a correction.
+// A summary request gives no fact, and neither does a row that the client wrote for a compaction.
+// A fact that the path holds already is not recorded again.
+func (t *Turn) RecordUserFacts() {
+	if t.summary {
+		return
+	}
+	kind := PinnedRequest
+	for _, message := range t.Messages {
+		if message.Role != "user" {
+			continue
+		}
+		fact := Event{Kind: kind, Text: messageText(message)}
+		kind = Correction
+		held := slices.ContainsFunc(t.Events, func(e Event) bool { return e.Kind == fact.Kind && e.Text == fact.Text })
+		if fact.Text != "" && !held && !t.store.compaction.writtenByClient(message) {
+			t.Record(fact)
+		}
+	}
+}
+
+// checkpointSummary reads the summary in the client's checkpoint. Only a completed summary reply can verify it.
+func (r CompactionRules) checkpointSummary(message openai.Message) (string, bool) {
+	if r.Checkpoint == "" || r.SummaryStart == "" || r.SummaryEnd == "" {
+		return "", false
+	}
+	rest, ok := strings.CutPrefix(messageText(message), r.Checkpoint)
+	if !ok {
+		return "", false
+	}
+	if _, rest, ok = strings.Cut(rest, r.SummaryStart); !ok {
+		return "", false
+	}
+	summary, _, ok := strings.Cut(rest, r.SummaryEnd)
+	summary = strings.TrimSpace(summary)
+	return summary, ok && summary != ""
+}
+
+// recordCompaction carries the facts of the summarized path to a new start, once.
+// The start must hold the client's checkpoint, and its summary must equal one completed summary reply of this session.
+func (t *Turn) recordCompaction(h *history, events []Event) ([]Event, error) {
+	if _, seen := h.rows[h.start]; seen || h.start == "" {
+		return nil, nil
+	}
+	first := slices.IndexFunc(t.Messages, func(m openai.Message) bool { return m.Role == "user" })
+	summary, ok := t.store.compaction.checkpointSummary(t.Messages[first])
+	if !ok {
+		return nil, nil
+	}
+	var replies []messageRecord
+	for _, row := range h.rows {
+		if row.Summary && messageText(row.Message) == summary {
+			replies = append(replies, row)
+		}
+	}
+	// Two paths with the same summary leave the source unknown.
+	if len(replies) != 1 {
+		return nil, nil
+	}
+	transfer := Event{Kind: Compacted, Head: h.start, At: time.Now().UTC(), Carried: h.carry(replies[0], events)}
+	return []Event{transfer}, appendRecords(filepath.Join(t.dir, "events"), []Event{transfer})
+}
+
+// carry collects the facts of the path that ends in the summary reply, including facts that an earlier compaction carried.
+// Each fact occurs once.
+func (h *history) carry(reply messageRecord, events []Event) []PathFact {
+	source := h.pathTo(reply)
+	var facts []PathFact
+	for _, event := range events {
+		switch event.Kind {
+		case Compacted:
+			if source.path[event.Head] {
+				facts = append(facts, event.Carried...)
+			}
+		case PinnedRequest, Correction, LedgerFact:
+			if source.selects(event) {
+				facts = append(facts, PathFact{Kind: event.Kind, Text: event.Text})
+			}
+		}
+	}
+	var carried []PathFact
+	for _, fact := range facts {
+		fact.Source = FromBeforeCompaction
+		if !slices.Contains(carried, fact) {
+			carried = append(carried, fact)
+		}
+	}
+	return carried
+}
+
+// pathTo marks the rows from the start to the row, as visit does for an incoming path.
+func (h *history) pathTo(row messageRecord) *history {
+	path := &history{path: make(map[string]bool), replyAttempts: make(map[string]int)}
+	for found := true; found; row, found = h.rows[row.Parent] {
+		path.visit(row)
+	}
+	return path
+}
+
+// The carried facts belong to the new start, whatever attempt answered it.
+func (t *Turn) restoreCarry(history *history, events []Event) {
+	for _, event := range events {
+		if event.Kind == Compacted && history.path[event.Head] {
+			t.Carried = event.Carried
+		}
+	}
+}

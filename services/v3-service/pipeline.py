@@ -33,8 +33,8 @@ from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate, _task_input_file
 from run_steps import (DEFAULT_WORKING_DIR, _RunContext, _RunPool, _allocate, _call_chain_context,
                        _check_incumbent, _check_repair, _client_check, _enriched_error,
-                       _enter_repair, _evaluate_probe, _failing_candidates, _finish_with_best,
-                       _leave_baseline, _new_llm, _new_result, _new_verifier, _out_of_budget,
+                       _enter_repair, _evaluate_probe, _exit_with_first_reply, _failing_candidates,
+                       _finish_with_best, _leave_baseline, _new_llm, _new_result, _new_verifier, _out_of_budget,
                        _record_stage, _refinement_affordable, _score_and_test_probe,
                        _seed_with_probe, _smoke_language, _start_stage, _start_with_open_slots,
                        _test_and_select, _thinking_tier, _with_file_context)
@@ -123,7 +123,8 @@ class V3PipelineService:
             trace_request_id: str = "",
             v3_invocation_id: str = "",
             budget_ms: Optional[float] = None,
-            stages: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
+            stages: Optional[Dict[str, bool]] = None,
+            first_reply: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Run the full V3 pipeline on a coding problem.
 
         Args:
@@ -150,6 +151,11 @@ class V3PipelineService:
                 (off), as stage_telemetry.stage_switches reads them. A
                 stage not named is on. With switches, the run also streams
                 a stage_ran or stage_skipped event for each stage.
+            first_reply: The model's own reply, as main.check_first_reply
+                reads it. A reply that passed its gates with a score at or
+                above the deliver threshold leaves at once, unchecked
+                (_exit_with_first_reply); otherwise its code is candidate 1
+                in place of the probe.
 
         Writes one pipeline-summary telemetry line per task (fail-soft;
         see _write_pipeline_summary) around the actual pipeline body.
@@ -175,6 +181,7 @@ class V3PipelineService:
                 working_dir=working_dir, baseline_code=baseline_code,
                 diagnostic_total_candidates=_diag_floor, _capture=capture,
                 cancel_scope=cancel_scope, budget_ms=budget_ms, stages=stages,
+                first_reply=first_reply,
                 # Built here, where both halves of the identity are in scope,
                 # and frozen: it reaches PlanSearch's worker threads on the
                 # adapter, which is the only carrier that survives a thread
@@ -245,7 +252,8 @@ class V3PipelineService:
                   cancel_scope=None,
                   request_identity=None,
                   budget_ms: Optional[float] = None,
-                  stages: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
+                  stages: Optional[Dict[str, bool]] = None,
+                  first_reply: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """The run's setup and its stage records; _run_phases runs the
         pipeline body. See run() for the argument contract.
 
@@ -279,7 +287,8 @@ class V3PipelineService:
                           emit=emit, check_client=check_client, llm=llm, sandbox=sandbox, embed=embed,
                           task_input_file=task_input_file, smoke_language=smoke_language,
                           capture=capture, result=result,
-                          stages=stage_switches(stages), stream_stages=stages is not None)
+                          stages=stage_switches(stages), stream_stages=stages is not None,
+                          first_reply=first_reply)
         finished = self._run_phases(ctx, diagnostic_total_candidates)
         # A stage with no record yet: the run ended before it.
         for name in STAGES:
@@ -292,6 +301,9 @@ class V3PipelineService:
 
         # ===== PHASE 0: PROBE =====
         probe_code, tokens = self._generate_probe(ctx)
+        finished = _exit_with_first_reply(ctx)
+        if finished is not None:
+            return finished
         task_type, self_tests = self._classify_task(ctx)
         verified_sandbox = _new_verifier(ctx, task_type, self_tests)
         probe = _score_and_test_probe(ctx, probe_code, tokens, verified_sandbox)
@@ -348,6 +360,10 @@ class V3PipelineService:
         """Phase 0's probe candidate: a light thinking budget first, then the
         standard one, then none. Returns its code and the last call's tokens."""
         problem, llm, emit = ctx.problem, ctx.llm, ctx.emit
+        if ctx.first_reply is not None:
+            # The caller's own reply takes the probe's place, at no model call.
+            _record_stage(ctx, "probe", "the first reply was supplied")
+            return ctx.first_reply["code"], 0
         if not _start_stage(ctx, "probe"):
             return "", 0
         emit("probe", "Generating probe candidate...")

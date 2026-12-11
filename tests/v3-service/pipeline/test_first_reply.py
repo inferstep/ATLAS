@@ -1,0 +1,167 @@
+"""The first reply through POST /v3/generate: its exit, its checks and
+candidate 1.
+
+The real V3 service and the fake engine of test_stage_switches.py. Before
+the V3 call, the caller sends its own two requests to the fake engine: the
+first reply and one self-check. The test counts them apart from the
+requests that arrive during the V3 call. Here the fake engine also records
+the embeddings route, and spies count the lens calls.
+"""
+import json
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+import adapters
+import scoring
+from stage_telemetry import STAGES
+import test_stage_switches
+
+FakeEngine = test_stage_switches.FakeEngine
+post_generate = test_stage_switches.post_generate
+# The flow fixture of test_stage_switches.py. Pytest finds a fixture by its name in this module.
+flow = test_stage_switches.flow
+
+FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "testdata" / "first_reply_request.json"
+TASK = "Print the total of the numbers on stdin."
+
+
+@pytest.fixture
+def recorded(flow, monkeypatch):
+    """The flow fixture, with each engine request recorded, the embeddings
+    route included, and each lens call counted as (function, code)."""
+    chat = FakeEngine.do_POST
+
+    def record_every_route(handler):
+        if handler.path != "/v1/chat/completions":
+            FakeEngine.requests.append({"stage": "embeddings"})
+        chat(handler)
+
+    monkeypatch.setattr(FakeEngine, "do_POST", record_every_route)
+    flow.lens_calls = []
+    for name in ("score_candidate", "score_candidate_combined", "score_candidate_per_step"):
+        fake = getattr(scoring, name)
+
+        def counted(code, name=name, fake=fake):
+            flow.lens_calls.append((name, code))
+            return fake(code)
+
+        monkeypatch.setattr(scoring, name, counted)
+    return flow
+
+
+def ask_engine(user):
+    """One request of the caller to the fake engine. Returns the reply text."""
+    body = {"messages": [{"role": "user", "content": user}], "temperature": 0.0}
+    request = urllib.request.Request(adapters.INFERENCE_URL + "/v1/chat/completions",
+                                     data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        first_frame = response.read().decode().split("\n\n")[0]
+    return json.loads(first_frame.removeprefix("data: "))["choices"][0]["delta"]["content"]
+
+
+def stage_outcomes(frames):
+    """Stage name to "ran" or the reason it was skipped, from the stream."""
+    return {event["data"]["name"]: "ran" if event["stage"] == "stage_ran" else event["data"]["reason"]
+            for kind, event in frames
+            if kind == "progress" and event["stage"] in ("stage_ran", "stage_skipped")}
+
+
+def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
+    first_reply = json.loads(FIXTURE.read_text())
+    assert first_reply["score"] == first_reply["deliver_threshold"] < 0
+    FakeEngine.code = first_reply["code"]
+    reply = ask_engine(TASK)
+    ask_engine(f"Check this reply:\n{reply}")
+    caller_requests = len(FakeEngine.requests)
+
+    frames = post_generate(recorded.url, {"file_path": "solution.py", "user_message": TASK,
+                                          "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert reply == f"```\n{first_reply['code']}```"
+    assert caller_requests == 2
+    assert FakeEngine.requests[caller_requests:] == []
+    assert recorded.lens_calls == []
+    assert response["code"] == first_reply["code"]
+    assert response["passed"] is True
+    assert response["phase_solved"] == "first_reply"
+    assert response["candidates_tested"] == 1
+    # V3 checked nothing, so it sends no record that a V3 verifier accepted the bytes.
+    assert response["evidence"] is None
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+    assert stage_outcomes(frames) == {
+        **{name: "not reached" for name in STAGES},
+        "probe": "the first reply was supplied", "early_exit": "ran"}
+
+
+@pytest.mark.parametrize("change, stages, probe_record, early_exit_record", [
+    ({"score": -2.0}, {}, "the first reply was supplied", "the probe did not pass and close"),
+    ({"score": None, "deliver_threshold": None}, {}, "the first reply was supplied",
+     "the probe did not pass and close"),
+    ({}, {"early_exit": False}, "the first reply was supplied", "switched off"),
+    ({"score": -2.0}, {"probe": False}, "switched off", "the probe did not pass and close"),
+    # The failing control: the same code and score as the exit, but the gates failed.
+    ({"gates_passed": False}, {}, "the first reply was supplied", "the probe did not pass and close"),
+], ids=["score below the threshold", "no score", "early exit off", "probe off", "gates failed"])
+def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stages, probe_record,
+                                                          early_exit_record):
+    first_reply = {key: value for key, value in {**json.loads(FIXTURE.read_text()), **change}.items()
+                   if value is not None}
+    FakeEngine.code = 'print("generated")\n'
+
+    frames = post_generate(recorded.url, {"file_path": "solution.py", "user_message": TASK,
+                                          "stages": stages, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert response["phase_solved"] != "first_reply"
+    outcome = stage_outcomes(frames)
+    assert outcome["probe"] == probe_record
+    assert outcome["early_exit"] == early_exit_record
+    engine_stages = [r["stage"] for r in FakeEngine.requests]
+    assert "probe" not in engine_stages
+    # The later stages run as today: the sandbox fails, so the response gate holds.
+    assert "self_tests" in engine_stages
+    assert response["passed"] is False
+    # The lens scores the supplied code first, as candidate 1.
+    assert recorded.lens_calls[0] == ("score_candidate_combined", first_reply["code"])
+
+
+@pytest.mark.parametrize("first_reply", [
+    "print(1)", [], None,
+    {"gates_passed": True},
+    {"code": 1, "gates_passed": True},
+    {"code": "x"},
+    {"code": "x", "gates_passed": 1},
+    {"code": "x", "gates_passed": True, "score": True, "deliver_threshold": 0},
+    {"code": "x", "gates_passed": True, "score": float("nan"), "deliver_threshold": 0},
+    {"code": "x", "gates_passed": True, "score": float("inf"), "deliver_threshold": 0},
+    {"code": "x", "gates_passed": True, "score": "1", "deliver_threshold": 0},
+    {"code": "x", "gates_passed": True, "score": 0, "deliver_threshold": False},
+    {"code": "x", "gates_passed": True, "score": 0, "deliver_threshold": float("nan")},
+    {"code": "x", "gates_passed": True, "score": 0, "deliver_threshold": float("-inf")},
+    {"code": "x", "gates_passed": True, "score": 0, "deliver_threshold": "0"},
+    {"code": "x", "gates_passed": True, "score": 0},
+    {"code": "x", "gates_passed": True, "verdict": "ok"},
+], ids=["string", "list", "null", "code missing", "code not a string", "gates_passed missing",
+        "gates_passed not a boolean", "score boolean", "score NaN", "score Infinity",
+        "score string", "threshold boolean", "threshold NaN", "threshold -Infinity",
+        "threshold string", "score without threshold", "unknown key"])
+def test_a_bad_first_reply_is_refused(recorded, first_reply):
+    # json.dumps writes NaN and Infinity as bare words, which json.loads reads back.
+    body = {"file_path": "solution.py", "user_message": TASK, "first_reply": first_reply}
+    request = urllib.request.Request(recorded.url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=30)
+
+    assert refused.value.code == 400
+    assert "invalid first_reply" in json.loads(refused.value.read())["error"]
+    assert FakeEngine.requests == []
+    assert recorded.lens_calls == []

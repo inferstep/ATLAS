@@ -29,21 +29,21 @@ func (h ChatCompletions) recordTitleCache(id string, raw json.RawMessage) {
 	var timings struct {
 		Cached *int `json:"cache_n"`
 	}
-	if json.Unmarshal(raw, &timings) == nil && timings.Cached != nil && *timings.Cached >= 0 {
+	if raw != nil && json.Unmarshal(raw, &timings) == nil && timings.Cached != nil && *timings.Cached >= 0 {
 		h.Logger.Info("chat request", "request_id", id, "stage", "title_cache", "cached_prompt_tokens", *timings.Cached)
 	}
 }
 
-func copyTitleReply(w io.Writer, body io.Reader, recordTimings func(json.RawMessage)) error {
+// shortcut: a complete reply over 1 MiB is not observed, so its record has no finish reason and its turn ends;
+// read the end of the reply when an engine sends such replies.
+func copyObserved(w io.Writer, body io.Reader, observe func(map[string]json.RawMessage)) error {
 	// Bound the diagnostic copy. A large engine extension must still reach the client in full.
 	var sample bytes.Buffer
 	_, err := io.CopyN(io.MultiWriter(w, &sample), body, 1<<20)
 	if err == io.EOF {
-		var reply struct {
-			Timings json.RawMessage `json:"timings"`
-		}
-		if json.Unmarshal(sample.Bytes(), &reply) == nil && reply.Timings != nil {
-			recordTimings(reply.Timings)
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(sample.Bytes(), &fields) == nil {
+			observe(fields)
 		}
 		return nil
 	}

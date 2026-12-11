@@ -35,9 +35,6 @@ func schemaFailure(err error) (*Failure, error) {
 		field := k.Missing[0]
 		failure.Path += "/" + strings.ReplaceAll(strings.ReplaceAll(field, "~", "~0"), "/", "~1")
 		failure.Reason = "required property is missing"
-	case *kind.AdditionalProperties:
-		// An unexpected key can contain the rest of a private file body.
-		failure.Reason = "object contains a forbidden property"
 	case *kind.Pattern:
 		failure.Reason = "string must match pattern " + k.Want
 	case *kind.FalseSchema:

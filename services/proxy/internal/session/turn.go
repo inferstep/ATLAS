@@ -23,6 +23,8 @@ type messageRecord struct {
 	CallSlot int `json:"call_slot,omitempty"`
 	// A reply selects the events of the attempt that generated it.
 	ReplyAttempt int `json:"reply_attempt,omitempty"`
+	// Only a completed reply to a summary request can verify a compaction.
+	Summary bool `json:"summary,omitempty"`
 }
 
 func isReply(row messageRecord) bool { return row.Message.Role == "assistant" }
@@ -35,6 +37,11 @@ const (
 	TurnFinished  EventKind = "turn_finished"
 	ModelSelected EventKind = "model_selected"
 	ModelChanged  EventKind = "model_changed"
+	// The caller records the facts of its path. A verified compaction carries them to the new path.
+	PinnedRequest EventKind = "pinned_request"
+	Correction    EventKind = "correction"
+	LedgerFact    EventKind = "ledger_fact"
+	Compacted     EventKind = "compacted"
 )
 
 // The caller supplies task and turn boundaries. A tool result can continue the same turn.
@@ -50,6 +57,8 @@ type Event struct {
 	Model         string        `json:"model,omitempty"`
 	PreviousModel string        `json:"previous_model,omitempty"`
 	Usage         *openai.Usage `json:"usage,omitempty"`
+	Text          string        `json:"text,omitempty"` // A pinned request, a correction or a ledger fact.
+	Carried       []PathFact    `json:"carried,omitempty"`
 }
 
 type RequestKind = transcript.RequestKind
@@ -74,6 +83,7 @@ type Turn struct {
 	Retry       RetryKind
 	RepairCount int
 	Facts       []Fact
+	Carried     []PathFact // From before the compaction that started this path.
 	Profile     json.RawMessage
 
 	store         *Store
@@ -81,6 +91,7 @@ type Turn struct {
 	head          string
 	replies       map[string]bool
 	attempt       int
+	summary       bool
 	previousModel string
 	repairTask    int
 	repairTurn    int
@@ -116,7 +127,8 @@ func (s *Store) BeginRequest(ctx context.Context, kind RequestKind, key Key, req
 }
 
 func (s *Store) newTurn(request openai.Request) *Turn {
-	return &Turn{store: s, Messages: request.Messages, Profile: slices.Clone(s.profiles[request.Model])}
+	return &Turn{store: s, Messages: request.Messages, Profile: slices.Clone(s.profiles[request.Model]),
+		summary: s.compaction.isSummaryRequest(request.Messages)}
 }
 
 // TryBeginRequest opens an agent turn or returns the current owner's release signal.
@@ -171,11 +183,18 @@ func (t *Turn) open(now time.Time) error {
 
 	history := newHistory(stored)
 	t.reconcile(history)
+	// The transfer comes first. After a failed message write, the start stays new and the next request records it again.
+	transfer, err := t.recordCompaction(history, events)
+	if err != nil {
+		return err
+	}
 	if err := appendRecords(messageFile, history.added); err != nil {
 		return err
 	}
 	t.selectRetry(history, len(stored) != 0 || len(events) != 0)
+	events = append(events, transfer...)
 	t.restoreEvents(history, events)
+	t.restoreCarry(history, events)
 	return os.Chtimes(t.dir, now, now)
 }
 
@@ -197,8 +216,7 @@ func (t *Turn) selectRetry(history *history, hadHistory bool) {
 
 func (t *Turn) restoreEvents(history *history, events []Event) {
 	for _, event := range events {
-		attempt, hasReply := history.replyAttempts[event.Head]
-		if !history.path[event.Head] || (hasReply && event.Attempt != attempt) {
+		if event.Kind == Compacted || !history.selects(event) {
 			continue
 		}
 		if event.Kind == ModelSelected || event.Kind == ModelChanged {
@@ -225,6 +243,7 @@ func (t *Turn) RecordReply(reply openai.Message) error {
 	}
 	row := childRecord(t.head, reply, 0)
 	row.ReplyAttempt = t.attempt
+	row.Summary = t.summary && len(reply.ToolCalls) == 0
 	// Identical replies from different attempts can have different continuations.
 	if t.attempt > 0 {
 		row.Hash = digest([]string{row.Hash, strconv.Itoa(t.attempt)}).String()
@@ -264,6 +283,7 @@ func (t *Turn) storageFailed() {
 	t.dir = ""
 	t.Events = nil
 	t.Retry = ""
+	t.Carried = nil
 	t.Facts = slices.DeleteFunc(t.Facts, func(f Fact) bool { return f.Source == FromStore })
 }
 

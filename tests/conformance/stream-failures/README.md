@@ -9,6 +9,8 @@ In the **cut** case, the engine ended its reply inside the next data frame.
 The handler sent one error event with the message `unexpected EOF` (unexpected end of file).
 Each stream ended after its error event. Each automatic retry started a new request.
 
+**Note on wording.** The `unexpected EOF` text in this record is historical. The handler sent it on 2026-12-10. The current handler sends `The engine stopped before the reply was complete.` for the same cut. The request log keeps the original error text. This note adds no client observation. The table and the captured output show the 2026-12-10 run.
+
 | Client | Engine error event | Cut inside a frame |
 | --- | --- | --- |
 | OpenCode 2.5.1 | Printed the partial text on each attempt. Reported retries through attempt 11, then `Error: Fixture engine stopped.` | Repeated the partial text and retry count. Ended with `Error: unexpected EOF`. |

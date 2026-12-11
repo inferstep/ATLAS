@@ -2,6 +2,8 @@
 
 Registered on 2026-12-10, before collecting product results. The question is whether replacing old tool results saves input tokens within the registered harm margin. [Issue #1140](https://github.com/inferstep/ATLAS/issues/1140)
 
+Corrected on 2026-12-11, after collection started. The long-task selection sentence in "Tasks, order and settings" now states the rule of experiment P0-2. Both wordings select the same 12 tasks. The frozen development split has four long tasks with one message and four with three messages. [Frozen development split](../phase0-development-split.md)
+
 Part 8, section 8.8, row 2.5a calls for repeating experiment P0-2. That experiment shortened tool descriptions. The short descriptions produced 33 invalid first replies against 30 with the original descriptions. The experiment rejected shortening and tool hiding. This comparison uses the harm rule from Part 5, section 5.4 on the masking mechanism from Part 3, section 3.7. Both arms keep every client tool and its full schema. [P0-2 methods and results](short-tool-view-screen.md)
 
 ## Arms and exposure
@@ -18,7 +20,7 @@ Count an actual change only when a result body differs in the request received b
 
 ## Tasks, order and settings
 
-Use the corrected private development split. Sort each size group by task identifier. Select the first four short tasks and the first four medium tasks. Among long tasks, select the first two three-message scripts and the first two single requests. Use the same 12 tasks in both arms. [Frozen development split](../phase0-development-split.md)
+Use the corrected private development split. Sort each size group by task identifier. Select the first four short tasks and the first four medium tasks. Among long tasks, select the first two session scripts and the first two other tasks. A session script is a task with three messages. Use the same 12 tasks in both arms. [Frozen development split](../phase0-development-split.md)
 
 Visit the selected tasks in identifier order. For each task, run seed 12 with masking off, then on. Run seed 13 with masking on, then off. Finish each pair before starting another. This gives 24 runs per arm and 48 total. Keep every attempted run in the evidence. Record interruptions and protocol faults before any further collection.
 

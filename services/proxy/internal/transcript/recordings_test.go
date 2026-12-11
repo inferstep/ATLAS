@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -41,10 +42,19 @@ type reviewedTable struct {
 
 func TestReviewedTables(t *testing.T) {
 	const twoTasks = "opencode/2.2.7-two-tasks"
-	tables, err := filepath.Glob(recordings + "/*/*/expected.json")
+	// Walk the whole tree, so a table at any folder depth is found and none is skipped.
+	// Filter after the walk: a branch inside the walk would exceed code_health.py's complexity limit.
+	var paths []string
+	err := filepath.WalkDir(recordings, func(path string, _ fs.DirEntry, err error) error {
+		paths = append(paths, path)
+		return err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	tables := slices.DeleteFunc(paths, func(path string) bool {
+		return filepath.Base(path) != "expected.json"
+	})
 	if !slices.Contains(tables, filepath.Join(recordings, twoTasks, "expected.json")) {
 		t.Fatal("missing reviewed table for", twoTasks)
 	}

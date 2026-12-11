@@ -168,8 +168,8 @@ func agentWorkingDirs(w http.ResponseWriter, req *agentRequest) (string, string,
 	// Path translation: the TUI sends its host cwd (e.g. /home/isaac/snake)
 	// as working_dir, but the proxy runs in a container where that path
 	// doesn't exist — only /workspace (the bind-mount target) does. The
-	// startup wrapper (atlas/runtime.py:_align_workspace) already aligns
-	// the bind mount to the user's cwd, so /workspace IS the user's cwd
+	// user runs `atlas workspace align` (atlas/commands/workspace.py) in
+	// that cwd to move the bind mount there, so /workspace IS the user's cwd
 	// from the proxy's perspective. Use ATLAS_WORKSPACE_DIR (set in
 	// docker-compose.yml) as the canonical write target. The original
 	// host path is kept on HostWorkingDir for path translation (below).

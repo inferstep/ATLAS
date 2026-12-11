@@ -2,8 +2,8 @@
 //
 // Connects to atlas-proxy /events (typed envelope SSE stream from
 // PC-061) and renders the canonical chat UI: pipeline progress, event
-// log, stats + chat input. The default `atlas` command launches this
-// in interactive mode; pipe mode falls back to the built-in REPL.
+// log, stats + chat input. Build it and start it by hand: see
+// docs/reference/CLI.md#the-terminal-interface.
 //
 // main reads the flags and internal/app runs the program with them. The
 // Bubbletea model is in internal/app/model.go; pane rendering in
@@ -40,7 +40,7 @@ func main() {
 	continueFlag := flag.Bool("continue", false,
 		"resume the most recent saved session for the current directory")
 	resumeFlag := flag.Bool("resume", false,
-		"resume a saved session: 'atlas --resume <id>' by id, or 'atlas --resume' "+
+		"resume a saved session: 'atlas-tui --resume <id>' by id, or 'atlas-tui --resume' "+
 			"to pick from a list")
 	flag.Parse()
 

@@ -565,12 +565,11 @@ func firstKeyedToken(data []byte) string {
 	return ""
 }
 
-// Internal service auth, client side. The `atlas` launcher
-// (atlas/commands/tui.py) resolves the checkout's
-// secrets/service-token and passes its path via
-// ATLAS_SERVICE_TOKEN_FILE; a cwd-relative secrets/service-token is
-// the fallback for direct binary runs from the checkout. No token =>
-// no header (works against an auth-disabled proxy).
+// Internal service auth, client side. The user who starts atlas-tui
+// sets ATLAS_SERVICE_TOKEN_FILE to the checkout's secrets/service-token
+// (docs/reference/CLI.md#the-terminal-interface); a cwd-relative
+// secrets/service-token is the fallback for a run from the checkout
+// root. No token => no header (works against an auth-disabled proxy).
 
 var serviceToken = loadServiceToken()
 

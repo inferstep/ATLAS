@@ -278,7 +278,8 @@ class Relay:
                 record["grade"] = self.label(final)
             for record in self.records:
                 if record["kind"] != ENGINE_CALL and "observed" not in record:
-                    record["observed"] = self.keep(Grade(GRADER_ERROR, "run closed before the arrival check returned"))
+                    # The check did not break: the run closed first. So it is not a grader error.
+                    record["observed"] = self.label(Grade(GRADER_ERROR, "run closed before the arrival check returned"))
                 record["grader_state"] = record.get("grade", {}).get("grader_state", GraderState.UNCHECKED)
             return self.label(final, whole_task=True)
 

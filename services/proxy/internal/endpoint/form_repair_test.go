@@ -322,8 +322,8 @@ func TestRepairUsesReportedZeroAndStopsOnMissingUsage(t *testing.T) {
 		body := bytes.Replace(repairRequest(t, stream), []byte("max_completion_tokens"), []byte("max_tokens"), 1)
 		body = bytes.Replace(body, []byte(`"include_usage":true`), []byte(`"include_usage":false`), 1)
 		got := readClient(t, x.post(body).Body.String(), stream)
-		if len(x.generations) != tc.calls || !strings.Contains(got.failure, `field "/path"`) {
-			t.Fatal("wrong budget or missing field diagnostic")
+		if len(x.generations) != tc.calls || got.failure != "check required failed at call 2" {
+			t.Fatalf("wrong budget or client failure %q", got.failure)
 		}
 		if counted {
 			if !bytes.Contains(x.generations[1], []byte(`"max_tokens":50`)) || !bytes.Contains(x.generations[1], []byte("/path")) {

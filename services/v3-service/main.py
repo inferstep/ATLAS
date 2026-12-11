@@ -241,6 +241,32 @@ def _positive_budget_ms(value):
         return None
     return float(value)
 
+
+FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
+
+
+def check_first_reply(value):
+    """Raise TypeError or ValueError unless the value is a first_reply
+    object: code (string), gates_passed (boolean), and an optional score
+    with its deliver_threshold (finite numbers)."""
+    if not isinstance(value, dict):
+        raise TypeError("first_reply must be an object")
+    unknown = sorted(set(value) - set(FIRST_REPLY_KEYS))
+    if unknown:
+        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(FIRST_REPLY_KEYS)}")
+    if not isinstance(value.get("code"), str):
+        raise TypeError("code must be a string")
+    if not isinstance(value.get("gates_passed"), bool):
+        raise TypeError("gates_passed must be true or false")
+    for key in ("score", "deliver_threshold"):
+        number = value.get(key, 0)
+        # json.loads reads NaN and Infinity, and a bool is an int in Python.
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number):
+            raise TypeError(f"{key} must be a finite number")
+    if "score" in value and "deliver_threshold" not in value:
+        raise ValueError("score needs deliver_threshold")
+
+
 class V3Handler(BaseHTTPRequestHandler):
     # StreamRequestHandler.setup gives the connection this time limit.
     timeout = REQUEST_SOCKET_TIMEOUT_SECONDS
@@ -358,6 +384,8 @@ class V3Handler(BaseHTTPRequestHandler):
                                       ATLAS_V3_TIMEOUT when it is positive
             stages: dict            — optional; stage name to true (on) or
                                       false (off). See stage_switches.
+            first_reply: dict       — optional; the model's own reply and its
+                                      gate result. See check_first_reply.
 
         Response format (V3GenerateResponse):
             code: str               — winning candidate
@@ -371,7 +399,8 @@ class V3Handler(BaseHTTPRequestHandler):
                                       refinement or budget after a check it
                                       passed, consensus by agreement alone,
                                       incumbent when the caller's own bytes
-                                      held (code is then those bytes)
+                                      held (code is then those bytes),
+                                      first_reply when it left unchecked
             candidates_tested: int
             winning_score: float
             total_tokens: int
@@ -420,6 +449,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 baseline_code=baseline_code,
                 budget_ms=budget_ms,
                 stages=body.get("stages"),
+                first_reply=body.get("first_reply"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
@@ -447,6 +477,12 @@ class V3Handler(BaseHTTPRequestHandler):
             stage_switches(body.get("stages"))
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid stages: {e}"})
+            return None
+        try:
+            if "first_reply" in body:
+                check_first_reply(body["first_reply"])
+        except (TypeError, ValueError) as e:
+            self._json_response(400, {"error": f"invalid first_reply: {e}"})
             return None
         return body
 
@@ -528,6 +564,8 @@ class V3Handler(BaseHTTPRequestHandler):
         # rather than as a malformed envelope; the reason travels beside it so
         # the gap is visible instead of silent.
         evidence_envelope, evidence_unavailable = None, ""
+        if result.get("phase_solved") == "first_reply":
+            evidence_unavailable = "the first-reply exit delivered the reply with no V3 check"
         try:
             evidence_envelope = adapters.evidence_envelope(
                 result, delivered_code=result.get("code", ""))

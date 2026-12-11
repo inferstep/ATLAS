@@ -567,3 +567,19 @@ Keep `OUT` private. The command prints hashes and counts only.
 python3 scripts/eval/verifier_bench_inventory.py ROUND REPLAYS OUT
 ```
 `verifier_bench_rules.py` holds the registered statements, the threshold and the decision rules.
+
+### The scores of step B
+
+`verifier_bench_scores.py` scores the stored reply of each labelled request with one arm.
+It appends one JSON line for each request to `OUT/ARM.jsonl`, and it skips each request that the file has.
+Keep `OUT` private. Run the arms without a model on the public fixture:
+
+```sh
+python3 scripts/eval/verifier_bench_inputs.py tests/fixtures/verifier-bench --labels labels.jsonl
+python3 scripts/eval/verifier_bench_scores.py score free-facts tests/fixtures/verifier-bench labels.jsonl OUT
+python3 scripts/eval/verifier_bench_scores.py score gate tests/fixtures/verifier-bench labels.jsonl OUT
+```
+
+The self-check and the control need the stock engine: add `--engine URL --key-file FILE`.
+GLiDE needs its model folder: add `--glide MODEL`, and run the command in its image with no network.
+`check LABELS OUT` gives the coverage and the counts of each file. `decide LABELS OUT` gives step B: the line values, the decisions and the count behind each share.

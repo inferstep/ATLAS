@@ -86,14 +86,18 @@ func TestForwardEndsOnEngineError(t *testing.T) {
 }
 
 func TestForwardReportsTruncatedInput(t *testing.T) {
+	result := make(chan error, 1)
 	resp := openTestStream(t, func(w http.ResponseWriter, r *http.Request) {
 		body := io.NopCloser(strings.NewReader("data: incomplete"))
-		_ = (Stream{}).Forward(r.Context(), w, body)
+		result <- (Stream{}).Forward(r.Context(), w, body)
 	})
 	reader := bufio.NewReader(resp.Body)
-	checkJSON(t, json.RawMessage(readData(t, reader)), `{"error":{"message":"unexpected EOF","type":"server_error","param":null,"code":null}}`)
+	checkJSON(t, json.RawMessage(readData(t, reader)), `{"error":{"message":"The engine stopped before the reply was complete.","type":"server_error","param":null,"code":null}}`)
 	if rest, err := io.ReadAll(reader); len(rest) != 0 || err != nil {
 		t.Errorf("after error: %q, err = %v", rest, err)
+	}
+	if err := take(t, result); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("Forward error = %v, want %v", err, io.ErrUnexpectedEOF)
 	}
 }
 

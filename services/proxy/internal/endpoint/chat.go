@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
@@ -21,6 +22,7 @@ import (
 )
 
 const chatPath = "/v1/chat/completions"
+const headerContentType = "Content-Type"
 
 type ChatCompletions struct {
 	ClientKey         func() string // Returns the current client key, or an empty string if unavailable.
@@ -31,7 +33,7 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
-	SessionHeader     string            // The client profile can name one header for session identity.
+	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
@@ -40,11 +42,19 @@ type ChatCompletions struct {
 	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.
+	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
+	// The bodies hold the code of the user.
+	SaveEngineRequests bool
+
+	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
 }
 
 func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Sessions == nil {
-		h.Sessions = session.NewStore(session.Options{})
+		h.Sessions = session.NewStore(session.Options{Compaction: profiles.Compaction})
+	}
+	if h.SessionHeader == "" {
+		h.SessionHeader = profiles.SessionHeader
 	}
 	if h.Logger == nil {
 		h.Logger = slog.Default()
@@ -52,7 +62,7 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+chatPath, h.serve)
 	version := events.FormatVersion()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(headerContentType, "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]int{"format_version": version})
 	})
 }
@@ -91,25 +101,31 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var fields chatFields
-	if err := json.Unmarshal(body, &fields); err != nil {
+	var typeErr *json.UnmarshalTypeError
+	// A wrong field type skips only that field, so the fields that decoded are kept.
+	if err := json.Unmarshal(body, &fields); err != nil && !errors.As(err, &typeErr) {
 		// Let the engine return its own response to an unrecognized request.
 		fields = chatFields{}
 	}
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
 	ctx := r.Context()
-	if len(fields.Tools) == 0 {
-		h.forward(ctx, w, id, &fields, body)
+	// A summary request without tools is the recovery after a context error. It opens a turn, so that its reply is recorded.
+	if len(fields.Tools) == 0 && !h.Sessions.IsSummaryRequest(fields.Messages) {
+		h.forward(ctx, w, id, &fields, body, nil)
 		return
+	}
+	if len(fields.Tools) > 0 {
+		h.record = newRequestRecord(id, fields.Messages)
 	}
 	key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
 	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
 	wait := time.Now()
 	if ctx.Err() != nil {
-		h.recordStage(id, "session_wait", wait, "client_gone")
+		h.recordStage(id, "session_wait", wait, "client_gone", nil)
 		return
 	}
-	if h.FormChecks || h.LoopChecks {
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}
@@ -123,16 +139,17 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		switch h.readiness(ctx) {
 		case http.StatusOK:
 			stream := openai.Stream{ID: id, Model: fields.Model, Created: wait.Unix(), Options: fields.StreamOptions}
+			stream.Observe = h.record.observe
 			h.forwardQueued(ctx, w, stream, key, request, fields, body, wait)
 			return
 		case http.StatusNotFound, http.StatusMethodNotAllowed:
 			// Engines without /health use the chat status before committing the response.
 		default:
 			if ctx.Err() != nil {
-				h.recordStage(id, "session_wait", wait, "client_gone")
+				h.recordStage(id, "session_wait", wait, "client_gone", nil)
 				return
 			}
-			h.recordStage(id, "session_wait", wait, "engine_unavailable")
+			h.recordStage(id, "session_wait", wait, "engine_unavailable", nil)
 			engineUnavailable(w)
 			return
 		}
@@ -141,13 +158,15 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
-			h.recordStage(id, "session_wait", wait, "client_gone")
+			h.recordStage(id, "session_wait", wait, "client_gone", nil)
 			return
 		}
 	}
 	defer turn.Close()
-	h.recordStage(id, "session_wait", wait, "acquired")
-	h.forward(ctx, w, id, fields, body)
+	defer h.record.save(turn) // Also after the abort of an incomplete reply.
+	h.recordStage(id, "session_wait", wait, "acquired", nil)
+	turn.RecordUserFacts()
+	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
 func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
@@ -161,25 +180,36 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		}
 	}()
 	var started time.Time
+	var summary *summaryReply
 	err := stream.ForwardQueued(ctx, w, func(ctx context.Context) error {
 		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			started = time.Now()
-			h.recordStage(stream.ID, "session_wait", wait, "acquired")
+			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
+			turn.RecordUserFacts()
+			summary = h.summaryReply(turn, request)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
-		return h.callEngine(ctx, h.engineBody(ctx, stream.ID, fields, body))
+		resp, err := h.callEngine(ctx, h.engineBody(ctx, stream.ID, fields, body))
+		if err == nil {
+			resp.Body = summary.copy(resp.Body)
+		}
+		return resp, err
 	})
 	if turn == nil {
-		h.recordStage(stream.ID, "session_wait", wait, "client_gone")
+		h.recordStage(stream.ID, "session_wait", wait, "client_gone", nil)
 		return
 	}
-	h.recordStage(stream.ID, "engine", started, streamOutcome(err))
+	summary.record(err)
+	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
+	h.record.save(turn)
 }
 
-func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte) {
+// summary is nil unless the request is a summary request of an agent turn.
+func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte,
+	summary *summaryReply) {
 	body, err := h.routeTitle(id, fields, body)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "server_error", "Could not prepare the title request.")
@@ -188,7 +218,8 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	body = h.engineBody(ctx, id, fields, body)
 	started := time.Now()
 	outcome := "engine_unavailable"
-	defer func() { h.recordStage(id, "engine", started, outcome) }()
+	var streamErr error
+	defer func() { h.recordStage(id, "engine", started, outcome, streamErr) }()
 	resp, err := h.callEngine(ctx, body)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -199,21 +230,27 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		return
 	}
 	outcome = "complete"
-	var recordTimings func(json.RawMessage)
+	var observe func(map[string]json.RawMessage)
 	if fields.title && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		recordTimings = func(raw json.RawMessage) { h.recordTitleCache(id, raw) }
+		observe = func(fields map[string]json.RawMessage) { h.recordTitleCache(id, fields["timings"]) }
+	} else if h.record != nil {
+		observe = h.record.observe
 	}
 	if fields.Stream && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
-		stream.RecordTimings = recordTimings
-		outcome = streamOutcome(stream.Forward(ctx, w, resp.Body))
+		stream.Observe = observe
+		streamErr = stream.Forward(ctx, w, summary.copy(resp.Body))
+		summary.record(streamErr)
+		outcome = streamOutcome(streamErr)
 		return
 	}
+	// shortcut: a summary reply that is not streamed is not recorded, so its checkpoint carries nothing;
+	// the client streams its summary requests. Record it here when a client sends one without a stream.
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		outcome = "engine_rejected"
 	}
-	if err := copyComplete(w, resp, recordTimings); err != nil {
+	if err := copyComplete(w, resp, observe); err != nil {
 		outcome = "engine_error"
 		if ctx.Err() != nil {
 			outcome = "client_gone"
@@ -222,9 +259,13 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	}
 }
 
-func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string) {
+func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string, err error) {
 	duration := time.Since(started).Milliseconds()
-	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome)
+	attrs := []any{"request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome}
+	if err != nil {
+		attrs = append(attrs, "error", err.Error())
+	}
+	h.Logger.Info("chat request", attrs...)
 	event := wire.NewEnvelope(wire.EvtStageEnd, stage, nil)
 	event.DurationMS = duration
 	event.Payload["record_type"] = "stage"
@@ -234,6 +275,10 @@ func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcom
 		"started_at": float64(started.UnixNano()) / 1e9, "ended_at": event.Timestamp,
 	}
 	events.Emit(event)
+	h.record.add(event)
+	if stage == "engine" {
+		h.record.setOutcome(outcome)
+	}
 }
 
 var errEngineUnavailable = errors.New("engine unavailable")
@@ -265,6 +310,9 @@ func (h ChatCompletions) readiness(ctx context.Context) int {
 }
 
 func (h ChatCompletions) callEngine(ctx context.Context, body []byte) (*http.Response, error) {
+	if h.SaveEngineRequests {
+		h.record.captureEngineRequest(body)
+	}
 	resp, err := h.engineRequest(ctx, http.MethodPost, chatPath, bytes.NewReader(body))
 	if err != nil {
 		return nil, errEngineUnavailable
@@ -282,7 +330,7 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 		return nil, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(headerContentType, "application/json")
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	if h.EngineKey != "" {
@@ -297,14 +345,14 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 	return transport.RoundTrip(req)
 }
 
-func copyComplete(w http.ResponseWriter, resp *http.Response, recordTimings func(json.RawMessage)) error {
-	w.Header()["Content-Type"] = resp.Header.Values("Content-Type")
+func copyComplete(w http.ResponseWriter, resp *http.Response, observe func(map[string]json.RawMessage)) error {
+	w.Header()[headerContentType] = resp.Header.Values(headerContentType)
 	if encoding := resp.Header.Get("Content-Encoding"); encoding != "" {
 		w.Header().Set("Content-Encoding", encoding)
 	}
 	w.WriteHeader(resp.StatusCode)
-	if recordTimings != nil {
-		return copyTitleReply(w, resp.Body, recordTimings)
+	if observe != nil {
+		return copyObserved(w, resp.Body, observe)
 	}
 	_, err := io.Copy(w, resp.Body)
 	return err
@@ -315,7 +363,7 @@ func engineUnavailable(w http.ResponseWriter) {
 }
 
 func writeError(w http.ResponseWriter, status int, kind, message string) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(openai.ErrorResponse{Error: openai.ErrorDetail{Type: kind, Message: message}})
 }

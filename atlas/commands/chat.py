@@ -83,7 +83,8 @@ def _client_key() -> str:
     return key
 
 
-def _post(body: dict, headers: dict) -> dict:
+def _post(body: dict, headers: dict) -> tuple[dict, Optional[str]]:
+    """Send one chat request. Return the reply and its request ID."""
     address = urlsplit(env.PROXY_URL)
     if address.scheme not in ("http", "https") or not address.hostname:
         raise ValueError("ATLAS_PROXY_URL must be an HTTP or HTTPS address.")
@@ -99,7 +100,7 @@ def _post(body: dict, headers: dict) -> dict:
             raise ValueError("The endpoint rejected the client key.")
         if not 200 <= response.status < 300:
             raise ValueError(f"The endpoint returned HTTP {response.status}.")
-        return json.load(response)
+        return json.load(response), response.getheader("X-Request-ID")
     finally:
         client.close()
 
@@ -138,8 +139,11 @@ def _tool_message(root: Path, call: dict, seen: set[str]) -> dict:
     return {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result)}
 
 
-def exchange(prompt: str) -> list[dict]:
-    """Run one test chat and return its messages in wire order."""
+def exchange(prompt: str) -> tuple[list[dict], Optional[str]]:
+    """Run one test chat. Return its messages in wire order and the request ID of the first reply.
+
+    The endpoint saves the turn under that ID, so `atlas record --turn` finds it.
+    """
     profile = json.loads(Path(__file__).with_name("chat_profile.json").read_text(encoding="utf-8"))
     headers = {
         "Content-Type": "application/json",
@@ -150,11 +154,15 @@ def exchange(prompt: str) -> list[dict]:
     body = {"model": env.MODEL_NAME, "messages": messages, "tools": profile["tools"]}
     with tempfile.TemporaryDirectory(prefix="atlas-chat-") as directory:
         root = Path(directory).resolve()
+        turn_id = None
         for _ in range(MAX_REQUESTS):
-            message, calls = _assistant_choice(_post(body, headers))
+            response, request_id = _post(body, headers)
+            if turn_id is None:
+                turn_id = request_id
+            message, calls = _assistant_choice(response)
             messages.append(message)
             if not calls:
-                return messages
+                return messages, turn_id
             seen = set()
             for call in calls:
                 messages.append(_tool_message(root, call, seen))
@@ -166,7 +174,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="atlas chat", description=__doc__)
     parser.add_argument("message", nargs="?", help="test message (default: standard input)")
     parser.add_argument("--json", action="store_true",
-                        help="show the reply and all messages as JSON")
+                        help="show the reply, all messages and the turn ID as JSON")
     args = parser.parse_args(argv)
     try:
         prompt = args.message
@@ -174,9 +182,9 @@ def main(argv: Optional[list[str]] = None) -> int:
             prompt = input() if sys.stdin.isatty() else sys.stdin.read().rstrip("\n")
         if not prompt.strip():
             raise ValueError("Supply a test message.")
-        messages = exchange(prompt)
+        messages, turn_id = exchange(prompt)
         reply = messages[-1]["content"]
-        print(json.dumps({"reply": reply, "messages": messages}) if args.json else reply)
+        print(json.dumps({"reply": reply, "messages": messages, "turn_id": turn_id}) if args.json else reply)
         return 0
     except (OSError, ValueError, EOFError, http.client.HTTPException) as error:
         print(f"atlas chat: {error}", file=sys.stderr)

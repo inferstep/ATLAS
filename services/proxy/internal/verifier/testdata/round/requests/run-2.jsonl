@@ -1,0 +1,2 @@
+{"request": 1, "kind": "work", "session": "s2", "body": {"messages": [{"role": "user", "content": "Add a circle."}]}, "observed": {"check": "fail"}}
+{"request": 2, "kind": "work", "session": "s3", "body": {"messages": [{"role": "user", "content": "Look at the circle."}]}, "observed": {"check": "fail"}}

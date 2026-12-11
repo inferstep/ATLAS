@@ -23,7 +23,7 @@ def chat_endpoint(tmp_path_factory):
 
 
 @contextmanager
-def endpoint_with_engine(binary, respond):
+def endpoint_with_engine(binary, respond, home):
     class Engine(BaseHTTPRequestHandler):
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -40,8 +40,9 @@ def endpoint_with_engine(binary, respond):
         thread.start()
         try:
             origin = f"http://127.0.0.1:{engine.server_port}"
+            # The endpoint saves its sessions under HOME.
             with subprocess.Popen([binary, origin], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True) as server:
+                                  text=True, env={"HOME": str(home)}) as server:
                 try:
                     yield server.stdout.readline().strip(), requests
                 finally:
@@ -52,16 +53,29 @@ def endpoint_with_engine(binary, respond):
             thread.join()
 
 
-def run_chat(address, scratch, flags):
+def atlas_command():
     # CI runs from the checkout. An installed run has no checkout on the import path.
     executable = os.environ.get("ATLAS_TEST_CLI")
-    command = [executable] if executable else [sys.executable, "-m", "atlas"]
+    return [executable] if executable else [sys.executable, "-m", "atlas"]
+
+
+def run_chat(address, scratch, flags):
+    executable = os.environ.get("ATLAS_TEST_CLI")
+    command = atlas_command()
     return subprocess.run(
         [*command, "chat", *flags], input="Test the files.\n", capture_output=True, text=True,
         cwd=scratch.parent, timeout=15,
         env={"PATH": "", "PYTHONPATH": "" if executable else str(ROOT), "TMPDIR": str(scratch),
              "ATLAS_PROXY_URL": address, "ATLAS_API_KEY": "test-client-key",
              "ATLAS_MODEL_NAME": "test-model"},
+    )
+
+
+def run_record(home, flags):
+    executable = os.environ.get("ATLAS_TEST_CLI")
+    return subprocess.run(
+        [*atlas_command(), "record", *flags], capture_output=True, text=True, timeout=15,
+        env={"PATH": "", "PYTHONPATH": "" if executable else str(ROOT), "HOME": str(home)},
     )
 
 
@@ -86,7 +100,7 @@ def test_chat_returns_each_file_result_to_the_endpoint(chat_endpoint, tmp_path, 
     assistant = {"role": "assistant", "content": None, "tool_calls": calls}
     final = {"role": "assistant", "content": "I read the note."}
     replies = [completion(assistant, "tool_calls"), completion(final, "stop")]
-    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1]) as (address, requests):
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], tmp_path) as (address, requests):
         run = run_chat(address, scratch, flags)
 
     assert run.returncode == 0, run.stderr
@@ -106,8 +120,10 @@ def test_chat_returns_each_file_result_to_the_endpoint(chat_endpoint, tmp_path, 
     assert [json.loads(r["content"]) for r in results] == [
         {"written": True}, {"content": "first\r\nsecond"}, {"entries": ["note"]}]
     if flags:
-        assert json.loads(run.stdout) == {"messages": [*second["messages"], final],
-                                          "reply": final["content"]}
+        output = json.loads(run.stdout)
+        turn_id = output.pop("turn_id")
+        assert turn_id
+        assert output == {"messages": [*second["messages"], final], "reply": final["content"]}
     else:
         assert run.stdout == final["content"] + "\n"
 
@@ -140,7 +156,7 @@ def test_chat_refuses_outside_paths_and_cleans_up_on_failure(chat_endpoint, tmp_
         calls.append(tool_call("new", "write_file", "dir-link/new-file", content="new"))
         return completion({"role": "assistant", "content": None, "tool_calls": calls}, "tool_calls")
 
-    with endpoint_with_engine(chat_endpoint, respond) as (address, requests):
+    with endpoint_with_engine(chat_endpoint, respond, tmp_path) as (address, requests):
         run = run_chat(address, scratch, ["--json"])
 
     assert run.returncode != 0
@@ -153,3 +169,40 @@ def test_chat_refuses_outside_paths_and_cleans_up_on_failure(chat_endpoint, tmp_
         assert json.loads(result["content"]) == {"error": "Path outside the temporary directory."}
     assert list(outside.iterdir()) == [private]
     assert private.read_text() == "private contents"
+
+
+def test_record_shows_the_saved_turn_of_a_chat(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    calls = [tool_call("l", "list_directory", ".")]
+    replies = [completion({"role": "assistant", "content": None, "tool_calls": calls}, "tool_calls"),
+               completion({"role": "assistant", "content": "The directory is empty."}, "stop")]
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], home) as (address, _):
+        chat = run_chat(address, scratch, ["--json"])
+    assert chat.returncode == 0, chat.stderr
+    turn_id = json.loads(chat.stdout)["turn_id"]
+
+    text = run_record(home, ["--turn", turn_id])
+    saved = run_record(home, ["--turn", turn_id, "--json"])
+
+    assert text.returncode == 0, text.stderr
+    assert saved.returncode == 0, saved.stderr
+    turn, = json.loads(saved.stdout)
+    assert turn["turn_id"] == turn_id
+    assert turn["summary"] == {"outcome": "not_verified"}
+    events = [(event["payload"]["record_type"], event["stage"], event["payload"]["outcome"])
+              for event in turn["events"]]
+    assert events == [("stage", "session_wait", "acquired"), ("stage", "engine", "complete"),
+                      ("request", "request", "complete")] * 2
+    first_request = turn["events"][2]["payload"]
+    assert first_request["span"]["id"] == turn_id
+    lines = text.stdout.splitlines()
+    assert lines[0].startswith(f"Turn {turn_id} (task-1, level 0): not_verified, ")
+    # Each event line starts with the record type, the stage and the outcome: "stage  engine  complete, 1 ms".
+    assert [line.split(",")[0].split() for line in lines[1:]] == [list(event) for event in events]
+    record_folder, = (home / ".local/share/atlas/sessions").iterdir()
+    for content in [(record_folder / "record").read_text(), (record_folder / "requests").read_text(),
+                    text.stdout, saved.stdout]:
+        assert "test-client-key" not in content
+        assert "Authorization" not in content

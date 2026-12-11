@@ -14,6 +14,9 @@ TOOLS = [{"type": "function", "function": {"name": "read", "parameters": {
 }}}]
 
 
+TASK_IDS = [f"task{n:02}" for n in range(12)]
+
+
 def write_rows(path, rows):
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
@@ -25,29 +28,48 @@ def engine_record(run, request, call, body, message, tokens):
             "reply": json.dumps(raw), "finish_reason": "stop", "usage_valid": True, "prompt_tokens": tokens}
 
 
-@pytest.fixture
-def round_data(tmp_path):
+def make_tasks(sizes):
     tasks = {}
-    for size, messages in [("short", 1)] * 4 + [("medium", 1)] * 4 + [("long", 3), ("long", 1)] * 2:
-        name = f"task{len(tasks):02}"
+    for n, (size, messages) in enumerate(sizes):
+        name = f"task{n:02}"
         tasks[name] = SimpleNamespace(id=name, metadata={"stratum": size}, message_count=messages,
                                       limit_calls=9, limit_tokens=75000)
-    for label in ("off", "on"):
-        folder = tmp_path / label
+    return tasks
+
+
+def registered_schedule():
+    """The 48 runs in registered order: per task, seed 12 off then on, then seed 13 on then off."""
+    return [(task, seed, enabled) for task in TASK_IDS
+            for seed, enabled in ((12, False), (12, True), (13, True), (13, False))]
+
+
+def write_round(tmp_path, schedule):
+    """Write both arms. Each run starts one minute after the run before it in the schedule."""
+    tasks = make_tasks([("short", 1)] * 4 + [("medium", 1)] * 4 + [("long", 3), ("long", 1)] * 2)
+    folders = {"off": tmp_path / "off", "on": tmp_path / "on"}
+    rows = {"off": [], "on": []}
+    notes = {"off": [], "on": []}
+    for folder in folders.values():
         (folder / "requests").mkdir(parents=True)
-        rows, notes = [], []
-        for task in tasks.values():
-            for seed in (12, 13):
-                row, note, records = synthetic_run(task, seed, label == "on")
-                rows.append(row)
-                notes.append(note)
-                write_rows(folder / row["requests_file"], records)
-        write_rows(folder / "runs.jsonl", rows)
-        write_rows(folder / "masking.jsonl", notes)
-    return tasks, tmp_path / "off", tmp_path / "on"
+    for slot, (task, seed, enabled) in enumerate(schedule):
+        label = "on" if enabled else "off"
+        row, note, records = synthetic_run(tasks[task], seed, enabled, f"2026-12-10T10:{slot:02}:00Z")
+        rows[label].append(row)
+        notes[label].append(note)
+        write_rows(folders[label] / row["requests_file"], records)
+    for label, folder in folders.items():
+        write_rows(folder / "runs.jsonl", rows[label])
+        write_rows(folder / "masking.jsonl", notes[label])
+    return tasks, folders["off"], folders["on"]
 
 
-def synthetic_run(task, seed, enabled):
+@pytest.fixture
+def round_data(tmp_path):
+    return write_round(tmp_path, registered_schedule())
+
+
+
+def synthetic_run(task, seed, enabled, started):
     run = f"{task.id}-B-s{seed}"
     history = [{"role": "tool", "tool_call_id": str(i), "content": "original result"} for i in range(4)]
     work = {"tools": TOOLS, "messages": history}
@@ -61,7 +83,8 @@ def synthetic_run(task, seed, enabled):
         engine_record(run, 3, 1, sent, message, 18000 if enabled else 20000),
         engine_record(run, 4, 2, side, {"content": "a title"}, 100),
     ]
-    row = {"task": task.id, "seed": seed, "run": run, "stratum": task.metadata["stratum"], "messages": task.message_count,
+    row = {"task": task.id, "seed": seed, "run": run, "started_utc": started,
+           "stratum": task.metadata["stratum"], "messages": task.message_count,
            "limit_calls": task.limit_calls, "limit_tokens": task.limit_tokens, "arm": "B", "model": "default",
            "context_tokens": 32768, "output_tokens": 4096, "suite_sha256": screen.SUITE,
            "client_image": {"id": screen.CLIENT}, "grader_image": {"id": screen.GRADER},
@@ -85,6 +108,14 @@ def test_original_selection_uses_order_within_each_group():
         "long-0", "long-1", "long-4", "long-5", "medium-0", "medium-1", "medium-2", "medium-3",
         "short-0", "short-1", "short-2", "short-3",
     ]
+
+
+def test_two_message_long_task_takes_a_place_among_the_other_long_tasks():
+    sizes = [("short", 1)] * 4 + [("medium", 1)] * 4
+    sizes += [("long", 2), ("long", 3), ("long", 3), ("long", 1), ("long", 1)]
+    selected = screen.selected_tasks(make_tasks(sizes).values())
+    # task08 has two messages and sorts first among the other long tasks. task12 is the third, so it stays out.
+    assert list(selected) == TASK_IDS
 
 
 @pytest.mark.parametrize(("loss", "verdict"), [(2, "WITHIN THE NO-HARM MARGIN"), (3, "HARM")])
@@ -197,3 +228,121 @@ def test_engine_refusal_requires_matching_evidence(grade, reply, expected):
     engine = {"status": 400, "reply": json.dumps(reply)}
     with pytest.raises(screen.InputError, match=expected):
         screen.engine_error_cause(engine, {"grade": grade})
+
+
+def test_refused_client_request_is_not_an_error(round_data):
+    tasks, off, on = round_data
+    rows = [json.loads(line) for line in (on / "runs.jsonl").read_text().splitlines()]
+    row = next(r for r in rows if r["run"] == "task00-B-s12")
+    path = on / row["requests_file"]
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records.append({"run": row["run"], "request": 5, "kind": "side", "refused": "call_limit"})
+    row["requests"] += 1
+    write_rows(on / "runs.jsonl", rows)
+    write_rows(path, records)
+
+    assert screen.compare(tasks, off, on) == "WITHIN THE NO-HARM MARGIN"
+
+
+def test_unfinished_queued_request_is_named(round_data):
+    tasks, off, on = round_data
+    path = on / "requests/task00-B-s12.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    del records[1]["calls_before"]  # not admitted yet, so it has no call count
+    records[1]["unfinished"] = True
+    write_rows(path, records)
+
+    with pytest.raises(screen.InputError, match="unfinished"):
+        screen.compare(tasks, off, on)
+
+
+def test_unfinished_engine_call_is_named(round_data):
+    tasks, off, on = round_data
+    path = on / "requests/task00-B-s12.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    del records[2]["status"]  # in flight when the client broke, so it has no reply
+    records[2]["unfinished"] = True
+    write_rows(path, records)
+
+    with pytest.raises(screen.InputError, match="unfinished"):
+        screen.compare(tasks, off, on)
+
+
+def test_refused_engine_call_is_named(round_data):
+    tasks, off, on = round_data
+    path = on / "requests/task00-B-s12.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[3] = {"run": records[3]["run"], "request": 4, "kind": "engine_call", "refused": "call_limit"}
+    write_rows(path, records)
+
+    with pytest.raises(screen.InputError, match="refused an engine call"):
+        screen.compare(tasks, off, on)
+
+
+def test_main_prints_the_refusal_cause_and_exits_two(round_data, monkeypatch, capsys):
+    tasks, off, on = round_data
+    path = on / "requests/task00-B-s12.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records[3] = {"run": records[3]["run"], "request": 4, "kind": "engine_call", "refused": "call_limit"}
+    write_rows(path, records)
+    monkeypatch.setattr(screen, "suite_digest", lambda suite: screen.SUITE)
+    monkeypatch.setattr(screen, "load_suite", lambda suite: list(tasks.values()))
+    monkeypatch.setattr(sys, "argv", ["masking_screen.py", "suite.json", str(off), str(on)])
+
+    assert screen.main() == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "INCONCLUSIVE: the relay refused an engine call at a run limit\n"
+
+
+def test_line_order_within_an_arm_keeps_the_result(round_data, capsys):
+    tasks, off, on = round_data
+    assert screen.compare(tasks, off, on) == "WITHIN THE NO-HARM MARGIN"
+    first_output = capsys.readouterr().out
+    path = on / "runs.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    write_rows(path, rows[::-1])
+
+    assert screen.compare(tasks, off, on) == "WITHIN THE NO-HARM MARGIN"
+    assert capsys.readouterr().out == first_output
+
+
+@pytest.mark.parametrize("order", [
+    pytest.param((1, 0, 2, 3), id="seed-12-pair-reversed"),
+    pytest.param((0, 1, 3, 2), id="seed-13-pair-reversed"),
+    pytest.param((2, 3, 0, 1), id="seed-pairs-exchanged"),
+])
+def test_wrong_run_order_within_a_task_raises_before_the_table(tmp_path, capsys, order):
+    schedule = registered_schedule()
+    schedule[:4] = [schedule[i] for i in order]  # the four runs of task00
+    tasks, off, on = write_round(tmp_path, schedule)
+
+    with pytest.raises(screen.InputError, match="registered order"):
+        screen.compare(tasks, off, on)
+    assert capsys.readouterr().out == ""
+
+
+def test_interleaved_tasks_raise_before_the_table(tmp_path, capsys):
+    schedule = registered_schedule()
+    schedule[1], schedule[4] = schedule[4], schedule[1]  # a run of task01 now starts inside task00
+    tasks, off, on = write_round(tmp_path, schedule)
+
+    with pytest.raises(screen.InputError, match="registered order"):
+        screen.compare(tasks, off, on)
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(("change", "cause"), [
+    pytest.param(lambda rows: rows[0].pop("started_utc"), "no start time", id="missing"),
+    pytest.param(lambda rows: rows[0].update(started_utc="2026-12-10 10:00:00"), "invalid start time", id="malformed"),
+    pytest.param(lambda rows: rows[1].update(started_utc=rows[0]["started_utc"]), "same start time", id="tied"),
+])
+def test_bad_start_time_makes_the_comparison_inconclusive(round_data, change, cause):
+    tasks, off, on = round_data
+    path = on / "runs.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    change(rows)
+    write_rows(path, rows)
+
+    with pytest.raises(screen.InputError, match=cause):
+        screen.compare(tasks, off, on)

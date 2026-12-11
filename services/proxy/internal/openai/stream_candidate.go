@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 )
@@ -34,7 +35,7 @@ func ReadSelected(body io.Reader, reasoning func(string) error, check func(Delta
 		var data bytes.Buffer
 		_, terminal, err := Stream{}.readEngineFrame(reader, &data)
 		if err != nil {
-			return reply, err
+			return reply, fmt.Errorf("%w: %w", ErrEngineStopped, err)
 		}
 		if terminal {
 			if reply.FinishReason == "" {

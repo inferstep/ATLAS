@@ -1,0 +1,572 @@
+package endpoint
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+// recordTools has a parameter schema, so that the checked path checks the calls and does not fall back to level 0.
+const recordTools = `[{"type":"function","function":{"name":"read","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}}]`
+
+var (
+	readCall = openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main.go"}`}},
+	}}
+	answerText  = "The file prints the version."
+	finalAnswer = openai.AssistantReply{Role: "assistant", Content: &answerText}
+)
+
+// recordRequest is a client request of one task: the user message, then a call and its result for each earlier reply.
+func recordRequest(t *testing.T, stream bool, userText string, toolResults int) []byte {
+	t.Helper()
+	messages := []any{map[string]string{"role": "user", "content": userText}}
+	for i := range toolResults {
+		messages = append(messages,
+			map[string]any{"role": "assistant", "tool_calls": readCall.ToolCalls},
+			map[string]string{"role": "tool", "tool_call_id": "call-1", "content": fmt.Sprintf("result %d", i+1)})
+	}
+	return wireJSON(t, map[string]any{
+		"model": "test-model", "stream": stream, "messages": messages, "tools": json.RawMessage(recordTools),
+	})
+}
+
+type savedTurnLine struct {
+	SessionID string          `json:"session_id"`
+	TaskID    string          `json:"task_id"`
+	TurnID    string          `json:"turn_id"`
+	Level     int             `json:"level"`
+	Events    []wire.Envelope `json:"events"`
+	Summary   map[string]any  `json:"summary"`
+	Debug     map[string]any  `json:"debug"`
+}
+
+// savedTurns reads the record of the one session under dataDir. Each line must be a valid saved turn.
+func savedTurns(t *testing.T, dataDir string) []savedTurnLine {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "record"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("record files %v, %v; want one", paths, err)
+	}
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := jsonschema.NewCompiler().MustCompile(debugSchema + "#/$defs/turn")
+	var turns []savedTurnLine
+	for line := range bytes.SplitSeq(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
+		value, err := jsonschema.UnmarshalJSON(bytes.NewReader(line))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schema.Validate(value); err != nil {
+			t.Fatal(err)
+		}
+		var turn savedTurnLine
+		if err := json.Unmarshal(line, &turn); err != nil {
+			t.Fatal(err)
+		}
+		turns = append(turns, turn)
+	}
+	return turns
+}
+
+// eventSummaries names each saved event with the fields that the tests compare.
+func eventSummaries(events []wire.Envelope) []string {
+	var names []string
+	for _, event := range events {
+		p := event.Payload
+		switch p["record_type"] {
+		case "stage":
+			names = append(names, fmt.Sprint("stage ", event.Stage, " ", p["outcome"]))
+		case "candidate":
+			names = append(names, fmt.Sprint("candidate ", p["candidate_id"]))
+		case "gate":
+			names = append(names, fmt.Sprint("gate ", p["gate"], " ", p["decision"], " ", p["candidate_id"]))
+		case "repair":
+			names = append(names, fmt.Sprint("repair ", p["gate"], " ", p["attempt"], " ", p["candidate_id"]))
+		default:
+			names = append(names, fmt.Sprint(p["record_type"], " ", p["outcome"]))
+		}
+	}
+	return names
+}
+
+// The endpoint has no verifier, so no saved event may hold a score or a checked fact.
+func checkNoUnmeasuredValues(t *testing.T, events []wire.Envelope) {
+	t.Helper()
+	for _, event := range events {
+		_, hasP := event.Payload["p"]
+		kind := event.Payload["record_type"]
+		if hasP || kind == "verifier_score" || kind == "checked_fact" {
+			t.Fatalf("saved event with an unmeasured value: %+v", event)
+		}
+	}
+}
+
+// Two replies with tool calls keep the turn open. The final answer ends it, and the record gets one line.
+func TestRecordJoinsTheRequestsOfATurn(t *testing.T) {
+	for _, checked := range []bool{false, true} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("checked=%t/stream=%t", checked, stream), func(t *testing.T) {
+				checkTurnOfThreeRequests(t, checked, stream)
+			})
+		}
+	}
+}
+
+func checkTurnOfThreeRequests(t *testing.T, checked, stream bool) {
+	dataDir := t.TempDir()
+	usage := openai.Usage{PromptTokens: 10, CompletionTokens: 4, TotalTokens: 14}
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: checked, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		if call < 3 {
+			return wireResponse(200, engineWire(t, readCall, "tool_calls", usage, stream)), nil
+		}
+		return wireResponse(200, engineWire(t, finalAnswer, "stop", usage, stream)), nil
+	})
+	var requestIDs []string
+	for toolResults := range 3 {
+		w := x.post(recordRequest(t, stream, "Read main.go.", toolResults))
+		if w.Code != http.StatusOK {
+			t.Fatalf("request %d: status %d", toolResults+1, w.Code)
+		}
+		requestIDs = append(requestIDs, w.Header().Get("X-Request-ID"))
+	}
+
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 {
+		t.Fatalf("the record has %d turns, want 1", len(turns))
+	}
+	turn := turns[0]
+	level, perRequest := 0, []string{"stage session_wait acquired", "stage engine complete", "request complete"}
+	if checked {
+		level, perRequest = 1, []string{"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete"}
+	}
+	want := slices.Concat(perRequest, perRequest, perRequest)
+	if got := eventSummaries(turn.Events); !slices.Equal(got, want) {
+		t.Fatalf("saved events\n%q\nwant\n%q", got, want)
+	}
+	if turn.TurnID != requestIDs[0] || turn.TaskID != "task-1" || turn.Level != level || turn.Summary["outcome"] != "not_verified" {
+		t.Fatalf("turn %s, task %s, level %d, summary %v", turn.TurnID, turn.TaskID, turn.Level, turn.Summary)
+	}
+	if turn.Summary["prompt_tokens"] != 30.0 || turn.Summary["completion_tokens"] != 12.0 {
+		t.Fatalf("summary %v, want the tokens of the three requests", turn.Summary)
+	}
+	turnSpan := requestIDs[0] + "/turn"
+	if got, want := requestSpans(turn.Events), []string{requestIDs[0] + " in " + turnSpan, requestIDs[1] + " in " + turnSpan, requestIDs[2] + " in " + turnSpan}; !slices.Equal(got, want) {
+		t.Fatalf("request spans %q, want %q", got, want)
+	}
+	checkNoUnmeasuredValues(t, turn.Events)
+	checkOwnerOnlyRecord(t, filepath.Join(dataDir, "sessions", turn.SessionID))
+}
+
+// requestSpans gives each request record as "<span id> in <parent span id>".
+func requestSpans(events []wire.Envelope) []string {
+	var spans []string
+	for _, event := range events {
+		if event.Payload["record_type"] == "request" {
+			span := event.Payload["span"].(map[string]any)
+			spans = append(spans, fmt.Sprint(span["id"], " in ", span["parent_id"]))
+		}
+	}
+	return spans
+}
+
+func checkOwnerOnlyRecord(t *testing.T, sessionDir string) {
+	t.Helper()
+	folder, err := os.Stat(sessionDir)
+	if err != nil || folder.Mode().Perm() != 0o700 {
+		t.Fatalf("session folder: %v, %v", folder, err)
+	}
+	record, err := os.Stat(filepath.Join(sessionDir, "record"))
+	if err != nil || record.Mode().Perm() != 0o600 {
+		t.Fatalf("record file: %v, %v", record, err)
+	}
+	if _, err := os.Stat(filepath.Join(sessionDir, "open-turn")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the open turn is still saved: %v", err)
+	}
+}
+
+// A turn fails at once when the client gets an engine failure or a failed form check.
+func TestRecordFailedTurns(t *testing.T) {
+	noEngine := func(int, *http.Request) (*http.Response, error) { return nil, errors.New("connection refused") }
+	rejected := func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(http.StatusBadRequest, `{"error":{"message":"bad request"}}`), nil
+	}
+	cutCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main`}},
+	}}
+	alwaysCut := func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, cutCall, "length", openai.Usage{}, false)), nil
+	}
+	for _, tc := range []struct {
+		name       string
+		formChecks bool
+		stream     bool
+		engine     func(int, *http.Request) (*http.Response, error)
+		lastEvent  string
+	}{
+		{"engine unavailable", false, false, noEngine, "request engine_unavailable"},
+		{"engine rejected", false, false, rejected, "request engine_rejected"},
+		{"checked engine unavailable", true, false, noEngine, "request engine_unavailable"},
+		{"checked engine rejected", true, false, rejected, "request engine_rejected"},
+		{"form check failure", true, false, alwaysCut, "request reported"},
+		{"streamed engine unavailable", false, true, noEngine, "request engine_unavailable"},
+		{"streamed engine rejected", false, true, rejected, "request engine_rejected"},
+		{"streamed checked engine unavailable", true, true, noEngine, "request engine_unavailable"},
+		{"streamed checked engine rejected", true, true, rejected, "request engine_rejected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			store := session.NewStore(session.Options{DataDir: dataDir})
+			x := switchedRoute(t, ChatCompletions{FormChecks: tc.formChecks, Sessions: store}, tc.engine)
+
+			x.post(recordRequest(t, tc.stream, "Read main.go.", 0))
+
+			turns := savedTurns(t, dataDir)
+			if len(turns) != 1 || turns[0].Summary["outcome"] != "failed" {
+				t.Fatalf("saved turns %+v, want one failed turn", turns)
+			}
+			got := eventSummaries(turns[0].Events)
+			if got[len(got)-1] != tc.lastEvent {
+				t.Fatalf("saved events %q, want the last one %q", got, tc.lastEvent)
+			}
+			if _, has := turns[0].Summary["prompt_tokens"]; has {
+				t.Fatalf("summary %v has tokens that the engine did not report", turns[0].Summary)
+			}
+			checkNoUnmeasuredValues(t, turns[0].Events)
+		})
+	}
+}
+
+// A stream checks the readiness of the engine first. When that check also fails, the turn fails.
+// The helper switchedRoute always answers the readiness check, so this test has its own engine.
+func TestRecordFailedStreams(t *testing.T) {
+	for _, formChecks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=%t", formChecks), func(t *testing.T) {
+			dataDir := t.TempDir()
+			mux := http.NewServeMux()
+			ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid", FormChecks: formChecks,
+				Sessions:  session.NewStore(session.Options{DataDir: dataDir}),
+				Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				Transport: transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") }),
+			}.Register(mux)
+			req := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, true, "Read main.go.", 0)))
+			req.Header.Set("Authorization", "Bearer client")
+			w := httptest.NewRecorder()
+
+			mux.ServeHTTP(w, req)
+
+			if w.Code != http.StatusBadGateway {
+				t.Fatalf("status %d, want %d", w.Code, http.StatusBadGateway)
+			}
+			turns := savedTurns(t, dataDir)
+			if len(turns) != 1 || turns[0].Summary["outcome"] != "failed" {
+				t.Fatalf("saved turns %+v, want one failed turn", turns)
+			}
+			if got := eventSummaries(turns[0].Events); got[len(got)-1] != "request engine_unavailable" {
+				t.Fatalf("saved events %q, want the last one %q", got, "request engine_unavailable")
+			}
+		})
+	}
+}
+
+// A lost client stops the turn.
+func TestRecordStopsTheTurnOfALostClient(t *testing.T) {
+	for _, formChecks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=%t", formChecks), func(t *testing.T) {
+			dataDir := t.TempDir()
+			ctx, cancel := context.WithCancel(context.Background())
+			store := session.NewStore(session.Options{DataDir: dataDir})
+			x := switchedRoute(t, ChatCompletions{FormChecks: formChecks, Sessions: store}, func(int, *http.Request) (*http.Response, error) {
+				cancel() // The client goes away while the engine works.
+				return nil, context.Canceled
+			})
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, false, "Read main.go.", 0)))
+			req.Header.Set("Authorization", "Bearer client")
+
+			x.handler.ServeHTTP(httptest.NewRecorder(), req)
+
+			turns := savedTurns(t, dataDir)
+			if len(turns) != 1 || turns[0].Summary["outcome"] != "stopped" {
+				t.Fatalf("saved turns %+v, want one stopped turn", turns)
+			}
+		})
+	}
+}
+
+// A new user message while a turn is open saves the open turn as stopped. The new task gets its own turn.
+func TestRecordStopsTheOpenTurnAtANewTask(t *testing.T) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		if call == 1 {
+			return wireResponse(200, engineWire(t, readCall, "tool_calls", openai.Usage{}, false)), nil
+		}
+		return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+	})
+	newTask := wireJSON(t, map[string]any{"model": "test-model", "tools": json.RawMessage(recordTools), "messages": []any{
+		map[string]string{"role": "user", "content": "Read main.go."},
+		map[string]any{"role": "assistant", "tool_calls": readCall.ToolCalls},
+		map[string]string{"role": "tool", "tool_call_id": "call-1", "content": "result 1"},
+		map[string]string{"role": "user", "content": "Stop. Read go.mod instead."},
+	}})
+
+	first := x.post(recordRequest(t, false, "Read main.go.", 0))
+	second := x.post(newTask)
+
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 2 {
+		t.Fatalf("the record has %d turns, want 2", len(turns))
+	}
+	if turns[0].TurnID != first.Header().Get("X-Request-ID") || turns[0].TaskID != "task-1" || turns[0].Summary["outcome"] != "stopped" {
+		t.Fatalf("first turn %+v, want task-1 stopped", turns[0])
+	}
+	if turns[1].TurnID != second.Header().Get("X-Request-ID") || turns[1].TaskID != "task-2" || turns[1].Summary["outcome"] != "not_verified" {
+		t.Fatalf("second turn %+v, want task-2 not_verified", turns[1])
+	}
+}
+
+// The checked path saves each candidate, each gate decision and each repair, and sends the same events live.
+func TestRecordSavesTheChecksOfARepair(t *testing.T) {
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
+	dataDir := t.TempDir()
+	// The engine cut the arguments of the call. The repair adds only the missing end.
+	cutCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main.go"`}},
+	}}
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		switch call {
+		case 1:
+			return wireResponse(200, engineWire(t, cutCall, "length", openai.Usage{}, false)), nil
+		case 2:
+			return wireResponse(200, engineWire(t, readCall, "tool_calls", openai.Usage{}, false)), nil
+		default:
+			return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+		}
+	})
+
+	x.post(recordRequest(t, false, "Read main.go.", 0))
+	x.post(recordRequest(t, false, "Read main.go.", 1))
+
+	turns := savedTurns(t, dataDir)
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
+		"gate form pass c2", "request complete",
+		"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
+	}
+	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {
+		t.Fatalf("saved turns %+v, want one turn with the events %q", turns, want)
+	}
+	var saved, live []string
+	for _, event := range turns[0].Events {
+		if event.Payload["record_type"] != "request" {
+			saved = append(saved, event.EventID)
+		}
+	}
+	for len(live) < len(saved) {
+		live = append(live, (<-sub).EventID)
+	}
+	if !slices.Equal(live, saved) {
+		t.Fatalf("live events %q, saved events %q", live, saved)
+	}
+}
+
+// Without a working session store the endpoint saves nothing, and the client gets the same reply.
+func TestRecordNeedsTheSessionStore(t *testing.T) {
+	failedDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(failedDir, "sessions"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var replies []string
+	for _, tc := range []struct {
+		name    string
+		options session.Options
+		dataDir string
+	}{
+		{"on", session.Options{}, t.TempDir()},
+		{"off", session.Options{Disabled: true}, t.TempDir()},
+		{"failed", session.Options{}, failedDir},
+	} {
+		tc.options.DataDir = tc.dataDir
+		x := switchedRoute(t, ChatCompletions{Sessions: session.NewStore(tc.options)}, func(int, *http.Request) (*http.Response, error) {
+			return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+		})
+
+		replies = append(replies, x.post(recordRequest(t, false, "Read main.go.", 0)).Body.String())
+
+		records, err := filepath.Glob(filepath.Join(tc.dataDir, "sessions", "*", "record"))
+		if err != nil || len(records) != map[string]int{"on": 1, "off": 0, "failed": 0}[tc.name] {
+			t.Fatalf("store %s: record files %v, %v", tc.name, records, err)
+		}
+	}
+	if replies[1] != replies[0] || replies[2] != replies[0] {
+		t.Fatalf("the replies differ: %q", replies)
+	}
+}
+
+// The debug switch saves the engine request bodies in the file "requests". No file holds a key.
+func TestRecordDebugSwitch(t *testing.T) {
+	const marker = "marker-5d1e"
+	var replies []string
+	for _, saveRequests := range []bool{false, true} {
+		dataDir := t.TempDir()
+		replies = append(replies, sendToolCallAndAnswer(t, dataDir, saveRequests, marker))
+
+		checkDebugFiles(t, dataDir, saveRequests, marker)
+		turn := savedTurns(t, dataDir)[0]
+		if saveRequests != (turn.Debug["request_file"] == "requests") || !saveRequests && turn.Debug != nil {
+			t.Errorf("save=%t: debug %v", saveRequests, turn.Debug)
+		}
+	}
+	if replies[0] != replies[1] {
+		t.Fatalf("the switch changed the reply: %q", replies)
+	}
+}
+
+// sendToolCallAndAnswer sends a request with the user text and its tool result, with the keys of the debug test.
+func sendToolCallAndAnswer(t *testing.T, dataDir string, saveRequests bool, userText string) string {
+	mux := http.NewServeMux()
+	ChatCompletions{
+		ClientKey: func() string { return "test-client-key" }, EngineURL: "http://engine.invalid", EngineKey: "test-engine-key",
+		Sessions: session.NewStore(session.Options{DataDir: dataDir}), SaveEngineRequests: saveRequests,
+		Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			body, _ := io.ReadAll(r.Body)
+			if bytes.Contains(body, []byte(`"role":"tool"`)) {
+				return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+			}
+			return wireResponse(200, engineWire(t, readCall, "tool_calls", openai.Usage{}, false)), nil
+		}),
+	}.Register(mux)
+	var reply strings.Builder
+	for toolResults := range 2 {
+		req := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, false, userText, toolResults)))
+		req.Header.Set("Authorization", "Bearer test-client-key")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		reply.WriteString(w.Body.String())
+	}
+	return reply.String()
+}
+
+// checkDebugFiles checks that no file of the data folder holds a key,
+// and that only the conversation logs and the switched-on requests file hold the user text.
+func checkDebugFiles(t *testing.T, dataDir string, saveRequests bool, userText string) {
+	t.Helper()
+	files := sessionFiles(t, dataDir)
+	for name, content := range files {
+		if strings.Contains(content, "test-client-key") || strings.Contains(content, "test-engine-key") || strings.Contains(content, "Authorization") {
+			t.Errorf("save=%t: %s holds a key", saveRequests, name)
+		}
+		// The conversation logs of the session store keep the user text in both positions.
+		allowed := name == "messages" || name == "events" || (saveRequests && name == "requests")
+		if strings.Contains(content, userText) && !allowed {
+			t.Errorf("save=%t: %s holds the user text", saveRequests, name)
+		}
+	}
+	requests, saved := files["requests"]
+	if saved != saveRequests || saveRequests && !strings.Contains(requests, userText) {
+		t.Errorf("save=%t: requests file %t", saveRequests, saved)
+	}
+}
+
+// sessionFiles reads each file of the one session under dataDir by its name.
+func sessionFiles(t *testing.T, dataDir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		files[entry.Name()] = string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// A queued stream reads the finish reason of its reply as the direct stream does: its tool call keeps the turn open.
+func TestRecordReadsTheFinishOfAQueuedStream(t *testing.T) {
+	dataDir := t.TempDir()
+	engine := &fakeEngine{replies: []engineReply{
+		{http.StatusOK, "text/event-stream", engineWire(t, readCall, "tool_calls", openai.Usage{}, true)},
+		{http.StatusOK, "text/event-stream", engineWire(t, readCall, "tool_calls", openai.Usage{}, true)},
+		{http.StatusOK, "text/event-stream", engineWire(t, finalAnswer, "stop", openai.Usage{}, true)},
+	}}
+	firstArrived, releaseFirst, healthAsked := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	transport := transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/health" {
+			close(healthAsked)
+			return engine.RoundTrip(r)
+		}
+		if len(engine.bodies()) == 0 {
+			// The first request holds the session until the second request waits for it.
+			close(firstArrived)
+			<-releaseFirst
+		}
+		return engine.RoundTrip(r)
+	})
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: transport})
+
+	firstDone := make(chan error, 1)
+	go func() {
+		resp, err := server.Client().Do(sessionPost(t, server, recordRequest(t, true, "Read main.go.", 0)))
+		if err == nil {
+			_, err = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}
+		firstDone <- err
+	}()
+	<-firstArrived
+	go func() {
+		<-healthAsked
+		close(releaseFirst)
+	}()
+	// Only the queued path asks the engine for its health, so the second request waits in the queue.
+	sendChat(t, server, recordRequest(t, true, "Read main.go.", 1))
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+	sendChat(t, server, recordRequest(t, true, "Read main.go.", 2))
+
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != "not_verified" {
+		t.Fatalf("saved turns %+v, want one not_verified turn", turns)
+	}
+	requests := 0
+	for _, event := range turns[0].Events {
+		if event.Payload["record_type"] == "request" {
+			requests++
+		}
+	}
+	if requests != 3 {
+		t.Fatalf("the turn has %d requests, want 3", requests)
+	}
+}

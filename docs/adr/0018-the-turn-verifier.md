@@ -1,6 +1,6 @@
 # ADR 0018: The turn verifier gives a number from 0 to 1
 
-Status: Proposed. RFC: #1225
+Status: Accepted 2026-12. RFC: #1225
 
 ## Context
 The endpoint must know when an output is good enough to deliver, and when a turn can end.
@@ -57,6 +57,11 @@ verifier and its tests. Part 3, section 3.2, places it at Level 2.
 - The verifier adds no model and no library. It adds one field to the model profile.
 - The test before the build ran on 2026-11-17: part 1 passed, and part 2 did not fail.
 - Part 3c, section 3c.8, lists the open questions.
-- This record stays Proposed until Gate G0 (#1092) gives GO or NO DIFFERENCE. A STOP result goes to
-  the project owner. Gate G0 does not test the verifier.
-- Acceptance also requires a written result from the first experiment of item 2.14 (Part 8, section 8.8).
+- Gate G0 gave NO DIFFERENCE. Gate G0 does not test the verifier. See the
+  [Gate G0 report](../reports/p0-5-first-round.md).
+- Experiment One of item 2.14 has a written result, and this record is accepted. See the
+  [experiment One report](../reports/4.0/verifier-step-screen.md).
+- Experiment One failed its rule. In the middle of a task, 32 of 67 bad steps reached the threshold,
+  and the rule allowed 20 % at most. So for a tool call after a tool result, p only ranks the
+  candidates, and no threshold applies. The result does not change a tool call of a first step or a
+  text reply.
