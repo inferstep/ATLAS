@@ -18,6 +18,7 @@ _FORMAT = json.loads(files("atlas").joinpath("debug_format.schema.json").read_te
 _TURN = _FORMAT["$defs"]["turn"]
 _OUTCOMES = _TURN["properties"]["summary"]["properties"]["outcome"]["enum"]
 _NUMBER = (int, float)
+FORMAT_VERSION = 1  # The format version of the saved turns that this reader reads.
 
 # The fields that the text output reads, by record type. The reader refuses other record types.
 _FIELDS = {
@@ -70,8 +71,8 @@ def _parse_turn(line: str, where: str) -> dict:
     if not isinstance(turn, dict):
         raise RecordError(f"{where}: the line is not a JSON object.")
     version = turn.get("format_version")
-    if type(version) is not int or version != 1:
-        raise RecordError(f"{where}: the line is not in format version 1.")
+    if type(version) is not int or version != FORMAT_VERSION:
+        raise RecordError(f"{where}: the line is not in format version {FORMAT_VERSION}.")
     for key in _TURN["required"]:
         if key not in turn:
             raise RecordError(f"{where}: the turn has no {key!r}.")
@@ -93,7 +94,8 @@ def _read_turns(path: Path) -> list[dict]:
     return [_parse_turn(line, f"{path}:{number}") for number, line in enumerate(lines[:-1], 1)]
 
 
-def _select(session: Optional[str], turn_id: Optional[str]) -> list[dict]:
+def select_turns(session: Optional[str], turn_id: Optional[str]) -> list[dict]:
+    """Read the saved turns of one session, of the session that saved a turn last, or the one turn turn_id."""
     root = _sessions()
     if session is not None:
         path = root / session / "record"
@@ -119,7 +121,8 @@ def _milliseconds(span: dict) -> str:
     return f"{round((span['ended_at'] - span['started_at']) * 1000)} ms"
 
 
-def _event_text(event: dict) -> str:
+def event_text(event: dict) -> str:
+    """One line of the text output: the record type, the stage and the details of one saved event."""
     p = event["payload"]
     kind = p["record_type"]
     if kind in ("stage", "request"):
@@ -144,7 +147,7 @@ def _turn_text(turn: dict) -> str:
             f"{summary['outcome']}, {seconds:.3f} s")
     if "prompt_tokens" in summary and "completion_tokens" in summary:
         head += f", {summary['prompt_tokens']} prompt and {summary['completion_tokens']} completion tokens"
-    return "\n".join([head, *(_event_text(event) for event in turn["events"])])
+    return "\n".join([head, *(event_text(event) for event in turn["events"])])
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -156,7 +159,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", help="print the saved turns as a JSON array")
     args = parser.parse_args(argv)
     try:
-        turns = _select(args.session, args.turn)
+        turns = select_turns(args.session, args.turn)
     except (OSError, UnicodeDecodeError) as error:
         print(f"atlas record: cannot read the saved turns: {type(error).__name__}", file=sys.stderr)
         return 1

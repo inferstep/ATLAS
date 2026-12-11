@@ -93,7 +93,7 @@ The `atlas` subcommands:
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
 | `atlas record [SESSION] [--turn TURN_ID] [--json]` | Show the saved turns of an endpoint session (see [Read the saved turns](#read-the-saved-turns)). |
-| `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. |
+| `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. `--live` does only one test chat against the endpoint (see [Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)). |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
 | `atlas workspace [show \| align] [--dir DIR]` | Show the proxy and sandbox `/workspace` binds against this directory, or move them here (see [`atlas workspace`](#atlas-workspace)). |
 | `atlas onboard` | Guided drop-in for a new model: arch check, rebuild gate, lens-retrain guidance (see below). |
@@ -127,6 +127,40 @@ The text output shows the final reply. The JSON output includes the reply and th
 The JSON output also gives `turn_id`: the request ID of the first reply.
 Give this value to `atlas record --turn` to show the saved turn of the chat.
 The client removes its temporary directory when the exchange ends.
+
+### Check the endpoint with one live chat
+
+`atlas doctor --live` sends the task "Write a file, then read it." with the same client as `atlas chat`.
+It uses the same endpoint address, model and client key.
+Then it reads the saved turn of that chat, as `atlas record` does.
+It does not do the other doctor checks, so you cannot use it with `--quick`.
+
+```bash
+atlas doctor --live
+atlas doctor --live --json
+```
+
+The doctor shows these steps in this order. Each step has the status pass, fail or skip, and a message.
+
+| Step | It passes when |
+|---|---|
+| `live_connection` | `GET /version` gives format version 1, the version that `atlas record` reads. |
+| `live_key` | The endpoint accepts the client key on the first request. |
+| `live_reply` | The model gives a final reply. The message shows the start of the reply. |
+| `live_tool_calls` | The model calls `write_file`, then `read_file` on the same path. |
+| `live_tool_results` | The write gives `{"written": true}`, and the read gives the same text. |
+| `live_record` | The endpoint saved the turn with the request ID of the first reply. The doctor waits up to 10 s for it. |
+| `live_stages` | The saved turn has a stage event, and the turn outcome is `successful` or `not_verified`. The doctor shows each stage event as `atlas record` does. |
+| `live_verifier` | The saved turn has a verifier score. The message shows each score. |
+
+A saved turn with no verifier score shows `live_verifier` as skip, with the message "The saved turn has no verifier score."
+When a step fails, each later step that needs its result is skip, and the message names the failed step.
+Each request has a time limit of 120 s. When the endpoint sends no answer within the limit, the step fails.
+
+The doctor exits with 1 when a step fails, and with 0 when no step fails.
+The JSON output has `summary` and `checks`, as for the other doctor checks.
+It also has `turn_id`, `messages` (in the order that the client sent and received them) and `turn` (the saved turn, or `null`).
+The output never shows the client key.
 
 ## Read the saved turns
 

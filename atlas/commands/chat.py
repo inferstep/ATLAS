@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,15 @@ from urllib.parse import urlsplit
 from atlas import env
 
 MAX_REQUESTS = 12
+
+
+class ChatError(ValueError):
+    """The test chat stopped. It keeps the messages so far and the request ID of the first reply."""
+
+    def __init__(self, message: str, messages: list[dict], turn_id: Optional[str]):
+        super().__init__(message)
+        self.messages = messages
+        self.turn_id = turn_id
 
 
 @contextmanager
@@ -76,33 +86,48 @@ def _client_key() -> str:
             [sys.executable, "-I", "-m", "atlas", "key"],
             capture_output=True, stdin=subprocess.DEVNULL, check=False,
         )
-        if result.returncode == 0:
-            key = result.stdout.decode("ascii").rstrip("\n")
+        if result.returncode != 0:
+            error = " ".join(result.stderr.decode(errors="replace").split()) or f"exit status {result.returncode}"
+            raise ValueError(f"Set ATLAS_API_KEY to the endpoint client key. `atlas key` failed: {error}")
+        key = result.stdout.decode("ascii").rstrip("\n")
     if not key or not all(33 <= ord(char) <= 126 for char in key):
         raise ValueError("Set ATLAS_API_KEY to the endpoint client key.")
     return key
 
 
-def _post(body: dict, headers: dict) -> tuple[dict, Optional[str]]:
-    """Send one chat request. Return the reply and its request ID."""
+def send(method: str, path: str, body: Optional[bytes], headers: dict,
+         timeout: Optional[float]) -> tuple[int, Optional[str], bytes]:
+    """Send one request to the endpoint at ATLAS_PROXY_URL. Return the status, the request ID and the body.
+
+    With a time limit, a request fails when the endpoint sends no answer within the limit.
+    """
     address = urlsplit(env.PROXY_URL)
     if address.scheme not in ("http", "https") or not address.hostname:
         raise ValueError("ATLAS_PROXY_URL must be an HTTP or HTTPS address.")
     connection = (http.client.HTTPSConnection if address.scheme == "https"
                   else http.client.HTTPConnection)
     # Contact only the configured endpoint, without the CLI's internal service token.
-    client = connection(address.hostname, address.port, timeout=None)
+    # shortcut: the limit applies to each wait for data, so an endpoint that sends a byte now and then
+    # can take longer; use a deadline for the whole request if that case matters.
+    client = connection(address.hostname, address.port, timeout=timeout)
     try:
-        client.request("POST", address.path.rstrip("/") + "/v1/chat/completions",
-                       json.dumps(body).encode(), headers)
+        client.request(method, address.path.rstrip("/") + path, body, headers)
         response = client.getresponse()
-        if response.status == 401:
-            raise ValueError("The endpoint rejected the client key.")
-        if not 200 <= response.status < 300:
-            raise ValueError(f"The endpoint returned HTTP {response.status}.")
-        return json.load(response), response.getheader("X-Request-ID")
+        return response.status, response.getheader("X-Request-ID"), response.read()
+    except socket.timeout:
+        if timeout is None:
+            raise
+        raise ValueError(f"The endpoint sent no answer within {timeout:g} s.") from None
     finally:
         client.close()
+
+
+def _completion(status: int, data: bytes) -> dict:
+    if status == 401:
+        raise ValueError("The endpoint rejected the client key.")
+    if not 200 <= status < 300:
+        raise ValueError(f"The endpoint returned HTTP {status}.")
+    return json.loads(data)
 
 
 def _assistant_choice(response: dict) -> tuple[dict, list]:
@@ -139,34 +164,39 @@ def _tool_message(root: Path, call: dict, seen: set[str]) -> dict:
     return {"role": "tool", "tool_call_id": call_id, "content": json.dumps(result)}
 
 
-def exchange(prompt: str) -> tuple[list[dict], Optional[str]]:
+def exchange(prompt: str, timeout: Optional[float] = None) -> tuple[list[dict], Optional[str]]:
     """Run one test chat. Return its messages in wire order and the request ID of the first reply.
 
     The endpoint saves the turn under that ID, so `atlas record --turn` finds it.
+    The optional time limit applies to each request. On a failure, raise ChatError.
     """
-    profile = json.loads(Path(__file__).with_name("chat_profile.json").read_text(encoding="utf-8"))
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + _client_key(),
-        profile["session_header"]: str(uuid.uuid4()),
-    }
     messages = [{"role": "user", "content": prompt}]
-    body = {"model": env.MODEL_NAME, "messages": messages, "tools": profile["tools"]}
-    with tempfile.TemporaryDirectory(prefix="atlas-chat-") as directory:
-        root = Path(directory).resolve()
-        turn_id = None
-        for _ in range(MAX_REQUESTS):
-            response, request_id = _post(body, headers)
-            if turn_id is None:
-                turn_id = request_id
-            message, calls = _assistant_choice(response)
-            messages.append(message)
-            if not calls:
-                return messages, turn_id
-            seen = set()
-            for call in calls:
-                messages.append(_tool_message(root, call, seen))
-    raise ValueError(f"No final reply after {MAX_REQUESTS} chat requests.")
+    turn_id = None
+    try:
+        profile = json.loads(Path(__file__).with_name("chat_profile.json").read_text(encoding="utf-8"))
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + _client_key(),
+            profile["session_header"]: str(uuid.uuid4()),
+        }
+        body = {"model": env.MODEL_NAME, "messages": messages, "tools": profile["tools"]}
+        with tempfile.TemporaryDirectory(prefix="atlas-chat-") as directory:
+            root = Path(directory).resolve()
+            for number in range(MAX_REQUESTS):
+                status, request_id, data = send("POST", "/v1/chat/completions", json.dumps(body).encode(),
+                                                headers, timeout)
+                if number == 0:
+                    turn_id = request_id
+                message, calls = _assistant_choice(_completion(status, data))
+                messages.append(message)
+                if not calls:
+                    return messages, turn_id
+                seen = set()
+                for call in calls:
+                    messages.append(_tool_message(root, call, seen))
+        raise ValueError(f"No final reply after {MAX_REQUESTS} chat requests.")
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise ChatError(str(error), messages, turn_id) from error
 
 
 def main(argv: Optional[list[str]] = None) -> int:

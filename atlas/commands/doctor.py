@@ -13,6 +13,7 @@ terminal output) and for scripts (--json).
 Invoke:
     atlas doctor                 # full check
     atlas doctor --quick         # skip e2e smoke test
+    atlas doctor --live          # only one test chat against the endpoint
     atlas doctor --json          # machine output (for bootstrap, CI)
     atlas doctor -v              # show detail for each check
 """
@@ -1396,8 +1397,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="atlas doctor",
         description="Diagnose ATLAS install health (PC-053)")
-    parser.add_argument("--quick", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--quick", action="store_true",
         help="skip the e2e smoke test (saves ~10s)")
+    mode.add_argument("--live", action="store_true",
+        help="only send one test chat to the endpoint and check its saved turn")
     parser.add_argument("--json", action="store_true",
         help="emit JSON output (for bootstrap, CI, scripts)")
     parser.add_argument("--verbose", "-v", action="store_true",
@@ -1407,6 +1411,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     color = sys.stdout.isatty() and not args.no_color and not args.json
+    if args.live:
+        # doctor_live uses this module's output, so it is imported only here.
+        from atlas.commands import doctor_live
+        return doctor_live.main(args, color)
     atlas_root = _find_atlas_root()
 
     if not args.json:

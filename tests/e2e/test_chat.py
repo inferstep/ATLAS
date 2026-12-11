@@ -79,6 +79,17 @@ def run_record(home, flags):
     )
 
 
+def run_doctor(address, home, scratch, flags, key="test-client-key"):
+    executable = os.environ.get("ATLAS_TEST_CLI")
+    return subprocess.run(
+        [*atlas_command(), "doctor", "--live", *flags], capture_output=True, text=True,
+        cwd=scratch.parent, timeout=60,
+        env={"PATH": "", "PYTHONPATH": "" if executable else str(ROOT), "TMPDIR": str(scratch),
+             "HOME": str(home), "ATLAS_PROXY_URL": address, "ATLAS_API_KEY": key,
+             "ATLAS_MODEL_NAME": "test-model"},
+    )
+
+
 def tool_call(call_id, name, path, **arguments):
     return {"id": call_id, "type": "function", "function": {
         "name": name, "arguments": json.dumps({"path": str(path), **arguments})}}
@@ -206,3 +217,142 @@ def test_record_shows_the_saved_turn_of_a_chat(chat_endpoint, tmp_path):
                     text.stdout, saved.stdout]:
         assert "test-client-key" not in content
         assert "Authorization" not in content
+
+
+def write_then_read_replies(path):
+    return [
+        completion({"role": "assistant", "content": None,
+                    "tool_calls": [tool_call("w", "write_file", path, content="live check")]}, "tool_calls"),
+        completion({"role": "assistant", "content": None,
+                    "tool_calls": [tool_call("r", "read_file", path)]}, "tool_calls"),
+        completion({"role": "assistant", "content": "I wrote the file and read it."}, "stop"),
+    ]
+
+
+def test_doctor_live_shows_the_stages_that_atlas_record_shows(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    replies = write_then_read_replies("note")
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], home) as (address, requests):
+        doctor = run_doctor(address, home, scratch, [])
+    assert doctor.returncode == 0, doctor.stdout + doctor.stderr
+    assert len(requests) == 3
+    lines = doctor.stdout.splitlines()
+    record_line, = [line for line in lines if "live_record" in line]
+    turn_id = record_line.split("saved turn ")[1].rstrip(".")
+
+    record = run_record(home, ["--turn", turn_id])
+
+    assert record.returncode == 0, record.stderr
+    assert [line.split()[:2] for line in lines if line.startswith("  [")] == [["[OK]", name] for name in [
+        "live_connection", "live_key", "live_reply", "live_tool_calls", "live_tool_results", "live_record",
+        "live_stages"]] + [["[SKIP]", "live_verifier"]]
+    assert lines[3].endswith("The endpoint accepted the client key.")
+    assert lines[4].endswith("The model replied: I wrote the file and read it.")
+    assert lines[5].endswith("write_file, then read_file on 'note'.")
+    assert lines[8].endswith("live_stages                       The turn outcome is not_verified, after 9 stage events.")
+    assert lines[-3].endswith("live_verifier                     The saved turn has no verifier score.")
+    # The lines between live_stages and live_verifier are the event lines of `atlas record`.
+    assert [line.strip() for line in lines[9:-3]] == [line.strip() for line in record.stdout.splitlines()[1:]]
+    assert lines[-1] == "  7 passed, 1 skipped"
+    for text in (doctor.stdout, doctor.stderr):
+        assert "test-client-key" not in text
+        assert "Authorization" not in text
+
+
+def test_doctor_live_json_holds_the_turn_that_atlas_record_reads(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    replies = write_then_read_replies("note")
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], home) as (address, requests):
+        doctor = run_doctor(address, home, scratch, ["--json"])
+    assert doctor.returncode == 0, doctor.stdout + doctor.stderr
+    output = json.loads(doctor.stdout)
+
+    record = run_record(home, ["--turn", output["turn_id"], "--json"])
+
+    assert record.returncode == 0, record.stderr
+    saved, = json.loads(record.stdout)
+    assert output["turn"] == saved
+    first_request = next(event for event in saved["events"] if event["payload"]["record_type"] == "request")
+    assert output["turn_id"] == first_request["payload"]["span"]["id"]
+    assert output["summary"] == {"pass": 7, "warn": 0, "fail": 0, "skip": 1}
+    assert [check["name"] for check in output["checks"]] == [
+        "live_connection", "live_key", "live_reply", "live_tool_calls", "live_tool_results", "live_record",
+        "live_stages", "live_verifier"]
+    assert output["checks"][-1] == {"name": "live_verifier", "status": "skip",
+                                    "message": "The saved turn has no verifier score.", "detail": None}
+    assert requests[0]["messages"] == [{"role": "user", "content": "Write a file, then read it."}]
+    assert output["messages"] == [*requests[2]["messages"], replies[2]["choices"][0]["message"]]
+    assert [json.loads(m["content"]) for m in output["messages"] if m["role"] == "tool"] == [
+        {"written": True}, {"content": "live check"}]
+    for text in (doctor.stdout, doctor.stderr):
+        assert "test-client-key" not in text
+        assert "Authorization" not in text
+
+
+def test_doctor_live_fails_when_the_endpoint_rejects_the_key(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    replies = write_then_read_replies("note")
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], home) as (address, requests):
+        doctor = run_doctor(address, home, scratch, ["--json"], key="wrong-client-key")
+
+    assert doctor.returncode == 1
+    assert requests == []
+    output = json.loads(doctor.stdout)
+    assert [(check["name"], check["status"], check["message"]) for check in output["checks"]] == [
+        ("live_connection", "pass", "GET /version gives format version 1, which atlas record reads."),
+        ("live_key", "fail", "The endpoint rejected the client key."),
+        *[(name, "skip", "Skipped, because live_key failed.") for name in [
+            "live_reply", "live_tool_calls", "live_tool_results", "live_record", "live_stages", "live_verifier"]],
+    ]
+    assert output["turn_id"] is None
+    assert output["turn"] is None
+    assert output["messages"] == [{"role": "user", "content": "Write a file, then read it."}]
+    for text in (doctor.stdout, doctor.stderr):
+        assert "wrong-client-key" not in text
+        assert "Authorization" not in text
+
+
+def test_doctor_live_fails_on_a_failed_tool_result(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    home = tmp_path / "home"
+    # The folder "missing" does not exist, so the write fails and the read finds no file.
+    replies = write_then_read_replies("missing/note")
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], home) as (address, _):
+        doctor = run_doctor(address, home, scratch, [])
+
+    assert doctor.returncode == 1
+    lines = doctor.stdout.splitlines()
+    assert lines[5].endswith("write_file, then read_file on 'missing/note'.")
+    assert lines[6].startswith("  [FAIL] live_tool_results")
+    assert lines[6].endswith("gave the error: Could not complete the file operation.")
+    assert "[OK]   live_record" in doctor.stdout
+    for text in (doctor.stdout, doctor.stderr):
+        assert "test-client-key" not in text
+        assert "Authorization" not in text
+
+
+def test_doctor_live_fails_when_it_finds_no_saved_turn(chat_endpoint, tmp_path):
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    replies = write_then_read_replies("note")
+    # The endpoint saves the turn under one HOME. The doctor reads another.
+    with endpoint_with_engine(chat_endpoint, lambda n: replies[n - 1], tmp_path / "endpoint") as (address, _):
+        doctor = run_doctor(address, tmp_path / "doctor", scratch, [])
+
+    assert doctor.returncode == 1
+    lines = doctor.stdout.splitlines()
+    assert lines[7].startswith("  [FAIL] live_record")
+    assert lines[7].endswith("The doctor waited 10 s.")
+    assert lines[8].endswith("live_stages                       Skipped, because live_record failed.")
+    assert lines[9].endswith("live_verifier                     Skipped, because live_record failed.")
+    assert lines[-1] == "  5 passed, 1 failed, 2 skipped"
+    for text in (doctor.stdout, doctor.stderr):
+        assert "test-client-key" not in text
+        assert "Authorization" not in text
