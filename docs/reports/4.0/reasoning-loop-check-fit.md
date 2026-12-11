@@ -1,7 +1,28 @@
 # A loop check setting for reasoning text, fitted and tested on held-out records
 
-The reasoning text is the thinking text that the engine sends as `reasoning_content`.
+The reasoning text is the thinking text that the engine (the server that runs the local model) sends as `reasoning_content`.
 [The reasoning loop count](reasoning-loop-count.md) measured loops in the reasoning text of the Phase 0 records (the records of the first phase of the ATLAS 4.0 plan).
+This report uses the terms of that report:
+
+- Arm: one form of the setup in experiment P0-5 of Phase 0.
+  In arm A, the client sends each request to the engine with no change and no ATLAS mechanism.
+  In arm B, the endpoint masks old tool results and repairs a bad reply.
+  Arm C has the form check and the repair of arm B, with a compiled prompt in place of the mask.
+- Main set: the replacement round of experiment P0-5, arms A, B and C, 216 runs.
+- Reply: one recorded request with a count of generated tokens.
+- Title request: a request in which the client asks the model for a short title of the session.
+- Periodic run: 300 characters or more of the reasoning that repeat with one period 3 times or more.
+- Visible loop: a periodic run of other text than the thinking marker or hyphens.
+  The thinking marker is the tag that opens or closes the thinking part of a reply.
+- Read loop: a loop that a person found by reading.
+  The reasoning states the same step or check 3 times or more with no new fact, up to the end of the reply.
+- Silent loop: 1,000 or more generated tokens that the stream did not deliver, or a periodic run of the thinking marker or of hyphens.
+- Healthy reply: a reply with reasoning and no loop label.
+- Setting: the three values of the text check. The tail is the number of last characters that the check reads.
+  The check fires when the compression ratio of the tail reaches the ratio limit.
+  It also fires when the count of repeated 4-word groups in the tail reaches the repeat limit.
+- Found, early, missed: the first fire is at or after the loop start, before the loop start, or there is no fire.
+
 In the main set, visible and read loops use 4.00 %, 7.44 % and 4.06 % of the generated tokens of arms A, B and C, with title requests left out.
 The reference setting of [the text check replay](loop-text-check-replay.md) (tail 250, ratio 3, repeats 6) was fitted on answer streams, not on reasoning.
 On reasoning text, it fires on 10.1 % to 11.5 % of the healthy replies, and it fires early on 26 of 35 visible loops.
@@ -168,16 +189,16 @@ It wrote no error output. There was no crash and no second run.
 Before the run, the script on the server had the SHA-256 of the committed script.
 The run read the test labels file with the SHA-256 of freeze 2.
 
-| Test split | Fires on healthy replies | Visible loops: early, found, missed | Read loops: early, found, missed | Waste, saved tokens, saved share | Line 1 | Line 2 |
-|---|---|---|---|---|---|---|
-| First attempt, arm A | 5 of 749, 0.67 % (0.29 % to 1.55 %) | 4, 3, 0 | 0, 0, 2 | 19,995, 9,554, 47.78 % | true | false |
-| First attempt, arm B | 5 of 666, 0.75 % (0.32 % to 1.75 %) | 2, 6, 0 | 0, 0, 1 | 27,556, 19,808, 71.88 % | true | true |
-| First attempt, arm C | 6 of 649, 0.92 % (0.42 % to 2.00 %) | 1, 6, 1 | 1, 1, 3 | 27,667, 22,253, 80.43 % | true | true |
-| Calibration set | 8 of 684, 1.17 % (0.59 % to 2.29 %) | 5, 6, 3 | 0, 3, 3 | 37,561, 16,298, 43.39 % | false | false |
-| **Total** | **24 of 2,748, 0.87 % (0.59 % to 1.30 %)** | **12, 21, 4** | **1, 4, 9** | **112,779, 67,913, 60.22 %** | **true** | **true** |
+| Test split | Fires on healthy replies | Visible loops: early, found, missed | Read loops: early, found, missed | Waste, saved tokens, saved share | Line 1 | Line 2 | Fires on silent loops (side count) |
+|---|---|---|---|---|---|---|---|
+| First attempt, arm A | 5 of 749, 0.67 % (0.29 % to 1.55 %) | 4, 3, 0 | 0, 0, 2 | 19,995, 9,554, 47.78 % | true | false | 4 of 4 |
+| First attempt, arm B | 5 of 666, 0.75 % (0.32 % to 1.75 %) | 2, 6, 0 | 0, 0, 1 | 27,556, 19,808, 71.88 % | true | true | 3 of 3 |
+| First attempt, arm C | 6 of 649, 0.92 % (0.42 % to 2.00 %) | 1, 6, 1 | 1, 1, 3 | 27,667, 22,253, 80.43 % | true | true | 22 of 27 |
+| Calibration set | 8 of 684, 1.17 % (0.59 % to 2.29 %) | 5, 6, 3 | 0, 3, 3 | 37,561, 16,298, 43.39 % | false | false | 9 of 12 |
+| **Total** | **24 of 2,748, 0.87 % (0.59 % to 1.30 %)** | **12, 21, 4** | **1, 4, 9** | **112,779, 67,913, 60.22 %** | **true** | **true** | **38 of 46** |
 
 The intervals are 95 % Wilson intervals.
-The check fires on 38 of the 46 silent loops of the test split. This is a side count and not part of the decision.
+The fires on silent loops are a side count and not part of the decision.
 
 The decision uses the whole test split, as the rule says.
 Two parts of the split fail a line alone: arm A fails line 2, and the calibration set fails both lines.
