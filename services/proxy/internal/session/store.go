@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,7 +34,7 @@ type Store struct {
 	disabled    bool
 	profiles    map[string]json.RawMessage
 	resultFacts func(openai.FunctionCall, openai.Message) []string
-	failed      atomic.Bool
+	failed      atomic.Bool // true after the latest storage operation failed; a later successful write clears it
 
 	mu        sync.Mutex
 	owners    map[Key]chan struct{}
@@ -65,7 +66,7 @@ func NewStore(options Options) *Store {
 	return store
 }
 
-// Status reports disabled storage or a storage failure since startup. It contains no request data.
+// Status returns StoreOff while storage is disabled or the latest storage operation failed. It contains no request data.
 func (s *Store) Status() string {
 	if s.disabled || s.failed.Load() {
 		return StoreOff
@@ -113,30 +114,47 @@ func (s *Store) sweepIfDue(now time.Time) {
 	s.nextSweep = now.Add(min(s.retention, 24*time.Hour))
 	s.mu.Unlock()
 
-	if err := s.Prune(now); err != nil {
+	entries, err := s.sessionEntries()
+	if err != nil {
 		s.failed.Store(true)
+		return
+	}
+	if s.expireEntries(entries, now) != nil {
+		// The warning omits paths, keys and conversation text.
+		log.Print("[session] cleanup is incomplete: a conversation directory could not be checked or removed")
 	}
 }
 
-// Prune deletes idle sessions. It can also run during a turn.
+// Prune deletes idle sessions. It can also run during a turn. An unsafe root stops the scan. Other directory errors are joined.
 func (s *Store) Prune(now time.Time) error {
+	entries, err := s.sessionEntries()
+	if err != nil {
+		return err
+	}
+	return s.expireEntries(entries, now)
+}
+
+// sessionEntries lists the root of the store. A disabled store and a missing root have no entries.
+func (s *Store) sessionEntries() ([]fs.DirEntry, error) {
 	if s.disabled || s.root == "" {
-		return nil
+		return nil, nil
 	}
 	root, err := os.Lstat(s.root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !root.IsDir() || root.Mode().Perm()&0o077 != 0 {
-		return fs.ErrPermission
+		return nil, fs.ErrPermission
 	}
-	entries, err := os.ReadDir(s.root)
-	if err != nil {
-		return err
-	}
+	return os.ReadDir(s.root)
+}
+
+// expireEntries removes the expired sessions among entries. An error in one directory does not stop the others.
+func (s *Store) expireEntries(entries []fs.DirEntry, now time.Time) error {
+	var errs []error
 	for _, entry := range entries {
 		bytes, err := hex.DecodeString(entry.Name())
 		if !entry.IsDir() || err != nil || len(bytes) != len(Key{}) {
@@ -149,10 +167,10 @@ func (s *Store) Prune(now time.Time) error {
 		err = s.expire(filepath.Join(s.root, entry.Name()), now)
 		release()
 		if err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // The caller owns this session until it finishes checking and removing it.

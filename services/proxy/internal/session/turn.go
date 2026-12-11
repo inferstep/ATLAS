@@ -139,8 +139,12 @@ func (s *Store) TryBeginRequest(key Key, request openai.Request) (*Turn, <-chan 
 		turn.storageFailed()
 		turn.RepairCount = 0
 		turn.reconcile(nil)
-	} else if request.Model != "" {
-		turn.selectModel(request.Model)
+	} else {
+		// Clear the earlier failure before selectModel can record a new one.
+		s.failed.Store(false)
+		if request.Model != "" {
+			turn.selectModel(request.Model)
+		}
 	}
 	return turn, nil
 }
@@ -232,6 +236,7 @@ func (t *Turn) RecordReply(reply openai.Message) error {
 		t.storageFailed()
 		return err
 	}
+	t.store.failed.Store(false)
 	t.replies[row.Hash] = true
 	return nil
 }
@@ -293,6 +298,7 @@ func (t *Turn) Record(event Event) {
 		t.storageFailed()
 		return
 	}
+	t.store.failed.Store(false)
 	t.Events = append(t.Events, event)
 }
 
