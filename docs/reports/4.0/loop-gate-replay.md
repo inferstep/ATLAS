@@ -170,8 +170,10 @@ The first check, historical labels:
 | Paired tokens saved | 21,486 | 10,078 | 1,496 |
 
 The historical tables are the numbers of GF-405. This replay gave the same numbers with the historical labels.
-The saved tokens do not change with the labels. The streams that are no longer loops were misses, and a miss gets no credit.
-The waste and the median delay change, because the onsets moved and seven misses are now healthy streams.
+For the changed check, the saved tokens do not change with the labels. The seven streams that are no longer loops were misses of that check, and a miss gets no credit.
+For the first check, the fit savings go from 21,486 tokens under the historical labels to 22,332 tokens under the corrected labels. That check cut three of the seven streams, the long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`. These three cuts are now cuts of healthy streams, so they get no credit.
+Under the historical onset after token 3,204, the first check had an early cut in stream 5 of `84296fd/smallrung_toml-rep2`. Under the corrected onset after token 2,165, the same cut finds the loop and gets credit.
+For both checks, the waste and the median delay change, because the onsets moved and the seven streams are no longer loops.
 
 With the switch off, all 2,145 streams finished. The check missed each labeled loop and cut no healthy stream.
 Each row of the archive contributes once per switch position. The last column is a subset of the held-out runs.
@@ -258,6 +260,9 @@ It passed the next write when the two results differed. Both proposals passed wi
 
 The archive predates the endpoint. The replay sends each archived stream as one output channel. The public excerpts also exercise tool argument fragments.
 The historical labels come from 64 earlier detector cuts and two counting loops identified by reading. The corrected labels come from the reading criterion.
+The reading of 2026-12-11 applied the criterion to the 66 historical loops only. It did not read the healthy streams again.
+Before that, section 2 of the reference replay read 26 streams with no cut. Of these, 24 are healthy streams. That reading used an older rule: a stream is a loop only if it repeats until something outside stops it.
+So a healthy stream that repeats a completed unit and then ends keeps its healthy label. The number of such streams is not known.
 A cut under this label does not establish that abandoning the edit improves task delivery. Issue #1143 measures delivery with Level 1 enabled.
 
 ## The endpoint switch

@@ -12,6 +12,7 @@ The count before the loop excludes the first token that overlaps the labeled ons
 The old runner emitted a text envelope. For the endpoint replay, deliver its bytes as answer text or as one tool's argument fragments.
 The channel names describe this adaptation. They do not identify a native client recording.
 The counting streams change the line number on each repetition. The long edit contains a repeated suffix across a 347-character interval.
+Under the amendment of 2026-12-11 below, the long edit is a healthy excerpt. The repeated suffix is text that two different language branches share. The excerpt repeats no completed unit.
 The healthy examples contain repeated print statements and similar old and new text.
 
 The call examples use two completed executions and the next proposal. The source turn numbers start at zero.
