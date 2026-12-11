@@ -49,3 +49,23 @@ A shell result is the result of a call of the tool `shell`, the shell tool of th
 The issue tells the scorer to read the label file, and it also tells the scorer not to open the label file. The aim of the second rule is that no label reaches a score.
 The scorer keeps only the run and the request of each label line. A test changes the label lines and gets the same score lines.
 One input file is easier to read and to check than two (line 4). Only the step that applies `route_decision` reads the labels.
+
+## The critic
+
+The check of decision (c) ran on 2026-12-11 before any other download of the critic.
+`config.json` of `OpenHands/openhands-critic-4b-v1.0` at revision `80369c1468c5f0cad30f3cd8e9b8b7371e9d9b41` has the SHA-256 `3b7b068023ccb70308bac0cc15bff525db60f1f0ec4f81760abbdfae58a441a2`.
+It gives 36 layers, a hidden size of 2,560, an intermediate size of 9,728, 8 key-value heads of 128, a vocabulary of 151,936 and tied embeddings.
+
+| Item | Value |
+|---|---:|
+| Parameters | 4,022,468,096 |
+| Weights in 16-bit brain floating point | 7,672 MiB |
+| Cache of one sequence of 65,536 tokens (2 × 36 × 8 × 128 × 2 bytes for each token) | 9,216 MiB |
+| Sum, before the memory that vLLM itself needs | 16,888 MiB |
+| Memory of the card | 15,849 MiB |
+| Free disk of the folder of the weights | 5,620,797,440 bytes |
+| Weights | 8,044,936,192 bytes |
+| Compressed vLLM 0.35.0 image for Linux x86-64 | 9,998,252,547 bytes |
+
+The sum is 1,039 MiB above the card, and the weights do not fit the free disk of their folder.
+**The critic has no score.** The run downloaded nothing more of the critic, and it has no score file of the critic.
