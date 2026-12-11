@@ -7,6 +7,7 @@ The reference setting of [the text check replay](loop-text-check-replay.md) (tai
 On reasoning text, it fires on 10.1 % to 11.5 % of the healthy replies, and it fires early on 26 of 35 visible loops.
 
 This report fits one setting of the same text check on one split of the records, and tests it once on a held-out split.
+The setting passed the held-out test. The part [Result](#result) gives the counts.
 The result tells the item for the Level 1 loop gates (row 2.5c of the plan, Part 8) if a setting for reasoning text passes.
 
 The script is [`scripts/research/reasoning_loop_fit.py`](../../../scripts/research/reasoning_loop_fit.py).
@@ -154,3 +155,115 @@ The build printed no fire of a check on the test split before the test run.
 | Total | 2,748 | 37 | 14 | 46 |
 
 The test split has 51 visible and read loops, so stop rule (iii) does not apply.
+
+## Freeze 2
+
+Commit `a9d667df63da44733cb1c0f067deca0deada2f04` added the chosen setting, the test labels hash and the counts above on 2026-12-11 at 21:50:57 UTC.
+The test run came after this commit.
+
+## Test run
+
+The one test run started on 2026-12-11 at 21:51:07 UTC and ended at 21:55:34 UTC with exit 0.
+It wrote no error output. There was no crash and no second run.
+Before the run, the script on the server had the SHA-256 of the committed script.
+The run read the test labels file with the SHA-256 of freeze 2.
+
+| Test split | Fires on healthy replies | Visible loops: early, found, missed | Read loops: early, found, missed | Waste, saved tokens, saved share | Line 1 | Line 2 |
+|---|---|---|---|---|---|---|
+| First attempt, arm A | 5 of 749, 0.67 % (0.29 % to 1.55 %) | 4, 3, 0 | 0, 0, 2 | 19,995, 9,554, 47.78 % | true | false |
+| First attempt, arm B | 5 of 666, 0.75 % (0.32 % to 1.75 %) | 2, 6, 0 | 0, 0, 1 | 27,556, 19,808, 71.88 % | true | true |
+| First attempt, arm C | 6 of 649, 0.92 % (0.42 % to 2.00 %) | 1, 6, 1 | 1, 1, 3 | 27,667, 22,253, 80.43 % | true | true |
+| Calibration set | 8 of 684, 1.17 % (0.59 % to 2.29 %) | 5, 6, 3 | 0, 3, 3 | 37,561, 16,298, 43.39 % | false | false |
+| **Total** | **24 of 2,748, 0.87 % (0.59 % to 1.30 %)** | **12, 21, 4** | **1, 4, 9** | **112,779, 67,913, 60.22 %** | **true** | **true** |
+
+The intervals are 95 % Wilson intervals.
+The check fires on 38 of the 46 silent loops of the test split. This is a side count and not part of the decision.
+
+The decision uses the whole test split, as the rule says.
+Two parts of the split fail a line alone: arm A fails line 2, and the calibration set fails both lines.
+The upper end of the interval of the healthy fires (1.30 %) is above the limit of line 1.
+The rule decides on the measured share and not on the interval.
+
+## Result
+
+The result is **pass**. The setting tail 1,000, ratio 4.75, repeats 56 passed the held-out test.
+On the test split, it fires on 0.87 % of the healthy replies, and the found loops save 60.22 % of the waste.
+
+## Reading of fires
+
+The test run gave 24 fires on healthy replies. The build read all 24.
+For each fire, the build read the reasoning text before the first fire and the text after it, up to the next new step.
+A fire looks like a loop when the text before it states the same step or check three or more times with no new fact.
+This is the reading rule of the test labels, applied to the text up to the fire.
+The build used the same reader decisions and the same close-case comparisons as for the test labels.
+
+**4 of the 24 fires look like loops: 16.7 % (95 % Wilson interval 6.7 % to 35.9 %).**
+In each of these 4 replies, the repetition stopped later, and the reply gave a tool call or an answer.
+
+The build marked 8 more fires as close calls and gave them "no loop".
+In these, a re-check or a copy of read data comes only two times, or a new example or interpretation comes between the copies.
+If all 8 close calls were loops, the count would be 12 of 24: 50.0 % (31.4 % to 68.6 %).
+
+The other 12 fires come in long series of lines with one new value in each line.
+Examples are traces of a function with new inputs, lists of data rows and one check for each item of a list.
+
+| Kind of fire | Fires | Look like loops |
+|---|---|---|
+| Fire from the repeat limit (56) | 20 | 3 |
+| Fire from the ratio limit (4.75) | 4 | 1 |
+
+7 of the 24 fires are on replies of the read set with the label "no loop".
+The reader marked one of these 7 labels as a close call.
+None of the 4 fires that look like loops is on a reply of the read set.
+No label and no result changed because of this reading.
+
+## What the result shows
+
+Observations:
+
+- The setting passed on the whole test split. It did not pass on each part: the calibration set fails both lines.
+- The setting finds visible loops better than read loops. It finds 21 of 37 visible loops and 4 of 14 read loops.
+  On the fit split, it found 2 of 18 read loops.
+- The setting fires early on 12 of the 37 visible loops. An early fire saves nothing in the count of the rule.
+- 20 of the 24 fires on healthy replies come from the repeat limit. 4 of the 24 fires look like loops that the reply left later.
+
+Hypotheses. This report did not test them:
+
+- A read loop copies data from a tool result again and again. Data with many different numbers keeps the compression ratio low,
+  so the check can see the loop late or not at all.
+- In an early fire, a series of similar checks before the loop start can reach the limits.
+  The reader sets the loop start at the last cycle, so a fire in the series before it is early.
+- The parts of the split have only 7 to 14 visible loops each. Chance can cause much of the spread between the parts.
+
+Limits:
+
+- One reader made all test labels, with 19 close calls. One reader read the fires, with 8 close calls. No second reader checked them.
+- The saved share depends on the loop start that the reader set.
+- The records come from one model at one engine version, and the check read the reasoning text only.
+  The answer text and the tool call arguments of the Phase 0 records stay reserved for the loop gate on answer text.
+- A cut at a fire on a healthy reply stops a reply that would deliver. This report does not measure what the endpoint does after a cut.
+
+## Next step
+
+The result is pass. A new item adds this setting to the Level 1 loop gates (row 2.5c of the plan, Part 8) for reasoning text.
+The setting goes behind a switch that stays off until that item measures a gain.
+This report changes no product code, no switch and no test.
+
+## Privacy check
+
+The two new files hold counts, identifiers, hashes and the setting only. They hold no record text, no task text and no label row.
+The build counted each quoted string of 20 or more characters of the two new files in the private records.
+The count used the record folders of the fit split and the test split: 65 strings and 6,247 files.
+Each count is 0.
+
+## Run it again
+
+Run these commands from the folder `scripts/research`.
+`RECORD_ROOT` is the folder with the record folders. The two labels files are private.
+
+```sh
+python3 reasoning_loop_fit.py --self-check
+python3 reasoning_loop_fit.py fit RECORD_ROOT FIT_LABELS
+python3 reasoning_loop_fit.py read-set RECORD_ROOT
+python3 reasoning_loop_fit.py test RECORD_ROOT TEST_LABELS 1000 4.75 56
+```
