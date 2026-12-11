@@ -27,7 +27,7 @@ come from your checkout, so run `git pull` first.
 - A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
-- If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.11 for the
+- If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.12 for the
   bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
   https://go.dev/dl/. Without it, the Go step stops before the download.
 - On Red Hat Enterprise Linux 10, disable any release 9 CUDA repository left by

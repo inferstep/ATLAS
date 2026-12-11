@@ -1577,8 +1577,8 @@ Do not grant write permission to the fixer job.
 
 The scheduled workflow comes from `main`, although both jobs check out `dev`.
 On 2026-11-08, `main` still selects Go `1.26.6` in `.github/workflows/weekly-cleanup.yml`.
-The `dev` copy and the test workflows select `1.26.11`.
-The terminal module, `clients/tui/go.mod`, requires `1.26.11`.
+The `dev` copy and the test workflows select `1.26.12`.
+The terminal module, `clients/tui/go.mod`, requires `1.26.12`.
 The [November 2 run](https://github.com/inferstep/ATLAS/actions/runs/41433225661)
 failed at `go vet` for that module with this version mismatch.
 The issue job did not run.
