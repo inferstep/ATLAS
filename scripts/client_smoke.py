@@ -421,11 +421,11 @@ def checked_issues(folder: Path) -> list:
     return issues
 
 
-def publish(folder: Path, api: str, repo: str, token: str) -> int:
+def publish(folder: Path, api: str, repo: str, token: str) -> None:
     issues = checked_issues(folder)
     if not issues:
         print("client smoke: no issue to open.")
-        return 0
+        return
     query = urllib.parse.urlencode(
         {"state": "open", "creator": AUTHOR, "per_page": 100}
     )
@@ -442,7 +442,6 @@ def publish(folder: Path, api: str, repo: str, token: str) -> int:
         made = github("POST", f"{api}/repos/{repo}/issues", token, issue)
         open_titles.add(issue["title"])
         print(f"client smoke: opened issue {made['number']}: {issue['title']}")
-    return 0
 
 
 def main(argv: list | None = None) -> int:
@@ -471,12 +470,13 @@ def main(argv: list | None = None) -> int:
     )
     if not token or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         sys.exit("client smoke: GITHUB_TOKEN and GITHUB_REPOSITORY must be set.")
-    return publish(
+    publish(
         args.folder,
         os.environ.get("GITHUB_API_URL", "https://api.github.com"),
         repo,
         token,
     )
+    return 0
 
 
 if __name__ == "__main__":

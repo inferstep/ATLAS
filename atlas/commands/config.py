@@ -34,7 +34,7 @@ def _validate(path: str) -> int:
     return 0
 
 
-def _migrate(path: str, dry_run: bool = False) -> int:
+def _migrate(path: str, dry_run: bool = False) -> None:
     env = compose_config.read_env_path(path)
     _migrated, notes = cs.migrate(env)
     for n in notes:
@@ -53,7 +53,7 @@ def _migrate(path: str, dry_run: bool = False) -> int:
 
     if dry_run:
         _print_preview(dropped, have_version, owner_moves)
-        return 0
+        return
 
     if os.path.isfile(path):
         import shutil
@@ -72,7 +72,6 @@ def _migrate(path: str, dry_run: bool = False) -> int:
     _move_or_keep_owner(path, owner_moves, owner_kept)
     print(f"config migrate: wrote schema v{cs.CONFIG_SCHEMA_VERSION} "
           "(comments preserved)")
-    return 0
 
 
 def _print_preview(dropped: set, have_version: bool, owner_moves: bool) -> None:
@@ -142,5 +141,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"atlas config: no .env at {path}", file=sys.stderr)
         return 1
     if args.cmd == "migrate":
-        return _migrate(path, dry_run=getattr(args, "dry_run", False))
+        _migrate(path, dry_run=getattr(args, "dry_run", False))
+        return 0
     return _validate(path)
