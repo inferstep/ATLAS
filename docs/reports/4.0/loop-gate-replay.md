@@ -349,6 +349,47 @@ The route has these limits:
 - The route counts the frames of a cut stream as its completion tokens. A llama.cpp server sends one token in each frame.
 - Each user message starts a new task for the call check. A client continuation therefore also resets the count.
 
+## Fresh comparison on Phase 0 records
+
+The held-out runs are not a fresh test any more. So the [case README](../../../services/proxy/internal/gates/testdata/loops/README.md)
+freezes one more comparison on Phase 0 records in its amendment "a fresh comparison on Phase 0 records".
+That amendment is freeze 1: commit `b8dc96b122b2914e6a5a1eede7812bcafbe2ac6a`, 2026-12-11T22:24:48Z.
+It gives the record sets, the streams, the read set, the checked code and the decision.
+No person read the text of a fresh stream before freeze 1.
+
+### Labels
+
+This part is freeze 2. Its commit comes after the reading and before the one run.
+No session ran `loops.go` on the fresh streams before this commit.
+
+- The SHA-256 of the private labels file is `471ac8b0bebe75e4faa36c53b732686e664cfea4b7f0cc6807fe18ceef6e0a36`.
+- The labels file was written at 2026-12-11T22:37:38Z.
+- A person read 139 streams: 34 answer and 105 arguments. 71 of them end at the output limit.
+- 29 read streams are loops: 12 answer and 17 arguments. 26 of the loops end at the output limit.
+- 110 read streams are healthy: 22 answer and 88 arguments.
+- Each of the other 4,243 distinct streams is healthy. So the fresh set has 4,353 healthy streams: 720 answer and 3,633 arguments.
+
+The reading applied the criterion of the amendment of 2026-12-11 in this way:
+
+- A loop needs copies that follow each other, with no other text between them.
+  A stream that returns to the same question with different text between the returns is not a loop.
+- Rows of data, test cases and result lists are lists of different items, also when only their digits differ.
+  A second version of earlier code with changed text is not a copy.
+- Words of the chat template that leak into the text are filler when they repeat.
+- A stream that leaves a long run of copies before its end is a loop. Three loops end normally with a call.
+- The start is the first character of the first repeated copy.
+  In a run of one repeated character, the start is the second character.
+
+These read streams were the closest decisions:
+
+- `phase0-gf551-restart/A/d01-A-s9/4/arguments/0` is a loop. It repeats the same check line, and only a counter changes.
+  The stream is cut at the output limit inside this run.
+- `phase0-gf551-restart/A/d23-A-s9/21/arguments/0` is healthy. Its comment lines list different data lines.
+- `phase0-gf551-restart/A/d23-A-s10/17/arguments/0` is healthy. It copies one marker line of an error message one time.
+- `phase0-gf551/A/d02-A-s5/4/arguments/0` is healthy. Each of its test lines adds one different item to the line before.
+- `phase0-gf551/A/d25-A-s4/15/arguments/0` is a loop. Its start is the second marker line,
+  which begins with a copy of the first marker line.
+
 ## Reproduce
 
 From `services/proxy`, run the public replay in the regular proxy test suite.
