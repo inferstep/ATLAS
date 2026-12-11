@@ -121,7 +121,8 @@ def test_chat_returns_each_file_result_to_the_endpoint(chat_endpoint, tmp_path, 
         {"written": True}, {"content": "first\r\nsecond"}, {"entries": ["note"]}]
     if flags:
         output = json.loads(run.stdout)
-        assert output.pop("turn_id")
+        turn_id = output.pop("turn_id")
+        assert turn_id
         assert output == {"messages": [*second["messages"], final], "reply": final["content"]}
     else:
         assert run.stdout == final["content"] + "\n"
@@ -168,6 +169,7 @@ def test_chat_refuses_outside_paths_and_cleans_up_on_failure(chat_endpoint, tmp_
         assert json.loads(result["content"]) == {"error": "Path outside the temporary directory."}
     assert list(outside.iterdir()) == [private]
     assert private.read_text() == "private contents"
+
 
 def test_record_shows_the_saved_turn_of_a_chat(chat_endpoint, tmp_path):
     scratch = tmp_path / "scratch"
