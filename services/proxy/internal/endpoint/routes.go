@@ -42,7 +42,7 @@ func (h ChatCompletions) models(w http.ResponseWriter, r *http.Request) {
 		engineUnavailable(w)
 		return
 	}
-	w.Header().Set(headerContentType, "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"object": "list",
 		"data": []map[string]any{{
