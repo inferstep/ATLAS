@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,7 +12,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/streamfault"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -223,4 +226,73 @@ func startFormStream(ctx context.Context, handler http.Handler, body []byte) (*h
 	done := make(chan struct{})
 	go func() { defer close(done); handler.ServeHTTP(w, req) }()
 	return w, done
+}
+
+type engineFailureCase struct {
+	name     string
+	switches ChatCompletions
+	stream   bool
+	body     func() io.Reader
+	client   string // The exact failure message for the client.
+	logged   string // A part of the error in the request log. The client must not see it.
+}
+
+// An engine failure while a checked candidate is read gives the client a fixed message.
+// The request log keeps the original cause.
+func TestCheckedReplyEngineFailure(t *testing.T) {
+	const stopped = "The engine stopped before the reply was complete."
+	const cut = streamfault.Partial + `data: {"choices":[`
+	connection := errors.New("synthetic connection reset")
+	for _, tc := range []engineFailureCase{
+		{"form stream cut", ChatCompletions{FormChecks: true}, true, func() io.Reader { return strings.NewReader(cut) }, stopped, "unexpected EOF"},
+		{"loop stream cut", ChatCompletions{LoopChecks: true}, true, func() io.Reader { return strings.NewReader(cut) }, stopped, "unexpected EOF"},
+		{"stream connection", ChatCompletions{FormChecks: true}, true, func() io.Reader { return iotest.ErrReader(connection) }, stopped, connection.Error()},
+		{"complete connection", ChatCompletions{FormChecks: true}, false, func() io.Reader { return iotest.ErrReader(connection) }, stopped, connection.Error()},
+		{"invalid chunk", ChatCompletions{FormChecks: true}, true, func() io.Reader { return strings.NewReader("data: {\n\n") }, "could not read the engine reply", "invalid engine stream chunk"},
+		{"unfinished complete reply", ChatCompletions{FormChecks: true}, false, func() io.Reader { return strings.NewReader("{}") }, "could not read the engine reply", "expected one finished engine reply"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { checkEngineFailure(t, tc) })
+	}
+}
+
+func checkEngineFailure(t *testing.T, tc engineFailureCase) {
+	x := switchedRoute(t, tc.switches, func(int, *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(tc.body())}, nil
+	})
+	w := x.post(repairRequest(t, tc.stream))
+
+	got := readClient(t, w.Body.String(), tc.stream)
+	if got.failure != tc.client || got.finish != "" {
+		t.Fatalf("client failure = %q, finish = %q; want %q and no finish reason", got.failure, got.finish, tc.client)
+	}
+	if !tc.stream && w.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", w.Code)
+	}
+	if strings.Contains(w.Body.String(), tc.logged) {
+		t.Errorf("client received the diagnostic %q", tc.logged)
+	}
+	row := engineFailureRow(t, x.log.String())
+	errText, _ := row["error"].(string)
+	if row["request_id"] != w.Header().Get("X-Request-ID") || row["candidate"] != 1.0 || !strings.Contains(errText, tc.logged) {
+		t.Errorf("log row = %v, want this request, candidate 1 and an error with %q", row, tc.logged)
+	}
+}
+
+// engineFailureRow returns the one "engine reply failed" row of a JSON request log.
+func engineFailureRow(t *testing.T, log string) map[string]any {
+	t.Helper()
+	var rows []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(log), "\n") {
+		var row map[string]any
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row["msg"] == "engine reply failed" {
+			rows = append(rows, row)
+		}
+	}
+	if len(rows) != 1 {
+		t.Fatalf("engine reply failed rows = %v, want one", rows)
+	}
+	return rows[0]
 }
