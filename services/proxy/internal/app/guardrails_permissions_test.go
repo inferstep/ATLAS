@@ -110,11 +110,13 @@ func TestCredentialFileNameNamesEachCredentialStore(t *testing.T) {
 		"home/.docker/config.json":  ".docker/config.json",
 		"secrets/service-token":     "secrets/service-token",
 		"secrets/api-keys.json":     "secrets/api-keys.json",
+		"secrets/endpoint-key":      "secrets/endpoint-key",
 		"config/aws_credentials.js": "aws_credentials.js",
 		"app/config":                "",
 		"docs/service-token.md":     "",
 		"app/service-token":         "",
 		"app/api-keys.json":         "",
+		"notes/endpoint-key":        "",
 	} {
 		if got := credentialFileName(path); got != want {
 			t.Errorf("credentialFileName(%q) = %q, want %q", path, got, want)
