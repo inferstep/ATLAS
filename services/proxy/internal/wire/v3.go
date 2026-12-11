@@ -44,6 +44,22 @@ type V3GenerateRequest struct {
 	// late phases start work the bridge then abandons. Omitted when the call
 	// is uncapped.
 	BudgetMs int64 `json:"budget_ms,omitempty"`
+	// FirstReply is the model's own reply with its gate result. A reply that
+	// passed its gates with a score at or above the deliver threshold comes
+	// back unchecked, with phase_solved "first_reply"; any other reply is
+	// candidate 1 in place of V3's probe. nil sends no field. The 3.x
+	// callers never set it.
+	FirstReply *V3FirstReply `json:"first_reply,omitempty"`
+}
+
+// V3FirstReply is the first_reply object of a V3GenerateRequest.
+// DeliverThreshold must be set when Score is set; both are in the unit of
+// the turn verifier score and may be negative.
+type V3FirstReply struct {
+	Code             string   `json:"code"`
+	GatesPassed      bool     `json:"gates_passed"`
+	Score            *float64 `json:"score,omitempty"`
+	DeliverThreshold *float64 `json:"deliver_threshold,omitempty"`
 }
 
 // V3GenerateResponse is the response from the V3 service.
