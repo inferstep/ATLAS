@@ -315,6 +315,9 @@ def test_selection_vocabulary_reaches_telemetry_and_the_envelope(monkeypatch):
 
 SUCCESS_PHASES = ("probe", "budget", "phase1", "pr_cot", "refinement",
                   "incumbent")
+# The exits that V3 checked nothing on: they send no envelope at all.
+# test_first_reply.py runs the first-reply exit and asserts that.
+UNCHECKED_PHASES = ("first_reply",)
 
 
 def _envelope_for(result):
@@ -452,11 +455,12 @@ def test_every_successful_exit_is_covered():
     src = "\n".join((v3dir / module).read_text() for module in (
         "pipeline.py", "run_steps.py", "candidate_cases.py", "pool_capture.py"))
     sites = src.count('result["passed"] = True')
-    assert sites == len(SUCCESS_PHASES), (
-        f"{sites} successful-return sites, {len(SUCCESS_PHASES)} covered phases: "
+    covered = SUCCESS_PHASES + UNCHECKED_PHASES
+    assert sites == len(covered), (
+        f"{sites} successful-return sites, {len(covered)} covered phases: "
         f"add the new phase to SUCCESS_PHASES and give it a run() test")
     # Every phase name this file claims to cover is one the pipeline can emit.
-    for phase in SUCCESS_PHASES:
+    for phase in covered:
         assert f'result["phase_solved"] = "{phase}"' in src, phase
     # And the finaliser is the single place that guarantees it.
     assert "_ensure_delivered_evidence(result" in (v3dir / "pipeline.py").read_text()
