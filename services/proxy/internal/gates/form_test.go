@@ -54,17 +54,26 @@ func TestFormForbiddenPropertyReplay(t *testing.T) {
 		Name:       "edit",
 		Parameters: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`),
 	}}}
-	// The extra field carries a sample value. The reason must name the field and omit the value.
-	tc := replayCase{
-		Calls: []openai.FunctionCall{{Name: "edit", Arguments: `{"path":"notes.md","other":"sample-value"}`}},
-		Want:  []Failure{{Call: 1, Check: "additionalProperties", Path: "", Reason: "additional properties 'other' not allowed"}},
+	// The extra fields carry sample values. The reason must name the fields and omit the values.
+	cases := []replayCase{
+		{
+			Calls: []openai.FunctionCall{{Name: "edit", Arguments: `{"path":"notes.md","other":"sample-value"}`}},
+			Want:  []Failure{{Call: 1, Check: "additionalProperties", Path: "", Reason: "additional properties 'other' not allowed"}},
+		},
+		// The names are in reverse order, so an unsorted reason cannot pass.
+		{
+			Calls: []openai.FunctionCall{{Name: "edit", Arguments: `{"path":"notes.md","gamma":"c","beta":"b","alpha":"a"}`}},
+			Want:  []Failure{{Call: 1, Check: "additionalProperties", Path: "", Reason: "additional properties 'alpha', 'beta', 'gamma' not allowed"}},
+		},
 	}
-	for _, enabled := range []bool{false, true} {
-		form, err := NewForm(enabled, tools)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range cases {
+		for _, enabled := range []bool{false, true} {
+			form, err := NewForm(enabled, tools)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkReplayCase(t, form, tc, enabled)
 		}
-		checkReplayCase(t, form, tc, enabled)
 	}
 }
 
