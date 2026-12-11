@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator, Optional
 from urllib.parse import urlsplit
@@ -22,15 +22,19 @@ MAX_REQUESTS = 12
 def _open_target(root: Path, relative: Path, flags: int) -> Iterator[int]:
     # After resolution, open each component without following a replacement link.
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    with ExitStack() as opened:
-        parent = os.open(root, directory_flags)
-        opened.callback(os.close, parent)
+    parent = os.open(root, directory_flags)
+    try:
         for component in relative.parts[:-1]:
-            parent = os.open(component, directory_flags, dir_fd=parent)
-            opened.callback(os.close, parent)
+            child = os.open(component, directory_flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
         target = os.open(relative.name or ".", flags | os.O_NOFOLLOW, 0o600, dir_fd=parent)
-        opened.callback(os.close, target)
+    finally:
+        os.close(parent)
+    try:
         yield target
+    finally:
+        os.close(target)
 
 
 def _file_result(root: Path, name: str, arguments: str) -> dict:
