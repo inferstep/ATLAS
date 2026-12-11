@@ -222,8 +222,12 @@ The 3 candidates of a write request have one task, so the control gives them the
   - The model: revision `80369c1468c5f0cad30f3cd8e9b8b7371e9d9b41`, in 16-bit brain floating point (bfloat16) on a GPU booking.
   - The engine: vLLM 0.35.0 in its classification mode, with the remote code of the model and a limit of 65,536 tokens.
   - The input: the messages of the stored request, then the output as the last assistant message, and the tools of the request.
-    The `APIBasedCritic` of the OpenHands software-agent-sdk, version 1.68.0 (commit `ba2d18e0116df7274451156571d9e0f638a13594`), makes the input form.
-  - The score: the probability of the label `success`. The critic also runs with and without the text of the output.
+    Each message keeps its role, its text and its tool calls. Without the text of the output, the last message holds its tool calls only, as in arm h.
+  - The input form: the template file `chat_template.jinja` of the critic at the revision above, SHA-256 `64f85b198065d0fba2a81f37e10ed68161ce2c19a754c7100e67e0ca2ee9c326`.
+    It renders the messages and the tools, with no generation prompt. It is the same text as the template of `Qwen/Qwen3-4B-Instruct-2507` at commit `cdbee75f17c01a7cc42f958dc650907174af0554`.
+  - The bench does not use the software kit of the critic for the input. The `APIBasedCritic` of the OpenHands software-agent-sdk 1.68.0 (commit `ba2d18e0116df7274451156571d9e0f638a13594`) keeps only the role and the text of each message.
+    It also loads its template from the main branch of the Qwen model at run time, so its form is not pinned.
+  - The score: the first of the 27 probabilities that vLLM gives. The label list of the kit 1.68.0 names it `success`.
   - An input over 65,536 tokens has no score. It goes to more stages, as an output with no score of the self-check.
   - If vLLM 0.35.0 cannot serve the critic, the critic has no score, and the report says so. The decision rules do not use the critic.
 
@@ -262,7 +266,10 @@ These decisions follow Part 8, section 8.9. The owner can change each decision.
   A shorter reply changes a stored input. One write of 248 is missing, and a later relay can add it again (line 4).
 - **Arm k uses the statements of arm h.** Options: the statements of arm h; the direct question of Part 3c, section 3c.7, stage 2c.
   That section chose the direct question after it read the results, and it asks for the same question in both parts of an equal comparison (line 1).
-- **The critic reads the input form of its own software kit.** Options: the turn of the self-check; the form of the kit. Another form can make the reference weaker than it is (line 3).
+- **The critic reads its own template with the tool calls.** Options: the form of the software kit of the critic; the template of the critic with the tool calls.
+  The form of the kit drops each tool call. For a reply with tool calls only, the critic then reads no part of the output, and the variant without the text reads no output at all.
+  In T3, 830 of the 1,048 labelled requests are tool calls after a tool result, and each of the 248 writes is a tool call.
+  Part 3c, section 3c.6 runs each model arm with and without the answer text, so the critic must read the tool calls (line 1).
 
 ## The private inventory
 
@@ -302,3 +309,5 @@ Each label line has these fields. It holds no message, file or check output.
 - T3 is one model, one client and 24 tasks. A result on T3 does not show transfer.
 - The replay does not recover the date in the system message, some tool results or the state outside the work folder.
 - Since the round, the harness changed. One run does not replay with the current relay, so the selection has 247 of the 248 writes.
+- The model card of the critic does not give the input form of its training. Its software kit drops the tool calls, so the training can have had no tool calls.
+  Then the input of the bench is outside the training of the critic, and the reference can be weaker than the critic is. The report gives the critic with this limit.

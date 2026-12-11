@@ -160,8 +160,8 @@ def test_the_route_fails_when_the_verifier_sends_9_points_more_bad_outputs_than_
 
 
 def test_the_route_fails_when_89_percent_of_the_delivered_outputs_are_good():
-    # 89 good outputs: the verifier sends none; no output has a failure sign, so the free facts send none.
-    good = [output(True, 0.0)] * 89
+    # 89 good outputs at the threshold score: the verifier delivers them; no output has a failure sign, so the free facts send none.
+    good = [output(True, rules.THRESHOLD)] * 89
     # 20 bad outputs: the verifier sends 9 (45 %) and delivers 11.
     bad = [output(False, -10.0)] * 9 + [output(False, 0.0)] * 11
 
