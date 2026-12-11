@@ -18,9 +18,12 @@ type formCandidate struct {
 	selected     openai.SelectedReply
 	complete     []byte
 	missingIndex int
+	loop         *gates.Failure
 }
 
-func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error) (c formCandidate, err error) {
+var errLoopCut = errors.New("a loop check stopped the reply")
+
+func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error, loops *gates.LoopGate) (c formCandidate, err error) {
 	closeBody := sync.OnceValue(resp.Body.Close)
 	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
 	defer func() { stop(); err = errors.Join(err, closeBody()) }()
@@ -28,8 +31,22 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 		return c, openai.ErrEngineRejected
 	}
 	if stream {
-		c.selected, err = openai.ReadSelected(resp.Body, reasoning)
+		chunks := 0
+		live := func(text string) error { chunks++; return reasoning(text) }
+		c.selected, err = openai.ReadSelected(resp.Body, live, func(delta openai.Delta) error {
+			chunks++
+			if c.loop = loops.CheckDelta(delta); c.loop != nil {
+				return errLoopCut
+			}
+			return nil
+		})
 		c.message, c.missingIndex = c.selected.Message()
+		if c.loop != nil {
+			// shortcut: llama.cpp sends one token per chunk, so the chunks stand in for the usage the cut skipped;
+			// count tokens another way when an engine joins tokens in one chunk.
+			c.selected.SetUsage(openai.ReportedUsage{CompletionTokens: &chunks})
+			return c, nil // The deferred close stops the engine.
+		}
 		return c, err
 	}
 	c.complete, err = io.ReadAll(resp.Body)
@@ -47,10 +64,14 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	c.message = choice.Message
 	c.selected.FinishReason = choice.FinishReason
 	c.selected.SetUsage(reply.Usage)
+	c.loop = loops.CheckReply(c.message)
 	return c, nil
 }
 
 func (c formCandidate) check(form gates.Form) ([]gates.Failure, error) {
+	if c.loop != nil {
+		return []gates.Failure{*c.loop}, nil
+	}
 	if c.complete == nil {
 		return form.CheckStream(c.selected)
 	}

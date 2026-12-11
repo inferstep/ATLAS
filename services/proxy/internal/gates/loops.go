@@ -41,12 +41,9 @@ func (g *LoopGate) CheckDelta(delta openai.Delta) *Failure {
 	return nil
 }
 
-// CheckReply checks a complete candidate. Stream producers use CheckDelta as each
-// fragment arrives, followed by CheckCalls when the proposals are complete.
-func (g *LoopGate) CheckReply(task []Execution, reply openai.AssistantReply) *Failure {
-	if !g.Enabled {
-		return nil
-	}
+// CheckReply checks the text of a complete candidate. A stream reader calls CheckDelta
+// for each fragment instead. Both readers call CheckCalls when the proposals are complete.
+func (g *LoopGate) CheckReply(reply openai.AssistantReply) *Failure {
 	if failure := g.CheckDelta(openai.Delta{Content: reply.Content}); failure != nil {
 		return failure
 	}
@@ -56,7 +53,7 @@ func (g *LoopGate) CheckReply(task []Execution, reply openai.AssistantReply) *Fa
 			return failure
 		}
 	}
-	return g.CheckCalls(task, reply.ToolCalls)
+	return nil
 }
 
 const (

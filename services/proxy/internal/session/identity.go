@@ -38,9 +38,24 @@ func contentHash(message openai.Message) string {
 	form, content := contentIdentity(message.Content)
 	parts := []string{message.Role, form, content}
 	for _, call := range message.ToolCalls {
-		parts = append(parts, call.Function.Name, openai.CanonicalJSON(call.Function.Arguments))
+		parts = append(parts, call.Function.Name, canonicalArguments(call.Function.Arguments))
 	}
 	return digest(parts).String()
+}
+
+func canonicalArguments(arguments string) string {
+	// A client may resend malformed arguments while recovering a call.
+	if !json.Valid([]byte(arguments)) {
+		return arguments
+	}
+	var value any
+	decoder := json.NewDecoder(strings.NewReader(arguments))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		return arguments
+	}
+	encoded, _ := json.Marshal(value) // Decoded JSON values always marshal.
+	return string(encoded)
 }
 
 func contentIdentity(raw json.RawMessage) (form, content string) {
@@ -50,7 +65,7 @@ func contentIdentity(raw json.RawMessage) (form, content string) {
 	}
 	var parts []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &parts); err != nil {
-		return "json", openai.CanonicalJSON(string(raw))
+		return "json", canonicalArguments(string(raw))
 	}
 	var joined strings.Builder
 	allText := true
@@ -67,7 +82,7 @@ func contentIdentity(raw json.RawMessage) (form, content string) {
 		return "text", strings.TrimRightFunc(joined.String(), unicode.IsSpace)
 	}
 	encoded, _ := json.Marshal(parts) // Each part came from this JSON array.
-	return "json", openai.CanonicalJSON(string(encoded))
+	return "json", canonicalArguments(string(encoded))
 }
 
 func digest(parts []string) Key {

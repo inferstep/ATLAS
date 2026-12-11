@@ -76,7 +76,7 @@ func (r loopRecording) checkStream(t *testing.T) {
 		reply = openai.AssistantReply{ToolCalls: []openai.ToolCall{{Function: openai.FunctionCall{Arguments: joined}}}}
 	}
 	gate := LoopGate{Enabled: true}
-	if (gate.CheckReply(nil, reply) != nil) != (cut != 0) {
+	if (gate.CheckReply(reply) != nil) != (cut != 0) {
 		t.Fatal("complete reply and streamed fragments gave different decisions")
 	}
 	for _, fragments := range [][]string{{joined}, strings.Split(joined, "")} {

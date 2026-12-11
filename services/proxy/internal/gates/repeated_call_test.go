@@ -3,9 +3,11 @@ package gates
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 func TestRecordedCalls(t *testing.T) {
@@ -30,61 +32,63 @@ type recordedCalls struct {
 }
 
 func (recording recordedCalls) checkCalls(t *testing.T) {
-	var task []Execution
-	for i := 0; i < len(recording.Messages); i += 2 {
-		call := recording.Messages[i].ToolCalls[0]
-		result := recording.Messages[i+1]
-		var visible string
-		if err := json.Unmarshal(result.Content, &visible); err != nil {
-			t.Fatal(err)
-		}
-		task = append(task, Execution{Call: call, ResultID: result.ToolCallID, ResultText: visible})
+	proposals := []openai.ToolCall{recording.Proposal}
+	history := transcript.Derive(recording.Messages, transcript.AgentTurn, nil)
+	off := LoopGate{}
+	if err := off.CheckCalls(history, proposals); err != nil {
+		t.Fatalf("switch off: %v", err)
 	}
-	for _, enabled := range []bool{false, true} {
-		gate := LoopGate{Enabled: enabled}
-		if err := gate.CheckCalls(task[:1], []openai.ToolCall{recording.Proposal}); err != nil {
-			t.Fatalf("one execution: %v", err)
-		}
-		err := gate.CheckReply(task, openai.AssistantReply{ToolCalls: []openai.ToolCall{recording.Proposal}})
-		if (err != nil) != (enabled && recording.Repeat) {
-			t.Fatalf("switch %v, expected repeat %v, got %v", enabled, recording.Repeat, err)
-		}
-		if err := gate.CheckCalls(nil, []openai.ToolCall{recording.Proposal}); err != nil {
-			t.Fatalf("inherited a call from the previous task: %v", err)
-		}
+	gate := LoopGate{Enabled: true}
+	if err := gate.CheckCalls(history, proposals); (err != nil) != recording.Repeat {
+		t.Fatalf("expected repeat %v, got %v", recording.Repeat, err)
+	}
+	// The count is two executions. One execution is below the count.
+	one := transcript.Derive(recording.Messages[:2], transcript.AgentTurn, nil)
+	if err := gate.CheckCalls(one, proposals); err != nil {
+		t.Fatalf("one execution: %v", err)
+	}
+	next := append(slices.Clone(recording.Messages), openai.Message{Role: "user", Content: json.RawMessage(`"Next task."`)})
+	fresh := transcript.Derive(next, transcript.AgentTurn, map[int]transcript.UserOrigin{len(recording.Messages): transcript.Typed})
+	if err := gate.CheckCalls(fresh, proposals); err != nil {
+		t.Fatalf("inherited a call from the previous task: %v", err)
 	}
 }
 
 func TestCallEvidence(t *testing.T) {
-	call := openai.ToolCall{ID: "one", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"a","line":3}`}}
-	first := Execution{Call: call, ResultID: "one", ResultText: "missing"}
-	second := first
-	second.Call.ID, second.ResultID = "two", "two"
-	proposal := call
-	proposal.Function.Arguments = `{ "line": 3, "path": "a" }`
+	execution := func(id, name, arguments, result string) []openai.Message {
+		content, _ := json.Marshal(result)
+		return []openai.Message{
+			{Role: "assistant", ToolCalls: []openai.ToolCall{{ID: id, Type: "function", Function: openai.FunctionCall{Name: name, Arguments: arguments}}}},
+			{Role: "tool", ToolCallID: id, Content: content},
+		}
+	}
+	first := execution("one", "read", `{"path":"a","line":3}`, "missing")
+	proposal := openai.ToolCall{ID: "three", Function: openai.FunctionCall{Name: "read", Arguments: `{ "line": 3.0, "path": "a" }`}}
+	different := openai.ToolCall{ID: "four", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"b","line":3}`}}
 	gate := LoopGate{Enabled: true}
-	different := proposal
-	different.Function.Arguments = `{"path":"b","line":3}`
-	failure := gate.CheckCalls([]Execution{first, second}, []openai.ToolCall{different, proposal})
+
+	repeated := transcript.Derive(slices.Concat(first, execution("two", "read", `{"line":3,"path":"a"}`, "missing")), transcript.AgentTurn, nil)
+	failure := gate.CheckCalls(repeated, []openai.ToolCall{different, proposal})
 	if failure == nil || failure.Call != 2 || failure.Check != "loop" ||
 		failure.Reason != `tool "read" already ran twice with the same arguments and the same result` {
 		t.Fatalf("wrong repair reason for the second proposal: %+v", failure)
 	}
-	for _, test := range []struct {
-		name   string
-		change func(*Execution)
-	}{
-		{"missing result", func(e *Execution) { e.ResultID = "" }},
-		{"unmatched result", func(e *Execution) { e.ResultID = "other" }},
-		{"missing text", func(e *Execution) { e.ResultText = "" }},
-		{"same execution", func(e *Execution) { *e = first }},
-		{"changed argument", func(e *Execution) { e.Call.Function.Arguments = `{"line":4,"path":"a"}` }},
-		{"other tool", func(e *Execution) { e.Call.Function.Name = "write" }},
+
+	unmatched := execution("two", "read", `{"path":"a","line":3}`, "missing")
+	unmatched[1].ToolCallID = "other"
+	for name, second := range map[string][]openai.Message{
+		"changed result":    execution("two", "read", `{"path":"a","line":3}`, "found"),
+		"missing result":    execution("two", "read", `{"path":"a","line":3}`, "missing")[:1],
+		"unmatched result":  unmatched,
+		"empty result":      execution("two", "read", `{"path":"a","line":3}`, ""),
+		"same execution":    execution("one", "read", `{"path":"a","line":3}`, "missing"),
+		"result seen twice": first[1:],
+		"changed argument":  execution("two", "read", `{"path":"a","line":4}`, "missing"),
+		"other tool":        execution("two", "write", `{"path":"a","line":3}`, "missing"),
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			last := second
-			test.change(&last)
-			if err := gate.CheckCalls([]Execution{first, last}, []openai.ToolCall{proposal}); err != nil {
+		t.Run(name, func(t *testing.T) {
+			history := transcript.Derive(slices.Concat(first, second), transcript.AgentTurn, nil)
+			if err := gate.CheckCalls(history, []openai.ToolCall{proposal}); err != nil {
 				t.Fatal(err)
 			}
 		})

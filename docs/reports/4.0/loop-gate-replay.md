@@ -49,12 +49,36 @@ The archive predates the endpoint. The replay sends each archived stream as one 
 The source labels come from 64 earlier detector cuts and two counting loops identified by reading. The long edit contains similar branches for different languages.
 A cut under this label does not establish that abandoning the edit improves task delivery. Issue #1143 measures delivery with Level 1 enabled.
 
+## The endpoint switch
+
+The `LoopChecks` field of the chat route turns on both checks for requests with tools.
+With the switch off, the route forwards each request as before and makes no extra engine call.
+With the switch on, the route checks the answer text and the arguments of each call while the fragments arrive.
+A cut closes the engine response. After a complete reply, the route compares its calls with the executions of the current task.
+A loop failure uses the repair path of the form checks: one private message, at most two repairs, and the remaining token limit.
+The repair message gives the reason. It does not quote the repeated output.
+The route holds the answer text and the calls until selection. Thinking, progress, the finish reason and the requested usage pass as before.
+
+The endpoint tests send the six public excerpts through the registered route, one token in each frame.
+The tests add a thinking frame, a finish frame and a usage frame to each excerpt. The repair replies are scripted.
+They cover both switch positions, complete and streamed replies, and the two public call cases with and without a new task.
+With the switch on, the four loop excerpts produce one repair and the two controls produce one engine call.
+A third loop exhausts the repair limit, and the route returns the check failure.
+The archive comparison above calls the same Go functions as the route. It gave the same counts on the branch head.
+
+The route has these limits:
+
+- The route counts the frames of a cut stream as its completion tokens. A llama.cpp server sends one token in each frame.
+- Each user message starts a new task for the call check. A client continuation therefore also resets the count.
+- No command sets the switch yet. Only tests and a test server construct the chat route.
+
 ## Reproduce
 
 From `services/proxy`, run the public replay in the regular proxy test suite.
 
 ```sh
 go test -count=1 -v ./internal/gates
+go test -count=1 -run '^TestLoop' -v ./internal/endpoint
 ```
 
 For the private comparison, arrange the 28 recording files for each run under a directory named for that run.

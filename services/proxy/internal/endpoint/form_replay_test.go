@@ -122,7 +122,7 @@ func (row replayInput) checkReported(t *testing.T, got clientReply, on bool) {
 	if !on || row.repair != nil || len(row.failed) == 0 || len(got.message.ToolCalls) > 0 || got.message.Content != nil || got.finish != "" {
 		t.Fatal("unexpected error or partial reply")
 	}
-	if !strings.Contains(got.failure, "form check "+row.failed[0].Check+" failed") {
+	if !strings.Contains(got.failure, "check "+row.failed[0].Check+" failed") {
 		t.Fatal("reported a different failure")
 	}
 }

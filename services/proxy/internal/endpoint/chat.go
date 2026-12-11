@@ -30,6 +30,7 @@ type ChatCompletions struct {
 	Sessions      *session.Store    // Shared by all agent turns on this route.
 	Logger        *slog.Logger      // nil uses the default request log.
 	FormChecks    bool              // Enable tool form checks and up to two private repairs.
+	LoopChecks    bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
 	SessionHeader string            // The client profile can name one header for session identity.
 }
 
@@ -99,7 +100,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.recordStage(id, "session_wait", wait, "client_gone")
 		return
 	}
-	if h.FormChecks {
+	if h.FormChecks || h.LoopChecks {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}
