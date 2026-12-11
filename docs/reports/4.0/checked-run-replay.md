@@ -3,8 +3,17 @@
 Date 2026-12-11. Issues #329 and #1152. Part 3c, section 3c.8, item 1. Part 8, row 2.14.
 The replay used the central processing unit (CPU) of the agent host only. Graphics processing unit (GPU) hours were 0.
 
-This document registers the replay before its one run.
+This document registers the replay before its one run. The second commit of this pull request holds the registration, and the third holds the result.
 The replay asks one question: when the client results show a passed check of each changed file, does the hidden check of the task pass?
+
+- **Result.** The hidden check passed at 137 of 275 gradable firings: 0.498, 95% interval [0.440, 0.557].
+- The first firing of a turn was correct in 49 of 83 turns. The rule covered 49 of 97 eligible turns.
+- 270 of the 275 firings came from a run that names the changed file. Only 5 came from a test file or a test runner.
+- A "failed" state is a strong sign of an unfinished folder: the hidden check failed at 175 of 195 of them.
+- So in Phase 0, a "passed" state of this rule does not tell that the work is correct.
+
+This item builds only the package and the replay. Experiment L3 reported that arm h did not pass step B of the verifier bench.
+So, as the plan requires (Part 3c, section 3c.6), this item leaves out the self-check question, the score request, the model profile, the decisions, the score record and the parity with experiment One.
 
 ## The rule
 
@@ -107,3 +116,71 @@ ATLAS_PHASE0_ROUND=<folder> go test -count=1 -run 'TestCheckedRunReplay$' -v ./i
 
 The replay runs one time. The rule and the definitions do not change after the result.
 A later error goes in a "Limits" section with the result as it is.
+
+## Result
+
+The replay ran one time on 2026-12-11, at the second commit, on the private copy. It took 12 seconds.
+No run was excluded: each run has one client session. Each arrival check was PASS or FAIL, so no grade is missing.
+
+| Count | A | B | C | Pooled |
+|---|---:|---:|---:|---:|
+| Work requests read | 1,096 | 1,180 | 919 | 3,195 |
+| Client-result requests | 903 | 1,024 | 736 | 2,663 |
+| First user message is a client summary | 249 | 145 | 36 | 430 |
+| Excluded runs: another client session | 0 | 0 | 0 | 0 |
+| Firings: correct | 54 | 50 | 33 | 137 |
+| Firings: false | 28 | 57 | 53 | 138 |
+| Firings: missing grade | 0 | 0 | 0 | 0 |
+| Turns | 193 | 156 | 183 | 532 |
+| Ends: correct | 20 | 17 | 12 | 49 |
+| Ends: false | 10 | 12 | 12 | 34 |
+| Ends: missing grade | 0 | 0 | 0 | 0 |
+| Eligible turns | 37 | 28 | 32 | 97 |
+| Covered turns | 20 | 17 | 12 | 49 |
+
+| Share, with 95% Wilson interval | A | B | C | Pooled |
+|---|---|---|---|---|
+| Correct of gradable firings | 54 of 82 = 0.659 [0.551, 0.752] | 50 of 107 = 0.467 [0.376, 0.561] | 33 of 86 = 0.384 [0.288, 0.489] | 137 of 275 = 0.498 [0.440, 0.557] |
+| Correct of gradable ends | 20 of 30 = 0.667 [0.488, 0.808] | 17 of 29 = 0.586 [0.407, 0.745] | 12 of 24 = 0.500 [0.314, 0.686] | 49 of 83 = 0.590 [0.483, 0.690] |
+| Covered of eligible turns | 20 of 37 = 0.541 [0.384, 0.690] | 17 of 28 = 0.607 [0.424, 0.764] | 12 of 32 = 0.375 [0.229, 0.547] | 49 of 97 = 0.505 [0.407, 0.603] |
+
+**Firings by class.** The pooled split is below. The arms give 2, 2 and 1 test firings.
+
+| Class | Correct | False | Missing grade | Correct of gradable |
+|---|---:|---:|---:|---|
+| Test | 4 | 1 | 0 | 4 of 5 = 0.800 [0.376, 0.964] |
+| Other run | 133 | 137 | 0 | 133 of 270 = 0.493 [0.433, 0.552] |
+
+**"Failed" states.** This row counts the client-result requests where the state is "failed", by their arrival check.
+
+| Arrival check | A | B | C | Pooled |
+|---|---:|---:|---:|---:|
+| PASS | 11 | 8 | 1 | 20 |
+| FAIL | 71 | 50 | 54 | 175 |
+| Missing | 0 | 0 | 0 | 0 |
+
+The hidden check failed at 175 of 195 "failed" states: 0.897, 95% interval [0.847, 0.933]. The registration did not name this share.
+
+**A check of the success reading.** After the run, the Go copy and `succeeded()` read each distinct change and shell result of the three arms.
+They agreed on all 719 distinct results. So a copy error does not explain the result.
+
+## What the numbers mean for Part 3c, section 3c.8, item 1
+
+Item 1 asks how the endpoint knows that a run checks the work. The replay measures the answer of the rule of #329.
+
+- **Observation.** In Phase 0, a "passed" state is correct at about half of the firings, and at 59% of the turn ends.
+- **Observation.** Nearly all firings come from a run that names the changed file, for example a run of the script itself.
+  Test files and test runners gave 5 firings. This number is too small to measure the test class.
+- **Observation.** The share of correct firings differs between the arms: 0.659 in arm A and 0.384 in arm C.
+  The arms change the engine input, so the folders and the runs differ. The replay does not show a cause of this difference.
+- **Observation.** A "failed" state almost always comes with a failed hidden check.
+- **Hypotheses, not tested here.** A run of a script can show that it runs, but not that it meets the task.
+  The success reading reads a result with no error text as a success. A file that the shell writes is not a change for the rule.
+- **Meaning.** With this client and this model, the client results alone do not tell that a run checks the work.
+  The rule must not end a turn on its own. A "failed" state is a usable sign that the work is not done.
+  A measure of the test class needs records where the model runs tests.
+
+## Limits
+
+No error in the rule, the inputs or the replay was found after the run.
+The test class has 5 firings, so its interval is wide. The result holds for OpenCode 2.2.7, the Phase 0 model and the private development split only.
