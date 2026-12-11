@@ -63,9 +63,9 @@ func Run(options Options) {
 
 	model := newTopLevelModel(proxyURL, resumeFlag, continueFlag)
 
-	// Surface the Python wrapper's startup warning (workspace mismatch
-	// etc.) inside the TUI. Without this the warning prints to stderr
-	// and is immediately covered by alt-screen.
+	// Show ATLAS_TUI_STARTUP_NOTE, which the user sets, as the first chat
+	// row inside the TUI. A note printed to stderr would be covered at once
+	// by the alt-screen.
 	if note := options.StartupNote; note != "" {
 		model.chat = append(model.chat, sessionstore.ChatMessage{
 			Role: sessionstore.RoleSystem, Meta: "startup", Body: note,
