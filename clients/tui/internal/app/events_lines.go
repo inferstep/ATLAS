@@ -73,7 +73,7 @@ func summarizePayload(ev proxyclient.Envelope) string {
 	case proxyclient.EvtError:
 		return truncateAny(ev.Payload["message"], 80)
 	case proxyclient.EvtStageEnd:
-		ok := ev.Payload["success"] == true
+		ok := ev.StageSucceeded()
 		mark := "✓"
 		if !ok {
 			mark = "✗"

@@ -96,7 +96,7 @@ func (p *Pipeline) Apply(ev proxyclient.Envelope) {
 			p.order = append(p.order, ev.Stage)
 		}
 		s.EndedAt = ts
-		s.Success = boolField(ev.Payload, "success")
+		s.Success = ev.StageSucceeded()
 		if d := payloadString(ev.Payload, "detail"); d != "" {
 			s.Detail = d
 		}

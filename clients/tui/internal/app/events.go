@@ -1294,20 +1294,15 @@ func formatLensPerStep(data json.RawMessage) string {
 
 // envelopeLooksCancelled returns true if a /events envelope is just
 // the cancellation echo we should hide from the events / pipeline pane
-// while m.userCancelled is set. Error envelopes always qualify; stage
-// _end with success=false qualifies because the only reason a stage
+// while m.userCancelled is set. Error envelopes always qualify; an
+// unsuccessful stage_end qualifies because the only reason a stage
 // would mark itself failed during a user-cancelled turn is the
 // context-cancelled propagation.
 func envelopeLooksCancelled(ev proxyclient.Envelope) bool {
 	if ev.Type == proxyclient.EvtError {
 		return true
 	}
-	if ev.Type == proxyclient.EvtStageEnd {
-		if ok, _ := ev.Payload["success"].(bool); !ok {
-			return true
-		}
-	}
-	return false
+	return ev.Type == proxyclient.EvtStageEnd && !ev.StageSucceeded()
 }
 
 // looksCancelled returns true if an error string looks like the
