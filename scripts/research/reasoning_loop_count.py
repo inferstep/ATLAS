@@ -46,8 +46,13 @@ TITLE_PROMPT_FILE = (
     Path(__file__).resolve().parents[2]
     / "services/proxy/internal/endpoint/profiles/title-2.2.7.txt"
 )
+RUNS_FILE = "runs.jsonl"
 KINDS = ("visible", "read", "silent")
-SCOPES = ("all replies", "no title requests")
+ALL_REPLIES = "all replies"
+NO_TITLE_REQUESTS = "no title requests"
+SCOPES = (ALL_REPLIES, NO_TITLE_REQUESTS)
+# The count that add_reply writes and print_totals reads.
+GENERATED_TOKENS = "generated tokens"
 
 
 def periodic_run(reasoning):
@@ -162,13 +167,14 @@ def opening_repeats(openings):
 
 
 def add_reply(totals, reply):
+    at_limit = reply["at limit"]
     totals["replies"] += 1
     totals["replies with reasoning"] += reply["reasoning"]
-    totals["generated tokens"] += reply["generated"]
-    totals["replies at the output limit"] += reply["at limit"]
+    totals[GENERATED_TOKENS] += reply["generated"]
+    totals["replies at the output limit"] += at_limit
     kind = reply["kind"]
     if kind is None:
-        unread = reply["at limit"] and reply["reasoning only"]
+        unread = at_limit and reply["reasoning only"]
         totals["at the output limit, reasoning only, no label"] += unread
         totals["no label, with reasoning"] += reply["reasoning"]
         totals["no label, with reasoning, check fires"] += reply["check"] == "fire"
@@ -183,9 +189,9 @@ def add_reply(totals, reply):
 
 
 def record_folders(folder):
-    if (folder / "runs.jsonl").exists():
+    if (folder / RUNS_FILE).exists():
         return [folder]
-    return sorted(path.parent for path in folder.glob("*/runs.jsonl"))
+    return sorted(path.parent for path in folder.glob(f"*/{RUNS_FILE}"))
 
 
 def count(folder, read_starts):
@@ -193,7 +199,7 @@ def count(folder, read_starts):
     title_prompt = TITLE_PROMPT_FILE.read_text(encoding="utf-8")
     totals = {}
     for record_folder in record_folders(folder):
-        with (record_folder / "runs.jsonl").open(encoding="utf-8") as runs:
+        with (record_folder / RUNS_FILE).open(encoding="utf-8") as runs:
             run_rows = [json.loads(line) for line in runs]
         for run in run_rows:
             with (record_folder / "requests" / f"{run['run']}.jsonl").open(
@@ -238,7 +244,7 @@ def print_totals(totals):
             "  "
             + ", ".join(f"{name} {number}" for name, number in sorted(numbers.items()))
         )
-        generated = numbers["generated tokens"]
+        generated = numbers[GENERATED_TOKENS]
         print(
             "  waste share of the generated tokens: "
             + ", ".join(
@@ -286,6 +292,7 @@ def self_check():
         "The function splits each line at the comma. I will check the file. The test reads two rows, "
         "so the fix must keep the header. I will check the file. Then I write the edit and run the tests."
     )
+    answer = ("content", "Done.")  # the delivered answer part of the invented replies.
 
     # (a) A visible loop whose numbers change in each copy. It starts at the first repeated copy.
     looping = (
@@ -296,7 +303,7 @@ def self_check():
             for n in range(10, 40)
         )
     )
-    parts = reasoning_words(looping) + [("content", "Done.")]
+    parts = reasoning_words(looping) + [answer]
     reply = label_reply(invented_row("r1", 1, parts, len(parts) + 20, "length"), "", {})
     assert reply["kind"] == "visible"
     # The first copy (row 10) is the unit. The waste starts at the first word of row 11.
@@ -329,13 +336,13 @@ def self_check():
 
     # (d) Healthy reasoning with a short repeat gets no label, and the reference check does not fire.
     reply = label_reply(
-        invented_row("r1", 4, reasoning_words(healthy) + [("content", "Done.")], 70),
+        invented_row("r1", 4, reasoning_words(healthy) + [answer], 70),
         "",
         {},
     )
     assert (reply["kind"], reply["check"]) == (None, "quiet")
     # A reply with no reasoning gets no label.
-    reply = label_reply(invented_row("r1", 6, [("content", "Done.")], 2), "", {})
+    reply = label_reply(invented_row("r1", 6, [answer], 2), "", {})
     assert (reply["kind"], reply["reasoning"]) == (None, False)
 
     # (e) The 3.x rule: three replies in a row with the same first 80 characters, after lower case and joined space.
@@ -361,7 +368,7 @@ def self_check():
         ]
     )
     reply = label_reply(
-        invented_row("r1", 4, reasoning_words(healthy) + [("content", "Done.")], 70),
+        invented_row("r1", 4, reasoning_words(healthy) + [answer], 70),
         "",
         labels,
     )
@@ -376,7 +383,7 @@ def check_counts(looping):
     with tempfile.TemporaryDirectory() as folder:
         records = Path(folder)
         (records / "requests").mkdir()
-        (records / "runs.jsonl").write_text(
+        (records / RUNS_FILE).write_text(
             json.dumps({"run": "r1", "arm": "A"}) + "\n", encoding="utf-8"
         )
         title = TITLE_PROMPT_FILE.read_text(encoding="utf-8")
@@ -388,10 +395,10 @@ def check_counts(looping):
             "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
         )
         totals = count(records, {})
-    assert totals[("A", "all replies")]["silent loops"] == 1
-    assert totals[("A", "no title requests")]["silent loops"] == 0
-    assert totals[("all", "all replies")]["visible loops"] == 1
-    assert totals[("A", "all replies")]["generated tokens"] == 2100
+    assert totals[("A", ALL_REPLIES)]["silent loops"] == 1
+    assert totals[("A", NO_TITLE_REQUESTS)]["silent loops"] == 0
+    assert totals[("all", ALL_REPLIES)]["visible loops"] == 1
+    assert totals[("A", ALL_REPLIES)][GENERATED_TOKENS] == 2100
 
 
 if __name__ == "__main__":
