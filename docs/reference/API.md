@@ -296,6 +296,11 @@ A lost client, or a new user message while a turn is open, ends the turn with `s
 The file `open-turn` holds the requests of the open turn until the endpoint writes the turn.
 A turn that stays open after a tool-call reply stays in `open-turn` until the session is deleted.
 
+On the checked path, each candidate gets one gate record for each check that gave a result: pass, repair or reject.
+The loop check runs first. A loop failure stops the checks, so that candidate gets no form gate record.
+When the form check cannot evaluate a repaired candidate, the form gate rejects it.
+When the form check cannot evaluate the first candidate, the endpoint delivers that candidate at Level 0 without a form gate record.
+
 The debug capture is off by default. The Go field `SaveEngineRequests` of the endpoint turns it on.
 When it is on, the endpoint appends each request body that it sends to the engine to the file `requests`.
 The turn then names this file in `debug.request_file`.
