@@ -34,24 +34,18 @@ func (h ChatCompletions) recordTitleCache(id string, raw json.RawMessage) {
 	}
 }
 
-// shortcut: a complete reply over 1 MiB is not observed, so its record has no finish reason and its turn ends;
-// read the end of the reply when an engine sends such replies.
+// copyObserved forwards a complete reply and gives its top-level fields to observe.
+// It keeps the whole reply, as the checked path does, so that a large reply keeps its finish reason and usage.
 func copyObserved(w io.Writer, body io.Reader, observe func(map[string]json.RawMessage)) error {
-	// Bound the diagnostic copy. A large engine extension must still reach the client in full.
-	var sample bytes.Buffer
-	_, err := io.CopyN(io.MultiWriter(w, &sample), body, 1<<20)
-	if err == io.EOF {
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(sample.Bytes(), &fields) == nil {
-			observe(fields)
-		}
-		return nil
-	}
-	if err != nil {
+	var reply bytes.Buffer
+	if _, err := io.Copy(io.MultiWriter(w, &reply), body); err != nil {
 		return err
 	}
-	_, err = io.Copy(w, body)
-	return err
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(reply.Bytes(), &fields) == nil {
+		observe(fields)
+	}
+	return nil
 }
 
 func (h ChatCompletions) routeTitle(id string, request *chatFields, body []byte) ([]byte, error) {
