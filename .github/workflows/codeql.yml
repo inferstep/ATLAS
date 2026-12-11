@@ -106,11 +106,11 @@ jobs:
         if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          # 1.26.11 covers both modules (tui's go.mod requires 1.26.11;
+          # 1.26.12 covers both modules (tui's go.mod requires 1.26.12;
           # proxy's 1.24 floor builds fine on it). setup-go pins
           # GOTOOLCHAIN=local, so the version here must satisfy every
           # module — no auto-fetch.
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           # The modules live in services/proxy/ and clients/tui/ (no root go.mod); without
           # this the default cache lookup warns and never caches.
           cache-dependency-path: |

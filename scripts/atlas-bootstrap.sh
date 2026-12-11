@@ -44,7 +44,7 @@
 #   ATLAS_BOOTSTRAP_NO_SUDO=1         fail instead of attempting sudo
 #   ATLAS_REPO_URL=...                clone source if no local repo (default: GitHub)
 #   ATLAS_INSTALL_DIR=...             where to clone/install (default: /opt/atlas)
-#   ATLAS_GO_VERSION=...              Go toolchain to install for the TUI build (default: 1.26.11)
+#   ATLAS_GO_VERSION=...              Go toolchain to install for the TUI build (default: 1.26.12)
 #   ATLAS_GO_SHA256=...               SHA-256 of the Go archive (from https://go.dev/dl/); needed
 #                                     when ATLAS_GO_VERSION names another version
 #   ATLAS_DOWNLOAD_TRIES=...          how often a download that fails is tried (default: 3)
@@ -218,11 +218,11 @@ DOCKER_INSTALL_COMMIT='8ad27bd3ac871feabe62f1d926c4067800c1732f'
 # SHA-256 of install.sh at DOCKER_INSTALL_COMMIT.
 DOCKER_INSTALL_SHA256='77f623a9f23857ebc45a50e37696fc406e3a60bda4ef17399444f792ecf8895d'
 # The Go toolchain for the TUI build. Its SHA-256 values are on https://go.dev/dl/.
-GO_VERSION='1.26.11'
-# SHA-256 of go1.26.11.linux-amd64.tar.gz.
-GO_SHA256_AMD64='9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec'
-# SHA-256 of go1.26.11.linux-arm64.tar.gz.
-GO_SHA256_ARM64='6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e'
+GO_VERSION='1.26.12'
+# SHA-256 of go1.26.12.linux-amd64.tar.gz.
+GO_SHA256_AMD64='625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f'
+# SHA-256 of go1.26.12.linux-arm64.tar.gz.
+GO_SHA256_ARM64='f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428'
 # Fedora's archived EPEL 9 release package for Red Hat Enterprise Linux 9.
 EPEL9_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/9.7/Everything/x86_64/Packages/e/epel-release-9-10.el9.noarch.rpm'
 # SHA-256 from the primary package index in the same Fedora archive.
