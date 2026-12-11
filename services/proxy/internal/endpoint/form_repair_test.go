@@ -196,6 +196,63 @@ func scopeChange(edit string) openai.AssistantReply {
 	return msg
 }
 
+func TestUnsupportedSchemaForwardsOriginalExchange(t *testing.T) {
+	for _, tc := range []struct{ checks, stream bool }{
+		{false, false}, {true, false}, {false, true}, {true, true},
+	} {
+		body := bytes.Replace(repairRequest(t, tc.stream), []byte(`"path":{"type":"string"}`),
+			[]byte(`"path":{"type":"string","pattern":"^(?!/etc)"}`), 1)
+		reply := engineWire(t, repairMessage(fixedArgs), "tool_calls", openai.Usage{CompletionTokens: 4}, tc.stream)
+		x := scriptedRoute(t, tc.checks, nil, func(int, *http.Request) (*http.Response, error) {
+			return wireResponse(http.StatusOK, reply), nil
+		})
+		got := x.post(body)
+		if got.Code != http.StatusOK || got.Body.String() != reply {
+			t.Errorf("checks=%t stream=%t: changed engine reply (status %d)", tc.checks, tc.stream, got.Code)
+		}
+		if len(x.generations) != 1 || !bytes.Equal(x.generations[0], body) {
+			t.Errorf("checks=%t stream=%t: expected one unchanged request", tc.checks, tc.stream)
+		}
+		if strings.Contains(x.log.String(), `"msg":"level_down"`) != tc.checks {
+			t.Errorf("checks=%t stream=%t: unexpected fallback log", tc.checks, tc.stream)
+		}
+	}
+}
+
+func TestRepairFeedbackMatchesAcrossFormats(t *testing.T) {
+	const thinking = "discarded draft reasoning"
+	var prompts []json.RawMessage
+	for _, stream := range []bool{false, true} {
+		x := scriptedRoute(t, true, nil, func(call int, _ *http.Request) (*http.Response, error) {
+			msg, finish := repairMessage(fixedArgs), "tool_calls"
+			if call == 1 {
+				msg, finish = repairMessage(cutArgs), "length"
+				msg.ReasoningContent = thinking
+			}
+			return wireResponse(http.StatusOK, engineWire(t, msg, finish, openai.Usage{CompletionTokens: 5}, stream)), nil
+		})
+		body := repairRequest(t, stream)
+		x.post(body)
+		if len(x.generations) != 2 {
+			t.Fatalf("stream=%t: got %d generations", stream, len(x.generations))
+		}
+		repair := x.generations[1]
+		checkRepairPrompt(t, repair, body, 45)
+		var request struct{ Messages []json.RawMessage }
+		if err := json.Unmarshal(repair, &request); err != nil {
+			t.Fatal(err)
+		}
+		prompt := request.Messages[1]
+		if bytes.Contains(prompt, []byte(thinking)) || bytes.Contains(prompt, []byte("reasoning_content")) {
+			t.Errorf("stream=%t: repair includes discarded reasoning", stream)
+		}
+		prompts = append(prompts, prompt)
+	}
+	if !bytes.Equal(prompts[0], prompts[1]) {
+		t.Error("complete and stream formats sent different private repair messages")
+	}
+}
+
 func TestRegisteredValidatorFault(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		msg := repairMessage(fixedArgs)

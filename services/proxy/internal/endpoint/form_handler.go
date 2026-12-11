@@ -14,7 +14,8 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	fields *chatFields, body []byte, started time.Time) {
 	form, err := parseFormRequest(body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request_error", "Invalid tool definition or output limit.")
+		h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0)
+		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
 	body = form.initial(body, fields.Stream)

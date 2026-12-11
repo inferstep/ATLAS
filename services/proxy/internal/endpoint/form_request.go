@@ -82,6 +82,7 @@ func (r *formRequest) repairBody(candidate formCandidate, failures []gates.Failu
 	_ = json.Unmarshal(r.fields["messages"], &messages)
 	var feedback strings.Builder
 	feedback.WriteString("Correct only the failed form. Preserve the other calls in order. Do not add a call, file or command. The failed reply follows.\n")
+	candidate.message.ReasoningContent = ""
 	failed, _ := json.Marshal(candidate.message)
 	if candidate.missingIndex != 0 {
 		failed, _ = json.Marshal(candidate.selected.ToolCalls)
