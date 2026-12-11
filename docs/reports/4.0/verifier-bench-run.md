@@ -50,6 +50,15 @@ The issue tells the scorer to read the label file, and it also tells the scorer 
 The scorer keeps only the run and the request of each label line. A test changes the label lines and gets the same score lines.
 One input file is easier to read and to check than two (line 4). Only the step that applies `route_decision` reads the labels.
 
+**(g) The engine keeps no copy of prompts in the host memory.** Options: the flags of the round with no change; the same flags and `--cache-ram 0`.
+This decision came after the first self-check score. The first booking stopped after 63 self-check reads, because the kernel stopped the engine when the dev server had no free memory.
+At that time, the engine held 46 prompts (7,604 MiB of its 8,192 MiB default) as copies in the host memory. The engine used 8.4 GB of the 11.7 GB of the server.
+Other work on the server used the remaining memory. With the default, the engine can stop again, and the kernel can also stop the work of another session.
+The flag `--cache-ram 0` stops only these copies. The model, the context, the two slots, the batch sizes and the computation do not change.
+The flags of the round are the fixed rule (line 1), but the server cannot run them now. The added flag is the smallest change that lets the run end (line 3).
+The 63 saved reads stay, and the scorer continues from their keys. The next booking scores the same 63 keys again, into a separate check file, with the new flag.
+The record gives the largest difference between the two values of each key. This check decides nothing.
+
 ## The critic
 
 The check of decision (c) ran on 2026-12-11 before any other download of the critic.
