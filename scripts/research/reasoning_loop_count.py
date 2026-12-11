@@ -252,33 +252,35 @@ def print_totals(totals):
         )
 
 
+def invented_stream(parts, finish="stop"):
+    """An invented stream with one delivered part in each frame."""
+    events = [
+        {"created": 0, "choices": [{"delta": {kind: text}}]} for kind, text in parts
+    ]
+    events.append({"created": 0, "choices": [{"delta": {}, "finish_reason": finish}]})
+    return (
+        "\n".join("data: " + json.dumps(event) for event in events) + "\ndata: [DONE]"
+    )
+
+
+def invented_row(
+    run, request, parts, tokens, finish="stop", system="You help with code."
+):
+    return {
+        "run": run,
+        "request": request,
+        "completion_tokens": tokens,
+        "finish_reason": finish,
+        "body": {"messages": [{"role": "system", "content": system}]},
+        "reply": invented_stream(parts, finish),
+    }
+
+
+def reasoning_words(text):
+    return [("reasoning_content", word) for word in re.findall(r"\S+\s*", text)]
+
+
 def self_check():
-    def stream(parts, finish="stop"):
-        """An invented stream with one delivered part in each frame."""
-        events = [
-            {"created": 0, "choices": [{"delta": {kind: text}}]} for kind, text in parts
-        ]
-        events.append(
-            {"created": 0, "choices": [{"delta": {}, "finish_reason": finish}]}
-        )
-        return (
-            "\n".join("data: " + json.dumps(event) for event in events)
-            + "\ndata: [DONE]"
-        )
-
-    def row(run, request, parts, tokens, finish="stop", system="You help with code."):
-        return {
-            "run": run,
-            "request": request,
-            "completion_tokens": tokens,
-            "finish_reason": finish,
-            "body": {"messages": [{"role": "system", "content": system}]},
-            "reply": stream(parts, finish),
-        }
-
-    def words(text):
-        return [("reasoning_content", word) for word in re.findall(r"\S+\s*", text)]
-
     healthy = (
         "The user wants a small change in the parser. First I read the file and find the function. "
         "The function splits each line at the comma. I will check the file. The test reads two rows, "
@@ -294,17 +296,19 @@ def self_check():
             for n in range(10, 40)
         )
     )
-    parts = words(looping) + [("content", "Done.")]
-    reply = label_reply(row("r1", 1, parts, len(parts) + 20, "length"), "", {})
+    parts = reasoning_words(looping) + [("content", "Done.")]
+    reply = label_reply(invented_row("r1", 1, parts, len(parts) + 20, "length"), "", {})
     assert reply["kind"] == "visible"
     # The first copy (row 10) is the unit. The waste starts at the first word of row 11.
     assert reply["waste"] == len(parts) + 20 - [text for _, text in parts].index(
-        "Check ", len(words(healthy)) + 1
+        "Check ", len(reasoning_words(healthy)) + 1
     )
     assert reply["check"] == "found"
 
     # (b) A silent loop: 1,000 or more generated tokens above the delivered parts. The waste is the whole reply.
-    reply = label_reply(row("r1", 2, words("Plan the edit."), 1503, "length"), "", {})
+    reply = label_reply(
+        invented_row("r1", 2, reasoning_words("Plan the edit."), 1503, "length"), "", {}
+    )
     assert (reply["kind"], reply["waste"], reply["undelivered"]) == (
         "silent",
         1503,
@@ -313,21 +317,25 @@ def self_check():
 
     # (c) A periodic run of the thinking marker and a hyphen line counts as silent, also with few tokens.
     marker_parts = (
-        words(healthy)
+        reasoning_words(healthy)
         + [("reasoning_content", "<|channel>thought\n-----------\n")] * 20
     )
-    reply = label_reply(row("r1", 3, marker_parts, len(marker_parts) + 5), "", {})
+    reply = label_reply(
+        invented_row("r1", 3, marker_parts, len(marker_parts) + 5), "", {}
+    )
     assert reply["kind"] == "silent"
     assert periodic_run("Begin. " + "-----------\n" * 30) is not None
     assert is_silent_period("-----------\n")
 
     # (d) Healthy reasoning with a short repeat gets no label, and the reference check does not fire.
     reply = label_reply(
-        row("r1", 4, words(healthy) + [("content", "Done.")], 70), "", {}
+        invented_row("r1", 4, reasoning_words(healthy) + [("content", "Done.")], 70),
+        "",
+        {},
     )
     assert (reply["kind"], reply["check"]) == (None, "quiet")
     # A reply with no reasoning gets no label.
-    reply = label_reply(row("r1", 6, [("content", "Done.")], 2), "", {})
+    reply = label_reply(invented_row("r1", 6, [("content", "Done.")], 2), "", {})
     assert (reply["kind"], reply["reasoning"]) == (None, False)
 
     # (e) The 3.x rule: three replies in a row with the same first 80 characters, after lower case and joined space.
@@ -353,12 +361,18 @@ def self_check():
         ]
     )
     reply = label_reply(
-        row("r1", 4, words(healthy) + [("content", "Done.")], 70), "", labels
+        invented_row("r1", 4, reasoning_words(healthy) + [("content", "Done.")], 70),
+        "",
+        labels,
     )
     assert reply["kind"] == "read"
     assert reply["waste"] == 70 - healthy[: healthy.index("I will check")].count(" ")
 
-    # The counts of one invented folder: a work reply with a visible loop, and a title request with a silent loop.
+    check_counts(looping)
+
+
+def check_counts(looping):
+    """The counts of one invented folder: a work reply with a visible loop, and a title request with a silent loop."""
     with tempfile.TemporaryDirectory() as folder:
         records = Path(folder)
         (records / "requests").mkdir()
@@ -367,8 +381,8 @@ def self_check():
         )
         title = TITLE_PROMPT_FILE.read_text(encoding="utf-8")
         rows = [
-            row("r1", 1, words(looping), 900, "length"),
-            row("r1", 2, words("Name it."), 1200, "length", title),
+            invented_row("r1", 1, reasoning_words(looping), 900, "length"),
+            invented_row("r1", 2, reasoning_words("Name it."), 1200, "length", title),
         ]
         (records / "requests" / "r1.jsonl").write_text(
             "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
