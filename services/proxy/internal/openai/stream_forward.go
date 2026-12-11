@@ -47,7 +47,7 @@ const engineStoppedMessage = "The engine stopped before the reply was complete."
 
 // ErrEngineStopped marks a failed read of an engine reply. Its text is the message for the client.
 //
-//lint:ignore ST1005 The text is the exact message for the client. No code joins it into a longer error.
+//lint:ignore ST1005 The text is the exact message for the client. Wrapped forms of it go only to the request log.
 var ErrEngineStopped = errors.New(engineStoppedMessage)
 
 func (s Stream) readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent) (last streamEvent, err error) {
