@@ -516,7 +516,9 @@ Options:
 
 - `--yes` makes the change without a question. Without `--yes` and without a terminal, the command shows the changes and writes nothing.
 - `--set-default` with `--write --yes` also makes ATLAS the default model of the client. On a terminal, the command asks a second question for this change.
+  When the command does not change the default model, it says so and names `--set-default`.
 - `--json` prints one JSON object. With `--write` and no `--yes`, the object holds the changes and `"written": false`.
+  Each change has its own `written` flag.
 
 The configuration file of OpenCode is `$XDG_CONFIG_HOME/opencode/opencode.json` when `XDG_CONFIG_HOME` is an absolute path.
 Else it is `~/.config/opencode/opencode.json`.
@@ -534,10 +536,11 @@ How the command writes:
 - Before it sets the default model, it records the old value in `secrets/connect-<client>-default-model.json` (mode 0600).
   `--remove` puts the old value back only when this record shows that ATLAS set the current value.
   When the default model names ATLAS and no record matches, `--remove` changes nothing and stops with exit code 1.
+- When a write fails, the file and the record stay as they were.
 
 The command refuses to edit a file, writes nothing and prints the entry for a change by hand when:
 
-- the file has comments, trailing commas or other text that is not plain JSON, or it is not UTF-8;
+- the file has comments, trailing commas or other text that is not plain JSON (also `NaN` and `Infinity`), or it is not UTF-8;
 - the top level is not an object, or a key repeats in one object;
 - `provider`, `provider.atlas` or `model` has a type that the edit cannot use;
 - the path is a symbolic link or not a regular file;

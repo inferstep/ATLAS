@@ -252,7 +252,8 @@ def test_write_json_without_yes_is_one_object_with_secrets_masked(install, desti
     assert entry_change["before"] == {"options": {"apiKey": "********",
                                                   "headers": {"X-Ref": "{env:TOKEN}", "X-Raw": "********"}}}
     assert entry_change["after"] == atlas_entry(install)
-    assert model_change == {"member": ["model"], "before": None, "after": "atlas/test-model", "own_question": True}
+    assert model_change == {"member": ["model"], "before": None, "after": "atlas/test-model", "own_question": True,
+                            "written": False}
     assert "sk-old-literal-key" not in out
     assert "raw-header" not in out
 
@@ -327,13 +328,30 @@ def test_terminal_yes_then_no_writes_the_entry_but_not_the_model(install, destin
     destination.write_bytes(ORIGINAL)
     monkeypatch.setattr("sys.stdin", Terminal("yes\nno\n"))
 
-    code, _, _ = run_connect(capsys, "opencode", "--write")
+    code, out, _ = run_connect(capsys, "opencode", "--write")
 
     assert code == 0
     data = json.loads(destination.read_bytes())
     assert data["provider"]["atlas"] == atlas_entry(install)
     assert data["model"] == "other/model"
     assert not (install / "secrets" / "connect-opencode-default-model.json").exists()
+    assert "ATLAS did not change the member model" in out
+
+
+def test_write_yes_without_set_default_reports_the_model_as_not_written(install, destination, capsys):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+
+    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes", "--json")
+
+    assert code == 0
+    assert json.loads(destination.read_bytes())["model"] == "other/model"
+    report = json.loads(out)
+    assert report["written"] is True
+    entry_change, model_change = report["changes"]
+    assert entry_change["written"] is True
+    assert model_change == {"member": ["model"], "before": "other/model", "after": "atlas/test-model",
+                            "own_question": True, "written": False}
 
 
 def test_terminal_yes_twice_sets_the_model(install, destination, monkeypatch, capsys):
@@ -394,15 +412,19 @@ def test_write_without_a_file_makes_a_private_file_with_only_the_atlas_data(inst
     assert "Backup" not in out
 
 
-def test_current_entry_writes_nothing(install, destination, capsys):
+@pytest.mark.parametrize("options", [["--yes"], []], ids=["yes", "no terminal"])
+def test_current_entry_writes_nothing_and_names_set_default(install, destination, monkeypatch, capsys, options):
     destination.parent.mkdir(parents=True)
     destination.write_text(json.dumps({"provider": {"atlas": atlas_entry(install)}}))
     before = destination.read_bytes()
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
 
-    code, out, _ = run_connect(capsys, "opencode", "--write", "--yes")
+    code, out, _ = run_connect(capsys, "opencode", "--write", *options)
 
     assert code == 0
-    assert "already current" in out
+    assert "Nothing written." in out
+    # Only the default model is left to change, and --yes alone does not change it.
+    assert "--yes --set-default" in out
     assert destination.read_bytes() == before
     assert backups(destination.parent) == []
 
@@ -477,18 +499,35 @@ def test_cancel_changes_nothing(install, destination, tmp_path, monkeypatch, cap
     assert snapshot(tmp_path) == before
 
 
-@pytest.mark.parametrize("failing", ["replace", "fsync"])
-def test_failed_write_keeps_the_file(install, destination, monkeypatch, capsys, failing):
+@pytest.mark.parametrize("old_record", [
+    None,
+    b'{"destination": "/elsewhere/opencode.json", "previous": "a/b", "set": "atlas/old"}',
+], ids=["no record", "record of another file"])
+@pytest.mark.parametrize("failing", ["replace", "fsync", "replace of the file"])
+def test_failed_write_keeps_the_file_and_the_record(install, destination, monkeypatch, capsys, failing, old_record):
     destination.parent.mkdir(parents=True)
     destination.write_bytes(ORIGINAL)
     destination.chmod(0o640)
+    record = install / "secrets" / "connect-opencode-default-model.json"
+    if old_record is not None:
+        record.write_bytes(old_record)
+    real_replace = connect.os.replace
 
     def fail(*args):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(connect.os, failing, fail)
+    def fail_for_the_file(source, target):
+        if Path(target) == destination:
+            fail()
+        real_replace(source, target)
 
-    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+    if failing == "replace of the file":
+        # The record is written first, so it must go back as it was.
+        monkeypatch.setattr(connect.os, "replace", fail_for_the_file)
+    else:
+        monkeypatch.setattr(connect.os, failing, fail)
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes", "--set-default")
 
     assert code == 1
     assert "The write failed" in err
@@ -496,6 +535,10 @@ def test_failed_write_keeps_the_file(install, destination, monkeypatch, capsys, 
     assert destination.read_bytes() == ORIGINAL
     assert stat.S_IMODE(destination.stat().st_mode) == 0o640
     assert [path.name for path in destination.parent.iterdir() if path.name.startswith(".")] == []
+    if old_record is None:
+        assert not record.exists()
+    else:
+        assert record.read_bytes() == old_record
 
 
 # ---------------------------------------------------------------------------
@@ -514,6 +557,8 @@ def test_failed_write_keeps_the_file(install, destination, monkeypatch, capsys, 
     (b'{"provider": {"atlas": "ATLAS"}}', "provider.atlas has a type"),
     (b'{"model": 3}', "model has a type"),
     (b'{"model": null}', "model has a type"),
+    (b'{"x": Infinity}', "holds Infinity"),
+    (b'{"x": NaN}', "holds NaN"),
 ])
 def test_file_that_atlas_cannot_edit_is_refused(install, destination, capsys, content, reason):
     destination.parent.mkdir(parents=True)
@@ -548,11 +593,12 @@ def test_symbolic_link_is_refused(install, destination, tmp_path, capsys):
 def test_directory_in_place_of_the_file_is_refused(install, destination, capsys):
     destination.mkdir(parents=True)
 
-    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+    code, out, err = run_connect(capsys, "opencode", "--write", "--yes")
 
     assert code == 1
     assert "not a regular file" in err
     assert destination.is_dir()
+    assert '"apiKey": "{file:' in out
 
 
 def test_other_config_file_of_the_client_is_refused(install, destination, capsys):
@@ -575,9 +621,10 @@ def test_edit_that_does_not_parse_to_the_intended_data_is_refused(install, desti
     # A broken splice that leaves the text as it is.
     monkeypatch.setattr(connect, "_put", lambda text, path, value: text)
 
-    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+    code, out, err = run_connect(capsys, "opencode", "--write", "--yes")
 
     assert code == 1
     assert "does not give the old data plus the ATLAS change" in err
     assert destination.read_bytes() == ORIGINAL
     assert backups(destination.parent) == []
+    assert '"apiKey": "{file:' in out

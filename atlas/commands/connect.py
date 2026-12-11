@@ -169,16 +169,16 @@ def _write(args, root, profile, destination, block):
     if not chosen:
         return 0
     new_text = _new_text(current, chosen)
+    record = None
     if any(change.separate for change in chosen):
-        # The record comes first, so that --remove can always put the old value back.
         record_path = _record_path(root, args.client)
-        record = _load_record(record_path, destination)
+        old_record = _load_record(record_path, destination)
         # When ATLAS replaces a default model that it set, the value from before ATLAS stays.
-        previous = record["previous"] if record and record["set"] == old_model else old_model
-        record = {"destination": str(destination), "previous": previous, "set": block.model}
-        _replace_file(record_path, json.dumps(record, ensure_ascii=False).encode("utf-8"), 0o600)
-    backup = _commit(destination, current, new_text)
-    _report(args, preview, True, f"Wrote {destination}.", backup)
+        previous = old_record["previous"] if old_record and old_record["set"] == old_model else old_model
+        content = {"destination": str(destination), "previous": previous, "set": block.model}
+        record = (record_path, json.dumps(content, ensure_ascii=False).encode("utf-8"))
+    backup = _commit(destination, current, new_text, record)
+    _report(args, preview, chosen, f"Wrote {destination}.", backup)
     return 0
 
 
@@ -204,7 +204,7 @@ def _remove(args, root, profile, destination):
     backup = _commit(destination, current, _new_text(current, chosen))
     if any(change.path == model_path for change in chosen):
         record_path.unlink()
-    _report(args, preview, True, f"Wrote {destination}.", backup)
+    _report(args, preview, chosen, f"Wrote {destination}.", backup)
     return 0
 
 
@@ -244,12 +244,14 @@ def _confirmed(args, profile, destination, current, changes, unchanged):
     elif args.yes:
         chosen = required + (optional if args.set_default else [])
     elif args.json or not sys.stdin.isatty():
-        _report(args, preview, False, "Nothing written. To confirm, run the command again with --yes.")
+        # --yes alone does not write a change with its own question. _report names --set-default for it.
+        note = "Nothing written. To confirm, run the command again with --yes." if required else "Nothing written."
+        _report(args, preview, [], note)
         return [], preview
     else:
         chosen = _ask(required, optional)
     if not chosen:
-        _report(args, preview, False, f"{unchanged} Nothing written.")
+        _report(args, preview, [], f"{unchanged} Nothing written.")
     return chosen, preview
 
 
@@ -296,13 +298,21 @@ def _shown(value):
     return json.dumps(value, indent=2, ensure_ascii=False).replace("\n", "\n  ")
 
 
-def _report(args, preview, written, note, backup=None):
+def _report(args, preview, chosen, note, backup=None):
+    """Prints the result. chosen holds the changes that ATLAS wrote."""
+    written = [change.path for change in chosen]
+    changes = [{**change, "written": change["member"] in written} for change in preview["changes"]]
     if args.json:
-        print(json.dumps({**preview, "written": written, "backup": backup and str(backup)}, ensure_ascii=False))
+        print(json.dumps({**preview, "changes": changes, "written": bool(chosen), "backup": backup and str(backup)},
+                         ensure_ascii=False))
         return
     if backup:
         print(f"Backup of the file before the change: {backup}")
     print(note)
+    for change in changes:
+        if change["own_question"] and not change["written"]:
+            print(f"ATLAS did not change the member {_name(change['member'])}. "
+                  "To change it, run the command again with --yes --set-default.")
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +340,7 @@ def _parse(raw):
     """The text and the data of the file bytes."""
     try:
         text = raw.decode("utf-8")
-        data = json.loads(text, object_pairs_hook=_unique_keys)
+        data = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_not_json)
     except UnicodeDecodeError:
         raise Refusal("The file is not UTF-8 text.") from None
     except json.JSONDecodeError as error:
@@ -339,6 +349,10 @@ def _parse(raw):
     if not isinstance(data, dict):
         raise Refusal("The top level of the file is not a JSON object.")
     return text, data
+
+
+def _not_json(name):
+    raise Refusal(f"The file holds {name}, which is not JSON.")
 
 
 def _unique_keys(pairs):
@@ -476,18 +490,43 @@ def _name(path):
 # Write the files
 # ---------------------------------------------------------------------------
 
-def _commit(destination, current, new_text):
-    """Copies the file to a backup, then replaces it. Returns the backup path, or None for a new file."""
+def _commit(destination, current, new_text, record=None):
+    """Copies the file to a backup, then replaces it. Returns the backup path, or None for a new file.
+
+    record is the path and the content of a default model record that changes with the file, or None.
+    When the write fails, the file and the record stay as they were.
+    """
     try:
         if current.raw is None:
             destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             backup = None
         else:
             backup = _backup(destination, current.raw)
-        _replace_file(destination, new_text.encode("utf-8"), 0o600 if current.mode is None else current.mode)
+        content = new_text.encode("utf-8")
+        mode = 0o600 if current.mode is None else current.mode
+        if record is None:
+            _replace_file(destination, content, mode)
+        else:
+            _replace_with_record(destination, content, mode, record)
     except OSError as error:
         raise Stop(f"The write failed: {error}. {destination} is unchanged.") from None
     return backup
+
+
+def _replace_with_record(path, content, mode, record):
+    """Writes the record, then replaces path. When path does not change, the record goes back as it was."""
+    record_path, record_content = record
+    old_record = record_path.read_bytes() if record_path.exists() else None
+    # The record comes first, so that --remove can always put the old value back.
+    _replace_file(record_path, record_content, 0o600)
+    try:
+        _replace_file(path, content, mode)
+    except OSError:
+        if old_record is None:
+            record_path.unlink()
+        else:
+            _replace_file(record_path, old_record, 0o600)
+        raise
 
 
 def _backup(path, content):
