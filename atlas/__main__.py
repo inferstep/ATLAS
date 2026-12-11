@@ -15,6 +15,7 @@ from typing import List
 _SUBCOMMAND_HELP = [
     ("init",    "first-run install wizard"),
     ("key",     "show or replace the endpoint client key"),
+    ("connect", "connect a coding client to the endpoint"),
     ("chat",    "send a test message with temporary file tools"),
     ("doctor",  "install health diagnostic"),
     ("tier",    "hardware tier probe + runtime fit"),

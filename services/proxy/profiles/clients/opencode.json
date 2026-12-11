@@ -1,0 +1,29 @@
+{
+  "name": "OpenCode",
+  "version": "2.2.7",
+  "connect": {
+    "config_directory": {
+      "environment": "XDG_CONFIG_HOME",
+      "subdirectory": "opencode",
+      "default": "~/.config"
+    },
+    "config_file": "opencode.json",
+    "other_config_files": ["opencode.jsonc"],
+    "entry_member": ["provider", "atlas"],
+    "entry": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "ATLAS",
+      "options": {
+        "baseURL": "<base-url>",
+        "apiKey": "{file:<key-path>}"
+      },
+      "models": {
+        "<model-id>": {"name": "<model-id>"}
+      }
+    },
+    "default_model_member": ["model"],
+    "default_model": "atlas/<model-id>",
+    "secret_keys": ["apiKey", "headers"],
+    "reference_forms": ["{file:", "{env:"]
+  }
+}
