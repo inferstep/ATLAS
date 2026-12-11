@@ -20,9 +20,11 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		return
 	}
 	body = form.initial(body, fields.Stream)
+	h.record.saved.Level = 1
 	run := formRun{ChatCompletions: h, request: form, id: id, stream: fields.Stream, history: taskHistory(fields.Messages)}
 	defer func() {
 		if run.turn != nil {
+			run.record.save(run.turn)
 			run.turn.Close()
 		}
 	}()
@@ -61,12 +63,15 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream openai.Stream, body []byte) {
 	first, err := run.callEngine(ctx, body)
 	if err != nil {
+		run.record.setOutcome("client_gone")
 		if ctx.Err() == nil {
+			run.record.setOutcome("engine_unavailable")
 			engineUnavailable(w)
 		}
 		return
 	}
 	if first.StatusCode < 200 || first.StatusCode >= 300 {
+		run.record.setOutcome("engine_rejected")
 		defer func() { _ = first.Body.Close() }()
 		if copyComplete(w, first, nil) != nil {
 			panic(http.ErrAbortHandler)
@@ -136,6 +141,7 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 	if errors.As(err, &failure) {
 		outcome = "reported"
 	}
+	run.record.setOutcome(outcome)
 	run.Logger.Info("form outcome", "request_id", run.id, "repairs", repairs, "outcome", outcome)
 }
 

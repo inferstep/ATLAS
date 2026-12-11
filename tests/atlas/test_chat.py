@@ -27,7 +27,7 @@ def test_chat_stops_if_the_model_keeps_requesting_tools(monkeypatch, tmp_path):
         call = {"id": "list", "type": "function",
                 "function": {"name": "list_directory", "arguments": '{"path":"."}'}}
         return {"choices": [{"finish_reason": "tool_calls", "message": {
-            "role": "assistant", "content": None, "tool_calls": [call]}}]}
+            "role": "assistant", "content": None, "tool_calls": [call]}}]}, "request-1"
 
     monkeypatch.setattr(chat, "_post", ask_again)
     with pytest.raises(ValueError, match="No final reply"):

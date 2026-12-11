@@ -156,8 +156,8 @@ func (s Stream) terminalData(data []byte) (bool, error) {
 func (s Stream) inspectEngineData(data []byte) (hasError bool) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(data, &fields) == nil {
-		if s.RecordTimings != nil && fields["timings"] != nil {
-			s.RecordTimings(fields["timings"])
+		if s.Observe != nil {
+			s.Observe(fields)
 		}
 		return bytes.HasPrefix(fields["error"], []byte("{"))
 	}

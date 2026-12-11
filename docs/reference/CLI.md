@@ -92,6 +92,7 @@ The `atlas` subcommands:
 | `atlas connect <client>` | Prints the ATLAS entry for the configuration file of a coding client. `--write` puts it into the file. |
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
+| `atlas record [SESSION] [--turn TURN_ID] [--json]` | Show the saved turns of an endpoint session (see [Read the saved turns](#read-the-saved-turns)). |
 | `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
 | `atlas workspace [show \| align] [--dir DIR]` | Show the proxy and sandbox `/workspace` binds against this directory, or move them here (see [`atlas workspace`](#atlas-workspace)). |
@@ -123,7 +124,29 @@ printf '%s\n' "List the temporary directory." | atlas chat --json
 ```
 
 The text output shows the final reply. The JSON output includes the reply and the messages, with each tool call and result.
+The JSON output also gives `turn_id`: the request ID of the first reply.
+Give this value to `atlas record --turn` to show the saved turn of the chat.
 The client removes its temporary directory when the exchange ends.
+
+## Read the saved turns
+
+When the session store is on, the endpoint saves each finished turn in `~/.local/share/atlas/sessions/<session>/record`.
+`atlas record` reads these files. It finds the home folder from `HOME`.
+
+```bash
+atlas record                         # the session that saved a turn last
+atlas record 3f9a…                   # all turns of one session folder
+atlas record --turn <turn_id>        # one turn, from any session
+atlas record --turn <turn_id> --json
+```
+
+The text output gives one block for each turn: the turn ID, the task, the level, the outcome, the duration and the tokens.
+Below it, each line is one saved event in its saved order: the record type, the stage and the details.
+A candidate without a verifier score shows "no score".
+The JSON output is an array of the saved turns, unchanged. With `--turn`, the array holds one turn.
+
+The command refuses a damaged record. It prints the file and the line number on stderr and exits 1.
+It does not print the content of the line.
 
 ---
 
