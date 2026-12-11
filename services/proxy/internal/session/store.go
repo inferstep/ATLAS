@@ -25,6 +25,8 @@ type Options struct {
 	// The caller supplies the profiles and derives the facts in each tool result.
 	ModelProfiles map[string]json.RawMessage
 	ResultFacts   func(openai.FunctionCall, openai.Message) []string
+	// The client profile supplies the rules. Without them, a changed start carries nothing.
+	Compaction CompactionRules
 }
 
 // Use one Store for all requests served by the endpoint.
@@ -34,6 +36,7 @@ type Store struct {
 	disabled    bool
 	profiles    map[string]json.RawMessage
 	resultFacts func(openai.FunctionCall, openai.Message) []string
+	compaction  CompactionRules
 	failed      atomic.Bool // true after the latest storage operation failed; a later successful write clears it
 
 	mu        sync.Mutex
@@ -44,7 +47,7 @@ type Store struct {
 func NewStore(options Options) *Store {
 	store := &Store{
 		disabled: options.Disabled, retention: options.Retention, owners: make(map[Key]chan struct{}),
-		profiles: options.ModelProfiles, resultFacts: options.ResultFacts,
+		profiles: options.ModelProfiles, resultFacts: options.ResultFacts, compaction: options.Compaction,
 	}
 	if store.disabled {
 		return store

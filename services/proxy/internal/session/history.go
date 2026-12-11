@@ -10,15 +10,18 @@ import (
 
 // The index lasts for one request. Only the selected path supplies events and facts.
 type history struct {
+	rows          map[string]messageRecord
 	children      map[string][]messageRecord
 	path          map[string]bool
 	replyAttempts map[string]int
 	head          string
+	start         string // The first user message of the incoming path.
 	added         []messageRecord
 }
 
 func newHistory(rows []messageRecord) *history {
-	h := &history{children: make(map[string][]messageRecord), path: make(map[string]bool), replyAttempts: make(map[string]int)}
+	h := &history{rows: make(map[string]messageRecord), children: make(map[string][]messageRecord),
+		path: make(map[string]bool), replyAttempts: make(map[string]int)}
 	// Older records link a result to its call only through the original wire ID.
 	calls := make(map[string][]openai.ToolCall)
 	for _, row := range rows {
@@ -31,6 +34,7 @@ func newHistory(rows []messageRecord) *history {
 				row.CallSlot = callSlot(calls[row.Parent], row.Message.ToolCallID)
 			}
 		}
+		h.rows[row.Hash] = row
 		h.children[row.Parent] = append(h.children[row.Parent], row)
 	}
 	return h
@@ -52,8 +56,17 @@ func (h *history) visit(row messageRecord) {
 	if row.Message.Role == "assistant" {
 		h.replyAttempts[row.Parent] = row.ReplyAttempt
 	}
+	if h.start == "" && row.Message.Role == "user" {
+		h.start = row.Hash
+	}
 	h.head = row.Hash
 	h.path[row.Hash] = true
+}
+
+// selects keeps the events of this path. Where the path follows a reply, it keeps only that attempt's events.
+func (h *history) selects(event Event) bool {
+	attempt, hasReply := h.replyAttempts[event.Head]
+	return h.path[event.Head] && (!hasReply || event.Attempt == attempt)
 }
 
 func (h *history) matchingChildren(row messageRecord) []messageRecord {
