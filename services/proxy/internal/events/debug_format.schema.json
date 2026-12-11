@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:atlas:debug-format",
+  "title": "ATLAS debug event or saved turn",
+  "oneOf": [{"$ref": "#/$defs/event"}, {"$ref": "#/$defs/turn"}],
+  "$defs": {
+    "formatVersion": {"const": 1},
+    "id": {"type": "string", "minLength": 1},
+    "time": {"type": "number", "description": "Unix time in seconds."},
+    "count": {"type": "integer", "minimum": 0},
+    "probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "span": {
+      "description": "A timed part of a turn. The parent identifies the enclosing part.",
+      "type": "object",
+      "required": ["id", "parent_id", "started_at", "ended_at"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "parent_id": {"$ref": "#/$defs/id"},
+        "started_at": {"$ref": "#/$defs/time"},
+        "ended_at": {"$ref": "#/$defs/time"}
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["event_id", "timestamp", "type", "stage", "payload"],
+      "properties": {
+        "event_id": {"$ref": "#/$defs/id"},
+        "timestamp": {"$ref": "#/$defs/time"},
+        "type": {"enum": ["stage_start", "stage_end", "tool_call", "tool_result", "metric", "error", "done"]},
+        "stage": {"type": "string"},
+        "duration_ms": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+        "payload": {
+          "type": "object",
+          "if": {"required": ["record_type"]},
+          "then": {"$ref": "#/$defs/activity"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "activity": {
+      "description": "Only these measurements can go into a saved event. Names and identifiers come from the producer. They must never contain request text or credentials.",
+      "type": "object",
+      "required": ["record_type"],
+      "oneOf": [
+        {
+          "properties": {
+            "record_type": {"enum": ["request", "stage"]},
+            "span": {"$ref": "#/$defs/span"},
+            "outcome": {"$ref": "#/$defs/id"}
+          },
+          "required": ["span", "outcome"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "candidate"},
+            "candidate_id": {"$ref": "#/$defs/id"},
+            "p": {"$ref": "#/$defs/probability", "description": "Present when the verifier scored this candidate."}
+          },
+          "required": ["candidate_id"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "verifier_score"},
+            "span": {"$ref": "#/$defs/span"},
+            "target_id": {"$ref": "#/$defs/id", "description": "The candidate or turn that the verifier scored."},
+            "p": {"$ref": "#/$defs/probability"}
+          },
+          "required": ["span", "target_id", "p"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "gate"},
+            "gate": {"$ref": "#/$defs/id"},
+            "decision": {"enum": ["pass", "reject", "repair"]},
+            "candidate_id": {"$ref": "#/$defs/id"}
+          },
+          "required": ["gate", "decision"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "repair"},
+            "gate": {"$ref": "#/$defs/id"},
+            "attempt": {"type": "integer", "minimum": 1},
+            "candidate_id": {"$ref": "#/$defs/id"}
+          },
+          "required": ["gate", "attempt"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "checked_fact"},
+            "check": {"$ref": "#/$defs/id"},
+            "passed": {"type": "boolean"}
+          },
+          "required": ["check", "passed"]
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "savedEvent": {
+      "$ref": "#/$defs/event",
+      "properties": {"payload": {"required": ["record_type"]}}
+    },
+    "turn": {
+      "description": "One JSON Lines record. The turn span identifies this timed occurrence. Its parent is the task.",
+      "type": "object",
+      "required": ["format_version", "session_id", "task_id", "turn_id", "level", "span", "events", "summary"],
+      "properties": {
+        "format_version": {"$ref": "#/$defs/formatVersion"},
+        "session_id": {"$ref": "#/$defs/id"},
+        "task_id": {"$ref": "#/$defs/id"},
+        "turn_id": {"$ref": "#/$defs/id"},
+        "level": {"enum": [0, 1, 2]},
+        "span": {"$ref": "#/$defs/span"},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/savedEvent"}},
+        "summary": {
+          "type": "object",
+          "required": ["outcome"],
+          "properties": {
+            "outcome": {"enum": ["successful", "not_verified", "stopped", "failed"]},
+            "prompt_tokens": {"$ref": "#/$defs/count"},
+            "completion_tokens": {"$ref": "#/$defs/count"}
+          },
+          "additionalProperties": false
+        },
+        "debug": {
+          "description": "Only with explicit debug capture. The request file is separate and belongs to this session.",
+          "type": "object",
+          "required": ["request_file"],
+          "properties": {"request_file": {"type": "string", "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$"}},
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

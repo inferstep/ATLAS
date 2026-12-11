@@ -14,8 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
 const chatPath = "/v1/chat/completions"
@@ -38,6 +40,11 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 		h.Logger = slog.Default()
 	}
 	mux.HandleFunc("POST "+chatPath, h.serve)
+	version := events.FormatVersion()
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int{"format_version": version})
+	})
 }
 
 func (h ChatCompletions) authorized(r *http.Request) bool {
@@ -184,7 +191,17 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 }
 
 func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string) {
-	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", time.Since(started).Milliseconds(), "outcome", outcome)
+	duration := time.Since(started).Milliseconds()
+	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome)
+	event := wire.NewEnvelope(wire.EvtStageEnd, stage, nil)
+	event.DurationMS = duration
+	event.Payload["record_type"] = "stage"
+	event.Payload["outcome"] = outcome
+	event.Payload["span"] = map[string]any{
+		"id": id + "/" + stage, "parent_id": id,
+		"started_at": float64(started.UnixNano()) / 1e9, "ended_at": event.Timestamp,
+	}
+	events.Emit(event)
 }
 
 var errEngineUnavailable = errors.New("engine unavailable")
