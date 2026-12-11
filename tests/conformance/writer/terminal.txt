@@ -1,0 +1,34 @@
+opencode
+
+> build · test-model
+Hello from the selected reply.
+0
+crush
+Hello from the selected reply.
+0
+goose
+
+    __( O)>  ● new session · openai test-model
+   \____)    <session> · /workspace/goose
+     L L     goose is ready
+Hello from the selected reply.
+0
+qwen
+Hello from the selected reply.
+0
+cline
+Provider configured: openai-compatible (test-model)
+[thinking]
+ATLAS: draft (candidate 1)
+First draft.
+
+ATLAS: draft (candidate 2)
+Second draft.
+
+ATLAS: repair (candidate 3)
+Checking the greeting.
+
+ATLAS: selected (candidate 3)
+
+Hello from the selected reply.
+0

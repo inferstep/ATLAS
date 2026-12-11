@@ -1,0 +1,62 @@
+{
+  "OpenCode": [
+    {
+      "request": "opencode/2.2.7-two-tasks/01.json",
+      "reply": "two reads"
+    },
+    {
+      "request": "opencode/2.2.7-two-tasks/02.json",
+      "reply": "length"
+    },
+    {
+      "request": "opencode/2.2.7-two-tasks/03.json",
+      "reply": "color and shape"
+    },
+    {
+      "request": "opencode/2.2.7-two-tasks/04.json",
+      "reply": "quoted words"
+    },
+    {
+      "request": "opencode/2.5.1-read-result.json",
+      "reply": "color"
+    },
+    {
+      "request": "writer/opencode.json",
+      "reply": "greeting"
+    }
+  ],
+  "Crush": [
+    {
+      "request": "writer/crush.json",
+      "reply": "greeting"
+    }
+  ],
+  "Goose": [
+    {
+      "request": "writer/goose.json",
+      "reply": "greeting"
+    }
+  ],
+  "Zed": [
+    {
+      "request": "writer/zed.json",
+      "reply": "greeting"
+    },
+    {
+      "request": "writer/zed-title.json",
+      "reply": "greeting"
+    }
+  ],
+  "Qwen Code": [
+    {
+      "request": "writer/qwen.json",
+      "reply": "greeting"
+    }
+  ],
+  "Cline": [
+    {
+      "request": "writer/cline.json",
+      "reply": "greeting"
+    }
+  ]
+}
