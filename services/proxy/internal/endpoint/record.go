@@ -116,13 +116,30 @@ func (r *requestRecord) save(turn *session.Turn) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	saved := r.ended()
+	turn.SaveRequest(saved, turnEnd(saved.Outcome, r.finish))
+}
+
+// saveWithoutSession saves a request that ended before it held its session, as a turn of its own.
+func (r *requestRecord) saveWithoutSession(store *session.Store, key session.Key) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	saved := r.ended()
+	store.SaveWaitingRequest(key, saved, turnEnd(saved.Outcome, ""))
+}
+
+// ended gives the request with its times. The caller holds r.mu.
+func (r *requestRecord) ended() session.SavedRequest {
 	saved := r.saved
 	saved.StartedAt = float64(r.started.UnixNano()) / 1e9
 	saved.EndedAt = float64(time.Now().UnixNano()) / 1e9
 	if r.unmeasured {
 		saved.Usage = nil
 	}
-	turn.SaveRequest(saved, turnEnd(saved.Outcome, r.finish))
+	return saved
 }
 
 // turnEnd gives the outcome that ends the turn, or "" when a reply with tool calls keeps the turn open.

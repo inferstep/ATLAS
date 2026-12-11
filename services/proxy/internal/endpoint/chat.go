@@ -116,7 +116,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
 	wait := time.Now()
 	if ctx.Err() != nil {
-		h.recordStage(id, "session_wait", wait, "client_gone", nil)
+		h.endWithoutSession(id, key, wait, "client_gone")
 		return
 	}
 	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
@@ -140,10 +140,10 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 			// Engines without /health use the chat status before committing the response.
 		default:
 			if ctx.Err() != nil {
-				h.recordStage(id, "session_wait", wait, "client_gone", nil)
+				h.endWithoutSession(id, key, wait, "client_gone")
 				return
 			}
-			h.recordStage(id, "session_wait", wait, "engine_unavailable", nil)
+			h.endWithoutSession(id, key, wait, "engine_unavailable")
 			engineUnavailable(w)
 			return
 		}
@@ -152,7 +152,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
-			h.recordStage(id, "session_wait", wait, "client_gone", nil)
+			h.endWithoutSession(id, key, wait, "client_gone")
 			return
 		}
 	}
@@ -193,12 +193,20 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		return resp, err
 	})
 	if turn == nil {
-		h.recordStage(stream.ID, "session_wait", wait, "client_gone", nil)
+		h.endWithoutSession(stream.ID, key, wait, "client_gone")
 		return
 	}
 	summary.record(err)
 	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
 	h.record.save(turn)
+}
+
+// endWithoutSession records a request that ended before it held its session. It saves the request as a turn
+// of its own and does not wait for the session, so that the reply is not delayed.
+func (h ChatCompletions) endWithoutSession(id string, key session.Key, wait time.Time, outcome string) {
+	h.recordStage(id, "session_wait", wait, outcome, nil)
+	h.record.setOutcome(outcome)
+	h.record.saveWithoutSession(h.Sessions, key)
 }
 
 // summary is nil unless the request is a summary request of an agent turn.

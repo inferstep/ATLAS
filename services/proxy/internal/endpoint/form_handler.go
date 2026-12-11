@@ -31,13 +31,10 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	acquire := func(ctx context.Context) error {
 		var err error
 		run.turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
-		outcome := "acquired"
-		if err != nil {
-			outcome = "client_gone"
-		} else {
+		if err == nil {
 			run.turn.RecordUserFacts()
+			h.recordStage(id, "session_wait", started, "acquired", nil)
 		}
-		h.recordStage(id, "session_wait", started, outcome, nil)
 		return err
 	}
 	stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
@@ -45,6 +42,10 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		switch h.readiness(ctx) {
 		case http.StatusOK:
 			run.writeStream(ctx, w, stream, body, nil, acquire)
+			// The client went away before or while the request waited for its session.
+			if run.turn == nil {
+				h.endWithoutSession(id, key, started, "client_gone")
+			}
 			return
 		case http.StatusMethodNotAllowed, http.StatusNotFound:
 			// Older engines expose readiness only through the status of the chat request.
@@ -53,22 +54,28 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 			return
 		}
 	}
-	if err := acquire(ctx); err == nil {
-		run.preflight(ctx, w, stream, body)
+	if err := acquire(ctx); err != nil {
+		h.endWithoutSession(id, key, started, "client_gone")
+		return
 	}
+	run.preflight(ctx, w, stream, body)
 }
 
 // unavailable answers a stream when the readiness check of the engine fails. As on the plain path,
 // a free session saves the failed turn, and a busy session does not hold the client in the queue.
 func (run *formRun) unavailable(ctx context.Context, w http.ResponseWriter, key session.Key, request openai.Request, started time.Time) {
 	if ctx.Err() != nil {
+		run.endWithoutSession(run.id, key, started, "client_gone")
 		return
 	}
-	if run.turn, _ = run.Sessions.TryBeginRequest(key, request); run.turn != nil {
-		run.recordStage(run.id, "session_wait", started, "acquired", nil)
-		run.turn.RecordUserFacts()
-		run.record.setOutcome("engine_unavailable")
+	if run.turn, _ = run.Sessions.TryBeginRequest(key, request); run.turn == nil {
+		run.endWithoutSession(run.id, key, started, "engine_unavailable")
+		engineUnavailable(w)
+		return
 	}
+	run.recordStage(run.id, "session_wait", started, "acquired", nil)
+	run.turn.RecordUserFacts()
+	run.record.setOutcome("engine_unavailable")
 	engineUnavailable(w)
 }
 
