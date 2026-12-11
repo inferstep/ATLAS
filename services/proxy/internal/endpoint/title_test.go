@@ -273,7 +273,7 @@ func TestTitleUsesSharedSlot(t *testing.T) {
 }
 
 func TestLargeTitleReply(t *testing.T) {
-	// The engine can return extensions larger than the copy used to read its timings.
+	// The client gets a complete title reply over 1 MiB in full.
 	reply := `{"extension":"` + strings.Repeat("x", 1<<20) + `","choices":[]}`
 	server := titleServer(t, ChatCompletions{TitleSystemPrompt: profiles.TitlePrompt}, func(w http.ResponseWriter, r *http.Request) {
 		var fields map[string]json.RawMessage

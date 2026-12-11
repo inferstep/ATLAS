@@ -179,6 +179,40 @@ func checkTurnOfThreeRequests(t *testing.T, checked, stream bool) {
 	checkOwnerOnlyRecord(t, filepath.Join(dataDir, "sessions", turn.SessionID))
 }
 
+func TestRecordKeepsTheTurnOfALargeCompleteReply(t *testing.T) {
+	for _, checked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=%t", checked), func(t *testing.T) { checkLargeCompleteReply(t, checked) })
+	}
+}
+
+// A complete reply over 1 MiB with tool calls keeps the turn open, so the next request of the task joins it.
+func checkLargeCompleteReply(t *testing.T, checked bool) {
+	largeCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{{ID: "call-1", Type: "function",
+		Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"` + strings.Repeat("a", 1<<20) + `"}`}}}}
+	usage := openai.Usage{PromptTokens: 10, CompletionTokens: 4, TotalTokens: 14}
+	replies := []string{
+		engineWire(t, largeCall, "tool_calls", usage, false),
+		engineWire(t, finalAnswer, "stop", usage, false),
+	}
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: checked, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		return wireResponse(200, replies[call-1]), nil
+	})
+	for toolResults := range 2 {
+		if w := x.post(recordRequest(t, false, "Read main.go.", toolResults)); w.Code != http.StatusOK {
+			t.Fatalf("request %d: status %d", toolResults+1, w.Code)
+		}
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 {
+		t.Fatalf("the record has %d turns, want 1", len(turns))
+	}
+	if summary := turns[0].Summary; summary["outcome"] != "not_verified" || summary["prompt_tokens"] != 20.0 || summary["completion_tokens"] != 8.0 {
+		t.Fatalf("summary %v, want one not_verified turn with the tokens of both requests", summary)
+	}
+}
+
 // requestSpans gives each request record as "<span id> in <parent span id>".
 func requestSpans(events []wire.Envelope) []string {
 	var spans []string
