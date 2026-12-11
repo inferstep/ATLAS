@@ -67,7 +67,7 @@ func equalValue(left, right any) bool {
 	}
 }
 
-// Compare decimal values exactly without expanding an exponent or rounding to float64.
+// decimalKey represents a decimal value exactly without expanding its exponent or rounding to float64.
 func decimalKey(number json.Number) string {
 	mantissa, power, _ := strings.Cut(strings.ToLower(number.String()), "e")
 	whole, fraction, _ := strings.Cut(mantissa, ".")

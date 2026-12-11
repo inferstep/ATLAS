@@ -9,6 +9,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
+// RequestKind distinguishes an agent turn from a side call.
 type RequestKind int
 
 const (
@@ -24,6 +25,7 @@ const (
 	Client UserOrigin = "client"
 )
 
+// Kind identifies the type of evidence a fact records.
 type Kind string
 
 const (
@@ -36,8 +38,9 @@ const (
 	ToolResult         Kind = "tool_result"
 )
 
-// Message is the zero-based source row. Arguments belong to a call. A result carries
-// only what the client returned. RawContent preserves content without a text representation.
+// Fact is one observation from a message. Message is the zero-based source row.
+// Arguments belong to a call. A result carries only what the client returned.
+// RawContent preserves content without a text representation.
 type Fact struct {
 	Task       int             `json:"task"`
 	Request    int             `json:"request"`
@@ -50,6 +53,8 @@ type Fact struct {
 	RawContent json.RawMessage `json:"raw_content,omitempty"`
 }
 
+// Transcript holds the facts in message order. Task and Request identify the task
+// and request of the last row. Both are zero until a typed user row starts a task.
 type Transcript struct {
 	Task    int
 	Request int

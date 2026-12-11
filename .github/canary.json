@@ -139,6 +139,26 @@
       ]
     },
     {
+      "id": "Transcript derivation",
+      "red": [
+        "Transcript derivation"
+      ],
+      "what": "a failing test in services/proxy/internal/transcript/canary_test.go",
+      "shows": "canary: this transcript test fails on purpose",
+      "action": "write",
+      "path": "services/proxy/internal/transcript/canary_test.go",
+      "lines": [
+        "package transcript",
+        "",
+        "import \"testing\"",
+        "",
+        "// Planted by scripts/canary.py for the canary pull request. Never merge it.",
+        "func TestCanaryMustFail(t *testing.T) {",
+        "\tt.Fatal(\"canary: this transcript test fails on purpose\")",
+        "}"
+      ]
+    },
+    {
       "id": "go test (tui)",
       "red": [
         "go test (tui)"
