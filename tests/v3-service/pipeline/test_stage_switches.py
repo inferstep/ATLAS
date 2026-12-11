@@ -248,7 +248,8 @@ def test_stage_switch(flow, monkeypatch, stage, on):
     assert {r["stage"] for r in FakeEngine.requests} <= set(STAGES)
     assert {r["request_id"] for r in FakeEngine.requests} == {REQUEST_ID}
     invocations = {r["invocation_id"] for r in FakeEngine.requests}
-    assert len(invocations) == 1 and "" not in invocations
+    assert len(invocations) == 1
+    assert "" not in invocations
     # The delivery checks stay in force: no Python candidate passed its check.
     if not stylesheet:
         assert response["passed"] is False
@@ -265,6 +266,9 @@ def test_all_stages_on_run_in_order(flow):
     assert [name for name, _ in records] == list(STAGES)
     assert [name for name, kind in records if kind == "stage_skipped"] == ["early_exit", "divsampling"]
     assert frames[-1][0] == "result"
+    # The repair makes self-tests too, so only the order shows the first call.
+    engine_stages = [r["stage"] for r in FakeEngine.requests]
+    assert engine_stages.index("self_tests") < engine_stages.index("plansearch")
 
 
 def test_caller_without_switches_gets_the_old_stream(flow, monkeypatch, tmp_path):
