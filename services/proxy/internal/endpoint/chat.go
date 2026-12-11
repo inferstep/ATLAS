@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
@@ -39,7 +40,7 @@ type ChatCompletions struct {
 
 func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Sessions == nil {
-		h.Sessions = session.NewStore(session.Options{})
+		h.Sessions = session.NewStore(session.Options{Compaction: profiles.Compaction})
 	}
 	if h.Logger == nil {
 		h.Logger = slog.Default()
@@ -95,8 +96,9 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
 	ctx := r.Context()
-	if len(fields.Tools) == 0 {
-		h.forward(ctx, w, id, &fields, body)
+	// A summary request without tools is the recovery after a context error. It opens a turn, so that its reply is recorded.
+	if len(fields.Tools) == 0 && !h.Sessions.IsSummaryRequest(fields.Messages) {
+		h.forward(ctx, w, id, &fields, body, nil)
 		return
 	}
 	key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
@@ -106,7 +108,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.recordStage(id, "session_wait", wait, "client_gone", nil)
 		return
 	}
-	if h.FormChecks || h.LoopChecks {
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}
@@ -144,7 +146,8 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 	}
 	defer turn.Close()
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
-	h.forward(ctx, w, id, fields, body)
+	turn.RecordUserFacts()
+	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
 func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
@@ -158,25 +161,35 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		}
 	}()
 	var started time.Time
+	var summary *summaryReply
 	err := stream.ForwardQueued(ctx, w, func(ctx context.Context) error {
 		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			started = time.Now()
 			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
+			turn.RecordUserFacts()
+			summary = h.summaryReply(turn, request)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
-		return h.callEngine(ctx, body)
+		resp, err := h.callEngine(ctx, body)
+		if err == nil {
+			resp.Body = summary.copy(resp.Body)
+		}
+		return resp, err
 	})
 	if turn == nil {
 		h.recordStage(stream.ID, "session_wait", wait, "client_gone", nil)
 		return
 	}
+	summary.record(err)
 	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
 }
 
-func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte) {
+// summary is nil unless the request is a summary request of an agent turn.
+func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte,
+	summary *summaryReply) {
 	body, err := h.routeTitle(id, fields, body)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "server_error", "Could not prepare the title request.")
@@ -203,10 +216,13 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	if fields.Stream && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
 		stream.RecordTimings = recordTimings
-		streamErr = stream.Forward(ctx, w, resp.Body)
+		streamErr = stream.Forward(ctx, w, summary.copy(resp.Body))
+		summary.record(streamErr)
 		outcome = streamOutcome(streamErr)
 		return
 	}
+	// shortcut: a summary reply that is not streamed is not recorded, so its checkpoint carries nothing;
+	// the client streams its summary requests. Record it here when a client sends one without a stream.
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
 		outcome = "engine_rejected"
