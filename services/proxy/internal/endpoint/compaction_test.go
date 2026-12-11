@@ -577,3 +577,99 @@ func TestUserFactsAreRecordedOncePerPath(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryPromptRowInALaterRequestGivesNoFact(t *testing.T) {
+	dataDir := t.TempDir()
+	engine := &fakeEngine{replies: []engineReply{streamedReply(t, "Ready.")}}
+	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
+	// The client wrote this summary prompt, so it is not a correction by the user.
+	body := chatRequest(t, true, systemRow, workRow, workReply, summaryPrompt, chatRow{"assistant", inventedSummary}, correctionRow)
+
+	if status, reply := sendChat(t, server, body); status != http.StatusOK {
+		t.Fatalf("status %d, reply %q", status, reply)
+	}
+
+	pinned := eventTexts(savedEvents(t, dataDir, session.PinnedRequest))
+	corrections := eventTexts(savedEvents(t, dataDir, session.Correction))
+	if !reflect.DeepEqual(pinned, []string{workRow.Content}) || !reflect.DeepEqual(corrections, []string{correctionRow.Content}) {
+		t.Fatalf("pinned requests = %q, corrections = %q", pinned, corrections)
+	}
+}
+
+func TestSummaryWithAnIncompleteToolCallCarriesNothing(t *testing.T) {
+	dataDir := t.TempDir()
+	const finish = `data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n"
+	// The only tool call has index 1, so no call has index 0 and the reply is incomplete.
+	const toolCall = `data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_1","type":"function",` +
+		`"function":{"name":"read","arguments":"{}"}}]}}]}` + "\n\n"
+	incompleteSummary := streamedReply(t, inventedSummary)
+	incompleteSummary.body = strings.Replace(incompleteSummary.body, finish, toolCall+finish, 1)
+	engine := &fakeEngine{replies: []engineReply{
+		streamedReply(t, workReply.Content), streamedReply(t, correctionReply.Content), incompleteSummary, streamedReply(t, "Ready."),
+	}}
+	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
+	requests := triggerRequests(t, inventedSummary)
+
+	for _, body := range requests {
+		if status, reply := sendChat(t, server, body); status != http.StatusOK {
+			t.Fatalf("status %d, reply %q", status, reply)
+		}
+	}
+
+	if compacted := savedEvents(t, dataDir, session.Compacted); len(compacted) != 0 {
+		t.Fatalf("compacted events = %+v, want none", compacted)
+	}
+	if !reflect.DeepEqual(engine.bodies(), requests) {
+		t.Fatal("the engine did not receive the bytes that the client sent")
+	}
+}
+
+func TestRecoverySummaryStaysAtLevelZeroWithChecksOn(t *testing.T) {
+	dataDir := t.TempDir()
+	engine := &fakeEngine{replies: []engineReply{streamedReply(t, inventedSummary)}}
+	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine, FormChecks: true, LoopChecks: true})
+	// The client sends the recovery summary without tools.
+	conversation := chatRow{"user", "user: " + workRow.Content + "\nassistant: " + workReply.Content}
+	body := chatRequest(t, false, systemRow, conversation, summaryPrompt)
+
+	status, reply := sendChat(t, server, body)
+	if status != http.StatusOK || reply != streamedReply(t, inventedSummary).body {
+		t.Fatalf("status %d, reply %q, want the whole summary stream", status, reply)
+	}
+	if !reflect.DeepEqual(engine.bodies(), [][]byte{body}) {
+		t.Fatal("the engine did not receive the bytes that the client sent")
+	}
+}
+
+func TestLevelZeroRecordsNoReplyOfAnOrdinaryRequest(t *testing.T) {
+	dataDir := t.TempDir()
+	engine := &fakeEngine{replies: []engineReply{streamedReply(t, workReply.Content)}}
+	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
+	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
+
+	if status, reply := sendChat(t, server, chatRequest(t, true, systemRow, workRow)); status != http.StatusOK {
+		t.Fatalf("status %d, reply %q", status, reply)
+	}
+
+	logs, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "messages"))
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("message logs = %v (%v), want one", logs, err)
+	}
+	data, err := os.ReadFile(logs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A reply row changes the store's retry rules, so an ordinary request must leave none.
+	for _, line := range bytes.Split(bytes.TrimSpace(data), []byte("\n")) {
+		var row struct{ Message struct{ Role string } }
+		if err := json.Unmarshal(line, &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Message.Role == "assistant" {
+			t.Fatalf("messages file holds a reply row: %s", line)
+		}
+	}
+}
