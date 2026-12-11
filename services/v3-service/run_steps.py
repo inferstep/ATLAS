@@ -320,9 +320,12 @@ def _check_incumbent(ctx, verified_sandbox, _task, probe_code):
     """The caller's own bytes, checked as a candidate.
 
     Returns (incumbent, result). The incumbent is None when the caller sent
-    no file; result is the finished run when the incumbent passed and its
-    own record closes, else None.
+    no file, or sent a first reply; result is the finished run when the
+    incumbent passed and its own record closes, else None.
     """
+    # A first-reply caller asked for a change: the file before it is no answer.
+    if ctx.first_reply is not None:
+        return None, None
     baseline_code, file_path, emit, capture = ctx.baseline_code, ctx.file_path, ctx.emit, ctx.capture
     result, start, events = ctx.result, ctx.start, ctx.events
     # ===== THE INCUMBENT =====
@@ -800,8 +803,8 @@ def _test_and_select(ctx, run_pool, verified_sandbox, self_tests, _task):
 
 def _enter_repair(ctx, run_pool, task_type):
     """Phase 3's entry. With the budget spent, or for an interactive task
-    whose submitted baseline compiles, the best so far is the result: it is
-    returned. Else None, and repair runs."""
+    whose submitted baseline compiles (not for a first-reply caller), the
+    best so far is the result: it is returned. Else None, and repair runs."""
     check_client, emit, sandbox = ctx.check_client, ctx.emit, ctx.sandbox
     baseline_code, smoke_language, file_path = ctx.baseline_code, ctx.smoke_language, ctx.file_path
     # ===== PHASE 3: VERIFIED ITERATIVE REFINEMENT =====
@@ -814,7 +817,7 @@ def _enter_repair(ctx, run_pool, task_type):
     # generations. An import comparison rejects observed regressions;
     # it does not prove requested features or justify relaxing this
     # rule. A compiling baseline is NOT necessarily a runnable app.
-    if task_type == "interactive" and baseline_code:
+    if task_type == "interactive" and baseline_code and ctx.first_reply is None:
         base_ok, _, _ = scoring.smoke_compile_check(
             baseline_code, sandbox, language=smoke_language, filename=file_path)
         if base_ok:
