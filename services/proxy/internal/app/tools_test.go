@@ -965,6 +965,7 @@ func TestDenyReadPathReason(t *testing.T) {
 		".kube/config",
 		".docker/config.json",
 		"secrets/service-token",
+		"secrets/endpoint-key",
 		"secrets/api-keys.json",
 		"gcp-credentials.json",
 	}
@@ -1012,6 +1013,21 @@ func TestShouldDenyToolCallReadFile(t *testing.T) {
 	denied, _ = shouldDenyToolCall("outline_file", args)
 	if !denied {
 		t.Fatal("outline_file .netrc not denied")
+	}
+
+	args, _ = json.Marshal(map[string]string{"path": "secrets/endpoint-key"})
+	denied, reason = shouldDenyToolCall("read_file", args)
+	if !denied {
+		t.Fatal("read_file secrets/endpoint-key not denied")
+	}
+	if !containsStr(reason, "secrets/endpoint-key") || !containsStr(reason, "ATLAS_ALLOW_CREDENTIAL_READS") {
+		t.Fatalf("refusal must name the file and the override: %q", reason)
+	}
+
+	args, _ = json.Marshal(map[string]string{"path": "notes/endpoint-key"})
+	denied, reason = shouldDenyToolCall("read_file", args)
+	if denied {
+		t.Fatalf("read_file notes/endpoint-key wrongly denied: %s", reason)
 	}
 
 	ok, _ := json.Marshal(map[string]string{"path": "main.py"})

@@ -119,9 +119,8 @@ func credentialFileInFolder(parent, base string) string {
 		return ".kube/" + base
 	case parent == ".docker" && base == "config.json":
 		return ".docker/" + base
-	case base == "service-token" && parent == "secrets":
-		return "secrets/" + base
-	case base == "api-keys.json" && parent == "secrets":
+	case parent == "secrets" &&
+		(base == "service-token" || base == "api-keys.json" || base == "endpoint-key"):
 		return "secrets/" + base
 	}
 	return ""
