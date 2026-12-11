@@ -40,7 +40,10 @@ const (
 
 // Fact is one observation from a message. Message is the zero-based source row.
 // Arguments belong to a call. A result carries only what the client returned.
-// RawContent preserves content without a text representation.
+// Text holds the content as one string. RawContent holds the source JSON of an
+// array of parts. For an array of text parts, both fields are set: RawContent
+// keeps the part boundaries that Text joins away. Any other content sets only
+// RawContent.
 type Fact struct {
 	Task       int             `json:"task"`
 	Request    int             `json:"request"`
@@ -136,10 +139,10 @@ func (h *Transcript) contentFact(i int, raw json.RawMessage) Fact {
 		Text *string `json:"text"`
 	}
 	if json.Unmarshal(raw, &parts) == nil && parts != nil {
+		fact.RawContent = bytes.Clone(raw)
 		var joined strings.Builder
 		for _, part := range parts {
 			if part.Type != "text" || part.Text == nil {
-				fact.RawContent = bytes.Clone(raw)
 				return fact
 			}
 			joined.WriteString(*part.Text)
