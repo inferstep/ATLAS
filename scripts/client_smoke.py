@@ -14,7 +14,8 @@ these files to DIR:
 The command exits 1 when the task fails, and 0 when it passes, also with issues: the issues are the report.
 A failure to install or to start the client is a failed task.
 
-`publish --from DIR` opens each issue of each issues.json below DIR. An open issue of the job's account with the same
+`publish --from DIR` opens the issues of each issues.json below DIR: at most 5 of each file, only with a title that
+starts with "Client smoke: ", and only their title and body. An open issue of the job's account with the same
 title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
 """
 
@@ -47,6 +48,9 @@ LIMITS = {"context": 32768, "output": 1024}
 # The refusal of a request without the key tells the user how to get the key.
 KEY_HINT = "atlas key"
 KEY_ISSUE = 212
+# publish opens only entries whose title starts so, and at most this many of each issues.json.
+TITLE_START = "Client smoke: "
+ISSUES_PER_FILE = 5
 AUTHOR = "github-actions[bot]"
 CLIENT_SECONDS = 300
 
@@ -180,8 +184,10 @@ def drift_issue(
             lines.append(f"- {len(paths) - 40} more fields differ.")
     lines += [
         "",
-        "The artifact of the run holds the request as request.json. Record the new release and update the "
-        "profile, or change the endpoint.",
+        (
+            "The artifact of the run holds the request as request.json. Record the new release and update the "
+            "profile, or change the endpoint."
+        ),
     ]
     return {
         "title": f"Client smoke: the request of OpenCode {version} differs from the recording",
@@ -370,12 +376,34 @@ def github(method: str, address: str, token: str, body: dict | None = None):
         return json.load(response)
 
 
+def is_issue_text(entry) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("title"), str)
+        and entry["title"].startswith(TITLE_START)
+        and isinstance(entry.get("body"), str)
+    )
+
+
+def trusted_issues(folder: Path) -> list:
+    """The title and the body of at most ISSUES_PER_FILE entries of each issues.json below folder.
+
+    The run job wrote these files while third-party client code ran beside it, so nothing else of an entry is sent.
+    """
+    issues = []
+    for path in sorted(folder.rglob("issues.json")):
+        for number, entry in enumerate(json.loads(path.read_text("utf-8")), start=1):
+            if number <= ISSUES_PER_FILE and is_issue_text(entry):
+                issues.append({"title": entry["title"], "body": entry["body"]})
+            else:
+                print(
+                    f"client smoke: skipped entry {number} of {path}: {str(entry)[:200]!r}"
+                )
+    return issues
+
+
 def publish(folder: Path, api: str, repo: str, token: str) -> int:
-    issues = [
-        issue
-        for path in sorted(folder.rglob("issues.json"))
-        for issue in json.loads(path.read_text("utf-8"))
-    ]
+    issues = trusted_issues(folder)
     if not issues:
         print("client smoke: no issue to open.")
         return 0

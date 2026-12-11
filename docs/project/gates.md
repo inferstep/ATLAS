@@ -87,8 +87,8 @@ job on this list that does not start gives no red:
 | `bot-new-issue.yml` | `new-issue` |
 | `bot-stale-claims.yml` | `stale` |
 | `bot-sync.yml` | `sync` |
-| `client-smoke.yml` | `issue` |
 | `build-images.yml` | `pr-build`, `alias`, `build`, `promote` |
+| `client-smoke.yml` | `issue` |
 | `container-scan.yml` | `report` |
 | `release-files.yml` | `sign` |
 | `scorecard.yml` | `analysis` |

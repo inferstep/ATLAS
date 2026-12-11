@@ -134,6 +134,26 @@ def test_an_open_issue_with_the_same_title_is_not_opened_again(tmp_path, local_g
     assert [request[0] for request in LocalGitHub.requests] == ["GET"]
 
 
+def test_publish_sends_only_the_title_and_the_body_of_at_most_five_entries(
+    tmp_path, local_github
+):
+    entries = [
+        {"title": f"Client smoke: issue {n}", "body": "text"} for n in range(1, 7)
+    ]
+    entries[0]["labels"] = ["release"]
+    (tmp_path / "issues.json").write_text(json.dumps(entries))
+
+    published = publish(tmp_path, local_github)
+
+    assert published.returncode == 0, published.stderr
+    posts = [request[2] for request in LocalGitHub.requests if request[0] == "POST"]
+    assert [post["title"] for post in posts] == [
+        f"Client smoke: issue {n}" for n in range(1, 6)
+    ]
+    assert all(set(post) == {"title", "body"} for post in posts)
+    assert "skipped entry 6" in published.stdout
+
+
 def test_a_changed_tool_description_names_the_field_that_differs():
     captured = recorded_request()
     captured["tools"][0]["function"]["description"] = "Read a file."
