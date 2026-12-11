@@ -22,7 +22,7 @@ def main(argv=None) -> int:
             endpoint_key.write_key(path, rotate=True)
         value = endpoint_key.read_key(path)
     except FileNotFoundError:
-        print(f"No endpoint key at {path}. Run `atlas init` or `atlas key --new`.", file=sys.stderr)
+        print(f"No endpoint key at {path}. Run `atlas key --new`.", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
         print(f"atlas key: {exc}", file=sys.stderr)

@@ -26,6 +26,7 @@ import main
     pytest.param("40000", None, id="a string"),
     pytest.param(float("nan"), None, id="NaN"),
     pytest.param(float("inf"), None, id="infinity"),
+    pytest.param(10**400, None, id="an integer too large for a float"),
 ])
 def test_only_a_positive_number_is_a_cap(value, want):
     assert main._positive_budget_ms(value) == want

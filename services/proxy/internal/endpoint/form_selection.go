@@ -49,19 +49,22 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 			originalFailures = failures
 		}
 		if err != nil {
-			return run.levelDown(original, originalFailures)
+			return run.levelDown(original, originalFailures, number)
 		}
 		if number > 1 && len(failures) == 0 {
 			failures = candidate.checkRepair(original, originalFailures)
 		}
 		if len(failures) == 0 {
+			run.passed(number)
 			return candidate, nil
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
 		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
+			run.decide(repairKind(f), "reject", number)
 			return formCandidate{}, formError(f)
 		}
+		run.decide(repairKind(f), "repair", number)
 		body = run.request.repairBody(candidate, failures)
 		stage = "repairing"
 		run.repair = repairKind(f)
@@ -76,12 +79,44 @@ func repairKind(f gates.Failure) string {
 	return "form"
 }
 
+// passed records a pass of each check that is on.
+func (run *formRun) passed(number int) {
+	if run.FormChecks {
+		run.gate("form", "pass", number)
+	}
+	run.loopPassed(number)
+}
+
+// loopPassed records a pass of the loop check when it is on.
+func (run *formRun) loopPassed(number int) {
+	if run.LoopChecks {
+		run.gate("loop", "pass", number)
+	}
+}
+
+// decide records a form or loop decision. The loop check runs first and a loop failure skips the
+// form check, so a form decision means that the loop check passed.
+func (run *formRun) decide(gate, decision string, number int) {
+	run.gate(gate, decision, number)
+	if gate == "form" {
+		run.loopPassed(number)
+	}
+}
+
+func (run *formRun) gate(gate, decision string, number int) {
+	run.record.check(gate, map[string]interface{}{
+		"record_type": "gate", "gate": gate, "decision": decision, "candidate_id": candidateID(number),
+	})
+}
+
 // The initial generation is the Level 0 result. Never redeliver a known failure after a repair fault.
-func (run *formRun) levelDown(original formCandidate, failures []gates.Failure) (formCandidate, error) {
+func (run *formRun) levelDown(original formCandidate, failures []gates.Failure, number int) (formCandidate, error) {
 	if len(failures) != 0 {
 		run.Logger.Warn("form validator fault", "request_id", run.id)
+		run.decide("form", "reject", number)
 		return formCandidate{}, formError(failures[0])
 	}
+	run.loopPassed(number)
 	run.Logger.Warn("level_down", "request_id", run.id, "from", 1, "to", 0)
 	return original, nil
 }
@@ -100,6 +135,9 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 	}
 	if resp == nil {
 		if number > 1 {
+			run.record.check(run.repair, map[string]interface{}{
+				"record_type": "repair", "gate": run.repair, "attempt": number - 1, "candidate_id": candidateID(number),
+			})
 			run.turn.Record(session.Event{Kind: session.Repair, Repair: run.repair})
 			run.Logger.Info("form repair", "request_id", run.id, "repairs", run.turn.RepairCount)
 		}
@@ -124,6 +162,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		candidate.loop = loops.CheckCalls(run.history, candidate.message.ToolCalls)
 	}
 	candidate.selected.Candidate = number
+	run.record.candidate(candidate.selected)
 	return candidate, nil
 }
 

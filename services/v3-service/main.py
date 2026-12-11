@@ -35,6 +35,11 @@ REQUEST_ID_HEADER = "X-ATLAS-Request-ID"
 # its project context, a few MiB; 64 MiB is far above that, and keeps a
 # request without end from filling the service's memory.
 MAX_REQUEST_BODY_BYTES = 64 << 20
+# The errors json.loads raises for a bad body: JSONDecodeError (bad syntax),
+# UnicodeDecodeError (bytes that are not UTF-8), ValueError (a whole number of
+# more than 4300 digits) and RecursionError (a too-deep nesting). The first two
+# are ValueError subclasses, so the tuple covers all four.
+JSON_BODY_ERRORS = (ValueError, RecursionError)
 # A request refused before its body is read: after the answer, the body is
 # read and dropped, up to this many bytes and for this long in all. A socket
 # that closes on unread bytes resets the connection, and the reset can reach
@@ -239,7 +244,10 @@ def _positive_budget_ms(value):
         return None
     if value in (float("inf"), float("-inf")) or value <= 0:
         return None
-    return float(value)
+    try:
+        return float(value)
+    except OverflowError:  # a JSON whole number beyond the float range is not a cap
+        return None
 
 
 FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
@@ -248,7 +256,9 @@ FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
 def check_first_reply(value):
     """Raise TypeError or ValueError unless the value is a first_reply
     object: code (string), gates_passed (boolean), and an optional score
-    with its deliver_threshold (finite numbers)."""
+    with its deliver_threshold (finite numbers). math.isfinite raises
+    OverflowError for a whole number too large for a float; the caller
+    catches it."""
     if not isinstance(value, dict):
         raise TypeError("first_reply must be an object")
     unknown = sorted(set(value) - set(FIRST_REPLY_KEYS))
@@ -467,7 +477,7 @@ class V3Handler(BaseHTTPRequestHandler):
         a bad body never starts a run."""
         try:
             body = json.loads(self.rfile.read(self.body_length) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"error": f"invalid JSON body: {e}"})
             return None
         if not body.get("file_path") and not body.get("baseline_code"):
@@ -481,7 +491,7 @@ class V3Handler(BaseHTTPRequestHandler):
         try:
             if "first_reply" in body:
                 check_first_reply(body["first_reply"])
-        except (TypeError, ValueError) as e:
+        except (TypeError, ValueError, OverflowError) as e:
             self._json_response(400, {"error": f"invalid first_reply: {e}"})
             return None
         return body
@@ -634,7 +644,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"error": f"invalid JSON body: {e}"})
             return
 
@@ -734,7 +744,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"success": False, "error": f"invalid JSON body: {e}"})
             return
 
@@ -779,7 +789,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"matched": [], "skipped": [], "error": f"invalid JSON body: {e}"})
             return
 
@@ -847,7 +857,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
         source = body.get("source", "") or ""
@@ -893,7 +903,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
         path = body.get("path", "") or ""
@@ -927,7 +937,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"orphans": [], "error": f"invalid JSON body: {e}"})
             return
         path = body.get("path", "") or ""
@@ -966,7 +976,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"symbols": [], "supported": False, "error": f"invalid JSON body: {e}"})
             return
         path = body.get("path", "") or ""
@@ -983,7 +993,7 @@ class V3Handler(BaseHTTPRequestHandler):
         content_len = self.body_length
         try:
             body = json.loads(self.rfile.read(content_len) or b"{}")
-        except json.JSONDecodeError as e:
+        except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
 

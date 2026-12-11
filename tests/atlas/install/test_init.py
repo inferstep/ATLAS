@@ -124,7 +124,7 @@ def test_unattended_setup_keeps_secrets_out_of_both_streams(atlas_root, capsys, 
     assert (directory / "endpoint-key").read_bytes() == client
 
 
-def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypatch):
+def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypatch, capsys):
     directory = atlas_root / "secrets"
     directory.mkdir()
     directory.chmod(0o755)
@@ -139,6 +139,14 @@ def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypa
     client_config.parent.mkdir(parents=True)
     client_config.write_bytes(b'{ "provider" : {} }\n')
 
+    assert init.main([]) == 1
+    refusal = capsys.readouterr().out
+    assert ("Not writing endpoint-key into a loose secrets/ dir. "
+            "Re-run with --yes to chmod to 0700, or chmod manually.") in refusal
+    assert "api-keys.json" not in refusal
+    assert not (directory / "endpoint-key").exists()
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o755
+
     assert init.main(["--yes"]) == 0
     client = (directory / "endpoint-key").read_bytes()
     assert client
@@ -149,6 +157,26 @@ def test_older_install_adds_only_the_endpoint_key(atlas_root, tmp_path, monkeypa
     assert client_config.read_bytes() == b'{ "provider" : {} }\n'
     assert stat.S_IMODE(directory.stat().st_mode) == 0o700
     assert not list(atlas_root.rglob("*.bak"))
+
+
+def test_hand_written_settings_recover_with_key_new(atlas_root, capsys):
+    settings = atlas_root / ".env"
+    settings.write_bytes(b"ATLAS_MODEL_FILE=hand-made.gguf\n")
+    path = atlas_root / "secrets" / "endpoint-key"
+
+    assert key_command.main([]) == 1
+    error = capsys.readouterr().err
+    assert f"No endpoint key at {path}. Run `atlas key --new`." in error
+    assert "atlas init" not in error
+
+    assert key_command.main(["--new"]) == 0
+    client = path.read_bytes()
+    assert client
+    assert capsys.readouterr().out.encode() == client
+    assert settings.read_bytes() == b"ATLAS_MODEL_FILE=hand-made.gguf\n"
+
+    assert key_command.main([]) == 0
+    assert capsys.readouterr().out.encode() == client
 
 
 def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
