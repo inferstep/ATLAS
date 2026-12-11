@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -208,4 +209,13 @@ func (x *formExchange) post(body []byte) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
 	x.handler.ServeHTTP(w, req)
 	return w
+}
+
+func startFormStream(ctx context.Context, handler http.Handler, body []byte) (*httptest.ResponseRecorder, <-chan struct{}) {
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, "POST", chatPath, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer client")
+	done := make(chan struct{})
+	go func() { defer close(done); handler.ServeHTTP(w, req) }()
+	return w, done
 }
