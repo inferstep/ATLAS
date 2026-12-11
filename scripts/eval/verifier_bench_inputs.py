@@ -45,17 +45,21 @@ WRITE_TOOLS = ("write", "edit")  # the tools of the client (OpenCode 2.2.7) that
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    records = Path(args.records)
-    rows = [json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()]
-    counts, labels = Counter(), []
-    for row in rows:
-        requests = [json.loads(line) for line in (records / row["requests_file"]).read_text().splitlines()]
-        for item in labelled(row, requests, counts):
-            labels.append(item)
+    rows, counts, labels = read_records(Path(args.records))
     if args.labels:
         Path(args.labels).write_text("".join(json.dumps(item) + "\n" for item in labels))
     print(json.dumps(summary(rows, counts, labels), indent=1))
     return 0
+
+
+def read_records(records: Path):
+    """The runs of an output folder of phase0.py, the count of each reason for no label, and the labelled requests."""
+    rows = [json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()]
+    counts, labels = Counter(), []
+    for row in rows:
+        requests = [json.loads(line) for line in (records / row["requests_file"]).read_text().splitlines()]
+        labels.extend(labelled(row, requests, counts))
+    return rows, counts, labels
 
 
 def labelled(row: dict, requests: list, counts: Counter) -> list:
@@ -71,7 +75,9 @@ def labelled(row: dict, requests: list, counts: Counter) -> list:
         items.append({"run": row["run"], "task": row["task"], "seed": row["seed"], "request": record["request"],
                       "label": record["grade"]["outcome"], "before": before(record),
                       "tools": names, "write": any(name in WRITE_TOOLS for name in names),
-                      "after_tool_result": any(m.get("role") == "tool" for m in record["body"]["messages"])})
+                      "after_tool_result": any(m.get("role") == "tool" for m in record["body"]["messages"]),
+                      # the --stop-after of phase0_replay.py that gives the work folder before this request
+                      "pre_write_stop_after": record["request"] - 1})
     return items
 
 

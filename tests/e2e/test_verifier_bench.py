@@ -28,6 +28,7 @@ sys.path.insert(0, str(REPO / "scripts" / "eval"))
 
 import phase0_replay
 import verifier_bench_inputs as inputs
+import verifier_bench_inventory as inventory
 import verifier_bench_rules as rules
 from phase0_relay import REFUSAL_TEXT
 
@@ -55,6 +56,8 @@ def test_only_a_conclusive_grade_at_the_correct_point_gives_a_label(tmp_path, ca
     # The write changed the grade: the check failed before it and passed after it.
     assert (items["t1-A-s1", 2]["before"], items["t1-A-s1", 2]["label"], items["t1-A-s1", 2]["write"]) == (
         "fail", "pass", True)
+    # A replay that stops after request 1 gives the work folder before the write.
+    assert items["t1-A-s1", 2]["pre_write_stop_after"] == 1
     # Only the obligations of message 1 count for request 3, so the failed check gives a pass.
     assert items["t1-A-s1", 3]["label"] == "pass"
     assert items["t2-A-s1", 1]["label"] == "fail"
@@ -127,6 +130,67 @@ def test_the_route_passes_at_each_limit_of_step_b():
     one_more_good_sent = good[:94] + [output(True, -10.0)] + good[95:]
     assert rules.route_decision(one_more_good_sent + bad, transfer_advantage=1.0)["decision"] == rules.FAIL
     assert rules.route_decision(good, transfer_advantage=1.0)["decision"] == rules.NO_VERDICT  # no bad output
+
+
+def test_the_route_fails_when_the_verifier_sends_29_percent_of_the_bad_outputs():
+    # 1,000 good outputs: the verifier and the free facts send the same 50 (5 %).
+    good = [output(True, 0.0)] * 950 + [output(True, -10.0, failure_signs=1)] * 50
+    # 100 bad outputs: the verifier sends 29 (29 %), the free facts send 19 (19 %): 10 points less.
+    bad = [output(False, -10.0)] * 29 + [output(False, 0.0, failure_signs=1)] * 19 + [output(False, 0.0)] * 52
+
+    result = rules.route_decision(good + bad, transfer_advantage=1.0)
+
+    assert (result["good_sent"], result["bad_sent"], result["free_facts_bad_sent"]) == (0.05, 0.29, 0.19)
+    assert round(result["delivered_good"], 3) == 0.93  # 950 of the 1,021 outputs at or above the threshold
+    assert result["decision"] == rules.FAIL
+
+
+def test_the_route_fails_when_the_verifier_sends_9_points_more_bad_outputs_than_the_free_facts():
+    # 1,000 good outputs: the verifier and the free facts send the same 50 (5 %).
+    good = [output(True, 0.0)] * 950 + [output(True, -10.0, failure_signs=1)] * 50
+    # 100 bad outputs: the verifier sends 30 (30 %), the free facts send 21 (21 %): 9 points less.
+    bad = [output(False, -10.0)] * 30 + [output(False, 0.0, failure_signs=1)] * 21 + [output(False, 0.0)] * 49
+
+    result = rules.route_decision(good + bad, transfer_advantage=1.0)
+
+    assert (result["good_sent"], result["bad_sent"], result["free_facts_bad_sent"]) == (0.05, 0.3, 0.21)
+    assert round(result["advantage"], 3) == 0.09
+    assert round(result["delivered_good"], 3) == 0.931  # 950 of the 1,020 outputs at or above the threshold
+    assert result["decision"] == rules.FAIL
+
+
+def test_the_route_fails_when_89_percent_of_the_delivered_outputs_are_good():
+    # 89 good outputs: the verifier sends none; no output has a failure sign, so the free facts send none.
+    good = [output(True, 0.0)] * 89
+    # 20 bad outputs: the verifier sends 9 (45 %) and delivers 11.
+    bad = [output(False, -10.0)] * 9 + [output(False, 0.0)] * 11
+
+    result = rules.route_decision(good + bad, transfer_advantage=1.0)
+
+    assert (result["good_sent"], result["bad_sent"], result["free_facts_bad_sent"]) == (0.0, 0.45, 0.0)
+    assert result["delivered_good"] == 0.89  # 89 of the 100 outputs at or above the threshold
+    assert result["decision"] == rules.FAIL
+
+
+def test_the_inventory_sorts_a_run_by_its_full_replay(tmp_path):
+    stored, replay = tmp_path / "A", tmp_path / "replay"
+    request = {"kind": "work", "request": 1, "call": {},
+               "body": {"messages": [{"role": "system", "content": "Today is day 1."}, {"role": "user", "content": "Go."}]}}
+    replayed = dict(request, body={"messages": [{"role": "system", "content": "Today is day 2."},
+                                                {"role": "user", "content": "Go."}]})
+    for folder, line in ((stored, request), (replay, replayed)):
+        (folder / "requests").mkdir(parents=True)
+        (folder / "requests" / "r1.jsonl").write_text(json.dumps(line) + "\n")
+        (folder / "workspaces" / "r1").mkdir(parents=True)
+        (folder / "workspaces" / "r1" / "answer.txt").write_text("42")
+
+    assert inventory.replay_result(stored, replay, "r1") == "replays: only the system message differs"
+
+    (replay / "workspaces" / "r1" / "answer.txt").write_text("41")
+    assert inventory.replay_result(stored, replay, "r1") == "replays, but these differ: final work folder"
+
+    (replay / "requests" / "r1.jsonl").write_text("")  # the relay stopped the replay before its first work request
+    assert inventory.replay_result(stored, replay, "r1") == inventory.NO_REPLAY
 
 
 def test_the_turn_shows_the_task_the_earlier_steps_and_the_answer():

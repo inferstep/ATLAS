@@ -6,6 +6,7 @@ The development server used its central processing unit (CPU) only. Graphics pro
 
 - Set T3 is ready: 1,048 stored work requests have a label. 248 of them are write requests.
 - A replay without a model gives the work folder before each stored request. 71 of 72 stored runs replay with the same grade at each request.
+- The selection has 247 write requests. The write of the run that does not replay is missing. Step B keeps all 1,048 requests.
 - **Set T4 is not available.** The 49 recorded sessions of the owner are on no host that this work can read.
   Without T4, experiment L3 can give "fail" or "no verdict", but never "pass".
 - The middle steps have no deliver threshold. The bench compares them by order only.
@@ -103,12 +104,17 @@ The messages of the client differ in one place only: the date in the system mess
 | The same arrival checks and grades, but tool results and two JavaScript Object Notation (JSON) files of the work folder differ | 2 |
 | No replay: the relay stopped the run at its first call | 1 |
 
+`scripts/eval/verifier_bench_inventory.py` makes this table from the full replays (see "The private inventory").
 The 71 runs that replay gave the same arrival check and the same grade for each of their 1,061 work requests.
 The cause of the differences in the tool results is not established. The grades do not change.
 
 The relay stopped one run because its first call, a side call, asked for no output limit and generated 32,242 tokens.
 The relay of the round gave such a call the rest of the token limit. Since #1293, the relay gives it 4,096 tokens.
-The bench uses no write of this run, because the bench has no folder before the write.
+This run has one labelled write, in request 2. Request 1 is the side call, so the folder before the write is the seed folder.
+But the label of a candidate comes from a replay that gives the candidate as the reply of request 2.
+That replay stops at request 1, so no candidate of this write can get a label.
+So the selection has 247 write requests, and this write is missing with this reason.
+Step B scores the stored reply and needs no replay, so step B and the label file keep this write.
 
 **State that the replay does not recover.**
 
@@ -116,7 +122,7 @@ The bench uses no write of this run, because the bench has no folder before the 
 - The exact text of some tool results, and two JSON files in two runs. These runs keep their grades, so they stay in the bench.
 - A compiled Python cache file. It holds the time of its source file.
 - State outside the work folder: the memory of the client and the cache of the engine. The replay starts a new client, and the stand-in engine has no cache.
-- The run that the relay stopped. Its writes are not inputs of the bench.
+- The run that the relay stopped. Its one write is not an input of the selection.
 
 ## Set T4: the recorded sessions of the owner
 
@@ -185,8 +191,20 @@ Lines 1 to 3 of step B use only the outputs with the result statement. The thres
 | c | The mean token log-probability, and the mean entropy over the 20 top tokens. The bench uses the better of the two. |
 | d | The size of the behavior cluster: a larger cluster ranks higher. Two candidates are in one cluster if their tool calls have the same names and the same arguments with sorted keys. A text reply clusters by its text with whitespace made the same. |
 | h | The turn verifier: the checked facts as a gate, then the self-check. The rank key is (not gated, score). |
-| k | GLiDE-0.4B, `fastino/GLiDE-0.4B` revision `6bda7ab`, on the CPU with no network. It is a possible input of the verifier only. |
+| k | GLiDE-0.4B with one output for each call. It is a possible input of the verifier only. "Arm k" below gives its inputs. |
 | Control | The self-check of a turn with the task text only: no work and no answer. An arm that is not above the control measures the difficulty of the task. |
+
+**Arm k.** The bench runs GLiDE-0.4B as Part 3c, section 3c.7 ran it.
+
+- The model: `fastino/GLiDE-0.4B` revision `6bda7ab`, with the code of the model (its folder `glide`). It runs on the CPU in 32-bit numbers with no network.
+- The state: the turn of the self-check, with the same text as arm h. Arm k also runs with and without the text of the output.
+- The question: the true-or-false form of GLiDE (type `noul`) with the instructions `Statement: {statement}\nIs the statement true?`.
+  The statement is the statement of arm h for the same output: the result statement or the step statement.
+- The score: log(p / (1 − p)). p is the `noul` answer, held between 0.000001 and 0.999999.
+- A long input: GLiDE reads 7,999 tokens at most. The code of the model keeps the first 1,024 tokens and the end. The report gives the count of such inputs.
+
+**The control.** The control is the self-check with the same request, statement and score as arm h. The turn is `Task:\n{task}` only.
+The 3 candidates of a write request have one task, so the control gives them the same score. In the selection, the control is a tie, so it equals random.
 
 **The arms of step B.**
 
@@ -201,6 +219,13 @@ Lines 1 to 3 of step B use only the outputs with the result statement. The thres
 - The checked facts as a gate, then the self-check. A checked fact is the last shell result after the last change of the turn. A nonzero exit code sends the output to more stages.
 - The self-check alone.
 - The trained critic `OpenHands/openhands-critic-4b-v1.0`. It is a reference only, not a candidate for the product.
+  - The model: revision `80369c1468c5f0cad30f3cd8e9b8b7371e9d9b41`, in 16-bit brain floating point (bfloat16) on a GPU booking.
+  - The engine: vLLM 0.35.0 in its classification mode, with the remote code of the model and a limit of 65,536 tokens.
+  - The input: the messages of the stored request, then the output as the last assistant message, and the tools of the request.
+    The `APIBasedCritic` of the OpenHands software-agent-sdk, version 1.68.0 (commit `ba2d18e0116df7274451156571d9e0f638a13594`), makes the input form.
+  - The score: the probability of the label `success`. The critic also runs with and without the text of the output.
+  - An input over 65,536 tokens has no score. It goes to more stages, as an output with no score of the self-check.
+  - If vLLM 0.35.0 cannot serve the critic, the critic has no score, and the report says so. The decision rules do not use the critic.
 
 **Measures.**
 
@@ -211,6 +236,8 @@ Lines 1 to 3 of step B use only the outputs with the result statement. The thres
 - The area under the receiver operating characteristic curve (AUROC) is given over all tasks and inside one task. A tie counts as one half.
 - Step B scores the stored reply of each labelled request of T3. The label of T3 is its label.
 - Step B uses the four lines of Part 3c, section 3c.6. "At or above" the threshold delivers.
+- Line 3 counts each output with a score at or above the threshold, also an output that the gate sends to more stages.
+  This reading follows the words of line 3. It is stricter for arm h when the gate sends on bad outputs with a high score.
 
 **Decision rules.** `scripts/eval/verifier_bench_rules.py` holds them, and the tests check each limit.
 
@@ -231,6 +258,11 @@ These decisions follow Part 8, section 8.9. The owner can change each decision.
 - **The work folder comes from a replay.** Options: a replay with stored replies; a copy of the final work folder. The plan forbids a start from the final work folder (line 1).
 - **Arms b and c use the better direction.** Options: a fixed direction; the better direction. A fixed direction can make a baseline weaker than it is, and a weak baseline favors arm h (line 3).
 - **The middle steps are compared by order only.** The plan has no threshold for them (line 1).
+- **The write of the run that does not replay is not in the selection.** Options: a replay with a shorter stored side reply; leave the write out.
+  A shorter reply changes a stored input. One write of 248 is missing, and a later relay can add it again (line 4).
+- **Arm k uses the statements of arm h.** Options: the statements of arm h; the direct question of Part 3c, section 3c.7, stage 2c.
+  That section chose the direct question after it read the results, and it asks for the same question in both parts of an equal comparison (line 1).
+- **The critic reads the input form of its own software kit.** Options: the turn of the self-check; the form of the kit. Another form can make the reference weaker than it is (line 3).
 
 ## The private inventory
 
@@ -242,12 +274,31 @@ The development server holds the private inventory. The repository has its finge
 | Manifest of the T3 inputs (arm A and the suite) | 1,339 | `fc76927c776cf76d32a8770ea8d58646ae54909ceeb7e1e211555c2b0b7058b0` |
 | Labels of T3 | 1,048 | `f191c1af274b846af840dfec34353c7eb957d78e432c07e77deecd66e354a6a2` |
 
-A check of the round manifest found 3,874 files that are the same. The check did not read 2 entries of arms B and C, because their file names hold a newline. Each entry of arm A is the same.
-Each label line gives the run, the request, the label, the grade before the request and the tools of the reply. It holds no message, file or check output.
+These commands make the inventory. ROUND is the folder of the round, and the other names are private folders.
+For each run of arm A, the replay command of `scripts/eval/README.md` makes a full replay, with no `--stop-after`, in REPLAYS/RUN.
+
+```sh
+(cd ROUND && sha256sum -c --quiet audit/first-round.sha256)
+python3 scripts/eval/verifier_bench_inventory.py ROUND REPLAYS OUT
+```
+
+The first command checks each of the 3,876 entries of the round manifest. Each file is the same.
+The second command writes the manifest and the labels of T3 to OUT, and it prints their hashes, the counts and the table of the replays.
+`verifier_bench_inputs.py ROUND/B` and `ROUND/C` give the counts of arms B and C.
+
+Each label line has these fields. It holds no message, file or check output.
+
+- `run`, `task` and `seed`: the stored run.
+- `request`: the number of the request in its run.
+- `label` and `before`: the grade after the request and the grade before it.
+- `tools`: the names of the tools that the stored reply calls.
+- `write`: true if the reply calls `write` or `edit`.
+- `after_tool_result`: true if the request holds a tool result.
+- `pre_write_stop_after`: the `--stop-after` value of the replay that gives the work folder before the request.
 
 ## Limits
 
 - T4 is missing, so no decision of experiment L3 can pass.
 - T3 is one model, one client and 24 tasks. A result on T3 does not show transfer.
 - The replay does not recover the date in the system message, some tool results or the state outside the work folder.
-- Since the round, the harness changed. One run does not replay with the current relay.
+- Since the round, the harness changed. One run does not replay with the current relay, so the selection has 247 of the 248 writes.

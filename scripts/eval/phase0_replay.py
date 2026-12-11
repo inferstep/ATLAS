@@ -43,8 +43,10 @@ GRADE_FIELDS = ("outcome", "check", "reason")  # the grade fields that do not de
 def main(argv=None) -> int:
     args = parse_args(argv)
     records, out = Path(args.records), Path(args.out)
-    row = next(json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()
-               if json.loads(line)["run"] == args.run)
+    row = next((json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()
+                if json.loads(line)["run"] == args.run), None)
+    if row is None:
+        raise SystemExit(f"no run {args.run} in {records / 'runs.jsonl'}")
     if row["arm"] != "A":
         raise SystemExit("only a run of arm A has each model reply in its records")
     stored = read_lines(records / row["requests_file"])

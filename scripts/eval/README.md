@@ -559,4 +559,11 @@ python3 scripts/eval/phase0_replay.py OUT-A t01-A-s9 SUITE --out replay \
 The replay starts from the seed folder of the task. It never starts from a final work folder.
 With `--stop-after N-1`, its final work folder is the work folder before the stored request N.
 The command prints request numbers and counts only.
+
+Make the private inventory of set T3 from the round folder and a full replay of each run of arm A in `REPLAYS/RUN`.
+Keep `OUT` private. The command prints hashes and counts only.
+
+```sh
+python3 scripts/eval/verifier_bench_inventory.py ROUND REPLAYS OUT
+```
 `verifier_bench_rules.py` holds the registered statements, the threshold and the decision rules.
