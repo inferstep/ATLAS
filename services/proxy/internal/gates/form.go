@@ -80,17 +80,23 @@ func (f Form) Check(reply openai.AssistantReply, finish string) ([]Failure, erro
 		return []Failure{{Check: "empty", Reason: "reply has no visible text or tool call"}}, nil
 	}
 	var failures []Failure
+	var fault error
 	for i, call := range reply.ToolCalls {
 		failure, err := f.checkCall(call.Function, finish)
 		if err != nil {
-			return nil, err
+			fault = err
+			continue
 		}
 		if failure != nil {
 			failure.Call = i + 1
 			failures = append(failures, *failure)
 		}
 	}
-	return failures, nil
+	// A known bad sibling is enough to reject the reply, even if another schema cannot be evaluated.
+	if len(failures) != 0 {
+		return failures, nil
+	}
+	return nil, fault
 }
 
 func (f Form) checkCall(call openai.FunctionCall, finish string) (*Failure, error) {

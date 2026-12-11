@@ -1,0 +1,55 @@
+"""Storage for the key that a client sends to the ATLAS endpoint."""
+
+import os
+import secrets
+import stat
+import tempfile
+from pathlib import Path
+
+
+def key_path(atlas_root: str) -> Path:
+    return Path(atlas_root) / "secrets" / "endpoint-key"
+
+
+def _check_directory(directory: Path) -> None:
+    if directory.lstat().st_mode != (stat.S_IFDIR | 0o700):
+        raise PermissionError(f"{directory} must be a private directory with mode 0700")
+
+
+def read_key(path: Path) -> str:
+    _check_directory(path.parent)
+    if path.lstat().st_mode != (stat.S_IFREG | 0o600):
+        raise PermissionError(f"{path} must be a regular file with mode 0600")
+    value = path.read_bytes()
+    if not value or not all(33 <= byte <= 126 for byte in value):
+        raise ValueError(f"Invalid key in {path}. Run `atlas key --new`.")
+    return value.decode("ascii")
+
+
+def write_key(path: Path, *, rotate: bool = False) -> None:
+    """Publish a complete key. Only an explicit rotation can replace an existing key."""
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    _check_directory(path.parent)
+    if not rotate and path.exists():
+        read_key(path)
+        return
+
+    pending = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    temporary = Path(pending.name)
+    try:
+        with pending:
+            if stat.S_IMODE(os.fstat(pending.fileno()).st_mode) != 0o600:
+                os.fchmod(pending.fileno(), 0o600)
+            pending.write(secrets.token_urlsafe(32).encode("ascii"))
+            pending.flush()
+            os.fsync(pending.fileno())
+        if rotate:
+            os.replace(temporary, path)
+        else:
+            # Two setups can both reach this point before either one publishes its key.
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                read_key(path)
+    finally:
+        temporary.unlink(missing_ok=True)

@@ -176,4 +176,12 @@ func TestFormSchemaEvaluationFault(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "schema") || len(failures) != 0 {
 		t.Fatalf("schema evaluation fault: got failures %v, error %v", failures, err)
 	}
+	fault := reply.ToolCalls[0]
+	bad := openai.ToolCall{Function: openai.FunctionCall{Name: "unknown", Arguments: "{}"}}
+	for _, calls := range [][]openai.ToolCall{{fault, bad}, {bad, fault}} {
+		failures, err := form.Check(openai.AssistantReply{ToolCalls: calls}, "tool_calls")
+		if err != nil || len(failures) != 1 || failures[0].Check != "unknown" {
+			t.Fatal("a validator fault masked a known invalid sibling")
+		}
+	}
 }

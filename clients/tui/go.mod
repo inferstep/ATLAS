@@ -1,6 +1,6 @@
 module github.com/itigges22/atlas-tui
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/charmbracelet/bubbles v1.0.0

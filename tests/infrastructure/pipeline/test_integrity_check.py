@@ -585,6 +585,7 @@ def test_a_size_baseline_that_cannot_be_read_needs_approval(ic):
     ("scripts/ci/change_base.py", CONFIGURES),
     ("scripts/ci/queue_run.py", CONFIGURES),
     ("scripts/ci/go_test_build.py", CONFIGURES),
+    ("scripts/ci/retired_names.txt", CONFIGURES),
     (".github/actions/upload-coverage/action.yml", CONFIGURES),
     ("scripts/ci/fix_tests.py", CONFIGURES),
     ("scripts/ci/dockerfile_lint.py", CONFIGURES),

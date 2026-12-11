@@ -14,8 +14,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
 const chatPath = "/v1/chat/completions"
@@ -27,6 +29,7 @@ type ChatCompletions struct {
 	Transport     http.RoundTripper // nil uses http.DefaultTransport.
 	Sessions      *session.Store    // Shared by all agent turns on this route.
 	Logger        *slog.Logger      // nil uses the default request log.
+	FormChecks    bool              // Enable tool form checks and up to two private repairs.
 	SessionHeader string            // The client profile can name one header for session identity.
 }
 
@@ -38,6 +41,11 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 		h.Logger = slog.Default()
 	}
 	mux.HandleFunc("POST "+chatPath, h.serve)
+	version := events.FormatVersion()
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]int{"format_version": version})
+	})
 }
 
 func (h ChatCompletions) authorized(r *http.Request) bool {
@@ -91,6 +99,15 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.recordStage(id, "session_wait", wait, "client_gone")
 		return
 	}
+	if h.FormChecks {
+		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
+		return
+	}
+	h.forwardSession(ctx, w, id, key, request, &fields, body, wait)
+}
+
+func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWriter, id string, key session.Key,
+	request openai.Request, fields *chatFields, body []byte, wait time.Time) {
 	turn, _ := h.Sessions.TryBeginRequest(key, request)
 	if turn == nil && fields.Stream {
 		switch h.readiness(ctx) {
@@ -111,6 +128,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if turn == nil {
+		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
 			h.recordStage(id, "session_wait", wait, "client_gone")
@@ -119,7 +137,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer turn.Close()
 	h.recordStage(id, "session_wait", wait, "acquired")
-	h.forward(ctx, w, id, &fields, body)
+	h.forward(ctx, w, id, fields, body)
 }
 
 func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
@@ -184,7 +202,17 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 }
 
 func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string) {
-	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", time.Since(started).Milliseconds(), "outcome", outcome)
+	duration := time.Since(started).Milliseconds()
+	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome)
+	event := wire.NewEnvelope(wire.EvtStageEnd, stage, nil)
+	event.DurationMS = duration
+	event.Payload["record_type"] = "stage"
+	event.Payload["outcome"] = outcome
+	event.Payload["span"] = map[string]any{
+		"id": id + "/" + stage, "parent_id": id,
+		"started_at": float64(started.UnixNano()) / 1e9, "ended_at": event.Timestamp,
+	}
+	events.Emit(event)
 }
 
 var errEngineUnavailable = errors.New("engine unavailable")

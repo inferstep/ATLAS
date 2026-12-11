@@ -69,4 +69,44 @@ To repeat the private replay, set `ATLAS_FORM_CALIBRATION` to the selected calib
 
 Each public case gave the same verdict in complete and streamed form.
 The private replay used the recorded stream fragments. All 48 source file digests matched.
-Both runs used zero engine calls. Endpoint delivery and repair measurements belong to the second part of #1141.
+Both validator-only runs used zero engine calls. The registered endpoint replay below measures delivery and repair attempts.
+
+## Registered endpoint replay
+
+The registered chat route uses `ChatCompletions.FormChecks` to enable the checks and private repairs together.
+Its default is off. The endpoint forwards requests without tools in either position.
+Only the client runs tools.
+
+Run these commands from `services/proxy`. The first test also runs in the regular proxy suite.
+
+    go test -count=1 -v -run '^TestRegisteredFormReplay$' ./internal/endpoint
+    ATLAS_FORM_CALIBRATION="${ATLAS_FORM_CALIBRATION:?set the recording directory}" go test -count=1 -v -run '^TestRegisteredCalibrationReplay$' ./internal/endpoint
+
+Both tests check the input digests listed above. The private test also checks each request file against its digest in `phase0.txt`.
+Each pair uses the same request and initial engine reply. The test reads the complete response or the stream as a client.
+The private stream uses the captured frames. The complete version joins those frames into a single reply and removes the streaming options.
+The public fixture supplies the tool definitions, arguments and expected failures. The test supplies the call identifiers and wire envelopes.
+
+Each cell below gives **off / on**. Each row gives the counts for one reply format.
+The complete run and the stream run produced the same delivery counts. They replay the same cases, so their denominators overlap.
+
+| Source and initial reply | Requests per format | Valid calls delivered | Invalid calls delivered | Empty replies delivered | Calls repaired | Failures reported | Valid controls changed | Extra generations |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Private, valid call | 689 | 689 / 689 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Private, text with tools | 41 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Private, text without tools | 48 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Private, cut call | 3 | 0 / 0 | 3 / 0 | 0 / 0 | 0 / 0 | 0 / 3 | — | 0 / 0 |
+| Private, empty | 29 | 0 / 0 | 0 / 0 | 29 / 0 | 0 / 0 | 0 / 29 | — | 0 / 0 |
+| Historical reconstructions | 9 | 0 / 1 | 9 / 0 | 0 / 0 | 0 / 1 | 0 / 8 | — | 0 / 17 |
+| Other invalid public cases | 19 | 1 / 0 | 17 / 0 | 2 / 0 | 0 / 0 | 0 / 19 | — | 0 / 38 |
+| Valid public controls | 4 | 4 / 4 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The 28 missing private replies have no delivery measure. Each of the 32 private failures used all 4,096 output tokens.
+The nine reconstructions cover five run-ons and four quote errors. The first has a scripted correction that removes a forbidden property.
+For the other eight reconstructions and 19 invalid public cases, the engine repeats the failed reply until both repairs are spent.
+One invalid public reply contains a valid sibling call. Three valid public replies contain four calls. The fourth valid reply contains text.
+
+Each request used one initial generation. The public continuations added 55 generations per format with checks on.
+Complete requests and streams with checks off used zero readiness probes in this replay.
+Streams with checks on used one probe per request with tools, for 762 private probes and 32 public probes.
+The inputs contain no observed model repair responses. The counts measure delivery and scripted repair handling.

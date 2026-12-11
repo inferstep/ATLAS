@@ -37,7 +37,8 @@ The top-level `atlas` binary also dispatches to non-TUI subcommands:
 
 | Subcommand | Purpose |
 |---|---|
-| `atlas init` | First-run wizard: probes hardware, picks a model, writes `.env` + `secrets/api-keys.json`. |
+| `atlas init` | Checks hardware, selects a model and writes the settings and keys. |
+| `atlas key` | Shows the endpoint client key. Use `atlas key --new` to replace it. |
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
@@ -61,7 +62,7 @@ The top-level `atlas` binary also dispatches to non-TUI subcommands:
 1. **Locates the `atlas-tui` binary** on `$PATH` or in `~/.local/bin`.
 2. **Builds from source** in `clients/tui/` when `go` is on `PATH` and the
    binary is missing or stale (older than the TUI sources). `clients/tui/go.mod`
-   requires Go 1.26.11+; older toolchains auto-fetch the required
+   requires Go 1.26.12+; older toolchains auto-fetch the required
    version.
 3. **Ensures atlas-proxy is running** via `atlas.runtime.ensure_proxy()`. If the
    proxy's or the sandbox's `/workspace` bind-mount doesn't already cover
@@ -448,6 +449,17 @@ affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGU
 
 ---
 
+## Endpoint client key
+
+Run `atlas init --yes` in the installation directory for unattended setup.
+Use `--gpu-position 2` to select the second graphics processor on a host with several processors.
+Use `--json` to get a setup summary. The `endpoint_key_path` field gives the key file location.
+
+On an older installation with a service token, run `atlas init` to add the client key and keep the existing settings.
+Setup stores the key in `secrets/endpoint-key`. Only the owner can read or write it.
+Run `atlas key` from the installation directory to read the key.
+Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
+
 ## atlas model
 
 Registry-aware model management.
@@ -811,7 +823,7 @@ auto-realigns on launch.
 
 ### "atlas-tui binary not found and Go is not available"
 
-Install Go 1.26.11+ from [https://go.dev/dl/](https://go.dev/dl/)
+Install Go 1.26.12+ from [https://go.dev/dl/](https://go.dev/dl/)
 (older installed toolchains auto-fetch the required version), or
 build manually:
 

@@ -1,0 +1,129 @@
+package endpoint
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/itigges22/atlas-proxy/internal/gates"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
+)
+
+const formRepairLimit = 2
+
+type formRun struct {
+	ChatCompletions
+	request *formRequest
+	id      string
+	stream  bool
+	turn    *session.Turn
+	report  func(openai.Progress) error
+}
+
+func (run *formRun) progress(stage string, number int, reasoning string) error {
+	if run.report == nil {
+		return nil
+	}
+	return run.report(openai.Progress{Stage: stage, Candidate: number, Reasoning: reasoning})
+}
+
+// One decision loop serves both wire formats. The caller owns the turn until final delivery.
+func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Response) (formCandidate, error) {
+	var original formCandidate
+	var originalFailures []gates.Failure
+	stage := "generating"
+	for number := 1; ; number++ {
+		candidate, err := run.generate(ctx, body, first, stage, number)
+		first = nil
+		if err != nil {
+			return formCandidate{}, err
+		}
+		failures, err := candidate.check(run.request.form)
+		if number == 1 {
+			original = candidate
+			originalFailures = failures
+		}
+		if err != nil {
+			return run.levelDown(original, originalFailures)
+		}
+		if number > 1 && len(failures) == 0 {
+			failures = candidate.checkRepair(original, originalFailures)
+		}
+		if len(failures) == 0 {
+			return candidate, nil
+		}
+		f := failures[0]
+		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
+		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
+			return formCandidate{}, formError(f)
+		}
+		body = run.request.repairBody(candidate, failures)
+		stage = "repairing"
+	}
+}
+
+// The initial generation is the Level 0 result. Never redeliver a known failure after a repair fault.
+func (run *formRun) levelDown(original formCandidate, failures []gates.Failure) (formCandidate, error) {
+	if len(failures) != 0 {
+		run.Logger.Warn("form validator fault", "request_id", run.id)
+		return formCandidate{}, formError(failures[0])
+	}
+	run.Logger.Warn("level_down", "request_id", run.id, "from", 1, "to", 0)
+	return original, nil
+}
+
+func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Response, stage string, number int) (formCandidate, error) {
+	publish := func(reasoning string) error { return run.progress(stage, number, reasoning) }
+	err := publish("")
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return formCandidate{}, err
+	}
+	if resp == nil {
+		if number > 1 {
+			run.turn.Record(session.Event{Kind: session.Repair, Repair: "form"})
+			run.Logger.Info("form repair", "request_id", run.id, "repairs", run.turn.RepairCount)
+		}
+		var err error
+		resp, err = run.callEngine(ctx, body)
+		if err != nil {
+			return formCandidate{}, err
+		}
+	}
+	candidate, err := readCandidate(ctx, resp, run.stream, publish)
+	if err != nil {
+		if ctx.Err() != nil {
+			return formCandidate{}, ctx.Err()
+		}
+		if errors.Is(err, openai.ErrEngineRejected) {
+			return formCandidate{}, openai.ErrEngineRejected
+		}
+		return formCandidate{}, errors.New("could not read the engine reply")
+	}
+	candidate.selected.Candidate = number
+	return candidate, nil
+}
+
+type formError gates.Failure
+
+func (f formError) Error() string {
+	return fmt.Sprintf("form check %s failed at call %d, field %q: %s", f.Check, f.Call, f.Path, f.Reason)
+}
+
+func (c *formCandidate) checkRepair(original formCandidate, failures []gates.Failure) []gates.Failure {
+	if original.missingIndex != 0 {
+		return failures
+	}
+	if scope := repairScope(original.message, c.message, failures); scope != nil {
+		return []gates.Failure{*scope}
+	}
+	c.restoreIDs(original.message)
+	return nil
+}
