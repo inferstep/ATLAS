@@ -58,10 +58,6 @@ func TestRecordedLoops(t *testing.T) {
 	}
 }
 
-// The decision rule fails on this public loop, so the switch stays off. No check of sustained
-// repetition stopped it without also stopping healthy test tables (docs/reports/4.0/loop-gate-replay.md).
-const missedLongEdit = "66c61a0/smallrung_toml-rep1.jsonl/5"
-
 func (r loopRecording) checkStream(t *testing.T) {
 	if off := replayLoop(r.Tokens, r.Channel, false); off != 0 {
 		t.Fatalf("switch off cut token %d", off)
@@ -71,10 +67,6 @@ func (r loopRecording) checkStream(t *testing.T) {
 	if r.TokensBeforeLoop == nil {
 		if cut != 0 {
 			t.Fatalf("healthy stream cut at token %d", cut)
-		}
-	} else if r.Source == missedLongEdit {
-		if cut != 0 {
-			t.Fatalf("the listed miss was cut at token %d: update the replay report", cut)
 		}
 	} else if cut <= *r.TokensBeforeLoop || cut >= r.RecordedTokens {
 		t.Fatalf("cut %d, want after %d and before %d", cut, *r.TokensBeforeLoop, r.RecordedTokens)
