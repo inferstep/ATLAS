@@ -1,6 +1,7 @@
 """Score the two product arms of the registered Level 1 masking screen."""
 import argparse
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
@@ -21,14 +22,19 @@ SUITE = "e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde"
 DRIVER = "cf10a5b95d4796dd8b36967ad7e1befe73b96d08"
 CLIENT = "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
 GRADER = "sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b"
+RUN_ORDER = ((12, False), (12, True), (13, True), (13, False))  # per task: seed and masking switch, in run order
+START_FORMAT = "%Y-%m-%dT%H:%M:%SZ"  # the harness writes each start in UTC, to the second
 
 
 def selected_tasks(tasks):
     """Apply the P0-2 selection to the frozen suite before reading outcomes."""
     ordered = sorted(tasks, key=lambda task: task.id)
+    short = [t for t in ordered if t.metadata["stratum"] == "short"]
+    medium = [t for t in ordered if t.metadata["stratum"] == "medium"]
+    long_sessions = [t for t in ordered if t.metadata["stratum"] == "long" and t.message_count == 3]
+    long_others = [t for t in ordered if t.metadata["stratum"] == "long" and t.message_count != 3]
     selected = []
-    for size, messages, count in (("short", None, 4), ("medium", None, 4), ("long", 3, 2), ("long", 1, 2)):
-        group = [t for t in ordered if t.metadata["stratum"] == size and (not messages or t.message_count == messages)]
+    for group, count in ((short, 4), (medium, 4), (long_sessions, 2), (long_others, 2)):
         if len(group) < count:
             raise InputError("too few tasks for the registered selection")
         selected.extend(group[:count])
@@ -47,6 +53,7 @@ class Arm:
     unknown: int = 0
     eligible: int = 0
     changed: int = 0
+    starts: list = field(default_factory=list)
 
 
 def engine_error_cause(engine, row):
@@ -119,7 +126,17 @@ def result_changed(original, outbound):
     return original != outbound
 
 
+def check_recording(records):
+    """Name an unfinished record or a refused engine call before any outcome field is read."""
+    for record in records:
+        if record.get("unfinished"):
+            raise InputError("the relay recording is unfinished")
+        if record["kind"] == "engine_call" and "refused" in record:
+            raise InputError("the relay refused an engine call at a run limit")
+
+
 def request_pairs(records, row):
+    check_recording(records)
     if not records or len(records) != row["requests"] or any(r["run"] != row["run"] for r in records):
         raise InputError("incomplete or misplaced request records")
     if [r["request"] for r in records] != list(range(1, len(records) + 1)):
@@ -204,6 +221,16 @@ def eligible_requests(note, enabled, reference):
     return set(eligible)
 
 
+def start_time(row):
+    """Read the start of a run as a UTC date and time."""
+    if "started_utc" not in row:
+        raise InputError("a run has no start time")
+    try:
+        return datetime.strptime(row["started_utc"], START_FORMAT).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        raise InputError("a run has an invalid start time") from None
+
+
 def score_arm(folder, enabled, tasks, reference):
     rows = read_jsonl(folder / "runs.jsonl", "runs file")
     notes = read_jsonl(folder / "masking.jsonl", "masking evidence index")
@@ -218,6 +245,7 @@ def score_arm(folder, enabled, tasks, reference):
     for row in rows:
         task, seed = row["task"], row["seed"]
         check_run(row, tasks[task], reference)
+        arm.starts.append((start_time(row), (task, seed, enabled)))
         name = f"{task}-B-s{seed}"
         if row["run"] != name or row["requests_file"] != f"requests/{name}.jsonl":
             raise InputError("a run points to another recording")
@@ -236,11 +264,23 @@ def score_arm(folder, enabled, tasks, reference):
     return arm
 
 
+def check_order(starts, tasks):
+    """Raise unless the runs of both arms started in the registered order."""
+    ordered = sorted(starts, key=lambda start: start[0])
+    times = [when for when, _ in ordered]
+    if len(set(times)) != len(times):
+        raise InputError("two runs have the same start time")
+    expected = [(task, seed, enabled) for task in sorted(tasks) for seed, enabled in RUN_ORDER]
+    if [identity for _, identity in ordered] != expected:
+        raise InputError("the runs did not start in the registered order")
+
+
 def compare(tasks, off_folder, on_folder):
     reference = {"suite_sha256": SUITE, "model": "default", "context_tokens": 32768, "output_tokens": 4096}
     reference["driver commit"] = DRIVER
     off = score_arm(off_folder, False, tasks, reference)
     on = score_arm(on_folder, True, tasks, reference)
+    check_order(off.starts + on.starts, tasks)
     table_header(["Masking", "Invalid first replies", "Unknown calls", "Completed", "Delivered",
                   "Unverified", "Eligible", "Changed", "Work prompt tokens (sum)", "Median work prompt tokens",
                   "Median run seconds", "Runs with engine refusals"])

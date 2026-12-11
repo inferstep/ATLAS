@@ -18,7 +18,7 @@ Count an actual change only when a result body differs in the request received b
 
 ## Tasks, order and settings
 
-Use the corrected private development split. Sort each size group by task identifier. Select the first four short tasks and the first four medium tasks. Among long tasks, select the first two three-message scripts and the first two single requests. Use the same 12 tasks in both arms. [Frozen development split](../phase0-development-split.md)
+Use the corrected private development split. Sort each size group by task identifier. Select the first four short tasks and the first four medium tasks. Among long tasks, select the first two session scripts by task identifier, and the first two other tasks by task identifier. A session script is a task with three messages. Use the same 12 tasks in both arms. [Frozen development split](../phase0-development-split.md)
 
 Visit the selected tasks in identifier order. For each task, run seed 12 with masking off, then on. Run seed 13 with masking on, then off. Finish each pair before starting another. This gives 24 runs per arm and 48 total. Keep every attempted run in the evidence. Record interruptions and protocol faults before any further collection.
 
