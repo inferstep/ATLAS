@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/itigges22/atlas-proxy/internal/gates/testdata"
+	"github.com/itigges22/atlas-proxy/internal/gates/gatestest"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
 func TestCalibrationReplay(t *testing.T) {
 	counts := map[string]int{}
-	testdata.EachRecording(t, os.Getenv("ATLAS_FORM_CALIBRATION"), "testdata", func(row []byte, want string) {
+	gatestest.EachRecording(t, os.Getenv("ATLAS_FORM_CALIBRATION"), "testdata", func(row []byte, want string) {
 		result := replayRecordedRow(t, row)
 		if result != want {
 			t.Fatalf("got %s, want %s", result, want)

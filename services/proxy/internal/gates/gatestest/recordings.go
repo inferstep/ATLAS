@@ -1,5 +1,5 @@
-// Package testdata reads the frozen form fixtures for the validator and route replays.
-package testdata
+// Package gatestest reads the frozen form fixtures for the validator and route replays.
+package gatestest
 
 import (
 	"bytes"
