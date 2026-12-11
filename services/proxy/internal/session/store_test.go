@@ -235,7 +235,6 @@ func TestWriteFailureKeepsTheTranscriptAndReportsStoreOff(t *testing.T) {
 	}
 }
 
-// makeDir creates path with exactly mode, whatever the umask of the account is.
 func TestSavedWritesFromAnotherTurnClearTheStoreFailure(t *testing.T) {
 	store := NewStore(Options{DataDir: t.TempDir()})
 	eventMessages := []openai.Message{textMessage("user", "event request")}
@@ -281,6 +280,7 @@ func TestSavedWritesFromAnotherTurnClearTheStoreFailure(t *testing.T) {
 	}
 }
 
+// makeDir creates path with exactly mode, whatever the umask of the account is.
 func makeDir(t *testing.T, path string, mode fs.FileMode) {
 	t.Helper()
 	if err := os.Mkdir(path, mode); err != nil {
