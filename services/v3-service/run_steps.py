@@ -835,8 +835,8 @@ def _enter_repair(ctx, run_pool, task_type):
 
 
 def _failing_candidates(run_pool):
-    """Every pool member that did not pass, easiest first, as the
-    FailingCandidate list repair works on."""
+    """Every pool member that a check ran on and that did not pass, easiest
+    first, as the FailingCandidate list repair works on."""
     failing = [
         FailingCandidate(
             index=c["index"], code=c["code"],

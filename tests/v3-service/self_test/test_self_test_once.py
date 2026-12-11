@@ -4,7 +4,7 @@ Phase 0 generates the verification self-tests; ``verified_sandbox``
 closes over them. Phase 3 used to regenerate an identical set — burning
 tokens — and a retry failure there downgraded a good phase-0 set to
 None, silently weakening repair verification. Phase 3 may only generate
-when phase 0 produced nothing.
+when phase 0 produced nothing and repair has a failing candidate.
 """
 
 import sys
@@ -79,7 +79,7 @@ def _run_pipeline(monkeypatch, self_test_gen):
     service = v3pipeline.V3PipelineService()
     service.self_test_gen = self_test_gen
     service.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None:
+        generate=lambda problem, task_id, llm, num_plans=None, budget_tier=None:
             SimpleNamespace(candidates=["def a():\n    pass\n",
                                         "def b():\n    pass\n",
                                         "def c():\n    pass\n"],
