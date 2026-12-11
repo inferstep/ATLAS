@@ -278,6 +278,7 @@ The 4.0 endpoint reports `format_version` on `GET /version`. Check this value be
 Each saved turn carries the version on its own line in a JSON Lines file.
 
 The turn identifies its session, task, turn and level. Its summary gives the outcome.
+The level of a turn is the level of its first request. A request that falls from Level 1 to Level 0 saves level 0 and one level_down event.
 Requests, stages and verifier scores use the same timing fields as the turn.
 A saved event uses the live envelope with a measured activity in its payload.
 An ordinary record contains only the fields that the format permits.

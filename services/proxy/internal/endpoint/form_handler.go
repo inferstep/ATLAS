@@ -27,7 +27,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
-	h.record.saved.Level = 1
+	h.record.setLevel(1)
 	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream,
 		history: taskHistory(fields.Messages)}
 	defer func() {

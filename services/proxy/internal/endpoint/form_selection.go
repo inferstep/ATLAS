@@ -144,6 +144,7 @@ func (run *formRun) check(candidate *formCandidate) (failures []gates.Failure, e
 func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, number int) (formCandidate, error) {
 	run.levelDown(run.id, "check")
 	if number == 1 {
+		run.record.setLevel(0)
 		return candidate, nil
 	}
 	return run.levelZero(ctx, number+1)
@@ -152,6 +153,7 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
 	run.LoopChecks = false
+	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
 }
 
