@@ -1,0 +1,289 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+const (
+	firstKey     = "client-key-one"
+	serviceToken = "engine-service-token"
+	keyRefusal   = "Run `atlas key` to see the key."
+)
+
+func TestRecordedRequestGetsACompleteReplyAndACompleteStream(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+	endpoint := startEndpoint(t, engine.URL)
+	recording, err := os.ReadFile("../../../../tests/conformance/opencode/2.5.1-read-result.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request map[string]any
+	if err := json.Unmarshal(recording, &request); err != nil {
+		t.Fatal(err)
+	}
+
+	request["stream"] = false
+	delete(request, "stream_options")
+	status, reply := send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, request)
+	var complete struct {
+		Choices []struct {
+			Message      struct{ Content string } `json:"message"`
+			FinishReason string                   `json:"finish_reason"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal([]byte(reply), &complete); err != nil || status != http.StatusOK ||
+		len(complete.Choices) != 1 || complete.Choices[0].Message.Content != "The color is violet." ||
+		complete.Choices[0].FinishReason != "stop" {
+		t.Errorf("stream false: %d %s", status, reply)
+	}
+
+	request["stream"] = true
+	status, reply = send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, request)
+	if status != http.StatusOK || !strings.Contains(reply, "violet") || !strings.HasSuffix(reply, "data: [DONE]\n\n") {
+		t.Errorf("stream true: %d %s", status, reply)
+	}
+}
+
+func TestANewKeyInTheKeyFileReplacesTheOldKeyAtOnce(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+	endpoint := startEndpoint(t, engine.URL)
+
+	status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", "wrong-key", nil)
+	if status != http.StatusUnauthorized || !strings.Contains(reply, keyRefusal) {
+		t.Errorf("wrong key: %d %s", status, reply)
+	}
+	if status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", firstKey, nil); status != http.StatusOK {
+		t.Errorf("first key: %d %s", status, reply)
+	}
+
+	if err := os.WriteFile(endpoint.keyFile, []byte("client-key-two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", firstKey, nil); status != http.StatusUnauthorized {
+		t.Errorf("old key after the change: %d %s", status, reply)
+	}
+	if status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", "client-key-two", nil); status != http.StatusOK {
+		t.Errorf("new key after the change: %d %s", status, reply)
+	}
+
+	// The service token is not a client key, also when the key file holds it.
+	if err := os.WriteFile(endpoint.keyFile, []byte(serviceToken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status, reply := send(t, http.MethodGet, endpoint.url+"/v1/models", serviceToken, nil); status != http.StatusUnauthorized {
+		t.Errorf("service token in the key file: %d %s", status, reply)
+	}
+}
+
+func TestOnlyTheModelListAndTheEventsNeedTheKeyBesideChat(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+	endpoint := startEndpoint(t, engine.URL)
+
+	for path, want := range map[string]int{
+		"/health": http.StatusOK, "/ready": http.StatusOK, "/version": http.StatusOK,
+		"/v1/models": http.StatusUnauthorized, "/events": http.StatusUnauthorized,
+	} {
+		if status, reply := send(t, http.MethodGet, endpoint.url+path, "", nil); status != want {
+			t.Errorf("GET %s without a key: %d %s, want %d", path, status, reply, want)
+		}
+	}
+}
+
+func TestTheRoutesOfTheReferenceClientAreNotServed(t *testing.T) {
+	engine, engineRequests := newFakeEngine(t)
+	endpoint := startEndpoint(t, engine.URL)
+
+	for _, route := range []string{"POST /v1/agent", "POST /cancel", "POST /v1/permission", "GET /workspace"} {
+		method, path, _ := strings.Cut(route, " ")
+		status, reply := send(t, method, endpoint.url+path, firstKey, nil)
+		if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d %s, want 404 or 405", route, status, reply)
+		}
+	}
+	if got := engineRequests(); len(got) != 0 {
+		t.Errorf("the engine received %v, want no request", got)
+	}
+}
+
+func TestSIGTERMEndsAnOpenEventStreamAndExitsWithStatusZero(t *testing.T) {
+	engine, _ := newFakeEngine(t)
+	endpoint := startEndpoint(t, engine.URL)
+	req, err := http.NewRequest(http.MethodGet, endpoint.url+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+firstKey)
+	events, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.Body.Close()
+	if line, err := bufio.NewReader(events.Body).ReadString('\n'); err != nil || line != ": connected\n" {
+		t.Fatalf("event stream began with %q, %v", line, err)
+	}
+
+	started := time.Now()
+	if err := endpoint.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := endpoint.cmd.Wait(); err != nil {
+		t.Errorf("exit after SIGTERM: %v, want status 0", err)
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Errorf("the endpoint took %v to stop; the open event stream held it", elapsed)
+	}
+}
+
+// newFakeEngine answers like the engine, and lists the requests that it received.
+func newFakeEngine(t *testing.T) (*httptest.Server, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var received []string
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		received = append(received, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer "+serviceToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var chat struct{ Stream bool }
+		switch r.URL.Path {
+		case "/health":
+		case "/v1/models":
+			io.WriteString(w, `{"object":"list","data":[{"id":"engine-model"}]}`)
+		case "/props":
+			io.WriteString(w, `{"default_generation_settings":{"n_ctx":8192}}`)
+		case "/v1/chat/completions":
+			if json.NewDecoder(r.Body).Decode(&chat) == nil && chat.Stream {
+				w.Header().Set("Content-Type", "text/event-stream")
+				io.WriteString(w, "data: "+`{"choices":[{"index":0,"delta":{"role":"assistant","content":"The color is violet."}}]}`+"\n\n"+
+					"data: "+`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\n"+
+					"data: "+`{"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14}}`+"\n\n"+
+					"data: [DONE]\n\n")
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"choices":[{"index":0,"message":{"role":"assistant","content":"The color is violet."},"finish_reason":"stop"}],`+
+				`"usage":{"prompt_tokens":9,"completion_tokens":5,"total_tokens":14}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(engine.Close)
+	return engine, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), received...)
+	}
+}
+
+type endpointProcess struct {
+	cmd     *exec.Cmd
+	url     string
+	keyFile string
+}
+
+// startEndpoint builds the command and starts it on a free port, with the key files in a temporary folder.
+// When the test ends, it stops the command and checks that its output holds no key.
+func startEndpoint(t *testing.T, engineURL string) endpointProcess {
+	t.Helper()
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "atlas-endpoint")
+	if out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	keyFile, tokenFile := filepath.Join(dir, "endpoint-key"), filepath.Join(dir, "service-token")
+	if err := os.WriteFile(keyFile, []byte(firstKey), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tokenFile, []byte(serviceToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	listener.Close()
+
+	var output bytes.Buffer
+	cmd := exec.Command(binary)
+	cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_INFERENCE_URL="+engineURL, "ATLAS_SERVICE_TOKEN_FILE="+tokenFile,
+		"ATLAS_ENDPOINT_KEY_FILE="+keyFile, "ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT="+port)
+	cmd.Stdout, cmd.Stderr = &output, &output
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			_ = cmd.Wait()
+		}
+		for _, key := range []string{firstKey, "client-key-two", serviceToken} {
+			if strings.Contains(output.String(), key) {
+				t.Errorf("the output of the endpoint holds a key:\n%s", output.String())
+			}
+		}
+	})
+
+	url := "http://127.0.0.1:" + port
+	waitForHealth(t, url)
+	return endpointProcess{cmd: cmd, url: url, keyFile: keyFile}
+}
+
+func waitForHealth(t *testing.T, url string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if resp, err := http.Get(url + "/health"); err == nil {
+			resp.Body.Close()
+			return
+		}
+	}
+	t.Fatalf("the endpoint did not answer /health in 10 seconds")
+}
+
+// send sends one request with the client key, when key is not empty, and gives the status and the body of the reply.
+func send(t *testing.T, method, url, key string, body any) (int, string) {
+	t.Helper()
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequest(method, url, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	reply, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(reply)
+}
