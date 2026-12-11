@@ -124,6 +124,21 @@ Only conclusive grades enter the intervals, per-kind rates, repeat comparisons a
 With zero conclusive grades, the rate and interval are both null.
 An arm comparison needs a conclusive grade in each arm.
 
+For example, consider four invented attempts:
+
+| Attempt | Grader result | Conclusive check? |
+| --- | --- | --- |
+| A | PASS | Yes |
+| B | FAIL | Yes |
+| C | UNCHECKED | No |
+| D | INDETERMINATE | No |
+
+There are two conclusive checks and one pass, so the measured pass rate is
+`passed / graded = 1 / 2 = 50%`. UNCHECKED means no verdict was recorded;
+INDETERMINATE means the grader could not establish a verdict. Neither is a PASS or FAIL,
+so neither enters the denominator. These counts match
+[`test_report_excludes_non_verdicts_from_rates_and_comparisons`](../../tests/e2e/test_eval_driver.py).
+
 It names no task and quotes no task text, so only this output goes back to
 development.
 
