@@ -148,10 +148,12 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
     {"code": "x", "gates_passed": True, "score": 0, "deliver_threshold": "0"},
     {"code": "x", "gates_passed": True, "score": 0},
     {"code": "x", "gates_passed": True, "verdict": "ok"},
+    {"code": "x", "gates_passed": True, "score": 10**400, "deliver_threshold": 0},
 ], ids=["string", "list", "null", "code missing", "code not a string", "gates_passed missing",
         "gates_passed not a boolean", "score boolean", "score NaN", "score Infinity",
         "score string", "threshold boolean", "threshold NaN", "threshold -Infinity",
-        "threshold string", "score without threshold", "unknown key"])
+        "threshold string", "score without threshold", "unknown key",
+        "score too large for a float"])
 def test_a_bad_first_reply_is_refused(recorded, first_reply):
     # json.dumps writes NaN and Infinity as bare words, which json.loads reads back.
     body = {"file_path": "solution.py", "user_message": TASK, "first_reply": first_reply}
