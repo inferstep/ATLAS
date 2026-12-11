@@ -656,6 +656,25 @@ def check_typed_match():
     assert typed_order(regions, query, None) == [0, 1]
 
 
+def check_graph_step():
+    # (c) Graph step: the hit is a write of table.py. A read of the same file has no word of the query,
+    # and gets half of the score of the hit. An item with no link gets no score.
+    hit = full_item(1, 1, {"tool": "write", "input": {"path": "table.py", "content": "price list"}, "output": ""})
+    same_file = full_item(1, 2, {"tool": "read", "input": {"path": "table.py"}, "output": "nothing here"})
+    no_link = full_item(1, 3, {"tool": "read", "input": {"path": "other.py"}, "output": "nothing here"})
+    owners = [hit, same_file, no_link]
+    scores = graph_scores([item["text"] for item in owners], "price", owners)
+    assert scores[0] > 0
+    assert scores[1] == scores[0] / 2
+    assert 2 not in scores
+    # A link by a name: one item defines the name, the other uses it.
+    definer = full_item(1, 4, {"tool": "read", "input": {"path": "a.py"}, "output": "def slugify_title(): pass"})
+    user = full_item(1, 5, {"tool": "shell", "input": {"command": "grep slugify_title"}, "output": ""})
+    assert linked(definer, user)
+    assert linked(user, definer)
+    assert not linked(user, no_link)
+
+
 def self_check():
     shell = {"tool": "shell", "input": {"command": "ls tests"}, "output": "", "failed": False}
     read = {"tool": "read", "input": {"path": "notes.py"}, "output": "def old_marker_name(): pass", "failed": False}
@@ -667,37 +686,34 @@ def self_check():
     for position, names, users, items, task_start, turn in session_turns(events):
         if position == len(events) - 1:
             break       # the session before the last output
-    assert names == set() and turn == 9 and len(items) == 8
+    assert names == set()
+    assert turn == 9
+    assert len(items) == 8
 
     # (a) The long result does not fit: the packet of the full method fills the cap and is not above it.
     full = full_method(users, items, task_start, turn, text_order)
-    assert CAP // 2 < full["chars"] <= CAP and "row_number" in full["parts"]["old"]
+    assert CAP // 2 < full["chars"] <= CAP
+    assert "row_number" in full["parts"]["old"]
 
     # (d) The read of turn 1 is older than the complete copy of turn 2: it is superseded.
     # The query has its name, but the full method does not select it. The rank alone does.
-    assert is_superseded(items[0], newest_full_copies(items)) and "old_marker_name" in method_query(users, items)
+    assert is_superseded(items[0], newest_full_copies(items))
+    assert "old_marker_name" in method_query(users, items)
     old_definition = "def old_marker_name"
-    assert old_definition not in full["text"] and "def new_marker_name" in full["text"]
-    assert not full[SUPERSEDED_SELECTED] and not full[SUPERSEDED_RECENT]
+    assert old_definition not in full["text"]
+    assert "def new_marker_name" in full["text"]
+    assert not full[SUPERSEDED_SELECTED]
+    assert not full[SUPERSEDED_RECENT]
     control = rank_only(users, items, turn)
-    assert old_definition in control["text"] and control[SUPERSEDED_SELECTED] and control["stale"] == 1
+    assert old_definition in control["text"]
+    assert control[SUPERSEDED_SELECTED]
+    assert control["stale"] == 1
     # In turn 3 the superseded read is in the last turns.
     assert turn_scope(users[:1], items[:2], 3)[SUPERSEDED_RECENT]
 
     check_typed_match()
 
-    # (c) Graph step: the hit is a write of table.py. A read of the same file has no word of the query,
-    # and gets half of the score of the hit. An item with no link gets no score.
-    hit = full_item(1, 1, {"tool": "write", "input": {"path": "table.py", "content": "price list"}, "output": ""})
-    same_file = full_item(1, 2, {"tool": "read", "input": {"path": "table.py"}, "output": "nothing here"})
-    no_link = full_item(1, 3, {"tool": "read", "input": {"path": "other.py"}, "output": "nothing here"})
-    owners = [hit, same_file, no_link]
-    scores = graph_scores([item["text"] for item in owners], "price", owners)
-    assert scores[0] > 0 and scores[1] == scores[0] / 2 and 2 not in scores
-    # A link by a name: one item defines the name, the other uses it.
-    definer = full_item(1, 4, {"tool": "read", "input": {"path": "a.py"}, "output": "def slugify_title(): pass"})
-    user = full_item(1, 5, {"tool": "shell", "input": {"command": "grep slugify_title"}, "output": ""})
-    assert linked(definer, user) and linked(user, definer) and not linked(user, no_link)
+    check_graph_step()
 
     # (e) Static embeddings: the order is the cosine of the mean word vectors, not the shared words.
     with tempfile.TemporaryDirectory() as folder:
@@ -715,7 +731,8 @@ def self_check():
     one_need = [events[:5] + [("turn", [dict(shell, input={"command": "grep old_marker_name"})])]]
     # Three outputs have one need each: notes.py two times, then old_marker_name. The requests have these names.
     totals = count_arms(one_need, table)
-    assert totals[TURN_SCOPE]["packets"] == 3 and totals[TURN_SCOPE]["names"] == 3
+    assert totals[TURN_SCOPE]["packets"] == 3
+    assert totals[TURN_SCOPE]["names"] == 3
     assert totals[TEXT_MATCH][NAMES_FOUND] == 3
     assert arms_table(one_need, table)[2] == "| turn scope | 3 | 3 | 3 | 0 | 1 | 3 |"
 

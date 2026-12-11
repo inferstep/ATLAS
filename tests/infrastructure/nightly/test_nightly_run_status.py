@@ -262,8 +262,8 @@ def test_a_run_that_did_not_take_place_or_whose_report_does_not_hold_gets_no_sta
 
 SESSIONS = "3 of 3 sessions with no harness defect"
 # A run that ended when a service was not whole after the start of the stack.
-NOT_WHOLE = dict(result="failed: a service was not whole when the stack had started: x", tasks=None, tests=None,
-                 step="ask the services whether they are whole")
+NOT_WHOLE = {"result": "failed: a service was not whole when the stack had started: x", "tasks": None, "tests": None,
+             "step": "ask the services whether they are whole"}
 
 
 @pytest.mark.parametrize("report, state, said", [

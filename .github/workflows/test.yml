@@ -366,8 +366,10 @@ jobs:
 
       - name: ruff check
         # The rules are in pyproject.toml ([tool.ruff.lint]): Pyflakes for real
-        # bugs, swallowed exceptions, complexity over 15, and suppression
-        # markers that no finding uses. The gate lints scripts/ as well.
+        # bugs, swallowed exceptions, complexity over 15, suppression markers
+        # that no finding uses, a dict(), list() or tuple() call where a
+        # literal does (C408), and an assert that joins checks with "and"
+        # (PT018). The gate lints scripts/ as well.
         run: |
           pip install --require-hashes -r .github/requirements/ci.txt
           python scripts/ci/production-readiness.py --only ruff

@@ -55,9 +55,13 @@ def self_check():
     look = Result("read", {}, "ok")
     run = Result("shell", {}, "ok")
     counts = replay(["user", look, look, look, run, run])
-    assert counts["steps"] == 5 and counts["look"] == 3 and counts["run"] == 2
-    assert counts["hints"] == 3 and counts["correct"] == 1
-    assert counts[BASELINE_CORRECT] == 2 and counts[BASELINE_ANSWERS] == 4
+    assert counts["steps"] == 5
+    assert counts["look"] == 3
+    assert counts["run"] == 2
+    assert counts["hints"] == 3
+    assert counts["correct"] == 1
+    assert counts[BASELINE_CORRECT] == 2
+    assert counts[BASELINE_ANSWERS] == 4
     assert replay([look])["hints"] == 0
     assert replay(["user"])["steps"] == 0
 

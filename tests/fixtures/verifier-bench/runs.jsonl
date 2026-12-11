@@ -1,0 +1,3 @@
+{"run":"t1-A-s1","task":"t1","seed":1,"arm":"A","status":"ok","requests_file":"requests/t1-A-s1.jsonl"}
+{"run":"t2-A-s1","task":"t2","seed":1,"arm":"A","status":"ok","requests_file":"requests/t2-A-s1.jsonl"}
+{"run":"t3-A-s1","task":"t3","seed":1,"arm":"A","status":"ok","requests_file":"requests/t3-A-s1.jsonl"}

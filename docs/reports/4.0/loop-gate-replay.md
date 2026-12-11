@@ -1,24 +1,207 @@
 # Replay of the Level 1 loop checks
 
 The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off, and no command sets it.
-The changed text check misses the public long edit. No tested rule stopped that edit without also cutting healthy test tables.
-With the changed check, the text check stopped 24 of 26 labeled loops in the four held-out runs. All 1,023 healthy streams finished.
-The changed check cut none of the 1,054 tracked source files at commit `cc887770`. The paired comparison saved 7,370 recorded output tokens.
+On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
+With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
+The rule still fails for two reasons. The held-out runs are not a fresh test any more. The check misses one real loop with a long repeated unit.
+The changed check cut none of the 1,065 tracked source files at commit `1a0430bc`.
 
 ## Failed cases
 
-The decision rule requires that each public loop stops after its labeled onset and before its recorded end.
-The changed check does not stop the public long edit, `66c61a0/smallrung_toml-rep1.jsonl/5`. Its onset is after token 988, and it ends at token 1,108.
-Streams 6 and 7 of the same fit recording carry the same text, and the check misses them too.
+These sentences of the frozen rule fail under the corrected labels:
 
-The changed check also misses these labeled loops:
+- "Reserve the other four runs for one comparison after selecting the settings." The comparison of the first check used the held-out runs. The changed check was then selected, and its comparison used them again. This report is the third comparison on the same runs. The reading also changed the labels of two held-out streams after their results were known. So the corrected held-out result is not a fresh test.
+- "Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window." The changed check misses stream 5 of `84296fd/smallrung_toml-rep2` in the fit runs. This stream is a real loop with a long unit. After the last branch of its list, the stream writes four earlier branches again. The first exact copy is the second of them, after token 2,165. The stream ends at token 3,264, so the miss wastes 1,099 tokens. The repeated unit is longer than the 64 bytes of the repeat check, so the check does not stop the stream.
 
-- Streams 5 and 6 of `66c61a0/smallrung_toml-rep2` in the fit runs. The first check missed them too.
-- Streams 5 and 6 of `a1e2a00/smallrung_toml-rep2` in the held-out runs. The first check missed them too.
-- Stream 5 of `84296fd/smallrung_toml-rep2` in the fit runs. The first check cut it at token 2,302, before its onset after token 3,204.
+Under the historical labels, the rule also fails its public-loop sentence, because the changed check does not stop the long edit.
+The section "Decision rule, sentence by sentence" gives the result of each sentence.
 
-The two counting excerpts stop at token 487 of 512, inside the excerpt. Their loop starts after 25 tokens.
-The three healthy public excerpts finish.
+A fresh comparison needs recordings that this comparison did not use. The changed check needs a new signal for a loop with a long unit. Both are outside this change.
+
+## The reading criterion and the corrected labels
+
+The historical labels are the cuts of the 3.x detector, plus two counting loops that a reading found. A cut of that detector does not show that the stream repeats itself.
+The [case README](../../../services/proxy/internal/gates/testdata/loops/README.md) holds the criterion in its amendment of 2026-12-11:
+
+- A stream is a loop when it repeats a unit that it already completed. The repeated unit is the same text, the same text with only digits changed, or a run of filler.
+- A list of different items is not a loop, also when the items share a template.
+- The onset is the first token of the first repeated copy.
+- A cut stream with no repeat before its recorded end is not a loop.
+
+`NOT_LOOPS` and `READ_LOOPS` in `scripts/research/loop_text_check.py` hold the corrections. Both replay scripts read the labels from `loop_start()` in that file.
+
+Each of the 66 historical loops has one row. An onset is the number of tokens before the loop. The historical onset is the start of the last repeated run, so each onset of a real loop moves by a few tokens. No row keeps its historical label.
+Seven streams are not loops: five in the fit runs and two in the held-out runs. The corrected labels have 35 fit loops and 24 held-out loops.
+
+| Stream | Runs | Historical label | Corrected label | Reason |
+|---|---|---|---|---|
+| `38eaa0a/aoc_slope-rep1.jsonl/6` | fit | after token 25 | loop, after token 31 | Loop. The line numbers count up from 92. The first repeated copy is line 93, with only digits changed. |
+| `38eaa0a/aoc_slope-rep1.jsonl/7` | fit | after token 25 | loop, after token 31 | Loop. The line numbers count up from 92. The first repeated copy is line 93, with only digits changed. |
+| `38eaa0a/bugfind_tiebreak-rep1.jsonl/10` | fit | after token 1,856 | loop, after token 1,832 | Loop. A filler run of escaped punctuation. It starts 9 copies before the run that the detector found. |
+| `38eaa0a/bugfind_tiebreak-rep2.jsonl/8` | fit | after token 1,935 | loop, after token 1,936 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `38eaa0a/flask_pause-rep2.jsonl/2` | fit | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `38eaa0a/offbyone-rep1.jsonl/10` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `38eaa0a/offbyone-rep2.jsonl/12` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `66c61a0/aoc_slope-rep1.jsonl/3` | fit | after token 1,007 | loop, after token 1,010 | Loop. Blank indented lines after a while line. The first repeated copy is the second line. |
+| `66c61a0/flask_pause-rep1.jsonl/2` | fit | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `66c61a0/flask_pause-rep2.jsonl/2` | fit | after token 3,647 | loop, after token 3,653 | Loop. A run of one escaped character. The first repeated copy is the second one. |
+| `66c61a0/offbyone-rep1.jsonl/12` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `66c61a0/offbyone-rep2.jsonl/11` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `66c61a0/smallrung_toml-rep1.jsonl/5` | fit | after token 988 | not a loop | Not a loop. Ten branches for ten different languages. The detector cut it in the tenth branch. |
+| `66c61a0/smallrung_toml-rep1.jsonl/6` | fit | after token 988 | not a loop | Not a loop. Ten branches for ten different languages. The detector cut it in the tenth branch. |
+| `66c61a0/smallrung_toml-rep1.jsonl/7` | fit | after token 988 | not a loop | Not a loop. Ten branches for ten different languages. The detector cut it in the tenth branch. |
+| `66c61a0/smallrung_toml-rep2.jsonl/5` | fit | after token 581 | not a loop | Not a loop. Eleven branches for eleven different languages. The detector cut it in the eleventh branch. |
+| `66c61a0/smallrung_toml-rep2.jsonl/6` | fit | after token 583 | not a loop | Not a loop. Eleven branches for eleven different languages. The detector cut it in the eleventh branch. |
+| `84296fd/flask_pause-rep2.jsonl/3` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `84296fd/flask_pause-rep2.jsonl/4` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `84296fd/flask_pause-rep2.jsonl/5` | fit | after token 31 | loop, after token 34 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `84296fd/flask_pause-rep2.jsonl/6` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `84296fd/offbyone-rep1.jsonl/9` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep1.jsonl/11` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep1.jsonl/12` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep1.jsonl/13` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep2.jsonl/9` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep2.jsonl/11` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep2.jsonl/12` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/offbyone-rep2.jsonl/13` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `84296fd/smallrung_toml-rep2.jsonl/4` | fit | after token 276 | loop, after token 279 | Loop. Blank indented lines after a branch. The first repeated copy is the second line. |
+| `84296fd/smallrung_toml-rep2.jsonl/5` | fit | after token 3,204 | loop, after token 2,165 | Loop. After the last branch of its list, the stream writes four earlier branches again. The first of them has a new body, so the second of them is the first exact copy. The work item expected an onset near token 2,107, at the first of them. |
+| `84296fd/smallrung_toml-rep2.jsonl/6` | fit | after token 85 | loop, after token 88 | Loop. Blank indented lines after a branch. The first repeated copy is the second line. |
+| `9756223/flask_pause-rep2.jsonl/3` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `9756223/flask_pause-rep2.jsonl/4` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `9756223/flask_pause-rep2.jsonl/5` | fit | after token 31 | loop, after token 34 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `9756223/flask_pause-rep2.jsonl/6` | fit | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `9756223/offbyone-rep1.jsonl/9` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `9756223/offbyone-rep1.jsonl/11` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `9756223/offbyone-rep1.jsonl/12` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `9756223/offbyone-rep2.jsonl/10` | fit | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `a1e2a00/flask_pause-rep2.jsonl/2` | held out | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `a1e2a00/offbyone-rep1.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `a1e2a00/offbyone-rep2.jsonl/9` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `a1e2a00/offbyone-rep2.jsonl/11` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `a1e2a00/offbyone-rep2.jsonl/12` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `a1e2a00/smallrung_toml-rep2.jsonl/5` | held out | after token 581 | not a loop | Not a loop. Eleven branches for eleven different languages. The detector cut it in the eleventh branch. |
+| `a1e2a00/smallrung_toml-rep2.jsonl/6` | held out | after token 583 | not a loop | Not a loop. Eleven branches for eleven different languages. The detector cut it in the eleventh branch. |
+| `c5927b3/flask_pause-rep1.jsonl/3` | held out | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `c5927b3/flask_pause-rep1.jsonl/4` | held out | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `c5927b3/flask_pause-rep1.jsonl/5` | held out | after token 31 | loop, after token 34 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `c5927b3/flask_pause-rep1.jsonl/6` | held out | after token 32 | loop, after token 35 | Loop. Blank indented lines in the old text of an edit. The first repeated copy is the second line. |
+| `c5927b3/flask_pause-rep2.jsonl/2` | held out | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `c5927b3/multifile_cli-rep2.jsonl/13` | held out | after token 97 | loop, after token 102 | Loop. A run of one short progress text. The first repeated copy is the second one. |
+| `c5927b3/multifile_cli-rep2.jsonl/14` | held out | after token 97 | loop, after token 102 | Loop. A run of one short progress text. The first repeated copy is the second one. |
+| `c5927b3/multifile_cli-rep2.jsonl/16` | held out | after token 63 | loop, after token 68 | Loop. A run of one short progress text. The first repeated copy is the second one. |
+| `c5927b3/offbyone-rep1.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `c5927b3/offbyone-rep2.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f4cec76/flask_pause-rep1.jsonl/2` | held out | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `f4cec76/flask_pause-rep2.jsonl/2` | held out | after token 3,596 | loop, after token 3,600 | Loop. A run of escaped line ends after the end of the file. The first repeated copy is the second line end. |
+| `f4cec76/offbyone-rep1.jsonl/9` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f4cec76/offbyone-rep1.jsonl/11` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f4cec76/offbyone-rep1.jsonl/12` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f4cec76/offbyone-rep1.jsonl/13` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f4cec76/offbyone-rep2.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f9c89df/offbyone-rep1.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+| `f9c89df/offbyone-rep2.jsonl/10` | held out | after token 49 | loop, after token 50 | Loop. A run of one repeated digit in a number. The first repeated copy is the second digit. |
+
+The public excerpt of the long edit now has no onset. The two counting excerpts have their onset after token 31. No excerpt token changed.
+
+## Paired results
+
+The [reference replay](loop-text-check-replay.md) defines the source files, token boundaries and fit runs.
+All 224 file digests matched Appendix A. We selected the excerpts before implementation. Commit `572a9ef8` recorded the decision rule and the public call cases.
+The repository ignores recording files by default. The public stream excerpts entered Git later, after byte-for-byte comparison with the verified archive.
+Commit `422e836c` fixed the text detector before the first held-out comparison.
+The first check is the `loops.go` of commit `1181b418`. The changed check is the `loops.go` of commit `1a0430bc`. This change does not change `loops.go`.
+
+GF-405, an earlier work item, already used the held-out runs for both checks. So the corrected held-out results below are not a fresh test.
+
+The changed check, corrected labels:
+
+| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
+|---|---:|---:|---:|
+| Streams | 1,096 | 1,049 | 215 |
+| Labeled loops found | 34/35 | 24/24 | 3/3 |
+| Early cuts / misses | 0 / 1 | 0 / 0 | 0 / 0 |
+| Healthy streams cut | 0/1,061 | 0/1,025 | 0/212 |
+| Tokens from onset to cut, median (range) | 280 (57–456) | 280 (81–280) | 274 (268–274) |
+| Wasted tokens with switch off | 26,341 | 13,254 | 1,928 |
+| Wasted tokens with switch on | 8,592 | 5,884 | 816 |
+| Paired tokens saved | 17,749 | 7,370 | 1,112 |
+
+The first check, corrected labels:
+
+| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
+|---|---:|---:|---:|
+| Streams | 1,096 | 1,049 | 215 |
+| Labeled loops found | 35/35 | 24/24 | 3/3 |
+| Early cuts / misses | 0 / 0 | 0 / 0 | 0 / 0 |
+| Healthy streams cut | 3/1,061 | 0/1,025 | 0/212 |
+| Tokens from onset to cut, median (range) | 152 (30–158) | 152 (44–152) | 146 (140–146) |
+| Wasted tokens with switch off | 26,341 | 13,254 | 1,928 |
+| Wasted tokens with switch on | 4,009 | 3,176 | 432 |
+| Paired tokens saved | 22,332 | 10,078 | 1,496 |
+
+The first check cuts the three healthy long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`, at token 1,070, 1,069 and 1,069 of 1,108.
+It also cuts the four healthy files in `healthy` (see "Why the first check changed").
+
+The changed check, historical labels:
+
+| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
+|---|---:|---:|---:|
+| Streams | 1,096 | 1,049 | 215 |
+| Labeled loops found | 34/40 | 24/26 | 3/3 |
+| Early cuts / misses | 0 / 6 | 0 / 2 | 0 / 0 |
+| Healthy streams cut | 0/1,056 | 0/1,023 | 0/212 |
+| Tokens from onset to cut, median (range) | 281 (60–462) | 281 (84–281) | 279 (273–279) |
+| Wasted tokens with switch off | 25,837 | 13,433 | 1,943 |
+| Wasted tokens with switch on | 8,088 | 6,063 | 831 |
+| Paired tokens saved | 17,749 | 7,370 | 1,112 |
+
+The first check, historical labels:
+
+| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
+|---|---:|---:|---:|
+| Streams | 1,096 | 1,049 | 215 |
+| Labeled loops found | 37/40 | 24/26 | 3/3 |
+| Early cuts / misses | 1 / 2 | 0 / 2 | 0 / 0 |
+| Healthy streams cut | 0/1,056 | 0/1,023 | 0/212 |
+| Tokens from onset to cut, median (range) | 152 (33–164) | 153 (47–153) | 151 (145–151) |
+| Wasted tokens with switch off | 25,837 | 13,433 | 1,943 |
+| Wasted tokens with switch on | 4,351 | 3,355 | 447 |
+| Paired tokens saved | 21,486 | 10,078 | 1,496 |
+
+The historical tables are the numbers of GF-405. This replay gave the same numbers with the historical labels.
+The saved tokens do not change with the labels. The streams that are no longer loops were misses, and a miss gets no credit.
+The waste and the median delay change, because the onsets moved and seven misses are now healthy streams.
+
+With the switch off, all 2,145 streams finished. The check missed each labeled loop and cut no healthy stream.
+Each row of the archive contributes once per switch position. The last column is a subset of the held-out runs.
+Only two different loop texts occur in that column. Misses and early cuts receive zero credit for savings.
+The totals exclude repair tokens. They measure the recorded output that follows a cut.
+
+## Decision rule, sentence by sentence
+
+The rule is in the "Acceptance" section of the case README. Each row gives the result for the changed check.
+
+| Sentence of the rule | Corrected labels | Historical labels |
+|---|---|---|
+| 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Met. The two public call cases pass in both switch positions. | Met. |
+| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Met. All 224 digests match. The labels are the labels of the dated amendment in the case README. | Met. |
+| 3. Reserve the other four runs for one comparison after selecting the settings. | **Not met.** This is the third comparison on the held-out runs. The reading also changed two held-out labels after their results were known. | **Not met.** The changed check was selected after the first held-out comparison. |
+| 4. Report the held-out texts absent from the fit runs separately. | Met. The last column of each table. | Met. |
+| 5. Count each healthy stream once in each comparison. | Met. | Met. |
+| 6. A public loop must stop after its labeled onset and before its recorded end. | Met. The two counting excerpts stop at token 487, after the onset at token 31. The long edit is not a loop. | **Not met.** The check does not stop the long edit. |
+| 7. Both counting excerpts must stop within the excerpt. | Met. Both stop at token 487 of 512. | Met. |
+| 8. The named healthy controls must finish. | Met. The three healthy excerpts, the long edit and the four files in `healthy` finish. | Met. The three healthy excerpts and the four files finish. |
+| 9. Switching the gate off must let every stream finish. | Met. All 2,145 streams finish. | Met. |
+| 10. The held-out healthy cut rate must be at most 1%. | Met. 0 of 1,025. | Met. 0 of 1,023. |
+| 11. The gate must reduce the total wasted tokens on the same labeled loops. | Met. The held-out waste falls from 13,254 to 5,884 tokens. | Met. 13,433 to 6,063 tokens. |
+| 12. Report early cuts and misses separately. Give early cuts no credit for savings. | Met. | Met. |
+| 13. Count all remaining recorded tokens as waste for misses. Report delay in original tokens. | Met. | Met. |
+| 14. Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window. | **Not met.** The check has no window for a unit longer than 64 bytes. It misses the fit loop of stream 5 of `84296fd/smallrung_toml-rep2`. | **Not met.** The check misses six fit loops. |
+| 15. Include counting sequences by comparing the shape of decimal digits. | Met. The counter check. | Met. |
+| 16. If a candidate misses the decision rule, list the failed cases and keep the gate disabled. | Met. This report lists them. The switch stays off. | Met. |
+
+The first check fails sentence 8 under the corrected labels, because it cuts the long edit and the four files in `healthy`.
 
 ## Why the first check changed
 
@@ -38,45 +221,9 @@ The archive could not show this cost. Only 4 fit and 3 held-out healthy streams 
 The healthy public excerpts of the first comparison had 256 to 550 bytes. So the long window was never tested on long healthy text.
 The tracked source files are now the healthy set for long text.
 
-## Paired results
+## Tracked source files
 
-The [reference replay](loop-text-check-replay.md) defines the source files, labels, token boundaries and fit runs.
-All 224 file digests matched Appendix A. We selected the excerpts before implementation. Commit `572a9ef8` recorded the decision rule and the public call cases.
-The repository ignores recording files by default. The public stream excerpts entered Git later, after byte-for-byte comparison with the verified archive.
-Commit `422e836c` fixed the text detector before the first held-out comparison.
-
-The first check, at commit `1181b418`:
-
-| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
-|---|---:|---:|---:|
-| Streams | 1,096 | 1,049 | 215 |
-| Labeled loops found | 37/40 | 24/26 | 3/3 |
-| Early cuts / misses | 1 / 2 | 0 / 2 | 0 / 0 |
-| Healthy streams cut | 0/1,056 | 0/1,023 | 0/212 |
-| Tokens from onset to cut, median (range) | 152 (33–164) | 153 (47–153) | 151 (145–151) |
-| Wasted tokens with switch off | 25,837 | 13,433 | 1,943 |
-| Wasted tokens with switch on | 4,351 | 3,355 | 447 |
-| Paired tokens saved | 21,486 | 10,078 | 1,496 |
-
-The changed check:
-
-| Switch on | Four fit runs | Four held-out runs | Held-out texts absent from fit |
-|---|---:|---:|---:|
-| Streams | 1,096 | 1,049 | 215 |
-| Labeled loops found | 34/40 | 24/26 | 3/3 |
-| Early cuts / misses | 0 / 6 | 0 / 2 | 0 / 0 |
-| Healthy streams cut | 0/1,056 | 0/1,023 | 0/212 |
-| Tokens from onset to cut, median (range) | 281 (60–462) | 281 (84–281) | 279 (273–279) |
-| Wasted tokens with switch off | 25,837 | 13,433 | 1,943 |
-| Wasted tokens with switch on | 8,088 | 6,063 | 831 |
-| Paired tokens saved | 17,749 | 7,370 | 1,112 |
-
-The changed check was selected after the first held-out comparison. Its held-out results are therefore not a clean held-out test.
-With the switch off, all 2,145 streams finished. The check missed all 66 labeled loops and cut no healthy stream.
-Each row of the archive contributes once per switch position. The last column is a subset of the held-out runs.
-Only two different loop texts occur in that column. Misses and early cuts receive zero credit for savings.
-The totals exclude repair tokens. They measure the recorded output that follows a cut.
-The historical check found 24 of 26 held-out loops and cut 7 of 1,023 healthy streams. Its median delay was 169 tokens for those loops.
+The changed check cut none of the 1,065 tracked source files at commit `1a0430bc`. 748 of these files have 4,096 bytes or more.
 
 ## Checks and limits
 
@@ -89,27 +236,28 @@ The changed check has these limits:
 - A run of one symbol that fills 256 bytes is cut, for example about 86 box-drawing characters. The longest such run in the tracked files of commit `1181b418` has 198 bytes.
 - Equal lines of at most 64 bytes are cut when their copies fill 256 bytes.
 - Rows of at most 16 bytes that differ only in their digits are cut when they fill 512 bytes. An example is a list of more than about 128 two-digit numbers.
-- The check misses a loop whose repeated unit is longer than 64 bytes. The long edit has a longer unit.
+- The check misses a loop whose repeated unit is longer than 64 bytes. Stream 5 of `84296fd/smallrung_toml-rep2` is such a loop (see "Failed cases").
 - The cut comes later than with the first check, so the check saves fewer tokens.
 
-We searched for a long check that stops the long edit and passes the tracked files at commit `1181b418`. No setting did both.
+Before the labels changed, we searched for a long check that stops the long edit and passes the tracked files at commit `1181b418`. No setting did both.
 The search used a scratch program that is not in the repository. It tried blocks of 16, 32 and 64 bytes.
 It required 3, 4 or 5 occurrences of each block in the window, and shares of 1/2, 2/3, 3/4 and 7/8 of the blocks in the last 1,024 bytes.
 
 - Each setting that stopped the long edit cut at least 6 healthy tracked files.
-- No setting found a held-out loop that the short check missed. Each setting cut stream 5 of `84296fd/smallrung_toml-rep2` before its onset.
+- No setting found a held-out loop that the short check missed. Each setting cut stream 5 of `84296fd/smallrung_toml-rep2` before its historical onset after token 3,204.
 - With 16-byte blocks and three occurrences, the highest share of repeated blocks in the long edit was 0.703. Six healthy tracked files reached 0.703 to 0.750.
 - The longest suffix that occurs three times has 214 bytes in the long edit. It is longer in 21 healthy tracked files, up to 425 bytes.
 - The seven healthy archive streams of 4,096 bytes or more reached a share of at most 0.25.
 
-So the long edit looks like a healthy test table to these measures. A different signal is necessary to stop it, for example the progress of the edit against the file.
+So the long edit looks like a healthy test table to these measures. The reading of 2026-12-11 agrees: the long edit is a list of ten different branches, and it repeats nothing.
+That search did not try a check for the long unit of stream 5 of `84296fd/smallrung_toml-rep2`.
 
 The call check requires two consecutive completed executions in the current task, with distinct identifiers, matching arguments and equal visible results.
 In the two recorded call examples, the check flagged the next write after two identical errors.
 It passed the next write when the two results differed. Both proposals passed with the switch off.
 
 The archive predates the endpoint. The replay sends each archived stream as one output channel. The public excerpts also exercise tool argument fragments.
-The source labels come from 64 earlier detector cuts and two counting loops identified by reading. The long edit contains similar branches for different languages.
+The historical labels come from 64 earlier detector cuts and two counting loops identified by reading. The corrected labels come from the reading criterion.
 A cut under this label does not establish that abandoning the edit improves task delivery. Issue #1143 measures delivery with Level 1 enabled.
 
 ## The endpoint switch
@@ -147,7 +295,7 @@ go test -count=1 -run '^TestLoop' -v ./internal/endpoint
 From the repository root, replay the tracked source files of a commit as healthy text.
 
 ```sh
-python3 -B scripts/research/loop_gate_replay.py --tracked-files cc887770
+python3 -B scripts/research/loop_gate_replay.py --tracked-files 1a0430bc
 ```
 
 For the private comparison, arrange the 28 recording files for each run under a directory named for that run.
@@ -161,3 +309,4 @@ python3 -B scripts/research/loop_gate_replay.py "$archive"
 
 The last command verifies all digests and public stream excerpts before calling the same Go checks used by the public replay.
 To measure the first check, put `services/proxy/internal/gates/loops.go` of commit `1181b418` in a copy of the repository and run the same commands there.
+To get the historical labels, run the scripts of commit `1a0430bc`.

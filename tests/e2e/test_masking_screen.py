@@ -21,8 +21,8 @@ def write_rows(path, rows):
 def engine_record(run, request, call, body, message, tokens):
     raw = {"choices": [{"message": message, "finish_reason": "stop"}], "usage": {"prompt_tokens": tokens,
            "completion_tokens": 3, "total_tokens": tokens + 3}}
-    return dict(run=run, request=request, call=call, kind="engine_call", body=body, status=200,
-                reply=json.dumps(raw), finish_reason="stop", usage_valid=True, prompt_tokens=tokens)
+    return {"run": run, "request": request, "call": call, "kind": "engine_call", "body": body, "status": 200,
+            "reply": json.dumps(raw), "finish_reason": "stop", "usage_valid": True, "prompt_tokens": tokens}
 
 
 @pytest.fixture
@@ -56,19 +56,19 @@ def synthetic_run(task, seed, enabled):
     unknown = {"function": {"name": "missing", "arguments": "{}"}}
     message = {"tool_calls": [unknown, unknown]} if seed == 13 else {"content": "done"}
     records = [
-        dict(run=run, request=1, kind="work", calls_before=0, body=work),
-        dict(run=run, request=2, kind="side", calls_before=1, body=side),
+        {"run": run, "request": 1, "kind": "work", "calls_before": 0, "body": work},
+        {"run": run, "request": 2, "kind": "side", "calls_before": 1, "body": side},
         engine_record(run, 3, 1, sent, message, 18000 if enabled else 20000),
         engine_record(run, 4, 2, side, {"content": "a title"}, 100),
     ]
-    row = dict(task=task.id, seed=seed, run=run, stratum=task.metadata["stratum"], messages=task.message_count,
-               limit_calls=task.limit_calls, limit_tokens=task.limit_tokens, arm="B", model="default",
-               context_tokens=32768, output_tokens=4096, suite_sha256=screen.SUITE,
-               client_image={"id": screen.CLIENT}, grader_image={"id": screen.GRADER},
-               driver={"commit": screen.DRIVER, "dirty": False}, requests_file=f"requests/{run}.jsonl",
-               calls=2, engine_calls=2, requests=4, wall_s=10 * (seed - 11) + 2 * enabled,
-               grade="pass", status="ok", check="pass", grader_state="PASS", grader_errors=0)
-    note = dict(run=run, eligible_requests=[1], masking=enabled, product_commit="a" * 40)
+    row = {"task": task.id, "seed": seed, "run": run, "stratum": task.metadata["stratum"], "messages": task.message_count,
+           "limit_calls": task.limit_calls, "limit_tokens": task.limit_tokens, "arm": "B", "model": "default",
+           "context_tokens": 32768, "output_tokens": 4096, "suite_sha256": screen.SUITE,
+           "client_image": {"id": screen.CLIENT}, "grader_image": {"id": screen.GRADER},
+           "driver": {"commit": screen.DRIVER, "dirty": False}, "requests_file": f"requests/{run}.jsonl",
+           "calls": 2, "engine_calls": 2, "requests": 4, "wall_s": 10 * (seed - 11) + 2 * enabled,
+           "grade": "pass", "status": "ok", "check": "pass", "grader_state": "PASS", "grader_errors": 0}
+    note = {"run": run, "eligible_requests": [1], "masking": enabled, "product_commit": "a" * 40}
     if task.id == "task00" and seed == 13:
         row.update(grade="unverified", status="infra_error")
         note["review"] = "The client stopped after two continuations."
@@ -151,8 +151,8 @@ def test_recorded_pre_engine_refusal_has_no_first_reply(round_data):
     assert row["grade"] == "unverified"
     path = on / row["requests_file"]
     records = [json.loads(line) for line in path.read_text().splitlines()]
-    records.append(dict(run=row["run"], request=5, kind="work", calls_before=2, status=400, withheld=True,
-                        reply=json.dumps({"error": {"message": "Context limit exceeded"}}), body=records[0]["body"]))
+    records.append({"run": row["run"], "request": 5, "kind": "work", "calls_before": 2, "status": 400, "withheld": True,
+                    "reply": json.dumps({"error": {"message": "Context limit exceeded"}}), "body": records[0]["body"]})
     row["requests"] += 1
     write_rows(on / "runs.jsonl", rows)
     write_rows(path, records)

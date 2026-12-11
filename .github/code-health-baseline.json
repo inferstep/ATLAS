@@ -52,7 +52,7 @@
   "scripts/eval/novel_tasks.py:_stack_solve": 25,
   "scripts/server/atlas_queue.py:wait_for_the_lock": 21,
   "scripts/setup/flow_review.py:main": 32,
-  "scripts/setup/project.py:main": 32,
+  "scripts/setup/project.py:main": 31,
   "scripts/setup/project.py:sync_views": 17,
   "services/geometric-lens/tests/test_outbound_identity.py:test_concurrent_threads_never_exchange_identities": 17,
   "services/proxy/internal/app/audit_fuzz_test.go:FuzzExtractModelResponse": 18,

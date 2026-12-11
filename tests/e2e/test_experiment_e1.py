@@ -148,7 +148,9 @@ def test_cache_step_sends_ten_serial_turns_per_session():
     seen = []
 
     def send(body):
-        assert body["id_slot"] == 0 and body["max_tokens"] == 1 and body["cache_prompt"]
+        assert body["id_slot"] == 0
+        assert body["max_tokens"] == 1
+        assert body["cache_prompt"]
         seen.append(body["messages"])
         return {"usage": {"prompt_tokens": 10}, "timings": {"prompt_n": 3}}
 
