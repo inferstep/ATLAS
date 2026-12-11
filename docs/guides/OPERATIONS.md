@@ -30,7 +30,7 @@ docker compose logs -f sandbox       # command execution
 docker compose logs --tail 100      # everything recent
 ```
 
-TUI-side debugging: `atlas tui --log <path>` writes a local TUI event log;
+TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 `ATLAS_TUI_LOG=<path>` does the same and `=off` disables it.
 
 ## Private diagnostics: task-contract shadow capture

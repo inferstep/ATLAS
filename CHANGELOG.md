@@ -27,9 +27,18 @@ come from your checkout, so run `git pull` first.
 - A lens that runs on the host ([SETUP.md](docs/guides/SETUP.md) Method 2) needs
   Python 3.12 or later. Its numpy 2.5 and xgboost 3.4 do not install on 3.11. The
   lens image moved to Python 3.13, the Python of the sandbox and V3 images.
-- If you set `ATLAS_GO_VERSION` to a Go version other than 1.26.12 for the
-  bootstrap, also set `ATLAS_GO_SHA256` to the SHA-256 of that Go archive from
-  https://go.dev/dl/. Without it, the Go step stops before the download.
+- Bare `atlas` prints the endpoint state and the command list, then exits 0.
+  It needs no terminal.
+- `atlas tui`, `--continue` and `--resume` are gone. For each of them, `atlas`
+  prints the usage and exits 2.
+- The installers no longer install Go or `atlas-tui`. `ATLAS_GO_VERSION` and
+  `ATLAS_GO_SHA256` have no effect.
+- To use the terminal interface, build it by hand: run
+  `go build -o ~/.local/bin/atlas-tui .` in `clients/tui`. Run
+  `atlas workspace align` in your project folder. Then start `atlas-tui` with
+  `ATLAS_SERVICE_TOKEN_FILE` set to `secrets/service-token` of your checkout.
+  `atlas-tui --continue` and `atlas-tui --resume` open the earlier sessions.
+  See [CLI.md](docs/reference/CLI.md#the-terminal-interface).
 - On Red Hat Enterprise Linux 10, disable any release 9 CUDA repository left by
   an earlier setup before you run the NVIDIA driver repair again.
   Run `sudo dnf config-manager --set-disabled cuda-rhel9-x86_64` for the repository that ATLAS added.
@@ -42,11 +51,10 @@ system steps as root, with `sudo` when a normal user starts it.
 Both scripts require HTTPS for downloads with `curl`.
 Neither script pipes a download directly into a shell.
 They check SHA-256 values before running the Docker and K3s installers from local files.
-They also check the Go and Helm archives before unpacking them.
+They also check the Helm archive before unpacking it.
 
 - Docker's convenience script comes from the `docker/docker-install` repository
   at a pinned commit, and no longer from `get.docker.com`.
-- The Go archive is checked before it is unpacked.
 - The K3s installer comes from a pinned tag. The Helm 3 binary comes from a checked release archive.
 - Setup now accepts matching K3s and Helm downloads when the temporary folder name contains a line break.
 - If K3s or Helm installation fails, the setup script removes its temporary files and exits with the original error status.

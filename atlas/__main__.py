@@ -1,13 +1,15 @@
 """atlas — command-line entry point (console script and `python -m atlas`).
 
 `atlas <subcommand>` dispatches to atlas.commands.<name>. Bare `atlas`
-launches the Bubbletea TUI, the one interactive surface; there is no
-built-in fallback chat loop. Without a TTY the launcher prints a pointer
-to `atlas doctor` plus the subcommand list and exits nonzero.
+prints the state of the endpoint and the command list, and exits 0. It needs
+no terminal and starts no program.
 """
 
+import http.client
 import os
 import sys
+import urllib.error
+import urllib.request
 from typing import List
 
 _SUBCOMMAND_HELP = [
@@ -29,28 +31,19 @@ _SUBCOMMAND_HELP = [
     ("artifact", "verify / snapshot / roll back artifact bundles"),
     ("config",  "validate / migrate the .env configuration"),
     ("workspace", "show or move the directory ATLAS operates on"),
-    ("tui",     "launch the terminal UI"),
 ]
 
-# Flags recognized by the interactive UI. They are passed through to the TUI
-# binary unchanged (a leading-dash argument is not treated as a subcommand);
-# listed here so `atlas --help` documents them.
-_SESSION_FLAG_HELP = [
-    ("--continue", "resume the most recent session in the current directory"),
-    ("--resume [id]", "resume a session by id, or pick from a list"),
-]
+# Bare `atlas` only reports, so an endpoint that does not answer delays it by this much at most.
+_READY_TIMEOUT_S = 3
 
 
 def _print_usage(stream=None) -> None:
     out = stream or sys.stdout
     out.write("usage: atlas [subcommand] [args...]\n\n")
-    out.write("Run `atlas` with no arguments for the interactive UI.\n\n")
+    out.write("Run `atlas` with no arguments for the endpoint state and this list.\n\n")
     out.write("subcommands:\n")
     for name, desc in _SUBCOMMAND_HELP:
         out.write(f"  {name:<8} {desc}\n")
-    out.write("\nsession flags (interactive UI):\n")
-    for name, desc in _SESSION_FLAG_HELP:
-        out.write(f"  {name:<14} {desc}\n")
     out.write("\n  --version     print the CLI version and exit\n")
 
 
@@ -85,25 +78,35 @@ def _run_compose(argv: List[str]) -> int:
         return 1
 
 
-def _stdio_is_tty() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty()
+def _endpoint_state(url: str) -> str:
+    """The answer to one GET of <url>/ready, with no retry."""
+    # A plain opener: the global opener of main() would send the service token.
+    try:
+        with urllib.request.build_opener().open(url + "/ready", timeout=_READY_TIMEOUT_S):
+            return "ready"
+    except urllib.error.HTTPError as e:
+        return f"not ready (HTTP {e.code})"
+    except (OSError, ValueError, http.client.HTTPException):  # refused, timed out, bad address or no HTTP
+        return "not reachable"
 
 
-def _tui_pointer(stream) -> None:
-    """The short pointer shown when the interactive UI can't run."""
-    stream.write("Run `atlas doctor` to diagnose the install, or use a "
-                 "subcommand directly:\n\n")
-    _print_usage(stream)
+def _print_state() -> None:
+    from atlas import env as cli_env
+    state = _endpoint_state(cli_env.PROXY_URL)
+    print(f"ATLAS endpoint {cli_env.PROXY_URL}: {state}")
+    if state != "ready":
+        print("Run `atlas doctor` to find the cause.")
+    print()
+    _print_usage()
 
 
 def main():
     """Entry point.
 
     1. `atlas <subcommand> [...]` → subcommand dispatch (see _SUBCOMMAND_HELP)
-    2. `atlas --help` / `--version` / unknown subcommand → usage
-    3. Bare `atlas` (and session flags) on a terminal → the Bubbletea TUI
-    4. No TTY, or the TUI can't start → pointer to `atlas doctor` + the
-       subcommand list, nonzero exit
+    2. `atlas --help` / `--version` → usage or version, exit 0
+    3. Any other argument → usage on stderr, exit 2
+    4. Bare `atlas` → the endpoint state and the usage, exit 0
     """
     # Internal service auth: one global opener covers every urllib
     # call the CLI makes (proxy, llama, lens, v3, sandbox). No-op when
@@ -126,25 +129,13 @@ def main():
             sys.exit(0)
         if first in known:
             sys.exit(_dispatch_subcommand(first, sys.argv[2:]))
-        if not first.startswith("-"):
-            print(f"atlas: unknown subcommand {first!r}\n", file=sys.stderr)
-            _print_usage(sys.stderr)
-            sys.exit(2)
+        kind = "option" if first.startswith("-") else "subcommand"
+        print(f"atlas: unknown {kind} {first!r}\n", file=sys.stderr)
+        _print_usage(sys.stderr)
+        sys.exit(2)
 
-    # Interactive default → the TUI. It needs a real terminal; piped
-    # stdin/stdout gets the pointer instead of a UI it can't drive.
-    if not _stdio_is_tty():
-        sys.stderr.write("atlas: the interactive UI needs a terminal "
-                         "(stdin/stdout is not a TTY).\n")
-        _tui_pointer(sys.stderr)
-        sys.exit(1)
-
-    from atlas.commands import tui
-    code = tui.main(sys.argv[1:])
-    if code != 0:
-        sys.stderr.write("\natlas: the terminal UI could not start.\n")
-        _tui_pointer(sys.stderr)
-    sys.exit(code)
+    _print_state()
+    sys.exit(0)
 
 
 if __name__ == "__main__":

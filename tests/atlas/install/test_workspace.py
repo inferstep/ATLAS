@@ -1,9 +1,8 @@
 """`atlas workspace` — reports and moves the bind ATLAS operates on.
 
-The command is a thin wrapper over runtime._align_workspace, so these tests
-cover the wrapper's own decisions: when it reports aligned, when it refuses,
-and that it never recreates one container without the other. The recreate
-itself is runtime's and is tested in test_runtime.py.
+These tests cover the command's own decisions: when it reports aligned, when
+it refuses, and that it never recreates one container without the other. The
+recreate itself is runtime's and is tested in test_runtime.py.
 """
 import os
 
@@ -33,7 +32,7 @@ def binds(monkeypatch):
 
 @pytest.mark.parametrize("under_docker, expected_text", [
     # The rule that makes one broad mount serve many folders: a directory
-    # inside the bind needs no recreate. _align_workspace uses the same test.
+    # inside the bind needs no recreate. `align` uses the same test.
     pytest.param(True, "aligned", id="directory-inside-the-bind"),
     # A local (non-Docker) proxy works in its own cwd: there is no bind to
     # align, and saying so beats reporting a failure.

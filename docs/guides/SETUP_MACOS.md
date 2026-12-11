@@ -19,7 +19,6 @@ The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path whi
 | Xcode Command Line Tools | cmake, git, metal-cpp headers | `xcode-select --install` |
 | Homebrew | brew package manager | https://brew.sh |
 | pipx | install atlas CLI in an isolated venv (Homebrew Python enforces PEP 668, plain `pip install` is blocked) | `brew install pipx` (the setup script handles this automatically) |
-| Go 1.26.12+ | build the atlas-tui binary (Bubbletea TUI client invoked by `atlas`) | `brew install go` (the setup script handles this automatically) |
 | Docker Desktop | runs the 4 non-inference services | https://docker.com/products/docker-desktop |
 
 Notes:
@@ -63,16 +62,15 @@ atlas
 ./scripts/install/atlas-setup-macos.sh
 ```
 
-What this does (idempotent, re-runs are cheap; the numbering below matches the `[N/8]` progress markers the script prints):
+What this does (idempotent, re-runs are cheap; the numbering below matches the `[N/7]` progress markers the script prints):
 
 1. Verifies macOS + Apple Silicon (on an Intel Mac it warns that Metal is Apple-Silicon-only, suggests the Docker + Vulkan path instead, and asks `Continue anyway? [y/N]` — confirming proceeds with a CPU-only build)
 2. Checks Xcode Command Line Tools are installed
-3. Verifies Homebrew is installed, then installs missing brew packages: `cmake`, `git`, `python@3.12`, `pipx`, `go`
+3. Verifies Homebrew is installed, then installs missing brew packages: `cmake`, `git`, `python@3.12`, `pipx`
 4. Reads `LLAMA_CPP_REV` from `services/inference/Dockerfile.v31` (the pinned SHA used by the Docker images — keeps the native build in lockstep with the linux + cuda/rocm builds)
 5. Fetches stock llama.cpp at that exact SHA (the script does not edit the source)
 6. Builds `llama-server` with `-DGGML_METAL=ON -DGGML_METAL_USE_BF16=ON` (Apple GPU compute backend, bf16 support for M3/M4) and installs the binary to `~/.atlas/macos/bin/llama-server-metal` (plus `llama-cli-metal` and `llama-cvector-generator-metal` for ASA workflows)
 7. Installs the `atlas` Python CLI via `pipx install --editable` (isolated venv, dodges Homebrew Python's PEP 668 enforcement)
-8. Builds the `atlas-tui` Go binary and installs it to `~/.local/bin/atlas-tui` (the Bubbletea TUI client that `atlas` shells out to for the interactive session)
 
 Optional flags:
 
@@ -237,24 +235,6 @@ Only a model with its own Lens bundle runs agent work out of the box;
 a bundle first: `atlas bench`, then `atlas lens build --from-results`.
 
 Run `atlas tier` to see the recommendation for your hardware.
-
-### `atlas` says `atlas-tui binary not found and Go is not available to build it`
-
-Plain `atlas` (or `atlas tui`) prints this when it can't find or build the TUI binary; `atlas --help` never triggers it — help exits before the TUI lookup. It means the setup script that ran was an older one that didn't install Go + build the TUI. Two recovery paths:
-
-1. **Re-run the latest setup script** (it installs `go` via brew in step 3 + builds the TUI in step 8):
-   ```bash
-   git pull origin dev
-   ./scripts/install/atlas-setup-macos.sh
-   ```
-
-2. **Manual fix without re-running setup** (skip the cmake rebuild):
-   ```bash
-   brew install go
-   cd <ATLAS-repo>/tui && go build -o ~/.local/bin/atlas-tui .
-   ```
-
-Either way, plain `atlas` should then get past the binary check and launch the TUI (it verifies the proxy is reachable first).
 
 ### Setup script fails at step 7 with `error: externally-managed-environment`
 

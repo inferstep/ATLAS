@@ -44,9 +44,6 @@
 #   ATLAS_BOOTSTRAP_NO_SUDO=1         fail instead of attempting sudo
 #   ATLAS_REPO_URL=...                clone source if no local repo (default: GitHub)
 #   ATLAS_INSTALL_DIR=...             where to clone/install (default: /opt/atlas)
-#   ATLAS_GO_VERSION=...              Go toolchain to install for the TUI build (default: 1.26.12)
-#   ATLAS_GO_SHA256=...               SHA-256 of the Go archive (from https://go.dev/dl/); needed
-#                                     when ATLAS_GO_VERSION names another version
 #   ATLAS_DOWNLOAD_TRIES=...          how often a download that fails is tried (default: 3)
 #   ATLAS_DOWNLOAD_WAIT_SECONDS=...   the wait between two tries (default: 5)
 #
@@ -148,23 +145,20 @@ trap end_of_run EXIT
 # how the try before ended. After the last try the status of that try is
 # returned, and the caller stops as it did before.
 #
-# Only a download is tried again. A build error, or a file that fails its
-# check, is the same on every try, so it stops the step at once:
+# Only a download is tried again. A build error is the same on every try,
+# so it stops the step at once:
 #   --only-if <pattern>   try again only when the output shows this pattern
 #                         (for a step that also builds: its network errors)
-#   --not-if <pattern>    never try again when the output shows this pattern
-#                         (for a download that also checks what it got)
 #   --log <file>          put the step's output into this file, not on the
 #                         screen. The line for a new try is always printed.
 #
-#   retry_download <step> [--only-if P] [--not-if P] [--log F] -- <command>...
+#   retry_download <step> [--only-if P] [--log F] -- <command>...
 retry_download() {
     local step="$1"; shift
-    local only="" never="" log=""
+    local only="" log=""
     while [[ "${1:-}" != "--" ]]; do
         case "${1:-}" in
             --only-if) only="$2"; shift 2 ;;
-            --not-if)  never="$2"; shift 2 ;;
             --log)     log="$2"; shift 2 ;;
             *) log_err "retry_download: '${1:-}' is not an option of it. Fix: put '--' before the command."; return 2 ;;
         esac
@@ -187,9 +181,6 @@ retry_download() {
         if [[ "$rc" -eq 0 || "$n" -ge "$tries" ]]; then
             break
         fi
-        if [[ -n "$never" ]] && grep -Eq -- "$never" "$out"; then
-            break
-        fi
         if [[ -n "$only" ]] && ! grep -Eq -- "$only" "$out"; then
             break
         fi
@@ -204,12 +195,6 @@ retry_download() {
 
 # What pip prints when the network, and not the package, is the fault.
 PIP_NETWORK_ERROR='Read timed out|ReadTimeoutError|ConnectTimeoutError|NewConnectionError|Connection reset|Connection aborted|RemoteDisconnected|IncompleteRead|ProtocolError|connection broken by|Temporary failure in name resolution|Name or service not known|Network is unreachable|Could not fetch URL|50[234] Server Error'
-# What `go mod download` prints when the fault is in what it got or in the
-# module file: the same on every try.
-GO_NOT_A_NETWORK_ERROR='checksum mismatch|SECURITY ERROR|errors parsing go\.mod|malformed module path|invalid go version'
-# What curl -f prints when the server answers that the file is not there: the
-# same on every try.
-CURL_NOT_A_NETWORK_ERROR='The requested URL returned error: 4[0-9][0-9]'
 
 # The pinned downloads. The script checks the SHA-256 of each file before it
 # runs or unpacks it. To move a pin, change the version and its SHA-256 together.
@@ -217,12 +202,6 @@ CURL_NOT_A_NETWORK_ERROR='The requested URL returned error: 4[0-9][0-9]'
 DOCKER_INSTALL_COMMIT='8ad27bd3ac871feabe62f1d926c4067800c1732f'
 # SHA-256 of install.sh at DOCKER_INSTALL_COMMIT.
 DOCKER_INSTALL_SHA256='77f623a9f23857ebc45a50e37696fc406e3a60bda4ef17399444f792ecf8895d'
-# The Go toolchain for the TUI build. Its SHA-256 values are on https://go.dev/dl/.
-GO_VERSION='1.26.12'
-# SHA-256 of go1.26.12.linux-amd64.tar.gz.
-GO_SHA256_AMD64='625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f'
-# SHA-256 of go1.26.12.linux-arm64.tar.gz.
-GO_SHA256_ARM64='f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428'
 # Fedora's archived EPEL 9 release package for Red Hat Enterprise Linux 9.
 EPEL9_RELEASE_URL='https://dl.fedoraproject.org/pub/archive/epel/9.7/Everything/x86_64/Packages/e/epel-release-9-10.el9.noarch.rpm'
 # SHA-256 from the primary package index in the same Fedora archive.

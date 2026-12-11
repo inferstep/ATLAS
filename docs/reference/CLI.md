@@ -1,26 +1,76 @@
 # ATLAS CLI Guide
 
-The ATLAS CLI launches the inference stack and drops you into an interactive
-coding session. The interactive coding client is the native Bubbletea TUI: plain `atlas`
-in an interactive terminal launches it (`atlas tui` is the explicit form).
-The TUI needs a real terminal — with piped stdin/stdout, `atlas` prints a
-pointer to `atlas doctor` plus the subcommand list and exits nonzero.
+The `atlas` command sets up, checks and operates the ATLAS endpoint. With no
+arguments, it prints the state of the endpoint and the command list, and exits 0.
+It needs no terminal and starts no other program.
+
+The terminal interface, `atlas-tui`, is a separate client of the endpoint.
+You build it and start it yourself ([The terminal interface](#the-terminal-interface)).
 
 ---
 
-## Launching
+## Bare `atlas`
 
 ```bash
-cd /path/to/your/project
-atlas              # interactive: launches the TUI
-atlas tui          # explicit form
-atlas --continue   # resume the most recent session in this directory
-atlas --resume     # pick a past session from a list
-atlas --resume <id># resume a specific session by id
+atlas
 ```
 
-`atlas tui` only needs `atlas-proxy` reachable; the proxy fans out to the
-other services internally ([ARCHITECTURE.md § Services](ARCHITECTURE.md#2-services)).
+`atlas` sends one GET request to `/ready` of the endpoint at `ATLAS_PROXY_URL`
+(default `http://localhost:8090`). It sends no key, waits 3 seconds at most and
+does not try again. The first line gives the endpoint address and its state:
+
+| State | Meaning |
+|---|---|
+| `ready` | The endpoint answered `/ready` with HTTP 200. |
+| `not ready (HTTP <code>)` | The endpoint answered with another status, such as 503. |
+| `not reachable` | The endpoint gave no HTTP answer in 3 seconds: the port is closed, the address is wrong or the service hangs. |
+
+When the state is not `ready`, the next line tells you to run `atlas doctor`.
+The command list comes after it. The exit status is 0 in each case, with a
+terminal, with a pipe and with no input.
+
+## The terminal interface
+
+`atlas-tui` is the Bubbletea terminal client of the endpoint. The installers
+do not build it. To build it and start it by hand:
+
+1. Install Go 1.26.12 or later. An older Go fetches the version that
+   `clients/tui/go.mod` needs.
+2. Build the binary in the ATLAS checkout:
+
+   ```bash
+   cd clients/tui
+   go build -o ~/.local/bin/atlas-tui .
+   ```
+
+3. Go to your project folder and move the workspace of the containers there
+   ([Workspace alignment](#workspace-alignment)):
+
+   ```bash
+   cd /path/to/your/project
+   atlas workspace align
+   ```
+
+4. Start the client with the service token of the checkout:
+
+   ```bash
+   ATLAS_SERVICE_TOKEN_FILE=/path/to/ATLAS/secrets/service-token atlas-tui
+   ```
+
+`atlas-tui` connects to `ATLAS_PROXY_URL`, or to `http://localhost:8090` when
+that variable is not set. It needs only `atlas-proxy`; the proxy calls the
+other services ([ARCHITECTURE.md § Services](ARCHITECTURE.md#2-services)).
+
+```bash
+atlas-tui --continue                      # open the newest session of this folder again
+atlas-tui --resume                        # pick a saved session from a list
+atlas-tui --resume <id>                   # open a saved session by its id
+atlas-tui --proxy http://other-host:8090  # use another endpoint
+atlas-tui --log /tmp/atlas-tui.log        # write a debug log
+atlas-tui --mouse off                     # start with mouse capture off
+atlas-tui --demo short                    # start the split-pane demo directly
+                                          # (short|medium|long), same as /demo
+```
 
 Sessions are saved automatically (one JSON file per session under the user
 cache dir: `~/.cache/atlas-tui/sessions/` on Linux,
@@ -33,7 +83,7 @@ user + assistant messages, i.e. ~20 turns). Resuming a session whose saved direc
 current one keeps the current directory and shows a warning. `/clear`
 (or `Ctrl+L`) starts a fresh session, leaving the prior one on disk.
 
-The top-level `atlas` binary also dispatches to non-TUI subcommands:
+The `atlas` subcommands:
 
 | Subcommand | Purpose |
 |---|---|
@@ -57,33 +107,6 @@ The top-level `atlas` binary also dispatches to non-TUI subcommands:
 | `atlas rollback [--to TAG] [--yes]` | Return the deployment to a working release. With no argument, restores the last upgrade's previous release from the recorded restore point; `--to <tag>` points at a specific immutable tag. Either way the target images' signatures are verified first, as `atlas upgrade` does. See OPERATIONS.md § Rolling back. |
 
 `atlas --help` (or `-h`) prints the subcommand list. `atlas --version` (or `-V`) prints the CLI version. An unknown subcommand prints the same usage to stderr and exits 2.
-
-`atlas` performs these startup steps:
-
-1. **Locates the `atlas-tui` binary** on `$PATH` or in `~/.local/bin`.
-2. **Builds from source** in `clients/tui/` when `go` is on `PATH` and the
-   binary is missing or stale (older than the TUI sources). `clients/tui/go.mod`
-   requires Go 1.26.12+; older toolchains auto-fetch the required
-   version.
-3. **Ensures atlas-proxy is running** via `atlas.runtime.ensure_proxy()`. If the
-   proxy's or the sandbox's `/workspace` bind-mount doesn't already cover
-   your current directory, the wrapper force-recreates the proxy and sandbox
-   containers with the correct mount so tool calls can read and write your files.
-4. **Execs the TUI** with `--proxy http://localhost:8090` and a debug
-   log path under `~/.cache/atlas-tui/debug.log`.
-
-```bash
-atlas tui                                # default proxy at localhost:8090
-atlas tui --proxy http://other-host:8090 # remote proxy
-atlas tui --log /tmp/atlas-tui.log       # custom debug-log path
-ATLAS_TUI_LOG=off atlas tui              # disable debug logging
-atlas tui --demo short                   # launch the split-pane demo directly
-                                         # (short|medium|long), skipping the main TUI —
-                                         # same as typing /demo inside it
-```
-
-If the binary is missing **and** Go is unavailable, the launcher prints
-install instructions and exits.
 
 ---
 
@@ -374,11 +397,13 @@ through to llama-server.
 
 ## Debug log
 
-The TUI mirrors every event it receives to an append-only log so you
-can review what happened after the fact (alt-screen makes copying out
-of the live view impractical).
+When you give it a log path, the TUI writes every event it receives to
+an append-only log, so you can review what happened after the fact
+(alt-screen makes copying out of the live view impractical). The log is
+off by default.
 
 ```bash
+atlas-tui --log ~/.cache/atlas-tui/debug.log
 tail -f ~/.cache/atlas-tui/debug.log
 ```
 
@@ -391,8 +416,8 @@ backoff), `permission` (approval-prompt decisions), `mouse`
 (drag-select press/release), and `slash` (slash command dispatch +
 result).
 
-Override the path via `--log <path>` or `$ATLAS_TUI_LOG`. Set
-`ATLAS_TUI_LOG=off` to disable.
+Set the path with `--log <path>` or `$ATLAS_TUI_LOG`. `ATLAS_TUI_LOG=off`
+turns the log off.
 
 ---
 
@@ -403,25 +428,24 @@ container, which is bind-mounted to a directory on host disk (set in
 `docker-compose.yml`). For tool calls to land in your project, that
 mount has to point at the directory you're working in.
 
-`atlas tui` aligns this automatically:
+Run `atlas workspace align` in your project folder before you start
+`atlas-tui` there:
 
-1. On startup, `atlas.runtime.ensure_proxy()` checks whether the proxy's and the sandbox's
-   existing `/workspace` mounts cover `os.getcwd()`.
-2. If not, it force-recreates the `atlas-proxy` and `sandbox` containers with
-   `ATLAS_PROJECT_DIR=$(pwd)` so the bind mount points at your cwd.
+1. It checks whether the proxy's and the sandbox's existing `/workspace`
+   mounts cover the folder.
+2. If not, it recreates the `atlas-proxy` and `sandbox` containers with
+   `ATLAS_PROJECT_DIR` set to the folder, so the bind mount points at it.
 3. The proxy itself overrides any `working_dir` field in `/v1/agent`
    requests with the container-internal `/workspace` path, so the
    agent's `read_file`/`write_file` calls always resolve correctly.
 
-If you write code from one shell and `atlas tui` is running in another
-that's pointing at a different directory, restart the TUI in the right
-cwd to re-align.
+If you start `atlas-tui` in another folder, run `atlas workspace align`
+there first.
 
 ### `atlas workspace`
 
-The same alignment, as a command, for when you are not starting a TUI —
-another client (the VS Code extension), a script, or just checking where
-ATLAS is pointed.
+Each client uses this command to move the workspace: `atlas-tui`, the
+VS Code extension or a script. It also shows where ATLAS points.
 
 ```bash
 atlas workspace              # report the binds vs this directory
@@ -433,8 +457,7 @@ atlas workspace align --dir /path/to/project
 is covered. A directory *inside* the bind counts as aligned, so one broad
 mount can serve many projects without a recreate.
 
-`align` delegates to the same `runtime` code path `atlas tui` uses, which
-recreates **both** `atlas-proxy` and `sandbox` together. They must share a
+`align` recreates **both** `atlas-proxy` and `sandbox` together. They must share a
 host path: the agent reads files through the proxy and runs commands
 through the sandbox, so if the two binds drift it can read `app.py` while
 `python app.py` reports it missing, with every health check still green.
@@ -453,14 +476,13 @@ In VS Code, **ATLAS: Use This Folder** runs this for the open folder.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ATLAS_TUI_LOG` | _(unset — logging off in the raw binary)_ | TUI debug log path; set `off` to disable. The `atlas` Python wrapper injects `--log ~/.cache/atlas-tui/debug.log` when neither `--log` nor `ATLAS_TUI_LOG` is set, so wrapper-launched sessions log there by default. |
+| `ATLAS_TUI_LOG` | _(unset — logging off)_ | TUI debug log path; set `off` to disable. Also exposed as the `--log` flag. |
 | `ATLAS_TUI_STARTUP_NOTE` | _(unset)_ | Initial system message inserted at startup |
 | `ATLAS_TUI_MOUSE` | `on` | Mouse capture at startup; `off` skips `WithMouseCellMotion` so native terminal select works without modifiers. Mid-session toggle via `/mouse on\|off`. Also exposed as the `--mouse` flag. |
 | `GLAMOUR_STYLE` | `dark` | Markdown rendering style for assistant text |
 
 This table lists only TUI-scoped variables. The proxy endpoint
-(`ATLAS_PROXY_URL`) and the workspace auto-realign toggle
-(`ATLAS_AUTO_WORKSPACE`) are documented in
+(`ATLAS_PROXY_URL`) is documented in
 [CONFIGURATION.md § 7](../guides/CONFIGURATION.md#7-python-cli); every variable that
 affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGURATION.md).
 
@@ -805,7 +827,7 @@ Required: `HF_TOKEN` env var (same as `atlas lens publish`). PR body documents t
 
 ### TUI calibration badge
 
-When you launch `atlas` (the TUI), the Pipeline pane title gets a compact Lens/ASA badge fetched from the proxy's `/v1/calibration/status`:
+When you start `atlas-tui`, the Pipeline pane title gets a compact Lens/ASA badge fetched from the proxy's `/v1/calibration/status`:
 
 ```
 ┌ Pipeline   Lens ✓   ASA ⚠ ─────────────────────────────┐
@@ -835,19 +857,8 @@ cover your `pwd`. Check that the mount matches:
 docker inspect atlas-atlas-proxy-1 --format '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}'
 ```
 
-If not, exit and restart `atlas tui` from the right directory; the wrapper
-auto-realigns on launch.
-
-### "atlas-tui binary not found and Go is not available"
-
-Install Go 1.26.12+ from [https://go.dev/dl/](https://go.dev/dl/)
-(older installed toolchains auto-fetch the required version), or
-build manually:
-
-```bash
-cd clients/tui
-go build -o ~/.local/bin/atlas-tui .
-```
+If not, exit `atlas-tui`, run `atlas workspace align` in the right folder
+and start `atlas-tui` again.
 
 ### Wheel scroll doesn't work in tmux
 
