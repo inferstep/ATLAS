@@ -308,9 +308,23 @@ def decide(labels, out: Path) -> dict:
                  "failure_signs": values["free-facts"][(item["run"], item["request"])]} for item in results]
 
     return {"outputs": len(results), "good": sum(item["label"] == "pass" for item in results),
-            "arm h": rules.route_decision(outputs("self-check-text", gated=True)),
-            "self-check alone": rules.route_decision(outputs("self-check-text", gated=False)),
-            "arm h, tool calls only": rules.route_decision(outputs("self-check-calls", gated=True))}
+            "arm h": with_counts(outputs("self-check-text", gated=True)),
+            "self-check alone": with_counts(outputs("self-check-text", gated=False)),
+            "arm h, tool calls only": with_counts(outputs("self-check-calls", gated=True))}
+
+
+def with_counts(outputs: list) -> dict:
+    """route_decision and the counts behind its shares, each as [part, whole]."""
+    good = [o for o in outputs if o["good"]]
+    bad = [o for o in outputs if not o["good"]]
+    delivered = [o for o in outputs if rules.rank_key(o["score"]) >= rules.THRESHOLD]
+    decision = rules.route_decision(outputs)
+    free_facts = decision["free_facts_bad_sent"]  # a share of the bad outputs, so times len(bad) is a whole count
+    return dict(decision, counts={
+        "good_sent": [sum(map(rules.sent_on, good)), len(good)],
+        "bad_sent": [sum(map(rules.sent_on, bad)), len(bad)],
+        "free_facts_bad_sent": [None if free_facts is None else round(free_facts * len(bad)), len(bad)],
+        "delivered_good": [sum(o["good"] for o in delivered), len(delivered)]})
 
 
 if __name__ == "__main__":

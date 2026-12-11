@@ -582,4 +582,4 @@ python3 scripts/eval/verifier_bench_scores.py score gate tests/fixtures/verifier
 
 The self-check and the control need the stock engine: add `--engine URL --key-file FILE`.
 GLiDE needs its model folder: add `--glide MODEL`, and run the command in its image with no network.
-`check LABELS OUT` gives the coverage and the counts of each file. `decide LABELS OUT` gives step B.
+`check LABELS OUT` gives the coverage and the counts of each file. `decide LABELS OUT` gives step B: the line values, the decisions and the count behind each share.

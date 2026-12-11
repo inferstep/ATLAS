@@ -437,3 +437,7 @@ def test_step_b_gates_arm_h_and_reads_only_the_outputs_with_the_result_statement
     assert (result["arm h"]["good_sent"], result["arm h"]["bad_sent"]) == (0.0, 1.0)
     assert result["self-check alone"]["bad_sent"] == 0.5
     assert result["arm h, tool calls only"]["bad_sent"] == 0.5
+    # Requests 1 and 3 have a score at or above the threshold. Each count is [part, whole].
+    assert result["arm h"]["counts"] == {"good_sent": [0, 1], "bad_sent": [2, 2], "free_facts_bad_sent": [0, 2],
+                                         "delivered_good": [1, 2]}
+    assert result["arm h, tool calls only"]["counts"]["delivered_good"] == [1, 3]
