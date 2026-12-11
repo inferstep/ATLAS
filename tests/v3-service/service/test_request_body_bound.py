@@ -1,8 +1,10 @@
 """The V3 service takes a request body up to MAX_REQUEST_BODY_BYTES, refuses a
 larger one with 413, and a Content-Length that is not a whole number of 0 or
-more with 400, before any route reads it."""
+more with 400, before any route reads it. A body that json.loads cannot read
+gets 400 from each POST route, not a closed connection."""
 
 import http.client
+import json
 import sys
 import threading
 from http.server import ThreadingHTTPServer
@@ -37,3 +39,36 @@ def test_the_request_body_length_is_checked_before_any_route(monkeypatch, length
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize("path", [
+    "/v3/generate",
+    "/v3/plan",
+    "/internal/structural_edit",
+    "/internal/cyclomatic_complexity",
+    "/internal/symbol_index",
+    "/internal/outline",
+    "/internal/structural_check",
+    "/internal/embedded_script_check",
+    "/internal/orphaned_symbols",
+])
+@pytest.mark.parametrize("raw_body", [
+    b'{"x": ' + b'9' * 5000 + b'}',
+    b'{"x": "\xff"}',
+    b'[' * 100000,
+], ids=["a whole number of 5000 digits", "bytes that are not UTF-8", "nesting too deep"])
+def test_a_body_json_cannot_read_gets_400(monkeypatch, path, raw_body):
+    monkeypatch.setattr(adapters, "SERVICE_TOKEN", "")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), main.V3Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        connection.request("POST", path, body=raw_body)
+        response = connection.getresponse()
+        answer = json.loads(response.read())
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert response.status == 400
+    assert "invalid JSON body" in answer["error"]
