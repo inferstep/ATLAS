@@ -201,6 +201,33 @@ func TestQueuedStreamProgress(t *testing.T) {
 	})
 }
 
+// The tool call's arguments are an object, not a string. The valid fields come after it.
+func TestQueuedStreamWithWrongArgumentType(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const request = `{"messages":[{"role":"system","content":"help"},{"role":"user","content":"hello"},` +
+			`{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":{"path":"notes.txt"}}}]}],` +
+			`"model":"test-model","tools":[{"type":"function","function":{"name":"read"}}],"stream":true}`
+		q := holdFirstChat(t, replyWith(200, "{}"), func(r *http.Request) (*http.Response, error) {
+			if body, err := io.ReadAll(r.Body); err != nil || string(body) != request {
+				t.Errorf("engine received %q, error %v", body, err)
+			}
+			return engineResponse(200, "data: [DONE]\n\n"), nil
+		})
+		w, done := q.start(t.Context(), request, "client")
+		synctest.Wait()
+		q.checkCalls(t, 1, 1)
+		id := w.streamHeaders(t)
+		time.Sleep(15 * time.Second)
+		synctest.Wait()
+		checkProgressFrame(t, w.frames, id, "waiting for session, 15 s")
+
+		close(q.owner)
+		<-q.ownerDone
+		<-done
+		q.checkCalls(t, 1, 2)
+	})
+}
+
 func TestQueuedReadinessFailure(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

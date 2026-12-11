@@ -86,7 +86,9 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var fields chatFields
-	if err := json.Unmarshal(body, &fields); err != nil {
+	var typeErr *json.UnmarshalTypeError
+	// A wrong field type skips only that field, so the fields that decoded are kept.
+	if err := json.Unmarshal(body, &fields); err != nil && !errors.As(err, &typeErr) {
 		// Let the engine return its own response to an unrecognized request.
 		fields = chatFields{}
 	}
