@@ -85,7 +85,8 @@ def start_launcher(binary, engine, door, data, masking, key, log):
     if not launch:
         process.wait()
         raise InputError("the launcher stopped before it was ready")
-    return process, "http://" + json.loads(launch)["listen"]
+    port = json.loads(launch)["listen"].rsplit(":", 1)[1]
+    return process, f"http://127.0.0.1:{port}"
 
 
 def engine_body(url, key, body, bodies):
@@ -278,7 +279,12 @@ def score(manifest, rows):
     runs = {request: (entries[request]["round"], entries[request]["run"]) for request in differences}
     estimate = sum(differences.values()) / len(differences)
     lower, upper = bootstrap_bounds(differences, runs)
-    outcome = "HARM" if lower > 0 else "NO HARM" if upper < MARGIN else "INCONCLUSIVE"
+    if lower > 0:  # HARM also when the upper bound is below the margin
+        outcome = "HARM"
+    elif upper < MARGIN:
+        outcome = "NO HARM"
+    else:
+        outcome = "INCONCLUSIVE"
     lines += ["", "| Requests | Runs | Estimate | Lower bound | Upper bound |", "| ---: | ---: | ---: | ---: | ---: |",
               f"| {len(differences)} | {len(set(runs.values()))} | {estimate:+.4f} | {lower:+.4f} | {upper:+.4f} |",
               "", outcome]
