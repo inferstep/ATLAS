@@ -6,7 +6,8 @@
 
 ## [3.1.8] - 2026-12-11 — Maia
 
-A security release. It rebuilds four container images and changes nothing else.
+A security release. It rebuilds four container images, updates `curl` in the
+proxy image and changes nothing else.
 
 ### Security: critical findings with a fix in four images
 
@@ -32,7 +33,8 @@ four 3.1.7 images ([#517](https://github.com/inferstep/ATLAS/issues/517)).
   (Rust, Bun, TypeScript, tsx, pnpm and Yarn) are at their versions of the
   build day.
 
-`atlas-proxy` does not change.
+`atlas-proxy` takes `curl` 8.23.0, because the Alpine 3.24 package repository
+no longer has 8.22.0. The proxy program does not change.
 
 ### Upgrade
 
