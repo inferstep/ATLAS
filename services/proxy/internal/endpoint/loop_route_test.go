@@ -152,19 +152,13 @@ func TestLoopSwitchOnRecordedStreams(t *testing.T) {
 	}
 }
 
-// stoppedByGate reports whether the switched-on gate stops this excerpt.
-// The gate misses the long edit. The gates tests and the replay report list it.
-func (row loopExcerpt) stoppedByGate() bool {
-	return row.TokensBeforeLoop != nil && row.Source != "66c61a0/smallrung_toml-rep1.jsonl/5"
-}
-
 func (row loopExcerpt) checkRoute(t *testing.T, stream, on bool) {
 	body := wireJSON(t, toolRequest(stream))
 	sent := make(chan int, 1)
 	x := switchedRoute(t, ChatCompletions{LoopChecks: on}, row.engine(t, stream, 1, sent))
 	got := readClient(t, x.post(body).Body.String(), stream)
 
-	loop := on && row.stoppedByGate()
+	loop := on && row.TokensBeforeLoop != nil
 	want, _ := row.message()
 	generations := 1
 	if loop {

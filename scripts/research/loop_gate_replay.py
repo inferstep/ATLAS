@@ -35,14 +35,10 @@ def verify_archive(folder):
 
 
 def label(stream):
-    name = stream["name"]
-    if not stream["cut"] and name not in reference.READ_LOOPS:
-        return None
-    tokens = stream["tokens"]
-    start = reference.READ_LOOPS.get(name)
+    start = reference.loop_start(stream)
     if start is None:
-        start = reference.repeat_start("".join(tokens))
-    ends = list(itertools.accumulate(map(len, tokens)))
+        return None
+    ends = list(itertools.accumulate(map(len, stream["tokens"])))
     return bisect.bisect_right(ends, start)
 
 
