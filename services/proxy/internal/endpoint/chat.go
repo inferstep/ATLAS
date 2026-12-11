@@ -23,6 +23,7 @@ import (
 
 const chatPath = "/v1/chat/completions"
 const headerContentType = "Content-Type"
+const contentTypeJSON = "application/json"
 
 type ChatCompletions struct {
 	ClientKey         func() string // Returns the current client key, or an empty string if unavailable.
@@ -62,7 +63,7 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+chatPath, h.serve)
 	version := events.FormatVersion()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set(headerContentType, "application/json")
+		w.Header().Set(headerContentType, contentTypeJSON)
 		_ = json.NewEncoder(w).Encode(map[string]int{"format_version": version})
 	})
 }
@@ -338,7 +339,7 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 		return nil, err
 	}
 	if body != nil {
-		req.Header.Set(headerContentType, "application/json")
+		req.Header.Set(headerContentType, contentTypeJSON)
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	if h.EngineKey != "" {
@@ -371,7 +372,7 @@ func engineUnavailable(w http.ResponseWriter) {
 }
 
 func writeError(w http.ResponseWriter, status int, kind, message string) {
-	w.Header().Set(headerContentType, "application/json")
+	w.Header().Set(headerContentType, contentTypeJSON)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(openai.ErrorResponse{Error: openai.ErrorDetail{Type: kind, Message: message}})
 }
