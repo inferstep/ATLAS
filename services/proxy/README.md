@@ -86,8 +86,8 @@ Each user message drives an agent loop that runs until the model emits
 ## Usage
 
 ```bash
-# Start all services and launch the TUI
-atlas
+# Start all services (from the ATLAS checkout)
+docker compose up -d
 
 # Or run the proxy standalone
 atlas-proxy-v2                          # listens on :8090

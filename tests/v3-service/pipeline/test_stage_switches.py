@@ -12,6 +12,7 @@ the delivery checks decide each result. The stylesheet task is the one
 task whose probe passes and closes, so it is the early-exit case.
 """
 import json
+import re
 import sys
 import threading
 import urllib.error
@@ -301,3 +302,35 @@ def test_bad_switches_are_refused(flow, stages):
     assert refused.value.code == 400
     assert "invalid stages" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
+
+
+@pytest.mark.parametrize("stages", [{}, {"sandbox_selection": False},
+                                    {"sandbox_selection": False, "probe": False}],
+                         ids=["all-on", "sandbox-off", "sandbox-and-probe-off"])
+def test_repair_prompts_carry_the_check_error(flow, stages):
+    # Every failing candidate that repair sees has the error its check gave.
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "stages": stages}
+
+    post_generate(flow.url, body)
+
+    repair_prompts = [r["user"] for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")]
+    errors = [text for prompt in repair_prompts
+              for text in re.findall(r"^Error(?: output)?: (.*)$", prompt, re.MULTILINE)]
+    assert all(text == "boom" for text in errors)
+
+
+def test_sandbox_selection_off_without_probe_repairs_nothing(flow):
+    # No candidate was checked and the probe is off, so repair has nothing to fix.
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "stages": {"sandbox_selection": False, "probe": False}}
+
+    frames = post_generate(flow.url, body)
+
+    skipped = {event["data"]["name"]: event["data"]["reason"] for kind, event in frames
+               if kind == "progress" and event["stage"] == "stage_skipped"}
+    phase3 = [event["data"] for kind, event in frames if kind == "progress" and event["stage"] == "phase3"]
+    assert skipped["pr_cot"] == "no failing candidate"
+    assert skipped["refinement"] == "no failing candidate"
+    assert [r for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")] == []
+    assert phase3 == [{"failing": 0}]

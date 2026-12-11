@@ -316,7 +316,7 @@ def test_without_the_json_flag_the_run_ends_with_the_next_steps(atlas_root, caps
     rc = init.main(["--yes", "--skip-download", "--no-color"])
 
     assert rc == 0
-    assert capsys.readouterr().out.endswith("  4. atlas                      # start using ATLAS\n")
+    assert capsys.readouterr().out.endswith("  4. atlas                      # show the endpoint state and the commands\n")
 
 
 def test_image_tag_and_ghcr_owner_flags_land_in_env(atlas_root):
