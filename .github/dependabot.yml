@@ -81,7 +81,7 @@ updates:
   # The rules below use the names that Dependabot gives a Gradle plugin: the
   # word inside `kotlin("...")` or `id("...")`. A rule with the long name
   # `org.jetbrains.kotlin.jvm` matches nothing, and nothing says so.
-  # tests/contracts/test_dependabot_hand_managed.py holds each name against
+  # tests/contracts/clients/test_dependabot_hand_managed.py holds each name against
   # the build file. Dependabot does not read the platform version
   # (`intellijIdea("...")`), so that one needs no rule.
   - package-ecosystem: gradle

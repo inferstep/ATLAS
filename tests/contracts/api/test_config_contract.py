@@ -3,7 +3,8 @@
 Every key shipped in .env.example / atlas.conf.example must have a
 reader; every ATLAS_* variable interpolated by the compose files must be
 documented in docs/guides/CONFIGURATION.md. Exceptions require a documented
-allowlist entry.
+allowlist entry. The test that each documented variable has a reader is in
+tests/contracts/clients/, because a client reads some of them.
 """
 
 import re
@@ -13,7 +14,7 @@ REPO = Path(__file__).resolve().parents[3]
 
 # Directories whose text is searched for readers.
 READER_GLOBS = [
-    "services/proxy/**/*.go", "clients/tui/**/*.go",
+    "services/proxy/**/*.go",
     "atlas/**/*.py", "services/v3-service/**/*.py", "services/geometric-lens/**/*.py",
     "services/sandbox/*.py",
     "scripts/*.sh", "scripts/**/*.sh", "scripts/**/*.py",
@@ -22,9 +23,9 @@ READER_GLOBS = [
 ]
 
 
-def _reader_corpus() -> str:
+def reader_corpus(globs: list) -> str:
     parts = []
-    for pattern in READER_GLOBS:
+    for pattern in globs:
         for p in REPO.glob(pattern):
             if p.is_file():
                 parts.append(p.read_text(errors="replace"))
@@ -41,7 +42,7 @@ def _example_keys(path: Path) -> set:
 
 
 def test_env_example_keys_all_have_readers():
-    corpus = _reader_corpus()
+    corpus = reader_corpus(READER_GLOBS)
     dead = {k for k in _example_keys(REPO / ".env.example")
             if k not in corpus}
     assert not dead, (
@@ -50,7 +51,7 @@ def test_env_example_keys_all_have_readers():
 
 
 def test_atlas_conf_example_keys_all_have_readers():
-    corpus = _reader_corpus()
+    corpus = reader_corpus(READER_GLOBS)
     dead = {k for k in _example_keys(REPO / "atlas.conf.example")
             if k not in corpus}
     assert not dead, (
@@ -72,17 +73,3 @@ def test_compose_interpolations_are_documented():
     assert not undocumented, (
         f"compose interpolates undocumented vars: {sorted(undocumented)}. "
         "Add a row to docs/guides/CONFIGURATION.md (or the .env.example entry).")
-
-
-def test_documented_atlas_vars_have_readers():
-    """Every `ATLAS_*` table row in CONFIGURATION.md must be read
-    somewhere in the repo — a documented knob with no reader is a
-    silently-ignored setting."""
-    doc = (REPO / "docs" / "guides" / "CONFIGURATION.md").read_text()
-    corpus = _reader_corpus()
-    documented = set(re.findall(r"^\| `(ATLAS_[A-Z0-9_]+)`", doc,
-                                flags=re.M))
-    dead = {v for v in documented if v not in corpus}
-    assert not dead, (
-        f"CONFIGURATION.md documents vars nothing reads: {sorted(dead)}. "
-        "Remove the row or wire the reader.")

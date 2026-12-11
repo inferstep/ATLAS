@@ -20,8 +20,9 @@ cd "$(dirname "$0")/../../.github/requirements"
 # the header that was not given (`--no-index`), and the header must say the
 # command as it was run. `--no-build`: uv takes pip-tools and what it needs as
 # built packages only, so getting the tool runs no package's build script.
+# `--allow-unsafe`: without it, pip-compile leaves setuptools out of the lock.
 uv tool run --no-build --python 3.12 --from 'pip-tools==7.6.1' --with 'click==8.2.1' \
-    pip-compile --quiet --generate-hashes --output-file=ci.txt ci.in
+    pip-compile --quiet --allow-unsafe --generate-hashes --output-file=ci.txt ci.in
 # The lens lock is made by uv for the Linux runners of CI, whatever machine runs
 # this: lens.in takes a package by platform (xgboost-cpu on Linux), and
 # pip-compile would choose for this machine. It takes torch from PyTorch's
