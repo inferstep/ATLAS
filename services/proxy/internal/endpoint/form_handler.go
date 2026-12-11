@@ -32,6 +32,8 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		outcome := "acquired"
 		if err != nil {
 			outcome = "client_gone"
+		} else {
+			run.turn.RecordUserFacts()
 		}
 		h.recordStage(id, "session_wait", started, outcome, nil)
 		return err

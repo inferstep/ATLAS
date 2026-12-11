@@ -38,6 +38,11 @@ func messageText(message openai.Message) string {
 	return strings.TrimSpace(text)
 }
 
+// IsSummaryRequest tells if the last row is a user row that starts with a summary prompt of the client profile.
+func (s *Store) IsSummaryRequest(messages []openai.Message) bool {
+	return s.compaction.isSummaryRequest(messages)
+}
+
 func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		return false
@@ -46,6 +51,32 @@ func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 	return slices.ContainsFunc(r.SummaryPrompts, func(prompt string) bool {
 		return prompt != "" && strings.HasPrefix(text, prompt)
 	})
+}
+
+// writtenByClient tells if the client wrote the user row for a compaction: a summary prompt or a checkpoint.
+func (r CompactionRules) writtenByClient(message openai.Message) bool {
+	return r.isSummaryRequest([]openai.Message{message}) || (r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
+}
+
+// RecordUserFacts records the first user row of the path as the pinned request and each later user row as a correction.
+// A summary request gives no fact, and neither does a row that the client wrote for a compaction.
+// A fact that the path holds already is not recorded again.
+func (t *Turn) RecordUserFacts() {
+	if t.summary {
+		return
+	}
+	kind := PinnedRequest
+	for _, message := range t.Messages {
+		if message.Role != "user" {
+			continue
+		}
+		fact := Event{Kind: kind, Text: messageText(message)}
+		kind = Correction
+		held := slices.ContainsFunc(t.Events, func(e Event) bool { return e.Kind == fact.Kind && e.Text == fact.Text })
+		if fact.Text != "" && !held && !t.store.compaction.writtenByClient(message) {
+			t.Record(fact)
+		}
+	}
 }
 
 // checkpointSummary reads the summary in the client's checkpoint. Only a completed summary reply can verify it.
