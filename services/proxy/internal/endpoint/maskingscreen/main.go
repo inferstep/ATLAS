@@ -37,7 +37,7 @@ func main() {
 	data := flag.String("data", "", "new folder for the session store")
 	masking := flag.Bool("masking", false, "the switch under test")
 	flag.Parse()
-	key := os.Getenv("PHASE0_API_KEY") // The client key. The engine runs without a key, as the relay sends none.
+	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
