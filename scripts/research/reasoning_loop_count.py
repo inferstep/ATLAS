@@ -55,6 +55,8 @@ def periodic_run(reasoning):
 
     Each digit counts as 0, so a copy with other numbers is still a copy. The start is the first repeated copy.
     """
+    if not reasoning:
+        return None  # repeat_start needs text
     text = re.sub(r"\d", "0", reasoning)
     start = repeat_start(text)
     if start == len(text):
@@ -324,6 +326,9 @@ def self_check():
         row("r1", 4, words(healthy) + [("content", "Done.")], 70), "", {}
     )
     assert (reply["kind"], reply["check"]) == (None, "quiet")
+    # A reply with no reasoning gets no label.
+    reply = label_reply(row("r1", 6, [("content", "Done.")], 2), "", {})
+    assert (reply["kind"], reply["reasoning"]) == (None, False)
 
     # (e) The 3.x rule: three replies in a row with the same first 80 characters, after lower case and joined space.
     same = [
