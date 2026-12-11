@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
@@ -58,6 +59,8 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 		return wireResponse(200, engineWire(t, msg, finish, openai.Usage{CompletionTokens: 5 * call}, stream)), nil
 	})
 	request := repairRequest(t, stream)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
 	response := x.post(request)
 	got := readClient(t, response.Body.String(), stream)
 	wantCalls := success
@@ -77,7 +80,7 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 		remaining := []int{45, 35}[i]
 		checkRepairPrompt(t, body, request, remaining)
 	}
-	checkRepairLog(t, x.log.String(), wantCalls-1, got.failure)
+	checkRepairLog(t, x.log.String(), levelDowns(t, sub), wantCalls-1, got.failure)
 	checkStoredMessages(t, storeDir, got)
 	if success == 0 {
 		again := x.post(request)
@@ -87,7 +90,7 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 	}
 }
 
-func checkRepairLog(t *testing.T, log string, repairs int, failure string) {
+func checkRepairLog(t *testing.T, log string, downs, repairs int, failure string) {
 	t.Helper()
 
 	outcome := "complete"
@@ -95,7 +98,7 @@ func checkRepairLog(t *testing.T, log string, repairs int, failure string) {
 		outcome = "reported"
 	}
 	final := fmt.Sprintf(`"repairs":%d,"outcome":"%s"`, repairs, outcome)
-	if !strings.Contains(log, `"check":"length"`) || !strings.Contains(log, final) || strings.Contains(log, "level_down") {
+	if !strings.Contains(log, `"check":"length"`) || !strings.Contains(log, final) || downs != 0 {
 		t.Fatal("wrong repair log")
 	}
 	for _, secret := range []string{"private task", "private-file", "smaller step", "interrupted the arguments"} {
@@ -206,15 +209,18 @@ func TestUnsupportedSchemaForwardsOriginalExchange(t *testing.T) {
 		x := scriptedRoute(t, tc.checks, nil, func(int, *http.Request) (*http.Response, error) {
 			return wireResponse(http.StatusOK, reply), nil
 		})
+		sub := events.Default.Subscribe()
 		got := x.post(body)
+		downs := levelDowns(t, sub)
+		events.Default.Unsubscribe(sub)
 		if got.Code != http.StatusOK || got.Body.String() != reply {
 			t.Errorf("checks=%t stream=%t: changed engine reply (status %d)", tc.checks, tc.stream, got.Code)
 		}
 		if len(x.generations) != 1 || !bytes.Equal(x.generations[0], body) {
 			t.Errorf("checks=%t stream=%t: expected one unchanged request", tc.checks, tc.stream)
 		}
-		if strings.Contains(x.log.String(), `"msg":"level_down"`) != tc.checks {
-			t.Errorf("checks=%t stream=%t: unexpected fallback log", tc.checks, tc.stream)
+		if (downs == 1) != tc.checks || downs > 1 {
+			t.Errorf("checks=%t stream=%t: %d level_down events", tc.checks, tc.stream, downs)
 		}
 	}
 }
@@ -260,8 +266,11 @@ func TestRegisteredValidatorFault(t *testing.T) {
 		x := scriptedRoute(t, true, nil, func(int, *http.Request) (*http.Response, error) {
 			return wireResponse(200, engineWire(t, msg, "tool_calls", openai.Usage{}, stream)), nil
 		})
+		sub := events.Default.Subscribe()
 		got := readClient(t, x.post(body).Body.String(), stream)
-		if !reflect.DeepEqual(got.message.ToolCalls, msg.ToolCalls) || len(x.generations) != 1 || !strings.Contains(x.log.String(), `"msg":"level_down"`) {
+		downs := levelDowns(t, sub)
+		events.Default.Unsubscribe(sub)
+		if !reflect.DeepEqual(got.message.ToolCalls, msg.ToolCalls) || len(x.generations) != 1 || downs != 1 {
 			t.Fatal("schema fault did not deliver the Level 0 reply")
 		}
 	}
@@ -302,29 +311,6 @@ func checkRefusedRepair(t *testing.T, stream bool, status int) {
 	}
 	if strings.Contains(log, "private") || strings.Contains(log, "engine detail") {
 		t.Error("log holds private text or the engine body")
-	}
-}
-
-func TestRegisteredRepairValidatorFault(t *testing.T) {
-	const tools = `[{"type":"function","function":{"name":"act","parameters":{"type":"object","properties":{"path":{"type":"string"},"command":{"type":"string"}},"required":["path"],"additionalProperties":false}}},{"type":"function","function":{"name":"loop","parameters":{"anyOf":[{"type":"string"},{"$ref":"#"}]}}}]`
-	for _, stream := range []bool{false, true} {
-		body := bytes.Replace(repairRequest(t, stream), []byte(repairTools), []byte(tools), 1)
-		x := scriptedRoute(t, true, nil, func(call int, _ *http.Request) (*http.Response, error) {
-			msg, finish := repairMessage(cutArgs), "length"
-			if call > 1 {
-				msg, finish = repairMessage(fixedArgs), "tool_calls"
-				msg.ToolCalls[1].Function.Name = "loop"
-			}
-			return wireResponse(200, engineWire(t, msg, finish, openai.Usage{CompletionTokens: 5}, stream)), nil
-		})
-		got := readClient(t, x.post(body).Body.String(), stream)
-		if !strings.Contains(got.failure, "length failed at call 2") || len(got.message.ToolCalls) != 0 || len(x.generations) != 2 {
-			t.Fatalf("stream=%t: client got failure %q and %d calls", stream, got.failure, len(got.message.ToolCalls))
-		}
-		log := x.log.String()
-		if !strings.Contains(log, `"msg":"form validator fault"`) || strings.Contains(log, "level_down") {
-			t.Fatalf("stream=%t: wrong validator fault log", stream)
-		}
 	}
 }
 

@@ -13,18 +13,26 @@ import (
 
 func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
 	fields *chatFields, body []byte, started time.Time) {
+	// At Level 0 the engine gets the client body, without masking and checks.
 	form, err := parseFormRequest(body, h.FormChecks)
 	if err != nil {
-		h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0)
+		h.levelDown(id, "form")
+		h.Masking = false
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
-	body = form.initial(body, fields.Stream)
+	sent, ok := h.engineBody(ctx, id, fields, form.initial(body, fields.Stream))
+	if !ok {
+		h.Masking = false
+		h.forwardSession(ctx, w, id, key, request, fields, body, started)
+		return
+	}
 	h.record.saved.Level = 1
-	run := formRun{ChatCompletions: h, request: form, id: id, stream: fields.Stream, history: taskHistory(fields.Messages)}
+	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream,
+		history: taskHistory(fields.Messages)}
 	defer func() {
 		if run.turn != nil {
-			run.record.save(run.turn)
+			run.endTurn(id, started, run.turn)
 			run.turn.Close()
 		}
 	}()
@@ -41,7 +49,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	if fields.Stream {
 		switch h.readiness(ctx) {
 		case http.StatusOK:
-			run.writeStream(ctx, w, stream, body, nil, acquire)
+			run.writeStream(ctx, w, stream, sent, nil, acquire)
 			// The client went away before or while the request waited for its session.
 			if run.turn == nil {
 				h.endWithoutSession(id, key, started, "client_gone")
@@ -58,7 +66,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		h.endWithoutSession(id, key, started, "client_gone")
 		return
 	}
-	run.preflight(ctx, w, stream, body)
+	run.preflight(ctx, w, stream, sent)
 }
 
 // unavailable answers a stream when the readiness check of the engine fails. As on the plain path,

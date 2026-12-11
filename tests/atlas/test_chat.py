@@ -22,14 +22,15 @@ def test_chat_stops_if_the_model_keeps_requesting_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(chat.tempfile, "tempdir", str(tmp_path))
     requests = []
 
-    def ask_again(body, headers):
-        requests.append(len(body["messages"]))
+    def ask_again(method, path, body, headers, timeout):
+        requests.append(len(json.loads(body)["messages"]))
         call = {"id": "list", "type": "function",
                 "function": {"name": "list_directory", "arguments": '{"path":"."}'}}
-        return {"choices": [{"finish_reason": "tool_calls", "message": {
-            "role": "assistant", "content": None, "tool_calls": [call]}}]}, "request-1"
+        reply = {"choices": [{"finish_reason": "tool_calls", "message": {
+            "role": "assistant", "content": None, "tool_calls": [call]}}]}
+        return 200, "request-1", json.dumps(reply).encode()
 
-    monkeypatch.setattr(chat, "_post", ask_again)
+    monkeypatch.setattr(chat, "send", ask_again)
     with pytest.raises(ValueError, match="No final reply"):
         chat.exchange("List the files.")
     assert len(requests) == chat.MAX_REQUESTS

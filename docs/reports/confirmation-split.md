@@ -1,7 +1,8 @@
 # Confirmation split: candidate pool
 
 This report records the candidate pool of the confirmation split of the ATLAS 4.0 evaluation.
-The pool is in work. This revision covers parts 1 to 5 of 7: the branch, the limit rule, 55 short candidates, 60 medium candidates and 85 long candidates.
+This revision covers parts 1 to 6 of 7: the branch, the limit rule, 55 short candidates, 60 medium candidates, 85 long candidates and the freeze of the pool.
+Calibration is part 7, and it has not started.
 25 of the long candidates are session scripts.
 The report gives counts only. It names no task and shows no task text and no check output.
 The [task specification](../project/task-specification-4.0.md) defines the task form, the size groups and the controls.
@@ -12,6 +13,7 @@ The [task specification](../project/task-specification-4.0.md) defines the task 
 | --- | --- |
 | Repository | `inferstep/atlas-heldout` (private) |
 | Branch | `confirmation-split` |
+| Tag | `confirmation-candidates-v1` |
 | Commit | `6acc056603526a703cfa5bf27f377375c0427d60` |
 | SHA-256 of `suite.json` | `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
 | Harness commit for the controls | `87ba898810fb820db9406342acb862dd2aada6e8` |
@@ -22,7 +24,51 @@ The grading image is the image of the [development split](phase0-development-spl
 The files of `scripts/eval` are the same at the harness commit of part 1, `780fbc8a04c8a8a896467424a3fe824622f330b8`.
 They are also the same at the commit of `dev` that part 5 used, `87ba898810fb820db9406342acb862dd2aada6e8`.
 The commit in the table changes only `AUTHORING.md` after the commit of part 5, `666350dad9b45d3a64691408faa552aa6c7def65`.
-The control results of this report come from the commit of part 5.
+Part 6 ran the controls again on the commit in the table. The control results of this report come from those runs, except the blind control.
+The hang results come from two runs: a first run of all 55 checks and a second run of 5 checks. The [Freeze](#freeze) section gives the details.
+
+## Freeze
+
+Part 6 checked the pool again and froze it before any calibration run.
+
+| Item | Value |
+| --- | --- |
+| Freeze time (UTC) | 2026-12-11 16:36:11 |
+| Tag | `confirmation-candidates-v1` (annotated) |
+| Commit of the tag | `6acc056603526a703cfa5bf27f377375c0427d60` |
+| SHA-256 of `suite.json` | `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
+| Harness commit | `87ba898810fb820db9406342acb862dd2aada6e8` |
+| Grading image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+| Tokenizer | `gemma-4-12b-it-Q4_K_M.gguf` on a CPU, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+
+The freeze time is the time of the annotated tag. No calibration run started before it.
+The message of the tag gives 16:36:03, the time when the message was written. That is 8 seconds before the tag.
+The tag marks the existing head of the branch. No file of the branch changed in part 6.
+A fresh fetch of the tag gave the same commit and the same SHA-256 of `suite.json`.
+
+Part 6 ran these checks on a clean export of the commit, before the tag:
+
+- `suite.json` has 200 different entries. Each entry has a task folder with the same files and the same SHA-256 values. Together they have 9,342 files.
+- A second check tool, written in this part, read the form, the size groups, the limits and the session scripts. It used sections 1, 4 and 5 of the task specification and found no problem.
+- By the commit history, the branch has no common commit with the branches `main` and `dev-split`.
+- `driver.py check` at the harness commit passed. 200 reference answers passed, and 200 wrong answers and 200 untouched starting folders failed. No check timed out, and no grader error occurred.
+- The audit tool ran on all 200 candidates and wrote no token count. It passed for 200 of 200. The fresh token count of each candidate is the same as the count in its task form.
+- In that run, each control of the [Controls](#controls) table gave the required result again. The run had 96 controls with a decimal point, 71 stage controls and 25 carried-fact controls. Each of the other 104 candidates records a reason for no control with a decimal point.
+- The audit with the option `--hang` ran on its recorded scope: the 30 checks of part 4 and the 25 checks of part 5. The first run passed for 50 of 55.
+- The five other hang copies failed as required, but they took more than the time limit of the check minus 10 seconds. Two Go checks with 600 seconds took 649 and 611 seconds. Three Python checks with 120 seconds took 111 to 130 seconds.
+- No load record exists for the time of the first run. Two readings just after it gave a 1-minute load average of 5.6 and 11.3 on 8 processors.
+- A second run of the five passed for 5 of 5. No file changed between the two runs. Its load record gives a 1-minute load average from 2.5 to 9.8 until 15:47 UTC, and from 1.1 to 2.6 after that time. The first 600-second Go copy of that run passed in the busy part.
+- The cause of the extra time in the first run is not known. A higher load is a hypothesis, and the records do not show it.
+- The review of part 6 timed the five copies again, at a 1-minute load average from 1.1 to 3.4. The Go copies took 574 seconds, and the Python copies took 91 to 94 seconds. So the margin under the rule is 16 to 19 seconds.
+- The blind control did not run again. Its results come from parts 1 to 5.
+
+A session of part 6 read the requests of all 200 candidates on the private side.
+It judged 11 pairs or groups of candidates with a shared field of work. These include the pair of part 3, the pairs of part 4 and the pair of part 5.
+In each pair, the requests ask for different work. So no pair is a duplicate, and no candidate changed.
+A private record gives the reason for each pair.
+
+The limits in [Candidates and limits](#candidates-and-limits) did not change.
+Calibration is pending. Part 7 runs it on the commit of the tag.
 
 ## Candidates and limits
 
@@ -298,8 +344,8 @@ Review sessions checked four more conditions of section 5 by reading, because no
 The later message does not state the carried fact again. No later message needs a fact from an unrelated message.
 An unrelated message needs no fact from another message. No message states the early fact.
 
-The checklist of section 9 of the task specification holds for each of the 200 candidates, except its last item.
-That item asks if the task is ready for calibration. The pool is not frozen, so no candidate is ready yet.
+The checklist of section 9 of the task specification holds for each of the 200 candidates.
+Its last item asks if the task is ready for calibration. The freeze of part 6 makes each candidate ready for calibration. No calibration ran yet.
 
 ### Blind control
 
@@ -421,12 +467,14 @@ These decisions are new in part 5:
 - **Authors and reviewers.** The choice of part 4 applies. Fourteen author sessions wrote one or two session scripts each, each with its own subjects. Thirteen other sessions then reviewed one or two session scripts each against the authoring rules. Some reviews needed a second round.
 - **Blind relay.** The options were all messages at once or one message for each turn in one session. The choice is one message for each turn in the same session, after the reply to the message before. Section 5 of the task specification sets this order for the harness, so the blind control tests the order of a real run.
 - **The 175 earlier candidates.** They did not change in part 5. Their task folders, their extra controls and their records are the same as at the commit of part 4.
+- **Commit of the freeze.** The options were a tag on the existing head or a correction before the tag. The choice is the existing head. No check found a defect, and the review of subjects found no duplicate.
+- **Slow hang copies.** The options were a change of the five checks or a second run of the five. The choice is a second run first. In the first run, each of the five checks gave the required result, with no grader error. The second run passed, so no check changed. The cause of the extra time in the first run is not known. A change needs a new commit and all controls again.
 
 ## Not checked
 
 - No model of the evaluation ran a candidate. No calibration run and no run of an ATLAS arm exists. The difficulty of each candidate is not measured.
 - Calibration is part 7. It selects the tasks of the split from the pool.
-- The pool is not frozen. The content of a candidate can change until the freeze in part 6.
+- The tag does not move. A candidate that changes after the freeze needs a new commit, a new tag and its controls again.
 - Some listed files to read are examples or tests that a solver can possibly skip. The count is then higher than the text that a solver must read.
 - Some medium authors added a sample file, a test or a worked example to reach a planned size. Each such file is realistic, but no tool shows that a solver needs it.
 - The blind control used a solver of the same model family as the authors. It does not show that a different solver reads each request the same way.
@@ -439,9 +487,12 @@ These decisions are new in part 5:
 - Some medium authors tested near misses with changed copies of the reference answer. This report does not count them, and not each candidate had them.
 - The largest long count is 59,528 tokens. No candidate tests a text from 59,529 to 65,000 tokens. Only 3 session scripts have more than 55,000 tokens.
 - One session sorted the early facts into kinds. One early fact of part 4 gives the number of the first day of a week. This report does not count it as the start of a day.
-- Some new candidates share a wide field of work with an earlier candidate or with each other. The check of subjects is a reading by one session, and another reader can possibly count two of them as one subject.
+- Some candidates share a wide field of work. Part 6 judged each such pair that it found and found no duplicate. The check of subjects is a reading by one session, and another reader can possibly count two of them as one subject.
 - The wrong answer of 5 long candidates of part 4 changes the code but not the tests of the starting files. Each of these wrong answers still meets each obligation except the one of the early fact.
 - The test of the time rule used programs that wait and use no processor time. No test used a work that is only slow.
+- The audit gives no time for a hang copy that passes. Only the five slow checks have a measured margin, from the review of part 6. The margin of the other 50 checks is not known.
+- The work outside a check can take more than 10 seconds. That work is the copy of the folder and the start and end of the container.
+- The harness counts a fault of the check when the check passes its time limit inside the container. It also gives a grader error when the container outlives the time limit of the check plus 65 seconds. One copy of the first run took 649 seconds for a 600-second check. That is about 16 seconds below the outer limit.
 - No work whose programs never end ran against the checks of the 145 candidates of parts 1 to 3. The time rule applies to them, but parts 4 and 5 measured it only for their own 55 checks.
 - No obligation tests a general condition of a request. A solver that breaks such a condition can still pass, if it meets each obligation.
 - One long request asked for a change that no obligation tested. Its author removed that part of the request.

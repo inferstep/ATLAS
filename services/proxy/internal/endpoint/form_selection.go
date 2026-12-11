@@ -16,13 +16,15 @@ const formRepairLimit = 2
 
 type formRun struct {
 	ChatCompletions
-	request *formRequest
-	id      string
-	stream  bool
-	turn    *session.Turn
-	report  func(openai.Progress) error
-	history transcript.Transcript // The visible messages of the client request.
-	repair  string                // The kind of the next repair: form or loop.
+	request    *formRequest
+	id         string
+	fields     *chatFields
+	clientBody []byte // The request body of the client, for a Level 0 call.
+	stream     bool
+	turn       *session.Turn
+	report     func(openai.Progress) error
+	history    transcript.Transcript // The visible messages of the client request.
+	repair     string                // The kind of the next repair: form or loop.
 }
 
 func (run *formRun) progress(stage string, number int, reasoning string) error {
@@ -43,15 +45,14 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		if err != nil {
 			return run.generationFailed(ctx, number, originalFailures, err)
 		}
-		failures, err := candidate.check(run.request.form)
-		if number == 1 {
-			original = candidate
-			originalFailures = failures
-		}
+		failures, err := run.check(&candidate)
 		if err != nil {
-			return run.levelDown(original, originalFailures, number)
+			return run.checkFault(ctx, candidate, number)
 		}
-		if number > 1 && len(failures) == 0 {
+		switch {
+		case number == 1:
+			original, originalFailures = candidate, failures
+		case len(failures) == 0:
 			failures = candidate.checkRepair(original, originalFailures)
 		}
 		if len(failures) == 0 {
@@ -65,7 +66,11 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 			return formCandidate{}, formError(f)
 		}
 		run.decide(repairKind(f), "repair", number)
-		body = run.request.repairBody(candidate, failures)
+		var ok bool
+		body, ok = run.engineBody(ctx, run.id, run.fields, run.request.repairBody(candidate, failures))
+		if !ok {
+			return run.levelZero(ctx, number+1)
+		}
 		stage = "repairing"
 		run.repair = repairKind(f)
 	}
@@ -118,16 +123,36 @@ func (run *formRun) generationFailed(ctx context.Context, number int, originalFa
 	return formCandidate{}, formError(originalFailures[0])
 }
 
-// The initial generation is the Level 0 result. Never redeliver a known failure after a repair fault.
-func (run *formRun) levelDown(original formCandidate, failures []gates.Failure, number int) (formCandidate, error) {
-	if len(failures) != 0 {
-		run.Logger.Warn("form validator fault", "request_id", run.id)
-		run.decide("form", "reject", number)
-		return formCandidate{}, formError(failures[0])
+// checkCalls is the repeated-call check. The loop gate has no error path, so a test replaces it to force an internal error.
+var checkCalls = (*gates.LoopGate).CheckCalls
+
+// check runs the loop checks, then the form check. An error or a panic of a check is an internal error.
+func (run *formRun) check(candidate *formCandidate) (failures []gates.Failure, err error) {
+	defer func() {
+		if recover() != nil {
+			failures, err = nil, errors.New("a check panicked")
+		}
+	}()
+	if candidate.loop == nil {
+		candidate.loop = checkCalls(&gates.LoopGate{Enabled: run.LoopChecks}, run.history, candidate.message.ToolCalls)
 	}
-	run.loopPassed(number)
-	run.Logger.Warn("level_down", "request_id", run.id, "from", 1, "to", 0)
-	return original, nil
+	return candidate.check(run.request.form)
+}
+
+// checkFault moves the request to Level 0 after an internal error of a check. A first reply goes to the client
+// without the gates. After a repair, the first reply failed a check, so the engine answers the client body again.
+func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, number int) (formCandidate, error) {
+	run.levelDown(run.id, "check")
+	if number == 1 {
+		return candidate, nil
+	}
+	return run.levelZero(ctx, number+1)
+}
+
+// levelZero sends the client body to the engine and returns the reply without checks.
+func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
+	run.LoopChecks = false
+	return run.generate(ctx, run.clientBody, nil, "generating", number)
 }
 
 func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Response, stage string, number int) (formCandidate, error) {
@@ -143,7 +168,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		return formCandidate{}, err
 	}
 	if resp == nil {
-		if number > 1 {
+		if stage == "repairing" {
 			run.record.check(run.repair, map[string]interface{}{
 				"record_type": "repair", "gate": run.repair, "attempt": number - 1, "candidate_id": candidateID(number),
 			})
@@ -166,9 +191,6 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 			return formCandidate{}, openai.ErrEngineRejected
 		}
 		return formCandidate{}, run.readFailure(number, err)
-	}
-	if candidate.loop == nil {
-		candidate.loop = loops.CheckCalls(run.history, candidate.message.ToolCalls)
 	}
 	candidate.selected.Candidate = number
 	run.record.candidate(candidate.selected)

@@ -6,6 +6,33 @@ cancel hook (`/cancel`, PC-062) the TUI drives. Plain OpenAI traffic
 on `/v1/chat/completions` and unmatched paths pass through to
 llama-server unchanged.
 
+## Two commands
+
+This module builds two commands:
+
+- `atlas-endpoint` (`cmd/atlas-endpoint`) is the ATLAS 4.0 endpoint. It serves the OpenAI Chat Completions
+  interface between a coding client and the engine. The client owns the tools and the workspace.
+- `atlas-proxy-v2` (`main.go`) is the reference client: the 3.x agent loop that the rest of this file tells about.
+
+Start the endpoint:
+
+```bash
+cd services/proxy && go run ./cmd/atlas-endpoint
+```
+
+The endpoint reads these settings from the environment:
+
+| Env Var | Default | Description |
+|---------|---------|-------------|
+| ATLAS_INFERENCE_URL | http://localhost:8080 | The engine |
+| ATLAS_SERVICE_TOKEN_FILE | /run/atlas-secrets/service-token | The key of the engine. The endpoint reads it once at start. With no file, the endpoint sends no key. |
+| ATLAS_ENDPOINT_KEY_FILE | /run/atlas-secrets/endpoint-key | The client key. The endpoint reads it on each request that needs a key. With no key, each of these requests gets 401. |
+| ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
+| ATLAS_PROXY_PORT | 8090 | The listen port |
+
+`POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
+`GET /health`, `GET /ready` and `GET /version` need no key.
+
 ## Architecture
 
 ```
@@ -59,8 +86,8 @@ Each user message drives an agent loop that runs until the model emits
 ## Usage
 
 ```bash
-# Start all services and launch the TUI
-atlas
+# Start all services (from the ATLAS checkout)
+docker compose up -d
 
 # Or run the proxy standalone
 atlas-proxy-v2                          # listens on :8090

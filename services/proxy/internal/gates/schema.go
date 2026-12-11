@@ -2,6 +2,7 @@ package gates
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -35,6 +36,10 @@ func schemaFailure(err error) (*Failure, error) {
 		field := k.Missing[0]
 		failure.Path += "/" + strings.ReplaceAll(strings.ReplaceAll(field, "~", "~0"), "/", "~1")
 		failure.Reason = "required property is missing"
+	case *kind.AdditionalProperties:
+		// The validator collects the names in map order.
+		slices.Sort(k.Properties)
+		failure.Reason = result.Error.String()
 	case *kind.Pattern:
 		failure.Reason = "string must match pattern " + k.Want
 	case *kind.FalseSchema:

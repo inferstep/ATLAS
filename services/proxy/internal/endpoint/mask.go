@@ -30,17 +30,26 @@ type maskReport struct {
 }
 
 // engineBody returns the body for the engine. It is the original body unless masking applies.
-func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) []byte {
+// When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
+func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	compaction := h.compaction(fields.Messages)
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
-		return body
+		return body, true
 	}
 	started := time.Now()
 	sent, report := h.mask(ctx, fields.Messages, body)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "compaction", compaction, "original_tokens", report.original,
 		"sent_tokens", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
-	return sent
+	// A normal run (unchanged or masked) sends no event: each stage_end outcome other than acquired or complete reads as a failure.
+	if report.outcome != "unchanged" && report.outcome != "masked" {
+		h.emitStage(id, "mask", started, report.outcome)
+	}
+	if report.outcome == "count_failed" {
+		h.levelDown(id, "mask")
+		return body, false
+	}
+	return sent, true
 }
 
 func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, body []byte) ([]byte, maskReport) {
