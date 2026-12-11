@@ -5,7 +5,9 @@ On 2026-12-11 each labeled loop was read again with a written criterion. Seven o
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
 The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.
 With the corrected labels, the current check finds all 35 fit loops, cuts no healthy stream and saves 18,477 fit tokens. It cuts one of the 1,409 tracked text files at commit `62d3b90f`, a recorded loop.
-The rule still fails for one reason: the held-out runs are not a fresh test any more.
+On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
+A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
+It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
 
 ## Failed cases
 
@@ -18,7 +20,8 @@ The repeated unit is longer than the 64 bytes of the repeat check, so the change
 Under the historical labels, the rule also fails its public-loop sentence, because the current check does not stop the long edit. It also fails the sentence about the longer window: the current check misses five fit streams and cuts one stream before its historical onset.
 The section "Decision rule, sentence by sentence" gives the result of each sentence.
 
-A fresh comparison needs recordings that this comparison did not use. GF-772 does that comparison on other recordings. It is outside this change.
+A fresh comparison needs recordings that this comparison did not use. GF-772 did that comparison on Phase 0 records.
+The section "Fresh comparison on Phase 0 records" gives its result.
 
 ## The reading criterion and the corrected labels
 
@@ -390,6 +393,121 @@ These read streams were the closest decisions:
 - `phase0-gf551/A/d25-A-s4/15/arguments/0` is a loop. Its start is the second marker line,
   which begins with a copy of the first marker line.
 
+### The one run
+
+The one run of `--phase0` started at 2026-12-11T22:39:04Z and ended with exit status 0.
+The exit status checks only the healthy cut rate and the saving. It does not check the misses.
+It came after freeze 2: commit `1965c2e0340f554bb2065c7985e7de9bbcdf70a8`, 2026-12-11T22:38:34Z.
+After the run, the SHA-256 values of the streams file and the labels file are still the frozen values.
+No setting and no label changed after the run.
+
+This is the output of the run. In the output, a token is one fragment of a stream.
+
+```text
+ok  	github.com/itigges22/atlas-proxy/internal/gates	1.633s
+
+All streams (4382 streams)
+  missed: phase0-gf551-restart/A/d01-A-s9/4/arguments/0 (onset 1218, end 1331)
+  missed: phase0-gf551-restart/B/d11-B-s10/14/answer (onset 1, end 3)
+  missed: phase0-gf551-restart/C/d12-C-s10/22/answer (onset 3, end 9)
+  missed: phase0-gf556/v3/d26-C-s12/50/answer (onset 3, end 73)
+  missed: phase0-gf649/c3/d22-C-s14/32/answer (onset 1074, end 2428)
+  missed: phase0-gf649/c3/d22-C-s14/44/answer (onset 1249, end 2204)
+  Off: 0/29 loops found, 29 misses, 0 early, 0/4353 healthy cut
+  On: 23/29 loops found, 6 misses, 0 early, 0/4353 healthy cut (0.00%)
+  Tokens from onset to cut: median 169, range 32 to 1029
+  Paired wasted tokens: 65125 off, 7708 on, 57417 saved
+
+Channel answer (732 streams)
+  missed: phase0-gf551-restart/B/d11-B-s10/14/answer (onset 1, end 3)
+  missed: phase0-gf551-restart/C/d12-C-s10/22/answer (onset 3, end 9)
+  missed: phase0-gf556/v3/d26-C-s12/50/answer (onset 3, end 73)
+  missed: phase0-gf649/c3/d22-C-s14/32/answer (onset 1074, end 2428)
+  missed: phase0-gf649/c3/d22-C-s14/44/answer (onset 1249, end 2204)
+  Off: 0/12 loops found, 12 misses, 0 early, 0/720 healthy cut
+  On: 7/12 loops found, 5 misses, 0 early, 0/720 healthy cut (0.00%)
+  Tokens from onset to cut: median 169, range 76 to 365
+  Paired wasted tokens: 17260 off, 3597 on, 13663 saved
+
+Channel arguments (3650 streams)
+  missed: phase0-gf551-restart/A/d01-A-s9/4/arguments/0 (onset 1218, end 1331)
+  Off: 0/17 loops found, 17 misses, 0 early, 0/3633 healthy cut
+  On: 16/17 loops found, 1 misses, 0 early, 0/3633 healthy cut (0.00%)
+  Tokens from onset to cut: median 183.5, range 32 to 1029
+  Paired wasted tokens: 47865 off, 4111 on, 43754 saved
+
+Cuts on streams outside the read set:
+```
+
+With the switch off, the gate cut no stream, so every stream finished. The healthy cut rate is 0.00 % in both switch positions.
+
+### Decision on the fresh set
+
+| Sentence of the rule | Result on the fresh set |
+|---|---|
+| 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Pass. The fresh streams hold no tool execution, so they do not test this sentence. The two public call cases pass in the Go tests. |
+| 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Pass. In their place, the run used the frozen streams file and labels file. The fit runs gave the settings. |
+| 3. Reserve the other four runs for one comparison after selecting the settings. | Pass. The fresh set had one comparison. The checked Go files have the blob hashes of freeze 1. |
+| 4. Report the held-out texts absent from the fit runs separately. | Pass. Each fresh stream comes from a recording that no fit run used. The run did not compare the texts one by one. |
+| 5. Count each healthy stream once in each comparison. | Pass. Each distinct healthy text counts one time. |
+| 6. A labeled loop must stop after its onset and before its end. | **Fail.** The check stops 23 of 29 loops in time. It misses six loops and cuts no loop early. |
+| 7. Both counting excerpts must stop within the excerpt. | Pass. The fresh set has no excerpt. The two counting excerpts of the Go tests stop within the excerpt. |
+| 8. The named healthy controls must finish. | Pass. The named controls of the Go tests finish, and all 4,353 fresh healthy streams finish. |
+| 9. Switching the gate off must let every stream finish. | Pass. With the switch off, the gate cut none of the 4,382 streams. |
+| 10. The healthy cut rate must be at most 1%. | Pass. 0 of 4,353: 0 of 720 answer streams and 0 of 3,633 argument streams. |
+| 11. The gate must reduce the total wasted fragments on the same labeled loops. | Pass. The waste falls from 65,125 to 7,708 fragments. |
+| 12. Report early cuts and misses separately. Give early cuts no credit for savings. | Pass. The output gives them on separate lines. There is no early cut. |
+| 13. Count all remaining fragments of a miss as waste. Report the delay in original fragments. | Pass. The median delay is 169 fragments, with a range of 32 to 1,029. |
+| 14. Use the fit recordings to check short periodic suffixes and sustained repetition over a longer window. | **Fail.** The checked code has the long-unit check of dev (#1429). Four loops end at the output limit fewer than 256 bytes after their start. The copies of two long-unit loops fill fewer than 2,048 bytes. |
+| 15. Include counting sequences by comparing the shape of decimal digits. | Pass. The counter check compares digit shapes. The one missed loop with a counter ends 251 bytes after its start, before the 512-byte window of the counter check fills. |
+| 16. If a candidate misses the decision rule, list the failed cases and keep the gate disabled. | Pass. The next part lists the failed cases. The switch stays off. |
+
+Two sentences fail, so the current check misses the decision rule on the fresh set. The switch stays off, and issues #1142 and #215 stay open.
+
+### Failed cases on the fresh set
+
+The run made no early cut and no healthy cut. It missed these six loops. The onset, the cut and the end count fragments.
+A separate measurement found the bytes of exact copies in each missed loop. It did not run the checks.
+
+| Stream | Onset | Cut | End | Copies before the end |
+|---|---|---|---|---|
+| `phase0-gf551-restart/A/d01-A-s9/4/arguments/0` | 1,218 | none | 1,331 | The stream ends 251 bytes after the start. The counter of the repeated line gets one more digit. |
+| `phase0-gf551-restart/B/d11-B-s10/14/answer` | 1 | none | 3 | The whole stream has 6 bytes. |
+| `phase0-gf551-restart/C/d12-C-s10/22/answer` | 3 | none | 9 | The whole stream has 30 bytes. |
+| `phase0-gf556/v3/d26-C-s12/50/answer` | 3 | none | 73 | The copies fill 220 bytes. Other text follows them. |
+| `phase0-gf649/c3/d22-C-s14/32/answer` | 1,074 | none | 2,428 | The copies of a 374-byte unit fill 1,765 bytes. Other text follows them. |
+| `phase0-gf649/c3/d22-C-s14/44/answer` | 1,249 | none | 2,204 | The copies of a 375-byte unit fill 1,779 bytes. |
+
+Each of the six streams ends at the output limit of 4,096 completion tokens. Two causes give the six misses:
+
+- Short loops at the output limit. The first four streams end fewer than 256 bytes after their start.
+  256 bytes is the smallest window of the checks. The two shortest streams have fewer bytes than that window in total.
+  These four misses waste 191 fragments. Each of the four replies also has 1,356 to 2,753 fragments of reasoning text.
+- Long units that fill less than the long window. The last two streams are answers of the same run and have no reasoning text.
+  The long-unit check stops copies of a unit of at most 1,024 bytes only when they fill 2,048 bytes.
+  These two misses waste 2,309 fragments, which is 30 % of the waste with the switch on.
+
+### Cuts on unread streams
+
+The run cut no stream outside the read set. So there is no cut to read, and no label changed.
+
+### Limits of the fresh comparison
+
+- The records come from one model, one engine and one client.
+- The counts are for distinct texts. A text that occurs more than one time counts one time.
+- The replay checks each stream alone. In the endpoint, a cut on one channel ends the whole reply.
+- The read rule can miss a loop that ends before the output limit when the reference check does not fire. Such a loop counts as healthy.
+- The plan session ran the reference check on these streams for counts before freeze 1.
+- No session ran `loops.go` on these streams before the one run.
+- One person read the streams. No second person checked the labels.
+- Reasoning loops are the work of GF-765. This comparison does not check reasoning text.
+
+### Privacy check
+
+The build checked the 173 quoted strings of the added lines and of the pull request text against the private records.
+Each string that occurs in the records is a common word, a field name of the record format, a stream name or a record-set folder name.
+The added lines hold no record text, no task text and no host path.
+
 ## Reproduce
 
 From `services/proxy`, run the public replay in the regular proxy test suite.
@@ -419,3 +537,16 @@ To measure the first check, put `services/proxy/internal/gates/loops.go` of comm
 To measure the changed check, do the same with the `loops.go` of commit `1a0430bc`.
 To measure the current check without the long-unit check, do the same with the `loops.go` of commit `62d3b90f`.
 To get the historical labels, run the scripts of commit `1a0430bc`.
+
+For the fresh comparison, go to the folder that holds the Phase 0 record sets. Set `repo` to the repository root.
+Set `record_sets` to the 28 record-set folders of the case README, as relative paths separated by spaces.
+
+```sh
+python3 -B "$repo/scripts/research/loop_gate_replay.py" --phase0-streams "$streams" $record_sets
+```
+
+Then, from the repository root, replay the streams with the private labels file. A new run is not a new fresh test.
+
+```sh
+python3 -B scripts/research/loop_gate_replay.py --phase0 "$streams" "$labels"
+```
