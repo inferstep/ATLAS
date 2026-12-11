@@ -356,8 +356,9 @@ class V3PipelineService:
             if finished is not None:
                 return finished
             failing = _failing_candidates(run_pool)
-            self_tests = self._regenerate_self_tests(ctx, task_type, self_tests)
-            verified_sandbox.self_tests = self_tests
+            if failing:  # with nothing to repair, nothing would use new self-tests
+                self_tests = self._regenerate_self_tests(ctx, task_type, self_tests)
+                verified_sandbox.self_tests = self_tests
             return self._repair(ctx, run_pool, failing, verified_sandbox, _task)
         except adapters.BudgetExhausted as exc:
             # An anytime algorithm whose clock expires owes its caller the

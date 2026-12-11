@@ -72,6 +72,7 @@ class FakeEngine(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     requests = []
     code = ""
+    test_cases = ""
 
     def log_message(self, *args):
         pass
@@ -93,7 +94,7 @@ class FakeEngine(BaseHTTPRequestHandler):
             "invocation_id": self.headers.get(adapters.INVOCATION_ID_HEADER, ""),
         })
         if stage == "self_tests":
-            reply = TEST_CASES
+            reply = FakeEngine.test_cases
         elif "distinct CONSTRAINTS" in user:
             reply = CONSTRAINTS
         elif "Based on these constraints" in user:
@@ -130,6 +131,7 @@ def flow(monkeypatch):
     the calls of the allocation gate and of the sandbox selection."""
     FakeEngine.requests = []
     FakeEngine.code = 'print("total")\n'
+    FakeEngine.test_cases = TEST_CASES
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{engine.server_address[1]}")
@@ -334,3 +336,19 @@ def test_sandbox_selection_off_without_probe_repairs_nothing(flow):
     assert skipped["refinement"] == "no failing candidate"
     assert [r for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")] == []
     assert phase3 == [{"failing": 0}]
+
+
+@pytest.mark.parametrize("stages, self_test_requests", [
+    ({}, 2),
+    ({"sandbox_selection": False, "probe": False}, 1),
+], ids=["a-candidate-failed", "no-failing-candidate"])
+def test_repair_makes_new_self_tests_only_for_a_failing_candidate(flow, stages, self_test_requests):
+    # Phase 0 gets no test cases, so repair may ask again,
+    # but only when it has a failing candidate to repair.
+    FakeEngine.test_cases = "No test cases."
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "stages": stages}
+
+    post_generate(flow.url, body)
+
+    assert [r["stage"] for r in FakeEngine.requests].count("self_tests") == self_test_requests
