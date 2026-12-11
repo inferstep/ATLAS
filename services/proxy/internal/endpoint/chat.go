@@ -21,6 +21,7 @@ import (
 )
 
 const chatPath = "/v1/chat/completions"
+const headerContentType = "Content-Type"
 
 type ChatCompletions struct {
 	ClientKey         func() string // Returns the current client key, or an empty string if unavailable.
@@ -46,7 +47,7 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+chatPath, h.serve)
 	version := events.FormatVersion()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(headerContentType, "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]int{"format_version": version})
 	})
 }
@@ -275,7 +276,7 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 		return nil, err
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(headerContentType, "application/json")
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	if h.EngineKey != "" {
@@ -291,7 +292,7 @@ func (h ChatCompletions) engineRequest(ctx context.Context, method, path string,
 }
 
 func copyComplete(w http.ResponseWriter, resp *http.Response, recordTimings func(json.RawMessage)) error {
-	w.Header()["Content-Type"] = resp.Header.Values("Content-Type")
+	w.Header()[headerContentType] = resp.Header.Values(headerContentType)
 	if encoding := resp.Header.Get("Content-Encoding"); encoding != "" {
 		w.Header().Set("Content-Encoding", encoding)
 	}
@@ -308,7 +309,7 @@ func engineUnavailable(w http.ResponseWriter) {
 }
 
 func writeError(w http.ResponseWriter, status int, kind, message string) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(openai.ErrorResponse{Error: openai.ErrorDetail{Type: kind, Message: message}})
 }
