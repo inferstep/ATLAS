@@ -349,6 +349,26 @@ func TestRecordStopsTheTurnOfALostClient(t *testing.T) {
 	}
 }
 
+// A client that went away before its request asked for its session leaves no folder for a new session.
+func TestRecordOfALostClientMakesNoSessionFolder(t *testing.T) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{Sessions: store}, func(int, *http.Request) (*http.Response, error) {
+		t.Error("the engine got a request")
+		return nil, errors.New("unexpected engine request")
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, false, "Read main.go.", 0)))
+	req.Header.Set("Authorization", "Bearer client")
+
+	x.handler.ServeHTTP(httptest.NewRecorder(), req)
+
+	if _, err := os.Stat(filepath.Join(dataDir, "sessions")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the sessions folder exists: %v", err)
+	}
+}
+
 // A new user message while a turn is open saves the open turn as stopped. The new task gets its own turn.
 func TestRecordStopsTheOpenTurnAtANewTask(t *testing.T) {
 	dataDir := t.TempDir()

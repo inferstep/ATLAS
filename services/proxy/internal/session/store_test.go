@@ -357,3 +357,21 @@ func TestUnsafeRootReportsStoreOffAndKeepsItsContents(t *testing.T) {
 		t.Fatalf("unsafe root lost an expired folder: %v", err)
 	}
 }
+
+// A request that waits for its session saves its own turn while a Turn holds the session.
+// The Turn then saves its own turn, and the record holds both lines whole.
+func TestSaveWaitingRequestWhileATurnHoldsTheSession(t *testing.T) {
+	store := NewStore(Options{DataDir: t.TempDir()})
+	messages := []openai.Message{textMessage("user", "read main.go")}
+	key := Identify("", nil, messages)
+	turn := beginAgent(t, store, key, messages)
+
+	store.SaveWaitingRequest(key, SavedRequest{ID: "waiting", TaskID: "task-1", Outcome: "engine_unavailable"}, TurnFailed)
+	turn.SaveRequest(SavedRequest{ID: "holder", TaskID: "task-1", Outcome: "complete"}, TurnNotVerified)
+
+	lines := readRecords[turnRecord](t, filepath.Join(store.root, key.String(), recordFile))
+	if len(lines) != 2 || lines[0].TurnID != "waiting" || lines[0].Summary.Outcome != TurnFailed ||
+		lines[1].TurnID != "holder" || lines[1].Summary.Outcome != TurnNotVerified {
+		t.Fatalf("record lines %+v, want the waiting request, then the holder", lines)
+	}
+}

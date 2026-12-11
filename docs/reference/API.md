@@ -293,6 +293,9 @@ A reply with tool calls keeps the turn open, and the next request of the same ta
 A reply without tool calls ends the turn with the outcome `not_verified`.
 An engine error or a form check failure ends the turn with `failed`.
 A lost client, or a new user message while a turn is open, ends the turn with `stopped`.
+A request can end before it holds its session, for example when another request of the session runs.
+The endpoint then saves that request as a turn of its own: `failed` after an engine error, `stopped` after a lost client.
+This turn does not end the open turn of the session.
 The file `open-turn` holds the requests of the open turn until the endpoint writes the turn.
 A turn that stays open after a tool-call reply stays in `open-turn` until the session is deleted.
 

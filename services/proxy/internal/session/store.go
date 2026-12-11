@@ -38,6 +38,8 @@ type Store struct {
 	resultFacts func(openai.FunctionCall, openai.Message) []string
 	compaction  CompactionRules
 	failed      atomic.Bool // true after the latest storage operation failed; a later successful write clears it
+	// A request that waits for its session can save its turn while the holder saves its own: see SaveWaitingRequest.
+	recordMu sync.Mutex
 
 	mu        sync.Mutex
 	owners    map[Key]chan struct{}

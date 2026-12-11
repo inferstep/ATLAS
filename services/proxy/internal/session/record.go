@@ -122,14 +122,37 @@ func (t *Turn) saveRequest(request SavedRequest, end string) error {
 
 // saveTurn writes the line before it removes the open turn, so that a crash can repeat a turn but not lose it.
 func (t *Turn) saveTurn(requests []SavedRequest, outcome string) error {
-	line := []turnRecord{turnLine(filepath.Base(t.dir), requests, outcome)}
-	if err := appendCreating(filepath.Join(t.dir, recordFile), line); err != nil {
+	if err := t.store.appendTurn(t.dir, requests, outcome); err != nil {
 		return err
 	}
 	if err := os.Remove(filepath.Join(t.dir, openTurnFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// SaveWaitingRequest saves a request that ended before it held its session, as a turn of its own.
+// It does not wait for the session and does not change the open turn.
+// It writes only into an existing session folder, and nothing when the store is off or failed.
+func (s *Store) SaveWaitingRequest(key Key, request SavedRequest, outcome string) {
+	if s.disabled || s.root == "" || s.failed.Load() {
+		return
+	}
+	dir := filepath.Join(s.root, key.String())
+	info, err := os.Lstat(dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return
+	}
+	if err := s.appendTurn(dir, []SavedRequest{request}, outcome); err != nil {
+		s.failed.Store(true)
+	}
+}
+
+// appendTurn writes one turn line to the record. The lock keeps two lines whole: a long line takes several writes.
+func (s *Store) appendTurn(dir string, requests []SavedRequest, outcome string) error {
+	s.recordMu.Lock()
+	defer s.recordMu.Unlock()
+	return appendCreating(filepath.Join(dir, recordFile), []turnRecord{turnLine(filepath.Base(dir), requests, outcome)})
 }
 
 // turnLine names the turn after its first request. The token counts are present only when each request reported them.
