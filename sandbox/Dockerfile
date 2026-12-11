@@ -3,7 +3,7 @@
 # agent output, so a Python older than the one models write for turns valid
 # code into a rejection. On 3.11 a model burned a whole session re-emitting
 # f"{d["k"]}" — a SyntaxError there, valid from 3.12 (PEP 701).
-FROM docker.io/python:3.13-slim@sha256:6771159cd4fa5d9bba1258caf0b82e6b73458c694d178ad97c5e925c2d0e1a91
+FROM docker.io/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 WORKDIR /app
 
 # Install system dependencies and language runtimes
@@ -32,15 +32,35 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     p7zip-full \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 20 LTS
+# Install Node.js 20 LTS. The npm that Node 20 bundles carries tar 6.2.1
+# (CVE-2026-59873); npm 10.9.11 bundles a fixed tar and replaces it in place.
+# npm 10.9.11 still bundles cross-spawn 7.0.6 (CVE-2026-137199), and no npm
+# for Node 20 bundles a fixed one yet, so cross-spawn 7.1.2 goes over it.
+ARG CROSS_SPAWN_SHA512=f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
+    && npm install -g npm@10.9.11 \
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/cross-spawn.tgz https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz \
+    && echo "${CROSS_SPAWN_SHA512}  /tmp/cross-spawn.tgz" | sha512sum -c - \
+    && tar -xzf /tmp/cross-spawn.tgz -C /usr/lib/node_modules/npm/node_modules/cross-spawn --strip-components=1 --no-same-owner \
+    && rm /tmp/cross-spawn.tgz \
     && node --version && npm --version
 
-# Install Go 1.22
-RUN ARCH=$(dpkg --print-architecture) && \
-    curl -fsSL https://go.dev/dl/go1.22.10.linux-${ARCH}.tar.gz | tar -C /usr/local -xz
+# Install Go, checked against the published SHA-256
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
+RUN arch="$(dpkg --print-architecture)" \
+    && case "${arch}" in \
+      amd64) sha="${GO_SHA256_AMD64}" ;; \
+      arm64) sha="${GO_SHA256_ARM64}" ;; \
+      *) echo "no Go archive for ${arch}" >&2; exit 1 ;; \
+    esac \
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" \
+    && echo "${sha}  /tmp/go.tar.gz" | sha256sum -c - \
+    && tar -C /usr/local -xzf /tmp/go.tar.gz \
+    && rm /tmp/go.tar.gz
 ENV PATH="/usr/local/go/bin:${PATH}"
 RUN go version
 

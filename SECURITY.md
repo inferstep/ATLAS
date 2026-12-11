@@ -13,22 +13,22 @@ Model-generated tool calls are treated as untrusted input: file edits are constr
 
 Two current limits of that boundary, so reports can be calibrated against what is actually enforced: the sandbox has outbound network access by default (toolchains need to fetch dependencies) — `ATLAS_SANDBOX_NET_INTERNAL=true` cuts all egress from executed code; and the resource caps are host-sized only when `atlas init` writes them — a raw `docker compose up` without the wizard falls back to conservative caps (`4g` memory, `2` CPUs, `1024` PIDs), never unlimited.
 
-One install method is outside the localhost model today. The K3s method (Preview) publishes the services as NodePorts on the node's network addresses, and its templates do not mount the service token, so the services check no token there. Run it only on a trusted network or behind a host firewall (see SETUP.md, Method 3). A report that needs network reach to a K3s install describes this known limit; the change is tracked for 3.2.0.
+One install method is outside the localhost model today. The K3s method (Preview) publishes the services as NodePorts on the node's network addresses, and its templates do not mount the service token, so the services check no token there. Run it only on a trusted network or behind a host firewall (see SETUP.md, Method 3). A report that needs network reach to a K3s install describes this known limit; the change is tracked for 4.0.0 in [#697](https://github.com/inferstep/ATLAS/issues/697).
 
 ## Supported versions
 
 | Version | Supported |
 | ------- | --------- |
-| 3.1.x   | Experimental. Reports are accepted; fixes ship with 3.2.0 (see below) |
+| 3.1.x   | Experimental. Security fixes only, in 3.1.x patch releases (see below) |
 | < 3.1   | No        |
 
-**Until 3.2.0.** The 3.1 line is experimental (see the status note in the
-[README](README.md)). No further 3.1.x release is planned. Fixes for
-confirmed vulnerabilities land on `dev` and ship with 3.2.0, and their
-advisories are published with that release. The fix targets and the
-backport rule further down describe the policy from 3.2.0 on; they do not
-apply to 3.1.x. A finding that puts users at immediate risk is decided
-case by case. Until 3.2.0, use ATLAS only on project folders you trust.
+**The 3.1 line.** The 3.1 line is experimental (see the status note in the
+[README](README.md)). Release 3.2.0 will not ship. Until 4.0.0 ships, the
+3.1 line gets security fixes only. Each fix ships in a 3.1.x patch release
+through the [hotfix process](docs/RELEASE.md#hotfixes), as 3.1.7 and 3.1.8
+did, and its advisory is published with that release. The backport rule
+further down applies from 4.0.0 on. Use ATLAS 3.1 only on project folders
+you trust.
 
 ## Command-execution trust modes
 
