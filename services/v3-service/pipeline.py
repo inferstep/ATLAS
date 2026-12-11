@@ -25,7 +25,8 @@ from stages.self_test_gen import SelfTestGen, SelfTestGenConfig
 
 import adapters
 import scoring
-from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases
+from stage_telemetry import (STAGES, _progress_emitter, _resolve_telemetry_dir, _summarize_phases,
+                             stage_switches)
 from candidate_records import (_candidate_lens_payload, _ensure_delivered_evidence, _lens_view,
                                _note_lens, _task_identity)
 from pool_capture import _PoolCapture
@@ -34,8 +35,9 @@ from run_steps import (DEFAULT_WORKING_DIR, _RunContext, _RunPool, _allocate, _c
                        _check_incumbent, _check_repair, _client_check, _enriched_error,
                        _enter_repair, _evaluate_probe, _failing_candidates, _finish_with_best,
                        _leave_baseline, _new_llm, _new_result, _new_verifier, _out_of_budget,
-                       _refinement_affordable, _score_and_test_probe, _seed_with_probe,
-                       _smoke_language, _test_and_select, _with_file_context)
+                       _record_stage, _refinement_affordable, _score_and_test_probe,
+                       _seed_with_probe, _smoke_language, _start_stage, _start_with_open_slots,
+                       _test_and_select, _thinking_tier, _with_file_context)
 
 # Serializes pipeline-summary appends across the ThreadingHTTPServer's
 # request threads. Stage JSONL appends need no lock: each event is one
@@ -120,7 +122,8 @@ class V3PipelineService:
             cancel_scope=None,
             trace_request_id: str = "",
             v3_invocation_id: str = "",
-            budget_ms: Optional[float] = None) -> Dict[str, Any]:
+            budget_ms: Optional[float] = None,
+            stages: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
         """Run the full V3 pipeline on a coding problem.
 
         Args:
@@ -143,6 +146,10 @@ class V3PipelineService:
             budget_ms: The wall-clock cap the caller applies to this call.
                 Every budget check plans against it when it is positive;
                 otherwise ATLAS_V3_TIMEOUT applies, as for a bench caller.
+            stages: The stage switches: stage name to True (on) or False
+                (off), as stage_telemetry.stage_switches reads them. A
+                stage not named is on. With switches, the run also streams
+                a stage_ran or stage_skipped event for each stage.
 
         Writes one pipeline-summary telemetry line per task (fail-soft;
         see _write_pipeline_summary) around the actual pipeline body.
@@ -167,7 +174,7 @@ class V3PipelineService:
                 files=files, file_path=file_path, build_command=build_command,
                 working_dir=working_dir, baseline_code=baseline_code,
                 diagnostic_total_candidates=_diag_floor, _capture=capture,
-                cancel_scope=cancel_scope, budget_ms=budget_ms,
+                cancel_scope=cancel_scope, budget_ms=budget_ms, stages=stages,
                 # Built here, where both halves of the identity are in scope,
                 # and frozen: it reaches PlanSearch's worker threads on the
                 # adapter, which is the only carrier that survives a thread
@@ -212,6 +219,7 @@ class V3PipelineService:
                     (result or {}).get("total_time_ms")
                     or (time.time() - start) * 1000),
                 "phases": _summarize_phases(events),
+                "stages": (result or {}).get("stages", {}),
                 "veto_events": [
                     {"stage": ev.get("stage", ""),
                      "index": (ev.get("data") or {}).get("index", -1),
@@ -236,8 +244,10 @@ class V3PipelineService:
                   _capture: Optional["_PoolCapture"] = None,
                   cancel_scope=None,
                   request_identity=None,
-                  budget_ms: Optional[float] = None) -> Dict[str, Any]:
-        """The pipeline body — see run() for the argument contract.
+                  budget_ms: Optional[float] = None,
+                  stages: Optional[Dict[str, bool]] = None) -> Dict[str, Any]:
+        """The run's setup and its stage records; _run_phases runs the
+        pipeline body. See run() for the argument contract.
 
         `_capture` is the benchmark-only pool sink run() owns; it observes
         and decides nothing, and defaults to an inert one.
@@ -268,7 +278,17 @@ class V3PipelineService:
                           baseline_code=baseline_code, budget_ms=budget_ms, start=start, events=events,
                           emit=emit, check_client=check_client, llm=llm, sandbox=sandbox, embed=embed,
                           task_input_file=task_input_file, smoke_language=smoke_language,
-                          capture=capture, result=result)
+                          capture=capture, result=result,
+                          stages=stage_switches(stages), stream_stages=stages is not None)
+        finished = self._run_phases(ctx, diagnostic_total_candidates)
+        # A stage with no record yet: the run ended before it.
+        for name in STAGES:
+            _record_stage(ctx, name, "not reached")
+        return finished
+
+    def _run_phases(self, ctx, diagnostic_total_candidates):
+        """The pipeline body, from the probe to repair. Returns the result."""
+        problem, file_path, emit, result = ctx.problem, ctx.file_path, ctx.emit, ctx.result
 
         # ===== PHASE 0: PROBE =====
         probe_code, tokens = self._generate_probe(ctx)
@@ -305,9 +325,10 @@ class V3PipelineService:
             self._generate_from_plans(ctx, candidates, k, budget_tier)
             self._generate_by_div_sampling(ctx, candidates, k, bf_tier)
             result["candidates_generated"] = len(candidates)
-            finished = _test_and_select(ctx, run_pool, verified_sandbox, self_tests, _task)
-            if finished is not None:
-                return finished
+            if _start_stage(ctx, "sandbox_selection"):
+                finished = _test_and_select(ctx, run_pool, verified_sandbox, self_tests, _task)
+                if finished is not None:
+                    return finished
             finished = _enter_repair(ctx, run_pool, task_type)
             if finished is not None:
                 return finished
@@ -327,10 +348,12 @@ class V3PipelineService:
         """Phase 0's probe candidate: a light thinking budget first, then the
         standard one, then none. Returns its code and the last call's tokens."""
         problem, llm, emit = ctx.problem, ctx.llm, ctx.emit
+        if not _start_stage(ctx, "probe"):
+            return "", 0
         emit("probe", "Generating probe candidate...")
         # Light probe first (1024 thinking tokens), retry with standard if fails
         try:
-            chatml = self.budget_forcing.format_chatml(problem, "light")
+            chatml = self.budget_forcing.format_chatml(problem, _thinking_tier(ctx, "light"))
             response, tokens, t_ms = llm(chatml, BASE_TEMPERATURE, MAX_TOKENS, 42)
             probe_code = extract_code_for_problem(response, problem)
             if probe_code:
@@ -342,7 +365,7 @@ class V3PipelineService:
         if not probe_code:
             emit("probe_retry", "Light probe failed — retrying with standard budget")
             try:
-                chatml = self.budget_forcing.format_chatml(problem, "standard")
+                chatml = self.budget_forcing.format_chatml(problem, _thinking_tier(ctx, "standard"))
                 response, tokens, t_ms = llm(chatml, BASE_TEMPERATURE, MAX_TOKENS, 42)
                 probe_code = extract_code_for_problem(response, problem)
             except Exception as e:
@@ -369,7 +392,10 @@ class V3PipelineService:
 
         # Generate self-tests (algorithmic tasks only) — used for sandbox verification
         self_tests = None
-        if task_type == "algorithmic":
+        if task_type != "algorithmic":
+            _record_stage(ctx, "self_tests", "interactive task")
+            emit("self_test_skip", "Interactive task — using compile smoke-test")
+        elif _start_stage(ctx, "self_tests"):
             emit("self_test_gen", "Generating verification tests...")
             try:
                 self_tests = self.self_test_gen.generate(problem, llm, task_id)
@@ -377,8 +403,6 @@ class V3PipelineService:
                 result["total_tokens"] += self_tests.generation_tokens
             except Exception as e:
                 emit("self_test_error", str(e)[:200])
-        else:
-            emit("self_test_skip", "Interactive task — using compile smoke-test")
         return task_type, self_tests
 
     def _generate_from_plans(self, ctx, candidates, k, budget_tier):
@@ -389,7 +413,7 @@ class V3PipelineService:
         remaining_k = max(0, k - len(candidates))
 
         # Step 1A: PlanSearch
-        if remaining_k > 0:
+        if _start_with_open_slots(ctx, "plansearch", remaining_k):
             emit("plansearch", f"Generating {remaining_k} plans...",
                  plans=remaining_k)
             try:
@@ -451,7 +475,7 @@ class V3PipelineService:
         emit, check_client = ctx.emit, ctx.check_client
         # Step 1B: DivSampling to fill remaining slots
         remaining_k = max(0, k - len(candidates))
-        if remaining_k > 0:
+        if _start_with_open_slots(ctx, "divsampling", remaining_k):
             emit("divsampling", f"Filling {remaining_k} slots with diverse sampling...",
                  slots=remaining_k)
             for idx in range(remaining_k):
@@ -471,10 +495,11 @@ class V3PipelineService:
             ctx.problem, ctx.task_id, ctx.llm, ctx.capture, ctx.emit, ctx.result)
         try:
             perturbed = self.div_sampling.apply(problem, len(candidates) + idx, task_id)
-            chatml = self.budget_forcing.format_chatml(perturbed, bf_tier)
+            tier = _thinking_tier(ctx, bf_tier)
+            chatml = self.budget_forcing.format_chatml(perturbed, tier)
             response, tokens, t_ms = llm(
                 chatml, DIVERSITY_TEMPERATURE,
-                self.budget_forcing.get_max_tokens(bf_tier),
+                self.budget_forcing.get_max_tokens(tier),
                 42 + len(candidates) + idx,
             )
             code = extract_code_for_problem(response, problem)
@@ -511,7 +536,8 @@ class V3PipelineService:
         # transient LLM failure); a failed retry here must not downgrade an
         # existing good set to None. Interactive tasks repair against
         # compile-smoke.
-        if task_type == "algorithmic" and not (self_tests and self_tests.test_cases):
+        if (task_type == "algorithmic" and ctx.stages["self_tests"]
+                and not (self_tests and self_tests.test_cases)):
             emit("self_test_gen", "Generating self-tests...")
             try:
                 self_tests = self.self_test_gen.generate(problem, llm, task_id)
@@ -530,7 +556,10 @@ class V3PipelineService:
         if finished is not None:
             return finished
         run_refinement = _refinement_affordable(ctx, failing)
-        if run_refinement:
+        if not run_refinement:
+            _record_stage(ctx, "refinement",
+                          "no budget for an iteration" if failing else "no failing candidate")
+        elif _start_stage(ctx, "refinement"):
             finished = self._refine(ctx, failing, verified_sandbox, _task, chain_context_block)
             if finished is not None:
                 return finished
@@ -545,7 +574,9 @@ class V3PipelineService:
         # Strategy 1: PR-CoT Quick Repair
         if failing and _out_of_budget(ctx):
             return _finish_with_best(ctx, run_pool, "budget spent before PR-CoT repair")
-        if failing:
+        if not failing:
+            _record_stage(ctx, "pr_cot", "no failing candidate")
+        elif _start_stage(ctx, "pr_cot"):
             emit("pr_cot", "Attempting PR-CoT repair...",
                  strategy="pr_cot", failing=len(failing))
             best_failing = failing[0]

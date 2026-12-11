@@ -66,7 +66,9 @@ class _RunContext:
     """What every step of one run reads and none reassigns.
 
     The request's own values, the clock, the run's emit and check_client,
-    its adapters, the capture sink, and the result dict the steps fill in.
+    its adapters, the capture sink, the result dict the steps fill in, and
+    the stage switches. `stream_stages` is True when the caller sent
+    switches: only that caller gets the stage records as events.
     _run_impl builds it once its setup is done; a step unpacks the fields it
     uses.
     """
@@ -89,6 +91,8 @@ class _RunContext:
     smoke_language: str
     capture: Any
     result: Dict[str, Any]
+    stages: Dict[str, bool]
+    stream_stages: bool
 
 
 class _Probe(NamedTuple):
@@ -258,8 +262,57 @@ def _new_result(task_id):
         "total_time_ms": 0.0,
         "events": [],
         "verification_evidence": [],
+        # Stage name -> "ran", or the reason the stage was skipped.
+        "stages": {},
     }
     return result
+
+
+# --- Stage records ------------------------------------------------------------
+#
+# Each stage of stage_telemetry.STAGES gets one record in a run: "ran", or
+# the reason it was skipped. The first record of a stage is its record.
+
+
+def _start_stage(ctx, name):
+    """True when the request leaves the stage on. Records the stage as ran,
+    or as switched off."""
+    _record_stage(ctx, name, "ran")
+    return ctx.stages[name]
+
+
+def _record_stage(ctx, name, outcome):
+    """Keep the stage's first outcome in the result: "ran" or the reason it
+    was skipped. A stage the request switched off reads "switched off",
+    whatever else kept it from running. Only a caller that sent switches
+    gets the outcome as an event, so an older caller's stream stays as it was."""
+    outcomes = ctx.result["stages"]
+    if name in outcomes:
+        return
+    if not ctx.stages[name]:
+        outcome = "switched off"
+    outcomes[name] = outcome
+    if not ctx.stream_stages:
+        return
+    if outcome == "ran":
+        ctx.emit("stage_ran", name, name=name)
+    else:
+        ctx.emit("stage_skipped", f"{name}: {outcome}", name=name, reason=outcome)
+
+
+def _start_with_open_slots(ctx, name, open_slots):
+    """True when the stage is on and has slots to fill. Records the stage
+    as ran, switched off, or skipped for no open slots."""
+    if open_slots == 0:
+        _record_stage(ctx, name, "no open slots")
+        return False
+    return _start_stage(ctx, name)
+
+
+def _thinking_tier(ctx, tier):
+    """The thinking tier of one generation call: the tier asked for with
+    Budget Forcing on, no thinking with it off."""
+    return tier if _start_stage(ctx, "budget_forcing") else "nothink"
 
 
 def _check_incumbent(ctx, verified_sandbox, _task, probe_code):
@@ -353,7 +406,8 @@ def _evaluate_probe(ctx, probe, _task):
     # strength floor comes from the contract, so an artifact class whose
     # contract closes on syntax legitimately may, and one that demands
     # behaviour still cannot close on a compile.
-    if probe_passed and _record_closes(probe_result, probe_code):
+    if (probe_passed and _record_closes(probe_result, probe_code)
+            and _start_stage(ctx, "early_exit")):
         emit("probe_pass", "Probe passed — returning early")
         result["passed"] = True
         result["code"] = probe_code
@@ -364,6 +418,7 @@ def _evaluate_probe(ctx, probe, _task):
         result["winning_score"] = probe_energy_norm
         result["events"] = events
         return probe_result, result
+    _record_stage(ctx, "early_exit", "the probe did not pass and close")
     return probe_result, None
 
 
@@ -388,15 +443,21 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     # budget can actually generate. The floor is not budget-dependent.
     check_client()
     emit("phase2", "Allocating compute budget...")
-    alloc = cxgx_gate.allocate(
-        cx_normalized=probe_energy_norm,
-        cx_calibrated=probe_cx_calibrated,
-        gx_score=probe_scores["gx_score"],
-        gx_available=probe_scores["gx_available"],
-        gx_verdict=probe_scores["verdict"],
-        remaining_ms=_remaining_budget_ms(start, budget_ms),
-        observed_llm_call_ms=getattr(llm, "avg_call_ms", 0.0),
-    )
+    if _start_stage(ctx, "allocation"):
+        alloc = cxgx_gate.allocate(
+            cx_normalized=probe_energy_norm,
+            cx_calibrated=probe_cx_calibrated,
+            gx_score=probe_scores["gx_score"],
+            gx_available=probe_scores["gx_available"],
+            gx_verdict=probe_scores["verdict"],
+            remaining_ms=_remaining_budget_ms(start, budget_ms),
+            observed_llm_call_ms=getattr(llm, "avg_call_ms", 0.0),
+        )
+    else:
+        # The gate's own floor, with no score and no clock in it.
+        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
+                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+                                     reason="switched off")
     k, budget_tier = alloc.k, alloc.tier
     bf_tier = budget_tier
     # Diagnostic floor: raises the pool, never lowers it, and leaves the
