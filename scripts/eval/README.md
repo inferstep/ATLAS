@@ -533,3 +533,30 @@ After the fix, start the round again with new seeds. Classify each failed run fr
 Run one repair round if a failed run confirms a prototype defect or if F3 or F6 holds.
 After the repair, use only that round to decide the gate.
 Keep the records in a private folder on the development server. Publish their SHA-256 fingerprint with the report.
+
+## The verifier bench inputs (experiment L3)
+
+Experiment L3 tests the turn verifier on the stored work requests of Phase 0.
+[Registration](../../docs/reports/4.0/verifier-bench-registration.md) gives the inputs, the rules and the limits.
+These commands need no model, no endpoint and no GPU.
+Run the first command on the public fixture:
+
+```sh
+python3 scripts/eval/verifier_bench_inputs.py tests/fixtures/verifier-bench
+```
+
+It prints the count of labelled requests and one count for each reason that a request has no label.
+Add `--labels FILE` to write one JSON line for each labelled request.
+On a private output folder of `phase0.py`, keep `FILE` in that private folder.
+
+Replay one stored run of arm A with its stored replies. The replay needs docker for the client and the grader.
+
+```sh
+python3 scripts/eval/phase0_replay.py OUT-A t01-A-s9 SUITE --out replay \
+    --grader-image "$SANDBOX_IMAGE" --client-image phase0-client:2.2.7 [--stop-after N]
+```
+
+The replay starts from the seed folder of the task. It never starts from a final work folder.
+With `--stop-after N-1`, its final work folder is the work folder before the stored request N.
+The command prints request numbers and counts only.
+`verifier_bench_rules.py` holds the registered statements, the threshold and the decision rules.
