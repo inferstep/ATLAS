@@ -77,7 +77,11 @@ relative_files = true
 #   that were there when these rules came in carry a marker each, so the list
 #   can only shrink: repairing one leaves its marker unused, and RUF100 then
 #   asks for it to go.
-select = ["F", "E722", "S110", "S112", "C901", "RUF100"]
+# C408: a dict(), list() or tuple() call where a literal does (SonarQube Cloud
+#   python:S7498).
+# PT018: an assert that joins checks with "and" (SonarQube Cloud
+#   python:S9073).
+select = ["F", "E722", "S110", "S112", "C901", "RUF100", "C408", "PT018"]
 ignore = ["F401", "F541", "F841"]
 
 [tool.ruff.lint.mccabe]

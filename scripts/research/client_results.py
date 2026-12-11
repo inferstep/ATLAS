@@ -312,23 +312,30 @@ def self_check():
     messages = [{"role": "user", "content": "begin"}, {"role": "assistant", "tool_calls": [call]},
                 {"role": "tool", "tool_call_id": "x", "content": '{"error":{"message":"missing"}}'}]
     events = list(transcript_events([{"body": {"messages": messages}}] * 2))
-    assert len(events) == 2 and events[0] == "user"
-    assert events[1].applies and events[1].defaulted and not succeeded("edit", events[1].text)
+    assert len(events) == 2
+    assert events[0] == "user"
+    assert events[1].applies
+    assert events[1].defaulted
+    assert not succeeded("edit", events[1].text)
     files = {}
     update_files(files, Result("read", {"path": "cloth"}, "Read file cloth, lines 1-1\n1: red"))
     assert predict_edit({"path": "cloth", "oldString": "red"}, files) == (True, False)
     assert predict_edit({"path": "cloth", "oldString": "blue"}, files) == (False, False)
     assert result_path("edit", "Edited cloth (1 replacement)") == "cloth"
-    assert test_command("python -m unittest") and not test_command("echo pytest")
-    assert test_outcome("2 passed") == "pass" and test_outcome("FAILED") == "fail"
-    assert test_outcome("") == "unknown" and has_diagnostic("<diagnostics>ERROR</diagnostics>")
+    assert test_command("python -m unittest")
+    assert not test_command("echo pytest")
+    assert test_outcome("2 passed") == "pass"
+    assert test_outcome("FAILED") == "fail"
+    assert test_outcome("") == "unknown"
+    assert has_diagnostic("<diagnostics>ERROR</diagnostics>")
     second_form = "Update the existing checkpoint in the conversation above."
     retry_form = "The previous response did not fill in the required summary template."
-    assert (user_kind(second_form) == "summary request"
-            and user_kind(retry_form) == "summary retry")
+    assert user_kind(second_form) == "summary request"
+    assert user_kind(retry_form) == "summary retry"
     numbers = list(range(200))
     arm_b = sample_arm_b(numbers)
-    assert len(set(arm_b)) == 50 and arm_b == sample_arm_b(numbers)
+    assert len(set(arm_b)) == 50
+    assert arm_b == sample_arm_b(numbers)
 
 
 def main():

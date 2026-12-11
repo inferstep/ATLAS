@@ -381,7 +381,8 @@ def test_the_token_limit_cuts_the_last_request_and_refuses_the_next(tmp_path):
     # the reply, so it did not write 42: the grade is of the work inside the limit.
     third = requests_of(out, row)[2]
     assert (third["withheld"], third["grade"]["outcome"]) == (True, "fail")
-    assert '"42"' not in "".join(docker.seen_by_client) and "No more work is possible" in docker.seen_by_client[-1]
+    assert '"42"' not in "".join(docker.seen_by_client)
+    assert "No more work is possible" in docker.seen_by_client[-1]
     assert (row["stop"], row["tokens"], row["calls"], row["grade"]) == ("token_limit", 325, 3, "fail")
 
 
@@ -696,7 +697,8 @@ def test_the_grader_and_the_key_stay_out_of_what_the_client_gets(tmp_path, monke
     assert not any(str(host).startswith((str(out / "requests"), str(tmp_path / "suite")))
                    for host in docker.mounts.values())
     for text in client_side:
-        assert GRADER_TEXT not in text and KEY not in text
+        assert GRADER_TEXT not in text
+        assert KEY not in text
     # The records do not hold the key.
     assert KEY not in (out / row["requests_file"]).read_text() + (out / "runs.jsonl").read_text()
 
@@ -835,7 +837,8 @@ def test_a_request_in_flight_when_the_client_broke_is_marked_and_the_row_does_no
 
     side = requests_of(out, row)[1]
     model.release_side_call.set()  # the reply came after the row
-    assert side["unfinished"] is True and "status" not in side
+    assert side["unfinished"] is True
+    assert "status" not in side
     assert (row["status"], row["tokens"], row["upstream_errors"]) == ("infra_error", 110, 1)
     assert "the client exited 1" in row["error"]
 
@@ -881,7 +884,8 @@ def test_the_command_refuses_a_seed_or_a_task_two_times_and_a_task_id_that_is_a_
 
     assert (seed_twice, task_twice, path) == (2, 2, 2)
     errors = capsys.readouterr().err
-    assert errors.count("a seed or a task is two times") == 2 and "is not one folder name" in errors
+    assert errors.count("a seed or a task is two times") == 2
+    assert "is not one folder name" in errors
     assert not (tmp_path / "out").exists()
 
 
@@ -920,11 +924,13 @@ def test_a_token_count_that_is_no_whole_number_from_zero_stops_the_run_and_the_n
 
     code, rows, out = run_phase0(tmp_path, FakeDocker(), model)
 
-    assert code == 0 and [row["task"] for row in rows] == ["t01", "t02"]
+    assert code == 0
+    assert [row["task"] for row in rows] == ["t01", "t02"]
     for row in rows:
         assert (row["status"], row["stop"], row["calls"]) == ("infra_error", "usage_unknown", 1)
         # The row counts only the count that is valid.
-        assert row["tokens"] in (5, 100) and row["prompt_tokens"] in (0, 100)
+        assert row["tokens"] in (5, 100)
+        assert row["prompt_tokens"] in (0, 100)
         assert "no valid token count" in row["error"]
 
 
@@ -947,7 +953,8 @@ def test_a_second_command_on_the_same_output_folder_is_refused_and_changes_nothi
     assert not [argv for argv in docker.calls if argv[:2] == ["docker", "run"]]
     # After the first command ended, the same command continues with the second seed.
     code, rows, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
-    assert code == 0 and [row["run"] for row in rows] == ["t01-A-s1", "t01-A-s2"]
+    assert code == 0
+    assert [row["run"] for row in rows] == ["t01-A-s1", "t01-A-s2"]
 
 
 def serve_relay(tmp_path, upstream_url: str, grade=lambda: Grade("fail", "", "")) -> tuple:
@@ -1066,7 +1073,8 @@ def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):
     first, second = relay.records
     assert (first["status"], first["reply"], first["completion_tokens"]) == (200, unreadable.decode(), None)
     assert (relay.stop, second["refused"]) == ("usage_unknown", "usage_unknown")
-    assert REFUSAL_TEXT in second_reply and len(seen) == 1
+    assert REFUSAL_TEXT in second_reply
+    assert len(seen) == 1
 
 
 def test_each_task_runs_with_its_own_limits_and_its_row_shows_them(tmp_path):
@@ -1142,7 +1150,9 @@ def test_a_request_that_waits_for_its_turn_keeps_the_state_of_its_arrival_and_st
     assert relay.records[1]["observed"]["outcome"] == "fail"
     # The client got lines while its request waited, and then the reply.
     [(status, reply)] = replies
-    assert status == 200 and reply.count(": the model works") >= 2 and "Done." in reply
+    assert status == 200
+    assert reply.count(": the model works") >= 2
+    assert "Done." in reply
 
 
 def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_lines(tmp_path, monkeypatch):
@@ -1153,7 +1163,9 @@ def test_an_upstream_that_runs_out_of_time_gives_one_error_record_and_no_more_li
 
     status, reply = post(sock, "/v1/chat/completions", {"stream": True, "tools": [{"type": "function"}]})
 
-    assert status == 200 and REFUSAL_TEXT in reply and ": the model works" not in reply
+    assert status == 200
+    assert REFUSAL_TEXT in reply
+    assert ": the model works" not in reply
     [record] = relay.records
     assert (record["status"], record["withheld"], relay.stop) == (502, True, "usage_unknown")
     assert "timed out" in record["reply"]
@@ -1207,7 +1219,8 @@ def test_in_arm_b_the_limit_counts_the_calls_that_the_endpoint_makes_to_the_engi
     _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=RetryingEndpoint(door), door=door)
 
     # The engine got the first call of the endpoint. The relay refused the second one.
-    assert len(engine.seen) == 1 and engine.seen[0][1]["seed"] == 1
+    assert len(engine.seen) == 1
+    assert engine.seen[0][1]["seed"] == 1
     assert (row["calls"], row["engine_calls"], row["tokens"], row["stop"]) == (1, 1, 110, "call_limit")
     kinds = [(r["kind"], r.get("refused")) for r in requests_of(out, row)]
     assert kinds == [("work", None), ("engine_call", None), ("engine_call", "call_limit"), ("work", "call_limit")]
@@ -1224,7 +1237,9 @@ def test_a_task_whose_controls_do_not_separate_gets_no_run(tmp_path, capsys):
 
     assert code == 2
     assert "t01: the untouched seed graded pass" in capsys.readouterr().err
-    assert not docker.client_started and not model.seen and not (out / "runs.jsonl").exists()
+    assert not docker.client_started
+    assert not model.seen
+    assert not (out / "runs.jsonl").exists()
 
 
 def test_a_final_check_that_broke_stays_a_grader_error_also_when_the_run_passed_its_token_limit(tmp_path):
@@ -1235,7 +1250,8 @@ def test_a_final_check_that_broke_stays_a_grader_error_also_when_the_run_passed_
 
     assert (row["status"], row["stop"], row["tokens"]) == ("ok", "token_limit", 110)
     assert (row["check"], row["grade"]) == ("grader_error", "grader_error")
-    assert "the grader exited 3" in row["check_reason"] and "the grader exited 3" in row["grade_reason"]
+    assert "the grader exited 3" in row["check_reason"]
+    assert "the grader exited 3" in row["grade_reason"]
 
 
 def test_the_row_carries_the_fields_of_the_task_specification_that_the_harness_does_not_use(tmp_path):
@@ -1261,7 +1277,8 @@ def test_the_report_of_the_driver_gives_the_phase_0_numbers_of_a_passed_and_a_fa
     assert (summary["runs"], summary["not_valid"], summary["final_check_errors"]) == (2, 0, 0)
     assert (summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 2)
     assert summary["endings_of_runs_not_delivered"] == {"client_ended": 1}
-    assert "sessions" not in summary and "passed_not_completed" not in summary  # the words of the driver's own rows
+    assert "sessions" not in summary
+    assert "passed_not_completed" not in summary  # the words of the driver's own rows
 
 
 def test_the_report_counts_a_broken_check_of_a_request_and_gives_the_session_scripts_and_the_obligations(tmp_path, capsys):
@@ -1306,7 +1323,8 @@ def test_a_run_with_a_reply_that_has_no_token_total_is_not_delivered_also_when_i
 
     summary = json.loads(capsys.readouterr().out)
     assert (row["check"], row["status"], row["grade"]) == ("pass", "infra_error", "unverified")
-    assert row["grader_state"] == "PASS" and summary["passed"] == 1
+    assert row["grader_state"] == "PASS"
+    assert summary["passed"] == 1
     assert "no valid token count" in row["grade_reason"]
     assert (summary["runs"], summary["not_valid"], summary["delivered"]["k"], summary["delivered"]["n"]) == (1, 1, 0, 0)
 
@@ -1374,7 +1392,8 @@ def test_a_second_command_on_the_same_engine_is_refused_also_with_its_own_output
     assert f"another command uses the engine {model.url}" in capsys.readouterr().err
     assert model.cache_seen == []  # the second command sent nothing to the engine
     code, rows, _ = run_phase0(tmp_path, FakeDocker(), model)
-    assert code == 0 and len(rows) == 1
+    assert code == 0
+    assert len(rows) == 1
 
 
 def test_the_command_continues_after_a_row_that_a_stopped_command_wrote_in_part(tmp_path):
@@ -1387,7 +1406,8 @@ def test_the_command_continues_after_a_row_that_a_stopped_command_wrote_in_part(
     code, rows, _ = run_phase0(tmp_path, FakeDocker(), model, seeds="1,2")
 
     assert code == 0
-    assert rows[0] == first and [row["run"] for row in rows] == ["t01-A-s1", "t01-A-s2"]
+    assert rows[0] == first
+    assert [row["run"] for row in rows] == ["t01-A-s1", "t01-A-s2"]
 
 
 def test_the_command_refuses_a_file_of_rows_with_a_damaged_line_before_its_end(tmp_path, capsys):
@@ -1461,7 +1481,8 @@ def test_a_broken_client_does_not_hold_the_command_until_the_model_replies(tmp_p
     assert the_request_ended_before_the_model_replied
     [(_, reply)] = replies
     assert REFUSAL_TEXT in reply
-    assert relay.records[0]["unfinished"] is True and "status" not in relay.records[0]
+    assert relay.records[0]["unfinished"] is True
+    assert "status" not in relay.records[0]
 
 
 @pytest.mark.parametrize("limit, stop", [({"limit_calls": 1}, "call_limit"), ({"limit_tokens": 110}, "token_limit")])
@@ -1525,7 +1546,8 @@ def test_the_report_refuses_to_compare_rows_of_phase_0_on_each_side(tmp_path, ca
     code = driver.main(["report", str(results), "--against", str(against)])
 
     printed = capsys.readouterr()
-    assert code == 2 and printed.out == ""
+    assert code == 2
+    assert printed.out == ""
     assert "--against is not for rows of phase0.py" in printed.err
 
 
@@ -1550,7 +1572,8 @@ def test_the_command_changes_no_file_of_rows_that_it_refuses(tmp_path, capsys, p
     assert (code_damaged, file_after_damaged) == (2, damaged_before_the_end)
     assert (code_settings, file_after_settings) == (2, rows_of_arm_a)
     # The command with the same settings removes the part and does that run again.
-    assert code_same == 0 and [r["run"] for r in rows] == ["t01-A-s1", "t01-A-s2"]
+    assert code_same == 0
+    assert [r["run"] for r in rows] == ["t01-A-s1", "t01-A-s2"]
 
 
 def test_a_file_of_rows_with_bytes_that_are_no_text_in_a_complete_line_is_refused(tmp_path, capsys):

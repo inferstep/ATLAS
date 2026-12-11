@@ -146,10 +146,12 @@ def matrix_display_values(matrix, expression, source):
     """Resolve the three name expressions used by the single-axis workflows."""
     assert isinstance(matrix, dict), f"{source}: unsupported matrix {matrix}"
     axes = matrix.keys() - {"include"}
-    assert len(axes) == 1 and "exclude" not in axes, f"{source}: unsupported matrix axes {axes}"
+    assert len(axes) == 1, f"{source}: unsupported matrix axes {axes}"
+    assert "exclude" not in axes, f"{source}: unsupported matrix axes {axes}"
     axis, = axes
     values = matrix[axis]
-    assert isinstance(values, list) and values, f"{source}: unsupported {axis} values {values}"
+    assert isinstance(values, list), f"{source}: unsupported {axis} values {values}"
+    assert values, f"{source}: unsupported {axis} values {values}"
     extras = matrix.get("include", [])
     assert all(axis in extra and extra[axis] in values for extra in extras), f"{source}: unsupported matrix include {extras}"
 

@@ -164,8 +164,8 @@ def test_list_combines_filters_without_reordering(tmp_path, monkeypatch, capsys,
                  "not installed", "dim", id="ungated-without-token"),
 ])
 @pytest.mark.parametrize("tty,flags,colors", [
-    pytest.param(True, [], dict(bold="\033[1m", reset="\033[0m", dim="\033[2m",
-                               green="\033[32m", yellow="\033[33m"), id="color"),
+    pytest.param(True, [], {"bold": "\033[1m", "reset": "\033[0m", "dim": "\033[2m",
+                            "green": "\033[32m", "yellow": "\033[33m"}, id="color"),
     pytest.param(True, ["--no-color"], dict.fromkeys(
         ("bold", "reset", "dim", "green", "yellow"), ""), id="no-color"),
     pytest.param(False, [], dict.fromkeys(

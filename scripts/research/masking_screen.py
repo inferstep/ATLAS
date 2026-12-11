@@ -237,7 +237,7 @@ def score_arm(folder, enabled, tasks, reference):
 
 
 def compare(tasks, off_folder, on_folder):
-    reference = dict(suite_sha256=SUITE, model="default", context_tokens=32768, output_tokens=4096)
+    reference = {"suite_sha256": SUITE, "model": "default", "context_tokens": 32768, "output_tokens": 4096}
     reference["driver commit"] = DRIVER
     off = score_arm(off_folder, False, tasks, reference)
     on = score_arm(on_folder, True, tasks, reference)
