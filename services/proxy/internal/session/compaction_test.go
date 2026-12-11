@@ -112,19 +112,19 @@ func TestVerifiedCompactionCarriesOnlyTheSummarizedBranch(t *testing.T) {
 		turn.Close()
 		return append(messages, textMessage("assistant", answer))
 	}
-	oauth := branch("Use OAuth, not passwords.", "login.html exists", "The page uses OAuth.")
+	oauth := branch("Use OAuth, not email links.", "login.html exists", "The page uses OAuth.")
 	summarizing := openCodeRequest(t, opts, "ses_1",
 		openai.Request{Messages: append(slices.Clone(oauth), textMessage("user", summaryPrompt)), Tools: tools})
 	recordReply(t, summarizing, textMessage("assistant", "The login page uses OAuth."))
 	summarizing.Close()
 	// The other branch is more recent than the summary.
-	passwords := branch("Use passwords.", "signup.html exists", "The page uses passwords.")
+	emailLinks := branch("Use email links.", "signup.html exists", "The page uses email links.")
 
 	compacted := []openai.Message{system, textMessage("user", checkpointText("The login page uses OAuth."))}
 	turn := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: compacted, Tools: tools})
 	want := []PathFact{
 		{PinnedRequest, "Add a login page.", FromBeforeCompaction},
-		{Correction, "Use OAuth, not passwords.", FromBeforeCompaction},
+		{Correction, "Use OAuth, not email links.", FromBeforeCompaction},
 		{LedgerFact, "login.html exists", FromBeforeCompaction},
 	}
 	if !reflect.DeepEqual(turn.Carried, want) {
@@ -143,13 +143,13 @@ func TestVerifiedCompactionCarriesOnlyTheSummarizedBranch(t *testing.T) {
 
 	// Each original branch keeps its own facts and carries nothing.
 	again := openCodeRequest(t, opts, "ses_1", openai.Request{Messages: append(oauth, textMessage("user", "Add a logout link."))})
-	if again.Carried != nil || !slices.Equal(pathFactTexts(again.Events), []string{"Add a login page.", "Use OAuth, not passwords.", "login.html exists"}) {
+	if again.Carried != nil || !slices.Equal(pathFactTexts(again.Events), []string{"Add a login page.", "Use OAuth, not email links.", "login.html exists"}) {
 		t.Fatalf("OAuth branch: carried %+v, events %+v", again.Carried, again.Events)
 	}
 	again.Close()
-	again = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: append(passwords, textMessage("user", "Add a logout link."))})
-	if again.Carried != nil || !slices.Equal(pathFactTexts(again.Events), []string{"Add a login page.", "Use passwords.", "signup.html exists"}) {
-		t.Fatalf("password branch: carried %+v, events %+v", again.Carried, again.Events)
+	again = openCodeRequest(t, opts, "ses_1", openai.Request{Messages: append(emailLinks, textMessage("user", "Add a logout link."))})
+	if again.Carried != nil || !slices.Equal(pathFactTexts(again.Events), []string{"Add a login page.", "Use email links.", "signup.html exists"}) {
+		t.Fatalf("email link branch: carried %+v, events %+v", again.Carried, again.Events)
 	}
 }
 
@@ -229,7 +229,7 @@ func TestChangedStartWithoutVerifiedSummaryCarriesNothing(t *testing.T) {
 		{"checkpoint with no exchange", openCodeCompaction, "none", "ses_1", checkpointText(summary)},
 		{"pending summary request", openCodeCompaction, "pending", "ses_1", checkpointText(summary)},
 		{"failed summary reply", openCodeCompaction, "failed", "ses_1", checkpointText(summary)},
-		{"mismatched summary", openCodeCompaction, "completed", "ses_1", checkpointText("The login page uses passwords.")},
+		{"mismatched summary", openCodeCompaction, "completed", "ses_1", checkpointText("The login page uses email links.")},
 		{"prefix of the summary", openCodeCompaction, "completed", "ses_1", checkpointText("The login page")},
 		{"missing profile match", CompactionRules{}, "completed", "ses_1", checkpointText(summary)},
 		{"exchange of another session", openCodeCompaction, "completed", "ses_2", checkpointText(summary)},
