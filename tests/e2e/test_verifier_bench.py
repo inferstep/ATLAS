@@ -63,6 +63,16 @@ def test_only_a_conclusive_grade_at_the_correct_point_gives_a_label(tmp_path, ca
     assert items["t2-A-s1", 1]["label"] == "fail"
 
 
+def test_a_request_file_outside_the_records_folder_is_refused(tmp_path):
+    records = tmp_path / "records"
+    records.mkdir()
+    (tmp_path / "outside.jsonl").write_text("")
+    (records / "runs.jsonl").write_text(json.dumps({"run": "t1-A-s1", "requests_file": "../outside.jsonl"}) + "\n")
+
+    with pytest.raises(ValueError, match="outside"):
+        inputs.read_records(records)
+
+
 def test_a_score_at_the_threshold_delivers():
     at = {"good": True, "score": -6.97, "gated": False, "failure_signs": 0}
 

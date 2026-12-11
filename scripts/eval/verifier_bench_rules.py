@@ -120,9 +120,9 @@ def best_cut(good: list, bad: list):
     signs sends, among the counts that send at most GOOD_SENT_MAX of the good outputs."""
     if not good or not bad:
         return None
-    for cut in sorted({o["failure_signs"] for o in good + bad} | {math.inf}):
-        if share([o["failure_signs"] >= cut for o in good]) <= GOOD_SENT_MAX:
-            return share([o["failure_signs"] >= cut for o in bad])
+    cuts = sorted({o["failure_signs"] for o in good + bad} | {math.inf})  # the cut math.inf sends no output
+    cut = next(c for c in cuts if share([o["failure_signs"] >= c for o in good]) <= GOOD_SENT_MAX)
+    return share([o["failure_signs"] >= cut for o in bad])
 
 
 def share(flags: list):
@@ -165,7 +165,7 @@ def call_of(call: dict) -> dict:
     try:
         arguments = json.loads(arguments)
     except (TypeError, ValueError):
-        pass
+        pass  # no JSON text: the arguments stay as they are
     return {"name": function.get("name"), "arguments": arguments}
 
 

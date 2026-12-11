@@ -57,7 +57,10 @@ def read_records(records: Path):
     rows = [json.loads(line) for line in (records / "runs.jsonl").read_text().splitlines()]
     counts, labels = Counter(), []
     for row in rows:
-        requests = [json.loads(line) for line in (records / row["requests_file"]).read_text().splitlines()]
+        path = (records / row["requests_file"]).resolve()
+        if not path.is_relative_to(records.resolve()):  # the row is file content: it must not name another folder
+            raise ValueError(f"run {row['run']}: the request file is outside {records}")
+        requests = [json.loads(line) for line in path.read_text().splitlines()]
         labels.extend(labelled(row, requests, counts))
     return rows, counts, labels
 

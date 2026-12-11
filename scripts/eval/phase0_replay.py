@@ -49,7 +49,10 @@ def main(argv=None) -> int:
         raise SystemExit(f"no run {args.run} in {records / 'runs.jsonl'}")
     if row["arm"] != "A":
         raise SystemExit("only a run of arm A has each model reply in its records")
-    stored = read_lines(records / row["requests_file"])
+    path = (records / row["requests_file"]).resolve()
+    if not path.is_relative_to(records.resolve()):  # the row is file content: it must not name another folder
+        raise SystemExit(f"run {args.run}: the request file is outside {records}")
+    stored = read_lines(path)
     engine = StoredEngine(stored, args.stop_after)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     try:
@@ -88,7 +91,7 @@ class StoredEngine(ThreadingHTTPServer):
 
 class StandIn(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
-        pass
+        """No log line for each request: the replay prints counts only."""
 
     def do_GET(self):  # /props: phase0.py erases the cache of each slot before a run
         self.answer(200, "application/json", json.dumps({"total_slots": 1}).encode())
@@ -96,7 +99,8 @@ class StandIn(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
         if self.path.startswith("/slots/"):
-            return self.answer(200, "application/json", b"{}")
+            self.answer(200, "application/json", b"{}")
+            return
         with self.server.lock:
             replies = self.server.replies["work" if body.get("tools") else "side"]
             stored = replies.pop(0) if replies else None
