@@ -69,7 +69,7 @@ def test_a_request_file_outside_the_records_folder_is_refused(tmp_path):
     (tmp_path / "outside.jsonl").write_text("")
     (records / "runs.jsonl").write_text(json.dumps({"run": "t1-A-s1", "requests_file": "../outside.jsonl"}) + "\n")
 
-    with pytest.raises(ValueError, match="outside"):
+    with pytest.raises(ValueError, match="is not requests/t1-A-s1.jsonl"):
         inputs.read_records(records)
 
 

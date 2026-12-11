@@ -49,10 +49,10 @@ def main(argv=None) -> int:
         raise SystemExit(f"no run {args.run} in {records / 'runs.jsonl'}")
     if row["arm"] != "A":
         raise SystemExit("only a run of arm A has each model reply in its records")
-    path = (records / row["requests_file"]).resolve()
-    if not path.is_relative_to(records.resolve()):  # the row is file content: it must not name another folder
-        raise SystemExit(f"run {args.run}: the request file is outside {records}")
-    stored = read_lines(path)
+    name = Path(row["requests_file"])  # file content: check the name before any file access
+    if name.parent != Path("requests") or name.stem != row["run"] or name.suffix != ".jsonl":
+        raise SystemExit(f"run {args.run}: the request file is not requests/{args.run}.jsonl")
+    stored = read_lines(records / name)
     engine = StoredEngine(stored, args.stop_after)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     try:
