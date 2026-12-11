@@ -349,6 +349,24 @@ func TestRecordStopsTheOpenTurnAtANewTask(t *testing.T) {
 
 // The checked path saves each candidate, each gate decision and each repair, and sends the same events live.
 func TestRecordSavesTheChecksOfARepair(t *testing.T) {
+	t.Run("loop checks off", func(t *testing.T) {
+		checkRepairRecord(t, false, []string{
+			"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
+			"gate form pass c2", "request complete",
+			"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
+		})
+	})
+	t.Run("loop checks on", func(t *testing.T) {
+		checkRepairRecord(t, true, []string{
+			"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
+			"gate form pass c2", "gate loop pass c2", "request complete",
+			"stage session_wait acquired", "candidate c1", "gate form pass c1", "gate loop pass c1", "request complete",
+		})
+	})
+}
+
+// checkRepairRecord runs a turn with one repair and checks its saved events, and the live events, against want.
+func checkRepairRecord(t *testing.T, loopChecks bool, want []string) {
 	sub := events.Default.Subscribe()
 	defer events.Default.Unsubscribe(sub)
 	dataDir := t.TempDir()
@@ -357,7 +375,7 @@ func TestRecordSavesTheChecksOfARepair(t *testing.T) {
 		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main.go"`}},
 	}}
 	store := session.NewStore(session.Options{DataDir: dataDir})
-	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: loopChecks, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
 		switch call {
 		case 1:
 			return wireResponse(200, engineWire(t, cutCall, "length", openai.Usage{}, false)), nil
@@ -372,11 +390,6 @@ func TestRecordSavesTheChecksOfARepair(t *testing.T) {
 	x.post(recordRequest(t, false, "Read main.go.", 1))
 
 	turns := savedTurns(t, dataDir)
-	want := []string{
-		"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
-		"gate form pass c2", "request complete",
-		"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
-	}
 	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {
 		t.Fatalf("saved turns %+v, want one turn with the events %q", turns, want)
 	}
@@ -391,6 +404,77 @@ func TestRecordSavesTheChecksOfARepair(t *testing.T) {
 	}
 	if !slices.Equal(live, saved) {
 		t.Fatalf("live events %q, saved events %q", live, saved)
+	}
+}
+
+// faultTurn is one case of TestRecordAValidatorFault.
+type faultTurn struct {
+	name    string
+	replies []string // The engine replies, in the order of the requests.
+	status  int      // The status of the client reply.
+	failure string   // The error message that the client gets, when the turn fails.
+	outcome string
+	events  []string
+}
+
+// A form validator fault does not fail a first candidate, which goes out as Level 0 without a form record.
+// On a repair, the fault fails the turn, and the form gate rejects the repaired candidate.
+func TestRecordAValidatorFault(t *testing.T) {
+	// The request offers only "act". Its schema refers to itself, so the form validator faults on the call.
+	const faultTools = `[{"type":"function","function":{"name":"act","parameters":{"anyOf":[{"type":"string"},{"$ref":"#"}]}}}]`
+	faultCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "act", Arguments: `{}`}},
+	}}
+	request := wireJSON(t, map[string]any{
+		"model": "test-model", "stream": false, "tools": json.RawMessage(faultTools),
+		"messages": []any{map[string]string{"role": "user", "content": "Act."}},
+	})
+	for _, tc := range []faultTurn{
+		{
+			name:    "first candidate",
+			replies: []string{engineWire(t, faultCall, "stop", openai.Usage{}, false)},
+			status:  http.StatusOK,
+			outcome: "not_verified",
+			events:  []string{"stage session_wait acquired", "candidate c1", "gate loop pass c1", "request complete"},
+		},
+		{
+			name: "repair",
+			replies: []string{
+				engineWire(t, readCall, "tool_calls", openai.Usage{}, false),
+				engineWire(t, faultCall, "tool_calls", openai.Usage{}, false),
+			},
+			status:  http.StatusBadGateway,
+			failure: "check unknown failed at call 1",
+			outcome: "failed",
+			events: []string{
+				"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
+				"gate form reject c2", "gate loop pass c2", "request reported",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			store := session.NewStore(session.Options{DataDir: dataDir})
+			x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+				return wireResponse(200, tc.replies[call-1]), nil
+			})
+
+			w := x.post(request)
+
+			if w.Code != tc.status {
+				t.Fatalf("status %d, want %d", w.Code, tc.status)
+			}
+			if got := readClient(t, w.Body.String(), false).failure; got != tc.failure {
+				t.Fatalf("client failure %q, want %q", got, tc.failure)
+			}
+			turns := savedTurns(t, dataDir)
+			if len(turns) != 1 || turns[0].Summary["outcome"] != tc.outcome {
+				t.Fatalf("saved turns %+v, want one %s turn", turns, tc.outcome)
+			}
+			if got := eventSummaries(turns[0].Events); !slices.Equal(got, tc.events) {
+				t.Fatalf("saved events\n%q\nwant\n%q", got, tc.events)
+			}
+		})
 	}
 }
 
