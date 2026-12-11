@@ -537,11 +537,9 @@ def self_check():
            'data: {"choices": [{"delta": {}, "finish_reason": "length"}]}\ndata: [DONE]\n')
     rows = session_rows([{"body": {"messages": messages}, "reply": cut}] * 2)
     assert [row.tool for row in rows] == ["shell", "read", "edit"]
-    assert command_text(rows[0].args) == ""
-    assert test_sign(command_text(rows[0].args), rows[0].text) == ""
+    assert command_text(rows[0].args) == "" and test_sign(command_text(rows[0].args), rows[0].text) == ""
     assert command_text({"command": ["ls", "-l"]}) == '["ls", "-l"]'
-    assert rows[2].old_applies
-    assert (rows[2].applies, rows[2].applies_sign) == (False, "cut reply")
+    assert rows[2].old_applies and (rows[2].applies, rows[2].applies_sign) == (False, "cut reply")
 
     lines = [{"row": 1, "tool": "edit", "result": "x" * BATCH_CHARACTERS},
              {"row": 2, "tool": "shell", "command": "ls", "result": "a"}, {"row": 3, "tool": "edit", "result": "b"}]
@@ -560,8 +558,7 @@ def self_check():
     assert reference_label(votes[:1] * 2) == votes[0]
     assert reference_label([{"row": 8, "applies": a} for a in (True, False, False)]) == {"row": 8, "applies": False}
     low, high = wilson(95, 100)
-    assert math.isclose(low, 0.8882, abs_tol=1e-4)
-    assert math.isclose(high, 0.9785, abs_tol=1e-4)
+    assert math.isclose(low, 0.8882, abs_tol=1e-4) and math.isclose(high, 0.9785, abs_tol=1e-4)
     print("self-check passed")
 
 

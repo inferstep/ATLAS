@@ -84,6 +84,15 @@ relative_files = true
 select = ["F", "E722", "S110", "S112", "C901", "RUF100", "C408", "PT018"]
 ignore = ["F401", "F541", "F841"]
 
+[tool.ruff.lint.per-file-ignores]
+# These two research scripts are frozen. The Freeze section of
+# docs/reports/4.0/client-fact-rules.md publishes the SHA-256 checksum (a
+# fingerprint of the exact bytes) of each script. The report says that the
+# scripts do not change after the freeze. So their joined asserts stay, and
+# PT018 does not apply to them.
+"scripts/research/client_fact_rules.py" = ["PT018"]
+"scripts/research/client_results.py" = ["PT018"]
+
 [tool.ruff.lint.mccabe]
 # The limit gocognit uses for the Go code and the extension's lint for its functions.
 max-complexity = 15
