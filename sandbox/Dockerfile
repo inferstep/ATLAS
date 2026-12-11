@@ -34,8 +34,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Node.js 20 LTS. The npm that Node 20 bundles carries tar 6.2.1
 # (CVE-2026-59873); npm 10.9.11 bundles a fixed tar and replaces it in place.
-# npm 10.9.11 still bundles cross-spawn 7.0.6 (CVE-2026-137199), and no npm
-# for Node 20 bundles a fixed one yet, so cross-spawn 7.1.2 goes over it.
+# npm 10.9.11 still bundles cross-spawn 7.0.6 (CVE-2026-137199). npm 11 bundles
+# none, but it is a major version change for a patch release, so cross-spawn
+# 7.1.2 goes over the bundled copy.
 ARG CROSS_SPAWN_SHA512=f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \

@@ -61,7 +61,7 @@ and `atlas lens check` report against the installed bundle.
 | Registry ID | Level | Lens | ASA | Notes |
 |---|---|---|---|---|
 | Qwen3.5-9B-Q6_K | Supported | supported (uncalibrated legacy bundle) | supported (A/B-validated May 2026) | Reference model; hash-pinned public download |
-| gemma-4-12b-it-Q4_K_M | Preview | supported, but with no usable signal in 3.1.x: an install reports `cx_calibrated: true` from calibration files fit to a different cost field than the published one, and per-token scoring cannot run under the default pooling ([#281](https://github.com/inferstep/ATLAS/issues/281)). Fixes planned for 3.2.0 | Preview — vector built, published, hash-pinned; **on by default**: the installer builds the vector (or `atlas model install` downloads the hash-pinned one) and writes its `.model` marker, so llama-server applies it at scale 0.5 on every start. Not A/B-measured on gemma; to run without it, install with `ATLAS_BOOTSTRAP_SKIP_ASA=1`. Not Supported until an A/B effect measurement + quality-regression bounds exist (see § Feature paths — ASA steering) | Manual GGUF download (Gemma ToU); artifacts hash-pinned |
+| gemma-4-12b-it-Q4_K_M | Preview | supported, but with no usable signal in 3.1.x: an install reports `cx_calibrated: true` from calibration files fit to a different cost field than the published one, and per-token scoring cannot run under the default pooling ([#281](https://github.com/inferstep/ATLAS/issues/281)). The 3.1 line gets security fixes only, so this stays in 3.1.x | Preview — vector built, published, hash-pinned; **on by default**: the installer builds the vector (or `atlas model install` downloads the hash-pinned one) and writes its `.model` marker, so llama-server applies it at scale 0.5 on every start. Not A/B-measured on gemma; to run without it, install with `ATLAS_BOOTSTRAP_SKIP_ASA=1`. Not Supported until an A/B effect measurement + quality-regression bounds exist (see § Feature paths — ASA steering) | Manual GGUF download (Gemma ToU); artifacts hash-pinned |
 | Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | unverified (same-family artifacts, combo unvalidated) | unverified | Hash-pinned public downloads |
 | Qwen3.5-7B / 14B / 32B | Preview | no-artifacts | no-artifacts | HF-gated upstream (HF_TOKEN required; no anonymous hash) |
 | Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build` | Direct agent mode works model-agnostically; V3 scoring/steering need the per-model bundle — see § Model contract |
@@ -196,8 +196,8 @@ fails fast at llama-server startup (fit is off).
 
 - **Supported versions:** the latest release (N) fully; N−1 receives
   security fixes and critical-bug fixes for 90 days after N ships. This
-  applies from 3.2.0 on. Until then no further 3.1.x release is planned;
-  see [SECURITY.md](SECURITY.md).
+  applies from 4.0.0 on. Until then the 3.1 line gets security fixes only,
+  each in a 3.1.x patch release; see [SECURITY.md](SECURITY.md).
 - **Registry / artifact bundle schemas:** additive changes only within
   a minor release; consumers ignore unknown fields; identity
   (`model_identity.json`) is mandatory in every bundle from V3.1.2 on.
