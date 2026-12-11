@@ -137,13 +137,14 @@ The GLiDE inputs with more than 7,999 tokens: 0 with the text, 0 with the tool c
 `route_decision` ran with no T4 value over the 218 outputs with the result statement: 47 good and 171 bad.
 Arm h is the self-check with the text, the gate and the free facts. The self-check alone has no gate.
 The free facts at the limit of line 1 send 17 of the 171 bad outputs (0.099).
+Each value and each count in the table below comes from the output of the command `decide`.
 
 | Line | Limit | Arm h | Self-check alone | Arm h, tool calls only (decides nothing) |
 |---|---|---:|---:|---:|
 | 1: good outputs sent | at most 0.05 | 0.277 (13 of 47) | 0.277 (13 of 47) | 0.553 (26 of 47) |
 | 1: bad outputs sent | at least 0.30 | 0.579 (99 of 171) | 0.573 (98 of 171) | 0.579 (99 of 171) |
 | 2: bad outputs sent above the free facts | at least 0.10 | 0.480 | 0.474 | 0.480 |
-| 3: good share of the delivered outputs | at least 0.90 | 0.318 (34 of 107) | 0.318 (34 of 107) | 0.226 (14 of 62) |
+| 3: good share of the delivered outputs | at least 0.90 | 0.318 (34 of 107) | 0.318 (34 of 107) | 0.226 (21 of 93) |
 | Decision | | fail | fail | fail |
 
 **Selection: not run: arm h failed step B on T3.**
