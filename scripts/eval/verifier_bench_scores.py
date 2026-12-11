@@ -294,23 +294,37 @@ def check(keys: list, out: Path) -> dict:
 def decide(labels, out: Path) -> dict:
     """route_decision with no T4 value over the outputs with the result statement: arm h (the gate, then the
     self-check with the text), the self-check alone, and arm h with the tool calls only (it decides nothing)."""
+    arms = step_b_outputs(labels, out)
+    arm_h = arms["arm h"]
+    return {"outputs": len(arm_h), "good": sum(o["good"] for o in arm_h),
+            **{name: with_counts(outputs) for name, outputs in arms.items()}}
+
+
+# The arms of step B: the score file of the self-check, and whether the gate applies.
+STEP_B_ARMS = {"arm h": ("self-check-text", True), "self-check alone": ("self-check-text", False),
+               "arm h, tool calls only": ("self-check-calls", True)}
+
+
+def step_b_outputs(labels, out: Path) -> dict:
+    """For each arm of STEP_B_ARMS, the outputs with the result statement, as route_decision reads them.
+    Each output also keeps its line of the label file as "item"."""
     items = [json.loads(line) for line in Path(labels).read_text().splitlines()]
     results = [item for item in items
                if rules.statement(bool(item["tools"]), item["after_tool_result"]) == rules.RESULT_STATEMENT]
-    values = {}
-    for name in ("free-facts", "gate", "self-check-text", "self-check-calls"):
-        values[name] = {(line["run"], line["request"]): line["value"] for line in read_lines(out / f"{name}.jsonl")}
+    values = {name: score_values(out, name) for name in ("free-facts", "gate", "self-check-text", "self-check-calls")}
 
-    def outputs(score_name: str, gated: bool) -> list:
-        return [{"good": item["label"] == "pass",
-                 "score": values[score_name][(item["run"], item["request"])],
-                 "gated": gated and values["gate"][(item["run"], item["request"])],
-                 "failure_signs": values["free-facts"][(item["run"], item["request"])]} for item in results]
+    def output(item: dict, score_name: str, gated: bool) -> dict:
+        key = (item["run"], item["request"])
+        return {"good": item["label"] == "pass", "score": values[score_name][key],
+                "gated": gated and values["gate"][key], "failure_signs": values["free-facts"][key], "item": item}
 
-    return {"outputs": len(results), "good": sum(item["label"] == "pass" for item in results),
-            "arm h": with_counts(outputs("self-check-text", gated=True)),
-            "self-check alone": with_counts(outputs("self-check-text", gated=False)),
-            "arm h, tool calls only": with_counts(outputs("self-check-calls", gated=True))}
+    return {name: [output(item, score_name, gated) for item in results]
+            for name, (score_name, gated) in STEP_B_ARMS.items()}
+
+
+def score_values(out: Path, name: str) -> dict:
+    """The value of each (run, request) key of the score file OUT/name.jsonl."""
+    return {(line["run"], line["request"]): line["value"] for line in read_lines(out / f"{name}.jsonl")}
 
 
 def with_counts(outputs: list) -> dict:

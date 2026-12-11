@@ -583,3 +583,12 @@ python3 scripts/eval/verifier_bench_scores.py score gate tests/fixtures/verifier
 The self-check and the control need the stock engine: add `--engine URL --key-file FILE`.
 GLiDE needs its model folder: add `--glide MODEL`, and run the command in its image with no network.
 `check LABELS OUT` gives the coverage and the counts of each file. `decide LABELS OUT` gives step B: the line values, the decisions and the count behind each share.
+
+`verifier_bench_result.py` prints each table of `docs/reports/4.0/verifier-bench-result.md` from the label file and the folder of the score files.
+It needs no model, no network and no GPU, and it runs on a CPU in about one minute:
+
+```sh
+python3 scripts/eval/verifier_bench_result.py LABELS OUT
+```
+
+Each interval is a 95 % bootstrap interval: 2,000 draws of whole tasks from the seed 415, as constants in the script.
