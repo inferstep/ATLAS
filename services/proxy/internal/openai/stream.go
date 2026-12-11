@@ -36,6 +36,7 @@ type streamEvent struct {
 	selected   *SelectedReply
 	raw        []byte
 	rawHasData bool
+	clientErr  string // Optional error message for the client. Empty uses the error's own text.
 }
 
 type sendEvent func(streamEvent) error
@@ -138,7 +139,11 @@ func (out *streamWriter) finish(end streamResult) error {
 		return errors.Join(end.err, out.frame(end.last.raw))
 	}
 	if end.err != nil {
-		wireErr := ErrorResponse{Error: ErrorDetail{Message: end.err.Error(), Type: "server_error"}}
+		message := end.err.Error()
+		if end.last.clientErr != "" {
+			message = end.last.clientErr
+		}
+		wireErr := ErrorResponse{Error: ErrorDetail{Message: message, Type: "server_error"}}
 		return errors.Join(end.err, out.data(wireErr))
 	}
 	return out.writeSelected(*end.last.selected)

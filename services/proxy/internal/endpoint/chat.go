@@ -100,7 +100,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
 	wait := time.Now()
 	if ctx.Err() != nil {
-		h.recordStage(id, "session_wait", wait, "client_gone")
+		h.recordStage(id, "session_wait", wait, "client_gone", nil)
 		return
 	}
 	if h.FormChecks || h.LoopChecks {
@@ -123,10 +123,10 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 			// Engines without /health use the chat status before committing the response.
 		default:
 			if ctx.Err() != nil {
-				h.recordStage(id, "session_wait", wait, "client_gone")
+				h.recordStage(id, "session_wait", wait, "client_gone", nil)
 				return
 			}
-			h.recordStage(id, "session_wait", wait, "engine_unavailable")
+			h.recordStage(id, "session_wait", wait, "engine_unavailable", nil)
 			engineUnavailable(w)
 			return
 		}
@@ -135,12 +135,12 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
-			h.recordStage(id, "session_wait", wait, "client_gone")
+			h.recordStage(id, "session_wait", wait, "client_gone", nil)
 			return
 		}
 	}
 	defer turn.Close()
-	h.recordStage(id, "session_wait", wait, "acquired")
+	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	h.forward(ctx, w, id, fields, body)
 }
 
@@ -160,17 +160,17 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err == nil {
 			started = time.Now()
-			h.recordStage(stream.ID, "session_wait", wait, "acquired")
+			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
 		return h.callEngine(ctx, body)
 	})
 	if turn == nil {
-		h.recordStage(stream.ID, "session_wait", wait, "client_gone")
+		h.recordStage(stream.ID, "session_wait", wait, "client_gone", nil)
 		return
 	}
-	h.recordStage(stream.ID, "engine", started, streamOutcome(err))
+	h.recordStage(stream.ID, "engine", started, streamOutcome(err), err)
 }
 
 func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id string, fields *chatFields, body []byte) {
@@ -181,7 +181,8 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	}
 	started := time.Now()
 	outcome := "engine_unavailable"
-	defer func() { h.recordStage(id, "engine", started, outcome) }()
+	var streamErr error
+	defer func() { h.recordStage(id, "engine", started, outcome, streamErr) }()
 	resp, err := h.callEngine(ctx, body)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -199,7 +200,8 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	if fields.Stream && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}
 		stream.RecordTimings = recordTimings
-		outcome = streamOutcome(stream.Forward(ctx, w, resp.Body))
+		streamErr = stream.Forward(ctx, w, resp.Body)
+		outcome = streamOutcome(streamErr)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -215,9 +217,13 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 	}
 }
 
-func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string) {
+func (h ChatCompletions) recordStage(id, stage string, started time.Time, outcome string, err error) {
 	duration := time.Since(started).Milliseconds()
-	h.Logger.Info("chat request", "request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome)
+	attrs := []any{"request_id", id, "stage", stage, "duration_ms", duration, "outcome", outcome}
+	if err != nil {
+		attrs = append(attrs, "error", err.Error())
+	}
+	h.Logger.Info("chat request", attrs...)
 	event := wire.NewEnvelope(wire.EvtStageEnd, stage, nil)
 	event.DurationMS = duration
 	event.Payload["record_type"] = "stage"

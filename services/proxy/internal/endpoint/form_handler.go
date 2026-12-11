@@ -33,7 +33,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		if err != nil {
 			outcome = "client_gone"
 		}
-		h.recordStage(id, "session_wait", started, outcome)
+		h.recordStage(id, "session_wait", started, outcome, nil)
 		return err
 	}
 	stream := openai.Stream{ID: id, Model: fields.Model, Created: started.Unix(), Options: fields.StreamOptions}

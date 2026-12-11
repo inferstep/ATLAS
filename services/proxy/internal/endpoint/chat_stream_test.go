@@ -94,6 +94,7 @@ type stageRecord struct {
 	Stage      string `json:"stage"`
 	DurationMS int64  `json:"duration_ms"`
 	Outcome    string `json:"outcome"`
+	Error      string `json:"error"`
 }
 
 func engineRecord(t *testing.T, log *bytes.Buffer, id string) stageRecord {
@@ -121,10 +122,10 @@ func requestStage(t *testing.T, log *bytes.Buffer, id, stage string) stageRecord
 }
 
 func TestStreamFailureAfterPartialReply(t *testing.T) {
-	const truncated = "data: " + `{"error":{"message":"unexpected EOF","type":"server_error","param":null,"code":null}}` + "\n\n"
-	for _, tc := range []struct{ fault, last string }{
-		{"error", streamfault.EngineError},
-		{"cut", truncated},
+	const truncated = "data: " + `{"error":{"message":"The engine stopped before the reply was complete.","type":"server_error","param":null,"code":null}}` + "\n\n"
+	for _, tc := range []struct{ fault, last, logged string }{
+		{"error", streamfault.EngineError, "engine sent an error event"},
+		{"cut", truncated, "unexpected EOF"},
 	} {
 		t.Run(tc.fault, func(t *testing.T) {
 			var log bytes.Buffer
@@ -141,8 +142,11 @@ func TestStreamFailureAfterPartialReply(t *testing.T) {
 			if want := streamfault.Partial + tc.last; body != want {
 				t.Fatalf("stream before end of file = %q, want %q", body, want)
 			}
-			if row := engineRecord(t, &log, resp.Header.Get("X-Request-ID")); row.Outcome != "engine_error" {
-				t.Errorf("engine failure recorded as %q", row.Outcome)
+			if strings.Contains(body, tc.logged) {
+				t.Errorf("client received the diagnostic %q", tc.logged)
+			}
+			if row := engineRecord(t, &log, resp.Header.Get("X-Request-ID")); row.Outcome != "engine_error" || row.Error != tc.logged {
+				t.Errorf("engine record = %+v, want engine_error with error %q", row, tc.logged)
 			}
 		})
 	}

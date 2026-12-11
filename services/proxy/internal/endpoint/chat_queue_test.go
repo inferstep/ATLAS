@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -251,14 +252,23 @@ const contextErrorJSON = `{"error":{"type":"exceed_context_size_error","message"
 
 func TestQueuedChatFailure(t *testing.T) {
 	const unavailable = `{"error":{"message":"engine unavailable","type":"server_error","param":null,"code":null}}`
+	const stopped = `{"error":{"message":"The engine stopped before the reply was complete.","type":"server_error","param":null,"code":null}}`
+	connectionError := errors.New("synthetic connection reset while reading the engine")
 	for _, tc := range []struct {
 		name     string
 		generate transportFunc
-		want     string
+		want     string // The final data frame that the client receives.
+		logged   string // The error on the engine record of the request log.
 	}{
-		{"lost connection", func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }, unavailable},
-		{"engine loading", replyWith(503, "loading"), unavailable},
-		{"context rejection", replyWith(400, strings.Replace(contextErrorJSON, "{", "{\n", 1)), contextErrorJSON},
+		{"lost connection", func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }, unavailable, "engine unavailable"},
+		{"engine loading", replyWith(503, "loading"), unavailable, "engine unavailable"},
+		{"context rejection", replyWith(400, strings.Replace(contextErrorJSON, "{", "{\n", 1)), contextErrorJSON, "the engine rejected the request"},
+		{"body lost", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(iotest.ErrReader(connectionError))}, nil
+		}, stopped, connectionError.Error()},
+		{"error body lost", func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 500, Body: io.NopCloser(iotest.ErrReader(connectionError))}, nil
+		}, stopped, connectionError.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -279,8 +289,17 @@ func TestQueuedChatFailure(t *testing.T) {
 				if last := <-w.frames; last != "data: "+tc.want+"\n\n" {
 					t.Fatalf("terminal error = %q", last)
 				}
+				checkEngineError(t, &q.log, id, tc.logged)
 			})
 		})
+	}
+}
+
+// checkEngineError fails the test unless the engine record for id has the error want.
+func checkEngineError(t *testing.T, log *bytes.Buffer, id, want string) {
+	t.Helper()
+	if row := engineRecord(t, log, id); row.Error != want {
+		t.Errorf("engine record error = %q, want %q", row.Error, want)
 	}
 }
 
