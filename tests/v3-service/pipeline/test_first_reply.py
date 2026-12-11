@@ -17,14 +17,18 @@ import pytest
 import adapters
 import scoring
 from stage_telemetry import STAGES
-from test_stage_switches import FakeEngine, flow, post_generate
+import test_stage_switches
+from test_stage_switches import FakeEngine, post_generate
+
+# The flow fixture of test_stage_switches.py. Pytest finds a fixture by its name in this module.
+flow = test_stage_switches.flow
 
 FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "testdata" / "first_reply_request.json"
 TASK = "Print the total of the numbers on stdin."
 
 
 @pytest.fixture
-def recorded(flow, monkeypatch):  # noqa: F811 (flow is the imported fixture)
+def recorded(flow, monkeypatch):
     """The flow fixture, with each engine request recorded, the embeddings
     route included, and each lens call counted as (function, code)."""
     chat = FakeEngine.do_POST
