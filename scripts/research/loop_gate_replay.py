@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 PROXY = ROOT / "services/proxy"
 REPORT = ROOT / "docs/reports/4.0/loop-text-check-replay.md"
 EXCERPTS = PROXY / "internal/gates/testdata/loops/streams.jsonl"
-SOURCE_SUFFIXES = (".py", ".go", ".md", ".kt", ".sh", ".ts")
 
 
 def verify_archive(folder):
@@ -59,7 +58,7 @@ def replay(streams):
         directory = Path(work)
         with (directory / "streams.jsonl").open("w", encoding="utf-8") as output:
             for stream in streams:
-                row = {"source": stream["name"], "tokens": stream["tokens"], "channel": "answer"}
+                row = {"source": stream["name"], "tokens": stream["tokens"], "channel": stream.get("channel", "answer")}
                 print(json.dumps(row), file=output)
         subprocess.run(
             ["go", "test", "-count=1", "-run", "^TestPrivateLoopReplay$", "./internal/gates"],
@@ -87,20 +86,35 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
 
 
-def report_tracked_files(commit):
-    """Send each tracked source file under 64 KiB as answer text in fragments of seven characters."""
-    streams = []
+def tracked_texts(commit):
+    """Yield the path and text of each tracked UTF-8 file under 64 KiB with no NUL byte, except .jsonl files."""
     for line in git("ls-tree", "-r", "-l", commit).splitlines():
         mode, _, _, size, path = line.split(maxsplit=4)
-        if mode in ("100644", "100755") and path.endswith(SOURCE_SUFFIXES) and int(size) < 64 * 1024:
-            text = git("show", f"{commit}:{path}")
-            streams.append({"name": path, "size": int(size), "tokens": [text[i:i + 7] for i in range(0, len(text), 7)]})
+        if mode not in ("100644", "100755") or path.endswith(".jsonl") or int(size) >= 64 * 1024:
+            continue
+        data = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=ROOT, capture_output=True, check=True).stdout
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if "\0" not in text:
+            yield path, text
+
+
+def report_tracked_files(commit):
+    """Send each tracked text file as answer text and as the arguments of one tool call, in fragments of seven characters."""
+    streams = []
+    for path, text in tracked_texts(commit):
+        arguments = json.dumps({"path": path, "content": text}, ensure_ascii=False)
+        for channel, sent in (("answer", text), ("arguments", arguments)):
+            tokens = [sent[i:i + 7] for i in range(0, len(sent), 7)]
+            streams.append({"name": path, "channel": channel, "tokens": tokens})
     cut = [(s, c) for s, c in zip(streams, replay(streams)) if c]
-    large = [s for s in streams if s["size"] >= 4096]
-    print(f"Tracked files at {git('rev-parse', '--short=8', commit).strip()}: {len(cut)}/{len(streams)} cut, "
-          f"{sum(s['size'] >= 4096 for s, _ in cut)}/{len(large)} of the files with 4,096 bytes or more")
+    print(f"Tracked text files at {git('rev-parse', '--short=8', commit).strip()}: {len(streams) // 2} files")
+    for channel in ("answer", "arguments"):
+        print(f"  {channel}: {sum(s['channel'] == channel for s, _ in cut)} cut")
     for stream, token in cut:
-        print(f"  cut: {stream['name']} at fragment {token} of {len(stream['tokens'])}")
+        print(f"  cut: {stream['channel']} {stream['name']} at fragment {token} of {len(stream['tokens'])}")
 
 
 def report(title, streams):
@@ -143,7 +157,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path, nargs="?")
     parser.add_argument("--fit-only", action="store_true")
-    parser.add_argument("--tracked-files", metavar="COMMIT", help="replay healthy source files instead of the archive")
+    parser.add_argument("--tracked-files", metavar="COMMIT", help="replay healthy tracked text files instead of the archive")
     args = parser.parse_args()
     if args.tracked_files:
         report_tracked_files(args.tracked_files)

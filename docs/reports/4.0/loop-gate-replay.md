@@ -4,7 +4,8 @@ The loop switch fails the recorded-stream decision rule for issue #1142. The swi
 On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
 The rule still fails for two reasons. The held-out runs are not a fresh test any more. The check misses one real loop with a long repeated unit.
-The changed check cut none of the 1,065 tracked source files at commit `1a0430bc`.
+The current check is the changed check with one more condition: the counter check stops only rows whose numbers change by a constant step.
+The current check gives the same archive numbers as the changed check, with both label sets. It cuts one of the 1,406 tracked text files at commit `4975ee00`, a recorded loop.
 
 ## Failed cases
 
@@ -110,9 +111,9 @@ The [reference replay](loop-text-check-replay.md) defines the source files, toke
 All 224 file digests matched Appendix A. We selected the excerpts before implementation. Commit `572a9ef8` recorded the decision rule and the public call cases.
 The repository ignores recording files by default. The public stream excerpts entered Git later, after byte-for-byte comparison with the verified archive.
 Commit `422e836c` fixed the text detector before the first held-out comparison.
-The first check is the `loops.go` of commit `1181b418`. The changed check is the `loops.go` of commit `1a0430bc`. This change does not change `loops.go`.
+The first check is the `loops.go` of commit `1181b418`. The changed check is the `loops.go` of commit `1a0430bc`. The current check adds a step condition to the counter check of the changed check (see "Why the counter check changed").
 
-GF-405, an earlier work item, already used the held-out runs for both checks. So the corrected held-out results below are not a fresh test.
+GF-405, an earlier work item, already used the held-out runs for both checks. GF-768 and GF-769 used them again. So the corrected held-out results below are not a fresh test.
 
 The changed check, corrected labels:
 
@@ -170,6 +171,7 @@ The first check, historical labels:
 | Paired tokens saved | 21,486 | 10,078 | 1,496 |
 
 The historical tables are the numbers of GF-405. This replay gave the same numbers with the historical labels.
+The current check gives each number of the two tables of the changed check, with the corrected labels and with the historical labels of commit `1a0430bc`. Its misses are the misses of the changed check.
 For the changed check, the saved tokens do not change with the labels. The seven streams that are no longer loops were misses of that check, and a miss gets no credit.
 For the first check, the fit savings go from 21,486 tokens under the historical labels to 22,332 tokens under the corrected labels. That check cut three of the seven streams, the long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`. These three cuts are now cuts of healthy streams, so they get no credit.
 Under the historical onset after token 3,204, the first check had an early cut in stream 5 of `84296fd/smallrung_toml-rep2`. Under the corrected onset after token 2,165, the same cut finds the loop and gets credit.
@@ -183,7 +185,8 @@ The totals exclude repair tokens. They measure the recorded output that follows 
 
 ## Decision rule, sentence by sentence
 
-The rule is in the "Acceptance" section of the case README. Each row gives the result for the changed check.
+The rule is in the "Acceptance" section of the case README. Each row gives the result for the current check.
+The changed check has the same result in each row, except sentence 8: it cuts the control `number-data.txt` in `healthy`.
 
 | Sentence of the rule | Corrected labels | Historical labels |
 |---|---|---|
@@ -194,7 +197,7 @@ The rule is in the "Acceptance" section of the case README. Each row gives the r
 | 5. Count each healthy stream once in each comparison. | Met. | Met. |
 | 6. A public loop must stop after its labeled onset and before its recorded end. | Met. The two counting excerpts stop at token 487, after the onset at token 31. The long edit is not a loop. | **Not met.** The check does not stop the long edit. |
 | 7. Both counting excerpts must stop within the excerpt. | Met. Both stop at token 487 of 512. | Met. |
-| 8. The named healthy controls must finish. | Met. The three healthy excerpts, the long edit and the four files in `healthy` finish. | Met. The three healthy excerpts and the four files finish. |
+| 8. The named healthy controls must finish. | Met. The three healthy excerpts, the long edit and the five files in `healthy` finish. | Met. The three healthy excerpts and the five files finish. |
 | 9. Switching the gate off must let every stream finish. | Met. All 2,145 streams finish. | Met. |
 | 10. The held-out healthy cut rate must be at most 1%. | Met. 0 of 1,025. | Met. 0 of 1,023. |
 | 11. The gate must reduce the total wasted tokens on the same labeled loops. | Met. The held-out waste falls from 13,254 to 5,884 tokens. | Met. 13,433 to 6,063 tokens. |
@@ -211,7 +214,7 @@ The first check fails sentence 8 under the corrected labels, because it cuts the
 The first check is the detector of commit `1181b418`. A review fed healthy repetitive text to it in fragments of seven characters.
 The first check cut 24 of the 1,054 tracked source files at commit `cc887770`. All 24 files have 4,096 bytes or more, and the set has 741 such files.
 Fourteen of the 24 files are tests.
-The folder `services/proxy/internal/gates/testdata/loops/healthy` now holds four healthy controls:
+The folder `services/proxy/internal/gates/testdata/loops/healthy` then got four healthy controls:
 
 - `numbers.txt` has a list of 60 two-digit numbers, a grid of 9 by 9 numbers and nine similar assert lines.
 - `separator.txt` has comment lines of 80 box-drawing characters and lines of 120 equal signs.
@@ -224,21 +227,53 @@ The archive could not show this cost. Only 4 fit and 3 held-out healthy streams 
 The healthy public excerpts of the first comparison had 256 to 550 bytes. So the long window was never tested on long healthy text.
 The tracked source files are now the healthy set for long text.
 
-## Tracked source files
+## Why the counter check changed
 
-The changed check cut none of the 1,065 tracked source files at commit `1a0430bc`. 748 of these files have 4,096 bytes or more.
+The changed check cut healthy number data. Its counter check maps each digit to one digit, so data with numbers of one width has the form of a counting loop.
+In fragments of seven characters, the changed check cut four benchmark inputs, as answer text and as tool arguments:
+
+- `scripts/fixtures/aoc/sonar/input.txt` and `sonar/holdout.txt` have one 3-digit number on each line.
+- `scripts/fixtures/aoc/shoal/input.txt` and `shoal/holdout.txt` have one line of single digits and commas.
+
+The tracked-files replay of GF-405 did not show these cuts. It read only files that end in `.py`, `.go`, `.md`, `.kt`, `.sh` or `.ts`.
+
+A counting loop changes each number by the same step from one copy of its row to the next. Data does not.
+So the counter check of the current check also requires a constant step (see "Checks and limits").
+
+The control `number-data.txt` in `healthy` has lines 1 to 160 of `sonar/input.txt` and the line of `shoal/input.txt`.
+The changed check cuts it at character 640 as answer text and at character 640 as tool arguments. The current check passes it in both channels.
+Both counting excerpts stop at token 487 of 512 with both checks.
+
+## Tracked text files
+
+The tracked-files replay reads each tracked file of mode 100644 or 100755 under 64 KiB that is valid UTF-8 and has no NUL byte. It skips only `.jsonl` files.
+It sends each file as answer text, and as the arguments of one tool call with the path and the content. Both channels use fragments of seven characters.
+At commit `4975ee00`, 1,406 files are in this set.
+
+| Check | Files cut as answer text | Files cut as tool arguments |
+|---|---:|---:|
+| Changed check | 5 | 5 |
+| Current check | 1 | 1 |
+
+The changed check cuts the four inputs above at fragment 74 as answer text and at fragment 83 as tool arguments. It also cuts the file below.
+
+The current check cuts only `services/proxy/internal/app/testdata/flask_cut_response.json`. The cut comes at fragment 3,776 of 4,150 as answer text and at fragment 4,974 of 5,573 as tool arguments.
+This file is a recorded cut response. After the end of the written file, it repeats an escaped line end. That is a loop, so the cut is correct.
+
+Before this change, the replay read only source files. The changed check cut none of the 1,065 tracked source files at commit `1a0430bc`. 748 of these files have 4,096 bytes or more.
 
 ## Checks and limits
 
 Each candidate has separate histories for the answer and each tool call index. The detector checks fixed offsets of 32 bytes.
 The repeat check stops the text when the last 256 bytes are copies of one unit of at most 64 bytes.
-The counter check maps decimal digits to the same digit. It stops the text when the last 512 bytes are then copies of one unit of at most 16 bytes.
+The counter check maps decimal digits to the same digit. It stops the text when the last 512 bytes are then copies of one unit of at most 16 bytes, and each number changes by the same step from one copy to the next.
+A step of zero counts. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
 
 The changed check has these limits:
 
 - A run of one symbol that fills 256 bytes is cut, for example about 86 box-drawing characters. The longest such run in the tracked files of commit `1181b418` has 198 bytes.
 - Equal lines of at most 64 bytes are cut when their copies fill 256 bytes.
-- Rows of at most 16 bytes that differ only in their digits are cut when they fill 512 bytes. An example is a list of more than about 128 two-digit numbers.
+- Rows of at most 16 bytes whose numbers change by a constant step are cut when they fill 512 bytes. An example is a list of consecutive identifiers.
 - The check misses a loop whose repeated unit is longer than 64 bytes. Stream 5 of `84296fd/smallrung_toml-rep2` is such a loop (see "Failed cases").
 - The cut comes later than with the first check, so the check saves fewer tokens.
 
@@ -298,10 +333,10 @@ go test -count=1 -v ./internal/gates
 go test -count=1 -run '^TestLoop' -v ./internal/endpoint
 ```
 
-From the repository root, replay the tracked source files of a commit as healthy text.
+From the repository root, replay the tracked text files of a commit as healthy text, in both channels.
 
 ```sh
-python3 -B scripts/research/loop_gate_replay.py --tracked-files 1a0430bc
+python3 -B scripts/research/loop_gate_replay.py --tracked-files 4975ee00
 ```
 
 For the private comparison, arrange the 28 recording files for each run under a directory named for that run.
@@ -315,4 +350,5 @@ python3 -B scripts/research/loop_gate_replay.py "$archive"
 
 The last command verifies all digests and public stream excerpts before calling the same Go checks used by the public replay.
 To measure the first check, put `services/proxy/internal/gates/loops.go` of commit `1181b418` in a copy of the repository and run the same commands there.
+To measure the changed check, do the same with the `loops.go` of commit `1a0430bc`.
 To get the historical labels, run the scripts of commit `1a0430bc`.

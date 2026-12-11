@@ -91,7 +91,7 @@ func (r loopRecording) checkStream(t *testing.T) {
 // and as the content argument of a tool call.
 func TestHealthyRepetition(t *testing.T) {
 	names, err := filepath.Glob("testdata/loops/healthy/*.txt")
-	if err != nil || len(names) != 4 {
+	if err != nil || len(names) != 5 {
 		t.Fatalf("found %d healthy controls: %v", len(names), err)
 	}
 	for _, name := range names {
@@ -108,6 +108,21 @@ func TestHealthyRepetition(t *testing.T) {
 		}
 		if cut := replayLoop(strings.Split(string(arguments), ""), "arguments", true); cut != 0 {
 			t.Errorf("%s as tool arguments: cut at character %d", name, cut)
+		}
+	}
+}
+
+// A counting loop changes each number by the same step. Number data with one width is not cut.
+func TestCounterStep(t *testing.T) {
+	var counting, constant, data strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&counting, "id %d\n", 1000+3*i)
+		fmt.Fprintf(&constant, "x=7,y=%d\n", 10+i)
+		fmt.Fprintf(&data, "%d\n", 100+i*37%900)
+	}
+	for text, want := range map[string]bool{counting.String(): true, constant.String(): true, data.String(): false} {
+		if repeatsCounter([]byte(text)) != want {
+			t.Errorf("repeatsCounter(%q...) = %v", text[:12], !want)
 		}
 	}
 }
