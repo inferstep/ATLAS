@@ -464,6 +464,26 @@ def test_a_broken_grader_is_a_grader_error_and_has_its_own_count(tmp_path):
     assert "exited 3" in row["check_reason"]
 
 
+def test_an_arrival_check_cut_off_at_shutdown_is_indeterminate_and_no_grader_error(monkeypatch):
+    # The run closes while the arrival check of a work request still runs. The
+    # check did not break, so the run counts no grader error.
+    monkeypatch.setattr("phase0_relay.FINISH_WAIT_S", 0)
+    relay = Relay(upstream_url="", api_key=KEY, seed=1, limit_calls=10, limit_tokens=10000,
+                  output_tokens=4096, copy_workspace=lambda: lambda: Grade("pass", ""))
+    request = relay.arrive("/v1/chat/completions", {}, {"tools": [{"name": "write"}]}, from_endpoint=False)
+
+    final = relay.finish(client_broke=True)
+    relay.observe(request)  # the check returns after the run closed, so it keeps no result
+
+    observed = request["observed"]
+    assert (observed["grader_state"], observed["check"], observed["outcome"]) == (
+        "INDETERMINATE", "grader_error", "grader_error")
+    assert observed["reason"] == "run closed before the arrival check returned"
+    assert request["grader_state"] == "UNCHECKED"
+    assert final["check"] == "pass"
+    assert relay.grader_errors == 0
+
+
 def test_a_grader_that_prints_bytes_that_are_not_text_does_not_stop_the_command(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
     fake = FakeDocker()
