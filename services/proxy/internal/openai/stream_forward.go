@@ -74,7 +74,8 @@ func readQueuedResponse(ctx context.Context, resp *http.Response, send sendEvent
 func forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
 	reader := bufio.NewReader(body)
 	for {
-		event, terminal, err := readEngineFrame(reader)
+		var data bytes.Buffer
+		event, terminal, err := readEngineFrame(reader, &data)
 		if err != nil || terminal {
 			return event, err
 		}
@@ -86,8 +87,8 @@ func forwardFrames(body io.Reader, send sendEvent) (streamEvent, error) {
 
 // Keep the original lines, including comments and line endings. Only the data
 // fields decide whether this is the engine's final event.
-func readEngineFrame(reader *bufio.Reader) (streamEvent, bool, error) {
-	var frame, data bytes.Buffer
+func readEngineFrame(reader *bufio.Reader, data *bytes.Buffer) (streamEvent, bool, error) {
+	var frame bytes.Buffer
 	for {
 		start := frame.Len()
 		if err := readEngineLine(reader, &frame); err != nil {

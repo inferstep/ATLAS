@@ -27,6 +27,7 @@ type ChatCompletions struct {
 	Transport     http.RoundTripper // nil uses http.DefaultTransport.
 	Sessions      *session.Store    // Shared by all agent turns on this route.
 	Logger        *slog.Logger      // nil uses the default request log.
+	FormChecks    bool              // Enable tool form checks and up to two private repairs.
 	SessionHeader string            // The client profile can name one header for session identity.
 }
 
@@ -91,6 +92,15 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.recordStage(id, "session_wait", wait, "client_gone")
 		return
 	}
+	if h.FormChecks {
+		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
+		return
+	}
+	h.forwardSession(ctx, w, id, key, request, &fields, body, wait)
+}
+
+func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWriter, id string, key session.Key,
+	request openai.Request, fields *chatFields, body []byte, wait time.Time) {
 	turn, _ := h.Sessions.TryBeginRequest(key, request)
 	if turn == nil && fields.Stream {
 		switch h.readiness(ctx) {
@@ -111,6 +121,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if turn == nil {
+		var err error
 		turn, err = h.Sessions.BeginRequest(ctx, session.AgentTurn, key, request)
 		if err != nil {
 			h.recordStage(id, "session_wait", wait, "client_gone")
@@ -119,7 +130,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer turn.Close()
 	h.recordStage(id, "session_wait", wait, "acquired")
-	h.forward(ctx, w, id, &fields, body)
+	h.forward(ctx, w, id, fields, body)
 }
 
 func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWriter, stream openai.Stream,
