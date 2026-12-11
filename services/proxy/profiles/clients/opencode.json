@@ -5,7 +5,7 @@
     "config_directory": {
       "environment": "XDG_CONFIG_HOME",
       "subdirectory": "opencode",
-      "default": "~/.config/opencode"
+      "default": "~/.config"
     },
     "config_file": "opencode.json",
     "other_config_files": ["opencode.jsonc"],

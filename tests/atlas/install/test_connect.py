@@ -180,6 +180,23 @@ def test_client_name_with_a_path_is_refused(install, capsys, client):
     assert "No client profile" in err
 
 
+@pytest.mark.parametrize("member, value", [("config_file", "../../opencode.json"), ("subdirectory", "..")])
+def test_profile_path_outside_the_config_directory_is_refused(install, capsys, tmp_path, member, value):
+    profile_path = install / connect.PROFILES / "opencode.json"
+    profile = json.loads(profile_path.read_text())
+    if member == "config_file":
+        profile["connect"]["config_file"] = value
+    else:
+        profile["connect"]["config_directory"]["subdirectory"] = value
+    profile_path.write_text(json.dumps(profile))
+
+    code, _, err = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 1
+    assert "outside" in err
+    assert not (tmp_path / "opencode.json").exists()
+
+
 def test_missing_key_names_the_fix(install, tmp_path, capsys):
     (install / "secrets" / "endpoint-key").unlink()
     before = snapshot(tmp_path)

@@ -12,7 +12,6 @@ module names no client.
 import argparse
 import collections
 import copy
-import itertools
 import json
 import os
 import stat
@@ -61,11 +60,13 @@ def main(argv=None) -> int:
         profile = _profile(root, args.client)
         destination = _destination(profile)
         if args.remove:
-            return _remove(args, root, profile, destination)
+            _remove(args, root, profile, destination)
+            return 0
         block = _block(profile, _values(root))
         if args.write:
-            return _write(args, root, profile, destination, block)
-        _print_block(args, profile, destination, block)
+            _write(args, root, profile, destination, block)
+        else:
+            _print_block(args, profile, destination, block)
         return 0
     except Refusal as refusal:
         print(f"ATLAS did not change {destination}. {refusal}", file=sys.stderr)
@@ -102,12 +103,17 @@ def _profile(root, client):
 
 
 def _destination(profile):
-    """The user configuration file of the client."""
+    """The user configuration file of the client. It must be in the configuration directory of the user."""
     place = profile["config_directory"]
     base = os.environ.get(place["environment"], "")
-    if os.path.isabs(base):
-        return Path(base, place["subdirectory"], profile["config_file"])
-    return Path(place["default"]).expanduser() / profile["config_file"]
+    if not os.path.isabs(base):
+        base = os.path.expanduser(place["default"])
+    base = os.path.normpath(base)
+    destination = os.path.normpath(os.path.join(base, place["subdirectory"], profile["config_file"]))
+    # A profile is data, so a ".." in it must not move the file out of the configuration directory.
+    if not destination.startswith(base + os.sep):
+        raise Stop(f"The client profile names a file outside {base}.")
+    return Path(destination)
 
 
 def _values(root):
@@ -167,7 +173,7 @@ def _write(args, root, profile, destination, block):
         changes.append(Change(model_path, old_model, block.model, separate=True))
     chosen, preview = _confirmed(args, profile, destination, current, changes, "The ATLAS entry is already current.")
     if not chosen:
-        return 0
+        return
     new_text = _new_text(current, chosen)
     record = None
     if any(change.separate for change in chosen):
@@ -179,7 +185,6 @@ def _write(args, root, profile, destination, block):
         record = (record_path, json.dumps(content, ensure_ascii=False).encode("utf-8"))
     backup = _commit(destination, current, new_text, record)
     _report(args, preview, chosen, f"Wrote {destination}.", backup)
-    return 0
 
 
 def _remove(args, root, profile, destination):
@@ -200,12 +205,11 @@ def _remove(args, root, profile, destination):
         changes.append(Change(model_path, model, record["previous"], separate=False))
     chosen, preview = _confirmed(args, profile, destination, current, changes, "There is no ATLAS entry.")
     if not chosen:
-        return 0
+        return
     backup = _commit(destination, current, _new_text(current, chosen))
     if any(change.path == model_path for change in chosen):
         record_path.unlink()
     _report(args, preview, chosen, f"Wrote {destination}.", backup)
-    return 0
 
 
 def _record_path(root, client):
@@ -532,14 +536,16 @@ def _replace_with_record(path, content, mode, record):
 def _backup(path, content):
     """A new private copy of content beside path. Its name holds the UTC time."""
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    for number in itertools.count(1):
+    number = 1
+    while True:
         suffix = f"-{number}" if number > 1 else ""
         backup = path.with_name(f"{path.name}.atlas-backup-{stamp}{suffix}")
         try:
             descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
+            number += 1
             continue
-        with open(descriptor, "wb") as handle:
+        with os.fdopen(descriptor, "wb") as handle:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
