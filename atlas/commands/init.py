@@ -727,8 +727,9 @@ def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
 # Step 5 — generate api-keys.json
 # ---------------------------------------------------------------------------
 
-def _print_secrets_dir_refused(secrets_dir: str, st: os.stat_result, color: bool) -> None:
-    """Why api-keys.json is not written into a secrets/ folder that cannot be set to 0700, and the fix."""
+def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_result,
+                               color: bool) -> None:
+    """Why the named file is not written into a secrets/ folder that cannot be set to 0700, and the fix."""
     try:
         uid = os.getuid()
         you = f"{uid}:{os.getgid()}"
@@ -737,7 +738,7 @@ def _print_secrets_dir_refused(secrets_dir: str, st: os.stat_result, color: bool
     mode = oct(st.st_mode & 0o777)
     if st.st_uid == uid:
         _safe_print(f"  {RED if color else ''}{secrets_dir} is yours, with mode {mode}, but its filesystem "
-                    f"refused the change to 0700, so atlas init does not write api-keys.json into it."
+                    f"refused the change to 0700, so atlas init does not write {filename} into it."
                     f"{RESET if color else ''}")
         _safe_print(f"  Fix: chmod 700 {secrets_dir} where the filesystem allows it, or keep the checkout "
                     "on a filesystem that does, then run atlas init again.")
@@ -748,7 +749,7 @@ def _print_secrets_dir_refused(secrets_dir: str, st: os.stat_result, color: bool
     except (ImportError, KeyError):  # non-POSIX host, or a uid with no name
         owner = f"uid {st.st_uid}"
     _safe_print(f"  {RED if color else ''}{secrets_dir} belongs to {owner}, with mode {mode}: atlas init "
-                f"cannot set it to 0700, so it does not write api-keys.json into it.{RESET if color else ''}")
+                f"cannot set it to 0700, so it does not write {filename} into it.{RESET if color else ''}")
     _safe_print("  Docker makes a folder it bind-mounts as root when the folder does not exist yet.")
     _safe_print(f"  Fix: sudo chown -R {you} {secrets_dir}, then run atlas init again.")
 
@@ -763,7 +764,7 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     secrets_dir = os.path.join(atlas_root, "secrets")
     keys_path = os.path.join(secrets_dir, "api-keys.json")
 
-    if not _prepare_secrets_dir(secrets_dir, args, color):
+    if not _prepare_secrets_dir(secrets_dir, "api-keys.json", args, color):
         return keys_path, None, False
 
     if args.dry_run:
@@ -781,13 +782,14 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     return keys_path, backup, True
 
 
-def _prepare_secrets_dir(secrets_dir: str, args: argparse.Namespace, color: bool) -> bool:
-    if not _loose_secrets_dir_accepted(secrets_dir, args, color):
+def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespace,
+                         color: bool) -> bool:
+    if not _loose_secrets_dir_accepted(secrets_dir, filename, args, color):
         return False
-    return args.dry_run or _make_private_secrets_dir(secrets_dir, color)
+    return args.dry_run or _make_private_secrets_dir(secrets_dir, filename, color)
 
 
-def _loose_secrets_dir_accepted(secrets_dir: str, args: argparse.Namespace,
+def _loose_secrets_dir_accepted(secrets_dir: str, filename: str, args: argparse.Namespace,
                                 color: bool) -> bool:
     """False when secrets/ exists with loose permissions and the user did
     not agree to set it to 0700. True in all other cases."""
@@ -810,13 +812,13 @@ def _loose_secrets_dir_accepted(secrets_dir: str, args: argparse.Namespace,
     if _confirm("chmod secrets/ to 0700 and continue?",
                 default_yes=False, args=args):
         return True
-    _safe_print("  Not writing api-keys.json into a loose "
+    _safe_print(f"  Not writing {filename} into a loose "
                 "secrets/ dir. Re-run with --yes to chmod to "
                 "0700, or chmod manually.")
     return False
 
 
-def _make_private_secrets_dir(secrets_dir: str, color: bool) -> bool:
+def _make_private_secrets_dir(secrets_dir: str, filename: str, color: bool) -> bool:
     """Make secrets/ if it is missing and set it to 0700. False, with the
     reason printed, when the folder cannot be made private and writable."""
     os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
@@ -828,7 +830,7 @@ def _make_private_secrets_dir(secrets_dir: str, color: bool) -> bool:
         # bind-mount folder that did not exist, is neither.
         st = os.stat(secrets_dir)
         if st.st_mode & 0o077 or not os.access(secrets_dir, os.W_OK):
-            _print_secrets_dir_refused(secrets_dir, st, color)
+            _print_secrets_dir_refused(secrets_dir, filename, st, color)
             return False
     return True
 
@@ -917,7 +919,7 @@ def _step_endpoint_key(path: Path, dry_run: bool) -> None:
 
 def _existing_install(env_path: Path, key_path: Path, args: argparse.Namespace, color: bool) -> int:
     if (key_path.parent / "service-token").is_file() and not key_path.exists() and not args.rotate_token:
-        if not _prepare_secrets_dir(str(key_path.parent), args, color):
+        if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
             return 1
         _step_endpoint_key(key_path, args.dry_run)
         return 0
