@@ -44,7 +44,7 @@ READ_LOOPS = {
     "38eaa0a/aoc_slope-rep1.jsonl/6": 84,   # no cut: counts line numbers ("92..", "93..") to the token limit
     "38eaa0a/aoc_slope-rep1.jsonl/7": 84,   # no cut: the same text, ended by the time limit
     "38eaa0a/bugfind_tiebreak-rep1.jsonl/10": 6400,     # the filler run starts 9 copies before the run of the detector
-    "84296fd/smallrung_toml-rep2.jsonl/5": 7699,        # the second json branch is the first exact copy of a branch
+    "84296fd/smallrung_toml-rep2.jsonl/5": 7699,        # the second restarted branch is the first exact copy of a branch
 }
 
 # Cut streams that repeat nothing before their recorded end. Each one writes one branch for each language of a list.
