@@ -18,8 +18,9 @@ import adapters
 import scoring
 from stage_telemetry import STAGES
 import test_stage_switches
-from test_stage_switches import FakeEngine, post_generate
 
+FakeEngine = test_stage_switches.FakeEngine
+post_generate = test_stage_switches.post_generate
 # The flow fixture of test_stage_switches.py. Pytest finds a fixture by its name in this module.
 flow = test_stage_switches.flow
 
