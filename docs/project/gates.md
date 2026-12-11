@@ -126,6 +126,7 @@ job on this list that does not start gives no red:
 
 | Check | What it does | Why it reports and does not block |
 |---|---|---|
+| `Protocol conformance` | Replays six clients’ recorded chat requests and checks streamed replies, complete replies, and errors. [Recordings and local command](../../tests/conformance/writer/README.md) | The branch rules do not require this job. |
 | `Name guard` | Reports client names in endpoint source files and their local dependencies. Reports retired component names in tracked files. | The branch rules do not require this job. |
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
