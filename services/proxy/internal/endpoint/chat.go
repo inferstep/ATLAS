@@ -33,7 +33,7 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
-	SessionHeader     string            // The client profile can name one header for session identity.
+	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
 }
@@ -41,6 +41,9 @@ type ChatCompletions struct {
 func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Sessions == nil {
 		h.Sessions = session.NewStore(session.Options{Compaction: profiles.Compaction})
+	}
+	if h.SessionHeader == "" {
+		h.SessionHeader = profiles.SessionHeader
 	}
 	if h.Logger == nil {
 		h.Logger = slog.Default()

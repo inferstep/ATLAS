@@ -134,12 +134,11 @@ func (e *fakeEngine) bodies() [][]byte {
 	return slices.Clone(e.received)
 }
 
-// compactionServer serves h with the session header of the client. A nil h.Sessions gets the store of Register.
+// compactionServer serves h with the defaults of Register, also the session header of the client profile. A nil h.Sessions gets the store of Register.
 func compactionServer(t *testing.T, h ChatCompletions) *httptest.Server {
 	t.Helper()
 	h.ClientKey = func() string { return "client" }
 	h.EngineURL = "http://engine.invalid"
-	h.SessionHeader = "x-opencode-session-id"
 	mux := http.NewServeMux()
 	h.Register(mux)
 	server := httptest.NewServer(mux)
