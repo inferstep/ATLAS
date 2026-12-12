@@ -14,10 +14,10 @@ import (
 // type. TierMaxTurns caps T0 at 12 turns and leaves T1/T2/T3 uncapped
 // alike; shouldGeneratePlan tests only Tier0Conversational; and the tier
 // travels to v3-service where it is read into a log line and never branched
-// on. V3 activation is driven by classifyFileTier, which scores the file
-// being edited and does use T1/T2/T3. So the only question here is
-// conversational or not, and the non-T0 value is Tier2Medium because that
-// is what every consumer treats every non-T0 value as.
+// on. V3 activation is driven by ClassifyFileTier in file_tier.go, which
+// scores the file being edited and does use T1/T2/T3. So the only question
+// here is conversational or not, and the non-T0 value is Tier2Medium because
+// that is what every consumer treats every non-T0 value as.
 //
 // The costs are asymmetric, which sets the direction of the default.
 // Misreading chat as a task wastes one planner call on a message the model

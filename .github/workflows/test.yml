@@ -4,8 +4,8 @@ name: tests
 # A commit reaches dev through the merge queue, which runs these jobs on it.
 # The push of that same commit to dev does not run them again: the workflow
 # dev-results.yml sends the results that the queue's run kept. All jobs run
-# on the free GitHub-hosted Ubuntu runner — no GPU, no large model downloads, no real
-# Docker compose stack. Every workflow names the runner image (ubuntu-24.04)
+# on the free GitHub-hosted Ubuntu runner — no GPU, no large model downloads, no
+# Docker compose stack with a real engine. Every workflow names the runner image (ubuntu-24.04)
 # and not `ubuntu-latest`, so the image changes when a pull request changes
 # it and its checks pass, not on the day GitHub moves the label. The install-test.yml workflow handles the
 # distro-matrix bootstrap dry-run; this file is for code-level checks
@@ -849,6 +849,66 @@ jobs:
       - name: the log of the scratch sandbox, when a step failed
         if: failure()
         run: docker compose logs --tail 120 scratch-sandbox
+
+  pipeline-connections:
+    # An install of the endpoint profile, built from the change and started by
+    # `atlas serve`. Only the engine is fake, so the job needs no GPU and no model.
+    # The tests are the group `connections` of scripts/tests_counted.py.
+    name: Pipeline connections
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The second file puts the fake engine in place of llama-server.
+      COMPOSE_FILE: docker-compose.yml:tests/infrastructure/connections/compose.yml
+      COMPOSE_PROFILES: endpoint
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      # See docs/project/gates.md, "Docker Hub and the checks".
+      - uses: ./.github/actions/docker-hub-mirror  # zizmor: ignore[self-repository]
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/requirements/ci.txt
+
+      - name: install
+        run: pip install --require-hashes -r .github/requirements/ci.txt
+
+      - name: the settings, the client key and the service token of the install
+        run: |
+          {
+            echo "ATLAS_MODEL_FILE=not-read-by-the-fake-engine"
+            echo "ATLAS_MODEL_NAME=toy"
+            echo "ATLAS_PROXY_UID=$(id -u)"
+            echo "ATLAS_PROXY_GID=$(id -g)"
+          } > .env
+          python -m atlas key --new > /dev/null
+          (umask 077; openssl rand -hex 32 > secrets/service-token)
+
+      - name: build the images of the endpoint and the scratch sandbox
+        # A download of the build can break off, so a failed build is tried once more.
+        run: docker compose build atlas-endpoint scratch-sandbox || docker compose build atlas-endpoint scratch-sandbox
+
+      - name: start the install
+        run: python -m atlas serve --detach --json
+
+      - name: the connection tests
+        # The next step reads the result file and gives the verdict.
+        run: |
+          # shellcheck disable=SC2046  # the files of the group, each a word of its own
+          python -m pytest -m integration $(python scripts/tests_counted.py --files connections) -q -rs -p no:cacheprovider \
+            --junitxml="$RUNNER_TEMP/connection-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
+
+      - name: every connection test ran and passed
+        run: python scripts/tests_counted.py connections "$RUNNER_TEMP/connection-tests.xml"
+
+      - name: the logs of the services, when a step failed
+        if: failure()
+        run: docker compose logs --tail 120
 
   proxy-tui-tests:
     # The tests that need the built TUI and a running proxy: the group

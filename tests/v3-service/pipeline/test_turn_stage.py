@@ -4,7 +4,9 @@ the stage that each start runs.
 The real V3 service and the fake engine of test_stage_switches.py. The
 caller sends the failed attempts of the turn, oldest first. The shared
 request file turn_request.json holds a refinement start with two failures;
-the Go client test sends the same turn.
+the Go client test sends the same turn. The shared file
+candidate_request.json holds the complete request that the Go package
+candidates builds from a recorded client turn.
 """
 import json
 import urllib.error
@@ -94,6 +96,21 @@ def test_the_shared_refinement_turn_gives_each_failure_to_the_refinement_loop(fl
     assert analysis_prompts
     for prompt in analysis_prompts:
         assert prompt.index(FIRST["error"]) < prompt.index(LAST["error"])
+    assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
+
+
+def test_the_candidate_request_of_the_proxy_runs_its_start_stage(flow):
+    request = json.loads(FIXTURE.with_name("candidate_request.json").read_text())
+    assert {"project_context", "turn", "limits"} <= set(request)
+    assert request["turn"]["start_stage"] == "refinement"
+
+    frames = post_generate(flow.url, request)
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert engine_stages() == {"self_tests", "refinement"}
+    analysis_prompts = [p for p in prompts_of("refinement") if "Analyze these failures:" in p]
+    assert len(analysis_prompts) == request["limits"]["repairs"]
     assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
 
 

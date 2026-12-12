@@ -38,12 +38,14 @@ The endpoint reads these settings from the environment:
 | ATLAS_ENDPOINT_KEY_FILE | /run/atlas-secrets/endpoint-key | The client key. The endpoint reads it on each request that needs a key. With no key, each of these requests gets 401. |
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |
+| ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, the endpoint sends a title request to slot 1. Docker Compose gives the endpoint the same value as the engine. |
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
+When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.
 It holds no key, no header, no query and no message text. `atlas serve` shows these lines.
 
 ## Architecture
@@ -78,7 +80,8 @@ Each user message drives an agent loop that runs until the model emits
    suspicious-shrinkage guard (`guardrails_write.go`).
 4. **V3 routing for T2+ writes** — when the file being written
    qualifies (≥ 10 lines with logic indicators, or a recognized
-   code/markup extension — `classifyFileTier` in `tools.go`), the
+   code/markup extension — `ClassifyFileTier` in
+   `internal/turnpolicy/file_tier.go`), the
    write is offloaded to `v3-service` and the bridge re-emits each
    pipeline stage onto `/events` as a `v3:<stage>` envelope.
 5. **Adherence + stuck-pattern gates** — every turn is scored against

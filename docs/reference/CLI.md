@@ -94,7 +94,7 @@ The `atlas` subcommands:
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
 | `atlas record [SESSION] [--turn TURN_ID] [--json]` | Show the saved turns of an endpoint session (see [Read the saved turns](#read-the-saved-turns)). |
-| `atlas doctor` | Install diagnostic. GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. `--live` does only one test chat against the endpoint (see [Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)). |
+| `atlas doctor` | Install diagnostic. The checks depend on the install (see [Check the install](#check-the-install)). For the 3.x reference client: GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. `--live` does only one test chat against the endpoint (see [Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)). |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
 | `atlas workspace [show \| align] [--dir DIR]` | Show the proxy and sandbox `/workspace` binds against this directory, or move them here (see [`atlas workspace`](#atlas-workspace)). |
 | `atlas onboard` | Guided drop-in for a new model: arch check, rebuild gate, lens-retrain guidance (see below). |
@@ -577,6 +577,8 @@ A request line shows the method, the path, the HTTP status, the duration in mill
 2026/12/12 10:00:00 INFO client request method=POST path=/v1/chat/completions status=200 duration_ms=1840 request_id=chatcmpl-...
 ```
 
+When the client left before the reply started, the line shows `outcome=client_gone` in place of the status.
+
 A request line holds no key, no query and no message text. The endpoint sends the status before the text of a streamed reply,
 so a streamed reply can fail after status 200. To find the other log lines of a request, search for its request ID in the output of:
 
@@ -598,7 +600,8 @@ Run `atlas key --new` to replace it. Update clients that store a copy of the old
 ## Connect a coding client
 
 `atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
-Run it from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
+Start ATLAS with `atlas serve` first, because the entry holds the context limit that the endpoint serves. Only `--remove` works without the endpoint.
+Run the command from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
 An unknown name gives the list of the known clients. The only client now is `opencode` (OpenCode 2.2.7).
 
 | Command | What it does |
@@ -619,6 +622,9 @@ The configuration file of OpenCode is `$XDG_CONFIG_HOME/opencode/opencode.json` 
 Else it is `~/.config/opencode/opencode.json`.
 The entry is the member `provider.atlas`. It holds the endpoint address `http://127.0.0.1:<proxy port>/v1`,
 the model name `ATLAS_MODEL_NAME` from `.env` and the key as a file reference `{file:<install>/secrets/endpoint-key}`.
+The `limit` of the model is the context limit that `atlas serve` prints, and an output limit of 4,096 tokens.
+OpenCode uses the context limit to compact a long session before the engine refuses it.
+When the context limit of the engine changes, run `atlas connect opencode --write` again.
 The file and the output never hold the key itself.
 The optional default model is the top-level member `model` with the value `atlas/<model name>`.
 
@@ -641,6 +647,43 @@ The command refuses to edit a file, writes nothing and prints the entry for a ch
 - the path is a symbolic link or not a regular file;
 - the same directory has another configuration file that the client reads (`opencode.jsonc`);
 - the edited text does not parse to the old data plus the ATLAS change.
+
+## Check the install
+
+`atlas doctor` reads the list of containers from Docker Compose and selects the checks from it.
+`--quick`, `--json` and `-v` work for each install.
+
+| The list of containers has | The doctor does |
+|---|---|
+| an `atlas-endpoint` container and no `atlas-proxy` container | the endpoint checks. This is an install that `atlas serve` started. |
+| an `atlas-proxy` container, or no container | the checks of the 3.x reference client, as before. |
+
+The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU) and then these checks, in this order:
+
+| Check | It passes when |
+|---|---|
+| `container/llama-server`, `container/atlas-endpoint`, `container/scratch-sandbox` | The container runs and is healthy. If not, run `atlas serve`. |
+| `health/llama` | The engine answers `GET /health`. |
+| `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
+| `endpoint_key` | The key file is private and valid, and the endpoint accepts its key on `GET /v1/models`. |
+| `model_file` | The model file of `.env` is in the models folder. |
+| `image_skew` | The ATLAS images have the same tag. |
+
+The endpoint checks do not include the checks of parts that the endpoint does not use, such as the Lens weights and the workspace mounts.
+They send no chat request. To test a chat, run `atlas doctor --live`.
+
+When `endpoint_key` fails, the message gives the fix:
+
+| Fault | Fix |
+|---|---|
+| There is no key file. | Run `atlas key --new`. |
+| Other users can read the key file or its folder. | Run the `chmod 700` and `chmod 600` commands that the message shows. |
+| The key file holds an invalid key. | Run `atlas key --new`. |
+| The endpoint refuses the key (HTTP 401). | Set `ATLAS_PROXY_UID` in `.env` to the owner of the key file, then run `atlas serve` again. |
+
+When `endpoint_ready` fails, `endpoint_key` checks only the key file and shows skip when the file is correct.
+The doctor exits with 1 when a check fails, and with 0 when no check fails.
+The output shows the path of the key file. It never shows the key.
 
 ## atlas model
 

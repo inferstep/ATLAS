@@ -112,6 +112,7 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 | `internal/shellcmd/shell_wrapper.go` | `validateShellCommand` 背后的命令策略：拆分复合命令，最多深入 16 层检查执行包装器（`sh -c`、`eval` 等），拒绝灾难性命令和无法检查的包装器 |
 | `internal/events/events.go` | 类型化信封 broker（`/events`）与 SSE 管道 |
 | `internal/turnpolicy/task_tier.go` | 消息的层级 |
+| `internal/turnpolicy/file_tier.go` | 哪个文件值得运行 V3：文件根据其名称和文本获得的层级 |
 | `internal/turnpolicy/tier.go` | `Tier` 类型及其四个值 |
 | `internal/turnpolicy/intent.go` | 消息请求的是修复、更改，还是仅解释 |
 | `internal/v3client/client.go` | 面向 v3-service `/v3/generate` + `/v3/plan` 的 SSE 客户端；调用上限 `ATLAS_V3_TIMEOUT` 留在 `tool_write_v3.go` |
@@ -331,7 +332,7 @@ run-first 门本身引用一条指令，`runFirstInstruction`：运行该扩展�
 
 tier 上限为 0（无上限）；由循环内部的检测器栈决定何时中断：lens 回退（`agent_lens_intervention`）、推理重复（`agent_reasoning_intervention`）、工具调用重复（`agent_repeat_intervention`）、路径感知的错误熔断器、无动作即 done 门控、claim-check 门控、计划遵循阈值，以及空回复回退。对于一次性的"修复整个应用"提示，运维人员可用 `ATLAS_MAX_TURNS=<n>` 覆盖 —— 见 `services/proxy/internal/app/loop_state.go::envOverrideMaxTurns`。
 
-分类器在 `services/proxy/internal/app/tools.go`（`classifyFileTier`）；逻辑模式匹配器在同一文件中（`hasLogicIndicators`）。
+分类器在 `services/proxy/internal/turnpolicy/file_tier.go`（`ClassifyFileTier`）；逻辑模式匹配器在同一文件中（`hasLogicIndicators`）。
 
 **始终为 T1（直接写入）：**
 - 按名称匹配的配置文件（如 `package.json`、`go.mod`、`pyproject.toml`、`dockerfile`、`docker-compose.*`）
@@ -341,10 +342,10 @@ tier 上限为 0（无上限）；由循环内部的检测器栈决定何时中�
 - 少于 **10 行**的极小文件（在那种体量下 V3 没有任何可以有意义地多样化的东西）
 - 没有逻辑指标的未知扩展名
 
-完整的配置文件列表和扩展名集合位于 `services/proxy/internal/app/tools.go:classifyFileTier`。
+完整的配置文件列表和扩展名集合位于 `services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`。
 
 **T2（V3 pipeline）** —— 当文件 ≥10 行且满足以下任一条件时合格：
-- `hasLogicIndicators(content)` 返回 true —— 在覆盖函数/方法定义、控制流、错误处理、Flask/FastAPI/Django 路由、Express/Node API、React 状态/数据、校验、数据库调用、JSX/React 组件模式和导入的模式家族中出现 **2 次以上匹配**（字面 token 列表见 `services/proxy/internal/app/tools.go:hasLogicIndicators`）
+- `hasLogicIndicators(content)` 返回 true —— 在覆盖函数/方法定义、控制流、错误处理、Flask/FastAPI/Django 路由、Express/Node API、React 状态/数据、校验、数据库调用、JSX/React 组件模式和导入的模式家族中出现 **2 次以上匹配**（字面 token 列表见 `services/proxy/internal/turnpolicy/file_tier.go:hasLogicIndicators`）
 - 或者该文件具有可识别的源代码 / 标记语言扩展名（`.py`、`.go`、`.rs`、`.ts`、`.tsx`、`.js`、`.jsx`、`.html`、`.htm` 等）且没有触发逻辑指标 —— 在 T2 给予它疑点利益（覆盖诸如 12 行组件骨架这类极简但真实的文件）
 
 **T3（困难）** —— 目前分类器自身从不直接发出 T3；圈复杂度精炼器（`refineTierWithCC`，经由 GH #39 第 2 点的 `/internal/cyclomatic_complexity`）按 McCabe CC *升级*：CC ≥ 8 时升到 T2（包括从 T1 升级），CC ≥ 16 时升到 T3。从不降级。

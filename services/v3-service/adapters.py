@@ -493,6 +493,11 @@ class LLMAdapter:
                 continue
             yield chunk
 
+    def _emit_reasoning(self, reasoning_token: str, call_no: int):
+        # Only a request with first_reply or turn has calls_left; an old caller keeps its old stream.
+        if self.calls_left is not None:
+            self._emit("reasoning_token", reasoning_token, call=call_no)
+
     def _read_stream(self, resp, call_no: int) -> dict:
         content = []
         reasoning = []
@@ -516,6 +521,7 @@ class LLMAdapter:
             reasoning_token = delta.get("reasoning_content")
             if reasoning_token:
                 reasoning.append(reasoning_token)
+                self._emit_reasoning(reasoning_token, call_no)
 
         text = "".join(content)
         if not text and reasoning:

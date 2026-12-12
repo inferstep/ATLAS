@@ -6,14 +6,16 @@ against the real endpoint.
 """
 
 import json
+import re
 import sys
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from atlas import token
+from atlas import compose, token
 from atlas.commands import connect, serve
 
 KEY = "test-endpoint-key-0123456789"
@@ -126,6 +128,15 @@ def test_detach_starts_only_the_three_services_and_prints_the_connection_data(in
     assert KEY not in out + err
 
 
+@pytest.mark.parametrize("context_limit", [32768, 16384])
+def test_the_context_limit_line_holds_the_served_number(install, endpoint, capfd, context_limit):
+    endpoint.answers["/v1/models"] = (200, model_list(context_limit))
+
+    assert serve.main(["--detach"]) == 0
+
+    assert f"Context limit: {context_limit} tokens\n" in capfd.readouterr().out
+
+
 def test_the_start_uses_the_compose_overlay_of_the_backend(install, docker, monkeypatch):
     overlay = install / "deploy" / "compose" / "docker-compose.rocm.yml"
     overlay.parent.mkdir(parents=True)
@@ -184,11 +195,35 @@ def test_foreground_shows_the_request_lines_until_the_endpoint_stops(install, do
     assert serve.main(["--json"]) == 1
 
     out, err = capfd.readouterr()
-    assert calls(docker)[-1] == "compose --profile endpoint logs --follow --no-log-prefix --tail 0 atlas-endpoint"
+    assert re.fullmatch(r"compose --profile endpoint logs --follow --no-log-prefix --since \d+\.\d{6} atlas-endpoint",
+                        calls(docker)[-1])
     assert json.loads(out)["context_limit"] == 32768
     assert request_line in err
     assert "chat request" not in err
     assert "the endpoint stopped" in err
+
+
+def test_the_log_starts_before_the_connection_data_is_printed(install, docker, monkeypatch):
+    printed_at = []
+    monkeypatch.setattr(serve, "_print_connection", lambda *args: printed_at.append(time.time()))
+
+    assert serve.main([]) == 1
+
+    since = float(re.search(r" --since (\S+) ", calls(docker)[-1])[1])
+    assert since <= round(printed_at[0], 6)  # --since has six decimals
+
+
+@pytest.mark.parametrize("module, check", [(connect, "connection_values"), (compose, "container_id")])
+def test_ctrl_c_in_the_first_checks_starts_and_stops_nothing(install, docker, monkeypatch, capfd, module, check):
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(module, check, interrupt)
+
+    assert serve.main([]) == 130
+
+    assert calls(docker) == []
+    assert "Traceback" not in capfd.readouterr().err
 
 
 @pytest.mark.parametrize("step", ["_wait_until_ready", "_show_requests"])

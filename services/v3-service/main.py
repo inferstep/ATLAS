@@ -217,7 +217,7 @@ def _release_scope(scope, stop_watch, watcher, label):
 #
 # The SSE payload the proxy receives is unchanged. Only the local debug line is
 # reduced to metadata.
-_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning"})
+_CONTENT_BEARING_STAGES = frozenset({"token", "v3_token", "reasoning", "reasoning_token"})
 
 
 def _safe_progress_detail(stage, detail):

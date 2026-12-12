@@ -494,4 +494,5 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
 - **C2, development counts.** Roadmap row 0.2 gives 24 development tasks and names three strata. It gives no count for each stratum.
 - **C3, arm C.** Gate G0 names arm C (8.2, line 82). Section 7.3 does not name it. 7.3, line 43 says each run has the same limit. This guide applies that rule to arm C as well.
 - **C4, public task set.** The plan mentions one public task set, and does not name it (7.4, line 55).
+  The [claim test of the turn verifier](../reports/4.0/verifier-claim-test.md) uses the public exercises of exercism/python and exercism/go, so the public set of Phase 4 must be a different one.
 - **C5, results.** No calibration results exist yet. Each candidate task waits for its bare-arm runs.

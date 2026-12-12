@@ -15,8 +15,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 
 from atlas import compose, endpoint_key
 from atlas.commands import connect
@@ -27,14 +25,9 @@ SERVICES = ("llama-server", ENDPOINT, "scratch-sandbox")
 # .env can select the reference client, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
 STOP_COMMAND = " ".join(("atlas compose", *PROFILE, "stop", *SERVICES))
-LOGS_COMMAND = " ".join(("atlas compose", *PROFILE, "logs", ENDPOINT, "llama-server"))
 # How the endpoint starts the message of a request line (services/proxy/internal/endpoint/request_log.go).
 REQUEST_LINE = " INFO client request "
 READY_TIMEOUT_S = 60
-# The endpoint asks the engine two questions for the model list, with 5 s for each.
-REPLY_TIMEOUT_S = 15
-# The global opener sends the service token, and a proxy of the environment would see the client key.
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def main(argv=None) -> int:
@@ -49,6 +42,8 @@ def main(argv=None) -> int:
     try:
         values = connect.connection_values(root)
         _check_docker(root)
+    except KeyboardInterrupt:  # nothing is started, so there is nothing to stop
+        return 130
     except (connect.Stop, OSError, ValueError) as error:
         print(f"atlas serve: {error}", file=sys.stderr)
         return 1
@@ -56,10 +51,12 @@ def main(argv=None) -> int:
         _start(root)
         _wait_until_ready(values[connect.BASE_URL])
         key = endpoint_key.read_key(endpoint_key.key_path(root))
-        _print_connection(args, values, key, _context_limit(values, key))
+        context_limit = _context_limit(values, key)
+        ready_at = time.time()  # A client can send its first request as soon as it reads the connection data.
+        _print_connection(args, values, key, context_limit)
         if args.detach:
             return 0
-        _show_requests(root)
+        _show_requests(root, ready_at)
         raise connect.Stop("The log of the endpoint ended, so the endpoint stopped. Run `atlas serve` to start it "
                            f"again, or `{STOP_COMMAND}` to stop the other services.")
     except KeyboardInterrupt:
@@ -109,9 +106,9 @@ def _wait_until_ready(base_url):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise connect.Stop(f"The endpoint was not ready after {READY_TIMEOUT_S} s. To see the cause, "
-                               f"run `{LOGS_COMMAND}`.")
+                               f"run `{connect.LOGS_COMMAND}`.")
         try:
-            with OPENER.open(ready_url, timeout=remaining) as reply:
+            with connect.OPENER.open(ready_url, timeout=remaining) as reply:
                 if reply.status == 200:
                     return
         except (OSError, http.client.HTTPException):  # refused, timed out, no HTTP or a status such as 503
@@ -120,24 +117,10 @@ def _wait_until_ready(base_url):
 
 
 def _context_limit(values, key):
-    """The context limit that the endpoint serves. Proves that the endpoint accepts the key."""
-    request = urllib.request.Request(values[connect.BASE_URL] + "/models", headers={"Authorization": f"Bearer {key}"})
     try:
-        with OPENER.open(request, timeout=REPLY_TIMEOUT_S) as reply:
-            limit = json.load(reply)["data"][0]["meta"]["n_ctx"]
-    except urllib.error.HTTPError as error:
-        if error.code == 401:
-            raise connect.Stop(f"The endpoint does not accept the key in {values[connect.KEY_PATH]}. The endpoint reads "
-                               "this file as the user ATLAS_PROXY_UID in .env. Set ATLAS_PROXY_UID to the owner of the "
-                               f"file ({os.getuid()}), then run `atlas serve` again.") from None
-        raise connect.Stop(f"GET /v1/models gave HTTP {error.code}. To see the cause, run `{LOGS_COMMAND}`.") from None
-    except (OSError, http.client.HTTPException):
-        raise connect.Stop(f"GET /v1/models gave no answer. To see the cause, run `{LOGS_COMMAND}`.") from None
-    except (ValueError, LookupError, TypeError):
-        limit = None
-    if type(limit) is not int or limit <= 0:
-        raise connect.Stop(f"GET /v1/models gave no valid context limit. To see the cause, run `{LOGS_COMMAND}`.")
-    return limit
+        return connect.context_limit(values, key)
+    except connect.NoAnswer:  # it was ready a moment ago, so a new start is not the fix
+        raise connect.Stop(f"GET /v1/models gave no answer. To see the cause, run `{connect.LOGS_COMMAND}`.") from None
 
 
 def _print_connection(args, values, key, context_limit):
@@ -155,9 +138,10 @@ def _print_connection(args, values, key, context_limit):
     print("To connect a coding client, run `atlas connect <client>`.", flush=True)
 
 
-def _show_requests(root):
-    """Show each new request line of the endpoint until its log ends."""
-    command = compose.command(root, [*PROFILE, "logs", "--follow", "--no-log-prefix", "--tail", "0", ENDPOINT])
+def _show_requests(root, since):
+    """Show each request line of the endpoint from the Unix time `since` until its log ends."""
+    command = compose.command(
+        root, [*PROFILE, "logs", "--follow", "--no-log-prefix", "--since", f"{since:.6f}", ENDPOINT])
     with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as log:
         for line in log.stdout:
             if REQUEST_LINE in line:

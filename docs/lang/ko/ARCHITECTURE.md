@@ -132,6 +132,7 @@ Kubernetes에서 ROCm을 지원하려면 `/dev/kfd`와 `/dev/dri`의 `hostPath` 
 | `internal/wire/tool_classification.go` | 도구 결과가 무슨 일이 일어났는지 말할 때 쓰는 닫힌 단어 집합 |
 | `internal/wire/events.go` | `/events` 엔벨로프 |
 | `internal/turnpolicy/task_tier.go` | 메시지가 받는 등급 |
+| `internal/turnpolicy/file_tier.go` | V3를 실행할 가치가 있는 파일: 이름과 텍스트로 파일이 받는 등급 |
 | `internal/turnpolicy/tier.go` | `Tier` 타입과 그 네 가지 값 |
 | `internal/turnpolicy/intent.go` | 메시지가 수정, 변경, 설명만 중 무엇을 요청하는지 |
 | `internal/taskcontract/task_contract.go` | 작업 계약과 산출물 레코드: 요청이 무엇을 요구했는지 |
@@ -448,7 +449,7 @@ V3 출처 필드로 투영하며, 결과가 `ctx.Messages`로 가는 유일한 �
 | T2 (기능) | 0 (무제한) | V3 파이프라인 실행 |
 | T3 (난이도 높음) | 0 (무제한) | V3 파이프라인 실행 |
 
-위 표의 두 열은 서로 다른 두 분류기에서 나오며, 표가 하나로 읽히는 것은 우연일 뿐입니다. **최대 턴**은 메시지 등급(`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`)에서 나오며, 이 등급은 사용자가 입력한 내용을 평가합니다. **동작**은 파일 등급(`services/proxy/internal/app/tools.go:classifyFileTier`)에서 나오며, 이 등급은 편집 중인 파일을 평가하고 실제로 V3를 제어합니다 — 메시지 등급은 v3-service로 전달되지만 로그 한 줄에만 남습니다.
+위 표의 두 열은 서로 다른 두 분류기에서 나오며, 표가 하나로 읽히는 것은 우연일 뿐입니다. **최대 턴**은 메시지 등급(`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`)에서 나오며, 이 등급은 사용자가 입력한 내용을 평가합니다. **동작**은 파일 등급(`services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`)에서 나오며, 이 등급은 편집 중인 파일을 평가하고 실제로 V3를 제어합니다 — 메시지 등급은 v3-service로 전달되지만 로그 한 줄에만 남습니다.
 
 턴 상한이 T1/T2/T3에서 같으므로, 메시지 등급이 내릴 결정은 정확히 하나입니다: 대화형인지 아닌지. T0는 실행에 상한을 두고 Plan 모드를 건너뜁니다. 다른 모든 값은 똑같이 동작합니다. 그래서 무언가를 대화형으로 판단하려면 긍정적인 증거 — 12자 미만의 인사나 질문 형태 — 가 필요하며, 나머지는 모두 작업으로 취급합니다. 이 비대칭은 의도된 것입니다: 대화를 작업으로 잘못 읽으면 플래너 호출 하나를 낭비하지만, 작업을 대화로 잘못 읽으면 실제 요청에 상한을 걸고 계획을 건너뛰게 되어 요청이 실패합니다.
 
@@ -509,7 +510,7 @@ V3 출처 필드로 투영하며, 결과가 `ctx.Messages`로 가는 유일한 �
 
 증거 게이트가 있는 이유는 위의 동작 없는 done 게이트의 면제 — 질문은 대화형이므로 결코 게이트에 걸리지 않음 — 때문에 답변 경로에 완료 검사가 전혀 없었기 때문입니다. 세 모듈에 걸친 진단 질문으로 측정한 결과: 12개 세션에서 모델은 `list_directory`를 실행하고, 정확히 한 파일의 개요를 본 뒤 답했으며, 본문은 한 번도 읽지 않았습니다. 결과는 모델이 살펴본 무언가가 아니라 어떤 파일 이름을 추측했는지를 따라갔습니다(`scoring.py` 11/11 오답, `planning.py` 1/1 정답). 프롬프트에 "scored"라는 단어가 들어 있었기 때문입니다. 한 응답은 본 적도 없는 파일의 "lines 134-142"를 인용했습니다.
 
-분류기는 `services/proxy/internal/app/tools.go`(`classifyFileTier`)에 있고, 로직 패턴 매처는 같은 파일(`hasLogicIndicators`)에 있습니다.
+분류기는 `services/proxy/internal/turnpolicy/file_tier.go`(`ClassifyFileTier`)에 있고, 로직 패턴 매처는 같은 파일(`hasLogicIndicators`)에 있습니다.
 
 **항상 T1 (직접 쓰기):**
 - 이름으로 식별되는 설정 파일(예: `package.json`, `go.mod`, `pyproject.toml`, `dockerfile`, `docker-compose.*`)
@@ -519,12 +520,12 @@ V3 출처 필드로 투영하며, 결과가 `ctx.Messages`로 가는 유일한 �
 - **10줄** 미만의 사소하게 작은 파일(그 크기에서는 V3가 의미 있게 다양화할 것이 없음)
 - 로직 지표가 없는 미지의 확장자
 
-정확한 설정 파일 목록과 확장자 집합은 `services/proxy/internal/app/tools.go:classifyFileTier`에 있습니다.
+정확한 설정 파일 목록과 확장자 집합은 `services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`에 있습니다.
 
 `edit_file`, `insert_after`, `replace_lines`는 `runEditPipeline`(`services/proxy/internal/app/tool_write_v3.go`)을 통해 파이프라인에 들어가며, 이는 `deliverEditCandidate`에서 끝납니다. `write_file`은 `writeFileWithV3`를 통해 들어가며, 이 함수는 V3 서비스의 생성 스트림을 직접 호출합니다. `structural_edit`은 먼저 스플라이스를 V3 서비스의 `/internal/structural_edit`으로 보낸 다음, 같은 등급 결정을 스스로 내리고 결과를 `deliverEditCandidate`에 넘깁니다. `runEditPipeline`도 거기서 끝납니다. `runEditPipeline`과 `structural_edit`에서 등급 분류는 `max(oldTier, newTier)`를 사용하므로, T2 이상의 파일을 T1 스텁으로 줄이는 파괴적 편집도 여전히 자격을 충족합니다. 파이프라인을 건너뛰는 편집 도구는 등급과 상관없이 후보 생성을 받지 못하며, 이것이 바로 등급 시스템이 막으려고 존재하는 일입니다. `tests/contracts/api/test_write_gate_coverage.py`는 다섯 쓰기 도구 각각이 파이프라인에 들어가 같은 게이트 — 미해결 호출 검사, 임베드 스크립트 게이트, 중복 main 가드 — 를 실행하는지 단언합니다.
 
 **T2 (V3 파이프라인)** — 파일이 ≥10줄이고 다음 중 하나에 해당하면 자격을 충족합니다:
-- `hasLogicIndicators(content)`가 true 반환 — 함수/메서드 정의, 제어 흐름, 에러 처리, Flask/FastAPI/Django 라우팅, Express/Node API, React 상태/데이터, 검증, 데이터베이스 호출, JSX/React 컴포넌트 패턴, 임포트를 포괄하는 패턴 패밀리 전반에서 **2개 이상 일치**(리터럴 토큰 목록은 `services/proxy/internal/app/tools.go:hasLogicIndicators`에 있음)
+- `hasLogicIndicators(content)`가 true 반환 — 함수/메서드 정의, 제어 흐름, 에러 처리, Flask/FastAPI/Django 라우팅, Express/Node API, React 상태/데이터, 검증, 데이터베이스 호출, JSX/React 컴포넌트 패턴, 임포트를 포괄하는 패턴 패밀리 전반에서 **2개 이상 일치**(리터럴 토큰 목록은 `services/proxy/internal/turnpolicy/file_tier.go:hasLogicIndicators`에 있음)
 - 또는 파일이 인식되는 소스 코드/마크업 확장자(`.py`, `.go`, `.rs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.html`, `.htm`, …)를 가지고 있고 로직 지표가 발동하지 않은 경우 — T2에서 의심의 혜택을 받습니다(12줄짜리 컴포넌트 셸 같은 최소하지만 실제인 파일을 포괄)
 
 **T3 (난이도 높음)** — 현재 분류기는 단독으로 T3를 내보내지 않습니다. 순환 복잡도(cyclomatic-complexity) 리파이너(`refineTierWithCC`, GH #39 항목 2의 `/internal/cyclomatic_complexity` 경유)가 McCabe CC를 기준으로 *상향*합니다: CC ≥ 8이면 T2로(T1에서 올라오는 경우 포함), CC ≥ 16이면 T3로. 절대 하향하지 않습니다.

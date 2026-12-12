@@ -5,19 +5,23 @@ configuration file of the client, and writes nothing. --write puts the entry
 into that file, and --remove takes it out. Both show the change, ask for "yes",
 keep a private backup of the file and change only the bytes of the ATLAS
 members. The entry refers to the key file, so no output and no client file holds
-the key. The client profile names the file, its keys and the entry, so this
-module names no client.
+the key. The entry holds the context limit that the endpoint serves, so the
+endpoint must run, except for --remove. The client profile names the file, its
+keys and the entry, so this module names no client.
 """
 
 import argparse
 import collections
 import copy
+import http.client
 import json
 import os
 import stat
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from atlas import compose, endpoint_key
@@ -26,6 +30,12 @@ from atlas.env import checkout_root
 PROFILES = Path("services", "proxy", "profiles", "clients")
 # The placeholders in the templates of a profile.
 BASE_URL, KEY_PATH, MODEL_ID = "<base-url>", "<key-path>", "<model-id>"
+CONTEXT_LIMIT = "<context-limit>"
+LOGS_COMMAND = "atlas compose --profile endpoint logs atlas-endpoint llama-server"
+# The endpoint asks the engine two questions for the model list, with 5 s for each.
+REPLY_TIMEOUT_S = 15
+# The global opener sends the service token, and a proxy of the environment would see the client key.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 JSON_WHITESPACE = " \t\n\r"
 DECODER = json.JSONDecoder()
 
@@ -45,6 +55,10 @@ class Stop(Exception):
     """The command cannot go on. The message names the reason or the fix."""
 
 
+class NoAnswer(Stop):
+    """The endpoint does not answer."""
+
+
 class Refusal(Stop):
     """ATLAS cannot edit the file without a risk to the other settings in it."""
 
@@ -62,7 +76,9 @@ def main(argv=None) -> int:
         if args.remove:
             _remove(args, root, profile, destination)
             return 0
-        block = _block(profile, connection_values(root))
+        values = connection_values(root)
+        served_limit = context_limit(values, endpoint_key.read_key(endpoint_key.key_path(root)))
+        block = _block(profile, {**values, CONTEXT_LIMIT: served_limit})
         if args.write:
             _write(args, root, profile, destination, block)
         else:
@@ -117,7 +133,7 @@ def _destination(profile):
 
 
 def connection_values(root):
-    """The value of each placeholder. Names the fix when the install lacks one."""
+    """The value of each placeholder that the install gives. Names the fix when the install lacks one."""
     key = endpoint_key.key_path(root)
     try:
         endpoint_key.read_key(key)  # checks the key file; the key does not leave this call
@@ -133,6 +149,27 @@ def connection_values(root):
     return {BASE_URL: f"http://127.0.0.1:{port}/v1", KEY_PATH: str(key), MODEL_ID: model}
 
 
+def context_limit(values, key):
+    """The context limit that the endpoint serves. Proves that the endpoint accepts the key."""
+    request = urllib.request.Request(values[BASE_URL] + "/models", headers={"Authorization": f"Bearer {key}"})
+    try:
+        with OPENER.open(request, timeout=REPLY_TIMEOUT_S) as reply:
+            limit = json.load(reply)["data"][0]["meta"]["n_ctx"]
+    except urllib.error.HTTPError as error:
+        if error.code == 401:
+            raise Stop(f"The endpoint does not accept the key in {values[KEY_PATH]}. The endpoint reads "
+                       "this file as the user ATLAS_PROXY_UID in .env. Set ATLAS_PROXY_UID to the owner of the "
+                       f"file ({os.getuid()}), then run `atlas serve` again.") from None
+        raise Stop(f"GET /v1/models gave HTTP {error.code}. To see the cause, run `{LOGS_COMMAND}`.") from None
+    except (OSError, http.client.HTTPException):
+        raise NoAnswer("Start ATLAS with atlas serve, then run this command again.") from None
+    except (ValueError, LookupError, TypeError):
+        limit = None
+    if type(limit) is not int or limit <= 0:
+        raise Stop(f"GET /v1/models gave no valid context limit. To see the cause, run `{LOGS_COMMAND}`.")
+    return limit
+
+
 def _block(profile, values):
     return Block(_filled(profile["entry"], values), _filled(profile["default_model"], values))
 
@@ -141,9 +178,11 @@ def _filled(template, values):
     """template with each placeholder in its keys and texts replaced by its value."""
     if isinstance(template, dict):
         return {_filled(key, values): _filled(value, values) for key, value in template.items()}
+    if template == CONTEXT_LIMIT:  # a number, so it replaces the whole text
+        return values[CONTEXT_LIMIT]
     if isinstance(template, str):
-        for placeholder, value in values.items():
-            template = template.replace(placeholder, value)
+        for placeholder in (BASE_URL, KEY_PATH, MODEL_ID):
+            template = template.replace(placeholder, values[placeholder])
     return template
 
 

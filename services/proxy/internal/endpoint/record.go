@@ -155,7 +155,7 @@ func (r *requestRecord) ended() session.SavedRequest {
 // turnEnd gives the outcome that ends the turn, or "" when a reply with tool calls keeps the turn open.
 func turnEnd(outcome, finish string) string {
 	switch outcome {
-	case "complete":
+	case "complete", "unrepaired":
 		if finish == "tool_calls" {
 			return ""
 		}

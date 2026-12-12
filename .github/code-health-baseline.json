@@ -167,10 +167,10 @@
   "services/proxy/internal/app/tool_write_new_file_route_test.go:TestNewFileRoute": 21,
   "services/proxy/internal/app/tool_write_path_matrix_test.go:TestANonCodeOverwriteIsNotSyntaxGated": 16,
   "services/proxy/internal/app/tool_write_v3_success_test.go:TestFinalByteInvariantTransitions": 30,
-  "services/proxy/internal/app/tools.go:classifyFileTier": 16,
   "services/proxy/internal/app/tools_test.go:TestEditToolsClassifyANotApplicableArtifact": 22,
   "services/proxy/internal/app/tools_test.go:TestEditToolsClassifyTheirSyntaxGate": 19,
   "services/proxy/internal/app/tools_test.go:TestEditToolsReportTheDecisiveStructuralRefusal": 16,
+  "services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier": 16,
   "services/proxy/internal/workspacefs/confined_dir_test.go:TestConfinedDirReadsInsideAndRefusesOutside": 16
  }
 }

@@ -230,6 +230,14 @@ The measured runs do not show an effect of the output limit on the trigger.
 The estimate is not the engine's count, and D was not measured, so a request can still be longer than the slot window.
 A request that is too long gets the engine's context error. The section about the error cases shows what the client does then.
 
+**The value that ATLAS serves.** ATLAS serves W, the slot window that the engine reports, as `meta.n_ctx` in `GET /v1/models`.
+The release configuration has W = 32,768, T = 16,384 and O = 4,096.
+The range is then from 32,385 to 44,673 - D, and the client starts its compaction at about 16,768 tokens.
+The value 32,768 is in the range while D is 11,905 tokens or less.
+No measurement of D can change this choice. W is the engine's own window, the value that a user of the bare engine sets.
+A larger value delays the compaction of the client, so it is a mechanism that needs its own switch and a measured gain.
+A smaller value in the range is at most 383 tokens lower, so it cannot make room for a larger D.
+
 ## Result: the 20 forced cases
 
 The client's record shows a compaction in each of the 20 cases. No case was replaced.

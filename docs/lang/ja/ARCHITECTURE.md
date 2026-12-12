@@ -134,6 +134,7 @@ Kubernetes で ROCm をサポートするには、`/dev/kfd` と `/dev/dri` の 
 | `internal/wire/tool_classification.go` | ツール結果が起きたことを表す閉じた語彙 |
 | `internal/wire/events.go` | `/events` のエンベロープ |
 | `internal/turnpolicy/task_tier.go` | メッセージのティア |
+| `internal/turnpolicy/file_tier.go` | V3 を実行する価値のあるファイル: 名前とテキストから決まるファイルのティア |
 | `internal/turnpolicy/tier.go` | `Tier` 型とその4つの値 |
 | `internal/turnpolicy/intent.go` | メッセージが修正、変更、説明のみのどれを求めているか |
 | `internal/taskcontract/task_contract.go` | タスク契約と成果物の記録。リクエストが求めたもの |
@@ -334,7 +335,7 @@ run-first ゲート自体は1つの指示 `runFirstInstruction` を引用しま�
 | T2（機能） | 0（無制限） | V3 パイプラインが発火 |
 | T3（高難度） | 0（無制限） | V3 パイプラインが発火 |
 
-上の2つの列は異なる分類器に属し、この表が1つに見えるのは偶然です。**ターン数**はメッセージティア（`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`）から来て、ユーザーが入力したものをスコアします。**動作**はファイルティア（`services/proxy/internal/app/tools.go:classifyFileTier`）から来て、編集対象のファイルをスコアし、実際に V3 をゲートしているのはこちらです — メッセージティアは v3-service に転送されますが、ログ行に記録されるだけです。
+上の2つの列は異なる分類器に属し、この表が1つに見えるのは偶然です。**ターン数**はメッセージティア（`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`）から来て、ユーザーが入力したものをスコアします。**動作**はファイルティア（`services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`）から来て、編集対象のファイルをスコアし、実際に V3 をゲートしているのはこちらです — メッセージティアは v3-service に転送されますが、ログ行に記録されるだけです。
 
 ターン上限が T1/T2/T3 で同じであるため、メッセージティアが判断できることは1つだけです: 会話か否か。T0 は実行を上限で打ち切り、プランモードをスキップします。それ以外の値はすべて同一に振る舞います。したがって、何かを会話と呼ぶには積極的な証拠が必要です — 12文字未満の挨拶か疑問形 — で、それ以外はすべて作業として扱われます。この非対称は意図的です: 会話を作業と読み違えるコストは無駄なプラン呼び出し1回ですが、作業を会話と読み違えると実際のリクエストが打ち切られ、そのプランがスキップされ、失敗します。
 
@@ -375,7 +376,7 @@ run-first ゲート自体は1つの指示 `runFirstInstruction` を引用しま�
 
 証拠ゲートが存在するのは、上の行動なき done ゲートの免除 — 質問は会話であるため決してゲートされない — が、回答パスに完了チェックを1つも残さなかったためです。3つのモジュールにまたがる診断的な質問で計測しました: 12セッションにわたり、モデルは `list_directory` を実行し、ちょうど1つのファイルをアウトラインし、応答しました。本体を1度も読まずに。結果は、検査したものではなく当てたファイル名を追跡しました（`scoring.py` は 11/11 で誤り、`planning.py` は 1/1 で正解。プロンプトに "scored" という語が含まれていたためです）。ある応答は、一度も見ていないファイルの「134-142行」を引用しました。
 
-分類器は `services/proxy/internal/app/tools.go`（`classifyFileTier`）、ロジックパターンマッチャーは同じファイル（`hasLogicIndicators`）にあります。
+分類器は `services/proxy/internal/turnpolicy/file_tier.go`（`ClassifyFileTier`）、ロジックパターンマッチャーは同じファイル（`hasLogicIndicators`）にあります。
 
 **常に T1（直接書き込み）:**
 - 名前で一致する設定ファイル（例: `package.json`、`go.mod`、`pyproject.toml`、`dockerfile`、`docker-compose.*`）
@@ -385,12 +386,12 @@ run-first ゲート自体は1つの指示 `runFirstInstruction` を引用しま�
 - **10行未満**の自明に小さいファイル（そのサイズでは V3 が多様化できるものが何もないため）
 - ロジック指標のない未知の拡張子
 
-設定ファイルの正確なリストと拡張子集合は `services/proxy/internal/app/tools.go:classifyFileTier` にあります。
+設定ファイルの正確なリストと拡張子集合は `services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier` にあります。
 
 すべてのコンテンツ編集ツールは `runEditPipeline`（`services/proxy/internal/app/tool_write_v3.go`）を通じてパイプラインに入ります — `edit_file`、`insert_after`、`replace_lines` は直接、`structural_edit` と `write_file` はそれぞれの V3 パス経由。ティア分類は `max(oldTier, newTier)` を使うため、T2+ ファイルを T1 のスタブへ縮小する破壊的な編集も依然として対象になります。これをスキップするツールは、ティアにかかわらず候補生成もレンズスコアリングもない貪欲サンプルを1つだけ生成します。ティアシステムが防ぐために存在するのはまさにそれです。`tests/contracts/api/test_write_gate_coverage.py` が、すべての書き込みパスがそこに到達することを表明します。
 
 **T2（V3 パイプライン）** — ファイルが以下の場合に該当:
-- `hasLogicIndicators(content)` が true を返す — 関数/メソッド定義、制御フロー、エラー処理、Flask/FastAPI/Django ルーティング、Express/Node API、React の状態/データ、バリデーション、データベース呼び出し、JSX/React コンポーネントパターン、インポートをカバーするパターンファミリーにわたる **2+ 一致**（リテラルトークンリストは `services/proxy/internal/app/tools.go:hasLogicIndicators`）
+- `hasLogicIndicators(content)` が true を返す — 関数/メソッド定義、制御フロー、エラー処理、Flask/FastAPI/Django ルーティング、Express/Node API、React の状態/データ、バリデーション、データベース呼び出し、JSX/React コンポーネントパターン、インポートをカバーするパターンファミリーにわたる **2+ 一致**（リテラルトークンリストは `services/proxy/internal/turnpolicy/file_tier.go:hasLogicIndicators`）
 - またはファイルが認識されたソースコード/マークアップ拡張子（`.py`、`.go`、`.rs`、`.ts`、`.tsx`、`.js`、`.jsx`、`.html`、`.htm`、…）を持ち、ロジック指標が発火しなかった — T2 として疑いの利益を得る（12行のコンポーネントシェルのような最小だが本物のファイルをカバー）
 
 **T3（高難度）** — 現在、分類器は単独では T3 を出力しません。サイクロマティック複雑度の精緻化器（`refineTierWithCC`。GH #39 ポイント2の `/internal/cyclomatic_complexity` 経由）が、McCabe CC で*引き上げ*ます: CC ≥ 8 で T2 へ（T1 からも）、CC ≥ 16 で T3 へ。引き下げは決してしません。

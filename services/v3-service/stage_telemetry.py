@@ -116,15 +116,16 @@ def _summarize_phases(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _progress_emitter(events, start, progress_callback):
     """The run's emit(stage, detail, **data). It keeps every event but a
-    token in `events` and streams each one to the progress callback."""
+    token or a reasoning token in `events` and streams each one to the
+    progress callback."""
     def emit(stage, detail="", **data):
         ev = {"stage": stage, "detail": detail, "t": time.time() - start}
         if data:
             ev["data"] = data
-        # Token deltas stream live through the callback but are not
-        # stored: one dict per token would make the final `event: result`
-        # frame multi-MB on long generations.
-        if stage != "token":
+        # Token and reasoning deltas stream live through the callback but
+        # are not stored: one dict per token would make the final
+        # `event: result` frame multi-MB on long generations.
+        if stage not in ("token", "reasoning_token"):
             events.append(ev)
         if progress_callback:
             progress_callback(stage, detail, **data)

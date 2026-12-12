@@ -18,7 +18,7 @@
         "apiKey": "{file:<key-path>}"
       },
       "models": {
-        "<model-id>": {"name": "<model-id>"}
+        "<model-id>": {"name": "<model-id>", "limit": {"context": "<context-limit>", "output": 4096}}
       }
     },
     "default_model_member": ["model"],
