@@ -153,6 +153,7 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
 	run.LoopChecks = false
+	run.SilentChecks = false
 	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
 }
@@ -184,7 +185,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		}
 	}
 	loops := gates.LoopGate{Enabled: run.LoopChecks}
-	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops)
+	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops, run.watchSilence)
 	if err != nil {
 		if ctx.Err() != nil {
 			return formCandidate{}, ctx.Err()
