@@ -299,8 +299,10 @@ def tables(path):
         for value in sorted({row[field] for row in rows}):
             show_group(f"{field} {value}", [row for row in rows if row[field] == value])
     parsing = [row for row in rows if row["valid"]]
-    faults = [row["with_files"] for row in parsing if row["with_files"]["class"] == FAULT and row["grade"] == "fail"]
-    print("\nError types of the real faults (lower limit):", dict(Counter(run["error"] for run in faults)))
+    fault_rows = [row for row in parsing if row["with_files"]["class"] == FAULT and row["grade"] == "fail"]
+    faults = [row["with_files"] for row in fault_rows]
+    print("\nError types of the real faults (lower limit):", dict(Counter(run["error"] for run in faults)),
+          "in", len({(row["set"], row["run"]) for row in fault_rows}), "runs")
     show_named("Files that do not parse", [row["syntax_named_after"] for row in rows if not row["valid"]])
     show_named("Real faults (lower limit)", [run["named_after"] for run in faults])
     print("Parser and route disagree:", sum(
