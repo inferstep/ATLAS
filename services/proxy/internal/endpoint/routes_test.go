@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -77,6 +78,7 @@ func TestOpenRoutesNeedNoKey(t *testing.T) {
 }
 
 func TestModelsGiveTheEngineModelAndSlotWindow(t *testing.T) {
+	var slotWindow atomic.Int32
 	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer service-token" {
 			t.Errorf("engine received %s without the service token", r.URL)
@@ -85,7 +87,7 @@ func TestModelsGiveTheEngineModelAndSlotWindow(t *testing.T) {
 		case "/v1/models":
 			io.WriteString(w, `{"object":"list","data":[{"id":"engine-model","object":"model"}]}`)
 		case "/props":
-			io.WriteString(w, `{"default_generation_settings":{"n_ctx":16384},"total_slots":1}`)
+			fmt.Fprintf(w, `{"default_generation_settings":{"n_ctx":%d},"total_slots":1}`, slotWindow.Load())
 		default:
 			t.Errorf("engine received %s %s", r.Method, r.URL)
 		}
@@ -108,13 +110,16 @@ func TestModelsGiveTheEngineModelAndSlotWindow(t *testing.T) {
 		return resp, string(body)
 	}
 
-	resp, body := get()
-	const want = `{"data":[{"id":"engine-model","meta":{"n_ctx":16384},"object":"model","owned_by":"atlas"}],"object":"list"}` + "\n"
-	if resp.StatusCode != http.StatusOK || body != want {
-		t.Errorf("GET /v1/models: %s %s, want 200 %s", resp.Status, body, want)
+	for _, window := range []int32{32768, 16384} {
+		slotWindow.Store(window)
+		resp, body := get()
+		want := fmt.Sprintf(`{"data":[{"id":"engine-model","meta":{"n_ctx":%d},"object":"model","owned_by":"atlas"}],"object":"list"}`+"\n", window)
+		if resp.StatusCode != http.StatusOK || body != want {
+			t.Errorf("GET /v1/models: %s %s, want 200 %s", resp.Status, body, want)
+		}
 	}
 
 	engine.Close()
-	resp, body = get()
+	resp, body := get()
 	checkEndpointError(t, resp, body, http.StatusBadGateway, "server_error", "The engine is unavailable.")
 }

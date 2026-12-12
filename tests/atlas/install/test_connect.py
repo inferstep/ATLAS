@@ -1,6 +1,6 @@
 """Tests for atlas connect: the print path, the write, the removal and the refusals.
 
-Each test works in a fake ATLAS install and a fake home folder. HOME and
+Each test works in a fake ATLAS install with a stub endpoint and a fake home folder. HOME and
 XDG_CONFIG_HOME point into the test folder, so no test reads or changes the
 real configuration of a client.
 """
@@ -9,7 +9,9 @@ import io
 import json
 import shutil
 import stat
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -37,13 +39,38 @@ ORIGINAL = r"""{
 INSERT_AT = ORIGINAL.index(b"\r\n\t},")
 
 
+class StubEndpoint(BaseHTTPRequestHandler):
+    """Gives the context limit of the server in GET /v1/models to a request with the key."""
+
+    def do_GET(self):
+        accepted = self.path == "/v1/models" and self.headers.get("Authorization") == f"Bearer {KEY}"
+        self.send_response(200 if accepted else 401)
+        self.end_headers()
+        if accepted:
+            models = {"data": [{"id": "engine-model", "meta": {"n_ctx": self.server.context_limit}}]}
+            self.wfile.write(json.dumps(models).encode())
+
+    def log_message(self, *args):
+        """Keep the test output free of request lines."""
+
+
 @pytest.fixture
-def install(tmp_path, monkeypatch):
-    """A fake ATLAS install with an endpoint key and a model name, made the current directory."""
+def endpoint():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
+    server.context_limit = 32768
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()  # a stop waits one poll
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def install(tmp_path, monkeypatch, endpoint):
+    """A fake ATLAS install on the port of the stub endpoint, made the current directory."""
     root = tmp_path / "atlas"
     root.mkdir()
     (root / "docker-compose.yml").write_text("# fake compose for tests\n")
-    (root / ".env").write_text("ATLAS_MODEL_NAME=test-model\n")
+    (root / ".env").write_text(f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\n")
     (root / "secrets").mkdir()
     (root / "secrets").chmod(0o700)
     (root / "secrets" / "endpoint-key").write_text(KEY)
@@ -61,15 +88,16 @@ def destination(tmp_path):
     return tmp_path / "config" / "opencode" / "opencode.json"
 
 
-def atlas_entry(install):
+def atlas_entry(install, endpoint):
     return {
         "npm": "@ai-sdk/openai-compatible",
         "name": "ATLAS",
         "options": {
-            "baseURL": "http://127.0.0.1:8090/v1",
+            "baseURL": f"http://127.0.0.1:{endpoint.server_port}/v1",
             "apiKey": "{file:" + str(install / "secrets" / "endpoint-key") + "}",
         },
-        "models": {"test-model": {"name": "test-model"}},
+        "models": {"test-model": {"name": "test-model",
+                                  "limit": {"context": endpoint.context_limit, "output": 4096}}},
     }
 
 
@@ -120,7 +148,7 @@ def test_profile_version_is_the_pinned_client_version():
 # The print path
 # ---------------------------------------------------------------------------
 
-def test_print_path_shows_the_block_and_writes_nothing(install, destination, tmp_path, capsys):
+def test_print_path_shows_the_block_and_writes_nothing(install, endpoint, destination, tmp_path, capsys):
     before = snapshot(tmp_path)
 
     code, out, _ = run_connect(capsys, "opencode")
@@ -129,29 +157,61 @@ def test_print_path_shows_the_block_and_writes_nothing(install, destination, tmp
     assert snapshot(tmp_path) == before
     assert str(destination) in out
     assert '"apiKey": "{file:' + str(install / "secrets" / "endpoint-key") + '}"' in out
-    assert '"baseURL": "http://127.0.0.1:8090/v1"' in out
+    assert f'"baseURL": "http://127.0.0.1:{endpoint.server_port}/v1"' in out
     assert '"model": "atlas/test-model"' in out
     assert "Optional" in out
 
 
-def test_print_path_json_is_one_object(install, destination, capsys):
+def test_print_path_json_is_one_object(install, endpoint, destination, capsys):
     code, out, _ = run_connect(capsys, "opencode", "--json")
 
     assert code == 0
     assert json.loads(out) == {
         "destination": str(destination),
-        "block": {"provider": {"atlas": atlas_entry(install)}},
+        "block": {"provider": {"atlas": atlas_entry(install, endpoint)}},
         "default_model": {"model": "atlas/test-model"},
     }
 
 
-def test_print_path_uses_the_proxy_port_of_the_install(install, capsys):
-    (install / ".env").write_text("ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT=9191\n")
+def test_the_default_port_is_8090(install):
+    (install / ".env").write_text("ATLAS_MODEL_NAME=test-model\n")
 
-    code, out, _ = run_connect(capsys, "opencode", "--json")
+    assert connect.connection_values(install)[connect.BASE_URL] == "http://127.0.0.1:8090/v1"
+
+
+@pytest.mark.parametrize("context_limit", [32768, 16384])
+def test_the_printed_block_and_the_file_hold_the_served_context_limit(install, endpoint, destination, capsys,
+                                                                      context_limit):
+    endpoint.context_limit = context_limit
+
+    code, out, _ = run_connect(capsys, "opencode")
 
     assert code == 0
-    assert json.loads(out)["block"]["provider"]["atlas"]["options"]["baseURL"] == "http://127.0.0.1:9191/v1"
+    assert f'"context": {context_limit}' in out
+    assert '"output": 4096' in out
+
+    code, _, _ = run_connect(capsys, "opencode", "--write", "--yes")
+
+    assert code == 0
+    written = json.loads(destination.read_bytes())
+    assert written["provider"]["atlas"]["models"]["test-model"]["limit"] == {
+        "context": context_limit, "output": 4096}
+
+
+@pytest.mark.parametrize("options", [[], ["--write", "--yes"]], ids=["print", "write"])
+def test_without_the_endpoint_nothing_is_printed_or_written(install, endpoint, destination, tmp_path, capsys, options):
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+    before = snapshot(tmp_path)
+    endpoint.shutdown()
+    endpoint.server_close()
+
+    code, out, err = run_connect(capsys, "opencode", *options)
+
+    assert code == 1
+    assert out == ""
+    assert "Start ATLAS with atlas serve, then run this command again." in err
+    assert snapshot(tmp_path) == before
 
 
 @pytest.mark.parametrize("xdg_config_home", ["", "relative/config"])
@@ -251,7 +311,7 @@ def test_write_without_terminal_shows_the_changes_and_writes_nothing(install, de
     assert "manual" not in out
 
 
-def test_write_json_without_yes_is_one_object_with_secrets_masked(install, destination, tmp_path, capsys):
+def test_write_json_without_yes_is_one_object_with_secrets_masked(install, endpoint, destination, tmp_path, capsys):
     destination.parent.mkdir(parents=True)
     destination.write_text(json.dumps({"provider": {"atlas": {
         "options": {"apiKey": "sk-old-literal-key", "headers": {"X-Ref": "{env:TOKEN}", "X-Raw": "raw-header"}},
@@ -268,7 +328,7 @@ def test_write_json_without_yes_is_one_object_with_secrets_masked(install, desti
     entry_change, model_change = preview["changes"]
     assert entry_change["before"] == {"options": {"apiKey": "********",
                                                   "headers": {"X-Ref": "{env:TOKEN}", "X-Raw": "********"}}}
-    assert entry_change["after"] == atlas_entry(install)
+    assert entry_change["after"] == atlas_entry(install, endpoint)
     assert model_change == {"member": ["model"], "before": None, "after": "atlas/test-model", "own_question": True,
                             "written": False}
     assert "sk-old-literal-key" not in out
@@ -279,7 +339,7 @@ def test_write_json_without_yes_is_one_object_with_secrets_masked(install, desti
 # The write and the removal
 # ---------------------------------------------------------------------------
 
-def test_write_then_remove_gives_back_the_original_bytes(install, destination, capsys):
+def test_write_then_remove_gives_back_the_original_bytes(install, endpoint, destination, capsys):
     destination.parent.mkdir(parents=True)
     destination.write_bytes(ORIGINAL)
     destination.chmod(0o644)
@@ -291,7 +351,7 @@ def test_write_then_remove_gives_back_the_original_bytes(install, destination, c
     assert written.startswith(ORIGINAL[:INSERT_AT])
     assert written.endswith(ORIGINAL[INSERT_AT:])
     expected = json.loads(ORIGINAL)
-    expected["provider"]["atlas"] = atlas_entry(install)
+    expected["provider"]["atlas"] = atlas_entry(install, endpoint)
     assert json.loads(written) == expected
     assert stat.S_IMODE(destination.stat().st_mode) == 0o644
     [first_backup] = backups(destination.parent)
@@ -340,7 +400,7 @@ def test_set_default_then_remove_deletes_a_model_that_was_absent(install, destin
     assert destination.read_bytes() == original
 
 
-def test_terminal_yes_then_no_writes_the_entry_but_not_the_model(install, destination, monkeypatch, capsys):
+def test_terminal_yes_then_no_writes_the_entry_but_not_the_model(install, endpoint, destination, monkeypatch, capsys):
     destination.parent.mkdir(parents=True)
     destination.write_bytes(ORIGINAL)
     monkeypatch.setattr("sys.stdin", Terminal("yes\nno\n"))
@@ -349,7 +409,7 @@ def test_terminal_yes_then_no_writes_the_entry_but_not_the_model(install, destin
 
     assert code == 0
     data = json.loads(destination.read_bytes())
-    assert data["provider"]["atlas"] == atlas_entry(install)
+    assert data["provider"]["atlas"] == atlas_entry(install, endpoint)
     assert data["model"] == "other/model"
     assert not (install / "secrets" / "connect-opencode-default-model.json").exists()
     assert "ATLAS did not change the member model" in out
@@ -405,7 +465,7 @@ def test_hand_edits_between_the_commands_stay(install, destination, capsys):
     assert destination.read_bytes() == hand_edit(ORIGINAL)
 
 
-def test_provider_key_spelled_with_an_escape_gets_the_entry(install, destination, capsys):
+def test_provider_key_spelled_with_an_escape_gets_the_entry(install, endpoint, destination, capsys):
     destination.parent.mkdir(parents=True)
     destination.write_bytes(b'{"provid\\u0065r": {"other": {}}}')
 
@@ -414,15 +474,15 @@ def test_provider_key_spelled_with_an_escape_gets_the_entry(install, destination
     assert code == 0
     written = destination.read_bytes()
     assert written.count(b'"provid') == 1
-    assert json.loads(written) == {"provider": {"other": {}, "atlas": atlas_entry(install)}}
+    assert json.loads(written) == {"provider": {"other": {}, "atlas": atlas_entry(install, endpoint)}}
 
 
-def test_write_without_a_file_makes_a_private_file_with_only_the_atlas_data(install, destination, capsys):
+def test_write_without_a_file_makes_a_private_file_with_only_the_atlas_data(install, endpoint, destination, capsys):
     code, out, _ = run_connect(capsys, "opencode", "--write", "--yes", "--set-default")
 
     assert code == 0
     assert json.loads(destination.read_bytes()) == {
-        "provider": {"atlas": atlas_entry(install)}, "model": "atlas/test-model"}
+        "provider": {"atlas": atlas_entry(install, endpoint)}, "model": "atlas/test-model"}
     assert stat.S_IMODE(destination.stat().st_mode) == 0o600
     assert stat.S_IMODE(destination.parent.stat().st_mode) == 0o700
     assert backups(destination.parent) == []
@@ -430,9 +490,10 @@ def test_write_without_a_file_makes_a_private_file_with_only_the_atlas_data(inst
 
 
 @pytest.mark.parametrize("options", [["--yes"], []], ids=["yes", "no terminal"])
-def test_current_entry_writes_nothing_and_names_set_default(install, destination, monkeypatch, capsys, options):
+def test_current_entry_writes_nothing_and_names_set_default(install, endpoint, destination, monkeypatch, capsys,
+                                                                    options):
     destination.parent.mkdir(parents=True)
-    destination.write_text(json.dumps({"provider": {"atlas": atlas_entry(install)}}))
+    destination.write_text(json.dumps({"provider": {"atlas": atlas_entry(install, endpoint)}}))
     before = destination.read_bytes()
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
 
@@ -473,7 +534,9 @@ def test_remove_without_an_entry_writes_nothing(install, destination, capsys):
     assert backups(destination.parent) == []
 
 
-def test_remove_needs_no_model_name(install, destination, capsys):
+def test_remove_needs_no_model_name_and_no_endpoint(install, endpoint, destination, capsys):
+    endpoint.shutdown()
+    endpoint.server_close()
     destination.parent.mkdir(parents=True)
     destination.write_text(json.dumps({"provider": {"atlas": {"name": "ATLAS"}}}))
     (install / ".env").write_text("")

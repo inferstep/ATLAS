@@ -126,6 +126,15 @@ def test_detach_starts_only_the_three_services_and_prints_the_connection_data(in
     assert KEY not in out + err
 
 
+@pytest.mark.parametrize("context_limit", [32768, 16384])
+def test_the_context_limit_line_holds_the_served_number(install, endpoint, capfd, context_limit):
+    endpoint.answers["/v1/models"] = (200, model_list(context_limit))
+
+    assert serve.main(["--detach"]) == 0
+
+    assert f"Context limit: {context_limit} tokens\n" in capfd.readouterr().out
+
+
 def test_the_start_uses_the_compose_overlay_of_the_backend(install, docker, monkeypatch):
     overlay = install / "deploy" / "compose" / "docker-compose.rocm.yml"
     overlay.parent.mkdir(parents=True)

@@ -598,7 +598,8 @@ Run `atlas key --new` to replace it. Update clients that store a copy of the old
 ## Connect a coding client
 
 `atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
-Run it from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
+Start ATLAS with `atlas serve` first, because the entry holds the context limit that the endpoint serves. Only `--remove` works without the endpoint.
+Run the command from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
 An unknown name gives the list of the known clients. The only client now is `opencode` (OpenCode 2.2.7).
 
 | Command | What it does |
@@ -619,6 +620,9 @@ The configuration file of OpenCode is `$XDG_CONFIG_HOME/opencode/opencode.json` 
 Else it is `~/.config/opencode/opencode.json`.
 The entry is the member `provider.atlas`. It holds the endpoint address `http://127.0.0.1:<proxy port>/v1`,
 the model name `ATLAS_MODEL_NAME` from `.env` and the key as a file reference `{file:<install>/secrets/endpoint-key}`.
+The `limit` of the model is the context limit that `atlas serve` prints, and an output limit of 4,096 tokens.
+OpenCode uses the context limit to compact a long session before the engine refuses it.
+When the context limit of the engine changes, run `atlas connect opencode --write` again.
 The file and the output never hold the key itself.
 The optional default model is the top-level member `model` with the value `atlas/<model name>`.
 
