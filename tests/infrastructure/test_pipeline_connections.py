@@ -80,7 +80,8 @@ def test_a_recorded_session_goes_through_the_endpoint_to_the_engine_and_into_the
     # The tool calls of the first reply keep its turn open, so the second request is in the same turn.
     first, second, third, fourth = [response.headers["X-Request-ID"] for response in responses]
     assert recorded_turns()[-3:] == [{first: "complete", second: "complete"}, {third: "complete"}, {fourth: "complete"}]
-    assert engine_bodies()[len(bodies_before):] == REQUESTS
+    # Each request has tools and the engine of the install has more than one slot, so the endpoint asks for slot 0.
+    assert engine_bodies()[len(bodies_before):] == [{**request, "id_slot": 0} for request in REQUESTS]
 
 
 def test_without_the_engine_the_client_gets_an_error_and_after_its_start_the_reply():

@@ -25,7 +25,8 @@ class FakeEngine(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         if self.path != "/v1/chat/completions":
             self.server.erased.append(self.path)
-            return self.reply({})
+            self.reply({})
+            return
         with self.server.lock:
             self.server.calls += 1
             prompt_ms = self.server.calls + 0.25  # A different prompt time for each call, as the script needs.

@@ -82,6 +82,11 @@ def last_timings(reply):
     return timings
 
 
+# The engine paths that the endpoint uses. The recorder sends a request only to one of these constants.
+ENGINE_PATHS = {path: path for path in (
+    "/health", "/props", "/v1/models", "/tokenize", "/apply-template", "/v1/chat/completions")}
+
+
 class Recorder(BaseHTTPRequestHandler):
     """Sends each request of the endpoint to the engine and keeps one row for each chat call."""
 
@@ -92,10 +97,14 @@ class Recorder(BaseHTTPRequestHandler):
         self.pass_on(self.rfile.read(int(self.headers.get("Content-Length", 0))))
 
     def pass_on(self, body):
+        path = ENGINE_PATHS.get(self.path)
+        if path is None:
+            self.send_error(404)
+            return
         headers = {name: self.headers[name] for name in ("Authorization", "Content-Type") if self.headers[name]}
         started = time.monotonic()
         reply = b""
-        with urlopen(Request(self.server.engine + self.path, data=body, headers=headers), timeout=600) as response:
+        with urlopen(Request(self.server.engine + path, data=body, headers=headers), timeout=600) as response:
             self.send_response(response.status)
             self.send_header("Content-Type", response.headers.get("Content-Type", "application/json"))
             self.end_headers()  # HTTP/1.0: the reply ends when the connection closes, so a stream passes as it comes.
@@ -103,7 +112,7 @@ class Recorder(BaseHTTPRequestHandler):
                 reply += chunk
                 self.wfile.write(chunk)
                 self.wfile.flush()
-        if self.path == "/v1/chat/completions":
+        if path == "/v1/chat/completions":
             self.server.rows.append(self.row(json.loads(body), last_timings(reply), started, time.monotonic()))
 
     def row(self, request, timings, started, ended):
@@ -177,12 +186,9 @@ SCENARIOS = {"S1": one_session, "S2": second_session, "S3": compacted_session, "
 
 
 def erase_slots(engine):
-    """Erase the prompt cache of each slot. The engine permits this only with --slot-save-path."""
-    with urlopen(engine + "/props", timeout=60) as reply:
-        slots = json.load(reply)["total_slots"]
-    for slot in range(slots):
-        with urlopen(Request(f"{engine}/slots/{slot}?action=erase", data=b""), timeout=60):
-            pass
+    """Erase the prompt cache of the two slots. The engine permits this only with --slot-save-path."""
+    for slot in (0, 1):
+        urlopen(Request(f"{engine}/slots/{slot}?action=erase", data=b""), timeout=60).close()
 
 
 def start_endpoint(binary, engine_url, folder):
