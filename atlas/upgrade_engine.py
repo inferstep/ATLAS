@@ -203,6 +203,21 @@ def legacy_ghcr_owner_applies(env: Dict[str, str],
     return not (keep_release_pin and not tag_is_mutable(tag))
 
 
+def _replace_env(env_path: str, text: str) -> None:
+    """Replace .env through a temp file in its folder. This needs write access
+    to the folder only, so a .env that root owns still gets updated."""
+    d = os.path.dirname(env_path) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".env-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        shutil.copymode(env_path, tmp)
+        os.replace(tmp, env_path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def migrate_legacy_ghcr_owner(env_path: str,
                               keep_release_pin: bool) -> Optional[str]:
     """Rewrite ATLAS_GHCR_OWNER from the pre-move owner to the current one
@@ -220,16 +235,7 @@ def migrate_legacy_ghcr_owner(env_path: str,
             if "=" in body and key == "ATLAS_GHCR_OWNER":
                 line = f"{prefix}ATLAS_GHCR_OWNER={GHCR_OWNER}\n"
             lines.append(line)
-    d = os.path.dirname(env_path) or "."
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=".env-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.writelines(lines)
-        shutil.copymode(env_path, tmp)
-        os.replace(tmp, env_path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    _replace_env(env_path, "".join(lines))
     return (f"ATLAS_GHCR_OWNER {LEGACY_GHCR_OWNER} → {GHCR_OWNER} in .env "
             f"(ATLAS moved to {GHCR_OWNER}/ATLAS)")
 
@@ -251,8 +257,7 @@ def select_compose_profile(atlas_root: str) -> Optional[str]:
         text = fh.read()
     # A last line without a newline must stay whole, so end it first.
     sep = "\n" if text and not text.endswith("\n") else ""
-    with open(env_path, "a", encoding="utf-8") as fh:
-        fh.write(f"{sep}COMPOSE_PROFILES={profile}\n")
+    _replace_env(env_path, f"{text}{sep}COMPOSE_PROFILES={profile}\n")
     return f"added COMPOSE_PROFILES={profile} to .env"
 
 
@@ -335,8 +340,8 @@ def run_rollback(atlas_root: str, steps: Steps,
         note = select_compose_profile(atlas_root)
         if note:
             steps.log(note)
-        # As `atlas upgrade` does: the images are checked before .env
-        # changes or anything is pulled or started. A bad signature ends
+        # As `atlas upgrade` does: the images are checked before the image
+        # tag in .env changes or anything is pulled or started. A bad signature ends
         # the rollback here with its error.
         steps.log("verifying target image signatures…")
         steps.verify_signatures(atlas_root, target_tag)

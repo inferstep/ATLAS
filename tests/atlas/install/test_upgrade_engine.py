@@ -473,3 +473,15 @@ def test_no_env_file_means_no_profile_line(tmp_path, monkeypatch):
     (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
     assert eng.select_compose_profile(str(tmp_path)) is None
     assert not (tmp_path / ".env").exists()
+
+
+def test_a_read_only_env_gets_the_profile_line(tmp_path, monkeypatch):
+    # A .env that root wrote (the bootstrap does this) can be read but not
+    # written by the user. The line must still go in.
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    env = tmp_path / ".env"
+    env.write_text("ATLAS_IMAGE_TAG=v1.0.0\n")
+    env.chmod(0o444)
+    assert eng.select_compose_profile(str(tmp_path)) == PROFILE_NOTE
+    assert env.read_text() == "ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=reference-client\n"
