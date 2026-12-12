@@ -38,7 +38,7 @@ class Group(NamedTuple):
 
 # The tests that need a running service. A file is in one group, and a group is run in one place.
 GROUPS = {
-    "sandbox": Group("a running sandbox service", "the job `sandbox tests (containerized)`", 80, (
+    "sandbox": Group("a running sandbox service", "the job `sandbox tests (containerized)`", 83, (
         "tests/infrastructure/sandbox/test_sandbox.py",
         "tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
         "tests/infrastructure/sandbox/test_sandbox_ruby_php.py")),

@@ -119,7 +119,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 80 against the sandbox image of the change, 13 against the proxy and the TUI built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 13 against the proxy and the TUI built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -682,7 +682,7 @@ in one place.
 
 | File | Tests | What it needs | The job that runs it |
 |---|---|---|---|
-| `tests/infrastructure/sandbox/test_sandbox.py` | 38 | a running sandbox service | the job `sandbox tests (containerized)` |
+| `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_scratch_isolation.py` | 9 | the scratch sandbox of the endpoint profile | the job `Scratch isolation` |
@@ -693,7 +693,7 @@ in one place.
 | `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
 
-- That is 139 tests in 10 files: 80 for the sandbox, 9 for the scratch
+- That is 142 tests in 10 files: 83 for the sandbox, 9 for the scratch
   sandbox, 13 for the proxy and the TUI, 36 for the model, and 1 that asks
   a real Docker engine what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
@@ -721,7 +721,7 @@ in one place.
   change of the stack's settings is under test by itself. The build
   downloads tools from servers outside GitHub, so a build that fails is
   tried once more. It waits for the service's own health answer, and runs
-  the 80 against it. The languages are in the image. No test asks the
+  the 83 against it. The languages are in the image. No test asks the
   runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
   a language fails its tests.
 - `proxy and TUI tests (no model)` builds the proxy and the TUI from the
@@ -734,7 +734,7 @@ in one place.
 - The jobs `sandbox tests (containerized)` and `proxy and TUI tests (no model)`
   are required checks on a pull request into `dev`. They are not required on
   `staging` or `main`. `Scratch isolation` is not required.
-- Among the 80, a program of each of Java, Kotlin, Ruby and PHP is run and
+- Among the 83, a program of each of Java, Kotlin, Ruby and PHP is run and
   is checked for its syntax. Four `sandbox smoke` jobs did that before, each
   with a build of the same image. They are gone.
 - To run a group by hand:

@@ -525,7 +525,7 @@ def test_a_checker_that_finished_still_gives_its_verdict(tmp_path, monkeypatch):
         ["src/App.kt:1:8: error: syntax error: Expecting ')'"], id="kotlin"),
     pytest.param("rust", "src/main.rs", "src/main.rs",
         {"stderr": "error: mismatched closing delimiter\n --> src/main.rs:1:8\n"},
-        ["rustc", "--edition", "2021", "--crate-type", "bin", "{file}", "-o", "{ws}/check.out"],
+        ["rustc", "--edition", "2021", "--crate-type", "lib", "--cap-lints", "allow", "{file}", "-o", "{ws}/check.out"],
         ["error: mismatched closing delimiter"], id="rust"),
     pytest.param("c", "src/app.c", "src/app.c",
         {"stderr": "src/app.c:1:8: error: expected ')' at end of input\n"},
