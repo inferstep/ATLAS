@@ -599,7 +599,8 @@ Run `atlas key --new` to replace it. Update clients that store a copy of the old
 
 `atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
 Run it from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
-An unknown name gives the list of the known clients. The only client now is `opencode` (OpenCode 2.2.7).
+An unknown name gives the list of the known clients. The clients now are `opencode` (OpenCode 2.2.7) and `crush` (Crush 1.0.0).
+The table shows `opencode`. The commands for `crush` are the same.
 
 | Command | What it does |
 |---------|--------------|
@@ -622,6 +623,12 @@ the model name `ATLAS_MODEL_NAME` from `.env` and the key as a file reference `{
 The file and the output never hold the key itself.
 The optional default model is the top-level member `model` with the value `atlas/<model name>`.
 
+The configuration file of Crush is `$XDG_CONFIG_HOME/crush/crush.json`, or `~/.config/crush/crush.json`, by the same rule.
+The entry is the member `providers.atlas`. It holds the same address, and the key as the command `$(cat '<install>/secrets/endpoint-key')`.
+Crush runs this command to read the key, and it reads the model name from the endpoint.
+The optional default model is the member `models.large.model` with the value `<model name>`.
+When the file has another provider, also set `models.large.provider` to `atlas` by hand. Without it, Crush can select the other provider.
+
 How the command writes:
 
 - It changes only the bytes of the ATLAS members. The other settings stay byte for byte.
@@ -637,9 +644,9 @@ The command refuses to edit a file, writes nothing and prints the entry for a ch
 
 - the file has comments, trailing commas or other text that is not plain JSON (also `NaN` and `Infinity`), or it is not UTF-8;
 - the top level is not an object, or a key repeats in one object;
-- `provider`, `provider.atlas` or `model` has a type that the edit cannot use;
+- the ATLAS entry, a member above it or the default model has a type that the edit cannot use;
 - the path is a symbolic link or not a regular file;
-- the same directory has another configuration file that the client reads (`opencode.jsonc`);
+- the same directory has another configuration file that the profile names (`opencode.jsonc`);
 - the edited text does not parse to the old data plus the ATLAS change.
 
 ## atlas model
