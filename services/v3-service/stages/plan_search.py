@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .llm_client import extract_code_for_problem
+from .llm_client import CALL_ATTEMPTS, extract_code_for_problem
 
 from .budget_forcing import BudgetForcing, get_system_prompt
 
@@ -543,7 +543,7 @@ class PlanSearch:
                 [(i, cs) for i, cs in enumerate(constraint_sets)],
                 lambda i, cs: self._step2_construct_plan(
                     problem, cs, llm_call, budget_tier, seed=base_seed + i + 100),
-                failures=failures,
+                failures=failures, calls_left=getattr(llm_call, "calls_left", None),
             )
             for i, (plan, tokens, _t) in step2_results:
                 plans[i] = plan
@@ -557,7 +557,7 @@ class PlanSearch:
                 [(i, p) for i, p in enumerate(plans)],
                 lambda i, plan: self._step3_generate_code(
                     problem, plan, llm_call, budget_tier, seed=base_seed + i + 200),
-                failures=failures,
+                failures=failures, calls_left=getattr(llm_call, "calls_left", None),
             )
             for i, (code, tokens, _t) in step3_results:
                 candidates[i] = code
@@ -617,7 +617,7 @@ class PlanSearch:
 
     # -- Pipeline steps -----------------------------------------------------
 
-    def _fan_out(self, items, fn, failures=None):
+    def _fan_out(self, items, fn, failures=None, calls_left=None):
         """Run `fn(index, item)` over independent items, results in order.
 
         Concurrency is bounded downstream by the adapter's slot semaphore, so
@@ -633,6 +633,10 @@ class PlanSearch:
         difference between "the model could not solve it" and "the request
         was refused" is invisible in a short candidate list, and the
         DivSampling backfill downstream would close over the gap.
+
+        When the run counts its model calls and the items could use up the
+        calls left, they run one at a time: the lowest index gets the last
+        call, not the fastest thread.
 
         Worker threads do not inherit the request thread's ContextVars, so
         the request ID used for log correlation is captured here, on the
@@ -652,7 +656,7 @@ class PlanSearch:
             if is_infra:
                 infra.append((idx, exc))
 
-        if len(items) <= 1:
+        if len(items) <= 1 or (calls_left is not None and calls_left < len(items) * CALL_ATTEMPTS):
             out = []
             for idx, item in items:
                 try:

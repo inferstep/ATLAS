@@ -15,6 +15,7 @@ import json
 import re
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -68,11 +69,15 @@ def stage_of(user, temperature):
 
 
 class FakeEngine(BaseHTTPRequestHandler):
-    """The engine's chat route with fixed replies. It keeps each request."""
+    """The engine's chat route with fixed replies. It keeps each request.
+    `delay` is the seconds before each reply. With `refuse_first`, the first
+    request gets HTTP 503."""
     protocol_version = "HTTP/1.1"
     requests = []
     code = ""
     test_cases = ""
+    delay = 0.0
+    refuse_first = False
 
     def log_message(self, *args):
         pass
@@ -93,6 +98,12 @@ class FakeEngine(BaseHTTPRequestHandler):
             "request_id": self.headers.get(adapters.REQUEST_ID_HEADER, ""),
             "invocation_id": self.headers.get(adapters.INVOCATION_ID_HEADER, ""),
         })
+        time.sleep(FakeEngine.delay)
+        if FakeEngine.refuse_first and len(FakeEngine.requests) == 1:
+            self.send_response(503)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if stage == "self_tests":
             reply = FakeEngine.test_cases
         elif "distinct CONSTRAINTS" in user:
@@ -132,6 +143,8 @@ def flow(monkeypatch):
     FakeEngine.requests = []
     FakeEngine.code = 'print("total")\n'
     FakeEngine.test_cases = TEST_CASES
+    FakeEngine.delay = 0.0
+    FakeEngine.refuse_first = False
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{engine.server_address[1]}")

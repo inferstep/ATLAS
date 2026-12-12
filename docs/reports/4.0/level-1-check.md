@@ -1,6 +1,7 @@
 # Registration of the Level 1 check
 
 Registered on 2026-12-12, before the first run. This page holds no result.
+Changed on 2026-12-12, before the first run: the rules for an engine that stops and for an engine error reply.
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 8, section 8.8, row 2.5d of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -98,7 +99,12 @@ Start a new pair only when the booking has at least 30 minutes left.
 
 - **Harness fault.** This is a fault of the harness, the client container or the grader that stops a run.
   Run it again one time with the same seed. After a second fault, the run counts as not delivered.
+- **Engine stop.** This is an engine that stops or loses the GPU, when no evidence shows that the endpoint caused it.
+  The rule is the same in both arms. Start the engine again, then use the rule for a harness fault.
+  The engine container, its log or the GPU status must show the stop.
 - **Not a harness fault.** An engine error that the endpoint causes is a failure of arm B. Do not run it again.
+  In both arms, a run also counts as not delivered when an engine that still works replies with an error.
+  Do not run that run again.
 - **Stopped attempt.** When a booking ends before the harness writes the row of a run, the attempt has no grade. Start that run again.
 - Keep the files of each repeated or stopped attempt. The result report gives the number of these attempts for each arm and the causes.
 - **GPU cap.** The cap is 29 GPU hours, bookings and checks included (Part 5, section 5.8). If the cap stops the check, there is no result.

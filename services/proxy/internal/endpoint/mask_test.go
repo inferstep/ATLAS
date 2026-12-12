@@ -3,6 +3,7 @@ package endpoint
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -393,6 +394,60 @@ func TestOverflowKeepsContextError(t *testing.T) {
 			}
 			if records := maskRecords(t, &log); masking && (len(records) != 1 || records[0].Outcome != "overflow_unfitted") {
 				t.Errorf("mask records = %+v", records)
+			}
+		})
+	}
+}
+
+// Row "Engine is down when the request arrives": the client gets status 502. A token count that fails because the
+// engine is down is no fault of masking, so with masking on, /events gets the same stages as with masking off.
+func TestEngineDownWithMasking(t *testing.T) {
+	refused := transportFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") })
+	loading := transportFunc(func(*http.Request) (*http.Response, error) {
+		return wireResponse(http.StatusServiceUnavailable, `{"error":{"message":"Loading model"}}`), nil
+	})
+	for _, tc := range []struct {
+		name            string
+		engine          transportFunc
+		checked, stream bool
+	}{
+		{"refused", refused, false, false},
+		{"refused stream", refused, false, true},
+		{"refused checked", refused, true, false},
+		{"refused checked stream", refused, true, true},
+		{"loading", loading, false, false},
+		{"loading stream", loading, false, true},
+		{"loading checked", loading, true, false},
+		{"loading checked stream", loading, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := agentRequest(readStep("call_1", "big.go", strings.Repeat("private request text\n", 300)))
+			request["tools"] = json.RawMessage(readTools)
+			request["stream"] = tc.stream
+			stages := map[bool][]string{}
+			for _, masking := range []bool{false, true} {
+				mux := http.NewServeMux()
+				ChatCompletions{
+					ClientKey: func() string { return "client" }, EngineURL: "http://engine.invalid", Transport: tc.engine,
+					FormChecks: tc.checked, Masking: masking, ContextTokens: 4096 + 1000,
+					Sessions: session.NewStore(session.Options{Disabled: true}),
+					Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				}.Register(mux)
+				req := httptest.NewRequest(http.MethodPost, chatPath, bytes.NewReader(marshal(t, request)))
+				req.Header.Set("Authorization", "Bearer client")
+				w := httptest.NewRecorder()
+				sub := events.Default.Subscribe()
+
+				mux.ServeHTTP(w, req)
+
+				stages[masking] = eventSummaries(drainEvents(t, sub))
+				events.Default.Unsubscribe(sub)
+				if w.Code != http.StatusBadGateway {
+					t.Errorf("masking=%t: client got %d, want %d", masking, w.Code, http.StatusBadGateway)
+				}
+			}
+			if !reflect.DeepEqual(stages[true], stages[false]) {
+				t.Errorf("stages with masking %q, want the stages without masking %q", stages[true], stages[false])
 			}
 		})
 	}
