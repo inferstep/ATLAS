@@ -127,6 +127,21 @@ An arm comparison needs a conclusive grade in each arm.
 It names no task and quotes no task text, so only this output goes back to
 development.
 
+For example, consider four invented attempts:
+
+| Attempt | Grader result | Conclusive check? |
+| --- | --- | --- |
+| A | PASS | Yes |
+| B | FAIL | Yes |
+| C | UNCHECKED | No |
+| D | INDETERMINATE | No |
+
+There are two conclusive checks and one pass, so the measured pass rate is
+`passed / graded = 1 / 2 = 50%`. UNCHECKED means no verdict was recorded;
+INDETERMINATE means the grader could not establish a verdict. Neither is a PASS or FAIL,
+so neither enters the denominator. These counts match
+[`test_report_excludes_non_verdicts_from_rates_and_comparisons`](../../tests/e2e/test_eval_driver.py).
+
 ## Phase 0 runs
 
 `phase0.py` runs the tasks of a suite for one arm of the Phase 0 experiment of
@@ -652,4 +667,31 @@ python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STA
 
 ```sh
 cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
+```
+
+## The reader test of the turn verifier on public agent runs
+
+[Registration](../../docs/reports/4.0/verifier-reader-test.md) fixes the data, the readers and the decisions of this test.
+`verifier_reader_test.py` has three commands. Keep `INPUTS` and `OUT` private: they hold text of the public runs and scores.
+
+Build an input file from files of `nebius/SWE-agent-trajectories`. This command needs the packages `pyarrow` and `transformers`.
+It prints counts and hashes only. It stops if a task of the result is in the development input file.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py build INPUTS TOKENIZER PARQUET... \
+    [--without-tasks-of PARQUET...] [--development DEVELOPMENT-INPUTS]
+```
+
+Score the input file with one reader through an engine. `READ` is `self-check`, `pairwise` or `control`.
+`READER` is `product`, `qwen3-14b` or `ministral-3-14b`: it names the model that the engine has loaded.
+The command appends to `OUT/READER.READ.jsonl` and skips each item that the file has. Add `--tasks 20` for the valid-read check.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py score READ READER INPUTS OUT --engine URL --key-file FILE
+```
+
+Print the tables of the report. This command needs no model, no network and no GPU.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py report INPUTS OUT
 ```

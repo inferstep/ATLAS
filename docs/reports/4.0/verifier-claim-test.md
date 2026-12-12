@@ -51,7 +51,7 @@ The script leaves out each exercise whose controls do not separate:
 The first reason applies to the two forms of 2 names. The second reason applies to 2 Go exercises that have no Python form in the suite.
 So the suite has **183 exercises of 118 names**, and 65 names have both forms.
 
-The final check was one `driver.py check` command on the suite with the two SHA-256 above. It printed "controls separate" for the 183 exercises.
+The final check was one `driver.py check` command on the suite with the two SHA-256 below. It printed "controls separate" for the 183 exercises.
 The docker guard of the development server stops a container when the system disk has less than 10 GiB free, with the exit code 75.
 The grader never gives this exit code. Earlier checks lost gradings to the guard, so the run item makes sure of the free space first.
 The run item runs `driver.py check` again as its first command.
