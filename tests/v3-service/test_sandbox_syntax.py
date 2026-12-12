@@ -525,7 +525,7 @@ def test_a_checker_that_finished_still_gives_its_verdict(tmp_path, monkeypatch):
         ["src/App.kt:1:8: error: syntax error: Expecting ')'"], id="kotlin"),
     pytest.param("rust", "src/main.rs", "src/main.rs",
         {"stderr": "error: mismatched closing delimiter\n --> src/main.rs:1:8\n"},
-        ["rustc", "--edition", "2021", "--crate-type", "bin", "{file}", "-o", "/dev/null"],
+        ["rustc", "--edition", "2021", "--crate-type", "bin", "{file}", "-o", "{ws}/check.out"],
         ["error: mismatched closing delimiter"], id="rust"),
     pytest.param("c", "src/app.c", "src/app.c",
         {"stderr": "src/app.c:1:8: error: expected ')' at end of input\n"},
@@ -779,3 +779,56 @@ def test_python_checker_reports_compiler_diagnostics(tmp_path, monkeypatch, stde
 def test_syntax_checker_accepts_markup_aliases(tmp_path, lang, code):
     sandbox = _load_sandbox_module()
     assert sandbox._syntax_check_impl(lang, code, tmp_path) == []
+
+
+# --- the files that a request sends along ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name, content, status", [
+    pytest.param("", "x", 400, id="an empty name"),
+    pytest.param("/etc/util.h", "x", 400, id="an absolute name"),
+    pytest.param("../util.h", "x", 400, id="a name with two dots"),
+    pytest.param("\\util.h", "x", 400, id="a name that starts with a backslash"),
+    pytest.param("util.h", "123456789", 413, id="a file over the size limit"),
+])
+def test_a_request_with_an_unsafe_file_is_refused_before_a_checker_runs(tmp_path, monkeypatch, name, content, status):
+    sandbox = _load_sandbox_module()
+    commands = []
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", lambda command, **_: commands.append(command))
+    monkeypatch.setattr(sandbox, "SHELL_SNAPSHOT_MAX_FILE_BYTES", 8)
+    monkeypatch.setattr(sandbox, "WORKSPACE_BASE", str(tmp_path))
+
+    with pytest.raises(HTTPException) as refused:
+        sandbox.syntax_check(sandbox.SyntaxCheckRequest(code="int x;", language="c", files={name: content}))
+
+    assert refused.value.status_code == status
+    assert commands == []
+    assert list(tmp_path.iterdir()) == [], "the scratch folder is removed"
+
+
+def test_the_python_check_does_not_run_a_sent_file(tmp_path, monkeypatch):
+    sandbox = _load_sandbox_module()
+    monkeypatch.setattr(sandbox, "WORKSPACE_BASE", str(tmp_path))
+    files = {"enum.py": "raise RuntimeError('the sent file ran')\n"}
+
+    answer = sandbox.syntax_check(sandbox.SyntaxCheckRequest(code="x = 1\n", language="python", files=files))
+
+    assert answer.errors == []
+    assert answer.valid is True
+
+
+def test_a_sent_tsconfig_does_not_hide_a_typescript_syntax_error(tmp_path, monkeypatch):
+    sandbox = _load_sandbox_module()
+    commands = []
+
+    def tsc(command, **_):
+        commands.append(command)
+        return {"outcome": "completed", "returncode": 1, "stdout": "check.ts(1,17): error TS1005: ')' expected.\n"}
+
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", tsc)
+    monkeypatch.setattr(sandbox, "WORKSPACE_BASE", str(tmp_path))
+
+    answer = sandbox.syntax_check(sandbox.SyntaxCheckRequest(
+        code="const x = (1 + 2;\n", language="typescript", files={"tsconfig.json": "{}"}))
+
+    assert "--ignoreConfig" in commands[0]
+    assert answer.valid is False

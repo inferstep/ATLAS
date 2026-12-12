@@ -291,6 +291,7 @@ def pytest_collection_modifyitems(config, items):
             "/tests/infrastructure/sandbox/test_sandbox.py",
             "/tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
             "/tests/infrastructure/sandbox/test_sandbox_ruby_php.py",
+            "/tests/infrastructure/sandbox/test_scratch_isolation.py",
             "/tests/infrastructure/test_tui_render.py",
             "/tests/infrastructure/test_tui_commands.py",
             "/tests/infrastructure/test_control_plane.py",
