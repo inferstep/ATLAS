@@ -1,0 +1,24 @@
+{
+  "name": "Crush",
+  "version": "1.0.0",
+  "connect": {
+    "config_directory": {
+      "environment": "XDG_CONFIG_HOME",
+      "subdirectory": "crush",
+      "default": "~/.config"
+    },
+    "config_file": "crush.json",
+    "other_config_files": [],
+    "entry_member": ["providers", "atlas"],
+    "entry": {
+      "name": "ATLAS",
+      "type": "llamacpp",
+      "base_url": "<base-url>",
+      "api_key": "$(cat '<key-path>')"
+    },
+    "default_model_member": ["models", "large", "model"],
+    "default_model": "<model-id>",
+    "secret_keys": ["api_key", "extra_headers", "oauth"],
+    "reference_forms": ["$(cat "]
+  }
+}
