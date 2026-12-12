@@ -17,6 +17,10 @@
       "reply": "quoted words"
     },
     {
+      "request": "opencode/2.2.7-live-read-result.json",
+      "reply": "color and shape"
+    },
+    {
       "request": "opencode/2.5.1-read-result.json",
       "reply": "color"
     },
@@ -26,6 +30,10 @@
     }
   ],
   "Crush": [
+    {
+      "request": "crush/1.0.0-live-read-result.json",
+      "reply": "color and shape"
+    },
     {
       "request": "writer/crush.json",
       "reply": "greeting"

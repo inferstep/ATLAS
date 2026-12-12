@@ -1539,7 +1539,7 @@ with the real model. Each client reads two files and tells their values.
   The relay keeps the bodies of the requests, and no header and no key.
 - A client passes when one of its requests holds a result of its read tool
   with the color value, and its final answer holds both values. The color
-  value is new in each run.
+  value is three random words, new in each run.
 - A request without a key must get 401, with the message that names
   `atlas key`.
 - The last step of the nightly run starts the check
@@ -1556,7 +1556,7 @@ with the real model. Each client reads two files and tells their values.
 To run it on a machine with Docker and a free card, with a settings file
 that names the model: `python3 scripts/client_smoke.py live --settings <file>
 --images '<registry>/{}:<tag>' --out <folder>`. The report of the first
-run is [client-live-run.md](../reports/4.0/client-live-run.md).
+runs is [client-live-run.md](../reports/4.0/client-live-run.md).
 
 ## The weekly cleanup
 
