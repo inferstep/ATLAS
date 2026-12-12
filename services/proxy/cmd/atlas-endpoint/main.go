@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,9 +21,12 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint"
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/logsafe"
 )
 
 func main() {
+	// slog and net/http write through the standard logger, so this filters each log line.
+	log.SetOutput(logsafe.Writer{W: os.Stderr})
 	if err := run(); err != nil {
 		slog.Error("atlas-endpoint stopped", "error", err)
 		os.Exit(1)

@@ -149,6 +149,29 @@ func TestSIGTERMEndsAnOpenEventStreamAndExitsWithStatusZero(t *testing.T) {
 	}
 }
 
+// TestTheLogMasksAValueThatLooksLikeACredential starts the real command with a port setting that holds a credential.
+// The start fails on that port, and the error line must show the value masked.
+func TestTheLogMasksAValueThatLooksLikeACredential(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "atlas-endpoint")
+	if out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	cmd := exec.Command(binary)
+	cmd.Env = append(os.Environ(), "ATLAS_SERVICE_TOKEN_FILE="+filepath.Join(dir, "absent-token"),
+		"ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT=password=planted-value")
+	output, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Errorf("the endpoint started on a port that is not a port, want an error exit:\n%s", output)
+	}
+	if !strings.Contains(string(output), "password=[FILTERED]") {
+		t.Errorf("the log does not show the masked value:\n%s", output)
+	}
+	if strings.Contains(string(output), "planted-value") {
+		t.Errorf("the log holds the planted value:\n%s", output)
+	}
+}
+
 // newFakeEngine answers like the engine, and lists the requests that it received.
 func newFakeEngine(t *testing.T) (*httptest.Server, func() []string) {
 	t.Helper()
