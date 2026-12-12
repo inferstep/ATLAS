@@ -99,6 +99,21 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
         "probe": "the first reply was supplied", "early_exit": "ran"}
 
 
+def test_an_empty_first_reply_that_leaves_stays_empty(flow):
+    first_reply = {"code": "", "gates_passed": True, "score": 1, "deliver_threshold": 0}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "baseline_code": "print(2)\n",
+                                      "user_message": TASK, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert response["code"] == ""
+    assert response["passed"] is True
+    assert response["phase_solved"] == "first_reply"
+    assert response["evidence"] is None
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+
+
 @pytest.mark.parametrize("change, stages, probe_record, early_exit_record", [
     ({"score": -2.0}, {}, "the first reply was supplied", "the probe did not pass and close"),
     ({"score": None, "deliver_threshold": None}, {}, "the first reply was supplied",
