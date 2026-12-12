@@ -16,7 +16,8 @@ import time
 from atlas.endpoint_key import key_path, read_key, write_key
 
 from .conftest import REPO
-from .test_endpoint_key import CHAT, engine, pytestmark, running_endpoint, send
+from .test_endpoint_key import CHAT, engine, running_endpoint, send
+from .test_endpoint_key import pytestmark as needs_endpoint_binary
 
 # It finds the end of the log before it records the call, so the test knows which lines it will show.
 DOCKER = """#!/bin/sh
@@ -36,6 +37,7 @@ def wait_for_call(calls, name):
     raise TimeoutError(f"docker compose {name} was never called")
 
 
+@needs_endpoint_binary
 def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_file, engine):  # noqa: F811
     (tmp_path / "docker-compose.yml").touch()
     (tmp_path / "bin").mkdir()

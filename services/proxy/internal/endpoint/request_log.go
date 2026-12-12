@@ -6,13 +6,14 @@ import (
 )
 
 // logged writes one "client request" line when next ends, also when next aborts the connection.
+// path is the path of the route, so the line takes no text from the URL of the client.
 // `atlas serve` shows these lines. They hold no header, no query and no message text.
-func (h ChatCompletions) logged(next http.HandlerFunc) http.HandlerFunc {
+func (h ChatCompletions) logged(path string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		reply := &statusWriter{ResponseWriter: w, status: http.StatusOK} // net/http sends 200 when a handler sets no status.
 		started := time.Now()
 		defer func() {
-			attrs := []any{"method", r.Method, "path", r.URL.Path, "status", reply.status,
+			attrs := []any{"method", r.Method, "path", path, "status", reply.status,
 				"duration_ms", time.Since(started).Milliseconds()}
 			if id := w.Header().Get("X-Request-ID"); id != "" {
 				attrs = append(attrs, "request_id", id)

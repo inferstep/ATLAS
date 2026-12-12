@@ -21,7 +21,10 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-const chatPath = "/v1/chat/completions"
+const (
+	chatPath   = "/v1/chat/completions"
+	modelsPath = "/v1/models"
+)
 const headerContentType = "Content-Type"
 const contentTypeJSON = "application/json"
 
@@ -60,8 +63,8 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Logger == nil {
 		h.Logger = slog.Default()
 	}
-	mux.HandleFunc("POST "+chatPath, h.logged(h.keyed(h.serve)))
-	mux.HandleFunc("GET /v1/models", h.logged(h.keyed(h.models)))
+	mux.HandleFunc("POST "+chatPath, h.logged(chatPath, h.keyed(h.serve)))
+	mux.HandleFunc("GET "+modelsPath, h.logged(modelsPath, h.keyed(h.models)))
 	mux.HandleFunc("GET /events", h.keyed(serveEvents))
 	mux.HandleFunc("GET /health", health)
 	mux.HandleFunc("GET /ready", h.ready)
