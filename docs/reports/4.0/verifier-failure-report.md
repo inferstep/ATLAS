@@ -152,8 +152,11 @@ So the repair removes wrong labels. It does not show that the self-check is corr
 
 - It sends more good claims than the limit of 0.05 permits.
 - Of the 21 delivered claims, 19 are good (0.905). With no verifier, 22 of the 27 claims are good (0.815).
-- The two bad claims that it delivers have the scores −2.24 and 5.37. The median score of the good claims is 0.07.
-- The order is almost the order of the control: 0.736 and 0.709.
+- The two bad claims that it delivers have the scores −2.24 and 5.37. The median score of the good claims is 0.39.
+- The AUROC of the self-check (0.736) is almost equal to the AUROC of the control (0.709). But the two orders are not the same.
+  The rank correlation (Spearman) of the two scores is −0.178 on the 27 claims.
+  Of the 351 pairs of claims, the two scores put 147 in the same order and 193 in the opposite order. 11 pairs have a tie.
+- Of the 110 pairs of one good and one bad claim, both scores are right in 49. Only the self-check is right in 32, and only the control is right in 29.
 
 The 5 bad claims are too few for a decision. One more bad claim in the delivered set changes 0.905 to 0.864.
 This result is not a pass of line 3, and it does not support −6.97 or another value.
@@ -240,5 +243,5 @@ python3 scripts/eval/verifier_bench_result.py LABELS OUT
 ```
 
 A private script joined the jobs with the saved scores and the review, and it printed the other counts of this report.
-It uses the threshold and the score order of `verifier_bench_rules.py`. Its SHA-256 is `b011799b7df885acbc5949b9f2464906eae328ea9da48bbd7491759e65273bd9`.
+It uses the threshold and the score order of `verifier_bench_rules.py`. Its SHA-256 is `d975fa00677bb8037ab91612f7c6951641770e30bac4968634c3eb40b4519fe0`.
 All commands ran on the CPU with Python 3.9. No command used a model or a graphics card.
