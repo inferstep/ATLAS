@@ -79,8 +79,9 @@ ENGINE_CALL = "engine_call"  # the kind of a request that came from the endpoint
 HEARTBEAT_S = 5    # between the comment lines that keep a stream reply open
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
 MODEL_ROUTE = "/v1/chat/completions"  # the only route that calls the model, and the only route of the client
-HEALTH_ROUTE = "/health"                       # GET: the endpoint asks for it before each stream
-MASKING_ROUTES = ("/tokenize", "/apply-template")  # POST: the endpoint counts prompt tokens with them
+HEALTH_ROUTE = "/health"  # GET: the endpoint asks for it before each stream
+TOKENIZE_ROUTE = "/tokenize"  # POST: masking uses this route and the next one
+TEMPLATE_ROUTE = "/apply-template"
 ENGINE_WAIT_S = 60  # how long the engine can take to answer one of these routes
 # The client names each session here, and a subagent has its own value. The
 # header x-opencode-session is the same for a parent and its subagents.
@@ -526,9 +527,10 @@ class EngineDoorHandler(Handler):
             self.start_reply("text/plain", 404)
 
     def do_POST(self):
-        route = self.path
-        if route in MASKING_ROUTES:
-            self.pass_on("POST", route)
+        if self.path == TOKENIZE_ROUTE:
+            self.pass_on("POST", TOKENIZE_ROUTE)
+        elif self.path == TEMPLATE_ROUTE:
+            self.pass_on("POST", TEMPLATE_ROUTE)
         else:
             super().do_POST()
 
