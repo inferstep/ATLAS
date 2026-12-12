@@ -1,5 +1,6 @@
 """Static contracts for runtime configuration shared across services."""
 
+import json
 import os
 import re
 import shutil
@@ -21,6 +22,7 @@ COMPOSE_COMBINATIONS = [
     ("docker-compose.yml", "deploy/compose/docker-compose.vulkan.yml"),
     ("docker-compose.yml", "deploy/compose/docker-compose.vulkan.yml", "deploy/compose/docker-compose.cpu.yml"),
     ("docker-compose.yml", "deploy/compose/docker-compose.macos.yml"),
+    ("docker-compose.yml", "deploy/compose/docker-compose.override.yml.example"),
 ]
 
 
@@ -37,28 +39,59 @@ def _docker_compose_available() -> bool:
     return completed.returncode == 0
 
 
-@pytest.mark.parametrize(
-    "files", COMPOSE_COMBINATIONS, ids=lambda files: "+".join(files)
-)
-def test_compose_combinations_parse(files):
+def render_services(files, profile, project):
     if not _docker_compose_available():
+        if "CI" in os.environ:
+            pytest.fail("docker compose is required to check the profiles in CI")
         pytest.skip("docker compose v2 not available")
-    command = ["docker", "compose"]
+    command = ["docker", "compose", "--profile", profile]
     for f in files:
         assert (ROOT / f).exists(), f"missing compose file: {f}"
         command += ["-f", f]
-    command += ["config", "-q"]
-    # Placeholders for the required (:?) interpolation vars — this test
-    # validates YAML structure, not runtime config.
+    command += ["config", "--format", "json"]
     env = dict(
         os.environ,
         ATLAS_MODEL_FILE="placeholder.gguf",
         ATLAS_MODEL_NAME="placeholder",
+        ATLAS_PROJECT_DIR=str(project),
+        # The profile that an install's .env selects. --profile must replace it, not add to it.
+        COMPOSE_PROFILES="reference-client",
     )
     completed = subprocess.run(
         command, cwd=ROOT, env=env, capture_output=True, text=True, check=False
     )
     assert completed.returncode == 0, completed.stderr
+    return json.loads(completed.stdout)["services"]
+
+
+@pytest.mark.parametrize("files", COMPOSE_COMBINATIONS, ids=lambda files: "+".join(files))
+def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_path):
+    project = tmp_path.resolve()
+    services = render_services(files, "endpoint", project)
+    assert {"llama-server", "geometric-lens", "v3-service", "atlas-endpoint", "scratch-sandbox"} <= services.keys()
+    assert {"atlas-proxy", "sandbox"}.isdisjoint(services)
+    for name, service in services.items():
+        for mount in service.get("volumes", []):
+            if mount["type"] == "bind":
+                source = Path(mount["source"]).resolve()
+                assert not source.is_relative_to(project), (name, mount)
+                assert not project.is_relative_to(source), (name, mount)
+    scratch = services["scratch-sandbox"]
+    assert not scratch.get("volumes")
+    assert not scratch.get("ports")
+
+
+@pytest.mark.parametrize("files", COMPOSE_COMBINATIONS, ids=lambda files: "+".join(files))
+def test_reference_profile_keeps_both_workspace_mounts(files, tmp_path):
+    project = tmp_path.resolve()
+    services = render_services(files, "reference-client", project)
+    assert {"llama-server", "geometric-lens", "v3-service", "atlas-proxy", "sandbox"} <= services.keys()
+    assert {"atlas-endpoint", "scratch-sandbox"}.isdisjoint(services)
+    assert services["atlas-proxy"].get("command") is None
+    for name in ("atlas-proxy", "sandbox"):
+        [workspace] = [mount for mount in services[name]["volumes"] if mount["target"] == "/workspace"]
+        assert workspace["type"] == "bind", (name, workspace)
+        assert Path(workspace["source"]) == project, (name, workspace)
 
 
 def test_all_services_declare_restart_policy():
@@ -75,7 +108,7 @@ def test_all_services_declare_restart_policy():
         )
 
 
-@pytest.mark.parametrize("service", ["geometric-lens", "v3-service", "sandbox"])
+@pytest.mark.parametrize("service", ["geometric-lens", "v3-service", "sandbox", "atlas-endpoint"])
 def test_the_services_that_read_the_token_run_as_the_installing_user(service):
     # `atlas init` makes the token file 0600 for the installing user and
     # writes that user's ids for the proxy and the sandbox. A service that
@@ -117,10 +150,13 @@ def test_the_lens_and_v3_have_a_home_that_their_user_can_write(service):
     assert "HOME=/tmp" in services[service]["environment"]
 
 
-@pytest.mark.parametrize("service, dockerfile, folder", [
-    ("v3-service", "services/v3-service/Dockerfile", "/data/telemetry"),
+@pytest.mark.parametrize("service, dockerfile, folder, group_command, owner", [
+    ("v3-service", "services/v3-service/Dockerfile", "/data/telemetry", "groupadd --gid 1001 appuser", "appuser:appuser"),
+    ("atlas-endpoint", "services/proxy/Dockerfile", "/data/endpoint", "addgroup -g 1001 -S atlas", "atlas:atlas"),
 ])
-def test_a_folder_that_a_service_writes_on_a_named_volume_is_writable_through_its_group(service, dockerfile, folder):
+def test_a_folder_that_a_service_writes_on_a_named_volume_is_writable_through_its_group(
+    service, dockerfile, folder, group_command, owner
+):
     # A new named volume takes the owner and mode of the image's folder, and
     # the service runs as the installing user, not as the image's own user.
     # The folder belongs to group 1001, which compose adds to the service, and
@@ -130,8 +166,8 @@ def test_a_folder_that_a_service_writes_on_a_named_volume_is_writable_through_it
     assert [v for v in config["volumes"] if v.endswith(f":{folder}") and not v.startswith((".", "/", "$"))]
     assert config["group_add"] == ["1001"]
     image = (ROOT / dockerfile).read_text()
-    assert "groupadd --gid 1001 appuser" in image
-    assert f"chown appuser:appuser {folder} && chmod 770 {folder}" in image
+    assert group_command in image
+    assert f"chown {owner} {folder} && chmod 770 {folder}" in image
 
 
 def test_legacy_runtime_keys_are_upgrade_fallbacks_only():

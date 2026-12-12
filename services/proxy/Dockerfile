@@ -4,8 +4,9 @@ WORKDIR /build
 COPY go.mod go.sum ./
 COPY *.go ./
 COPY internal ./internal
+COPY cmd ./cmd
 
-RUN go build -o atlas-proxy-v2 .
+RUN go build -o atlas-proxy-v2 . && go build -o atlas-endpoint ./cmd/atlas-endpoint
 
 # alpine:3.24 — digest-pinned for reproducible builds (Dependabot maintains)
 FROM docker.io/alpine:3.24@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a
@@ -33,14 +34,15 @@ ARG PACKAGE_REFRESH
 RUN apk add --no-cache \
         curl=8.23.0-r0 \
         bash=5.3.9-r1 \
-    # Non-root application account created inside this image. The proxy reads
-    # config from env/mounts and writes nothing to the container fs at runtime
-    # (workspace + secrets are mounts; logs go to stdout/stderr), so no
-    # writable app directory is required. Running as a named unprivileged user
-    # drops ambient root in the container.
-    && addgroup -g 1001 -S atlas && adduser -u 1001 -S atlas -G atlas
+    # Non-root application account created inside this image. Running as a
+    # named unprivileged user drops ambient root in the container.
+    # atlas-proxy-v2 writes only to its mounts. atlas-endpoint writes its
+    # session data to /data/endpoint: a new named volume takes this folder's
+    # group, which compose adds to the installing user.
+    && addgroup -g 1001 -S atlas && adduser -u 1001 -S atlas -G atlas \
+    && mkdir -p /data/endpoint && chown atlas:atlas /data/endpoint && chmod 770 /data/endpoint
 
-COPY --from=builder /build/atlas-proxy-v2 /usr/local/bin/atlas-proxy-v2
+COPY --from=builder /build/atlas-proxy-v2 /build/atlas-endpoint /usr/local/bin/
 
 USER atlas
 EXPOSE 8090

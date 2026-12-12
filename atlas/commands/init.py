@@ -597,6 +597,7 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
     sandbox_mem, sandbox_pids, sandbox_cpus, sandbox_uid, sandbox_gid = _sandbox_limits()
 
     keys = {
+        "COMPOSE_PROFILES": "reference-client",
         "ATLAS_MODELS_DIR": models_value,
         "ATLAS_MODEL_FILE": m.model_file,
         "ATLAS_MODEL_NAME": m.model_file.rsplit(".", 1)[0],

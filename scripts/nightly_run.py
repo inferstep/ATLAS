@@ -144,6 +144,7 @@ import urllib.request
 from pathlib import Path
 
 PROJECT = "atlas-nightly"
+SETTINGS_FILE = "run.env"  # in the folder of the run: the settings that compose reads
 # What a run for one commit can build, as the compose file builds it: for each service the folder that is the
 # context of its build, its Dockerfile, and the paths of the repository that the build reads. The model server is
 # not here: its image is never built on the server.
@@ -499,7 +500,8 @@ def compose(args) -> list:
     files = [part for name in ["docker-compose.yml", *args.compose_file] for part in ("-f", str(tree / name))]
     # The images that a run for one commit built come last, so they hold. That file is written by the run itself.
     files += ["-f", str(args.own_images)] if args.own_images else []
-    return ["docker", "compose", "-p", PROJECT, "--project-directory", str(tree), "--env-file", str(args.dir / "run.env"), *files]
+    return ["docker", "compose", "--profile", "reference-client", "-p", PROJECT,
+            "--project-directory", str(tree), "--env-file", str(args.dir / SETTINGS_FILE), *files]
 
 
 def as_compose_reads(value: str) -> str:
@@ -570,7 +572,7 @@ def write_settings(args) -> dict:
            "ATLAS_SECRETS_DIR": str(args.dir / "secrets"), "ATLAS_PROXY_UID": os.getuid(), "ATLAS_PROXY_GID": os.getgid(),
            "ATLAS_SANDBOX_UID": os.getuid(), "ATLAS_SANDBOX_GID": os.getgid()}
     lines = [base.read_text(encoding="utf-8").rstrip("\n"), "# The settings of the nightly run. They come last, so they hold."]
-    (args.dir / "run.env").write_text("\n".join(lines + [f"{key}={value}" for key, value in own.items()]) + "\n", encoding="utf-8")
+    (args.dir / SETTINGS_FILE).write_text("\n".join(lines + [f"{key}={value}" for key, value in own.items()]) + "\n", encoding="utf-8")
     return own
 
 
@@ -581,7 +583,7 @@ def start_stack(args) -> None:
 
 def stop_stack(args, report: dict) -> None:
     """Stop this run's own stack and remove its containers. It is called at the end of every run that took the card."""
-    if not (args.dir / "run.env").is_file() or not (args.dir / "tree" / "docker-compose.yml").is_file():
+    if not (args.dir / SETTINGS_FILE).is_file() or not (args.dir / "tree" / "docker-compose.yml").is_file():
         report["stack_stopped"] = "there was none: the run ended before its settings were written"
         return
     try:
@@ -597,7 +599,7 @@ def stop_stack(args, report: dict) -> None:
 def save_logs(args, report: dict, folder: Path) -> None:
     """Keep the last lines of each service's log in the report folder: the stop that follows removes them. Best effort:
     a log that cannot be had is a line in the report, and the run's result and status stay as they are."""
-    if not (args.dir / "run.env").is_file() or not (args.dir / "tree" / "docker-compose.yml").is_file():
+    if not (args.dir / SETTINGS_FILE).is_file() or not (args.dir / "tree" / "docker-compose.yml").is_file():
         return
     for service in IMAGES:
         try:

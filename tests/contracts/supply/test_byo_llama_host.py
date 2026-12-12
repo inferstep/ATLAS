@@ -16,7 +16,7 @@ COMPOSE = REPO / "docker-compose.yml"
 
 # Services that talk to llama-server and therefore need the hostname to
 # resolve when the bundled container is swapped for a host-native server.
-CONSUMERS = {"geometric-lens", "v3-service", "sandbox", "atlas-proxy"}
+CONSUMERS = {"geometric-lens", "v3-service", "sandbox", "atlas-proxy", "scratch-sandbox", "atlas-endpoint"}
 
 
 def _services():

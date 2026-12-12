@@ -14,7 +14,14 @@ This module builds two commands:
   interface between a coding client and the engine. The client owns the tools and the workspace.
 - `atlas-proxy-v2` (`main.go`) is the reference client: the 3.x agent loop that the rest of this file tells about.
 
-Start the endpoint:
+From the repository root, start the endpoint and its services with Compose.
+Run one profile at a time because `endpoint` and `reference-client` use the same host port.
+
+```bash
+docker compose --profile endpoint up -d
+```
+
+To run the endpoint command directly:
 
 ```bash
 cd services/proxy && go run ./cmd/atlas-endpoint
