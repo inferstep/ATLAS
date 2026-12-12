@@ -342,7 +342,12 @@ func (h ChatCompletions) callEngine(ctx context.Context, body []byte) (*http.Res
 	if h.SaveEngineRequests {
 		h.record.captureEngineRequest(body)
 	}
-	resp, err := h.engineRequest(ctx, http.MethodPost, chatPath, bytes.NewReader(body))
+	return h.enginePost(ctx, chatPath, body)
+}
+
+// enginePost sends body to the engine route path. A transport error or status 503 means that the engine is unavailable.
+func (h ChatCompletions) enginePost(ctx context.Context, path string, body []byte) (*http.Response, error) {
+	resp, err := h.engineRequest(ctx, http.MethodPost, path, bytes.NewReader(body))
 	if err != nil {
 		return nil, errEngineUnavailable
 	}

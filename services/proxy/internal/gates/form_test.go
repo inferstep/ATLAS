@@ -77,6 +77,57 @@ func TestFormForbiddenPropertyReplay(t *testing.T) {
 	}
 }
 
+func TestFormFailureOrder(t *testing.T) {
+	cases := []struct {
+		parameters string
+		arguments  string
+		want       Failure
+	}{
+		{
+			parameters: `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}}}`,
+			arguments:  `{"b":"x","a":1}`,
+			want:       Failure{Call: 1, Check: "type", Path: "/a"},
+		},
+		{
+			parameters: `{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":false}`,
+			arguments:  `{"a":1,"extra":2}`,
+			want:       Failure{Call: 1, Check: "additionalProperties", Path: ""},
+		},
+		{
+			parameters: `{"type":"object","properties":{"l":{"type":"array","items":{"type":"string"}}}}`,
+			arguments:  `{"l":["s","s",1,"s","s","s","s","s","s","s",1]}`,
+			want:       Failure{Call: 1, Check: "type", Path: "/l/2"},
+		},
+		{
+			parameters: `{"type":"object","patternProperties":{"^a":{"type":"integer"},"a$":{"type":"boolean"}}}`,
+			arguments:  `{"a":"x"}`,
+			want:       Failure{Call: 1, Check: "type", Path: "/a", Reason: "got string, want integer"},
+		},
+		{
+			parameters: `{"type":"object","dependentRequired":{"x":["p"],"y":["q"]}}`,
+			arguments:  `{"x":1,"y":1}`,
+			want:       Failure{Call: 1, Check: "dependentRequired", Path: "", Reason: "properties 'p' required, if 'x' exists"},
+		},
+	}
+	for _, tc := range cases {
+		tools := []openai.Tool{{Type: "function", Function: openai.FunctionDefinition{
+			Name:       "edit",
+			Parameters: json.RawMessage(tc.parameters),
+		}}}
+		call := replayCase{Calls: []openai.FunctionCall{{Name: "edit", Arguments: tc.arguments}}, Want: []Failure{tc.want}}
+		for _, enabled := range []bool{false, true} {
+			form, err := NewForm(enabled, tools)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The map order changes from run to run, so a single check can find the expected failure by chance.
+			for range 100 {
+				checkReplayCase(t, form, call, enabled)
+			}
+		}
+	}
+}
+
 func checkReplayCase(t *testing.T, form Form, tc replayCase, enabled bool) {
 	t.Helper()
 	message := openai.Message{Role: "assistant", ReasoningContent: tc.Reasoning}

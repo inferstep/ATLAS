@@ -7,7 +7,7 @@
 <p align="center"><b>Adaptive Test-time Learning and Autonomous Specialization</b></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-V3.1.7-blue" alt="Version"/>
+  <img src="https://img.shields.io/badge/version-V3.1.8-blue" alt="Version"/>
   <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License"/>
   <img src="https://img.shields.io/badge/model-agnostic-green" alt="Model-agnostic"/>
 </p>
@@ -45,7 +45,7 @@
 
 ## 📰 Latest release
 
-**[V3.1.7 "Maia"](https://github.com/inferstep/ATLAS/releases/tag/v3.1.7)** is the current release. Its notes are on that release page and in the [CHANGELOG](CHANGELOG.md).
+**[V3.1.8 "Maia"](https://github.com/inferstep/ATLAS/releases/tag/v3.1.8)** is the current release. Its notes are on that release page and in the [CHANGELOG](CHANGELOG.md).
 
 ## ⭐ Star History
 
@@ -114,8 +114,8 @@ curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-
 Prefer not to pipe a moving script into bash? Same installer, two more careful ways to run it:
 ```bash
 # Pinned to a release: script, checkout, and images all at the signed tag
-curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/v3.1.7/scripts/atlas-bootstrap.sh \
-  | ATLAS_BOOTSTRAP_REF=v3.1.7 bash
+curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/v3.1.8/scripts/atlas-bootstrap.sh \
+  | ATLAS_BOOTSTRAP_REF=v3.1.8 bash
 
 # Review before running
 curl -fsSL -o atlas-bootstrap.sh https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-bootstrap.sh
