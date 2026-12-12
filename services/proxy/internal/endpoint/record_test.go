@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -241,17 +242,11 @@ func checkOwnerOnlyRecord(t *testing.T, sessionDir string) {
 	}
 }
 
-// A turn fails at once when the client gets an engine failure or a failed form check.
+// A turn fails at once when the client gets an engine failure.
 func TestRecordFailedTurns(t *testing.T) {
 	noEngine := func(int, *http.Request) (*http.Response, error) { return nil, errors.New("connection refused") }
 	rejected := func(int, *http.Request) (*http.Response, error) {
 		return wireResponse(http.StatusBadRequest, `{"error":{"message":"bad request"}}`), nil
-	}
-	cutCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
-		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":"main`}},
-	}}
-	alwaysCut := func(int, *http.Request) (*http.Response, error) {
-		return wireResponse(200, engineWire(t, cutCall, "length", openai.Usage{}, false)), nil
 	}
 	for _, tc := range []struct {
 		name       string
@@ -264,7 +259,6 @@ func TestRecordFailedTurns(t *testing.T) {
 		{"engine rejected", false, false, rejected, "request engine_rejected"},
 		{"checked engine unavailable", true, false, noEngine, "request engine_unavailable"},
 		{"checked engine rejected", true, false, rejected, "request engine_rejected"},
-		{"form check failure", true, false, alwaysCut, "request reported"},
 		{"streamed engine unavailable", false, true, noEngine, "request engine_unavailable"},
 		{"streamed engine rejected", false, true, rejected, "request engine_rejected"},
 		{"streamed checked engine unavailable", true, true, noEngine, "request engine_unavailable"},
@@ -452,6 +446,43 @@ func TestRecordSavesTheChecksOfARepair(t *testing.T) {
 			"stage session_wait acquired", "candidate c1", "gate form pass c1", "gate loop pass c1", "request complete",
 		})
 	})
+}
+
+// The first reply fails the form check, and both repairs repeat it. The client gets the first reply, so the saved
+// request has the outcome unrepaired, and the last candidate keeps reject. The reply has a tool call, so the turn
+// stays open until the final answer.
+func TestRecordAnUnrepairedDelivery(t *testing.T) {
+	dataDir := t.TempDir()
+	numberPath := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "read", Arguments: `{"path":7}`}},
+	}}
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		if call <= 3 {
+			return wireResponse(200, engineWire(t, numberPath, "tool_calls", openai.Usage{}, false)), nil
+		}
+		return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+	})
+
+	delivered := readClient(t, x.post(recordRequest(t, false, "Read main.go.", 0)).Body.String(), false)
+	if !reflect.DeepEqual(delivered.message.ToolCalls, numberPath.ToolCalls) {
+		t.Fatalf("the client got %+v, want the first reply", delivered.message.ToolCalls)
+	}
+	sessionDirs, _ := filepath.Glob(filepath.Join(dataDir, "sessions", "*"))
+	if _, err := os.Stat(filepath.Join(sessionDirs[0], "record")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the turn ended at the delivered tool call: %v", err)
+	}
+	x.post(recordRequest(t, false, "Read main.go.", 1))
+
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate form repair c1", "repair form 1 c2", "candidate c2",
+		"gate form repair c2", "repair form 2 c3", "candidate c3", "gate form reject c3", "request unrepaired",
+		"stage session_wait acquired", "candidate c1", "gate form pass c1", "request complete",
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != "not_verified" || !slices.Equal(eventSummaries(turns[0].Events), want) {
+		t.Fatalf("saved turns %+v, want one not_verified turn with the events %q", turns, want)
+	}
 }
 
 // checkRepairRecord runs a turn with one repair and checks its saved events, and the live events, against want.

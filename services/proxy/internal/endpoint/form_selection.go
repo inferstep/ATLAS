@@ -25,6 +25,7 @@ type formRun struct {
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
 	repair     string                // The kind of the next repair: form or loop.
+	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
 func (run *formRun) progress(stage string, number int, reasoning string) error {
@@ -43,7 +44,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		candidate, err := run.generate(ctx, body, first, stage, number)
 		first = nil
 		if err != nil {
-			return run.generationFailed(ctx, number, originalFailures, err)
+			return run.generationFailed(ctx, number, original, originalFailures, err)
 		}
 		failures, err := run.check(&candidate)
 		if err != nil {
@@ -63,7 +64,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
 		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
 			run.decide(repairKind(f), "reject", number)
-			return formCandidate{}, formError(f)
+			return run.withoutRepair(original, originalFailures[0], f)
 		}
 		run.decide(repairKind(f), "repair", number)
 		var ok bool
@@ -114,13 +115,25 @@ func (run *formRun) gate(gate, decision string, number int) {
 	})
 }
 
-// A failed private repair must not hide why the reply was not delivered. A departed client needs no report.
-func (run *formRun) generationFailed(ctx context.Context, number int, originalFailures []gates.Failure, err error) (formCandidate, error) {
+// A failed first generation is an engine error. A failed repair generation leaves the request without a repair.
+// A departed client needs no reply.
+func (run *formRun) generationFailed(ctx context.Context, number int, original formCandidate, originalFailures []gates.Failure, err error) (formCandidate, error) {
 	if number == 1 || ctx.Err() != nil {
 		return formCandidate{}, err
 	}
 	run.Logger.Warn("form repair failed", "request_id", run.id, "error", err)
-	return formCandidate{}, formError(originalFailures[0])
+	return run.withoutRepair(original, originalFailures[0], originalFailures[0])
+}
+
+// withoutRepair ends a request that has no accepted repair. The client gets the first reply, as with the
+// checks off: it runs the tool, and the next request holds a real result. A first reply that failed the
+// loop check is not a complete reply, so the client gets the last check failure as an error.
+func (run *formRun) withoutRepair(original formCandidate, first, last gates.Failure) (formCandidate, error) {
+	if first.Check == "loop" {
+		return formCandidate{}, formError(last)
+	}
+	run.unrepaired = true
+	return original, nil
 }
 
 // checkCalls is the repeated-call check. The loop gate has no error path, so a test replaces it to force an internal error.
