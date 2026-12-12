@@ -559,7 +559,7 @@ func Run() {
 	log.SetOutput(logsafe.Writer{W: out})
 
 	addr := ":" + proxyPort
-	log.Printf("ATLAS Proxy v3.1.7 starting on %s", addr)
+	log.Printf("ATLAS Proxy v3.1.8 starting on %s", addr)
 	log.Printf("  Inference: %s", inferenceURL)
 	log.Printf("  Geometric Lens: %s", lensURL)
 	log.Printf("  Sandbox: %s", sandboxURL)
