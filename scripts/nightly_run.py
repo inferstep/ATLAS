@@ -499,7 +499,8 @@ def compose(args) -> list:
     files = [part for name in ["docker-compose.yml", *args.compose_file] for part in ("-f", str(tree / name))]
     # The images that a run for one commit built come last, so they hold. That file is written by the run itself.
     files += ["-f", str(args.own_images)] if args.own_images else []
-    return ["docker", "compose", "-p", PROJECT, "--project-directory", str(tree), "--env-file", str(args.dir / "run.env"), *files]
+    return ["docker", "compose", "--profile", "reference-client", "-p", PROJECT,
+            "--project-directory", str(tree), "--env-file", str(args.dir / "run.env"), *files]
 
 
 def as_compose_reads(value: str) -> str:

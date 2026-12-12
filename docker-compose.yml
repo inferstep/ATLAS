@@ -246,7 +246,8 @@ services:
       - sandbox-net
 
   # --- Sandbox (isolated code execution) ---
-  sandbox:
+  sandbox: &sandbox
+    profiles: [reference-client]
     # host.docker.internal is a Docker Desktop convenience and does NOT
     # resolve on stock Linux Docker, so the documented "point ATLAS at a
     # host-native llama-server" recipe silently failed there and users had to
@@ -412,6 +413,7 @@ services:
   # (or `ATLAS_PROJECT_DIR=/path/to/proj docker compose up`) BEFORE bringing
   # the stack up — the bind mount is fixed for the container's lifetime.
   atlas-proxy:
+    profiles: [reference-client]
     # host.docker.internal is a Docker Desktop convenience and does NOT
     # resolve on stock Linux Docker, so the documented "point ATLAS at a
     # host-native llama-server" recipe silently failed there and users had to
@@ -578,8 +580,53 @@ services:
       - atlas
       - sandbox-net
 
+  atlas-endpoint:
+    profiles: [endpoint]
+    image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-proxy:${ATLAS_IMAGE_TAG:-latest}
+    build:
+      context: ./services/proxy
+    command: ["atlas-endpoint"]
+    restart: unless-stopped
+    user: "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"
+    group_add: ["1001"]
+    mem_limit: ${ATLAS_PROXY_MEM:-256m}
+    stop_grace_period: 15s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - HOME=/data/endpoint
+      - ATLAS_PROXY_HOST=0.0.0.0
+      - ATLAS_PROXY_PORT=8090
+      - ATLAS_INFERENCE_URL=http://llama-server:8080
+    volumes:
+      - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
+      - endpoint-data:/data/endpoint
+    ports:
+      - "127.0.0.1:${ATLAS_PROXY_PORT:-8090}:8090"
+    depends_on:
+      llama-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - atlas
+      - sandbox-net
+
+  scratch-sandbox:
+    <<: *sandbox
+    profiles: [endpoint]
+    volumes: []
+    ports: []
+    networks:
+      sandbox-net:
+        aliases: [sandbox]
+
 volumes:
   v3-telemetry:
+  endpoint-data:
 
 networks:
   atlas:

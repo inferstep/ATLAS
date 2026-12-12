@@ -427,6 +427,7 @@ def test_the_stack_has_a_name_and_ports_of_its_own_and_the_driver_and_the_tests_
     compose_calls = [call["args"] for call in calls if call["tool"] == "docker" and "compose" in call["args"]]
     assert compose_calls, "the run called compose not once"
     for args in compose_calls:
+        assert args[args.index("--profile") + 1] == "reference-client"
         assert args[args.index("-p") + 1] == "atlas-nightly"
         assert args[args.index("--env-file") + 1] == str(night.dir / "run.env")
         assert args[args.index("-f") + 1] == str(night.dir / "tree" / "docker-compose.yml")

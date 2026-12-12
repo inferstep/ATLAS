@@ -1071,7 +1071,7 @@ ensure_repo_and_env() {
         # docker compose need. A user-supplied .env (e.g. with only an
         # ATLAS_IMAGE_TAG override) will fail downstream without them.
         local missing=()
-        for key in ATLAS_MODELS_DIR ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_CTX_SIZE; do
+        for key in ATLAS_MODELS_DIR ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_CTX_SIZE COMPOSE_PROFILES; do
             grep -q "^${key}=" .env || missing+=("$key")
         done
         if [[ ${#missing[@]} -gt 0 ]]; then
