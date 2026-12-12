@@ -131,6 +131,40 @@ func TestFailedChecks(t *testing.T) {
 	}
 }
 
+// A failed check stays in the open turn after a row that the client writes itself. A typed row ends the turn.
+func TestClientRowKeepsTheOpenTurn(t *testing.T) {
+	const clientRow = "Your last response hit the output token limit (stop reason: length). " +
+		"Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
+	withClientRows := openCode
+	withClientRows.ClientRows = []string{"Your last response hit the output token limit"}
+	for _, test := range []struct {
+		name       string
+		lastRow    string
+		tools      Tools
+		wantState  State
+		wantFailed []int
+	}{
+		{"client row, with the list", clientRow, withClientRows, Failed, []int{4}},
+		{"client row, without the list", clientRow, openCode, None, nil},
+		{"typed row, with the list", "Thanks. That is all.", withClientRows, None, nil},
+		{"typed row, without the list", "Thanks. That is all.", openCode, None, nil},
+	} {
+		messages := []openai.Message{
+			user("Fix the area."),
+			call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully."),
+			call("r", "shell", "command", "python3 -m pytest test_shapes.py"), result("r", "1 failed, 2 passed in 0.03s"),
+			{Role: "assistant", Content: json.RawMessage(`"One test still"`)},
+			user(test.lastRow),
+		}
+		if got := CheckedState(messages, test.tools); got != test.wantState {
+			t.Errorf("%s: got state %q, want %q", test.name, got, test.wantState)
+		}
+		if got := FailedChecks(messages, test.tools); !slices.Equal(got, test.wantFailed) {
+			t.Errorf("%s: got failed checks %v, want %v", test.name, got, test.wantFailed)
+		}
+	}
+}
+
 func user(text string) openai.Message {
 	content, _ := json.Marshal(text)
 	return openai.Message{Role: "user", Content: content}

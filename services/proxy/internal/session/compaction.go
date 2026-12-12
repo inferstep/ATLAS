@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 // CompactionRules come from the client profile. The zero value recognizes no compaction.
@@ -53,6 +54,11 @@ func (s *Store) IsSummaryRequest(messages []openai.Message) bool {
 	return s.compaction.isSummaryRequest(messages)
 }
 
+// ClientRows gives the starts of the user rows that the client writes itself, from the compaction rules of the store.
+func (s *Store) ClientRows() []string {
+	return s.compaction.ClientRows
+}
+
 func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		return false
@@ -65,11 +71,8 @@ func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 
 // writtenByClient tells if the client wrote the user row: a summary prompt, a checkpoint or a row of ClientRows.
 func (r CompactionRules) writtenByClient(message openai.Message) bool {
-	text := messageText(message)
-	clientRow := slices.ContainsFunc(r.ClientRows, func(row string) bool {
-		return row != "" && strings.HasPrefix(text, row)
-	})
-	return clientRow || r.isSummaryRequest([]openai.Message{message}) || (r.Checkpoint != "" && strings.HasPrefix(text, r.Checkpoint))
+	return transcript.ClientWritten(message, r.ClientRows) || r.isSummaryRequest([]openai.Message{message}) ||
+		(r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
 }
 
 // RecordUserFacts records the first user row of the path as the pinned request and each later user row as a correction.

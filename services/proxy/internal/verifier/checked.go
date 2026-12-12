@@ -26,12 +26,16 @@ const (
 
 // Tools names the tools of the client. OpenCode 2.2.7 changes files with "write" and "edit",
 // and runs commands with "shell" (scripts/research/client_results.py).
+// ClientRows comes from the same client profile: it names no tool, but it tells where the open turn starts.
 type Tools struct {
 	Change []string
 	Shell  string
+	// ClientRows holds the starts of the user rows that the client writes itself. Such a row does not end
+	// the open turn. With nil, each user row is a typed row.
+	ClientRows []string
 }
 
-// CheckedState gives the checked state of the open turn: the messages after the last user message.
+// CheckedState gives the checked state of the open turn: the messages after the last typed user message.
 // Only client tool results set the state. The words of the model never do.
 func CheckedState(messages []openai.Message, tools Tools) State {
 	checks, _ := checkTurn(messages, tools)
@@ -57,7 +61,7 @@ type turnChecks map[string]*checkRun
 
 // checkTurn also gives the index in messages of each failed check result (FailedChecks).
 func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
-	start := lastUserMessage(messages) + 1
+	start := lastTypedMessage(messages, tools.ClientRows) + 1
 	turn := messages[start:]
 	history := transcript.Derive(turn, transcript.AgentTurn, nil)
 	checks := turnChecks{}
@@ -156,9 +160,10 @@ func namesTestOf(word, file string) bool {
 	return regexp.MustCompile(`(^|[._-])` + regexp.QuoteMeta(stem) + `([._-]|$)`).MatchString(name)
 }
 
-func lastUserMessage(messages []openai.Message) int {
+// lastTypedMessage gives the index of the last user row that the client did not write itself, or -1.
+func lastTypedMessage(messages []openai.Message, clientRows []string) int {
 	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == "user" {
+		if messages[i].Role == "user" && !transcript.ClientWritten(messages[i], clientRows) {
 			return i
 		}
 	}

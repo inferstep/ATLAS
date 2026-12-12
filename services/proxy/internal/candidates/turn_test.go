@@ -3,9 +3,11 @@ package candidates
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
@@ -39,6 +41,42 @@ func TestTurnPositionOnTheRecordedTurn(t *testing.T) {
 			t.Errorf("request %d: got %+v, want stage %q, failed %v, stop %v",
 				row.Request, got, row.Stage, row.Failed, row.Stop)
 		}
+	}
+}
+
+// The test joins two recordings in code: the turn up to its first failed check, and then the cut reply
+// and the row that the client wrote after it. That row keeps the position when the client profile lists it.
+func TestTurnPositionAfterAClientRow(t *testing.T) {
+	var failedRuns, cutReply struct {
+		Messages []openai.Message `json:"messages"`
+	}
+	readJSON(t, recording+"17.json", &failedRuns)
+	readJSON(t, "../../../../tests/conformance/opencode/2.2.7-two-tasks/03.json", &cutReply)
+	var rows []struct {
+		Messages int   `json:"messages"`
+		Failed   []int `json:"failed"`
+	}
+	readJSON(t, recording+"positions.json", &rows)
+	var prefix []openai.Message
+	for _, row := range rows {
+		if len(row.Failed) > 0 {
+			prefix = failedRuns.Messages[:row.Messages]
+			break
+		}
+	}
+	messages := slices.Concat(prefix, cutReply.Messages[5:7])
+	tools := verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+	want := TurnPosition(prefix, tools)
+	if len(want.Failed) == 0 {
+		t.Fatal("the recorded turn has no failed check")
+	}
+
+	if got := TurnPosition(messages, tools); len(got.Failed) != 0 {
+		t.Errorf("without the list: got failed checks %v, want none", got.Failed)
+	}
+	tools.ClientRows = profiles.Compaction.ClientRows
+	if got := TurnPosition(messages, tools); !reflect.DeepEqual(got, want) {
+		t.Errorf("with the list: got %+v, want %+v", got, want)
 	}
 }
 
