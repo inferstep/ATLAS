@@ -55,6 +55,7 @@ GROUPS = {
         "tests/infrastructure/sandbox/test_scratch_isolation.py",)),
     "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 7, (
         "tests/infrastructure/test_pipeline_connections.py",
+        # This file is last: its client adds a session to the store, and the file above reads the newest turns.
         "tests/infrastructure/test_guide_with_a_client.py")),
 }
 SHOWN = 5
