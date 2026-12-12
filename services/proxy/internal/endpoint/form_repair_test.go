@@ -63,15 +63,15 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 	defer events.Default.Unsubscribe(sub)
 	response := x.post(request)
 	got := readClient(t, response.Body.String(), stream)
-	wantCalls := success
+	// A repair that passes goes to the client with the call identifiers of the first reply.
+	want, wantFinish, wantTokens, wantCalls, outcome := repairMessage(fixedArgs), "tool_calls", 5*success, success, "complete"
 	if success == 0 {
-		wantCalls = 3
-		if got.finish != "" || len(got.message.ToolCalls) != 0 || !strings.Contains(got.failure, "length failed at call 2") {
-			t.Fatal("missing length diagnostic")
-		}
-	} else if !reflect.DeepEqual(got.message.ToolCalls, repairMessage(fixedArgs).ToolCalls) ||
-		got.finish != "tool_calls" || got.usage == nil || got.usage.CompletionTokens != 5*success {
-		t.Fatal("wrong selected reply or usage")
+		// No repair passes: the client gets the first reply, as with the checks off.
+		want, wantFinish, wantTokens, wantCalls, outcome = repairMessage(cutArgs), "length", 5, 3, "unrepaired"
+	}
+	if response.Code != http.StatusOK || got.failure != "" || !reflect.DeepEqual(got.message.ToolCalls, want.ToolCalls) ||
+		got.message.Content != nil || got.finish != wantFinish || got.usage == nil || got.usage.CompletionTokens != wantTokens {
+		t.Fatalf("status %d, failure %q, finish %q: wrong delivered reply or usage", response.Code, got.failure, got.finish)
 	}
 	if len(x.generations) != wantCalls {
 		t.Fatalf("generations = %d", len(x.generations))
@@ -80,23 +80,12 @@ func checkRepairExchange(t *testing.T, stream bool, success int) {
 		remaining := []int{45, 35}[i]
 		checkRepairPrompt(t, body, request, remaining)
 	}
-	checkRepairLog(t, x.log.String(), levelDowns(t, sub), wantCalls-1, got.failure)
+	checkRepairLog(t, x.log.String(), levelDowns(t, sub), wantCalls-1, outcome)
 	checkStoredMessages(t, storeDir, got)
-	if success == 0 {
-		again := x.post(request)
-		if len(x.generations) != wantCalls+1 || !strings.Contains(again.Body.String(), "length failed") {
-			t.Fatal("unanswered retry reset spent repairs")
-		}
-	}
 }
 
-func checkRepairLog(t *testing.T, log string, downs, repairs int, failure string) {
+func checkRepairLog(t *testing.T, log string, downs, repairs int, outcome string) {
 	t.Helper()
-
-	outcome := "complete"
-	if failure != "" {
-		outcome = "reported"
-	}
 	final := fmt.Sprintf(`"repairs":%d,"outcome":"%s"`, repairs, outcome)
 	if !strings.Contains(log, `"check":"length"`) || !strings.Contains(log, final) || downs != 0 {
 		t.Fatal("wrong repair log")
@@ -173,8 +162,11 @@ func TestRepairCannotChangeTheOperation(t *testing.T) {
 					}
 					return wireResponse(200, engineWire(t, msg, "tool_calls", openai.Usage{CompletionTokens: 1}, stream)), nil
 				})
-				got := readClient(t, x.post(repairRequest(t, stream)).Body.String(), stream)
-				if len(x.generations) != 3 || !strings.Contains(got.failure, "scope") || len(got.message.ToolCalls) != 0 {
+				w := x.post(repairRequest(t, stream))
+				got := readClient(t, w.Body.String(), stream)
+				// Both repairs fail the scope check, so the client gets the first reply and no part of a repair.
+				if len(x.generations) != 3 || w.Code != http.StatusOK || got.failure != "" || got.finish != "tool_calls" ||
+					!reflect.DeepEqual(got.message.ToolCalls, repairMessage(cutArgs).ToolCalls) {
 					t.Fatal("unsafe repair reached client")
 				}
 			})
@@ -276,7 +268,7 @@ func TestRegisteredValidatorFault(t *testing.T) {
 	}
 }
 
-func TestRegisteredRefusedRepairReportsOriginalCheck(t *testing.T) {
+func TestRegisteredRefusedRepairDeliversFirstReply(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		for _, status := range []int{http.StatusBadRequest, http.StatusServiceUnavailable} {
 			t.Run(fmt.Sprintf("stream=%t/status=%d", stream, status), func(t *testing.T) {
@@ -296,17 +288,16 @@ func checkRefusedRepair(t *testing.T, stream bool, status int) {
 	})
 	w := x.post(repairRequest(t, stream))
 	got := readClient(t, w.Body.String(), stream)
-	if !strings.Contains(got.failure, "length failed at call 2") || len(got.message.ToolCalls) != 0 || got.finish != "" {
-		t.Fatalf("client got failure %q, %d calls, finish %q", got.failure, len(got.message.ToolCalls), got.finish)
-	}
-	if !stream && w.Code != http.StatusBadGateway {
-		t.Errorf("status = %d, want 502", w.Code)
+	// The engine refused the repair request, so the client gets the first reply, as with the checks off.
+	if w.Code != http.StatusOK || got.failure != "" || got.finish != "length" || got.usage == nil || got.usage.CompletionTokens != 5 ||
+		!reflect.DeepEqual(got.message.ToolCalls, repairMessage(cutArgs).ToolCalls) {
+		t.Fatalf("status %d, failure %q, %d calls, finish %q", w.Code, got.failure, len(got.message.ToolCalls), got.finish)
 	}
 	if len(x.generations) != 2 {
 		t.Fatalf("generations = %d, want 2", len(x.generations))
 	}
 	log := x.log.String()
-	if !strings.Contains(log, `"msg":"form repair failed"`) || !strings.Contains(log, `"outcome":"reported"`) {
+	if !strings.Contains(log, `"msg":"form repair failed"`) || !strings.Contains(log, `"repairs":1,"outcome":"unrepaired"`) {
 		t.Error("missing repair failure log")
 	}
 	if strings.Contains(log, "private") || strings.Contains(log, "engine detail") {
@@ -368,9 +359,13 @@ func TestRepairUsesReportedZeroAndStopsOnMissingUsage(t *testing.T) {
 		x := scriptedRoute(t, true, nil, func(int, *http.Request) (*http.Response, error) { return wireResponse(200, bad), nil })
 		body := bytes.Replace(repairRequest(t, stream), []byte("max_completion_tokens"), []byte("max_tokens"), 1)
 		body = bytes.Replace(body, []byte(`"include_usage":true`), []byte(`"include_usage":false`), 1)
-		got := readClient(t, x.post(body).Body.String(), stream)
-		if len(x.generations) != tc.calls || got.failure != "check required failed at call 2" {
-			t.Fatalf("wrong budget or client failure %q", got.failure)
+		w := x.post(body)
+		got := readClient(t, w.Body.String(), stream)
+		// With a reported zero, two repairs repeat the call. With no usage, no repair starts.
+		// In both cases the client gets the first reply, as with the checks off.
+		if len(x.generations) != tc.calls || w.Code != http.StatusOK || got.failure != "" || got.finish != "tool_calls" ||
+			!reflect.DeepEqual(got.message.ToolCalls, msg.ToolCalls) {
+			t.Fatalf("%d generations, status %d, failure %q, finish %q", len(x.generations), w.Code, got.failure, got.finish)
 		}
 		if counted {
 			if !bytes.Contains(x.generations[1], []byte(`"max_tokens":50`)) || !bytes.Contains(x.generations[1], []byte("/path")) {

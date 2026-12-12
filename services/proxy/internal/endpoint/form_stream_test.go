@@ -63,7 +63,9 @@ func checkInterruptedRepair(t *testing.T) {
 	<-done
 	<-retried
 	got := readClient(t, second.Body.String(), true)
-	if len(x.generations) != 4 || x.probes != 2 || !strings.Contains(got.failure, "length failed") || got.finish != "" || len(got.message.ToolCalls) > 0 {
+	// The retry has one repair left. That repair is cut again, so the client gets the first reply of the retry.
+	if len(x.generations) != 4 || x.probes != 2 || got.failure != "" || got.finish != "length" ||
+		!reflect.DeepEqual(got.message.ToolCalls, repairMessage(cutArgs).ToolCalls) {
 		t.Fatal("queued retry did not stop after one remaining repair")
 	}
 }
