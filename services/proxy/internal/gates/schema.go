@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -78,12 +77,7 @@ func failureOrder(a, b *jsonschema.ValidationError) int {
 	)
 }
 
-// Array indexes compare as numbers, so /2 comes before /10.
+// The shorter segment comes first, so the array index /2 comes before /10.
 func compareSegment(a, b string) int {
-	x, errX := strconv.Atoi(a)
-	y, errY := strconv.Atoi(b)
-	if errX == nil && errY == nil {
-		return cmp.Compare(x, y)
-	}
-	return strings.Compare(a, b)
+	return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b))
 }
