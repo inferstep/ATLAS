@@ -547,6 +547,8 @@ python3 scripts/eval/verifier_bench_inputs.py tests/fixtures/verifier-bench
 
 It prints the count of labelled requests and one count for each reason that a request has no label.
 Add `--labels FILE` to write one JSON line for each labelled request.
+Add `--jobs FILE` to write one JSON line for each stored work reply, with its job and the label of that job.
+The [failure report](../../docs/reports/4.0/verifier-failure-report.md) uses the jobs. The registered labels do not use them.
 On a private output folder of `phase0.py`, keep `FILE` in that private folder.
 
 Replay one stored run of arm A with its stored replies. The replay needs docker for the client and the grader.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The inputs of the verifier bench (experiment L3): a label for each stored work request of Phase 0.
 
-  verifier_bench_inputs.py RECORDS [--labels FILE]
+  verifier_bench_inputs.py RECORDS [--labels FILE] [--jobs FILE]
 
 RECORDS is an output folder of phase0.py, with runs.jsonl and requests/<run>.jsonl.
 The command prints the counts as one JSON object. --labels also writes one JSON line
-for each request that has a label. It needs no model, no endpoint, no docker and no GPU.
+for each request that has a label. --jobs also writes one JSON line for each stored work reply,
+with its job, and prints the labels of each job. It needs no model, no endpoint, no docker and no GPU.
 
 The label of a work request is the grade of the work folder after the actions of its
 reply. Only a conclusive grade at the correct point gives a label:
@@ -17,12 +18,23 @@ reply. Only a conclusive grade at the correct point gives a label:
 For a task with obligations, the label is the "outcome" of the grade. It tests only the
 obligations of the messages that the client got before that request.
 Each other request gets one reason, and each reason has its own count.
+
+The jobs came after the registered run, to find why it failed (docs/reports/4.0/verifier-failure-report.md).
+They do not change the labels of --labels. The job of a reply is the first that applies:
+- summary: the request asks for a summary. Good if the client accepted the summary, bad if it then
+  sent its repair prompt. This label does not test the facts of the summary.
+- cut reply: the reply stopped at the output limit. No label.
+- middle step: the reply has a tool call. The label is step_reason of verifier_step_screen.py.
+- claim: the reply has text and the stop reason "stop", so it says that the work is complete.
+  The label is the grade of the work folder at the claim.
+- empty reply: all others. No label.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -31,6 +43,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from grading import CONCLUSIVE, GraderState, read_grader_state
 from phase0_relay import ENGINE_CALL, dicts, reply_parts
+from verifier_bench_rules import text_of
+from verifier_step_screen import BAD, GOOD, read_runs, reply_output, step_reason
 
 SIDE_CALL = "side call: it has no tools, so it has no action"
 ENGINE = "engine call of an endpoint"
@@ -43,13 +57,32 @@ UNCHECKED = "no check of the folder after the request"
 GRADER_ERROR = "the check of the folder gave no verdict"
 WRITE_TOOLS = ("write", "edit")  # the tools of the client (OpenCode 2.2.7) that write a file
 
+SUMMARY, CUT_REPLY, MIDDLE_STEP = "summary", "cut reply", "middle step"
+CLAIM, EMPTY_REPLY = "claim", "empty reply"
+NOT_LABELLED = "this job has no label"
+NO_ANSWER = "the client sent no request after the summary"
+# The prompts of the client (OpenCode 2.2.7) that ask for a summary, as in
+# services/proxy/internal/endpoint/profiles/compaction.go. The client sends the last one to repair a summary.
+REPAIR_PROMPT = "The previous response did not fill in the required summary template"
+SUMMARY_PROMPTS = ("You MUST summarize the conversation", "Update the existing checkpoint in the conversation above",
+                   REPAIR_PROMPT)
+# The chat template markup of a second call inside the arguments of a call: the end of the first call, if it
+# is there, and the start of the second one.
+# shortcut: arguments that only quote this markup are also split, read the JSON first if a task edits chat templates
+SECOND_CALL = re.compile(r"(?:<tool_call\|>.*?)?<\|tool_call>call:([\w.-]+)(?=\{)", re.DOTALL)
+
 
 def main(argv=None) -> int:
     args = parse_args(argv)
     rows, counts, labels = read_records(Path(args.records))
+    report = summary(rows, counts, labels)
     if args.labels:
         Path(args.labels).write_text("".join(json.dumps(item) + "\n" for item in labels))
-    print(json.dumps(summary(rows, counts, labels), indent=1))
+    if args.jobs:
+        jobs = [line for row, requests in read_runs(Path(args.records), "", {}) for line in reply_jobs(row, requests)]
+        Path(args.jobs).write_text("".join(json.dumps(line) + "\n" for line in jobs))
+        report.update(job_counts(jobs))
+    print(json.dumps(report, indent=1))
     return 0
 
 
@@ -111,8 +144,12 @@ def no_label_reason(record: dict, later: list, sessions: int) -> str:
 
 def graded_by_next_request(record: dict, later: list) -> bool:
     """True if the grade is the check that the next work request of the same session made when it arrived."""
-    following = next((r for r in later if r["kind"] == "work" and r.get("session") == record.get("session")), None)
+    following = next_work_request(record, later)
     return following is not None and following.get("observed") == record.get("grade")
+
+
+def next_work_request(record: dict, later: list):
+    return next((r for r in later if r["kind"] == "work" and r.get("session") == record.get("session")), None)
 
 
 def before(record: dict):
@@ -136,6 +173,91 @@ def tool_names(reply: str) -> list:
     return names
 
 
+# The jobs of the stored replies.
+
+def reply_jobs(row: dict, requests: list) -> list:
+    """The job of each stored work reply of one run. "label" is good, bad or the reason for no label."""
+    sessions = len({r.get("session") for r in requests if r["kind"] == "work"})
+    results = {m.get("tool_call_id"): text_of(m) for r in requests for m in r["body"].get("messages", [])
+               if m.get("role") == "tool"}
+    earlier_calls, folder_passed, lines = set(), False, []
+    for place, record in enumerate(requests):
+        if record["kind"] != "work" or "reply" not in record:
+            continue
+        later = requests[place + 1:]
+        folder_passed = folder_passed or before(record) == "pass"
+        calls = tool_calls(record["reply"])
+        actions = {(name, arguments) for _, name, arguments in calls}
+        job, l3_reason = job_of(record), no_label_reason(record, later, sessions)
+        if l3_reason == NOT_DELIVERED:
+            label = l3_reason
+        elif job == SUMMARY:
+            label = summary_label(record, later)
+        elif job == MIDDLE_STEP:
+            found = [results.get(call_id) for call_id, _, _ in calls]
+            label = step_reason(row, record, found, folder_passed, bool(earlier_calls & actions))
+        elif job == CLAIM:
+            label = l3_reason or (GOOD if record["grade"]["outcome"] == "pass" else BAD)
+        else:
+            label = NOT_LABELLED
+        earlier_calls |= actions
+        lines.append({"run": row["run"], "task": row["task"], "request": record["request"], "job": job, "label": label,
+                      "double_call": len(calls) > len(reply_output(record["reply"])["tool_calls"]),
+                      "in_t3": not l3_reason})
+    return lines
+
+
+def job_of(record: dict) -> str:
+    """What a stored work reply does. It reads the stored record only."""
+    output = reply_output(record["reply"])
+    if last_user_text(record).startswith(SUMMARY_PROMPTS):
+        return SUMMARY
+    if record.get("finish_reason") == "length":
+        return CUT_REPLY
+    if output["tool_calls"]:
+        return MIDDLE_STEP
+    if output["content"].strip() and record.get("finish_reason") == "stop":
+        return CLAIM
+    return EMPTY_REPLY
+
+
+def last_user_text(record: dict) -> str:
+    texts = [text_of(m) for m in record["body"]["messages"] if m.get("role") == "user"]
+    return texts[-1] if texts else ""
+
+
+def summary_label(record: dict, later: list) -> str:
+    """The client accepted the summary if its next request goes on with the work."""
+    following = next_work_request(record, later)
+    if following is None:
+        return NO_ANSWER
+    return BAD if last_user_text(following).startswith(REPAIR_PROMPT) else GOOD
+
+
+def tool_calls(reply: str) -> list:
+    """(id, name, arguments) of each tool call of a reply. A call whose arguments hold the markup of a second
+    call is two calls. The client got it as one call, so the second one has no id and no result."""
+    calls = []
+    for call in reply_output(reply)["tool_calls"]:
+        name, arguments = call["function"]["name"], call["function"]["arguments"]
+        second = SECOND_CALL.search(arguments)
+        if second is None:
+            calls.append((call["id"], name, arguments))
+        else:
+            calls += [(call["id"], name, arguments[:second.start()]),
+                      (None, second.group(1), arguments[second.end():])]
+    return calls
+
+
+def job_counts(jobs: list) -> dict:
+    """The labels of each job, for the replies of T3 (the replies with a label of L3) and for the other replies."""
+    counts = {"t3_jobs": {}, "other_jobs": {}}
+    for line in jobs:
+        labels = counts["t3_jobs" if line["in_t3"] else "other_jobs"].setdefault(line["job"], Counter())
+        labels[line["label"]] += 1
+    return counts
+
+
 def summary(rows: list, counts: Counter, labels: list) -> dict:
     return {"runs": len(rows), "runs_with_an_error": sum(row["status"] != "ok" for row in rows),
             "tasks": len({row["task"] for row in rows}),
@@ -150,6 +272,7 @@ def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("records", help="the output folder of phase0.py")
     ap.add_argument("--labels", default="", help="write one JSON line for each labelled request to this file")
+    ap.add_argument("--jobs", default="", help="write one JSON line for each stored work reply to this file")
     return ap.parse_args(argv)
 
 
