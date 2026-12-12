@@ -1,6 +1,7 @@
 // The client container has no network. This process gives the client one
-// address for the model, 127.0.0.1:8080, and sends each connection to the
-// socket of the relay, which phase0.py mounts at /relay/sock.
+// address for the model on 127.0.0.1, and sends each connection to the
+// socket of the relay, which phase0.py mounts at /relay/sock. RELAY_PORT
+// names another port than 8080.
 const net = require("node:net");
 
 net.createServer((client) => {
@@ -8,4 +9,4 @@ net.createServer((client) => {
   client.pipe(relay).pipe(client);
   client.on("error", () => relay.destroy());
   relay.on("error", () => client.destroy());
-}).listen(8080, "127.0.0.1");
+}).listen(Number(process.env.RELAY_PORT || 8080), "127.0.0.1");

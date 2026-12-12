@@ -1,0 +1,15 @@
+{
+  "providers": {
+    "atlas": {
+      "name": "ATLAS",
+      "type": "llamacpp",
+      "base_url": "http://127.0.0.1:<port>/v1",
+      "api_key": "$(cat '<key-path>')"
+    }
+  },
+  "models": {
+    "large": {
+      "model": "test-model"
+    }
+  }
+}

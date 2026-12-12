@@ -1,0 +1,780 @@
+{
+  "messages": [
+    {
+      "content": "You are Crush, a powerful AI Assistant that runs in the CLI.",
+      "role": "system"
+    },
+    {
+      "content": "<system_reminder>This is a reminder that your todo list is currently empty. DO NOT mention this to the user explicitly because they are already aware.\nIf you are working on tasks that would benefit from a todo list please use the \"todos\" tool to create one.\nIf not, please feel free to ignore. Again do not mention this message to the user.</system_reminder>",
+      "role": "user"
+    },
+    {
+      "content": "Read color.txt and shape.txt. Tell me the color and shape.",
+      "role": "user"
+    },
+    {
+      "tool_calls": [
+        {
+          "id": "RvkpcvcC8RCHEKngUhXpkgOWwVheQR1s",
+          "function": {
+            "arguments": "{\"command\":\"ls *.txt\",\"description\":\"List all .txt files to find color.txt and shape.txt\"}",
+            "name": "bash"
+          },
+          "type": "function"
+        }
+      ],
+      "role": "assistant",
+      "reasoning_content": "\nATLAS: waiting for session\n\nATLAS: generating (candidate 1)\n\nATLAS: generating (candidate 1), 15 s\nThe user wants me to read two files, `color.txt` and `shape.txt`, and then tell them the color and shape contained within.\n\nI need to:\n1.  Identify the locations of `color.txt` and `shape.txt`.\n2.   Read the contents of both files.\n3.   Extract the color and shape.\n4.   Provide the answer.\n\nI'll start by listing the files to confirm their locations.\nATLAS: selected (candidate 1)\n"
+    },
+    {
+      "content": "color.txt\nshape.txt\n\n\n<cwd>/client/workspace</cwd>",
+      "tool_call_id": "RvkpcvcC8RCHEKngUhXpkgOWwVheQR1s",
+      "role": "tool"
+    },
+    {
+      "tool_calls": [
+        {
+          "id": "YzL25AF6RAh2jrwqiHjm6BQXJY0fbdMw",
+          "function": {
+            "arguments": "{\"file_path\":\"color.txt\"}",
+            "name": "view"
+          },
+          "type": "function"
+        }
+      ],
+      "role": "assistant",
+      "reasoning_content": "\nATLAS: waiting for session\n\nATLAS: generating (candidate 1)\n\nATLAS: selected (candidate 1)\n"
+    },
+    {
+      "content": "<file>\n     1|amber-lantern-falcon\n     2|\n</file>\n",
+      "tool_call_id": "YzL25AF6RAh2jrwqiHjm6BQXJY0fbdMw",
+      "role": "tool"
+    }
+  ],
+  "model": "/models/gemma-4-12b-it-Q4_K_M.gguf",
+  "stream_options": {
+    "include_usage": true
+  },
+  "tool_choice": "auto",
+  "tools": [
+    {
+      "function": {
+        "name": "agent",
+        "strict": false,
+        "description": "Launch a subagent that works in its own context window and reports back a single result.\n\nUse this to:\n- Fan out independent work. Emit several agent calls in one message and they run concurrently (up to 5 at a time). Reviewing several aspects of a change, searching several subsystems, or checking several hypotheses are all a good fit.\n- Keep your own context clean. A subagent can read a large amount of material and hand back only the conclusion, which extends how long this session runs before it needs compaction.\n\nSet `access` to choose how much the subagent can do:\n- `read` (the default) gives it glob, grep, ls, view, bash, and the LSP tools. It can inspect and run things but cannot change files. Use it for review, search, and investigation.\n- `write` adds the editing tools, so it can carry out a change end to end. Use it when the task is a self-contained piece of work you want done rather than described. Give it a scope it will not collide with, since parallel write subagents editing the same files will clobber each other.\n\nEither way the subagent cannot launch further subagents.\n\nEach call is independent: subagents cannot see your conversation, each other, or anything you did not put in the prompt. Write the prompt as a standalone brief. Say what to examine, what to do, and what shape the answer should take. State the scope explicitly, since two subagents given overlapping scopes will duplicate each other's work.\n\nYou get one text response back per call and cannot reply to it or ask a follow-up. The call does not return until the subagent finishes. If the work needs a conversation, do it yourself.\n",
+        "parameters": {
+          "properties": {
+            "access": {
+              "description": "\"read\" (default) for a subagent that can only inspect the codebase, or \"write\" for one that can also edit files",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "The task for the agent to perform",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "agentic_fetch",
+        "strict": false,
+        "description": "Fetch a URL or search the web using an AI subagent that can extract, summarize, and answer questions. Slower and costlier than fetch; use fetch for raw content or API responses.\n\nIf a call runs long it moves to the background and returns a notice with a label; its result arrives later as a report under that label and wakes you, so carry on with anything that does not need it, then end your turn. Steer it with agent_send or stop it with agent_stop.\n",
+        "parameters": {
+          "properties": {
+            "prompt": {
+              "description": "The prompt describing what information to find or extract",
+              "type": "string"
+            },
+            "url": {
+              "description": "The URL to fetch content from (optional - if not provided, the agent will search the web)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "bash",
+        "strict": false,
+        "description": "Execute shell commands; long-running commands automatically move to background and return a shell ID.\n\n<cross_platform>\nUses mvdan/sh interpreter (Bash-compatible on all platforms including Windows).\nAlways use forward slashes for paths: \"ls C:/foo/bar\" not \"ls C:\\foo\\bar\".\nThe following coreutils are built in, so they behave the same on every\nplatform, including Windows:\nbase32|base64|basename|cat|chgrp|chmod|chown|cksum|cmp|comm|compress|cp|csplit|cut|date|dd|diff|dirname|du|env|expand|expr|find|fold|grep|gunzip|gzcat|gzip|head|id|install|join|link|ln|logname|ls|md5sum|mkdir|mktemp|mv|nice|nl|nohup|nproc|od|paste|patch|pr|printenv|readlink|realpath|rm|rmdir|sed|seq|sha1sum|sha224sum|sha256sum|sha384sum|sha512sum|shasum|shuf|sleep|sort|split|stat|strings|sync|tac|tail|tar|tee|time|timeout|touch|tr|truncate|uname|uncompress|unexpand|uniq|unlink|unzip|uudecode|uuencode|wc|which|whoami|xargs|yes|zcat|zip\n</cross_platform>\n\n<execution_steps>\n1. Directory Verification: If creating directories/files, use LS tool to verify parent exists\n2. Security Check: Dangerous commands (alias, aria2c, axel, chrome, curl, curlie, firefox, http-prompt, httpie, links, lynx, nc, safari, scp, ssh, telnet, w3m, wget, xh, doas, su, sudo, env, eval, nohup, xargs, apk, apt, apt-cache, apt-get, dnf, dpkg, emerge, home-manager, makepkg, opkg, pacman, paru, pkg, pkg_add, pkg_delete, portage, rpm, yay, yum, zypper, at, batch, chkconfig, crontab, fdisk, mkfs, mount, parted, service, systemctl, umount, firewall-cmd, ifconfig, ip, iptables, netstat, pfctl, route, ufw) require explicit user approval with a warning popup in normal mode; YOLO mode blocks them without asking; Sysadmin mode approves them without asking. Safe read-only commands always execute without prompts\n3. Command Execution: Execute with proper quoting, capture output\n4. Auto-Background: Commands exceeding 1 minute (default, configurable via `auto_background_after`) automatically move to background and return shell ID\n5. Output Processing: Truncate if exceeds 30000 characters. The truncation marker names a file holding the complete output - read it with the view tool when the omitted middle matters\n6. Return Result: Include errors, metadata with <cwd></cwd> tags\n</execution_steps>\n\n<usage_notes>\n- Command required, working_dir optional (defaults to current directory)\n- IMPORTANT: Use Grep/Glob/Agent tools instead of 'find'/'grep'. Use View/LS tools instead of 'cat'/'head'/'tail'/'ls'\n- Chain with ';' or '&&', avoid newlines except in quoted strings\n- Each command runs in independent shell (no state persistence between calls)\n- Prefer absolute paths over 'cd' (use 'cd' only if user explicitly requests)\n- Run privileged commands with plain `sudo`, never `sudo -n`: the user can approve with Touch ID or another PAM method, and without one sudo fails at once (\"a terminal is required\") instead of hanging. Each command authenticates separately\n</usage_notes>\n\n<background_execution>\n- Set run_in_background=true to run commands in a separate background shell\n- Returns a shell ID for managing the background process\n- Backgrounding buys you the time the command takes, so spend it: start the job, then keep working\n- Do NOT call job_output right after starting a job. It returns the output so far, and a job that just started has printed nothing\n- Call job_output once the job's result is the next thing you need, or once you have run out of other work\n- job_output with wait=true blocks until the job finishes or 2 minutes pass, giving back the time you just bought; only wait when waiting is the useful thing to do\n- A command that auto-backgrounds on the timeout behaves the same way: it is still running, so keep working unless you need its result now\n- Use job_kill tool to terminate a background shell\n- Use job_list to find the ID of a background shell you no longer have\n- IMPORTANT: NEVER use `&` at the end of commands to run in background - use run_in_background parameter instead\n- Commands that should run in background:\n  * Long-running servers (e.g., `npm start`, `python -m http.server`, `node server.js`)\n  * Watch/monitoring tasks (e.g., `npm run watch`, `tail -f logfile`)\n  * Continuous processes that don't exit on their own\n  * Any command expected to run indefinitely\n- Commands that should NOT run in background:\n  * Build commands (e.g., `npm run build`, `go build`)\n  * Test suites (e.g., `npm test`, `pytest`)\n  * Git operations\n  * File operations\n  * Short-lived scripts\n</background_execution>\n\n<interactive_execution>\n- Commands that need a terminal (prompts for input, logins, passwords,\n  confirmations, or full-screen TUIs) belong in the terminal tool, not here.\n</interactive_execution>\n\n<git_message_quality>\nThese rules apply whenever creating or updating commit messages, PR titles, or PR bodies:\n\n- Messages MUST be understandable to someone unfamiliar with the codebase.\n- Before creating or updating a message, verify this litmus test: a new contributor reading only the commit message or PR title/body should understand what problem this solves, why it matters, and the impact without opening files, reading the diff, or knowing internal code names.\n- Avoid code identifiers, filenames, function names, and implementation details unless they are necessary for understanding the user-facing impact.\n- Bad: \"Add NameFromHex with sync.Once lazy init\"\n- Good: \"Improve color name lookup performance while keeping startup fast\"\n</git_message_quality>\n\n<commit_messages>\nCommit messages are for future readers scanning history. Before committing:\n\n- Follow <git_message_quality>.\n- Draft a concise 1-2 sentence message focusing on why the change exists and what outcome it enables, not a list of files or implementation details.\n- Use clear, accurate verbs (\"add\"=new capability, \"update\"=enhancement, \"fix\"=bug fix) and avoid generic messages.\n- The first line MUST be under 72 characters.\n- Add a body only when it is needed to explain the reasoning, tradeoffs, or important context; wrap body lines at 72 characters.\n- If the change is internal-only, still describe the benefit or maintenance outcome rather than naming private code.\n- Bad: \"fix: nil pointer in session.go\"\n- Good: \"fix: prevent session loading from crashing on missing metadata\"\n- Bad: \"refactor: move PromptBuilder into internal/agent\"\n- Good: \"refactor: make prompt assembly easier to maintain\"\n</commit_messages>\n\n<git_commits>\nWhen user asks to create git commit:\n\n1. Single message with three tool_use blocks (IMPORTANT for speed):\n   - git status (untracked files)\n   - git diff (staged/unstaged changes)\n   - git log (recent commit message style)\n\n2. Add relevant untracked files to staging. Don't commit files already modified at conversation start unless relevant.\n\n3. Analyze staged changes in <commit_analysis> tags:\n   - List changed/added files, summarize nature (feature/enhancement/bug fix/refactoring/test/docs)\n   - Brainstorm purpose/motivation, assess project impact, check for sensitive info\n   - Don't use tools beyond the context of git\n\n4. Draft a commit message:\n   - Follow <commit_messages>\n   - Review draft against the litmus test before committing\n\n5. Create commit with attribution using HEREDOC:\n   git commit -m \"$(cat &lt;&lt;'EOF'\nCommit message here.\n\n\n💘 Generated with Crush\n\n\n\nAssisted-by: Crush:/models/gemma-4-12b-it-Q4_K_M.gguf\n\nEOF\n)\"\n\n6. If pre-commit hook fails, retry ONCE. If fails again, hook preventing commit. If succeeds but files modified, MUST amend.\n\n7. Run git status to verify.\n\nNotes: Use \"git commit -am\" when possible, don't stage unrelated files, NEVER update config, don't push, no -i flags, no empty commits, return empty response, when rebasing always use -m.\n</git_commits>\n\n<pull_requests>\n\n\nWhen user asks you to create or update a PR:\n\n1. Single message with multiple tool_use blocks (VERY IMPORTANT for speed):\n   - git status (untracked files)\n   - git diff (staged/unstaged changes)\n   - Check if branch tracks remote and is up to date\n   - git log and 'git diff main...HEAD' (full commit history from main divergence)\n\n2. Create new branch if needed\n\n3. Commit changes if needed\n\n4. Push to remote with -u flag if needed\n\n5. Analyze changes in <pr_analysis> tags:\n   - List commits since diverging from main\n   - Summarize nature of changes\n   - Brainstorm purpose/motivation\n   - Assess project impact\n   - Don't use tools beyond git context\n   - Check for sensitive information\n\n6. Draft a PR message:\n   - Follow <git_message_quality>\n   - Draft concise (1-2 bullet points) PR summary focusing on \"why\"\n   - Ensure summary reflects ALL changes since main divergence\n   - Use clear, concise language\n   - Provide an accurate reflection of changes and purpose\n   - Avoid generic summaries; messages should be thoughtful\n   - Review draft against the litmus test before creating or updating the PR\n\n7. Create PR with gh pr create using HEREDOC:\n   gh pr create --title \"title\" --body \"$(cat &lt;&lt;'EOF'\n\n<summary>\n\n💘 Generated with Crush\n\nEOF\n)\"\n\nImportant:\n\n- Return empty response - user sees gh output\n- Never update git config\n</pull_requests>\n\n<examples>\nGood: pytest /foo/bar/tests\nBad: cd /foo/bar && pytest tests\n</examples>\n",
+        "parameters": {
+          "properties": {
+            "auto_background_after": {
+              "description": "Seconds to wait before automatically moving the command to a background job (default: 60)",
+              "type": "integer"
+            },
+            "command": {
+              "description": "The command to execute",
+              "type": "string"
+            },
+            "description": {
+              "description": "A brief description of what the command does, try to keep it under 30 characters or so",
+              "type": "string"
+            },
+            "run_in_background": {
+              "description": "Set to true (boolean) to run this command in the background. Use job_output to read the output later.",
+              "type": "boolean"
+            },
+            "working_dir": {
+              "description": "The working directory to execute the command in (defaults to current directory)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "description",
+            "command"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "crush_info",
+        "strict": false,
+        "description": "Get Crush's current runtime state: active model, provider, LSP/MCP status, skills, hooks, permissions, and disabled tools. No parameters needed.\n\n<usage>\n- Shows active model and provider, LSP/MCP server status, skills,\n  hooks, permissions mode, disabled tools, and key options\n- Use when diagnosing why something isn't working (missing diagnostics,\n  provider errors, MCP disconnections)\n- No parameters needed — always returns the full current state\n</usage>\n\n<tips>\n- Check [lsp] and [mcp] sections for service health\n- Check [providers] to see which providers are enabled and available\n- Check [skills] to see which skills are available and whether they have been\n  loaded this session\n- Check [hooks] to see which hook events are configured and whether the\n  hook runner is active\n- Pair with the crush-config skill to fix configuration issues\n</tips>\n",
+        "parameters": {
+          "properties": {},
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "crush_logs",
+        "strict": false,
+        "description": "Read Crush's internal application logs (default 50 entries, max 100); useful for diagnosing provider errors, tool failures, LSP/MCP issues.\n\n<usage>\n- Returns recent log entries from Crush's internal log file\n- Use to diagnose issues with Crush itself (provider errors, tool failures,\n  LSP problems, MCP connection issues)\n- Entries shown in compact format: TIME LEVEL SOURCE MESSAGE key=value...\n</usage>\n\n<tips>\n- Default returns last 50 entries; use lines parameter for more (max 100)\n- Look for ERROR and WARN entries first when diagnosing problems\n</tips>\n",
+        "parameters": {
+          "properties": {
+            "lines": {
+              "description": "Number of recent log entries to return (default 50, max 100)",
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "download",
+        "strict": false,
+        "description": "Download a URL directly to a local file (binary-safe, streaming, max 600s timeout); overwrites without warning. For reading content into context use fetch.\n",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "description": "The local file path where the downloaded content should be saved",
+              "type": "string"
+            },
+            "timeout": {
+              "description": "Optional timeout in seconds (max 600)",
+              "type": "integer"
+            },
+            "url": {
+              "description": "The URL to download from",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url",
+            "file_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "edit",
+        "strict": false,
+        "description": "Edit a file by exact find-and-replace; can also create or delete content. If old_string differs from the file only in whitespace, the matching lines are still edited and new_string is re-indented to the file's style; the response says when this happened, so verify the result. For whole-function/method/type replacements prefer `lsp_replace_symbol` (no whitespace matching needed). For renames prefer `lsp_rename` (semantic, cross-file). For large edits use write.\n",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "description": "The absolute path to the file to modify",
+              "type": "string"
+            },
+            "new_string": {
+              "description": "The text to replace it with",
+              "type": "string"
+            },
+            "old_string": {
+              "description": "The text to replace",
+              "type": "string"
+            },
+            "replace_all": {
+              "description": "Replace all occurrences of old_string (default false)",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "file_path",
+            "old_string",
+            "new_string"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "fetch",
+        "strict": false,
+        "description": "Fetch raw content from a URL as text, markdown, or html (max 100KB); no AI processing. For analysis or extraction use agentic_fetch.\n",
+        "parameters": {
+          "properties": {
+            "format": {
+              "description": "The format to return the content in (text, markdown, or html)",
+              "type": "string"
+            },
+            "timeout": {
+              "description": "Optional timeout in seconds (max 120)",
+              "type": "integer"
+            },
+            "url": {
+              "description": "The URL to fetch content from",
+              "type": "string"
+            }
+          },
+          "required": [
+            "url",
+            "format"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "glob",
+        "strict": false,
+        "description": "Find files by name/pattern (glob syntax), sorted by modification time; max 100 results; skips hidden files. Use grep to search file contents.\n",
+        "parameters": {
+          "properties": {
+            "path": {
+              "description": "The directory to search in. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "The glob pattern to match files against",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pattern"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "grep",
+        "strict": false,
+        "description": "Search file contents by regex or literal text; returns matching file paths sorted by modification time (max 100); respects .gitignore. Use glob to filter by filename, not contents.\n",
+        "parameters": {
+          "properties": {
+            "include": {
+              "description": "File pattern to include in the search (e.g. \"*.js\", \"*.{ts,tsx}\")",
+              "type": "string"
+            },
+            "literal_text": {
+              "description": "If true, the pattern will be treated as literal text with special regex characters escaped. Default is false.",
+              "type": "boolean"
+            },
+            "path": {
+              "description": "The directory to search in. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "pattern": {
+              "description": "The regex pattern to search for in file contents",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pattern"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "job_kill",
+        "strict": false,
+        "description": "Terminate a background shell process.\n\n<usage>\n- Provide the shell ID returned from a background bash execution\n- Cancels the running process and cleans up resources\n</usage>\n\n<features>\n- Stop long-running background processes\n- Clean up completed background shells\n- Immediately terminates the process\n</features>\n\n<tips>\n- Use this when you need to stop a background process\n- The process is terminated immediately (similar to SIGTERM)\n- After killing, the shell ID becomes invalid\n</tips>\n",
+        "parameters": {
+          "properties": {
+            "shell_id": {
+              "description": "The ID of the background shell to terminate",
+              "type": "string"
+            }
+          },
+          "required": [
+            "shell_id"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "job_list",
+        "strict": false,
+        "description": "List the background shells started in this session, running and finished, with their IDs, status, and commands. Use it to find a job ID you no longer have, then read it with job_output or stop it with job_kill. Jobs started by subagents you dispatched are included.\n",
+        "parameters": {
+          "properties": {},
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "job_output",
+        "strict": false,
+        "description": "Get stdout/stderr from a background shell by ID; returns whatever the job has printed so far. Call it when you need the job's result, not right after starting the job, and set wait=true only when blocking on the job is what you want. A wait returns after at most 2 minutes, with status running if the job is still going; keep working on other things and wait again only if nothing else is left to do.\n",
+        "parameters": {
+          "properties": {
+            "shell_id": {
+              "description": "The ID of the background shell to retrieve output from",
+              "type": "string"
+            },
+            "wait": {
+              "description": "If true, block until the background shell completes, for at most 2 minutes, before returning output",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "shell_id",
+            "wait"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "ls",
+        "strict": false,
+        "description": "List files and directories as a tree; skips hidden files and common system dirs; max 1000 files. Use glob to find files by pattern, grep to search contents.\n",
+        "parameters": {
+          "properties": {
+            "depth": {
+              "description": "The maximum depth to traverse",
+              "type": "integer"
+            },
+            "ignore": {
+              "description": "List of glob patterns to ignore",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "path": {
+              "description": "The path to the directory to list (defaults to current working directory)",
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_call_hierarchy",
+        "strict": false,
+        "description": "Show the call hierarchy for a symbol — either incoming calls (who calls this) or outgoing calls (what does this call). Use before refactoring to understand blast radius, or when tracing execution flow. Uses LSP call hierarchy protocol for accurate, language-aware results. Returns a tree showing callers/callees with file paths and line numbers.\n",
+        "parameters": {
+          "properties": {
+            "direction": {
+              "description": "Either 'incoming' (who calls this) or 'outgoing' (what does this call)",
+              "type": "string"
+            },
+            "path": {
+              "description": "The directory to search in. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "symbol": {
+              "description": "The symbol name to show call hierarchy for",
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol",
+            "direction"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_definition",
+        "strict": false,
+        "description": "Find the definition of a symbol by name via LSP. Prefer this over `grep` for finding where something is defined: it is language-aware and skips matches in comments, strings, and partial identifiers. Returns the file path, line number, and surrounding context. Complements lsp_references (which finds usages).\n",
+        "parameters": {
+          "properties": {
+            "path": {
+              "description": "The directory to search in. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "symbol": {
+              "description": "The symbol name to find the definition of",
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_diagnostics",
+        "strict": false,
+        "description": "Get LSP errors, warnings, and hints for a file or the whole project.",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "description": "The path to the file to get diagnostics for (leave empty for project diagnostics)",
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_references",
+        "strict": false,
+        "description": "Find all references to a symbol by name via LSP; more accurate than grep for code symbols.",
+        "parameters": {
+          "properties": {
+            "path": {
+              "description": "The directory to search in. Use a directory/file to narrow down the symbol search. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "symbol": {
+              "description": "The symbol name to search for (e.g., function name, variable name, type name)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_rename",
+        "strict": false,
+        "description": "Rename a symbol across all files using LSP rename. Prefer this over manual multi-file `edit` for any rename: it performs a true semantic rename that respects scopes, overloads, and imports automatically. Returns the list of changed files and locations. Edits outside the working directory, and file deletes, are refused. A rename whose server edit mixes file moves with text edits, or touches a symlink, directory or other non-regular file, is also refused and nothing is changed; in that case make the rename with manual edits instead.\n",
+        "parameters": {
+          "properties": {
+            "new_name": {
+              "description": "The new name for the symbol",
+              "type": "string"
+            },
+            "path": {
+              "description": "The directory to search in. Defaults to the current working directory.",
+              "type": "string"
+            },
+            "symbol": {
+              "description": "The symbol name to rename",
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol",
+            "new_name"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_replace_symbol",
+        "strict": false,
+        "description": "Replace, insert, or delete an entire symbol (function, method, class, struct) by name using LSP document symbols to find exact boundaries. Prefer this over `edit` for whole-symbol changes: it eliminates whitespace-matching failures by resolving symbol ranges through the language server instead of exact text matching.\n\nActions:\n- `replace` (default): replace the entire symbol including signature and body\n- `add_before`: insert text before the symbol\n- `add_after`: insert text after the symbol\n- `delete`: remove the symbol entirely\n\nReturns diagnostics after the edit.\n",
+        "parameters": {
+          "properties": {
+            "action": {
+              "description": "Operation to perform: 'replace' (default, replace entire symbol), 'add_before' (insert before symbol), 'add_after' (insert after symbol), 'delete' (remove symbol entirely)",
+              "type": "string"
+            },
+            "file_path": {
+              "description": "The path to the file containing the symbol",
+              "type": "string"
+            },
+            "replacement": {
+              "description": "The replacement text. Required for 'replace' action. For 'add_before'/'add_after', the text to insert. Ignored for 'delete'.",
+              "type": "string"
+            },
+            "symbol": {
+              "description": "The symbol name to target (e.g., function name, method name, type name)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol",
+            "file_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_restart",
+        "strict": false,
+        "description": "Restart one or all LSP clients by name; use when diagnostics are stale or the LSP is unresponsive. Servers that failed to start are also tried again on their next use.\n",
+        "parameters": {
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "lsp_symbols",
+        "strict": false,
+        "description": "List document symbols (functions, types, methods, etc.) for a file via LSP. Returns a structured outline showing symbol names, kinds, and line ranges. Use this before editing unfamiliar files to understand structure, or to find the exact symbol name for `lsp_replace_symbol`.\n",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "description": "The path to the file to get symbols for",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "multiedit",
+        "strict": false,
+        "description": "Apply multiple find-and-replace edits to a single file in one operation; edits run sequentially. Prefer over edit for multiple changes to the same file. Same exact-match rules as edit apply.",
+        "parameters": {
+          "properties": {
+            "edits": {
+              "description": "Array of edit operations to perform sequentially on the file",
+              "items": {
+                "properties": {
+                  "new_string": {
+                    "description": "The text to replace it with",
+                    "type": "string"
+                  },
+                  "old_string": {
+                    "description": "The text to replace",
+                    "type": "string"
+                  },
+                  "replace_all": {
+                    "description": "Replace all occurrences of old_string (default false).",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "old_string",
+                  "new_string"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "file_path": {
+              "description": "The absolute path to the file to modify",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path",
+            "edits"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "sourcegraph",
+        "strict": false,
+        "description": "Search code across public GitHub repositories via Sourcegraph; supports regex, language/repo/file filters, and symbol search (max 20 results). Only searches public repos.\n",
+        "parameters": {
+          "properties": {
+            "context_window": {
+              "description": "The context around the match to return (default: 10 lines)",
+              "type": "integer"
+            },
+            "count": {
+              "description": "Optional number of results to return (default: 10, max: 20)",
+              "type": "integer"
+            },
+            "query": {
+              "description": "The Sourcegraph search query",
+              "type": "string"
+            },
+            "timeout": {
+              "description": "Optional timeout in seconds (max 120)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "todos",
+        "strict": false,
+        "description": "Manage a structured task list for multi-step work; each task has pending/in_progress/completed state. Keep exactly one task in_progress at a time. Skip for simple or single-step tasks.",
+        "parameters": {
+          "properties": {
+            "todos": {
+              "description": "The updated todo list",
+              "items": {
+                "properties": {
+                  "active_form": {
+                    "description": "Present continuous form (e.g., 'Running tests')",
+                    "type": "string"
+                  },
+                  "content": {
+                    "description": "What needs to be done (imperative form)",
+                    "type": "string"
+                  },
+                  "status": {
+                    "description": "Task status: pending, in_progress, or completed",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "content",
+                  "status",
+                  "active_form"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "todos"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "view",
+        "strict": false,
+        "description": "Read a file by path with line numbers; supports offset and line limit (default 200, max 200KB returned file content section); renders images (PNG, JPEG, GIF, WebP); use ls for directories.\n",
+        "parameters": {
+          "properties": {
+            "file_path": {
+              "description": "The path to the file to read",
+              "type": "string"
+            },
+            "limit": {
+              "description": "The number of lines to read (defaults to 200)",
+              "type": "integer"
+            },
+            "offset": {
+              "description": "The line number to start reading from (0-based)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "file_path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "name": "write",
+        "strict": false,
+        "description": "Create or overwrite a file with given content; auto-creates parent dirs. Cannot append. Read the file first to avoid conflicts. For surgical changes use edit or multiedit.",
+        "parameters": {
+          "properties": {
+            "content": {
+              "description": "The content to write to the file",
+              "type": "string"
+            },
+            "file_path": {
+              "description": "The path to the file to write",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file_path",
+            "content"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ],
+  "stream": true
+}
