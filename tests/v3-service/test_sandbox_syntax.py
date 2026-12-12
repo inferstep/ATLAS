@@ -654,6 +654,26 @@ def test_typescript_counts_only_syntax_diagnostics(tmp_path, monkeypatch):
     assert sandbox._syntax_check_impl("typescript", "const x = 1;\n", tmp_path) == [crashed]
 
 
+def test_typescript_counts_jsx_syntax_errors(tmp_path, monkeypatch):
+    sandbox = _load_sandbox_module()
+    # The check gives no --jsx option, so tsc says this for each correct .tsx file too.
+    about_the_option = "a.tsx(1,24): error TS17004: Cannot use JSX unless the '--jsx' flag is provided."
+    syntax_errors = [
+        "a.tsx(1,24): error TS2657: JSX expressions must have one parent element.",
+        "a.tsx(1,32): error TS17000: JSX attributes must only be assigned a non-empty 'expression'.",
+        "a.tsx(1,33): error TS17002: Expected corresponding JSX closing tag for 'div'.",
+        "a.tsx(1,30): error TS17008: JSX element 'b' has no corresponding closing tag.",
+        "a.tsx(1,23): error TS17014: JSX fragment has no corresponding closing tag.",
+        "a.tsx(1,30): error TS17015: Expected corresponding closing tag for JSX fragment.",
+    ]
+    said = "\n".join([about_the_option, *syntax_errors])
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", _ended(sandbox, "completed", returncode=2, stdout=said))
+
+    errors = sandbox._syntax_check_impl("typescript", "export const A = () => <div>hi</span>;\n", tmp_path, "a.tsx")
+
+    assert errors == syntax_errors
+
+
 _requires_javac = pytest.mark.skipif(not _runs("javac", "-version"), reason="javac not available")
 _requires_kotlinc = pytest.mark.skipif(not _runs("kotlinc", "-version"), reason="kotlinc not available")
 

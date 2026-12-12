@@ -173,13 +173,17 @@ def _javascript_syntax_errors(code: str, workspace: Path, filename: Optional[str
 # else it reports about one file checked alone is about what that file refers
 # to: a sibling module or a package it cannot see (TS2307), types (TS2322),
 # strictness (TS7006). A few 1xxx codes are about compiler options, not the
-# text, and are left out too.
+# text, and are left out too. JSX syntax errors have codes of their own: two
+# elements without a parent (2657), an empty attribute value (17000), and tags
+# that do not match (the others). Their neighbour TS17004 is about the --jsx
+# option, and each correct .tsx file gets it here.
 _TS_ERROR_RE = re.compile(r"error TS(\d+)")
 _TS_OPTION_CODES = {1208, 1259, 1343, 1375, 1378, 1470, 1479}
+_TS_JSX_SYNTAX_CODES = {2657, 17000, 17002, 17008, 17014, 17015}
 
 
 def _is_ts_syntax_code(code: int) -> bool:
-    return 1000 <= code < 2000 and code not in _TS_OPTION_CODES
+    return code in _TS_JSX_SYNTAX_CODES or (1000 <= code < 2000 and code not in _TS_OPTION_CODES)
 
 
 def _typescript_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
