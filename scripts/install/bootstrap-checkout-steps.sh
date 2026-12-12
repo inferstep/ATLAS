@@ -362,10 +362,24 @@ start_compose() {
     fi
     log_ok "All images pulled."
 
+    # `up` leaves the containers of a profile that .env does not select
+    # running, and they hold the host ports that the selected profile needs.
+    local all_services selected_services left_out=()
+    all_services=$($DC --profile '*' config --services) || die "docker compose config failed."
+    selected_services=$($DC config --services) || die "docker compose config failed."
+    mapfile -t left_out < <(comm -23 <(sort <<<"$all_services") <(sort <<<"$selected_services"))
+    # `rm` with no service name removes every container, so it runs only
+    # with names.
+    if [[ ${#left_out[@]} -gt 0 ]]; then
+        log_info "Removing the containers of the profile that .env does not select…"
+        $DC rm --stop --force "${left_out[@]}" >"$ATLAS_RUN_DIR/atlas-compose-rm.log" 2>&1 \
+            || die "docker compose rm failed. Log: $ATLAS_RUN_DIR/atlas-compose-rm.log"
+    fi
+
     log_info "Starting containers…"
     echo
     # `up -d` keeps a running container, which would never see a new token.
-    local up_args=(-d)
+    local up_args=(-d --remove-orphans)
     if [[ -n "${SERVICE_TOKEN_IS_NEW:-}" ]]; then
         up_args+=(--force-recreate)
     fi

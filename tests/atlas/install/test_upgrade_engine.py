@@ -399,6 +399,65 @@ def test_the_upgrade_says_what_it_did(tmp_path, monkeypatch, capsys, result, las
     assert capsys.readouterr().out.splitlines()[-1] == last_line
 
 
+ALL_SERVICES = "llama-server\nsandbox\natlas-proxy\natlas-endpoint\nscratch-sandbox\n"
+ENDPOINT_SERVICES = "llama-server\natlas-endpoint\nscratch-sandbox\n"
+
+
+def _record_compose(monkeypatch, upgrade, selected_services, rm_exit=0):
+    """Replace Compose: it answers the two service lists, and returns each command that it gets."""
+    commands = []
+
+    def check_output(cmd, **kwargs):
+        commands.append(cmd)
+        return ALL_SERVICES if "--profile" in cmd else selected_services
+
+    def call(cmd, **kwargs):
+        commands.append(cmd)
+        return rm_exit if "rm" in cmd else 0
+
+    monkeypatch.setattr(upgrade.compose_config, "command", lambda root, args: ["docker", "compose", *args])
+    monkeypatch.setattr(upgrade.subprocess, "check_output", check_output)
+    monkeypatch.setattr(upgrade.subprocess, "call", call)
+    return commands
+
+
+def test_the_up_step_first_removes_the_containers_of_the_profile_that_is_not_selected(tmp_path, monkeypatch):
+    from atlas.commands import upgrade
+    commands = _record_compose(monkeypatch, upgrade, selected_services=ENDPOINT_SERVICES)
+
+    upgrade._default_steps().up(str(tmp_path))
+
+    assert commands == [
+        ["docker", "compose", "--profile", "*", "config", "--services"],
+        ["docker", "compose", "config", "--services"],
+        ["docker", "compose", "rm", "--stop", "--force", "atlas-proxy", "sandbox"],
+        ["docker", "compose", "up", "-d", "--remove-orphans"],
+    ]
+
+
+def test_the_up_step_removes_nothing_when_each_service_is_selected(tmp_path, monkeypatch):
+    from atlas.commands import upgrade
+    commands = _record_compose(monkeypatch, upgrade, selected_services=ALL_SERVICES)
+
+    upgrade._default_steps().up(str(tmp_path))
+
+    assert commands == [
+        ["docker", "compose", "--profile", "*", "config", "--services"],
+        ["docker", "compose", "config", "--services"],
+        ["docker", "compose", "up", "-d", "--remove-orphans"],
+    ]
+
+
+def test_a_failed_removal_stops_the_up_step_before_the_start(tmp_path, monkeypatch):
+    from atlas.commands import upgrade
+    commands = _record_compose(monkeypatch, upgrade, selected_services=ENDPOINT_SERVICES, rm_exit=1)
+
+    with pytest.raises(eng.UpgradeError):
+        upgrade._default_steps().up(str(tmp_path))
+
+    assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "atlas-proxy", "sandbox"]
+
+
 PROFILE_NOTE = "added COMPOSE_PROFILES=reference-client to .env"
 
 
