@@ -82,9 +82,9 @@ def last_timings(reply):
     return timings
 
 
+CHAT_PATH = "/v1/chat/completions"
 # The engine paths that the endpoint uses. The recorder sends a request only to one of these constants.
-ENGINE_PATHS = {path: path for path in (
-    "/health", "/props", "/v1/models", "/tokenize", "/apply-template", "/v1/chat/completions")}
+ENGINE_PATHS = {path: path for path in ("/health", "/props", "/v1/models", "/tokenize", "/apply-template", CHAT_PATH)}
 
 
 class Recorder(BaseHTTPRequestHandler):
@@ -112,7 +112,7 @@ class Recorder(BaseHTTPRequestHandler):
                 reply += chunk
                 self.wfile.write(chunk)
                 self.wfile.flush()
-        if path == "/v1/chat/completions":
+        if path == CHAT_PATH:
             self.server.rows.append(self.row(json.loads(body), last_timings(reply), started, time.monotonic()))
 
     def row(self, request, timings, started, ended):
@@ -143,7 +143,7 @@ class Client:
     def send(self, session, body):
         headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
                    SESSION_HEADER: f"{self.run_id}-{session}"}
-        request = Request(self.endpoint_url + "/v1/chat/completions", data=json.dumps(body).encode(), headers=headers)
+        request = Request(self.endpoint_url + CHAT_PATH, data=json.dumps(body).encode(), headers=headers)
         with urlopen(request, timeout=600) as response:
             response.read()
 
