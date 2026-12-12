@@ -26,7 +26,7 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, asdict
-from typing import Optional, List, Dict, Tuple
+from typing import Optional, List, Dict, Sequence, Tuple
 
 from atlas import compose as compose_config
 from atlas.commands import tier
@@ -446,8 +446,8 @@ def _compose_ps(project_dir: str) -> List[Dict]:
     return services
 
 
-def check_containers(services: List[Dict], start_hint: str = "docker compose up -d"
-                     ) -> List[CheckResult]:
+def check_containers(services: List[Dict], start_hint: str = "docker compose up -d",
+                     expected: Sequence[str] = tuple(EXPECTED_SERVICES)) -> List[CheckResult]:
     if not services:
         return [CheckResult("containers", "fail",
             f"no containers found — run `{start_hint}` first",
@@ -455,7 +455,7 @@ def check_containers(services: List[Dict], start_hint: str = "docker compose up 
 
     found = {s.get("Service", s.get("Name", "")): s for s in services}
     results: List[CheckResult] = []
-    for name in EXPECTED_SERVICES:
+    for name in expected:
         svc = found.get(name)
         if svc is None:
             results.append(CheckResult(f"container/{name}", "fail",
@@ -1328,14 +1328,9 @@ def _check_host_runtime(_add, atlas_root: str) -> None:
         _add(_check_metal_native(atlas_root))
 
 
-def _check_stack(_add, atlas_root: str) -> List[Dict]:
-    """Checks 4 to 6: the containers and, when one runs, the endpoints, the
-    internal auth and the status dimensions. Returns the compose services."""
-    # 4. Compose stack — pass atlas_root as cwd so compose finds
-    # docker-compose.yml even when doctor is invoked from elsewhere
-    # on the filesystem.
-    services = _compose_ps(atlas_root)
-
+def _check_stack(_add, atlas_root: str, services: List[Dict]) -> None:
+    """Checks 5 to 6: the containers and, when one runs, the endpoints, the
+    internal auth and the status dimensions."""
     # 5. Per-container state
     try:
         start_hint = compose_config.format_command(atlas_root, ["up", "-d"])
@@ -1354,7 +1349,6 @@ def _check_stack(_add, atlas_root: str) -> List[Dict]:
             _add(item)
         for item in check_status_dimensions():
             _add(item)
-    return services
 
 
 def _check_host_files_and_fit(_add, atlas_root: str, services: List[Dict]) -> None:
@@ -1443,7 +1437,19 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     _check_host_runtime(_add, atlas_root)
 
-    services = _check_stack(_add, atlas_root)
+    # 4. Compose stack — pass atlas_root as cwd so compose finds
+    # docker-compose.yml even when doctor is invoked from elsewhere
+    # on the filesystem.
+    services = _compose_ps(atlas_root)
+
+    # An install that `atlas serve` started gets the endpoint checks and none of
+    # the checks below. doctor_endpoint uses this module, so it is imported only here.
+    from atlas.commands import doctor_endpoint
+    if doctor_endpoint.is_endpoint_install(services):
+        doctor_endpoint.run_checks(_add, atlas_root, services)
+        return _emit(results, args, color, already_printed=not args.json)
+
+    _check_stack(_add, atlas_root, services)
 
     _check_host_files_and_fit(_add, atlas_root, services)
 
