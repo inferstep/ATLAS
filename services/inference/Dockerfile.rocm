@@ -107,7 +107,7 @@ FROM docker.io/rocm/dev-ubuntu-22.04:${ROCM_TAG}
 # inside the container. Install explicitly rather than relying on the ROCm
 # dev base image happening to ship it.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates && \
+    apt-get install -y --no-install-recommends curl ca-certificates linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/
