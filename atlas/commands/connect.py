@@ -62,7 +62,7 @@ def main(argv=None) -> int:
         if args.remove:
             _remove(args, root, profile, destination)
             return 0
-        block = _block(profile, _values(root))
+        block = _block(profile, connection_values(root))
         if args.write:
             _write(args, root, profile, destination, block)
         else:
@@ -116,7 +116,7 @@ def _destination(profile):
     return Path(destination)
 
 
-def _values(root):
+def connection_values(root):
     """The value of each placeholder. Names the fix when the install lacks one."""
     key = endpoint_key.key_path(root)
     try:

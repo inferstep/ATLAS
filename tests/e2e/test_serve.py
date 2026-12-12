@@ -1,0 +1,74 @@
+"""atlas serve against the real endpoint binary.
+
+The command runs as a user runs it, `python -m atlas serve`. The endpoint
+already runs on a fake engine. A stub docker program starts nothing, and its
+`logs` command follows the log file of that endpoint.
+"""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+from atlas.endpoint_key import key_path, read_key, write_key
+
+from .conftest import REPO
+from .test_endpoint_key import CHAT, engine, running_endpoint, send
+from .test_endpoint_key import pytestmark as needs_endpoint_binary
+
+# It finds the end of the log before it records the call, so the test knows which lines it will show.
+DOCKER = """#!/bin/sh
+cd "$(dirname "$0")/.."
+next_line=$(($(wc -l < endpoint.log) + 1))
+echo "$*" >> calls
+case "$*" in *" logs "*) exec tail -n "+$next_line" -f endpoint.log ;; esac
+"""
+
+
+def wait_for_call(calls, name):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if calls.exists() and f" {name} " in calls.read_text():
+            return
+        time.sleep(0.05)
+    raise TimeoutError(f"docker compose {name} was never called")
+
+
+@needs_endpoint_binary
+def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_file, engine):  # noqa: F811
+    (tmp_path / "docker-compose.yml").touch()
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "docker").write_text(DOCKER)
+    (tmp_path / "bin" / "docker").chmod(0o755)
+    write_key(key_path(tmp_path))
+    key = read_key(key_path(tmp_path))
+
+    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+        (tmp_path / ".env").write_text(f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={port}\n")
+        command = subprocess.Popen(
+            [sys.executable, "-m", "atlas", "serve", "--json"], cwd=tmp_path,
+            env={"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "PYTHONPATH": str(REPO)},
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            start_new_session=True)  # so that the interrupt reaches the command and its docker, as on a terminal
+        try:
+            wait_for_call(tmp_path / "calls", "logs")
+            assert send(port, CHAT, key)[0] == 200
+            assert send(port, CHAT, "wrong-key")[0] == 401
+            shown = [command.stderr.readline(), command.stderr.readline()]
+        finally:
+            os.killpg(command.pid, signal.SIGINT)
+            out, err = command.communicate(timeout=20)
+
+    assert json.loads(out) == {"base_url": f"http://127.0.0.1:{port}/v1", "key_file": str(key_path(tmp_path)),
+                               "model": "test-model", "context_limit": 8192}
+    assert [re.search(r"client request method=POST path=/v1/chat/completions status=(\d+)", line)[1]
+            for line in shown] == ["200", "401"]
+    assert "client request" not in err
+    assert "Traceback" not in err
+    assert command.returncode == 130
+    assert (tmp_path / "calls").read_text().splitlines()[-1] == (
+        "compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox")
+    assert key not in out + "".join(shown) + err
