@@ -25,6 +25,7 @@ from runtime_verification import PythonImportComparison
 from candidate_records import (INCUMBENT_INDEX, _announce_selection, _candidate_lens_payload,
                                _lens_view, _record_closes, _select_by_contract,
                                _without_retypings)
+from stage_telemetry import STAGES
 from vetoes import _call_graph_veto, _lens_veto, _structural_veto
 from pool_capture import _capture_case, _capture_pool_member
 from candidate_cases import (_consensus_winners, _evaluate_candidate, _failed_a_project_check,
@@ -56,6 +57,13 @@ def _remaining_budget_ms(start: float, cap_ms: Optional[float] = None) -> Option
     return seconds * 1000.0 - (time.time() - start) * 1000.0
 
 
+# The start values of the counts that bound a request with first_reply or turn.
+# model_calls: a run with no failed attempt sends at most 25 calls (2 for
+# self-tests, 12 for PlanSearch, 5 for DivSampling, 6 for repair), plus 15 for
+# 3 parallel calls of 5 attempts each.
+START_LIMITS = {"model_calls": 40, "candidates": 6, "repairs": 2}
+
+
 # --- The steps of a pipeline run ---------------------------------------------
 #
 # V3PipelineService._run_impl reads top to bottom as these steps.
@@ -68,7 +76,9 @@ class _RunContext:
     The request's own values, the clock, the run's emit and check_client,
     its adapters, the capture sink, the result dict the steps fill in, and
     the stage switches. `stream_stages` is True when the caller sent
-    switches: only that caller gets the stage records as events.
+    switches: only that caller gets the stage records as events. `limits` is
+    set for a request with first_reply or turn: its counts, in place of the
+    clock. `failures` is the failed attempts that the generation prompts show.
     _run_impl builds it once its setup is done; a step unpacks the fields it
     uses.
     """
@@ -95,6 +105,16 @@ class _RunContext:
     stream_stages: bool
     first_reply: Optional[Dict[str, Any]] = None
     turn: Optional[Dict[str, Any]] = None
+    limits: Optional[Dict[str, int]] = None
+    failures: List[Dict[str, str]] = dataclasses.field(default_factory=list)
+
+    def remaining_ms(self):
+        """What is left of the run's clock, or None when it has no clock."""
+        return None if self.limits is not None else _remaining_budget_ms(self.start, self.budget_ms)
+
+    def no_call_left(self):
+        """True when the run counts its model calls and has none left."""
+        return self.limits is not None and self.llm.calls_left == 0
 
 
 class _Probe(NamedTuple):
@@ -225,9 +245,10 @@ def _client_check(progress_callback, cancel_scope, task_id):
 
 
 def _new_llm(emit, start, budget_ms, cancel_scope,
-             request_identity=None):
+             request_identity=None, limits=None):
     """The run's generation adapter: it streams to emit, carries the
-    request's cancel scope and identity, and stops at the run's deadline."""
+    request's cancel scope and identity, and stops at the run's deadline, or
+    at the run's count of model calls when it has limits."""
     # The adapter refuses to start a generation that cannot finish
     # before the cap, so every phase and every loop inside one is
     # covered by a single check rather than a boundary guard each.
@@ -247,7 +268,9 @@ def _new_llm(emit, start, budget_ms, cancel_scope,
     # Assigned rather than passed to the constructor: tests substitute
     # their own LLM doubles here, and a new required kwarg would break
     # every one of them for a value only the real adapter reads.
-    if _budget_ms is not None:
+    if limits is not None:
+        llm.calls_left = limits["model_calls"]
+    elif _budget_ms is not None:
         llm.deadline = start + _budget_ms / 1000.0
     return llm
 
@@ -276,11 +299,26 @@ def _new_result(task_id):
 # the reason it was skipped. The first record of a stage is its record.
 
 
+# The stages of a counted run that cannot start without a model call. The
+# probe is not one of them: the supplied reply takes its place.
+_MODEL_STAGES = frozenset(("self_tests", "plansearch", "divsampling", "pr_cot", "refinement"))
+
+
 def _start_stage(ctx, name):
-    """True when the request leaves the stage on. Records the stage as ran,
-    or as switched off."""
+    """True when the request leaves the stage on and the stage has the model
+    call it needs. Records the stage as ran, or why it did not start."""
+    if name in _MODEL_STAGES and ctx.no_call_left():
+        _record_stage(ctx, name, "no model call left")
+        return False
     _record_stage(ctx, name, "ran")
     return ctx.stages[name]
+
+
+def _record_the_rest(ctx):
+    """The record of each stage that has none yet: the run ended before it."""
+    for name in STAGES:
+        no_call = name in _MODEL_STAGES and ctx.no_call_left()
+        _record_stage(ctx, name, "no model call left" if no_call else "not reached")
 
 
 def _record_stage(ctx, name, outcome):
@@ -415,13 +453,13 @@ def _turn_failing(turn):
 
 
 def _generation_problem(ctx):
-    """The problem text that PlanSearch and DivSampling get. For a turn
-    request, it also has the code and the error of each failed attempt,
-    oldest first, so that the new candidates do not repeat them."""
-    if ctx.turn is None:
+    """The problem text that PlanSearch and DivSampling get. It also has the
+    code and the error of each failed attempt that the run knows, oldest
+    first, so that the new candidates do not repeat them."""
+    if not ctx.failures:
         return ctx.problem
     attempts = [f"Failed attempt {n}:\n```\n{f['code']}\n```\nError:\n{f['error']}"
-                for n, f in enumerate(ctx.turn["failures"], start=1)]
+                for n, f in enumerate(ctx.failures, start=1)]
     return "\n\n".join([ctx.problem, *attempts, "Use a different approach than the failed attempts"])
 
 
@@ -482,7 +520,7 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     """Phase 2: k and the thinking tier from the CxGx gate, on the probe's
     Lens scores and the clock; a diagnostic floor may raise k. Returns
     (k, budget_tier, bf_tier)."""
-    check_client, emit, llm, start, budget_ms = ctx.check_client, ctx.emit, ctx.llm, ctx.start, ctx.budget_ms
+    check_client, emit, llm = ctx.check_client, ctx.emit, ctx.llm
     probe_energy_norm, probe_cx_calibrated, probe_scores = probe.energy_norm, probe.cx_calibrated, probe.scores
     # ===== PHASE 2: CxGx K ALLOCATION =====
     # The probe failed verification, so this task is not trivial: C(x)
@@ -506,7 +544,7 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
             gx_score=probe_scores["gx_score"],
             gx_available=probe_scores["gx_available"],
             gx_verdict=probe_scores["verdict"],
-            remaining_ms=_remaining_budget_ms(start, budget_ms),
+            remaining_ms=ctx.remaining_ms(),
             observed_llm_call_ms=getattr(llm, "avg_call_ms", 0.0),
         )
     else:
@@ -534,10 +572,12 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
 class _RunPool:
     """The selectable pool of one run from phase one on: the incumbent, when
     the caller sent one, and the generated candidates, the probe first when
-    it produced code. `probe_code` names candidate zero in the capture."""
+    it produced code. `probe_code` names candidate zero in the capture.
+    `repairs_left` is None when the run does not count its repairs."""
     incumbent: Optional[Dict[str, Any]]
     candidates: List[Dict[str, Any]]
     probe_code: str
+    repairs_left: Optional[int] = None
 
     def members(self):
         """The selectable pool: the incumbent, when the caller sent one,
@@ -549,19 +589,19 @@ class _RunPool:
 
 def _out_of_budget(ctx, reserve_ms: Optional[float] = None) -> bool:
     """True when too little of the budget is left to start more work and
-    still hand back a result.
+    still hand back a result. A counted run has no clock: its budget is the
+    model calls left.
 
     The reserve defaults to the cost of one more LLM call as observed on
     this run (x1.2) plus 10s to serialize the result, and never less than
     20s. A flat reserve does not work: the unit of work is a generation,
     so that is what has to fit.
     """
-    start, budget_ms, llm = ctx.start, ctx.budget_ms, ctx.llm
-    left = _remaining_budget_ms(start, budget_ms)
+    left = ctx.remaining_ms()
     if left is None:
-        return False
+        return ctx.no_call_left()
     if reserve_ms is None:
-        observed = getattr(llm, "avg_call_ms", 0.0) or 0.0
+        observed = getattr(ctx.llm, "avg_call_ms", 0.0) or 0.0
         reserve_ms = max(20000.0, observed * 1.2 + 10000.0)
     return left < reserve_ms
 
@@ -582,12 +622,12 @@ def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
     fallback excludes them: "executes but is wrong" is worse than an
     honest failure.
     """
-    emit, capture, result, start, budget_ms, events = (
-        ctx.emit, ctx.capture, ctx.result, ctx.start, ctx.budget_ms, ctx.events)
+    emit, capture, result, start, events = (
+        ctx.emit, ctx.capture, ctx.result, ctx.start, ctx.events)
     candidates, members, probe_code = run_pool.candidates, run_pool.members, run_pool.probe_code
     emit("budget_exhausted", reason,
          candidates=len(candidates),
-         remaining_ms=round(_remaining_budget_ms(start, budget_ms) or 0))
+         remaining_ms=round(ctx.remaining_ms() or 0))
     pool = [c for c in members() if not c.get("vetoed_by")]
     passing = _without_retypings([c for c in pool if c.get("passed")], emit)
     chosen = None
@@ -959,7 +999,9 @@ def _check_repair(ctx, failing, pr_result, repair_code, verified_sandbox, _task)
 def _refinement_affordable(ctx, failing):
     """Strategy 2's gate: the refinement loop runs only when there is a
     failing candidate and the remaining clock affords one iteration."""
-    emit, llm, start, budget_ms = ctx.emit, ctx.llm, ctx.start, ctx.budget_ms
+    if ctx.limits is not None:
+        return bool(failing)  # no clock; _start_stage looks at the calls left
+    emit, llm = ctx.emit, ctx.llm
     # Strategy 2: Refinement loop, entered only when the remaining
     # wall-clock can afford one iteration (~3 sequential LLM calls,
     # estimated at the per-call latency observed on THIS run). The
@@ -969,7 +1011,7 @@ def _refinement_affordable(ctx, failing):
     run_refinement = bool(failing)
     if run_refinement:
         est_ms = estimate_iteration_ms(getattr(llm, "avg_call_ms", 0.0))
-        remaining_ms = _remaining_budget_ms(start, budget_ms)
+        remaining_ms = ctx.remaining_ms()
         if (remaining_ms is not None
                 and not can_afford_iteration(remaining_ms, est_ms)):
             run_refinement = False
@@ -1197,7 +1239,7 @@ def _new_verifier(ctx, task_type, self_tests):
     """The run's verified_sandbox, with the trusted-oracle answer and the
     import comparison it needs, both settled before its first call."""
     sandbox, baseline_code, file_path, working_dir = ctx.sandbox, ctx.baseline_code, ctx.file_path, ctx.working_dir
-    smoke_language, start, budget_ms, check_client = ctx.smoke_language, ctx.start, ctx.budget_ms, ctx.check_client
+    smoke_language, check_client = ctx.smoke_language, ctx.check_client
     # Computed once, before verified_sandbox's first caller (the phase-0
     # probe). The phase-3 regeneration below also writes generated cases,
     # so it cannot change the answer.
@@ -1207,5 +1249,5 @@ def _new_verifier(ctx, task_type, self_tests):
     if task_type == "interactive" and smoke_language == "python" and baseline_code and file_path:
         import_comparison = PythonImportComparison(
             sandbox, baseline_code, file_path, working_dir,
-            remaining_ms=lambda: _remaining_budget_ms(start, budget_ms), check_cancel=check_client)
+            remaining_ms=ctx.remaining_ms, check_cancel=check_client)
     return _CandidateVerifier(ctx, task_type, self_tests, import_comparison, _has_trusted_oracle)

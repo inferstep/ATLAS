@@ -226,7 +226,8 @@ class RefinementLoop:
             sandbox_run: Optional[SandboxCallable] = None,
             embed_call: Optional[EmbedCallable] = None,
             code_gen: Optional[CodeGenCallable] = None,
-            task_id: str = "") -> RefinementResult:
+            task_id: str = "",
+            max_iterations: Optional[int] = None) -> RefinementResult:
         """Execute the refinement loop.
 
         Args:
@@ -238,6 +239,9 @@ class RefinementLoop:
             embed_call: Embedding callable for distance checking.
             code_gen: Code generation callable.
             task_id: Task identifier for telemetry.
+            max_iterations: The iterations this call may start, in place of
+                config.max_iterations. With it, config.max_time_ms does not
+                apply.
 
         Returns:
             RefinementResult with iteration details and outcome.
@@ -261,12 +265,12 @@ class RefinementLoop:
         # Current failure set (mutable across iterations)
         current_failures = list(failing_candidates)
 
-        for iteration in range(self.config.max_iterations):
+        for iteration in range(self.config.max_iterations if max_iterations is None else max_iterations):
             iter_start = time.time()
 
             # Check time budget
             elapsed_so_far = (time.time() - start_time) * 1000
-            if elapsed_so_far > self.config.max_time_ms:
+            if max_iterations is None and elapsed_so_far > self.config.max_time_ms:
                 result.reason = "time_budget_exceeded"
                 break
 
