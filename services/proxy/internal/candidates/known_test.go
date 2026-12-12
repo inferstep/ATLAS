@@ -91,6 +91,8 @@ func TestKnownText(t *testing.T) {
 			{"task", `{"prompt":"change a.py"}`, "done"}}, none},
 		{"the skill tool keeps the copies", []call{write,
 			{"skill", `{"name":"tests"}`, "text"}}, written},
+		{"a search tool keeps the copies", []call{write,
+			{"grep", `{"pattern":"x"}`, "a.py:1: x = 1"}, {"glob", `{"pattern":"*.py"}`, "a.py"}}, written},
 
 		{"two forms of one path name one file", []call{write,
 			{"write", `{"path":"./lib/../a.py","content":"y"}`, wrote}}, map[string]string{"a.py": "y"}},
@@ -135,6 +137,15 @@ func TestKeepsFiles(t *testing.T) {
 		"ls -la; pwd; cat a.py; head -1 a.py; tail -1 a.py; grep x a.py; wc -l a.py; echo ok": true,
 		`grep "a > b" a.py`: true,
 
+		`python3 a.py < input.txt`:    true,
+		`python3 a.py -c config.ini`:  true,
+		`pytest -k "a and b" -q`:      true,
+		`go test -race ./...`:         true,
+		`cargo test -p core`:          true,
+		`curl -d x=1 localhost:8000`:  true,
+		`http localhost:8000/health`:  true,
+		`python3 -m autopep8 -i a.py`: true, // the limit that the shortcut comment of keepsFiles names
+
 		"":                                 false,
 		"rm a.py":                          false,
 		"npm install":                      false,
@@ -153,6 +164,19 @@ func TestKeepsFiles(t *testing.T) {
 		"(cd lib && rm a.py && pytest)":    false,
 		"curl -o a.py localhost:8000":      false,
 		"wget localhost:8000/a.py":         false,
+
+		`deno eval "1"`:                       false,
+		`npx tsx -e '1'`:                      false,
+		`Rscript -e '1'`:                      false,
+		`lua -e "x"`:                          false,
+		`pypy3 -c "1"`:                        false,
+		`python3 < fix.py`:                    false,
+		`python3 <fix.py`:                     false,
+		`python3 -u < fix.py`:                 false,
+		`bash < fix.sh`:                       false,
+		`cat fix.py | python3 /dev/stdin`:     false,
+		`http --download localhost:8000/a.py`: false,
+		`http -o a.py localhost:8000/a.py`:    false,
 	} {
 		if got := keepsFiles(command); got != want {
 			t.Errorf("%q: got %v, want %v", command, got, want)

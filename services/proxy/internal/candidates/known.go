@@ -15,10 +15,10 @@ import (
 )
 
 // The names of the change tools and of the shell tool are in verifier.Tools.
-const (
-	readTool  = "read"
-	skillTool = "skill"
-)
+const readTool = "read"
+
+// keepTools holds the tools whose result keeps all copies. These tools change no file.
+var keepTools = []string{"skill", "grep", "glob"}
 
 // The client shows at most readLimit lines in one read. It cuts a long line and ends it with cutLine.
 const (
@@ -62,7 +62,7 @@ func KnownText(messages []openai.Message, tools verifier.Tools) map[string]strin
 		}
 		args := readArguments(call.Arguments)
 		switch {
-		case call.Name == skillTool:
+		case slices.Contains(keepTools, call.Name):
 		case call.Name == readTool:
 			if result.Text != nil {
 				files.read(args, *result.Text)
@@ -169,12 +169,18 @@ var (
 	// codeOption gives an interpreter its code on the command line or on its input, also with joined options (bash -lc).
 	codeOption = regexp.MustCompile(
 		`^(\S*/)?(sh|bash|dash|ksh|zsh|python[\d.]*|node|ruby|perl|php)( -\S+)* (-[a-zA-Z]*[cepr]|--eval|--print|-)(\s|=|$)`)
+	// quotedCode gives any program its code as quoted text after a code option (bun -e "...", deno eval "...").
+	quotedCode = regexp.MustCompile(`\s(-[cepEr]|--eval|--print|eval)\s+["']`)
+	// inputCode gives a program its input and no file to run, so the input is the code (python3 < fix.py).
+	inputCode = regexp.MustCompile(`^\S+( -\S+)* (<|/dev/stdin(\s|$))`)
 	// savedDownload writes the body of a web page to a file.
-	savedDownload = regexp.MustCompile(`^(wget|curl .*(-[a-zA-Z]*[oO]|--output|--remote-name))\b`)
+	savedDownload = regexp.MustCompile(
+		`^(wget|curl .*(-[a-zA-Z]*[oO]|--output|--remote-name)|https? .*(-[a-zA-Z]*[od]|--output|--download))\b`)
 )
 
 // keepsFiles tells if a shell command changes no file that the messages show.
 // A check run keeps the files: it runs the work, and the next change of a file sets its copy again.
+// shortcut: a check run that writes source files (python3 -m autopep8 -i, npm run fix) keeps the copies. Add a rule when a recording shows a wrong copy after such a command.
 func keepsFiles(command string) bool {
 	parts, _, _ := shellcmd.SplitTopLevelShell(command)
 	return strings.TrimSpace(command) != "" && !slices.ContainsFunc(parts, canChangeFiles)
@@ -195,7 +201,7 @@ func canChangeFiles(part string) bool {
 	}
 	line := strings.Join(words, " ")
 	_, inline := shellcmd.InlineCode(part)
-	if inline || codeOption.MatchString(line) || savedDownload.MatchString(line) {
+	if inline || codeOption.MatchString(line) || quotedCode.MatchString(part) || inputCode.MatchString(line) || savedDownload.MatchString(line) {
 		return true
 	}
 	return !shellcmd.SegmentEvidenceKind(part).Verifies()
