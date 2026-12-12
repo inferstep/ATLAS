@@ -108,6 +108,16 @@ func TestFormFailureOrder(t *testing.T) {
 			arguments:  `{"x":1,"y":1}`,
 			want:       Failure{Call: 1, Check: "dependentRequired", Path: "", Reason: "properties 'p' required, if 'x' exists"},
 		},
+		{
+			parameters: `{"type":"object","additionalProperties":{"type":"integer"}}`,
+			arguments:  `{"9":"x","10":"x","1a":"x"}`,
+			want:       Failure{Call: 1, Check: "type", Path: "/9"},
+		},
+		{
+			parameters: `{"type":"object","additionalProperties":{"type":"integer"}}`,
+			arguments:  `{"1":"x","01":"x"}`,
+			want:       Failure{Call: 1, Check: "type", Path: "/1"},
+		},
 	}
 	for _, tc := range cases {
 		tools := []openai.Tool{{Type: "function", Function: openai.FunctionDefinition{

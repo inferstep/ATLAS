@@ -566,8 +566,11 @@ jobs:
             **/requirements*.txt
             .github/requirements/ci.txt
 
-      - name: build proxy
-        run: cd services/proxy && go build -o /tmp/test-atlas-proxy .
+      - name: build proxy and endpoint
+        run: |
+          cd services/proxy
+          go build -o /tmp/test-atlas-proxy .
+          go build -o /tmp/test-atlas-endpoint ./cmd/atlas-endpoint
 
       - name: install
         run: |
@@ -577,6 +580,7 @@ jobs:
       - name: e2e acceptance test
         env:
           ATLAS_PROXY_BINARY: /tmp/test-atlas-proxy
+          ATLAS_ENDPOINT_BINARY: /tmp/test-atlas-endpoint
           # Empty, or an --ignore option for each file of the reference client.
           E2E_IGNORE: ${{ steps.reference.outputs.e2e_ignore }}
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
