@@ -40,6 +40,9 @@ func (h ChatCompletions) models(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.engineGet(r.Context(), "/v1/models", &list) != nil || len(list.Data) == 0 || list.Data[0].ID == "" ||
 		h.engineGet(r.Context(), "/props", &props) != nil || props.Settings.NCtx <= 0 {
+		if r.Context().Err() != nil {
+			return // The client left, so the engine is not the cause.
+		}
 		engineUnavailable(w)
 		return
 	}

@@ -44,6 +44,7 @@ The endpoint reads these settings from the environment:
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
+When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.
 It holds no key, no header, no query and no message text. `atlas serve` shows these lines.
 
 ## Architecture
