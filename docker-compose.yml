@@ -599,6 +599,8 @@ services:
       - ATLAS_PROXY_PORT=8090
       - ATLAS_INFERENCE_URL=http://llama-server:8080
       - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
+      # Same slot count llama-server gets: with a second slot, a title does not use the slot of the agent turns.
+      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
       - endpoint-data:/data/endpoint

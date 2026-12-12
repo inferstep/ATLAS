@@ -41,6 +41,7 @@ type ChatCompletions struct {
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
+	AgentSlot         bool              // Ask for slot 0 for each engine call of an agent turn, when the engine has a second slot.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking           bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.

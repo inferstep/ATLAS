@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -41,6 +42,10 @@ func run() error {
 		return err
 	}
 	keyFile := setting("ATLAS_ENDPOINT_KEY_FILE", "/run/atlas-secrets/endpoint-key")
+	engineSlots, err := strconv.Atoi(setting("ATLAS_PARALLEL_SLOTS", "1"))
+	if err != nil {
+		return fmt.Errorf("read ATLAS_PARALLEL_SLOTS: %w", err)
+	}
 	address := net.JoinHostPort(setting("ATLAS_PROXY_HOST", "127.0.0.1"), setting("ATLAS_PROXY_PORT", "8090"))
 
 	// Handler, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
@@ -53,6 +58,8 @@ func run() error {
 		SilentChecks:      false, // No measured gain yet: the check of silent replies waits for its measurement.
 		Masking:           false, // #1140: masking made the results worse.
 		TitleSystemPrompt: profiles.TitlePrompt,
+		EngineSlots:       engineSlots,
+		AgentSlot:         true, // GF-762: on, the agent turns stay on slot 0 and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 	}
 
 	// Routes.

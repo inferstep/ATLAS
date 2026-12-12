@@ -17,6 +17,8 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func recordedTitle(t *testing.T) []byte {
@@ -185,7 +187,7 @@ func TestTitlePassThrough(t *testing.T) {
 func TestTitleWhileAgentTurnIsOpen(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	unlock := sync.OnceFunc(func() { close(release) })
-	h := ChatCompletions{TitleSystemPrompt: profiles.TitlePrompt, EngineSlots: 2, SessionHeader: "Test-Session"}
+	h := ChatCompletions{TitleSystemPrompt: profiles.TitlePrompt, EngineSlots: 2, AgentSlot: true, SessionHeader: "Test-Session"}
 	server := titleServer(t, h, func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Slot  *int              `json:"id_slot"`
@@ -207,7 +209,7 @@ func TestTitleWhileAgentTurnIsOpen(t *testing.T) {
 		io.WriteString(w, `{"choices":[]}`)
 	})
 	defer unlock()
-	work := sessionRequest(t, server, "same", `{"tools":[{"type":"function","function":{"name":"read"}}],"id_slot":0}`)
+	work := sessionRequest(t, server, "same", `{"tools":[{"type":"function","function":{"name":"read"}}]}`)
 	done := make(chan error, 1)
 	go func() {
 		resp, err := server.Client().Do(work)
@@ -287,5 +289,68 @@ func TestLargeTitleReply(t *testing.T) {
 	resp, got := postChat(t, server, "Bearer client", body)
 	if resp.StatusCode != http.StatusOK || got != reply {
 		t.Errorf("large title reply = %s, %d bytes", resp.Status, len(got))
+	}
+}
+
+// TestAgentSlot sends one request in each position of the switch and reads the body that the engine received.
+func TestAgentSlot(t *testing.T) {
+	const agent = `{"messages":[{"role":"user","content":"task"}], "tools":[{"type":"function","function":{"name":"read"}}]}`
+	const agentOnSlot0 = `{"id_slot":0,"messages":[{"role":"user","content":"task"}],"tools":[{"type":"function","function":{"name":"read"}}]}`
+	const clientSlot = `{"id_slot":1,"messages":[{"role":"user","content":"task"}],"tools":[{"type":"function","function":{"name":"read"}}]}`
+	const chat = `{"messages":[{"role":"user","content":"hello"}],  "stream":false}`
+	const unrecognized = `{"messages":7,  "tools":"none"}`
+	summaryMessages := `[{"role":"user","content":"` + profiles.Compaction.SummaryPrompts[0] + `"}]`
+	summary := `{"messages":` + summaryMessages + `}`
+	summaryOnSlot0 := `{"id_slot":0,"messages":` + summaryMessages + `}`
+	cases := []struct {
+		name  string
+		on    bool
+		slots int
+		body  string
+		want  string // The body that the engine receives.
+	}{
+		{"agent turn", true, 2, agent, agentOnSlot0},
+		{"summary request", true, 2, summary, summaryOnSlot0},
+		{"slot of the client", true, 2, clientSlot, clientSlot},
+		{"chat turn without tools", true, 2, chat, chat},
+		{"unrecognized request", true, 2, unrecognized, unrecognized},
+		{"one engine slot", true, 1, agent, agent},
+		{"switch off", false, 2, agent, agent},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := ChatCompletions{AgentSlot: tc.on, EngineSlots: tc.slots,
+				Sessions: session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction})}
+			x := switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+				return wireResponse(200, `{"choices":[]}`), nil
+			})
+			x.post([]byte(tc.body))
+			if len(x.generations) != 1 {
+				t.Fatalf("engine calls = %d, want 1", len(x.generations))
+			}
+			if got := string(x.generations[0]); got != tc.want {
+				t.Errorf("engine body = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAgentSlotOfARepair lets the first reply fail its form check, so that the agent turn makes a repair call.
+func TestAgentSlotOfARepair(t *testing.T) {
+	h := ChatCompletions{AgentSlot: true, EngineSlots: 2, FormChecks: true}
+	x := switchedRoute(t, h, func(call int, _ *http.Request) (*http.Response, error) {
+		if call == 1 {
+			return wireResponse(200, engineWire(t, repairMessage(cutArgs), "length", openai.Usage{CompletionTokens: 5}, false)), nil
+		}
+		return wireResponse(200, engineWire(t, repairMessage(fixedArgs), "tool_calls", openai.Usage{CompletionTokens: 5}, false)), nil
+	})
+	x.post(repairRequest(t, false))
+	if len(x.generations) != 2 {
+		t.Fatalf("engine calls = %d, want the first call and one repair", len(x.generations))
+	}
+	for i, body := range x.generations {
+		if slot := string(jsonFields(t, body)["id_slot"]); slot != "0" {
+			t.Errorf("engine call %d has id_slot %q, want 0", i+1, slot)
+		}
 	}
 }
