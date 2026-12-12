@@ -18,23 +18,38 @@ A failure to install or to start the client is a failed task.
 the two artifacts of the run jobs, or of DIR/issues.json when only one artifact was downloaded, and of no other
 file. It opens at most 5 of each file, only with a title that starts with "Client smoke: ", and only their title and
 body. An open issue of the job's account with the same title is not opened again. Only the reporting job of .github/workflows/client-smoke.yml runs it.
+
+`live --settings FILE --images NAME --out DIR` runs the pinned OpenCode and the pinned Crush with the real engine. It needs
+Docker and a graphics card that no other run uses. It makes an install in a folder of its own, starts it with
+`atlas serve`, and connects each client with `atlas connect`. Each client runs in a container without a network, and
+reaches only the endpoint through a recording relay. The command writes DIR/result.json, and each request body of a client
+to DIR/<client>/. It records no header. It exits 1 when a check fails. At the end it removes the install.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import http.client
+import http.server
+import itertools
 import json
 import os
 import re
 import secrets
 import shutil
+import socketserver
 import subprocess
 import sys
+import tarfile
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 PROXY = ROOT / "services" / "proxy"
@@ -59,6 +74,34 @@ TITLE_START = "Client smoke: "
 ISSUES_PER_FILE = 5
 AUTHOR = "github-actions[bot]"
 CLIENT_SECONDS = 300
+OPENCODE_COMMAND = (
+    "opencode",
+    "run",
+    "--standalone",
+    "--auto",
+    "--title",
+    "Toy notes",
+    "--",
+    PROMPT,
+)
+# The install of the live command has a Compose project and ports of its own, beside every other stack of the machine.
+LIVE_PROJECT = "atlas-client-live"
+LIVE_PORT = 18290
+LIVE_ENGINE_PORT = 18280
+LIVE_INSTALL_FILES = (
+    "docker-compose.yml",
+    "services/inference/entrypoint-v3.1.sh",
+    "services/proxy/profiles/clients",
+)
+ATLAS = (sys.executable, "-m", "atlas")
+COMPOSE = ("docker", "compose", "--profile", "endpoint")
+# The client container has no network. forward.js takes the address of the endpoint there, and passes each connection
+# to the socket of the relay. timeout ends the client also when nobody waits for the container any more.
+LIVE_CLIENT_START = (
+    "node /forward.js & "
+    'curl --silent --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$RELAY_PORT/health" '
+    f'&& exec timeout --kill-after=10 {CLIENT_SECONDS} "$@"'
+)
 
 
 def pinned_version() -> str:
@@ -283,16 +326,7 @@ def run_client(work: Path, base_url: str, key: str) -> subprocess.CompletedProce
         "PATH": f"{work / 'client' / 'node_modules' / '.bin'}{os.pathsep}{os.environ['PATH']}",
     }
     return subprocess.run(
-        [
-            "opencode",
-            "run",
-            "--standalone",
-            "--auto",
-            "--title",
-            "Toy notes",
-            "--",
-            PROMPT,
-        ],
+        OPENCODE_COMMAND,
         cwd=workspace,
         env=env,
         capture_output=True,
@@ -359,6 +393,298 @@ def run(release: str, out: Path) -> int:
     )
     print(json.dumps(result, indent=2))
     return 1 if failures else 0
+
+
+class LiveClient(NamedTuple):
+    """A client of the live command. Its program is one file of one archive, and integrity is the hash of that archive."""
+
+    name: str  # of the client profile and of the program
+    version: str
+    archive: str
+    integrity: str  # in the form of a package-lock.json: the algorithm, "-" and the hash in base64
+    member: str
+    read_tool: str
+    command: tuple
+
+
+def live_clients() -> list:
+    lock = json.loads((PIN / "package-lock.json").read_text(encoding="utf-8"))
+    opencode = lock["packages"]["node_modules/@opencode/cli-linux-x64"]
+    return [
+        LiveClient(
+            name="opencode",
+            version=opencode["version"],
+            archive=opencode["resolved"],
+            integrity=opencode["integrity"],
+            member="package/bin/opencode",
+            read_tool="read",
+            command=OPENCODE_COMMAND,
+        ),
+        LiveClient(
+            name="crush",
+            version="1.0.0",
+            archive="https://github.com/charmbracelet/crush/releases/download/v1.0.0/crush_1.0.0_Linux_x86_64.tar.gz",
+            integrity="sha256-D0tcc34ICm2F2sx7lHUjGYcytUPInZi2hr96HV2ruZ4=",
+            member="crush_1.0.0_Linux_x86_64/crush",
+            read_tool="view",
+            command=("crush", "run", "--quiet", PROMPT),
+        ),
+    ]
+
+
+def unpack_program(client: LiveClient, cache: Path, program: Path) -> None:
+    """Get the archive of a client, check its hash, and unpack only the program from it."""
+    archive = cache / client.archive.rsplit("/", 1)[1]
+    if not archive.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(client.archive, timeout=60) as reply:
+            archive.write_bytes(reply.read())
+    algorithm, expected = client.integrity.split("-", 1)
+    found = base64.b64encode(
+        hashlib.new(algorithm, archive.read_bytes()).digest()
+    ).decode()
+    if found != expected:
+        archive.unlink()
+        raise RuntimeError(
+            f"The archive {client.archive} has the {algorithm} hash {found}, not {expected}."
+        )
+    with tarfile.open(archive) as files, program.open("wb") as file:
+        shutil.copyfileobj(files.extractfile(client.member), file)
+    program.chmod(0o755)
+
+
+class RecordingRelay(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """Passes the requests of one client to the endpoint, and keeps each request body as a file of the folder."""
+
+    daemon_threads = True
+
+    def __init__(self, socket_path: Path, endpoint_port: int, folder: Path):
+        super().__init__(str(socket_path), RelayedRequest)
+        self.endpoint_port = endpoint_port
+        self.folder = folder
+        self.numbers = itertools.count(1)
+
+
+class RelayedRequest(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.pass_on(None)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        (self.server.folder / f"{next(self.server.numbers):02}.json").write_bytes(body)
+        self.pass_on(body)
+
+    def pass_on(self, body: bytes | None) -> None:
+        """Send the request with the client's own headers, so the endpoint gets the key that the client read."""
+        endpoint = http.client.HTTPConnection(
+            "127.0.0.1", self.server.endpoint_port, timeout=CLIENT_SECONDS
+        )
+        endpoint.request(self.command, self.path, body, dict(self.headers))
+        reply = endpoint.getresponse()
+        self.send_response(reply.status)
+        self.send_header("Content-Type", reply.headers["Content-Type"])
+        self.end_headers()
+        # This handler speaks HTTP/1.0: the end of the connection is the end of the reply.
+        while part := reply.read1(65536):
+            self.wfile.write(part)
+        endpoint.close()
+
+    def log_message(self, *args):
+        pass
+
+
+def prepare_install(install: Path, settings: Path, images: str) -> None:
+    """Make an install that runs the named images with the model settings of the server."""
+    for name in LIVE_INSTALL_FILES:
+        (install / name).parent.mkdir(parents=True, exist_ok=True)
+        copy = shutil.copytree if (ROOT / name).is_dir() else shutil.copy
+        copy(ROOT / name, install / name)
+    own_settings = {
+        "COMPOSE_PROJECT_NAME": LIVE_PROJECT,
+        "ATLAS_PROXY_PORT": LIVE_PORT,
+        "ATLAS_LLAMA_PORT": LIVE_ENGINE_PORT,
+        "ATLAS_PROXY_UID": os.getuid(),
+        "ATLAS_PROXY_GID": os.getgid(),
+        "ATLAS_SECRETS_DIR": "./secrets",
+    }
+    lines = [f"{name}={value}\n" for name, value in own_settings.items()]
+    # The last value of a name holds.
+    (install / ".env").write_text(
+        settings.read_text(encoding="utf-8") + "\n" + "".join(lines), encoding="utf-8"
+    )
+    services = {
+        "llama-server": {"image": images.format("atlas-llama")},
+        "atlas-endpoint": {"image": images.format("atlas-proxy")},
+        "scratch-sandbox": {"image": images.format("atlas-sandbox")},
+    }
+    (install / "docker-compose.override.yml").write_text(
+        json.dumps({"services": services}), encoding="utf-8"
+    )
+
+
+def output_of(install: Path, *command: str, **environment) -> str:
+    """Run a command in the install, without the ATLAS and Compose settings of the caller. Give its standard output."""
+    kept = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("ATLAS_", "COMPOSE_"))
+    }
+    return subprocess.run(
+        command,
+        cwd=install,
+        env={**kept, "PYTHONPATH": str(ROOT), **environment},
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    ).stdout
+
+
+def engine_identity(install: Path) -> dict:
+    with urllib.request.urlopen(
+        f"http://127.0.0.1:{LIVE_ENGINE_PORT}/props", timeout=30
+    ) as reply:
+        facts = json.load(reply)
+    model = facts["model_path"]
+    hash_command = ("exec", "-T", "llama-server", "sha256sum", model)
+    hashed = output_of(install, *COMPOSE, *hash_command)
+    return {
+        "model": Path(model).name,
+        "model_sha256": hashed.split()[0],
+        "llama_cpp": facts["build_info"],
+    }
+
+
+def image_identity(install: Path, image: str) -> dict:
+    facts = json.loads(output_of(install, "docker", "image", "inspect", image))[0]
+    return {
+        "digests": facts["RepoDigests"],
+        "commit": facts["Config"]["Labels"]["org.opencontainers.image.revision"],
+    }
+
+
+def client_container(
+    client: LiveClient, install: Path, key_file: str, image: str
+) -> list:
+    """The client sees its own folder as /client, its program, the relay and the key file. It has no network."""
+    folder = install / client.name
+    return [
+        "docker", "run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--user", f"{os.getuid()}:{os.getgid()}",
+        "--volume", f"{folder / 'home'}:/client",
+        "--volume", f"{folder / 'relay'}:/relay",
+        "--volume", f"{folder / client.name}:/usr/local/bin/{client.name}:ro",
+        "--volume", f"{PIN / 'forward.js'}:/forward.js:ro",
+        "--volume", f"{key_file}:{key_file}:ro",
+        "--env", "HOME=/client", "--env", f"RELAY_PORT={LIVE_PORT}", "--workdir", "/client/workspace",
+        "--entrypoint", "sh", image, "-c", LIVE_CLIENT_START, "sh", *client.command,
+    ]  # fmt: skip
+
+
+def file_was_read(record: Path, read_tool: str, value: str) -> str:
+    """Give the name of the first recorded body in which a result of the read tool holds the value, or an empty text."""
+    for path in sorted(record.glob("*.json")):
+        messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+        reads = {
+            call["id"]
+            for message in messages
+            for call in message.get("tool_calls") or []
+            if call["function"]["name"] == read_tool
+        }
+        if any(
+            message.get("tool_call_id") in reads
+            and value in json.dumps(message["content"])
+            for message in messages
+        ):
+            return path.name
+    return ""
+
+
+def run_live_client(
+    client: LiveClient,
+    install: Path,
+    key_file: str,
+    image: str,
+    cache: Path,
+    record: Path,
+) -> dict:
+    """Connect one client to the install, give it the two-file task, and check what it did."""
+    folder, value = install / client.name, f"live-{secrets.token_hex(4)}"
+    workspace = folder / "home" / "workspace"
+    workspace.mkdir(parents=True)
+    (folder / "relay").mkdir()
+    record.mkdir(parents=True)
+    (workspace / "color.txt").write_text(value + "\n", encoding="utf-8")
+    (workspace / "shape.txt").write_text("square\n", encoding="utf-8")
+    unpack_program(client, cache, folder / client.name)
+    connect = ("connect", client.name, "--write", "--yes", "--set-default")
+    home = str(folder / "home")
+    output_of(install, *ATLAS, *connect, HOME=home, XDG_CONFIG_HOME="")
+    with RecordingRelay(folder / "relay" / "sock", LIVE_PORT, record) as relay:
+        threading.Thread(target=relay.serve_forever, daemon=True).start()
+        answered = subprocess.run(
+            client_container(client, install, key_file, image),
+            capture_output=True,
+            text=True,
+            timeout=CLIENT_SECONDS + 60,
+        )
+        relay.shutdown()
+    failures = []
+    if answered.returncode != 0:
+        failures.append(
+            f"{client.name} exited with status {answered.returncode}: {answered.stderr[-2000:]}"
+        )
+    tool_result = file_was_read(record, client.read_tool, value)
+    if not tool_result:
+        failures.append(
+            f"No request of {client.name} has a result of the tool {client.read_tool} with the color value."
+        )
+    for name, word in (("color", value), ("shape", "square")):
+        if word not in answered.stdout:
+            failures.append(
+                f"The final answer of {client.name} does not hold the {name} value."
+            )
+    return {
+        "version": client.version,
+        "archive_integrity": client.integrity,
+        "color": value,
+        "answer": answered.stdout,
+        "tool_result_request": tool_result,
+        "outcome": "failed" if failures else "passed",
+        "failures": failures,
+    }
+
+
+def live(settings: Path, images: str, cache: Path, out: Path) -> int:
+    install = Path(tempfile.mkdtemp(prefix="client-live-"))
+    sandbox = images.format("atlas-sandbox")
+    prepare_install(install, settings, images)
+    try:
+        output_of(install, *ATLAS, "key", "--new")
+        served = json.loads(output_of(install, *ATLAS, "serve", "--detach", "--json"))
+        result = {
+            "endpoint_image": image_identity(install, images.format("atlas-proxy")),
+            "engine": engine_identity(install),
+            "refusal_without_key": refusal_without_key(served["base_url"]) or "passed",
+            "clients": {},
+        }
+        for client in live_clients():
+            result["clients"][client.name] = run_live_client(
+                client, install, served["key_file"], sandbox, cache, out / client.name
+            )
+    finally:
+        output_of(install, *COMPOSE, "down", "--volumes")
+        shutil.rmtree(install)
+    outcomes = [
+        result["refusal_without_key"],
+        *(client["outcome"] for client in result["clients"].values()),
+    ]
+    passed = all(outcome == "passed" for outcome in outcomes)
+    result["outcome"] = "passed" if passed else "failed"
+    (out / "result.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if passed else 1
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -464,9 +790,38 @@ def main(argv: list | None = None) -> int:
         "publish", help="open the issues that `run` wrote (the reporting job only)"
     )
     publisher.add_argument("--from", dest="folder", type=Path, required=True)
+    live_runner = commands.add_parser(
+        "live",
+        help="run the pinned OpenCode and Crush with the real engine (needs a card)",
+    )
+    live_runner.add_argument(
+        "--settings",
+        type=Path,
+        required=True,
+        help="the .env file with the model settings",
+    )
+    live_runner.add_argument(
+        "--images",
+        required=True,
+        help="the name of the images, with {} for atlas-llama, atlas-proxy and atlas-sandbox",
+    )
+    live_runner.add_argument(
+        "--cache",
+        type=Path,
+        default=Path.home() / ".cache" / LIVE_PROJECT,
+        help="the folder of the client archives",
+    )
+    live_runner.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="a new folder for the result and the request bodies",
+    )
     args = parser.parse_args(argv)
     if args.command == "run":
         return run(args.release, args.out)
+    if args.command == "live":
+        return live(args.settings, args.images, args.cache, args.out)
     repo, token = (
         os.environ.get("GITHUB_REPOSITORY", ""),
         os.environ.get("GITHUB_TOKEN", ""),

@@ -7,6 +7,7 @@ captured request, and a local server in place of GitHub.
 import http.server
 import importlib.util
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -280,3 +281,85 @@ def test_the_nightly_schedule_runs_the_script_of_dev_for_both_releases():
         'python3 scripts/client_smoke.py run --release "$RELEASE" --out "$RUNNER_TEMP/client-smoke"'
         in commands
     )
+
+
+class KeyedEndpoint(http.server.BaseHTTPRequestHandler):
+    """Keeps the key and the body of each request, and answers with one fixed text."""
+
+    received = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        KeyedEndpoint.received.append((self.headers["Authorization"], body))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b"data: [DONE]\n\n")
+
+    def log_message(self, *args):
+        pass
+
+
+def test_the_relay_passes_the_key_of_the_client_and_records_only_the_body(tmp_path):
+    KeyedEndpoint.received = []
+    endpoint = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeyedEndpoint)
+    relay = smoke.RecordingRelay(tmp_path / "sock", endpoint.server_port, tmp_path)
+    for server in (endpoint, relay):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.connect(str(tmp_path / "sock"))
+            client.sendall(
+                b"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                b"Authorization: Bearer sk-toy\r\nContent-Length: 15\r\n\r\n"
+                b'{"messages":[]}'
+            )
+            reply = client.makefile("rb").read()
+    finally:
+        relay.shutdown()
+        endpoint.shutdown()
+    assert KeyedEndpoint.received == [("Bearer sk-toy", b'{"messages":[]}')]
+    assert reply.endswith(b"data: [DONE]\n\n")
+    assert [path.name for path in tmp_path.glob("*.json")] == ["01.json"]
+    assert (tmp_path / "01.json").read_bytes() == b'{"messages":[]}'
+
+
+@pytest.mark.parametrize(
+    ("tool", "result", "found"),
+    [
+        ("view", "1| live-1a2b", "01.json"),
+        ("bash", "live-1a2b", ""),
+        ("view", "File not found", ""),
+    ],
+)
+def test_only_a_result_of_the_read_tool_with_the_value_counts_as_a_file_read(
+    tmp_path, tool, result, found
+):
+    call = {"id": "call-1", "function": {"name": tool, "arguments": "{}"}}
+    messages = [
+        {"role": "user", "content": "Read color.txt"},
+        {"role": "assistant", "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": "call-1", "content": result},
+    ]
+    (tmp_path / "01.json").write_text(
+        json.dumps({"messages": messages}), encoding="utf-8"
+    )
+    assert smoke.file_was_read(tmp_path, "view", "live-1a2b") == found
+
+
+def test_each_live_client_has_the_version_of_its_profile():
+    profiles = ROOT / "services" / "proxy" / "profiles" / "clients"
+    for client in smoke.live_clients():
+        text = (profiles / f"{client.name}.json").read_text(encoding="utf-8")
+        assert json.loads(text)["version"] == client.version
+        assert client.version in client.archive
+
+
+def test_a_client_archive_with_another_hash_is_refused(tmp_path):
+    crush = next(client for client in smoke.live_clients() if client.name == "crush")
+    archive = tmp_path / "crush_1.0.0_Linux_x86_64.tar.gz"
+    archive.write_bytes(b"other bytes")
+    with pytest.raises(RuntimeError, match="sha256"):
+        smoke.unpack_program(crush, tmp_path, tmp_path / "crush")
+    assert not (tmp_path / "crush").exists()
+    assert not archive.exists()
