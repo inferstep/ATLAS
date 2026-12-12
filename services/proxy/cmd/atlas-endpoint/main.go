@@ -58,6 +58,7 @@ func run() error {
 		Masking:           false, // #1140: masking made the results worse.
 		TitleSystemPrompt: profiles.TitlePrompt,
 		EngineSlots:       engineSlots,
+		AgentSlot:         true, // GF-762: on, the agent turns stay on slot 0 and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
 	}
 
 	// Routes.

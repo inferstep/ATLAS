@@ -295,22 +295,27 @@ func TestLargeTitleReply(t *testing.T) {
 // TestAgentSlot sends one request in each position of the switch and reads the body that the engine received.
 func TestAgentSlot(t *testing.T) {
 	const agent = `{"messages":[{"role":"user","content":"task"}], "tools":[{"type":"function","function":{"name":"read"}}]}`
+	const agentOnSlot0 = `{"id_slot":0,"messages":[{"role":"user","content":"task"}],"tools":[{"type":"function","function":{"name":"read"}}]}`
 	const clientSlot = `{"id_slot":1,"messages":[{"role":"user","content":"task"}],"tools":[{"type":"function","function":{"name":"read"}}]}`
-	summary := `{"messages":[{"role":"user","content":"` + profiles.Compaction.SummaryPrompts[0] + `"}]}`
+	const chat = `{"messages":[{"role":"user","content":"hello"}],  "stream":false}`
+	const unrecognized = `{"messages":7,  "tools":"none"}`
+	summaryMessages := `[{"role":"user","content":"` + profiles.Compaction.SummaryPrompts[0] + `"}]`
+	summary := `{"messages":` + summaryMessages + `}`
+	summaryOnSlot0 := `{"id_slot":0,"messages":` + summaryMessages + `}`
 	cases := []struct {
-		name     string
-		on       bool
-		slots    int
-		body     string
-		wantSlot string // Empty: the engine receives the bytes of the client.
+		name  string
+		on    bool
+		slots int
+		body  string
+		want  string // The body that the engine receives.
 	}{
-		{"agent turn", true, 2, agent, "0"},
-		{"summary request", true, 2, summary, "0"},
-		{"slot of the client", true, 2, clientSlot, "1"},
-		{"chat turn without tools", true, 2, `{"messages":[{"role":"user","content":"hello"}],  "stream":false}`, ""},
-		{"unrecognized request", true, 2, `{"messages":7,  "tools":"none"}`, ""},
-		{"one engine slot", true, 1, agent, ""},
-		{"switch off", false, 2, agent, ""},
+		{"agent turn", true, 2, agent, agentOnSlot0},
+		{"summary request", true, 2, summary, summaryOnSlot0},
+		{"slot of the client", true, 2, clientSlot, clientSlot},
+		{"chat turn without tools", true, 2, chat, chat},
+		{"unrecognized request", true, 2, unrecognized, unrecognized},
+		{"one engine slot", true, 1, agent, agent},
+		{"switch off", false, 2, agent, agent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -323,21 +328,8 @@ func TestAgentSlot(t *testing.T) {
 			if len(x.generations) != 1 {
 				t.Fatalf("engine calls = %d, want 1", len(x.generations))
 			}
-			got := string(x.generations[0])
-			if tc.wantSlot == "" && got != tc.body {
-				t.Errorf("engine body = %s, want the bytes of the client", got)
-			}
-			if tc.wantSlot != "" && string(jsonFields(t, x.generations[0])["id_slot"]) != tc.wantSlot {
-				t.Errorf("engine body = %s, want id_slot %s", got, tc.wantSlot)
-			}
-			var sent, received map[string]any
-			if json.Unmarshal([]byte(tc.body), &sent) != nil || json.Unmarshal(x.generations[0], &received) != nil {
-				return // The unrecognized request has its own line above.
-			}
-			delete(sent, "id_slot")
-			delete(received, "id_slot")
-			if !reflect.DeepEqual(sent, received) {
-				t.Errorf("engine body = %s, want the fields of the client", got)
+			if got := string(x.generations[0]); got != tc.want {
+				t.Errorf("engine body = %s, want %s", got, tc.want)
 			}
 		})
 	}
