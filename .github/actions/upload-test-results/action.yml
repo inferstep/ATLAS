@@ -30,6 +30,12 @@ runs:
             echo "::notice title=no test results for $flag::The job go test (${flag#go-}) left no result file, so nothing is sent for it. Fix: read that job; it stopped before its tests ran."
           fi
         done
+        reference="$REPORTS/coverage-go-proxy/go-reference-client.junit.xml"
+        if [ -f "$reference" ]; then
+          echo "go_reference_client=$reference" >> "$GITHUB_OUTPUT"
+        else
+          echo "There is no result file of the reference client: its tests did not run."
+        fi
         python=("$REPORTS"/coverage-python-*/python*.junit.xml)
         if [ "${#python[@]}" -gt 0 ]; then
           (IFS=,; echo "python=${python[*]}" >> "$GITHUB_OUTPUT")
@@ -48,6 +54,19 @@ runs:
         report_type: test_results
         files: ${{ steps.results.outputs.go_proxy }}
         flags: go-proxy
+        disable_search: true
+        disable_telem: true
+        fail_ci_if_error: true
+        use_oidc: true
+
+    - name: upload go-reference-client results
+      if: steps.results.outputs.go_reference_client != ''
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      with:
+        version: v11.3.1
+        report_type: test_results
+        files: ${{ steps.results.outputs.go_reference_client }}
+        flags: go-reference-client
         disable_search: true
         disable_telem: true
         fail_ci_if_error: true
