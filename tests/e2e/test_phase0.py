@@ -30,7 +30,7 @@ import suite as S
 from grading import Grade
 import driver
 import report
-from phase0_relay import REFUSAL_TEXT, Relay, RelayServer
+from phase0_relay import REFUSAL_TEXT, EngineDoor, Relay, RelayServer
 
 GRADER_TEXT = "HIDDEN-GRADER-TEXT"
 KEY = "sk-the-real-key"
@@ -996,6 +996,61 @@ def test_the_relay_serves_only_the_model_route(tmp_path):
 
     assert status == 404
     assert (model.seen, relay.records) == ([], [])
+
+
+@pytest.mark.parametrize(("method", "path", "body", "status", "reply"), [
+    ("GET", "/health", "", 503, "loading the model"),  # an error status of the engine reaches the endpoint too
+    ("POST", "/tokenize", '{"content": "x"}', 200, 'the engine got {"content": "x"}'),
+    ("POST", "/apply-template", '{"messages": []}', 200, 'the engine got {"messages": []}'),
+    ("GET", "/props", "", 404, ""),
+    ("POST", "/v1/embeddings", '{"input": "x"}', 404, ""),
+])
+def test_the_engine_door_passes_on_three_routes_that_call_no_model(method, path, body, status, reply):
+    seen = []  # (method, path) of each request to the engine
+
+    class Engine(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            self.answer(503, "loading the model")
+
+        def do_POST(self):
+            self.answer(200, "the engine got " + self.rfile.read(int(self.headers["Content-Length"])).decode())
+
+        def answer(self, code, text):
+            seen.append((self.command, self.path))
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(text.encode())
+
+    engine = ThreadingHTTPServer(("127.0.0.1", 0), Engine)
+    threading.Thread(target=engine.serve_forever, daemon=True).start()
+    relay = Relay("", KEY, 1, 10, 10000, 4096, copy_workspace=None, engine_url=f"http://127.0.0.1:{engine.server_port}")
+    door = EngineDoor("127.0.0.1:0", relay)
+    threading.Thread(target=door.serve_forever, daemon=True).start()
+
+    connection = http.client.HTTPConnection("127.0.0.1", door.server_port)
+    connection.request(method, path, body)
+    answer = connection.getresponse()
+
+    assert (answer.status, answer.read().decode()) == (status, reply)
+    assert seen == ([] if status == 404 else [(method, path)])
+    assert (relay.records, relay.calls) == ([], 0)
+
+
+def test_the_engine_door_answers_502_when_the_engine_does_not_answer():
+    engine = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    engine.server_close()  # nothing listens at the address of the engine now
+    relay = Relay("", KEY, 1, 10, 10000, 4096, copy_workspace=None, engine_url=f"http://127.0.0.1:{engine.server_port}")
+    door = EngineDoor("127.0.0.1:0", relay)
+    threading.Thread(target=door.serve_forever, daemon=True).start()
+
+    connection = http.client.HTTPConnection("127.0.0.1", door.server_port)
+    connection.request("GET", "/health")
+
+    assert connection.getresponse().status == 502
+    assert (relay.records, relay.calls) == ([], 0)
 
 
 def test_a_request_with_no_output_limit_gets_the_output_limit_of_the_command(tmp_path):

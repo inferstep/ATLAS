@@ -78,7 +78,10 @@ NOT_COUNTED = (USAGE_UNKNOWN, USAGE_OVER_ALLOWANCE, UNCOUNTED_REPLY)
 ENGINE_CALL = "engine_call"  # the kind of a request that came from the endpoint
 HEARTBEAT_S = 5    # between the comment lines that keep a stream reply open
 FINISH_WAIT_S = 10  # how long a broken client's request in flight can hold the row
-MODEL_ROUTE = "/v1/chat/completions"  # the only route that the relay serves
+MODEL_ROUTE = "/v1/chat/completions"  # the only route that calls the model, and the only route of the client
+HEALTH_ROUTE = "/health"                       # GET: the endpoint asks for it before each stream
+MASKING_ROUTES = ("/tokenize", "/apply-template")  # POST: the endpoint counts prompt tokens with them
+ENGINE_WAIT_S = 60  # how long the engine can take to answer one of these routes
 # The client names each session here, and a subagent has its own value. The
 # header x-opencode-session is the same for a parent and its subagents.
 SESSION_HEADER = "x-opencode-session-id"
@@ -513,13 +516,49 @@ class RelayServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         super().__init__(socket_path, Handler)
 
 
+class EngineDoorHandler(Handler):
+    """One request of the endpoint. A request that calls no model goes to the engine with no record and no count."""
+
+    def do_GET(self):
+        if self.path == HEALTH_ROUTE:
+            self.pass_on("GET", HEALTH_ROUTE)
+        else:
+            self.start_reply("text/plain", 404)
+
+    def do_POST(self):
+        route = self.path
+        if route in MASKING_ROUTES:
+            self.pass_on("POST", route)
+        else:
+            super().do_POST()
+
+    def pass_on(self, method: str, route: str) -> None:
+        """Give the status and the body of the engine's reply, or 502 if the engine gives no reply."""
+        sent = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        address = urllib.parse.urlsplit(self.server.relay.engine_url + route)
+        secure = address.scheme == "https"
+        connection = (http.client.HTTPSConnection if secure else http.client.HTTPConnection)(
+            address.netloc, timeout=ENGINE_WAIT_S)
+        try:
+            connection.request(method, address.path, sent, {"Content-Type": "application/json"})
+            answer = connection.getresponse()
+            status, content_type, data = answer.status, answer.getheader("Content-Type", "text/plain"), answer.read()
+        except (OSError, http.client.HTTPException) as e:
+            status, content_type, data = 502, "text/plain", f"the engine gave no full reply: {e}".encode()
+        finally:
+            connection.close()
+        self.start_reply(content_type, status)
+        self.to_client(data)
+
+
 class EngineDoor(ThreadingHTTPServer):
     """The door of the endpoint in arm B or C, at HOST:PORT. The endpoint must
     use this address as its engine, so that the relay counts each model call.
-    shortcut: the door serves only the model route, add a route when the endpoint needs one (GET /props, for example)."""
+    shortcut: the door serves no other route of the engine, add a route when the endpoint needs one
+    (GET /props, for example)."""
     from_endpoint = True
 
     def __init__(self, address: str, relay: Relay):
         self.relay = relay
         host, _, port = address.rpartition(":")
-        super().__init__((host, int(port)), Handler)
+        super().__init__((host, int(port)), EngineDoorHandler)

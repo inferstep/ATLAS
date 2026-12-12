@@ -81,6 +81,39 @@ def test_gate_on_paired_tasks(tmp_path: Path, passing: str, expected: str, proba
         assert "| F6 | Pooled median seconds: A 1.1, C 1.2, p = 1/16 | holds |" in result.stdout
 
 
+@pytest.mark.parametrize(("delivered_by_b", "result", "long_differences"), [
+    ((2, 1, 2, 0), "**BELOW**, B below A (p) = 1/16", "[-3, -1]"),
+    ((2, 1, 3, 0), "**NOT BELOW**, B below A (p) = 1/8", "[-3, 0]"),
+])
+def test_two_arms_give_the_result_for_gate_g2_line_5(tmp_path: Path, delivered_by_b: tuple, result: str,
+                                                     long_differences: str) -> None:
+    """Arm A delivers all three seeds of each task. Arm B delivers only the first seeds of each task."""
+    strata = ("short", "medium", "long", "long")
+    for arm, delivered in (("a", (3, 3, 3, 3)), ("b", delivered_by_b)):
+        (tmp_path / arm).mkdir()
+        (tmp_path / arm / "requests").write_text(json.dumps({"kind": "side"}) + "\n")
+        with (tmp_path / arm / "runs.jsonl").open("w") as rows:
+            for (index, stratum), seed in product(enumerate(strata), range(3)):
+                grade = "pass" if seed < delivered[index] else "fail"
+                row = {"task": f"private-{index}", "arm": arm.upper(), "seed": seed, "stratum": stratum, "messages": 1,
+                       "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+                       "grader_image": "grader", "client_image": "client",
+                       "driver": {"commit": "clean", "dirty": False},
+                       "status": "ok", "grade": grade, "check": grade, "obligations_met": 0, "obligations": 0,
+                       "stop": "client_ended", "wall_s": 1, "requests_file": "requests"}
+                print(json.dumps(row), file=rows)
+
+    command = [sys.executable, str(EVAL / "phase0_compare.py"), "--a", str(tmp_path / "a"), "--b", str(tmp_path / "b")]
+    output = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+
+    assert "### Table 1, session scripts" in output
+    assert f"\nGate G2, line 5: {result}\n" in output
+    assert f"| short | [-1] |\n| medium | [-2] |\n| long | {long_differences} |\n" in output
+    assert "Gate G0" not in output
+    assert "Falsifier" not in output
+    assert "private" not in output
+
+
 def test_counts_across_two_sessions(tmp_path: Path) -> None:
     """Count completed calls and observed grades across two sessions of one run."""
     messages = []
