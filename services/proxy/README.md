@@ -38,6 +38,7 @@ The endpoint reads these settings from the environment:
 | ATLAS_ENDPOINT_KEY_FILE | /run/atlas-secrets/endpoint-key | The client key. The endpoint reads it on each request that needs a key. With no key, each of these requests gets 401. |
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |
+| ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, the endpoint sends a title request to slot 1. Docker Compose gives the endpoint the same value as the engine. |
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.

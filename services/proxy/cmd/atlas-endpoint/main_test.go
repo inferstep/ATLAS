@@ -149,6 +149,49 @@ func TestSIGTERMEndsAnOpenEventStreamAndExitsWithStatusZero(t *testing.T) {
 	}
 }
 
+// TestTheSlotCountSettingSelectsTheSlotOfATitle starts the real command with and without ATLAS_PARALLEL_SLOTS.
+// The engine records the slot that the recorded title request of the client asks for.
+func TestTheSlotCountSettingSelectsTheSlotOfATitle(t *testing.T) {
+	recording, err := os.ReadFile("../../../../tests/conformance/opencode/2.2.7-title.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var title map[string]any
+	if err := json.Unmarshal(recording, &title); err != nil {
+		t.Fatal(err)
+	}
+	title["stream"] = false
+	delete(title, "stream_options")
+
+	for _, tc := range []struct{ setting, wantSlot string }{{"2", "1"}, {"", "0"}} {
+		t.Run("ATLAS_PARALLEL_SLOTS="+tc.setting, func(t *testing.T) {
+			requestedSlot := make(chan string, 1)
+			engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/chat/completions" {
+					return
+				}
+				var body struct {
+					Slot json.RawMessage `json:"id_slot"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				requestedSlot <- string(body.Slot)
+				io.WriteString(w, `{"choices":[]}`)
+			}))
+			defer engine.Close()
+			t.Setenv("ATLAS_PARALLEL_SLOTS", tc.setting) // The command reads an empty setting as not set.
+			endpoint := startEndpoint(t, engine.URL)
+
+			status, reply := send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, title)
+			if status != http.StatusOK {
+				t.Fatalf("title request: %d %s", status, reply)
+			}
+			if got := <-requestedSlot; got != tc.wantSlot {
+				t.Errorf("the title asked for slot %s, want %s", got, tc.wantSlot)
+			}
+		})
+	}
+}
+
 // TestTheLogMasksAValueThatLooksLikeACredential starts the real command with a port setting that holds a credential.
 // The start fails on that port, and the error line must show the value masked.
 func TestTheLogMasksAValueThatLooksLikeACredential(t *testing.T) {
