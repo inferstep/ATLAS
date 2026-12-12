@@ -1108,39 +1108,29 @@ def _print_no_checkout(color: bool) -> None:
 
 
 def _print_next_steps(backend_id: str, color: bool) -> None:
-    """Print the setup-complete banner and the steps that bring the stack
-    up for this backend."""
+    """Print the setup-complete banner and the steps from here to a connected coding client."""
     _safe_print(f"{GREEN if color else ''}Setup complete.{RESET if color else ''}")
     _safe_print("Next:")
     if backend_id == "metal":
-        # #32 hybrid path — four steps because llama-server runs
-        # natively on macOS while the rest stay in Docker. Setup
-        # script is idempotent so re-runs are cheap.
-        _safe_print("  1. ./scripts/install/atlas-setup-macos.sh    "
-                    "# one-time: brew + build llama.cpp with Metal "
-                    "(skip if already done)")
-        _safe_print("  2. ./scripts/install/atlas-llama-macos.sh    "
-                    "# starts native llama-server (run in its own terminal)")
-        _safe_print("  3. docker compose -f docker-compose.yml "
-                    "-f deploy/compose/docker-compose.macos.yml up -d   "
-                    "# proxy + v3 + lens + sandbox")
-        _safe_print("  4. atlas doctor               # verify install health")
-        _safe_print("  5. atlas                      # show the endpoint state and the commands")
-        _safe_print("")
-        _safe_print("  See docs/guides/SETUP_MACOS.md for the full walkthrough.")
+        # #32 hybrid path: llama-server runs natively on macOS, so two steps
+        # come before the endpoint. The setup script is idempotent.
+        steps = ["./scripts/install/atlas-setup-macos.sh    "
+                 "# one-time: brew + build llama.cpp with Metal (skip if already done)",
+                 "./scripts/install/atlas-llama-macos.sh    "
+                 "# starts native llama-server (run in its own terminal)"]
     else:
-        _safe_print("  1. atlas tier fit --write     # size the runtime for "
-                    "this model + GPU (tier presets are VRAM-band defaults)")
-        if backend_id == "rocm":
-            _safe_print("  2. docker compose -f docker-compose.yml "
-                        "-f deploy/compose/docker-compose.rocm.yml up -d   # bring up the ROCm stack")
-        elif backend_id == "vulkan":
-            _safe_print("  2. docker compose -f docker-compose.yml "
-                        "-f deploy/compose/docker-compose.vulkan.yml up -d   # bring up the Vulkan stack")
-        else:
-            _safe_print("  2. docker compose up -d        # bring up the stack")
-        _safe_print("  3. atlas doctor               # verify install health")
-        _safe_print("  4. atlas                      # show the endpoint state and the commands")
+        steps = ["atlas tier fit --write     # size the runtime for "
+                 "this model + GPU (tier presets are VRAM-band defaults)"]
+    # `atlas serve` selects the Compose files of the backend (atlas/compose.py).
+    steps += ["atlas serve                # start the endpoint and show the connection data",
+              "atlas connect opencode --write   # in a second terminal: connect a coding client",
+              "atlas doctor               # verify install health"]
+    for number, step in enumerate(steps, 1):
+        _safe_print(f"  {number}. {step}")
+    _safe_print("")
+    if backend_id == "metal":
+        _safe_print("  See docs/guides/SETUP_MACOS.md for the setup on macOS.")
+    _safe_print("  See docs/guides/USE_WITH_A_CLIENT.md for the full walkthrough.")
 
 
 if __name__ == "__main__":

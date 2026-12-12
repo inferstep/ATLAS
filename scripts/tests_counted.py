@@ -53,8 +53,9 @@ GROUPS = {
         "tests/infrastructure/test_nightly_images_docker.py",)),
     "scratch": Group("the scratch sandbox of the endpoint profile", "the job `Scratch isolation`", 9, (
         "tests/infrastructure/sandbox/test_scratch_isolation.py",)),
-    "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 4, (
-        "tests/infrastructure/test_pipeline_connections.py",)),
+    "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 7, (
+        "tests/infrastructure/test_pipeline_connections.py",
+        "tests/infrastructure/test_guide_with_a_client.py")),
 }
 SHOWN = 5
 

@@ -149,6 +149,18 @@ def test_the_start_uses_the_compose_overlay_of_the_backend(install, docker, monk
     assert calls(docker)[-1] == START.replace("compose ", f"compose {files} ", 1)
 
 
+def test_the_start_for_metal_uses_the_compose_overlay_of_macos(install, docker, monkeypatch):
+    overlay = install / "deploy" / "compose" / "docker-compose.macos.yml"
+    overlay.parent.mkdir(parents=True)
+    overlay.touch()
+    monkeypatch.setenv("ATLAS_BACKEND", "metal")
+
+    assert serve.main(["--detach"]) == 0
+
+    files = "-f docker-compose.yml -f deploy/compose/docker-compose.macos.yml"
+    assert calls(docker)[-1] == START.replace("compose ", f"compose {files} ", 1)
+
+
 def test_only_a_terminal_shows_the_key(install, monkeypatch, capfd):
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
 
