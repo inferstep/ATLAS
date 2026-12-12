@@ -478,19 +478,25 @@ class RecordingRelay(socketserver.ThreadingMixIn, socketserver.UnixStreamServer)
 
 class RelayedRequest(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        self.pass_on(None)
+        self.pass_on("GET", "/v1/models", None)
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         (self.server.folder / f"{next(self.server.numbers):02}.json").write_bytes(body)
-        self.pass_on(body)
+        self.pass_on("POST", "/v1/chat/completions", body)
 
-    def pass_on(self, body: bytes | None) -> None:
-        """Send the request with the client's own headers, so the endpoint gets the key that the client read."""
+    def pass_on(self, method: str, path: str, body: bytes | None) -> None:
+        """Send the request with the client's own headers, so the endpoint gets the key that the client read.
+
+        A client can reach only these two paths of the endpoint.
+        """
+        if self.path != path:
+            self.send_error(404)
+            return
         endpoint = http.client.HTTPConnection(
             "127.0.0.1", self.server.endpoint_port, timeout=CLIENT_SECONDS
         )
-        endpoint.request(self.command, self.path, body, dict(self.headers))
+        endpoint.request(method, path, body, dict(self.headers))
         reply = endpoint.getresponse()
         self.send_response(reply.status)
         self.send_header("Content-Type", reply.headers["Content-Type"])
@@ -501,7 +507,7 @@ class RelayedRequest(http.server.BaseHTTPRequestHandler):
         endpoint.close()
 
     def log_message(self, *args):
-        pass
+        pass  # The request bodies in the folder are the record of the relay.
 
 
 def prepare_install(install: Path, settings: Path, images: str) -> None:

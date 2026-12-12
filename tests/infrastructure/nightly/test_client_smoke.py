@@ -284,13 +284,11 @@ def test_the_nightly_schedule_runs_the_script_of_dev_for_both_releases():
 
 
 class KeyedEndpoint(http.server.BaseHTTPRequestHandler):
-    """Keeps the key and the body of each request, and answers with one fixed text."""
-
-    received = []
+    """Keeps the key and the body of each request in its server, and answers with one fixed text."""
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        KeyedEndpoint.received.append((self.headers["Authorization"], body))
+        self.server.received.append((self.headers["Authorization"], body))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -301,8 +299,8 @@ class KeyedEndpoint(http.server.BaseHTTPRequestHandler):
 
 
 def test_the_relay_passes_the_key_of_the_client_and_records_only_the_body(tmp_path):
-    KeyedEndpoint.received = []
     endpoint = http.server.ThreadingHTTPServer(("127.0.0.1", 0), KeyedEndpoint)
+    endpoint.received = []
     relay = smoke.RecordingRelay(tmp_path / "sock", endpoint.server_port, tmp_path)
     for server in (endpoint, relay):
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -318,10 +316,21 @@ def test_the_relay_passes_the_key_of_the_client_and_records_only_the_body(tmp_pa
     finally:
         relay.shutdown()
         endpoint.shutdown()
-    assert KeyedEndpoint.received == [("Bearer sk-toy", b'{"messages":[]}')]
+    assert endpoint.received == [("Bearer sk-toy", b'{"messages":[]}')]
     assert reply.endswith(b"data: [DONE]\n\n")
     assert [path.name for path in tmp_path.glob("*.json")] == ["01.json"]
     assert (tmp_path / "01.json").read_bytes() == b'{"messages":[]}'
+
+
+def test_the_relay_refuses_a_path_that_the_clients_do_not_need(tmp_path):
+    # No endpoint answers at port 1, so the reply is the relay's own.
+    with smoke.RecordingRelay(tmp_path / "sock", 1, tmp_path) as relay:
+        threading.Thread(target=relay.handle_request, daemon=True).start()
+        with socket.socket(socket.AF_UNIX) as client:
+            client.connect(str(tmp_path / "sock"))
+            client.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            reply = client.makefile("rb").read()
+    assert reply.startswith(b"HTTP/1.0 404 ")
 
 
 @pytest.mark.parametrize(
