@@ -30,6 +30,8 @@ class VersionOnly(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def stalled_endpoint(monkeypatch):
+    # An Event that an earlier test set would end the stall of this test at once.
+    monkeypatch.setattr(VersionOnly, "release", Event())
     with ThreadingHTTPServer(("127.0.0.1", 0), VersionOnly) as server:
         thread = Thread(target=server.serve_forever)
         thread.start()
