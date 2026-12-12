@@ -533,8 +533,11 @@ jobs:
             **/requirements*.txt
             .github/requirements/ci.txt
 
-      - name: build proxy
-        run: cd services/proxy && go build -o /tmp/test-atlas-proxy .
+      - name: build proxy and endpoint
+        run: |
+          cd services/proxy
+          go build -o /tmp/test-atlas-proxy .
+          go build -o /tmp/test-atlas-endpoint ./cmd/atlas-endpoint
 
       - name: install
         run: |
@@ -544,6 +547,7 @@ jobs:
       - name: e2e acceptance test
         env:
           ATLAS_PROXY_BINARY: /tmp/test-atlas-proxy
+          ATLAS_ENDPOINT_BINARY: /tmp/test-atlas-endpoint
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
         # into a hard failure so the acceptance test can't silently stop
         # gating (skipif is for local dev boxes, never for this job).

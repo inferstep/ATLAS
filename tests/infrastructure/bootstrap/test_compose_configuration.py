@@ -120,6 +120,18 @@ def test_the_services_that_read_the_token_run_as_the_installing_user(service):
     assert services[service]["user"] == (proxy if service != "sandbox" else proxy.replace("PROXY", "SANDBOX"))
 
 
+def test_the_endpoint_mounts_the_folder_of_the_client_key_and_not_the_key_file():
+    # `atlas key --new` renames a new file over the key. A bind mount of the
+    # single file keeps the old file in the container, and so the old key.
+    yaml = pytest.importorskip("yaml")
+    endpoint = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
+    assert endpoint["profiles"] == ["endpoint"]
+    assert endpoint["user"] == "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"
+    assert "ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key" in endpoint["environment"]
+    secret_mounts = [volume for volume in endpoint["volumes"] if "/run/atlas-secrets" in volume]
+    assert secret_mounts == ["${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro"]
+
+
 @pytest.mark.parametrize("overlay", ["deploy/compose/docker-compose.rocm.yml", "deploy/compose/docker-compose.vulkan.yml"])
 def test_the_gpu_overlays_take_the_host_group_numbers(overlay):
     # A name in group_add resolves in the image, and the device nodes belong

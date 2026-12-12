@@ -598,6 +598,7 @@ services:
       - ATLAS_PROXY_HOST=0.0.0.0
       - ATLAS_PROXY_PORT=8090
       - ATLAS_INFERENCE_URL=http://llama-server:8080
+      - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
       - endpoint-data:/data/endpoint
