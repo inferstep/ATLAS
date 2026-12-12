@@ -89,6 +89,11 @@ OPENCODE_COMMAND = (
 LIVE_PROJECT = "atlas-client-live"
 LIVE_PORT = 18290
 LIVE_ENGINE_PORT = 18280
+# Each run takes three of these words, so that the client must read the file. The model changed some values that look
+# like a color code: docs/reports/4.0/client-live-run.md.
+LIVE_COLOR_WORDS = (
+    "amber", "falcon", "harbor", "maple", "violet", "copper", "meadow", "lantern", "coral", "willow", "saffron", "pebble",
+)  # fmt: skip
 LIVE_IMAGES = {
     "llama-server": "atlas-llama",
     "atlas-endpoint": "atlas-proxy",
@@ -614,7 +619,8 @@ def run_live_client(
     record: Path,
 ) -> dict:
     """Connect one client to the install, give it the two-file task, and check what it did."""
-    folder, value = install / client.name, f"live-{secrets.token_hex(4)}"
+    folder = install / client.name
+    value = "-".join(secrets.SystemRandom().sample(LIVE_COLOR_WORDS, 3))
     workspace = folder / "home" / "workspace"
     workspace.mkdir(parents=True)
     (folder / "relay").mkdir()
