@@ -78,7 +78,8 @@ Each user message drives an agent loop that runs until the model emits
    suspicious-shrinkage guard (`guardrails_write.go`).
 4. **V3 routing for T2+ writes** — when the file being written
    qualifies (≥ 10 lines with logic indicators, or a recognized
-   code/markup extension — `classifyFileTier` in `tools.go`), the
+   code/markup extension — `ClassifyFileTier` in
+   `internal/turnpolicy/file_tier.go`), the
    write is offloaded to `v3-service` and the bridge re-emits each
    pipeline stage onto `/events` as a `v3:<stage>` envelope.
 5. **Adherence + stuck-pattern gates** — every turn is scored against

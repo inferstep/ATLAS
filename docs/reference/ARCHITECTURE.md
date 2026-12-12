@@ -131,6 +131,7 @@ Every non-test Go file of `services/proxy/`, sub-folders included, with its area
 | `internal/wire/tool_classification.go` | The closed words a tool result uses for what happened |
 | `internal/wire/events.go` | The `/events` envelope |
 | `internal/turnpolicy/task_tier.go` | The tier a message earns |
+| `internal/turnpolicy/file_tier.go` | Which file is worth a run of V3: the tier a file earns from its name and its text |
 | `internal/turnpolicy/tier.go` | The type `Tier` and its four values |
 | `internal/turnpolicy/intent.go` | Whether a message asks for a fix, for a change or only for an explanation |
 | `internal/taskcontract/task_contract.go` | The task contract and the deliverable record: what a request asked for |
@@ -617,7 +618,7 @@ Each `write_file`/`edit_file` call is classified independently:
 | T2 (Feature) | 0 (uncapped) | V3 pipeline fires |
 | T3 (Hard) | 0 (uncapped) | V3 pipeline fires |
 
-The two columns above belong to two different classifiers, and the table reads as one only by coincidence. **Turns** comes from the message tier (`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`), which scores what the user typed. **Behavior** comes from the file tier (`services/proxy/internal/app/tools.go:classifyFileTier`), which scores the file being edited and is what actually gates V3 — the message tier is forwarded to v3-service but only lands in a log line.
+The two columns above belong to two different classifiers, and the table reads as one only by coincidence. **Turns** comes from the message tier (`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`), which scores what the user typed. **Behavior** comes from the file tier (`services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`), which scores the file being edited and is what actually gates V3 — the message tier is forwarded to v3-service but only lands in a log line.
 
 Because the turn cap is the same for T1/T2/T3, the message tier has exactly one decision to make: conversational or not. T0 caps the run and skips Plan Mode; every other value behaves identically. It therefore requires positive evidence to call something conversational — a sub-12-character greeting or a question shape — and treats everything else as work. The asymmetry is deliberate: misreading conversation as work costs one wasted planner call, while misreading work as conversation caps a real request and skips its plan, which fails it.
 
@@ -679,7 +680,7 @@ old way.
 
 The evidence gate exists because the exemption in the done-without-action gate above — questions are conversational, so they are never gated — left the answer path with no completion check at all. Measured on a diagnostic question spanning three modules: across 12 sessions the model ran `list_directory`, outlined exactly one file, and answered, never once reading a body. The outcome tracked which filename it guessed rather than anything it inspected (`scoring.py` wrong 11/11, `planning.py` right 1/1), because the prompt contained the word "scored". One reply cited "lines 134-142" of a file it had never seen.
 
-Classifier in `services/proxy/internal/app/tools.go` (`classifyFileTier`); logic-pattern matcher in the same file (`hasLogicIndicators`).
+Classifier in `services/proxy/internal/turnpolicy/file_tier.go` (`ClassifyFileTier`); logic-pattern matcher in the same file (`hasLogicIndicators`).
 
 **Always T1 (direct write):**
 - Config files matched by name (e.g. `package.json`, `go.mod`, `pyproject.toml`, `dockerfile`, `docker-compose.*`)
@@ -689,12 +690,12 @@ Classifier in `services/proxy/internal/app/tools.go` (`classifyFileTier`); logic
 - Trivially-tiny files under **10 lines** (V3 has nothing to meaningfully diversify on at that size)
 - Unknown extensions with no logic indicators
 
-The exact config-file list and extension sets live in `services/proxy/internal/app/tools.go:classifyFileTier`.
+The exact config-file list and extension sets live in `services/proxy/internal/turnpolicy/file_tier.go:ClassifyFileTier`.
 
 `edit_file`, `insert_after` and `replace_lines` enter the pipeline through `runEditPipeline` (`services/proxy/internal/app/tool_write_v3.go`), which ends in `deliverEditCandidate`. `write_file` enters it through `writeFileWithV3`, which calls the V3 service's generation stream itself. `structural_edit` first sends its splice to the V3 service's `/internal/structural_edit`, then makes the same tier decision itself and hands the result to `deliverEditCandidate`, where `runEditPipeline` also ends. In `runEditPipeline` and in `structural_edit`, tier classification uses `max(oldTier, newTier)`, so a destructive edit that shrinks a T2+ file into a T1 stub still qualifies. An edit tool that skips the pipeline gets no candidate generation, whatever the tier, which is the thing the tier system exists to prevent. `tests/contracts/api/test_write_gate_coverage.py` asserts that each of the five write tools enters the pipeline and runs the same gates: the unresolved-call check, the embedded-script gate and the duplicate-main guard.
 
 **T2 (V3 pipeline)** — file qualifies if it's ≥10 lines AND either:
-- `hasLogicIndicators(content)` returns true — **2+ matches** across pattern families covering function/method definitions, control flow, error handling, Flask/FastAPI/Django routing, Express/Node API, React state/data, validation, database calls, JSX/React component patterns, and imports (the literal token list is in `services/proxy/internal/app/tools.go:hasLogicIndicators`)
+- `hasLogicIndicators(content)` returns true — **2+ matches** across pattern families covering function/method definitions, control flow, error handling, Flask/FastAPI/Django routing, Express/Node API, React state/data, validation, database calls, JSX/React component patterns, and imports (the literal token list is in `services/proxy/internal/turnpolicy/file_tier.go:hasLogicIndicators`)
 - OR the file has a recognized source-code / markup extension (`.py`, `.go`, `.rs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.html`, `.htm`, …) and no logic indicators fired — gets the benefit of the doubt at T2 (covers minimal-but-real files like a 12-line component shell)
 
 **T3 (Hard)** — currently classifier never emits T3 by itself; the cyclomatic-complexity refiner (`refineTierWithCC` via GH #39 point 2's `/internal/cyclomatic_complexity`) *escalates* on McCabe CC: to T2 at CC ≥ 8 (including from T1) and to T3 at CC ≥ 16. Never downgrades.
