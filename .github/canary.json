@@ -143,6 +143,23 @@
       ]
     },
     {
+      "id": "Interfaces absent",
+      "red": [
+        "Interfaces absent"
+      ],
+      "what": "an import of core code in a file of the terminal interface, with a build tag that keeps the file out of each build",
+      "shows": "clients/tui/canary_import.go:5: uses core code: github.com/itigges22/atlas-proxy/internal/events",
+      "action": "write",
+      "path": "clients/tui/canary_import.go",
+      "lines": [
+        "//go:build ignore",
+        "",
+        "package main",
+        "",
+        "import _ \"github.com/itigges22/atlas-proxy/internal/events\""
+      ]
+    },
+    {
       "id": "Protocol conformance",
       "red": [
         "Protocol conformance",

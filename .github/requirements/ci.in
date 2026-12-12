@@ -16,6 +16,10 @@ yamllint
 # The gate `shellcheck`: CI and a local venv run the same ShellCheck (0.9.0).
 shellcheck-py==0.9.0.6
 
+# The build backend that pyproject.toml names. The job `Interfaces absent`
+# installs ATLAS with it, with pip's --no-build-isolation.
+setuptools
+
 # What the tests need of the product's own packages. Each pin below is a copy
 # of the pin in a product file, and a contract test holds the two the same.
 # Dependabot moves both in one pull request and makes ci.txt again.

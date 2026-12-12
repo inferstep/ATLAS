@@ -14,8 +14,6 @@ preview file edits and then miss one.
 import re
 from pathlib import Path
 
-import pytest
-
 REPO = Path(__file__).resolve().parents[3]
 TOOL_FILES = [REPO / "services" / "proxy" / "internal" / "app" / name for name in
               ("tools.go", "tool_read.go", "tool_background.go", "tool_schema.go", "tool_files.go",
@@ -62,7 +60,6 @@ def test_the_edit_tools_this_contract_names_are_all_registered():
         f"Registered: {sorted(registered)}")
 
 
-@pytest.mark.skipif(not EXT_PREVIEW.exists(), reason="vscode extension not present")
 def test_vscode_previews_every_edit_tool():
     got = _ts_string_set(EXT_PREVIEW, "FILE_EDIT_TOOLS")
     assert got == EDIT_TOOLS, (
@@ -71,7 +68,6 @@ def test_vscode_previews_every_edit_tool():
         f"diff; extra means it names a tool the proxy no longer has.")
 
 
-@pytest.mark.skipif(not EXT_MISMATCH.exists(), reason="vscode extension not present")
 def test_vscode_mismatch_heuristic_watches_every_mutating_tool():
     got = _ts_record_keys(EXT_MISMATCH, "FILE_OP_KINDS")
     want = EDIT_TOOLS | MUTATING_NO_DIFF
@@ -81,7 +77,6 @@ def test_vscode_mismatch_heuristic_watches_every_mutating_tool():
         f"workspace-mismatch warning.")
 
 
-@pytest.mark.skipif(not EXT_PREVIEW.exists(), reason="vscode extension not present")
 def test_no_client_names_a_tool_the_proxy_dropped():
     """The failure that actually happened: ast_edit lived on in TypeScript
     for two weeks after the Go rename."""
