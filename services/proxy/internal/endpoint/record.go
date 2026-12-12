@@ -47,6 +47,16 @@ func (r *requestRecord) setOutcome(outcome string) {
 	r.saved.Outcome = outcome
 }
 
+// setLevel keeps the level at which the request delivered its reply.
+func (r *requestRecord) setLevel(level int) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.saved.Level = level
+}
+
 // check sends one record of the checked path to the live event stream and keeps it for the saved turn.
 func (r *requestRecord) check(stage string, payload map[string]interface{}) {
 	event := wire.NewEnvelope(wire.EvtMetric, stage, payload)

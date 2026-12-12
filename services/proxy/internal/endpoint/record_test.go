@@ -468,6 +468,7 @@ type faultTurn struct {
 	status  int      // The status of the client reply.
 	failure string   // The error message that the client gets, when the turn fails.
 	outcome string
+	level   int
 	events  []string
 }
 
@@ -479,56 +480,68 @@ func TestRecordAValidatorFault(t *testing.T) {
 	faultCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
 		{ID: "call-1", Type: "function", Function: openai.FunctionCall{Name: "act", Arguments: `{}`}},
 	}}
-	request := wireJSON(t, map[string]any{
-		"model": "test-model", "stream": false, "tools": json.RawMessage(faultTools),
-		"messages": []any{map[string]string{"role": "user", "content": "Act."}},
-	})
-	for _, tc := range []faultTurn{
-		{
-			name:    "first candidate",
-			replies: []string{engineWire(t, faultCall, "stop", openai.Usage{}, false)},
-			status:  http.StatusOK,
-			outcome: "not_verified",
-			events:  []string{"stage session_wait acquired", "candidate c1", "stage level level_down", "request complete"},
-		},
-		{
-			name: "repair",
-			replies: []string{
-				engineWire(t, readCall, "tool_calls", openai.Usage{}, false),
-				engineWire(t, faultCall, "tool_calls", openai.Usage{}, false),
-				engineWire(t, finalAnswer, "stop", openai.Usage{}, false),
-			},
-			status:  http.StatusOK,
-			outcome: "not_verified",
-			events: []string{
-				"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
-				"stage level level_down", "candidate c3", "request complete",
-			},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dataDir := t.TempDir()
-			store := session.NewStore(session.Options{DataDir: dataDir})
-			x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
-				return wireResponse(200, tc.replies[call-1]), nil
-			})
-
-			w := x.post(request)
-
-			if w.Code != tc.status {
-				t.Fatalf("status %d, want %d", w.Code, tc.status)
-			}
-			if got := readClient(t, w.Body.String(), false).failure; got != tc.failure {
-				t.Fatalf("client failure %q, want %q", got, tc.failure)
-			}
-			turns := savedTurns(t, dataDir)
-			if len(turns) != 1 || turns[0].Summary["outcome"] != tc.outcome {
-				t.Fatalf("saved turns %+v, want one %s turn", turns, tc.outcome)
-			}
-			if got := eventSummaries(turns[0].Events); !slices.Equal(got, tc.events) {
-				t.Fatalf("saved events\n%q\nwant\n%q", got, tc.events)
-			}
+	for _, stream := range []bool{false, true} {
+		request := wireJSON(t, map[string]any{
+			"model": "test-model", "stream": stream, "tools": json.RawMessage(faultTools),
+			"messages": []any{map[string]string{"role": "user", "content": "Act."}},
 		})
+		for _, tc := range []faultTurn{
+			{
+				name:    "first candidate",
+				replies: []string{engineWire(t, faultCall, "stop", openai.Usage{}, stream)},
+				status:  http.StatusOK,
+				outcome: "not_verified",
+				level:   0,
+				events:  []string{"stage session_wait acquired", "candidate c1", "stage level level_down", "request complete"},
+			},
+			{
+				name: "repair",
+				replies: []string{
+					engineWire(t, readCall, "tool_calls", openai.Usage{}, stream),
+					engineWire(t, faultCall, "tool_calls", openai.Usage{}, stream),
+					engineWire(t, finalAnswer, "stop", openai.Usage{}, stream),
+				},
+				status:  http.StatusOK,
+				outcome: "not_verified",
+				level:   0,
+				events: []string{
+					"stage session_wait acquired", "candidate c1", "gate form repair c1", "gate loop pass c1", "repair form 1 c2", "candidate c2",
+					"stage level level_down", "candidate c3", "request complete",
+				},
+			},
+		} {
+			t.Run(fmt.Sprintf("%s stream %t", tc.name, stream), func(t *testing.T) {
+				runFaultTurn(t, tc, request, stream)
+			})
+		}
+	}
+}
+
+// runFaultTurn sends the request of one fault turn and checks the client reply and the saved turn.
+func runFaultTurn(t *testing.T, tc faultTurn, request []byte, stream bool) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, LoopChecks: true, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		return wireResponse(200, tc.replies[call-1]), nil
+	})
+
+	w := x.post(request)
+
+	if w.Code != tc.status {
+		t.Fatalf("status %d, want %d", w.Code, tc.status)
+	}
+	if got := readClient(t, w.Body.String(), stream).failure; got != tc.failure {
+		t.Fatalf("client failure %q, want %q", got, tc.failure)
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != tc.outcome {
+		t.Fatalf("saved turns %+v, want one %s turn", turns, tc.outcome)
+	}
+	if turns[0].Level != tc.level {
+		t.Fatalf("saved level %d, want %d", turns[0].Level, tc.level)
+	}
+	if got := eventSummaries(turns[0].Events); !slices.Equal(got, tc.events) {
+		t.Fatalf("saved events\n%q\nwant\n%q", got, tc.events)
 	}
 }
 
