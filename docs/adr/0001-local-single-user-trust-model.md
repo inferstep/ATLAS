@@ -1,6 +1,6 @@
 # ADR 0001: Local single-user trust model
 
-Status: accepted (documented 2026-07; practiced since V3.0)
+Status: accepted (documented 2026-07; practiced since V3.0), narrowed by 0026 (2026-12)
 
 ## Context
 ATLAS runs entirely on the operator's machine: proxy, V3, Lens,
@@ -16,6 +16,13 @@ tool calls are the untrusted input; file edits are workspace-confined
 container (non-root, cap_drop ALL, read-only root, pids/mem/cpu
 limits). Attacks requiring exposed ports or another hostile local user
 are out of scope (`.github/SECURITY.md`).
+
+For the endpoint of release 4.0, the security boundary is the machine and the client
+([ADR 0026](0026-atlas-runs-no-code-of-the-model.md)). ATLAS runs no code of the model, and the
+client runs each command with its own permissions. This boundary applies from migration step 4 of the
+[review of the scratch sandbox](../reports/4.0/scratch-sandbox-review.md), when the compose service
+`scratch-sandbox` leaves. Until the 3.x agent loop leaves (step 5, #1146), its sandbox container
+stays the boundary for that loop.
 
 ## Consequences
 The boundary is defense-in-depth since 2026-07: a per-installation

@@ -92,6 +92,7 @@ The record files are in [docs/adr/](../adr/README.md), with their status.
 The first gate of the plan (Gate G0) gave NO DIFFERENCE: see the [Gate G0 report](../reports/p0-5-first-round.md).
 The 12 records are accepted. ADR 0018 was accepted after its first experiment had a written result:
 see the [experiment One report](../reports/4.0/verifier-step-screen.md).
+The project owner accepted ADR 0026 on 2026-12-12, with its 7-day comment period after the decision.
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|
@@ -99,7 +100,7 @@ see the [experiment One report](../reports/4.0/verifier-step-screen.md).
 | [ADR 0014](../adr/0014-the-lens-is-removed.md) | The Geometric Lens is removed | The lens leaves with no return path. A check that did not run is visible as "not run". The record supersedes ADR 0011. | [#1221](https://github.com/inferstep/ATLAS/issues/1221) |
 | [ADR 0015](../adr/0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | The loop, its tools, its permissions and its routes leave in one series. A 3.1.x release is the way back. | [#1222](https://github.com/inferstep/ATLAS/issues/1222) |
 | [ADR 0016](../adr/0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | The default image has no patch and one pin. A research build stays apart. | [#1223](https://github.com/inferstep/ATLAS/issues/1223) |
-| [ADR 0017](../adr/0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | V3 stays in full. Its input is a request of the client, and its output is text or a tool call. | [#1224](https://github.com/inferstep/ATLAS/issues/1224) |
+| [ADR 0017](../adr/0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | V3 stays without the self-tests and the sandbox test (narrowed by ADR 0026). Its input is a request of the client, and its output is text or a tool call. | [#1224](https://github.com/inferstep/ATLAS/issues/1224) |
 | [ADR 0018](../adr/0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Checked facts first, then a self-check of the model. The number drives the route, the selection and the end of the turn. | [#1225](https://github.com/inferstep/ATLAS/issues/1225) |
 | [ADR 0019](../adr/0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | ATLAS derives the state from each request. The session store holds only what the transcript cannot give. | [#1226](https://github.com/inferstep/ATLAS/issues/1226) |
 | [ADR 0020](../adr/0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Level 0 changes nothing. Level 1 masks old tool results. Level 2 builds one request packet for each request, with recall on a miss. | [#1227](https://github.com/inferstep/ATLAS/issues/1227) |
@@ -107,3 +108,4 @@ see the [experiment One report](../reports/4.0/verifier-step-screen.md).
 | [ADR 0022](../adr/0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | A fixed list of routes, one versioned event format, and the commands. Each route needs an API key, except the three routes for the state of the server. | [#1229](https://github.com/inferstep/ATLAS/issues/1229) |
 | [ADR 0023](../adr/0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | The core builds without the folder `clients/` and does not start an interface. | [#1230](https://github.com/inferstep/ATLAS/issues/1230) |
 | [ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Each mechanism has a switch and is measured alone. The turn verifier and the candidate step are measured together. Without a gain, its code is deleted. For the turn verifier and for a stage of V3, the project owner decides. | [#1231](https://github.com/inferstep/ATLAS/issues/1231) |
+| [ADR 0026](../adr/0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Release 4.0 keeps no scratch sandbox and removes the self-tests and the sandbox test. A parse check that runs no code takes their place, and the client runs the code and the tests. | [#1488](https://github.com/inferstep/ATLAS/issues/1488) |
