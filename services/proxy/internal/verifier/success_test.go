@@ -5,7 +5,7 @@ import "testing"
 // The cases of self_check() in scripts/research/client_results.py that read success,
 // and shell results that the Python reading gives the results below for.
 func TestSuccessReadingMatchesThePythonCopy(t *testing.T) {
-	if succeeded(`{"error":{"message":"missing"}}`, false) {
+	if Succeeded(`{"error":{"message":"missing"}}`, false) {
 		t.Error("an error object is a success")
 	}
 	for text, want := range map[string]string{"2 passed": "pass", "FAILED": "fail", "": "unknown"} {
@@ -23,12 +23,12 @@ func TestSuccessReadingMatchesThePythonCopy(t *testing.T) {
 		"ran 2 FAILED":                                 true,
 		"hello":                                        true,
 	} {
-		if got := succeeded(text, true); got != want {
+		if got := Succeeded(text, true); got != want {
 			t.Errorf("shell result %q: got %v, want %v", text, got, want)
 		}
 	}
 	for text, want := range map[string]bool{`{"error":{}}`: false, `{"error":null}`: true, "Wrote file successfully.": true} {
-		if got := succeeded(text, false); got != want {
+		if got := Succeeded(text, false); got != want {
 			t.Errorf("change result %q: got %v, want %v", text, got, want)
 		}
 	}

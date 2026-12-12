@@ -54,6 +54,17 @@ type V3GenerateRequest struct {
 	// attempts of the turn, oldest first. A request has FirstReply or Turn,
 	// not both. nil sends no field. The 3.x callers never set it.
 	Turn *V3Turn `json:"turn,omitempty"`
+	// Limits replaces the limits of the service for one request that has
+	// FirstReply or Turn. nil sends no field. The 3.x callers never set it.
+	Limits *V3Limits `json:"limits,omitempty"`
+}
+
+// V3Limits is the limits object of a V3GenerateRequest: the largest number of
+// model calls, candidates and repairs of one request.
+type V3Limits struct {
+	ModelCalls int `json:"model_calls"`
+	Candidates int `json:"candidates"`
+	Repairs    int `json:"repairs"`
 }
 
 // V3Turn is the turn object of a V3GenerateRequest. StartStage is
