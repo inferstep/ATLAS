@@ -2,7 +2,9 @@ package endpoint
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -133,5 +135,113 @@ func TestOnlyTheChatAndTheModelsRouteGetRequestLines(t *testing.T) {
 	rows := clientRequestRows(t, log.String())
 	if len(rows) != 1 || rows[0]["method"] != "GET" || rows[0]["path"] != "/v1/models" || rows[0]["status"] != 200.0 {
 		t.Errorf("request lines = %v, want only GET /v1/models with status 200", rows)
+	}
+}
+
+func TestClientThatLeavesBeforeTheChatReplyGetsNoStatus(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	engine := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body) // The server notices a closed connection only after it read the body.
+		leave()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(engine.Close)
+	var log bytes.Buffer
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL,
+		Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+	})
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+chatPath, strings.NewReader(`{"messages":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer client")
+
+	_, err = server.Client().Do(request)
+	server.Close() // It waits for the end of the handler.
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("client error = %v, want a canceled request", err)
+	}
+	rows := clientRequestRows(t, log.String())
+	if len(rows) != 1 || rows[0]["outcome"] != "client_gone" || rows[0]["method"] != "POST" || rows[0]["path"] != chatPath {
+		t.Fatalf("request lines = %v, want one with the outcome client_gone", rows)
+	}
+	if status, ok := rows[0]["status"]; ok {
+		t.Errorf("the line shows status %v, but the client got no status", status)
+	}
+	for _, name := range []string{"duration_ms", "request_id"} {
+		if _, ok := rows[0][name]; !ok {
+			t.Errorf("the line has no %s: %v", name, rows[0])
+		}
+	}
+}
+
+func TestClientThatLeavesBeforeTheModelListGetsNoStatus(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	engine := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leave()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(engine.Close)
+	var log bytes.Buffer
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL,
+		Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+	})
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+modelsPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer client")
+
+	_, err = server.Client().Do(request)
+	server.Close() // It waits for the end of the handler.
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("client error = %v, want a canceled request", err)
+	}
+	rows := clientRequestRows(t, log.String())
+	if len(rows) != 1 || rows[0]["outcome"] != "client_gone" || rows[0]["method"] != "GET" || rows[0]["path"] != modelsPath {
+		t.Fatalf("request lines = %v, want one with the outcome client_gone", rows)
+	}
+	if status, ok := rows[0]["status"]; ok {
+		t.Errorf("the line shows status %v, but the client got no status", status)
+	}
+}
+
+func TestClientThatLeavesAStartedStreamKeepsTheStatus(t *testing.T) {
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		http.NewResponseController(w).Flush()
+		<-r.Context().Done() // The stream has a header and no text.
+	}))
+	t.Cleanup(engine.Close)
+	var log bytes.Buffer
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL,
+		Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+	})
+	request, err := http.NewRequest(http.MethodPost, server.URL+chatPath, strings.NewReader(`{"stream":true,"messages":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer client")
+
+	resp, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close() // The client leaves.
+	server.Close()    // It waits for the end of the handler.
+
+	rows := clientRequestRows(t, log.String())
+	if len(rows) != 1 || rows[0]["status"] != 200.0 {
+		t.Fatalf("request lines = %v, want one with status 200", rows)
+	}
+	if outcome, ok := rows[0]["outcome"]; ok {
+		t.Errorf("the line shows outcome %v, but the client got a status", outcome)
 	}
 }

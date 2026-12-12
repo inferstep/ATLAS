@@ -577,6 +577,8 @@ A request line shows the method, the path, the HTTP status, the duration in mill
 2026/12/12 10:00:00 INFO client request method=POST path=/v1/chat/completions status=200 duration_ms=1840 request_id=chatcmpl-...
 ```
 
+When the client left before the reply started, the line shows `outcome=client_gone` in place of the status.
+
 A request line holds no key, no query and no message text. The endpoint sends the status before the text of a streamed reply,
 so a streamed reply can fail after status 200. To find the other log lines of a request, search for its request ID in the output of:
 

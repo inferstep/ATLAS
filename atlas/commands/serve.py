@@ -42,6 +42,8 @@ def main(argv=None) -> int:
     try:
         values = connect.connection_values(root)
         _check_docker(root)
+    except KeyboardInterrupt:  # nothing is started, so there is nothing to stop
+        return 130
     except (connect.Stop, OSError, ValueError) as error:
         print(f"atlas serve: {error}", file=sys.stderr)
         return 1
@@ -49,10 +51,12 @@ def main(argv=None) -> int:
         _start(root)
         _wait_until_ready(values[connect.BASE_URL])
         key = endpoint_key.read_key(endpoint_key.key_path(root))
-        _print_connection(args, values, key, _context_limit(values, key))
+        context_limit = _context_limit(values, key)
+        ready_at = time.time()  # A client can send its first request as soon as it reads the connection data.
+        _print_connection(args, values, key, context_limit)
         if args.detach:
             return 0
-        _show_requests(root)
+        _show_requests(root, ready_at)
         raise connect.Stop("The log of the endpoint ended, so the endpoint stopped. Run `atlas serve` to start it "
                            f"again, or `{STOP_COMMAND}` to stop the other services.")
     except KeyboardInterrupt:
@@ -134,9 +138,10 @@ def _print_connection(args, values, key, context_limit):
     print("To connect a coding client, run `atlas connect <client>`.", flush=True)
 
 
-def _show_requests(root):
-    """Show each new request line of the endpoint until its log ends."""
-    command = compose.command(root, [*PROFILE, "logs", "--follow", "--no-log-prefix", "--tail", "0", ENDPOINT])
+def _show_requests(root, since):
+    """Show each request line of the endpoint from the Unix time `since` until its log ends."""
+    command = compose.command(
+        root, [*PROFILE, "logs", "--follow", "--no-log-prefix", "--since", f"{since:.6f}", ENDPOINT])
     with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as log:
         for line in log.stdout:
             if REQUEST_LINE in line:

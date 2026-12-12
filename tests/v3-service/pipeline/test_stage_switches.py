@@ -71,13 +71,17 @@ def stage_of(user, temperature):
 class FakeEngine(BaseHTTPRequestHandler):
     """The engine's chat route with fixed replies. It keeps each request.
     `delay` is the seconds before each reply. With `refuse_first`, the first
-    request gets HTTP 503."""
+    request gets HTTP 503. A `reasoning` text goes out as one reasoning delta
+    before each reply. With a threading.Event in `hold`, the engine waits for
+    it after the reasoning delta."""
     protocol_version = "HTTP/1.1"
     requests = []
     code = ""
     test_cases = ""
     delay = 0.0
     refuse_first = False
+    reasoning = ""
+    hold = None
 
     def log_message(self, *args):
         pass
@@ -118,10 +122,18 @@ class FakeEngine(BaseHTTPRequestHandler):
             reply = f"```\n{FakeEngine.code}```"
         frame = "data: " + json.dumps({"choices": [{"delta": {"content": reply}}]}) + "\n\n"
         stream = (frame + "data: [DONE]\n\n").encode()
+        thinking = b""
+        if FakeEngine.reasoning:
+            delta = {"reasoning_content": FakeEngine.reasoning}
+            thinking = ("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n").encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Content-Length", str(len(stream)))
+        self.send_header("Content-Length", str(len(thinking) + len(stream)))
         self.end_headers()
+        self.wfile.write(thinking)
+        self.wfile.flush()
+        if FakeEngine.hold is not None:
+            FakeEngine.hold.wait()
         self.wfile.write(stream)
 
 
@@ -145,6 +157,8 @@ def flow(monkeypatch):
     FakeEngine.test_cases = TEST_CASES
     FakeEngine.delay = 0.0
     FakeEngine.refuse_first = False
+    FakeEngine.reasoning = ""
+    FakeEngine.hold = None
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{engine.server_address[1]}")

@@ -272,7 +272,7 @@ def job_of(name):
     return found[0]
 
 
-@pytest.mark.parametrize("name", ["sandbox", "scratch", "proxy", "docker"])
+@pytest.mark.parametrize("name", ["sandbox", "scratch", "proxy", "docker", "connections"])
 def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judge(counted, name):
     group = counted.GROUPS[name]
     job = job_of(re.fullmatch(r"the job `(.+)`", group.runs_in).group(1))

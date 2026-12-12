@@ -524,6 +524,20 @@ Use the private suite tag `phase0-development-split-v1` and the limits of the ca
 Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
 
+The registered protocols pin two images by their image ID. Do not build these
+images again for a registered run: a new build gives another ID. The project
+keeps one private archive of both images on a second machine, made on 2026-12-12.
+
+- Grader: `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`
+- Client: `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`
+- SHA-256 of the archive: `b9b3f87a71e76e1fd36f2866e93307a89e4ad619977e6bfc3942bf2d8f4c0332`
+
+To restore the images, check the SHA-256 of the archive and run
+`docker load -i ARCHIVE`. Docker must use the containerd image store, because
+these IDs are the IDs of that store. Then compare the two IDs with
+`docker image inspect --format '{{.Id}}' IMAGE`. Keep the archive until no
+registered protocol needs these images.
+
 Use the clean merge commit of this comparison command for the harness.
 Use the engine launch and prototype at `c2204f0b` from the accepted handoff. [Prototype handoff](../../docs/reports/p0-5-prototype-acceptance.md)
 
@@ -611,3 +625,30 @@ python3 scripts/eval/verifier_bench_result.py LABELS OUT
 ```
 
 Each interval is a 95 % bootstrap interval: 2,000 draws of whole tasks from the seed 415, as constants in the script.
+
+## The reader test of the turn verifier on public agent runs
+
+[Registration](../../docs/reports/4.0/verifier-reader-test.md) fixes the data, the readers and the decisions of this test.
+`verifier_reader_test.py` has three commands. Keep `INPUTS` and `OUT` private: they hold text of the public runs and scores.
+
+Build an input file from files of `nebius/SWE-agent-trajectories`. This command needs the packages `pyarrow` and `transformers`.
+It prints counts and hashes only. It stops if a task of the result is in the development input file.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py build INPUTS TOKENIZER PARQUET... \
+    [--without-tasks-of PARQUET...] [--development DEVELOPMENT-INPUTS]
+```
+
+Score the input file with one reader through an engine. `READ` is `self-check`, `pairwise` or `control`.
+`READER` is `product`, `qwen3-14b` or `ministral-3-14b`: it names the model that the engine has loaded.
+The command appends to `OUT/READER.READ.jsonl` and skips each item that the file has. Add `--tasks 20` for the valid-read check.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py score READ READER INPUTS OUT --engine URL --key-file FILE
+```
+
+Print the tables of the report. This command needs no model, no network and no GPU.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py report INPUTS OUT
+```
