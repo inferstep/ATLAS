@@ -180,10 +180,20 @@ def _javascript_syntax_errors(code: str, workspace: Path, filename: Optional[str
 _TS_ERROR_RE = re.compile(r"error TS(\d+)")
 _TS_OPTION_CODES = {1208, 1259, 1343, 1375, 1378, 1470, 1479}
 _TS_JSX_SYNTAX_CODES = {2657, 17000, 17002, 17008, 17014, 17015}
+# Other syntax errors with a code outside 1000-1999: `{ a } = b` without
+# parentheses (2809), a misplaced "_" in a number (6188, 6189), `-a ** b`
+# (17006), type arguments on `super` (2754), a wrong word after `new.` or
+# `import.` (17012, 18061), a "?" or "!" beside a type (17019, 17020), and a
+# private name such as `#a` in a wrong place (the others).
+_TS_OTHER_SYNTAX_CODES = {
+    2754, 2809, 6188, 6189, 17006, 17012, 17019, 17020, 18009, 18016, 18024, 18029, 18061,
+}
 
 
 def _is_ts_syntax_code(code: int) -> bool:
-    return code in _TS_JSX_SYNTAX_CODES or (1000 <= code < 2000 and code not in _TS_OPTION_CODES)
+    if code in _TS_JSX_SYNTAX_CODES or code in _TS_OTHER_SYNTAX_CODES:
+        return True
+    return 1000 <= code < 2000 and code not in _TS_OPTION_CODES
 
 
 def _typescript_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
