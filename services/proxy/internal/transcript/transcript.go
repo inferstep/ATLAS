@@ -4,6 +4,7 @@ package transcript
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -24,6 +25,19 @@ const (
 	Typed  UserOrigin = "typed"
 	Client UserOrigin = "client"
 )
+
+// ClientWritten tells if the client wrote the user row itself: the row starts with an entry of clientRows.
+// shortcut: reads only string content, because the profiled client sends each user row as one string.
+// Upgrade when a client profile sends text parts.
+func ClientWritten(message openai.Message, clientRows []string) bool {
+	var text string
+	if message.Role != "user" || json.Unmarshal(message.Content, &text) != nil {
+		return false
+	}
+	return slices.ContainsFunc(clientRows, func(start string) bool {
+		return start != "" && strings.HasPrefix(text, start)
+	})
+}
 
 // Kind identifies the type of evidence a fact records.
 type Kind string

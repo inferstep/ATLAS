@@ -45,6 +45,29 @@ func TestOnlyTypedRowsStartTasks(t *testing.T) {
 	}
 }
 
+func TestClientWritten(t *testing.T) {
+	clientRows := []string{"The reply was cut", "The reply was stopped"}
+	for _, test := range []struct {
+		name       string
+		role       string
+		content    string
+		clientRows []string
+		want       bool
+	}{
+		{"a user row that starts with an entry", "user", `"The reply was stopped. Continue."`, clientRows, true},
+		{"a user row that quotes an entry after other words", "user", `"Copy the words \"The reply was cut\"."`, clientRows, false},
+		{"a nil list", "user", `"The reply was cut. Continue."`, nil, false},
+		{"an empty entry", "user", `"Fix the test."`, []string{""}, false},
+		{"an array of text parts", "user", `[{"type":"text","text":"The reply was cut. Continue."}]`, clientRows, false},
+		{"an assistant row", "assistant", `"The reply was cut. Continue."`, clientRows, false},
+	} {
+		message := openai.Message{Role: test.role, Content: json.RawMessage(test.content)}
+		if got := ClientWritten(message, test.clientRows); got != test.want {
+			t.Errorf("%s: got %t, want %t", test.name, got, test.want)
+		}
+	}
+}
+
 func TestResultsLinkToRequestsInObservedOrder(t *testing.T) {
 	request, err := openai.DecodeRequest([]byte(`{
 		"messages": [

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
@@ -398,6 +399,40 @@ func TestRecordStopsTheOpenTurnAtANewTask(t *testing.T) {
 	}
 	if turns[1].TurnID != second.Header().Get("X-Request-ID") || turns[1].TaskID != "task-2" || turns[1].Summary["outcome"] != "not_verified" {
 		t.Fatalf("second turn %+v, want task-2 not_verified", turns[1])
+	}
+}
+
+// The recorded request has two typed messages and, between them, the row that the client writes after a cut reply.
+// That row starts no task when the client profile lists it.
+func TestRecordTaskOfARequestWithAClientRow(t *testing.T) {
+	body, err := os.ReadFile("../../../../tests/conformance/opencode/2.2.7-two-tasks/04.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutClientRows := profiles.Compaction
+	withoutClientRows.ClientRows = nil
+	for _, position := range []struct {
+		rules    session.CompactionRules
+		wantTask string
+	}{
+		{profiles.Compaction, "task-2"},
+		{withoutClientRows, "task-3"},
+	} {
+		dataDir := t.TempDir()
+		store := session.NewStore(session.Options{DataDir: dataDir, Compaction: position.rules})
+		x := switchedRoute(t, ChatCompletions{Sessions: store}, func(int, *http.Request) (*http.Response, error) {
+			return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, true)), nil
+		})
+
+		x.post(body)
+
+		turns := savedTurns(t, dataDir)
+		if len(turns) != 1 || turns[0].TaskID != position.wantTask {
+			t.Errorf("client rows %q: saved turns %+v, want one turn of %s", position.rules.ClientRows, turns, position.wantTask)
+		}
+		if len(x.generations) != 1 || !bytes.Equal(x.generations[0], body) {
+			t.Errorf("client rows %q: the engine did not receive the bytes that the client sent", position.rules.ClientRows)
+		}
 	}
 }
 

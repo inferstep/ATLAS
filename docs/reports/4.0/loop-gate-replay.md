@@ -351,7 +351,7 @@ The archive comparison above calls the same Go functions as the route.
 The route has these limits:
 
 - The route counts the frames of a cut stream as its completion tokens. A llama.cpp server sends one token in each frame.
-- Each user message starts a new task for the call check. A client continuation therefore also resets the count.
+- A user row that the client writes itself, from the list of the client profile, starts no task for the call check, so it does not reset the count.
 
 ## Fresh comparison on Phase 0 records
 
