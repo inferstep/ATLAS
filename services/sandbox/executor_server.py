@@ -1042,6 +1042,8 @@ def syntax_check(request: SyntaxCheckRequest):
     start = time.time()
 
     try:
+        if request.files:
+            _write_overlay_files(Path(workspace), request.files)
         errors = _syntax_check_impl(lang, request.code, Path(workspace), request.filename)
         elapsed = int((time.time() - start) * 1000)
         return SyntaxCheckResponse(

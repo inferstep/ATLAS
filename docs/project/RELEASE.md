@@ -437,7 +437,10 @@ release needs the commit itself to land in two cases:
    It stops unless the commit is the head of an open pull request to that
    branch, every required check is green on it, the push is a
    fast-forward, and the rulesets are in their normal state.
-4. Push: the same command with `--apply`. It opens the rules that stop the
+4. Mark the pull request as ready for review. GitHub refuses the push while
+   the pull request is a draft, and the check in step 3 does not report a
+   draft.
+5. Push: the same command with `--apply`. It opens the rules that stop the
    push, pushes the commit, and closes the rules again, also when the push
    fails. GitHub then shows the pull request as merged.
 
