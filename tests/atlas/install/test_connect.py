@@ -144,6 +144,19 @@ def test_profile_version_is_the_pinned_client_version():
     assert profile["version"] == lock["packages"]["node_modules/@opencode/cli"]["version"]
 
 
+def test_crush_configuration_is_written_from_its_profile(install, endpoint, tmp_path, capsys):
+    expected = (Path(__file__).parent / "crush-expected.json").read_text()
+    expected = expected.replace("<port>", str(endpoint.server_port))
+    expected = expected.replace("<key-path>", str(install / "secrets" / "endpoint-key"))
+
+    code, _, _ = run_connect(capsys, "crush", "--write", "--yes", "--set-default")
+
+    written = (tmp_path / "config" / "crush" / "crush.json").read_text()
+    assert code == 0
+    assert written == expected
+    assert KEY not in written
+
+
 # ---------------------------------------------------------------------------
 # The print path
 # ---------------------------------------------------------------------------
@@ -229,7 +242,7 @@ def test_unknown_client_lists_the_known_clients(install, capsys):
     code, _, err = run_connect(capsys, "editor")
 
     assert code == 1
-    assert "Known clients: opencode" in err
+    assert "Known clients: crush, opencode" in err
 
 
 @pytest.mark.parametrize("client", ["../opencode", "clients/opencode", "/opencode"])

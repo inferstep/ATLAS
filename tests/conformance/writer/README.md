@@ -16,6 +16,7 @@ The test finishes within five seconds. The writer's first idle update is due aft
 The four numbered OpenCode 2.2.7 requests cover two read calls, a token limit, and a second task.
 The OpenCode 2.5.1 read-result request carries the tool identifier, name, arguments, and result.
 The existing capture notes document both sessions and their redactions. [Two tasks](../opencode/2.2.7-two-tasks/README.md) and [read result](../opencode/README.md)
+The two live read-result requests come from OpenCode 2.2.7 and Crush 1.0.0 with the real model. [Live recordings](../crush/README.md)
 
 The direct engine frames are hand-authored expectations. The new greeting recordings all expect `Hello from the selected reply.`
 The managed tests use the production writer with two drafts and a repair. They check each event before allowing selection.
