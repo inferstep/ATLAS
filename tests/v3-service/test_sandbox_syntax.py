@@ -674,6 +674,32 @@ def test_typescript_counts_jsx_syntax_errors(tmp_path, monkeypatch):
     assert errors == syntax_errors
 
 
+def test_typescript_counts_syntax_errors_outside_the_1000_range(tmp_path, monkeypatch):
+    sandbox = _load_sandbox_module()
+    about_types = "a.ts(1,9): error TS18013: Property '#x' is not accessible outside class 'A' because it has a private identifier."
+    syntax_errors = [
+        "a.ts(2,49): error TS2754: 'super' may not use type arguments.",
+        "a.ts(2,7): error TS2809: Declaration or statement expected. This '=' follows a block of statements.",
+        "a.ts(1,20): error TS6188: Numeric separators are not allowed here.",
+        "a.ts(1,20): error TS6189: Multiple consecutive numeric separators are not permitted.",
+        "a.ts(1,18): error TS17006: An unary expression with the '-' operator is not allowed here.",
+        "a.ts(1,34): error TS17012: 'targt' is not a valid meta-property for keyword 'new'. Did you mean 'target'?",
+        "a.ts(1,17): error TS17019: '?' at the end of a type is not valid TypeScript syntax.",
+        "a.ts(1,17): error TS17020: '?' at the start of a type is not valid TypeScript syntax.",
+        "a.ts(1,19): error TS18009: Private identifiers cannot be used as parameters.",
+        "a.ts(1,32): error TS18016: Private identifiers are not allowed outside class bodies.",
+        "a.ts(1,17): error TS18024: An enum member cannot be named with a private identifier.",
+        "a.ts(1,7): error TS18029: Private identifiers are not allowed in variable declarations.",
+        "a.ts(1,25): error TS18061: 'foo' is not a valid meta-property for keyword 'import'.",
+    ]
+    said = "\n".join([about_types, *syntax_errors])
+    monkeypatch.setattr(sandbox.executor_languages, "_run_cmd", _ended(sandbox, "completed", returncode=2, stdout=said))
+
+    errors = sandbox._syntax_check_impl("typescript", "export const a = -2 ** 2;\n", tmp_path, "a.ts")
+
+    assert errors == syntax_errors
+
+
 _requires_javac = pytest.mark.skipif(not _runs("javac", "-version"), reason="javac not available")
 _requires_kotlinc = pytest.mark.skipif(not _runs("kotlinc", "-version"), reason="kotlinc not available")
 

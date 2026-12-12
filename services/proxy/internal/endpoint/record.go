@@ -23,8 +23,8 @@ type requestRecord struct {
 	unmeasured bool   // A generation of the checked path has no reported usage.
 }
 
-func newRequestRecord(id string, messages []openai.Message) *requestRecord {
-	task := fmt.Sprintf("task-%d", taskHistory(messages).Task)
+func newRequestRecord(id string, messages []openai.Message, clientRows []string) *requestRecord {
+	task := fmt.Sprintf("task-%d", taskHistory(messages, clientRows).Task)
 	return &requestRecord{started: time.Now(), saved: session.SavedRequest{ID: id, TaskID: task}}
 }
 

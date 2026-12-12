@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/logsafe"
 )
 
 func recordedTitle(t *testing.T) []byte {
@@ -52,7 +53,7 @@ func TestRecordedTitleRetry(t *testing.T) {
 	var calls atomic.Int32
 	var log bytes.Buffer
 	h := ChatCompletions{TitleSystemPrompt: profiles.TitlePrompt, EngineSlots: 2,
-		Logger: slog.New(slog.NewJSONHandler(&log, nil))}
+		Logger: slog.New(slog.NewJSONHandler(logsafe.Writer{W: &log}, nil))}
 	server := titleServer(t, h, func(w http.ResponseWriter, r *http.Request) {
 		var fields map[string]json.RawMessage
 		if err := json.NewDecoder(r.Body).Decode(&fields); err != nil {
@@ -79,7 +80,7 @@ func TestRecordedTitleRetry(t *testing.T) {
 			t.Fatalf("title reply = %s %q, want %q", resp.Status, got, want)
 		}
 	}
-	if strings.Count(log.String(), `"cached_prompt_tokens":7`) != 1 {
+	if strings.Count(log.String(), `"cache_n":7`) != 1 {
 		t.Error("the request log did not record the engine's cache count")
 	}
 	if calls.Load() != 2 {
@@ -265,7 +266,7 @@ func TestTitleUsesSharedSlot(t *testing.T) {
 	}
 	var cache struct {
 		ID     string      `json:"request_id"`
-		Cached json.Number `json:"cached_prompt_tokens"`
+		Cached json.Number `json:"cache_n"`
 	}
 	if err := records.Decode(&cache); err != nil || cache.ID != record.ID || cache.Cached != "0" {
 		t.Errorf("engine cache record = %+v, error %v", cache, err)

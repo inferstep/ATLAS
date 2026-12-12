@@ -31,7 +31,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	}
 	h.record.setLevel(1)
 	run := formRun{ChatCompletions: h, request: form, id: id, fields: fields, clientBody: body, stream: fields.Stream,
-		history: taskHistory(fields.Messages)}
+		history: taskHistory(fields.Messages, h.Sessions.ClientRows())}
 	defer func() {
 		if run.turn != nil {
 			run.endTurn(id, started, run.turn)
@@ -174,12 +174,13 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 	run.Logger.Info("form outcome", "request_id", run.id, "repairs", repairs, "outcome", outcome)
 }
 
-// shortcut: every user message starts a task, so a client continuation also resets the repeated-call count;
-// label the origins when the client profile can name continuations.
-func taskHistory(messages []openai.Message) transcript.Transcript {
+// taskHistory starts a task at each typed user row. A row that the client writes itself starts no task.
+func taskHistory(messages []openai.Message, clientRows []string) transcript.Transcript {
 	origins := make(map[int]transcript.UserOrigin)
 	for i, message := range messages {
-		if message.Role == "user" {
+		if transcript.ClientWritten(message, clientRows) {
+			origins[i] = transcript.Client
+		} else if message.Role == "user" {
 			origins[i] = transcript.Typed
 		}
 	}

@@ -67,6 +67,7 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 		}
 	}
 	want := []string{
+		"cmd/atlas-endpoint/main.go: log.SetOutput(logsafe.Writer{W: os.Stderr})",
 		"internal/app/server.go: out := io.Writer(os.Stderr)",
 		"internal/app/server.go: out = jsonLineWriter{w: os.Stderr}",
 		"internal/app/server.go: log.SetOutput(logsafe.Writer{W: out})",

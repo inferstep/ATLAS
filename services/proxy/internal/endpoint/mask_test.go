@@ -18,6 +18,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -109,8 +110,8 @@ type maskRecord struct {
 	Stage      string `json:"stage"`
 	Outcome    string `json:"outcome"`
 	Compaction bool   `json:"compaction"`
-	Original   int    `json:"original_tokens"`
-	Sent       int    `json:"sent_tokens"`
+	Original   int    `json:"original"`
+	Sent       int    `json:"sent"`
 	Budget     int    `json:"budget"`
 	Masked     int    `json:"masked_results"`
 	Removed    int    `json:"removed_lines"`
@@ -153,7 +154,7 @@ func checkMaskingSwitch(t *testing.T, masking, stream bool) {
 	engine, chats := startEngine(t, http.StatusOK, reply)
 	var log bytes.Buffer
 	server := newChatServer(t, ChatCompletions{
-		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(logsafe.Writer{W: &log}, nil)),
 		Masking: masking, ContextTokens: 32768, OutputTokens: 4096,
 	})
 	original := request(strings.Repeat("old line\n", 2000))

@@ -118,7 +118,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(fields.Tools) > 0 {
-		h.record = newRequestRecord(id, fields.Messages)
+		h.record = newRequestRecord(id, fields.Messages, h.Sessions.ClientRows())
 	}
 	key := session.Identify(h.SessionHeader, r.Header, fields.Messages)
 	request := openai.Request{Model: fields.Model, Messages: fields.Messages}
