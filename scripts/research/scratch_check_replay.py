@@ -40,7 +40,7 @@ OPEN = (TIME_LIMIT, MISSING_DEPENDENCY, OTHER_FILE, NO_REASON)
 ERROR_LINE = re.compile(r"^([\w.]*(?:[Ee]rror|Exception|Exit|Interrupt))\b.*$", re.MULTILINE)
 # The standard library holds _tkinter, so its absence is a wrong runtime.
 MISSING_MODULE = re.compile(r"No module named '(?!_tkinter)([^']+)'|Cannot find (?:module|package) '([^']+)'")
-SANDBOX_FILE = re.compile(r"/tmp/sandbox/[^/\s]+/([^\"':)\s]+)")
+SANDBOX_FILE = re.compile(r"tmp/sandbox/[^/\s]+/([^\"':)\s]+)")
 RUNTIME_SIGN = re.compile(
     r"(?:document|window|navigator|localStorage|alert|describe|it|test) is not defined|"
     r"_tkinter|libtk|no display|_curses\.error|termios\.error|"
@@ -121,7 +121,9 @@ def read_writes(requests):
     results = first_seen_results(requests)
     texts = [result.text for new in results for result in new]
     paths = [path for request in requests for path, _ in write_calls(request)]
-    names = set(re.findall(r"([\w-]+)\.(?:py|[mc]?js)\b", "\n".join(texts + paths)))
+    # The ending is optional in the pattern, so the search reads a long word only one time.
+    words = re.findall(r"([\w-]+)(\.(?:py|[mc]?js)\b)?", "\n".join(texts + paths))
+    names = {word for word, ending in words if ending}
     files = {}
     writes = []
     for number, request in enumerate(requests):
@@ -182,14 +184,16 @@ def requests_until_named(write, kind):
 
 
 def run_record(write, answer):
+    ms = answer["execution_time_ms"]
+    if answer["success"]:
+        return {"accepted": True, "class": None, "error": None, "named_after": None, "ms": ms}
     kind, _ = error_line(answer["stderr"])
-    refused = not answer["success"]
     return {
-        "accepted": answer["success"],
-        "class": refusal_class(answer, write.names) if refused else None,
-        "error": (kind if hasattr(builtins, kind) else "other") if refused else None,    # no name from a private file
-        "named_after": requests_until_named(write, kind) if refused else None,
-        "ms": answer["execution_time_ms"],
+        "accepted": False,
+        "class": refusal_class(answer, write.names),
+        "error": kind if hasattr(builtins, kind) else "other",    # no name from a private file
+        "named_after": requests_until_named(write, kind),
+        "ms": ms,
     }
 
 

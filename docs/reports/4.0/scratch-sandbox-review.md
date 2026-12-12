@@ -139,6 +139,8 @@ The replay ran on 2026-12-12 from 08:12 to 08:14 UTC. No booking and no register
 **The replay had two starts.** A separate program looked for GPU bookings. It found its own process and stopped the first start after 33 files.
 Nobody read these 33 results before the second start. The second start was complete, with the same script and a correct search.
 After the run, one line of the script changed: the tables now also give the number of runs with a real fault. The other lines of the tables stayed the same.
+The code analysis of the pull request then asked for three more changes: in two text patterns and in one condition.
+The old and the new script read the same 735 writes from the 276 runs, and the tables are the same. So there was no second replay.
 A short third container then ran the files with a real fault again, only to put the undefined names into groups. It changed no count.
 
 ### Files
