@@ -40,7 +40,10 @@ SEED = 892
 DRAWS = 2000
 SELF_CHECK, CONTROL = "self-check-text", "control"
 OTHER_ARMS = ("self-check-calls", "free-facts")  # they decide nothing, and the result has no value without their file
-DECISIONS = {"failed": "reject", "passed": "deliver", "unchecked": "not decided", "none": "not decided"}
+NOT_DECIDED = "not decided"
+# The keys of the registered values of the result.
+TEST_1, TEST_2, DELIVERED_GOOD, ALL_GOOD = "test 1", "test 2", "delivered good", "all good"
+DECISIONS = {"failed": "reject", "passed": "deliver", "unchecked": NOT_DECIDED, "none": NOT_DECIDED}
 # The rank key of each arm: a higher key ranks a candidate as better. A higher count of failure signs ranks lower.
 RANK_KEYS = {SELF_CHECK: rules.rank_key, CONTROL: rules.rank_key, "self-check-calls": rules.rank_key,
              "free-facts": lambda count: -count}
@@ -139,17 +142,17 @@ def measures(groups: list) -> dict:
     delivered = [row["good"] for row in rows if decision(row["state"]) == "deliver"]
     rejected = [not row["good"] for row in rows if decision(row["state"]) == "reject"]
     values.update({
-        "test 1": tables.difference(values.get(SELF_CHECK), values.get(CONTROL)),
-        "delivered good": rules.share(delivered),
-        "all good": rules.share([row["good"] for row in rows]),
-        "not decided": rules.share([decision(row["state"]) == "not decided" for row in rows]),
+        TEST_1: tables.difference(values.get(SELF_CHECK), values.get(CONTROL)),
+        DELIVERED_GOOD: rules.share(delivered),
+        ALL_GOOD: rules.share([row["good"] for row in rows]),
+        NOT_DECIDED: rules.share([decision(row["state"]) == NOT_DECIDED for row in rows]),
         "rejected bad": rules.share(rejected),
         # The candidate that the self-check ranks highest in each exercise, a random one, and the best one.
         "top": mean([rules.chosen_share([(rules.rank_key(row["values"][SELF_CHECK]), row["good"]) for row in exercise])
                      for exercise in exercises]),
         "random": mean([rules.share([row["good"] for row in exercise]) for exercise in exercises]),
         "best": mean([float(any(row["good"] for row in exercise)) for exercise in exercises])})
-    values["test 2"] = tables.difference(values["delivered good"], values["all good"])
+    values[TEST_2] = tables.difference(values[DELIVERED_GOOD], values[ALL_GOOD])
     return values
 
 
@@ -223,14 +226,14 @@ def report(jobs: list, order: list, out: Path, states: list) -> str:
         f"{sum(0 < sum(row['good'] for row in e) < len(e) for e in exercises)} | | |",
         line("In-exercise share of the self-check", SELF_CHECK, ""),
         line("In-exercise share of the control", CONTROL, ""),
-        line("Test 1: the self-check minus the control", "test 1", test_1(value["test 1"], bounds["test 1"]), "+"),
+        line("Test 1: the self-check minus the control", TEST_1, test_1(value[TEST_1], bounds[TEST_1]), "+"),
         f"| Decisions: deliver, reject, not decided | {states_count['deliver']}, {states_count['reject']}, "
         f"{states_count['not decided']} | | |",
-        line("Share of the candidates that are not decided", "not decided", ""),
-        line(f"Good share of the delivered candidates (limit {rules.DELIVERED_GOOD_MIN:.2f})", "delivered good", ""),
-        line("Good share of all candidates", "all good", ""),
-        line("Test 2: the delivered candidates minus all candidates", "test 2",
-             test_2(value["delivered good"], bounds["test 2"]), "+"),
+        line("Share of the candidates that are not decided", NOT_DECIDED, ""),
+        line(f"Good share of the delivered candidates (limit {rules.DELIVERED_GOOD_MIN:.2f})", DELIVERED_GOOD, ""),
+        line("Good share of all candidates", ALL_GOOD, ""),
+        line("Test 2: the delivered candidates minus all candidates", TEST_2,
+             test_2(value[DELIVERED_GOOD], bounds[TEST_2]), "+"),
         line("Pass share of the top candidate of the self-check", "top"),
         line("Pass share of a random candidate", "random"),
         line("Pass share of the best possible choice", "best"),
