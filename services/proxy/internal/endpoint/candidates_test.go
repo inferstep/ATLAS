@@ -1,0 +1,503 @@
+package endpoint
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+)
+
+// The recorded turn: the task is total.py, and six check runs of total.py fail (positions.json).
+const failedRuns = "../../../../tests/conformance/opencode/2.2.7-failed-runs/17.json"
+
+// The first write of the recorded turn.
+const recordedTotal = "print(sum(open(\"numbers.txt\")))\n"
+
+// modelTotal is the file that the model of a test gives. It has 10 lines, because the candidates package
+// sends no smaller file to the service. serviceTotal is the file that the service of a test gives.
+const modelTotal = `import sys
+
+
+def read_numbers(path):
+    numbers = []
+    for line in open(path):
+        numbers.append(line)
+    return numbers
+
+
+print(sum(read_numbers("numbers.txt")))
+`
+
+var (
+	serviceTotal = strings.Replace(modelTotal, "append(line)", "append(int(line))", 1)
+	// editOfModel is an edit that the model of a test gives for modelTotal. editedTotal is the file that it leaves.
+	editOfModel = map[string]string{"path": "total.py", "oldString": "append(line)", "newString": "append(float(line))"}
+	editedTotal = strings.Replace(modelTotal, "append(line)", "append(float(line))", 1)
+)
+
+// wroteTotal gives the two messages of a write of total.py that the client did.
+func wroteTotal(content string) []map[string]any {
+	return []map[string]any{
+		{"role": "assistant", "content": nil, "tool_calls": []openai.ToolCall{
+			toolCall("call_before", "write", map[string]string{"path": "total.py", "content": content})}},
+		{"role": "tool", "tool_call_id": "call_before", "content": "Wrote file successfully: total.py"},
+	}
+}
+
+// recordedRequest gives the recorded request with only its first messages, and then the messages of more.
+func recordedRequest(t *testing.T, messages int, stream bool, more ...map[string]any) []byte {
+	t.Helper()
+	data, err := os.ReadFile(failedRuns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request map[string]any
+	if err := json.Unmarshal(data, &request); err != nil {
+		t.Fatal(err)
+	}
+	kept := request["messages"].([]any)[:messages]
+	for _, message := range more {
+		kept = append(kept, message)
+	}
+	request["messages"] = kept
+	request["stream"] = stream
+	return wireJSON(t, request)
+}
+
+func toolCall(id, name string, arguments map[string]string) openai.ToolCall {
+	data, _ := json.Marshal(arguments)
+	return openai.ToolCall{ID: id, Type: "function", Function: openai.FunctionCall{Name: name, Arguments: string(data)}}
+}
+
+func argumentsOf(t *testing.T, call openai.ToolCall) map[string]string {
+	t.Helper()
+	var arguments map[string]string
+	if err := json.Unmarshal([]byte(call.Function.Arguments), &arguments); err != nil {
+		t.Fatal(err)
+	}
+	return arguments
+}
+
+// sameCalls tells if the calls are equal in order, ID, name and arguments. The order of the argument keys is free.
+func sameCalls(t *testing.T, got, want []openai.ToolCall) bool {
+	t.Helper()
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i].ID != want[i].ID || got[i].Type != want[i].Type || got[i].Function.Name != want[i].Function.Name ||
+			!reflect.DeepEqual(argumentsOf(t, got[i]), argumentsOf(t, want[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+// standInService is the V3 service of a test. It keeps each request that it gets.
+type standInService struct {
+	url      string
+	mu       sync.Mutex
+	requests []wire.V3GenerateRequest
+}
+
+// newStandInService starts a service that answers request number n, from 1, with answer(n, w).
+func newStandInService(t *testing.T, answer func(n int, w http.ResponseWriter)) *standInService {
+	t.Helper()
+	service := &standInService{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request wire.V3GenerateRequest
+		if r.URL.Path != "/v3/generate" || json.NewDecoder(r.Body).Decode(&request) != nil {
+			t.Error("the service got a request that is not a /v3/generate request")
+		}
+		service.mu.Lock()
+		service.requests = append(service.requests, request)
+		n := len(service.requests)
+		service.mu.Unlock()
+		answer(n, w)
+	}))
+	t.Cleanup(server.Close)
+	service.url = server.URL
+	return service
+}
+
+// sendResult writes the event stream of a V3 result.
+func sendResult(w http.ResponseWriter, result wire.V3GenerateResponse) {
+	data, _ := json.Marshal(result)
+	fmt.Fprintf(w, "data: {\"stage\":\"probe\",\"detail\":\"working\"}\n\nevent: result\ndata: %s\n\ndata: [DONE]\n\n", data)
+}
+
+// newFile gives an answer of the service: a passed result with this file.
+func newFile(code string) func(int, http.ResponseWriter) {
+	return func(_ int, w http.ResponseWriter) {
+		sendResult(w, wire.V3GenerateResponse{Code: code, Passed: true, PhaseSolved: "phase3"})
+	}
+}
+
+// refuse is an answer of the service: no result, status 503.
+func refuse(_ int, w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }
+
+// candidateRoute gives the route with the candidates on, a model that gives reply, and the service.
+func candidateRoute(t *testing.T, h ChatCompletions, service *standInService, reply openai.AssistantReply, stream bool) *formExchange {
+	t.Helper()
+	h.FormChecks, h.Candidates, h.V3URL = true, true, service.url
+	return switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, reply, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+	})
+}
+
+func eachWireFormat(t *testing.T, test func(t *testing.T, stream bool)) {
+	for _, stream := range []bool{false, true} {
+		t.Run("stream="+strconv.FormatBool(stream), func(t *testing.T) { test(t, stream) })
+	}
+}
+
+func TestCandidatesReplaceAWriteWithTheFileOfTheService(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		service := newStandInService(t, newFile(serviceTotal))
+		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+			toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
+		limits := wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+		x := candidateRoute(t, ChatCompletions{V3Limits: limits}, service, reply, stream)
+
+		// After 4 messages the client has read numbers.txt, and no check run failed.
+		w := x.post(recordedRequest(t, 4, stream))
+
+		got := readClient(t, w.Body.String(), stream)
+		want := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+		if w.Code != 200 || got.finish != "tool_calls" || !sameCalls(t, got.message.ToolCalls, want) {
+			t.Errorf("client got %d %s %+v, want %+v", w.Code, got.finish, got.message.ToolCalls, want)
+		}
+		if len(x.generations) != 1 || len(service.requests) != 1 {
+			t.Fatalf("got %d model calls and %d service requests, want 1 and 1", len(x.generations), len(service.requests))
+		}
+		sent := service.requests[0]
+		wantFirst := &wire.V3FirstReply{Code: modelTotal, GatesPassed: true}
+		if sent.FilePath != "total.py" || !reflect.DeepEqual(sent.FirstReply, wantFirst) || sent.Turn != nil ||
+			!reflect.DeepEqual(sent.Limits, &limits) || !strings.HasPrefix(sent.UserMessage, "Write total.py") ||
+			sent.ProjectContext["numbers.txt"] != "4\n5\n6" || sent.BudgetMs != 0 { // no budget: the endpoint sets no deadline
+			t.Errorf("the service got %+v, first reply %+v", sent, sent.FirstReply)
+		}
+		if !strings.Contains(x.log.String(), `"stage":"candidates"`) || !strings.Contains(x.log.String(), `"outcome":"replaced"`) {
+			t.Errorf("the log has no record of the replacement:\n%s", x.log.String())
+		}
+	})
+}
+
+func TestCandidatesReplaceAnEditWithAnEditThatGivesTheFileOfTheService(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		service := newStandInService(t, newFile(serviceTotal))
+		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{toolCall("call_1", "edit", editOfModel)}}
+		x := candidateRoute(t, ChatCompletions{}, service, reply, stream)
+
+		// The client wrote total.py, so the text that the edit changes is known.
+		w := x.post(recordedRequest(t, 4, stream, wroteTotal(modelTotal)...))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || len(got.message.ToolCalls) != 1 || len(service.requests) != 1 {
+			t.Fatalf("client got %d %+v, the service got %d requests", w.Code, got.message.ToolCalls, len(service.requests))
+		}
+		call, edit := got.message.ToolCalls[0], argumentsOf(t, got.message.ToolCalls[0])
+		if call.ID != "call_1" || call.Function.Name != "edit" || edit["path"] != "total.py" ||
+			strings.Count(modelTotal, edit["oldString"]) != 1 ||
+			strings.Replace(modelTotal, edit["oldString"], edit["newString"], 1) != serviceTotal {
+			t.Errorf("the edit %+v does not change the file of the client into the file of the service", call)
+		}
+		if sent := service.requests[0]; sent.BaselineCode != modelTotal || sent.FirstReply == nil || sent.FirstReply.Code != editedTotal {
+			t.Errorf("the service got baseline %q and first reply %+v", sent.BaselineCode, sent.FirstReply)
+		}
+	})
+}
+
+// Each row is a reply that the service must not see, or a switch position that sends nothing.
+// The client gets the reply of the model.
+func TestCandidatesSendNoRequestToTheService(t *testing.T) {
+	text := "The sum is 15."
+	calls := func(name string, arguments map[string]string) openai.AssistantReply {
+		return openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{toolCall("call_1", name, arguments)}}
+	}
+	write := calls("write", map[string]string{"path": "total.py", "content": modelTotal})
+	on := ChatCompletions{FormChecks: true, Candidates: true}
+	for name, tc := range map[string]struct {
+		switches ChatCompletions
+		reply    openai.AssistantReply
+	}{
+		"text":                       {on, openai.AssistantReply{Role: "assistant", Content: &text}},
+		"another tool":               {on, calls("read", map[string]string{"path": "total.py"})},
+		"a code file under 10 lines": {on, calls("write", map[string]string{"path": "total.py", "content": recordedTotal})},
+		"a file that is not code":    {on, calls("write", map[string]string{"path": "notes.md", "content": modelTotal})},
+		"an edit of unknown text":    {on, calls("edit", editOfModel)},
+		"the switch is off":          {ChatCompletions{FormChecks: true}, write},
+		"the form checks are off":    {ChatCompletions{Candidates: true}, write}, // Level 0: the reply of the engine goes to the client as it is
+	} {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			service := newStandInService(t, newFile(serviceTotal))
+			tc.switches.V3URL = service.url
+			x := switchedRoute(t, tc.switches, func(int, *http.Request) (*http.Response, error) {
+				return wireResponse(200, engineWire(t, tc.reply, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+			})
+
+			w := x.post(recordedRequest(t, 4, stream))
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, tc.reply.ToolCalls) ||
+				!reflect.DeepEqual(got.message.Content, tc.reply.Content) {
+				t.Errorf("%s: client got %d %+v, want the reply of the model", name, w.Code, got.message)
+			}
+			if len(service.requests) != 0 {
+				t.Errorf("%s: the service got %d requests, want 0", name, len(service.requests))
+			}
+		})
+	}
+}
+
+// Two code files and another call in one reply. Each call keeps its place, its ID, its name and its path.
+// The second request has the first file as the client gets it, and the two requests share the model calls.
+func TestCandidatesFollowTheCallsOfAReplyInTheirOrder(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		modelReader, serviceReader := "# reader\n"+modelTotal, "# reader\n"+serviceTotal
+		service := newStandInService(t, func(n int, w http.ResponseWriter) {
+			sendResult(w, wire.V3GenerateResponse{Code: []string{serviceReader, serviceTotal}[n-1], Passed: true, PhaseSolved: "phase3"})
+		})
+		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+			toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": modelReader}),
+			toolCall("call_b", "read", map[string]string{"path": "numbers.txt"}),
+			toolCall("call_c", "write", map[string]string{"path": "total.py", "content": modelTotal}),
+		}}
+		x := candidateRoute(t, ChatCompletions{V3Limits: wire.V3Limits{ModelCalls: 30, Candidates: 6, Repairs: 2}}, service, reply, stream)
+
+		w := x.post(recordedRequest(t, 4, stream))
+
+		got := readClient(t, w.Body.String(), stream)
+		want := []openai.ToolCall{
+			toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": serviceReader}),
+			reply.ToolCalls[1],
+			toolCall("call_c", "write", map[string]string{"path": "total.py", "content": serviceTotal}),
+		}
+		if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, want) {
+			t.Errorf("client got %d %+v, want %+v", w.Code, got.message.ToolCalls, want)
+		}
+		if len(service.requests) != 2 {
+			t.Fatalf("the service got %d requests, want 2", len(service.requests))
+		}
+		first, second := service.requests[0], service.requests[1]
+		if first.FilePath != "reader.py" || second.FilePath != "total.py" || second.ProjectContext["reader.py"] != serviceReader {
+			t.Errorf("requests for %q and %q, the second with reader.py %q", first.FilePath, second.FilePath, second.ProjectContext["reader.py"])
+		}
+		if first.Limits.ModelCalls != 15 || second.Limits.ModelCalls != 15 {
+			t.Errorf("model calls %d and %d, want 15 and 15 of the 30", first.Limits.ModelCalls, second.Limits.ModelCalls)
+		}
+	})
+}
+
+// A write and then an edit of the same file. The service gets only the edit, on the text that the write leaves.
+// The write stays as the model gave it, because the edit starts from its text.
+func TestCandidatesGiveALaterEditTheTextOfAnEarlierWrite(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		service := newStandInService(t, newFile(serviceTotal))
+		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+			toolCall("call_a", "write", map[string]string{"path": "total.py", "content": modelTotal}),
+			toolCall("call_b", "edit", editOfModel),
+		}}
+		x := candidateRoute(t, ChatCompletions{}, service, reply, stream)
+
+		w := x.post(recordedRequest(t, 4, stream))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || len(got.message.ToolCalls) != 2 || len(service.requests) != 1 {
+			t.Fatalf("client got %d %+v, the service got %d requests", w.Code, got.message.ToolCalls, len(service.requests))
+		}
+		edit := argumentsOf(t, got.message.ToolCalls[1])
+		if !reflect.DeepEqual(got.message.ToolCalls[0], reply.ToolCalls[0]) || got.message.ToolCalls[1].ID != "call_b" ||
+			strings.Replace(modelTotal, edit["oldString"], edit["newString"], 1) != serviceTotal {
+			t.Errorf("client got %+v, want the write of the model and an edit that gives %q", got.message.ToolCalls, serviceTotal)
+		}
+		if sent := service.requests[0]; sent.BaselineCode != modelTotal || sent.FirstReply.Code != editedTotal {
+			t.Errorf("the service got baseline %q and first reply %+v", sent.BaselineCode, sent.FirstReply)
+		}
+	})
+}
+
+// Each row is an answer of the service that must not change the reply. The chat request stays successful.
+func TestCandidatesKeepTheReplyOfTheModel(t *testing.T) {
+	for name, answer := range map[string]func(int, http.ResponseWriter){
+		"the service refuses": refuse,
+		"the reply of the service stops": func(_ int, w http.ResponseWriter) {
+			fmt.Fprint(w, "data: {\"stage\":\"probe\",\"detail\":\"working\"}\n\n")
+		},
+		"no replacement": func(_ int, w http.ResponseWriter) {
+			sendResult(w, wire.V3GenerateResponse{PhaseSolved: "no_replacement"})
+		},
+		"no replacement with the old file": func(_ int, w http.ResponseWriter) {
+			sendResult(w, wire.V3GenerateResponse{Code: modelTotal, Passed: true, PhaseSolved: "no_replacement"})
+		},
+		"the first reply comes back": func(_ int, w http.ResponseWriter) {
+			sendResult(w, wire.V3GenerateResponse{Code: editedTotal, Passed: true, PhaseSolved: "first_reply"})
+		},
+		// The edit tool of this test takes a newString of 60 characters or fewer.
+		"a file that the tool does not accept": newFile(strings.Repeat("# a long line\n", 12) + "print(15)\n"),
+	} {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			service := newStandInService(t, answer)
+			reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{toolCall("call_1", "edit", editOfModel)}}
+			x := candidateRoute(t, ChatCompletions{}, service, reply, stream)
+			body := strings.Replace(string(recordedRequest(t, 4, stream, wroteTotal(modelTotal)...)),
+				`"description":"Text to replace oldString with (must differ from oldString)"`,
+				`"description":"Text to replace oldString with (must differ from oldString)","maxLength":60`, 1)
+
+			w := x.post([]byte(body))
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != 200 || got.failure != "" || !sameCalls(t, got.message.ToolCalls, reply.ToolCalls) {
+				t.Errorf("%s: client got %d %q %+v, want the edit of the model", name, w.Code, got.failure, got.message.ToolCalls)
+			}
+			if !strings.Contains(body, `"maxLength":60`) || len(service.requests) != 1 {
+				t.Errorf("%s: the service got %d requests, want 1", name, len(service.requests))
+			}
+		})
+	}
+}
+
+// The service replaces reader.py and then fails. The scores of the test are known for the two replies that
+// the client can get. The client gets the reply with the higher score.
+func TestCandidatesGiveTheReplyWithTheHighestScoreAfterAServiceFailure(t *testing.T) {
+	modelReader, serviceReader := "# reader\n"+modelTotal, "# reader\n"+serviceTotal
+	reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": modelReader}),
+		toolCall("call_b", "write", map[string]string{"path": "total.py", "content": modelTotal}),
+	}}
+	withServiceReader := []openai.ToolCall{toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": serviceReader}), reply.ToolCalls[1]}
+	for name, tc := range map[string]struct {
+		modelScore, changedScore float64
+		want                     []openai.ToolCall
+	}{
+		"the changed reply is higher": {-2.5, -0.5, withServiceReader},
+		"the model reply is higher":   {-0.5, -2.5, reply.ToolCalls},
+	} {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			// The service gives reader.py for request 1 and refuses request 2.
+			answers := []func(int, http.ResponseWriter){newFile(serviceReader), refuse}
+			service := newStandInService(t, func(n int, w http.ResponseWriter) { answers[n-1](n, w) })
+			threshold := 1.0
+			scores := map[bool]*float64{true: &tc.changedScore, false: &tc.modelScore}
+			score := func(reply openai.AssistantReply) (*float64, *float64) {
+				changed := strings.Contains(reply.ToolCalls[0].Function.Arguments, "int(line)")
+				return scores[changed], &threshold
+			}
+			x := candidateRoute(t, ChatCompletions{Score: score}, service, reply, stream)
+
+			w := x.post(recordedRequest(t, 4, stream))
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, tc.want) {
+				t.Errorf("%s: client got %d %+v, want %+v", name, w.Code, got.message.ToolCalls, tc.want)
+			}
+			sent := service.requests[0].FirstReply
+			if len(service.requests) != 2 || *sent.Score != tc.modelScore || *sent.DeliverThreshold != threshold {
+				t.Errorf("%s: %d requests, the first with score %v and threshold %v", name, len(service.requests), sent.Score, sent.DeliverThreshold)
+			}
+		})
+	}
+}
+
+func TestCandidatesEndWhenTheClientLeaves(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		arrived, release := make(chan struct{}), make(chan struct{})
+		service := newStandInService(t, func(int, http.ResponseWriter) {
+			close(arrived)
+			<-release
+		})
+		defer close(release)
+		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+			toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
+		x := candidateRoute(t, ChatCompletions{}, service, reply, stream)
+		ctx, cancel := context.WithCancel(t.Context())
+
+		w, done := startFormStream(ctx, x.handler, recordedRequest(t, 4, stream))
+		<-arrived
+		cancel()
+		<-done
+
+		if strings.Contains(w.Body.String(), "total.py") {
+			t.Errorf("the client left, but the reply has a tool call:\n%s", w.Body.String())
+		}
+	})
+}
+
+// modelWrite is a reply of the model with one write of total.py.
+var modelWrite = openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+	toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
+
+// The recorded turn, request by request. Each row is a request of the client after one more failed check run.
+// The model gives a new write of total.py each time.
+func TestCandidatesFollowTheStagesOfTheRecordedTurn(t *testing.T) {
+	for _, tc := range []struct {
+		messages int    // the number of messages of the recorded request
+		stage    string // the start stage that the service gets
+		failures int    // the number of failed attempts that the service gets
+	}{
+		{12, "pr_cot", 1}, // after the first failed run, the same run again and a read use no stage
+		{16, "refinement", 2},
+		{20, "candidates", 3},
+		{24, "pr_cot", 4},
+		{28, "refinement", 5},
+	} {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			service := newStandInService(t, newFile(serviceTotal))
+			x := candidateRoute(t, ChatCompletions{}, service, modelWrite, stream)
+
+			w := x.post(recordedRequest(t, tc.messages, stream))
+
+			if w.Code != 200 || len(service.requests) != 1 || service.requests[0].Turn == nil {
+				t.Fatalf("%d messages: status %d, the service got %d requests", tc.messages, w.Code, len(service.requests))
+			}
+			turn := service.requests[0].Turn
+			if turn.StartStage != tc.stage || len(turn.Failures) != tc.failures ||
+				turn.Failures[0].Code != recordedTotal || !strings.Contains(turn.Failures[0].Error, "Traceback") {
+				t.Errorf("%d messages: the service got turn %+v, want stage %q with %d failures, oldest first", tc.messages, turn, tc.stage, tc.failures)
+			}
+		})
+	}
+}
+
+// After 32 messages the recorded turn has six failed check runs.
+func TestCandidatesStopAfterTheSixthFailedCheck(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		service := newStandInService(t, newFile(serviceTotal))
+		x := candidateRoute(t, ChatCompletions{}, service, modelWrite, stream)
+
+		w := x.post(recordedRequest(t, 32, stream))
+
+		got := readClient(t, w.Body.String(), stream)
+		if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) || len(service.requests) != 0 {
+			t.Errorf("client got %d %+v, the service got %d requests; want the write of the model and no request",
+				w.Code, got.message.ToolCalls, len(service.requests))
+		}
+		if !strings.Contains(x.log.String(), `"stage":"candidates"`) || !strings.Contains(x.log.String(), `"outcome":"stop"`) {
+			t.Errorf("the log has no record of the stop:\n%s", x.log.String())
+		}
+	})
+}
+
+// The 34 messages of the recording end with a new message of the user, after the six failed check runs.
+func TestCandidatesStartAgainOnANewMessageOfTheUser(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		service := newStandInService(t, newFile(serviceTotal))
+		x := candidateRoute(t, ChatCompletions{}, service, modelWrite, stream)
+
+		w := x.post(recordedRequest(t, 34, stream))
+
+		if w.Code != 200 || len(service.requests) != 1 || service.requests[0].Turn != nil || service.requests[0].FirstReply == nil {
+			t.Errorf("status %d, the service got %+v; want one request with a first reply and no turn", w.Code, service.requests)
+		}
+	})
+}

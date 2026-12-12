@@ -1,0 +1,164 @@
+package endpoint
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/itigges22/atlas-proxy/internal/candidates"
+	"github.com/itigges22/atlas-proxy/internal/gates"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/v3client"
+	"github.com/itigges22/atlas-proxy/internal/verifier"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+)
+
+// changeTools and shellTool name the tools of OpenCode 2.2.7, the client profile of the endpoint.
+var changeTools = []string{"write", "edit"}
+
+const shellTool = "shell"
+
+// improve sends each code write or edit of a reply that passed its checks to the V3 service, in the order
+// of the calls. A file that the service returns takes the place of the call when the new message passes
+// the form check. The client gets one reply: first, or first with one or more of its calls replaced.
+// The service is the limit of the work: there is no deadline here, and the client ends the request when it leaves.
+func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandidate, error) {
+	if !run.Candidates {
+		return first, nil
+	}
+	tools := verifier.Tools{Change: changeTools, Shell: shellTool, ClientRows: run.Sessions.ClientRows()}
+	messages, calls := run.fields.Messages, first.message.ToolCalls
+	if candidates.TurnPosition(messages, tools).Stop {
+		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
+		run.recordStage(run.id, "candidates", time.Now(), "stop", nil)
+		return first, nil
+	}
+	gate := candidates.GateResult{Passed: true} // improve gets only a reply that passed its checks.
+	if run.Score != nil {
+		gate.Score, gate.Threshold = run.Score(first.message)
+	}
+	// shortcut: the service does not report the model calls that it used, so each service request counts
+	// as its whole share. Subtract the real count when the result of the service holds it.
+	callsLeft := run.V3Limits.ModelCalls
+
+	walk := candidates.NewWalk(messages, tools)
+	chosen := first
+	for i, call := range calls {
+		limits := run.V3Limits
+		limits.ModelCalls = callsLeft / max(1, changeCalls(calls[i:]))
+		// The service gets only the last change of a file in the reply: a later call starts from the text
+		// that this call leaves, so a replacement here could make that call fail at the client.
+		request, ok := walk.Request(call, gate, &limits)
+		if ok && !changesPath(calls[i+1:], request.FilePath) {
+			replaced, answered := run.askService(ctx, chosen, i, request)
+			if ctx.Err() != nil {
+				return formCandidate{}, ctx.Err()
+			}
+			if !answered {
+				return run.afterServiceFailure(first, chosen), nil
+			}
+			chosen = replaced
+			callsLeft -= limits.ModelCalls
+		}
+		walk.Deliver(chosen.message.ToolCalls[i])
+	}
+	return chosen, nil
+}
+
+// askService sends one request to the V3 service and gives the candidate for the client after it:
+// with call i replaced, or as it was. It gives false when the service fails.
+func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int, request wire.V3GenerateRequest) (formCandidate, bool) {
+	started := time.Now()
+	result, err := v3client.GenerateStreaming(ctx, run.V3URL, run.id, 0, request, nil)
+	if err != nil {
+		// A failure of the service never fails the request of the client.
+		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())
+		run.emitStage(run.id, "candidates", started, "service_failed")
+		return chosen, false
+	}
+	outcome := "kept"
+	if replaced, ok := chosen.withFile(i, request, result, run.request.form); ok {
+		chosen, outcome = replaced, "replaced"
+	}
+	run.recordStage(run.id, "candidates", started, outcome, nil)
+	return chosen, true
+}
+
+// changeCalls counts the calls that write or edit a file.
+func changeCalls(calls []openai.ToolCall) int {
+	count := 0
+	for _, call := range calls {
+		if slices.Contains(changeTools, call.Function.Name) {
+			count++
+		}
+	}
+	return count
+}
+
+// changesPath tells if one of the calls writes or edits the file at path.
+func changesPath(calls []openai.ToolCall, path string) bool {
+	for _, call := range calls {
+		var args struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+		if slices.Contains(changeTools, call.Function.Name) && filepath.Clean(args.Path) == filepath.Clean(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// afterServiceFailure gives the reply for the client when the service fails: the reply with the higher
+// score of the turn verifier, or the first reply when a score is not known.
+// partial is the first reply with the calls that the service replaced before it failed.
+func (run *formRun) afterServiceFailure(first, partial formCandidate) formCandidate {
+	if run.Score == nil {
+		return first
+	}
+	firstScore, _ := run.Score(first.message)
+	partialScore, _ := run.Score(partial.message)
+	if firstScore != nil && partialScore != nil && *partialScore > *firstScore {
+		return partial
+	}
+	return first
+}
+
+// withFile gives the candidate with call i replaced by a call that leaves the file of the service result.
+// It gives false when the service has no new file, when no safe call can make that file, or when the
+// new message fails the form check. The other calls, and the ID, the name and the path of call i, stay.
+func (c formCandidate) withFile(i int, request wire.V3GenerateRequest, result *wire.V3GenerateResponse,
+	form gates.Form) (formCandidate, bool) {
+	sameAsFirst := request.FirstReply != nil && request.FirstReply.Code == result.Code
+	if !result.Passed || result.PhaseSolved == "first_reply" || result.PhaseSolved == "no_replacement" || sameAsFirst {
+		return c, false
+	}
+	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code)
+	if !ok || call == c.message.ToolCalls[i] {
+		return c, false
+	}
+	replaced := c
+	replaced.message.ToolCalls = slices.Clone(c.message.ToolCalls)
+	replaced.message.ToolCalls[i] = call
+	// The stream form of the reply: each call whole, in one part.
+	replaced.selected.ToolCalls = nil
+	for index, call := range replaced.message.ToolCalls {
+		replaced.selected.ToolCalls = append(replaced.selected.ToolCalls, openai.ToolCallDelta{
+			Index: index, ID: call.ID, Type: call.Type,
+			Function: &openai.FunctionDelta{Name: call.Function.Name, Arguments: call.Function.Arguments},
+		})
+	}
+	if c.complete != nil {
+		var reply openai.Completion
+		_ = json.Unmarshal(c.complete, &reply)
+		reply.Choices[0].Message = replaced.message
+		replaced.complete, _ = json.Marshal(reply)
+	}
+	failures, err := replaced.check(form)
+	if err != nil || len(failures) > 0 {
+		return c, false
+	}
+	return replaced, true
+}

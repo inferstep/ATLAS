@@ -12,8 +12,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
+	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
 func main() {
@@ -42,6 +45,10 @@ func run() error {
 	}
 	keyFile := setting("ATLAS_ENDPOINT_KEY_FILE", "/run/atlas-secrets/endpoint-key")
 	address := net.JoinHostPort(setting("ATLAS_PROXY_HOST", "127.0.0.1"), setting("ATLAS_PROXY_PORT", "8090"))
+	candidates, err := candidateSettings()
+	if err != nil {
+		return err
+	}
 
 	// Handler, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
 	handler := endpoint.ChatCompletions{
@@ -52,6 +59,9 @@ func run() error {
 		LoopChecks:        false, // #1142: the check failed its frozen rule.
 		Masking:           false, // #1140: masking made the results worse.
 		TitleSystemPrompt: profiles.TitlePrompt,
+		Candidates:        candidates.on, // #1151: off until its gain is measured.
+		V3URL:             candidates.url,
+		V3Limits:          candidates.limits,
 	}
 
 	// Routes.
@@ -93,6 +103,49 @@ func setting(name, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// candidates holds the settings of the V3 candidates.
+type candidates struct {
+	on     bool
+	url    string
+	limits wire.V3Limits
+}
+
+// candidateSettings reads the switch of the V3 candidates. With the switch off, it reads no other setting,
+// so a wrong address or count does not stop the endpoint. With the switch on, each wrong setting is an error.
+// The start values of the counts are those of the V3 service.
+func candidateSettings() (candidates, error) {
+	on, err := strconv.ParseBool(setting("ATLAS_CANDIDATES", "false"))
+	if err != nil {
+		return candidates{}, fmt.Errorf("ATLAS_CANDIDATES must be true or false: %w", err)
+	}
+	if !on {
+		return candidates{}, nil
+	}
+	address := setting("ATLAS_V3_URL", "http://localhost:8070")
+	parsed, err := url.Parse(address)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return candidates{}, errors.New("ATLAS_V3_URL must be an http or https address")
+	}
+	found := candidates{on: true, url: strings.TrimSuffix(address, "/")}
+	for _, count := range []struct {
+		name    string
+		start   string
+		minimum int
+		value   *int
+	}{
+		{"ATLAS_V3_MODEL_CALLS", "40", 0, &found.limits.ModelCalls},
+		{"ATLAS_V3_CANDIDATES", "6", 1, &found.limits.Candidates},
+		{"ATLAS_V3_REPAIRS", "2", 0, &found.limits.Repairs},
+	} {
+		number, err := strconv.Atoi(setting(count.name, count.start))
+		if err != nil || number < count.minimum {
+			return candidates{}, fmt.Errorf("%s must be a whole number, %d or more", count.name, count.minimum)
+		}
+		*count.value = number
+	}
+	return found, nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.
