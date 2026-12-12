@@ -3,7 +3,7 @@
     "atlas": {
       "name": "ATLAS",
       "type": "llamacpp",
-      "base_url": "http://127.0.0.1:8090/v1",
+      "base_url": "http://127.0.0.1:<port>/v1",
       "api_key": "$(cat '<key-path>')"
     }
   },

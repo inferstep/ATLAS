@@ -598,7 +598,8 @@ Run `atlas key --new` to replace it. Update clients that store a copy of the old
 ## Connect a coding client
 
 `atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
-Run it from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
+Start ATLAS with `atlas serve` first, because the command reads the context limit that the endpoint serves. Only `--remove` works without the endpoint.
+Run the command from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
 An unknown name gives the list of the known clients. The clients now are `opencode` (OpenCode 2.2.7) and `crush` (Crush 1.0.0).
 The table shows `opencode`. The commands for `crush` are the same.
 
@@ -620,12 +621,15 @@ The configuration file of OpenCode is `$XDG_CONFIG_HOME/opencode/opencode.json` 
 Else it is `~/.config/opencode/opencode.json`.
 The entry is the member `provider.atlas`. It holds the endpoint address `http://127.0.0.1:<proxy port>/v1`,
 the model name `ATLAS_MODEL_NAME` from `.env` and the key as a file reference `{file:<install>/secrets/endpoint-key}`.
+The `limit` of the model is the context limit that `atlas serve` prints, and an output limit of 4,096 tokens.
+OpenCode uses the context limit to compact a long session before the engine refuses it.
+When the context limit of the engine changes, run `atlas connect opencode --write` again.
 The file and the output never hold the key itself.
 The optional default model is the top-level member `model` with the value `atlas/<model name>`.
 
 The configuration file of Crush is `$XDG_CONFIG_HOME/crush/crush.json`, or `~/.config/crush/crush.json`, by the same rule.
 The entry is the member `providers.atlas`. It holds the same address, and the key as the command `$(cat '<install>/secrets/endpoint-key')`.
-Crush runs this command to read the key, and it reads the model name from the endpoint.
+Crush runs this command to read the key. It reads the model name and the context limit from the endpoint.
 The optional default model is the member `models.large.model` with the value `<model name>`.
 When the file has another provider, also set `models.large.provider` to `atlas` by hand. Without it, Crush can select the other provider.
 
