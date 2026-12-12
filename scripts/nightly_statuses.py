@@ -31,6 +31,8 @@ REPOSITORY, GITHUB_API = "inferstep/ATLAS", "https://api.github.com"
 STATUS = {"night": "server/nightly", "one commit": "server/smoke"}
 # The status that a night writes on its commit when its seconds or tokens are compared with the nights before it.
 TREND = "server/trend"
+# The status that the live client check of a night writes on the same commit.
+CLIENTS = "server/clients"
 # Where a status waits until it is sent, where it lies when it is sent, and where one goes that was tried for too
 # long. All three are folders of the run's own folder.
 WAITING, SENT, GIVEN_UP, KEEP_TRYING_DAYS = "to-send", "sent", "not-sent", 14
@@ -129,7 +131,7 @@ def token_for_statuses(args) -> str:
 
 def is_ours(status) -> bool:
     """Whether a waiting file holds a status as this script writes it. Another file is not sent."""
-    return (isinstance(status, dict) and status.get("context") in (*STATUS.values(), TREND)
+    return (isinstance(status, dict) and status.get("context") in (*STATUS.values(), TREND, CLIENTS)
             and status.get("state") in ("success", "failure")
             and bool(re.fullmatch(r"[0-9a-f]{40}", str(status.get("sha")))) and isinstance(status.get("description"), str)
             and len(status["description"]) <= 140)

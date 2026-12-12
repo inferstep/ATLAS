@@ -5,9 +5,9 @@ One run, started by a timer on the development server, in a folder of its own
 (--dir). Only one run of a folder goes at a time. It:
 
   1. takes the head of `dev` into <dir>/tree. When that changes this very
-     file or one of the five it loads (the judge, the images, the statuses,
-     the trend and the queue; the run was started from the tree), the new
-     copy does the run;
+     file or one of the six it loads (the judge, the images, the statuses,
+     the trend, the clients and the queue; the run was started from the
+     tree), the new copy does the run;
   2. stops a stack of its own name that an earlier run left;
   3. takes the `dev` images of the registry under names of its own, so that
      no tag of the server moves (scripts/nightly_images.py), and compares
@@ -29,7 +29,11 @@ One run, started by a timer on the development server, in a folder of its own
      report file, <dir>/reports/<start time>/report.json;
   9. keeps the last 200 lines of each service's log in the report folder,
      and stops its stack. Always: also when a step failed or the time ran
-     out. A log that cannot be had changes nothing but a line of the report.
+     out. A log that cannot be had changes nothing but a line of the report;
+ 10. in a night, runs the live client check (scripts/nightly_clients.py) under
+     the same lock: OpenCode and Crush use the endpoint with the real model.
+     It has a stack, a time limit and a status of its own, and changes
+     nothing of the result of the night.
 
 Steps 1 to 3 need no card. They come before the lock, and the time limit of
 the run does not count them: each of their commands has a limit of its own.
@@ -68,7 +72,8 @@ The result of a run goes to GitHub as a status on the commit that ran:
 Green for passed, red for failed, none for a run that did not take place.
 A night also gets `server/trend`: red when a change of the seconds or the
 tokens stayed for the last nights, green when none did, and none when there
-are too few nights to compare.
+are too few nights to compare. And it gets `server/clients`: the result of
+the live client check, and none when the check did not run.
 The status is written with the key of an app that can only write statuses.
 The key is a file of the server (--status-key), outside the folder of the
 run. openssl signs with it and gets it as the path of that file: this
@@ -161,6 +166,11 @@ FROM_DEV = {"scripts/nightly_run.py": "the script of this run",
             "scripts/nightly_images.py": "the images of a run, which the script loads on the server itself",
             "scripts/nightly_statuses.py": "the sending of the statuses, which the script loads on the server itself",
             "scripts/nightly_trend.py": "the comparison of the nights, which the script loads on the server itself",
+            "scripts/nightly_clients.py": "the live client check of a night, which the script loads on the server itself",
+            "scripts/client_smoke.py": "the live client check, which runs on the server itself",
+            "scripts/eval/phase0-client/": "the files of the live client check, which the client containers mount",
+            "services/proxy/profiles/clients/": "the client profiles, which the live client check reads",
+            "atlas/": "the ATLAS command, which the live client check runs on the server itself",
             "scripts/eval/e2e-reliability.py": "the driver of the sessions, which runs on the server itself",
             "scripts/code_quality.py": "a module of the driver, which runs on the server itself",
             "scripts/eval/reliability_report.py": "a module of the driver, which runs on the server itself",
@@ -214,12 +224,14 @@ NEW_COPY_LEFT_NO_REPORT = ("failed: taking the head changed the script of the ru
                            "place, and that copy left no report")
 # The judge of a run of tests that must all run, and the list of such tests: a file beside this one. And the file
 # of the images of a run: the run's own names for them, and the room that they need. And the file that keeps and
-# sends the statuses of a run on GitHub. And the file that compares a night with the nights before it.
+# sends the statuses of a run on GitHub. And the file that compares a night with the nights before it. And the file
+# that runs the live client check of a night.
 # And the server's queue of heavy runs, whose lock is the lock of the card.
 JUDGE = Path(__file__).resolve().with_name("tests_counted.py")
 IMAGES_FILE = JUDGE.with_name("nightly_images.py")
 STATUSES_FILE = JUDGE.with_name("nightly_statuses.py")
 TREND_FILE = JUDGE.with_name("nightly_trend.py")
+CLIENTS_FILE = JUDGE.with_name("nightly_clients.py")
 QUEUE_FILE = JUDGE.parent / "server" / "atlas_queue.py"
 
 
@@ -237,11 +249,12 @@ statuses = load_beside(STATUSES_FILE, "atlas_nightly_statuses")
 queue = load_beside(QUEUE_FILE, "atlas_server_queue")
 REPOSITORY, STATUS, NotSent, github = statuses.REPOSITORY, statuses.STATUS, statuses.NotSent, statuses.github
 trend, TREND = load_beside(TREND_FILE, "atlas_nightly_trend"), statuses.TREND
+clients = load_beside(CLIENTS_FILE, "atlas_nightly_clients")
 # The tests of the run: the group that needs a real model.
 TESTS = counted.GROUPS["model"]
-# This file and the five it loads as Python read them when the run started.
-AS_STARTED = {path: path.read_bytes()
-              for path in (Path(__file__).resolve(), JUDGE, IMAGES_FILE, STATUSES_FILE, TREND_FILE, QUEUE_FILE)}
+# This file and the six it loads as Python read them when the run started.
+AS_STARTED = {path: path.read_bytes() for path in (Path(__file__).resolve(), JUDGE, IMAGES_FILE, STATUSES_FILE, TREND_FILE,
+                                                   CLIENTS_FILE, QUEUE_FILE)}
 # What the run asks the services about themselves. Each is asked inside its own container, with the tool and at the
 # port of its health check. The health check of the lens asks /health, which says that the process serves; /ready
 # says whether the lens can score. The proxy's /ready asks the model server, the lens, the sandbox and v3-service.
@@ -376,8 +389,8 @@ def take_head(args) -> str:
 
 
 def script_changed(args) -> bool:
-    """Whether taking the head changed this very file or one of the five it loads: the run was started from the
-    tree, and one of the six holds other bytes now."""
+    """Whether taking the head changed this very file or one of the six it loads: the run was started from the
+    tree, and one of the seven holds other bytes now."""
     own = Path(__file__).resolve()
     try:
         return (own == (args.dir / "tree" / "scripts" / "nightly_run.py").resolve()
@@ -1012,7 +1025,8 @@ def take_the_card(args, report: dict):
 
 
 def on_the_card(args, report: dict, folder: Path) -> None:
-    """Take the lock of the card, do the steps that need it under the time limit, and stop the stack."""
+    """Take the lock of the card, do the steps that need it under the time limit, and stop the stack. A night then runs
+    the live client check under the same lock."""
     now_in(report, "take the lock of the card")
     held = take_the_card(args, report)
     if held is None:
@@ -1032,6 +1046,8 @@ def on_the_card(args, report: dict, folder: Path) -> None:
         finally:
             save_logs(args, report, folder)
             stop_stack(args, report)
+        if report["mode"] == "night":
+            clients.check(args, report, folder, command, f"{OWN_IMAGES}/{{}}:night", statuses.CLIENTS)
 
 
 # --- the result on GitHub ----------------------------------------------------------------------------------------
@@ -1123,7 +1139,8 @@ def to_github(args, report: dict, folder: Path, stamp: str) -> None:
         status, report["status"] = None, f"no status: an error of the run itself ({type(error).__name__})"
     trend_status = with_the_trend(args, report)
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    report["sent"] = statuses.send_what_waits(args, (status, trend_status), stamp)
+    clients_status = report.get("clients", {}).get("status")
+    report["sent"] = statuses.send_what_waits(args, (status, trend_status, clients_status), stamp)
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

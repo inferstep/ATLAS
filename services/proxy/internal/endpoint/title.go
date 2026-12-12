@@ -48,6 +48,25 @@ func copyObserved(w io.Writer, body io.Reader, observe func(map[string]json.RawM
 	return nil
 }
 
+// agentSlot asks the engine for slot 0 for an engine call of an agent turn or of a summary request.
+// A title uses slot 1, so it does not wait for the agent turn and does not replace its prompt cache.
+// A request that names a slot keeps it. All other requests keep their bytes.
+func (h ChatCompletions) agentSlot(request *chatFields, body []byte) []byte {
+	if !h.AgentSlot || h.EngineSlots < 2 || (len(request.Tools) == 0 && !h.Sessions.IsSummaryRequest(request.Messages)) {
+		return body
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil || fields["id_slot"] != nil {
+		return body
+	}
+	fields["id_slot"] = json.RawMessage("0")
+	updated, err := json.Marshal(fields)
+	if err != nil {
+		return body
+	}
+	return updated
+}
+
 func (h ChatCompletions) routeTitle(id string, request *chatFields, body []byte) ([]byte, error) {
 	if len(request.Tools) != 0 || !matchesTitle(request.Messages, h.TitleSystemPrompt) {
 		return body, nil
