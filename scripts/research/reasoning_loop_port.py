@@ -46,8 +46,18 @@ TEST_LABELS_ROWS = 64
 TEST_LABELS_SHA256 = "e1428717c26cd92d8a1f3b202f050da9493fba4c89e2a60d1d174cbd86e87a6e"
 # The counts of the setting in docs/reports/4.0/reasoning-loop-check-fit.md.
 REPORT_COUNTS = {
-    "fit": {"healthy fires": 23, "healthy replies": 2610, "saved": 76347, "waste": 109812},
-    "test": {"healthy fires": 24, "healthy replies": 2748, "saved": 67913, "waste": 112779},
+    "fit": {
+        "healthy fires": 23,
+        "healthy replies": 2610,
+        "saved": 76347,
+        "waste": 109812,
+    },
+    "test": {
+        "healthy fires": 24,
+        "healthy replies": 2748,
+        "saved": 67913,
+        "waste": 112779,
+    },
 }
 
 
@@ -111,11 +121,15 @@ def rows_command(root, fit_labels, test_labels, output):
     splits = load_splits(root, fit_starts, test_starts)
     differences = count_differences(splits)
     if differences:
-        sys.exit(f"stop: the Python check does not give the counts of the fit report: {differences}")
+        sys.exit(
+            f"stop: the Python check does not give the counts of the fit report: {differences}"
+        )
     print("the Python check gives the counts of the fit report")
     written = write_rows(splits, output)
     digest = hashlib.sha256(Path(output).read_bytes()).hexdigest()
-    print(f"rows file: {written['fit']} fit rows, {written['test']} test rows, SHA-256 {digest}")
+    print(
+        f"rows file: {written['fit']} fit rows, {written['test']} test rows, SHA-256 {digest}"
+    )
 
 
 def self_check():
@@ -143,16 +157,20 @@ def self_check():
         splits = load_splits(root, {}, {})
         output = root / "rows.jsonl"
         assert write_rows(splits, output) == {"fit": 2, "test": 2}
-        rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+        rows = [
+            json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()
+        ]
     assert [(row["split"], row["kind"]) for row in rows] == [
         ("fit", "healthy"),
         ("fit", "visible"),
         ("test", "healthy"),
         ("test", "silent"),
     ]
-    assert rows[0]["python_fire"] is None and rows[0]["waste"] == 0
+    assert rows[0]["python_fire"] is None
+    assert rows[0]["waste"] == 0
     loop = rows[1]
-    assert loop["folder"] == FIT_FOLDERS[0] and "".join(loop["parts"]) == looping_text(10)
+    assert loop["folder"] == FIT_FOLDERS[0]
+    assert "".join(loop["parts"]) == looping_text(10)
     # The check fires after the loop start, so the loop is found.
     assert loop["generated"] - loop["waste"] < loop["python_fire"] <= len(loop["parts"])
     # A count that differs from the report stops the command.

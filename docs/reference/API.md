@@ -302,6 +302,8 @@ A turn that stays open after a tool-call reply stays in `open-turn` until the se
 
 On the checked path, each candidate gets one gate record for each check that gave a result: pass, repair or reject.
 The loop check runs first. A loop failure stops the checks, so that candidate gets no form gate record.
+The Go field `ReasoningLoops` turns on a loop check of the reasoning text of a streamed reply. It is off: its gain is not measured (see [the port check](../reports/4.0/reasoning-loop-check-port.md)).
+With `LoopChecks` or `ReasoningLoops` on, each candidate gets the loop gate record.
 When the form check cannot evaluate a repaired candidate, the form gate rejects it.
 When the form check cannot evaluate the first candidate, the endpoint delivers that candidate at Level 0 without a form gate record.
 
