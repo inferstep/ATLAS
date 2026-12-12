@@ -217,7 +217,8 @@ class PRCoT:
                code: str,
                error: str,
                llm_call: Optional[LLMCallable] = None,
-               task_id: str = "") -> PRCoTResult:
+               task_id: str = "",
+               max_repairs: Optional[int] = None) -> PRCoTResult:
         """Attempt multi-perspective repair on a failing candidate.
 
         Args:
@@ -226,6 +227,8 @@ class PRCoT:
             error: The error output from sandbox execution.
             llm_call: LLM callable for analysis and repair generation.
             task_id: Task identifier for telemetry.
+            max_repairs: The perspectives this call may start, in place of
+                config.max_repair_rounds.
 
         Returns:
             PRCoTResult with perspective analyses and repair candidates.
@@ -241,7 +244,10 @@ class PRCoT:
         total_tokens = 0
 
         for name, perspective_desc in PERSPECTIVES.items():
-            if len(result.repairs) >= self.config.max_repair_rounds:
+            if max_repairs is not None:
+                if len(result.perspectives) >= max_repairs:
+                    break
+            elif len(result.repairs) >= self.config.max_repair_rounds:
                 break
 
             perspective_start = time.time()

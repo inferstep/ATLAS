@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
-from stages.llm_client import chatml_to_messages
+from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 
 # --- Configuration -----------------------------------------------------------
 
@@ -219,6 +219,8 @@ class LLMAdapter:
         # may start. None leaves the adapter unbounded, which is what the
         # bench and any caller without a cap want.
         self.deadline = deadline
+        # HTTP attempts this run may still start. None counts nothing.
+        self.calls_left: Optional[int] = None
 
     # Fallback decode rate (tokens/sec) for sizing the first call, before
     # this run has observed one. Set below the ~25 tok/s single-stream rate of
@@ -389,6 +391,8 @@ class LLMAdapter:
             conn = http.client.HTTPSConnection(host, port, timeout=600)
         else:
             conn = http.client.HTTPConnection(host, port, timeout=600)
+        if self.calls_left is not None:
+            conn.timeout = None  # a counted run has no clock: only its cancel scope ends a slow call
         scope = self.cancel_scope
         if scope is not None and not scope.register(conn):
             conn.close()
@@ -418,6 +422,16 @@ class LLMAdapter:
             except Exception:  # noqa: S110
                 pass
 
+    def _take_call(self) -> None:
+        """Count one HTTP attempt of a counted run, or refuse it when no call
+        is left."""
+        with LLMAdapter._counter_lock:
+            if self.calls_left is None:
+                return
+            if self.calls_left == 0:
+                raise BudgetExhausted("no model call left")
+            self.calls_left -= 1
+
     def _send(self, body: dict, call_no: int = 0) -> dict:
         """Send to llama-server via /v1/chat/completions.
 
@@ -428,7 +442,8 @@ class LLMAdapter:
         chat_body = self._chat_body(body)
 
         payload = json.dumps(chat_body).encode()
-        for attempt in range(5):
+        for attempt in range(CALL_ATTEMPTS):
+            self._take_call()
             try:
                 with LLMAdapter._slots:
                     # http.client, not urlopen: the connection object exists
@@ -443,12 +458,12 @@ class LLMAdapter:
                         return self._read_reply(resp)
             except (urllib.error.HTTPError, OSError) as e:
                 print(f"  [LLM] Attempt {attempt+1} failed: {e}", flush=True)
-                if attempt < 4:
+                if attempt < CALL_ATTEMPTS - 1:
                     time.sleep(2 * (attempt + 1))
                 else:
                     raise
         # Unreachable: the for loop above always either returns inside
-        # the success branch or raises on the 5th failure. Explicit
+        # the success branch or raises on the last failure. Explicit
         # for py/mixed-returns (the implicit fall-through returns None,
         # which violates the -> dict signature).
         raise RuntimeError("unreachable: _send loop must return or raise")

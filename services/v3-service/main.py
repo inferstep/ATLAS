@@ -67,6 +67,7 @@ sys.stdout.reconfigure(line_buffering=True)
 import adapters
 import contract
 from pipeline import V3PipelineService, _build_problem_from_request
+from run_steps import START_LIMITS
 from stage_telemetry import stage_switches
 from planning import generate_plan
 from scoring import LensUnavailable
@@ -300,6 +301,28 @@ def check_turn(value):
         _check_failure(failure)
 
 
+def check_limits(body):
+    """Raise TypeError or ValueError unless the limits of the request body,
+    when it has them, are an object of whole numbers (run_steps.START_LIMITS),
+    on a request with first_reply or turn."""
+    if "limits" not in body:
+        return
+    limits = body["limits"]
+    if not isinstance(limits, dict):
+        raise TypeError("limits must be an object")
+    unknown = sorted(set(limits) - set(START_LIMITS))
+    if unknown:
+        raise ValueError(f"unknown key(s): {', '.join(unknown)}; known: {', '.join(START_LIMITS)}")
+    for key, value in limits.items():
+        # A run with no candidate has nothing to deliver.
+        minimum = 1 if key == "candidates" else 0
+        # Not isinstance: a bool is an int in Python.
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{key} must be a whole number, {minimum} or more")
+    if "first_reply" not in body and "turn" not in body:
+        raise ValueError("limits need first_reply or turn")
+
+
 def _check_failure(value):
     """Raise TypeError or ValueError unless the value is one failed attempt:
     code and error, strings that are not empty."""
@@ -432,7 +455,7 @@ class V3Handler(BaseHTTPRequestHandler):
                                       false (off). See stage_switches.
             first_reply: dict       — optional; the model's own reply and its
                                       gate result. See check_first_reply.
-            turn: dict              — optional; a later turn's stage and failures. See check_turn.
+            turn, limits: dict      — optional; see check_turn and check_limits.
 
         Response format (V3GenerateResponse):
             code: str               — winning candidate
@@ -496,7 +519,7 @@ class V3Handler(BaseHTTPRequestHandler):
                 baseline_code=baseline_code,
                 budget_ms=budget_ms,
                 stages=body.get("stages"),
-                first_reply=body.get("first_reply"), turn=body.get("turn"),
+                first_reply=body.get("first_reply"), turn=body.get("turn"), limits=body.get("limits"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
@@ -538,6 +561,11 @@ class V3Handler(BaseHTTPRequestHandler):
                 check_first_reply(body["first_reply"])
         except (TypeError, ValueError, OverflowError) as e:
             self._json_response(400, {"error": f"invalid first_reply: {e}"})
+            return None
+        try:
+            check_limits(body)
+        except (TypeError, ValueError) as e:
+            self._json_response(400, {"error": f"invalid limits: {e}"})
             return None
         return body
 

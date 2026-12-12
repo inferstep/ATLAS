@@ -62,6 +62,11 @@ try:
 except ImportError:
     HAS_HTTPX = False
 
+# HTTP attempts of one model call of the V3 service, the first included
+# (adapters.LLMAdapter._send). Here because PlanSearch, which plans with it,
+# cannot import adapters.
+CALL_ATTEMPTS = 5
+
 # Plain-English system prompt — no model-specific directives (no `/nothink`).
 DEFAULT_SYSTEM_PROMPT = "You are an expert programmer. Respond directly and concisely."
 
