@@ -703,3 +703,39 @@ func TestTypedMessageInTheCheckpointPartBecomesACorrection(t *testing.T) {
 		t.Fatal("the engine did not receive the bytes that the client sent")
 	}
 }
+
+func TestClientRowsGiveNoFact(t *testing.T) {
+	outputLimitRow := chatRow{"user", profiles.Compaction.ClientRows[0] + " (stop reason: length). Break the work into smaller pieces."}
+	requests := [][]byte{
+		chatRequest(t, true, systemRow, workRow),
+		chatRequest(t, true, systemRow, workRow, workReply, outputLimitRow),
+		chatRequest(t, true, systemRow, workRow, workReply, outputLimitRow, correctionReply, correctionRow),
+	}
+	withoutClientRows := profiles.Compaction
+	withoutClientRows.ClientRows = nil
+	for _, position := range []struct {
+		rules           session.CompactionRules
+		wantCorrections []string
+	}{
+		{profiles.Compaction, []string{correctionRow.Content}},
+		{withoutClientRows, []string{outputLimitRow.Content, correctionRow.Content}},
+	} {
+		dataDir := t.TempDir()
+		engine := &fakeEngine{replies: []engineReply{
+			streamedReply(t, workReply.Content), streamedReply(t, correctionReply.Content), streamedReply(t, "Done."),
+		}}
+		store := session.NewStore(session.Options{DataDir: dataDir, Compaction: position.rules})
+		server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
+		for _, body := range requests {
+			sendChat(t, server, body)
+		}
+
+		corrections := eventTexts(savedEvents(t, dataDir, session.Correction))
+		if !reflect.DeepEqual(corrections, position.wantCorrections) {
+			t.Fatalf("client rows %q: corrections = %q, want %q", position.rules.ClientRows, corrections, position.wantCorrections)
+		}
+		if !reflect.DeepEqual(engine.bodies(), requests) {
+			t.Fatal("the engine did not receive the bytes that the client sent")
+		}
+	}
+}

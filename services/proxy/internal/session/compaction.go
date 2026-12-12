@@ -26,6 +26,8 @@ type CompactionRules struct {
 	UserEntry string
 	// EntryMarkers start each entry line of the part: a typed message, a reply, a tool call or a tool result.
 	EntryMarkers []string
+	// A user row that starts with one of ClientRows is a row that the client wrote itself, not the user.
+	ClientRows []string
 }
 
 // FromBeforeCompaction marks a fact that a verified compaction carried from the summarized path.
@@ -61,13 +63,17 @@ func (r CompactionRules) isSummaryRequest(messages []openai.Message) bool {
 	})
 }
 
-// writtenByClient tells if the client wrote the user row for a compaction: a summary prompt or a checkpoint.
+// writtenByClient tells if the client wrote the user row: a summary prompt, a checkpoint or a row of ClientRows.
 func (r CompactionRules) writtenByClient(message openai.Message) bool {
-	return r.isSummaryRequest([]openai.Message{message}) || (r.Checkpoint != "" && strings.HasPrefix(messageText(message), r.Checkpoint))
+	text := messageText(message)
+	clientRow := slices.ContainsFunc(r.ClientRows, func(row string) bool {
+		return row != "" && strings.HasPrefix(text, row)
+	})
+	return clientRow || r.isSummaryRequest([]openai.Message{message}) || (r.Checkpoint != "" && strings.HasPrefix(text, r.Checkpoint))
 }
 
 // RecordUserFacts records the first user row of the path as the pinned request and each later user row as a correction.
-// A summary request gives no fact, and neither does a row that the client wrote for a compaction.
+// A summary request gives no fact, and neither does a row that the client wrote itself.
 // A typed message in the part of the checkpoint after the summary is a correction.
 // A fact that the path holds already is not recorded again.
 func (t *Turn) RecordUserFacts() {
