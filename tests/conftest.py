@@ -296,6 +296,7 @@ def pytest_collection_modifyitems(config, items):
             "/tests/infrastructure/test_tui_commands.py",
             "/tests/infrastructure/test_control_plane.py",
             "/tests/infrastructure/test_nightly_images_docker.py",
+            "/tests/infrastructure/test_pipeline_connections.py",
         ))
         if live_infrastructure:
             item.add_marker(pytest.mark.integration)

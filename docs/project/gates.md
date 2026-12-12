@@ -132,6 +132,7 @@ job on this list that does not start gives no red:
 | `Import boundary` | Fails when the endpoint command uses the 3.x agent loop, or a package of its tools or its workspace. | The branch rules do not require this job. |
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
 | `Scratch isolation` | Starts the scratch sandbox of the endpoint profile and runs [9 tests](#tests-that-the-plain-jobs-leave-out) against it. Fails when the sandbox reads a file of the workspace or of the secrets folder, when a service of the profile binds the workspace, or when the scratch sandbox has a host bind or a published port. | The branch rules do not require this job. |
+| `Pipeline connections` | Builds the endpoint from the change, starts it with `atlas serve` and a fake engine, and runs [3 tests](#tests-that-the-plain-jobs-leave-out). They prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
@@ -695,7 +696,7 @@ A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in five groups, by what they need. Each group is run
+The marked files are in six groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
@@ -710,10 +711,12 @@ in one place.
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
+| `tests/infrastructure/test_pipeline_connections.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 142 tests in 10 files: 83 for the sandbox, 9 for the scratch
-  sandbox, 13 for the proxy and the TUI, 36 for the model, and 1 that asks
-  a real Docker engine what it removes with an image's name by digest.
+- That is 145 tests in 11 files: 83 for the sandbox, 9 for the scratch
+  sandbox, 13 for the proxy and the TUI, 36 for the model, 3 for the
+  connections of the endpoint profile, and 1 that asks a real Docker engine
+  what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
   the guard keeps the name by digest: with the guard taken out it fails on
@@ -722,7 +725,7 @@ in one place.
   shown by tries on a developer's machine.
 - The groups, their files and their numbers are in one place:
   `scripts/tests_counted.py`. A test in the test suite holds that list, the
-  hook's list, this table, the three jobs and the number of test functions in
+  hook's list, this table, the jobs and the number of test functions in
   the files the same.
 - A run of a group holds only when every one of its tests was collected,
   none failed and none was skipped. pytest ends with status 0 for a run in
@@ -751,7 +754,8 @@ in one place.
   The four cases in `TestStockLlamaCpp` check stock llama.cpp features.
 - The jobs `sandbox tests (containerized)` and `proxy and TUI tests (no model)`
   are required checks on a pull request into `dev`. They are not required on
-  `staging` or `main`. `Scratch isolation` is not required.
+  `staging` or `main`. `Scratch isolation` and
+  `Pipeline connections` are not required.
 - Among the 83, a program of each of Java, Kotlin, Ruby and PHP is run and
   is checked for its syntax. Four `sandbox smoke` jobs did that before, each
   with a build of the same image. They are gone.
@@ -765,9 +769,9 @@ in one place.
 
 ## Docker Hub and the checks
 
-15 jobs build or run an image of Docker Hub.
+16 jobs build or run an image of Docker Hub.
 They are the five install jobs, `sandbox tests (containerized)`,
-`Scratch isolation`, the seven
+`Scratch isolation`, `Pipeline connections`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull
