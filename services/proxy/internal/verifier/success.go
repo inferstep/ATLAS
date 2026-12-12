@@ -20,8 +20,8 @@ var (
 	testPassed = regexp.MustCompile(`(?mi)\b[1-9]\d* passed\b|^OK$|^PASS\b|all (?:test cases|tests) passed`)
 )
 
-// succeeded reads a client result of a change tool (shell false) or of the shell tool (shell true).
-func succeeded(text string, shell bool) bool {
+// Succeeded reads a client result of a change tool (shell false) or of the shell tool (shell true).
+func Succeeded(text string, shell bool) bool {
 	if errorResult(text) {
 		return false
 	}

@@ -207,7 +207,7 @@ func countRun(work []workRecord, counts *replayCounts) {
 
 // turnKey is the same for the requests of one turn: the place and the content of the last typed user message.
 func turnKey(messages []openai.Message) string {
-	last := lastTypedMessage(messages, openCode.ClientRows)
+	last := LastTypedMessage(messages, openCode.ClientRows)
 	if last < 0 {
 		return "no user message"
 	}

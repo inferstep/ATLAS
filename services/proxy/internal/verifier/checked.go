@@ -61,7 +61,7 @@ type turnChecks map[string]*checkRun
 
 // checkTurn also gives the index in messages of each failed check result (FailedChecks).
 func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
-	start := lastTypedMessage(messages, tools.ClientRows) + 1
+	start := LastTypedMessage(messages, tools.ClientRows) + 1
 	turn := messages[start:]
 	history := transcript.Derive(turn, transcript.AgentTurn, nil)
 	checks := turnChecks{}
@@ -74,12 +74,12 @@ func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
 		switch {
 		case slices.Contains(tools.Change, call.Name):
 			file := argument(call, "path")
-			if file != "" && succeeded(*result.Text, false) {
+			if file != "" && Succeeded(*result.Text, false) {
 				checks[filepath.Clean(file)] = nil // A new change needs a new check run.
 			}
 		case call.Name == tools.Shell:
 			command := argument(call, "command")
-			passed := succeeded(*result.Text, true)
+			passed := Succeeded(*result.Text, true)
 			if checks.addRun(command, passed) && !passed {
 				failed = append(failed, start+result.Message)
 			}
@@ -160,8 +160,8 @@ func namesTestOf(word, file string) bool {
 	return regexp.MustCompile(`(^|[._-])` + regexp.QuoteMeta(stem) + `([._-]|$)`).MatchString(name)
 }
 
-// lastTypedMessage gives the index of the last user row that the client did not write itself, or -1.
-func lastTypedMessage(messages []openai.Message, clientRows []string) int {
+// LastTypedMessage gives the index of the last user row that the client did not write itself, or -1.
+func LastTypedMessage(messages []openai.Message, clientRows []string) int {
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == "user" && !transcript.ClientWritten(messages[i], clientRows) {
 			return i

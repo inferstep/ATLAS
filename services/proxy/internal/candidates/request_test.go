@@ -1,0 +1,199 @@
+package candidates
+
+import (
+	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/verifier"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+)
+
+// The recorded turn writes short programs. The replies of these tests write a file that is large enough for V3.
+const (
+	task     = "Write total.py so that it prints the sum of the numbers in numbers.txt. Run it to check it."
+	newTotal = `def read_numbers(path):
+    numbers = []
+    with open(path) as lines:
+        for line in lines:
+            if line.strip():
+                numbers.append(int(line))
+    return numbers
+
+
+if __name__ == "__main__":
+    print(sum(read_numbers("numbers.txt")))
+`
+)
+
+var clientTools = verifier.Tools{
+	Change: []string{"write", "edit"}, Shell: "shell", ClientRows: profiles.Compaction.ClientRows}
+
+func recordedMessages(t *testing.T) []openai.Message {
+	t.Helper()
+	var body struct {
+		Messages []openai.Message `json:"messages"`
+	}
+	readJSON(t, recording+"17.json", &body)
+	return body.Messages
+}
+
+func callReply(tool, arguments string) openai.AssistantReply {
+	return openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		{ID: "call_new", Type: "function", Function: openai.FunctionCall{Name: tool, Arguments: arguments}}}}
+}
+
+// The V3 service reads the same file in tests/v3-service/pipeline/test_turn_stage.py.
+func TestNewRequestOfAFailedTurnIsTheSharedRequest(t *testing.T) {
+	var want map[string]any
+	readJSON(t, "../../../v3-service/testdata/candidate_request.json", &want)
+	messages := recordedMessages(t)[:16] // up to the second failed check
+	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
+
+	request, ok := NewRequest(messages, clientTools, reply, GateResult{Passed: true},
+		&wire.V3Limits{ModelCalls: 20, Candidates: 3, Repairs: 1})
+
+	if !ok {
+		t.Fatal("got no request")
+	}
+	data, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %s\nwant %v", data, want)
+	}
+}
+
+func TestNewRequestOfAFirstReply(t *testing.T) {
+	score, threshold := 1.5, -0.5
+	reply := callReply("write", `{"path":"./total.py","content":`+strconv.Quote(newTotal)+`}`)
+	for _, tc := range []struct {
+		name string
+		gate GateResult
+		want wire.V3FirstReply
+	}{
+		{"passed gates with a score", GateResult{true, &score, &threshold},
+			wire.V3FirstReply{Code: newTotal, GatesPassed: true, Score: &score, DeliverThreshold: &threshold}},
+		{"failed gates", GateResult{}, wire.V3FirstReply{Code: newTotal}},
+		{"a score with no threshold", GateResult{true, &score, nil}, wire.V3FirstReply{Code: newTotal, GatesPassed: true}},
+		{"a threshold with no score", GateResult{true, nil, &threshold}, wire.V3FirstReply{Code: newTotal, GatesPassed: true}},
+	} {
+		// After 4 messages the client has read numbers.txt, and no message shows total.py.
+		got, ok := NewRequest(recordedMessages(t)[:4], clientTools, reply, tc.gate, nil)
+
+		want := wire.V3GenerateRequest{FilePath: "./total.py", ProjectContext: map[string]string{"numbers.txt": "4\n5\n6"},
+			UserMessage: task, Tier: 2, FirstReply: &tc.want}
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v, %v, want %+v", tc.name, got, ok, want)
+		}
+		data, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys map[string]any
+		if err := json.Unmarshal(data, &keys); err != nil {
+			t.Fatal(err)
+		}
+		if _, sent := keys["limits"]; sent {
+			t.Errorf("%s: the request has limits, but the caller gave none", tc.name)
+		}
+	}
+}
+
+func TestNewRequestOfAnEditHasTheTextAfterTheEdit(t *testing.T) {
+	messages := recordedMessages(t)[:6] // after the first write of total.py
+	reply := callReply("edit", `{"path":"total.py","oldString":"print(sum(open(\"numbers.txt\")))\n","newString":`+
+		strconv.Quote(newTotal)+`}`)
+
+	got, ok := NewRequest(messages, clientTools, reply, GateResult{Passed: true}, nil)
+
+	if !ok || got.FirstReply == nil || got.Turn != nil {
+		t.Fatalf("got %+v, %v, want a request with a first reply only", got, ok)
+	}
+	if got.BaselineCode != "print(sum(open(\"numbers.txt\")))\n" || got.FirstReply.Code != newTotal {
+		t.Errorf("got baseline %q and reply %q", got.BaselineCode, got.FirstReply.Code)
+	}
+}
+
+func TestNewRequestGivesNoRequest(t *testing.T) {
+	messages := recordedMessages(t)
+	write := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
+	text := "The program is complete."
+	for _, tc := range []struct {
+		name     string
+		messages []openai.Message
+		reply    openai.AssistantReply
+	}{
+		{"a text reply", messages[:4], openai.AssistantReply{Role: "assistant", Content: &text}},
+		{"a call of another tool", messages[:4], callReply("shell", `{"command":"python3 total.py"}`)},
+		{"two calls", messages[:4], openai.AssistantReply{ToolCalls: slices.Concat(write.ToolCalls, write.ToolCalls)}},
+		{"a file that is not a code file", messages[:4],
+			callReply("write", `{"path":"notes.md","content":`+strconv.Quote(newTotal)+`}`)},
+		{"a short code file", messages[:4], callReply("write", `{"path":"total.py","content":"print(15)\n"}`)},
+		{"a write with no path", messages[:4], callReply("write", `{"content":`+strconv.Quote(newTotal)+`}`)},
+		{"an edit of a file with no known text", messages[:4],
+			callReply("edit", `{"path":"total.py","oldString":"print","newString":`+strconv.Quote(newTotal)+`}`)},
+		{"an edit that does not apply", messages[:6],
+			callReply("edit", `{"path":"total.py","oldString":"absent","newString":`+strconv.Quote(newTotal)+`}`)},
+		{"a turn with six failed checks", messages[:32], write},
+	} {
+		if got, ok := NewRequest(tc.messages, clientTools, tc.reply, GateResult{Passed: true}, nil); ok {
+			t.Errorf("%s: got %+v, want no request", tc.name, got)
+		}
+	}
+}
+
+// A command changes total.py between the write and its failed check, so the failed text is not known.
+func TestNewRequestLeavesOutAFailureWithNoKnownText(t *testing.T) {
+	recorded := recordedMessages(t)
+	command := callReply("shell", `{"command":"sed -i s/open/print/ total.py"}`)
+	messages := slices.Concat(recorded[:6],
+		[]openai.Message{{Role: "assistant", ToolCalls: command.ToolCalls},
+			{Role: "tool", ToolCallID: "call_new", Content: json.RawMessage(`"done"`)}},
+		recorded[6:8])
+	if failed := TurnPosition(messages, clientTools).Failed; len(failed) != 1 {
+		t.Fatalf("got failed checks %v, want one", failed)
+	}
+	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
+
+	got, ok := NewRequest(messages, clientTools, reply, GateResult{Passed: true}, nil)
+
+	if !ok || got.Turn != nil || got.FirstReply == nil || got.FirstReply.Code != newTotal {
+		t.Errorf("got %+v, %v, want a request with a first reply only", got, ok)
+	}
+
+	got, ok = NewRequest(slices.Concat(messages, recorded[12:16]), clientTools, reply, GateResult{Passed: true}, nil)
+
+	if !ok || got.Turn == nil || got.FirstReply != nil {
+		t.Fatalf("got %+v, %v, want a request with a turn only", got, ok)
+	}
+	if got.Turn.StartStage != "refinement" || len(got.Turn.Failures) != 1 || got.Turn.Failures[0].Code != got.BaselineCode {
+		t.Errorf("got turn %+v, want a refinement turn with the second failure only", got.Turn)
+	}
+}
+
+func TestNewRequestNeverTakesAClientRowAsTheTask(t *testing.T) {
+	if len(clientTools.ClientRows) == 0 {
+		t.Fatal("the client profile has no client rows")
+	}
+	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
+	for _, start := range clientTools.ClientRows {
+		row := openai.Message{Role: "user", Content: json.RawMessage(strconv.Quote(start + " more text"))}
+
+		got, ok := NewRequest(append(recordedMessages(t)[:4], row), clientTools, reply, GateResult{Passed: true}, nil)
+
+		if !ok || got.UserMessage != task || !maps.Equal(got.ProjectContext, map[string]string{"numbers.txt": "4\n5\n6"}) {
+			t.Errorf("%q: got %+v, %v", start, got, ok)
+		}
+	}
+}

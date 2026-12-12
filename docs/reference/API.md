@@ -906,7 +906,7 @@ Stateless: each call rebuilds the index from the file_map. No caching.
 
 ### POST /internal/cyclomatic_complexity
 
-McCabe cyclomatic complexity from tree-sitter syntax-tree traversal. Used by the proxy's `classifyFileTier` to *escalate* (never downgrade) the regex-based tier verdict when real branching complexity warrants the V3 pipeline.
+McCabe cyclomatic complexity from tree-sitter syntax-tree traversal. Used by the proxy's `ClassifyFileTier` to *escalate* (never downgrade) the regex-based tier verdict when real branching complexity warrants the V3 pipeline.
 
 **Request:**
 ```json

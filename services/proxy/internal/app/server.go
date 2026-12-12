@@ -670,8 +670,8 @@ func keepLlamaWarm() {
 }
 
 // ---------------------------------------------------------------------------
-// Request tiers (classified by turnpolicy.ClassifyAgentTier and
-// classifyFileTier in tools.go)
+// Request and file tiers (classified by turnpolicy.ClassifyAgentTier and
+// turnpolicy.ClassifyFileTier)
 // ---------------------------------------------------------------------------
 
 // The type Tier and its values are in the package turnpolicy. The loop keeps
@@ -685,6 +685,8 @@ const (
 	Tier2Medium         = turnpolicy.Tier2Medium
 	Tier3Hard           = turnpolicy.Tier3Hard
 )
+
+var classifyFileTier = turnpolicy.ClassifyFileTier
 
 // Correlation IDs + structured logging.
 //
