@@ -5,6 +5,7 @@ engine is fake: see tests/infrastructure/connections. The requests are those of 
 """
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -115,3 +116,19 @@ def test_a_session_store_that_cannot_be_written_does_not_change_the_reply():
     assert f"store_off request_id={without_store.headers['X-Request-ID']}" in compose("logs", "atlas-endpoint")
     assert streamed_reply(with_store) == LAST_REPLY
     assert recorded_turns()[-1] == {with_store.headers["X-Request-ID"]: "complete"}
+
+
+def test_atlas_doctor_passes_the_endpoint_checks_of_the_install():
+    key = endpoint_key.read_key(endpoint_key.key_path(str(ROOT)))
+    # `atlas serve` returns when the endpoint is ready. Docker can report a container as healthy some seconds later.
+    compose("up", "-d", "--no-build", "--wait", "llama-server", "atlas-endpoint", "scratch-sandbox")
+
+    doctor = subprocess.run([sys.executable, "-m", "atlas", "doctor", "--json"], cwd=ROOT, capture_output=True,
+                            text=True, timeout=300, check=False)
+
+    # The exit code is not 0, because the fake engine has no model file.
+    checks = {check["name"]: check for check in json.loads(doctor.stdout)["checks"]}
+    for name in ("container/llama-server", "container/atlas-endpoint", "container/scratch-sandbox",
+                 "endpoint_ready", "endpoint_key"):
+        assert checks[name]["status"] == "pass", checks[name]
+    assert key not in doctor.stdout + doctor.stderr
