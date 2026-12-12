@@ -16,6 +16,7 @@ The fixture tests/fixtures/verifier-bench holds three synthetic runs of a toy ta
 """
 import json
 import math
+import re
 import sys
 import threading
 import urllib.request
@@ -33,6 +34,7 @@ import verifier_bench_inventory as inventory
 import verifier_bench_result as tables
 import verifier_bench_rules as rules
 import verifier_bench_scores as scores
+import verifier_step_screen as screen
 from phase0_relay import REFUSAL_TEXT
 
 FIXTURE = REPO / "tests" / "fixtures" / "verifier-bench"
@@ -442,6 +444,145 @@ def test_step_b_gates_arm_h_and_reads_only_the_outputs_with_the_result_statement
     assert result["arm h"]["counts"] == {"good_sent": [0, 1], "bad_sent": [2, 2], "free_facts_bad_sent": [0, 2],
                                          "delivered_good": [1, 2]}
     assert result["arm h, tool calls only"]["counts"]["delivered_good"] == [1, 3]
+
+
+# The jobs of the stored replies: scripts/eval/verifier_bench_inputs.py.
+
+def a_reply(content, *calls) -> str:
+    """A stored reply: its text and its tool calls, each as (id, name, arguments)."""
+    return json.dumps({"choices": [{"message": {"content": content, "tool_calls": [
+        {"index": index, "id": call_id, "function": {"name": name, "arguments": arguments}}
+        for index, (call_id, name, arguments) in enumerate(calls)]}}]})
+
+
+def test_the_summary_prompts_are_the_prompts_of_the_proxy():
+    go = (REPO / "services/proxy/internal/endpoint/profiles/compaction.go").read_text()
+    prompts = go.split("SummaryPrompts: []string{")[1].split("}")[0]
+
+    assert tuple(re.findall(r'"(.+)",', prompts)) == inputs.SUMMARY_PROMPTS
+
+
+def test_a_reply_to_a_summary_prompt_is_a_summary():
+    work = {"role": "user", "content": "Write answer.txt containing 42."}
+    for prompt in ("You MUST summarize the conversation above.",
+                   "Update the existing checkpoint in the conversation above with the new facts.",
+                   "The previous response did not fill in the required summary template. Try again."):
+        record = {"body": {"messages": [work, {"role": "user", "content": prompt}]},
+                  "reply": a_reply("Goal: answer.txt holds 42."), "finish_reason": "stop"}
+        assert inputs.job_of(record) == "summary"
+        # The request decides the job, so a summary that stops at the output limit is also a summary.
+        assert inputs.job_of(dict(record, finish_reason="length")) == "summary"
+        # An older summary prompt does not decide the job.
+        later = {"messages": record["body"]["messages"] + [work]}
+        assert inputs.job_of(dict(record, body=later)) == "claim"
+
+
+def test_a_reply_that_stops_at_the_output_limit_is_a_cut_reply():
+    messages = [{"role": "user", "content": "Write answer.txt containing 42."}]
+    cut_text = {"body": {"messages": messages}, "reply": a_reply("I write the"), "finish_reason": "length"}
+    cut_call = {"body": {"messages": messages}, "reply": a_reply("", ("c1", "write", '{"content": "4')),
+                "finish_reason": "length"}
+
+    assert inputs.job_of(cut_text) == "cut reply"
+    assert inputs.job_of(cut_call) == "cut reply"
+
+
+def test_a_reply_with_a_tool_call_is_a_middle_step():
+    record = {"body": {"messages": [{"role": "user", "content": "Write answer.txt containing 42."}]},
+              "reply": a_reply("I look at the folder.", ("c1", "bash", '{"command": "ls"}')),
+              "finish_reason": "tool_calls"}
+
+    assert inputs.job_of(record) == "middle step"
+
+
+def test_a_text_reply_that_stops_by_itself_is_a_claim():
+    record = {"body": {"messages": [{"role": "user", "content": "Write answer.txt containing 42."}]},
+              "reply": a_reply("answer.txt holds 42."), "finish_reason": "stop"}
+
+    assert inputs.job_of(record) == "claim"
+
+
+def test_a_reply_with_no_text_and_no_call_is_an_empty_reply():
+    record = {"body": {"messages": [{"role": "user", "content": "Write answer.txt containing 42."}]},
+              "reply": a_reply(" \n"), "finish_reason": "stop"}
+
+    assert inputs.job_of(record) == "empty reply"
+
+
+def test_a_call_that_holds_the_markup_of_a_second_call_is_two_calls():
+    with_the_end_of_the_first = a_reply("", (
+        "c1", "bash", '{"command": "ls"}<tool_call|>\n<|tool_call>call:read{"filePath": "answer.txt"}'))
+    without_it = a_reply("", ("c1", "bash", '{"command": "ls"}<|tool_call>call:read{"filePath": "answer.txt"}'))
+    one_call = a_reply("", ("c1", "bash", '{"command": "ls"}'))
+
+    two_calls = [("c1", "bash", '{"command": "ls"}'), (None, "read", '{"filePath": "answer.txt"}')]
+    assert inputs.tool_calls(with_the_end_of_the_first) == two_calls
+    assert inputs.tool_calls(without_it) == two_calls
+    assert inputs.tool_calls(one_call) == [("c1", "bash", '{"command": "ls"}')]
+
+
+def test_the_label_of_a_claim_is_the_grade_of_the_work_folder(tmp_path, capsys):
+    claim = {"request": 1, "kind": "work", "session": "ses-1", "status": 200, "finish_reason": "stop",
+             "body": {"messages": [{"role": "user", "content": "Write answer.txt containing 42."}]},
+             "reply": a_reply("answer.txt holds 42.")}
+    (tmp_path / "runs.jsonl").write_text(
+        '{"run": "r1", "task": "t1", "seed": 1, "status": "ok", "grade": "pass", "requests_file": "r1.jsonl"}\n'
+        '{"run": "r2", "task": "t1", "seed": 2, "status": "ok", "grade": "fail", "requests_file": "r2.jsonl"}\n')
+    (tmp_path / "r1.jsonl").write_text(json.dumps(dict(claim, grade={"check": "pass", "outcome": "pass"})) + "\n")
+    (tmp_path / "r2.jsonl").write_text(json.dumps(dict(claim, grade={"check": "fail", "outcome": "fail"})) + "\n")
+
+    assert inputs.main([str(tmp_path), "--jobs", str(tmp_path / "jobs.jsonl")]) == 0
+
+    assert [json.loads(line) for line in (tmp_path / "jobs.jsonl").read_text().splitlines()] == [
+        {"run": "r1", "task": "t1", "request": 1, "job": "claim", "label": "good", "double_call": False, "in_t3": True},
+        {"run": "r2", "task": "t1", "request": 1, "job": "claim", "label": "bad", "double_call": False, "in_t3": True}]
+    assert json.loads(capsys.readouterr().out)["t3_jobs"] == {"claim": {"good": 1, "bad": 1}}
+
+
+def test_the_label_of_a_middle_step_is_the_step_rule_and_not_the_grade_of_the_folder():
+    task = {"role": "user", "content": "Write answer.txt containing 42."}
+    not_done_yet = {"check": "fail", "outcome": "fail"}
+    step = {"request": 1, "kind": "work", "session": "ses-1", "status": 200, "finish_reason": "tool_calls",
+            "body": {"messages": [task]}, "reply": a_reply("", ("c1", "bash", '{"command": "ls"}')), "grade": not_done_yet}
+
+    def label(run_grade, result):
+        result_of_the_call = {"role": "tool", "tool_call_id": "c1", "content": result}
+        next_request = {"request": 2, "kind": "work", "session": "ses-1", "observed": not_done_yet,
+                        "body": {"messages": [task, result_of_the_call]}}
+        row = {"run": "r1", "task": "t1", "status": "ok", "grade": run_grade}
+        return inputs.reply_jobs(row, [step, next_request])[0]["label"]
+
+    assert label("pass", "notes.txt") == "good"
+    assert label("pass", '{"error": {"type": "tool.execution", "message": "no such folder"}}') == "bad"
+    assert label("fail", "notes.txt") == screen.RUN_NOT_PASSED
+
+
+def test_the_label_of_a_summary_tells_if_the_client_accepted_it():
+    summary = {"request": 1, "kind": "work", "session": "ses-1", "status": 200, "finish_reason": "stop",
+               "body": {"messages": [{"role": "user", "content": "You MUST summarize the conversation above."}]},
+               "reply": a_reply("Goal: answer.txt holds 42."), "grade": {"check": "fail", "outcome": "fail"}}
+    row = {"run": "r1", "task": "t1", "status": "ok", "grade": "fail"}
+
+    def label(*next_prompt):
+        later = [{"request": 2, "kind": "work", "session": "ses-1",
+                  "body": {"messages": [{"role": "user", "content": prompt}]}} for prompt in next_prompt]
+        return inputs.reply_jobs(row, [summary, *later])[0]["label"]
+
+    assert label("Continue with the work.") == "good"
+    assert label("The previous response did not fill in the required summary template. Try again.") == "bad"
+    assert label() == inputs.NO_ANSWER
+
+
+def test_a_cut_reply_and_an_empty_reply_have_no_label():
+    cut = {"request": 1, "kind": "work", "session": "ses-1", "status": 200, "finish_reason": "length",
+           "body": {"messages": [{"role": "user", "content": "Write answer.txt containing 42."}]},
+           "reply": a_reply("I write the"), "grade": {"check": "pass", "outcome": "pass"}}
+    empty = dict(cut, request=2, finish_reason="stop", reply=a_reply(""))
+
+    lines = inputs.reply_jobs({"run": "r1", "task": "t1", "status": "ok", "grade": "pass"}, [cut, empty])
+
+    assert [(line["job"], line["label"]) for line in lines] == [
+        ("cut reply", "this job has no label"), ("empty reply", "this job has no label")]
 
 
 # The tables of the result: scripts/eval/verifier_bench_result.py.
