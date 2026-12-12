@@ -633,11 +633,13 @@ class V3Handler(BaseHTTPRequestHandler):
 
     def _write_generate_result(self, result, baseline_code):
         """The final result of /v3/generate: the baseline when the run gave no
-        code (not for no_replacement), the response fields, and the evidence
-        envelope."""
+        code (not for no_replacement or first_reply), the response fields, and
+        the evidence envelope."""
         # If baseline code was provided and pipeline didn't produce anything better,
         # use the baseline
-        if not result.get("code") and baseline_code and result.get("phase_solved") != "no_replacement":
+        # An empty first reply that left unchecked stays empty: the caller gets its own bytes.
+        keeps_empty_code = result.get("phase_solved") in ("no_replacement", "first_reply")
+        if not result.get("code") and baseline_code and not keeps_empty_code:
             result["code"] = baseline_code
             result["phase_solved"] = "baseline"
 
