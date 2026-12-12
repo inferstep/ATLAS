@@ -50,6 +50,7 @@ func run() error {
 		EngineKey:         serviceToken,
 		FormChecks:        true,  // #1141: the checks stop each invalid tool call of the replay.
 		LoopChecks:        false, // #1142: the check failed its frozen rule.
+		ReasoningLoops:    false, // #1142: the gain is not measured (docs/reports/4.0/reasoning-loop-check-fit.md).
 		Masking:           false, // #1140: masking made the results worse.
 		TitleSystemPrompt: profiles.TitlePrompt,
 	}

@@ -33,7 +33,13 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	}
 	if stream {
 		chunks := 0
-		live := func(text string) error { chunks++; return reasoning(text) }
+		live := func(text string) error {
+			chunks++
+			if c.loop = loops.CheckReasoning(text); c.loop != nil {
+				return errLoopCut
+			}
+			return reasoning(text)
+		}
 		c.selected, err = openai.ReadSelected(resp.Body, live, func(delta openai.Delta) error {
 			chunks++
 			if c.loop = loops.CheckDelta(delta); c.loop != nil {
