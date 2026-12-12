@@ -512,10 +512,15 @@ def prepare_install(install: Path, settings: Path, images: str) -> None:
     (install / ".env").write_text(
         settings.read_text(encoding="utf-8") + "\n" + "".join(lines), encoding="utf-8"
     )
+    service_images = {
+        "llama-server": "atlas-llama",
+        "atlas-endpoint": "atlas-proxy",
+        "scratch-sandbox": "atlas-sandbox",
+    }
+    # After a killed run, a restart of Docker must not start the stack again: it would hold the card.
     services = {
-        "llama-server": {"image": images.format("atlas-llama")},
-        "atlas-endpoint": {"image": images.format("atlas-proxy")},
-        "scratch-sandbox": {"image": images.format("atlas-sandbox")},
+        service: {"image": images.format(image), "restart": "no"}
+        for service, image in service_images.items()
     }
     (install / "docker-compose.override.yml").write_text(
         json.dumps({"services": services}), encoding="utf-8"

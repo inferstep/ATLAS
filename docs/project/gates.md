@@ -828,12 +828,13 @@ it off (the timer is disabled).
 Each night it:
 
 1. takes the head of `dev`. When that changes the script itself or one of
-   the five files it loads (`scripts/tests_counted.py`, the judge,
+   the six files it loads (`scripts/tests_counted.py`, the judge,
    `scripts/nightly_images.py`, the images, `scripts/nightly_statuses.py`,
    the sending of the statuses, `scripts/nightly_trend.py`, the
-   comparison of the nights, and `scripts/server/atlas_queue.py`, the
-   queue whose lock is the lock of the card), the new copy does the run,
-   so a repair of one of them acts in the night after its merge;
+   comparison of the nights, `scripts/nightly_clients.py`, the live client
+   check, and `scripts/server/atlas_queue.py`, the queue whose lock is the
+   lock of the card), the new copy does the run, so a repair of one of them
+   acts in the night after its merge;
 2. stops a stack of its own name that an earlier run left: a run that was
    killed leaves its stack, and Docker starts that stack again. Then it
    reads the settings of the server (the name of the model, the folder of
@@ -865,10 +866,12 @@ Each night it:
 9. keeps the last 200 lines of each service's log in its report folder
    (`<service>.log`), and stops its stack; both also when a step failed or
    the time ran out. A log that cannot be had is one line of the report
-   (`logs_not_saved`) and changes neither the result nor the exit status.
+   (`logs_not_saved`) and changes neither the result nor the exit status;
+10. runs the live client check under the same lock (see "The live client
+    check" below).
 
 Steps 1 to 3 need no card. They come before the lock, and the time limit of
-30 minutes does not count them.
+30 minutes does not count them. Step 10 has a time limit of its own.
 
 The first line of the report is its result:
 
@@ -962,8 +965,9 @@ What a run keeps on disk:
 
 A run puts its result on GitHub as a status of the commit that ran:
 `server/nightly` on the head of `dev` that the night ran, and `server/smoke`
-on the commit of a smoke run. A night also puts its trend on the same commit
-as `server/trend` (see "The trend" below).
+on the commit of a smoke run. A night also puts two more statuses on the
+same commit: its trend as `server/trend` (see "The trend" below), and the
+live client check as `server/clients` (see "The live client check" below).
 
 | Result of the run | Status |
 |---|---|
@@ -1517,6 +1521,38 @@ To run it on a checkout, with Go and Node.js:
 GitHub starts a scheduled run from the workflow file of the default branch
 only, so the nightly run starts when `main` has the file. That copy is only
 the starter: both jobs check out `dev` and run the script of `dev`.
+
+### The live client check
+
+`scripts/client_smoke.py live` runs the pinned OpenCode and the pinned Crush
+with the real model. Each client reads two files and tells their values.
+
+- The check makes an install of its own from the checkout: a new key
+  (`atlas key --new`), the endpoint (`atlas serve`) and the configuration of
+  each client (`atlas connect`). It removes the install at the end.
+- Each client is pinned by the hash of its archive. A client runs in a
+  container with no network. A relay passes its requests to the endpoint.
+  The relay keeps the bodies of the requests, and no header and no key.
+- A client passes when one of its requests holds a result of its read tool
+  with the color value, and its final answer holds both values. The color
+  value is new in each run.
+- A request without a key must get 401, with the message that names
+  `atlas key`.
+- The last step of the nightly run starts the check
+  (`scripts/nightly_clients.py`) with the images of the night. The stack of
+  the night has stopped then, and the night still holds the lock of the
+  card. The check has a time limit of 25 minutes.
+- The result is the status `server/clients` on the commit of the night:
+  green when all of it passed, red when a part failed, and none when the
+  check did not run. It changes neither the result of the night nor
+  `server/nightly`. No required check waits for it.
+- The report of the night has the result in its part `clients`. The recorded
+  requests are in the folder `clients` beside that report.
+
+To run it on a machine with Docker and a free card, with a settings file
+that names the model: `python3 scripts/client_smoke.py live --settings <file>
+--images '<registry>/{}:<tag>' --out <folder>`. The report of the first
+run is [client-live-run.md](../reports/4.0/client-live-run.md).
 
 ## The weekly cleanup
 

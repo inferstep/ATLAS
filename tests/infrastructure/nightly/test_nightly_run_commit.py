@@ -100,10 +100,10 @@ class Repository:
         subprocess.run(["git", "init", "--quiet", "--initial-branch", "dev", str(self.work)], check=True, timeout=60,
                        env={**os.environ, **GIT_ENV})
         git(self.work, "remote", "add", "origin", str(self.bare))
-        # The real script loads five files of scripts/, so a tree that runs it has all six.
+        # The real script loads six files of scripts/, so a tree that runs it has all seven.
         judge = {f"scripts/{name}": (ROOT / "scripts" / name).read_text(encoding="utf-8")
                  for name in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py",
-                              "server/atlas_queue.py")} if script else {}
+                              "nightly_clients.py", "server/atlas_queue.py")} if script else {}
         self.head = self.commit({**ON_DEV, "scripts/nightly_run.py": script or "# the script of dev\n", **judge}, "refs/heads/dev")
 
     def commit(self, files, to, on="dev"):
@@ -514,6 +514,11 @@ TAKEN_FROM_DEV = [
     ("scripts/nightly_images.py", "the images of a run, which the script loads on the server itself"),
     ("scripts/nightly_statuses.py", "the sending of the statuses, which the script loads on the server itself"),
     ("scripts/nightly_trend.py", "the comparison of the nights, which the script loads on the server itself"),
+    ("scripts/nightly_clients.py", "the live client check of a night, which the script loads on the server itself"),
+    ("scripts/client_smoke.py", "the live client check, which runs on the server itself"),
+    ("scripts/eval/phase0-client/forward.js", "the files of the live client check, which the client containers mount"),
+    ("services/proxy/profiles/clients/crush.json", "the client profiles, which the live client check reads"),
+    ("atlas/commands/connect.py", "the ATLAS command, which the live client check runs on the server itself"),
     ("scripts/eval/e2e-reliability.py", "the driver of the sessions, which runs on the server itself"),
     ("scripts/code_quality.py", "a module of the driver, which runs on the server itself"),
     ("scripts/eval/reliability_report.py", "a module of the driver, which runs on the server itself"),
@@ -919,8 +924,13 @@ def test_every_file_that_the_run_starts_or_loads_on_the_server_itself_is_one_tha
     assert len(loaded) >= 3
     held = {path.relative_to(ROOT.resolve()).as_posix() for path in nightly.AS_STARTED}
     assert held == {"scripts/nightly_run.py", "scripts/tests_counted.py", "scripts/nightly_images.py",
-                    "scripts/nightly_statuses.py", "scripts/nightly_trend.py", "scripts/server/atlas_queue.py"}, held
-    for name in started | {f"scripts/{file}" for file in loaded} | held:
+                    "scripts/nightly_statuses.py", "scripts/nightly_trend.py", "scripts/nightly_clients.py",
+                    "scripts/server/atlas_queue.py"}, held
+    # The live client check runs this script and the ATLAS command. The script names the files that it reads.
+    assert '[args.python, "scripts/client_smoke.py", "live"' in SCRIPT.with_name("nightly_clients.py").read_text()
+    of_the_clients = {"scripts/client_smoke.py", "atlas/__main__.py", "scripts/eval/phase0-client/forward.js",
+                      "services/proxy/profiles/clients/crush.json"}
+    for name in started | {f"scripts/{file}" for file in loaded} | held | of_the_clients:
         assert any(nightly.under(name, path) for path in nightly.FROM_DEV), \
             f"the run uses dev's copy of {name}; a commit that changes it has to be refused"
 
