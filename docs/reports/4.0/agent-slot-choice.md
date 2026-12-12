@@ -50,6 +50,22 @@ The 100 tokens permit the different token counts of the run identifier at the st
 When a line is false, the result is "no gain", and the switch and its tests leave the code.
 When only line (d) is false, a new work item examines one slot for each session.
 
+### The first booking and the change of the method
+
+The first booking ended after 60 minutes with one complete run, in the off position. Its rows are not part of the rule.
+The script then sent `temperature` 0, `seed` 1 and no output limit.
+In the first run of the on position, the first agent turn of S1 and of S2 generated 28,416 tokens, until the slot was full.
+The endpoint sent the same call again, and the reply repeated. Three such calls of S1 took 33 minutes.
+The cause is not established. The same sampling gave 1,526 to 2,295 tokens for the first turns of the off run.
+
+Two changes of the script followed, before the second booking. The four lines of the rule and their three numbers did not change.
+
+- The script sends no `temperature` and no `seed`, as the recorded client request. The engine uses its default sampling.
+- Each agent turn has the output limit of the recorded client request, `max_completion_tokens` 1,024.
+
+The tables give the generated tokens of each call (`predicted_n`), so a difference between the two positions is visible.
+The second booking has 90 minutes: a first turn that reaches the limit can cause repair calls of the form check.
+
 ### What the script records
 
 - The actual slot of each engine call comes from the task log of the engine.

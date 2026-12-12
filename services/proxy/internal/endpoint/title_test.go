@@ -330,6 +330,15 @@ func TestAgentSlot(t *testing.T) {
 			if tc.wantSlot != "" && string(jsonFields(t, x.generations[0])["id_slot"]) != tc.wantSlot {
 				t.Errorf("engine body = %s, want id_slot %s", got, tc.wantSlot)
 			}
+			var sent, received map[string]any
+			if json.Unmarshal([]byte(tc.body), &sent) != nil || json.Unmarshal(x.generations[0], &received) != nil {
+				return // The unrecognized request has its own line above.
+			}
+			delete(sent, "id_slot")
+			delete(received, "id_slot")
+			if !reflect.DeepEqual(sent, received) {
+				t.Errorf("engine body = %s, want the fields of the client", got)
+			}
 		})
 	}
 }

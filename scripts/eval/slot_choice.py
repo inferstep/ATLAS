@@ -61,14 +61,15 @@ def agent_request(run_id, session, results, compacted=False):
                 "function": {"name": "read", "arguments": json.dumps({"path": f"guide-part-{part}.md"})}}
         messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": RESULT_TEXT[start:start + RESULT_CHARS]})
+    # The fields and the output limit of the recorded client request tests/conformance/opencode/2.5.1-read-result.json.
+    # The limit also stops a reply that repeats until the slot is full.
     return {"model": "default", "messages": messages, "tools": [READ_TOOL], "stream": True,
-            "stream_options": {"include_usage": True}, "temperature": 0, "seed": 1}
+            "stream_options": {"include_usage": True}, "max_completion_tokens": 1024}
 
 
 def title_request(session):
     messages = [{"role": "system", "content": TITLE_PROMPT}, {"role": "user", "content": first_user_text(session, False)}]
-    return {"model": "default", "messages": messages, "stream": True, "stream_options": {"include_usage": True},
-            "temperature": 0, "seed": 1}
+    return {"model": "default", "messages": messages, "stream": True, "stream_options": {"include_usage": True}}
 
 
 def last_timings(reply):
