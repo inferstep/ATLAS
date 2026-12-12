@@ -322,6 +322,9 @@ signed; `sha-*` tags never move.
 - **Compose files and the CLI:** these come from your checkout, so only
   `git pull` changes them. `atlas upgrade` replaces images only: run `git pull`
   first, or the new images run under the old compose files.
+- **Containers:** `atlas upgrade`, `atlas rollback` and the bootstrap script
+  remove the containers of the profile that `COMPOSE_PROFILES` in `.env` does
+  not select, before they start ATLAS. Volumes and files stay.
 - **Models and artifacts:** never modified by image upgrades. Lens/ASA
   bundles are per-model and identity-checked at load; an upgrade that
   changes bundle requirements surfaces as a doctor warning with the
