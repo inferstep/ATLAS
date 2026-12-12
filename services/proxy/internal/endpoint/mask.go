@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -42,7 +43,8 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 		"outcome", report.outcome, "compaction", compaction, "original_tokens", report.original,
 		"sent_tokens", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
 	// A normal run (unchanged or masked) sends no event: each stage_end outcome other than acquired or complete reads as a failure.
-	if report.outcome != "unchanged" && report.outcome != "masked" {
+	// An unavailable engine is no fault of masking. The engine call that follows reports it, so masking sends no event.
+	if report.outcome != "unchanged" && report.outcome != "masked" && report.outcome != "engine_unavailable" {
 		h.emitStage(id, "mask", started, report.outcome)
 	}
 	if report.outcome == "count_failed" {
@@ -70,7 +72,7 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 	report.budget = h.ContextTokens - h.outputAllowance(request.fields)
 	report.original, err = h.countTokens(ctx, body)
 	if err != nil {
-		report.outcome = "count_failed"
+		report.outcome = countFault(err)
 		return body, report
 	}
 	over := h.ContextTokens > 0 && report.original > report.budget
@@ -96,7 +98,7 @@ func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, resu
 	if report.masked > 0 {
 		count, err := h.countTokens(ctx, sent)
 		if err != nil {
-			report.outcome = "count_failed"
+			report.outcome = countFault(err)
 			return sent, report
 		}
 		report.sent = count
@@ -122,7 +124,7 @@ func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, resu
 		cut := request.encode()
 		count, err := h.countTokens(ctx, cut)
 		if err != nil {
-			report.outcome = "count_failed"
+			report.outcome = countFault(err)
 			return sent, report
 		}
 		if count <= report.budget {
@@ -150,6 +152,14 @@ func (h ChatCompletions) outputAllowance(fields map[string]json.RawMessage) int 
 	return allowance
 }
 
+// countFault names the outcome of a failed token count.
+func countFault(err error) string {
+	if errors.Is(err, errEngineUnavailable) {
+		return "engine_unavailable"
+	}
+	return "count_failed"
+}
+
 // countTokens returns the number of prompt tokens that the engine makes from a chat request.
 func (h ChatCompletions) countTokens(ctx context.Context, body []byte) (int, error) {
 	var template struct {
@@ -172,7 +182,7 @@ func (h ChatCompletions) countTokens(ctx context.Context, body []byte) (int, err
 }
 
 func (h ChatCompletions) engineJSON(ctx context.Context, path string, body []byte, reply any) error {
-	resp, err := h.engineRequest(ctx, http.MethodPost, path, bytes.NewReader(body))
+	resp, err := h.enginePost(ctx, path, body)
 	if err != nil {
 		return err
 	}
