@@ -150,7 +150,7 @@ job on this list that does not start gives no red:
 | `lint + test + build` | Build of the VS Code extension | It starts only when the VS Code extension's files change. |
 | `ktlint + test + build` | Build of the JetBrains plugin | It starts only when the JetBrains plugin's files change. |
 | `verifier (idea)`, `verifier (pycharm)`, `verifier (webstorm)`, `verifier (goland)` | Plugin Verifier reads the built JetBrains plugin ZIP against each product on the 2026.1 and 2026.2 lines, and uploads the report | Each job downloads two IDE distributions, so it starts only when the plugin's files change, one product per job to fit a runner's disk. |
-| the `PR build check` jobs | Each service image builds. The three llama images (CUDA, ROCm, Vulkan) build only when the pull request changes `services/inference/`; on other pull requests their jobs pass without a build. | They do not start in the merge queue. |
+| the `PR build check` jobs | Each service image builds. The ROCm build also starts `llama-server --version` in the image, without a graphics card. The three llama images (CUDA, ROCm, Vulkan) build only when the pull request changes `services/inference/`; on other pull requests their jobs pass without a build. | They do not start in the merge queue. |
 
 A check that compares a change with its base compares with the base branch
 as it is now: the first parent of the merge commit that the job checks out.

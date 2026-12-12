@@ -111,6 +111,10 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/
+# Start the program once, so that a missing library stops the build. This needs
+# no AMD graphics card: without one, the program finds no device, prints its
+# version and exits with 0.
+RUN llama-server --version
 COPY --from=builder /llama.cpp/build/bin/llama-cli /usr/local/bin/
 # Ship cvector-generator alongside llama-server so the bootstrap can run
 # the ASA steering-vector build (BiasBusters #4) as a one-shot container

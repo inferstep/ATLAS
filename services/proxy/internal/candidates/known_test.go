@@ -1,0 +1,228 @@
+package candidates
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/verifier"
+)
+
+const (
+	wrote  = "Wrote file successfully: a.py"
+	edited = "Edited file successfully: a.py"
+	failed = `{"error":{"type":"unknown","message":"Unable to use a.py"}}`
+)
+
+// Each row starts with no known text. Its calls follow one another, each with its own result.
+func TestKnownText(t *testing.T) {
+	type call struct{ tool, arguments, result string }
+	write := call{"write", `{"path":"a.py","content":"x = 1\nx = 2\n"}`, wrote}
+	longFile := "Read file a.py, lines 1-2000"
+	for i := range 2000 {
+		longFile += fmt.Sprintf("\n%d: x", i+1)
+	}
+	written := map[string]string{"a.py": "x = 1\nx = 2\n"}
+	none := map[string]string{}
+
+	for _, tc := range []struct {
+		name  string
+		calls []call
+		want  map[string]string
+	}{
+		{"a write sets the copy", []call{write}, written},
+		{"an edit changes text that occurs one time", []call{write,
+			{"edit", `{"path":"a.py","oldString":"x = 1","newString":"y = 1"}`, edited}},
+			map[string]string{"a.py": "y = 1\nx = 2\n"}},
+		{"an edit of text that occurs two times removes the copy", []call{write,
+			{"edit", `{"path":"a.py","oldString":"x","newString":"y"}`, edited}}, none},
+		{"an edit of text that occurs two times with an overlap removes the copy", []call{
+			{"write", `{"path":"a.py","content":"aaa"}`, wrote},
+			{"edit", `{"path":"a.py","oldString":"aa","newString":"b"}`, edited}}, none},
+		{"an edit of text that is not in the copy removes the copy", []call{write,
+			{"edit", `{"path":"a.py","oldString":"z","newString":"y"}`, edited}}, none},
+		{"replaceAll changes each occurrence", []call{write,
+			{"edit", `{"path":"a.py","oldString":"x","newString":"y","replaceAll":true}`, edited}},
+			map[string]string{"a.py": "y = 1\ny = 2\n"}},
+		{"replaceAll with no occurrence removes the copy", []call{write,
+			{"edit", `{"path":"a.py","oldString":"z","newString":"y","replaceAll":true}`, edited}}, none},
+		{"an edit with no copy gives no copy", []call{
+			{"edit", `{"path":"a.py","oldString":"x","newString":"y"}`, edited}}, none},
+
+		{"a read of the complete file sets the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file a.py, lines 1-3\n1: y = 1\n2: \n3: z"}},
+			map[string]string{"a.py": "y = 1\n\nz"}},
+		{"a read with an offset keeps the copy", []call{write,
+			{"read", `{"path":"a.py","offset":1}`, "Read file a.py, lines 1-1\n1: y"}}, written},
+		{"a read with a limit keeps the copy", []call{write,
+			{"read", `{"path":"a.py","limit":1}`, "Read file a.py, lines 1-1\n1: y"}}, written},
+		{"a read with another first row keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file b.py, lines 1-1\n1: y"}}, written},
+		{"a read of 2000 lines keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, longFile}}, written},
+		{"a read with one more row keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file a.py, lines 1-1\n1: y\n[Output truncated.]"}}, written},
+		{"a read with a wrong row number keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file a.py, lines 1-2\n1: y\n3: z"}}, written},
+		{"a read with a carriage return keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file a.py, lines 1-1\n1: y\r"}}, written},
+		{"a read with a cut line keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, "Read file a.py, lines 1-1\n1: y... (line truncated to 2000 chars)"}}, written},
+
+		{"a change with arguments that are not JSON removes all copies", []call{write,
+			{"write", "a.py", wrote}}, none},
+		{"a failed write keeps the copy", []call{write,
+			{"write", `{"path":"a.py","content":"y"}`, failed}}, written},
+		{"a failed edit keeps the copy", []call{write,
+			{"edit", `{"path":"a.py","oldString":"z","newString":"y"}`, failed}}, written},
+		{"a failed read keeps the copy", []call{write,
+			{"read", `{"path":"a.py"}`, failed}}, written},
+
+		{"a command that can change files removes all copies", []call{write,
+			{"shell", `{"command":"sed -i s/x/y/ a.py"}`, "done"}}, none},
+		{"a failed command that can change files removes all copies", []call{write,
+			{"shell", `{"command":"sed -i s/x/y/ a.py"}`, "boom\n\nCommand exited with code 1."}}, none},
+		{"a check run keeps the copies", []call{write,
+			{"shell", `{"command":"python3 a.py"}`, "ok"}}, written},
+
+		{"another tool removes all copies", []call{write,
+			{"task", `{"prompt":"change a.py"}`, "done"}}, none},
+		{"the skill tool keeps the copies", []call{write,
+			{"skill", `{"name":"tests"}`, "text"}}, written},
+
+		{"two forms of one path name one file", []call{write,
+			{"write", `{"path":"./lib/../a.py","content":"y"}`, wrote}}, map[string]string{"a.py": "y"}},
+		{"a change by the absolute path removes the copy of the relative path", []call{write,
+			{"write", `{"path":"/work/a.py","content":"y"}`, wrote}}, map[string]string{"/work/a.py": "y"}},
+		{"a change by the relative path removes the copy of the absolute path", []call{
+			{"write", `{"path":"/work/a.py","content":"y"}`, wrote}, write}, written},
+		{"a change of a file with a longer name keeps the copy", []call{write,
+			{"write", `{"path":"/work/aa.py","content":"y"}`, wrote}},
+			map[string]string{"a.py": "x = 1\nx = 2\n", "/work/aa.py": "y"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var messages []openai.Message
+			for i, call := range tc.calls {
+				id := fmt.Sprintf("call_%d", i)
+				result, err := json.Marshal(call.result)
+				if err != nil {
+					t.Fatal(err)
+				}
+				messages = append(messages,
+					openai.Message{Role: "assistant", ToolCalls: []openai.ToolCall{{ID: id, Type: "function",
+						Function: openai.FunctionCall{Name: call.tool, Arguments: call.arguments}}}},
+					openai.Message{Role: "tool", ToolCallID: id, Content: result})
+			}
+
+			got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+
+			if !maps.Equal(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A command keeps the known texts only when each of its parts is a check run or only reads.
+func TestKeepsFiles(t *testing.T) {
+	for command, want := range map[string]bool{
+		"python3 a.py":                             true,
+		"python3 a.py 2>&1":                        true,
+		"python3 a.py > /dev/null":                 true,
+		"cd lib && python3 -m pytest -q | tail -5": true,
+		"ls -la; pwd; cat a.py; head -1 a.py; tail -1 a.py; grep x a.py; wc -l a.py; echo ok": true,
+		`grep "a > b" a.py`: true,
+
+		"":                                 false,
+		"rm a.py":                          false,
+		"npm install":                      false,
+		"git checkout a.py":                false,
+		"python3 a.py && rm a.py":          false,
+		"cat b.py | tee a.py":              false,
+		"ls\nrm a.py":                      false,
+		`python3 -c "print(1)"`:            false,
+		`bash -lc "rm a.py"`:               false,
+		"python3 - <<'EOF'\nprint(1)\nEOF": false,
+		"cat <<'EOF'\ntext\nEOF":           false,
+		"echo x > a.py":                    false,
+		"python3 a.py >> out.txt 2>&1":     false,
+		"python3 a.py &> a.log":            false,
+		"echo $(rm a.py)":                  false,
+		"(cd lib && rm a.py && pytest)":    false,
+		"curl -o a.py localhost:8000":      false,
+		"wget localhost:8000/a.py":         false,
+	} {
+		if got := keepsFiles(command); got != want {
+			t.Errorf("%q: got %v, want %v", command, got, want)
+		}
+	}
+}
+
+func TestKnownTextIgnoresAResultWithoutOneCall(t *testing.T) {
+	var messages []openai.Message
+	if err := json.Unmarshal([]byte(`[
+		{"role":"assistant","tool_calls":[
+			{"id":"one","type":"function","function":{"name":"write","arguments":"{\"path\":\"a.py\",\"content\":\"x\"}"}}]},
+		{"role":"tool","tool_call_id":"one","content":"Wrote file successfully: a.py"},
+		{"role":"assistant","tool_calls":[
+			{"id":"two","type":"function","function":{"name":"write","arguments":"{\"path\":\"a.py\",\"content\":\"y\"}"}},
+			{"id":"two","type":"function","function":{"name":"shell","arguments":"{\"command\":\"rm a.py\"}"}}]},
+		{"role":"tool","tool_call_id":"two","content":"Wrote file successfully: a.py"},
+		{"role":"tool","tool_call_id":"unknown","content":"done"}]`), &messages); err != nil {
+		t.Fatal(err)
+	}
+
+	got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+
+	if want := map[string]string{"a.py": "x"}; !maps.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The recorded turn writes total.py six times. Each failed check must see the text of the last write before it.
+func TestKnownTextBeforeEachFailedCheckOfTheRecordedTurn(t *testing.T) {
+	var body struct {
+		Messages []openai.Message `json:"messages"`
+	}
+	readJSON(t, recording+"17.json", &body)
+	var rows []struct {
+		Failed []int `json:"failed"`
+	}
+	readJSON(t, recording+"positions.json", &rows)
+	var failedChecks []int
+	for _, row := range rows {
+		if len(row.Failed) > len(failedChecks) {
+			failedChecks = row.Failed
+		}
+	}
+	want := []string{
+		"print(sum(open(\"numbers.txt\")))\n",
+		"numbers = open(\"numbers.txt\").read().split()\nprint(sum(numbers))\n",
+		"print(sum(int(x) for x in open(\"numbers.txt\").read().split(\",\")))\n",
+		"import numbers_reader\nprint(numbers_reader.total(\"numbers.txt\"))\n",
+		"total = 0\nfor line in open(\"numbers.txt\"):\n    total += line\nprint(total)\n",
+		"print(sum(map(int, open(\"number.txt\"))))\n",
+	}
+	if len(failedChecks) != len(want) {
+		t.Fatalf("positions.json names %d failed checks, want %d", len(failedChecks), len(want))
+	}
+
+	for i, check := range failedChecks {
+		got := KnownText(body.Messages[:check], verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+
+		if got["total.py"] != want[i] {
+			t.Errorf("before message %d: got %q, want %q", check, got["total.py"], want[i])
+		}
+		if got["numbers.txt"] != "4\n5\n6" {
+			t.Errorf("before message %d: numbers.txt is %q", check, got["numbers.txt"])
+		}
+	}
+
+	// The last message starts a new turn. The texts of the turn before it stay known.
+	got := KnownText(body.Messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+	if got["total.py"] != want[len(want)-1] {
+		t.Errorf("in the next turn: got %q, want %q", got["total.py"], want[len(want)-1])
+	}
+}
