@@ -1,4 +1,4 @@
-"""Compare three matched Phase 0 output folders and print an anonymous Markdown report."""
+"""Compare two or three matched Phase 0 output folders and print an anonymous Markdown report."""
 import argparse
 from bisect import bisect_left
 from collections import defaultdict
@@ -433,6 +433,20 @@ def gate(by_task: dict) -> None:
         table_row([stratum] + [sorted(differences[arm][t] for t in tasks) for arm in ("B", "C")])
 
 
+def gate_g2_line_5(by_task: dict) -> None:
+    """Report if B is below A on the same tasks. The test is the STOP side of Gate G0."""
+    differences = {stratum: [] for stratum in STRATA}
+    for runs in by_task.values():
+        difference = sum(r.delivered for r in runs["B"]) - sum(r.delivered for r in runs["A"])
+        differences[runs["A"][0].stratum].append(difference)
+    below = sign_test(-d for d in chain.from_iterable(differences.values()))
+    result = "BELOW" if below <= SIGNIFICANCE else "NOT BELOW"
+    print(f"\nGate G2, line 5: **{result}**, B below A (p) = {below}\n")
+    table_header(["Stratum", "Delivered runs, B minus A"])
+    for stratum in STRATA:
+        table_row([stratum, sorted(differences[stratum])])
+
+
 def failure_mean(runs: list) -> Fraction:
     """Average the three F3 counts over the seeds of one task."""
     return Fraction(sum(r.reads + r.repeated_failures + r.regressions for r in runs), len(runs))
@@ -477,7 +491,7 @@ def falsifiers(arms: dict, by_task: dict) -> None:
 
 
 def compare(folders: dict) -> None:
-    """Validate all three folders before printing the aggregate report."""
+    """Validate all folders before printing the aggregate report. Without arm C, only Gate G2, line 5 applies."""
     reference = {}
     arms = {arm: load_arm(folder, arm, reference) for arm, folder in folders.items()}
     if any(runs.keys() != arms["A"].keys() for runs in arms.values()):
@@ -493,18 +507,24 @@ def compare(folders: dict) -> None:
                 raise InputError("the rows disagree on task groups")
             by_task[task][arm].append(run)
     summary_tables(arms)
-    gate(by_task)
-    falsifiers(arms, by_task)
+    if "C" in arms:
+        gate(by_task)
+        falsifiers(arms, by_task)
+    else:
+        gate_g2_line_5(by_task)
 
 
 def main(argv: Optional[list] = None) -> int:
     """Run the comparison command."""
     parser = argparse.ArgumentParser(description=__doc__)
     for arm in "abc":
-        parser.add_argument(f"--{arm}", type=Path, required=True, metavar="DIR")
+        parser.add_argument(f"--{arm}", type=Path, required=arm != "c", metavar="DIR")
     args = parser.parse_args(argv)
+    folders = {"A": args.a, "B": args.b}
+    if args.c is not None:
+        folders["C"] = args.c
     try:
-        compare({"A": args.a, "B": args.b, "C": args.c})
+        compare(folders)
     except (InputError, GradeRecordError) as error:
         print(error, file=sys.stderr)
         return 2

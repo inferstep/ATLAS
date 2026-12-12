@@ -202,8 +202,12 @@ them to `--endpoint-url` (the endpoint under test). Arm B or C also needs
 `--engine-door HOST:PORT`. The relay listens there, and sends each request
 that arrives there to `--engine-url`. Start the endpoint with this address as
 its engine: the relay counts the model calls of the endpoint there, and
-applies the limit of the run to them. The door serves only the route
-`/v1/chat/completions`. The relay checks the route in each run: a reply of the
+applies the limit of the run to them. The door counts and records only the
+requests for `/v1/chat/completions`. It also sends `GET /health`,
+`POST /tokenize` and `POST /apply-template` to the engine, with no record and
+no count, because they call no model. If the engine gives no reply to one of
+these three, the door answers 502. Each other route gets 404. The relay checks
+the use of the door in each run: a reply of the
 endpoint to a client request counts only if the door got a call for it. If
 the door got none, the endpoint uses another address for its engine. The run
 then stops with the stop `uncounted_reply` and the status `infra_error`, and
@@ -300,8 +304,8 @@ those of the task specification of the 4.0 plan.
 
 1. **Calls.** In arm A, each request that the relay sends to the model is one
    model call: a work request, a side call, and also a request that fails. In
-   arm B or C, each request at the engine door is one model call, also a
-   second try of the endpoint. A request of the client to the endpoint is then
+   arm B or C, each request for `/v1/chat/completions` at the engine door is
+   one model call, also a second try of the endpoint. A request of the client to the endpoint is then
    no model call. The relay admits `limit_calls` model calls. The client can do the actions of the last
    admitted request, and the grader grades them.
 2. **Tokens.** The count is the total that the engine reports for each model
@@ -500,6 +504,19 @@ The command also reports six design checks, F1 through F6.
 - F4 moves to Phase 3.
 - F5 requires two people to label the failed long runs without knowing the arm.
 - F6 uses the median of all measured turn times for each task and arm. Test the increase from A to C. Report the pooled medians for A and C. If either arm lacks a turn time for an entire task, report F6 as unmeasurable.
+
+### Two arms: Gate G2, line 5
+
+Without `--c`, the command compares A and B only:
+
+```sh
+python3 scripts/eval/phase0_compare.py --a out-a --b out-b
+```
+
+It prints Table 1, the result for line 5 of Gate G2 with the exact probability, and the sorted differences of each size group.
+The result is **BELOW** if B delivers fewer than A by the test above, and **NOT BELOW** in all other cases.
+Gate G0 and the design checks need arm C, so the command does not print them.
+[Registration of the Level 1 check](../../docs/reports/4.0/level-1-check.md)
 
 ### Registered run rules
 
