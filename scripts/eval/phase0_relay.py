@@ -83,6 +83,7 @@ HEALTH_ROUTE = "/health"  # GET: the endpoint asks for it before each stream
 TOKENIZE_ROUTE = "/tokenize"  # POST: masking uses this route and the next one
 TEMPLATE_ROUTE = "/apply-template"
 ENGINE_WAIT_S = 60  # how long the engine can take to answer one of these routes
+JSON_TYPE, TEXT_TYPE = "application/json", "text/plain"  # values of the header Content-Type
 # The client names each session here, and a subagent has its own value. The
 # header x-opencode-session is the same for a parent and its subagents.
 SESSION_HEADER = "x-opencode-session-id"
@@ -324,7 +325,7 @@ class Relay:
                 body["stream_options"] = dict(body.get("stream_options") or {}, include_usage=True)
         # The x- headers name the client session. The key comes from the relay only.
         headers = {k: v for k, v in record["headers"].items() if k.lower().startswith("x-")}
-        headers["Content-Type"] = "application/json"
+        headers["Content-Type"] = JSON_TYPE
         to_engine = record["kind"] == ENGINE_CALL
         # shortcut: in arm B or C the key is the endpoint's, so the engine gets none; add an engine key if it needs one.
         if self.api_key and not to_engine:
@@ -420,7 +421,7 @@ def refusal_reply(stream: bool) -> tuple:
     if not stream:
         body = {"object": "chat.completion", "usage": usage,
                 "choices": [{"index": 0, "message": message, "finish_reason": "stop"}]}
-        return "application/json", json.dumps(body).encode()
+        return JSON_TYPE, json.dumps(body).encode()
     chunks = [{"choices": [{"index": 0, "delta": message, "finish_reason": None}]},
               {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
               {"choices": [], "usage": usage}]
@@ -438,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
         relay = self.server.relay
         sent = self.rfile.read(int(self.headers.get("Content-Length", "0")))  # also of a request that gets 404
         if self.path != MODEL_ROUTE:
-            self.start_reply("text/plain", 404)
+            self.start_reply(TEXT_TYPE, 404)
             return
         body = json.loads(sent)
         headers = {k: v for k, v in self.headers.items() if k.lower() != "authorization"}
@@ -524,7 +525,7 @@ class EngineDoorHandler(Handler):
         if self.path == HEALTH_ROUTE:
             self.pass_on("GET", HEALTH_ROUTE)
         else:
-            self.start_reply("text/plain", 404)
+            self.start_reply(TEXT_TYPE, 404)
 
     def do_POST(self):
         if self.path == TOKENIZE_ROUTE:
@@ -542,11 +543,11 @@ class EngineDoorHandler(Handler):
         connection = (http.client.HTTPSConnection if secure else http.client.HTTPConnection)(
             address.netloc, timeout=ENGINE_WAIT_S)
         try:
-            connection.request(method, address.path, sent, {"Content-Type": "application/json"})
+            connection.request(method, address.path, sent, {"Content-Type": JSON_TYPE})
             answer = connection.getresponse()
-            status, content_type, data = answer.status, answer.getheader("Content-Type", "text/plain"), answer.read()
+            status, content_type, data = answer.status, answer.getheader("Content-Type", TEXT_TYPE), answer.read()
         except (OSError, http.client.HTTPException) as e:
-            status, content_type, data = 502, "text/plain", f"the engine gave no full reply: {e}".encode()
+            status, content_type, data = 502, TEXT_TYPE, f"the engine gave no full reply: {e}".encode()
         finally:
             connection.close()
         self.start_reply(content_type, status)
