@@ -464,7 +464,9 @@ The second replay did the three points of the first replay: the replay with seed
 
 - Find why the model generates empty thinking parts at the two replayed points.
 - Replay the other 27 silent replies of P0-5 arm C and the 6 of the other record sets, or find a rule that decides the cause from the recorded stream.
-- Decide the repair: a reply that is a run of empty thinking parts uses the output limit and gives the client no event.
+
+The repair is decided: the endpoint stops a streamed reply when the engine has generated 1,000 tokens more than it delivered, and repairs it as a loop.
+The switch of this check (`SilentChecks`) is off until a measurement shows a gain.
 
 ## Phase 2 title limit
 
