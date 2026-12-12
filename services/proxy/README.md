@@ -21,6 +21,8 @@ Run one profile at a time because `endpoint` and `reference-client` use the same
 docker compose --profile endpoint up -d
 ```
 
+In an installation, `atlas serve` does this and prints the data that a coding client needs.
+
 To run the endpoint command directly:
 
 ```bash
@@ -39,6 +41,10 @@ The endpoint reads these settings from the environment:
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
+
+The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
+The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
+It holds no key, no header, no query and no message text. `atlas serve` shows these lines.
 
 ## Architecture
 

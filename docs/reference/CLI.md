@@ -88,6 +88,7 @@ The `atlas` subcommands:
 | Subcommand | Purpose |
 |---|---|
 | `atlas init` | Checks hardware, selects a model and writes the settings and keys. |
+| `atlas serve [--detach] [--json]` | Starts the endpoint, waits until it is ready and prints the data that a coding client needs (see [Start the endpoint](#start-the-endpoint)). |
 | `atlas key` | Shows the endpoint client key. Use `atlas key --new` to replace it. |
 | `atlas connect <client>` | Prints the ATLAS entry for the configuration file of a coding client. `--write` puts it into the file. |
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
@@ -545,6 +546,43 @@ This table lists only TUI-scoped variables. The proxy endpoint
 affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGURATION.md).
 
 ---
+
+## Start the endpoint
+
+Run `atlas serve` from the installation directory. It starts three services with Docker Compose:
+the engine (`llama-server`), the endpoint (`atlas-endpoint`) and the scratch sandbox (`scratch-sandbox`).
+It does not change `.env`. When the 3.x `atlas-proxy` container runs, the command starts nothing and gives the command that stops it.
+
+When the endpoint is ready, the command prints the base URL, the client key, the model name and the context limit.
+The context limit is the value that the endpoint serves in `GET /v1/models`.
+
+| Output | What it shows |
+|--------|---------------|
+| On a terminal | The connection data with the client key. |
+| Not on a terminal | The same data with the path of the key file in place of the key. |
+| With `--json` | One JSON object with `base_url`, `key_file`, `model` and `context_limit`. It never holds the key. |
+
+Without `--detach`, the command stays and shows one line on stderr for each client request.
+Ctrl-C stops the three services. When the endpoint stops, the command says so and exits with code 1.
+
+With `--detach`, the command returns when the endpoint is ready, and the services continue to run. To stop them, run:
+
+```bash
+atlas compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox
+```
+
+A request line shows the method, the path, the HTTP status, the duration in milliseconds and the request ID of an accepted chat:
+
+```text
+2026/12/12 10:00:00 INFO client request method=POST path=/v1/chat/completions status=200 duration_ms=1840 request_id=chatcmpl-...
+```
+
+A request line holds no key, no query and no message text. The endpoint sends the status before the text of a streamed reply,
+so a streamed reply can fail after status 200. To find the other log lines of a request, search for its request ID in the output of:
+
+```bash
+atlas compose --profile endpoint logs atlas-endpoint
+```
 
 ## Endpoint client key
 

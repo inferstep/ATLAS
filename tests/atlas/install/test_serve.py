@@ -1,0 +1,312 @@
+"""Tests for atlas serve with a stub endpoint and a stub docker program.
+
+The stub docker records each command and starts nothing. The stub endpoint
+answers GET /ready and GET /v1/models. tests/e2e/test_serve.py runs the command
+against the real endpoint.
+"""
+
+import json
+import sys
+import threading
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from atlas import token
+from atlas.commands import connect, serve
+
+KEY = "test-endpoint-key-0123456789"
+SERVICE_TOKEN = "test-service-token"
+START = "compose --profile endpoint up -d llama-server atlas-endpoint scratch-sandbox"
+STOP = "compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox"
+
+# The files beside the program set its answers: the ID of a running atlas-proxy,
+# the exit code of "up" and the log of the endpoint.
+DOCKER = """#!/bin/sh
+cd "$(dirname "$0")"
+echo "$*" >> calls
+case "$*" in
+  *" ps -q atlas-proxy"*) cat old-proxy ;;
+  *" up "*) echo "output of compose"; exit "$(cat up-exit)" ;;
+  *" logs "*) cat endpoint.log ;;
+esac
+"""
+
+
+class StubEndpoint(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.received.append((self.path, self.headers.get("Authorization")))
+        status, body = self.server.answers[self.path]
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *args):
+        """Keep the test output free of request lines."""
+
+
+def model_list(context_limit):
+    return json.dumps({"object": "list", "data": [{"id": "engine-model", "meta": {"n_ctx": context_limit}}]})
+
+
+@pytest.fixture
+def endpoint():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
+    server.received = []
+    server.answers = {"/ready": (200, ""), "/v1/models": (200, model_list(32768))}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def docker(tmp_path, monkeypatch):
+    """The folder of the stub docker program, first on PATH."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "docker").write_text(DOCKER)
+    (folder / "docker").chmod(0o755)
+    (folder / "calls").touch()
+    (folder / "old-proxy").touch()
+    (folder / "up-exit").write_text("0")
+    (folder / "endpoint.log").touch()
+    monkeypatch.setenv("PATH", str(folder), prepend=":")
+    return folder
+
+
+@pytest.fixture
+def install(tmp_path, monkeypatch, endpoint, docker):
+    """A fake install on the port of the stub endpoint, made the current directory."""
+    root = tmp_path / "atlas"
+    root.mkdir()
+    (root / "docker-compose.yml").touch()
+    (root / ".env").write_text(
+        f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\nCOMPOSE_PROFILES=reference-client\n")
+    (root / "secrets").mkdir(mode=0o700)
+    (root / "secrets" / "endpoint-key").write_text(KEY)
+    (root / "secrets" / "endpoint-key").chmod(0o600)
+    monkeypatch.chdir(root)
+    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND"):
+        monkeypatch.delenv(name, raising=False)
+    return root
+
+
+def calls(docker):
+    return (docker / "calls").read_text().splitlines()
+
+
+def check_error(capfd, *texts):
+    """The command failed with each text on the standard error and reported no success."""
+    out, err = capfd.readouterr()
+    assert out == ""
+    assert "ATLAS is ready." not in err
+    assert "Traceback" not in err
+    assert KEY not in err
+    for text in texts:
+        assert text in err
+
+
+def test_detach_starts_only_the_three_services_and_prints_the_connection_data(install, docker, endpoint, capfd):
+    env_before = (install / ".env").read_bytes()
+
+    assert serve.main(["--detach"]) == 0
+
+    out, err = capfd.readouterr()
+    assert [call for call in calls(docker) if " ps " not in call] == [START]
+    assert (install / ".env").read_bytes() == env_before
+    assert "ATLAS is ready." in out
+    assert f"http://127.0.0.1:{endpoint.server_port}/v1" in out
+    assert str(install / "secrets" / "endpoint-key") in out
+    assert "test-model" in out
+    assert "32768" in out
+    assert "atlas connect <client>" in out
+    assert "output of compose" in err
+    assert KEY not in out + err
+
+
+def test_the_start_uses_the_compose_overlay_of_the_backend(install, docker, monkeypatch):
+    overlay = install / "deploy" / "compose" / "docker-compose.rocm.yml"
+    overlay.parent.mkdir(parents=True)
+    overlay.touch()
+    monkeypatch.setenv("ATLAS_BACKEND", "rocm")
+
+    assert serve.main(["--detach"]) == 0
+
+    files = "-f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml"
+    assert calls(docker)[-1] == START.replace("compose ", f"compose {files} ", 1)
+
+
+def test_only_a_terminal_shows_the_key(install, monkeypatch, capfd):
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    assert serve.main(["--detach"]) == 0
+
+    out, err = capfd.readouterr()
+    assert KEY in out
+    assert KEY not in err
+
+
+@pytest.mark.parametrize("context_limit", [32768, 16384])
+def test_json_is_one_object_also_on_a_terminal(install, endpoint, monkeypatch, capfd, context_limit):
+    endpoint.answers["/v1/models"] = (200, model_list(context_limit))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    assert serve.main(["--detach", "--json"]) == 0
+
+    out, err = capfd.readouterr()
+    assert json.loads(out) == {
+        "base_url": f"http://127.0.0.1:{endpoint.server_port}/v1",
+        "key_file": str(install / "secrets" / "endpoint-key"),
+        "model": "test-model",
+        "context_limit": context_limit,
+    }
+    assert KEY not in out + err
+
+
+def test_the_requests_send_the_client_key_and_no_service_token(install, endpoint, monkeypatch):
+    (install / "secrets" / "service-token").write_text(SERVICE_TOKEN)
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    token.install_urllib_opener(str(install))  # as the atlas command does before each subcommand
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")  # A request through this proxy fails.
+
+    assert serve.main(["--detach"]) == 0
+
+    assert endpoint.received == [("/ready", None), ("/v1/models", f"Bearer {KEY}")]
+
+
+def test_foreground_shows_the_request_lines_until_the_endpoint_stops(install, docker, capfd):
+    request_line = "2026/12/12 10:00:00 INFO client request method=POST path=/v1/chat/completions status=200\n"
+    (docker / "endpoint.log").write_text(
+        "2026/12/12 10:00:00 INFO chat request request_id=chatcmpl-1 stage=engine\n" + request_line)
+
+    assert serve.main(["--json"]) == 1
+
+    out, err = capfd.readouterr()
+    assert calls(docker)[-1] == "compose --profile endpoint logs --follow --no-log-prefix --tail 0 atlas-endpoint"
+    assert json.loads(out)["context_limit"] == 32768
+    assert request_line in err
+    assert "chat request" not in err
+    assert "the endpoint stopped" in err
+
+
+@pytest.mark.parametrize("step", ["_wait_until_ready", "_show_requests"])
+def test_ctrl_c_stops_the_three_services(install, docker, monkeypatch, capfd, step):
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(serve, step, interrupt)
+
+    assert serve.main([]) == 130
+
+    assert calls(docker)[-1] == STOP
+    assert "Traceback" not in capfd.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Errors before the start
+# ---------------------------------------------------------------------------
+
+def test_outside_an_install_nothing_starts(install, docker, tmp_path, monkeypatch, capfd):
+    monkeypatch.chdir(tmp_path)
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "atlas init")
+    assert calls(docker) == []
+
+
+def test_without_a_key_file_nothing_starts(install, docker, capfd):
+    (install / "secrets" / "endpoint-key").unlink()
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "atlas key --new")
+    assert calls(docker) == []
+
+
+def test_with_a_bad_key_file_nothing_starts(install, docker, capfd):
+    (install / "secrets" / "endpoint-key").chmod(0o644)
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "mode 0600")
+    assert calls(docker) == []
+
+
+def test_without_a_model_name_nothing_starts(install, docker, capfd):
+    (install / ".env").write_text("")
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "ATLAS_MODEL_NAME", "atlas init")
+    assert calls(docker) == []
+
+
+def test_without_docker_nothing_starts(install, tmp_path, monkeypatch, capfd):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "docker is not installed")
+
+
+def test_with_the_old_proxy_running_nothing_starts(install, docker, capfd):
+    (docker / "old-proxy").write_text("0123456789ab\n")
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "atlas compose --profile reference-client stop atlas-proxy")
+    assert not any(" up " in call for call in calls(docker))
+
+
+# ---------------------------------------------------------------------------
+# Errors after the start
+# ---------------------------------------------------------------------------
+
+def test_a_compose_failure_keeps_its_output_visible(install, docker, endpoint, capfd):
+    (docker / "up-exit").write_text("1")
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "output of compose", "Docker Compose could not start the endpoint")
+    assert endpoint.received == []
+
+
+def test_an_endpoint_that_is_not_ready_names_the_logs_command(install, endpoint, monkeypatch, capfd):
+    endpoint.answers["/ready"] = (503, "")
+    monkeypatch.setattr(serve, "READY_TIMEOUT_S", 1)
+
+    assert serve.main([]) == 1
+
+    check_error(capfd, "not ready after 1 s", "atlas compose --profile endpoint logs atlas-endpoint llama-server")
+    assert ("/v1/models", f"Bearer {KEY}") not in endpoint.received
+
+
+@pytest.mark.parametrize("status, body, text", [
+    (401, "", "ATLAS_PROXY_UID"),
+    (502, "", "HTTP 502"),
+    (200, "no JSON", "no valid context limit"),
+    (200, '{"data": []}', "no valid context limit"),
+    (200, '{"data": [{"id": "engine-model"}]}', "no valid context limit"),
+    (200, model_list(0), "no valid context limit"),
+    (200, model_list("32768"), "no valid context limit"),
+    (200, model_list(True), "no valid context limit"),
+])
+def test_a_model_list_that_no_client_can_use_is_an_error(install, endpoint, capfd, status, body, text):
+    endpoint.answers["/v1/models"] = (status, body)
+
+    assert serve.main(["--detach"]) == 1
+
+    check_error(capfd, text)
+
+
+def test_connect_writes_the_same_address_and_model(install, endpoint, capfd):
+    assert serve.main(["--detach", "--json"]) == 0
+    served = json.loads(capfd.readouterr().out)
+
+    values = connect.connection_values(str(install))
+
+    assert (served["base_url"], served["key_file"], served["model"]) == (
+        values[connect.BASE_URL], values[connect.KEY_PATH], values[connect.MODEL_ID])

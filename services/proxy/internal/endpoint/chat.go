@@ -60,8 +60,8 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	if h.Logger == nil {
 		h.Logger = slog.Default()
 	}
-	mux.HandleFunc("POST "+chatPath, h.keyed(h.serve))
-	mux.HandleFunc("GET /v1/models", h.keyed(h.models))
+	mux.HandleFunc("POST "+chatPath, h.logged(h.keyed(h.serve)))
+	mux.HandleFunc("GET /v1/models", h.logged(h.keyed(h.models)))
 	mux.HandleFunc("GET /events", h.keyed(serveEvents))
 	mux.HandleFunc("GET /health", health)
 	mux.HandleFunc("GET /ready", h.ready)
