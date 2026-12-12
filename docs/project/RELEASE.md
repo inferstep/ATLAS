@@ -168,7 +168,8 @@ it. The command reads `previous_tag` from the restore point and then does what
 `atlas rollback --to <tag>` does (`run_rollback` in `atlas/upgrade_engine.py`):
 
 1. It checks the image signatures for the owner that `.env` names.
-2. It changes only `ATLAS_IMAGE_TAG` in `.env`.
+2. It changes `ATLAS_IMAGE_TAG` in `.env`, and it adds `COMPOSE_PROFILES`
+   when `.env` has no value for it.
 3. It runs `docker compose pull`, with a timeout of 3600 s
    (`ATLAS_UPGRADE_PULL_TIMEOUT`). Then it runs `docker compose up -d`, with
    a timeout of 600 s.
