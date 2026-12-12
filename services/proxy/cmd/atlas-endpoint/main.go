@@ -48,7 +48,7 @@ func run() error {
 		ClientKey:         func() string { return readClientKey(keyFile, serviceToken) },
 		EngineURL:         engineURL,
 		EngineKey:         serviceToken,
-		FormChecks:        true,  // #1141: the checks stop each invalid tool call of the replay.
+		FormChecks:        true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
 		LoopChecks:        false, // #1142: the check failed its frozen rule.
 		SilentChecks:      false, // No measured gain yet: the check of silent replies waits for its measurement.
 		Masking:           false, // #1140: masking made the results worse.
