@@ -40,8 +40,8 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 	started := time.Now()
 	sent, report := h.mask(ctx, fields.Messages, body)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
-		"outcome", report.outcome, "compaction", compaction, "original_tokens", report.original,
-		"sent_tokens", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
+		"outcome", report.outcome, "compaction", compaction, "original", report.original,
+		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
 	// A normal run (unchanged or masked) sends no event: each stage_end outcome other than acquired or complete reads as a failure.
 	// An unavailable engine is no fault of masking. The engine call that follows reports it, so masking sends no event.
 	if report.outcome != "unchanged" && report.outcome != "masked" && report.outcome != "engine_unavailable" {

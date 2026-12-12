@@ -30,7 +30,7 @@ func (h ChatCompletions) recordTitleCache(id string, raw json.RawMessage) {
 		Cached *int `json:"cache_n"`
 	}
 	if raw != nil && json.Unmarshal(raw, &timings) == nil && timings.Cached != nil && *timings.Cached >= 0 {
-		h.Logger.Info("chat request", "request_id", id, "stage", "title_cache", "cached_prompt_tokens", *timings.Cached)
+		h.Logger.Info("chat request", "request_id", id, "stage", "title_cache", "cache_n", *timings.Cached)
 	}
 }
 
