@@ -419,6 +419,25 @@ class TestSandboxSyntaxErrors:
         assert data.get("success") is False or data.get("compile_success") is False
 
 
+@pytest.mark.parametrize("code, valid", [
+    pytest.param("pub fn f() {}", True, id="library-without-main"),
+    pytest.param("#![deny(warnings)]\nfn main() {}", True, id="program-denying-warnings"),
+    pytest.param("pub fn f( {}", False, id="library-with-syntax-error"),
+])
+def test_a_rust_file_needs_no_main_function_to_pass_the_syntax_check(
+        sandbox_client: httpx.Client, code, valid):
+    """A Rust library file is checked as a library: no main function is needed."""
+    response = sandbox_client.post(
+        "/syntax-check",
+        json={"code": code, "language": "rust"},
+        timeout=60.0,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "checked"
+    assert data["valid"] is valid
+
+
 class TestSandboxRuntimeErrors:
     """Test various runtime error handling."""
 

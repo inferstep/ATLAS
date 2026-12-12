@@ -284,8 +284,12 @@ def _rust_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
     # rustc makes a temporary folder next to its output, so the output lies in the
     # workspace: with /dev/null the non-root user got an error for each valid file.
     # It runs from "/" so that a sent rust-toolchain.toml does not select a toolchain.
+    # The check compiles a library, so that a file without a main function is valid.
+    # A library does not use its main function, so without --cap-lints a program with
+    # #![deny(warnings)] is refused.
     result = _run_check(
-        ["rustc", "--edition", "2021", "--crate-type", "bin", str(fpath), "-o", str(workspace / "check.out")],
+        ["rustc", "--edition", "2021", "--crate-type", "lib", "--cap-lints", "allow",
+         str(fpath), "-o", str(workspace / "check.out")],
         timeout=10, cwd=Path("/")
     )
     if result["returncode"] != 0:
