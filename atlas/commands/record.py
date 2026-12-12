@@ -94,6 +94,23 @@ def _read_turns(path: Path) -> list[dict]:
     return [_parse_turn(line, f"{path}:{number}") for number, line in enumerate(lines[:-1], 1)]
 
 
+def _find_turn(paths: list[Path], turn_id: str) -> list[dict]:
+    """Find one turn. Skip a session that cannot be read; report it only when no session has the turn."""
+    unreadable = None
+    for path in paths:
+        try:
+            turns = _read_turns(path)
+        except (RecordError, OSError, UnicodeDecodeError) as error:
+            unreadable = unreadable or error
+            continue
+        for turn in turns:
+            if turn["turn_id"] == turn_id:
+                return [turn]
+    if unreadable is not None:
+        raise unreadable
+    raise RecordError(f"There is no saved turn {turn_id!r}.")
+
+
 def select_turns(session: Optional[str], turn_id: Optional[str]) -> list[dict]:
     """Read the saved turns of one session, of the session that saved a turn last, or the one turn turn_id."""
     root = _sessions()
@@ -108,13 +125,9 @@ def select_turns(session: Optional[str], turn_id: Optional[str]) -> list[dict]:
             raise RecordError(f"There are no saved sessions in {root}.")
         if turn_id is None:
             paths = [max(paths, key=lambda p: p.stat().st_mtime_ns)]
-    turns = [turn for path in paths for turn in _read_turns(path)]
     if turn_id is None:
-        return turns
-    found = [turn for turn in turns if turn["turn_id"] == turn_id]
-    if not found:
-        raise RecordError(f"There is no saved turn {turn_id!r}.")
-    return found[:1]
+        return [turn for path in paths for turn in _read_turns(path)]
+    return _find_turn(paths, turn_id)
 
 
 def _milliseconds(span: dict) -> str:
