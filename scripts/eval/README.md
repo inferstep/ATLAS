@@ -625,3 +625,30 @@ python3 scripts/eval/verifier_bench_result.py LABELS OUT
 ```
 
 Each interval is a 95 % bootstrap interval: 2,000 draws of whole tasks from the seed 415, as constants in the script.
+
+## The reader test of the turn verifier on public agent runs
+
+[Registration](../../docs/reports/4.0/verifier-reader-test.md) fixes the data, the readers and the decisions of this test.
+`verifier_reader_test.py` has three commands. Keep `INPUTS` and `OUT` private: they hold text of the public runs and scores.
+
+Build an input file from files of `nebius/SWE-agent-trajectories`. This command needs the packages `pyarrow` and `transformers`.
+It prints counts and hashes only. It stops if a task of the result is in the development input file.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py build INPUTS TOKENIZER PARQUET... \
+    [--without-tasks-of PARQUET...] [--development DEVELOPMENT-INPUTS]
+```
+
+Score the input file with one reader through an engine. `READ` is `self-check`, `pairwise` or `control`.
+`READER` is `product`, `qwen3-14b` or `ministral-3-14b`: it names the model that the engine has loaded.
+The command appends to `OUT/READER.READ.jsonl` and skips each item that the file has. Add `--tasks 20` for the valid-read check.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py score READ READER INPUTS OUT --engine URL --key-file FILE
+```
+
+Print the tables of the report. This command needs no model, no network and no GPU.
+
+```sh
+python3 scripts/eval/verifier_reader_test.py report INPUTS OUT
+```
