@@ -50,6 +50,10 @@ class SyntaxCheckRequest(BaseModel):
     code: str
     language: str = "python"
     filename: Optional[str] = None
+    # Optional sibling files, by relative path, as in ExecuteRequest.files.
+    # They are written before the code is checked, so a C `#include "util.h"`
+    # or a Rust `mod util;` finds its file.
+    files: Optional[Dict[str, str]] = None
 
 
 class SyntaxCheckResponse(BaseModel):

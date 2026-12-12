@@ -1352,7 +1352,9 @@ Check syntax without executing code.
 }
 ```
 
-The verdict is about syntax only, for the one file sent. `status` is `checked` when the checker ran to its own conclusion, and `not_run` when the resource contract stopped it or it never started; then `valid` is `false`, `outcome` says how it ended (`timed_out`, `memory_exhausted`, `spawn_failed`, ...), and `errors` holds one `syntax verification unavailable` line rather than a syntax error.
+`files` is optional: sibling files, as an object from relative path to content. They are written next to the code before the check, so `#include "util.h"` or `mod util;` finds its file. An unsafe path gives HTTP 400 and a file over the size limit gives HTTP 413; then no checker runs.
+
+The verdict is about syntax only, for the one file in `code`. `status` is `checked` when the checker ran to its own conclusion, and `not_run` when the resource contract stopped it or it never started; then `valid` is `false`, `outcome` says how it ended (`timed_out`, `memory_exhausted`, `spawn_failed`, ...), and `errors` holds one `syntax verification unavailable` line rather than a syntax error.
 
 ### GET /languages
 

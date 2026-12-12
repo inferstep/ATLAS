@@ -160,6 +160,20 @@
       ]
     },
     {
+      "id": "Scratch isolation",
+      "red": [
+        "Scratch isolation"
+      ],
+      "what": "the workspace bound into the scratch sandbox of the endpoint profile. One render test of `pytest (tests/infrastructure)` fails for it too; that job is red on the canary by its own plant",
+      "shows": "the run of the tests that need the scratch sandbox of the endpoint profile does not hold",
+      "action": "replace_line",
+      "path": "docker-compose.yml",
+      "starts_with": "    volumes: []",
+      "lines": [
+        "    volumes: [\"${ATLAS_PROJECT_DIR:-.}:/workspace\"]"
+      ]
+    },
+    {
       "id": "Protocol conformance",
       "red": [
         "Protocol conformance",

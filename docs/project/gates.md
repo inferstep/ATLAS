@@ -131,6 +131,7 @@ job on this list that does not start gives no red:
 | `Name guard` | Reports client names in endpoint source files and their local dependencies. Reports retired component names in tracked files. | The branch rules do not require this job. |
 | `Import boundary` | Fails when the endpoint command uses the 3.x agent loop, or a package of its tools or its workspace. | The branch rules do not require this job. |
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
+| `Scratch isolation` | Starts the scratch sandbox of the endpoint profile and runs [9 tests](#tests-that-the-plain-jobs-leave-out) against it. Fails when the sandbox reads a file of the workspace or of the secrets folder, when a service of the profile binds the workspace, or when the scratch sandbox has a host bind or a published port. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
@@ -676,7 +677,7 @@ A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in four groups, by what they need. Each group is run
+The marked files are in five groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
@@ -684,6 +685,7 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox.py` | 38 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
+| `tests/infrastructure/sandbox/test_scratch_isolation.py` | 9 | the scratch sandbox of the endpoint profile | the job `Scratch isolation` |
 | `tests/infrastructure/test_tui_render.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
@@ -691,9 +693,9 @@ in one place.
 | `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
 
-- That is 130 tests in 9 files: 80 for the sandbox, 13 for the proxy and the
-  TUI, 36 for the model, and 1 that asks a real Docker engine what it
-  removes with an image's name by digest.
+- That is 139 tests in 10 files: 80 for the sandbox, 9 for the scratch
+  sandbox, 13 for the proxy and the TUI, 36 for the model, and 1 that asks
+  a real Docker engine what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
   the guard keeps the name by digest: with the guard taken out it fails on
@@ -702,12 +704,12 @@ in one place.
   shown by tries on a developer's machine.
 - The groups, their files and their numbers are in one place:
   `scripts/tests_counted.py`. A test in the test suite holds that list, the
-  hook's list, this table, the two jobs and the number of test functions in
+  hook's list, this table, the three jobs and the number of test functions in
   the files the same.
 - A run of a group holds only when every one of its tests was collected,
   none failed and none was skipped. pytest ends with status 0 for a run in
   which tests were skipped, and a missing package skips a whole file with
-  no other sign: the four sandbox and model files import `httpx` with
+  no other sign: the five sandbox and model files import `httpx` with
   `importorskip`, and `test_engine_conformance.py` skips each of its tests
   when `httpx` is absent. So no job reads the status of pytest here.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
@@ -729,8 +731,9 @@ in one place.
 - The nightly run supplies a real model server for the 36 model tests.
   Two conformance cases check tool calls and token counts on the chat interface.
   The four cases in `TestStockLlamaCpp` check stock llama.cpp features.
-- The two jobs are required checks on a pull request into `dev`. They are
-  not required on `staging` or `main`.
+- The jobs `sandbox tests (containerized)` and `proxy and TUI tests (no model)`
+  are required checks on a pull request into `dev`. They are not required on
+  `staging` or `main`. `Scratch isolation` is not required.
 - Among the 80, a program of each of Java, Kotlin, Ruby and PHP is run and
   is checked for its syntax. Four `sandbox smoke` jobs did that before, each
   with a build of the same image. They are gone.
@@ -744,8 +747,9 @@ in one place.
 
 ## Docker Hub and the checks
 
-14 jobs build or run an image of Docker Hub.
-They are the five install jobs, `sandbox tests (containerized)`, the seven
+15 jobs build or run an image of Docker Hub.
+They are the five install jobs, `sandbox tests (containerized)`,
+`Scratch isolation`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull

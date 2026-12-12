@@ -188,7 +188,11 @@ def _typescript_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
     # tsc on the one file; only its syntax diagnostics count (see
     # _is_ts_syntax_code). A lone-file check cannot see the modules the
     # file imports, so its other errors are about the check, not the code.
-    result = _run_check(["tsc", "--noEmit", "--strict", str(fpath)], timeout=10, cwd=workspace)
+    command = ["tsc", "--noEmit", "--strict", str(fpath)]
+    if (workspace / "tsconfig.json").exists():
+        # Without this flag tsc stops at the sent tsconfig.json and never reads the file.
+        command.append("--ignoreConfig")
+    result = _run_check(command, timeout=10, cwd=workspace)
     if result["returncode"] != 0:
         output = result.get("stdout", "") + "\n" + result.get("stderr", "")
         for line in output.splitlines():
@@ -273,10 +277,12 @@ def _kotlin_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
 def _rust_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
     """`rustc` on the Rust file, with no output kept."""
     errors = []
-    # rustc --edition 2021 with no codegen for syntax-only
+    # rustc makes a temporary folder next to its output, so the output lies in the
+    # workspace: with /dev/null the non-root user got an error for each valid file.
+    # It runs from "/" so that a sent rust-toolchain.toml does not select a toolchain.
     result = _run_check(
-        ["rustc", "--edition", "2021", "--crate-type", "bin", str(fpath), "-o", "/dev/null"],
-        timeout=10, cwd=workspace
+        ["rustc", "--edition", "2021", "--crate-type", "bin", str(fpath), "-o", str(workspace / "check.out")],
+        timeout=10, cwd=Path("/")
     )
     if result["returncode"] != 0:
         stderr = result.get("stderr", "")
@@ -356,7 +362,9 @@ def _bash_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
 
 
 def _python_syntax_errors(fpath: Path, workspace: Path) -> List[str]:
-    result = _run_check(["python3", "-m", "py_compile", str(fpath)], timeout=5, cwd=workspace)
+    # Python imports from its working folder first. It runs from "/" so that a
+    # sent enum.py or types.py is not run in the place of the standard module.
+    result = _run_check(["python3", "-m", "py_compile", str(fpath)], timeout=5, cwd=Path("/"))
     if result["returncode"] == 0:
         return []
 
