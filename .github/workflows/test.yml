@@ -787,14 +787,17 @@ jobs:
         run: docker compose build scratch-sandbox || docker compose build scratch-sandbox
 
       - name: start the scratch sandbox and wait until it is healthy
+        # The profile publishes no port. This second file adds one on the loopback address, for the tests only.
+        # The test of the port reads docker-compose.yml alone.
         run: |
-          docker compose up -d --no-deps --no-build --pull never --wait --wait-timeout 120 scratch-sandbox
-          # The service publishes no port, so the tests use its address on the compose network.
-          address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q scratch-sandbox)")
-          echo "SANDBOX_URL=http://$address:8020" >> "$GITHUB_ENV"
+          echo '{"services": {"scratch-sandbox": {"ports": ["127.0.0.1:30820:8020"]}}}' > "$RUNNER_TEMP/port.json"
+          docker compose -f docker-compose.yml -f "$RUNNER_TEMP/port.json" \
+            up -d --no-deps --no-build --pull never --wait --wait-timeout 120 scratch-sandbox
 
       - name: the isolation tests
         # The next step reads the result file and gives the verdict.
+        env:
+          SANDBOX_URL: http://127.0.0.1:30820
         run: |
           # shellcheck disable=SC2046  # the files of the group, each a word of its own
           python -m pytest -m integration $(python scripts/tests_counted.py --files scratch) -q -rs -p no:cacheprovider \

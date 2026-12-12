@@ -797,8 +797,10 @@ def test_a_request_with_an_unsafe_file_is_refused_before_a_checker_runs(tmp_path
     monkeypatch.setattr(sandbox, "SHELL_SNAPSHOT_MAX_FILE_BYTES", 8)
     monkeypatch.setattr(sandbox, "WORKSPACE_BASE", str(tmp_path))
 
+    request = sandbox.SyntaxCheckRequest(code="int x;", language="c", files={name: content})
+
     with pytest.raises(HTTPException) as refused:
-        sandbox.syntax_check(sandbox.SyntaxCheckRequest(code="int x;", language="c", files={name: content}))
+        sandbox.syntax_check(request)
 
     assert refused.value.status_code == status
     assert commands == []
