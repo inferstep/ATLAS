@@ -89,6 +89,8 @@ def _with_coverage(gates: dict[str, Gate]) -> dict[str, Gate]:
         return gates
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # The tests of internal/app also cover the packages it uses. The report of go-proxy-test names only its own packages,
+    # so that it never shows the reference client as code without tests.
     for name, covered in (("go-proxy-test", ",".join(_proxy_packages())), ("go-reference-client-test", ALL_GO_PACKAGES),
                           ("go-tui-test", ALL_GO_PACKAGES)):
         gate, label = gates[name], name[: -len("-test")]

@@ -30,6 +30,7 @@ runs:
       run: |
         set -o pipefail
         echo "files=$(ls "$REPORTS"/coverage-python-*/python.lcov | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
     # The tests of the reference client run only when a change touches it.
     - name: find the report of the reference client
       id: reference
