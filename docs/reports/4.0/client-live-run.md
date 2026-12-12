@@ -19,7 +19,8 @@ measurement and the correction.
 `color.txt` holds three random words, new for each client and run. `shape.txt` holds `square`.
 
 The container of a client has no network. A relay passes its requests to the endpoint and to no other address.
-The relay keeps the bodies of the requests. It keeps no header and no key.
+The relay passes only `GET /v1/models` and `POST /v1/chat/completions`. It keeps the bodies of the requests. It keeps
+no header and no key.
 
 A client passes when two things are true:
 
@@ -91,17 +92,21 @@ necessary for the error: the engine alone gave 4 wrong replies of 40 to this for
 The rule for this decision was written before the measurement. More errors through the endpoint meant a defect of the
 endpoint. Errors only with a value that looks like a code meant a defect of the test value.
 
-### Two corrections of the command
+### Three corrections of the command
 
 - A run that a signal stopped left its containers on the card. The command now removes them after the signal.
 - Compose tried to build an image that was not on the server, without its source. The command now downloads the missing
   images first.
+- The relay passed each path that a client asked for. Two code scanners reported this. The relay now passes only the
+  two paths of the section "Method" and gives 404 for each other path.
 
-Both corrections ran on the server with real images.
+All three corrections ran on the server with real images. The third one came after the run of the table above. The live
+run and the step of the nightly run then passed again for both clients, on commit
+`a17be20c430031bab06d35df0ea758c6440a3854` with the same endpoint image and engine.
 
 ## Limits
 
-- Each client passed one live run and one run of the nightly step with the corrected value. This shows that the path
+- Each client passed two live runs and two runs of the nightly step with the corrected value. This shows that the path
   works. It does not measure how often a client completes a task.
 - The measurement of the value has 20 replies for each cell. A small difference between the engine and the endpoint
   would not show.
