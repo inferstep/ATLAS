@@ -12,11 +12,11 @@ itself to land:
   release_step.py <dev|staging|main> <full commit id> --apply    open the rule, push, close the rule
 
 It refuses unless the commit is the head of an open pull request to that
-branch, every required check is green on it, the push is a fast-forward, and
-the rulesets are in their normal closed state. With --apply it opens only
-the rules that stop such a push, pushes, and closes them again, also when
-the push fails. The required checks are never opened: GitHub refuses an
-unchecked commit even while the step is open.
+branch, the pull request is not a draft, every required check is green on
+it, the push is a fast-forward, and the rulesets are in their normal closed
+state. With --apply it opens only the rules that stop such a push, pushes,
+and closes them again, also when the push fails. The required checks are
+never opened: GitHub refuses an unchecked commit even while the step is open.
 
 Needs `gh` logged in as a repository admin. Run it with --apply only with
 the release owner's approval for this push (docs/project/RELEASE.md).
@@ -173,10 +173,13 @@ def inspect_rulesets(gh, plan: Plan) -> None:
 
 def make_plan(gh, branch: str, sha: str) -> Plan:
     plan = Plan(branch, sha)
-    plan.pull_requests = [p["number"] for p in gh.get(f"pulls?state=open&base={branch}&per_page=100")
-                          if p["head"]["sha"] == sha]
-    if not plan.pull_requests:
+    matching = [p for p in gh.get(f"pulls?state=open&base={branch}&per_page=100") if p["head"]["sha"] == sha]
+    plan.pull_requests = [p["number"] for p in matching]
+    if not matching:
         plan.problems.append(f"no open pull request to {branch} has {sha[:7]} as its head")
+    for pull in matching:
+        if pull["draft"]:
+            plan.problems.append(f"pull request #{pull['number']} is a draft: mark it as ready for review")
     inspect_range(gh, plan)
     inspect_checks(gh, plan)
     inspect_rulesets(gh, plan)
