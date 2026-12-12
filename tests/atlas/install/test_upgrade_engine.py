@@ -397,3 +397,91 @@ def test_the_upgrade_says_what_it_did(tmp_path, monkeypatch, capsys, result, las
     monkeypatch.setattr(upgrade.eng, "run_upgrade", lambda *args, **kwargs: result)
     assert upgrade.main(["--to", "4.0.0", "--yes"]) == 0
     assert capsys.readouterr().out.splitlines()[-1] == last_line
+
+
+PROFILE_NOTE = "added COMPOSE_PROFILES=reference-client to .env"
+
+
+def _profile_root(tmp_path, env_text):
+    """A root whose .env has env_text and whose .env.example selects reference-client."""
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    root = _root(tmp_path, "v1.0.0")
+    (tmp_path / ".env").write_text(env_text)
+    return root
+
+
+@pytest.mark.parametrize("env_text, expected", [
+    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n",
+                 "ATLAS_IMAGE_TAG=v3.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
+                 id="no-line"),
+    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=\nOTHER=keep\n",
+                 "ATLAS_IMAGE_TAG=v3.0.0\nCOMPOSE_PROFILES=\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
+                 id="empty-value"),
+    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep",
+                 "ATLAS_IMAGE_TAG=v3.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
+                 id="last-line-without-newline"),
+])
+def test_an_upgrade_selects_the_profile_once(tmp_path, monkeypatch, env_text, expected):
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    root = _profile_root(tmp_path, env_text)
+    first = FakeSteps()
+    eng.run_upgrade(root, "v2.0.0", first.as_steps(root), "stampA1")
+    second = FakeSteps()
+    eng.run_upgrade(root, "v3.0.0", second.as_steps(root), "stampA2")
+    assert (tmp_path / ".env").read_text() == expected
+    logged = [c[1] for c in first.calls + second.calls if c[0] == "log"]
+    assert logged.count(PROFILE_NOTE) == 1
+
+
+def test_a_failed_upgrade_keeps_the_profile_line(tmp_path, monkeypatch):
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    root = _profile_root(tmp_path, "ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n")
+    fake = FakeSteps(smoke=False)
+    with pytest.raises(eng.UpgradeError) as ei:
+        eng.run_upgrade(root, "v2.0.0", fake.as_steps(root), "stampB")
+    assert "Automatically restored" in str(ei.value)
+    assert (tmp_path / ".env").read_text() == (
+        "ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n")
+
+
+def test_a_rollback_to_a_tag_adds_the_profile_line(tmp_path, monkeypatch):
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    root = _profile_root(tmp_path, "ATLAS_IMAGE_TAG=v2.0.0\nOTHER=keep\n")
+    fake = FakeSteps()
+    eng.run_rollback(root, fake.as_steps(root), target_tag="v1.5.0")
+    assert (tmp_path / ".env").read_text() == (
+        "ATLAS_IMAGE_TAG=v1.5.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n")
+
+
+@pytest.mark.parametrize("env_text, shell_profile", [
+    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=endpoint\n", None, id="in-env-file"),
+    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n", "endpoint", id="in-shell"),
+])
+def test_a_chosen_profile_stays(tmp_path, monkeypatch, env_text, shell_profile):
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    if shell_profile:
+        monkeypatch.setenv("COMPOSE_PROFILES", shell_profile)
+    root = _profile_root(tmp_path, env_text)
+    fake = FakeSteps()
+    eng.run_upgrade(root, "v2.0.0", fake.as_steps(root), "stampD")
+    expected = env_text.replace("v1.0.0", "v2.0.0").encode()
+    assert (tmp_path / ".env").read_bytes() == expected
+
+
+def test_no_env_file_means_no_profile_line(tmp_path, monkeypatch):
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    assert eng.select_compose_profile(str(tmp_path)) is None
+    assert not (tmp_path / ".env").exists()
+
+
+def test_a_read_only_env_gets_the_profile_line(tmp_path, monkeypatch):
+    # A .env that root wrote (the bootstrap does this) can be read but not
+    # written by the user. The line must still go in.
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    env = tmp_path / ".env"
+    env.write_text("ATLAS_IMAGE_TAG=v1.0.0\n")
+    env.chmod(0o444)
+    assert eng.select_compose_profile(str(tmp_path)) == PROFILE_NOTE
+    assert env.read_text() == "ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=reference-client\n"

@@ -312,9 +312,9 @@ signed; `sha-*` tags never move.
 
 ## What an upgrade can and cannot touch
 
-- **Config:** an upgrade changes only `ATLAS_IMAGE_TAG` in `.env` (and
-  `atlas upgrade` moves a legacy `ATLAS_GHCR_OWNER=itigges22` to `inferstep`).
-  New keys are
+- **Config:** an upgrade changes `ATLAS_IMAGE_TAG` in `.env`. `atlas upgrade`
+  also moves a legacy `ATLAS_GHCR_OWNER=itigges22` to `inferstep`, and it adds
+  `COMPOSE_PROFILES` when `.env` has no value for it. New keys are
   additive with safe defaults; removed keys are ignored (see
   CONFIGURATION.md § removed variables). Run `atlas init --reconfigure` when you
   want re-detected hardware sizing, and on ROCm or Vulkan after an upgrade from
