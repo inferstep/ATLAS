@@ -22,6 +22,8 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "docker-compose.yml"
 ALL_GO_PACKAGES = "./..."
+# -count=1 makes Go run the tests again. Without it, Go can print an earlier result from its cache.
+GO_TEST = ("go", "test", "-race", "-count=1")
 NO_GO = "Go is not installed"
 PYTHON_TARGETS = (
     "atlas",
@@ -302,7 +304,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
     return {
         "go-proxy-test": Gate(
             "go-proxy-test",
-            ("go", "test", "-race", "-count=1", "-timeout", "20m", *_proxy_packages()),
+            (*GO_TEST, "-timeout", "20m", *_proxy_packages()),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
@@ -321,7 +323,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
             # machine, and it still bounds a real hang inside one job. A CI
             # panic here should be read from its goroutine dump: one young
             # running test means budget, a test stuck for minutes means hang.
-            ("go", "test", "-race", "-count=1", "-timeout", "20m", ".", "./internal/app"),
+            (*GO_TEST, "-timeout", "20m", ".", "./internal/app"),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
@@ -329,7 +331,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
         ),
         "go-tui-test": Gate(
             "go-tui-test",
-            ("go", "test", "-race", "-count=1", ALL_GO_PACKAGES),
+            (*GO_TEST, ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "tui",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,

@@ -388,7 +388,7 @@ def test_the_tests_of_a_module_run_with_the_flags_of_the_go_test_jobs(made, monk
     spec.loader.exec_module(gates)
     command = gates._gates(("tests/atlas",))["go-proxy-test"].command
     flags = [part for part in command if not part.startswith("./")]
-    assert [*flags, "./..."] == cleanup.GO_TEST, "the Go test gate runs other flags"
+    assert cleanup.GO_TEST == [*flags, "./..."], "the Go test gate runs other flags"
     assert "-race" in cleanup.GO_TEST
     assert "-count=1" in cleanup.GO_TEST
 
