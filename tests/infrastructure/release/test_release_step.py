@@ -26,7 +26,7 @@ class StandInGitHub:
     """A repository with one green pull request whose head is SHA, to whichever branch is asked for."""
 
     def __init__(self, merge_commits=0):
-        self.pulls = [{"number": 12, "head": {"sha": SHA}}]
+        self.pulls = [{"number": 12, "head": {"sha": SHA}, "draft": False}]
         commits = [{"parents": ["p"]}] * 3 + [{"parents": ["p", "q"]}] * merge_commits
         self.compare = {"ahead_by": len(commits), "behind_by": 0, "commits": commits}
         self.results = {"unit tests": "success", "lint": "success"}
@@ -93,6 +93,12 @@ def test_a_commit_that_is_not_the_head_of_an_open_pull_request_is_refused():
     gh = StandInGitHub()
     gh.pulls = [{"number": 12, "head": {"sha": "b" * 40}}]
     assert any("no open pull request" in p for p in step.make_plan(gh, "main", SHA).problems)
+
+
+def test_a_draft_pull_request_is_refused():
+    gh = StandInGitHub()
+    gh.pulls[0]["draft"] = True
+    assert step.make_plan(gh, "main", SHA).problems == ["pull request #12 is a draft: mark it as ready for review"]
 
 
 @pytest.mark.parametrize("result", ["failure", "in_progress", None])
