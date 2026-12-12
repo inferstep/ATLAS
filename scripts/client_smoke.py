@@ -39,6 +39,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socketserver
 import subprocess
 import sys
@@ -660,6 +661,8 @@ def run_live_client(
 
 
 def live(settings: Path, images: str, cache: Path, out: Path) -> int:
+    # The end of a GPU booking sends SIGTERM. The exit runs the clean-up below, so the stack does not stay on the card.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     install = Path(tempfile.mkdtemp(prefix="client-live-"))
     sandbox = images.format("atlas-sandbox")
     prepare_install(install, settings, images)
