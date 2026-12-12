@@ -32,11 +32,13 @@ const readTools = `[{"type":"function","function":{"name":"read","parameters":{"
 const faultTools = `[{"type":"function","function":{"name":"act","parameters":{"anyOf":[{"type":"string"},{"$ref":"#"}]}}}]`
 
 // recordingEngine keeps each chat request body and answers the chat requests in order with replies.
-// It counts tokens by byte. When countFails is set, the counting routes fail.
+// It counts tokens by byte. When countFailsFrom is set, the counting routes fail from that counting request on.
+// One token count takes two counting requests: the template and the tokens.
 type recordingEngine struct {
-	replies    []string
-	countFails bool
-	chats      [][]byte
+	replies        []string
+	countFailsFrom int
+	counts         int
+	chats          [][]byte
 }
 
 func (e *recordingEngine) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -54,7 +56,8 @@ func (e *recordingEngine) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return wireResponse(http.StatusOK, e.replies[len(e.chats)-1]), nil
 	}
-	if e.countFails {
+	e.counts++
+	if e.countFailsFrom > 0 && e.counts >= e.countFailsFrom {
 		return wireResponse(http.StatusNotFound, `{"error":{"message":"no such route"}}`), nil
 	}
 	count := httptest.NewRecorder()
@@ -135,18 +138,18 @@ func TestLevelDownBeforeTheEngineCall(t *testing.T) {
 	// The validator cannot compile this pattern.
 	uncompilable := strings.Replace(readTools, `"filePath":{"type":"string"}`, `"filePath":{"type":"string","pattern":"^(?!/etc)"}`, 1)
 	for _, tc := range []struct {
-		name       string
-		tools      string
-		countFails bool
-		stream     bool
+		name           string
+		tools          string
+		countFailsFrom int
+		stream         bool
 	}{
-		{"form check", uncompilable, false, false},
-		{"form check stream", uncompilable, false, true},
-		{"masking", readTools, true, false},
-		{"masking stream", readTools, true, true},
+		{"form check", uncompilable, 0, false},
+		{"form check stream", uncompilable, 0, true},
+		{"masking", readTools, 1, false},
+		{"masking stream", readTools, 1, true},
 		// The masking fault comes first. At Level 0 the form check does not run, so its fault does not happen.
-		{"masking and form check", faultTools, true, false},
-		{"masking and form check stream", faultTools, true, true},
+		{"masking and form check", faultTools, 1, false},
+		{"masking and form check stream", faultTools, 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := agentRequest(readStep("call_1", "big.go", strings.Repeat("private request text\n", 300)))
@@ -154,7 +157,7 @@ func TestLevelDownBeforeTheEngineCall(t *testing.T) {
 			request["stream"] = tc.stream
 			body := marshal(t, request)
 			reply := engineWire(t, finalAnswer, "stop", openai.Usage{CompletionTokens: 5}, tc.stream)
-			engine := &recordingEngine{replies: []string{reply}, countFails: tc.countFails}
+			engine := &recordingEngine{replies: []string{reply}, countFailsFrom: tc.countFailsFrom}
 			// The tool result does not fit the window, so masking changes the body when it runs.
 			x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: 4096 + 1000}, engine)
 			sub := events.Default.Subscribe()
@@ -234,6 +237,40 @@ func TestLevelDownAfterARepair(t *testing.T) {
 				t.Errorf("client got %d %+v, want the last engine reply", w.Code, got)
 			}
 			if len(engine.chats) != 3 || !bytes.Equal(engine.chats[2], body) {
+				t.Errorf("engine got %d requests, want the client body in the last one", len(engine.chats))
+			}
+			if n := levelDowns(t, sub); n != 1 {
+				t.Errorf("level_down events = %d, want 1", n)
+			}
+		})
+	}
+}
+
+// When masking cannot count the tokens of a repair request, the repair goes to Level 0. The last engine call
+// sends the client body byte for byte, and the client gets that reply.
+func TestLevelDownWhenTheRepairCannotBeCounted(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
+			request := agentRequest(readStep("call_1", "a.go", "private request text"))
+			request["tools"] = json.RawMessage(readTools)
+			request["stream"] = stream
+			body := marshal(t, request)
+			usage := openai.Usage{CompletionTokens: 5}
+			engine := &recordingEngine{replies: []string{
+				engineWire(t, oneCall("read", `{"filePath":"e.go"`), "tool_calls", usage, stream), // Not JSON: the form check fails.
+				engineWire(t, finalAnswer, "stop", usage, stream),
+			}, countFailsFrom: 3} // The first request counts its tokens once. The count of the repair request fails.
+			x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true}, engine)
+			sub := events.Default.Subscribe()
+			defer events.Default.Unsubscribe(sub)
+
+			w := x.post(body)
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != http.StatusOK || got.message.Content == nil || *got.message.Content != answerText {
+				t.Errorf("client got %d %+v, want the last engine reply", w.Code, got)
+			}
+			if len(engine.chats) != 2 || !bytes.Equal(engine.chats[1], body) {
 				t.Errorf("engine got %d requests, want the client body in the last one", len(engine.chats))
 			}
 			if n := levelDowns(t, sub); n != 1 {

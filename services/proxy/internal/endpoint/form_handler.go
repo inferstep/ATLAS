@@ -21,6 +21,8 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
+	// Masking runs before the session wait, unlike the plain path. A managed stream starts before the wait,
+	// so a masking fault after the wait could not give the client the engine reply unchanged at Level 0.
 	sent, ok := h.engineBody(ctx, id, fields, form.initial(body, fields.Stream))
 	if !ok {
 		h.Masking = false
