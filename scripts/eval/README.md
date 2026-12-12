@@ -641,6 +641,34 @@ python3 scripts/eval/verifier_bench_result.py LABELS OUT
 
 Each interval is a 95 % bootstrap interval: 2,000 draws of whole tasks from the seed 415, as constants in the script.
 
+## The claim test of the turn verifier
+
+The claim test measures the turn verifier on new public exercises.
+[Registration](../../docs/reports/4.0/verifier-claim-test.md) gives the exercises, the runs, the two tests and the stop rule.
+`verifier_claim_suite.py` builds the suite from a checkout of exercism/python and a checkout of exercism/go, each at its registered commit.
+It writes `suite.json` and `order.json` and prints the counts and the SHA-256 of both files. `SUITE` must be a new folder outside the repository:
+
+```sh
+python3 -I scripts/eval/verifier_claim_suite.py PYTHON_CHECKOUT GO_CHECKOUT SUITE
+python3 scripts/eval/driver.py check SUITE --image phase0-grader:gf551-pinned
+```
+
+`verifier_claim_test.py` reads the private files of the runs. Keep each file private. It needs no model, no network and no GPU:
+
+```sh
+python3 scripts/eval/verifier_claim_test.py mixed JOBS SUITE/order.json trial
+python3 scripts/eval/verifier_claim_test.py keys JOBS SUITE/order.json KEYS
+python3 scripts/eval/verifier_claim_test.py result JOBS SUITE/order.json OUT STATES
+```
+
+`JOBS` is the file of `verifier_bench_inputs.py --jobs`. `mixed` counts the exercises with a good and a bad candidate, and it reads no score.
+`keys` writes the run and the request of each candidate, and `verifier_bench_scores.py score` reads `KEYS` as its label file.
+`STATES` is `claim-states.jsonl`. This Go test writes it into the records folder:
+
+```sh
+cd services/proxy && ATLAS_CLAIM_ROUND=RECORDS go test ./internal/verifier/ -run TestClaimStates
+```
+
 ## The reader test of the turn verifier on public agent runs
 
 [Registration](../../docs/reports/4.0/verifier-reader-test.md) fixes the data, the readers and the decisions of this test.
