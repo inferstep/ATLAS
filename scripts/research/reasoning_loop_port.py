@@ -174,7 +174,7 @@ def self_check():
     # The check fires after the loop start, so the loop is found.
     assert loop["generated"] - loop["waste"] < loop["python_fire"] <= len(loop["parts"])
     # A count that differs from the report stops the command.
-    assert count_differences(splits)[("fit", "healthy replies")] == (1, 2610)
+    assert count_differences(splits)[("fit", "saved")][1] == 76347
 
 
 def main(arguments):

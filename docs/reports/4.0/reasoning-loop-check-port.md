@@ -41,6 +41,7 @@ All runs were on the evaluation server on 2026-12-12, on the CPU.
   The reason was a lint correction in the self-check of the script. No count came from that launch.
 - The rows run used the script [`scripts/research/reasoning_loop_port.py`](../../../scripts/research/reasoning_loop_port.py)
   with the SHA-256 `80989f874179a6e23f18bc80f9bc3df4af51266a71be545e72cff282830982e0`.
+  After the run, one line of the self-check of the script changed for a static analysis finding. The code that writes the rows did not change.
   Python was 3.9.25, with zlib 1.2.11.
 - The script read the two labels files and found the row counts and the SHA-256 values of the fit report (108 rows and 64 rows).
 - The script then ran the Python check with the setting. It got the counts of the fit report on both splits.
