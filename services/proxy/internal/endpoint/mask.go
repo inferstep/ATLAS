@@ -30,9 +30,10 @@ type maskReport struct {
 	removed  int // Lines removed from the middle of one result.
 }
 
-// engineBody returns the body for the engine. It is the original body unless masking applies.
+// engineBody returns the body for the engine. It is the original body unless the agent slot rule or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	body = h.agentSlot(fields, body)
 	compaction := h.compaction(fields.Messages)
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
 		return body, true

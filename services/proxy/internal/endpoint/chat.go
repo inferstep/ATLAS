@@ -37,9 +37,11 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
+	SilentChecks      bool              // Stop a streamed reply that generates tokens and sends no chunk, and repair it as a loop.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
+	AgentSlot         bool              // Ask for slot 0 for each engine call of an agent turn, when the engine has a second slot.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking           bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.
@@ -127,7 +129,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.endWithoutSession(id, key, wait, "client_gone")
 		return
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks || h.SilentChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}

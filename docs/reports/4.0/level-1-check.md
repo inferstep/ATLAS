@@ -2,6 +2,7 @@
 
 Registered on 2026-12-12, before the first run. This page holds no result.
 Changed on 2026-12-12, before the first run: the rules for an engine that stops and for an engine error reply.
+Changed on 2026-12-12, before the first run: start condition 4.
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 8, section 8.8, row 2.5d of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -76,6 +77,7 @@ Do not start a scored run before all of these points are true:
 1. The decision on masking is recorded in [issue #1140](https://github.com/inferstep/ATLAS/issues/1140).
 2. The commit and the SHA-256 of the endpoint program are written in the private round record, with its switch positions.
 3. The harness commit is written in the same record.
+4. The endpoint commit contains the change that delivers the first reply after the form repairs fail.
 
 All runs of arm B use this one program.
 

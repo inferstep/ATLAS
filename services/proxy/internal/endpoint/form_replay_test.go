@@ -29,7 +29,7 @@ type replayInput struct {
 }
 
 type replayTotals struct {
-	Rows, ValidCalls, InvalidCalls, Empty, Repaired, Reported, Controls, Altered, Extra, Probes int
+	Rows, ValidCalls, InvalidCalls, Empty, Repaired, Unrepaired, Controls, Altered, Extra, Probes int
 }
 
 func replayThroughRoute(t *testing.T, row replayInput, stream, on bool, totals *replayTotals) {
@@ -83,22 +83,19 @@ func (totals *replayTotals) countDelivery(t *testing.T, row replayInput, got cli
 			t.Fatal("changed a frozen valid control")
 		}
 	}
-	if got.failure != "" {
-		row.checkReported(t, got, on)
-		totals.Reported++
-		return
-	}
-	if on && len(row.failed) > 0 {
-		if row.repair == nil || !reflect.DeepEqual(row.repair.ToolCalls, got.message.ToolCalls) {
+	invalid := row.invalidCalls()
+	if on && row.repair != nil {
+		if !reflect.DeepEqual(row.repair.ToolCalls, got.message.ToolCalls) {
 			t.Fatal("delivered an invalid or unexpected repair")
 		}
 		totals.Repaired += len(row.failed)
+		invalid = 0
 	} else if !sameVisible(got, row.initial) {
-		t.Fatal("forwarded reply differs from frozen source")
+		// With no accepted repair, the checks on deliver the same reply as the checks off: the frozen first reply.
+		t.Fatal("delivered reply differs from frozen source")
 	}
-	invalid := 0
-	if !on {
-		invalid = row.invalidCalls()
+	if on && len(row.failed) > 0 && row.repair == nil {
+		totals.Unrepaired++
 	}
 	totals.ValidCalls += len(got.message.ToolCalls) - invalid
 	totals.InvalidCalls += invalid
@@ -115,16 +112,6 @@ func (row replayInput) invalidCalls() int {
 		}
 	}
 	return n
-}
-
-func (row replayInput) checkReported(t *testing.T, got clientReply, on bool) {
-	t.Helper()
-	if !on || row.repair != nil || len(row.failed) == 0 || len(got.message.ToolCalls) > 0 || got.message.Content != nil || got.finish != "" {
-		t.Fatal("unexpected error or partial reply")
-	}
-	if !strings.Contains(got.failure, "check "+row.failed[0].Check+" failed") {
-		t.Fatal("reported a different failure")
-	}
 }
 
 func sameVisible(a, b clientReply) bool {
