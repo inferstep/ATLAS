@@ -167,8 +167,11 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 	}
 	outcome := streamOutcome(err)
 	var failure formError
-	if errors.As(err, &failure) {
+	switch {
+	case errors.As(err, &failure):
 		outcome = "reported"
+	case err == nil && run.unrepaired:
+		outcome = "unrepaired"
 	}
 	run.record.setOutcome(outcome)
 	run.Logger.Info("form outcome", "request_id", run.id, "repairs", repairs, "outcome", outcome)

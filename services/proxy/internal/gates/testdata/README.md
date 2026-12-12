@@ -90,20 +90,23 @@ The public fixture supplies the tool definitions, arguments and expected failure
 Each cell below gives **off / on**. Each row gives the counts for one reply format.
 The complete run and the stream run produced the same delivery counts. They replay the same cases, so their denominators overlap.
 
-| Source and initial reply | Requests per format | Valid calls delivered | Invalid calls delivered | Empty replies delivered | Calls repaired | Failures reported | Valid controls changed | Extra generations |
+| Source and initial reply | Requests per format | Valid calls delivered | Invalid calls delivered | Empty replies delivered | Calls repaired | Replies delivered after failed repairs | Valid controls changed | Extra generations |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Private, valid call | 689 | 689 / 689 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Private, text with tools | 41 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Private, text without tools | 48 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| Private, cut call | 3 | 0 / 0 | 3 / 0 | 0 / 0 | 0 / 0 | 0 / 3 | — | 0 / 0 |
-| Private, empty | 29 | 0 / 0 | 0 / 0 | 29 / 0 | 0 / 0 | 0 / 29 | — | 0 / 0 |
-| Historical reconstructions | 9 | 0 / 1 | 9 / 0 | 0 / 0 | 0 / 1 | 0 / 8 | — | 0 / 17 |
-| Other invalid public cases | 19 | 1 / 0 | 17 / 0 | 2 / 0 | 0 / 0 | 0 / 19 | — | 0 / 38 |
+| Private, cut call | 3 | 0 / 0 | 3 / 3 | 0 / 0 | 0 / 0 | 0 / 3 | — | 0 / 0 |
+| Private, empty | 29 | 0 / 0 | 0 / 0 | 29 / 29 | 0 / 0 | 0 / 29 | — | 0 / 0 |
+| Historical reconstructions | 9 | 0 / 1 | 9 / 8 | 0 / 0 | 0 / 1 | 0 / 8 | — | 0 / 17 |
+| Other invalid public cases | 19 | 1 / 1 | 17 / 17 | 2 / 2 | 0 / 0 | 0 / 19 | — | 0 / 38 |
 | Valid public controls | 4 | 4 / 4 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 
 The 28 missing private replies have no delivery measure. Each of the 32 private failures used all 4,096 output tokens.
+So no repair starts for them, and the endpoint delivers the first reply with zero extra generations.
 The nine reconstructions cover five run-ons and four quote errors. The first has a scripted correction that removes a forbidden property.
 For the other eight reconstructions and 19 invalid public cases, the engine repeats the failed reply until both repairs are spent.
+The endpoint then delivers the first reply. The test requires that this reply is equal to the reply with the checks off.
+With the checks on, no request of the replay ends with an error for the client.
 One invalid public reply contains a valid sibling call. Three valid public replies contain four calls. The fourth valid reply contains text.
 
 Each request used one initial generation. The public continuations added 55 generations per format with checks on.
