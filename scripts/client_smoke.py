@@ -89,6 +89,11 @@ OPENCODE_COMMAND = (
 LIVE_PROJECT = "atlas-client-live"
 LIVE_PORT = 18290
 LIVE_ENGINE_PORT = 18280
+LIVE_IMAGES = {
+    "llama-server": "atlas-llama",
+    "atlas-endpoint": "atlas-proxy",
+    "scratch-sandbox": "atlas-sandbox",
+}
 LIVE_INSTALL_FILES = (
     "docker-compose.yml",
     "services/inference/entrypoint-v3.1.sh",
@@ -513,15 +518,10 @@ def prepare_install(install: Path, settings: Path, images: str) -> None:
     (install / ".env").write_text(
         settings.read_text(encoding="utf-8") + "\n" + "".join(lines), encoding="utf-8"
     )
-    service_images = {
-        "llama-server": "atlas-llama",
-        "atlas-endpoint": "atlas-proxy",
-        "scratch-sandbox": "atlas-sandbox",
-    }
     # After a killed run, a restart of Docker must not start the stack again: it would hold the card.
     services = {
         service: {"image": images.format(image), "restart": "no"}
-        for service, image in service_images.items()
+        for service, image in LIVE_IMAGES.items()
     }
     (install / "docker-compose.override.yml").write_text(
         json.dumps({"services": services}), encoding="utf-8"
@@ -668,6 +668,8 @@ def live(settings: Path, images: str, cache: Path, out: Path) -> int:
     prepare_install(install, settings, images)
     try:
         output_of(install, *ATLAS, "key", "--new")
+        # Compose builds an image that is missing at the start, and this install has no source to build from.
+        output_of(install, *COMPOSE, "pull", "--policy", "missing", *LIVE_IMAGES)
         served = json.loads(output_of(install, *ATLAS, "serve", "--detach", "--json"))
         result = {
             "endpoint_image": image_identity(install, images.format("atlas-proxy")),
