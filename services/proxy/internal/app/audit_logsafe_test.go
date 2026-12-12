@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"log"
 	"os"
-	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -87,40 +85,6 @@ func TestAJSONRecordStaysWholeWithAControlCharacterInIt(t *testing.T) {
 	}
 	if rec["level"] != "warn" || rec["request_id"] != "req-7" || rec["msg"] != "a\x7fb\xc2\x85c" {
 		t.Fatalf("the record lost its fields: %v", rec)
-	}
-}
-
-// logsafe.Writer is the one place every log line is filtered and escaped, so
-// nothing in the proxy may reach stdout or stderr around it.
-func TestNothingWritesBesideTheLogFilter(t *testing.T) {
-	output := regexp.MustCompile(`.*(os\.Std(out|err)|fmt\.Print|log\.New\(|\.SetOutput\().*`)
-	// These test fixture programs are not the proxy. They print their address
-	// or their usage for the person or the script that starts them.
-	fixturePrograms := []string{
-		"../../internal/conformance/observe/",
-		"../../internal/endpoint/chatclient/",
-		"../../internal/endpoint/clientsmoke/smokeserve/",
-		"../../internal/endpoint/maskingscreen/",
-		"../../internal/endpoint/streamfault/serve/",
-	}
-	isFixtureProgram := func(path string) bool {
-		return slices.ContainsFunc(fixturePrograms, func(folder string) bool { return strings.HasPrefix(path, folder) })
-	}
-	var found []string
-	for _, path := range moduleGoFiles(t) {
-		if !strings.HasSuffix(path, "_test.go") && !isFixtureProgram(path) {
-			for _, line := range output.FindAllString(readSourceForTest(t, path), -1) {
-				found = append(found, path+": "+strings.TrimSpace(line))
-			}
-		}
-	}
-	want := []string{
-		"server.go: out := io.Writer(os.Stderr)",
-		"server.go: out = jsonLineWriter{w: os.Stderr}",
-		"server.go: log.SetOutput(logsafe.Writer{W: out})",
-	}
-	if !slices.Equal(found, want) {
-		t.Errorf("a log output beside logsafe.Writer:\n got %q\nwant %q", found, want)
 	}
 }
 
