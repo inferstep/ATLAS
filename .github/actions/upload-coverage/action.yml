@@ -31,6 +31,21 @@ runs:
         set -o pipefail
         echo "files=$(ls "$REPORTS"/coverage-python-*/python.lcov | paste -sd, -)" >> "$GITHUB_OUTPUT"
 
+    # The tests of the reference client run only when a change touches it.
+    - name: find the report of the reference client
+      id: reference
+      if: steps.settings.outputs.present == 'true'
+      shell: bash
+      env:
+        REPORTS: ${{ inputs.reports }}
+      run: |
+        file="$REPORTS/coverage-go-proxy/go-reference-client.out"
+        if [ -f "$file" ]; then
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+        else
+          echo "There is no coverage report of the reference client: its tests did not run."
+        fi
+
     # The action is pinned by commit and its uploader by version; the
     # action checks the uploader's signature before it runs it. No secret
     # is stored: Codecov accepts the identity token GitHub signs for this
@@ -44,6 +59,18 @@ runs:
         version: v11.3.1
         files: ${{ inputs.reports }}/coverage-go-proxy/go-proxy.out
         flags: go-proxy
+        disable_search: true
+        disable_telem: true
+        fail_ci_if_error: true
+        use_oidc: true
+
+    - name: upload go-reference-client
+      if: steps.reference.outputs.file != ''
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      with:
+        version: v11.3.1
+        files: ${{ steps.reference.outputs.file }}
+        flags: go-reference-client
         disable_search: true
         disable_telem: true
         fail_ci_if_error: true

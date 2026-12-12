@@ -124,14 +124,11 @@ def test_every_workflow_of_this_repository_can_be_judged(ran, change):
 
 # --- which run and which jobs --------------------------------------------------
 
-def test_the_replay_workflow_is_expected_only_when_its_paths_changed(ran, change):
+def test_the_replay_workflow_is_expected_for_each_change(ran, change):
+    # Its first step decides whether the replay tests run (scripts/ci/reference_client.py).
     workflows = ran.read_workflows(ROOT)
     replay = ".github/workflows/replay.yml"
-    assert replay in ran.expected_workflows(workflows, change, ["services/proxy/internal/app/loop.go"], "")[0]
-    assert replay in ran.expected_workflows(workflows, change, ["tests/replay/recordings/normal_edit.json"], "")[0]
-    expected, unread = ran.expected_workflows(workflows, change, ["docs/README.md"], "")
-    assert replay not in expected
-    assert replay not in unread
+    assert replay in ran.expected_workflows(workflows, change, ["docs/README.md"], "")[0]
     in_the_queue = change._replace(event="merge_group", action="checks_requested")
     assert replay in ran.expected_workflows(workflows, in_the_queue, ["docs/README.md"], "")[0]
 

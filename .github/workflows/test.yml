@@ -111,6 +111,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: the commit under test and its parents. The step
+          # below compares the commit with its base.
+          fetch-depth: 2
+
+      - name: Does the change touch the reference client?
+        # The list of its files is in scripts/ci/reference_client.py. A run
+        # that is not for one change always counts as a change.
+        id: reference
+        if: matrix.module == 'proxy'
+        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         id: go
@@ -152,6 +162,18 @@ jobs:
           ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
         run: python scripts/ci/production-readiness.py --only go-${{ matrix.module }}-test
 
+      - name: go test -race, the reference client
+        # Also after a failed step above, so that one run names the failed
+        # tests of both gates.
+        if: ${{ !cancelled() && steps.reference.outputs.changed == 'true' }}
+        env:
+          ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
+        run: python scripts/ci/production-readiness.py --only go-reference-client-test
+
+      - name: the list of the reference client is complete
+        if: matrix.module == 'proxy'
+        run: python3 scripts/ci/reference_client.py --check
+
       - name: leaf packages do not import the loop
         # internal/app is the agent loop, which release 4.0 deletes. The other
         # packages under internal/ are used again, so none of them may need it.
@@ -179,8 +201,10 @@ jobs:
           # The last command of a pipe decides the step. pipefail makes a
           # report that cannot be read fail the step.
           set -o pipefail
-          go tool cover -func="$RUNNER_TEMP/coverage/go-${{ matrix.module }}.out" | tail -1 \
-            | sed 's/^/go ${{ matrix.module }}: /' | tee -a "$GITHUB_STEP_SUMMARY"
+          for report in "$RUNNER_TEMP"/coverage/*.out; do
+            go tool cover -func="$report" | tail -1 \
+              | sed "s/^/$(basename "$report" .out): /" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: upload coverage
         if: ${{ !cancelled() }}
@@ -516,6 +540,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: the commit under test and its parents. The step
+          # below compares the commit with its base.
+          fetch-depth: 2
+
+      - name: Does the change touch the reference client?
+        # The list of its files is in scripts/ci/reference_client.py. A run
+        # that is not for one change always counts as a change.
+        id: reference
+        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
@@ -548,6 +581,8 @@ jobs:
         env:
           ATLAS_PROXY_BINARY: /tmp/test-atlas-proxy
           ATLAS_ENDPOINT_BINARY: /tmp/test-atlas-endpoint
+          # Empty, or an --ignore option for each file of the reference client.
+          E2E_IGNORE: ${{ steps.reference.outputs.e2e_ignore }}
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
         # into a hard failure so the acceptance test can't silently stop
         # gating (skipif is for local dev boxes, never for this job).
@@ -558,7 +593,8 @@ jobs:
           # the job concluded success (run 33548739140 on 365a0c9). pipefail
           # makes pytest's own status the step's.
           set -o pipefail
-          python -m pytest tests/e2e -v -rs --no-header | tee /tmp/e2e.out
+          # shellcheck disable=SC2086  # each option is a word of its own
+          python -m pytest tests/e2e $E2E_IGNORE -v -rs --no-header | tee /tmp/e2e.out
           if grep -q "SKIPPED" /tmp/e2e.out; then
             echo "::error::e2e acceptance test skipped in CI — its preconditions are this job's responsibility"
             exit 1
@@ -826,6 +862,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: the commit under test and its parents. The step
+          # below compares the commit with its base.
+          fetch-depth: 2
+
+      - name: Does the change touch the reference client?
+        # The list of its files is in scripts/ci/reference_client.py. A run
+        # that is not for one change always counts as a change.
+        id: reference
+        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
@@ -843,10 +888,12 @@ jobs:
             .github/requirements/ci.txt
 
       - name: install
+        if: steps.reference.outputs.changed == 'true'
         run: |
           pip install --require-hashes -r .github/requirements/ci.txt
 
       - name: build the proxy and the TUI
+        if: steps.reference.outputs.changed == 'true'
         run: |
           (cd services/proxy && go build -o "$RUNNER_TEMP/atlas-proxy" .)
           # Go fetches the TUI's modules first, with no cache (none would act in
@@ -857,6 +904,7 @@ jobs:
           (cd clients/tui && go build -o atlas-tui .)
 
       - name: start the proxy and wait for its answer
+        if: steps.reference.outputs.changed == 'true'
         env:
           ATLAS_PROXY_PORT: "18090"
           ATLAS_KEEP_LLAMA_WARM: "0"
@@ -882,6 +930,7 @@ jobs:
           exit 1
 
       - name: the proxy and TUI tests
+        if: steps.reference.outputs.changed == 'true'
         env:
           ATLAS_PROXY_URL: http://127.0.0.1:18090
         # The status of pytest is not the verdict; the next step reads the
@@ -892,6 +941,7 @@ jobs:
             --junitxml="$RUNNER_TEMP/proxy-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
 
       - name: every proxy and TUI test ran and passed
+        if: steps.reference.outputs.changed == 'true'
         run: python scripts/tests_counted.py proxy "$RUNNER_TEMP/proxy-tests.xml"
 
       - name: the log of the proxy, when a step failed

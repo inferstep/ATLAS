@@ -11,7 +11,8 @@ codecov:
   notify:
     wait_for_ci: false
     # One upload each for go-proxy, go-tui and python. Reporting after the
-    # first one would compare a part of the code with the whole.
+    # first one would compare a part of the code with the whole. The upload
+    # of go-reference-client is not counted: most commits do not send it.
     after_n_builds: 3
 
 # No comment on pull requests. The result is in the commit statuses.
@@ -32,13 +33,17 @@ coverage:
       default:
         informational: true
 
-# One flag per report. A commit that does not upload a flag (the extension is
-# tested only when its files change) keeps that flag's result of its parent.
+# One flag per report. A commit that does not upload a flag (the extension and
+# the reference client are tested only when their files change) keeps that
+# flag's result of its parent.
 flag_management:
   default_rules:
     carryforward: true
   individual_flags:
     - name: go-proxy
+      paths:
+        - services/proxy/
+    - name: go-reference-client
       paths:
         - services/proxy/
     - name: go-tui

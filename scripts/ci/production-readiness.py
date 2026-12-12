@@ -22,6 +22,8 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "docker-compose.yml"
 ALL_GO_PACKAGES = "./..."
+# -count=1 makes Go run the tests again. Without it, Go can print an earlier result from its cache.
+GO_TEST = ("go", "test", "-race", "-count=1")
 NO_GO = "Go is not installed"
 PYTHON_TARGETS = (
     "atlas",
@@ -89,11 +91,13 @@ def _with_coverage(gates: dict[str, Gate]) -> dict[str, Gate]:
         return gates
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("go-proxy-test", "go-tui-test"):
+    # The tests of internal/app also cover the packages it uses. The report of go-proxy-test names only its own packages,
+    # so that it never shows the reference client as code without tests.
+    for name, covered in (("go-proxy-test", ",".join(_proxy_packages())), ("go-reference-client-test", ALL_GO_PACKAGES),
+                          ("go-tui-test", ALL_GO_PACKAGES)):
         gate, label = gates[name], name[: -len("-test")]
-        flags = (f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", "-coverpkg=./...")
-        command = gate.command[:2] + ("-json",) + gate.command[2:-1] + flags + gate.command[-1:]
-        gates[name] = replace(gate, command=command, junit=out / (label + ".junit.xml"))
+        flags = ("-json", f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", f"-coverpkg={covered}")
+        gates[name] = replace(gate, command=gate.command[:2] + flags + gate.command[2:], junit=out / (label + ".junit.xml"))
     for name, label in (("python-tests", "python"), ("python-tests-lens", "python-lens")):
         gate = gates[name]
         flags = ("--cov", f"--cov-report=lcov:{out / (label + '.lcov')}",
@@ -284,13 +288,33 @@ def _python_test_gates(python: str, pytest_paths: Sequence[str], go_env: dict[st
     }
 
 
+def _proxy_packages() -> tuple[str, ...]:
+    """Each package of services/proxy except those of the reference client.
+
+    Go has no pattern for "all packages but these", so the folders are read.
+    """
+    proxy = ROOT / "services" / "proxy"
+    files = [path.relative_to(proxy) for path in proxy.rglob("*.go")]
+    packages = {f"./{file.parent.as_posix()}" for file in files if "testdata" not in file.parts}
+    return tuple(sorted(packages - {"./.", "./internal/app"}))
+
+
 def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
     """The tests and the go vet of the proxy and the TUI."""
     return {
         "go-proxy-test": Gate(
             "go-proxy-test",
+            (*GO_TEST, "-timeout", "20m", *_proxy_packages()),
+            cwd=ROOT / "services" / "proxy",
+            available=lambda: _command_available("go"),
+            unavailable_reason=NO_GO,
+            env=go_env,
+        ),
+        # The 3.x reference client. CI runs it only when scripts/ci/reference_client.py says that the change touches it.
+        "go-reference-client-test": Gate(
+            "go-reference-client-test",
             # An explicit budget, because Go's implicit 10m default is not one
-            # this suite ever chose. proxy is a single package of ~1470 tests
+            # this suite ever chose. internal/app is a single package of ~1470 tests
             # that run serially under -race. It measured 1473s before the
             # slot-erase retry stopped waiting on a refused erase (every fake
             # llama-server here answers /slots with 404, and each agent loop
@@ -299,7 +323,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
             # machine, and it still bounds a real hang inside one job. A CI
             # panic here should be read from its goroutine dump: one young
             # running test means budget, a test stuck for minutes means hang.
-            ("go", "test", "-race", "-count=1", "-timeout", "20m", ALL_GO_PACKAGES),
+            (*GO_TEST, "-timeout", "20m", ".", "./internal/app"),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
@@ -307,7 +331,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
         ),
         "go-tui-test": Gate(
             "go-tui-test",
-            ("go", "test", "-race", "-count=1", ALL_GO_PACKAGES),
+            (*GO_TEST, ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "tui",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,

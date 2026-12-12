@@ -22,6 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 # A pattern for `go test -run` that no test name fits.
 NO_TEST = "^$"
+# The test gates of each module.
+GATES = {"proxy": ("go-proxy-test", "go-reference-client-test"), "tui": ("go-tui-test",)}
 
 
 def gate_script():
@@ -33,42 +35,44 @@ def gate_script():
     return module
 
 
-def build_command(module: str, coverage_dir: str) -> tuple[list[str], Path, dict[str, str]]:
-    """The gate's `go test` command for a module as CI runs it, with the pattern that fits no test; its folder
+def build_command(name: str, coverage_dir: str) -> tuple[list[str], Path, dict[str, str]]:
+    """The `go test` command of a gate as CI runs it, with the pattern that fits no test; its folder
     and the variables it sets."""
     gates = gate_script()
     before = os.environ.get(gates.COVERAGE_DIR_ENV)
     os.environ[gates.COVERAGE_DIR_ENV] = coverage_dir
     try:
-        gate = gates._with_coverage(gates._gates(()))[f"go-{module}-test"]  # the gate as a CI test job runs it
+        gate = gates._with_coverage(gates._gates(()))[name]  # the gate as a CI test job runs it
     finally:
         if before is None:
             os.environ.pop(gates.COVERAGE_DIR_ENV, None)
         else:
             os.environ[gates.COVERAGE_DIR_ENV] = before
     command = [part for part in gate.command if part != "-json"]
-    if tuple(command[:2]) != ("go", "test") or command[-1] != "./...":
-        raise ValueError(f"the gate go-{module}-test is not `go test ... ./...` any more: {command}")
-    return command[:-1] + ["-run", NO_TEST, command[-1]], Path(gate.cwd), dict(gate.env or {})
+    if command[:2] != ["go", "test"]:
+        raise ValueError(f"the gate {name} is not `go test` any more: {command}")
+    return ["go", "test", "-run", NO_TEST, *command[2:]], Path(gate.cwd), dict(gate.env or {})
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1 or argv[0] not in ("proxy", "tui"):
+    if len(argv) != 1 or argv[0] not in GATES:
         print("usage: go_test_build.py proxy|tui", file=sys.stderr)
         return 2
-    try:
-        with tempfile.TemporaryDirectory() as coverage_dir:
-            command, folder, env = build_command(argv[0], coverage_dir)
-            print("go test build: " + " ".join(command), flush=True)
-            done = subprocess.run(command, cwd=folder, env={**os.environ, **env}, check=False)
-    except (KeyError, ValueError, OSError) as error:
-        print(f"go test build: the test gate's command could not be read: {error!r}. Fix: bring this script in line "
-              "with the gate go-<module>-test of scripts/ci/production-readiness.py.", file=sys.stderr)
-        return 2
-    if done.returncode != 0:
-        print(f"go test build: the tests of {argv[0]} did not build (status {done.returncode}), so the cache is not "
-              "filled. Fix: read the compiler's lines above.", file=sys.stderr)
-    return done.returncode
+    for name in GATES[argv[0]]:
+        try:
+            with tempfile.TemporaryDirectory() as coverage_dir:
+                command, folder, env = build_command(name, coverage_dir)
+                print("go test build: " + " ".join(command), flush=True)
+                done = subprocess.run(command, cwd=folder, env={**os.environ, **env}, check=False)
+        except (KeyError, ValueError, OSError) as error:
+            print(f"go test build: the command of the gate {name} could not be read: {error!r}. Fix: bring GATES of "
+                  "this script in line with scripts/ci/production-readiness.py.", file=sys.stderr)
+            return 2
+        if done.returncode != 0:
+            print(f"go test build: the tests of the gate {name} did not build (status {done.returncode}), so the cache "
+                  "is not filled. Fix: read the compiler's lines above.", file=sys.stderr)
+            return done.returncode
+    return 0
 
 
 if __name__ == "__main__":

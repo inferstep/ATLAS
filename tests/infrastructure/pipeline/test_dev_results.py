@@ -242,19 +242,28 @@ def test_the_cache_job_builds_only_when_no_cache_was_found():
     assert cache_step(steps_of("dev-results.yml", "go-cache"))["id"] == "cache"
 
 
-@pytest.mark.parametrize("module", ["proxy", "tui"])
-def test_the_build_for_the_cache_is_the_test_gates_own_command_with_no_test_to_run(tmp_path, module):
+def test_the_cache_holds_the_build_of_each_go_test_gate():
     build, gates = load("ci/go_test_build.py"), load("ci/production-readiness.py")
-    command, folder, env = build.build_command(module, str(tmp_path))
-    gate = gates._gates(())[f"go-{module}-test"]
-    assert command[:2] == ["go", "test"]
-    assert command[-3:] == ["-run", "^$", "./..."]
+    assert build.GATES.keys() == {"proxy", "tui"}
+    built = [name for names in build.GATES.values() for name in names]
+    assert sorted(built) == sorted(name for name, gate in gates._gates(()).items() if gate.command[:2] == ("go", "test"))
+
+
+@pytest.mark.parametrize("name, report", [
+    ("go-proxy-test", "go-proxy.out"),
+    ("go-reference-client-test", "go-reference-client.out"),
+    ("go-tui-test", "go-tui.out"),
+])
+def test_the_build_for_the_cache_is_the_test_gates_own_command_with_no_test_to_run(tmp_path, name, report):
+    build, gates = load("ci/go_test_build.py"), load("ci/production-readiness.py")
+    command, folder, env = build.build_command(name, str(tmp_path))
+    gate = gates._gates(())[name]
+    assert command[:4] == ["go", "test", "-run", "^$"]
     assert "-json" not in command
-    without = [part for part in command[:-3] + ["./..."] if not part.startswith("-cover")]
+    without = [part for part in command[:2] + command[4:] if not part.startswith("-cover")]
     assert without == list(gate.command), "the build flags differ from the gate's"
-    assert f"-coverprofile={tmp_path.resolve() / ('go-' + module + '.out')}" in command
+    assert f"-coverprofile={tmp_path.resolve() / report}" in command
     assert "-covermode=atomic" in command
-    assert "-coverpkg=./..." in command
     assert folder == Path(gate.cwd)
     assert "GOCACHE" in env
 
@@ -275,8 +284,8 @@ def test_both_workflows_send_through_the_same_two_actions(name, folder):
 
 
 @pytest.mark.parametrize("action, flags, kind", [
-    ("upload-coverage", ["go-proxy", "go-tui", "python"], None),
-    ("upload-test-results", ["go-proxy", "go-tui", "python"], "test_results"),
+    ("upload-coverage", ["go-proxy", "go-reference-client", "go-tui", "python"], None),
+    ("upload-test-results", ["go-proxy", "go-reference-client", "go-tui", "python"], "test_results"),
 ], ids=["upload-coverage", "upload-test-results"])
 def test_an_upload_action_sends_each_report_with_its_flag_and_fails_when_an_upload_is_refused(action, flags, kind):
     steps = yaml.safe_load((ACTIONS / action / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]

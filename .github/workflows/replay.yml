@@ -4,15 +4,12 @@ name: replay
 # (tests/replay). The proxy runs as a binary, its four services are stand-ins
 # that play a recording, and each request the proxy sends them is compared
 # with the recorded one. A change in what the proxy sends, says or writes on
-# a recorded session fails here. Not a required check.
+# a recorded session fails here. Not a required check. The tests run only
+# when the change touches the reference client.
 
 on:
   pull_request:
     branches: [main, dev]
-    paths:
-      - 'services/proxy/**'
-      - 'tests/replay/**'
-      - '.github/workflows/replay.yml'
   merge_group:
     types: [checks_requested]
     branches: [main, dev]
@@ -33,6 +30,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          # Two commits: the commit under test and its parents. The step
+          # below compares the commit with its base.
+          fetch-depth: 2
+
+      - name: Does the change touch the reference client?
+        # The list of its files is in scripts/ci/reference_client.py. A run
+        # that is not for one change always counts as a change.
+        id: reference
+        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
@@ -44,9 +50,11 @@ jobs:
           python-version: '3.12'
 
       - name: install
+        if: steps.reference.outputs.changed == 'true'
         run: pip install --require-hashes -r .github/requirements/ci.txt
 
       - name: replay the recorded sessions
+        if: steps.reference.outputs.changed == 'true'
         # The tests build the proxy from this checkout themselves. The gate
         # fails when pytest ran no test.
         run: python scripts/ci/production-readiness.py --only python-tests --pytest-path tests/replay

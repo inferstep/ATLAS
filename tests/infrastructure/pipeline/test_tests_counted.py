@@ -285,8 +285,11 @@ def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judg
     written = re.search(r'--junitxml="(\$RUNNER_TEMP/[\w-]+\.xml)"', command).group(1)
     judges = [step for step in runs if step["run"].strip() == f'python scripts/tests_counted.py {name} "{written}"']
     assert len(judges) == 1, "the judge reads the file that pytest wrote, in a step of its own"
-    # The judge runs whenever the tests ran: no condition, and nothing lets the job go on after its red.
-    assert "if" not in judges[0]
+    # The judge runs whenever the tests ran: both have the same condition, and nothing lets the job go on after its red.
+    # The one condition allowed is that the change touches the reference client.
+    condition = tests[0].get("if")
+    assert condition in (None, "steps.reference.outputs.changed == 'true'")
+    assert judges[0].get("if") == condition
     assert "continue-on-error" not in judges[0]
     assert job["steps"].index(judges[0]) == job["steps"].index(tests[0]) + 1
 
