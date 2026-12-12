@@ -2391,6 +2391,47 @@ than adding another retry around it.
   did not count as progress), and workspace-path containment validation.
   `replace_lines` is registered in all four.
 
+## [3.1.8] - 2026-12-11 — Maia
+
+A security release. It rebuilds four container images, updates `curl` in the
+proxy image and changes nothing else.
+
+### Security: critical findings with a fix in four images
+
+The container scan found critical vulnerabilities with an available fix in
+four 3.1.7 images ([#517](https://github.com/inferstep/ATLAS/issues/517)).
+3.1.8 rebuilds these images:
+
+- `atlas-lens` and `atlas-v3`: a newer Python 3.11 base image brings the
+  Debian fix of `perl-base` (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376).
+- `atlas-llama`: the image takes Rocky Linux's current `ca-certificates`
+  (CVE-2026-114406). The llama.cpp build does not change.
+- `atlas-sandbox`: the rebuild takes a newer Python 3.13 base image and the
+  current Debian packages, which fixes Java 21 and `linux-libc-dev`
+  (CVE-2026-91403, CVE-2026-99083). Go 1.22.10 is replaced by Go 1.27.5,
+  and the build now checks the Go download against its published SHA-256
+  (CVE-2025-68121). npm 10.9.11 replaces the npm of Node.js 20, so the
+  `tar` that npm uses is fixed (CVE-2026-59873). The `cross-spawn` that
+  npm bundles goes from 7.0.6 to 7.1.2, checked against its published
+  SHA-512 (CVE-2026-137199). The current Debian packages also fix the
+  critical Ruby 3.3, PHP 8.4, Java 21 and `linux-libc-dev` findings that
+  the scanner reported after the issue was opened. Node.js stays at
+  version 20. The tools that the sandbox installs at their latest version
+  (Rust, Bun, TypeScript, tsx, pnpm and Yarn) are at their versions of the
+  build day.
+
+`atlas-proxy` takes `curl` 8.23.0, because the Alpine 3.24 package repository
+no longer has 8.22.0. The proxy program does not change.
+
+### Upgrade
+
+- With the CLI: `atlas upgrade --to 3.1.8`. It checks the image signatures,
+  and it restores 3.1.7 when a step fails.
+- By hand: set `ATLAS_IMAGE_TAG=3.1.8` in `.env`, then run
+  `docker compose pull` and `docker compose up -d`.
+- An install that follows `latest` gets 3.1.8 with `docker compose pull`
+  and `docker compose up -d`.
+
 ## [3.1.7] - 2026-10-24 — Maia
 
 A security release with installer, build and documentation fixes.
