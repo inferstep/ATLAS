@@ -26,6 +26,7 @@ func (h ChatCompletions) keyed(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // models gives the model of the engine and the context window of one engine slot.
+// Why this window: docs/reports/4.0/client-compaction.md, section "Result: the context limit to name".
 func (h ChatCompletions) models(w http.ResponseWriter, r *http.Request) {
 	var list struct {
 		Data []struct {

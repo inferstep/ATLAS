@@ -15,8 +15,6 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 
 from atlas import compose, endpoint_key
 from atlas.commands import connect
@@ -27,14 +25,9 @@ SERVICES = ("llama-server", ENDPOINT, "scratch-sandbox")
 # .env can select the reference client, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
 STOP_COMMAND = " ".join(("atlas compose", *PROFILE, "stop", *SERVICES))
-LOGS_COMMAND = " ".join(("atlas compose", *PROFILE, "logs", ENDPOINT, "llama-server"))
 # How the endpoint starts the message of a request line (services/proxy/internal/endpoint/request_log.go).
 REQUEST_LINE = " INFO client request "
 READY_TIMEOUT_S = 60
-# The endpoint asks the engine two questions for the model list, with 5 s for each.
-REPLY_TIMEOUT_S = 15
-# The global opener sends the service token, and a proxy of the environment would see the client key.
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def main(argv=None) -> int:
@@ -109,9 +102,9 @@ def _wait_until_ready(base_url):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise connect.Stop(f"The endpoint was not ready after {READY_TIMEOUT_S} s. To see the cause, "
-                               f"run `{LOGS_COMMAND}`.")
+                               f"run `{connect.LOGS_COMMAND}`.")
         try:
-            with OPENER.open(ready_url, timeout=remaining) as reply:
+            with connect.OPENER.open(ready_url, timeout=remaining) as reply:
                 if reply.status == 200:
                     return
         except (OSError, http.client.HTTPException):  # refused, timed out, no HTTP or a status such as 503
@@ -120,24 +113,10 @@ def _wait_until_ready(base_url):
 
 
 def _context_limit(values, key):
-    """The context limit that the endpoint serves. Proves that the endpoint accepts the key."""
-    request = urllib.request.Request(values[connect.BASE_URL] + "/models", headers={"Authorization": f"Bearer {key}"})
     try:
-        with OPENER.open(request, timeout=REPLY_TIMEOUT_S) as reply:
-            limit = json.load(reply)["data"][0]["meta"]["n_ctx"]
-    except urllib.error.HTTPError as error:
-        if error.code == 401:
-            raise connect.Stop(f"The endpoint does not accept the key in {values[connect.KEY_PATH]}. The endpoint reads "
-                               "this file as the user ATLAS_PROXY_UID in .env. Set ATLAS_PROXY_UID to the owner of the "
-                               f"file ({os.getuid()}), then run `atlas serve` again.") from None
-        raise connect.Stop(f"GET /v1/models gave HTTP {error.code}. To see the cause, run `{LOGS_COMMAND}`.") from None
-    except (OSError, http.client.HTTPException):
-        raise connect.Stop(f"GET /v1/models gave no answer. To see the cause, run `{LOGS_COMMAND}`.") from None
-    except (ValueError, LookupError, TypeError):
-        limit = None
-    if type(limit) is not int or limit <= 0:
-        raise connect.Stop(f"GET /v1/models gave no valid context limit. To see the cause, run `{LOGS_COMMAND}`.")
-    return limit
+        return connect.context_limit(values, key)
+    except connect.NoAnswer:  # it was ready a moment ago, so a new start is not the fix
+        raise connect.Stop(f"GET /v1/models gave no answer. To see the cause, run `{connect.LOGS_COMMAND}`.") from None
 
 
 def _print_connection(args, values, key, context_limit):
