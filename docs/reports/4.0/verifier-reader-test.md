@@ -18,6 +18,9 @@ Is the weak read a property of the method, of the product model, or of the text 
 - If another model reads the same text better with the same question, the model was the limit.
 - If no reader is better, the text is the probable limit. Then later work needs evidence from runs and tests.
 
+Each report calls the earlier result on public runs (0.689 against 0.557 for the task text only) preliminary until this test has its result.
+For the turns of ATLAS, the result stays preliminary until the [claim test](verifier-claim-test.md) has its result.
+
 ## The data
 
 **Source.** The dataset is `nebius/SWE-agent-trajectories` on Hugging Face, by Nebius, revision `68195a1450865274106246d0d0296a1d6807b88e`.
@@ -240,9 +243,29 @@ The two other models also score the 27 claims and the 153 labelled middle steps 
 They use the repaired labels of the [failure report](verifier-failure-report.md) and the statements of the [L3 registration](verifier-bench-registration.md).
 The scorer is `scripts/eval/verifier_bench_scores.py` with no change. This table changes no result and no verdict of experiment L3.
 
+## A third table that decides nothing
+
+Added on 2026-12-13, before the first held-out score. It changes no comparison, no outcome and no decision.
+
+The goal of this research is the cheapest mechanism that improves the task result of ATLAS. The goal is not to save the one-token check.
+So the report gives four measures separately:
+
+1. **The verifier alone.** The five registered comparisons.
+2. **The choice of a candidate.** The in-task share of the self-check is the chance that the self-check prefers the good run, of one good and one bad run of one task.
+   Chance is 0.50. This part needs no new calculation.
+3. **The complete task.** The report says "not measured in this test". The public runs are finished runs of other models.
+4. **The added cost of each reader.** The input tokens, the seconds for each request, the GPU hours and the size of the model file, from the score files.
+   A value that the files do not hold is "not measured".
+
+The final measure of a mechanism is the task result against the unmodified model with an equal compute budget.
+[The measure of Phase 3](verifier-research-assessment.md#the-measure-of-phase-3) in the research assessment gives this measure.
+
 ## The limits of the run
 
 - The run uses at most 6 GPU hours. One booking of the GPU is at most 120 minutes.
+- The first command of each booking is `nvidia-smi`. If its exit code is not 0, the booking does no run, and the report gives the time.
+  On 2026-12-12 at 02:44 UTC, the card did not answer after a restart of the development server.
+- No session restarts the development server during the run. If the server restarted during the run, the report gives the time of the restart, and the next booking starts with the same check.
 - At most one file of another model is on the disk of the development server at a time.
 - A stopped score run continues: the scorer does not score a finished item again.
 - The report publishes each result, also a result with no gain and a comparison with no verdict.
