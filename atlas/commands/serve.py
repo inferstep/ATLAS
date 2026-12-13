@@ -42,7 +42,14 @@ def candidates_enabled(root: str, environ=None) -> bool:
         return True
     if raw in _FALSE_VALUES:
         return False
-    raise ValueError(f"ATLAS_CANDIDATES={raw!r} is invalid; set true or false.")
+    raise ValueError(
+        "ATLAS_CANDIDATES has an invalid value; set true, false, 1, 0, t, f, T, F, TRUE, FALSE, True, or False.")
+
+
+def compose_env(environ=None):
+    """Return an environment for Docker Compose with empty ATLAS_* values removed so `.env` applies."""
+    source = os.environ if environ is None else environ
+    return {key: value for key, value in source.items() if not (key.startswith("ATLAS_") and value == "")}
 
 
 def services_for(root: str, environ=None):
@@ -107,7 +114,13 @@ def _check_docker(root):
 
 def _run_compose(root, *args):
     """Run Docker Compose with its output on the standard error, and return its exit code."""
-    return subprocess.run(compose.command(root, [*PROFILE, *args]), cwd=root, stdout=sys.stderr, check=False).returncode
+    return subprocess.run(
+        compose.command(root, [*PROFILE, *args]),
+        cwd=root,
+        env=compose_env(),
+        stdout=sys.stderr,
+        check=False,
+    ).returncode
 
 
 def _start(root, services=SERVICES):
@@ -170,7 +183,9 @@ def _show_requests(root, since):
     """Show each request line of the endpoint from the Unix time `since` until its log ends."""
     command = compose.command(
         root, [*PROFILE, "logs", "--follow", "--no-log-prefix", "--since", f"{since:.6f}", ENDPOINT])
-    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, encoding="utf-8", errors="replace") as log:
+    with subprocess.Popen(
+        command, cwd=root, env=compose_env(), stdout=subprocess.PIPE, encoding="utf-8", errors="replace"
+    ) as log:
         for line in log.stdout:
             if REQUEST_LINE in line:
                 print(line, end="", file=sys.stderr, flush=True)

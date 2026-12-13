@@ -350,3 +350,18 @@ def test_invalid_candidates_value_records_candidates_config_without_crashing(ins
     assert "container/v3-service" not in checks
     assert "health/v3" not in checks
     assert "Traceback" not in text
+
+
+def test_invalid_candidates_value_never_leaks_endpoint_key_in_text_or_json(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={KEY}\n")
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["candidates_config"]["status"] == "fail"
+    assert "ATLAS_CANDIDATES" in checks["candidates_config"]["message"]
+    assert "true" in checks["candidates_config"]["message"]
+    assert "false" in checks["candidates_config"]["message"]
+    assert KEY not in checks["candidates_config"]["message"]
+    assert KEY not in checks["candidates_config"].get("detail", "")
+    assert KEY not in text

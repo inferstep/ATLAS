@@ -432,3 +432,44 @@ def test_invalid_candidates_value_starts_nothing_and_names_the_variable(install,
 
     check_error(capfd, "ATLAS_CANDIDATES")
     assert calls(docker) == []
+
+
+def test_invalid_candidates_value_omits_rejected_value_such_as_endpoint_key(install, docker, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={KEY}\n")
+
+    assert serve.main(["--detach"]) == 1
+
+    check_error(capfd, "ATLAS_CANDIDATES", "true", "false")
+    assert calls(docker) == []
+
+
+def test_compose_startup_environment_drops_empty_atlas_shell_values(install, docker, monkeypatch):
+    (docker / "docker").write_text(
+        "#!/bin/sh\n"
+        'cd "$(dirname "$0")"\n'
+        'echo "$*" >> calls\n'
+        'case "$*" in\n'
+        '  *" up "*) env > up-env; echo "output of compose"; exit 0 ;;\n'
+        "esac\n"
+    )
+    (docker / "docker").chmod(0o755)
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\nATLAS_V3_PORT=18070\n")
+    empty_keys = (
+        "ATLAS_CANDIDATES",
+        "ATLAS_V3_PORT",
+        "ATLAS_V3_URL",
+        "ATLAS_V3_MODEL_CALLS",
+        "ATLAS_V3_CANDIDATES",
+        "ATLAS_V3_REPAIRS",
+    )
+    for key in empty_keys:
+        monkeypatch.setenv(key, "")
+    monkeypatch.setenv("ATLAS_IMAGE_TAG", "dev")
+
+    assert serve.main(["--detach"]) == 0
+
+    child_env = dict(line.split("=", 1) for line in (docker / "up-env").read_text().splitlines() if "=" in line)
+    for key in empty_keys:
+        assert key not in child_env
+    assert child_env["ATLAS_IMAGE_TAG"] == "dev"
+    assert [call for call in calls(docker) if " up " in call] == [START_WITH_V3]

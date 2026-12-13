@@ -168,6 +168,56 @@ def test_atlas_endpoint_forwards_v3_candidate_settings_without_depending_on_v3()
     assert "v3-service" not in endpoint.get("depends_on", {})
 
 
+def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empty(tmp_path):
+    if not _docker_compose_available():
+        if "CI" in os.environ:
+            pytest.fail("docker compose is required to check the rendered settings in CI")
+        pytest.skip("docker compose v2 not available")
+    from atlas.commands import serve
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ATLAS_MODEL_FILE=placeholder.gguf\n"
+        "ATLAS_MODEL_NAME=placeholder\n"
+        "ATLAS_CANDIDATES=true\n"
+        "ATLAS_V3_PORT=18070\n"
+        "ATLAS_V3_URL=http://v3-custom:8070\n"
+        "ATLAS_V3_MODEL_CALLS=12\n"
+        "ATLAS_V3_CANDIDATES=4\n"
+        "ATLAS_V3_REPAIRS=1\n"
+    )
+    caller_env = dict(
+        os.environ,
+        ATLAS_CANDIDATES="",
+        ATLAS_V3_PORT="",
+        ATLAS_V3_URL="",
+        ATLAS_V3_MODEL_CALLS="",
+        ATLAS_V3_CANDIDATES="",
+        ATLAS_V3_REPAIRS="",
+    )
+    completed = subprocess.run(
+        [
+            "docker", "compose", "--profile", "endpoint",
+            "--env-file", str(env_file), "-f", "docker-compose.yml",
+            "config", "--format", "json",
+        ],
+        cwd=ROOT,
+        env=serve.compose_env(caller_env),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    services = json.loads(completed.stdout)["services"]
+    endpoint_env = services["atlas-endpoint"]["environment"]
+    assert endpoint_env["ATLAS_CANDIDATES"] == "true"
+    assert endpoint_env["ATLAS_V3_URL"] == "http://v3-custom:8070"
+    assert endpoint_env["ATLAS_V3_MODEL_CALLS"] == "12"
+    assert endpoint_env["ATLAS_V3_CANDIDATES"] == "4"
+    assert endpoint_env["ATLAS_V3_REPAIRS"] == "1"
+    assert str(services["v3-service"]["ports"][0]["published"]) == "18070"
+
+
 @pytest.mark.parametrize("overlay", ["deploy/compose/docker-compose.rocm.yml", "deploy/compose/docker-compose.vulkan.yml"])
 def test_the_gpu_overlays_take_the_host_group_numbers(overlay):
     # A name in group_add resolves in the image, and the device nodes belong
