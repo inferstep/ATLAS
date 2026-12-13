@@ -305,13 +305,17 @@ This turn does not end the open turn of the session.
 The file `open-turn` holds the requests of the open turn until the endpoint writes the turn.
 A turn that stays open after a tool-call reply stays in `open-turn` until the session is deleted.
 
-On the checked path, each candidate gets one gate record for each check that gave a result: pass, repair or reject.
+On the checked path, a candidate gets its gate records when its checks end without an internal error.
+It gets one gate record for each check that gave a result: pass, repair or reject.
 The loop check runs first. A loop failure stops the checks, so that candidate gets no form gate record.
 The Go field `ReasoningLoops` turns on a loop check of the reasoning text of a streamed reply. It is off: its gain is not measured (see [the port check](../reports/4.0/reasoning-loop-check-port.md)).
 With `LoopChecks` or `ReasoningLoops` on, each candidate gets the loop gate record.
 The last candidate of a request without an accepted repair gets reject. A reject does not stop the delivery of the first reply.
-When the form check cannot evaluate a repaired candidate, the form gate rejects it.
-When the form check cannot evaluate the first candidate, the endpoint delivers that candidate at Level 0 without a form gate record.
+An internal error of a check moves the request to Level 0, and the turn saves one level_down event.
+That candidate gets no gate record, also when the loop check passed before the error.
+When the error comes on the first candidate, the endpoint delivers that candidate.
+When the error comes on a repaired candidate, the engine answers the client request again without checks.
+The endpoint delivers this new candidate, which gets no gate record.
 
 The debug capture is off by default. The Go field `SaveEngineRequests` of the endpoint turns it on.
 When it is on, the endpoint appends each request body that it sends to the engine to the file `requests`.
