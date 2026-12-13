@@ -76,7 +76,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     (root / "secrets" / "endpoint-key").chmod(0o600)
     with open(root / "model.gguf", "wb") as model:
         model.truncate(200 * 1024 * 1024)  # No data on the disk. A smaller model file gives a warning.
-    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND"):
+    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_CANDIDATES", "ATLAS_V3_PORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(doctor, "_find_atlas_root", lambda: str(root))
     monkeypatch.setattr(doctor, "LLAMA_URL", f"http://127.0.0.1:{endpoint.server_port}")
@@ -249,3 +249,119 @@ def test_an_endpoint_that_does_not_answer_still_shows_a_fault_of_the_key_file(in
     assert code == 1
     assert checks["endpoint_key"]["status"] == "fail"
     assert "atlas key --new" in text
+
+
+# ---------------------------------------------------------------------------
+# ATLAS_CANDIDATES switch (V3 service)
+# ---------------------------------------------------------------------------
+
+def test_candidates_off_explicitly_runs_no_v3_checks(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 0
+    assert "container/v3-service" not in checks
+    assert "health/v3" not in checks
+
+
+def test_candidates_on_checks_v3_container_and_health_after_llama(install, docker, endpoint, capfd):
+    (install / ".env").write_text(
+        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={endpoint.server_port}\n")
+    (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 0
+    names = list(checks)
+    assert names == [
+        "docker", "compose", "arch", "gpu",
+        "container/llama-server", "container/atlas-endpoint", "container/v3-service",
+        "health/llama", "health/v3", "endpoint_ready", "endpoint_key", "model_file", "image_skew",
+    ]
+    assert checks["container/v3-service"]["status"] == "pass"
+    assert checks["health/v3"]["status"] == "pass"
+    assert checks["health/v3"]["message"] == "ok"
+    assert "failed" not in text
+
+
+def test_candidates_on_reports_stopped_v3_container(install, docker, endpoint, capfd):
+    (install / ".env").write_text(
+        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={endpoint.server_port}\n")
+    (docker / "ps.json").write_text(
+        containers("llama-server", "atlas-endpoint") + "\n" + containers("v3-service", state="exited", health=""))
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["container/v3-service"]["status"] == "fail"
+    assert "atlas serve" in checks["container/v3-service"]["detail"]
+    assert "atlas serve" in text
+
+
+def test_candidates_on_reports_unreachable_v3_health(install, docker, capfd):
+    # Bind and close a port so connecting to it fails immediately.
+    dead = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
+    dead_port = dead.server_port
+    dead.server_close()
+    (install / ".env").write_text(
+        (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={dead_port}\n")
+    (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["health/v3"]["status"] == "fail"
+    assert "Run `atlas serve`." in checks["health/v3"]["detail"]
+    assert "Run `atlas serve`." in text
+
+
+def test_candidates_on_reports_http_500_from_v3_health(install, docker, capfd):
+    v3_server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
+    v3_server.answers = {"/health": (500, "error")}
+    threading.Thread(target=v3_server.serve_forever, daemon=True).start()
+    try:
+        (install / ".env").write_text(
+            (install / ".env").read_text() + f"ATLAS_CANDIDATES=true\nATLAS_V3_PORT={v3_server.server_port}\n")
+        (docker / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "v3-service"))
+
+        code, checks, text = run_doctor(capfd)
+    finally:
+        v3_server.shutdown()
+        v3_server.server_close()
+
+    assert code == 1
+    assert checks["health/v3"]["status"] == "fail"
+    assert "HTTP 500" in checks["health/v3"]["message"]
+    assert "atlas compose --profile endpoint logs v3-service" in checks["health/v3"]["detail"]
+    assert "atlas compose --profile endpoint logs v3-service" in text
+
+
+def test_invalid_candidates_value_records_candidates_config_without_crashing(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=yes\n")
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["candidates_config"]["status"] == "fail"
+    assert "ATLAS_CANDIDATES" in checks["candidates_config"]["message"]
+    assert "container/llama-server" in checks
+    assert "container/atlas-endpoint" in checks
+    assert "container/v3-service" not in checks
+    assert "health/v3" not in checks
+    assert "Traceback" not in text
+
+
+def test_invalid_candidates_value_never_leaks_endpoint_key_in_text_or_json(install, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={KEY}\n")
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["candidates_config"]["status"] == "fail"
+    assert "ATLAS_CANDIDATES" in checks["candidates_config"]["message"]
+    assert "true" in checks["candidates_config"]["message"]
+    assert "false" in checks["candidates_config"]["message"]
+    assert KEY not in checks["candidates_config"]["message"]
+    assert KEY not in checks["candidates_config"].get("detail", "")
+    assert KEY not in text

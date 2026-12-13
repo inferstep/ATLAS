@@ -16,6 +16,9 @@ from atlas.commands.doctor import CheckResult
 
 START = "Run `atlas serve`."
 SEE_LOGS = f"To see the cause, run `{connect.LOGS_COMMAND}`."
+V3_HEALTH_CHECK = "health/v3"
+V3_LOGS_COMMAND = "atlas compose --profile endpoint logs v3-service"
+SEE_V3_LOGS = f"To see the cause, run `{V3_LOGS_COMMAND}`."
 READY_TIMEOUT_S = 5
 
 
@@ -25,9 +28,9 @@ def is_endpoint_install(services: List[Dict]) -> bool:
     return serve.ENDPOINT in names and "atlas-proxy" not in names
 
 
-def check_containers(services: List[Dict]) -> List[CheckResult]:
+def check_containers(services: List[Dict], expected=serve.SERVICES) -> List[CheckResult]:
     """The state of each container that `atlas serve` starts. A failure names the command that starts it."""
-    results = doctor.check_containers(services, start_hint="atlas serve", expected=serve.SERVICES)
+    results = doctor.check_containers(services, start_hint="atlas serve", expected=expected)
     for result in results:
         if result.status == "fail":
             result.detail = f"{result.detail} {START}".strip()
@@ -39,6 +42,19 @@ def check_engine() -> CheckResult:
     if answered:
         return CheckResult("health/llama", "pass", "ok")
     return CheckResult("health/llama", "fail", "endpoint unreachable", f"{body[:200]}\n{SEE_LOGS}")
+
+
+def check_v3(atlas_root: str) -> CheckResult:
+    url = f"http://127.0.0.1:{compose.service_port('v3', atlas_root=atlas_root)}/health"
+    try:
+        with connect.OPENER.open(url, timeout=READY_TIMEOUT_S) as reply:
+            if reply.status == 200:
+                return CheckResult(V3_HEALTH_CHECK, "pass", "ok")
+            return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave HTTP {reply.status}.", SEE_V3_LOGS)
+    except urllib.error.HTTPError as error:
+        return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave HTTP {error.code}.", SEE_V3_LOGS)
+    except (OSError, http.client.HTTPException):
+        return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave no answer.", START)
 
 
 def check_ready(atlas_root: str) -> CheckResult:
@@ -74,9 +90,17 @@ def check_key(atlas_root: str, endpoint_is_ready: bool) -> CheckResult:
 
 def run_checks(add: Callable[[CheckResult], None], atlas_root: str, services: List[Dict]) -> None:
     """Run each check of an endpoint install in order, after the host checks. add records a result."""
-    for result in check_containers(services):
+    try:
+        expected = serve.services_for(atlas_root)
+    except ValueError as error:
+        add(CheckResult("candidates_config", "fail", str(error),
+                        "Set ATLAS_CANDIDATES to true or false in .env or the shell environment."))
+        expected = serve.SERVICES
+    for result in check_containers(services, expected=expected):
         add(result)
     add(check_engine())
+    if serve.V3 in expected:
+        add(check_v3(atlas_root))
     ready = check_ready(atlas_root)
     add(ready)
     add(check_key(atlas_root, ready.status == "pass"))
