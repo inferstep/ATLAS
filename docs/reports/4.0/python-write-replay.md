@@ -156,6 +156,9 @@ The replay used 4 bookings and 3.9 GPU hours: the proof, then one booking for ea
 `score` ran after the last arm. A second run of `score` on the same rows gave the same tables.
 The SHA-256 of the private rows is `c8162a13bcfab56b60281293292817dcab2d15767ee8d7d0278da6aa00bf8a2c`.
 
+After the score, one commit gave names to four repeated text values of the script, because the code scanner of the repository requires this.
+No rule and no count changed. `score` with the changed script gives the same tables on the same rows.
+
 | Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed | Unmatched closing bracket |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Control | 101 | 0 | 15 | 35 | 66 | 34 | 51.5 % | 22 |

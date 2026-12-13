@@ -35,6 +35,9 @@ DRAWS = 10_000       # bootstrap resamples of the tasks
 FEW = 70             # fewer replies with a Python write: INCONCLUSIVE
 REPRODUCED = 0.30    # a lower share of the control: INCONCLUSIVE
 CONTROL = "control"
+ENGINE_ERROR = "engine error"  # the names of three counts of the result table
+OUTPUT_LIMIT = "output limit"
+NO_WRITE = "no write"
 ARMS = {CONTROL: {}, "replacement-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
 
 
@@ -133,18 +136,18 @@ def read_rows(rows, tasks):
 
 def count_arm(replies, tasks):
     """The table counts of one arm, and {task: [failed replies, replies with a Python write]}."""
-    counts = dict.fromkeys(("replies", "engine error", "output limit", "no write", "write", "failed", "unmatched"), 0)
+    counts = dict.fromkeys(("replies", ENGINE_ERROR, OUTPUT_LIMIT, NO_WRITE, "write", "failed", "unmatched"), 0)
     by_task = defaultdict(lambda: [0, 0])
     for request, row in replies.items():
         counts["replies"] += 1
         finish = read_reply(row["reply"])[1] if row["status"] == 200 else ""
         if not finish:
-            counts["engine error"] += 1
+            counts[ENGINE_ERROR] += 1
             continue
-        counts["output limit"] += finish == "length"
+        counts[OUTPUT_LIMIT] += finish == "length"
         errors = [parse_error(content) for content in python_writes(row["reply"])]
         if not errors:
-            counts["no write"] += 1
+            counts[NO_WRITE] += 1
             continue
         failed = any(errors)
         counts["write"] += 1
@@ -196,7 +199,7 @@ def score(manifest, rows):
     for arm in ARMS:
         counts, tallies[arm] = count_arm(replies[arm], tasks)
         failed_share = f"{share(tallies[arm].values()):.1%}" if counts["write"] else "none"
-        print(f"| {arm} | {counts['replies']} | {counts['engine error']} | {counts['output limit']} | {counts['no write']}"
+        print(f"| {arm} | {counts['replies']} | {counts[ENGINE_ERROR]} | {counts[OUTPUT_LIMIT]} | {counts[NO_WRITE]}"
               f" | {counts['write']} | {counts['failed']} | {failed_share} | {counts['unmatched']} |")
     print("\n| Comparison with the control | Difference | Lower bound | Upper bound | Outcome |")
     print("| --- | ---: | ---: | ---: | --- |")
@@ -214,15 +217,16 @@ def self_check():
         call = {"function": {"name": "write", "arguments": json.dumps({"path": path, "content": content})}}
         return json.dumps({"choices": [{"message": {"tool_calls": [call]}, "finish_reason": "tool_calls"}]})
 
-    good, bracket, no_write = reply("a.py ", "print(1)\n"), reply("a.py", "print(1))\n"), reply("a.txt", "x)")
-    assert python_writes(good) == ["print(1)\n"]
-    assert parse_error("print(1)\n") == ""
+    good_text = "print(1)\n"
+    good, bracket, no_write = reply("a.py ", good_text), reply("a.py", "print(1))\n"), reply("a.txt", "x)")
+    assert python_writes(good) == [good_text]
+    assert parse_error(good_text) == ""
     assert is_unmatched(parse_error(python_writes(bracket)[0]))
     assert python_writes(no_write) == []
     rows = {name: {"status": 200, "reply": text} for name, text in
-            (("good", good), ("bracket", bracket), ("no write", no_write), ("no finish reason", "{}"))}
+            (("good", good), ("bracket", bracket), (NO_WRITE, no_write), ("no finish reason", "{}"))}
     counts, by_task = count_arm(rows, dict.fromkeys(rows, "task"))
-    assert counts == {"replies": 4, "engine error": 1, "output limit": 0, "no write": 1, "write": 2, "failed": 1,
+    assert counts == {"replies": 4, ENGINE_ERROR: 1, OUTPUT_LIMIT: 0, NO_WRITE: 1, "write": 2, "failed": 1,
                       "unmatched": 1}
     assert by_task == {"task": [1, 2]}
 
