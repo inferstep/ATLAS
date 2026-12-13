@@ -4,12 +4,15 @@ The stub docker answers `docker compose ps` with the text of the file ps.json be
 answers GET /ready and GET /v1/models, and GET /health in place of the engine.
 """
 
+import errno
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from atlas import endpoint_key
 from atlas.commands import doctor
 
 KEY = "test-endpoint-key-0123456789"
@@ -187,6 +190,20 @@ def test_a_key_folder_that_others_can_read_gets_the_chmod_command(install, capfd
     assert f"chmod 700 {folder}" in text
 
 
+def test_a_key_owned_by_another_user_names_the_chown_command(install, monkeypatch, capfd):
+    def read_key_owned_by_another_user(path):
+        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+
+    monkeypatch.setattr(endpoint_key, "read_key", read_key_owned_by_another_user)
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["endpoint_key"]["status"] == "fail"
+    assert f"sudo chown -R {os.getuid()} {install / 'secrets'}" in text
+    assert "chmod" not in checks["endpoint_key"]["detail"]
+
+
 def test_a_key_that_the_endpoint_refuses_names_the_user_setting(install, endpoint, capfd):
     endpoint.answers["/v1/models"] = (401, "")
 
@@ -213,6 +230,33 @@ def test_a_stopped_endpoint_container_names_atlas_serve(install, docker, capfd):
     assert checks["container/atlas-endpoint"]["status"] == "fail"
     assert "atlas serve" in checks["container/atlas-endpoint"]["detail"]
     assert "atlas serve" in text
+
+
+def test_a_running_but_unhealthy_endpoint_container_names_its_logs_not_atlas_serve(install, docker, capfd):
+    (docker / "ps.json").write_text(
+        containers("llama-server") + "\n" + containers("atlas-endpoint", health="unhealthy"))
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["container/atlas-endpoint"]["status"] == "fail"
+    assert "atlas compose --profile endpoint logs atlas-endpoint" in checks["container/atlas-endpoint"]["detail"]
+    assert "atlas serve" not in checks["container/atlas-endpoint"]["detail"]
+
+
+def test_mixed_image_tags_name_the_atlas_services_and_no_count(install, docker, capfd):
+    (docker / "ps.json").write_text("\n".join([
+        json.dumps({"Service": "llama-server", "State": "running", "Health": "healthy", "Status": "",
+                    "Image": "ghcr.io/inferstep/atlas-llama:2.0"}),
+        json.dumps({"Service": "atlas-endpoint", "State": "running", "Health": "healthy", "Status": "",
+                    "Image": "ghcr.io/inferstep/atlas-proxy:1.0"}),
+    ]))
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert checks["image_skew"]["status"] == "warn"
+    assert "align the ATLAS services" in checks["image_skew"]["detail"]
+    assert "5" not in checks["image_skew"]["detail"]
 
 
 def test_an_endpoint_that_is_not_ready_fails_the_ready_check_and_not_the_key_check(install, endpoint, capfd):

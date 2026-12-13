@@ -688,8 +688,8 @@ The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU)
 
 | Check | It passes when |
 |---|---|
-| `container/llama-server`, `container/atlas-endpoint` | The container runs and is healthy. If not, run `atlas serve`. |
-| `container/v3-service` | Checked only when `ATLAS_CANDIDATES=true`. The container runs and is healthy. If not, run `atlas serve`. |
+| `container/llama-server`, `container/atlas-endpoint` | The container runs and is healthy. When the container does not run, run `atlas serve`. When it runs and is unhealthy, the message gives the command that shows its logs. |
+| `container/v3-service` | Checked only when `ATLAS_CANDIDATES=true`. The container runs and is healthy. When the container does not run, run `atlas serve`. When it runs and is unhealthy, the message gives the command that shows its logs. |
 | `health/llama` | The engine answers `GET /health`. |
 | `health/v3` | Checked only when `ATLAS_CANDIDATES=true`, right after `health/llama`. The V3 service answers `GET /health` with HTTP 200. |
 | `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
@@ -708,6 +708,7 @@ When `endpoint_key` fails, the message gives the fix:
 |---|---|
 | There is no key file. | Run `atlas key --new`. |
 | Other users can read the key file or its folder. | Run the `chmod 700` and `chmod 600` commands that the message shows. |
+| Another user owns the key file or its folder. | Run the `sudo chown` command that the message shows. |
 | The key file holds an invalid key. | Run `atlas key --new`. |
 | The endpoint refuses the key (HTTP 401). | Set `ATLAS_PROXY_UID` in `.env` to the owner of the key file, then run `atlas serve` again. |
 
