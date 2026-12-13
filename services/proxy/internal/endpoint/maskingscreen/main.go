@@ -48,7 +48,7 @@ func main() {
 	mux := http.NewServeMux()
 	endpoint.ChatCompletions{
 		ClientKey: func() string { return key }, EngineURL: *engine, Transport: engineRoutes{doorURL, engineURL},
-		Sessions: session.NewStore(session.Options{DataDir: *data}),
+		Sessions: session.NewStore(session.Options{DataDir: *data, Compaction: profiles.Compaction}),
 		Logger:   slog.New(slog.NewJSONHandler(os.Stderr, nil)),
 		Masking:  *masking, ContextTokens: contextTokens, OutputTokens: outputTokens,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
