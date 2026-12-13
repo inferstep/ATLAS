@@ -29,7 +29,7 @@ from slot_choice import LOG_TIMING, TITLE_DELAY_S, agent_request, erase_slots, t
 
 CEILING = 4096  # The default output limit of the booked engine, for a call that has no client limit.
 MAX_GENERATIONS = 16
-STOP_STARTING_S = 38 * 60  # No new trial after 38 minutes. One trial takes at most about 100 s.
+STOP_STARTING_S = 36 * 60  # No new trial after 36 minutes. One trial takes at most about 100 s.
 CHAT_URL = "/v1/chat/completions"
 # The random run identifier of the first booking is lost. These two stand in for it.
 REFERENCE_RUN_ID = "0992a5e1"
@@ -272,12 +272,11 @@ def prompt_tokens(engine, body):
 
 
 def check_engine(engine):
-    """The engine must have two slots and the ceiling as its default output limit."""
+    """The engine must have two slots. /props does not show the limit of -n, so the rows show the ceiling: no call passes it."""
     with urlopen(engine + "/props", timeout=30) as response:
         props = json.loads(response.read())
-    n_predict = props["default_generation_settings"]["params"]["n_predict"]
-    if props["total_slots"] != 2 or n_predict != CEILING:
-        raise SystemExit(f"the engine has {props['total_slots']} slots and n_predict {n_predict}; it needs 2 and {CEILING}")
+    if props["total_slots"] != 2:
+        raise SystemExit(f"the engine has {props['total_slots']} slots; it needs 2")
     return props
 
 

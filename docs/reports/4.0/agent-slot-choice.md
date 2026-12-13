@@ -382,10 +382,17 @@ The script is `scripts/eval/first_turn_length.py`. It sends each request to the 
 - Image `ghcr.io/inferstep/atlas-llama@sha256:f312769d318848089773ca9f9a8bbd2cc33099540b00b05c61401d8d7c2373b7`, build `b1-1579b02`.
 - Model file `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`. It is the file of the first booking.
 - The command line of the first booking, plus `-n 4096` and `--cache-ram 0`.
-  The booking script sets them as `LLAMA_ARG_N_PREDICT=4096` and `LLAMA_ARG_CACHE_RAM=0`.
-  When `/props` does not show `n_predict` 4,096, it starts `llama-server` again with the full command line and the two flags.
-  The script stops when `/props` does not show two slots and `n_predict` 4,096.
-- The booking: one card, at most 45 minutes, by `gemba-gpu-run --minutes 45 --on-vm`.
+  The booking script starts `llama-server` with this full command line and the CUDA settings of the image entrypoint.
+  It stops when the command line of the engine process does not hold the two flags. The script stops when `/props` does not show two slots.
+- The booking: one card, by `gemba-gpu-run --minutes 43 --on-vm`. With the first attempt below, the booked time is at most 45 minutes.
+
+A change before the measurement: the first attempt, booking `gpu-2ZXWD3`, made no generation.
+The rule then set the two flags as environment values and stopped when `/props` did not show `n_predict` 4,096.
+`/props` showed `n_predict` -1 with the environment values, and again with `-n 4096` on the command line.
+At this build, `/props` shows the default parameters of a request, not the output limit of the server. Thus that check could not pass.
+The engine log showed `--cache-idle-slots requires --cache-ram, disabling` in the two starts, so the host prompt cache was off.
+Now the rows verify the ceiling: no call with no client limit generates more than 4,096 tokens.
+The attempt used about 2 minutes of the booking.
 
 The ceiling of 4,096 tokens applies to each call with no client limit. It is above the longest first call of the off position (2,295 tokens).
 A call that reaches the ceiling is a cutoff. Its natural length is 4,096 tokens or more.
@@ -430,7 +437,7 @@ If automatic placement also selects slot 0, the pair of phase A cannot show an e
 #### The stopping rule
 
 - At most 16 agent generations, in the order above.
-- No trial starts after 38 minutes of the script. The booking ends after 45 minutes.
+- No trial starts after 36 minutes of the script. The booking ends after 43 minutes.
 - Each planned trial has a row, also when it failed or the time limit skipped it.
 
 #### The repetition label
