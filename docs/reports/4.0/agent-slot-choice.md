@@ -465,3 +465,59 @@ Each deviation limits the conclusions.
 - The title comes 1.0 s after the agent call each time. In the first booking, it came 81 ms before (S1) and 1.8 s after (S2).
 - The engine runs only these trials. In the first booking, the engine had run the off position before.
 - Temperature 0 does not guarantee the same text: the result of the engine can depend on the other calls in the same batch.
+
+### The results of the diagnosis
+
+The booking `gpu-7KF7D5` ran the script once, from 21:18:55 to 21:24:08 UTC on 2026-12-13.
+The engine process had the command line of the rule, with `-n 4096 --cache-ram 0`. `/props` showed two slots.
+The invocation on the GPU server:
+
+```sh
+python3 scripts/eval/first_turn_length.py --engine http://127.0.0.1:18992 --engine-log engine.log \
+  --out out/rows.jsonl --raw-dir raw
+```
+
+The rows are in [the numeric records](data/agent-slot-choice/first-turn-length.jsonl). They hold numbers, names and SHA-256 values only.
+The reference body had the registered SHA-256. The prompt of the reference has 4,354 tokens. Its repair call after an `empty` check has 4,416 tokens.
+
+| # | Trial | Slot (requested, actual) | Limit | Generated | Reasoning / visible / tool tokens | Finish | Agent time | Title tokens, end |
+|---|---|---|---|---|---|---|---|---|
+| 1 | reference | 0, 0 | 4,096 | 1,727 | 1,633 / 89 / 0 | stop | 43.3 s | 436, 14.8 s |
+| 2 | automatic-slot | none, 1 | 4,096 | 2,582 | 2,471 / 106 / 0 | stop | 59.7 s | 1,024, 81.5 s |
+| 3 | seed-2 | 0, 0 | 4,096 | 1,727 | 1,633 / 89 / 0 | stop | 42.3 s | 436, 14.1 s |
+| 4 | engine-temperature | 0, 0 | 4,096 | 2,579 | 2,465 / 109 / 0 | stop | 61.9 s | 436, 14.2 s |
+| 5 | prompt-id | 0, 0 | 4,096 | 2,307 | 2,198 / 104 / 0 | stop | 55.3 s | 436, 14.1 s |
+| 6 | client-limit-1024 | 0, 0 | 1,024 | 1,024 | 1,021 / 0 / 0 | length | 27.0 s | 436, 14.1 s |
+
+Each call had `cache_n` 0. No channel had a repeat period, so no channel got the label "loop".
+No call made a tool call. Each visible reply named three checks of the contribution guide.
+The reference did not reach a cutoff, and no comparison discriminated. Thus the rule ran no phase B and no phase C.
+The script made 6 agent generations and 6 title generations, and used about 6 minutes of the booking. With the first attempt, the two bookings used about 8 minutes.
+
+Deviations in the run:
+
+- In trial 2, the engine put the agent call on slot 1. The title, also for slot 1, waited until the agent call ended.
+  Then the title generated 1,024 tokens and reached its limit, while the other five titles generated 436 tokens.
+  The title did not overlap the agent call in this trial.
+- Seed 2 gave the same counts as seed 1. At temperature 0, the engine selects the most probable token, so the seed has no effect.
+- No call reached 4,096 tokens. Thus the run did not exercise the ceiling. The command line of the engine is the only evidence of it.
+
+### The findings
+
+The stop. Established from the engine log of the first booking: each of the three calls of S1 and the first call of S2 stopped when slot 0 was full.
+The prompt and the generated tokens filled the 32,768 tokens of the slot. The engine log shows no finish reason and no reply text.
+
+The sustained generation. Not reproduced, so the cause is not established.
+The engine body of the first booking stopped naturally after 1,727 tokens, as one generation with no endpoint.
+Each change of one field also stopped naturally, after at most 2,582 tokens.
+The finding is inconclusive by the rule. The deviations from the first booking are the open possible causes:
+the endpoint, the host prompt cache, the earlier off position on the same engine, the time of the title, the run identifier and the batch.
+These results do not show a limit of the model as the cause.
+
+The extra calls. Established from the code and a test: the form check was on, and it made two repair calls after a failed form.
+With no client limit, each repair call also had no finite allowance. Each one added the feedback and the failed reply to the prompt.
+No record shows the check that failed. Since pull request 1486, the endpoint delivers the first reply after two failed repairs, not a form error.
+
+The follow-up that could change a decision: when the client sends no limit, the endpoint passes no limit to the engine.
+One unended call can then hold a slot for about 11 minutes, and a turn with two repairs for about 33 minutes.
+A finite default allowance for such calls is a mechanism. It needs a switch, a test in both positions and a measured gain.
