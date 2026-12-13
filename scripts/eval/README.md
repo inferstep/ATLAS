@@ -53,6 +53,16 @@ tasks/<id>/
 
 - `driver.py check` refuses the suite unless every grader passes
   `controls/pass`, and fails `controls/fail` and the untouched `seed/`.
+- `grade_timing.py` grades one workspace one time and shows where the time went:
+
+  ```
+  scripts/eval/grade_timing.py TASK_FOLDER WORKSPACE --image SANDBOX_IMAGE --label NAME
+  ```
+
+  It prints one JSON line with the label, `grader_timeout_s`, the outcome and
+  the seconds of each part: the copy, the container start, the check, the
+  container removal and the removal of the copy. The line holds no task id,
+  no path and no grader output.
 
 ## The runs
 

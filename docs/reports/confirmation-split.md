@@ -58,7 +58,7 @@ Part 6 ran these checks on a clean export of the commit, before the tag:
 - The five other hang copies failed as required, but they took more than the time limit of the check minus 10 seconds. Two Go checks with 600 seconds took 649 and 611 seconds. Three Python checks with 120 seconds took 111 to 130 seconds.
 - No load record exists for the time of the first run. Two readings just after it gave a 1-minute load average of 5.6 and 11.3 on 8 processors.
 - A second run of the five passed for 5 of 5. No file changed between the two runs. Its load record gives a 1-minute load average from 2.5 to 9.8 until 15:47 UTC, and from 1.1 to 2.6 after that time. The first 600-second Go copy of that run passed in the busy part.
-- The cause of the extra time in the first run is not known. A higher load is a hypothesis, and the records do not show it.
+- The cause of the extra time in the first run is not known. A higher load is a hypothesis, and the records do not show it. A later measure, in [Time outside the check](#time-outside-the-check), shows that a write load to the disk is sufficient for such extra time.
 - The review of part 6 timed the five copies again, at a 1-minute load average from 1.1 to 3.4. The Go copies took 574 seconds, and the Python copies took 91 to 94 seconds. So the margin under the rule is 16 to 19 seconds.
 - The blind control did not run again. Its results come from parts 1 to 5.
 
@@ -393,6 +393,100 @@ The author corrected the example. The audit of that candidate then passed again,
 Before the grading, a hash showed that only this candidate had changed since its solver got it.
 The private branch holds a record of this blind control with counts only, in `records/blind-control-session-part5.md`.
 
+## Time outside the check
+
+Five hang copies of the first hang run took 20 to 75 seconds longer than at low load. This section gives a measure of where such time goes.
+A hang copy is the reference answer whose programs never end.
+
+### Method
+
+| Item | Value |
+| --- | --- |
+| Script | `scripts/eval/grade_timing.py`, SHA-256 `2c45a89c238f1bafd305217317ddd1616320a0d3dc1ab24849ece654734dc600` |
+| Commit of the script | `3210bdb7` on the branch of this change |
+| Grading image | `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+| SHA-256 of `suite.json` of the export | `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
+| Records | folder `gf844-timing` in the home folder of the evaluation server, 140 KiB |
+| Date | 2026-12-13, 13:23 to 16:02 UTC |
+
+The script calls `grading.copy_to_grade` and changes no argument of `docker run`. It splits one grade into these parts:
+
+- `copy_s`: the copy of the workspace.
+- `start_s`: from the call of `docker run` to the start event of the container.
+- `check_s`: from the start event to the die event.
+- `removal_s`: from the die event to the return of `docker run`.
+- `cleanup_s`: the removal of the copy.
+
+The run graded the hang copies of the five slow checks: 2 Go checks with a limit of 600 seconds and 3 Python checks with a limit of 120 seconds.
+It graded one copy at a time, in the order A, B, C, A, B, C. All 30 grades have a record.
+
+| Condition | Added load |
+| --- | --- |
+| A | None. |
+| B | 8 processes of `sha256sum /dev/zero` on 8 processors. |
+| C | A loop of `dd oflag=direct` that writes a 1 GiB file again and again, on the disk that also holds the container data. |
+
+### Times
+
+Each cell gives the median and the largest value, in seconds.
+
+| Condition | Check | Grades | `copy_s` | `start_s` | `check_s` | `removal_s` | `cleanup_s` | `total_s` | Outcomes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A | Go 600 s | 4 | 0.02 / 0.04 | 0.42 / 0.99 | 570.25 / 570.93 | 0.13 / 0.29 | 0.00 / 0.01 | 570.79 / 572.26 | 4 fail |
+| A | Python 120 s | 6 | 0.02 / 0.06 | 0.29 / 0.58 | 90.20 / 90.26 | 0.06 / 0.09 | 0.00 / 0.00 | 90.66 / 90.87 | 6 fail |
+| B | Go 600 s | 4 | 0.03 / 0.04 | 0.80 / 0.95 | 570.46 / 570.51 | 0.19 / 0.23 | 0.00 / 0.00 | 571.48 / 571.70 | 4 fail |
+| B | Python 120 s | 6 | 0.01 / 0.01 | 0.80 / 0.88 | 90.33 / 90.35 | 0.12 / 0.15 | 0.00 / 0.00 | 91.25 / 91.33 | 6 fail |
+| C | Go 600 s | 4 | 0.01 / 0.01 | 30.45 / 36.51 | 576.05 / 589.58 | 11.57 / 21.65 | 0.00 / 0.00 | 617.74 / 646.03 | 4 fail |
+| C | Python 120 s | 6 | 0.01 / 0.10 | 49.38 / 84.70 | 105.19 / 110.94 | 11.83 / 28.70 | 0.00 / 4.82 | 181.12 / 189.84 | 4 fail, 2 grader errors |
+
+A hang copy must fail, so "fail" is the required outcome.
+The two grader errors came from the outer limit of the harness, not from the checks. The harness stops `docker run` 65 seconds after the limit of the check, timed from the call.
+In these two grades, the container start took 78.7 and 84.7 seconds. The checks ended by themselves after 102.7 and 96.1 seconds, below their limit of 120 seconds.
+
+### Load record
+
+`vmstat -t 10` ran for the whole run. The table gives the smallest value, the largest value and the median of the lines of each condition.
+
+| Condition | Lines | Run queue | Blocked processes | Idle share, % | Wait share, % | Blocks written, KiB/s |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 286 | 0 to 5, median 1 | 0 to 3, median 0 | 59 to 100, median 87 | 0 to 30, median 0 | 1 to 76,403, median 24 |
+| B | 286 | 9 to 33, median 9 | 0 to 1, median 0 | 0 to 0 | 0 to 0 | 1 to 9,202, median 15 |
+| C | 355 | 0 to 9, median 1 | 0 to 4, median 0 | 48 to 98, median 80 | 0 to 36, median 5 | 3 to 838,875, median 347,764 |
+
+Other work on the server was not controlled. Other sessions used the server during the run.
+The record of condition A shows such work: a wait share up to 30 % and short write peaks up to 76,403 KiB/s. No grade of condition A was slow.
+
+### What the measure shows
+
+- A processor load on all 8 processors adds less than 1 second to each part.
+- A continuous direct write to the disk adds 22 to 85 seconds to the container start, in 10 of 10 grades. It adds 10 to 29 seconds to the container removal, in the 8 grades that `docker run` ended by itself.
+- That write load also makes the check itself longer: by 0.2 to 19.3 seconds for the Go checks and by 5.9 to 20.7 seconds for the Python checks.
+- The copy of the workspace and the removal of the copy take less than 0.2 seconds in each grade that `docker run` ended by itself.
+- Without added load, the work outside the check takes 1.3 seconds or less.
+- The wait share and the number of blocked processes do not separate condition A from condition C. The blocks written do: the median is 24 KiB/s in A and 347,764 KiB/s in C.
+
+### What is still a hypothesis
+
+- The first slow run has no record of disk writes, and no record of the parts of a grade. A write load of other work at that time is a hypothesis. Condition C shows that such a load is sufficient for the extra time. It does not show that such a load was present.
+- The level of write load at which a container start becomes slow is not measured. The run has only the levels of conditions A and C.
+- One test grade before the run began when the server had no free memory, with swap activity. Its container start took 92.1 seconds, and the harness gave a grader error. The same grade 3 minutes later, with 9.5 GiB free, had a start of 0.4 seconds. A cause in memory pressure is a hypothesis: the run has no condition for it. These two grades are not part of the 30.
+- The disk of the server is a virtual disk. The effect of the work of other virtual machines on it is not measured.
+
+### Decision for part 7
+
+The plan of this measure set the rule before the run.
+
+- **a. Outer limit.** The rule applies when the largest `start_s` plus `removal_s` of a grade is 33 seconds or more. The largest value is 88.9 seconds, in condition C. In conditions A and B it is 1.3 and 1.1 seconds. So the decision is a larger allowance of the harness above the limit of a check. A new work item has that change.
+- **b. Check time.** The rule applies when a hang copy in condition B or C gives a grader error, or when its `check_s` is above the limit minus 10 seconds. In condition C, 2 hang copies gave a grader error, and one Python check took 110.94 seconds against 110. In condition B, no value came near: the largest `check_s` is 29.5 seconds below the limit. So the checks depend on a write load to the disk, and they do not depend on a processor load. Part 7 must grade without a continuous write load. The measured level that is too high is a median of 347,764 KiB/s of blocks written. The measured level that is safe is the level of condition A.
+- **c. Audit rule.** The rule applies when the work outside the check takes 10 seconds or more in condition A. The largest value in condition A is 1.3 seconds, so the rule does not apply. In condition C that work takes up to 93.7 seconds. So the audit rule, timed from outside, is correct only on a server without a write load.
+- **d.** Rules a and b apply, so the decision of rule d is not used.
+
+How part 7 gets that state:
+
+- Part 7 keeps a `vmstat -t 10` record during each grading. A grade is valid only when the blocks written during it stay in the range of condition A.
+- During the grading, no other work on the server builds, saves or loads a container image, or downloads or copies a model file. The board has no tool that prevents such work. The session of part 7 must look for it before the grading, and grade again after a record with a write load.
+- A booking of the graphics card does not give that state. It reserves only the graphics card, and it does not stop the disk writes of other sessions.
+
 ## Decisions
 
 Part 8, section 8.9 of the plan sets how the author decides each open point.
@@ -491,8 +585,8 @@ These decisions are new in part 5:
 - The wrong answer of 5 long candidates of part 4 changes the code but not the tests of the starting files. Each of these wrong answers still meets each obligation except the one of the early fact.
 - The test of the time rule used programs that wait and use no processor time. No test used a work that is only slow.
 - The audit gives no time for a hang copy that passes. Only the five slow checks have a measured margin, from the review of part 6. The margin of the other 50 checks is not known.
-- The work outside a check can take more than 10 seconds. That work is the copy of the folder and the start and end of the container.
-- The harness counts a fault of the check when the check passes its time limit inside the container. It also gives a grader error when the container outlives the time limit of the check plus 65 seconds. One copy of the first run took 649 seconds for a 600-second check. That is about 16 seconds below the outer limit.
+- The work outside a check takes 1.3 seconds or less without added load, and up to 93.7 seconds with a write load to the disk. The section [Time outside the check](#time-outside-the-check) gives the measure. It used only the five slow checks.
+- The harness counts a fault of the check when the check passes its time limit inside the container. It also gives a grader error when the container outlives the time limit of the check plus 65 seconds. One copy of the first run took 649 seconds for a 600-second check. That is about 16 seconds below the outer limit. With a write load to the disk, 2 of 6 Python hang copies passed the outer limit.
 - No work whose programs never end ran against the checks of the 145 candidates of parts 1 to 3. The time rule applies to them, but parts 4 and 5 measured it only for their own 55 checks.
 - No obligation tests a general condition of a request. A solver that breaks such a condition can still pass, if it meets each obligation.
 - One long request asked for a change that no obligation tested. Its author removed that part of the request.
