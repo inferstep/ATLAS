@@ -57,7 +57,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		if len(failures) == 0 {
 			run.passed(number)
-			return candidate, nil
+			return run.improve(ctx, candidate)
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)

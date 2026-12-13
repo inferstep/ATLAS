@@ -1,6 +1,7 @@
 package candidates
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 
@@ -18,38 +19,48 @@ type GateResult struct {
 	Threshold *float64
 }
 
-// NewRequest gives the V3 request for a model reply that writes or edits one code file.
-// It gives false when V3 has no work: another reply, a file that is not a code file, an edit of a file
+// Walk follows the calls of one model reply in their order.
+// It holds the text of each file that the messages and the calls before establish.
+type Walk struct {
+	messages []openai.Message
+	tools    verifier.Tools
+	files    knownFiles
+	position Position
+}
+
+// NewWalk starts at the first call of a reply to the messages.
+func NewWalk(messages []openai.Message, tools verifier.Tools) *Walk {
+	return &Walk{messages: messages, tools: tools, files: KnownText(messages, tools), position: TurnPosition(messages, tools)}
+}
+
+// Request gives the V3 request for one call of the reply that writes or edits a code file.
+// It gives false when V3 has no work: another call, a file that is not a code file, an edit of a file
 // with no known text, or a turn that used each stage.
-// shortcut: a reply with two or more calls gives no request, because each call needs the text that the
-// call before it leaves. Check them one by one, in their order, when the endpoint sends such replies to V3.
-func NewRequest(messages []openai.Message, tools verifier.Tools, reply openai.AssistantReply,
-	gate GateResult, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
-	if len(reply.ToolCalls) != 1 || !slices.Contains(tools.Change, reply.ToolCalls[0].Function.Name) {
+func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
+	if !slices.Contains(w.tools.Change, call.Function.Name) {
 		return wire.V3GenerateRequest{}, false
 	}
-	args := readArguments(reply.ToolCalls[0].Function.Arguments)
+	args := readArguments(call.Function.Arguments)
 	path := filepath.Clean(args.Path)
-	files := KnownText(messages, tools)
-	before, known := files[path]
+	before, known := w.files[path]
 	after, ok := args.apply(before, known)
-	position := TurnPosition(messages, tools)
-	if args.Path == "" || !ok || position.Stop ||
+	if args.Path == "" || !ok || w.position.Stop ||
 		turnpolicy.ClassifyFileTier(args.Path, after) < turnpolicy.Tier2Medium {
 		return wire.V3GenerateRequest{}, false
 	}
 
-	delete(files, path)
+	others := maps.Clone(map[string]string(w.files))
+	delete(others, path)
 	request := wire.V3GenerateRequest{
 		FilePath:       args.Path,
 		BaselineCode:   before,
-		ProjectContext: files,
-		UserMessage:    taskText(messages, tools),
+		ProjectContext: others,
+		UserMessage:    taskText(w.messages, w.tools),
 		Tier:           int(turnpolicy.Tier2Medium),
 		Limits:         limits,
 	}
-	if failures := failedAttempts(messages, tools, path, position.Failed); len(failures) > 0 {
-		request.Turn = &wire.V3Turn{StartStage: position.Stage, Failures: failures}
+	if failures := failedAttempts(w.messages, w.tools, path, w.position.Failed); len(failures) > 0 {
+		request.Turn = &wire.V3Turn{StartStage: w.position.Stage, Failures: failures}
 		return request, true
 	}
 	request.FirstReply = &wire.V3FirstReply{Code: after, GatesPassed: gate.Passed}
@@ -57,6 +68,21 @@ func NewRequest(messages []openai.Message, tools verifier.Tools, reply openai.As
 		request.FirstReply.Score, request.FirstReply.DeliverThreshold = gate.Score, gate.Threshold
 	}
 	return request, true
+}
+
+// Deliver tells the walk the call that the client gets at this place of the reply.
+// The walk expects that the call succeeds, so a later call sees the text that this call leaves.
+// A call that does not tell its result removes each copy that it can change, as KnownText does.
+func (w *Walk) Deliver(call openai.ToolCall) {
+	name, args := call.Function.Name, readArguments(call.Function.Arguments)
+	switch {
+	case slices.Contains(w.tools.Change, name):
+		w.files.change(args)
+	case name == readTool || slices.Contains(keepTools, name):
+	case name == w.tools.Shell && keepsFiles(args.Command):
+	default:
+		clear(w.files)
+	}
 }
 
 // taskText gives the last message that the user typed, or "" when there is none.

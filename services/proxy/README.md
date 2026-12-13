@@ -39,6 +39,25 @@ The endpoint reads these settings from the environment:
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, the endpoint sends a title request to slot 1. Docker Compose gives the endpoint the same value as the engine. |
+| ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads it only when the switch is on. |
+| ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
+| ATLAS_V3_CANDIDATES | 6 | The largest number of candidates of one V3 request: 1 or more |
+| ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more |
+
+With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
+The model reply must pass the form checks first. The endpoint sends the calls of one reply in their order.
+When V3 returns a different file, the endpoint puts that file in the same tool call and checks the reply again.
+The client gets one reply. A failure of V3 never fails the chat request: the client then gets the reply of the model.
+The endpoint sends no request to V3 for text, for other tools, for a file that is not code and for a code file
+with fewer than 10 lines. It sends none for an edit when the messages do not show the text of the file.
+When a reply changes one file two times or more, V3 gets only the last change.
+After six failed check runs in one turn, the endpoint sends no request and the client gets the reply of the model.
+
+The endpoint sets no time limit for V3. The three counts are the limit, and the request ends when the client leaves.
+A reply with two or more code files divides the model calls in equal parts between its V3 requests.
+With the switch on, the endpoint does not start when the address or a count is wrong.
+With the switch off, the endpoint does not read these four settings and sends V3 no request.
 
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.

@@ -24,7 +24,7 @@ const (
 	Failed    State = "failed"    // a changed file has a failed check run after its last change
 )
 
-// Tools names the tools of the client. OpenCode 2.2.7 changes files with "write" and "edit",
+// Tools names the tools of the client. The client of the profile changes files with "write" and "edit",
 // and runs commands with "shell" (scripts/research/client_results.py).
 // ClientRows comes from the same client profile: it names no tool, but it tells where the open turn starts.
 type Tools struct {

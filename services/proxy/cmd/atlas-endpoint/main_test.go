@@ -267,7 +267,8 @@ type endpointProcess struct {
 
 // startEndpoint builds the command and starts it on a free port, with the key files in a temporary folder.
 // When the test ends, it stops the command and checks that its output holds no key.
-func startEndpoint(t *testing.T, engineURL string) endpointProcess {
+// Each of settings is one more NAME=value setting of the command.
+func startEndpoint(t *testing.T, engineURL string, settings ...string) endpointProcess {
 	t.Helper()
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "atlas-endpoint")
@@ -292,6 +293,7 @@ func startEndpoint(t *testing.T, engineURL string) endpointProcess {
 	cmd := exec.Command(binary)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_INFERENCE_URL="+engineURL, "ATLAS_SERVICE_TOKEN_FILE="+tokenFile,
 		"ATLAS_ENDPOINT_KEY_FILE="+keyFile, "ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT="+port)
+	cmd.Env = append(cmd.Env, settings...)
 	cmd.Stdout, cmd.Stderr = &output, &output
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
