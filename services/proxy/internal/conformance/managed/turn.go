@@ -12,7 +12,7 @@ import (
 func TextReply() openai.SelectedReply {
 	text := "Hello from the selected reply."
 	return openai.SelectedReply{
-		Candidate: 3, Content: &text, FinishReason: "stop",
+		Candidate: 3, Content: &text, FinishReason: "length",
 		Usage: openai.Usage{PromptTokens: 12, CompletionTokens: 6, TotalTokens: 18},
 	}
 }

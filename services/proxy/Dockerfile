@@ -47,3 +47,5 @@ COPY --from=builder /build/atlas-proxy-v2 /build/atlas-endpoint /usr/local/bin/
 USER atlas
 EXPOSE 8090
 CMD ["atlas-proxy-v2"]
+# Planted by scripts/canary.py for the canary pull request. Never merge it.
+RUN cd /tmp
