@@ -730,7 +730,7 @@ A request with `first_reply` never gets the old file back. `baseline_code` is th
 
 `turn` is an optional object for a later request of the same client turn, after one or more failed check runs. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot`, `refinement` or `candidates`; `failures` is missing, empty or not a list; a failure is not an object; `code` or `error` is missing, empty or not a string; or the request also has `first_reply`.
 
-A `turn` request runs no probe, no first-reply exit, no incumbent check, no probe evaluation and no allocation. The task classification, the self-tests and the verifier run as usual. `start_stage` selects the stages that run:
+A `turn` request runs no probe, no first-reply exit, no incumbent check, no probe evaluation and no allocation. The task classification runs as usual. `start_stage` selects the stages that run:
 
 - `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`. No other stage makes candidates.
 - `refinement`: the Refinement Loop gets one failing candidate for each failure, oldest first. No other stage makes candidates.
@@ -738,9 +738,16 @@ A `turn` request runs no probe, no first-reply exit, no incumbent check, no prob
 
 The record of each stage that the start stage does not run says `not the stage of the turn`, unless the request switched the stage off. A `turn` request never gets the old file back, as with `first_reply`: `baseline_code` is never a candidate, and a run that ends with no code or with the bytes of `baseline_code` gets `no_replacement`.
 
+V3 runs no code for a request with `first_reply` or `turn`, and it sends no request to the sandbox. Its check of a candidate is a parse check in the V3 process:
+
+- A Python file (`.py`, `.pyw`, `.pyi`): V3 parses the candidate with the built-in `compile`, which runs nothing. A candidate that does not parse is not delivered, and the repair stages get the error text. The entry in `verification_evidence` is `{"verifier": "parse_check", "status": "passed", "executed": false, "stderr": ""}`, or `"status": "failed"` with the error text in `stderr`. The contract record in `evidence` has the adapter `python_compile` and the strength `syntax`.
+- A file in another language: V3 has no check, so it can deliver the candidate with no check. The entry in `verification_evidence` has `"status": "not_checked"`. The contract record in `evidence` has the adapter `unsupported`, `supported` false and the execution status `skipped`.
+
+V3 makes no self-tests for such a request: the `self_tests` stage sends no model call, and its record says `no code runs for a request with first_reply or turn`. V3 does not compare imports, does not run the agreement check and does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The role check, the structural check and the check of interactive Python still apply, because they run no code. With `sandbox_selection` off, V3 makes no parse check of the generated candidates. The Refinement Loop uses the parse check as its check of each iteration. A request with no `first_reply` and no `turn` uses the sandbox as before.
+
 A request with `first_reply` or `turn` is a counted request. Three counts bound it in place of a clock, so a slow engine gets the same model calls as a fast engine. `budget_ms` and `ATLAS_V3_TIMEOUT` do not apply to it. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
 
-- `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry and each call of a helper stage, such as the self-tests, also counts. An embeddings request does not count. Thus a counted request sends at most `model_calls` model calls, 40 by default. The caller's own call for the first reply is not in this number.
+- `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry also counts. An embeddings request does not count. Thus a counted request sends at most `model_calls` model calls, 40 by default. The caller's own call for the first reply is not in this number.
 - `candidates`, 1 or more: the candidates of all rounds. With `first_reply`, the supplied reply is candidate 1.
 - `repairs`, 0 or more: the repairs of all rounds. One PR-CoT perspective or one iteration of the Refinement Loop is one repair, and it counts when it starts. PR-CoT takes the repairs first, and the Refinement Loop gets the repairs that are left.
 

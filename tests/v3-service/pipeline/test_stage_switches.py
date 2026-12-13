@@ -379,3 +379,39 @@ def test_repair_makes_new_self_tests_only_for_a_failing_candidate(flow, stages, 
     post_generate(flow.url, body)
 
     assert [r["stage"] for r in FakeEngine.requests].count("self_tests") == self_test_requests
+
+
+def test_sandbox_selection_on_does_not_deliver_a_candidate_that_does_not_parse(flow):
+    # A request with a turn: the check of the stage is the parse check of V3.
+    FakeEngine.code = "total = = 1\n"
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "turn": {"start_stage": "candidates", "failures": [{"code": "print(totl)\n", "error": "NameError"}]},
+            "stages": {"sandbox_selection": True, "pr_cot": False, "refinement": False}}
+
+    frames = post_generate(flow.url, body)
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    parse_checks = [event["detail"] for kind, event in frames
+                    if kind == "progress" and event["stage"] == "smoke_check"]
+    assert parse_checks
+    assert set(parse_checks) == {"parse check: failed"}
+    assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
+
+
+def test_sandbox_selection_off_makes_no_parse_check(flow):
+    FakeEngine.code = "total = = 1\n"
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "turn": {"start_stage": "candidates", "failures": [{"code": "print(totl)\n", "error": "NameError"}]},
+            "stages": {"sandbox_selection": False, "pr_cot": False, "refinement": False}}
+
+    frames = post_generate(flow.url, body)
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert [event for kind, event in frames
+            if kind == "progress" and event["stage"] == "smoke_check"] == []
+    # No candidate was checked, so no candidate failed a check. V3 delivers no candidate without a check.
+    phase3 = [event["data"] for kind, event in frames if kind == "progress" and event["stage"] == "phase3"]
+    assert phase3 == [{"failing": 0}]
+    assert response["phase_solved"] == "no_replacement"

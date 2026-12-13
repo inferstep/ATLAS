@@ -26,6 +26,7 @@ from stages.self_test_gen import SelfTestGen, SelfTestGenConfig
 from stages import cxgx_gate
 
 import adapters
+import parse_check
 import scoring
 from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
 from candidate_records import (_candidate_lens_payload, _ensure_delivered_evidence, _lens_view,
@@ -203,13 +204,13 @@ class V3PipelineService:
             # A first-reply or turn caller never gets the old file back as its answer.
             # Only byte-equal counts: a white-space change can be the request.
             code = result.get("code") or ""
-            if ((first_reply is not None or turn is not None) and result.get("phase_solved") != "first_reply"
-                    and (not code or code == baseline_code)):
+            counted = first_reply is not None or turn is not None
+            if counted and result.get("phase_solved") != "first_reply" and (not code or code == baseline_code):
                 result.update(passed=False, code="", phase_solved="no_replacement",
                               verification_evidence=[])
                 result.pop("evidence_record", None)
                 result.pop("contract_selection", None)
-            _ensure_delivered_evidence(result, file_path=file_path, problem=problem)
+            _ensure_delivered_evidence(result, file_path=file_path, problem=problem, parse_only=counted)
             return result
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
@@ -299,7 +300,8 @@ class V3PipelineService:
         # already prepends to the LLM prompt above; without it, a model
         # that writes `from utils import helper` is checked in a workspace
         # that contains only the candidate.
-        sandbox = adapters.SandboxAdapter(project_files=files)
+        # A request with first_reply or turn gets no sandbox: V3 runs no code of it.
+        sandbox = None if counted else adapters.SandboxAdapter(project_files=files)
         # The contract verification must hold candidates to: the caller runs
         # the program with these files on disk and no stdin.
         task_input_file = _task_input_file(files)
@@ -506,7 +508,9 @@ class V3PipelineService:
 
         # Generate self-tests (algorithmic tasks only) — used for sandbox verification
         self_tests = None
-        if task_type != "algorithmic":
+        if ctx.parse_only:
+            _record_stage(ctx, "self_tests", "no code runs for a request with first_reply or turn")
+        elif task_type != "algorithmic":
             _record_stage(ctx, "self_tests", "interactive task")
             emit("self_test_skip", "Interactive task — using compile smoke-test")
         elif _start_stage(ctx, "self_tests"):
@@ -650,7 +654,7 @@ class V3PipelineService:
         # transient LLM failure); a failed retry here must not downgrade an
         # existing good set to None. Interactive tasks repair against
         # compile-smoke.
-        if (task_type == "algorithmic" and ctx.stages["self_tests"]
+        if (task_type == "algorithmic" and ctx.stages["self_tests"] and not ctx.parse_only
                 and not (self_tests and self_tests.test_cases)):
             emit("self_test_gen", "Generating self-tests...")
             try:
@@ -771,7 +775,7 @@ class V3PipelineService:
                 failing_candidates=failing_for_refinement,
                 original_constraints=[],
                 llm_call=llm,
-                sandbox_run=sandbox,
+                sandbox_run=sandbox or parse_check.as_run(file_path),
                 embed_call=embed,
                 task_id=task_id,
                 **limit,
@@ -793,7 +797,7 @@ class V3PipelineService:
                     code=ref_result.winning_code, accepted=passed,
                     record=_evaluate_candidate(
                         file_path, ref_result.winning_code, passed,
-                        emit, task=_task),
+                        emit, task=_task, parse_only=ctx.parse_only),
                     phase="refinement", lens=refinement_lens)
                 if passed:
                     emit("refinement_pass",

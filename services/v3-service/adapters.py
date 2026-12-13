@@ -1261,8 +1261,11 @@ _INTERACTIVE_PY_RE = re.compile(
 
 
 
-def select_adapter(file_path: str, code: str) -> str:
-    """Which verifier can speak for this artifact. Capability, not keywords."""
+def select_adapter(file_path: str, code: str, parse_only: bool = False) -> str:
+    """Which verifier can speak for this artifact. Capability, not keywords.
+
+    `parse_only` is True for a request with first_reply or turn: V3 then
+    parses Python in its own process and checks no other language."""
     ext = (file_path or "").lower().rsplit(".", 1)
     ext = ("." + ext[-1]) if len(ext) == 2 else ""
     code = code or ""
@@ -1271,6 +1274,8 @@ def select_adapter(file_path: str, code: str) -> str:
         if _INTERACTIVE_PY_RE.search(code):
             return ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED
         return ADAPTER_PYTHON_COMPILE
+    if parse_only:
+        return ADAPTER_UNSUPPORTED
     if ext in (".js", ".mjs"):
         return ADAPTER_JAVASCRIPT_COMPILE
     if ext in (".jsx", ".tsx", ".ts"):

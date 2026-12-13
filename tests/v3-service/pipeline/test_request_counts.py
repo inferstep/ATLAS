@@ -4,6 +4,10 @@
 The real V3 service and the fake engine of test_stage_switches.py. A model
 call is one request that the fake engine receives on its chat route. The
 same request must send the same model calls to a fast and to a slow engine.
+
+V3 runs no code of these requests: its check is the parse check. In the
+`no_parse` flow the engine writes Python that does not parse, so no
+generated candidate passes.
 """
 import dataclasses
 import json
@@ -21,7 +25,7 @@ import adapters
 import main
 from stages import cxgx_gate
 import test_stage_switches
-from test_turn_stage import FIXED_PY, FixedSandbox
+from test_turn_stage import FIXED_PY, NO_PARSE_PY
 
 FakeEngine = test_stage_switches.FakeEngine
 post_generate = test_stage_switches.post_generate
@@ -31,14 +35,23 @@ flow = test_stage_switches.flow
 FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "testdata" / "turn_request.json"
 TURN = json.loads(FIXTURE.read_text())
 TASK = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin."}
-FIRST_CODE = "print(first)\n"
+# The first reply does not parse, so the parse check fails it.
+FIRST_CODE = "first = = 1\n"
+PARSE_ERROR = 'File "solution.py", line 1\nSyntaxError: invalid syntax'
 # The gates refused this reply, so the run does not leave early with it.
 FIRST_REPLY = {**TASK, "first_reply": {"code": FIRST_CODE, "gates_passed": False}}
 PR_COT = {**TURN, "turn": {**TURN["turn"], "start_stage": "pr_cot"}}
 REFINEMENT = {**TURN, "turn": {**TURN["turn"], "start_stage": "refinement"}}
 CANDIDATES = {**TURN, "turn": {**TURN["turn"], "start_stage": "candidates"}}
 DIFFERENT_APPROACH = "Use a different approach than the failed attempts"
-MODEL_STAGES = ("self_tests", "plansearch", "divsampling", "pr_cot", "refinement")
+MODEL_STAGES = ("plansearch", "divsampling", "pr_cot", "refinement")
+
+
+@pytest.fixture
+def no_parse(flow):
+    """The flow fixture, with an engine whose code does not parse."""
+    FakeEngine.code = NO_PARSE_PY
+    return flow
 
 
 def calls_by_stage():
@@ -92,13 +105,14 @@ def test_bad_limits_are_refused(flow, body):
 
 
 @pytest.mark.parametrize("body, expected", [
-    (FIRST_REPLY, {"self_tests": 1, "plansearch": 12, "pr_cot": 4}),
-    ({**FIRST_REPLY, "limits": {"candidates": 3}}, {"self_tests": 1, "plansearch": 5, "pr_cot": 4}),
-    (PR_COT, {"self_tests": 1, "pr_cot": 4}),
-    (REFINEMENT, {"self_tests": 1, "refinement": 6}),
-    (CANDIDATES, {"self_tests": 1, "plansearch": 7, "pr_cot": 4}),
+    (FIRST_REPLY, {"plansearch": 12, "pr_cot": 4}),
+    ({**FIRST_REPLY, "limits": {"candidates": 3}}, {"plansearch": 5, "pr_cot": 4}),
+    (PR_COT, {"pr_cot": 4}),
+    (REFINEMENT, {"refinement": 6}),
+    (CANDIDATES, {"plansearch": 7, "pr_cot": 4}),
 ], ids=["first_reply", "first_reply, 3 candidates", "pr_cot", "refinement", "candidates"])
-def test_engine_speed_does_not_change_the_calls(flow, body, expected):
+def test_engine_speed_does_not_change_the_calls(no_parse, body, expected):
+    flow = no_parse
     # This budget_ms is short enough to stop a run that obeys it.
     body = {**body, "budget_ms": 21000}
 
@@ -116,27 +130,19 @@ def test_engine_speed_does_not_change_the_calls(flow, body, expected):
     assert fast["phase_solved"] == "no_replacement"
 
 
-class LateSandbox:
-    """Fails all code until the engine has seen a prompt with `marker`. Then
-    it passes all code."""
-    marker = ""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        if any(LateSandbox.marker in r["user"] for r in FakeEngine.requests):
-            return True, "1\n", ""
-        return False, "", "boom"
-
-
 @pytest.mark.parametrize("marker, phase_solved", [
     (DIFFERENT_APPROACH, "phase1"),
     ("Code that FAILED:", "pr_cot"),
 ], ids=["a round 2 candidate passes", "a PR-CoT repair passes"])
 def test_engine_speed_does_not_change_a_passing_result(flow, monkeypatch, marker, phase_solved):
-    monkeypatch.setattr(adapters, "SandboxAdapter", LateSandbox)
-    monkeypatch.setattr(LateSandbox, "marker", marker)
+    chat = FakeEngine.do_POST
+
+    def write_code_that_parses_after_the_marker(handler):
+        seen = any(marker in r["user"] for r in FakeEngine.requests)
+        FakeEngine.code = FIXED_PY if seen else NO_PARSE_PY
+        chat(handler)
+
+    monkeypatch.setattr(FakeEngine, "do_POST", write_code_that_parses_after_the_marker)
 
     fast = outcome(post_generate(flow.url, FIRST_REPLY))
     fast_calls = calls_by_stage()
@@ -148,7 +154,7 @@ def test_engine_speed_does_not_change_a_passing_result(flow, monkeypatch, marker
     print(f"fast={dict(fast_calls)} slow={dict(slow_calls)} result={fast}")
     assert fast_calls == slow_calls
     assert fast == slow
-    assert (fast["phase_solved"], fast["passed"], fast["code"]) == (phase_solved, True, FakeEngine.code)
+    assert (fast["phase_solved"], fast["passed"], fast["code"]) == (phase_solved, True, FIXED_PY)
 
 
 # --- no clock -----------------------------------------------------------------
@@ -156,7 +162,8 @@ def test_engine_speed_does_not_change_a_passing_result(flow, monkeypatch, marker
 
 @pytest.mark.parametrize("body", [FIRST_REPLY, CANDIDATES, REFINEMENT],
                          ids=["first_reply", "candidates", "refinement"])
-def test_a_counted_request_has_no_clock(flow, monkeypatch, body):
+def test_a_counted_request_has_no_clock(no_parse, monkeypatch, body):
+    flow = no_parse
     post_generate(flow.url, body)
     calls_without_a_clock = calls_by_stage()
     FakeEngine.requests = []
@@ -208,7 +215,8 @@ def test_a_request_with_no_first_reply_and_no_turn_still_has_a_clock(flow):
 
 @pytest.mark.parametrize("body", [FIRST_REPLY, REFINEMENT], ids=["first_reply", "refinement"])
 @pytest.mark.parametrize("model_calls", [0, 1, 2, 4, 7, 11, 16, 40])
-def test_all_stages_share_one_count(flow, body, model_calls):
+def test_all_stages_share_one_count(no_parse, body, model_calls):
+    flow = no_parse
     frames = post_generate(flow.url, {**body, "limits": {"model_calls": model_calls}})
 
     print(f"model_calls={model_calls} received={dict(calls_by_stage())}")
@@ -221,8 +229,8 @@ def test_a_retry_counts(flow):
 
     post_generate(flow.url, {**FIRST_REPLY, "limits": {"model_calls": 2}})
 
-    # The refused attempt of the self-tests and its retry.
-    assert [r["stage"] for r in FakeEngine.requests] == ["self_tests", "self_tests"]
+    # The refused attempt of the first PlanSearch call and its retry.
+    assert [r["stage"] for r in FakeEngine.requests] == ["plansearch", "plansearch"]
 
 
 def test_no_model_call_ends_with_no_replacement(flow):
@@ -232,11 +240,10 @@ def test_no_model_call_ends_with_no_replacement(flow):
     assert outcome(frames) == {"phase_solved": "no_replacement", "passed": False, "code": "",
                                "candidates_tested": 1}
     reasons = skip_reasons(frames)
-    assert [reasons[name] for name in MODEL_STAGES] == ["no model call left"] * 5
+    assert [reasons[name] for name in MODEL_STAGES] == ["no model call left"] * 4
 
 
-def test_no_model_call_still_delivers_a_first_reply_that_passes(flow, monkeypatch):
-    monkeypatch.setattr(adapters, "SandboxAdapter", FixedSandbox)
+def test_no_model_call_still_delivers_a_first_reply_that_passes(flow):
     first_reply = {"code": FIXED_PY, "gates_passed": False}
 
     frames = post_generate(flow.url, {**TASK, "first_reply": first_reply, "limits": {"model_calls": 0}})
@@ -250,11 +257,11 @@ def test_no_model_call_still_delivers_a_first_reply_that_passes(flow, monkeypatc
 def test_the_last_call_goes_to_the_first_plan(flow, delay):
     FakeEngine.delay = delay
 
-    # One call for the self-tests and one for the constraints. Then 3 plans need a call each.
-    post_generate(flow.url, {**CANDIDATES, "limits": {"model_calls": 3}})
+    # One call for the constraints. Then 3 plans need a call each.
+    post_generate(flow.url, {**CANDIDATES, "limits": {"model_calls": 2}})
 
     plan_prompts = [r["user"] for r in FakeEngine.requests if "Based on these constraints" in r["user"]]
-    assert len(FakeEngine.requests) == 3
+    assert len(FakeEngine.requests) == 2
     assert len(plan_prompts) == 1
     # The first constraint set of the fake engine.
     assert "read every line" in plan_prompts[0]
@@ -269,7 +276,8 @@ def test_the_last_call_goes_to_the_first_plan(flow, delay):
     ({**FIRST_REPLY, "stages": {"sandbox_selection": False}}, 3, [1]),
     (CANDIDATES, 3, [1]),
 ], ids=["start values", "3 candidates", "sandbox_selection off", "candidates turn"])
-def test_a_round_has_at_most_3_candidates(flow, monkeypatch, body, candidates_tested, rounds):
+def test_a_round_has_at_most_3_candidates(no_parse, monkeypatch, body, candidates_tested, rounds):
+    flow = no_parse
     allocate = cxgx_gate.allocate
     monkeypatch.setattr(cxgx_gate, "allocate", lambda **kwargs: dataclasses.replace(allocate(**kwargs), k=8))
 
@@ -281,7 +289,8 @@ def test_a_round_has_at_most_3_candidates(flow, monkeypatch, body, candidates_te
 
 @pytest.mark.parametrize("stages, generator", [({}, "plansearch"), ({"plansearch": False}, "divsampling")],
                          ids=["plansearch", "divsampling"])
-def test_round_2_shows_the_failed_candidates_of_round_1(flow, stages, generator):
+def test_round_2_shows_the_failed_candidates_of_round_1(no_parse, stages, generator):
+    flow = no_parse
     frames = post_generate(flow.url, {**FIRST_REPLY, "stages": stages})
 
     # Round 1 ends with the PR-CoT repairs, so round 2 is each later request.
@@ -293,7 +302,7 @@ def test_round_2_shows_the_failed_candidates_of_round_1(flow, stages, generator)
     for prompt in [r["user"] for r in round_2]:
         assert FIRST_CODE in prompt
         assert prompt.count(FakeEngine.code) == 2
-        assert prompt.count("Error:\nboom") == 3
+        assert prompt.count("Error:\n" + PARSE_ERROR) == 3
         assert DIFFERENT_APPROACH in prompt.splitlines()
     # Round 2 tests its own 3 candidates only, and the run falls back one time.
     assert events_named(frames, "sandbox_test")[-1]["candidates"] == 3
@@ -314,7 +323,8 @@ def test_round_2_shows_the_failed_candidates_of_round_1(flow, stages, generator)
     ({**PR_COT, "limits": {"repairs": 0}}, 0, 0, "not the stage of the turn"),
 ], ids=["start values", "0 repairs", "1 repair", "5 repairs", "pr_cot off", "refinement turn, 0 repairs",
         "pr_cot turn, 0 repairs"])
-def test_both_repair_stages_share_the_repairs(flow, body, pr_cot_calls, refinement_calls, refinement_reason):
+def test_both_repair_stages_share_the_repairs(no_parse, body, pr_cot_calls, refinement_calls, refinement_reason):
+    flow = no_parse
     frames = post_generate(flow.url, {"stages": {}, **body})
 
     calls = calls_by_stage()
@@ -325,7 +335,8 @@ def test_both_repair_stages_share_the_repairs(flow, body, pr_cot_calls, refineme
 # --- one count for each request -----------------------------------------------
 
 
-def test_a_closed_connection_stops_the_calls_of_its_run_only(flow):
+def test_a_closed_connection_stops_the_calls_of_its_run_only(no_parse):
+    flow = no_parse
     FakeEngine.delay = 1.0
     host, port = flow.url.removeprefix("http://").removesuffix("/v3/generate").split(":")
     body = json.dumps(FIRST_REPLY).encode()
@@ -345,13 +356,14 @@ def test_a_closed_connection_stops_the_calls_of_its_run_only(flow):
     FakeEngine.requests = []
     FakeEngine.delay = 0.0
     post_generate(flow.url, FIRST_REPLY)
-    assert len(FakeEngine.requests) == 17
+    assert len(FakeEngine.requests) == 16
 
 
-def test_two_requests_at_the_same_time_do_not_share_a_count(flow):
+def test_two_requests_at_the_same_time_do_not_share_a_count(no_parse):
+    flow = no_parse
     FakeEngine.delay = 0.05
     # Just enough calls for one run.
-    body = {**FIRST_REPLY, "limits": {"model_calls": 17}}
+    body = {**FIRST_REPLY, "limits": {"model_calls": 16}}
     clients = [threading.Thread(target=post_generate, args=(flow.url, body)) for _ in range(2)]
 
     for client in clients:
@@ -360,4 +372,4 @@ def test_two_requests_at_the_same_time_do_not_share_a_count(flow):
         client.join()
 
     calls_of_each_run = Counter(r["invocation_id"] for r in FakeEngine.requests)
-    assert sorted(calls_of_each_run.values()) == [17, 17]
+    assert sorted(calls_of_each_run.values()) == [16, 16]
