@@ -45,7 +45,7 @@ func main() {
 	<-stop
 }
 
-// The recorder keeps each request body that reaches the engine, and the status of each endpoint reply.
+// The recorder keeps each POST body that reaches the engine, and the status of each endpoint reply.
 type recorder struct {
 	dir     string
 	mu      sync.Mutex
@@ -54,6 +54,10 @@ type recorder struct {
 
 func (rec *recorder) bodies(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			next.ServeHTTP(w, r)
+			return
+		}
 		body, _ := io.ReadAll(r.Body) // The script reports an unreadable body itself.
 		rec.mu.Lock()
 		rec.engined++

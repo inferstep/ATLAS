@@ -167,8 +167,9 @@ def test_the_text_is_kept_under_one_name_and_a_run_that_made_none_fails():
     assert download["with"] == {"name": "weekly-cleanup", "path": "${{ runner.temp }}/weekly-cleanup"}
 
 
-def test_the_go_of_the_weekly_cleanup_is_the_go_of_the_go_test_jobs():
-    (mine,) = [step["with"] for step in steps(CLEANUP, "text") if step.get("uses", "").startswith("actions/setup-go@")]
+@pytest.mark.parametrize("name, job", [(CLEANUP, "text"), ("client-smoke.yml", "run")])
+def test_the_go_of_a_scheduled_workflow_is_the_go_of_the_go_test_jobs(name, job):
+    (mine,) = [step["with"] for step in steps(name, job) if step.get("uses", "").startswith("actions/setup-go@")]
     tests = yaml.safe_load(text("test.yml"))["jobs"]
     theirs = {step["with"]["go-version"] for job in tests.values() for step in job.get("steps", []) if step.get("uses", "").startswith("actions/setup-go@")}
     assert theirs == {mine["go-version"]}

@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -28,5 +29,20 @@ func TestClientSmokeEngineChecksTheToolResultBeforeItAnswers(t *testing.T) {
 	_, missing := postChat(t, server, "Bearer client", []byte(task+call+`,{"role":"tool","tool_call_id":"call_smoke","content":"1: violet"}]}`))
 	if !strings.Contains(missing, clientsmoke.Missing) {
 		t.Fatalf("reply to a wrong tool result = %s", missing)
+	}
+}
+
+// The chat handler probes GET /health of the engine when a session is busy.
+func TestClientSmokeEngineAnswersTheHealthProbe(t *testing.T) {
+	engine := httptest.NewServer(clientsmoke.Script{})
+	t.Cleanup(engine.Close)
+
+	reply, err := http.Get(engine.URL + "/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reply.Body.Close()
+	if reply.StatusCode != http.StatusOK {
+		t.Fatalf("GET /health = %d, want 200", reply.StatusCode)
 	}
 }
