@@ -467,6 +467,8 @@ The second replay did the three points of the first replay: the replay with seed
 
 The repair is decided: the endpoint stops a streamed reply when the engine has generated 1,000 tokens more than it delivered, and repairs it as a loop.
 The switch of this check (`SilentChecks`) is off until a measurement shows a gain.
+With more than one engine slot, the check reads the slot that the endpoint names for an agent turn (`id_slot`).
+It is inactive for an engine call with no named slot on an engine with more than one slot.
 
 The check reads the token count of the slot. It does not read which request the slot holds. With one slot this is correct at the engine commit `1579b025`, for two reasons from the engine source (`tools/server/server-context.cpp`):
 
