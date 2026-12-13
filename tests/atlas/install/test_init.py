@@ -181,6 +181,35 @@ def test_hand_written_settings_recover_with_key_new(atlas_root, capsys):
     assert capsys.readouterr().out.encode() == client
 
 
+def test_key_new_names_the_chmod_fix_for_a_loose_secrets_dir_of_the_user(atlas_root, capsys):
+    """A 0755 secrets/ of your own: the refusal ends with the chmod that corrects it, and no key is written."""
+    secrets = atlas_root / "secrets"
+    secrets.mkdir()
+    secrets.chmod(0o755)
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {secrets} must be a private directory with mode 0700. Fix: chmod 700 {secrets}\n")
+    assert not (secrets / "endpoint-key").exists()
+
+
+def test_key_new_names_the_chown_fix_for_a_loose_secrets_dir_of_another_owner(
+        atlas_root, monkeypatch, capsys):
+    """A 0755 secrets/ of another uid, as Docker makes it: the refusal names the chown and chmod fix."""
+    secrets = atlas_root / "secrets"
+    secrets.mkdir()
+    secrets.chmod(0o755)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+
+    assert key_command.main(["--new"]) == 1
+
+    error = capsys.readouterr().err
+    assert (f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {secrets} && chmod 700 {secrets}") in error
+    assert not (secrets / "endpoint-key").exists()
+
+
 def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
     assert init.main(["--yes", "--skip-download"]) == 0
     directory = atlas_root / "secrets"
