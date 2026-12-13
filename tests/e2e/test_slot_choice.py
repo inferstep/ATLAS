@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not os.path.exists(ENDPOINT_BINARY), reason="the
 
 
 class FakeEngine(BaseHTTPRequestHandler):
-    """Answers as an engine with two slots. It runs a call on the slot that the request asks for, or on slot 0."""
+    """Answers as an engine. It runs a call on the slot that the request asks for, or on slot 0."""
 
     def do_GET(self):
         self.reply({"total_slots": 2})
@@ -53,7 +53,8 @@ class FakeEngine(BaseHTTPRequestHandler):
         """Keep the test output free of request lines."""
 
 
-def test_rows_of_the_four_scenarios(tmp_path):
+@pytest.mark.parametrize("slots", [2, 4])
+def test_rows_of_the_six_scenarios(tmp_path, slots):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     engine.lock, engine.calls, engine.erased = threading.Lock(), 0, []
     engine.log = (tmp_path / "engine.log").open("w")
@@ -62,7 +63,7 @@ def test_rows_of_the_four_scenarios(tmp_path):
     subprocess.run(
         [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
          "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
-         "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl")],
+         "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", str(slots)],
         cwd=REPO, check=True, timeout=120)
     engine.shutdown()
 
@@ -72,9 +73,14 @@ def test_rows_of_the_four_scenarios(tmp_path):
         [("S1", "agent", "A")] * 3 + [("S1", "title", "A")]
         + [("S2", "agent", "A")] * 3 + [("S2", "title", "A")] + [("S2", "agent", "B")] * 3 + [("S2", "title", "B")]
         + [("S3", "agent", "A")] * 4 + [("S3", "title", "A")]
-        + [("S4", "agent", "A")] * 3 + [("S4", "agent", "B")] * 3)
+        + [("S4", "agent", "A")] * 3 + [("S4", "agent", "B")] * 3
+        + [("S5", "agent", "A")] * 3 + [("S5", "agent", "B")] * 3
+        + [("S6", "agent", "A")] * 3 + [("S6", "agent", "B")] * 3)
     assert {row["slot"] for row in rows if row["call"] == "title"} == {1}
-    assert {row["slot"] for row in rows if row["call"] == "agent"} == {0}
+    assert {row["slot"] for row in rows if row["call"] == "agent" and row["scenario"] != "S6"} == {0}
+    # S6 names the slot of each session: slot 0 for A and the last slot for B.
+    s6 = [(row["session"], row["requested_slot"], row["slot"]) for row in rows if row["scenario"] == "S6" and row["call"] == "agent"]
+    assert sorted(s6) == [("A", 0, 0)] * 3 + [("B", slots - 1, slots - 1)] * 3
     assert {row["cache_n"] for row in rows if row["call"] != "total"} == {10}
-    assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S1", "S2", "S3", "S4"]
-    assert engine.erased == ["/slots/0?action=erase", "/slots/1?action=erase"] * 4
+    assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S1", "S2", "S3", "S4", "S5", "S6"]
+    assert engine.erased == [f"/slots/{slot}?action=erase" for slot in range(slots)] * 6

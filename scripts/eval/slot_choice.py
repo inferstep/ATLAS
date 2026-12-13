@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Measure the engine slot of each call of a client session through atlas-endpoint.
 
-One run starts the atlas-endpoint binary, sends four scenarios and writes one JSON row
+One run starts the atlas-endpoint binary, sends six scenarios and writes one JSON row
 for each engine call: the slot, the reused prompt tokens, the engine times and the wall time.
 Run it once with a binary that has the agent slot switch on and once with the switch off.
-The report docs/reports/4.0/agent-slot-choice.md gives the rule that reads the rows.
+The report docs/reports/4.0/agent-slot-choice.md gives the rule that reads the rows of S1 to S4,
+and docs/reports/4.0/agent-slot-two-sessions.md the rule that reads the rows of S5 and S6.
 
 A recorder stands between the endpoint and the engine and copies each reply. The slot of a
 call is not in the reply, so the script reads it from the engine log, by the prompt time.
@@ -20,6 +21,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -137,8 +139,8 @@ class Recorder(BaseHTTPRequestHandler):
 class Client:
     """Sends the requests of a coding client to the endpoint."""
 
-    def __init__(self, endpoint_url, key):
-        self.endpoint_url, self.key, self.run_id = endpoint_url, key, ""
+    def __init__(self, endpoint_url, key, slots):
+        self.endpoint_url, self.key, self.slots, self.run_id = endpoint_url, key, slots, ""
 
     def send(self, session, body):
         headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json",
@@ -182,22 +184,44 @@ def alternating_sessions(client):
         client.turn("B", results)
 
 
-SCENARIOS = {"S1": one_session, "S2": second_session, "S3": compacted_session, "S4": alternating_sessions}
+def three_agent_turns(client, session, named_slot):
+    """Three agent turns in sequence, with no title. A named slot goes into id_slot of each request."""
+    for results in range(3):
+        body = agent_request(client.run_id, session, results)
+        if named_slot is not None:
+            body["id_slot"] = named_slot
+        client.send(session, body)
 
 
-def erase_slots(engine):
-    """Erase the prompt cache of the two slots. The engine permits this only with --slot-save-path."""
-    for slot in (0, 1):
+def same_time_sessions(client, slot_a=None, slot_b=None):
+    """Sessions A and B start at the same time, each in its own thread."""
+    with ThreadPoolExecutor(2) as pool:
+        turns = [pool.submit(three_agent_turns, client, "A", slot_a), pool.submit(three_agent_turns, client, "B", slot_b)]
+        for done in turns:
+            done.result()  # Stop the run when a session failed.
+
+
+def same_time_own_slots(client):
+    same_time_sessions(client, slot_a=0, slot_b=client.slots - 1)
+
+
+SCENARIOS = {"S1": one_session, "S2": second_session, "S3": compacted_session, "S4": alternating_sessions,
+             "S5": same_time_sessions, "S6": same_time_own_slots}
+
+
+def erase_slots(engine, slots):
+    """Erase the prompt cache of each slot. The engine permits this only with --slot-save-path."""
+    for slot in range(slots):
         urlopen(Request(f"{engine}/slots/{slot}?action=erase", data=b""), timeout=60).close()
 
 
-def start_endpoint(binary, engine_url, folder):
-    """Start atlas-endpoint for an engine with two slots. Return the process, its URL and the client key."""
+def start_endpoint(binary, engine_url, slots, folder):
+    """Start atlas-endpoint for an engine with `slots` slots. Return the process, its URL and the client key."""
     key = secrets.token_urlsafe(24)
     (folder / "endpoint-key").write_text(key, encoding="utf-8")
     with ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as probe:
         port = probe.server_address[1]  # A free port. The probe closes before the endpoint takes it.
-    env = dict(os.environ, HOME=str(folder), ATLAS_INFERENCE_URL=engine_url, ATLAS_PARALLEL_SLOTS="2",
+    env = dict(os.environ, HOME=str(folder), ATLAS_INFERENCE_URL=engine_url, ATLAS_PARALLEL_SLOTS=str(slots),
                ATLAS_ENDPOINT_KEY_FILE=str(folder / "endpoint-key"), ATLAS_SERVICE_TOKEN_FILE=str(folder / "no-token"),
                ATLAS_PROXY_HOST="127.0.0.1", ATLAS_PROXY_PORT=str(port))
     with (folder / "endpoint.log").open("w") as log:
@@ -228,7 +252,8 @@ def add_slots(rows, log_text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--endpoint-binary", required=True)
-    parser.add_argument("--engine", required=True, help="URL of the engine, with two slots and no key")
+    parser.add_argument("--engine", required=True, help="URL of the engine, with no key")
+    parser.add_argument("--slots", type=int, default=2, help="slot count of the engine")
     parser.add_argument("--engine-log", required=True, type=Path, help="file that follows the log of the engine")
     parser.add_argument("--out", required=True, type=Path, help="JSON Lines file for the rows")
     args = parser.parse_args()
@@ -238,12 +263,12 @@ def main():
     threading.Thread(target=recorder.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory() as folder:
         endpoint, endpoint_url, key = start_endpoint(
-            args.endpoint_binary, f"http://127.0.0.1:{recorder.server_address[1]}", Path(folder))
+            args.endpoint_binary, f"http://127.0.0.1:{recorder.server_address[1]}", args.slots, Path(folder))
         try:
-            client = Client(endpoint_url, key)
+            client = Client(endpoint_url, key, args.slots)
             totals = []
             for name, scenario in SCENARIOS.items():
-                erase_slots(recorder.engine)
+                erase_slots(recorder.engine, args.slots)
                 client.run_id = secrets.token_hex(4)
                 recorder.scenario, recorder.scenario_started = name, time.monotonic()
                 scenario(client)
