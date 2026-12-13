@@ -16,6 +16,7 @@ from atlas.commands.doctor import CheckResult
 
 START = "Run `atlas serve`."
 SEE_LOGS = f"To see the cause, run `{connect.LOGS_COMMAND}`."
+V3_HEALTH_CHECK = "health/v3"
 V3_LOGS_COMMAND = "atlas compose --profile endpoint logs v3-service"
 SEE_V3_LOGS = f"To see the cause, run `{V3_LOGS_COMMAND}`."
 READY_TIMEOUT_S = 5
@@ -48,12 +49,12 @@ def check_v3(atlas_root: str) -> CheckResult:
     try:
         with connect.OPENER.open(url, timeout=READY_TIMEOUT_S) as reply:
             if reply.status == 200:
-                return CheckResult("health/v3", "pass", "ok")
-            return CheckResult("health/v3", "fail", f"GET {url} gave HTTP {reply.status}.", SEE_V3_LOGS)
+                return CheckResult(V3_HEALTH_CHECK, "pass", "ok")
+            return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave HTTP {reply.status}.", SEE_V3_LOGS)
     except urllib.error.HTTPError as error:
-        return CheckResult("health/v3", "fail", f"GET {url} gave HTTP {error.code}.", SEE_V3_LOGS)
+        return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave HTTP {error.code}.", SEE_V3_LOGS)
     except (OSError, http.client.HTTPException):
-        return CheckResult("health/v3", "fail", f"GET {url} gave no answer.", START)
+        return CheckResult(V3_HEALTH_CHECK, "fail", f"GET {url} gave no answer.", START)
 
 
 def check_ready(atlas_root: str) -> CheckResult:
