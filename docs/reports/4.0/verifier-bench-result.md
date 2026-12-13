@@ -46,8 +46,10 @@ Each hash is the same as the hash in the run record.
 ## Step B
 
 Step B uses the 218 outputs with the result statement: 47 good outputs and 171 bad outputs.
-An output that arm h "sends" goes to more stages. An output that it does not send is delivered.
+An output that arm h "sends" goes to more stages.
 Arm h sends an output that the gate finds, or an output with a self-check score below the threshold −6.97.
+Line 3 counts an output as delivered when its self-check score is at or above the threshold, also when the gate finds it.
+This is the registered reading of line 3 ("The registered comparison" in the [registration](verifier-bench-registration.md)). For arm h, line 3 counts 107 outputs: the 106 outputs that arm h does not send, and 1 bad output that the gate finds.
 The free facts keep the cut of the run, 3 failure signs, in each draw. At that cut, they send 17 of the 171 bad outputs.
 
 | Line | Limit | Arm h | Self-check alone | Arm h, tool calls only (decides nothing) |

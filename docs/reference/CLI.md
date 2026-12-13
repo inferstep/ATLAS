@@ -602,6 +602,7 @@ Run `atlas key --new` to replace it. Update clients that store a copy of the old
 ## Connect a coding client
 
 `atlas connect <client>` gives the data that a coding client needs to use the ATLAS endpoint.
+The guide [Use ATLAS with a client](../guides/USE_WITH_A_CLIENT.md) shows the steps from the install to the first task.
 Start ATLAS with `atlas serve` first, because the command reads the context limit that the endpoint serves. Only `--remove` works without the endpoint.
 Run the command from the installation directory. The client name selects a profile in `services/proxy/profiles/clients/`.
 An unknown name gives the list of the known clients. The clients now are `opencode` (OpenCode 2.2.7) and `crush` (Crush 1.0.0).

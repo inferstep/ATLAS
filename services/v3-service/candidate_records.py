@@ -92,7 +92,7 @@ def _candidate_by_index(candidates: List[Dict[str, Any]], index: int) -> Optiona
     return next((c for c in candidates if c.get("index") == index), None)
 
 
-def _ensure_delivered_evidence(result, *, file_path, problem):
+def _ensure_delivered_evidence(result, *, file_path, problem, parse_only=False):
     """Every successful exit describes THE BYTES IT RETURNS.
 
     Not every exit runs the structured evaluation on the artifact it hands
@@ -121,7 +121,7 @@ def _ensure_delivered_evidence(result, *, file_path, problem):
     record = result.get("evidence_record")
     if not record or record.get("candidate_content_hash") != contract.content_hash(code):
         record = adapters.contract_record(
-            adapter=adapters.select_adapter(file_path, code),
+            adapter=adapters.select_adapter(file_path, code, parse_only),
             accepted=bool(result.get("passed")),
             contract_id=task["contract_id"],
             contract_version=task["contract_version"],

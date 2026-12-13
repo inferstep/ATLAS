@@ -10,10 +10,9 @@ import json
 import threading
 import urllib.request
 
-import adapters
 import main
 import test_stage_switches
-from test_turn_stage import FIXED_PY, FixedSandbox
+from test_turn_stage import FIXED_PY
 
 FakeEngine = test_stage_switches.FakeEngine
 post_generate = test_stage_switches.post_generate
@@ -22,8 +21,9 @@ flow = test_stage_switches.flow
 
 MARKER = "zq-reasoning-marker-7141"
 TASK = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin."}
-# The gates refused this reply, so the run does not leave early with it.
-FIRST_REPLY = {**TASK, "first_reply": {"code": "print(first)\n", "gates_passed": False}}
+# The gates refused this reply, so the run does not leave early with it. The
+# reply does not parse, so V3 does not deliver it.
+FIRST_REPLY = {**TASK, "first_reply": {"code": "first = = 1\n", "gates_passed": False}}
 
 
 def events_named(frames, stage):
@@ -33,8 +33,8 @@ def events_named(frames, stage):
 def test_the_reasoning_arrives_while_the_engine_still_waits(flow):
     FakeEngine.reasoning = MARKER
     FakeEngine.hold = threading.Event()
-    # One model call: the self-tests.
-    body = {**FIRST_REPLY, "limits": {"model_calls": 1}}
+    # One model call: the first candidate of DivSampling.
+    body = {**FIRST_REPLY, "stages": {"plansearch": False}, "limits": {"model_calls": 1}}
     request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
     stages_of_the_call = []
@@ -62,8 +62,7 @@ def test_the_reasoning_arrives_while_the_engine_still_waits(flow):
     assert stages_of_the_call == ["llm_start", "reasoning_token", "token", "llm_end"]
 
 
-def test_the_reasoning_changes_no_token_and_no_code(flow, monkeypatch):
-    monkeypatch.setattr(adapters, "SandboxAdapter", FixedSandbox)
+def test_the_reasoning_changes_no_token_and_no_code(flow):
     FakeEngine.code = FIXED_PY
 
     without_reasoning = post_generate(flow.url, FIRST_REPLY)

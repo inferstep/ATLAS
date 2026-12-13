@@ -68,8 +68,7 @@ func summarizePayload(ev proxyclient.Envelope) string {
 		return fmt.Sprintf("%s  %v%s",
 			mark, ev.Payload["name"], dur)
 	case proxyclient.EvtMetric:
-		return fmt.Sprintf("%v = %v",
-			ev.Payload["name"], ev.Payload["value"])
+		return metricDetail(ev.Payload)
 	case proxyclient.EvtError:
 		return truncateAny(ev.Payload["message"], 80)
 	case proxyclient.EvtStageEnd:
@@ -96,6 +95,22 @@ func summarizePayload(ev proxyclient.Envelope) string {
 		return termtext.Truncate(d, 80)
 	}
 	return ""
+}
+
+// metricDetail gives the text of a metric event. A record of the 4.0 endpoint
+// has record_type and no name or value, so the line shows the fields it has.
+func metricDetail(payload map[string]interface{}) string {
+	recordType, isRecord := payload["record_type"]
+	if !isRecord {
+		return fmt.Sprintf("%v = %v", payload["name"], payload["value"])
+	}
+	parts := []string{fmt.Sprint(recordType)}
+	for _, key := range []string{"gate", "decision", "check", "passed", "attempt", "candidate_id", "target_id", "p"} {
+		if value, present := payload[key]; present {
+			parts = append(parts, fmt.Sprintf("%s %v", key, value))
+		}
+	}
+	return strings.Join(parts, "  ")
 }
 
 func truncateAny(v interface{}, n int) string {

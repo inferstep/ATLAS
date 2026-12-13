@@ -18,6 +18,16 @@ import pytest
 from atlas.commands import init, model_registry, tier
 from atlas.commands import key as key_command
 
+# The end of the output for each backend that runs the engine in Docker.
+NEXT_STEPS_WITH_DOCKER = (
+    "  1. atlas tier fit --write     # size the runtime for this model + GPU (tier presets are VRAM-band defaults)\n"
+    "  2. atlas serve                # start the endpoint and show the connection data\n"
+    "  3. atlas connect opencode --write   # in a second terminal: connect a coding client\n"
+    "  4. atlas doctor               # verify install health\n"
+    "\n"
+    "  See docs/guides/USE_WITH_A_CLIENT.md for the full walkthrough.\n"
+)
+
 
 # The wizard refuses on a CPU-only host (PC-054), and CI runners have no GPU.
 # So every test starts from this GPU host; tests about other hardware patch
@@ -181,6 +191,35 @@ def test_hand_written_settings_recover_with_key_new(atlas_root, capsys):
     assert capsys.readouterr().out.encode() == client
 
 
+def test_key_new_names_the_chmod_fix_for_a_loose_secrets_dir_of_the_user(atlas_root, capsys):
+    """A 0755 secrets/ of your own: the refusal ends with the chmod that corrects it, and no key is written."""
+    secrets = atlas_root / "secrets"
+    secrets.mkdir()
+    secrets.chmod(0o755)
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {secrets} must be a private directory with mode 0700. Fix: chmod 700 {secrets}\n")
+    assert not (secrets / "endpoint-key").exists()
+
+
+def test_key_new_names_the_chown_fix_for_a_loose_secrets_dir_of_another_owner(
+        atlas_root, monkeypatch, capsys):
+    """A 0755 secrets/ of another uid, as Docker makes it: the refusal names the chown and chmod fix."""
+    secrets = atlas_root / "secrets"
+    secrets.mkdir()
+    secrets.chmod(0o755)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+
+    assert key_command.main(["--new"]) == 1
+
+    error = capsys.readouterr().err
+    assert (f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {secrets} && chmod 700 {secrets}") in error
+    assert not (secrets / "endpoint-key").exists()
+
+
 def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
     assert init.main(["--yes", "--skip-download"]) == 0
     directory = atlas_root / "secrets"
@@ -274,7 +313,8 @@ def test_json_output_describes_the_selected_gpu(atlas_root, monkeypatch, capsys)
     assert payload["gpu"] == {"vendor": "amd", "name": "AMD Radeon RX 7900 XTX",
                               "vram_gb": 24.0, "index": 0, "compute_target": None}
     assert payload["backend"] == "rocm"
-    assert "docker-compose.rocm.yml up -d" in output.err
+    assert NEXT_STEPS_WITH_DOCKER in output.err
+    assert "docker compose" not in output.err
 
 
 def test_json_output_without_a_gpu_list_has_no_gpu_and_an_unknown_backend(atlas_root, capsys):
@@ -286,7 +326,8 @@ def test_json_output_without_a_gpu_list_has_no_gpu_and_an_unknown_backend(atlas_
     payload = json.loads(output.out)
     assert payload["gpu"] is None
     assert payload["backend"] == "unknown"
-    assert "  2. docker compose up -d        # bring up the stack" in output.err
+    assert NEXT_STEPS_WITH_DOCKER in output.err
+    assert "docker compose" not in output.err
 
 
 def test_the_backend_flag_decides_the_json_backend_and_the_next_steps(atlas_root, monkeypatch, capsys):
@@ -299,7 +340,22 @@ def test_the_backend_flag_decides_the_json_backend_and_the_next_steps(atlas_root
     output = capsys.readouterr()
     payload = json.loads(output.out)
     assert payload["backend"] == "vulkan"
-    assert "docker-compose.vulkan.yml up -d" in output.err
+    assert NEXT_STEPS_WITH_DOCKER in output.err
+    assert "docker compose" not in output.err
+
+
+def test_the_next_steps_for_metal_start_the_native_engine_before_the_endpoint(atlas_root, capsys):
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--json", "--backend", "metal"])
+
+    assert rc == 0
+    steps = capsys.readouterr().err
+    assert "  1. ./scripts/install/atlas-setup-macos.sh " in steps
+    assert "  2. ./scripts/install/atlas-llama-macos.sh " in steps
+    assert "  3. atlas serve " in steps
+    assert "  4. atlas connect opencode --write " in steps
+    assert "  5. atlas doctor " in steps
+    assert steps.endswith("  See docs/guides/USE_WITH_A_CLIENT.md for the full walkthrough.\n")
+    assert "docker compose" not in steps
 
 
 def test_dry_run_prints_the_json_summary_but_not_the_next_steps(atlas_root, capsys):
@@ -318,7 +374,7 @@ def test_without_the_json_flag_the_run_ends_with_the_next_steps(atlas_root, caps
     rc = init.main(["--yes", "--skip-download", "--no-color"])
 
     assert rc == 0
-    assert capsys.readouterr().out.endswith("  4. atlas                      # show the endpoint state and the commands\n")
+    assert capsys.readouterr().out.endswith(NEXT_STEPS_WITH_DOCKER)
 
 
 def test_image_tag_and_ghcr_owner_flags_land_in_env(atlas_root):

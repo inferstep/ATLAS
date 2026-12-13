@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 
-import adapters
 from stage_telemetry import STAGES
 import test_stage_switches
 
@@ -28,19 +27,10 @@ FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "tes
 REQUEST = json.loads(FIXTURE.read_text())
 FIRST, LAST = REQUEST["turn"]["failures"]
 FIXED_PY = "import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n"
+# Python that does not parse: the parse check of V3 fails it.
+NO_PARSE_PY = "total = = 1\n"
 DIFFERENT_APPROACH = "Use a different approach than the failed attempts"
-
-
-class FixedSandbox:
-    """Passes FIXED_PY and fails all other code."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        if code == FIXED_PY:
-            return True, "6\n", ""
-        return False, "", "boom"
+NO_RUN = "no code runs for a request with first_reply or turn"
 
 
 def turn_request(start_stage, **fields):
@@ -64,15 +54,14 @@ def stage_outcomes(frames):
 
 
 @pytest.mark.parametrize("repair_passes", [True, False], ids=["repair passes", "no repair passes"])
-def test_a_pr_cot_turn_repairs_the_last_failure(flow, monkeypatch, repair_passes):
-    monkeypatch.setattr(adapters, "SandboxAdapter", FixedSandbox)
-    FakeEngine.code = FIXED_PY if repair_passes else 'print("still wrong")\n'
+def test_a_pr_cot_turn_repairs_the_last_failure(flow, repair_passes):
+    FakeEngine.code = FIXED_PY if repair_passes else NO_PARSE_PY
 
     frames = post_generate(flow.url, turn_request("pr_cot"))
 
     kind, response = frames[-1]
     assert kind == "result"
-    assert engine_stages() == {"self_tests", "pr_cot"}
+    assert engine_stages() == {"pr_cot"}
     failed_code_prompts = [p for p in prompts_of("pr_cot") if "Code that FAILED:" in p]
     assert failed_code_prompts
     for prompt in failed_code_prompts:
@@ -86,12 +75,14 @@ def test_a_pr_cot_turn_repairs_the_last_failure(flow, monkeypatch, repair_passes
 
 
 def test_the_shared_refinement_turn_gives_each_failure_to_the_refinement_loop(flow):
-    # The file as it is: failing sandbox, so no refined code passes.
+    # The file as it is. The refined code does not parse, so it does not pass.
+    FakeEngine.code = NO_PARSE_PY
+
     frames = post_generate(flow.url, json.loads(FIXTURE.read_text()))
 
     kind, response = frames[-1]
     assert kind == "result"
-    assert engine_stages() == {"self_tests", "refinement"}
+    assert engine_stages() == {"refinement"}
     analysis_prompts = [p for p in prompts_of("refinement") if "Analyze these failures:" in p]
     assert analysis_prompts
     for prompt in analysis_prompts:
@@ -103,26 +94,26 @@ def test_the_candidate_request_of_the_proxy_runs_its_start_stage(flow):
     request = json.loads(FIXTURE.with_name("candidate_request.json").read_text())
     assert {"project_context", "turn", "limits"} <= set(request)
     assert request["turn"]["start_stage"] == "refinement"
+    FakeEngine.code = NO_PARSE_PY
 
     frames = post_generate(flow.url, request)
 
     kind, response = frames[-1]
     assert kind == "result"
-    assert engine_stages() == {"self_tests", "refinement"}
+    assert engine_stages() == {"refinement"}
     analysis_prompts = [p for p in prompts_of("refinement") if "Analyze these failures:" in p]
     assert len(analysis_prompts) == request["limits"]["repairs"]
     assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
 
 
-def test_a_refinement_turn_that_passes_returns_the_refined_code(flow, monkeypatch):
-    monkeypatch.setattr(adapters, "SandboxAdapter", FixedSandbox)
+def test_a_refinement_turn_that_passes_returns_the_refined_code(flow):
     FakeEngine.code = FIXED_PY
 
     frames = post_generate(flow.url, turn_request("refinement"))
 
     kind, response = frames[-1]
     assert kind == "result"
-    assert engine_stages() == {"self_tests", "refinement"}
+    assert engine_stages() == {"refinement"}
     assert (response["phase_solved"], response["passed"], response["code"]) == ("refinement", True, FIXED_PY)
 
 
@@ -132,12 +123,14 @@ def test_a_repair_turn_records_each_stage_that_it_skips(flow, start_stage):
 
     assert stage_outcomes(frames) == {
         **{name: "not the stage of the turn" for name in STAGES},
-        "probe": "switched off", "self_tests": "ran", start_stage: "ran"}
+        "probe": "switched off", "self_tests": NO_RUN, start_stage: "ran"}
 
 
 @pytest.mark.parametrize("stages, generator", [({}, "plansearch"), ({"plansearch": False}, "divsampling")],
                          ids=["plansearch", "divsampling"])
 def test_a_candidates_turn_generates_3_new_candidates_away_from_the_failures(flow, stages, generator):
+    FakeEngine.code = NO_PARSE_PY
+
     frames = post_generate(flow.url, turn_request("candidates", stages=stages))
 
     kind, response = frames[-1]
@@ -153,13 +146,12 @@ def test_a_candidates_turn_generates_3_new_candidates_away_from_the_failures(flo
     outcome = stage_outcomes(frames)
     assert [outcome[name] for name in ("probe", "early_exit", "allocation")] == ["not the stage of the turn"] * 3
     assert outcome["sandbox_selection"] == "ran"
-    # The sandbox fails each candidate, so repair runs, as in a first request.
+    # The parse check fails each candidate, so repair runs, as in a first request.
     assert "pr_cot" in engine_stages()
     assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
 
 
-def test_a_turn_that_ends_on_the_old_bytes_gets_no_replacement(flow, monkeypatch):
-    monkeypatch.setattr(adapters, "SandboxAdapter", FixedSandbox)
+def test_a_turn_that_ends_on_the_old_bytes_gets_no_replacement(flow):
     # Each new candidate is the old file, and the old file passes.
     FakeEngine.code = FIXED_PY
 

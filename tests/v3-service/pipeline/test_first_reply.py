@@ -140,9 +140,9 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
     assert outcome["early_exit"] == early_exit_record
     engine_stages = [r["stage"] for r in FakeEngine.requests]
     assert "probe" not in engine_stages
-    # The later stages run as today: the sandbox fails, so the response gate holds.
-    assert "self_tests" in engine_stages
-    assert response["passed"] is False
+    # V3 runs no code of the request: it makes no self-tests, and the parse check passes the candidates.
+    assert "self_tests" not in engine_stages
+    assert response["passed"] is True
     # The lens scores the supplied code first, as candidate 1.
     assert recorded.lens_calls[0] == ("score_candidate_combined", first_reply["code"])
 
