@@ -598,6 +598,7 @@ On an older installation with a service token, run `atlas init` to add the clien
 Setup stores the key in `secrets/endpoint-key`. Only the owner can read or write it.
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
+A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.
 
 ## Connect a coding client
 
