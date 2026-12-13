@@ -1,5 +1,6 @@
 """Storage for the key that a client sends to the ATLAS endpoint."""
 
+import contextlib
 import os
 import secrets
 import stat
@@ -13,7 +14,11 @@ def key_path(atlas_root: str) -> Path:
 
 def _check_directory(directory: Path) -> None:
     status = directory.lstat()
-    if status.st_mode == (stat.S_IFDIR | 0o700):
+    if not stat.S_ISDIR(status.st_mode):
+        raise NotADirectoryError(f"{directory} must be a directory, not a symbolic link or a file. "
+                                 "Fix: put a directory with mode 0700 in its place.")
+    # The setgid bit only gives new files the group of the folder. It opens the folder to no one.
+    if status.st_mode & ~stat.S_ISGID == (stat.S_IFDIR | 0o700):
         return
     problem = f"{directory} must be a private directory with mode 0700."
     if not hasattr(os, "getuid"):  # non-POSIX host: it has no owner to compare and no chmod fix
@@ -37,7 +42,9 @@ def read_key(path: Path) -> str:
 
 def write_key(path: Path, *, rotate: bool = False) -> None:
     """Publish a complete key. Only an explicit rotation can replace an existing key."""
-    path.parent.mkdir(mode=0o700, exist_ok=True)
+    # A file or a dangling link here makes mkdir fail. The check below names the fix.
+    with contextlib.suppress(FileExistsError):
+        path.parent.mkdir(mode=0o700, exist_ok=True)
     _check_directory(path.parent)
     if not rotate and path.exists():
         read_key(path)
