@@ -152,7 +152,7 @@ func (run *formRun) check(candidate *formCandidate) (failures []gates.Failure, e
 // checkFault moves the request to Level 0 after an internal error of a check. A first reply goes to the client
 // without the gates. After a repair, the first reply failed a check, so the engine answers the client body again.
 func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, number int) (formCandidate, error) {
-	run.levelDown(run.id, "check")
+	run.levelDown(run.id, "check", 1)
 	if number == 1 {
 		run.record.setLevel(0)
 		return candidate, nil

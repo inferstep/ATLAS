@@ -49,7 +49,7 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 		h.emitStage(id, "mask", started, report.outcome)
 	}
 	if report.outcome == "count_failed" {
-		h.levelDown(id, "mask")
+		h.levelDown(id, "mask", 1)
 		return body, false
 	}
 	return sent, true

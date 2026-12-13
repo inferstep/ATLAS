@@ -307,10 +307,11 @@ func (h ChatCompletions) emitStage(id, stage string, started time.Time, outcome 
 	h.record.add(event)
 }
 
-// levelDown reports that an internal error of a Level 1 mechanism moved the request to Level 0.
-// The cause names the mechanism. The error itself can hold request text, so it stays out of the log.
-func (h ChatCompletions) levelDown(id, cause string) {
-	h.Logger.Warn("level_down", "request_id", id, "from", 1, "to", 0, "cause", cause)
+// levelDown reports that an internal error of a mechanism moved the request one level down: from is the
+// level that the request leaves. The cause names the mechanism. The error itself can hold request text,
+// so it stays out of the log.
+func (h ChatCompletions) levelDown(id, cause string, from int) {
+	h.Logger.Warn("level_down", "request_id", id, "from", from, "to", from-1, "cause", cause)
 	h.emitStage(id, "level", time.Now(), "level_down")
 }
 
