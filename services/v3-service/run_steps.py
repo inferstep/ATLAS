@@ -422,15 +422,21 @@ def _check_incumbent(ctx, verified_sandbox, _task, probe_code):
 
 
 def _exit_with_first_reply(ctx):
-    """The finished run when the caller's first reply may leave unchecked,
-    else None. It leaves when it passed the caller's gates, its score is at
-    or above the deliver threshold, and the early_exit stage is on. V3
-    checked nothing, so the result holds no evidence record."""
+    """The finished run when the caller's first reply may leave, else None.
+    It leaves when it passed the caller's gates, its score is at or above
+    the deliver threshold, and the early_exit stage is on. A Python reply
+    must also parse. V3 parses a Python reply and checks nothing else, so
+    the result holds no evidence record."""
     reply = ctx.first_reply
     if reply is None or not reply["gates_passed"] or "score" not in reply:
         return None
     # A plain >= on two numbers of one unit: negative scores work.
-    if reply["score"] < reply["deliver_threshold"] or not _start_stage(ctx, "early_exit"):
+    if reply["score"] < reply["deliver_threshold"]:
+        return None
+    # A reply that does not parse is candidate 1, so the pipeline replaces it.
+    if parse_check.parse_check(ctx.file_path, reply["code"])[0] == parse_check.FAILED:
+        return None
+    if not _start_stage(ctx, "early_exit"):
         return None
     ctx.emit("first_reply_pass", "The first reply passed its gates and score — returning it")
     result = ctx.result
