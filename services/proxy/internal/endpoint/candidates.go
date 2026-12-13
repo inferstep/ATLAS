@@ -15,7 +15,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-// changeTools and shellTool name the tools of OpenCode 2.2.7, the client profile of the endpoint.
+// changeTools and shellTool name the tools of the client profile of the endpoint.
 var changeTools = []string{"write", "edit"}
 
 const shellTool = "shell"
