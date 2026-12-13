@@ -82,6 +82,20 @@ def test_record_turn_shows_only_that_turn(home, capsys):
     assert candidates == [{"record_type": "candidate", "candidate_id": "c1"}] * 2
 
 
+def test_record_turn_skips_a_session_that_cannot_be_read(home, capsys):
+    path = save_session(home, "session-a", "private-task-text\n")
+    save_session(home, "session-b", FIXTURE.read_text(encoding="utf-8"))
+
+    assert record.main(["--turn", "req-2"]) == 0
+    assert capsys.readouterr().out == FIXTURE_TEXT.split("\n\n")[1] + "\n"
+
+    assert record.main(["--turn", "req-9"]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == f"atlas record: {path}:1: the line is not JSON.\n"
+    assert "private" not in err
+
+
 def test_record_reads_the_session_that_saved_a_turn_last(home, capsys):
     lines = FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)
     older = save_session(home, "session-old", lines[0])

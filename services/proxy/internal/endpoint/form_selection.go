@@ -93,9 +93,9 @@ func (run *formRun) passed(number int) {
 	run.loopPassed(number)
 }
 
-// loopPassed records a pass of the loop check when it is on.
+// loopPassed records a pass of the loop check when a loop switch is on.
 func (run *formRun) loopPassed(number int) {
-	if run.LoopChecks {
+	if run.LoopChecks || run.ReasoningLoops {
 		run.gate("loop", "pass", number)
 	}
 }
@@ -165,7 +165,7 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
-	run.LoopChecks = false
+	run.LoopChecks, run.ReasoningLoops = false, false
 	run.SilentChecks = false
 	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
@@ -197,7 +197,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 			return formCandidate{}, err
 		}
 	}
-	loops := gates.LoopGate{Enabled: run.LoopChecks}
+	loops := gates.LoopGate{Enabled: run.LoopChecks, Reasoning: run.ReasoningLoops}
 	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops, run.watchSilence)
 	if err != nil {
 		if ctx.Err() != nil {
