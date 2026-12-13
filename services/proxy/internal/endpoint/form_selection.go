@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -195,7 +196,10 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		}
 	}
 	loops := gates.LoopGate{Enabled: run.LoopChecks, Reasoning: run.ReasoningLoops}
-	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops, run.watchSilence)
+	watch := func(ctx context.Context, delivered *atomic.Int64, cut func()) func() int {
+		return run.watchSilence(ctx, body, delivered, cut)
+	}
+	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops, watch)
 	if err != nil {
 		if ctx.Err() != nil {
 			return formCandidate{}, ctx.Err()

@@ -33,7 +33,7 @@ func (c *formCandidate) cutOnLoop(failure *gates.Failure) error {
 	return nil
 }
 
-// silenceWatch starts the silent check of one streamed read. See formRun.watchSilence.
+// silenceWatch starts the silent check of one streamed read. See formRun.watchSilence, which also gets the engine body.
 type silenceWatch func(ctx context.Context, delivered *atomic.Int64, cut func()) (stop func() int)
 
 func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error, loops *gates.LoopGate, watch silenceWatch) (c formCandidate, err error) {
