@@ -183,3 +183,72 @@ python3 scripts/research/python_write_replay.py run --arm newest-file --seed 104
   --engine "$ENGINE" --rows new-rows.jsonl --minutes "$MINUTES"
 python3 scripts/research/python_write_replay.py score --seeds 1040 1041 --manifest manifest.jsonl --rows rows.jsonl
 ```
+
+## Results
+
+Added on 2026-12-13, after the last booking. No registered rule changed, and the script has no change after the registration.
+
+| Event | Time (UTC) |
+| --- | --- |
+| Registration commit `3193d2b4` | 2026-12-13 18:59:58 |
+| First scored call | 2026-12-13 19:22:38 |
+| Last scored call | 2026-12-13 22:42:27 |
+
+- The comparison used 3 bookings and 2.59 GPU hours: the proof, then the newest file with seed 1040, then the newest file with seed 1041.
+  This is inside the cap of 3.5 GPU hours in at most 4 bookings.
+- The bookings ran the script of the registration commit before its rebase on the work branch, `732ec358`. The two commits have the same changes and the same commit time.
+- The engine started with the newest file in each booking. The booking script checked the SHA-256 of the file before each start.
+- The two proof requests got the status 200. The proof rows have no score.
+- Each of the two runs finished all 101 requests. Each new call got the status 200. `score` ran one time, after the last booking.
+- The SHA-256 of the new private rows is `bd6cc71f640ca59f4fd65e7f0b5e424ee756231fb30a9f4a061a41cb761d9cf7`.
+  The joined rows file holds the rows of the repeat and then the new rows. Its SHA-256 is `4f14bb55645ebadf7abf8d3cbf06d484faf1398efc4db0abf1158302bc421465`.
+  The SHA-256 of the proof rows is `f4a1084f0a60c0ab90b86e0e92e97ddce59c1aff2cf9937bfb35eddf66766c0a`.
+
+| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed | Unmatched closing bracket |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Replacement file (rows of the repeat) | 202 | 0 | 20 | 82 | 120 | 0 | 0.0 % | 0 |
+| Newest file | 202 | 0 | 24 | 73 | 129 | 0 | 0.0 % | 0 |
+
+The registered outcome is **NEWEST FILE**. The fourth row of the selection rule applied:
+
+- The engine started with the newest file, and each proof request got the status 200. The first row does not apply.
+- The arm `newest-file` has 202 rows. The second row does not apply.
+- The arm has 0 replies with an engine error (the limit is 2), 129 replies with a Python write (the floor is 96) and 0 failed (the limit is 5 %). The third row does not apply.
+
+As description only, `score` printed this line for the newest file against the control of the repeat:
+difference +0.4186, lower bound +0.3246, upper bound +0.5211, outcome EXPLAINS MOST.
+
+### Observations
+
+- With the newest file, 0 of 129 replies with a Python write failed. No reply had an unmatched closing bracket.
+- No reply of the newest file had an engine error.
+- The newest file had 129 replies with a Python write and 73 with no Python write. The replacement file had 120 and 82.
+- 24 replies of the newest file stopped at the output limit. 20 replies of the replacement file did.
+
+### Established causes
+
+- None new. The selection follows from the registered rule. It does not establish why the counts of the two files differ.
+
+### Hypotheses
+
+- The two files have the same weight values. Thus the new chat template is a candidate cause of the 9 more replies with a Python write and the 4 more replies at the output limit.
+  This comparison registered no rule for these counts. A drift of the development server between the two runs is also not excluded.
+- A share of 0 of 129 does not show that the newest file never gives a Python write that does not parse.
+- This comparison did not test temperature 0, the quantization, the engine build, the tool-call format or the fourth upload.
+
+## The model file of the next registered tests
+
+| Field | Value |
+| --- | --- |
+| File | `gemma-4-12b-it-Q4_K_M.gguf` |
+| Repository | `unsloth/gemma-4-12b-it-GGUF` |
+| Revision | `fc034cfff751157913579611efad8462ac1be606` |
+| Bytes | 7,121,861,440 |
+| SHA-256 | `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+| Path on the development server | `/var/tmp/gf1058/newest.gguf` |
+
+- No registered test starts a scored run with the superseded file.
+- Each registered test that waits for a model file corrects the Model row of its own registration to this file.
+- The development server deletes a file in `/var/tmp` when it is not used for 30 days. Each booking script checks the SHA-256 of the file before it starts the engine.
+  If the file is gone, download it again from the revision above.
+- The replacement file stays on the development server until a later decision.
