@@ -32,6 +32,7 @@ type maskReport struct {
 
 // engineBody returns the body for the engine. It is the original body unless the agent slot rule or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
+// When the engine is unavailable during a count, engineBody returns the original body and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	body = h.agentSlot(fields, body)
 	compaction := h.compaction(fields.Messages)
@@ -51,6 +52,9 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 	if report.outcome == "count_failed" {
 		h.levelDown(id, "mask", 1)
 		return body, false
+	}
+	if report.outcome == "engine_unavailable" {
+		return body, true // The fit is not complete, so the engine gets the body without masking.
 	}
 	return sent, true
 }
