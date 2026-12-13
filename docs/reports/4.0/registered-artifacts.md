@@ -117,13 +117,29 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Recovery: Pull by digest from GitHub Container Registry (`ghcr.io/ggml-org/llama.cpp@sha256:ff3ec44c3a57184d30690f6873b7f420261c856b52b27bb1ab9e13a7f443c7d7`).
 - Named in: [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md)
 
+### 13. ATLAS endpoint image (`sha-949be32`)
+
+- Full digest: `sha256:17d54e1cedf176db1625cc47b745877e41964f6daf3d4a6e3823b70fd2886d69`
+- Local and registry tags: `ghcr.io/inferstep/atlas-proxy:sha-949be32`
+- Repository digests: `ghcr.io/inferstep/atlas-proxy@sha256:17d54e1cedf176db1625cc47b745877e41964f6daf3d4a6e3823b70fd2886d69`
+- Recovery: Pull by tag or digest from GitHub Container Registry, or rebuild from commit `949be32def9152b0d140cd7d322fb003411e7d85` (a rebuild gives a different digest). The development server does not keep a copy.
+- Named in: [installed-live-check.md](installed-live-check.md)
+
+### 14. ATLAS engine image (`dev` on 2026-12-13)
+
+- Full digest: `sha256:a49c17877f3cd8be11fb8a5513f367f1425323bdb8c4c5a93bff7496ded96535`
+- Local and registry tags: `ghcr.io/inferstep/atlas-llama:sha-949be32` (a local tag for the run only; the registry has no such tag)
+- Repository digests: `ghcr.io/inferstep/atlas-llama@sha256:a49c17877f3cd8be11fb8a5513f367f1425323bdb8c4c5a93bff7496ded96535`
+- Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version. The run is an acceptance record, and no registered protocol needs this image again.
+- Named in: [installed-live-check.md](installed-live-check.md)
+
 ## Model, tokenizer, and steering files
 
 Keep both Gemma 4 12B files (the early file and the replacement file) so earlier results and newer comparisons stay reproducible.
 
 | Artifact | Repository and revision | File | Full SHA-256 | Named in |
 | --- | --- | --- | --- | --- |
-| Gemma 4 12B IT Q4_K_M (early / superseded upload) | `unsloth/gemma-4-12b-it-GGUF` at `9330eeb1288166a2113c65d3890de58804ec6c89` | `gemma-4-12b-it-Q4_K_M.gguf` (7,121,860,000 bytes) | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` | [agent-slot-choice.md](agent-slot-choice.md), [client-live-run.md](client-live-run.md), [context-replay-session-supply.md](context-replay-session-supply.md), [engine-conformance.md](engine-conformance.md), [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md), [level-1-check.md](level-1-check.md), [product-masking-replay-results.md](product-masking-replay-results.md), [product-masking-screen.md](product-masking-screen.md), [prompt-cache-replay.md](prompt-cache-replay.md), [python-write-replay.md](python-write-replay.md), [reasoning-loop-check-gain.md](reasoning-loop-check-gain.md), [silent-reply-replay.md](silent-reply-replay.md), [verifier-bench-registration.md](verifier-bench-registration.md), [verifier-bench-run.md](verifier-bench-run.md), [verifier-claim-test.md](verifier-claim-test.md), [verifier-reader-test.md](verifier-reader-test.md), [verifier-step-screen.md](verifier-step-screen.md), [confirmation-split.md](../confirmation-split.md), [p0-5-first-round.md](../p0-5-first-round.md), [p0-5-prototype-acceptance.md](../p0-5-prototype-acceptance.md), [phase0-development-split.md](../phase0-development-split.md) |
+| Gemma 4 12B IT Q4_K_M (early / superseded upload) | `unsloth/gemma-4-12b-it-GGUF` at `9330eeb1288166a2113c65d3890de58804ec6c89` | `gemma-4-12b-it-Q4_K_M.gguf` (7,121,860,000 bytes) | `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` | [agent-slot-choice.md](agent-slot-choice.md), [client-live-run.md](client-live-run.md), [context-replay-session-supply.md](context-replay-session-supply.md), [engine-conformance.md](engine-conformance.md), [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md), [installed-live-check.md](installed-live-check.md), [level-1-check.md](level-1-check.md), [product-masking-replay-results.md](product-masking-replay-results.md), [product-masking-screen.md](product-masking-screen.md), [prompt-cache-replay.md](prompt-cache-replay.md), [python-write-replay.md](python-write-replay.md), [reasoning-loop-check-gain.md](reasoning-loop-check-gain.md), [silent-reply-replay.md](silent-reply-replay.md), [verifier-bench-registration.md](verifier-bench-registration.md), [verifier-bench-run.md](verifier-bench-run.md), [verifier-claim-test.md](verifier-claim-test.md), [verifier-reader-test.md](verifier-reader-test.md), [verifier-step-screen.md](verifier-step-screen.md), [confirmation-split.md](../confirmation-split.md), [p0-5-first-round.md](../p0-5-first-round.md), [p0-5-prototype-acceptance.md](../p0-5-prototype-acceptance.md), [phase0-development-split.md](../phase0-development-split.md) |
 | Gemma 4 12B IT Q4_K_M (replacement upload) | `unsloth/gemma-4-12b-it-GGUF` at `df47e33492b5a7385349287c7b54341faaab8e0c` (also `b2f1b1f5549253e499db75d34f94acb233d8b7ca`) | `gemma-4-12b-it-Q4_K_M.gguf` (7,121,860,000 bytes) | `5e6cf45aecd660fc1352c3b86d0c7fc34e5d7d17db2466ed7a40d19ad9a62626` | [python-write-replay.md](python-write-replay.md), [verifier-reader-test.md](verifier-reader-test.md) |
 | Qwen3.5 0.8B Q4_K_M | Not pinned by commit in the reports | `Qwen3.5-0.8B-Q4_K_M.gguf` | `bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517` | [client-compaction.md](client-compaction.md), [prompt-cache-replay.md](prompt-cache-replay.md), [silent-reply-replay.md](silent-reply-replay.md) |
 | Qwen3.5 2B Q4_K_M | Not pinned by commit in the report | `Qwen3.5-2B-Q4_K_M.gguf` | `aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223` | [prompt-cache-replay.md](prompt-cache-replay.md) |

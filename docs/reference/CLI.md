@@ -168,6 +168,12 @@ The output never shows the client key.
 When the session store is on, the endpoint saves each finished turn in `~/.local/share/atlas/sessions/<session>/record`.
 `atlas record` reads these files. It finds the home folder from `HOME`.
 
+An install that `atlas serve` started saves its turns in the Docker volume of the endpoint container, not in your home folder.
+Run `atlas record` from the installation folder while the endpoint runs.
+The command then copies the saved turns out of the container into a temporary folder and reads the copy.
+It removes the copy when it ends, so a message about a damaged record names a file that is no longer there.
+With no running endpoint container, or outside an install, the command reads the home folder.
+
 ```bash
 atlas record                         # the session that saved a turn last
 atlas record 3f9a…                   # all turns of one session folder

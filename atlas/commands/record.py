@@ -3,15 +3,24 @@
 The endpoint saves one line for each finished turn in the file "record" of the session folder
 ~/.local/share/atlas/sessions/<session>/. A newline ends each saved turn. A line without a
 newline is still being written, so the reader skips it.
+
+The endpoint container of an install has its home folder in a Docker volume. In the folder of
+such an install, the reader copies the sessions folder out of the container and reads the copy.
 """
 
 import argparse
+import contextlib
 import json
+import os
+import subprocess
 import sys
+import tempfile
 from importlib.resources import files
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
+from atlas import compose
+from atlas.env import checkout_root
 from atlas.events import EventError, parse_envelope
 
 _FORMAT = json.loads(files("atlas").joinpath("debug_format.schema.json").read_text(encoding="utf-8"))
@@ -19,6 +28,9 @@ _TURN = _FORMAT["$defs"]["turn"]
 _OUTCOMES = _TURN["properties"]["summary"]["properties"]["outcome"]["enum"]
 _NUMBER = (int, float)
 FORMAT_VERSION = 1  # The format version of the saved turns that this reader reads.
+# Where the endpoint container saves the turns: HOME is /data/endpoint in docker-compose.yml.
+CONTAINER_SESSIONS = "/data/endpoint/.local/share/atlas/sessions"
+LIST_COMMAND = f"atlas compose --profile endpoint exec atlas-endpoint ls {CONTAINER_SESSIONS}"
 
 # The fields that the text output reads, by record type. The reader refuses other record types.
 _FIELDS = {
@@ -37,8 +49,21 @@ class RecordError(ValueError):
     """A message for the user. It names the file and the line, and holds no saved content."""
 
 
-def _sessions() -> Path:
-    return Path.home() / ".local" / "share" / "atlas" / "sessions"
+@contextlib.contextmanager
+def _sessions() -> Iterator[Path]:
+    """Give the sessions folder: a copy from the running endpoint container of the install, or the home folder's."""
+    root = checkout_root(os.getcwd())
+    container = compose.container_id(root, "atlas-endpoint") if root else None
+    if container is None:
+        yield Path.home() / ".local" / "share" / "atlas" / "sessions"
+        return
+    with tempfile.TemporaryDirectory(prefix="atlas-record-") as copy:
+        copied = subprocess.run(["docker", "cp", f"{container}:{CONTAINER_SESSIONS}", copy],
+                                capture_output=True, check=False)
+        if copied.returncode != 0:
+            raise RecordError("Cannot copy the saved turns out of the atlas-endpoint container. The endpoint makes "
+                              f"the folder when it saves its first turn. To see the cause, run `{LIST_COMMAND}`.")
+        yield Path(copy) / "sessions"
 
 
 def _valid_span(span: object) -> bool:
@@ -113,21 +138,21 @@ def _find_turn(paths: list[Path], turn_id: str) -> list[dict]:
 
 def select_turns(session: Optional[str], turn_id: Optional[str]) -> list[dict]:
     """Read the saved turns of one session, of the session that saved a turn last, or the one turn turn_id."""
-    root = _sessions()
-    if session is not None:
-        path = root / session / "record"
-        if Path(session).name != session or session in (".", "..") or not path.is_file():
-            raise RecordError(f"There is no saved session {session!r} in {root}.")
-        paths = [path]
-    else:
-        paths = sorted(root.glob("*/record"))
-        if not paths:
-            raise RecordError(f"There are no saved sessions in {root}.")
+    with _sessions() as root:
+        if session is not None:
+            path = root / session / "record"
+            if Path(session).name != session or session in (".", "..") or not path.is_file():
+                raise RecordError(f"There is no saved session {session!r} in {root}.")
+            paths = [path]
+        else:
+            paths = sorted(root.glob("*/record"))
+            if not paths:
+                raise RecordError(f"There are no saved sessions in {root}.")
+            if turn_id is None:
+                paths = [max(paths, key=lambda p: p.stat().st_mtime_ns)]
         if turn_id is None:
-            paths = [max(paths, key=lambda p: p.stat().st_mtime_ns)]
-    if turn_id is None:
-        return [turn for path in paths for turn in _read_turns(path)]
-    return _find_turn(paths, turn_id)
+            return [turn for path in paths for turn in _read_turns(path)]
+        return _find_turn(paths, turn_id)
 
 
 def _milliseconds(span: dict) -> str:

@@ -51,11 +51,16 @@ def streamed_reply(response):
     return text, calls, finish_reason
 
 
+def saved_turns():
+    """The turns in the session record of the endpoint container, oldest first."""
+    lines = compose("exec", "-T", "atlas-endpoint", "sh", "-c", f"cat {SESSIONS}/*/record").splitlines()
+    return [json.loads(line) for line in lines]
+
+
 def recorded_turns():
     """The turns in the session record, oldest first. Each one gives the outcome of its requests by request id."""
-    lines = compose("exec", "-T", "atlas-endpoint", "sh", "-c", f"cat {SESSIONS}/*/record").splitlines()
-    return [{event["payload"]["span"]["id"]: event["payload"]["outcome"] for event in json.loads(line)["events"]
-             if event["payload"].get("record_type") == "request"} for line in lines]
+    return [{event["payload"]["span"]["id"]: event["payload"]["outcome"] for event in turn["events"]
+             if event["payload"].get("record_type") == "request"} for turn in saved_turns()]
 
 
 def engine_bodies():
@@ -138,3 +143,17 @@ def test_atlas_doctor_passes_the_endpoint_checks_of_the_install():
     for name in ("container/llama-server", "container/atlas-endpoint", "endpoint_ready", "endpoint_key"):
         assert checks[name]["status"] == "pass", checks[name]
     assert key not in doctor.stdout + doctor.stderr
+
+
+def test_atlas_record_shows_the_turns_that_the_endpoint_container_saved():
+    with client() as http:
+        request_id = http.post("/chat/completions", json=REQUESTS[3]).headers["X-Request-ID"]
+
+    shown = subprocess.run([sys.executable, "-m", "atlas", "record", "--json"], cwd=ROOT, capture_output=True,
+                           text=True, timeout=60, check=False)
+
+    assert shown.returncode == 0, shown.stderr
+    turns = json.loads(shown.stdout)
+    # The command shows the session that saved a turn last: the session of the request above.
+    assert turns[-1]["turn_id"] == request_id
+    assert turns == [turn for turn in saved_turns() if turn["session_id"] == turns[-1]["session_id"]]
