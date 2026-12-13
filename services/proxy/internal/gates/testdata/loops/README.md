@@ -130,3 +130,38 @@ The sentences of the part Acceptance apply, with the fresh set in the place of t
 There is one run only. No setting and no label changes after it, and no second run uses the fresh set.
 A run that stops with an error before its table prints does not count.
 When no stream has the label loop, the result is "not decidable".
+
+## Amendment of 2026-12-12: short loops, and the rule of the next fresh comparison
+
+The fresh comparison on Phase 0 records missed the decision rule. This amendment does not change that result.
+Four of its six misses are loops that end fewer than 256 bytes after their start.
+This amendment applies only to the next fresh comparison. It is frozen before a session selects the records of that comparison.
+`docs/reports/4.0/loop-gate-replay.md` gives the measurement and the reason.
+
+### Short loops
+
+- A short loop is a labeled loop with fewer than 256 bytes of UTF-8 text from its start character to the end of its stream.
+- The number 256 belongs to this rule. It does not change when a window of the checks changes.
+- The replay script finds the short loops from the streams file and the labels file. No session decides this by reading.
+- The sentence "A labeled loop must stop after its onset and before its end" does not apply to a short loop.
+- Each other sentence applies. The waste of a short loop counts in the total waste in both switch positions. A cut before its onset is an early cut.
+- The report lists each short loop apart: its name, its onset, its end and its cut.
+  It gives the share of the short loops in the wasted fragments with the switch off.
+
+### The next fresh comparison
+
+- Records: Phase 0 record sets that are not in the list of the amendment above, and that no comparison and no fit of a loop check used.
+  The comparison names them in an amendment of its own, before a session of the comparison reads a stream.
+- Streams and read set: as in the amendment above.
+- Labels: a reader reads each stream of the read set in full before the run. The reader can be an automated session. The report says who the reader was.
+  The session that makes the labels runs no check of `loops.go` on the streams before the labels file is frozen.
+- The reader uses the reading criterion of 2026-12-11 with these additions, which the first fresh comparison applied:
+  - A loop needs copies that follow each other, with no other text between them.
+  - Rows of data, test cases and result lists are lists of different items, also when only their digits differ.
+  - Words of the chat template that leak into the text are filler when they repeat.
+  - A stream that leaves a long run of copies before its end is a loop.
+  - The start is the first character of the first repeated copy. In a run of one repeated character, the start is the second character.
+- Checked code: the Go files of `services/proxy/internal/gates` at the commit of that amendment, with their blob hashes.
+- Decision: the sentences of the part Decision of the amendment above, with the rule for short loops.
+- When fewer than 20 labeled loops are not short, the result is "not decidable".
+- There is one run only. No setting and no label changes after it, and no second run uses the same set.
