@@ -8,7 +8,7 @@ Reference for the environment variables, command-line flags, and configuration f
 
 ```bash
 atlas init                 # selects a registry model and writes .env
-docker compose up -d
+atlas serve                # starts the endpoint and prints the connection data
 ```
 
 For a manual/BYO install, copy `.env.example` and set `ATLAS_MODEL_FILE` and
@@ -107,7 +107,7 @@ canonical `ATLAS_*` names take precedence and are what `atlas init` and
 | `metal` (hybrid) | `./scripts/install/atlas-llama-macos.sh` + `docker compose -f docker-compose.yml -f deploy/compose/docker-compose.macos.yml up -d` |
 | `sycl` | Not yet packaged — Intel Arc users should use `vulkan` for now |
 
-`atlas init` prints the right invocation as part of its "Next steps" summary. CLI-managed Compose operations also resolve the overlay from `ATLAS_BACKEND`; `atlas-bootstrap.sh` picks the Linux override automatically from its hardware probe.
+`atlas serve` starts the endpoint for a coding client with the same command for each backend, because it selects these files from `ATLAS_BACKEND` (see [Use ATLAS with a client](USE_WITH_A_CLIENT.md)). On `metal`, start the native engine first. The lines of this table start the 3.x reference client. CLI-managed Compose operations also resolve the overlay from `ATLAS_BACKEND`; `atlas-bootstrap.sh` picks the Linux override automatically from its hardware probe.
 
 ### Adding your own model (drop-in / unregistered)
 
