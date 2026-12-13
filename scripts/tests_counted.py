@@ -2,7 +2,7 @@
 """Whether a run of the tests that need a running service ran all of them, and passed.
 
 The plain test jobs leave these tests out: each needs a service that such a
-job does not have. They are in six groups, and each group is run in one
+job does not have. They are in five groups, and each group is run in one
 place. This file is the one list of the groups and the one judge of a run.
 
 A run of a group holds only when every test of the group was collected, none

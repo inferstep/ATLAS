@@ -695,7 +695,7 @@ A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in six groups, by what they need. Each group is run
+The marked files are in five groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
@@ -712,9 +712,9 @@ in one place.
 | `tests/infrastructure/test_pipeline_connections.py` | 4 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 149 tests in 12 files: 83 for the sandbox, 9 for the scratch
-  sandbox, 13 for the proxy and the TUI, 36 for the model, 7 for the
-  connections of the endpoint profile, and 1 that asks a real Docker engine
+- That is 140 tests in 11 files: 83 for the sandbox, 13 for the proxy and
+  the TUI, 36 for the model, 7 for the connections of the endpoint profile,
+  and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
   the image store of containerd. So on GitHub that one test proves that
