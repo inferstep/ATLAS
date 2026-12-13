@@ -277,11 +277,13 @@ cd /path/to/your/project
 atlas
 ```
 
+> **Coding client.** Steps 6 to 8 start the 3.x reference client. To use ATLAS from a coding client such as OpenCode, run `atlas serve` in place of steps 6 to 8. `atlas serve` selects the Compose files of your backend, so the command is the same on NVIDIA, AMD ROCm and Vulkan hosts. See [Use ATLAS with a client](USE_WITH_A_CLIENT.md).
+
 #### AMD ROCm — what's different
 
 The ROCm path is identical to NVIDIA *except* for these four points:
 
-1. **Bring up with both compose files** (`atlas init` writes this command into `.env` and prints it):
+1. **Bring up with both compose files** (`atlas init` writes this command into `.env`):
    ```bash
    docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml up -d
    ```
