@@ -30,7 +30,7 @@ import parse_check
 import scoring
 from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
 from candidate_records import (_candidate_lens_payload, _ensure_delivered_evidence, _lens_view,
-                               _note_lens, _task_identity)
+                               _note_lens, _task_identity, _unscored_lens_view)
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate, _task_input_file
 from run_steps import (DEFAULT_WORKING_DIR, START_LIMITS, TURN_SKIPS, _RunContext, _RunPool, _allocate,
@@ -96,6 +96,12 @@ def _diagnostic_total_candidates(value) -> int:
 
 
 # --- V3 Pipeline Orchestrator ------------------------------------------------
+
+
+def _candidate_lens_view(ctx, code):
+    """The Lens fields of one candidate. A request with first_reply or turn
+    does not call the Lens (ADR 0014): its candidates have no score."""
+    return _unscored_lens_view() if ctx.parse_only else _lens_view(code)
 
 
 class V3PipelineService:
@@ -555,7 +561,7 @@ class V3PipelineService:
                         candidates.append({
                             "index": len(candidates), "code": code,
                             "passed": False, "stdout": "", "stderr": "",
-                            **_lens_view(code),
+                            **_candidate_lens_view(ctx, code),
                         })
                         capture.note_lens_candidate(
                             role="generated", index=candidates[-1]["index"],
@@ -632,7 +638,7 @@ class V3PipelineService:
                 candidates.append({
                     "index": len(candidates), "code": code,
                     "passed": False, "stdout": "", "stderr": "",
-                    **_lens_view(code),
+                    **_candidate_lens_view(ctx, code),
                 })
                 capture.note_lens_candidate(
                     role="generated", index=candidates[-1]["index"],
@@ -789,7 +795,7 @@ class V3PipelineService:
                 # Refinement winners are late-generated candidates too;
                 # apply the same capture-only Lens observation as the
                 # PR-CoT repair path above.
-                refinement_lens = (_lens_view(ref_result.winning_code)
+                refinement_lens = (_candidate_lens_view(ctx, ref_result.winning_code)
                                    if capture.enabled else None)
                 # A refinement winner is a candidate too, and a candidate
                 # with no record is one nothing can say anything about.

@@ -25,7 +25,7 @@ import symbols
 from runtime_verification import PythonImportComparison
 from candidate_records import (INCUMBENT_INDEX, _announce_selection, _candidate_lens_payload,
                                _lens_view, _record_closes, _select_by_contract,
-                               _without_retypings)
+                               _unscored_lens_view, _without_retypings)
 from stage_telemetry import STAGES
 from vetoes import _call_graph_veto, _lens_veto, _structural_veto
 from pool_capture import _capture_case, _capture_pool_member
@@ -154,7 +154,9 @@ def _score_and_test_probe(ctx, probe_code, tokens, verified_sandbox):
     probe_stdout = probe_stderr = ""
     probe_evidence = None
     if probe_code:
-        probe_scores = scoring.score_candidate_combined(probe_code)
+        # A request with first_reply or turn does not call the Lens (ADR 0014).
+        probe_scores = (dict(scoring.UNSCORED_COMBINED) if ctx.parse_only
+                        else scoring.score_candidate_combined(probe_code))
         probe_energy_raw = probe_scores["cx_energy"]
         probe_energy_norm = probe_scores["cx_normalized"]
         probe_cx_calibrated = probe_scores["cx_calibrated"]
@@ -168,8 +170,8 @@ def _score_and_test_probe(ctx, probe_code, tokens, verified_sandbox):
         else:
             # No score to report: the allocator below reads the verdict
             # "unscored" and keeps its floor, and says so.
-            detail = (f"unscored "
-                      f"({scoring.describe_lens_failure(probe_failure or {})})")
+            reason = scoring.describe_lens_failure(probe_failure) if probe_failure else "lens skipped"
+            detail = f"unscored ({reason})"
         emit("probe_scored", detail,
              scored=probe_scored,
              gx_score=probe_scores["gx_score"],
@@ -987,8 +989,10 @@ def _check_repair(ctx, failing, pr_result, repair_code, verified_sandbox, _task)
     # diagnostic cannot prove its pre-score token bound.
     # Keep this capture-only so ordinary product behavior
     # and live repair selection remain unchanged.
-    repair_lens = (_lens_view(repair_code)
-                   if capture.enabled else None)
+    # A request with first_reply or turn does not call the Lens (ADR 0014).
+    repair_lens = None
+    if capture.enabled:
+        repair_lens = _unscored_lens_view() if ctx.parse_only else _lens_view(repair_code)
     # A repair is a candidate, and a candidate with no record
     # is one nothing can say anything about. Same canonical
     # adapter->contract path as every other candidate; it adds
