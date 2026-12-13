@@ -1074,7 +1074,7 @@ def check_workspace_mounts(services: List[Dict]) -> CheckResult:
 
 
 def check_image_skew(services: List[Dict]) -> CheckResult:
-    """PC-052 follow-up: warn if the 5 atlas-* images aren't on the same tag."""
+    """PC-052 follow-up: warn if the atlas-* images aren't on the same tag."""
     atlas_imgs = [s.get("Image", "") for s in services
                   if "atlas-" in s.get("Image", "")]
     if not atlas_imgs:
@@ -1089,7 +1089,7 @@ def check_image_skew(services: List[Dict]) -> CheckResult:
     if len(tags) > 1:
         return CheckResult("image_skew", "warn",
             f"mixed tags across atlas-* services: {', '.join(sorted(tags))}",
-            "Pin ATLAS_IMAGE_TAG in .env to align all 5 services. "
+            "Pin ATLAS_IMAGE_TAG in .env to align the ATLAS services. "
             "Mixing major versions can break inter-service contracts.")
     return CheckResult("image_skew", "pass",
         f"all atlas-* images on tag :{next(iter(tags))}")
