@@ -106,6 +106,9 @@ FROM docker.io/rocm/dev-ubuntu-22.04:${ROCM_TAG}
 # curl — the compose healthcheck runs `curl -sf http://localhost:8080/health`
 # inside the container. Install explicitly rather than relying on the ROCm
 # dev base image happening to ship it.
+# linux-libc-dev — the AMD base image holds an old version with critical scan
+# findings. The server does not use these header files. The install upgrades
+# the package to the current Ubuntu version, so do not remove it.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends curl ca-certificates linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
