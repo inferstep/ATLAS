@@ -16,9 +16,7 @@
       "base_url": "<base-url>",
       "api_key": "$(cat '<key-path>')"
     },
-    "default_model_member": ["models", "large", "model"],
-    "default_model": "<model-id>",
     "secret_keys": ["api_key", "extra_headers", "oauth"],
-    "reference_forms": ["$(cat "]
+    "reference_forms": [["$(cat '", "')"]]
   }
 }

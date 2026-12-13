@@ -149,12 +149,50 @@ def test_crush_configuration_is_written_from_its_profile(install, endpoint, tmp_
     expected = expected.replace("<port>", str(endpoint.server_port))
     expected = expected.replace("<key-path>", str(install / "secrets" / "endpoint-key"))
 
-    code, _, _ = run_connect(capsys, "crush", "--write", "--yes", "--set-default")
+    code, out, _ = run_connect(capsys, "crush", "--write", "--yes", "--set-default")
 
     written = (tmp_path / "config" / "crush" / "crush.json").read_text()
     assert code == 0
     assert written == expected
+    assert list(json.loads(expected)) == ["providers"]
+    assert out.count("Select the ATLAS model in the client.") == 1
     assert KEY not in written
+
+
+def test_crush_print_path_has_no_default_model(install, capsys):
+    _, text, _ = run_connect(capsys, "crush")
+    _, out, _ = run_connect(capsys, "crush", "--json")
+
+    assert "default model" not in text
+    assert "2." not in text
+    assert json.loads(out)["default_model"] is None
+
+
+def test_crush_preview_shows_a_key_command_and_masks_a_raw_key(install, tmp_path, capsys):
+    reference = "$(cat '/other/place/endpoint-key')"
+    config = tmp_path / "config" / "crush" / "crush.json"
+    config.parent.mkdir(parents=True)
+
+    config.write_text(json.dumps({"providers": {"atlas": {"api_key": reference}}}))
+    _, with_reference, _ = run_connect(capsys, "crush", "--write", "--json")
+    config.write_text(json.dumps({"providers": {"atlas": {"api_key": "sk-old-literal-key"}}}))
+    _, with_raw_key, _ = run_connect(capsys, "crush", "--write", "--json")
+
+    assert json.loads(with_reference)["changes"][0]["before"] == {"api_key": reference}
+    assert json.loads(with_raw_key)["changes"][0]["before"] == {"api_key": "********"}
+    assert "sk-old-literal-key" not in with_raw_key
+
+
+def test_crush_remove_takes_out_the_entry_and_keeps_the_models_of_the_user(install, tmp_path, capsys):
+    models = '"models": {"large": {"model":"test-model",   "provider": "atlas"}}'
+    config = tmp_path / "config" / "crush" / "crush.json"
+    config.parent.mkdir(parents=True)
+    config.write_text('{\n  "providers": {"atlas": {"name": "ATLAS"}},\n  ' + models + '\n}\n')
+
+    code, _, _ = run_connect(capsys, "crush", "--remove", "--yes")
+
+    assert code == 0
+    assert config.read_text() == '{\n  "providers": {},\n  ' + models + '\n}\n'
 
 
 # ---------------------------------------------------------------------------

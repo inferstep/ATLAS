@@ -618,6 +618,7 @@ Options:
 - `--yes` makes the change without a question. Without `--yes` and without a terminal, the command shows the changes and writes nothing.
 - `--set-default` with `--write --yes` also makes ATLAS the default model of the client. On a terminal, the command asks a second question for this change.
   When the command does not change the default model, it says so and names `--set-default`.
+  A client can have no such setting. Then the command writes the entry and tells you to select the ATLAS model in the client.
 - `--json` prints one JSON object. With `--write` and no `--yes`, the object holds the changes and `"written": false`.
   Each change has its own `written` flag.
 
@@ -634,8 +635,9 @@ The optional default model is the top-level member `model` with the value `atlas
 The configuration file of Crush is `$XDG_CONFIG_HOME/crush/crush.json`, or `~/.config/crush/crush.json`, by the same rule.
 The entry is the member `providers.atlas`. It holds the same address, and the key as the command `$(cat '<install>/secrets/endpoint-key')`.
 Crush runs this command to read the key. It reads the model name and the context limit from the endpoint.
-The optional default model is the member `models.large.model` with the value `<model name>`.
-When the file has another provider, also set `models.large.provider` to `atlas` by hand. Without it, Crush can select the other provider.
+ATLAS does not set the default model of Crush. Crush keeps the selected model in a state file of its own, and ATLAS edits one file only.
+To select ATLAS, press `ctrl+l` in Crush and select the model of the provider ATLAS.
+For one command, give the model: `crush run --model atlas/<model id>`. The model id is the `id` that `GET /v1/models` of the endpoint gives.
 
 How the command writes:
 
