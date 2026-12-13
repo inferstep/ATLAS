@@ -3,6 +3,7 @@ package endpoint
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -34,9 +35,11 @@ const faultTools = `[{"type":"function","function":{"name":"act","parameters":{"
 // recordingEngine keeps each chat request body and answers the chat requests in order with replies.
 // It counts tokens by byte. When countFailsFrom is set, the counting routes fail from that counting request on.
 // One token count takes two counting requests: the template and the tokens.
+// When outageAt is set, that one counting request gets a transport error. The engine then answers again.
 type recordingEngine struct {
 	replies        []string
 	countFailsFrom int
+	outageAt       int
 	counts         int
 	chats          [][]byte
 }
@@ -57,6 +60,9 @@ func (e *recordingEngine) RoundTrip(req *http.Request) (*http.Response, error) {
 		return wireResponse(http.StatusOK, e.replies[len(e.chats)-1]), nil
 	}
 	e.counts++
+	if e.counts == e.outageAt {
+		return nil, errors.New("connection refused")
+	}
 	if e.countFailsFrom > 0 && e.counts >= e.countFailsFrom {
 		return wireResponse(http.StatusNotFound, `{"error":{"message":"no such route"}}`), nil
 	}
@@ -278,6 +284,45 @@ func TestLevelDownWhenTheRepairCannotBeCounted(t *testing.T) {
 				t.Errorf("level_down events = %d, want 1", n)
 			}
 		})
+	}
+}
+
+// The engine is unavailable for one token count of an overflow request, and then it answers again.
+// The engine gets the request without masking, and /events gets no mask stage and no level_down.
+func TestEngineOutageDuringTheOverflowFit(t *testing.T) {
+	for _, checks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checks=%t", checks), func(t *testing.T) { checkEngineOutageDuringTheOverflowFit(t, checks) })
+	}
+}
+
+func checkEngineOutageDuringTheOverflowFit(t *testing.T, checks bool) {
+	old := strings.Repeat("private request text\n", 300)
+	request := agentRequest(readStep("call_1", "old.go", old),
+		readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n"))
+	request["tools"] = json.RawMessage(readTools)
+	body := marshal(t, request)
+	window := 4096 + len(body) - 1 // The request asks for 4096 output tokens, so it is one token too large.
+	reply := engineWire(t, finalAnswer, "stop", openai.Usage{CompletionTokens: 5}, false)
+	// Counting requests 1 and 2 count the client body. Request 3 starts the count of the masked body.
+	engine := &recordingEngine{replies: []string{reply}, outageAt: 3}
+	x := recordingRoute(ChatCompletions{FormChecks: checks, Masking: true, ContextTokens: window}, engine)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
+
+	w := x.post(body)
+
+	if w.Code != http.StatusOK || len(engine.chats) != 1 {
+		t.Fatalf("client got %d after %d engine requests, want status 200 after 1", w.Code, len(engine.chats))
+	}
+	if records := maskRecords(t, &x.log); len(records) != 1 || records[0].Outcome != "engine_unavailable" {
+		t.Fatalf("mask records %+v, want one with the outcome engine_unavailable", records)
+	}
+	if messages, _ := sentMessages(t, engine.chats[0]); messages[3]["content"] != old {
+		t.Errorf("engine got the old result %.60q, want it in full", messages[3]["content"])
+	}
+	all := drainEvents(t, sub)
+	if len(stageEvents(all, "mask", "overflow_masked")) != 0 || len(stageEvents(all, "level", "level_down")) != 0 {
+		t.Errorf("events %+v, want no mask stage and no level_down", all)
 	}
 }
 
