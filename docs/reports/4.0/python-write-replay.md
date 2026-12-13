@@ -196,6 +196,7 @@ The registration expected about 85 such replies in each arm. With seed 938, 35 t
 A repeat can decide. It needs a new registration, the control and the replacement file only, and two new seeds for each.
 With about 64 replies with a Python write for each seed, each arm then gets about 128. It needs about 5.3 GPU hours.
 The registered tests that come next must not start a scored run with the superseded file before this repeat has a result.
+The repeat and its result are in [python-write-replay-repeat.md](python-write-replay-repeat.md).
 
 ### Published reports that used the superseded file
 

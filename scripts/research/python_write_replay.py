@@ -2,11 +2,12 @@
 
   python_write_replay.py count FOLDER [FOLDER ...]
   python_write_replay.py select --manifest FILE FOLDER [FOLDER ...]
-  python_write_replay.py run --arm ARM --manifest FILE --engine URL --rows FILE --minutes N [--proof]
-  python_write_replay.py score --manifest FILE --rows FILE
+  python_write_replay.py run --arm ARM --manifest FILE --engine URL --rows FILE --minutes N [--seed N] [--proof]
+  python_write_replay.py score --manifest FILE --rows FILE [--seeds N [N ...]]
   python_write_replay.py --self-check
 
-docs/reports/4.0/python-write-replay.md registers the rules. The manifest and the rows hold private
+docs/reports/4.0/python-write-replay.md registers the rules, and python-write-replay-repeat.md those of the
+repeat with two seeds. The manifest and the rows hold private
 text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -29,7 +30,7 @@ from phase0 import clear_engine
 from phase0_compare import InputError, read_jsonl
 from phase0_relay import read_reply
 
-SEED = 938           # the seed of each scored call and of the bootstrap
+SEED = 938           # the default seed of a scored call, and the seed of the bootstrap
 PROOF_SEED = 1       # the seed of the two calls that prove the script
 DRAWS = 10_000       # bootstrap resamples of the tasks
 FEW = 70             # fewer replies with a Python write: INCONCLUSIVE
@@ -98,13 +99,16 @@ def select(folders, manifest):
     print(f"manifest SHA-256: {hashlib.sha256(manifest.read_bytes()).hexdigest()}")
 
 
-def run(arm, manifest, engine, rows, minutes, proof):
+def run(arm, manifest, engine, rows, minutes, proof, seed):
     """Replay the open requests of one arm in manifest order. Start no request after the given minutes."""
     entries = read_jsonl(manifest, "manifest")
     if proof:
         entries = entries[:2]
-    seed = PROOF_SEED if proof else SEED
-    done = {row["request"] for row in read_jsonl(rows, "replay rows") if row["arm"] == arm} if rows.exists() else set()
+    if proof:
+        seed = PROOF_SEED
+    done = set()
+    if rows.exists():
+        done = {row["request"] for row in read_jsonl(rows, "replay rows") if row["arm"] == arm and row["seed"] == seed}
     still_open = [entry for entry in entries if entry["request"] not in done]
     stop = time.monotonic() + minutes * 60
     replayed = 0
@@ -122,15 +126,16 @@ def run(arm, manifest, engine, rows, minutes, proof):
     print(f"{arm}: {replayed} replayed now, {len(still_open) - replayed} still open")
 
 
-def read_rows(rows, tasks):
-    """The replies of each arm: {arm: {request: row}}. Refuse a row that the registration does not give."""
+def read_rows(rows, tasks, seeds):
+    """The replies of each arm: {arm: {(request, seed): row}}. Refuse a row that the registration does not give."""
     replies = {arm: {} for arm in ARMS}
     for row in rows:
-        if row["seed"] != SEED or row["request"] not in tasks:
+        if row["seed"] not in seeds or row["request"] not in tasks:
             raise InputError("a row with a seed or a request that is not registered")
-        if row["request"] in replies[row["arm"]]:
-            raise InputError("a second row for the same arm and request")
-        replies[row["arm"]][row["request"]] = row
+        key = (row["request"], row["seed"])
+        if key in replies[row["arm"]]:
+            raise InputError("a second row for the same arm, request and seed")
+        replies[row["arm"]][key] = row
     return replies
 
 
@@ -138,7 +143,7 @@ def count_arm(replies, tasks):
     """The table counts of one arm, and {task: [failed replies, replies with a Python write]}."""
     counts = dict.fromkeys(("replies", ENGINE_ERROR, OUTPUT_LIMIT, NO_WRITE, "write", "failed", "unmatched"), 0)
     by_task = defaultdict(lambda: [0, 0])
-    for request, row in replies.items():
+    for (request, _), row in replies.items():
         counts["replies"] += 1
         finish = read_reply(row["reply"])[1] if row["status"] == 200 else ""
         if not finish:
@@ -188,15 +193,17 @@ def compare(control, arm, complete):
     return outcome, control_share - arm_share, lower, upper
 
 
-def score(manifest, rows):
+def score(manifest, rows, seeds):
     tasks = {entry["request"]: entry["task"] for entry in read_jsonl(manifest, "manifest")}
-    replies = read_rows(read_jsonl(rows, "replay rows"), tasks)
+    replies = read_rows(read_jsonl(rows, "replay rows"), tasks, seeds)
     print(f"first scored call: {min(row['started_utc'] for arm in replies.values() for row in arm.values())}\n")
     print("| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed"
           " | Unmatched closing bracket |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     tallies = {}
     for arm in ARMS:
+        if not replies[arm]:
+            continue
         counts, tallies[arm] = count_arm(replies[arm], tasks)
         failed_share = f"{share(tallies[arm].values()):.1%}" if counts["write"] else "none"
         print(f"| {arm} | {counts['replies']} | {counts[ENGINE_ERROR]} | {counts[OUTPUT_LIMIT]} | {counts[NO_WRITE]}"
@@ -204,9 +211,9 @@ def score(manifest, rows):
     print("\n| Comparison with the control | Difference | Lower bound | Upper bound | Outcome |")
     print("| --- | ---: | ---: | ---: | --- |")
     for arm in ARMS:
-        if arm == CONTROL:
+        if arm == CONTROL or not replies[arm]:
             continue
-        complete = len(replies[CONTROL]) == len(replies[arm]) == len(tasks)
+        complete = len(replies[CONTROL]) == len(replies[arm]) == len(tasks) * len(seeds)
         outcome, *numbers = compare(tallies[CONTROL], tallies[arm], complete)
         cells = " | ".join("none" if number is None else f"{number:+.4f}" for number in numbers)
         print(f"| {arm} | {cells} | {outcome} |")
@@ -223,12 +230,16 @@ def self_check():
     assert parse_error(good_text) == ""
     assert is_unmatched(parse_error(python_writes(bracket)[0]))
     assert python_writes(no_write) == []
-    rows = {name: {"status": 200, "reply": text} for name, text in
-            (("good", good), ("bracket", bracket), (NO_WRITE, no_write), ("no finish reason", "{}"))}
-    counts, by_task = count_arm(rows, dict.fromkeys(rows, "task"))
+    texts = {"good": good, "bracket": bracket, NO_WRITE: no_write, "no finish reason": "{}"}
+    tasks = dict.fromkeys(texts, "task")
+    rows = {(name, SEED): {"status": 200, "reply": text} for name, text in texts.items()}
+    counts, by_task = count_arm(rows, tasks)
     assert counts == {"replies": 4, ENGINE_ERROR: 1, OUTPUT_LIMIT: 0, NO_WRITE: 1, "write": 2, "failed": 1,
                       "unmatched": 1}
     assert by_task == {"task": [1, 2]}
+    two_seeds = [{"arm": CONTROL, "request": name, "seed": seed, **row}
+                 for (name, _), row in rows.items() for seed in (1040, 1041)]
+    assert count_arm(read_rows(two_seeds, tasks, (1040, 1041))[CONTROL], tasks)[1] == {"task": [2, 4]}
 
     def ten_tasks(failed, written=10):
         return {task: [failed, written] for task in range(10)}
@@ -258,10 +269,12 @@ def main():
     running.add_argument("--engine", required=True)
     running.add_argument("--rows", type=Path, required=True)
     running.add_argument("--minutes", type=float, required=True, help="start no request after this time")
+    running.add_argument("--seed", type=int, default=SEED, help="the seed of each call")
     running.add_argument("--proof", action="store_true", help="two requests with seed 1, for a separate rows file")
     scoring = commands.add_parser("score", help="print the result tables")
     scoring.add_argument("--manifest", type=Path, required=True)
     scoring.add_argument("--rows", type=Path, required=True)
+    scoring.add_argument("--seeds", type=int, nargs="+", default=[SEED], help="the registered seeds of the calls")
     args = parser.parse_args()
     warnings.simplefilter("ignore")  # A warning of the Python parser can print a private line.
     if args.self_check:
@@ -271,9 +284,9 @@ def main():
     elif args.command == "select":
         select(args.folders, args.manifest)
     elif args.command == "run":
-        run(args.arm, args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.proof)
+        run(args.arm, args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.proof, args.seed)
     elif args.command == "score":
-        score(args.manifest, args.rows)
+        score(args.manifest, args.rows, args.seeds)
     else:
         parser.error("give a command or --self-check")
 
