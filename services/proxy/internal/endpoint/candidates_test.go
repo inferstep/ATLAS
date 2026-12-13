@@ -726,3 +726,151 @@ func TestCandidatesStartAgainOnANewMessageOfTheUser(t *testing.T) {
 		}
 	})
 }
+
+func TestCandidatesSendV3KeyAndNeverClientKey(t *testing.T) {
+	const v3Token = "v3-service-token-secret"
+	var mu sync.Mutex
+	var gotAuth []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth = append(gotAuth, r.Header.Values("Authorization")...)
+		mu.Unlock()
+		sendResult(w, wire.V3GenerateResponse{Code: serviceTotal, Passed: true, PhaseSolved: "phase3"})
+	}))
+	defer server.Close()
+
+	x := switchedRoute(t, ChatCompletions{
+		FormChecks: true,
+		Candidates: true,
+		V3URL:      server.URL,
+		V3Key:      v3Token,
+	}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+	})
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	got := readClient(t, w.Body.String(), false)
+	want := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, want) {
+		t.Fatalf("client got %d %+v, want %+v", w.Code, got.message.ToolCalls, want)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !reflect.DeepEqual(gotAuth, []string{"Bearer " + v3Token}) {
+		t.Errorf("V3 service received Authorization headers %q, want [Bearer %s]", gotAuth, v3Token)
+	}
+	for _, header := range gotAuth {
+		if strings.Contains(header, "client") {
+			t.Errorf("V3 service received client key in Authorization header: %q", header)
+		}
+	}
+}
+
+func TestCandidatesFailSoftOnV3UnauthorizedWithoutLoggingToken(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		v3Key string
+	}{
+		{name: "wrong V3Key", v3Key: "wrong-v3-secret-token"},
+		{name: "missing V3Key", v3Key: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+			}))
+			defer server.Close()
+
+			x := switchedRoute(t, ChatCompletions{
+				FormChecks: true,
+				Candidates: true,
+				V3URL:      server.URL,
+				V3Key:      tc.v3Key,
+			}, func(int, *http.Request) (*http.Response, error) {
+				return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+			})
+
+			w := x.post(recordedRequest(t, 4, false))
+
+			got := readClient(t, w.Body.String(), false)
+			if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) {
+				t.Fatalf("client got %d %+v, want fail-soft candidate 1 %+v", w.Code, got.message.ToolCalls, modelWrite.ToolCalls)
+			}
+			logs := x.log.String()
+			if !strings.Contains(logs, "401") || !strings.Contains(logs, "level_down") {
+				t.Errorf("logs do not record 401 and level_down:\n%s", logs)
+			}
+			if tc.v3Key != "" && (strings.Contains(logs, tc.v3Key) || strings.Contains(w.Body.String(), tc.v3Key)) {
+				t.Errorf("V3Key leaked into logs or response:\nlogs=%s\nbody=%s", logs, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestCandidatesSendNoAuthHeaderWhenV3KeyEmpty(t *testing.T) {
+	var mu sync.Mutex
+	var gotAuth []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth = append(gotAuth, r.Header.Values("Authorization")...)
+		mu.Unlock()
+		sendResult(w, wire.V3GenerateResponse{Code: serviceTotal, Passed: true, PhaseSolved: "phase3"})
+	}))
+	defer server.Close()
+
+	x := switchedRoute(t, ChatCompletions{
+		FormChecks: true,
+		Candidates: true,
+		V3URL:      server.URL,
+		V3Key:      "",
+	}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+	})
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	got := readClient(t, w.Body.String(), false)
+	want := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, want) {
+		t.Fatalf("client got %d %+v, want %+v", w.Code, got.message.ToolCalls, want)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(gotAuth) != 0 {
+		t.Errorf("V3 service received Authorization headers %q, want none", gotAuth)
+	}
+}
+
+func TestCandidatesScrubV3KeyFromServiceDiagnosticInLogs(t *testing.T) {
+	const v3Token = "synthetic-v3-diagnostic-secret"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sendResult(w, wire.V3GenerateResponse{
+			Passed:          false,
+			LensUnavailable: "lens diagnostic echoed " + v3Token,
+		})
+	}))
+	defer server.Close()
+
+	x := switchedRoute(t, ChatCompletions{
+		FormChecks: true,
+		Candidates: true,
+		V3URL:      server.URL,
+		V3Key:      v3Token,
+	}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+	})
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	got := readClient(t, w.Body.String(), false)
+	if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) {
+		t.Fatalf("client got %d %+v, want fail-soft candidate 1 %+v", w.Code, got.message.ToolCalls, modelWrite.ToolCalls)
+	}
+	logs := x.log.String()
+	if !strings.Contains(logs, "candidate service failed") || !strings.Contains(logs, "[REDACTED]") {
+		t.Errorf("logs do not show redacted service failure:\n%s", logs)
+	}
+	if strings.Contains(logs, v3Token) || strings.Contains(w.Body.String(), v3Token) {
+		t.Errorf("V3Key leaked into logs or response:\nlogs=%s\nbody=%s", logs, w.Body.String())
+	}
+}

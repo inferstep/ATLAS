@@ -69,6 +69,7 @@ func run() error {
 		TitleSystemPrompt: profiles.TitlePrompt,
 		Candidates:        candidates.on, // #1151: off until its gain is measured.
 		V3URL:             candidates.url,
+		V3Key:             serviceToken,
 		V3Limits:          candidates.limits,
 		EngineSlots:       engineSlots,
 		AgentSlot:         true, // GF-762: on, the agent turns stay on slot 0 and a title does not wait (docs/reports/4.0/agent-slot-choice.md).

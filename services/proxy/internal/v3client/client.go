@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -26,6 +27,49 @@ const sseDataPrefix = "data: "
 // falls back to the human-readable `detail` in that case.
 type ProgressFn func(stage, detail string, data map[string]interface{})
 
+// Client sends requests to the V3 Python service.
+// When Token is not empty, outbound requests carry Authorization: Bearer <Token>.
+// When Transport is nil, http.DefaultTransport is used.
+type Client struct {
+	Token     string
+	Transport http.RoundTripper
+}
+
+// noRedirects stops http.Client from following redirects, so a service token
+// is never forwarded to another host or port.
+func noRedirects(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
+}
+
+type scrubbedError struct {
+	msg string
+	err error
+}
+
+func (e *scrubbedError) Error() string { return e.msg }
+func (e *scrubbedError) Unwrap() error { return e.err }
+
+// scrubToken removes token from any error message leaving the client while
+// preserving typed LensUnavailableError and wrapped sentinel errors such as
+// context.Canceled and context.DeadlineExceeded.
+func scrubToken(err error, token string) error {
+	if err == nil || token == "" {
+		return err
+	}
+	var lensErr *LensUnavailableError
+	if errors.As(err, &lensErr) {
+		return &LensUnavailableError{Reason: strings.ReplaceAll(lensErr.Reason, token, "[REDACTED]")}
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, token) {
+		return err
+	}
+	return &scrubbedError{
+		msg: strings.ReplaceAll(msg, token, "[REDACTED]"),
+		err: err,
+	}
+}
+
 // GenerateStreaming sends a file generation request to the V3 Python
 // service and streams progress events back via the callback. Returns the
 // final result when the pipeline completes.
@@ -35,6 +79,18 @@ type ProgressFn func(stage, detail string, data map[string]interface{})
 // means no cap.
 func GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap time.Duration,
 	req wire.V3GenerateRequest, onProgress ProgressFn) (*wire.V3GenerateResponse, error) {
+	return (Client{}).GenerateStreaming(reqCtx, v3URL, requestID, callCap, req, onProgress)
+}
+
+// GenerateStreaming sends a file generation request to the V3 Python
+// service and streams progress events back via the callback. Returns the
+// final result when the pipeline completes.
+//
+// When c.Token is not empty, the request carries Authorization: Bearer <c.Token>.
+// Redirects are not followed, so the token cannot be sent to another host or port.
+func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap time.Duration,
+	req wire.V3GenerateRequest, onProgress ProgressFn) (res *wire.V3GenerateResponse, err error) {
+	defer func() { err = scrubToken(err, c.Token) }()
 	endpoint := v3URL + "/v3/generate"
 	// Bind the agent's request context so a user Ctrl-C (which cancels
 	// ctx.Ctx via /cancel) actually aborts an in-flight V3 run. The
@@ -68,10 +124,16 @@ func GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap 
 	if err != nil {
 		return nil, err
 	}
+	if c.Token != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+c.Token)
+	}
 
 	// Abort is user-driven via the bound request context, plus the
 	// interactive deadline applied above.
-	client := &http.Client{}
+	client := &http.Client{
+		Transport:     c.Transport,
+		CheckRedirect: noRedirects,
+	}
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("V3 service call failed: %w", err)

@@ -76,7 +76,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int, request wire.V3GenerateRequest,
 	relay v3client.ProgressFn) (formCandidate, bool) {
 	started := time.Now()
-	result, err := v3client.GenerateStreaming(ctx, run.V3URL, run.id, 0, request, relay)
+	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, 0, request, relay)
 	if err != nil {
 		// A failure of the service never fails the request of the client.
 		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())

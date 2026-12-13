@@ -54,6 +54,7 @@ type ChatCompletions struct {
 	// Candidates sends each code write or edit of a checked reply to the V3 service (#1151). Off by default.
 	Candidates bool
 	V3URL      string        // Base URL of the V3 service.
+	V3Key      string        // Internal service token sent to the V3 service. Empty sends no Authorization header.
 	V3Limits   wire.V3Limits // The counts that bound the V3 work of one chat request.
 	// Score gives the score of the turn verifier for a reply and the deliver threshold, each nil when not known.
 	// nil means no turn verifier: the endpoint has none yet, so only tests set it.
