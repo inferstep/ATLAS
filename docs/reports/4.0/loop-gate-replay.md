@@ -10,13 +10,15 @@ A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current che
 It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
 After that comparison, the check got a block check: it stops the text after three exact copies of one unit of at least 128 bytes.
 With the same streams as fit data, the block check stops the two loops with the unit of about 375 bytes. This is not a held-out result.
+The next fresh comparison does not apply the stop sentence to loops of fewer than 256 bytes: see [Short loops and the next fresh comparison](#short-loops-and-the-next-fresh-comparison).
 An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams for the labels, so the labels deviate from the frozen rule.
 
 ## Failed cases
 
-These sentences of the frozen rule fail under the corrected labels:
+This sentence of the frozen rule fails under the corrected labels:
 
 - "Reserve the other four runs for one comparison after selecting the settings." The comparison of the first check used the held-out runs. The changed check was then selected, and its comparison used them again. The comparisons of GF-768, GF-769 and this change used the same runs again. The reading also changed the labels of two held-out streams after their results were known. So the corrected held-out result is not a fresh test.
+
 Stream 5 of `84296fd/smallrung_toml-rep2` in the fit runs is no longer a miss. This stream is a real loop with a long unit. After the last branch of its list, the stream writes four earlier branches again. The first exact copy is the second of them, after token 2,165. The stream ends at token 3,264.
 The repeated unit is longer than the 64 bytes of the repeat check, so the changed check misses the stream and wastes 1,099 tokens. The long-unit check of the current check cuts it at token 2,536, 371 tokens after the onset. So the cut saves 728 tokens.
 
@@ -194,7 +196,7 @@ The historical tables are the numbers of GF-405. This replay gave the same numbe
 Before the long-unit check, the current check of GF-769 gave each number of the two tables of the changed check. That held with the corrected labels and with the historical labels of commit `1a0430bc`.
 With the corrected labels, the long-unit check changes only the fit column. It finds the loop of stream 5 of `84296fd/smallrung_toml-rep2`, so the fit runs have 35 found and 0 misses, not 34 and 1.
 That stream wasted 1,099 tokens as a miss and wastes 371 tokens with the cut. So the wasted tokens with the switch on fall from 8,592 to 7,864, and the saved tokens rise from 17,749 to 18,477.
-The delay of 371 tokens is between the old range limits, so the median and the range of the delay do not change. The healthy cuts, the held-out column and the last column do not change.
+The delay of 371 tokens is between the old range limits, so the range of the delay does not change. The observed median of the delay is 280 tokens before and after the change. The healthy cuts, the held-out column and the last column do not change.
 With the historical labels, the current check gives each number of the table of the changed check. One count moves: the long-unit check cuts stream 5 of `84296fd/smallrung_toml-rep2` at token 2,536, before the historical onset after token 3,204. So the fit runs have 5 misses and 1 early cut, not 6 misses. An early cut gets no credit, so the saved tokens stay at 17,749.
 For the changed check, the saved tokens do not change with the labels. The seven streams that are no longer loops were misses of that check, and a miss gets no credit.
 For the first check, the fit savings go from 21,486 tokens under the historical labels to 22,332 tokens under the corrected labels. That check cut three of the seven streams, the long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`. These three cuts are now cuts of healthy streams, so they get no credit.
@@ -216,7 +218,7 @@ The changed check has the same result in each row, except two. In sentence 8, it
 |---|---|---|
 | 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Met. The two public call cases pass in both switch positions. | Met. |
 | 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Met. All 224 digests match. The labels are the labels of the dated amendment in the case README. | Met. |
-| 3. Reserve the other four runs for one comparison after selecting the settings. | **Not met.** This is the fourth comparison on the held-out runs. The reading also changed two held-out labels after their results were known. | **Not met.** The changed check was selected after the first held-out comparison. |
+| 3. Reserve the other four runs for one comparison after selecting the settings. | **Not met.** This is the fifth comparison on the held-out runs. The reading also changed two held-out labels after their results were known. | **Not met.** The changed check was selected after the first held-out comparison. |
 | 4. Report the held-out texts absent from the fit runs separately. | Met. The last column of each table. | Met. |
 | 5. Count each healthy stream once in each comparison. | Met. | Met. |
 | 6. A public loop must stop after its labeled onset and before its recorded end. | Met. The two counting excerpts stop at token 487, after the onset at token 31. The long edit is not a loop. | **Not met.** The check does not stop the long edit. |
@@ -616,6 +618,83 @@ The run cut no stream outside the read set. So there is no cut to read, and no l
 The build checked the 182 quoted strings of the added lines and of the pull request text against the private records.
 Each string that occurs in the records is a common word, a field name of the record format, a stream name or a record-set folder name.
 The added lines hold no record text, no task text and no host path.
+
+## Short loops and the next fresh comparison
+
+The fresh comparison missed four loops that end at the output limit fewer than 256 bytes after their start.
+GF-878 decided how the next fresh comparison counts such loops.
+The [case README](../../../services/proxy/internal/gates/testdata/loops/README.md) has the rule in its amendment of 2026-12-12.
+
+### Method
+
+A probe ran on the four replies that hold the short loops. It used functions of the repository only:
+
+- The label rule of `scripts/research/reasoning_loop_count.py` (`label_reply`), as [the reasoning loop count](reasoning-loop-count.md) uses it.
+- The fitted setting of [the fit of the reasoning loop check](reasoning-loop-check-fit.md): tail 1,000, ratio 4.75, repeats 56.
+
+The probe printed counts only, and no session read the text for this measurement.
+The reply of `phase0-gf556/v3` is in no split of the fit report.
+
+### Counts
+
+Each reply has 4,096 generated tokens and ends at the output limit.
+The undelivered tokens are the generated tokens minus the delivered parts.
+
+| Reply | Delivered parts | Reasoning parts | Undelivered tokens | Reasoning label | First fire of the fitted setting |
+|---|---|---|---|---|---|
+| `phase0-gf551-restart/A/d01-A-s9/4` | 4,084 | 2,753 | 12 | none | none |
+| `phase0-gf551-restart/B/d11-B-s10/14` | 1,385 | 1,382 | 2,711 | silent loop | part 321 |
+| `phase0-gf551-restart/C/d12-C-s10/22` | 2,365 | 2,356 | 1,731 | silent loop | part 33 |
+| `phase0-gf556/v3/d26-C-s12/50` | 1,429 | 1,356 | 2,667 | silent loop | part 33 |
+
+### What the counts show
+
+Observations:
+
+- Three replies have the label silent loop: the stream did not deliver 1,000 generated tokens or more.
+  Their answer streams are short: 6 bytes, 30 bytes, and copies that fill 220 bytes.
+  In each of the three replies, reasoning parts come after the first answer part.
+- The reply of `phase0-gf551-restart/A` delivers all its tokens but 12. Its reasoning has no loop label.
+  Its loop is a counting loop in tool arguments that starts 113 fragments before the output limit, after 2,753 reasoning parts.
+- The fitted setting does not fire on the reasoning of that reply.
+  The reference setting (tail 250, ratio 3, repeats 6) fires at part 2,065. That setting also fires on 10.54 % of the healthy replies of the fit split.
+- The fitted setting fires on the three replies with the label silent loop.
+
+Conclusions:
+
+- For the three replies with the label silent loop, the short answer loop is a small part of a reply that fails in another way.
+  Most of the lost output is not in a stream that a text check reads.
+- The fires on these three replies are a side count. The fit left silent loops out of both splits, so these fires are not a tested result.
+- No tested reasoning check stops the reply of `phase0-gf551-restart/A` earlier.
+  The cause of its long reasoning is not known. This measurement does not show that the reasoning is a loop, and it does not show that it is healthy.
+
+### Decision
+
+The item had two options:
+
+1. The rule leaves loops shorter than the smallest window out of the stop sentence.
+2. A reasoning check must stop these replies earlier, and the stop sentence stays as it is.
+
+The choice is option 1, for the next fresh comparison only. The reasons:
+
+- A check needs repeated text as evidence. A loop of fewer than 256 bytes ends before a check can have that evidence, so no text check can pass the stop sentence on it.
+- The four loops hold 191 of the 65,125 wasted fragments with the switch off, which is 0.29 %.
+- The number 256 is fixed in the rule. So a change of a check window cannot move a loop out of the count.
+- The short loops stay in the waste totals in both switch positions, and the report lists them apart.
+- Option 2 makes the result of a text check depend on a check that is not tested on these replies.
+
+The result of the first fresh comparison stays a fail. Its counts, its tables and its decision do not change.
+Two of its six misses are not short loops, and its full reading gave at least two more misses.
+Silent replies are the subject of [the silent reply replay](silent-reply-replay.md).
+
+### The two other points of the amendment
+
+- Full reading before the run. The first comparison made its labels mostly from script excerpts, and its later full reading did not agree with two labels.
+  So a reader reads each stream of the read set in full before the run of the next comparison.
+  The reader can be an automated session. This changes the words "A person reads" of the first comparison, for the next comparison only.
+  The report of the next comparison says who the reader was.
+- A floor of 20 loops. When fewer than 20 labeled loops are not short, the result is "not decidable".
+  This is the same floor as the test split of the fit of the reasoning loop check.
 
 ## The block check
 

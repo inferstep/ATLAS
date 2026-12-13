@@ -317,9 +317,10 @@ func (h ChatCompletions) levelDown(id, cause string, from int) {
 }
 
 // endTurn saves the request record. When the session store could not be written, it reports store_off.
+// It reports nothing for a store that is turned off.
 func (h ChatCompletions) endTurn(id string, started time.Time, turn *session.Turn) {
 	h.record.save(turn)
-	if turn.Status == session.StoreOff {
+	if turn.Status == session.StoreOff && !h.Sessions.Disabled() {
 		h.Logger.Warn("store_off", "request_id", id)
 		h.emitStage(id, "session_store", started, session.StoreOff)
 	}

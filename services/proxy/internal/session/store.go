@@ -79,6 +79,9 @@ func (s *Store) Status() string {
 	return ""
 }
 
+// Disabled reports that the caller turned storage off. That is a setting, not a failure.
+func (s *Store) Disabled() bool { return s.disabled }
+
 // claim returns the current owner's release signal when the key is busy.
 func (s *Store) claim(key Key) (release func(), busy <-chan struct{}) {
 	s.mu.Lock()
