@@ -108,17 +108,20 @@ func TestCheckedRequestWithoutProgressKeepsBytes(t *testing.T) {
 func TestSessionFollowsReplyReturnedInZedForm(t *testing.T) {
 	storeDir := t.TempDir()
 	x := scriptedRoute(t, true, session.NewStore(session.Options{DataDir: storeDir}), answerEngine(t, true))
-	const start = `{"model":"test-model","stream":true,"tools":` + historyTools + `,"messages":[{"role":"user","content":"Say hello."}`
+	hello := map[string]any{"role": "user", "content": "Say hello."}
+	request := func(messages ...map[string]any) []byte {
+		return wireJSON(t, map[string]any{"model": "test-model", "stream": true, "tools": json.RawMessage(historyTools), "messages": messages})
+	}
 
-	first := readClient(t, x.post([]byte(start+`]}`)).Body.String(), true)
+	first := readClient(t, x.post(request(hello)).Body.String(), true)
 	if first.message.Content == nil || *first.message.Content != "Done." || !strings.Contains(first.message.ReasoningContent, "ATLAS: selected") {
 		t.Fatalf("first reply = %+v", first.message)
 	}
-	returned := wireJSON(t, map[string]any{"role": "assistant", "content": []map[string]string{
+	returned := map[string]any{"role": "assistant", "content": []map[string]string{
 		{"type": "text", "text": first.message.ReasoningContent},
 		{"type": "text", "text": *first.message.Content},
-	}})
-	second := x.post([]byte(start + `,` + string(returned) + `,{"role":"user","content":"Thanks."}]}`))
+	}}
+	second := x.post(request(hello, returned, map[string]any{"role": "user", "content": "Thanks."}))
 
 	if second.Code != http.StatusOK {
 		t.Fatalf("second status %d", second.Code)

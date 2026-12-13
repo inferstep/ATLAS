@@ -64,7 +64,7 @@ func cleanReasoning(text string) string {
 	return strings.TrimSpace(kept.String())
 }
 
-// cleanContent removes each text part that is a returned progress stream: Zed sends the reasoning text back
+// cleanContent removes each text part that is a returned progress stream: a client can send the reasoning text back
 // as a text part before the answer part. Content that is a string is not changed.
 func cleanContent(content json.RawMessage) (json.RawMessage, bool) {
 	var parts []json.RawMessage
