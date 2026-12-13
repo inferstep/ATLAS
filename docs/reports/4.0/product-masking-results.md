@@ -136,11 +136,48 @@ So, after a difference in the input, the two runs can take different paths.
 - **Observation.** In the 4 runs where the first difference was a masked result, the arm with masking on had 0 invalid replies, and the control had 3.
 - **Established.** In the 2 runs with a different tool result, the results had the same length and differed in a few digits.
   These tools give output that changes with time.
-- **Not established.** Why the client sent back different reasoning text for the same earlier reply.
-  In two runs, the text that the client sent back matches no recorded engine reply.
-- **Hypothesis.** Variation from the client, not masking, caused the extra invalid replies.
+- **Established cause.** The endpoint writes status lines into the reasoning of a reply, and the client sends them back.
+  The number of lines depends on the engine time. "Status lines in the returned history" gives the counts.
+- **Hypothesis.** Variation in the returned history, not masking, caused the extra invalid replies.
   A screen with 24 runs in each arm cannot separate this variation from an effect of masking.
   With masking on, masking changed only 10 of the 373 requests that it checked.
+
+### Status lines in the returned history
+
+A later analysis (GF-832) found why the client sent back different reasoning text for the same earlier reply.
+When the engine sends nothing for 15 s, the stream writer of the endpoint writes a status line into the reasoning of its reply.
+The line has the form `ATLAS: waiting for engine, N s`. The endpoint writes one more line after each further 15 s.
+So the reply that the client gets is the engine reply plus these lines.
+
+The script `scripts/research/status_line_history.py` at commit `237a0c6d` prints these counts on the round. It prints counts only.
+
+| Count | off | on |
+| --- | ---: | ---: |
+| Engine replies | 389 | 397 |
+| Client replies with reasoning that differs from the engine reasoning | 125 | 122 |
+| Of these, with an engine time of 15 s or more | 123 | 119 |
+| Of these, equal after removal of the status lines | 118 | 116 |
+| Status lines | 310 | 307 |
+| Status lines of the form `waiting for engine, N s` | 310 | 307 |
+| Sent-back assistant reasoning texts | 268 | 262 |
+| Of these, equal to an endpoint reply | 268 | 262 |
+| Engine replies that hold a status line in the reasoning of the engine | 13 | 11 |
+
+- **Established: the client changes nothing.** Each of the 530 reasoning texts that the client sent back is equal to a reply of the endpoint.
+  A text with a status line matches no engine reply, because the engine did not write the line.
+- **Established: the status lines of the endpoint cause the difference.** The reasoning differs in 247 of 786 replies.
+  Of these, 242 had an engine time of 15 s or more, and 234 are equal to the engine reasoning after removal of the status lines.
+  All 617 status lines have the one form. The engine time decides the number of lines, so two equal runs can get different histories.
+- **The other 13 replies.** 13 of the 247 replies are not equal after removal of the lines. The script does not separate them.
+  A private analysis of the round did: the harness replaced 9 replies at a run limit, and in 4 the engine reply itself holds the line.
+- **Established: the endpoint can remove this difference, but the screen did not use that path.**
+  Rule 8 of Part 3, section 3.12 of the plan removes the status lines from the returned history on the checked path (GF-763).
+  The launcher of this screen set only the masking switch. The form checks were off, so the requests did not go on the checked path.
+  The harness cannot remove the difference in a live run, because the engine time decides the lines.
+- **Observation.** 24 of 786 engine replies hold a line of this form in the reasoning that the engine wrote.
+- **Hypothesis, not established.** The model copies the line from the returned history. No run tested this.
+- **Second source.** Tool output that depends on the time also makes live paired runs differ: the 2 runs with a different tool result above.
+  Rule 8 does not remove this source. A paired replay does not use the live history, so it has neither source.
 
 ## Matched replay
 
@@ -215,8 +252,10 @@ sha256sum --check --quiet manifest.sha256 && sha256sum manifest.sha256
 python3 "$CHECKOUT/scripts/research/masking_screen.py" "$SUITE" "$ROUND/off" "$ROUND/on"
 python3 -B analyse.py replay
 python3 -B divergence.py "$CHECKOUT"
+python3 "$CHECKOUT/scripts/research/status_line_history.py" "$ROUND/off" "$ROUND/on"
 ```
 
 The second command prints the manifest SHA-256 of "Data". The third prints the table of "Screen result" and `HARM`.
-The fourth prints the table of "Matched replay". The last prints the table of "Where the arms differ".
+The fourth prints the table of "Matched replay". The fifth prints the table of "Where the arms differ".
+The last prints the counts of "Status lines in the returned history".
 The private scripts `screen.py` and `replay.py` ran the collection. The manifest includes them.

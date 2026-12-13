@@ -13,17 +13,17 @@ def reply(reasoning):
 
 def write_arm(folder):
     """Write one run with three replies: with a status line, without one, and with a line that the engine wrote."""
-    with_line = "\nATLAS: waiting for engine, 15 s\nread the file"
-    copied = "the history says ATLAS: waiting for engine, 15 s"
+    with_line = "\nATLAS: waiting for engine, 15 s\nfirst made-up thought"
+    copied = "a made-up thought with ATLAS: waiting for engine, 15 s"
     user = {"role": "user", "content": "task"}
     first = {"role": "assistant", "reasoning_content": with_line}
-    second = {"role": "assistant", "reasoning_content": "edit the file"}
+    second = {"role": "assistant", "reasoning_content": "second made-up thought"}
     records = [
         {"request": 1, "kind": "work", "calls_before": 0, "body": {"messages": [user]}, "reply": reply(with_line)},
-        {"request": 2, "kind": "engine_call", "call": 1, "elapsed_s": 16.0, "reply": reply("read the file")},
+        {"request": 2, "kind": "engine_call", "call": 1, "elapsed_s": 16.0, "reply": reply("first made-up thought")},
         {"request": 3, "kind": "work", "calls_before": 1, "body": {"messages": [user, first]},
-         "reply": reply("edit the file")},
-        {"request": 4, "kind": "engine_call", "call": 2, "elapsed_s": 3.0, "reply": reply("edit the file")},
+         "reply": reply("second made-up thought")},
+        {"request": 4, "kind": "engine_call", "call": 2, "elapsed_s": 3.0, "reply": reply("second made-up thought")},
         {"request": 5, "kind": "work", "calls_before": 2, "body": {"messages": [user, first, second]},
          "reply": reply(copied)},
         {"request": 6, "kind": "engine_call", "call": 3, "elapsed_s": 4.0, "reply": reply(copied)},
@@ -58,4 +58,4 @@ def test_counts_of_a_round_with_one_status_line(tmp_path, monkeypatch, capsys):
     printed = capsys.readouterr().out
     assert printed.count("  status lines: 1\n") == 2
     assert "ATLAS" not in printed
-    assert "read the file" not in printed
+    assert "made-up thought" not in printed
