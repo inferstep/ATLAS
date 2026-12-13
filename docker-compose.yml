@@ -246,7 +246,7 @@ services:
       - sandbox-net
 
   # --- Sandbox (isolated code execution) ---
-  sandbox: &sandbox
+  sandbox:
     profiles: [reference-client]
     # host.docker.internal is a Docker Desktop convenience and does NOT
     # resolve on stock Linux Docker, so the documented "point ATLAS at a
@@ -616,16 +616,6 @@ services:
       retries: 5
     networks:
       - atlas
-      - sandbox-net
-
-  scratch-sandbox:
-    <<: *sandbox
-    profiles: [endpoint]
-    volumes: []
-    ports: []
-    networks:
-      sandbox-net:
-        aliases: [sandbox]
 
 volumes:
   v3-telemetry:

@@ -1,6 +1,6 @@
 """The checks of `atlas doctor` for an install that `atlas serve` started.
 
-Such an install runs the engine, the endpoint and the scratch sandbox, and a
+Such an install runs the engine and the endpoint, and a
 coding client connects with the client key of the install. The checks for the
 3.x reference client are in atlas/commands/doctor.py. No result holds the key.
 """
