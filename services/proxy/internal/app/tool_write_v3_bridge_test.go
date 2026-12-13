@@ -118,8 +118,12 @@ func TestEveryV3CallForwardsTheRequestID(t *testing.T) {
 		t.Fatal("no call to v3client was found, so this guard reads nothing")
 	}
 	for _, c := range calls {
-		if c.requestID != "requestIDOf(ctx)" {
-			t.Errorf("%s: v3client.%s gets %s as the request id, want requestIDOf(ctx)", c.file, c.fn, c.requestID)
+		want := "requestIDOf(ctx)"
+		if strings.Contains(c.file, "internal/endpoint/") {
+			want = "run.id" // the endpoint keeps the id of its request in its run
+		}
+		if c.requestID != want {
+			t.Errorf("%s: v3client.%s gets %s as the request id, want %s", c.file, c.fn, c.requestID, want)
 		}
 	}
 }
