@@ -1,6 +1,7 @@
 package endpoint
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"time"
@@ -12,8 +13,9 @@ import (
 
 func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
 	fields *chatFields, body []byte, started time.Time) {
-	// At Level 0 the engine gets the client body, without masking and checks.
-	form, err := parseFormRequest(body, h.FormChecks)
+	// At Level 0 the engine gets the client body, without cleanup, masking and checks.
+	cleaned := cleanHistory(fields.Messages, body)
+	form, err := parseFormRequest(cleaned, h.FormChecks)
 	if err != nil {
 		h.levelDown(id, "form", 1)
 		h.Masking = false
@@ -22,7 +24,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	}
 	// Masking runs before the session wait, unlike the plain path. A managed stream starts before the wait,
 	// so a masking fault after the wait could not give the client the engine reply unchanged at Level 0.
-	sent, ok := h.engineBody(ctx, id, fields, form.initial(body, fields.Stream))
+	sent, ok := h.engineBody(ctx, id, fields, form.initial(cleaned, fields.Stream))
 	if !ok {
 		h.Masking = false
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
@@ -68,6 +70,35 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 		return
 	}
 	run.preflight(ctx, w, stream, sent)
+}
+
+// cleanHistory removes the progress text of ATLAS that the client sent back in assistant messages (openai.CleanHistory).
+// It changes messages in place, so that the session store and the transcript read the cleaned history.
+// It returns the body for the engine: body itself when no message changed or when body does not decode.
+func cleanHistory(messages []openai.Message, body []byte) []byte {
+	changed := make(map[int]openai.Message)
+	for i, message := range messages {
+		if cleaned, ok := openai.CleanHistory(message); ok {
+			changed[i] = cleaned
+		}
+	}
+	if len(changed) == 0 {
+		return body
+	}
+	request, err := decodeChat(body)
+	if err != nil || len(request.messages) != len(messages) {
+		return body
+	}
+	for i, cleaned := range changed {
+		if cleaned.ReasoningContent != messages[i].ReasoningContent {
+			request.messages[i]["reasoning_content"] = encodeJSON(cleaned.ReasoningContent)
+		}
+		if !bytes.Equal(cleaned.Content, messages[i].Content) {
+			request.messages[i]["content"] = cleaned.Content
+		}
+		messages[i] = cleaned
+	}
+	return request.encode()
 }
 
 // unavailable answers a stream when the readiness check of the engine fails. As on the plain path,
