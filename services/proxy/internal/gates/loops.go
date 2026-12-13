@@ -90,6 +90,13 @@ const (
 	longUnit   = longWindow / 2
 )
 
+// A loop can repeat a block of several lines, so three copies of one unit of at least 128 bytes stop the text.
+// A run of equal lines must finish, so the copies must not also be copies of a shorter unit.
+const (
+	blockCopies  = 3
+	blockMinUnit = 128
+)
+
 type loopText struct {
 	tail []byte
 }
@@ -102,7 +109,7 @@ func (t *loopText) feed(fragment string) bool {
 		if len(t.tail)%checkStep != 0 {
 			continue
 		}
-		if repeatsText(t.tail) || repeatsCounter(t.tail) || repeatsLongText(t.tail) {
+		if repeatsText(t.tail) || repeatsCounter(t.tail) || repeatsLongText(t.tail) || repeatsBlock(t.tail) {
 			return true
 		}
 		if len(t.tail) == longWindow {
@@ -118,6 +125,16 @@ func repeatsText(tail []byte) bool {
 
 func repeatsLongText(tail []byte) bool {
 	return len(tail) >= longWindow && periodic(tail[len(tail)-longWindow:], longUnit)
+}
+
+func repeatsBlock(tail []byte) bool {
+	for unit := blockMinUnit; unit <= len(tail)/blockCopies; unit++ {
+		copies := tail[len(tail)-blockCopies*unit:]
+		if bytes.Equal(copies[unit:], copies[:len(copies)-unit]) && !periodic(copies, blockMinUnit-1) {
+			return true
+		}
+	}
+	return false
 }
 
 func repeatsCounter(tail []byte) bool {

@@ -8,6 +8,8 @@ With the corrected labels, the current check finds all 35 fit loops, cuts no hea
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
 It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
+After that comparison, the check got a block check: it stops the text after three exact copies of one unit of at least 128 bytes.
+With the same streams as fit data, the block check stops the two loops with the unit of about 375 bytes. This is not a held-out result.
 An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams for the labels, so the labels deviate from the frozen rule.
 
 ## Failed cases
@@ -309,6 +311,7 @@ The repeat check stops the text when the last 256 bytes are copies of one unit o
 The counter check maps decimal digits to the same digit. It stops the text when the last 512 bytes are then copies of one unit of at most 16 bytes, and each number changes by the same step from one copy to the next.
 A step of zero counts. At least one number must have three copies to compare. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
 The long-unit check stops the text when the last 2,048 bytes are copies of one unit of at most 1,024 bytes. A loop can repeat a long unit, such as a block of branches, and two copies of the unit must fill the window.
+The block check stops the text when its end is three exact copies of one unit of 128 to 682 bytes, and these copies are not also copies of a unit shorter than 128 bytes.
 
 The current check has these limits:
 
@@ -318,6 +321,7 @@ The current check has these limits:
 - The check does not stop a loop whose unit is longer than 1,024 bytes. It also does not stop a long-unit loop whose copies differ in a byte, for example changed digits or a small edit.
 - The check stops a long-unit loop only when exact copies fill 2,048 bytes. So the cut comes at the earliest 2,048 bytes after the start of the first copy.
 - Healthy text that holds exact copies of one block over 2,048 bytes is cut, for example a recorded loop in a test file.
+- Healthy text with three equal blocks of 128 to 682 bytes in a row is cut by the block check. A block that repeats with a changed byte is not stopped.
 - Each long-unit check compares at most 1,024 offsets of 2,048 bytes. The tracked-files replay of commit `62d3b90f` took about 4.8 seconds in the Go test without the long-unit check and about 8.8 seconds with it. Each time is for both channels, measured twice on one host.
 - The cut comes later than with the first check, so the check saves fewer tokens.
 - A loop that writes digits with no period of 64 bytes or fewer is not cut. No recorded stream has such a loop.
@@ -612,6 +616,78 @@ The run cut no stream outside the read set. So there is no cut to read, and no l
 The build checked the 182 quoted strings of the added lines and of the pull request text against the private records.
 Each string that occurs in the records is a common word, a field name of the record format, a stream name or a record-set folder name.
 The added lines hold no record text, no task text and no host path.
+
+## The block check
+
+The fresh comparison missed two loops that repeat a unit of 374 and 375 bytes. Their copies fill fewer than the 2,048 bytes of the long-unit check.
+The block check is the check for such loops. It was added after the fresh comparison.
+
+The block check stops the text when the last bytes of the history are three exact copies of one unit of at least 128 bytes.
+These copies must not also be copies of a unit shorter than 128 bytes. The history keeps 2,048 bytes, so the largest unit is 682 bytes.
+
+- Three copies: a loop can repeat a block of several lines. Two equal blocks occur in healthy code, so the check waits for the third copy.
+- At least 128 bytes, and no shorter unit: a run of equal lines must finish. Equal lines of 80 bytes are also copies of a unit of 160 or 240 bytes.
+  The check ignores them, because they have a unit shorter than 128 bytes. The repeat check is the check for short units.
+
+A rule that only counts copies fails on `clients/extensions/jetbrains/gradlew.bat`. This file has about 20 equal lines of 80 bytes.
+The plan session measured rules with 2 to 6 copies and no condition on a shorter unit. Each of them cut this file.
+
+### Phase 0 streams as fit data
+
+The Phase 0 numbers below are fit data. The fresh set had its one comparison, and the block check was designed with its result.
+So this replay is not a result of the frozen rule, and the decision needs new recordings.
+
+The build checked that the streams file and the labels file have the SHA-256 values of the fresh comparison. Then it ran `--phase0` one time with the block check.
+The column "Before" is the one run of the fresh comparison. The build did not run the check without the block check on these streams again.
+
+| Measure | Before | With the block check |
+|---|---:|---:|
+| Loops found, of 29 | 23 | 25 |
+| Misses | 6 | 4 |
+| Early cuts | 0 | 0 |
+| Healthy streams cut, of 4,353 | 0 | 0 |
+| Wasted fragments, switch off | 65,125 | 65,125 |
+| Wasted fragments, switch on | 7,708 | 4,991 |
+| Most fragments from the start of a loop to its cut | 1,029 | 529 |
+
+The block check cuts the two target streams. The numbers count fragments.
+
+| Stream | Onset | Cut | End |
+|---|---:|---:|---:|
+| `phase0-gf649/c3/d22-C-s14/32/answer` | 1,074 | 1,588 | 2,428 |
+| `phase0-gf649/c3/d22-C-s14/44/answer` | 1,249 | 1,778 | 2,204 |
+
+A second replay of only these two streams gave the two cut fragments, because the output of `--phase0` does not list the cuts.
+The waste with the switch on falls by 2,717 fragments. The two target streams give 1,266 of them.
+The other 1,451 come from loops in tool arguments that the long-unit check already stopped: the block check stops them sooner.
+The four misses that stay are the four short loops at the output limit. The run cut no stream outside the read set.
+
+### Archive and tracked files
+
+The archive replay gives the same output with and without the block check, except the run time of the Go test.
+
+| Split | Loops found | Healthy streams cut | Wasted tokens, switch on |
+|---|---:|---:|---:|
+| Fit, before and after | 35 of 35 | 0 of 1,061 | 7,864 |
+| Held out, before and after | 24 of 24 | 0 of 1,025 | 5,884 |
+
+The tracked-files replay at commit `28c9b13d` reads 1,517 files. It gives the same cuts with and without the block check.
+Both cut only `services/proxy/internal/app/testdata/flask_cut_response.json`, at fragment 3,776 of 4,150 as answer text and at fragment 4,974 of 5,573 as tool arguments.
+`clients/extensions/jetbrains/gradlew.bat` finishes in both channels.
+The Go test of this replay took 13.1 seconds without the block check and 19.2 seconds with it. The whole command took about 22 and about 29 seconds.
+Each time is for both channels, measured twice on one host.
+
+### Limits of the block check
+
+- The two target loops come from one run. No other recorded loop needs the block check.
+- The plan session measured a smallest unit of 96, 128 and 192 bytes. Each gives the same counts, so the number 128 is not sharply fitted.
+- A block that repeats with a changed byte is not stopped, for example a block with a counter.
+- Healthy text with three equal blocks of 128 to 682 bytes in a row is cut. No healthy stream and no healthy tracked file of the replays has such text.
+- Each block check compares up to 555 unit sizes at each offset of 32 bytes. The tracked-files replay takes about 6 seconds longer.
+- An automated session ran the scripts for these replays. It read no stream text, and no person read the streams.
+  The build checked the 34 quoted strings of the added lines and of the pull request text against the private records.
+  Ten of them occur there: the names of the two target streams, and eight common words, field names and signs of the record format.
+  The added lines hold no record text and no host path.
 
 ## Reproduce
 
