@@ -1114,13 +1114,14 @@ def _print_next_steps(backend_id: str, color: bool) -> None:
     if backend_id == "metal":
         # #32 hybrid path: llama-server runs natively on macOS, so two steps
         # come before the endpoint. The setup script is idempotent.
-        steps = ["./scripts/install/atlas-setup-macos.sh    "
-                 "# one-time: brew + build llama.cpp with Metal (skip if already done)",
-                 "./scripts/install/atlas-llama-macos.sh    "
-                 "# starts native llama-server (run in its own terminal)"]
+        steps = [
+            "./scripts/install/atlas-setup-macos.sh    # one-time: brew + build llama.cpp with Metal (skip if already done)",
+            "./scripts/install/atlas-llama-macos.sh    # starts native llama-server (run in its own terminal)",
+        ]
     else:
-        steps = ["atlas tier fit --write     # size the runtime for "
-                 "this model + GPU (tier presets are VRAM-band defaults)"]
+        steps = [
+            "atlas tier fit --write     # size the runtime for this model + GPU (tier presets are VRAM-band defaults)",
+        ]
     # `atlas serve` selects the Compose files of the backend (atlas/compose.py).
     steps += ["atlas serve                # start the endpoint and show the connection data",
               "atlas connect opencode --write   # in a second terminal: connect a coding client",
