@@ -97,7 +97,6 @@ LIVE_COLOR_WORDS = (
 LIVE_IMAGES = {
     "llama-server": "atlas-llama",
     "atlas-endpoint": "atlas-proxy",
-    "scratch-sandbox": "atlas-sandbox",
 }
 LIVE_INSTALL_FILES = (
     "docker-compose.yml",

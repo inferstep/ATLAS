@@ -399,8 +399,8 @@ def test_the_upgrade_says_what_it_did(tmp_path, monkeypatch, capsys, result, las
     assert capsys.readouterr().out.splitlines()[-1] == last_line
 
 
-ALL_SERVICES = "llama-server\nsandbox\natlas-proxy\natlas-endpoint\nscratch-sandbox\n"
-ENDPOINT_SERVICES = "llama-server\natlas-endpoint\nscratch-sandbox\n"
+ALL_SERVICES = "llama-server\nsandbox\natlas-proxy\natlas-endpoint\n"
+ENDPOINT_SERVICES = "llama-server\natlas-endpoint\n"
 
 
 def _record_compose(monkeypatch, upgrade, selected_services, rm_exit=0):

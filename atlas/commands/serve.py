@@ -1,9 +1,8 @@
 """Start the ATLAS endpoint and print the data that a coding client needs.
 
-`atlas serve` starts the engine, the endpoint and the scratch sandbox with
-Docker Compose. It reports success only when the endpoint is ready and accepts
+`atlas serve` starts the engine and the endpoint with Docker Compose. It reports success only when the endpoint is ready and accepts
 the client key of this install. Then it shows one line for each client request
-until Ctrl-C, which stops the three services. With --detach it returns instead,
+until Ctrl-C, which stops the two services. With --detach it returns instead,
 and the services continue to run.
 """
 
@@ -21,7 +20,7 @@ from atlas.commands import connect
 from atlas.env import checkout_root
 
 ENDPOINT = "atlas-endpoint"
-SERVICES = ("llama-server", ENDPOINT, "scratch-sandbox")
+SERVICES = ("llama-server", ENDPOINT)
 # .env can select the reference client, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
 STOP_COMMAND = " ".join(("atlas compose", *PROFILE, "stop", *SERVICES))

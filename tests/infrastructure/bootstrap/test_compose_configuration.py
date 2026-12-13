@@ -68,17 +68,15 @@ def render_services(files, profile, project):
 def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_path):
     project = tmp_path.resolve()
     services = render_services(files, "endpoint", project)
-    assert {"llama-server", "geometric-lens", "v3-service", "atlas-endpoint", "scratch-sandbox"} <= services.keys()
-    assert {"atlas-proxy", "sandbox"}.isdisjoint(services)
+    # The exact set: the profile has no sandbox service of any name.
+    assert set(services) == {"llama-server", "geometric-lens", "v3-service", "atlas-endpoint"}
     for name, service in services.items():
         for mount in service.get("volumes", []):
             if mount["type"] == "bind":
                 source = Path(mount["source"]).resolve()
                 assert not source.is_relative_to(project), (name, mount)
                 assert not project.is_relative_to(source), (name, mount)
-    scratch = services["scratch-sandbox"]
-    assert not scratch.get("volumes")
-    assert not scratch.get("ports")
+    assert list(services["atlas-endpoint"]["networks"]) == ["atlas"]
 
 
 @pytest.mark.parametrize("files", COMPOSE_COMBINATIONS, ids=lambda files: "+".join(files))
@@ -86,7 +84,7 @@ def test_reference_profile_keeps_both_workspace_mounts(files, tmp_path):
     project = tmp_path.resolve()
     services = render_services(files, "reference-client", project)
     assert {"llama-server", "geometric-lens", "v3-service", "atlas-proxy", "sandbox"} <= services.keys()
-    assert {"atlas-endpoint", "scratch-sandbox"}.isdisjoint(services)
+    assert "atlas-endpoint" not in services
     assert services["atlas-proxy"].get("command") is None
     for name in ("atlas-proxy", "sandbox"):
         [workspace] = [mount for mount in services[name]["volumes"] if mount["target"] == "/workspace"]
