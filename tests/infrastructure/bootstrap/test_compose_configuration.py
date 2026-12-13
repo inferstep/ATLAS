@@ -68,8 +68,9 @@ def render_services(files, profile, project):
 def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_path):
     project = tmp_path.resolve()
     services = render_services(files, "endpoint", project)
-    # The exact set: the profile has no sandbox service of any name.
-    assert set(services) == {"llama-server", "geometric-lens", "v3-service", "atlas-endpoint"}
+    # The exact set: the profile has llama-server, v3-service and atlas-endpoint,
+    # and excludes geometric-lens, atlas-proxy and sandbox.
+    assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
     for name, service in services.items():
         for mount in service.get("volumes", []):
             if mount["type"] == "bind":
@@ -128,6 +129,93 @@ def test_the_endpoint_mounts_the_folder_of_the_client_key_and_not_the_key_file()
     assert "ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key" in endpoint["environment"]
     secret_mounts = [volume for volume in endpoint["volumes"] if "/run/atlas-secrets" in volume]
     assert secret_mounts == ["${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro"]
+
+
+def test_endpoint_profile_and_v3_dependencies_exclude_lens():
+    yaml = pytest.importorskip("yaml")
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
+
+    endpoint_profile_services = {
+        name for name, cfg in services.items()
+        if not cfg.get("profiles") or "endpoint" in cfg["profiles"]
+    }
+    assert endpoint_profile_services == {"llama-server", "v3-service", "atlas-endpoint"}
+    assert services["geometric-lens"]["profiles"] == ["reference-client"]
+    assert services["v3-service"]["depends_on"] == {
+        "llama-server": {"condition": "service_healthy"},
+    }
+    assert services["atlas-proxy"]["depends_on"] == {
+        "llama-server": {"condition": "service_healthy"},
+        "geometric-lens": {"condition": "service_healthy"},
+        "v3-service": {"condition": "service_healthy"},
+        "sandbox": {"condition": "service_healthy"},
+    }
+
+
+def test_atlas_endpoint_forwards_v3_candidate_settings_without_depending_on_v3():
+    yaml = pytest.importorskip("yaml")
+    endpoint = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]["atlas-endpoint"]
+    env = endpoint["environment"]
+
+    for entry in (
+        "ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}",
+        "ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}",
+        "ATLAS_V3_MODEL_CALLS=${ATLAS_V3_MODEL_CALLS:-}",
+        "ATLAS_V3_CANDIDATES=${ATLAS_V3_CANDIDATES:-}",
+        "ATLAS_V3_REPAIRS=${ATLAS_V3_REPAIRS:-}",
+    ):
+        assert entry in env
+    assert "v3-service" not in endpoint.get("depends_on", {})
+
+
+def test_serve_compose_env_renders_env_file_v3_settings_when_shell_vars_are_empty(tmp_path):
+    if not _docker_compose_available():
+        if "CI" in os.environ:
+            pytest.fail("docker compose is required to check the rendered settings in CI")
+        pytest.skip("docker compose v2 not available")
+    from atlas.commands import serve
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ATLAS_MODEL_FILE=placeholder.gguf\n"
+        "ATLAS_MODEL_NAME=placeholder\n"
+        "ATLAS_CANDIDATES=true\n"
+        "ATLAS_V3_PORT=18070\n"
+        "ATLAS_V3_URL=http://v3-custom:8070\n"
+        "ATLAS_V3_MODEL_CALLS=12\n"
+        "ATLAS_V3_CANDIDATES=4\n"
+        "ATLAS_V3_REPAIRS=1\n"
+    )
+    caller_env = dict(
+        os.environ,
+        ATLAS_CANDIDATES="",
+        ATLAS_V3_PORT="",
+        ATLAS_V3_URL="",
+        ATLAS_V3_MODEL_CALLS="",
+        ATLAS_V3_CANDIDATES="",
+        ATLAS_V3_REPAIRS="",
+    )
+    completed = subprocess.run(
+        [
+            "docker", "compose", "--profile", "endpoint",
+            "--env-file", str(env_file), "-f", "docker-compose.yml",
+            "config", "--format", "json",
+        ],
+        cwd=ROOT,
+        env=serve.compose_env(caller_env),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    services = json.loads(completed.stdout)["services"]
+    endpoint_env = services["atlas-endpoint"]["environment"]
+    assert endpoint_env["ATLAS_CANDIDATES"] == "true"
+    assert endpoint_env["ATLAS_V3_URL"] == "http://v3-custom:8070"
+    assert endpoint_env["ATLAS_V3_MODEL_CALLS"] == "12"
+    assert endpoint_env["ATLAS_V3_CANDIDATES"] == "4"
+    assert endpoint_env["ATLAS_V3_REPAIRS"] == "1"
+    assert str(services["v3-service"]["ports"][0]["published"]) == "18070"
 
 
 @pytest.mark.parametrize("overlay", ["deploy/compose/docker-compose.rocm.yml", "deploy/compose/docker-compose.vulkan.yml"])

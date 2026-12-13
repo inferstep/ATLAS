@@ -165,3 +165,33 @@ def test_repetition_sampling_keys_are_known():
         "ATLAS_DRY_PENALTY_LAST_N", "ATLAS_REPEAT_PENALTY", "ATLAS_REPEAT_LAST_N",
     ):
         assert key in cs.SCHEMA, f"{key} missing from SCHEMA"
+
+
+@pytest.mark.parametrize("value", ["1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", ""])
+def test_atlas_candidates_accepts_go_parse_bool_forms(value):
+    result = cs.validate({"ATLAS_CANDIDATES": value})
+    assert result["errors"] == []
+    assert result["warnings"] == []
+
+
+@pytest.mark.parametrize("value", ["yes", "no", "YES", "NO", "on", "off", "maybe"])
+def test_atlas_candidates_rejects_non_go_boolean_forms(value):
+    result = cs.validate({"ATLAS_CANDIDATES": value})
+    assert len(result["errors"]) == 1
+    assert "ATLAS_CANDIDATES" in result["errors"][0]
+
+
+def test_v3_candidate_limit_fields_validate_minimums():
+    ok = cs.validate({
+        "ATLAS_V3_MODEL_CALLS": "0",
+        "ATLAS_V3_CANDIDATES": "1",
+        "ATLAS_V3_REPAIRS": "0",
+    })
+    assert ok["errors"] == []
+
+    bad = cs.validate({
+        "ATLAS_V3_MODEL_CALLS": "-1",
+        "ATLAS_V3_CANDIDATES": "0",
+        "ATLAS_V3_REPAIRS": "-1",
+    })
+    assert len(bad["errors"]) == 3

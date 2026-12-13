@@ -17,6 +17,8 @@ from typing import Dict, List, Optional, Tuple
 CONFIG_SCHEMA_VERSION = 1
 
 _BOOLS = {"0", "1", "true", "false", "yes", "no"}
+# Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint).
+_GO_BOOLS = ("true", "false", "1", "0", "t", "f", "T", "F", "TRUE", "FALSE", "True", "False")
 
 
 @dataclass
@@ -82,6 +84,12 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_V3_PORT": Field("port"),
     "ATLAS_V3_TIMEOUT": Field("int", min=0, max=86_400),
     "ATLAS_V3_URL": Field("str"),
+    # Endpoint V3 candidate selection (services/proxy/cmd/atlas-endpoint/main.go).
+    # ATLAS_CANDIDATES accepts only Go strconv.ParseBool forms, not yes/no.
+    "ATLAS_CANDIDATES": Field("enum", enum=_GO_BOOLS),
+    "ATLAS_V3_MODEL_CALLS": Field("int", min=0),
+    "ATLAS_V3_CANDIDATES": Field("int", min=1),
+    "ATLAS_V3_REPAIRS": Field("int", min=0),
     # Container-side stage-telemetry dir for the live V3 pipeline
     # (telemetry/*.jsonl + per-task pipeline summary); 0/off disables.
     "ATLAS_V3_TELEMETRY_DIR": Field("str"),

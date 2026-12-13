@@ -3,7 +3,7 @@
 The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off, and no command sets it.
 On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
-The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.
+The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The counter check needs at least one number with three copies, so it does not cut one long number. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.
 With the corrected labels, the current check finds all 35 fit loops, cuts no healthy stream and saves 18,477 fit tokens. It cuts one of the 1,409 tracked text files at commit `62d3b90f`, a recorded loop.
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
@@ -12,9 +12,10 @@ An automated session made the labels of the fresh streams, mostly from script ex
 
 ## Failed cases
 
-These sentences of the frozen rule fail under the corrected labels:
+This sentence of the frozen rule fails under the corrected labels:
 
 - "Reserve the other four runs for one comparison after selecting the settings." The comparison of the first check used the held-out runs. The changed check was then selected, and its comparison used them again. The comparisons of GF-768, GF-769 and this change used the same runs again. The reading also changed the labels of two held-out streams after their results were known. So the corrected held-out result is not a fresh test.
+
 Stream 5 of `84296fd/smallrung_toml-rep2` in the fit runs is no longer a miss. This stream is a real loop with a long unit. After the last branch of its list, the stream writes four earlier branches again. The first exact copy is the second of them, after token 2,165. The stream ends at token 3,264.
 The repeated unit is longer than the 64 bytes of the repeat check, so the changed check misses the stream and wastes 1,099 tokens. The long-unit check of the current check cuts it at token 2,536, 371 tokens after the onset. So the cut saves 728 tokens.
 
@@ -192,7 +193,7 @@ The historical tables are the numbers of GF-405. This replay gave the same numbe
 Before the long-unit check, the current check of GF-769 gave each number of the two tables of the changed check. That held with the corrected labels and with the historical labels of commit `1a0430bc`.
 With the corrected labels, the long-unit check changes only the fit column. It finds the loop of stream 5 of `84296fd/smallrung_toml-rep2`, so the fit runs have 35 found and 0 misses, not 34 and 1.
 That stream wasted 1,099 tokens as a miss and wastes 371 tokens with the cut. So the wasted tokens with the switch on fall from 8,592 to 7,864, and the saved tokens rise from 17,749 to 18,477.
-The delay of 371 tokens is between the old range limits, so the median and the range of the delay do not change. The healthy cuts, the held-out column and the last column do not change.
+The delay of 371 tokens is between the old range limits, so the range of the delay does not change. The observed median of the delay is 280 tokens before and after the change. The healthy cuts, the held-out column and the last column do not change.
 With the historical labels, the current check gives each number of the table of the changed check. One count moves: the long-unit check cuts stream 5 of `84296fd/smallrung_toml-rep2` at token 2,536, before the historical onset after token 3,204. So the fit runs have 5 misses and 1 early cut, not 6 misses. An early cut gets no credit, so the saved tokens stay at 17,749.
 For the changed check, the saved tokens do not change with the labels. The seven streams that are no longer loops were misses of that check, and a miss gets no credit.
 For the first check, the fit savings go from 21,486 tokens under the historical labels to 22,332 tokens under the corrected labels. That check cut three of the seven streams, the long-edit streams 5, 6 and 7 of `66c61a0/smallrung_toml-rep1`. These three cuts are now cuts of healthy streams, so they get no credit.
@@ -214,7 +215,7 @@ The changed check has the same result in each row, except two. In sentence 8, it
 |---|---|---|
 | 1. Flag a matching proposal after two consecutive completed executions with equal visible results. | Met. The two public call cases pass in both switch positions. | Met. |
 | 2. Use the 224 file digests, the stream boundaries, the labels and the four fit runs. | Met. All 224 digests match. The labels are the labels of the dated amendment in the case README. | Met. |
-| 3. Reserve the other four runs for one comparison after selecting the settings. | **Not met.** This is the fourth comparison on the held-out runs. The reading also changed two held-out labels after their results were known. | **Not met.** The changed check was selected after the first held-out comparison. |
+| 3. Reserve the other four runs for one comparison after selecting the settings. | **Not met.** This is the fifth comparison on the held-out runs. The reading also changed two held-out labels after their results were known. | **Not met.** The changed check was selected after the first held-out comparison. |
 | 4. Report the held-out texts absent from the fit runs separately. | Met. The last column of each table. | Met. |
 | 5. Count each healthy stream once in each comparison. | Met. | Met. |
 | 6. A public loop must stop after its labeled onset and before its recorded end. | Met. The two counting excerpts stop at token 487, after the onset at token 31. The long edit is not a loop. | **Not met.** The check does not stop the long edit. |
@@ -266,6 +267,22 @@ The control `number-data.txt` in `healthy` has lines 1 to 160 of `sonar/input.tx
 The changed check cuts it at character 640 as answer text and at character 640 as tool arguments. The current check passes it in both channels.
 Both counting excerpts stop at token 487 of 512 with both checks.
 
+## One long number
+
+The counter check cut one long number. A run of digits that fills the 512 bytes has a digit shape with a unit of 1 byte.
+It has no number that touches neither end, so the step condition was true with nothing to compare.
+So the step condition now needs at least one number with three copies to compare (see "Checks and limits").
+
+The control `long-number.txt` in `healthy` has the 1,000 decimal digits of 2**3320.
+Before this change, the check cut it at character 608 as answer text and at character 640 as tool arguments. The control now finishes in both channels.
+
+The tracked-files replay at commit `fcb5cc48` reads 1,512 files. It cuts only `services/proxy/internal/app/testdata/flask_cut_response.json`, at fragment 3,776 of 4,150 as answer text and at fragment 4,974 of 5,573 as tool arguments.
+The archive replay output is the same as before this change. Earlier items used the held-out runs, so this is not a fresh test.
+
+A fit-data result on the Phase 0 records: 4 of the 4,382 distinct Phase 0 streams have a run of 512 digits or more (3,391 to 3,972 digits, all tool arguments).
+A Python port of the check, which is not in the repository, cut each of the 4 at the same fragment with and without the new condition, by the repeat check.
+The script printed counts only and no session read the text. The Go code did not run on these streams for this change.
+
 ## Tracked text files
 
 The tracked-files replay reads each tracked file of mode 100644 or 100755 under 64 KiB that is valid UTF-8 and has no NUL byte. It skips only `.jsonl` files.
@@ -291,7 +308,7 @@ Before this change, the replay read only source files. The changed check cut non
 Each candidate has separate histories for the answer and each tool call index. The detector checks fixed offsets of 32 bytes.
 The repeat check stops the text when the last 256 bytes are copies of one unit of at most 64 bytes.
 The counter check maps decimal digits to the same digit. It stops the text when the last 512 bytes are then copies of one unit of at most 16 bytes, and each number changes by the same step from one copy to the next.
-A step of zero counts. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
+A step of zero counts. At least one number must have three copies to compare. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
 The long-unit check stops the text when the last 2,048 bytes are copies of one unit of at most 1,024 bytes. A loop can repeat a long unit, such as a block of branches, and two copies of the unit must fill the window.
 
 The current check has these limits:
@@ -304,6 +321,7 @@ The current check has these limits:
 - Healthy text that holds exact copies of one block over 2,048 bytes is cut, for example a recorded loop in a test file.
 - Each long-unit check compares at most 1,024 offsets of 2,048 bytes. The tracked-files replay of commit `62d3b90f` took about 4.8 seconds in the Go test without the long-unit check and about 8.8 seconds with it. Each time is for both channels, measured twice on one host.
 - The cut comes later than with the first check, so the check saves fewer tokens.
+- A loop that writes digits with no period of 64 bytes or fewer is not cut. No recorded stream has such a loop.
 
 Before the labels changed, we searched for a long check that stops the long edit and passes the tracked files at commit `1181b418`. No setting did both.
 The search used a scratch program that is not in the repository. It tried blocks of 16, 32 and 64 bytes.
