@@ -155,16 +155,16 @@ func TestRepeatedBlock(t *testing.T) {
 	}
 	block := unit.String() // 354 bytes
 	equalLines := "first line\r\n" + strings.Repeat(strings.Repeat(":", 78)+"\r\n", 20) + "last line\r\n"
-	cases := []struct {
-		name string
-		text string
-		loop bool
-	}{
-		{"four copies of a block", strings.Repeat(block, 4), true},
-		{"equal lines", equalLines, false},
-		{"two copies and other text", strings.Repeat(block, 2) + "\tdefault:\n\t\treturn 0\n\t}\n}\n", false},
-	}
 	onset := len(block)
+	cases := []struct {
+		name  string
+		text  string
+		onset *int // nil: the text must finish
+	}{
+		{"four copies of a block", strings.Repeat(block, 4), &onset},
+		{"equal lines", equalLines, nil},
+		{"two copies and other text", strings.Repeat(block, 2) + "\tdefault:\n\t\treturn 0\n\t}\n}\n", nil},
+	}
 	for _, c := range cases {
 		arguments, err := json.Marshal(map[string]string{"path": "orbits.go", "content": c.text})
 		if err != nil {
@@ -172,10 +172,7 @@ func TestRepeatedBlock(t *testing.T) {
 		}
 		for channel, stream := range map[string]string{"answer": c.text, "arguments": string(arguments)} {
 			tokens := strings.Split(stream, "")
-			r := loopRecording{Source: channel, Channel: channel, Tokens: tokens, RecordedTokens: len(tokens)}
-			if c.loop {
-				r.TokensBeforeLoop = &onset
-			}
+			r := loopRecording{Source: channel, Channel: channel, Tokens: tokens, TokensBeforeLoop: c.onset, RecordedTokens: len(tokens)}
 			t.Run(c.name+" as "+channel, r.checkStream)
 		}
 	}
