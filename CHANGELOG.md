@@ -75,10 +75,13 @@ If it still fails, report the checksum name from the message to ATLAS. (#336)
 
 ### Added: the engine conformance tests
 
-`tests/infrastructure/test_engine_conformance.py` holds six tests of what the
+`tests/infrastructure/test_engine_conformance.py` holds seven tests of what the
 4.0 endpoint needs from a model server: a tool call without a stream and with a
-stream, the context of a slot, `/tokenize`, the reuse of the prompt cache, and
-the log-probabilities of the first token. The nightly run runs them on the
+stream, the context of a slot, `/tokenize`, the token count of a chat request,
+the reuse of the prompt cache, and the log-probabilities of the first token.
+The token count test sends one chat request with a tool call and its result to
+`/apply-template` and `/tokenize`, as the endpoint does before it masks old tool
+results, and expects the prompt tokens that the engine reports for the request. The nightly run runs them on the
 default image, with the 30 tests of `test_llm.py`.
 
 - A stream that does not end with `[DONE]` fails the stream test. The test
@@ -94,7 +97,7 @@ default image, with the 30 tests of `test_llm.py`.
   again (674 and 674 tokens). See "Changed: llama-server keeps eight context
   checkpoints" below and
   [the conformance report](docs/reports/4.0/engine-conformance.md).
-- Without the client package `httpx`, a run skips the six tests.
+- Without the client package `httpx`, a run skips the seven tests.
 
 Nothing changes for a user of ATLAS.
 
