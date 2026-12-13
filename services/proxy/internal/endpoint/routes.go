@@ -3,6 +3,7 @@ package endpoint
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,13 +34,8 @@ func (h ChatCompletions) models(w http.ResponseWriter, r *http.Request) {
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	var props struct {
-		Settings struct {
-			NCtx int `json:"n_ctx"`
-		} `json:"default_generation_settings"`
-	}
-	if h.engineGet(r.Context(), "/v1/models", &list) != nil || len(list.Data) == 0 || list.Data[0].ID == "" ||
-		h.engineGet(r.Context(), "/props", &props) != nil || props.Settings.NCtx <= 0 {
+	slotTokens, err := h.slotTokens(r.Context())
+	if err != nil || h.engineGet(r.Context(), "/v1/models", &list) != nil || len(list.Data) == 0 || list.Data[0].ID == "" {
 		if r.Context().Err() != nil {
 			return // The client left, so the engine is not the cause.
 		}
@@ -51,20 +47,41 @@ func (h ChatCompletions) models(w http.ResponseWriter, r *http.Request) {
 		"object": "list",
 		"data": []map[string]any{{
 			"id": list.Data[0].ID, "object": "model", "owned_by": "atlas",
-			"meta": map[string]int{"n_ctx": props.Settings.NCtx},
+			"meta": map[string]int{"n_ctx": slotTokens},
 		}},
 	})
 }
 
+// slotTokens reads the prompt and output tokens of one engine slot from the engine.
+// It keeps no cache: an engine can start again with another slot size.
+func (h ChatCompletions) slotTokens(ctx context.Context) (int, error) {
+	var props struct {
+		Settings struct {
+			NCtx int `json:"n_ctx"`
+		} `json:"default_generation_settings"`
+	}
+	if err := h.engineGet(ctx, "/props", &props); err != nil {
+		return 0, err
+	}
+	if props.Settings.NCtx <= 0 {
+		return 0, errors.New("engine /props: no slot size")
+	}
+	return props.Settings.NCtx, nil
+}
+
 // engineGet decodes the JSON reply of the engine to GET path. A status other than 200 is an error.
+// As for enginePost, a transport error or status 503 means that the engine is unavailable.
 func (h ChatCompletions) engineGet(ctx context.Context, path string, reply any) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	resp, err := h.engineRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return err
+		return errEngineUnavailable
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		return errEngineUnavailable
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("engine %s: %s", path, resp.Status)
 	}

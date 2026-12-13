@@ -260,7 +260,8 @@ func TestLevelDownWhenTheRepairCannotBeCounted(t *testing.T) {
 				engineWire(t, oneCall("read", `{"filePath":"e.go"`), "tool_calls", usage, stream), // Not JSON: the form check fails.
 				engineWire(t, finalAnswer, "stop", usage, stream),
 			}, countFailsFrom: 3} // The first request counts its tokens once. The count of the repair request fails.
-			x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true}, engine)
+			// The fixed slot size keeps the count of counting requests: with none, masking also reads the slot size from the engine.
+			x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: 32768}, engine)
 			sub := events.Default.Subscribe()
 			defer events.Default.Unsubscribe(sub)
 

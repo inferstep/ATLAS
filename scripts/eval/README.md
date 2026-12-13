@@ -218,10 +218,10 @@ them to `--endpoint-url` (the endpoint under test). Arm B or C also needs
 that arrives there to `--engine-url`. Start the endpoint with this address as
 its engine: the relay counts the model calls of the endpoint there, and
 applies the limit of the run to them. The door counts and records only the
-requests for `/v1/chat/completions`. It also sends `GET /health`,
+requests for `/v1/chat/completions`. It also sends `GET /health`, `GET /props`,
 `POST /tokenize` and `POST /apply-template` to the engine, with no record and
 no count, because they call no model. If the engine gives no reply to one of
-these three, the door answers 502. Each other route gets 404. The relay checks
+these four, the door answers 502. Each other route gets 404. The relay checks
 the use of the door in each run: a reply of the
 endpoint to a client request counts only if the door got a call for it. If
 the door got none, the endpoint uses another address for its engine. The run

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,7 +27,7 @@ const (
 )
 
 func TestRecordedRequestGetsACompleteReplyAndACompleteStream(t *testing.T) {
-	engine, _ := newFakeEngine(t)
+	engine, engineRequests := newFakeEngine(t)
 	endpoint := startEndpoint(t, engine.URL)
 	recording, err := os.ReadFile("../../../../tests/conformance/opencode/2.5.1-read-result.json")
 	if err != nil {
@@ -56,6 +57,20 @@ func TestRecordedRequestGetsACompleteReplyAndACompleteStream(t *testing.T) {
 	status, reply = send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, request)
 	if status != http.StatusOK || !strings.Contains(reply, "violet") || !strings.HasSuffix(reply, "data: [DONE]\n\n") {
 		t.Errorf("stream true: %d %s", status, reply)
+	}
+
+	// Masking is on: it reads the slot size and counts the tokens, and the request stays at Level 1.
+	received := engineRequests()
+	for _, want := range []string{"GET /props", "POST /apply-template", "POST /tokenize"} {
+		if !slices.Contains(received, want) {
+			t.Errorf("the engine received %v, want also %s", received, want)
+		}
+	}
+	// The output is complete only after the command stops.
+	_ = endpoint.cmd.Process.Signal(syscall.SIGTERM)
+	_ = endpoint.cmd.Wait()
+	if strings.Contains(endpoint.output.String(), "level_down") {
+		t.Errorf("the output of the endpoint holds level_down:\n%s", endpoint.output.String())
 	}
 }
 
@@ -235,6 +250,10 @@ func newFakeEngine(t *testing.T) (*httptest.Server, func() []string) {
 			io.WriteString(w, `{"object":"list","data":[{"id":"engine-model"}]}`)
 		case "/props":
 			io.WriteString(w, `{"default_generation_settings":{"n_ctx":8192}}`)
+		case "/apply-template":
+			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
+		case "/tokenize":
+			io.WriteString(w, `{"tokens":[1,2,3,4,5,6,7,8,9]}`)
 		case "/v1/chat/completions":
 			if json.NewDecoder(r.Body).Decode(&chat) == nil && chat.Stream {
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -263,6 +282,7 @@ type endpointProcess struct {
 	cmd     *exec.Cmd
 	url     string
 	keyFile string
+	output  *bytes.Buffer // All that the command wrote. Read it only after the command stopped.
 }
 
 // startEndpoint builds the command and starts it on a free port, with the key files in a temporary folder.
@@ -310,7 +330,7 @@ func startEndpoint(t *testing.T, engineURL string) endpointProcess {
 
 	url := "http://127.0.0.1:" + port
 	waitForHealth(t, url)
-	return endpointProcess{cmd: cmd, url: url, keyFile: keyFile}
+	return endpointProcess{cmd: cmd, url: url, keyFile: keyFile, output: &output}
 }
 
 func waitForHealth(t *testing.T, url string) {

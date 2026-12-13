@@ -70,13 +70,21 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 	if err != nil {
 		return body, report
 	}
-	report.budget = h.ContextTokens - h.outputAllowance(request.fields)
+	slotTokens := h.ContextTokens
+	if slotTokens == 0 {
+		// A failed read of the slot size is a failed count: masking cannot tell whether the request fits.
+		if slotTokens, err = h.slotTokens(ctx); err != nil {
+			report.outcome = countFault(err)
+			return body, report
+		}
+	}
+	report.budget = slotTokens - h.outputAllowance(request.fields)
 	report.original, err = h.countTokens(ctx, body)
 	if err != nil {
 		report.outcome = countFault(err)
 		return body, report
 	}
-	over := h.ContextTokens > 0 && report.original > report.budget
+	over := report.original > report.budget
 	older := results[:max(len(results)-keptResults, 0)]
 	if !over && (report.original < maskFromTokens || len(older) == 0) {
 		return body, report

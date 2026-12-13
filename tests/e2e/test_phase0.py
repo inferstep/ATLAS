@@ -1002,10 +1002,10 @@ def test_the_relay_serves_only_the_model_route(tmp_path):
     ("GET", "/health", "", 503, "loading the model"),  # an error status of the engine reaches the endpoint too
     ("POST", "/tokenize", '{"content": "x"}', 200, 'the engine got {"content": "x"}'),
     ("POST", "/apply-template", '{"messages": []}', 200, 'the engine got {"messages": []}'),
-    ("GET", "/props", "", 404, ""),
+    ("GET", "/props", "", 503, "loading the model"),
     ("POST", "/v1/embeddings", '{"input": "x"}', 404, ""),
 ])
-def test_the_engine_door_passes_on_three_routes_that_call_no_model(method, path, body, status, reply):
+def test_the_engine_door_passes_on_four_routes_that_call_no_model(method, path, body, status, reply):
     seen = []  # (method, path) of each request to the engine
 
     class Engine(BaseHTTPRequestHandler):
