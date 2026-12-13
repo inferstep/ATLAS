@@ -88,7 +88,7 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 
 代理是聊天前端的入口点。它在 `/v1/agent` 上接收用户消息（类型化事件流 —— TUI 使用的就是它），并运行一个内部 agent 循环：调用 llama-server、解析工具调用、执行它们，然后把事件流式回传。`/v1/chat/completions` 端点是对 llama-server 的透明透传；保留它是为了 SDK 兼容性，它并不运行 agent 循环。完整的事件类型目录见 [API.md](../../reference/API.md)。
 
-代理由 12 个 Go 文件组成，每个文件只负责一件事。`main.go` 只启动程序：它调用 `app.Run`。没有文件夹的文件名都位于 `internal/app/`：
+下表列出 `services/proxy/` 中的文件及其职责。它不是全部 Go 文件的清单。关于 4.0 版本的端点（例如 `internal/endpoint/`），请参见 [4.0 版本的架构](../../architecture/README.md)。`main.go` 只启动程序：它调用 `app.Run`。没有文件夹的文件名都位于 `internal/app/`：
 
 | 文件 | 职责 |
 |---|---|

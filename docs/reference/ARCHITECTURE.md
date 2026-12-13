@@ -87,7 +87,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 
 The proxy is the entry point for chat front-ends. It accepts user messages on `/v1/agent` (typed event stream — what the TUI uses) and runs an internal agent loop that calls llama-server, parses tool calls, executes them, and streams events back. The `/v1/chat/completions` endpoint is a transparent passthrough to llama-server; it is kept for SDK compatibility and does not run the agent loop. See [API.md](API.md) for the full event-type catalogue.
 
-Every non-test Go file of `services/proxy/`, sub-folders included, with its area of ownership. `main.go` only starts the program: it calls `app.Run`. A name with no folder is a file in `internal/app/`:
+The table gives files of `services/proxy/` with their areas of ownership. It is not a full list of the Go files. For the release 4.0 endpoint, for example `internal/endpoint/`, see [The architecture of release 4.0](../architecture/README.md). `main.go` only starts the program: it calls `app.Run`. A name with no folder is a file in `internal/app/`:
 
 | File | Owns |
 |---|---|
