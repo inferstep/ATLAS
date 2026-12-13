@@ -3,7 +3,7 @@
 The loop switch fails the recorded-stream decision rule for issue #1142. The switch stays off, and no command sets it.
 On 2026-12-11 each labeled loop was read again with a written criterion. Seven of the 66 historical loops repeat nothing, and the public long edit is one of them.
 With the corrected labels, the changed check stops 24 of 24 held-out loops and cuts none of the 1,025 held-out healthy streams.
-The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.
+The current check is the changed check with two more conditions. The counter check stops only rows whose numbers change by a constant step. The counter check needs at least one number with three copies, so it does not cut one long number. The long-unit check stops exact copies of a unit of at most 1,024 bytes that fill 2,048 bytes.
 With the corrected labels, the current check finds all 35 fit loops, cuts no healthy stream and saves 18,477 fit tokens. It cuts one of the 1,409 tracked text files at commit `62d3b90f`, a recorded loop.
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
@@ -266,6 +266,22 @@ The control `number-data.txt` in `healthy` has lines 1 to 160 of `sonar/input.tx
 The changed check cuts it at character 640 as answer text and at character 640 as tool arguments. The current check passes it in both channels.
 Both counting excerpts stop at token 487 of 512 with both checks.
 
+## One long number
+
+The counter check cut one long number. A run of digits that fills the 512 bytes has a digit shape with a unit of 1 byte.
+It has no number that touches neither end, so the step condition was true with nothing to compare.
+So the step condition now needs at least one number with three copies to compare (see "Checks and limits").
+
+The control `long-number.txt` in `healthy` has the 1,000 decimal digits of 2**3320.
+Before this change, the check cut it at character 608 as answer text and at character 640 as tool arguments. The control now finishes in both channels.
+
+The tracked-files replay at commit `fcb5cc48` reads 1,512 files. It cuts only `services/proxy/internal/app/testdata/flask_cut_response.json`, at fragment 3,776 of 4,150 as answer text and at fragment 4,974 of 5,573 as tool arguments.
+The archive replay output is the same as before this change. Earlier items used the held-out runs, so this is not a fresh test.
+
+A fit-data result on the Phase 0 records: 4 of the 4,382 distinct Phase 0 streams have a run of 512 digits or more (3,391 to 3,972 digits, all tool arguments).
+A Python port of the check, which is not in the repository, cut each of the 4 at the same fragment with and without the new condition, by the repeat check.
+The script printed counts only and no session read the text. The Go code did not run on these streams for this change.
+
 ## Tracked text files
 
 The tracked-files replay reads each tracked file of mode 100644 or 100755 under 64 KiB that is valid UTF-8 and has no NUL byte. It skips only `.jsonl` files.
@@ -291,7 +307,7 @@ Before this change, the replay read only source files. The changed check cut non
 Each candidate has separate histories for the answer and each tool call index. The detector checks fixed offsets of 32 bytes.
 The repeat check stops the text when the last 256 bytes are copies of one unit of at most 64 bytes.
 The counter check maps decimal digits to the same digit. It stops the text when the last 512 bytes are then copies of one unit of at most 16 bytes, and each number changes by the same step from one copy to the next.
-A step of zero counts. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
+A step of zero counts. At least one number must have three copies to compare. A number is a run of digits that touches neither end of the 512 bytes. A number that does not fit in a 64-bit integer fails the step condition.
 The long-unit check stops the text when the last 2,048 bytes are copies of one unit of at most 1,024 bytes. A loop can repeat a long unit, such as a block of branches, and two copies of the unit must fill the window.
 
 The current check has these limits:
@@ -304,6 +320,7 @@ The current check has these limits:
 - Healthy text that holds exact copies of one block over 2,048 bytes is cut, for example a recorded loop in a test file.
 - Each long-unit check compares at most 1,024 offsets of 2,048 bytes. The tracked-files replay of commit `62d3b90f` took about 4.8 seconds in the Go test without the long-unit check and about 8.8 seconds with it. Each time is for both channels, measured twice on one host.
 - The cut comes later than with the first check, so the check saves fewer tokens.
+- A loop that writes digits with no period of 64 bytes or fewer is not cut. No recorded stream has such a loop.
 
 Before the labels changed, we searched for a long check that stops the long edit and passes the tracked files at commit `1181b418`. No setting did both.
 The search used a scratch program that is not in the repository. It tried blocks of 16, 32 and 64 bytes.
