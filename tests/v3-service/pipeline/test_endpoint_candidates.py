@@ -26,6 +26,7 @@ from pathlib import Path
 
 import main
 import pytest
+import stage_telemetry
 import test_no_run
 import test_stage_switches
 
@@ -39,6 +40,8 @@ REPO = Path(__file__).resolve().parents[3]
 # so the six failed check runs before it do not count for this turn.
 RECORDING = REPO / "tests" / "conformance" / "opencode" / "2.2.7-failed-runs" / "17.json"
 CLIENT_KEY = "test-client-key"
+# The reasoning of each model call of the service. It is in no file and in no reply of the two engines.
+SERVICE_REASONING = "the-service-thinks-about-the-bracket"
 
 FIXED_TOTAL = '''import sys
 
@@ -170,11 +173,22 @@ def tool_calls_of(reply_text, stream):
             for _, call in sorted(calls.items())]
 
 
+def delta_text(reply_text, field):
+    """The text that an event stream gave the client in one field of its deltas."""
+    text = ""
+    for block in reply_text.split("\n\n"):
+        if block.startswith("data: {"):
+            for choice in json.loads(block.removeprefix("data: "))["choices"]:
+                text += choice["delta"].get(field) or ""
+    return text
+
+
 @pytest.mark.parametrize("stream", [True, False], ids=["stream", "complete"])
 @pytest.mark.parametrize("switch", ["true", "false", None], ids=["on", "off", "not-set"])
 def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
         flow, sandbox, service_requests, model_engine, endpoint_binary, tmp_path, switch, stream):
     V3Engine.code = FIXED_TOTAL
+    V3Engine.reasoning = SERVICE_REASONING
     service_address = flow.url.removesuffix("/v3/generate")
     settings = {"ATLAS_V3_URL": service_address}
     if switch is not None:
@@ -188,7 +202,8 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
             address + "/v1/chat/completions", data=json.dumps(recorded).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {CLIENT_KEY}"})
         with urllib.request.urlopen(request, timeout=120) as response:
-            calls = tool_calls_of(response.read().decode(), stream)
+            reply_text = response.read().decode()
+            calls = tool_calls_of(reply_text, stream)
     finally:
         process.terminate()
         process.wait(timeout=15)
@@ -207,6 +222,20 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
     workspace[arguments["path"]] = arguments["content"]
     assert ModelEngine.chat_requests == 1
     assert sandbox.paths == []
+
+    # While the service works, a stream gets its reasoning and one ATLAS line for each stage, as thinking only.
+    # A complete reply, and each reply with the switch off, gets neither.
+    thinking = delta_text(reply_text, "reasoning_content") if stream else ""
+    stage_lines = [line for line in thinking.splitlines()
+                   if line.startswith("ATLAS: ") and line.removeprefix("ATLAS: ").split(" ")[0] in stage_telemetry.STAGES]
+    if switch == "true" and stream:
+        assert SERVICE_REASONING in thinking
+        assert stage_lines
+        assert SERVICE_REASONING not in delta_text(reply_text, "content")
+        assert SERVICE_REASONING not in calls[0]["function"]["arguments"]
+    else:
+        assert SERVICE_REASONING not in reply_text
+        assert stage_lines == []
 
     if switch == "true":
         assert len(service_requests) == 1

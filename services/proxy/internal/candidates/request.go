@@ -58,6 +58,7 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 		UserMessage:    taskText(w.messages, w.tools),
 		Tier:           int(turnpolicy.Tier2Medium),
 		Limits:         limits,
+		Stages:         map[string]bool{}, // No stage is off. The object makes the service send its stage events.
 	}
 	if failures := failedAttempts(w.messages, w.tools, path, w.position.Failed); len(failures) > 0 {
 		request.Turn = &wire.V3Turn{StartStage: w.position.Stage, Failures: failures}

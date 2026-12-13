@@ -43,6 +43,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	// as its whole share. Subtract the real count when the result of the service holds it.
 	callsLeft := run.V3Limits.ModelCalls
 
+	relay := run.relayService(first.selected.Candidate)
 	walk := candidates.NewWalk(messages, tools)
 	chosen := first
 	for i, call := range calls {
@@ -52,7 +53,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		// that this call leaves, so a replacement here could make that call fail at the client.
 		request, ok := walk.Request(call, gate, &limits)
 		if ok && !changesPath(calls[i+1:], request.FilePath) {
-			replaced, answered := run.askService(ctx, chosen, i, request)
+			replaced, answered := run.askService(ctx, chosen, i, request, relay)
 			if ctx.Err() != nil {
 				return formCandidate{}, ctx.Err()
 			}
@@ -69,9 +70,11 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 
 // askService sends one request to the V3 service and gives the candidate for the client after it:
 // with call i replaced, or as it was. It gives false when the service fails.
-func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int, request wire.V3GenerateRequest) (formCandidate, bool) {
+// relay gets each progress event of the service.
+func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int, request wire.V3GenerateRequest,
+	relay v3client.ProgressFn) (formCandidate, bool) {
 	started := time.Now()
-	result, err := v3client.GenerateStreaming(ctx, run.V3URL, run.id, 0, request, nil)
+	result, err := v3client.GenerateStreaming(ctx, run.V3URL, run.id, 0, request, relay)
 	if err != nil {
 		// A failure of the service never fails the request of the client.
 		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())
@@ -84,6 +87,31 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 	}
 	run.recordStage(run.id, "candidates", started, outcome, nil)
 	return chosen, true
+}
+
+// relayService gives the function that sends the progress of the service to the client stream.
+// It serves each service request of one reply, so the numbers continue from one request to the next.
+// number is the number of the last candidate that the client saw. Each model call of the service gets
+// the next number. A new stage shows the number of the model call that comes next, so the first call
+// of a stage writes no second line. The stage is "candidates" until the service names one.
+// The draft text of a candidate (the token event) and each other event do not go to the client.
+func (run *formRun) relayService(number int) v3client.ProgressFn {
+	stage := "candidates"
+	return func(event, detail string, data map[string]interface{}) {
+		// An error of progress means that the client left. The request context then ends the service request.
+		switch event {
+		case "stage_ran":
+			if name, ok := data["name"].(string); ok {
+				stage = name
+			}
+			_ = run.progress(stage, number+1, "")
+		case "llm_start":
+			number++
+			_ = run.progress(stage, number, "")
+		case "reasoning_token":
+			_ = run.progress(stage, number, detail)
+		}
+	}
 }
 
 // changeCalls counts the calls that write or edit a file.

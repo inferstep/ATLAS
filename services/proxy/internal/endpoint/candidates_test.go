@@ -1,9 +1,12 @@
 package endpoint
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -431,6 +435,180 @@ func TestCandidatesEndWhenTheClientLeaves(t *testing.T) {
 			t.Errorf("the client left, but the reply has a tool call:\n%s", w.Body.String())
 		}
 	})
+}
+
+// The service works in two stages with three model calls. It waits after the first reasoning of call 1,
+// so the test reads the client stream while the service still works.
+// The words in capitals are the reasoning and the draft text of the service. They are in no reply of the model.
+func TestCandidatesSendTheReasoningOfTheServiceToTheClient(t *testing.T) {
+	const beforeTheWait = `data: {"stage":"stage_ran","detail":"pr_cot","data":{"name":"pr_cot"}}
+
+data: {"stage":"llm_start","detail":"call #1","data":{"call":1}}
+
+data: {"stage":"reasoning_token","detail":"FIRST-THOUGHT ","data":{"call":1}}
+
+`
+	const afterTheWait = `data: {"stage":"reasoning_token","detail":"SECOND-THOUGHT","data":{"call":1}}
+
+data: {"stage":"token","detail":"DRAFT-TEXT","data":{"call":1}}
+
+data: {"stage":"llm_start","detail":"call #2","data":{"call":2}}
+
+data: {"stage":"reasoning_token","detail":"THIRD-THOUGHT","data":{"call":2}}
+
+data: {"stage":"stage_ran","detail":"refinement","data":{"name":"refinement"}}
+
+data: {"stage":"llm_start","detail":"call #3","data":{"call":3}}
+
+data: {"stage":"reasoning_token","detail":"FOURTH-THOUGHT","data":{"call":3}}
+
+`
+	// The reply of the model is candidate 1, so the model calls of the service are the candidates 2, 3 and 4.
+	// A stage and its first call share one line. The two reasoning parts of call 1 have no line between them.
+	// The line of the selection keeps the number of the reply of the model.
+	const wantReasoning = "\nATLAS: waiting for session\n" + "\nATLAS: generating (candidate 1)\n" +
+		"\nATLAS: pr_cot (candidate 2)\n" + "FIRST-THOUGHT SECOND-THOUGHT" +
+		"\nATLAS: pr_cot (candidate 3)\n" + "THIRD-THOUGHT" +
+		"\nATLAS: refinement (candidate 4)\n" + "FOURTH-THOUGHT" +
+		"\nATLAS: selected (candidate 1)\n"
+	wantCalls := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	release := make(chan struct{})
+	letGo := sync.OnceFunc(func() { close(release) })
+	defer letGo()
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) {
+		fmt.Fprint(w, beforeTheWait)
+		w.(http.Flusher).Flush()
+		<-release
+		fmt.Fprint(w, afterTheWait)
+		newFile(serviceTotal)(0, w)
+	})
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, true)
+	endpoint := httptest.NewServer(x.handler)
+	defer endpoint.Close()
+	// The time limit: a stream with no reasoning of the service fails the test and does not hang it.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	request, _ := http.NewRequestWithContext(ctx, "POST", endpoint.URL+chatPath, bytes.NewReader(recordedRequest(t, 4, true)))
+	request.Header.Set("Authorization", "Bearer client")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+
+	// Read the client stream up to the first reasoning of the service. The service still waits.
+	stream := bufio.NewReader(response.Body)
+	var wire strings.Builder
+	for !strings.Contains(wire.String(), "FIRST-THOUGHT") {
+		line, err := stream.ReadString('\n')
+		if err != nil {
+			t.Fatalf("the stream ended with no reasoning of the service: %v\n%s", err, wire.String())
+		}
+		wire.WriteString(line)
+	}
+	letGo()
+	rest, err := io.ReadAll(stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire.Write(rest)
+
+	got := readClient(t, wire.String(), true)
+	if got.message.ReasoningContent != wantReasoning {
+		t.Errorf("client got the reasoning %q, want %q", got.message.ReasoningContent, wantReasoning)
+	}
+	// The answer waits for the selection: no content and no tool call before the line, each call one time after it.
+	before, after, _ := strings.Cut(wire.String(), "ATLAS: selected")
+	if strings.Contains(before, `"content"`) || strings.Contains(before, `"tool_calls":[`) {
+		t.Errorf("the client got content or a tool call before the selection:\n%s", before)
+	}
+	if strings.Count(after, `"tool_calls":[`) != 1 || !sameCalls(t, got.message.ToolCalls, wantCalls) {
+		t.Errorf("after the selection the client got %+v, want %+v one time", got.message.ToolCalls, wantCalls)
+	}
+	// The file of the model and the draft text of the service are in no delta.
+	if strings.Contains(wire.String(), "append(line)") || strings.Contains(wire.String(), "DRAFT-TEXT") {
+		t.Errorf("the client got the file of the model or the draft text of the service:\n%s", wire.String())
+	}
+}
+
+// serviceThinks gives an answer of the service: these events, and then the file of the service.
+func serviceThinks(events string) func(int, http.ResponseWriter) {
+	return func(_ int, w http.ResponseWriter) {
+		fmt.Fprint(w, events)
+		newFile(serviceTotal)(0, w)
+	}
+}
+
+func TestCandidatesSendOnlyTheLinesWhenThinkingIsOff(t *testing.T) {
+	service := newStandInService(t, serviceThinks(`data: {"stage":"stage_ran","detail":"pr_cot","data":{"name":"pr_cot"}}
+
+data: {"stage":"llm_start","detail":"call #1","data":{"call":1}}
+
+data: {"stage":"reasoning_token","detail":"SERVICE-THOUGHT","data":{"call":1}}
+
+`))
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, true)
+	body := bytes.Replace(recordedRequest(t, 4, true), []byte(`"stream":true`),
+		[]byte(`"chat_template_kwargs":{"enable_thinking":false},"stream":true`), 1)
+
+	w := x.post(body)
+
+	got := readClient(t, w.Body.String(), true)
+	want := "\nATLAS: waiting for session\n" + "\nATLAS: generating (candidate 1)\n" +
+		"\nATLAS: pr_cot (candidate 2)\n" + "\nATLAS: selected (candidate 1)\n"
+	if !bytes.Contains(body, []byte(`"enable_thinking":false`)) || got.message.ReasoningContent != want {
+		t.Errorf("client got the reasoning %q, want %q", got.message.ReasoningContent, want)
+	}
+}
+
+func TestCandidatesSendNoReasoningAndNoLineInACompleteReply(t *testing.T) {
+	service := newStandInService(t, serviceThinks(`data: {"stage":"stage_ran","detail":"pr_cot","data":{"name":"pr_cot"}}
+
+data: {"stage":"llm_start","detail":"call #1","data":{"call":1}}
+
+data: {"stage":"reasoning_token","detail":"SERVICE-THOUGHT","data":{"call":1}}
+
+`))
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, false)
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	got := readClient(t, w.Body.String(), false)
+	want := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	if w.Code != 200 || got.failure != "" || !sameCalls(t, got.message.ToolCalls, want) {
+		t.Errorf("client got %d %q %+v, want %+v", w.Code, got.failure, got.message.ToolCalls, want)
+	}
+	if strings.Contains(w.Body.String(), "SERVICE-THOUGHT") || strings.Contains(w.Body.String(), "ATLAS: ") {
+		t.Errorf("the complete reply has reasoning of the service or an ATLAS line:\n%s", w.Body.String())
+	}
+}
+
+// Two code files give two service requests, and each request gets the same events.
+// The number of the second request continues after the first.
+func TestCandidatesContinueTheNumbersInTheNextServiceRequest(t *testing.T) {
+	twoWrites := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": modelTotal}),
+		toolCall("call_b", "write", map[string]string{"path": "total.py", "content": modelTotal}),
+	}}
+	service := newStandInService(t, serviceThinks(`data: {"stage":"stage_ran","detail":"pr_cot","data":{"name":"pr_cot"}}
+
+data: {"stage":"llm_start","detail":"call #1","data":{"call":1}}
+
+data: {"stage":"reasoning_token","detail":"SERVICE-THOUGHT","data":{"call":1}}
+
+`))
+	x := candidateRoute(t, ChatCompletions{}, service, twoWrites, true)
+
+	w := x.post(recordedRequest(t, 4, true))
+
+	got := readClient(t, w.Body.String(), true)
+	want := "\nATLAS: waiting for session\n" + "\nATLAS: generating (candidate 1)\n" +
+		"\nATLAS: pr_cot (candidate 2)\n" + "SERVICE-THOUGHT" +
+		"\nATLAS: pr_cot (candidate 3)\n" + "SERVICE-THOUGHT" +
+		"\nATLAS: selected (candidate 1)\n"
+	if len(service.requests) != 2 || got.message.ReasoningContent != want {
+		t.Errorf("%d service requests, client got the reasoning %q, want %q", len(service.requests), got.message.ReasoningContent, want)
+	}
 }
 
 // modelWrite is a reply of the model with one write of total.py.

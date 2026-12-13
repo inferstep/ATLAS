@@ -58,9 +58,12 @@ func firstRequest(messages []openai.Message, reply openai.AssistantReply, gate G
 }
 
 // The V3 service reads the same file in tests/v3-service/pipeline/test_turn_stage.py.
+// The request of the endpoint has one more field: the empty stages object, which switches no stage off
+// and makes the service send its stage events.
 func TestNewRequestOfAFailedTurnIsTheSharedRequest(t *testing.T) {
 	var want map[string]any
 	readJSON(t, "../../../v3-service/testdata/candidate_request.json", &want)
+	want["stages"] = map[string]any{}
 	messages := recordedMessages(t)[:16] // up to the second failed check
 	reply := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`)
 
@@ -101,7 +104,7 @@ func TestNewRequestOfAFirstReply(t *testing.T) {
 		got, ok := firstRequest(recordedMessages(t)[:4], reply, tc.gate, nil)
 
 		want := wire.V3GenerateRequest{FilePath: "./total.py", ProjectContext: map[string]string{"numbers.txt": "4\n5\n6"},
-			UserMessage: task, Tier: 2, FirstReply: &tc.want}
+			UserMessage: task, Tier: 2, FirstReply: &tc.want, Stages: map[string]bool{}}
 		if !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, %v, want %+v", tc.name, got, ok, want)
 		}
@@ -112,6 +115,9 @@ func TestNewRequestOfAFirstReply(t *testing.T) {
 		var keys map[string]any
 		if err := json.Unmarshal(data, &keys); err != nil {
 			t.Fatal(err)
+		}
+		if stages, sent := keys["stages"]; !sent || len(stages.(map[string]any)) != 0 {
+			t.Errorf("%s: the request has stages %v, want the empty object", tc.name, stages)
 		}
 		if _, sent := keys["limits"]; sent {
 			t.Errorf("%s: the request has limits, but the caller gave none", tc.name)
