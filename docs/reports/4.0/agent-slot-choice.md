@@ -300,9 +300,10 @@ The on position, from the engine log. The times are in milliseconds.
 The labels "repair call" are an inference from these records:
 
 - Each repair call started on slot 0, 0.5 s to 1.0 s after the end of the call before it.
-- The prompt of each repair call had 4,413 tokens: the slot total of 32,767 minus the 28,354 generated tokens.
-  The prompt of the first call had 4,352 tokens. Thus a repair prompt was 61 tokens longer, and the engine evaluated only 67 and 5 new tokens.
-- A new turn of the client has a tool result of about 1,200 tokens, as task 99159 shows. A 61-token addition is not a new turn.
+- The prompt of each repair call had 4,414 tokens: the slot size of 32,768 minus the 28,354 generated tokens.
+  The engine logs `n_tokens` 32,767 at the release, because it does not put the last generated token into the cache.
+  The prompt of the first call had 4,352 tokens. Thus a repair prompt was 62 tokens longer, and the engine evaluated only 67 and 5 new tokens.
+- A new turn of the client has a tool result of about 1,200 tokens, as task 99159 shows. A 62-token addition is not a new turn.
 - The code of commit `1a4b3b4a` makes at most two repair calls for one turn. Three calls, then the next turn of S1, match this.
 
 The off position, from its client rows. These first calls had `temperature` 0, `seed` 1 and no output limit, as the on position.
@@ -321,7 +322,7 @@ Each scenario had a different random run identifier, so each prompt was differen
 
 The records cannot show these points:
 
-- The text of a reply. Equal token counts do not show equal text: 32,768 − 4,352 = 28,416, and 32,767 − 4,413 = 28,354.
+- The text of a reply. Equal token counts do not show equal text: 32,768 − 4,352 = 28,416, and 32,768 − 4,414 = 28,354.
   Each count is the free space of the slot after the prompt.
 - That two calls had the same request. The run identifiers of the on position are not in a record.
 - The finish reason of a call, and the form check that failed.
@@ -353,7 +354,7 @@ The tests:
 
 No record names the check that failed in the first booking.
 A reply with no visible text quotes as `{"role":"assistant","content":null}`, which is short. A quoted cut tool call or a long visible text is longer.
-The booking below counts the prompt tokens of the repair call of an `empty` check, with no generation. An equal count of 61 is consistent with the check `empty`. It does not establish it.
+The booking below counts the prompt tokens of the repair call of an `empty` check, with no generation. An equal count of 62 is consistent with the check `empty`. It does not establish it.
 
 ### The rule of the diagnosis
 
@@ -479,6 +480,7 @@ python3 scripts/eval/first_turn_length.py --engine http://127.0.0.1:18992 --engi
 
 The rows are in [the numeric records](data/agent-slot-choice/first-turn-length.jsonl). They hold numbers, names and SHA-256 values only.
 The reference body had the registered SHA-256. The prompt of the reference has 4,354 tokens. Its repair call after an `empty` check has 4,416 tokens.
+The difference is 62 tokens, equal to the difference of the first booking. This is consistent with the check `empty`. It does not establish it.
 
 | # | Trial | Slot (requested, actual) | Limit | Generated | Reasoning / visible / tool tokens | Finish | Agent time | Title tokens, end |
 |---|---|---|---|---|---|---|---|---|
@@ -498,7 +500,9 @@ Deviations in the run:
 
 - In trial 2, the engine put the agent call on slot 1. The title, also for slot 1, waited until the agent call ended.
   Then the title generated 1,024 tokens and reached its limit, while the other five titles generated 436 tokens.
-  The title did not overlap the agent call in this trial.
+  In the engine, the title started 0.1 ms after the agent call ended, so the two generations did not overlap in this trial.
+  The field `title_overlap_s` of the rows is the overlap of the two HTTP requests, including the time in the queue: 58.7 s here.
+  In the other five trials, the title ran during the agent call, so the two measures agree there.
 - Seed 2 gave the same counts as seed 1. At temperature 0, the engine selects the most probable token, so the seed has no effect.
 - No call reached 4,096 tokens. Thus the run did not exercise the ceiling. The command line of the engine is the only evidence of it.
 

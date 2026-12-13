@@ -355,7 +355,7 @@ def main():
     engine = args.engine.rstrip("/")
     check_engine(engine)
     args.raw_dir.mkdir(parents=True, exist_ok=True)
-    # The first booking logged 4,352 prompt tokens for the first call and 4,413 for each repair call.
+    # The first booking logged 4,352 prompt tokens for the first call and 4,414 for each repair call.
     repair_prompt = {"trial": "repair-prompt", "status": "ok", "reference_prompt_tokens": prompt_tokens(engine, reference_body()),
                      "repair_prompt_tokens": prompt_tokens(engine, repair_body())}
     rows = run_plan(Trial(engine, args.raw_dir), clock=time.monotonic)
