@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,7 @@ def save_session(home: Path, name: str, text: str) -> Path:
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)  # Not in an install, so the reader does not ask Docker for a container.
     return tmp_path
 
 
@@ -160,3 +162,46 @@ def test_record_without_saved_sessions(home, capsys):
     assert record.main([]) == 1
     sessions = home / ".local" / "share" / "atlas" / "sessions"
     assert capsys.readouterr().err == f"atlas record: There are no saved sessions in {sessions}.\n"
+
+
+def test_record_in_an_install_reads_the_saved_turns_of_the_endpoint_container(home, monkeypatch, capsys):
+    save_session(home, "session-of-the-host", FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)[2])
+    (home / "docker-compose.yml").touch()  # This file makes the folder an install.
+    commands = []
+
+    def docker_cp(command, **options):
+        commands.append(command[:3])
+        shutil.copy(FIXTURE, save_session(Path(command[3]).parent / "container", "session-a", ""))
+        shutil.move(Path(command[3]).parent / "container" / ".local" / "share" / "atlas" / "sessions", command[3])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(record.compose, "container_id", lambda root, service: "container-1")
+    monkeypatch.setattr(record.subprocess, "run", docker_cp)
+
+    assert record.main(["--json"]) == 0
+    turns = json.loads(capsys.readouterr().out)
+
+    assert [turn["turn_id"] for turn in turns] == ["req-1", "req-2", "req-4"]
+    assert commands == [["docker", "cp", "container-1:/data/endpoint/.local/share/atlas/sessions"]]
+
+
+def test_record_in_an_install_without_an_endpoint_container_reads_the_home_folder(home, monkeypatch, capsys):
+    save_session(home, "session-of-the-host", FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)[2])
+    (home / "docker-compose.yml").touch()
+    monkeypatch.setattr(record.compose, "container_id", lambda root, service: None)
+
+    assert record.main(["--json"]) == 0
+    assert [turn["turn_id"] for turn in json.loads(capsys.readouterr().out)] == ["req-4"]
+
+
+def test_record_names_the_command_to_run_when_the_copy_from_the_container_fails(home, monkeypatch, capsys):
+    (home / "docker-compose.yml").touch()
+    monkeypatch.setattr(record.compose, "container_id", lambda root, service: "container-1")
+    monkeypatch.setattr(record.subprocess, "run", lambda command, **options: subprocess.CompletedProcess(command, 1))
+
+    assert record.main([]) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ("atlas record: Cannot copy the saved turns out of the atlas-endpoint container. The endpoint makes "
+                   "the folder when it saves its first turn. To see the cause, run `atlas compose --profile endpoint "
+                   "exec atlas-endpoint ls /data/endpoint/.local/share/atlas/sessions`.\n")

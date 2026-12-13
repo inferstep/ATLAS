@@ -131,7 +131,7 @@ job on this list that does not start gives no red:
 | `Name guard` | Reports client names in endpoint source files and their local dependencies. Reports retired component names in tracked files. | The branch rules do not require this job. |
 | `Import boundary` | Fails when the endpoint command uses the 3.x agent loop, or a package of its tools or its workspace. | The branch rules do not require this job. |
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
-| `Pipeline connections` | Builds the endpoint from the change, starts it with `atlas serve` and a fake engine, and runs [7 tests](#tests-that-the-plain-jobs-leave-out). They prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, the token count of masking at the engine, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written, and that `atlas doctor` passes the endpoint checks of this install. The pinned OpenCode client, connected with `atlas connect opencode --write`, runs one task and one run with a wrong key. | The branch rules do not require this job. |
+| `Pipeline connections` | Builds the endpoint from the change, starts it with `atlas serve` and a fake engine, and runs [8 tests](#tests-that-the-plain-jobs-leave-out). They prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, the token count of masking at the engine, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written, that `atlas doctor` passes the endpoint checks of this install, and that `atlas record` shows the turns that the endpoint container saved. The pinned OpenCode client, connected with `atlas connect opencode --write`, runs one task and one run with a wrong key. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
@@ -709,11 +709,11 @@ in one place.
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 6 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/test_pipeline_connections.py` | 4 | the endpoint profile with a fake engine | the job `Pipeline connections` |
+| `tests/infrastructure/test_pipeline_connections.py` | 5 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 140 tests in 11 files: 83 for the sandbox, 13 for the proxy and
-  the TUI, 36 for the model, 7 for the connections of the endpoint profile,
+- That is 141 tests in 11 files: 83 for the sandbox, 13 for the proxy and
+  the TUI, 36 for the model, 8 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
