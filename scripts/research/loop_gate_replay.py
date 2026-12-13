@@ -276,6 +276,28 @@ def write_phase0_streams(out, folders):
     print(f"SHA-256 of {out.name}: {hashlib.sha256(out.read_bytes()).hexdigest()}")
 
 
+def label_onset(stream, row):
+    """Return the onset of a read stream from its label row. Raise ValueError for a start that is not a position."""
+    name = stream["name"]
+    if not row["loop"]:
+        if "start" not in row or row["start"] is not None:
+            raise ValueError(f"healthy label of {name} must give start null")
+        return None
+    start = row.get("start")
+    if start is None:
+        raise ValueError(f"loop label of {name} has no start")
+    if type(start) is not int:
+        raise ValueError(
+            f"loop label of {name} has a start that is not an integer: {start!r}"
+        )
+    length = sum(map(len, stream["tokens"]))
+    if not 0 <= start < length:
+        raise ValueError(
+            f"loop label of {name} has start {start}, outside the text of {length} characters"
+        )
+    return onset(stream["tokens"], start)
+
+
 def load_phase0(streams_file, labels_file):
     """Return the streams with the onset of each labeled loop. Each other stream is healthy."""
     streams = [
@@ -286,14 +308,14 @@ def load_phase0(streams_file, labels_file):
         json.loads(line)
         for line in labels_file.read_text(encoding="utf-8").splitlines()
     ]
-    starts = {row["name"]: row["start"] for row in labels if row["loop"]}
+    rows = {row["name"]: row for row in labels}
     if sorted(row["name"] for row in labels) != sorted(
         s["name"] for s in streams if s["read"]
     ):
         raise ValueError("the labels file does not name each read stream one time")
     for stream in streams:
-        start = starts.get(stream["name"])
-        stream["onset"] = None if start is None else onset(stream["tokens"], start)
+        row = rows.get(stream["name"])
+        stream["onset"] = None if row is None else label_onset(stream, row)
     return streams
 
 
@@ -311,6 +333,82 @@ def report_phase0(streams):
             )
     if not passed:
         raise SystemExit("The gate missed the decision rule on the Phase 0 streams.")
+
+
+def write_jsonl(path, rows):
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def check_labels(streams_file, labels_file):
+    """Check the valid and invalid label rows of load_phase0 on synthetic streams."""
+    accents = ["éa", "b"]
+    # Starts 0 and 2 give onsets 0 and 1. The healthy label and the unread stream give None.
+    write_jsonl(
+        streams_file,
+        [
+            {
+                "name": "ok/start-0",
+                "channel": "answer",
+                "read": True,
+                "tokens": accents,
+            },
+            {
+                "name": "ok/start-2",
+                "channel": "answer",
+                "read": True,
+                "tokens": accents,
+            },
+            {
+                "name": "ok/healthy",
+                "channel": "answer",
+                "read": True,
+                "tokens": accents,
+            },
+            {
+                "name": "ok/unread",
+                "channel": "answer",
+                "read": False,
+                "tokens": accents,
+            },
+        ],
+    )
+    write_jsonl(
+        labels_file,
+        [
+            {"name": "ok/start-0", "loop": True, "start": 0},
+            {"name": "ok/start-2", "loop": True, "start": 2},
+            {"name": "ok/healthy", "loop": False, "start": None},
+        ],
+    )
+    onsets = [s["onset"] for s in load_phase0(streams_file, labels_file)]
+    assert onsets == [0, 1, None, None], onsets
+
+    # Each invalid label raises ValueError that names the stream and the problem.
+    write_jsonl(
+        streams_file,
+        [{"name": "bad/stream", "channel": "answer", "read": True, "tokens": accents}],
+    )
+    invalid = [
+        ({"name": "bad/stream", "loop": True}, "has no start"),
+        ({"name": "bad/stream", "loop": True, "start": None}, "has no start"),
+        ({"name": "bad/stream", "loop": True, "start": -1}, "outside the text"),
+        ({"name": "bad/stream", "loop": True, "start": 3}, "outside the text"),
+        ({"name": "bad/stream", "loop": True, "start": 4}, "outside the text"),
+        ({"name": "bad/stream", "loop": True, "start": 1.0}, "not an integer"),
+        ({"name": "bad/stream", "loop": True, "start": "2"}, "not an integer"),
+        ({"name": "bad/stream", "loop": True, "start": True}, "not an integer"),
+        ({"name": "bad/stream", "loop": False, "start": 0}, "must give start null"),
+        ({"name": "bad/stream", "loop": False}, "must give start null"),
+    ]
+    for row, reason in invalid:
+        write_jsonl(labels_file, [row])
+        try:
+            load_phase0(streams_file, labels_file)
+        except ValueError as error:
+            assert "bad/stream" in str(error), str(error)
+            assert reason in str(error), str(error)
+        else:
+            raise AssertionError(f"label was accepted: {row}")
 
 
 def self_check():
@@ -391,6 +489,8 @@ def self_check():
             == label(archive_stream)
             == 42
         )
+
+        check_labels(streams_file, labels_file)
     print("self-check passed")
 
 
