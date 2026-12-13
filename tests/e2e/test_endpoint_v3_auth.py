@@ -1,8 +1,9 @@
 """End-to-end test of service-token auth between real atlas-endpoint and real v3-service.
 
 Boots the compiled atlas-endpoint binary and the real services/v3-service/main.py
-with ATLAS_SERVICE_TOKEN_FILE enabled (mode 0600), against a local fake engine
-and a minimal fake lens. Verifies:
+with ATLAS_SERVICE_TOKEN_FILE enabled (mode 0600), against a local fake engine.
+There is no lens: V3 does not call it for a request of the endpoint. The code
+of the model does not parse, so V3 must replace it. Verifies:
 - matching service token: v3-service accepts /v3/generate, calls the fake engine
   with Authorization: Bearer <service-token>, and atlas-endpoint delivers the V3
   replacement tool call to the client;
@@ -38,6 +39,7 @@ pytestmark = pytest.mark.skipif(
            f"— run `cd services/proxy && go build -o {ENDPOINT_BINARY} ./cmd/atlas-endpoint` first",
 )
 
+# The first reply of the model. Its append line has no closing bracket.
 MODEL_CODE = (
     "import sys\n"
     "\n"
@@ -45,14 +47,14 @@ MODEL_CODE = (
     "def read_numbers(path):\n"
     "    numbers = []\n"
     "    for line in open(path):\n"
-    "        numbers.append(line)\n"
+    "        numbers.append(line\n"
     "    return numbers\n"
     "\n"
     "\n"
     'print(sum(read_numbers("numbers.txt")))\n'
 )
 
-V3_CODE = MODEL_CODE.replace("append(line)", "append(int(line))", 1)
+V3_CODE = MODEL_CODE.replace("append(line", "append(int(line))", 1)
 
 
 def _v3_llm_reply(req: dict) -> str:
@@ -141,76 +143,6 @@ class _FakeEngineHandler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
 
-class _FakeLensHandler(BaseHTTPRequestHandler):
-    """Minimal fake lens that prefers V3_CODE over MODEL_CODE."""
-
-    def log_message(self, *args):
-        pass
-
-    def _send_json(self, obj: dict):
-        body = json.dumps(obj).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_GET(self):
-        if self.path == "/health":
-            self._send_json({
-                "service": "geometric-lens",
-                "status": "healthy",
-                "subsystems": {
-                    "llama_server": {"reachable": True},
-                    "lens": {
-                        "cost_field_loaded": True,
-                        "gx_loaded": True,
-                        "cx_calibrated": True,
-                        "gx_calibrated": True,
-                        "self_test_pass": True,
-                        "fingerprint_ok": None,
-                    },
-                },
-            })
-        elif self.path == "/ready":
-            self._send_json({"ready": True, "llama_server": True, "lens_self_test": True})
-        else:
-            self._send_json({"status": "ok"})
-
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        req = json.loads(self.rfile.read(length) or b"{}")
-        text = req.get("text", "")
-        if self.path == "/internal/lens/gx-score":
-            energy, norm = (2.0, 0.20) if "int(line)" in text else (9.0, 0.15)
-            self._send_json({
-                "enabled": True,
-                "cx_energy": energy,
-                "cx_normalized": norm,
-                "cx_calibrated": True,
-                "gx_score": 0.9,
-                "gx_available": True,
-                "verdict": "likely_correct",
-            })
-        elif self.path == "/internal/lens/score-per-step":
-            self._send_json({
-                "enabled": True,
-                "gx_available": True,
-                "n_tokens": 12,
-                "latency_ms": 1,
-                "aggregate": {
-                    "first_off_rails_idx": -1,
-                    "gx_score_min": 0.9,
-                    "gx_score_mean": 0.92,
-                    "cx_norm_max": 0.3,
-                    "cx_norm_mean": 0.2,
-                },
-                "thresholds": {"off_rails": 0.34, "low": 0.34, "severe": 0.28},
-            })
-        else:
-            self._send_json({"status": "ok"})
-
-
 @contextmanager
 def _running_http_server(handler_cls):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
@@ -225,13 +157,14 @@ def _running_http_server(handler_cls):
 
 
 @contextmanager
-def _running_v3_service(log_path, engine_port: int, lens_port: int, token_file):
+def _running_v3_service(log_path, engine_port: int, token_file):
     port = free_port()
     env = {
         **os.environ,
         "ATLAS_V3_PORT": str(port),
         "ATLAS_INFERENCE_URL": f"http://127.0.0.1:{engine_port}",
-        "ATLAS_LENS_URL": f"http://127.0.0.1:{lens_port}",
+        # No server listens here: a call to the lens would fail the request.
+        "ATLAS_LENS_URL": f"http://127.0.0.1:{free_port()}",
         "ATLAS_SERVICE_TOKEN_FILE": str(token_file),
         "ATLAS_V3_TELEMETRY_DIR": "0",
     }
@@ -308,8 +241,7 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path, se
 
     with (
         _running_http_server(_FakeEngineHandler) as engine,
-        _running_http_server(_FakeLensHandler) as lens,
-        _running_v3_service(v3_log, engine.server_port, lens.server_port, service_token_file) as v3_port,
+        _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
         _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
@@ -354,8 +286,7 @@ def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(
 
     with (
         _running_http_server(_FakeEngineHandler) as engine,
-        _running_http_server(_FakeLensHandler) as lens,
-        _running_v3_service(v3_log, engine.server_port, lens.server_port, service_token_file) as v3_port,
+        _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
         _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, endpoint_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())

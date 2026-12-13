@@ -44,6 +44,15 @@ def _lens_view(code: str) -> Dict[str, Any]:
             "per_step": per_step, "lens_failure": failure}
 
 
+def _unscored_lens_view() -> Dict[str, Any]:
+    """The Lens fields of a candidate of a request with first_reply or turn.
+    V3 does not call the Lens for such a request (ADR 0014), so there is no
+    score and no failure."""
+    return {"energy": None, "energy_norm": None, "energy_calibrated": False,
+            "token_assertion": None, "per_step_token_assertion": None,
+            "per_step": {}, "lens_failure": None}
+
+
 def _note_lens(emit, candidate: Dict[str, Any], source: str) -> None:
     """Emit what the Lens said about a freshly generated candidate."""
     index = candidate["index"]
@@ -303,6 +312,9 @@ def _announce_selection(emit, passing, selected):
                   f"that agree — no candidate passed verification")
     elif lens_scored:
         detail = f"Lens selected {named}"
+    elif lens_failure is None:
+        # A request with first_reply or turn: V3 did not call the Lens.
+        detail = f"Selected {named}: verified, unscored (lens skipped)"
     else:
         # The only verified candidate carries no score. It
         # is delivered on its sandbox evidence and says so;

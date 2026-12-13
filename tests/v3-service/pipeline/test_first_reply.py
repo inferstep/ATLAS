@@ -143,8 +143,13 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
     # V3 runs no code of the request: it makes no self-tests, and the parse check passes the candidates.
     assert "self_tests" not in engine_stages
     assert response["passed"] is True
-    # The lens scores the supplied code first, as candidate 1.
-    assert recorded.lens_calls[0] == ("score_candidate_combined", first_reply["code"])
+    # V3 does not call the lens for a request with first_reply.
+    assert recorded.lens_calls == []
+    # The supplied code is candidate 1: index 0 of the pool. No candidate has a score,
+    # so the lowest index is selected, and the response gives the supplied code.
+    [selected] = [event for kind, event in frames if kind == "progress" and event["stage"] == "selected"]
+    assert selected["data"]["index"] == 0
+    assert response["code"] == first_reply["code"] != FakeEngine.code
 
 
 @pytest.mark.parametrize("first_reply", [
