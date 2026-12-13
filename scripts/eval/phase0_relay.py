@@ -82,6 +82,7 @@ MODEL_ROUTE = "/v1/chat/completions"  # the only route that calls the model, and
 HEALTH_ROUTE = "/health"  # GET: the endpoint asks for it before each stream
 TOKENIZE_ROUTE = "/tokenize"  # POST: masking uses this route and the next one
 TEMPLATE_ROUTE = "/apply-template"
+PROPS_ROUTE = "/props"  # GET: masking reads the slot size of the engine there
 ENGINE_WAIT_S = 60  # how long the engine can take to answer one of these routes
 JSON_TYPE, TEXT_TYPE = "application/json", "text/plain"  # values of the header Content-Type
 # The client names each session here, and a subagent has its own value. The
@@ -524,6 +525,8 @@ class EngineDoorHandler(Handler):
     def do_GET(self):
         if self.path == HEALTH_ROUTE:
             self.pass_on("GET", HEALTH_ROUTE)
+        elif self.path == PROPS_ROUTE:
+            self.pass_on("GET", PROPS_ROUTE)
         else:
             self.start_reply(TEXT_TYPE, 404)
 
@@ -558,7 +561,7 @@ class EngineDoor(ThreadingHTTPServer):
     """The door of the endpoint in arm B or C, at HOST:PORT. The endpoint must
     use this address as its engine, so that the relay counts each model call.
     shortcut: the door serves no other route of the engine, add a route when the endpoint needs one
-    (GET /props, for example)."""
+    (GET /v1/models, for example)."""
     from_endpoint = True
 
     def __init__(self, address: str, relay: Relay):

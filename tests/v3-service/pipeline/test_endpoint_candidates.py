@@ -75,6 +75,13 @@ class ModelEngine(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        # Masking counts the prompt tokens with these two routes. They are not chat requests.
+        if self.path == "/apply-template":
+            self.reply("application/json", json.dumps({"prompt": "the prompt"}))
+            return
+        if self.path == "/tokenize":
+            self.reply("application/json", json.dumps({"tokens": [0] * 100}))
+            return
         ModelEngine.chat_requests += 1
         if not body.get("stream"):
             message = {"role": "assistant", "content": None, "tool_calls": [MODEL_CALL]}

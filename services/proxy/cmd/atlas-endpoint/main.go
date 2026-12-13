@@ -63,7 +63,9 @@ func run() error {
 		LoopChecks:        false, // #1142: the check failed its frozen rule.
 		ReasoningLoops:    false, // #1142: the gain is not measured (docs/reports/4.0/reasoning-loop-check-fit.md).
 		SilentChecks:      false, // No measured gain yet: the check of silent replies waits for its measurement.
-		Masking:           false, // #1140: masking made the results worse.
+		Masking:           true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
+		OutputTokens:      4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
+		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 		TitleSystemPrompt: profiles.TitlePrompt,
 		Candidates:        candidates.on, // #1151: off until its gain is measured.
 		V3URL:             candidates.url,

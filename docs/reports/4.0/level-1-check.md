@@ -23,6 +23,9 @@ Arm B uses the switch positions of `services/proxy/cmd/atlas-endpoint/main.go` w
 On the registration date the form checks are on, and the loop checks and the masking are off.
 The loop checks stay off for this check. Only the decision of issue #1140 can change the masking position before the first run.
 
+Note of 2026-12-13: masking is on by the decision of issue #1140 ([results of the paired replay](product-masking-replay-results.md)).
+The door also passes `GET /props`, because masking reads the slot size of the engine there.
+
 Both arms use the same engine start settings and the same clean commit of the harness.
 The harness commit must contain this page and the door routes `GET /health`, `POST /tokenize` and `POST /apply-template`.
 

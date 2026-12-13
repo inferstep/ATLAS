@@ -575,3 +575,111 @@ func TestMaskingCompactionCall(t *testing.T) {
 		t.Errorf("mask records = %+v", records)
 	}
 }
+
+// slotEngine answers GET /props with propsStatus and the slot size, and counts tokens by byte.
+// It sends each chat request body to the channel and answers it with an empty reply.
+func slotEngine(t *testing.T, propsStatus, slotTokens int) (*httptest.Server, <-chan []byte) {
+	t.Helper()
+	chats := make(chan []byte, 8)
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/props":
+			w.WriteHeader(propsStatus)
+			_, _ = fmt.Fprintf(w, `{"default_generation_settings":{"n_ctx":%d},"total_slots":2}`, slotTokens)
+		case chatPath:
+			body, _ := io.ReadAll(r.Body)
+			chats <- body
+			_, _ = io.WriteString(w, `{"choices":[]}`)
+		default:
+			countTokensByByte(w, r)
+		}
+	}))
+	t.Cleanup(engine.Close)
+	return engine, chats
+}
+
+// With no ContextTokens, the budget of masking comes from the slot size of the running engine.
+func TestMaskingReadsTheSlotSizeFromTheEngine(t *testing.T) {
+	// The request asks for 4096 output tokens. Its old result has 2,700 tokens of the byte counter.
+	request := marshal(t, agentRequest(readStep("call_1", "old.go", strings.Repeat("old line\n", 300)),
+		readStep("call_2", "b.go", "b\n"), readStep("call_3", "c.go", "c\n"), readStep("call_4", "d.go", "d\n")))
+	for _, tc := range []struct {
+		slotTokens  int
+		wantOutcome string
+	}{
+		{32768, "unchanged"},
+		{4096 + 2000, "overflow_masked"},
+	} {
+		t.Run(tc.wantOutcome, func(t *testing.T) {
+			engine, _ := slotEngine(t, http.StatusOK, tc.slotTokens)
+			var log bytes.Buffer
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+				Masking: true,
+			})
+
+			postChat(t, server, "Bearer client", request)
+
+			records := maskRecords(t, &log)
+			if len(records) != 1 || records[0].Outcome != tc.wantOutcome || records[0].Budget != tc.slotTokens-4096 {
+				t.Errorf("mask records = %+v, want outcome %s and budget %d", records, tc.wantOutcome, tc.slotTokens-4096)
+			}
+		})
+	}
+}
+
+// The engine answers the read of the slot size with status 503: the engine is unavailable, which is no fault of masking.
+// Masking reports nothing on /events. The engine call that follows reports the outage.
+func TestSlotSizeReadWithTheEngineUnavailable(t *testing.T) {
+	request := marshal(t, agentRequest(readStep("call_1", "a.go", "a\n")))
+	engine, _ := slotEngine(t, http.StatusServiceUnavailable, 32768)
+	var log bytes.Buffer
+	server := newChatServer(t, ChatCompletions{
+		ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+		Masking: true,
+	})
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
+
+	postChat(t, server, "Bearer client", request)
+
+	if records := maskRecords(t, &log); len(records) != 1 || records[0].Outcome != "engine_unavailable" {
+		t.Errorf("mask records = %+v, want one with the outcome engine_unavailable", records)
+	}
+	sent := drainEvents(t, sub)
+	if mask, down := stageEvents(sent, "mask", "engine_unavailable"), stageEvents(sent, "level", "level_down"); len(mask)+len(down) != 0 {
+		t.Errorf("events of masking = %v and %v, want none", mask, down)
+	}
+}
+
+// Each other failed read of the slot size is a failed count: the request goes to Level 0 with the client body.
+func TestSlotSizeReadFails(t *testing.T) {
+	request := marshal(t, agentRequest(readStep("call_1", "a.go", "a\n")))
+	for name, tc := range map[string]struct{ propsStatus, slotTokens int }{
+		"props route missing": {http.StatusNotFound, 32768},
+		"props without size":  {http.StatusOK, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			engine, chats := slotEngine(t, tc.propsStatus, tc.slotTokens)
+			var log bytes.Buffer
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.NewJSONHandler(&log, nil)),
+				Masking: true,
+			})
+			sub := events.Default.Subscribe()
+			defer events.Default.Unsubscribe(sub)
+
+			postChat(t, server, "Bearer client", request)
+
+			if records := maskRecords(t, &log); len(records) != 1 || records[0].Outcome != "count_failed" {
+				t.Errorf("mask records = %+v, want one with the outcome count_failed", records)
+			}
+			if got := <-chats; !bytes.Equal(got, request) {
+				t.Errorf("engine received\n%s\nwant the client body", got)
+			}
+			if n := levelDowns(t, sub); n != 1 {
+				t.Errorf("level_down events = %d, want 1", n)
+			}
+		})
+	}
+}

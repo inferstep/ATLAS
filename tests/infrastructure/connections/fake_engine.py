@@ -9,6 +9,7 @@ from pathlib import Path
 
 TOKEN = Path("/run/atlas-secrets/service-token").read_text(encoding="utf-8").strip()
 CONTEXT_LIMIT = 32768
+PROMPT_TOKENS = 321  # The token count that the engine gives for each prompt.
 READ_CALLS = [
     {"index": 0, "id": "call_color", "type": "function",
      "function": {"name": "read", "arguments": '{"path":"color.txt"}'}},
@@ -41,6 +42,13 @@ class Engine(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if not self.has_token():
             self.send_json(401, {"error": {"message": "wrong service token"}})
+            return
+        # The endpoint counts the prompt tokens of a request with these two routes.
+        if self.path == "/apply-template":
+            self.send_json(200, {"prompt": "the prompt of the request"})
+            return
+        if self.path == "/tokenize":
+            self.send_json(200, {"tokens": [0] * PROMPT_TOKENS})
             return
         if self.path != "/v1/chat/completions":
             self.send_json(404, {"error": {"message": "no such route"}})

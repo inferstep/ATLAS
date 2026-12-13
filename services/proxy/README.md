@@ -68,6 +68,14 @@ With the switch off, the endpoint does not read these four settings and sends V3
 `POST /v1/chat/completions`, `GET /v1/models` and `GET /events` need the client key.
 `GET /health`, `GET /ready` and `GET /version` need no key.
 
+Masking is on (Level 1). For a request with tools, the endpoint replaces the bodies of old tool results with one line
+before the request goes to the engine. A request that is too long for the engine slot is shortened.
+For this, the endpoint reads the slot size from `GET /props` of the engine for each request that it counts.
+It counts the prompt tokens with `POST /apply-template` and `POST /tokenize` of the engine.
+When the read of the slot size or the count fails, the endpoint sends the request of the client unchanged (Level 0)
+and logs `level_down`. The paired replay showed no harm from masking, not better replies
+([results](../../docs/reports/4.0/product-masking-replay-results.md)).
+
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
 When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.

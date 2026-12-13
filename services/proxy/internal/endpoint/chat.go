@@ -45,7 +45,7 @@ type ChatCompletions struct {
 	AgentSlot         bool              // Ask for slot 0 for each engine call of an agent turn, when the engine has a second slot.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking           bool
-	ContextTokens     int      // Prompt and output tokens of one engine slot. Zero turns off the overflow rule of masking.
+	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.

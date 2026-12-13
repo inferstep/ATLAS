@@ -83,6 +83,12 @@ def test_a_recorded_session_goes_through_the_endpoint_to_the_engine_and_into_the
     assert recorded_turns()[-3:] == [{first: "complete", second: "complete"}, {third: "complete"}, {fourth: "complete"}]
     # Each request has tools and the engine of the install has more than one slot, so the endpoint asks for slot 0.
     assert engine_bodies()[len(bodies_before):] == [{**request, "id_slot": 0} for request in REQUESTS]
+    # Masking counted the prompt tokens at the engine: the log has the count of the fake engine, 321 tokens.
+    # The budget is the context limit of /props minus the 1024 output tokens that each recorded request asks for.
+    endpoint_log = compose("logs", "atlas-endpoint")
+    assert "stage=mask" in endpoint_log
+    assert "outcome=unchanged compaction=false original=321 sent=0 budget=31744" in endpoint_log
+    assert "level_down" not in endpoint_log
 
 
 def test_without_the_engine_the_client_gets_an_error_and_after_its_start_the_reply():
