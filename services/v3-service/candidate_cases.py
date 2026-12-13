@@ -285,7 +285,7 @@ def _make_self_test(code: str, tc, task_input_file: str = ""):
 _CONSENSUS_MARK = "V3_OUT:"
 
 
-def _evaluate_candidate(file_path, code, smoke_passed, emit, *, task=None):
+def _evaluate_candidate(file_path, code, smoke_passed, emit, *, task=None, parse_only=False):
     """THE canonical contract record for ONE artifact.
 
     An unsupported candidate stays available as a fallback but is never
@@ -294,8 +294,10 @@ def _evaluate_candidate(file_path, code, smoke_passed, emit, *, task=None):
     One record, bound to the exact bytes it describes. No parallel strength,
     score or coverage field is kept beside it: a second authoritative copy is
     how two answers about one candidate start to disagree.
+
+    `parse_only` is True for a request with first_reply or turn.
     """
-    adapter = adapters.select_adapter(file_path, code)
+    adapter = adapters.select_adapter(file_path, code, parse_only)
     task = task or _task_identity("", "")
     return adapters.contract_record(
         adapter=adapter, accepted=bool(smoke_passed),

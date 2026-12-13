@@ -19,6 +19,7 @@ from stages.candidate_selection import (CandidateInfo, energy_rank_key,
                                         select_candidate)
 
 import adapters
+import parse_check
 import scoring
 import symbols
 from runtime_verification import PythonImportComparison
@@ -111,6 +112,12 @@ class _RunContext:
     def remaining_ms(self):
         """What is left of the run's clock, or None when it has no clock."""
         return None if self.limits is not None else _remaining_budget_ms(self.start, self.budget_ms)
+
+    @property
+    def parse_only(self):
+        """True for a request with first_reply or turn. V3 then has no
+        sandbox and runs no code: parse_check.py is its only check."""
+        return self.sandbox is None
 
     def no_call_left(self):
         """True when the run counts its model calls and has none left."""
@@ -384,7 +391,7 @@ def _check_incumbent(ctx, verified_sandbox, _task, probe_code):
             passed=inc_passed, stdout=inc_out, stderr=inc_err,
             verification_evidence=inc_evidence,
             contract_record=_evaluate_candidate(
-                file_path, baseline_code, inc_passed, emit, task=_task))
+                file_path, baseline_code, inc_passed, emit, task=_task, parse_only=ctx.parse_only))
         emit("incumbent",
              f"The submitted file: passed={inc_passed}"
              + (f" stderr={inc_err[:80]}" if inc_err else ""),
@@ -475,7 +482,7 @@ def _evaluate_probe(ctx, probe, _task):
     probe_scores, probe_energy_raw, probe_energy_norm = probe.scores, probe.energy_raw, probe.energy_norm
     probe_cx_calibrated = probe.cx_calibrated
     probe_result = _evaluate_candidate(
-        file_path, probe_code, probe_passed, emit, task=_task)
+        file_path, probe_code, probe_passed, emit, task=_task, parse_only=ctx.parse_only)
     probe_adapter = probe_result["adapter_id"]
     result["evidence_record"] = probe_result
     capture.note_candidate(
@@ -733,7 +740,7 @@ def _test_pool(ctx, run_pool, verified_sandbox, _task):
             # would see defaults for it.
             if "contract_record" not in c:
                 c["contract_record"] = _evaluate_candidate(
-                    file_path, c["code"], True, emit, task=_task)
+                    file_path, c["code"], True, emit, task=_task, parse_only=ctx.parse_only)
             _capture_pool_member(capture, c, probe_code)
             passing.append(c)
             continue
@@ -750,7 +757,7 @@ def _test_pool(ctx, run_pool, verified_sandbox, _task):
         # semantics would leave generated candidates with only a boolean,
         # and ATLAS could not rank the alternatives it generates.
         c["contract_record"] = _evaluate_candidate(
-            file_path, c["code"], passed, emit, task=_task)
+            file_path, c["code"], passed, emit, task=_task, parse_only=ctx.parse_only)
         _capture_pool_member(capture, c, probe_code)
         if passed:
             passing.append(c)
@@ -991,7 +998,7 @@ def _check_repair(ctx, failing, pr_result, repair_code, verified_sandbox, _task)
         accepted=passed,
         record=_evaluate_candidate(
             file_path, repair_code, passed, emit,
-            task=_task),
+            task=_task, parse_only=ctx.parse_only),
         phase="repair_pr_cot", lens=repair_lens)
     return passed, repair_evidence
 
@@ -1086,6 +1093,8 @@ class _CandidateVerifier:
         failed_role = self._check_role(code, verification_evidence)
         if failed_role is not None:
             return failed_role
+        if self.ctx.parse_only:
+            return self._parse_only(code, verification_evidence)
 
         # Non-Python candidates always use the language-aware syntax path.
         # Python self-tests cannot establish correctness for another language.
@@ -1127,6 +1136,26 @@ class _CandidateVerifier:
                     "dropped": dropped, "stderr": reason})
                 return False, "", reason, verification_evidence
         return None
+
+    def _parse_only(self, code, verification_evidence):
+        """A request with first_reply or turn: the parse check, in place of
+        each sandbox call. No run, no self-test, no import comparison and no
+        build command. The interactive lint stays: it only reads the code."""
+        emit, build_command = self.ctx.emit, self.ctx.build_command
+        check = parse_check.evidence(self.ctx.file_path, code)
+        verification_evidence.append(check)
+        emit("smoke_check", f"parse check: {check['status']}")
+        if build_command:
+            verification_evidence.append(
+                {"verifier": "build_command", "command": build_command, "status": "not_run"})
+        if check["status"] == parse_check.FAILED:
+            return False, "", check["stderr"], verification_evidence
+        if check["status"] == parse_check.PASSED and self.task_type == "interactive":
+            lint_ok, lint_reason = scoring.interactive_lint(code)
+            if not lint_ok:
+                emit("interactive_lint", f"FAIL: {lint_reason}")
+                return False, "", f"interactive_lint: {lint_reason}", verification_evidence
+        return True, "", "", verification_evidence
 
     def _verify_build_if_requested(self, code, verification_evidence, out="", err=""):
         """The checks after the syntax check or the run: the import comparison
@@ -1246,7 +1275,8 @@ def _new_verifier(ctx, task_type, self_tests):
     _has_trusted_oracle = _trusted_oracle(self_tests)
 
     import_comparison = None
-    if task_type == "interactive" and smoke_language == "python" and baseline_code and file_path:
+    if (task_type == "interactive" and smoke_language == "python" and baseline_code and file_path
+            and not ctx.parse_only):
         import_comparison = PythonImportComparison(
             sandbox, baseline_code, file_path, working_dir,
             remaining_ms=ctx.remaining_ms, check_cancel=check_client)
