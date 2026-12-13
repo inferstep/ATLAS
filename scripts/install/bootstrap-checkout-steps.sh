@@ -410,7 +410,14 @@ wait_for_healthy() {
     local DC
     DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
 
-    local services=(llama-server geometric-lens v3-service sandbox atlas-proxy)
+    # The services of the selected Compose profiles (COMPOSE_PROFILES in .env).
+    local -a services
+    mapfile -t services < <($DC config --services 2>/dev/null)
+    # With an empty list, 0 of 0 would count as healthy.
+    if [[ ${#services[@]} -eq 0 ]]; then
+        log_err "docker compose config --services gave no service. Check .env and the compose files."
+        return 1
+    fi
     # 450s: must exceed the llama-server healthcheck budget in
     # docker-compose.yml (start_period 120s + 10 retries × 30s ≈ 420s),
     # otherwise the wait can give up while the container is still

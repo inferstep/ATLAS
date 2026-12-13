@@ -64,13 +64,34 @@ def test_a_check_that_does_not_end_is_a_failure_and_its_stack_is_stopped(tmp_pat
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     args = SimpleNamespace(dir=tmp_path, python="python3")
-    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients")
+    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
 
     assert called[-1] == ["docker", "compose", "-p", "atlas-client-live", "down", "--volumes", "--remove-orphans"]
     assert report["result"] == "passed"
     assert report["clients"]["outcome"] == "failed"
     assert report["clients"]["stack_stopped"] == "yes"
     assert report["clients"]["status"]["state"] == "failure"
+
+
+def test_a_stop_of_the_night_during_the_check_stops_its_stack_and_has_no_status(tmp_path):
+    (tmp_path / "tree" / "scripts").mkdir(parents=True)
+    (tmp_path / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    report = {"result": "passed", "stack_stopped": "yes", "commit": HEAD, "started": "2026-12-12T08:00:03Z"}
+    called = []
+
+    def command(argv, limit, cwd, env=None):
+        called.append(argv)
+        if "scripts/client_smoke.py" in argv:
+            raise nightly.Halted("the run was told to stop")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    args = SimpleNamespace(dir=tmp_path, python="python3")
+    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
+
+    assert called[-1] == ["docker", "compose", "-p", "atlas-client-live", "down", "--volumes", "--remove-orphans"]
+    assert report["result"] == "passed"
+    assert report["clients"] == {
+        "outcome": "not run: the night was stopped during the check", "stack_stopped": "yes", "status": None}
 
 
 @pytest.mark.parametrize("changes", [
@@ -86,6 +107,6 @@ def test_after_such_a_night_the_check_does_not_run_and_has_no_status(tmp_path, c
         pytest.fail("the check started a command")
 
     args = SimpleNamespace(dir=tmp_path, python="python3")
-    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients")
+    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
 
     assert report["clients"] == {"outcome": "not run: the night was stopped, or its stack still runs", "status": None}

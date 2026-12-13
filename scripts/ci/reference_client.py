@@ -53,14 +53,19 @@ REFERENCE_PATHS = E2E_FILES + (
     "atlas/debug_format.schema.json",
     "atlas/events.py",
     "docker-compose.yml",
+    "pyproject.toml",
     "scripts/ci/smoke_result.py",
+    "scripts/eval/e2e-reliability.py",
     "scripts/fixtures/",
     "tests/atlas/event_harness.py",
+    "tests/conftest.py",
     # What runs the suites.
+    ".github/requirements/ci.txt",
     ".github/workflows/replay.yml",
     ".github/workflows/test.yml",
     "scripts/ci/production-readiness.py",
     "scripts/ci/reference_client.py",
+    "scripts/tests_counted.py",
 )
 # One line for each file of each package of this module that the proxy uses: its tests and its embedded files too.
 FILE_FIELDS = ("GoFiles", "IgnoredGoFiles", "TestGoFiles", "XTestGoFiles", "EmbedFiles", "TestEmbedFiles", "XTestEmbedFiles")

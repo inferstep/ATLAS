@@ -25,9 +25,17 @@ READY_TIMEOUT_S = 5
 
 
 def is_endpoint_install(services: List[Dict]) -> bool:
-    """True when Docker Compose lists the endpoint container and no container of the 3.x proxy."""
+    """True for an install that `atlas serve` started.
+
+    Docker Compose lists the endpoint container and no container of the 3.x proxy. Or the endpoint
+    container runs and a container of the 3.x proxy is left, but does not run: `atlas serve` tells a
+    3.x user to stop that container, and a stop keeps it in the list.
+    """
     names = {service.get("Service") for service in services}
-    return serve.ENDPOINT in names and "atlas-proxy" not in names
+    running = {service.get("Service") for service in services if service.get("State") == "running"}
+    if "atlas-proxy" not in names:
+        return serve.ENDPOINT in names
+    return serve.ENDPOINT in running and "atlas-proxy" not in running
 
 
 def check_containers(services: List[Dict], expected=serve.SERVICES) -> List[CheckResult]:

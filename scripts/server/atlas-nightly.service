@@ -15,8 +15,9 @@ Description=ATLAS nightly run: one look (send what waits, run what is due)
 
 [Service]
 Type=oneshot
-# A night waits for the images of the head for up to 20 minutes, and runs for
-# up to 30 with the card. The first night also pulls several gigabytes.
+# A night waits for the images up to 20 minutes, runs up to 30 with the card,
+# and then runs the live client check for up to 25. The first night also pulls
+# several gigabytes.
 TimeoutStartSec=3h
 # A look that is told to stop lets the run stop its own stack first.
 TimeoutStopSec=10min

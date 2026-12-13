@@ -52,15 +52,16 @@ def streamed_reply(response):
 
 
 def saved_turns():
-    """The turns in the session record of the endpoint container, oldest first."""
+    """The turns in the session records of the endpoint container, in the order that cat prints them."""
     lines = compose("exec", "-T", "atlas-endpoint", "sh", "-c", f"cat {SESSIONS}/*/record").splitlines()
     return [json.loads(line) for line in lines]
 
 
 def recorded_turns():
-    """The turns in the session record, oldest first. Each one gives the outcome of its requests by request id."""
+    """The turns in all session records, oldest first. Each one gives the outcome of its requests by request id."""
+    turns = sorted(saved_turns(), key=lambda turn: (turn["span"]["ended_at"], turn["span"]["started_at"]))
     return [{event["payload"]["span"]["id"]: event["payload"]["outcome"] for event in turn["events"]
-             if event["payload"].get("record_type") == "request"} for turn in saved_turns()]
+             if event["payload"].get("record_type") == "request"} for turn in turns]
 
 
 def engine_bodies():
