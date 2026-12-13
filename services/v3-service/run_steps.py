@@ -139,12 +139,6 @@ class _Probe(NamedTuple):
     evidence: Any
 
 
-def _candidate_lens_view(ctx, code):
-    """The Lens fields of one candidate. A request with first_reply or turn
-    does not call the Lens (ADR 0014): its candidates have no score."""
-    return _unscored_lens_view() if ctx.parse_only else _lens_view(code)
-
-
 def _score_and_test_probe(ctx, probe_code, tokens, verified_sandbox):
     """Score the probe with the combined C(x)+G(x) call and verify it in the
     sandbox; its tokens count toward the run once it produced code."""
@@ -995,8 +989,10 @@ def _check_repair(ctx, failing, pr_result, repair_code, verified_sandbox, _task)
     # diagnostic cannot prove its pre-score token bound.
     # Keep this capture-only so ordinary product behavior
     # and live repair selection remain unchanged.
-    repair_lens = (_candidate_lens_view(ctx, repair_code)
-                   if capture.enabled else None)
+    # A request with first_reply or turn does not call the Lens (ADR 0014).
+    repair_lens = None
+    if capture.enabled:
+        repair_lens = _unscored_lens_view() if ctx.parse_only else _lens_view(repair_code)
     # A repair is a candidate, and a candidate with no record
     # is one nothing can say anything about. Same canonical
     # adapter->contract path as every other candidate; it adds
