@@ -338,6 +338,39 @@ func checkStoreWriteFailure(t *testing.T, checks, stream bool) {
 	}
 }
 
+// A store that the caller turned off is a setting, not a failure. It keeps the status store_off,
+// but the endpoint sends no session_store event and logs no store_off warning for it.
+func TestDisabledStoreSendsNoStoreOff(t *testing.T) {
+	for _, checks := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checks=%t", checks), func(t *testing.T) {
+			store := session.NewStore(session.Options{Disabled: true})
+			request := agentRequest(readStep("call_1", "a.go", "private request text"))
+			request["tools"] = json.RawMessage(readTools)
+			body := marshal(t, request)
+			reply := engineWire(t, finalAnswer, "stop", openai.Usage{CompletionTokens: 5}, false)
+			engine := &recordingEngine{replies: []string{reply}}
+			x := recordingRoute(ChatCompletions{FormChecks: checks, Sessions: store}, engine)
+			sub := events.Default.Subscribe()
+			defer events.Default.Unsubscribe(sub)
+
+			w := x.post(body)
+
+			if w.Code != http.StatusOK {
+				t.Errorf("status = %d, want 200", w.Code)
+			}
+			if off := stageEvents(drainEvents(t, sub), "session_store", "store_off"); len(off) != 0 {
+				t.Errorf("store_off events = %d, want 0", len(off))
+			}
+			if strings.Contains(x.log.String(), "store_off") {
+				t.Errorf("the log has a store_off warning:\n%s", x.log.String())
+			}
+			if store.Status() != session.StoreOff {
+				t.Errorf("store status %q, want %q", store.Status(), session.StoreOff)
+			}
+		})
+	}
+}
+
 // With masking, form checks and loop checks on, the engine gets the masked body of an overflow request.
 // The first reply fails the form check. The repair request is masked too, and it fits the window.
 func TestOverflowMaskedWithChecks(t *testing.T) {
