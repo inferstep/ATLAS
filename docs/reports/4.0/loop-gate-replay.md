@@ -345,7 +345,24 @@ The endpoint tests send the six public excerpts through the registered route, on
 The tests add a thinking frame, a finish frame and a usage frame to each excerpt. The repair replies are scripted.
 They cover both switch positions, complete and streamed replies, and the two public call cases with and without a new task.
 With the switch on, the two counting excerpts produce one repair. The long edit and the three healthy excerpts produce one engine call.
-A third loop exhausts the repair limit, and the route returns the check failure.
+When no repair is accepted, the route delivers the first reply. The causes are two spent repairs, a spent output allowance and a repair that the engine refuses.
+The table gives what the client reads then. It comes from a run of `TestLoopFailureDeliversTheCutStream` and `TestLoopFailureDeliversTheCompleteReply` on the public inputs, with an engine that loops in all three generations.
+In case A the first reply is complete, and the client reads it as with the switch off. In case B the check cut the stream, and the client reads the reply up to the cut.
+The bytes are the bytes of the answer text or of the call arguments.
+
+| Recorded input | Format | Case | The client reads | Finish reason | Delivered bytes | Recorded bytes |
+|---|---|---|---|---|---:|---:|
+| `38eaa0a/aoc_slope-rep1.jsonl/6`, loop in the answer | stream | B | cut text | `length` | 671 | 703 |
+| `38eaa0a/aoc_slope-rep1.jsonl/6`, loop in the answer | complete | A | complete reply | `stop` | 703 | 703 |
+| `38eaa0a/aoc_slope-rep1.jsonl/7`, loop in the arguments | stream | B | cut call | `length` | 671 | 703 |
+| `38eaa0a/aoc_slope-rep1.jsonl/7`, loop in the arguments | complete | A | complete reply | `tool_calls` | 703 | 703 |
+| `38eaa0a/aoc_slope-rep2.jsonl`, repeated call | stream | A | complete reply | `tool_calls` | 39 | 39 |
+| `38eaa0a/aoc_slope-rep2.jsonl`, repeated call | complete | A | complete reply | `tool_calls` | 39 | 39 |
+
+The client gets no HTTP 502 and no stream error event for a loop failure. The saved request has the outcome `unrepaired`.
+A cut stream has no finish reason of the engine, so the route gives `length`.
+An observation on private Phase 0 records, measured on 2026-12-12, gives the reason: the engine without ATLAS ended 26 of 29 labeled loops with `length` and 3 with `tool_calls`.
+No client ran against this result. The effect on delivered tasks is not measured.
 The archive comparison above calls the same Go functions as the route.
 
 The route has these limits:

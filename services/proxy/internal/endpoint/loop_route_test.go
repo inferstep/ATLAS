@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 // A row of the frozen loop excerpts. Each token is one original engine fragment.
@@ -187,23 +189,34 @@ func (row loopExcerpt) checkRoute(t *testing.T, stream, on bool) {
 	}
 }
 
-func TestLoopSwitchOnRecordedCalls(t *testing.T) {
+// A recorded history and the call that the model proposed next. Repeat tells whether the call ran twice before
+// with the same result.
+type callRecording struct {
+	Source   string
+	Messages []json.RawMessage
+	Proposal openai.ToolCall
+	Repeat   bool
+}
+
+func readCallRecordings(t *testing.T) []callRecording {
+	t.Helper()
 	data, err := os.ReadFile(fixtureDir + "/loops/calls.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []struct {
-		Source   string
-		Messages []json.RawMessage
-		Proposal openai.ToolCall
-		Repeat   bool
-	}
+	var cases []callRecording
 	if err := json.Unmarshal(data, &cases); err != nil || len(cases) != 2 {
 		t.Fatalf("read %d call recordings: %v", len(cases), err)
 	}
-	task := json.RawMessage(`{"role":"user","content":"Solve the task."}`)
+	return cases
+}
+
+var solveTask = json.RawMessage(`{"role":"user","content":"Solve the task."}`)
+
+func TestLoopSwitchOnRecordedCalls(t *testing.T) {
+	task := solveTask
 	next := json.RawMessage(`{"role":"user","content":"Next task."}`)
-	for _, recording := range cases {
+	for _, recording := range readCallRecordings(t) {
 		for _, stream := range []bool{false, true} {
 			for _, on := range []bool{false, true} {
 				same := postProposal(t, slices.Concat([]json.RawMessage{task}, recording.Messages), recording.Proposal, stream, on)
@@ -277,16 +290,206 @@ func TestLoopRepairSpendsTokens(t *testing.T) {
 	}
 }
 
-// A request gets at most two repairs. A third loop returns the check failure and no output.
-func TestLoopRepairLimit(t *testing.T) {
-	x := switchedRoute(t, ChatCompletions{LoopChecks: true}, argumentsLoop(t).engine(t, true, 3, make(chan int, 3)))
-	got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
-
-	if len(x.generations) != 3 {
-		t.Fatalf("got %d engine calls, want 3", len(x.generations))
+// The loop check cuts the first reply of a stream, and no repair is accepted. The client gets the first reply up
+// to the cut, then the finish reason length. With the switch off, the client gets the whole recorded reply.
+// The repairs loop in the other channel, so a repair that reached the client would show.
+func TestLoopFailureDeliversTheCutStream(t *testing.T) {
+	excerpts := readLoopExcerpts(t)
+	answer, arguments := excerpts[0], excerpts[1] // The two recorded loops: the same tokens as text and as arguments.
+	cases := []cutStreamCase{
+		{"text, two repairs spent", answer, arguments, 0, false, 3},
+		{"text, output allowance spent", answer, arguments, 20, false, 1},
+		{"text, repair refused", answer, arguments, 0, true, 2},
+		{"call, two repairs spent", arguments, answer, 0, false, 3},
+		{"call, output allowance spent", arguments, answer, 20, false, 1},
+		{"call, repair refused", arguments, answer, 0, true, 2},
 	}
-	if !strings.Contains(got.failure, "check loop failed") || got.message.Content != nil || got.message.ToolCalls != nil {
-		t.Fatalf("an exhausted repair limit delivered output or the wrong error: %q", got.failure)
+	for _, c := range cases {
+		t.Run(c.name, c.run)
+	}
+}
+
+type cutStreamCase struct {
+	name          string
+	first, repair loopExcerpt
+	limit         int  // max_completion_tokens of the request, or 0 for no limit.
+	refuse        bool // The engine refuses the first repair.
+	generations   int  // The engine calls with the switch on.
+}
+
+// What the test reads of one exchange, apart from the message.
+type loopDelivery struct {
+	status, generations int
+	failure, finish     string
+	engineSentAll       bool
+}
+
+func (c cutStreamCase) run(t *testing.T) {
+	request := toolRequest(true)
+	if c.limit > 0 {
+		request["max_completion_tokens"] = c.limit
+	}
+	firstSent := make(chan int, 1)
+	engine := func(call int, _ *http.Request) (*http.Response, error) {
+		switch {
+		case call == 1:
+			return pipeFrames(c.first.frames(t), firstSent), nil
+		case c.refuse:
+			return wireResponse(400, `{"error":{"message":"refused"}}`), nil
+		}
+		return pipeFrames(c.repair.frames(t), make(chan int, 1)), nil
+	}
+	recorded, recordedFinish := c.first.message()
+	frames := len(c.first.Tokens) + 4
+
+	off := switchedRoute(t, ChatCompletions{LoopChecks: false}, engine)
+	response := off.post(wireJSON(t, request))
+	whole := readClient(t, response.Body.String(), true)
+	offGot := loopDelivery{response.Code, len(off.generations), whole.failure, whole.finish, <-firstSent == frames}
+	if want := (loopDelivery{200, 1, "", recordedFinish, true}); offGot != want {
+		t.Fatalf("switch off: got %+v, want %+v", offGot, want)
+	}
+	if !reflect.DeepEqual(whole.message.Content, recorded.Content) || !reflect.DeepEqual(whole.message.ToolCalls, recorded.ToolCalls) {
+		t.Fatal("switch off: the client did not get the recorded reply")
+	}
+
+	on := switchedRoute(t, ChatCompletions{LoopChecks: true}, engine)
+	response = on.post(wireJSON(t, request))
+	got := readClient(t, response.Body.String(), true)
+	onGot := loopDelivery{response.Code, len(on.generations), got.failure, got.finish, <-firstSent == frames}
+	if want := (loopDelivery{200, c.generations, "", "length", false}); onGot != want {
+		t.Fatalf("switch on: got %+v, want %+v", onGot, want)
+	}
+	if got.usage == nil || got.usage.PromptTokens != 0 || got.usage.CompletionTokens < 2 {
+		t.Fatalf("usage %+v, want the frame count with the prompt count 0", got.usage)
+	}
+	// The frame count has the thinking frame and the frame at which the check stopped the read.
+	// The other frames are the tokens of the first reply that the client gets.
+	cut := c.first
+	cut.Tokens = c.first.Tokens[:got.usage.CompletionTokens-2]
+	want, _ := cut.message()
+	if len(cut.Tokens) >= len(c.first.Tokens) || !reflect.DeepEqual(got.message.Content, want.Content) || !reflect.DeepEqual(got.message.ToolCalls, want.ToolCalls) {
+		t.Fatalf("the client did not get the first reply up to the cut: %+v", got.message)
+	}
+	t.Logf("measure: case B, finish %s, delivered %d bytes of %d recorded", got.finish,
+		len(strings.Join(cut.Tokens, "")), len(strings.Join(c.first.Tokens, "")))
+}
+
+// The first reply is complete and fails the loop check, and the engine gives the same reply for both repairs.
+// The client gets the first reply as it is, equal to the reply with the switch off.
+func TestLoopFailureDeliversTheCompleteReply(t *testing.T) {
+	excerpts := readLoopExcerpts(t)
+	repeatedText, _ := excerpts[0].message()
+	repeatedArguments, _ := excerpts[1].message()
+	recording := readCallRecordings(t)[1]
+	if !recording.Repeat {
+		t.Fatal("the second call recording is not a repeated call")
+	}
+	repeatedCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{recording.Proposal}}
+	history := slices.Concat([]json.RawMessage{solveTask}, recording.Messages)
+	cases := []completeReplyCase{
+		{"repeated text, complete reply", []json.RawMessage{solveTask}, repeatedText, "stop", false},
+		{"repeated arguments, complete reply", []json.RawMessage{solveTask}, repeatedArguments, "tool_calls", false},
+		{"repeated call, complete reply", history, repeatedCall, "tool_calls", false},
+		{"repeated call, stream", history, repeatedCall, "tool_calls", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, c.run)
+	}
+}
+
+type completeReplyCase struct {
+	name     string
+	messages []json.RawMessage
+	reply    openai.AssistantReply // The first reply and each repair.
+	finish   string
+	stream   bool
+}
+
+func (c completeReplyCase) run(t *testing.T) {
+	usage := openai.Usage{PromptTokens: 700, CompletionTokens: 90}
+	engine := func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, c.reply, c.finish, usage, c.stream)), nil
+	}
+	request := wireJSON(t, map[string]any{
+		"messages": c.messages, "tools": json.RawMessage(repairTools),
+		"stream": c.stream, "stream_options": openai.StreamOptions{IncludeUsage: true},
+	})
+
+	off := switchedRoute(t, ChatCompletions{LoopChecks: false}, engine)
+	offBody := off.post(request).Body.String()
+	want := readClient(t, offBody, c.stream)
+	on := switchedRoute(t, ChatCompletions{LoopChecks: true}, engine)
+	response := on.post(request)
+	got := readClient(t, response.Body.String(), c.stream)
+
+	onGot := loopDelivery{response.Code, len(on.generations), got.failure, got.finish, true}
+	if want := (loopDelivery{200, 3, "", c.finish, true}); onGot != want || len(off.generations) != 1 {
+		t.Fatalf("got %+v and %d engine calls with the switch off, want %+v and 1", onGot, len(off.generations), want)
+	}
+	// The text, the calls with their identifiers and argument bytes, the finish reason and the usage.
+	delivered := []any{got.message.Content, got.message.ToolCalls, got.finish, got.usage}
+	if !reflect.DeepEqual(delivered, []any{want.message.Content, want.message.ToolCalls, want.finish, want.usage}) {
+		t.Fatalf("the reply differs from the reply with the switch off: %+v", got)
+	}
+	if !reflect.DeepEqual(delivered, []any{c.reply.Content, c.reply.ToolCalls, c.finish, &usage}) {
+		t.Fatalf("the reply differs from the first reply of the engine: %+v", got)
+	}
+	if !c.stream && response.Body.String() != offBody {
+		t.Fatal("the bytes of the complete reply differ from the bytes with the switch off")
+	}
+	// The measure counts the bytes of the text and of the arguments.
+	size := 0
+	if got.message.Content != nil {
+		size = len(*got.message.Content)
+	}
+	for _, call := range got.message.ToolCalls {
+		size += len(call.Function.Arguments)
+	}
+	t.Logf("measure: case A, finish %s, delivered %d bytes of %d recorded", got.finish, size, size)
+}
+
+// The first reply is a repeated call. Both repairs repeat text and end with stop. The client gets the call, so
+// the saved request has the outcome unrepaired and the turn stays open: the record uses the finish reason of
+// the delivered call, not the stop of the last repair. Each candidate keeps one loop record.
+func TestLoopFailureRecord(t *testing.T) {
+	dataDir := t.TempDir()
+	recording := readCallRecordings(t)[1]
+	repeatedCall := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{recording.Proposal}}
+	repeatedText, _ := readLoopExcerpts(t)[0].message()
+	x := switchedRoute(t, ChatCompletions{LoopChecks: true, Sessions: session.NewStore(session.Options{DataDir: dataDir})},
+		func(call int, _ *http.Request) (*http.Response, error) {
+			switch call {
+			case 1:
+				return wireResponse(200, engineWire(t, repeatedCall, "tool_calls", openai.Usage{}, false)), nil
+			case 2, 3:
+				return wireResponse(200, engineWire(t, repeatedText, "stop", openai.Usage{}, false)), nil
+			}
+			return wireResponse(200, engineWire(t, finalAnswer, "stop", openai.Usage{}, false)), nil
+		})
+	history := slices.Concat([]json.RawMessage{solveTask}, recording.Messages)
+	request := map[string]any{"model": "test-model", "messages": history, "tools": json.RawMessage(repairTools)}
+
+	delivered := readClient(t, x.post(wireJSON(t, request)).Body.String(), false)
+	if len(x.generations) != 3 || !reflect.DeepEqual(delivered.message.ToolCalls, repeatedCall.ToolCalls) || delivered.finish != "tool_calls" {
+		t.Fatalf("%d engine calls, the client got %+v, want the first reply", len(x.generations), delivered.message)
+	}
+	records, _ := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "record"))
+	if len(records) != 0 {
+		t.Fatal("the turn ended at the delivered tool call")
+	}
+	result := fmt.Sprintf(`{"role":"tool","tool_call_id":%q,"content":"result"}`, recording.Proposal.ID)
+	request["messages"] = slices.Concat(history, []json.RawMessage{wireJSON(t, repeatedCall), json.RawMessage(result)})
+	x.post(wireJSON(t, request))
+
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate loop repair c1", "repair loop 1 c2", "candidate c2",
+		"gate loop repair c2", "repair loop 2 c3", "candidate c3", "gate loop reject c3", "request unrepaired",
+		"stage session_wait acquired", "candidate c1", "gate loop pass c1", "request complete",
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != "not_verified" || !slices.Equal(eventSummaries(turns[0].Events), want) {
+		t.Fatalf("saved turns %+v, want one not_verified turn with the events %q", turns, want)
 	}
 }
 
