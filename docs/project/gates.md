@@ -1547,7 +1547,8 @@ with the real model. Each client reads two files and tells their values.
   card. The check has a time limit of 25 minutes.
 - The result is the status `server/clients` on the commit of the night:
   green when all of it passed, red when a part failed, and none when the
-  check did not run. It changes neither the result of the night nor
+  check did not run. A night that was stopped during the check also gives no
+  status. It changes neither the result of the night nor
   `server/nightly`. No required check waits for it.
 - The report of the night has the result in its part `clients`. The recorded
   requests are in the folder `clients` beside that report.

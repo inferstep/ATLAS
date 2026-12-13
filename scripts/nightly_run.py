@@ -1047,7 +1047,7 @@ def on_the_card(args, report: dict, folder: Path) -> None:
             save_logs(args, report, folder)
             stop_stack(args, report)
         if report["mode"] == "night":
-            clients.check(args, report, folder, command, f"{OWN_IMAGES}/{{}}:night", statuses.CLIENTS)
+            clients.check(args, report, folder, command, f"{OWN_IMAGES}/{{}}:night", statuses.CLIENTS, Halted)
 
 
 # --- the result on GitHub ----------------------------------------------------------------------------------------
