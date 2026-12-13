@@ -18,21 +18,21 @@ PROJECT = "atlas-client-live"
 LIMIT_SECONDS = 25 * 60
 
 
-def check(args, report: dict, folder: Path, command, images: str, name: str) -> None:
+def check(args, report: dict, folder: Path, command, images: str, name: str, stopped: type[BaseException]) -> None:
     """Run the check on the tree and the images of the night. Its result and its status are the part `clients`.
 
-    `command` runs a command with a time limit, `images` is the name of the images with {} for each image, and
-    `name` is the name of the status.
+    `command` runs a command with a time limit, `images` is the name of the images with {} for each image,
+    `name` is the name of the status, and `stopped` is the exception class of a stop of the night run.
     """
     result = {"outcome": "not run: the commit has no live client check"}
     if (args.dir / "tree" / "scripts" / "client_smoke.py").is_file():
         result = {"outcome": "not run: the night was stopped, or its stack still runs"}
         if report["stack_stopped"] == "yes" and "told to stop" not in report["result"]:
-            result = run(args, folder / "clients", command, images)
+            result = run(args, folder / "clients", command, images, stopped)
     report["clients"] = {**result, "status": status_of(report, result, name)}
 
 
-def run(args, out: Path, command, images: str) -> dict:
+def run(args, out: Path, command, images: str, stopped: type[BaseException]) -> dict:
     """The result file of the check, or why there is none."""
     own = args.dir / "clients"
     temporary = own / "tmp"
@@ -46,7 +46,9 @@ def run(args, out: Path, command, images: str) -> dict:
         if not (out / "result.json").is_file():
             return {"outcome": "failed", "why": done.stdout[-2000:]}
         return json.loads((out / "result.json").read_text(encoding="utf-8"))
-    except Exception as error:  # the time limit or a stop of the run: the check could not stop its own stack
+    except stopped:  # the run was told to stop: the check did not run to its end, so it has no status
+        return {"outcome": "not run: the night was stopped during the check", "stack_stopped": stop_stack(own, command)}
+    except Exception as error:  # the time limit: the check did not end, so it is a failure
         return {"outcome": "failed", "why": repr(error), "stack_stopped": stop_stack(own, command)}
 
 
