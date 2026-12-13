@@ -186,7 +186,7 @@ The favorable reading fails, so the rule gives alternative B with a parse check.
 | Python | 268 | 7 (2.6 %) | 4 to 15 |
 | JavaScript | 9 | 7 (77.8 %) | 0 to 1 |
 
-**Two groups alone are above 10 %: set C and JavaScript.** The rule counts the four sets together, so they do not change the result.
+**Set C alone passes the registered rule (9 of 83 files, and 9 real faults against 0 to 7 false refusals). JavaScript alone passes it also (7 of 9 files, and 7 against 0 to 1).** The rule was registered for the four sets together, so the result does not change.
 They are small, and the faults are not independent: the 14 real faults come from 8 runs. In set C, one run wrote the same JavaScript file five times.
 V3 also does not run JavaScript today. It sends JavaScript to the syntax route only (`services/v3-service/run_steps.py:1092`).
 But set C uses the compiled prompt, so this is the most important uncertainty of the review. The [smallest experiment](#the-smallest-experiment) looks at it again.
@@ -198,7 +198,7 @@ But set C uses the compiled prompt, so this is the most important uncertainty of
   For 6 of the 12, the name is in another project file. **Hypothesis:** an import is missing there.
 - **Observation:** a later client result named 8 of the 14, with the file and the error type. It came after 2 requests (4 times), 3 requests (1), 4 requests (2) or 5 requests (1).
 - **Observation:** a later client result also named 184 of the 448 files that do not parse. The earliest came after 2 requests (96 times).
-- **Hypothesis:** a check that reads the names of a file and does not run it can find many of these 12 faults. Nobody measured it, and this report does not recommend to build it now.
+- **Hypothesis:** a check that reads the names of a file and does not run it can find many of these 12 faults. In Python, `_structural_veto` (`services/v3-service/vetoes.py`) already finds unresolved direct calls and runs nothing, but it does not read JavaScript, and nobody measured how many of the 5 undefined Python names it finds. This report does not recommend to build a new check now.
 
 ## Question 1: which V3 stages need a run before the delivery?
 
@@ -215,7 +215,8 @@ The table has one row for each stage. Each "run" is an execution of the code of 
 | DivSampling (different prompts for one task) | Not used | Not used | Can use it, in the same way | Not used | `stages/div_sampling.py:246`, `run_steps.py:455` |
 | Sandbox test | **Used for one group only:** Python that V3 does not class as interactive | The only check today for each other language and for interactive Python | Later: the result of the delivered reply | Not used | `run_steps.py:1074` to `1109` |
 | Import comparison and build command | **Needed.** The two run code of the project. | Cannot replace it | Replaces it later: the client runs the build and the tests | Not used | `run_steps.py:1131`, `runtime_verification.py` |
-| Vetoes | Not used | The three vetoes read the code only | Not used | One veto uses a score | `vetoes.py:43`, `95`, `174` |
+| Agreement of candidates | **Needed when no candidate passed and generated test cases exist.** Runs the candidates on generated inputs and can affect the selection. | Cannot replace it | Cannot replace it | Not applicable | `candidate_cases.py` (`_consensus_winners`), `run_steps.py` (`_agree_by_consensus`) |
+| Vetoes | Not used | The three vetoes read the code only; `_structural_veto` already finds unresolved direct calls in Python and runs nothing | Not used | One veto uses a score | `vetoes.py:43`, `95`, `174` |
 | Selection | Not used. It ranks the candidates that stay. | Not used | Cannot rank candidates that the client did not see | **Needed** | `stages/candidate_selection.py:146` |
 | PR-CoT repair (analysis and repair of one failed candidate) | Not needed. It needs an error text. | Gives a text for a parse error | Gives the text of a real error | Not used | `stages/pr_cot.py:216`, `run_steps.py:447`, `962` |
 | Refinement Loop | **Needs a check for each iteration.** Today this check is the run. | Can be the check, but it finds parse errors only | Gives the first errors of the loop | Not used | `stages/refinement_loop.py:255`, `365` |
@@ -225,7 +226,7 @@ The paths without a folder are in `services/v3-service`.
 
 **Observations.**
 
-- Three parts need a run: the self-tests, the import comparison with the build command, and the sandbox test of one Python group.
+- Four parts need a run: the self-tests, the agreement of candidates, the import comparison with the build command, and the sandbox test of one Python group.
   The Refinement Loop needs a check, and the check can be a different function.
 - A run is already the exception. V3 does not run a candidate in another language, and it does not run an interactive Python candidate.
   A word such as "flask", "game" or "cli tool" in the task makes the task interactive (`scoring.py:404`).
@@ -426,7 +427,7 @@ The removal helps in one indirect way: no stage then depends on a file that a co
 - Why 62 % of the Python files do not parse. Board item GF-938 tests one possible cause, an old model file.
   If this is the cause, more files parse with the new model file, and the share of real faults can change.
 - If the 9 real faults in set C show an effect of the compiled prompt or are chance. They come from 3 runs.
-- How many of the 12 undefined names a check without a run can find.
+- How many of the 5 undefined Python names `_structural_veto` already finds, and how many of the 7 in JavaScript a check without a run can find (`_structural_veto` does not read JavaScript).
 - How many false refusals a parse check causes. The next hidden check passed for 21 of 448 refused files. The cause is not known.
 
 ## What a removal changes
@@ -469,7 +470,16 @@ Part 8: section 8.2, section 8.8 (rows 2.6, 2.7, 2.8, 2.13, 2.14 and 3.2c) and t
 | The service | `services/sandbox`, `tests/infrastructure/sandbox` | 6 |
 | Image and supply checks | `.github/workflows/build-images.yml`, `.github/workflows/container-scan.yml`, `.github/workflows/release-files.yml`, `.github/workflows/test.yml` (the job "sandbox tests (containerized)"), `.github/dependabot.yml`, `.github/codecov.yml`, `.github/CODEOWNERS`, `.github/requirements/ci.in`, `scripts/nightly_images.py`, `scripts/nightly_run.py` | 6 |
 | Repository checks and settings | `scripts/ci/check_min_python.py`, `scripts/ci/ci-lock.sh`, `scripts/ci/code_health.py`, `scripts/ci/integrity_check.py`, `scripts/ci/production-readiness.py`, `scripts/ci/reference_client.py`, `scripts/ci/staging-integration.py`, `scripts/ci/verify.py`, `scripts/setup/rulesets.sh`, `scripts/setup/labels.sh`, `.github/atlas-bot.yml`, `.github/workflows/pr-title.yml`, `pyproject.toml`, `sonar-project.properties`, `.dockerignore`, `atlas.conf.example` | 6 |
-| Documentation | `README.md`, `.github/CONTRIBUTING.md`, `.github/GOVERNANCE.md`, `.github/SECURITY.md`, `docs/architecture/README.md`, `docs/guides`, `docs/reference/API.md`, `docs/reference/ARCHITECTURE.md`, `docs/reference/CANDIDATE_POLICY.md`, `docs/reference/CLI.md`, `docs/project/gates.md`, `docs/project/THIRD_PARTY_NOTICES.md`, `docs/lang` | With the step that changes the behavior |
+| Documentation | `README.md`, `.github/CONTRIBUTING.md`, `.github/GOVERNANCE.md`, `.github/SECURITY.md`, `docs/README.md`, `docs/architecture/README.md`, `docs/guides`, `docs/reference/API.md`, `docs/reference/ARCHITECTURE.md`, `docs/reference/CANDIDATE_POLICY.md`, `docs/reference/CLI.md`, `docs/project/gates.md`, `docs/project/THIRD_PARTY_NOTICES.md`, `docs/lang` | With the step that changes the behavior |
+| Proxy packages (3.x only) | `services/proxy/internal/workspacefs`, `services/proxy/internal/memoryenvelope`, `services/proxy/internal/assetlint` (only the 3.x program uses them) | 5 |
+| Proxy packages (kept) | `services/proxy/internal/shellcmd` (stays because `services/proxy/internal/verifier/checked.go` and `services/proxy/internal/candidates/known.go` import it; sandbox comment text changes), `services/proxy/internal/turnpolicy` (stays because `services/proxy/internal/candidates/request.go` imports it; sandbox text in `task_tier.go` changes), `services/proxy/internal/wire` (stays; 3.x tool types and the test that reads files of `services/sandbox` change before step 6 deletes those files) | 5 |
+| Proxy and 3.x supporting files | `docs/reference/schemas/proxy_openapi.yaml` (health text and `sandbox_subdir`), `.github/code-health-baseline.json` (entry for `tool_background_test.go` leaves with that test), `.gitignore` (comment text only), `services/proxy/internal/modulerules/modulerules_test.go`, `services/proxy/Dockerfile`, `services/proxy/README.md`, `services/proxy/main.go`, `scripts/eval/atlas_arm.py`, `scripts/eval/run_context.py`, `docs/assets/demo_prompts.json`, files of `services/geometric-lens` (with the lens) | 5 |
+| Project docs | `docs/project/CONTAINER_PACKAGING.md` (user ID settings in step 5; other text in step 6), `docs/project/RELEASE.md` (support table and staging text in step 5; list of images in step 6) | 5, 6 |
+| Maintainer docs and quality script | `docs/project/MAINTAINERS.md`, `scripts/code_quality.py` (comment text only) | 6 |
+| Eval scripts | `scripts/eval/grading.py`, `scripts/eval/phase0.py` (text only) | 2 |
+| Unchanged records and IDE | `docs/project/baseline-4.0.md`, `CHANGELOG.md`, dated reports in `docs/reports` (records of a date); `.github/workflows/jetbrains-plugin.yml` (the word means the test IDE) | No change |
+
+One rule covers the test files: each test changes in the same pull request as the code that it tests.
 
 **Two required checks name the sandbox.** They are "sandbox tests (containerized)" and "e2e acceptance (proxy + sandbox + fake llama)".
 If such a job leaves or gets a new name and the branch rules stay, no pull request can merge. Only the owner can change these rules, in steps 5 and 6.
@@ -488,16 +498,24 @@ The older runners of release 3.x call the running service: `scripts/eval/driver.
 
 A removal changes no registered protocol. They use an image by its digest, not the product service.
 
-| Protocol | What it uses | Changed by a removal? |
-|---|---|---|
-| `docs/reports/p0-5-first-round.md` | The grader image and the client image | No |
-| `docs/reports/4.0/level-1-check.md` | The grader image | No |
-| `docs/reports/4.0/k-and-token-budget.md` | The two images | No |
-| `docs/reports/4.0/product-masking-screen.md` | The two images | No |
-| `docs/reports/4.0/verifier-bench-registration.md` and `docs/reports/4.0/verifier-step-screen.md` | The grader image and the client image of stored runs | No |
+| Protocol | What it uses | Changed by a removal? | How long the image must stay |
+|---|---|---|---|
+| `docs/reports/confirmation-split.md` (#1103) | The grader image (`sha256:f7282cbc`); pins no client image | No | Until the proof run has its result at Gate G4 (Part 7). Calibration has not started; if Gate G4 fails the first time, a new confirmation split gets its own registration. |
+| `docs/reports/phase0-development-split.md` | The grader image and the client image | No | Until the last experiment on the development split has its result (the Level 1 check, the loop gain round, and experiment V1 are among these experiments). |
+| `docs/reports/4.0/level-1-check.md` | The grader image and the client image | No | Until its 144 runs have their result. |
+| `docs/reports/4.0/reasoning-loop-check-gain.md` (#1142) | The grader image and the client image | No | Until its runs have their result (no run exists; runs on the development split). |
+| `docs/reports/4.0/verifier-claim-test.md` (#1152) | The grader image and the client image | No | Until the claim test has its result, or until its registration is withdrawn (no run exists; uses new public exercises, not the development split). |
+| `docs/reports/4.0/product-masking-replay.md` | The client image ID (`sha256:8e7ea177`) only, as a filter on stored runs (`scripts/research/masking_replay.py`); starts no client container | No | Has its result (`product-masking-replay-results.md`); an image is necessary only to repeat the runs. |
+| `docs/reports/4.0/context-replay-session-supply.md` | The grader image and the client image | No | Has its result; an image is necessary only to repeat the runs. |
+| `docs/reports/4.0/client-compaction.md` | The client image | No | Has its result; an image is necessary only to repeat the runs. |
+| `docs/reports/p0-5-first-round.md` | The grader image and the client image | No | Has its result; an image is necessary only to repeat the runs. |
+| `docs/reports/4.0/k-and-token-budget.md` | The two images | No | Has its result; an image is necessary only to repeat the runs. |
+| `docs/reports/4.0/product-masking-screen.md` | The two images | No | Has its result; an image is necessary only to repeat the runs. |
+| `docs/reports/4.0/verifier-bench-registration.md` and `docs/reports/4.0/verifier-step-screen.md` | The grader image and the client image of stored runs | No | Have their results; an image is necessary only to repeat the runs. |
 
-One condition applies: the two images must stay on the development server until each of these experiments has its result.
-Their IDs start with `sha256:f7282cbc` (grader) and `sha256:8e7ea177` (client).
+One condition applies on the development server for the two pinned images (`sha256:f7282cbc` for the grader, `sha256:8e7ea177` for the client):
+the grader stays until the proof run and the verifier claim test (`docs/reports/4.0/verifier-claim-test.md`) have their results (or the claim test registration is withdrawn), and the client stays until the Level 1 check, the verifier claim test (or its withdrawal), and the last experiment on the development split (including the loop gain round and experiment V1) have their results.
+The image of migration step 2 does not replace a pinned image, because its digest is different.
 Experiment V1 has no registration yet. A removal changes its arms: see [the smallest experiment](#the-smallest-experiment).
 
 ## Migration steps
