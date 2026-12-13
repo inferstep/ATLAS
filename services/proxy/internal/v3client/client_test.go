@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -482,5 +483,100 @@ func TestTheRequestIDTravelsAsAHeader(t *testing.T) {
 	want := []string{"req-generate", "", "req-plan", ""}
 	if !slices.Equal(got, want) {
 		t.Errorf("the service saw request ids %q, want %q", got, want)
+	}
+}
+
+func TestClientGenerateStreamingSendsBearerToken(t *testing.T) {
+	var gotAuth []string
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = append([]string(nil), r.Header.Values("Authorization")...)
+		w.Header().Set("Content-Type", "text/event-stream")
+		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
+	})
+	defer srv.Close()
+
+	result, err := (Client{Token: "secret"}).GenerateStreaming(
+		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err != nil {
+		t.Fatalf("GenerateStreaming failed: %v", err)
+	}
+	if result == nil || result.Code != "x = 1\n" {
+		t.Errorf("result = %+v, want code x = 1", result)
+	}
+	wantAuth := []string{"Bearer secret"}
+	if !slices.Equal(gotAuth, wantAuth) {
+		t.Errorf("Authorization headers = %q, want %q", gotAuth, wantAuth)
+	}
+}
+
+func TestClientGenerateStreamingOmitsAuthWhenTokenEmpty(t *testing.T) {
+	var gotAuth []string
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = append([]string(nil), r.Header.Values("Authorization")...)
+		w.Header().Set("Content-Type", "text/event-stream")
+		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
+	})
+	defer srv.Close()
+
+	result, err := (Client{}).GenerateStreaming(
+		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err != nil {
+		t.Fatalf("GenerateStreaming failed: %v", err)
+	}
+	if result == nil || result.Code != "x = 1\n" {
+		t.Errorf("result = %+v, want code x = 1", result)
+	}
+	if len(gotAuth) != 0 {
+		t.Errorf("Authorization headers = %q, want none", gotAuth)
+	}
+}
+
+func TestClientGenerateStreamingBlocksRedirectWithoutLeakingToken(t *testing.T) {
+	const token = "secret-v3-redirect-token"
+	var targetHits atomic.Int32
+	redirectTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer redirectTarget.Close()
+
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, redirectTarget.URL+"/v3/generate", http.StatusFound)
+	})
+	defer srv.Close()
+
+	_, err := (Client{Token: token}).GenerateStreaming(
+		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err == nil {
+		t.Fatal("expected error on 302 redirect, got nil")
+	}
+	if !strings.Contains(err.Error(), "302") {
+		t.Errorf("err = %q, want status 302", err.Error())
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Errorf("err leaked token: %q", err.Error())
+	}
+	if hits := targetHits.Load(); hits != 0 {
+		t.Errorf("redirect target received %d requests, want 0", hits)
+	}
+}
+
+func TestClientGenerateStreamingSurfaces401WithoutToken(t *testing.T) {
+	const token = "secret-v3-unauth-token"
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	})
+	defer srv.Close()
+
+	_, err := (Client{Token: token}).GenerateStreaming(
+		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err == nil {
+		t.Fatal("expected error on 401, got nil")
+	}
+	if !strings.Contains(err.Error(), "401") {
+		t.Errorf("err = %q, want status 401", err.Error())
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Errorf("err leaked token: %q", err.Error())
 	}
 }

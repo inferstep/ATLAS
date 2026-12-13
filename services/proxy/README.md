@@ -34,7 +34,7 @@ The endpoint reads these settings from the environment:
 | Env Var | Default | Description |
 |---------|---------|-------------|
 | ATLAS_INFERENCE_URL | http://localhost:8080 | The engine |
-| ATLAS_SERVICE_TOKEN_FILE | /run/atlas-secrets/service-token | The key of the engine. The endpoint reads it once at start. With no file, the endpoint sends no key. |
+| ATLAS_SERVICE_TOKEN_FILE | /run/atlas-secrets/service-token | The internal service token sent to both the engine and the V3 service. The endpoint reads it once at start. With no file, the endpoint sends no key. |
 | ATLAS_ENDPOINT_KEY_FILE | /run/atlas-secrets/endpoint-key | The client key. The endpoint reads it on each request that needs a key. With no key, each of these requests gets 401. |
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |

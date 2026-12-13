@@ -2,11 +2,16 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/itigges22/atlas-proxy/internal/wire"
@@ -74,6 +79,107 @@ func TestTheEndpointStartsWithTheCandidatesOffAndSendsTheServiceNoRequest(t *tes
 
 		if status != http.StatusOK || !strings.Contains(reply, "violet") || serviceRequests.Load() != 0 {
 			t.Errorf("%s: status %d, %d service requests, reply %s", name, status, serviceRequests.Load(), reply)
+		}
+	}
+}
+
+func fakeWriteEngine(t *testing.T, modelCode string) *httptest.Server {
+	t.Helper()
+	writeArgs, _ := json.Marshal(map[string]string{"path": "total.py", "content": modelCode})
+	engineReply, _ := json.Marshal(map[string]any{
+		"choices": []map[string]any{{
+			"index": 0,
+			"message": map[string]any{
+				"role": "assistant",
+				"tool_calls": []map[string]any{{
+					"id":   "call_1",
+					"type": "function",
+					"function": map[string]string{
+						"name":      "write",
+						"arguments": string(writeArgs),
+					},
+				}},
+			},
+			"finish_reason": "tool_calls",
+		}},
+		"usage": map[string]int{"prompt_tokens": 9, "completion_tokens": 4, "total_tokens": 13},
+	})
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+serviceToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/health":
+		case "/props":
+			io.WriteString(w, `{"default_generation_settings":{"n_ctx":8192}}`)
+		case "/apply-template":
+			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
+		case "/tokenize":
+			io.WriteString(w, `{"tokens":[1,2,3,4,5]}`)
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(engineReply)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(engine.Close)
+	return engine
+}
+
+func TestTheEndpointSendsTheServiceTokenToTheV3Service(t *testing.T) {
+	const modelCode = "import sys\n\n\ndef read_numbers(path):\n    numbers = []\n    for line in open(path):\n        numbers.append(line)\n    return numbers\n\n\nprint(sum(read_numbers(\"numbers.txt\")))\n"
+	const v3Code = "import sys\n\n\ndef read_numbers(path):\n    numbers = []\n    for line in open(path):\n        numbers.append(int(line))\n    return numbers\n\n\nprint(sum(read_numbers(\"numbers.txt\")))\n"
+
+	engine := fakeWriteEngine(t, modelCode)
+
+	var mu sync.Mutex
+	var v3Auth []string
+	v3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		v3Auth = append(v3Auth, r.Header.Values("Authorization")...)
+		mu.Unlock()
+		if r.URL.Path != "/v3/generate" || r.Header.Get("Authorization") != "Bearer "+serviceToken {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		data, _ := json.Marshal(wire.V3GenerateResponse{Code: v3Code, Passed: true, PhaseSolved: "phase3"})
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "event: result\ndata: %s\n\ndata: [DONE]\n\n", data)
+	}))
+	defer v3.Close()
+
+	recording, err := os.ReadFile("../../../../tests/conformance/opencode/2.2.7-failed-runs/17.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request map[string]any
+	if err := json.Unmarshal(recording, &request); err != nil {
+		t.Fatal(err)
+	}
+	request["messages"] = request["messages"].([]any)[:4]
+	request["stream"] = false
+	delete(request, "stream_options")
+
+	endpoint := startEndpoint(t, engine.URL, "ATLAS_CANDIDATES=true", "ATLAS_V3_URL="+v3.URL)
+	status, reply := send(t, http.MethodPost, endpoint.url+"/v1/chat/completions", firstKey, request)
+
+	if status != http.StatusOK || !strings.Contains(reply, "int(line)") {
+		t.Fatalf("status %d, reply %s; want 200 with V3 replacement", status, reply)
+	}
+	mu.Lock()
+	gotAuth := append([]string(nil), v3Auth...)
+	mu.Unlock()
+	if !slices.Equal(gotAuth, []string{"Bearer " + serviceToken}) {
+		t.Errorf("V3 received Authorization headers %q, want [Bearer %s]", gotAuth, serviceToken)
+	}
+	_ = endpoint.cmd.Process.Signal(syscall.SIGTERM)
+	_ = endpoint.cmd.Wait()
+	logs := endpoint.output.String()
+	for _, secret := range []string{serviceToken, firstKey} {
+		if strings.Contains(logs, secret) {
+			t.Errorf("endpoint output leaked secret %q:\n%s", secret, logs)
 		}
 	}
 }
