@@ -894,9 +894,9 @@ def test_apple_silicon_gets_the_hybrid_metal_env(
     assert "SETUP_MACOS.md" in out
     body = (atlas_root / ".env").read_text()
     assert "ATLAS_BACKEND=metal" in body
-    # The .env header explains the two-step start: native launcher, then Docker.
-    assert "scripts/install/atlas-llama-macos.sh" in body
-    assert "deploy/compose/docker-compose.macos.yml" in body
+    # The .env header explains the two-step start: native launcher, then `atlas serve`.
+    assert body.index("./scripts/install/atlas-llama-macos.sh") < body.index("atlas serve")
+    assert "docker-compose" not in body
 
 
 def test_apple_silicon_declining_the_metal_setup_writes_nothing(

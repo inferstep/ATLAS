@@ -682,9 +682,7 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
         lines.append(
             "#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
             "(uses Metal, 5-10x faster than MoltenVK)")
-        lines.append(
-            "#   2. docker compose -f docker-compose.yml "
-            "-f deploy/compose/docker-compose.macos.yml up -d   # proxy + v3 + lens + sandbox")
+        lines.append("#   2. atlas serve        # the endpoint and the scratch sandbox, in Docker")
         lines.append(
             "# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
             "(installs brew deps + builds llama.cpp with Metal). See "
