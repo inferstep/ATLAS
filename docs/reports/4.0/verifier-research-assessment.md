@@ -8,6 +8,7 @@ This report says which recommendations are accepted, changed or rejected, and wh
 
 - The order of the work to Gate G2 does not change. The verifier test is not on that path.
 - The planned verifier test is probably too weak. With the measured claim rates, its power is 0.26 to 0.53 and not 0.68 to 0.99.
+  These values are for a true share of 0.60 or 0.65 and the spread Beta(0.4, 0.4) of the simulation. With the spread Beta(1, 1), the power is 0.29 to 0.66 and not 0.83 to 1.00.
   So a short trial must come before its 40 hours on the graphics card.
 - A passed check run does not predict the hidden check when the run tests nothing that the request asks for.
   This is the group of all 8 bad claims with a passed check run.
@@ -81,7 +82,7 @@ So GF-835 and GF-895 get the card before each verifier test. GF-892 writes a reg
 
 ### The claim rates of Phase 0
 
-Arm A is the setup that GF-893 uses. It has 72 runs of 24 tasks with 3 runs each. The label is the final hidden check of the run.
+Arm A is the setup that GF-893 uses. It has 72 runs of 24 tasks with 3 runs each. The label is the delivery grade of the run: a good run has the grade `pass`. By the hidden check alone, the counts are 31 and 41, because two runs passed the hidden check and were not delivered.
 
 | Count in arm A | Good runs | Bad runs |
 |---|---:|---:|
@@ -204,8 +205,9 @@ So they are not held-out. The same data file has no other task with both labels.
 | Input file | SHA-256 |
 |---|---|
 | The 280 runs (`examples.json`) | `5f2fc759a5304c69575113ae351669f49c5f93e392f7519e6dad6229f12ad159` |
-| The scores of the self-check and the control | `eea69c598162c1c96ccbef04efdcb593ebfd509b42be274641f650f76176f79e` |
-| The scores of the other forms | `0a379eda3ab1d74da965fb3e60ba105a3ba951fecab845799296bf4b1b59b43d` |
+| The scores of the self-check (`scores.selfcheck.main.json`) | `eea69c598162c1c96ccbef04efdcb593ebfd509b42be274641f650f76176f79e` |
+| The scores of the control and the other short forms (`scores.arms.short.json`) | `0a379eda3ab1d74da965fb3e60ba105a3ba951fecab845799296bf4b1b59b43d` |
+| The scores of the longer input (`scores.arms.long.json`) | `58bca210e9f300049a317ac96d7fd22cabccc40004e4b3da7528b0ae1aa256ed` |
 | The scores of the classifier | `d0c605b0787d0fc2e92b3e16a264d7f939123f031b96da723e5937f867e83d2b` |
 | Public data file 00000 | `5a395e8c7bb8ddc4b8f4d268506b3a0e2cf9b5ec3922600117322fe788067a13` |
 
