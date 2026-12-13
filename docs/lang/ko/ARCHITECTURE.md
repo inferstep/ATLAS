@@ -88,7 +88,7 @@ Kubernetes에서 ROCm을 지원하려면 `/dev/kfd`와 `/dev/dri`의 `hostPath` 
 
 프록시는 채팅 프론트엔드의 진입점입니다. `/v1/agent`(타입 이벤트 스트림 — TUI가 사용하는 것)에서 사용자 메시지를 받아들이고, llama-server를 호출하고 도구 호출을 파싱·실행해 이벤트를 다시 스트리밍하는 내부 에이전트 루프를 실행합니다. `/v1/chat/completions` 엔드포인트는 llama-server로의 투명한 패스스루입니다. SDK 호환성을 위해 유지되며 에이전트 루프를 실행하지 않습니다. 전체 이벤트 타입 카탈로그는 [API.md](../../reference/API.md)를 참고하세요.
 
-`services/proxy/`의 테스트가 아닌 모든 Go 파일(하위 폴더 포함)과 각 파일이 담당하는 영역입니다. `main.go`는 `app.Run`을 호출하여 프로그램을 시작합니다. 폴더가 없는 이름은 `internal/app/`에 있는 파일입니다:
+이 표는 `services/proxy/`의 파일과 각 파일이 담당하는 영역을 보여 줍니다. 모든 Go 파일의 목록은 아닙니다. 릴리스 4.0 엔드포인트(예: `internal/endpoint/`)는 [릴리스 4.0 아키텍처](../../architecture/README.md)를 참고하세요. `main.go`는 `app.Run`을 호출하여 프로그램을 시작합니다. 폴더가 없는 이름은 `internal/app/`에 있는 파일입니다:
 
 | 파일 | 담당 |
 |---|---|
