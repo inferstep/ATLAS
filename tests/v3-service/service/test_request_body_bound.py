@@ -1,7 +1,8 @@
 """The V3 service takes a request body up to MAX_REQUEST_BODY_BYTES, refuses a
 larger one with 413, and a Content-Length that is not a whole number of 0 or
-more with 400, before any route reads it. A body that json.loads cannot read
-gets 400 from each POST route, not a closed connection."""
+more with 400, before any route reads it. A body that json.loads cannot read,
+or that is not a JSON object, gets 400 from each POST route, not a closed
+connection."""
 
 import http.client
 import json
@@ -56,8 +57,12 @@ def test_the_request_body_length_is_checked_before_any_route(monkeypatch, length
     b'{"x": ' + b'9' * 5000 + b'}',
     b'{"x": "\xff"}',
     b'[' * 100000,
-], ids=["a whole number of 5000 digits", "bytes that are not UTF-8", "nesting too deep"])
-def test_a_body_json_cannot_read_gets_400(monkeypatch, path, raw_body):
+    b"[]",
+    b"1",
+    b"null",
+], ids=["a whole number of 5000 digits", "bytes that are not UTF-8", "nesting too deep",
+        "an array", "a number", "null"])
+def test_a_body_that_is_not_a_readable_json_object_gets_400(monkeypatch, path, raw_body):
     monkeypatch.setattr(adapters, "SERVICE_TOKEN", "")
     server = ThreadingHTTPServer(("127.0.0.1", 0), main.V3Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -28,6 +28,10 @@ func silentFailure() *gates.Failure {
 // of empty thinking parts: the engine generates tokens and sends no chunk for them. When the engine has
 // generated silentTokenLimit tokens more than the delivered chunks, watchSilence calls cut.
 // The caller calls stop after the read. stop gives the generated tokens of a cut reply, or 0.
+// With one engine slot, the count is the count of this reply. The engine sends the headers of a streamed reply
+// only when the slot starts this request, and it sets the count to 0 when it releases the slot. The read
+// starts after the headers, so a request that waits in the engine queue has no check.
+// docs/reports/4.0/silent-reply-replay.md gives the run. Do the run again when the engine commit changes.
 func (run *formRun) watchSilence(ctx context.Context, delivered *atomic.Int64, cut func()) (stop func() int) {
 	if !run.SilentChecks {
 		return func() int { return 0 }

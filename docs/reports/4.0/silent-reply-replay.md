@@ -468,6 +468,19 @@ The second replay did the three points of the first replay: the replay with seed
 The repair is decided: the endpoint stops a streamed reply when the engine has generated 1,000 tokens more than it delivered, and repairs it as a loop.
 The switch of this check (`SilentChecks`) is off until a measurement shows a gain.
 
+The check reads the token count of the slot. It does not read which request the slot holds. With one slot this is correct at the engine commit `1579b025`, for two reasons from the engine source (`tools/server/server-context.cpp`):
+
+- For a streamed request, the engine sends the status and the headers only when the slot starts this request. The endpoint starts the check after the headers.
+- The engine sets the count to 0 when it releases a slot.
+
+One run on 2026-12-12 agrees (booking `gpu-PEJ8VE`, build `b1-1579b02`, four slots, the two requests named slot 0).
+Request A generated 1,499 tokens in 31.7 seconds. Request B was sent 1.4 seconds after the start of the run and waited for slot 0.
+During the wait, `GET /slots` showed the count of A, up to 1,490. The headers of B came 0.16 seconds after the end of A.
+The next `GET /slots` showed a new task with a count of 3.
+
+Not checked: an engine that was started with one slot. The measurement of the switch must send two requests at the same time to such an engine.
+Do the run again when the engine commit changes.
+
 ## Phase 2 title limit
 
 The endpoint preserved both control titles. It stopped seed 11 at 1,024 generated tokens, saving 3,072 tokens against each archived replay.

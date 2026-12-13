@@ -233,6 +233,16 @@ def _safe_progress_detail(stage, detail):
 
 
 
+def json_object(raw: bytes) -> dict:
+    """The JSON object of a request body. Each route reads its fields with
+    get, so a body that is an array, a number, a string, true, false or null
+    is refused here with ValueError, one of JSON_BODY_ERRORS."""
+    body = json.loads(raw)
+    if not isinstance(body, dict):
+        raise ValueError("the body is not a JSON object")
+    return body
+
+
 def _positive_budget_ms(value):
     """The caller's cap in ms, or None when absent or unusable.
 
@@ -536,7 +546,7 @@ class V3Handler(BaseHTTPRequestHandler):
         body that cannot run. The checks come before the stream opens, so
         a bad body never starts a run."""
         try:
-            body = json.loads(self.rfile.read(self.body_length) or b"{}")
+            body = json_object(self.rfile.read(self.body_length) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"error": f"invalid JSON body: {e}"})
             return None
@@ -721,7 +731,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"error": f"invalid JSON body: {e}"})
             return
@@ -821,7 +831,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"success": False, "error": f"invalid JSON body: {e}"})
             return
@@ -866,7 +876,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"matched": [], "skipped": [], "error": f"invalid JSON body: {e}"})
             return
@@ -934,7 +944,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
@@ -980,7 +990,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
@@ -1014,7 +1024,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"orphans": [], "error": f"invalid JSON body: {e}"})
             return
@@ -1053,7 +1063,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"symbols": [], "supported": False, "error": f"invalid JSON body: {e}"})
             return
@@ -1070,7 +1080,7 @@ class V3Handler(BaseHTTPRequestHandler):
         """
         content_len = self.body_length
         try:
-            body = json.loads(self.rfile.read(content_len) or b"{}")
+            body = json_object(self.rfile.read(content_len) or b"{}")
         except JSON_BODY_ERRORS as e:
             self._json_response(400, {"ok": False, "error": f"invalid JSON body: {e}"})
             return
