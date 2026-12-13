@@ -8,6 +8,7 @@ With the corrected labels, the current check finds all 35 fit loops, cuts no hea
 On the historical archive, the rule still fails for one reason: the held-out runs are not a fresh test any more.
 A fresh comparison on 4,382 Phase 0 streams also fails the rule. The current check stops 23 of 29 fresh loops and cuts none of the 4,353 healthy streams.
 It misses four short loops at the output limit and two loops with a unit of about 375 bytes.
+The next fresh comparison does not apply the stop sentence to loops of fewer than 256 bytes: see [Short loops and the next fresh comparison](#short-loops-and-the-next-fresh-comparison).
 An automated session made the labels of the fresh streams, mostly from script excerpts. No person read these streams for the labels, so the labels deviate from the frozen rule.
 
 ## Failed cases
@@ -613,6 +614,83 @@ The run cut no stream outside the read set. So there is no cut to read, and no l
 The build checked the 182 quoted strings of the added lines and of the pull request text against the private records.
 Each string that occurs in the records is a common word, a field name of the record format, a stream name or a record-set folder name.
 The added lines hold no record text, no task text and no host path.
+
+## Short loops and the next fresh comparison
+
+The fresh comparison missed four loops that end at the output limit fewer than 256 bytes after their start.
+GF-878 decided how the next fresh comparison counts such loops.
+The [case README](../../../services/proxy/internal/gates/testdata/loops/README.md) has the rule in its amendment of 2026-12-12.
+
+### Method
+
+A probe ran on the four replies that hold the short loops. It used functions of the repository only:
+
+- The label rule of `scripts/research/reasoning_loop_count.py` (`label_reply`), as [the reasoning loop count](reasoning-loop-count.md) uses it.
+- The fitted setting of [the fit of the reasoning loop check](reasoning-loop-check-fit.md): tail 1,000, ratio 4.75, repeats 56.
+
+The probe printed counts only, and no session read the text for this measurement.
+The reply of `phase0-gf556/v3` is in no split of the fit report.
+
+### Counts
+
+Each reply has 4,096 generated tokens and ends at the output limit.
+The undelivered tokens are the generated tokens minus the delivered parts.
+
+| Reply | Delivered parts | Reasoning parts | Undelivered tokens | Reasoning label | First fire of the fitted setting |
+|---|---|---|---|---|---|
+| `phase0-gf551-restart/A/d01-A-s9/4` | 4,084 | 2,753 | 12 | none | none |
+| `phase0-gf551-restart/B/d11-B-s10/14` | 1,385 | 1,382 | 2,711 | silent loop | part 321 |
+| `phase0-gf551-restart/C/d12-C-s10/22` | 2,365 | 2,356 | 1,731 | silent loop | part 33 |
+| `phase0-gf556/v3/d26-C-s12/50` | 1,429 | 1,356 | 2,667 | silent loop | part 33 |
+
+### What the counts show
+
+Observations:
+
+- Three replies have the label silent loop: the stream did not deliver 1,000 generated tokens or more.
+  Their answer streams are short: 6 bytes, 30 bytes, and copies that fill 220 bytes.
+  In each of the three replies, reasoning parts come after the first answer part.
+- The reply of `phase0-gf551-restart/A` delivers all its tokens but 12. Its reasoning has no loop label.
+  Its loop is a counting loop in tool arguments that starts 113 fragments before the output limit, after 2,753 reasoning parts.
+- The fitted setting does not fire on the reasoning of that reply.
+  The reference setting (tail 250, ratio 3, repeats 6) fires at part 2,065. That setting also fires on 10.54 % of the healthy replies of the fit split.
+- The fitted setting fires on the three replies with the label silent loop.
+
+Conclusions:
+
+- For the three replies with the label silent loop, the short answer loop is a small part of a reply that fails in another way.
+  Most of the lost output is not in a stream that a text check reads.
+- The fires on these three replies are a side count. The fit left silent loops out of both splits, so these fires are not a tested result.
+- No tested reasoning check stops the reply of `phase0-gf551-restart/A` earlier.
+  The cause of its long reasoning is not known. This measurement does not show that the reasoning is a loop, and it does not show that it is healthy.
+
+### Decision
+
+The item had two options:
+
+1. The rule leaves loops shorter than the smallest window out of the stop sentence.
+2. A reasoning check must stop these replies earlier, and the stop sentence stays as it is.
+
+The choice is option 1, for the next fresh comparison only. The reasons:
+
+- A check needs repeated text as evidence. A loop of fewer than 256 bytes ends before a check can have that evidence, so no text check can pass the stop sentence on it.
+- The four loops hold 191 of the 65,125 wasted fragments with the switch off, which is 0.29 %.
+- The number 256 is fixed in the rule. So a change of a check window cannot move a loop out of the count.
+- The short loops stay in the waste totals in both switch positions, and the report lists them apart.
+- Option 2 makes the result of a text check depend on a check that is not tested on these replies.
+
+The result of the first fresh comparison stays a fail. Its counts, its tables and its decision do not change.
+Two of its six misses are not short loops, and its full reading gave at least two more misses.
+Silent replies are the subject of [the silent reply replay](silent-reply-replay.md).
+
+### The two other points of the amendment
+
+- Full reading before the run. The first comparison made its labels mostly from script excerpts, and its later full reading did not agree with two labels.
+  So a reader reads each stream of the read set in full before the run of the next comparison.
+  The reader can be an automated session. This changes the words "A person reads" of the first comparison, for the next comparison only.
+  The report of the next comparison says who the reader was.
+- A floor of 20 loops. When fewer than 20 labeled loops are not short, the result is "not decidable".
+  This is the same floor as the test split of the fit of the reasoning loop check.
 
 ## Reproduce
 
