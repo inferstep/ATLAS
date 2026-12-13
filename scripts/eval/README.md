@@ -181,18 +181,17 @@ message is UTF-8 text.
 
 ### One working example
 
-For a registered run, resolve the published sandbox tag to its immutable digest once.
-Use the same digest and platform for the client build, the controls and the grader.
-This gives the client and grader the same Python, Go and Node runtimes.
+Build the grader image from the stage `eval-grader` of the sandbox Dockerfile.
+The image holds the Python, Go and Node runtimes and the user `sandbox`, and no service of ATLAS.
+Use the same image for the client build, the controls and the grader.
+This gives the client and the grader the same runtimes.
 
 ```sh
-repository=ghcr.io/inferstep/atlas-sandbox
-digest=$(docker buildx imagetools inspect "$repository:dev" --format '{{.Manifest.Digest}}')
-SANDBOX_IMAGE="$repository@$digest"
-docker pull "$SANDBOX_IMAGE"
+SANDBOX_IMAGE=atlas-eval-grader:local
+docker build --target eval-grader -t "$SANDBOX_IMAGE" services/sandbox
 ```
 
-For a local build, set `SANDBOX_IMAGE` to the local sandbox tag instead.
+Each new build gives a new image ID. The driver resolves the tag to its image ID, and the records hold this ID.
 Keep that tag on the same image for the entire run.
 
 ```sh
