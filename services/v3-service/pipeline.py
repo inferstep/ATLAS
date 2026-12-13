@@ -385,7 +385,8 @@ class V3PipelineService:
                                              verified_sandbox, self_tests, task_type, _task)
         failing = _turn_failing(ctx.turn)
         try:
-            chain_context_block = _call_chain_context(ctx, failing)
+            # The files of the request are the state of the last attempt, so its traceback names the function.
+            chain_context_block = _call_chain_context(ctx, failing[-1:])
             finished = None
             if start_stage == "pr_cot":
                 finished = self._repair_with_pr_cot(ctx, run_pool, failing, verified_sandbox, _task,
