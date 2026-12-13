@@ -13,6 +13,8 @@ This report says which recommendations are accepted, changed or rejected, and wh
 - A passed check run does not predict the hidden check when the run tests nothing that the request asks for.
   This is the group of all 8 bad claims with a passed check run.
 - The 27 claims of experiment L3 do not show that two weak scores give more information than one.
+- The result of the self-check on public runs (0.689 against 0.557) is preliminary.
+  An [independent recalculation](#an-independent-recalculation-of-the-public-run-result) gave the same values. The result is not shown for the turns of ATLAS.
 - One small test on public runs can separate the method, the model and the text as explanations. It gets its own registration.
 
 **What this report does not do.** It changes no result of L3, no registered protocol, no limit and no old verdict.
@@ -196,7 +198,7 @@ These values use stored scores of 280 runs of 78 tasks, with 264 pairs inside a 
 | A small public classifier (ModernBERT-large) | 0.568 | | −0.121 [−0.229, −0.018] |
 | Mean of the ranks of the self-check and that classifier | 0.659 | [0.589, 0.730] | −0.030 [−0.092, 0.027] |
 
-- On these runs the self-check reads more than the task text. The runs are from other models, so this does not show the same for the turns of ATLAS.
+- On these runs the self-check reads more than the task text. This result is preliminary. The runs are from other models, so this does not show the same for the turns of ATLAS.
 - The mix with a weak second reader is not better than the self-check alone.
 
 **A correction.** Part 3c, section 3c.6 says that the 216 unused runs can confirm a result. These runs come from 56 of the same 78 tasks.
@@ -210,6 +212,40 @@ So they are not held-out. The same data file has no other task with both labels.
 | The scores of the longer input (`scores.arms.long.json`) | `58bca210e9f300049a317ac96d7fd22cabccc40004e4b3da7528b0ae1aa256ed` |
 | The scores of the classifier | `d0c605b0787d0fc2e92b3e16a264d7f939123f031b96da723e5937f867e83d2b` |
 | Public data file 00000 | `5a395e8c7bb8ddc4b8f4d268506b3a0e2cf9b5ec3922600117322fe788067a13` |
+
+### An independent recalculation of the public-run result
+
+Added on 2026-12-13. A second session calculated the result of the self-check again from the stored scores, with its own script.
+The task is the unit, because the pairs of one task are not independent. Each interval comes from 10,000 draws of whole tasks with replacement.
+
+| Value | Result | 95 % interval by task |
+|---|---:|---|
+| Self-check | 0.689 | [0.612, 0.764] |
+| Stored control | 0.557 | [0.496, 0.614] |
+| Self-check minus stored control | +0.133 | [+0.044, +0.220] |
+| Self-check, with equal weight for each task | 0.718 | [0.641, 0.788] |
+| Self-check minus 0.50 | +0.189 | [+0.112, +0.264] |
+
+- **The sign-flip test by task** gives p = 0.006. In 45 tasks the self-check is above the control, in 16 below, and in 17 equal.
+- **The first interval.** The table above it used a percentile bootstrap over the 78 tasks, with 1,500 draws for the difference and 3,000 draws for each share.
+  So the first interval also had the task as the unit.
+- **The selection of the runs.** The runs are a random draw with a fixed seed: up to 2 good and 2 bad runs of each task with both labels. The draw used no score.
+- **The statement.** Three wordings were scored on the same runs (0.689, 0.659 and 0.652), and the report used the best one.
+  The best of the three in each draw minus the control gives [+0.045, +0.221]. So the choice of the wording does not explain the result.
+- **The control.** The stored control has two different values inside 78 of 78 tasks, although the task text is the same. The cause is not known.
+  The last row of the table compares the self-check with the exact chance value.
+- **Surface.** Of the 140 bad runs, 12 have no patch and 37 do not end with a plain submit. Of the 140 good runs, 9 do not end with a plain submit.
+  This rule alone gives an in-task share of 0.597. On the 184 pairs of 61 tasks where both runs have a patch and a plain submit, the self-check gives 0.658. This value has no interval.
+- **The makers.** Three Llama models made the public runs, in the SWE-agent tool. The product model is Gemma 4 12B. The maker of each of the 280 runs was not checked.
+- **The judgement.** The result holds for these public runs. It is not shown for the turns of ATLAS.
+  A smaller signal there is a hypothesis, because a claim of ATLAS has no missing patch. Test 1 of the [claim test](verifier-claim-test.md) is the evidence that decides it.
+
+The two scripts stay out of the repository, as `power.py` does. Both ran again on the development server on 2026-12-13, on the CPU only, and printed the values above.
+
+| Script | SHA-256 |
+|---|---|
+| `recalc.py` | `a171a79d758c6cc2539aee7ca1e118560d5ef527f02ac23eb46813f3a4e1c91f` |
+| `surface.py` | `25e3b9177534ef37876b31f56f8f25fd891595bb1864fc8c8c5d7b5ae39a58af` |
 
 ## Established causes
 

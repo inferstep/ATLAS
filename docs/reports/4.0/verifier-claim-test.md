@@ -90,6 +90,32 @@ Two builds on the development server (Python 3.9) and one build on another compu
 5. With fewer than 5, the test stops and its result is "not decided". It is not "no gain". The run item publishes the numbers of the trial.
    Then the stop of Part 3c, section 3c.6 is not final, and it is not lifted.
 
+### The three results of the trial
+
+Added on 2026-12-13, before any run. This part gives names to the results of the rules above. It changes no rule and no limit.
+
+The trial has 72 runs: 12 exercises with 6 runs each. It needs 3 to 5 GPU hours, and these hours count in the 40 hours.
+The 12 trial exercises are development exercises: they only decide if the full run starts.
+
+| Result | Limit | What follows |
+|---|---|---|
+| GO ON | 5 or more of the 12 trial exercises are mixed. | The full run starts. |
+| DESIGN AGAIN | 4 or fewer of the 12 trial exercises are mixed. | The full run does not start, and the other GPU hours are not used. The result report says "not decided" and asks for a new work item for a new design. |
+| STOP THE HYPOTHESIS | Only the full run gives this result, by [the stop rule](#the-stop-rule). | The trial cannot give this result. |
+
+**Why the trial has no limit for a weak separation.** The trial is too small to measure the in-exercise share.
+A simulation with 20,000 trials used the model of the power simulation. In its second part, each run ends in a claim.
+
+- With 5 or more mixed exercises and a true share of 0.65, the trial shows 0.50 or less in 10 % of the cases, and less than 0.55 in 18 %.
+- With a true share of 0.50, the trial shows 0.60 or more in 20 % of the cases.
+- So a limit would often stop a real signal, or let chance pass. The trial reads no score, and only the full run can stop the hypothesis.
+- With the claim rates of Phase 0 (0.76 and 0.16), the trial gives DESIGN AGAIN in 84 % to 96 % of the cases.
+
+The script of this simulation stays out of the repository. Its SHA-256 is `1fd8190d8e6b5e20cf1bafda0ab925353b21e485db1ffdd6d1e196acf8719587`.
+
+**The separation.** No trial exercise and no trial run is in a score, an interval or a table of the full run.
+The result report gives the trial counts in a table of its own.
+
 ### The full run
 
 The full run starts at name 9 of the order. The scored set has at most 170 exercises of 110 names.
@@ -100,6 +126,15 @@ The full run stops at the first of these events, at the end of a name:
 - The runs have used 40 GPU hours. The hours of the trial count.
 
 This stop reads the labels only: `verifier_claim_test.py mixed` reads no score.
+
+### The check of the graphics card
+
+Added on 2026-12-13, before any run. On 2026-12-12 at 02:44 UTC, the card did not answer after a restart of the development server.
+A round is all the bookings of this test, from the first trial run to the last score.
+
+- The first command of each booking is `nvidia-smi`. If its exit code is not 0, the booking does no run, and the result report gives the time.
+- No session restarts the development server during a round.
+- If the server restarted during a round, the result report gives the time of the restart, and the next booking starts with the same check.
 
 ## Test 1: the ranking inside one exercise
 
@@ -137,6 +172,20 @@ The result also gives these values. No decision uses them.
 - The bad share of the rejected candidates.
 - The count of the last replies of each job.
 
+## Four measures in the result report
+
+Added on 2026-12-13, before any run. The result report gives these four parts separately. They change no test and no decision.
+
+1. **The verifier alone.** Test 1 and Test 2 of this file.
+2. **The choice of a candidate.** The in-exercise share of Test 1 is the chance that the self-check prefers the good claim, of one good and one bad claim of one exercise.
+   Chance is 0.50. This part needs no new calculation.
+3. **The complete task.** The report says "not measured in this test". The test changes no run. Phase 3 measures the complete task.
+4. **The added cost.** The tokens and the seconds of each self-check request and of each control request, and the GPU hours.
+   A value that the records do not hold is "not measured".
+
+The final measure of a mechanism is the task result against the unmodified model with an equal compute budget.
+[The measure of Phase 3](verifier-research-assessment.md#the-measure-of-phase-3) in the assessment gives this measure.
+
 ## The power
 
 The [assessment](verifier-research-assessment.md#the-power-of-the-registered-test) has the simulation. This registration takes its table and makes no new simulation.
@@ -152,6 +201,8 @@ The [assessment](verifier-research-assessment.md#the-power-of-the-registered-tes
 | 26 | 0.28 to 0.29 | 0.53 to 0.54 | 0.72 to 0.75 |
 | 38 | 0.36 | 0.66 | 0.86 |
 
+- With the spread Beta(0.4, 0.4) of the simulation, 18 to 26 exercises are mixed, and the power is 0.26 to 0.53 at the shares 0.60 and 0.65.
+  With the flat spread Beta(1, 1), 26 to 38 exercises are mixed, and the power is up to 0.66 at these shares.
 - So the smallest in-exercise share that the test finds with a power of 0.80 is between 0.65 and 0.80.
 - The trial rule lets the full run start in 81 % of the trials if the true mixed share is 0.50, and in 5 % if it is 0.18.
 - **The order of 6 runs for each exercise stays.** The other rule gives 3 runs, and then 3 more only if both grades occurred.
