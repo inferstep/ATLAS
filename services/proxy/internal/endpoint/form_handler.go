@@ -2,7 +2,6 @@ package endpoint
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
@@ -166,11 +165,7 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 		err = ctx.Err()
 	}
 	outcome := streamOutcome(err)
-	var failure formError
-	switch {
-	case errors.As(err, &failure):
-		outcome = "reported"
-	case err == nil && run.unrepaired:
+	if err == nil && run.unrepaired {
 		outcome = "unrepaired"
 	}
 	run.record.setOutcome(outcome)
