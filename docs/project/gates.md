@@ -131,7 +131,6 @@ job on this list that does not start gives no red:
 | `Name guard` | Reports client names in endpoint source files and their local dependencies. Reports retired component names in tracked files. | The branch rules do not require this job. |
 | `Import boundary` | Fails when the endpoint command uses the 3.x agent loop, or a package of its tools or its workspace. | The branch rules do not require this job. |
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
-| `Scratch isolation` | Starts the scratch sandbox of the endpoint profile and runs [9 tests](#tests-that-the-plain-jobs-leave-out) against it. Fails when the sandbox reads a file of the workspace or of the secrets folder, when a service of the profile binds the workspace, or when the scratch sandbox has a host bind or a published port. | The branch rules do not require this job. |
 | `Pipeline connections` | Builds the endpoint from the change, starts it with `atlas serve` and a fake engine, and runs [7 tests](#tests-that-the-plain-jobs-leave-out). They prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written, and that `atlas doctor` passes the endpoint checks of this install. The pinned OpenCode client, connected with `atlas connect opencode --write`, runs one task and one run with a wrong key. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
@@ -704,7 +703,6 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/sandbox/test_scratch_isolation.py` | 9 | the scratch sandbox of the endpoint profile | the job `Scratch isolation` |
 | `tests/infrastructure/test_tui_render.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
@@ -755,8 +753,7 @@ in one place.
   The four cases in `TestStockLlamaCpp` check stock llama.cpp features.
 - The jobs `sandbox tests (containerized)` and `proxy and TUI tests (no model)`
   are required checks on a pull request into `dev`. They are not required on
-  `staging` or `main`. `Scratch isolation` and
-  `Pipeline connections` are not required.
+  `staging` or `main`. `Pipeline connections` is not required.
 - Among the 83, a program of each of Java, Kotlin, Ruby and PHP is run and
   is checked for its syntax. Four `sandbox smoke` jobs did that before, each
   with a build of the same image. They are gone.
@@ -770,9 +767,9 @@ in one place.
 
 ## Docker Hub and the checks
 
-16 jobs build or run an image of Docker Hub.
+15 jobs build or run an image of Docker Hub.
 They are the five install jobs, `sandbox tests (containerized)`,
-`Scratch isolation`, `Pipeline connections`, the seven
+`Pipeline connections`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull

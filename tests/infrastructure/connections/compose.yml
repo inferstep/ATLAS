@@ -2,7 +2,7 @@
 # All that it does not name stays as docker-compose.yml has it: the networks, the service token and the health check.
 services:
   llama-server:
-    # The job builds this image for the scratch sandbox. It has Python, and curl for the health check.
+    # The job builds this image from the service sandbox. It has Python, and curl for the health check.
     image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-sandbox:${ATLAS_IMAGE_TAG:-latest}
     build: !reset null
     deploy:

@@ -5,7 +5,7 @@ This is the install guide for **Apple Silicon Macs** (M1, M2, M3, M4). Intel Mac
 ATLAS on Mac uses a **hybrid architecture** (#32):
 
 - **llama-server** runs **natively** on macOS with **Metal** GPU acceleration (5-10x faster than running it inside Docker via MoltenVK)
-- **The endpoint and the scratch sandbox** (`atlas-endpoint`, `scratch-sandbox`) run in **Docker**. The `llama-server` service becomes a small port forward to the native server (`deploy/compose/docker-compose.macos.yml`)
+- **The endpoint** (`atlas-endpoint`) runs in **Docker**. The `llama-server` service becomes a small port forward to the native server (`deploy/compose/docker-compose.macos.yml`)
 
 The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path while letting Mac users get native Metal inference speed.
 
@@ -19,7 +19,7 @@ The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path whi
 | Xcode Command Line Tools | cmake, git, metal-cpp headers | `xcode-select --install` |
 | Homebrew | brew package manager | https://brew.sh |
 | pipx | install atlas CLI in an isolated venv (Homebrew Python enforces PEP 668, plain `pip install` is blocked) | `brew install pipx` (the setup script handles this automatically) |
-| Docker Desktop | runs `atlas-endpoint`, `scratch-sandbox` and the `llama-server` port forward | https://docker.com/products/docker-desktop |
+| Docker Desktop | runs `atlas-endpoint` and the `llama-server` port forward | https://docker.com/products/docker-desktop |
 
 Notes:
 
@@ -142,13 +142,13 @@ In a **second terminal**, from the ATLAS folder:
 atlas serve
 ```
 
-`atlas serve` starts three services in Docker: `llama-server`, `atlas-endpoint` and `scratch-sandbox`. When the endpoint is ready, it prints the base URL, the API key, the model and the context limit. It stays in the foreground and shows one line for each client request. Ctrl-C stops the three services.
+`atlas serve` starts two services in Docker: `llama-server` and `atlas-endpoint`. When the endpoint is ready, it prints the base URL, the API key, the model and the context limit. It stays in the foreground and shows one line for each client request. Ctrl-C stops the two services.
 
-The macOS overlay swaps the `llama-server` service for a pinned `alpine/socat` container that forwards Docker-internal `llama-server:8080` → `host.docker.internal:${ATLAS_LLAMA_PORT:-8080}` (where the native server you started in Step 3 is listening). Its healthcheck tests that complete connection, so `atlas-endpoint` waits until native inference is accepting connections. `atlas-endpoint` and `scratch-sandbox` come up unchanged from the base compose file.
+The macOS overlay swaps the `llama-server` service for a pinned `alpine/socat` container that forwards Docker-internal `llama-server:8080` → `host.docker.internal:${ATLAS_LLAMA_PORT:-8080}` (where the native server you started in Step 3 is listening). Its healthcheck tests that complete connection, so `atlas-endpoint` waits until native inference is accepting connections. `atlas-endpoint` comes up unchanged from the base compose file.
 
 If port 8080 is already occupied, set `ATLAS_LLAMA_PORT` in `.env` or launch with `./scripts/install/atlas-llama-macos.sh --port 8081`, then run `atlas serve` with the same `ATLAS_LLAMA_PORT` value. The container-side URL remains `http://llama-server:8080`; only the native host-side port changes.
 
-The first start pulls the images: ~4 MB for socat, and the images of `atlas-endpoint` and `scratch-sandbox` from GHCR.
+The first start pulls the images: ~4 MB for socat, and the image of `atlas-endpoint` from GHCR.
 
 ### Step 5: Connect a coding client
 
@@ -192,7 +192,6 @@ Your Mac
  |- Docker Desktop
      |- the services that `atlas serve` starts:
      |   |- atlas-endpoint     (Go binary, port 8090)
-     |   |- scratch-sandbox    (Python, no port on the host)
      |   |- llama-server       ← socat: forwards container :8080 to host.docker.internal:${ATLAS_LLAMA_PORT:-8080}
      |
      |- (The endpoint connects to http://llama-server:8080 from the base
@@ -200,7 +199,7 @@ Your Mac
      |   forwards every connection to the native server on the host.)
 ```
 
-`atlas-endpoint`, `scratch-sandbox` and the base `docker-compose.yml` are unchanged — only the `deploy/compose/docker-compose.macos.yml` overlay differs, so `atlas init` / `atlas serve` / `atlas doctor` use the same commands as on Linux. Native Metal (`-DGGML_METAL=ON`) uses Apple's GPU directly. The path is reversible: stop the native server and rerun `atlas init --backend vulkan` to fall back to the docker-only MoltenVK path.
+`atlas-endpoint` and the base `docker-compose.yml` are unchanged — only the `deploy/compose/docker-compose.macos.yml` overlay differs, so `atlas init` / `atlas serve` / `atlas doctor` use the same commands as on Linux. Native Metal (`-DGGML_METAL=ON`) uses Apple's GPU directly. The path is reversible: stop the native server and rerun `atlas init --backend vulkan` to fall back to the docker-only MoltenVK path.
 
 ## Troubleshooting
 

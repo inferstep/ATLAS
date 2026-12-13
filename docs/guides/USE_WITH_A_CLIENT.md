@@ -30,7 +30,7 @@ When `atlas init` is complete, it prints the next steps. They are the steps of t
 atlas serve
 ```
 
-`atlas serve` starts the engine, the endpoint and the scratch sandbox with Docker Compose.
+`atlas serve` starts the engine and the endpoint with Docker Compose.
 When the endpoint is ready, the command prints the connection data:
 
 ```text
@@ -101,11 +101,11 @@ For each check that fails, it gives the fix.
 
 ## Stop
 
-In the terminal with `atlas serve`, press Ctrl-C. This stops the three services.
+In the terminal with `atlas serve`, press Ctrl-C. This stops the two services.
 After `atlas serve --detach`, run:
 
 ```bash
-atlas compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox
+atlas compose --profile endpoint stop llama-server atlas-endpoint
 ```
 
 ## Other clients

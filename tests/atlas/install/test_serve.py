@@ -20,8 +20,8 @@ from atlas.commands import connect, serve
 
 KEY = "test-endpoint-key-0123456789"
 SERVICE_TOKEN = "test-service-token"
-START = "compose --profile endpoint up -d llama-server atlas-endpoint scratch-sandbox"
-STOP = "compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox"
+START = "compose --profile endpoint up -d llama-server atlas-endpoint"
+STOP = "compose --profile endpoint stop llama-server atlas-endpoint"
 
 # The files beside the program set its answers: the ID of a running atlas-proxy,
 # the exit code of "up" and the log of the endpoint.
@@ -110,7 +110,7 @@ def check_error(capfd, *texts):
         assert text in err
 
 
-def test_detach_starts_only_the_three_services_and_prints_the_connection_data(install, docker, endpoint, capfd):
+def test_detach_starts_only_the_two_services_and_prints_the_connection_data(install, docker, endpoint, capfd):
     env_before = (install / ".env").read_bytes()
 
     assert serve.main(["--detach"]) == 0
@@ -239,7 +239,7 @@ def test_ctrl_c_in_the_first_checks_starts_and_stops_nothing(install, docker, mo
 
 
 @pytest.mark.parametrize("step", ["_wait_until_ready", "_show_requests"])
-def test_ctrl_c_stops_the_three_services(install, docker, monkeypatch, capfd, step):
+def test_ctrl_c_stops_the_two_services(install, docker, monkeypatch, capfd, step):
     def interrupt(*args):
         raise KeyboardInterrupt
 

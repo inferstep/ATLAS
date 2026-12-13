@@ -54,12 +54,12 @@ def endpoint():
 
 @pytest.fixture
 def docker(tmp_path, monkeypatch):
-    """The folder of the stub docker program, first on PATH. It lists the three services as running and healthy."""
+    """The folder of the stub docker program, first on PATH. It lists the two services as running and healthy."""
     folder = tmp_path / "bin"
     folder.mkdir()
     (folder / "docker").write_text(DOCKER)
     (folder / "docker").chmod(0o755)
-    (folder / "ps.json").write_text(containers("llama-server", "atlas-endpoint", "scratch-sandbox"))
+    (folder / "ps.json").write_text(containers("llama-server", "atlas-endpoint"))
     monkeypatch.setenv("PATH", str(folder), prepend=":")
     return folder
 
@@ -140,8 +140,8 @@ def test_a_healthy_endpoint_install_passes_each_endpoint_check(install, capfd, f
     assert code == 0
     assert list(checks) == [
         "docker", "compose", "arch", "gpu", "container/llama-server", "container/atlas-endpoint",
-        "container/scratch-sandbox", "health/llama", "endpoint_ready", "endpoint_key", "model_file", "image_skew"]
-    for name in ("container/llama-server", "container/atlas-endpoint", "container/scratch-sandbox",
+        "health/llama", "endpoint_ready", "endpoint_key", "model_file", "image_skew"]
+    for name in ("container/llama-server", "container/atlas-endpoint",
                  "health/llama", "endpoint_ready", "endpoint_key", "model_file"):
         assert checks[name]["status"] == "pass", checks[name]
     assert str(install / "secrets" / "endpoint-key") in checks["endpoint_key"]["message"]
@@ -205,7 +205,7 @@ def test_a_key_that_the_endpoint_refuses_names_the_user_setting(install, endpoin
 
 def test_a_stopped_endpoint_container_names_atlas_serve(install, docker, capfd):
     (docker / "ps.json").write_text(
-        containers("llama-server", "scratch-sandbox") + "\n" + containers("atlas-endpoint", state="exited", health=""))
+        containers("llama-server") + "\n" + containers("atlas-endpoint", state="exited", health=""))
 
     code, checks, text = run_doctor(capfd)
 

@@ -51,8 +51,6 @@ GROUPS = {
         "tests/infrastructure/test_engine_conformance.py")),
     "docker": Group("a Docker engine and the network", "the job `sandbox tests (containerized)`", 1, (
         "tests/infrastructure/test_nightly_images_docker.py",)),
-    "scratch": Group("the scratch sandbox of the endpoint profile", "the job `Scratch isolation`", 9, (
-        "tests/infrastructure/sandbox/test_scratch_isolation.py",)),
     "connections": Group("the endpoint profile with a fake engine", "the job `Pipeline connections`", 7, (
         "tests/infrastructure/test_pipeline_connections.py",
         # This file is last: its client adds a session to the store, and the file above reads the newest turns.
