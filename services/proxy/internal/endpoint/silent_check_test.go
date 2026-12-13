@@ -121,9 +121,13 @@ func TestSilentReplyOfTheNamedSlotIsCutAndRepaired(t *testing.T) {
 
 		w, done := startSilentChat(t, switches, engine, wireJSON(t, toolRequest(true)))
 		io.WriteString(engineStream, silentRoleFrame)
+		time.Sleep(silentPollInterval + time.Second)
+		// When the endpoint did not stop the reply, the engine ends it here, so the test fails and does not hang.
+		_, err := io.WriteString(engineStream, silentTextFrames+silentFinalFrames)
+		engineStream.Close()
 		<-done
 
-		if _, err := io.WriteString(engineStream, silentTextFrames); err != io.ErrClosedPipe {
+		if err != io.ErrClosedPipe {
 			t.Fatalf("the endpoint did not close the engine call: %v", err)
 		}
 		if engine.slotRequests != 1 || len(engine.chatBodies) != 2 {
