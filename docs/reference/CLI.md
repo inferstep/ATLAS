@@ -175,6 +175,8 @@ atlas record --turn <turn_id>        # one turn, from any session
 atlas record --turn <turn_id> --json
 ```
 
+With `--turn` and no session, the command skips a session that it cannot read. When no session has the turn, the command names the session that it could not read.
+
 The text output gives one block for each turn: the turn ID, the task, the level, the outcome, the duration and the tokens.
 Below it, each line is one saved event in its saved order: the record type, the stage and the details.
 A candidate without a verifier score shows "no score".

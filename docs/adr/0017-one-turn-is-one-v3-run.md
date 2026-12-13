@@ -1,6 +1,6 @@
 # ADR 0017: One turn is one run of the V3 pipeline
 
-Status: Accepted 2026-12. RFC: #1224
+Status: Accepted 2026-12, narrowed by 0026 (2026-12). RFC: #1224
 
 ## Context
 V3 is the pipeline that makes several candidates, tests them and repairs them. In release 3.x, the
@@ -11,9 +11,10 @@ loop, and the endpoint does not write files. V3 needs a new place, or it leaves 
 ## Decision
 In release 4.0, one turn of the client is one run of the V3 pipeline.
 
-1. V3 stays with each stage: the probe, the self-tests, the number of candidates, PlanSearch,
-   DivSampling, Budget Forcing, the sandbox test with selection, the PR-CoT repair and the
-   Refinement Loop. The sandbox test applies only to a candidate that writes a code file.
+1. V3 stays with the probe, the number of candidates, PlanSearch, DivSampling, Budget Forcing,
+   selection, the PR-CoT repair and the Refinement Loop. The self-tests and the sandbox test leave
+   by [ADR 0026](0026-atlas-runs-no-code-of-the-model.md). A parse check that runs no code applies in
+   place of the sandbox test.
 2. The input of a run is the transcript, the tool list of the client and the first reply of the
    model. The first reply is candidate 1.
 3. The output is one assistant message. It is text, or a tool call in the schema of the client.
