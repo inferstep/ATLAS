@@ -19,7 +19,7 @@ type Position struct {
 	Stop   bool   // the turn used each stage; Stage is ""
 }
 
-// TurnPosition gives the position of the open turn: the messages after the last user message.
+// TurnPosition gives the position of the open turn: the messages after the last typed user message.
 func TurnPosition(messages []openai.Message, tools verifier.Tools) Position {
 	failed := verifier.FailedChecks(messages, tools)
 	if len(failed) >= len(stages) {

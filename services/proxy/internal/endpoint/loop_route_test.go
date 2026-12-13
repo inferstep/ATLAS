@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
@@ -216,25 +217,35 @@ var solveTask = json.RawMessage(`{"role":"user","content":"Solve the task."}`)
 func TestLoopSwitchOnRecordedCalls(t *testing.T) {
 	task := solveTask
 	next := json.RawMessage(`{"role":"user","content":"Next task."}`)
+	clientRow := json.RawMessage(wireJSON(t, chatRow{"user", profiles.Compaction.ClientRows[0] + " (stop reason: length)."}))
 	for _, recording := range readCallRecordings(t) {
 		for _, stream := range []bool{false, true} {
 			for _, on := range []bool{false, true} {
-				same := postProposal(t, slices.Concat([]json.RawMessage{task}, recording.Messages), recording.Proposal, stream, on)
-				fresh := postProposal(t, slices.Concat([]json.RawMessage{task}, recording.Messages, []json.RawMessage{next}), recording.Proposal, stream, on)
-				if same != (on && recording.Repeat) || fresh {
-					t.Fatalf("%s, stream %t, switch %t: repair %t, repair after a new task %t", recording.Source, stream, on, same, fresh)
+				withoutList := ChatCompletions{LoopChecks: on}
+				withList := ChatCompletions{LoopChecks: on, Sessions: session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction})}
+				history := slices.Concat([]json.RawMessage{task}, recording.Messages)
+				afterNext := slices.Concat(history, []json.RawMessage{next})
+				afterClientRow := slices.Concat(history, []json.RawMessage{clientRow})
+				same := postProposal(t, withoutList, history, recording.Proposal, stream)
+				fresh := postProposal(t, withoutList, afterNext, recording.Proposal, stream)
+				kept := postProposal(t, withList, afterClientRow, recording.Proposal, stream)
+				lost := postProposal(t, withoutList, afterClientRow, recording.Proposal, stream)
+				want := on && recording.Repeat
+				if same != want || fresh || kept != want || lost {
+					t.Fatalf("%s, stream %t, switch %t: same %t, after a new task %t, with the client row and the list %t, with the client row and no list %t",
+						recording.Source, stream, on, same, fresh, kept, lost)
 				}
 			}
 		}
 	}
 }
 
-// postProposal sends the history to the route and reports whether the route asked for a repair.
-func postProposal(t *testing.T, messages []json.RawMessage, call openai.ToolCall, stream, on bool) bool {
+// postProposal sends the history to the route h and reports whether the route asked for a repair.
+func postProposal(t *testing.T, h ChatCompletions, messages []json.RawMessage, call openai.ToolCall, stream bool) bool {
 	t.Helper()
 	proposal := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{call}}
 	repair := openai.AssistantReply{Role: "assistant", Content: &differentStep}
-	x := switchedRoute(t, ChatCompletions{LoopChecks: on}, func(n int, _ *http.Request) (*http.Response, error) {
+	x := switchedRoute(t, h, func(n int, _ *http.Request) (*http.Response, error) {
 		if n > 1 {
 			return wireResponse(200, engineWire(t, repair, "stop", openai.Usage{CompletionTokens: 9}, stream)), nil
 		}
