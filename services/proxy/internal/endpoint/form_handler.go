@@ -15,7 +15,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	// At Level 0 the engine gets the client body, without masking and checks.
 	form, err := parseFormRequest(body, h.FormChecks)
 	if err != nil {
-		h.levelDown(id, "form")
+		h.levelDown(id, "form", 1)
 		h.Masking = false
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return

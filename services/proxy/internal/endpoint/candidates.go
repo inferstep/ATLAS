@@ -30,9 +30,11 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	}
 	tools := verifier.Tools{Change: changeTools, Shell: shellTool, ClientRows: run.Sessions.ClientRows()}
 	messages, calls := run.fields.Messages, first.message.ToolCalls
-	if candidates.TurnPosition(messages, tools).Stop {
+	if position := candidates.TurnPosition(messages, tools); position.Stop {
 		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
-		run.recordStage(run.id, "candidates", time.Now(), "stop", nil)
+		run.Logger.Info("chat request", "request_id", run.id, "stage", "candidates", "duration_ms", 0,
+			"outcome", "stop", "failed_checks", len(position.Failed))
+		run.emitStage(run.id, "candidates", time.Now(), "stop")
 		return first, nil
 	}
 	gate := candidates.GateResult{Passed: true} // improve gets only a reply that passed its checks.
@@ -75,7 +77,9 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 	if err != nil {
 		// A failure of the service never fails the request of the client.
 		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())
+		// The stage candidates gives the cause. The stage level gives the move: the client gets a Level 1 reply.
 		run.emitStage(run.id, "candidates", started, "service_failed")
+		run.levelDown(run.id, "candidates", 2)
 		return chosen, false
 	}
 	outcome := "kept"

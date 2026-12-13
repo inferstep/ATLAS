@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -145,6 +146,11 @@ func newFile(code string) func(int, http.ResponseWriter) {
 
 // refuse is an answer of the service: no result, status 503.
 func refuse(_ int, w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }
+
+// stopReply is an answer of the service: the event stream starts and ends without a result.
+func stopReply(_ int, w http.ResponseWriter) {
+	fmt.Fprint(w, "data: {\"stage\":\"probe\",\"detail\":\"working\"}\n\n")
+}
 
 // candidateRoute gives the route with the candidates on, a model that gives reply, and the service.
 func candidateRoute(t *testing.T, h ChatCompletions, service *standInService, reply openai.AssistantReply, stream bool) *formExchange {
@@ -330,10 +336,8 @@ func TestCandidatesGiveALaterEditTheTextOfAnEarlierWrite(t *testing.T) {
 // Each row is an answer of the service that must not change the reply. The chat request stays successful.
 func TestCandidatesKeepTheReplyOfTheModel(t *testing.T) {
 	for name, answer := range map[string]func(int, http.ResponseWriter){
-		"the service refuses": refuse,
-		"the reply of the service stops": func(_ int, w http.ResponseWriter) {
-			fmt.Fprint(w, "data: {\"stage\":\"probe\",\"detail\":\"working\"}\n\n")
-		},
+		"the service refuses":            refuse,
+		"the reply of the service stops": stopReply,
 		"no replacement": func(_ int, w http.ResponseWriter) {
 			sendResult(w, wire.V3GenerateResponse{PhaseSolved: "no_replacement"})
 		},
@@ -362,6 +366,49 @@ func TestCandidatesKeepTheReplyOfTheModel(t *testing.T) {
 			}
 			if !strings.Contains(body, `"maxLength":60`) || len(service.requests) != 1 {
 				t.Errorf("%s: the service got %d requests, want 1", name, len(service.requests))
+			}
+		})
+	}
+}
+
+// A failure of the service moves the request from Level 2 to Level 1: the client gets the write of the model,
+// which passed the Level 1 checks, and /events gets one level_down. No other row gives a level_down.
+func TestCandidatesReportOneLevelDownWhenTheServiceFails(t *testing.T) {
+	serviceWrite := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	for name, tc := range map[string]struct {
+		candidates bool
+		answer     func(int, http.ResponseWriter)
+		wantCalls  []openai.ToolCall
+		wantDowns  int
+	}{
+		"the service refuses":            {true, refuse, modelWrite.ToolCalls, 1},
+		"the reply of the service stops": {true, stopReply, modelWrite.ToolCalls, 1},
+		"the service answers":            {true, newFile(serviceTotal), serviceWrite, 0},
+		"the switch is off":              {false, refuse, modelWrite.ToolCalls, 0},
+	} {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			service := newStandInService(t, tc.answer)
+			h := ChatCompletions{FormChecks: true, Candidates: tc.candidates, V3URL: service.url}
+			x := switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+				return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+			})
+			sub := events.Default.Subscribe()
+			defer events.Default.Unsubscribe(sub)
+
+			w := x.post(recordedRequest(t, 4, stream))
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != 200 || got.failure != "" || !sameCalls(t, got.message.ToolCalls, tc.wantCalls) {
+				t.Errorf("%s: client got %d %q %+v, want %+v", name, w.Code, got.failure, got.message.ToolCalls, tc.wantCalls)
+			}
+			// drainEvents checks each event against the schema of the debug format.
+			downs := stageEvents(drainEvents(t, sub), "level", "level_down")
+			raw, _ := json.Marshal(downs)
+			if len(downs) != tc.wantDowns || strings.Contains(string(raw), "total.py") || strings.Contains(string(raw), "numbers") {
+				t.Errorf("%s: level_down events %s, want %d without request text", name, raw, tc.wantDowns)
+			}
+			if lines := strings.Count(x.log.String(), `"from":2,"to":1,"cause":"candidates"`); lines != tc.wantDowns {
+				t.Errorf("%s: %d level_down log lines from Level 2 to Level 1, want %d:\n%s", name, lines, tc.wantDowns, x.log.String())
 			}
 		})
 	}
@@ -482,8 +529,8 @@ func TestCandidatesStopAfterTheSixthFailedCheck(t *testing.T) {
 			t.Errorf("client got %d %+v, the service got %d requests; want the write of the model and no request",
 				w.Code, got.message.ToolCalls, len(service.requests))
 		}
-		if !strings.Contains(x.log.String(), `"stage":"candidates"`) || !strings.Contains(x.log.String(), `"outcome":"stop"`) {
-			t.Errorf("the log has no record of the stop:\n%s", x.log.String())
+		if !strings.Contains(x.log.String(), `"stage":"candidates","duration_ms":0,"outcome":"stop","failed_checks":6`) {
+			t.Errorf("the log has no record of the stop after 6 failed check runs:\n%s", x.log.String())
 		}
 	})
 }
