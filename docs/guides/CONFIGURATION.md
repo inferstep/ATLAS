@@ -50,6 +50,10 @@ and falls through. The CLI applies this order
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
 | `ATLAS_LENS_PORT` | `8099` | Geometric Lens host port |
 | `ATLAS_V3_PORT` | `8070` | V3 Pipeline service host port |
+| `ATLAS_CANDIDATES` | `false` | Enables V3 candidate selection in `atlas-endpoint` when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When enabled, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
+| `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of model calls that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
+| `ATLAS_V3_CANDIDATES` | `6` | Maximum number of candidates that `atlas-endpoint` requests from `v3-service` (`1` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
+| `ATLAS_V3_REPAIRS` | `2` | Maximum number of repair passes that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_SANDBOX_PORT` | `30820` | Sandbox host port (container listens on 8020) |
 | `ATLAS_SANDBOX_MEM` | `1536m` (compose fallback); `atlas init` writes ~75% of host RAM (floor `2g`) | Memory cap on the sandbox container (`docker` `mem_limit`, with `memswap_limit` tracking it so the sandbox cannot swap). It is one term of the **memory envelope**, not an independent knob: size it from host RAM minus the resident model and the other budgets. Accepts `docker` size strings (`8g`, `512m`) or bytes; `0` removes the cap (unlimited). See "The memory envelope" in OPERATIONS.md. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |

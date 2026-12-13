@@ -551,8 +551,9 @@ affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGU
 
 ## Start the endpoint
 
-Run `atlas serve` from the installation directory. It starts two services with Docker Compose:
+Run `atlas serve` from the installation directory. By default, it starts two services with Docker Compose:
 the engine (`llama-server`) and the endpoint (`atlas-endpoint`).
+When `ATLAS_CANDIDATES=true` is set in `.env` or the shell environment, `atlas serve` also starts and stops `v3-service`.
 It does not change `.env`. When the 3.x `atlas-proxy` container runs, the command starts nothing and gives the command that stops it.
 
 When the endpoint is ready, the command prints the base URL, the client key, the model name and the context limit.
@@ -565,12 +566,18 @@ The context limit is the value that the endpoint serves in `GET /v1/models`.
 | With `--json` | One JSON object with `base_url`, `key_file`, `model` and `context_limit`. It never holds the key. |
 
 Without `--detach`, the command stays and shows one line on stderr for each client request.
-Ctrl-C stops the two services. When the endpoint stops, the command says so and exits with code 1.
+Ctrl-C stops the started services. When the endpoint stops, the command says so and exits with code 1.
 
 With `--detach`, the command returns when the endpoint is ready, and the services continue to run. To stop them, run:
 
 ```bash
 atlas compose --profile endpoint stop llama-server atlas-endpoint
+```
+
+When `ATLAS_CANDIDATES=true`, add `v3-service` to the stop command:
+
+```bash
+atlas compose --profile endpoint stop llama-server atlas-endpoint v3-service
 ```
 
 A request line shows the method, the path, the HTTP status, the duration in milliseconds and the request ID of an accepted chat:
@@ -676,11 +683,15 @@ The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU)
 | Check | It passes when |
 |---|---|
 | `container/llama-server`, `container/atlas-endpoint` | The container runs and is healthy. If not, run `atlas serve`. |
+| `container/v3-service` | Checked only when `ATLAS_CANDIDATES=true`. The container runs and is healthy. If not, run `atlas serve`. |
 | `health/llama` | The engine answers `GET /health`. |
+| `health/v3` | Checked only when `ATLAS_CANDIDATES=true`, right after `health/llama`. The V3 service answers `GET /health` with HTTP 200. |
 | `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
 | `endpoint_key` | The key file is private and valid, and the endpoint accepts its key on `GET /v1/models`. |
 | `model_file` | The model file of `.env` is in the models folder. |
 | `image_skew` | The ATLAS images have the same tag. |
+
+If `ATLAS_CANDIDATES` has an invalid value, the doctor records a failing `candidates_config` check and checks only the base containers.
 
 The endpoint checks do not include the checks of parts that the endpoint does not use, such as the Lens weights and the workspace mounts.
 They send no chat request. To test a chat, run `atlas doctor --live`.

@@ -22,6 +22,8 @@ KEY = "test-endpoint-key-0123456789"
 SERVICE_TOKEN = "test-service-token"
 START = "compose --profile endpoint up -d llama-server atlas-endpoint"
 STOP = "compose --profile endpoint stop llama-server atlas-endpoint"
+START_WITH_V3 = "compose --profile endpoint up -d llama-server atlas-endpoint v3-service"
+STOP_WITH_V3 = "compose --profile endpoint stop llama-server atlas-endpoint v3-service"
 
 # The files beside the program set its answers: the ID of a running atlas-proxy,
 # the exit code of "up" and the log of the endpoint.
@@ -90,7 +92,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     (root / "secrets" / "endpoint-key").write_text(KEY)
     (root / "secrets" / "endpoint-key").chmod(0o600)
     monkeypatch.chdir(root)
-    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND"):
+    for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_CANDIDATES"):
         monkeypatch.delenv(name, raising=False)
     return root
 
@@ -357,3 +359,76 @@ def test_connect_writes_the_same_address_and_model(install, endpoint, capfd):
 
     assert (served["base_url"], served["key_file"], served["model"]) == (
         values[connect.BASE_URL], values[connect.KEY_PATH], values[connect.MODEL_ID])
+
+
+# ---------------------------------------------------------------------------
+# ATLAS_CANDIDATES switch
+# ---------------------------------------------------------------------------
+
+def test_explicit_false_in_env_starts_only_the_two_services(install, docker):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
+
+    assert serve.main(["--detach"]) == 0
+
+    assert [call for call in calls(docker) if " ps " not in call] == [START]
+
+
+def test_candidates_on_in_env_starts_v3_service_and_names_it_in_stop_hint(install, docker, capfd):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\n")
+
+    assert serve.main([]) == 1
+
+    err = capfd.readouterr().err
+    assert [call for call in calls(docker) if " up " in call] == [START_WITH_V3]
+    assert "atlas compose --profile endpoint stop llama-server atlas-endpoint v3-service" in err
+
+
+def test_candidates_in_process_env_overrides_env_file_and_empty_falls_through(install, docker, monkeypatch):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=false\n")
+    monkeypatch.setenv("ATLAS_CANDIDATES", "true")
+
+    assert serve.main(["--detach"]) == 0
+
+    assert [call for call in calls(docker) if " up " in call] == [START_WITH_V3]
+
+    (docker / "calls").write_text("")
+    (install / ".env").write_text((install / ".env").read_text().replace("ATLAS_CANDIDATES=false", "ATLAS_CANDIDATES=1"))
+    monkeypatch.setenv("ATLAS_CANDIDATES", "")
+
+    assert serve.main(["--detach"]) == 0
+
+    assert [call for call in calls(docker) if " up " in call] == [START_WITH_V3]
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("1", True), ("t", True), ("T", True), ("true", True), ("TRUE", True), ("True", True),
+    ("0", False), ("f", False), ("F", False), ("false", False), ("FALSE", False), ("False", False),
+    ("", False),
+])
+def test_candidates_enabled_matches_go_parse_bool(install, raw, expected):
+    assert serve.candidates_enabled(str(install), environ={"ATLAS_CANDIDATES": raw}) is expected
+
+
+@pytest.mark.parametrize("step", ["_wait_until_ready", "_show_requests"])
+def test_ctrl_c_with_candidates_on_stops_all_three_services(install, docker, monkeypatch, capfd, step):
+    (install / ".env").write_text((install / ".env").read_text() + "ATLAS_CANDIDATES=true\n")
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(serve, step, interrupt)
+
+    assert serve.main([]) == 130
+
+    assert calls(docker)[-1] == STOP_WITH_V3
+    assert "Traceback" not in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("bad_value", ["yes", "no", "maybe", "2"])
+def test_invalid_candidates_value_starts_nothing_and_names_the_variable(install, docker, capfd, bad_value):
+    (install / ".env").write_text((install / ".env").read_text() + f"ATLAS_CANDIDATES={bad_value}\n")
+
+    assert serve.main(["--detach"]) == 1
+
+    check_error(capfd, "ATLAS_CANDIDATES")
+    assert calls(docker) == []

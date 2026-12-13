@@ -114,6 +114,7 @@ services:
 
   # --- Geometric Lens (C(x)/G(x) scoring) ---
   geometric-lens:
+    profiles: [reference-client]
     # host.docker.internal is a Docker Desktop convenience and does NOT
     # resolve on stock Linux Docker, so the documented "point ATLAS at a
     # host-native llama-server" recipe silently failed there and users had to
@@ -160,9 +161,9 @@ services:
       # readiness: is C(x)/G(x) scoring actually functional? Those are
       # different questions and Docker wants the first one.
       #
-      # Pointing this at /ready deadlocks a fresh install: v3-service and
-      # atlas-proxy both `depends_on: geometric-lens: service_healthy`, and
-      # /ready returns 503 until the lens artifacts exist ("run atlas lens
+      # Pointing this at /ready deadlocks a fresh install: atlas-proxy
+      # `depends_on: geometric-lens: service_healthy`, and /ready returns
+      # 503 until the lens artifacts exist ("run atlas lens
       # build") — so nothing would ever start on a new machine. Docker also
       # restarts unhealthy containers, and restarting cannot conjure missing
       # weights; it would just restart-loop.
@@ -233,8 +234,6 @@ services:
       - "127.0.0.1:${ATLAS_V3_PORT:-8070}:8070"
     depends_on:
       llama-server:
-        condition: service_healthy
-      geometric-lens:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8070/health"]
@@ -601,6 +600,12 @@ services:
       - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
       # Same slot count llama-server gets: with a second slot, a title does not use the slot of the agent turns.
       - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
+      # V3 candidate selection (off by default until measured). Empty values keep the in-code defaults.
+      - ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}
+      - ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}
+      - ATLAS_V3_MODEL_CALLS=${ATLAS_V3_MODEL_CALLS:-}
+      - ATLAS_V3_CANDIDATES=${ATLAS_V3_CANDIDATES:-}
+      - ATLAS_V3_REPAIRS=${ATLAS_V3_REPAIRS:-}
     volumes:
       - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
       - endpoint-data:/data/endpoint

@@ -15,18 +15,46 @@ import subprocess
 import sys
 import time
 
-from atlas import compose, endpoint_key
+from atlas import compose, config_schema, endpoint_key
 from atlas.commands import connect
 from atlas.env import checkout_root
 
 ENDPOINT = "atlas-endpoint"
+V3 = "v3-service"
 SERVICES = ("llama-server", ENDPOINT)
+SERVICES_WITH_V3 = ("llama-server", ENDPOINT, V3)
 # .env can select the reference client, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
-STOP_COMMAND = " ".join(("atlas compose", *PROFILE, "stop", *SERVICES))
+# Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint/main.go).
+_TRUE_VALUES = frozenset({"1", "t", "T", "true", "TRUE", "True"})
+_FALSE_VALUES = frozenset({"0", "f", "F", "false", "FALSE", "False"})
 # How the endpoint starts the message of a request line (services/proxy/internal/endpoint/request_log.go).
 REQUEST_LINE = " INFO client request "
 READY_TIMEOUT_S = 60
+
+
+def candidates_enabled(root: str, environ=None) -> bool:
+    """Return whether ATLAS_CANDIDATES is enabled, matching Go strconv.ParseBool."""
+    raw = config_schema.resolve("ATLAS_CANDIDATES", compose.read_env_file(root), environ=environ)
+    if not raw:
+        return False
+    if raw in _TRUE_VALUES:
+        return True
+    if raw in _FALSE_VALUES:
+        return False
+    raise ValueError(f"ATLAS_CANDIDATES={raw!r} is invalid; set true or false.")
+
+
+def services_for(root: str, environ=None):
+    """Return the Docker Compose services that `atlas serve` manages for this install."""
+    return SERVICES_WITH_V3 if candidates_enabled(root, environ=environ) else SERVICES
+
+
+def _stop_command(services):
+    return " ".join(("atlas compose", *PROFILE, "stop", *services))
+
+
+STOP_COMMAND = _stop_command(SERVICES)
 
 
 def main(argv=None) -> int:
@@ -39,6 +67,7 @@ def main(argv=None) -> int:
         print("Run `atlas serve` from your ATLAS installation. Run `atlas init` to make one.", file=sys.stderr)
         return 1
     try:
+        services = services_for(root)
         values = connect.connection_values(root)
         _check_docker(root)
     except KeyboardInterrupt:  # nothing is started, so there is nothing to stop
@@ -47,7 +76,7 @@ def main(argv=None) -> int:
         print(f"atlas serve: {error}", file=sys.stderr)
         return 1
     try:
-        _start(root)
+        _start(root, services)
         _wait_until_ready(values[connect.BASE_URL])
         key = endpoint_key.read_key(endpoint_key.key_path(root))
         context_limit = _context_limit(values, key)
@@ -57,9 +86,9 @@ def main(argv=None) -> int:
             return 0
         _show_requests(root, ready_at)
         raise connect.Stop("The log of the endpoint ended, so the endpoint stopped. Run `atlas serve` to start it "
-                           f"again, or `{STOP_COMMAND}` to stop the other services.")
+                           f"again, or `{_stop_command(services)}` to stop the other services.")
     except KeyboardInterrupt:
-        _stop(root)
+        _stop(root, services)
         return 130
     except (connect.Stop, OSError, ValueError) as error:
         print(f"atlas serve: {error}", file=sys.stderr)
@@ -81,20 +110,20 @@ def _run_compose(root, *args):
     return subprocess.run(compose.command(root, [*PROFILE, *args]), cwd=root, stdout=sys.stderr, check=False).returncode
 
 
-def _start(root):
-    if _run_compose(root, "up", "-d", *SERVICES) != 0:
+def _start(root, services=SERVICES):
+    if _run_compose(root, "up", "-d", *services) != 0:
         raise connect.Stop("Docker Compose could not start the endpoint. Correct the cause that it shows above, "
                            "then run `atlas serve` again.")
 
 
-def _stop(root):
+def _stop(root, services=SERVICES):
     print("Stopping ATLAS.", file=sys.stderr)
     try:
-        stopped = _run_compose(root, "stop", *SERVICES) == 0
+        stopped = _run_compose(root, "stop", *services) == 0
     except KeyboardInterrupt:  # a second Ctrl-C
         stopped = False
     if not stopped:
-        print(f"Some services can still run. To stop them, run `{STOP_COMMAND}`.", file=sys.stderr)
+        print(f"Some services can still run. To stop them, run `{_stop_command(services)}`.", file=sys.stderr)
 
 
 def _wait_until_ready(base_url):
