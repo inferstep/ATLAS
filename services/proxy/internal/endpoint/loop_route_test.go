@@ -637,3 +637,45 @@ func TestReasoningLoopSwitchLeavesACompleteReply(t *testing.T) {
 		}
 	}
 }
+
+// Level 0 turns the reasoning check off. The form check of the repair faults, so the engine answers the client
+// body again, and a reasoning loop in that reply is not cut.
+func TestLevelZeroDoesNotCutAReasoningLoop(t *testing.T) {
+	request := toolRequest(true)
+	request["tools"] = json.RawMessage(faultTools)
+	body := wireJSON(t, request)
+	usage := openai.Usage{CompletionTokens: 5}
+	engine := &recordingEngine{replies: []string{
+		engineWire(t, oneCall("act", "{\"x\":"), "tool_calls", usage, true), // Not JSON: the form check fails.
+		engineWire(t, oneCall("act", "{}"), "tool_calls", usage, true),      // The validator faults.
+		strings.Join(reasoningLoopFrames(t), ""),
+	}}
+	x := recordingRoute(ChatCompletions{FormChecks: true, ReasoningLoops: true}, engine)
+
+	got := readClient(t, x.post(body).Body.String(), true)
+
+	if len(engine.chats) != 3 || !bytes.Equal(engine.chats[2], body) {
+		t.Fatalf("engine got %d requests, want the client body in the third one", len(engine.chats))
+	}
+	if got.message.Content == nil || *got.message.Content != reasoningLoopAnswer || !strings.Contains(got.message.ReasoningContent, reasoningLoop) {
+		t.Fatalf("the client did not receive the whole Level 0 reply: %q", got.failure)
+	}
+}
+
+// With only ReasoningLoops on, the session record gives the loop gate decision of each candidate.
+func TestReasoningLoopSwitchAloneRecordsTheLoopGate(t *testing.T) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{ReasoningLoops: true, Sessions: store}, reasoningLoopEngine(t, make(chan int, 1)))
+
+	x.post(recordRequest(t, true, "Solve the task.", 0))
+
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate loop repair c1", "repair loop 1 c2", "candidate c2",
+		"gate loop pass c2", "request complete",
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {
+		t.Fatalf("saved turns %+v, want one turn with the events %q", turns, want)
+	}
+}
