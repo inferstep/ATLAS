@@ -682,7 +682,8 @@ The command refuses to edit a file, writes nothing and prints the entry for a ch
 | The list of containers has | The doctor does |
 |---|---|
 | an `atlas-endpoint` container and no `atlas-proxy` container | the endpoint checks. This is an install that `atlas serve` started. |
-| an `atlas-proxy` container, or no container | the checks of the 3.x reference client, as before. |
+| an `atlas-endpoint` container that runs and an `atlas-proxy` container that does not run | the endpoint checks. This is an install that changed from the 3.x reference client: `atlas serve` tells you to stop `atlas-proxy`, and a stopped container stays in the list. |
+| an `atlas-proxy` container that runs, two stopped containers, or no container | the checks of the 3.x reference client, as before. |
 
 The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU) and then these checks, in this order:
 

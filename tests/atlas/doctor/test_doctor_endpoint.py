@@ -117,8 +117,24 @@ def test_an_endpoint_container_and_no_proxy_container_gives_the_endpoint_checks(
     assert "container/atlas-proxy" not in checks
 
 
+def test_a_stopped_proxy_container_left_after_atlas_serve_gives_the_endpoint_checks(install, docker, capfd):
+    (docker / "ps.json").write_text(
+        containers("llama-server", "atlas-endpoint", "scratch-sandbox", "geometric-lens", "v3-service", "sandbox")
+        + "\n" + containers("atlas-proxy", state="exited", health=""))
+
+    code, checks, _ = run_doctor(capfd, "--quick")
+
+    assert code == 0
+    assert list(checks) == [
+        "docker", "compose", "arch", "gpu", "container/llama-server", "container/atlas-endpoint",
+        "health/llama", "endpoint_ready", "endpoint_key", "model_file", "image_skew"]
+    assert "container/atlas-proxy" not in checks
+
+
 @pytest.mark.parametrize("listed, present_check", [
     (containers("atlas-endpoint", "atlas-proxy", state="exited"), "container/atlas-proxy"),
+    (containers("atlas-endpoint", state="exited") + "\n" + containers("atlas-proxy", state="running"),
+     "container/atlas-proxy"),
     ("", "containers"),
 ])
 def test_a_proxy_container_or_no_container_gives_the_present_checks(install, docker, capfd, listed, present_check):
