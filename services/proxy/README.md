@@ -54,6 +54,12 @@ with fewer than 10 lines. It sends none for an edit when the messages do not sho
 When a reply changes one file two times or more, V3 gets only the last change.
 After six failed check runs in one turn, the endpoint sends no request and the client gets the reply of the model.
 
+While V3 works on a stream request, the client gets the reasoning of V3 as `reasoning_content`, at the time it arrives.
+The client also gets one line `ATLAS: <stage> (candidate <n>)` at each new stage of V3 and at each new model call of V3.
+The numbers continue after the number of the model reply. The draft text of a V3 candidate does not go to the client.
+The answer comes after the selection: the content and the tool calls follow the line `ATLAS: selected`.
+A request with `stream: false` gets no reasoning of V3 and no ATLAS line.
+
 The endpoint sets no time limit for V3. The three counts are the limit, and the request ends when the client leaves.
 A reply with two or more code files divides the model calls in equal parts between its V3 requests.
 With the switch on, the endpoint does not start when the address or a count is wrong.

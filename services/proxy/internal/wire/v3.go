@@ -57,6 +57,11 @@ type V3GenerateRequest struct {
 	// Limits replaces the limits of the service for one request that has
 	// FirstReply or Turn. nil sends no field. The 3.x callers never set it.
 	Limits *V3Limits `json:"limits,omitempty"`
+	// Stages is the stage switches: stage name to on (true) or off (false).
+	// The endpoint sends the empty object: each stage stays on, and the
+	// service then sends a stage_ran or stage_skipped event for each stage.
+	// nil sends no field. The 3.x callers never set it.
+	Stages map[string]bool `json:"stages,omitzero"`
 }
 
 // V3Limits is the limits object of a V3GenerateRequest: the largest number of
