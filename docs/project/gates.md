@@ -1495,8 +1495,9 @@ the npm registry. Each run records the release that it installed.
   loopback address. Behind the handler is a scripted engine
   (`services/proxy/internal/endpoint/clientsmoke`), not a model. The
   engine asks for one file with the read tool. It gives its answer only when
-  the tool result holds the value of that file. The client must show that
-  value in its final answer, or the run fails.
+  the tool result holds the value of that file. The client must show the
+  final sentence of the engine, `The value is <value>.`, or the run fails.
+  The engine answers `GET /health` with 200. Only POST bodies are recorded.
 - Before the task, one request without the key must get 401, with the
   message that names `atlas key`. This expected refusal opens no issue.
 - The drift watch compares the first request of the client with the reviewed
@@ -1691,25 +1692,27 @@ The [November 2 run](https://github.com/inferstep/ATLAS/actions/runs/41433225661
 failed at `go vet` for that module with this version mismatch.
 The issue job did not run.
 
+The nightly `client smoke` workflow, `.github/workflows/client-smoke.yml`, has the same risk and the same procedure.
+
 The November 8 procedure gave this instruction before the Go update on `dev`.
 
 > In `.github/workflows/weekly-cleanup.yml`, change `go-version: '1.26.6'` to `go-version: '1.26.10'`.
 
 1. Prepare a separate, reviewed change based on `main`.
-   In `.github/workflows/weekly-cleanup.yml`, set `go-version` to the version that `dev` selects.
+   In `.github/workflows/weekly-cleanup.yml` or `.github/workflows/client-smoke.yml`, set `go-version` to the version that `dev` selects.
    Keep this correction limited to that workflow line.
    Do not promote the complete `dev` branch for this maintenance task.
 2. Compare the selected version with `.github/workflows/test.yml` and the module requirements on `dev`.
    Check both `services/proxy/go.mod` and `clients/tui/go.mod`.
    Repeat this comparison after each Go upgrade, including the workflow copy on `main`.
 3. Use a temporary `dev` checkout for the Go-version check.
-   Replace its weekly cleanup workflow with the corrected `main` file.
+   Replace its copy of the workflow with the corrected `main` file.
    Run these checks from that checkout:
 
    ```bash
-   python -m pytest tests/infrastructure/nightly/test_weekly_workflows.py -k go_of_the_weekly_cleanup
-   actionlint -shellcheck= -pyflakes= .github/workflows/weekly-cleanup.yml
-   zizmor .github/workflows/weekly-cleanup.yml
+   python -m pytest tests/infrastructure/nightly/test_weekly_workflows.py -k go_of_a_scheduled_workflow
+   actionlint -shellcheck= -pyflakes= .github/workflows/<corrected workflow file>
+   zizmor .github/workflows/<corrected workflow file>
    ```
 
    The focused test compares the Go versions without requiring matching action pins.

@@ -22,7 +22,13 @@ type Script struct {
 }
 
 // ServeHTTP answers each streamed request with one reply. The client streams every request of the task.
+// It answers GET /health with status 200.
 func (s Script) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The chat handler probes the health of the engine when a session is busy.
+	if r.Method == http.MethodGet && r.URL.Path == "/health" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	body, err := io.ReadAll(r.Body)
 	var request openai.Request
 	if err != nil || json.Unmarshal(body, &request) != nil || len(request.Messages) == 0 {

@@ -375,9 +375,10 @@ def run(release: str, out: Path) -> int:
         failures.append(
             f"The client exited with status {answered.returncode}: {answered.stderr[-2000:]}"
         )
-    if value not in answered.stdout:
+    # The sentence is the final answer of services/proxy/internal/endpoint/clientsmoke/engine.go.
+    if f"The value is {value}." not in answered.stdout:
         failures.append(
-            "The final answer of the client does not hold the value of the file."
+            f"The final answer of the client is not the final sentence of the engine: {answered.stdout[-2000:]}"
         )
     if captured is None:
         failures.append("No request with tools reached the engine.")
