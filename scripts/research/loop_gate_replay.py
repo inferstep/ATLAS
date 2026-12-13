@@ -384,28 +384,29 @@ def check_labels(streams_file, labels_file):
     assert onsets == [0, 1, None, None], onsets
 
     # Each invalid label raises ValueError that names the stream and the problem.
+    bad, outside, not_integer = "bad/stream", "outside the text", "not an integer"
     write_jsonl(
         streams_file,
-        [{"name": "bad/stream", "channel": "answer", "read": True, "tokens": accents}],
+        [{"name": bad, "channel": "answer", "read": True, "tokens": accents}],
     )
     invalid = [
-        ({"name": "bad/stream", "loop": True}, "has no start"),
-        ({"name": "bad/stream", "loop": True, "start": None}, "has no start"),
-        ({"name": "bad/stream", "loop": True, "start": -1}, "outside the text"),
-        ({"name": "bad/stream", "loop": True, "start": 3}, "outside the text"),
-        ({"name": "bad/stream", "loop": True, "start": 4}, "outside the text"),
-        ({"name": "bad/stream", "loop": True, "start": 1.0}, "not an integer"),
-        ({"name": "bad/stream", "loop": True, "start": "2"}, "not an integer"),
-        ({"name": "bad/stream", "loop": True, "start": True}, "not an integer"),
-        ({"name": "bad/stream", "loop": False, "start": 0}, "must give start null"),
-        ({"name": "bad/stream", "loop": False}, "must give start null"),
+        ({"name": bad, "loop": True}, "has no start"),
+        ({"name": bad, "loop": True, "start": None}, "has no start"),
+        ({"name": bad, "loop": True, "start": -1}, outside),
+        ({"name": bad, "loop": True, "start": 3}, outside),
+        ({"name": bad, "loop": True, "start": 4}, outside),
+        ({"name": bad, "loop": True, "start": 1.0}, not_integer),
+        ({"name": bad, "loop": True, "start": "2"}, not_integer),
+        ({"name": bad, "loop": True, "start": True}, not_integer),
+        ({"name": bad, "loop": False, "start": 0}, "must give start null"),
+        ({"name": bad, "loop": False}, "must give start null"),
     ]
     for row, reason in invalid:
         write_jsonl(labels_file, [row])
         try:
             load_phase0(streams_file, labels_file)
         except ValueError as error:
-            assert "bad/stream" in str(error), str(error)
+            assert bad in str(error), str(error)
             assert reason in str(error), str(error)
         else:
             raise AssertionError(f"label was accepted: {row}")
