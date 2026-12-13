@@ -33,7 +33,7 @@ Task-oriented index for everything under `docs/`. The
   [slash commands](reference/CLI.md#slash-commands), permission modes,
   `atlas model` / `tier fit` / `onboard` / `bench` / `lens` / `asa`.
 - [USE_WITH_A_CLIENT.md](guides/USE_WITH_A_CLIENT.md) — from the install to the first
-  task in a coding client such as OpenCode, with commands only.
+  task in a coding client such as OpenCode or Crush, with commands only.
 - [CONFIGURATION.md](guides/CONFIGURATION.md) — every environment variable and
   internal constant, per service; includes
   [adding your own model](guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).

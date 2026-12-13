@@ -81,6 +81,7 @@ def test_with_a_wrong_key_the_client_shows_the_recovery_text(tmp_path):
 def test_the_guide_gives_the_commands_that_these_tests_run():
     guide = (ROOT / "docs" / "guides" / "USE_WITH_A_CLIENT.md").read_text(encoding="utf-8")
 
-    for command in ("atlas serve", "atlas connect opencode --write", "opencode run", "atlas doctor", "atlas key"):
+    for command in ("atlas serve", "atlas connect opencode --write", "opencode run", "atlas doctor", "atlas key",
+                    "atlas connect crush --write", "crush run"):
         assert f"`{command}" in guide, command
     assert WRONG_KEY_TEXT in guide
