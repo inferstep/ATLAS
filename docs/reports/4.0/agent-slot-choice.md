@@ -55,8 +55,8 @@ When only line (d) is false, a new work item examines one slot for each session.
 The first booking ended after 60 minutes with one complete run, in the off position. Its rows are not part of the rule.
 The script then sent `temperature` 0, `seed` 1 and no output limit.
 In the first run of the on position, the first agent turn of S1 and of S2 generated 28,416 tokens, until the slot was full.
-The endpoint sent the same call again, and the reply repeated. Three such calls of S1 took 33 minutes.
-The cause is not established. The same sampling gave 1,526 to 2,295 tokens for the first turns of the off run.
+The endpoint then sent two repair calls of the form check. Each also generated until the slot was full. The three calls of S1 took 33 minutes.
+The cause is not established. See [the first agent turn that filled the slot](#the-first-agent-turn-that-filled-the-slot). The same sampling gave 1,526 to 2,295 tokens for the first turns of the off run.
 
 Two changes of the script followed, before the second booking. The four lines of the rule and their three numbers did not change.
 
@@ -267,3 +267,261 @@ Total wall time, ms: 71,454 / 82,044 / 70,100
 | agent | B | 6 | 0 / 0 / 0 | 4,324 / 4,326 / 4,325 | 2,278 / 2,278 / 2,278 | 1,855 / 1,927 / 1,863 | 222 / 298 / 170 | 6,978 / 8,894 / 5,679 |
 
 Total wall time, ms: 77,765 / 77,310 / 69,632
+
+## The first agent turn that filled the slot
+
+This section examines the first booking, `gpu-2XK9QV`. It is a diagnosis. It does not change the rule or the results of the switch above.
+
+### The records of the first booking
+
+One run of the off position ended. The first run of the on position did not end in the 60 minutes, and the script writes the rows of a run only at its end.
+Thus the on position has no client rows.
+The endpoint log was in a temporary folder that the script deleted. The evidence of the on position is the engine log only.
+
+The on position, from the engine log. The times are in milliseconds.
+"Slot full" is `truncated = 1` in the release line of the engine.
+
+| Call (inferred) | Engine task | Slot | Prompt tokens evaluated | Generated tokens | Prompt time | Generation time | Total time | Slot full |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| S1 title | 14021 | 1 | 5 | 436 | 2,000 | 12,444 | 14,444 | no |
+| S1 first call | 14023 | 0 | 4,352 | 28,416 | 2,982 | 664,682 | 667,664 | yes |
+| S1 repair call 1 | 42446 | 0 | 67 | 28,354 | 683 | 661,723 | 662,406 | yes |
+| S1 repair call 2 | 70803 | 0 | 5 | 28,354 | 485 | 659,562 | 660,047 | yes |
+| S1 turn 2 | 99159 | 0 | 1,213 | 200 | 1,442 | 4,576 | 6,018 | no |
+| S1 turn 3 | 99362 | 0 | 1,186 | 184 | 1,291 | 4,121 | 5,412 | no |
+| S2 first call | 99551 | 0 | 4,352 | 28,416 | 3,286 | 669,794 | 673,080 | yes |
+| S2 title | 99555 | 1 | 5 | 436 | 1,039 | 12,369 | 13,408 | no |
+| S2 repair call 1 | 127975 | 0 | not logged | not logged | not logged | not logged | not logged | cancelled |
+
+- Task 127975 started 0.8 s after task 99551 ended. The booking ended while it ran. Its slot then held 27,590 tokens.
+- The S1 title reached the engine 81 ms before the S1 first call. The S2 title reached the engine 1.8 s after the S2 first call.
+- The engine log shows that the host prompt cache of the engine was in use (`making room for prompt cache entry`).
+
+The labels "repair call" are an inference from these records:
+
+- Each repair call started on slot 0, 0.5 s to 1.0 s after the end of the call before it.
+- The prompt of each repair call had 4,414 tokens: the slot size of 32,768 minus the 28,354 generated tokens.
+  The engine logs `n_tokens` 32,767 at the release, because it does not put the last generated token into the cache.
+  The prompt of the first call had 4,352 tokens. Thus a repair prompt was 62 tokens longer, and the engine evaluated only 67 and 5 new tokens.
+- A new turn of the client has a tool result of about 1,200 tokens, as task 99159 shows. A 62-token addition is not a new turn.
+- The code of commit `1a4b3b4a` makes at most two repair calls for one turn. Three calls, then the next turn of S1, match this.
+
+The off position, from its client rows. These first calls had `temperature` 0, `seed` 1 and no output limit, as the on position.
+
+| Scenario | Session | Slot | cache_n | prompt_n | Generated tokens | Wall time, ms |
+|---|---|---|---:|---:|---:|---:|
+| S1 | A | 0 | 0 | 4,354 | 1,570 | 40,049 |
+| S2 | A | 1 | 0 | 4,352 | 2,295 | 54,722 |
+| S2 | B | 0 | 4,326 | 26 | 1,526 | 37,120 |
+| S3 | A | 1 | 0 | 4,354 | 2,057 | 49,574 |
+| S4 | A | 1 | 0 | 4,351 | 1,813 | 44,098 |
+| S4 | B | 1 | 4,325 | 26 | 1,850 | 42,036 |
+
+The rows do not hold a finish reason. Each call ended far below the slot size, and the request had no limit. Thus each ended at an end token of the model.
+Each scenario had a different random run identifier, so each prompt was different.
+
+The records cannot show these points:
+
+- The text of a reply. Equal token counts do not show equal text: 32,768 − 4,352 = 28,416, and 32,768 − 4,414 = 28,354.
+  Each count is the free space of the slot after the prompt.
+- That two calls had the same request. The run identifiers of the on position are not in a record.
+- The finish reason of a call, and the form check that failed.
+
+### Why the turn made two more calls with the loop checks off
+
+At commit `1a4b3b4a`, the endpoint had the form checks on, the loop checks off and the masking off.
+A form check examines each reply. It fails a reply with no visible text and no tool call (check `empty`).
+It also fails a tool call that the output limit cut (`length`), a call of an unknown tool, invalid JSON, an argument that is not an object, and a schema error.
+
+A failed check causes a repair call, while both conditions are true:
+
+- The turn has made fewer than two repair calls.
+- The output limit of the client permits more tokens. The client sent no limit. Thus no finite allowance exists, and the endpoint does not stop the repair for tokens.
+
+A repair call is the request of the client plus one user message.
+This message holds a feedback text, the failed reply without its reasoning, and the name of the failed check.
+Each repair call starts again from the request of the client: it does not include an earlier repair.
+After two failed repair calls, the endpoint of commit `1a4b3b4a` sent a form error to the client.
+Since pull request #1486, the endpoint sends the first reply to the client instead.
+
+The tests:
+
+- `TestRepairWithoutClientLimit` sends a request with no output limit. Each reply of the scripted engine has no text and no tool call.
+  The endpoint makes three engine calls with no limit. The log names the check `empty`, and the client gets the first reply (outcome `unrepaired`).
+  The same test file on commit `1a4b3b4a` (by `go test -overlay`) also gives three calls and the check `empty`, with the outcome `reported`: a form error to the client.
+- `TestRegisteredRepairLimit` shows the limit of two repair calls with a client limit of 50 tokens.
+- `TestAgentSlotOfARepair` shows that a repair call also asks for slot 0.
+
+No record names the check that failed in the first booking.
+A reply with no visible text quotes as `{"role":"assistant","content":null}`, which is short. A quoted cut tool call or a long visible text is longer.
+The booking below counts the prompt tokens of the repair call of an `empty` check, with no generation. An equal count of 62 is consistent with the check `empty`. It does not establish it.
+
+### The rule of the diagnosis
+
+This subsection was committed before the measurement.
+
+The question: does the first agent call of S1 generate until a cutoff when the engine runs it as one generation? Which one field of the request changes that?
+
+#### The request
+
+The script is `scripts/eval/first_turn_length.py`. It sends each request to the engine directly, with no endpoint. Thus a repair call cannot add calls.
+
+- The reference is the engine body of the first agent call of S1 in the on position (function `reference_body`):
+  the system prompt `Run <run identifier>.` and the first 16,000 characters of the contribution guide, the user task of session A,
+  the `read` tool, a stream with usage, `temperature` 0, `seed` 1, no output limit and `id_slot` 0.
+- The run identifier of the first booking was random, and no record holds it. The substitute is `0992a5e1`.
+- The SHA-256 of the reference body (JSON with sorted keys, no spaces, UTF-8) is
+  `50cc5066b4933e36f77656ebaa4507bd9672d9ea6c7e30d89cd3141069d687c0`. The self-check of the script verifies it.
+- A check of the body: the endpoint binary of the first booking (SHA-256 `26ab1d3a7c53f2d0e63499d0dae5c83cafb2a5eaa3b5a3786a1b31da84deef44`)
+  ran the script of commit `1a4b3b4a` with a scripted engine. Its first agent body of S1 is equal to `reference_body` with the run identifier that it chose.
+  Its title body is equal to the title body of the script.
+- The title body is the title request of the client with `temperature` 0, `seed` 1, `max_tokens` 1,024 and `id_slot` 1, as the endpoint sent it.
+  Its SHA-256 is `a7c6b5f19b07c894d115c3b36f6fe5b86b76c39e816fd6661d6c13555735e745`.
+
+#### The engine
+
+- Image `ghcr.io/inferstep/atlas-llama@sha256:f312769d318848089773ca9f9a8bbd2cc33099540b00b05c61401d8d7c2373b7`, build `b1-1579b02`.
+- Model file `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`. It is the file of the first booking.
+- The command line of the first booking, plus `-n 4096` and `--cache-ram 0`.
+  The booking script starts `llama-server` with this full command line and the CUDA settings of the image entrypoint.
+  It stops when the command line of the engine process does not hold the two flags. The script stops when `/props` does not show two slots.
+- The booking: one card, by `gemba-gpu-run --minutes 43 --on-vm`. With the first attempt below, the booked time is at most 45 minutes.
+
+A change before the measurement: the first attempt, booking `gpu-2ZXWD3`, made no generation.
+The rule then set the two flags as environment values and stopped when `/props` did not show `n_predict` 4,096.
+`/props` showed `n_predict` -1 with the environment values, and again with `-n 4096` on the command line.
+At this build, `/props` shows the default parameters of a request, not the output limit of the server. Thus that check could not pass.
+The engine log showed `--cache-idle-slots requires --cache-ram, disabling` in the two starts, so the host prompt cache was off.
+Now the rows verify the ceiling: no call with no client limit generates more than 4,096 tokens.
+The attempt used about 2 minutes of the booking.
+
+The ceiling of 4,096 tokens applies to each call with no client limit. It is above the longest first call of the off position (2,295 tokens).
+A call that reaches the ceiling is a cutoff. Its natural length is 4,096 tokens or more.
+This booking cannot see a length between 4,096 and 28,416 tokens.
+
+#### One trial
+
+1. The script erases the two slots. The host prompt cache is off, so each trial starts with no cached prompt.
+2. It sends the agent call. One second later, it sends the title call to slot 1, when the trial has a title.
+3. It reads the stream of each call to its end.
+
+For each agent call, a row records: the requested slot and the actual slot (from the engine log), `cache_n`, `prompt_n`, `prompt_ms`,
+the generated tokens (`predicted_n`), the generation time, the wall time and the finish reason.
+For each channel (reasoning, visible text, tool-call text), it records the characters, the tokens and the repeat period.
+For the title, it records the start, the end, `cache_n`, `predicted_n` and its overlap with the agent call.
+The raw text of each channel stays on the GPU server and does not go into this repository.
+
+Before the trials, the script counts the prompt tokens of the reference and of its repair call after an `empty` check, with no generation.
+
+#### The comparisons
+
+Phase A runs in this order. Each comparison changes one field of the reference. The self-check verifies the changed field.
+
+| Trial | Change |
+|---|---|
+| reference | none |
+| automatic-slot | no `id_slot`: the engine selects the slot |
+| seed-2 | `seed` 2 |
+| engine-temperature | no `temperature`: the engine uses its default sampling |
+| prompt-id | the run identifier `0992b7c3` |
+| client-limit-1024 | `max_completion_tokens` 1,024 |
+
+The outcome of a call is its stop (natural stop or cutoff) and the channels with a verified repetition.
+A comparison discriminates when its outcome differs from the reference.
+A cutoff at the client limit of 1,024 tokens does not discriminate: a shorter limit explains only a shorter allowed reply.
+
+Phase B repeats each discriminating pair in reverse order: the comparison first, then the reference.
+
+Phase C runs when the reference was cut off: slot 0, then slot 1, then slot 1, then slot 0. These calls have no title.
+If automatic placement also selects slot 0, the pair of phase A cannot show an effect of the physical slot. Phase C can.
+
+#### The stopping rule
+
+- At most 16 agent generations, in the order above.
+- No trial starts after 36 minutes of the script. The booking ends after 43 minutes.
+- Each planned trial has a row, also when it failed or the time limit skipped it.
+
+#### The repetition label
+
+The repeat period of a channel is the smallest period of at most 1,365 characters of its last 4,096 characters, when they hold three or more copies.
+A channel gets the label "loop" only after a person reads its raw text on the GPU server and finds the same block repeated.
+The report gives the counts, the period and the basis of each label.
+
+#### The interpretation
+
+- A field has an effect only when the pair of phase A and the reverse pair of phase B show the same change of stop or of verified repetition.
+- Different results of the two pairs, two cutoffs, or no cutoff of the reference give an inconclusive finding.
+- Length differences with the same outcome are only described.
+- When the reference stops naturally, the cutoff of the first booking did not reproduce in these conditions. The deviations below are then possible causes.
+- The findings come in three parts: the stop, the sustained generation and the extra calls.
+
+#### The deviations from the first booking
+
+Each deviation limits the conclusions.
+
+- No endpoint. A result is about one engine generation, not about a turn with repairs.
+- The host prompt cache is off. In the first booking, the engine took the title prompt from this cache.
+- The ceiling of 4,096 tokens, not the free space of the slot.
+- The substitute run identifier. The prompt can differ from the first booking by a few tokens.
+- The title comes 1.0 s after the agent call each time. In the first booking, it came 81 ms before (S1) and 1.8 s after (S2).
+- The engine runs only these trials. In the first booking, the engine had run the off position before.
+- Temperature 0 does not guarantee the same text: the result of the engine can depend on the other calls in the same batch.
+
+### The results of the diagnosis
+
+The booking `gpu-7KF7D5` ran the script once, from 21:18:55 to 21:24:08 UTC on 2026-12-13.
+The engine process had the command line of the rule, with `-n 4096 --cache-ram 0`. `/props` showed two slots.
+The invocation on the GPU server:
+
+```sh
+python3 scripts/eval/first_turn_length.py --engine http://127.0.0.1:18992 --engine-log engine.log \
+  --out out/rows.jsonl --raw-dir raw
+```
+
+The rows are in [the numeric records](data/agent-slot-choice/first-turn-length.jsonl). They hold numbers, names and SHA-256 values only.
+The reference body had the registered SHA-256. The prompt of the reference has 4,354 tokens. Its repair call after an `empty` check has 4,416 tokens.
+The difference is 62 tokens, equal to the difference of the first booking. This is consistent with the check `empty`. It does not establish it.
+
+| # | Trial | Slot (requested, actual) | Limit | Generated | Reasoning / visible / tool tokens | Finish | Agent time | Title tokens, end |
+|---|---|---|---|---|---|---|---|---|
+| 1 | reference | 0, 0 | 4,096 | 1,727 | 1,633 / 89 / 0 | stop | 43.3 s | 436, 14.8 s |
+| 2 | automatic-slot | none, 1 | 4,096 | 2,582 | 2,471 / 106 / 0 | stop | 59.7 s | 1,024, 81.5 s |
+| 3 | seed-2 | 0, 0 | 4,096 | 1,727 | 1,633 / 89 / 0 | stop | 42.3 s | 436, 14.1 s |
+| 4 | engine-temperature | 0, 0 | 4,096 | 2,579 | 2,465 / 109 / 0 | stop | 61.9 s | 436, 14.2 s |
+| 5 | prompt-id | 0, 0 | 4,096 | 2,307 | 2,198 / 104 / 0 | stop | 55.3 s | 436, 14.1 s |
+| 6 | client-limit-1024 | 0, 0 | 1,024 | 1,024 | 1,021 / 0 / 0 | length | 27.0 s | 436, 14.1 s |
+
+Each call had `cache_n` 0. No channel had a repeat period, so no channel got the label "loop".
+No call made a tool call. Each visible reply named three checks of the contribution guide.
+The reference did not reach a cutoff, and no comparison discriminated. Thus the rule ran no phase B and no phase C.
+The script made 6 agent generations and 6 title generations, and used about 6 minutes of the booking. With the first attempt, the two bookings used about 8 minutes.
+
+Deviations in the run:
+
+- In trial 2, the engine put the agent call on slot 1. The title, also for slot 1, waited until the agent call ended.
+  Then the title generated 1,024 tokens and reached its limit, while the other five titles generated 436 tokens.
+  In the engine, the title started 0.1 ms after the agent call ended, so the two generations did not overlap in this trial.
+  The field `title_overlap_s` of the rows is the overlap of the two HTTP requests, including the time in the queue: 58.7 s here.
+  In the other five trials, the title ran during the agent call, so the two measures agree there.
+- Seed 2 gave the same counts as seed 1. At temperature 0, the engine selects the most probable token, so the seed has no effect.
+- No call reached 4,096 tokens. Thus the run did not exercise the ceiling. The command line of the engine is the only evidence of it.
+
+### The findings
+
+The stop. Established from the engine log of the first booking: each of the three calls of S1 and the first call of S2 stopped when slot 0 was full.
+The prompt and the generated tokens filled the 32,768 tokens of the slot. The engine log shows no finish reason and no reply text.
+
+The sustained generation. Not reproduced, so the cause is not established.
+The engine body of the first booking stopped naturally after 1,727 tokens, as one generation with no endpoint.
+Each change of one field also stopped naturally, after at most 2,582 tokens.
+The finding is inconclusive by the rule. The deviations from the first booking are the open possible causes:
+the endpoint, the host prompt cache, the earlier off position on the same engine, the time of the title, the run identifier and the batch.
+These results do not show a limit of the model as the cause.
+
+The extra calls. Established from the code and a test: the form check was on, and it made two repair calls after a failed form.
+With no client limit, each repair call also had no finite allowance. Each one added the feedback and the failed reply to the prompt.
+No record shows the check that failed. Since pull request 1486, the endpoint delivers the first reply after two failed repairs, not a form error.
+
+The follow-up that could change a decision: when the client sends no limit, the endpoint passes no limit to the engine.
+One unended call can then hold a slot for about 11 minutes, and a turn with two repairs for about 33 minutes.
+A finite default allowance for such calls is a mechanism. It needs a switch, a test in both positions and a measured gain.

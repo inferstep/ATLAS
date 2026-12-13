@@ -390,3 +390,28 @@ func TestRepairCanUseTheRequestedScalarType(t *testing.T) {
 		t.Fatal("failed field or selected repair changed")
 	}
 }
+
+// TestRepairWithoutClientLimit sends a request with no output limit. Each reply has no visible text and no tool call.
+// With no limit to spend, the endpoint makes both repair calls, and then it delivers the first reply.
+func TestRepairWithoutClientLimit(t *testing.T) {
+	const request = `{"messages":[{"role":"user","content":"task"}],"tools":[{"type":"function","function":{"name":"read"}}],"stream":true}`
+	x := scriptedRoute(t, true, nil, func(int, *http.Request) (*http.Response, error) {
+		empty := openai.AssistantReply{Role: "assistant"}
+		return wireResponse(200, engineWire(t, empty, "length", openai.Usage{CompletionTokens: 28416}, true)), nil
+	})
+	got := readClient(t, x.post([]byte(request)).Body.String(), true)
+	if len(x.generations) != 3 {
+		t.Fatalf("engine calls = %d, want the first call and two repairs", len(x.generations))
+	}
+	for i, body := range x.generations {
+		if bytes.Contains(body, []byte("max_tokens")) || bytes.Contains(body, []byte("max_completion_tokens")) {
+			t.Errorf("engine call %d has an output limit", i+1)
+		}
+	}
+	if !strings.Contains(x.log.String(), `"check":"empty"`) || !strings.Contains(x.log.String(), `"repairs":2,"outcome":"unrepaired"`) {
+		t.Error("wrong form log")
+	}
+	if got.failure != "" || got.finish != "length" {
+		t.Errorf("failure %q, finish %q: want the first reply", got.failure, got.finish)
+	}
+}
