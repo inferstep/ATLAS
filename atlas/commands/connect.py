@@ -171,7 +171,8 @@ def context_limit(values, key):
 
 
 def _block(profile, values):
-    return Block(_filled(profile["entry"], values), _filled(profile["default_model"], values))
+    # A profile without a default model gives None: ATLAS cannot set the default model of that client.
+    return Block(_filled(profile["entry"], values), _filled(profile.get("default_model"), values))
 
 
 def _filled(template, values):
@@ -187,24 +188,28 @@ def _filled(template, values):
 
 
 def _print_block(args, profile, destination, block):
-    entry_path, model_path = profile["entry_member"], profile["default_model_member"]
+    entry_path, model_path = profile["entry_member"], profile.get("default_model_member")
     if args.json:
         print(json.dumps({"destination": str(destination), "block": _nested(entry_path, block.entry),
-                          "default_model": _nested(model_path, block.model)}, ensure_ascii=False))
+                          "default_model": _nested(model_path, block.model) if model_path else None},
+                         ensure_ascii=False))
         return
     print(f"Configuration file: {destination}\n")
     print(f"1. Put this member into the object {_name(entry_path[:-1])}. Add the object if the file has none:\n")
     print(_member_text(entry_path[-1], block.entry, "\n") + "\n")
-    print(f"2. Optional: to make ATLAS the default model, set the member {_name(model_path)}:\n")
-    print(_member_text(model_path[-1], block.model, "\n") + "\n")
+    if model_path:
+        print(f"2. Optional: to make ATLAS the default model, set the member {_name(model_path)}:\n")
+        print(_member_text(model_path[-1], block.model, "\n") + "\n")
     print(f"To let ATLAS make the change, run `atlas connect {args.client} --write`.")
 
 
 def _write(args, root, profile, destination, block):
     current = _read(destination, profile)
-    entry_path, model_path = profile["entry_member"], profile["default_model_member"]
+    entry_path, model_path = profile["entry_member"], profile.get("default_model_member")
     old_entry = _get(current.data, entry_path, dict)
-    old_model = _get(current.data, model_path, str)
+    old_model = _get(current.data, model_path, str) if model_path else None
+    if args.set_default and not model_path and not args.json:
+        print("ATLAS cannot set the default model of this client. Select the ATLAS model in the client.")
     changes = []
     if old_entry != block.entry:
         changes.append(Change(entry_path, old_entry, block.entry, separate=False))
@@ -228,9 +233,9 @@ def _write(args, root, profile, destination, block):
 
 def _remove(args, root, profile, destination):
     current = _read(destination, profile)
-    entry_path, model_path = profile["entry_member"], profile["default_model_member"]
+    entry_path, model_path = profile["entry_member"], profile.get("default_model_member")
     entry = _get(current.data, entry_path, dict)
-    model = _get(current.data, model_path, str)
+    model = _get(current.data, model_path, str) if model_path else None
     record_path = _record_path(root, args.client)
     record = _load_record(record_path, destination)
     changes = []
@@ -315,12 +320,16 @@ def _yes(question):
 
 
 def _masked(value, profile, secret=False):
-    """value with each secret that is not a reference to a file or a variable replaced by a mask."""
+    """value with each secret that is not a reference replaced by a mask.
+
+    A reference starts and ends with the two texts of one item of reference_forms.
+    """
     if isinstance(value, dict):
         return {key: _masked(item, profile, secret or key in profile["secret_keys"]) for key, item in value.items()}
     if isinstance(value, list):
         return [_masked(item, profile, secret) for item in value]
-    reference = isinstance(value, str) and value.startswith(tuple(profile["reference_forms"])) and value.endswith("}")
+    reference = isinstance(value, str) and any(value.startswith(start) and value.endswith(end)
+                                               for start, end in profile["reference_forms"])
     return "********" if secret and not reference else value
 
 
