@@ -109,3 +109,57 @@ python3 scripts/research/python_write_replay.py run --arm control --seed 1040 --
   --engine "$ENGINE" --rows rows.jsonl --minutes "$MINUTES"
 python3 scripts/research/python_write_replay.py score --seeds 1040 1041 --manifest manifest.jsonl --rows rows.jsonl
 ```
+
+## Results
+
+Added on 2026-12-13, after the last booking. No registered rule changed, and the script has no change after the registration.
+
+| Event | Time (UTC) |
+| --- | --- |
+| Registration commit `d22fef75` | 2026-12-13 07:35:51 |
+| First scored call | 2026-12-13 09:41:16 |
+| Last scored call | 2026-12-13 15:51:35 |
+
+The repeat used 5 bookings and 4.86 GPU hours: the proof, then one booking for each arm with each seed, in the registered order.
+A sixth booking was refused before its start, because the disk of the development server had too little free space. It used no GPU time and made no call.
+Each of the four runs finished all 101 requests. `score` ran one time, after the last booking.
+A second run of `score` on the same rows, as a check, gave the same tables.
+The SHA-256 of the private rows is `4f769cdf22c5697be064ec0c309c60f09c486e5b4d14c85283ab6f9fb25f2685`.
+
+With the default seed, the changed script prints the same text for the rows of the first replay as the first replay recorded.
+
+| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed | Unmatched closing bracket |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 202 | 0 | 20 | 73 | 129 | 54 | 41.9 % | 42 |
+| Replacement file | 202 | 0 | 20 | 82 | 120 | 0 | 0.0 % | 0 |
+
+Replacement file against the control: difference +0.4186, lower bound +0.3246, upper bound +0.5211, outcome **EXPLAINS MOST**.
+
+The fourth row of the decision rule applied. Each arm has 70 or more replies with a Python write, and no arm was stopped.
+The share of the control is above 30 %. The lower bound is above 0. The share of the replacement file is at most half of the share of the control.
+
+### Observations
+
+- With the superseded file, 54 of 129 replies with a Python write failed. In 42 of the 54, the parser reported an unmatched closing bracket.
+- With the replacement file, 0 of 120 replies with a Python write failed.
+- No arm had an engine error. 20 replies of each arm stopped at the output limit.
+- The control had 73 replies with no Python write, and the replacement file had 82.
+
+### Established causes
+
+- The superseded model file is an established cause of the Python writes that do not parse.
+  With the same requests, engine and seeds, the share of failed replies fell from 41.9 % to 0.0 %.
+  The size of the effect is 41.9 points, with a 95 % interval from 32.5 to 52.1 points.
+- This holds for the conditions of this replay: these 101 requests, this engine image and start command, and these two files.
+
+### Hypotheses
+
+- The superseded file can also change other measured results, such as the number of replies with no Python write. This repeat registered no rule for them.
+- A share of 0 of 120 does not show that the replacement file never gives a Python write that does not parse.
+- This repeat did not test temperature 0, the quantization, the engine build, the tool-call format or a later file of the publisher.
+
+### Next step
+
+A new work item assesses each mechanism that was validated with the superseded file, and says which of them must be validated again.
+It also selects the model file for the next registered tests, with the newest file of the publisher included.
+Until then, no registered test starts a scored run with the superseded file. The replacement file stays on the development server.
