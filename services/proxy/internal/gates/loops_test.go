@@ -146,6 +146,38 @@ func TestLongRepeatedUnit(t *testing.T) {
 	}
 }
 
+// A loop can repeat a block of several lines. Three copies of a block of at least 128 bytes stop the text
+// before the copies fill the 2,048 bytes of the long-unit rule.
+func TestRepeatedBlock(t *testing.T) {
+	var unit strings.Builder
+	for _, planet := range []string{"mercury", "venus", "earth", "mars", "jupiter", "saturn"} {
+		fmt.Fprintf(&unit, "\tcase %q:\n\t\treturn orbitDays(%q, len(%q))\n", planet, strings.ToUpper(planet), planet)
+	}
+	block := unit.String() // 354 bytes
+	equalLines := "first line\r\n" + strings.Repeat(strings.Repeat(":", 78)+"\r\n", 20) + "last line\r\n"
+	onset := len(block)
+	cases := []struct {
+		name  string
+		text  string
+		onset *int // nil: the text must finish
+	}{
+		{"four copies of a block", strings.Repeat(block, 4), &onset},
+		{"equal lines", equalLines, nil},
+		{"two copies and other text", strings.Repeat(block, 2) + "\tdefault:\n\t\treturn 0\n\t}\n}\n", nil},
+	}
+	for _, c := range cases {
+		arguments, err := json.Marshal(map[string]string{"path": "orbits.go", "content": c.text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for channel, stream := range map[string]string{"answer": c.text, "arguments": string(arguments)} {
+			tokens := strings.Split(stream, "")
+			r := loopRecording{Source: channel, Channel: channel, Tokens: tokens, TokensBeforeLoop: c.onset, RecordedTokens: len(tokens)}
+			t.Run(c.name+" as "+channel, r.checkStream)
+		}
+	}
+}
+
 func TestLoopChannels(t *testing.T) {
 	gate := LoopGate{Enabled: true}
 	part := strings.Repeat("abcd", 32)
