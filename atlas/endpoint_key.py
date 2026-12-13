@@ -12,8 +12,17 @@ def key_path(atlas_root: str) -> Path:
 
 
 def _check_directory(directory: Path) -> None:
-    if directory.lstat().st_mode != (stat.S_IFDIR | 0o700):
-        raise PermissionError(f"{directory} must be a private directory with mode 0700")
+    status = directory.lstat()
+    if status.st_mode == (stat.S_IFDIR | 0o700):
+        return
+    problem = f"{directory} must be a private directory with mode 0700."
+    if not hasattr(os, "getuid"):  # non-POSIX host: it has no owner to compare and no chmod fix
+        raise PermissionError(problem)
+    if status.st_uid == os.getuid():
+        raise PermissionError(f"{problem} Fix: chmod 700 {directory}")
+    # Docker makes a folder it bind-mounts as root when the folder does not exist yet.
+    raise PermissionError(f"{problem} It belongs to uid {status.st_uid}. "
+                          f"Fix: sudo chown -R {os.getuid()}:{os.getgid()} {directory} && chmod 700 {directory}")
 
 
 def read_key(path: Path) -> str:

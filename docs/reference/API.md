@@ -438,6 +438,8 @@ A measured value worth surfacing. `value` is loosely typed — a number (e.g. `{
 
 `unit` (string) is an optional third payload field.
 
+The 4.0 endpoint also sends records of the debug format, version 1, as `metric` events. Such a payload has `record_type` (`candidate`, `verifier_score`, `gate`, `repair` or `checked_fact`) and the fields of that record, and no `name` or `value`. A reader checks `record_type` first.
+
 ##### `error`
 
 Something went wrong. The payload carries `message` only; the envelope's top-level `stage` says where.
