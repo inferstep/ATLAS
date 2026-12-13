@@ -141,3 +141,71 @@ python3 scripts/research/python_write_replay.py run --arm control --manifest man
   --engine "$ENGINE" --rows rows.jsonl --minutes "$MINUTES"
 python3 scripts/research/python_write_replay.py score --manifest manifest.jsonl --rows rows.jsonl
 ```
+
+## Results
+
+Added on 2026-12-13, after the last arm. No registered rule changed.
+
+| Event | Time (UTC) |
+| --- | --- |
+| Registration commit `60572c0e` | 2026-12-12 07:21:05 |
+| First scored call | 2026-12-12 19:18:04 |
+| Last scored call | 2026-12-12 23:35:30 |
+
+The replay used 4 bookings and 3.9 GPU hours: the proof, then one booking for each arm. Each arm finished all 101 requests.
+`score` ran after the last arm. A second run of `score` on the same rows gave the same tables.
+The SHA-256 of the private rows is `c8162a13bcfab56b60281293292817dcab2d15767ee8d7d0278da6aa00bf8a2c`.
+
+| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed | Unmatched closing bracket |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 101 | 0 | 15 | 35 | 66 | 34 | 51.5 % | 22 |
+| Replacement file | 101 | 0 | 18 | 39 | 62 | 0 | 0.0 % | 0 |
+| Temperature 0 | 101 | 0 | 20 | 42 | 59 | 21 | 35.6 % | 17 |
+
+| Comparison with the control | Difference | Lower bound | Upper bound | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Replacement file | none | none | none | INCONCLUSIVE |
+| Temperature 0 | none | none | none | INCONCLUSIVE |
+
+Each arm has fewer than 70 replies with a Python write. Thus the first row of the decision rule applies, and the script gives no interval.
+The registration expected about 85 such replies in each arm. With seed 938, 35 to 42 replies of each arm had no Python write.
+
+### Observations
+
+- The control reproduced the fault: 34 of 66 replies with a Python write failed. The recorded share for all writes was 438 of 706.
+- With the replacement file, 0 of 62 replies with a Python write failed.
+- With temperature 0, 21 of 59 replies with a Python write failed.
+- No arm had an engine error. 15 to 20 replies of each arm stopped at the output limit.
+
+### Hypotheses
+
+- The superseded model file causes most of the Python writes that do not parse. The counts agree with this, but the registered rule gives no outcome.
+- The sampling temperature has a smaller effect or none. This replay cannot tell these two apart.
+- This replay did not test the quantization, the engine build or the tool-call format.
+
+### Established causes
+
+- None for the Python writes that do not parse. Both registered outcomes are INCONCLUSIVE.
+- The superseded model file is a confirmed defect of the test setup. This comes from the origin of the file, not from the replay.
+
+### Next step
+
+A repeat can decide. It needs a new registration, the control and the replacement file only, and two new seeds for each.
+With about 64 replies with a Python write for each seed, each arm then gets about 128. It needs about 5.3 GPU hours.
+The registered tests that come next must not start a scored run with the superseded file before this repeat has a result.
+
+### Published reports that used the superseded file
+
+These reports name the SHA-256 of the superseded file. Their numbers stay as they are. Each number is a measurement with that file.
+[confirmation-split.md](../confirmation-split.md) used the file only as a tokenizer. The tokenizer is in the metadata part, which is the same in both files.
+
+- [p0-5-first-round.md](../p0-5-first-round.md), [p0-5-prototype-acceptance.md](../p0-5-prototype-acceptance.md),
+  [phase0-development-split.md](../phase0-development-split.md), [confirmation-split.md](../confirmation-split.md)
+- [client-live-run.md](client-live-run.md), [context-replay-session-supply.md](context-replay-session-supply.md),
+  [engine-conformance.md](engine-conformance.md), [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md),
+  [level-1-check.md](level-1-check.md), [product-masking-replay-results.md](product-masking-replay-results.md),
+  [product-masking-screen.md](product-masking-screen.md), [prompt-cache-replay.md](prompt-cache-replay.md),
+  [silent-reply-replay.md](silent-reply-replay.md)
+- [verifier-bench-registration.md](verifier-bench-registration.md), [verifier-bench-run.md](verifier-bench-run.md),
+  [verifier-claim-test.md](verifier-claim-test.md), [verifier-reader-test.md](verifier-reader-test.md),
+  [verifier-step-screen.md](verifier-step-screen.md)
