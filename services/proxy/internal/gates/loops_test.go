@@ -91,7 +91,7 @@ func (r loopRecording) checkStream(t *testing.T) {
 // and as the content argument of a tool call.
 func TestHealthyRepetition(t *testing.T) {
 	names, err := filepath.Glob("testdata/loops/healthy/*.txt")
-	if err != nil || len(names) != 5 {
+	if err != nil || len(names) != 6 {
 		t.Fatalf("found %d healthy controls: %v", len(names), err)
 	}
 	for _, name := range names {

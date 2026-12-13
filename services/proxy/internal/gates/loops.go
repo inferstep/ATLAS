@@ -144,14 +144,20 @@ func repeatsCounter(tail []byte) bool {
 }
 
 // A counting loop increments its numbers, and data does not.
+// One long number has no three copies to compare, so it is not a counting loop.
 func constantStep(numbers []int64, unit int) bool {
+	compared := false
 	for i := 0; i+2*unit < len(numbers); i++ {
 		first, second, third := numbers[i], numbers[i+unit], numbers[i+2*unit]
-		if first >= 0 && second >= 0 && third >= 0 && third-second != second-first {
+		if first < 0 || second < 0 || third < 0 {
+			continue
+		}
+		if third-second != second-first {
 			return false
 		}
+		compared = true
 	}
-	return true
+	return compared
 }
 
 // numbersByStart gives the value of each number at its start offset, and -1 at other offsets.
