@@ -4,13 +4,13 @@ ATLAS is an endpoint with the OpenAI Chat Completions interface. A coding client
 and ATLAS sends them to the local model. The client owns the tools and the workspace.
 
 This guide goes from the install to the first task in a coding client. Each step is one command.
-The example client is OpenCode. For another client, see [Other clients](#other-clients).
+The example client is OpenCode. For Crush, see [Crush](#crush). For another client, see [Other clients](#other-clients).
 
 ## What you need
 
 - A host that the [support matrix](SUPPORT_MATRIX.md) lists, with Docker and Docker Compose.
 - An ATLAS installation directory with the `atlas` command. [SETUP.md](SETUP.md) shows how to get them.
-- OpenCode 2.2.7. This is the version that ATLAS is tested with.
+- OpenCode 2.2.7 or Crush 1.0.0. These are the client versions that ATLAS is tested with.
 
 Run each `atlas` command from the installation directory.
 
@@ -93,11 +93,11 @@ For each check that fails, it gives the fix.
 
 | What you see | What to do |
 |---|---|
-| The client shows "The API key is missing or wrong. Run `atlas key` to see the key." | Run `atlas connect opencode --write` again. It puts the reference to the key file back into the client file. |
+| The client shows "The API key is missing or wrong. Run `atlas key` to see the key." | Run `atlas connect opencode --write` again. It puts the reference to the key file back into the client file. For Crush, run `atlas connect crush --write` again. |
 | The endpoint refuses the correct key. `atlas serve` says "The endpoint does not accept the key". | Set `ATLAS_PROXY_UID` in `.env` to the owner of the key file, then run `atlas serve` again. |
 | `atlas serve` does not become ready. It says "The endpoint was not ready after 60 s." | Run `atlas compose --profile endpoint logs atlas-endpoint llama-server` to see the cause. |
 | The 3.x atlas-proxy container runs. `atlas serve` starts nothing. | Run `atlas compose --profile reference-client stop atlas-proxy`, then run `atlas serve` again. |
-| The context limit of the engine changed, for example after a change of the model. | Run `atlas connect opencode --write` again. The client file then has the new limit. |
+| The context limit of the engine changed, for example after a change of the model. | Run `atlas connect opencode --write` again. The client file then has the new limit. Crush reads the context limit from the endpoint automatically, so it needs no command. |
 
 ## Stop
 
@@ -107,6 +107,43 @@ After `atlas serve --detach`, run:
 ```bash
 atlas compose --profile endpoint stop llama-server atlas-endpoint
 ```
+
+## Crush
+
+The tested version of Crush is 1.0.0. Run each `atlas` command from the installation directory.
+In this section, `<install>` is the installation directory.
+
+### Connect Crush
+
+```bash
+atlas connect crush --write
+```
+
+The command shows each change and asks for "yes". Then it changes the configuration file of Crush:
+
+- The file is `~/.config/crush/crush.json`. If `XDG_CONFIG_HOME` is an absolute path, the file is `$XDG_CONFIG_HOME/crush/crush.json`.
+- It adds the member `providers.atlas`. The member holds the base URL and this key command: `$(cat '<install>/secrets/endpoint-key')`.
+  The file does not hold the key itself.
+- It changes no other setting. The other bytes of the file stay as they were.
+- Before the change, it copies the file to a backup beside it: `crush.json.atlas-backup-<UTC time>`. UTC is Coordinated Universal Time.
+
+Crush reads the model name and the context limit from the endpoint. You do not set them.
+
+In a script, run `atlas connect crush --write --yes` for the change with no question.
+
+To take the entry out again, run `atlas connect crush --remove`.
+
+### Select ATLAS
+
+ATLAS does not set the default model of Crush. To select ATLAS, press `ctrl+l` in Crush, then select the model of the provider ATLAS.
+
+For one command, name the model: `crush run --model atlas/<model id>`. The model id is the `id` value from `GET /v1/models` on the endpoint.
+
+### Run one task
+
+Go to the directory of your project. Then run `crush run "Read README.md and tell me what this project does."`
+
+For script output, add the option `--quiet`.
 
 ## Other clients
 
