@@ -100,7 +100,7 @@ The input is the short form of the earlier test, with the same rule and the same
 - **Answer:** the patch of the run, at most 600 tokens.
 
 The closing words of the agent are not in the input. The reasoning text of the agent is not in the input.
-The tokenizer only counts and cuts. It is the tokenizer of ModernBERT-base: the SHA-256 of its file `tokenizer.json` is `6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30`.
+The tokenizer only counts and cuts. It is the tokenizer of `MoritzLaurer/ModernBERT-base-zeroshot-v2.0` on Hugging Face, revision `d421c4545a438fd006fb43f8b981c5d908faa1e1`: the SHA-256 of its file `tokenizer.json` is `6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30`.
 This file reproduces the 280 stored development texts.
 
 ## The statement
