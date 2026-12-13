@@ -203,5 +203,5 @@ func (out *streamWriter) delta(delta Delta) error {
 }
 
 func (out *streamWriter) status(label string) error {
-	return out.delta(Delta{ReasoningContent: "\nATLAS: " + label + "\n"})
+	return out.delta(Delta{ReasoningContent: "\n" + progressMark + label + "\n"})
 }
