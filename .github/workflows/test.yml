@@ -878,7 +878,24 @@ jobs:
       - name: install
         run: pip install --require-hashes -r .github/requirements/ci.txt
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: install the pinned client
+        # The commands of `install` in scripts/client_smoke.py. No install script of a package runs.
+        run: |
+          client="$RUNNER_TEMP/client"
+          mkdir "$client"
+          cp scripts/eval/phase0-client/package.json scripts/eval/phase0-client/package-lock.json "$client"
+          (cd "$client" && npm ci --ignore-scripts --no-fund --no-audit)
+          # The launcher selects the binary of this platform.
+          (cd "$client/node_modules/@opencode/cli" && HOME="$client" node postinstall.mjs)
+          echo "$client/node_modules/.bin" >> "$GITHUB_PATH"
+
       - name: the settings, the client key and the service token of the install
+        # These three settings lines (.env, the client key, the service token) replace `atlas init`,
+        # because `atlas init` refuses a host with no graphics card.
         run: |
           {
             echo "ATLAS_MODEL_FILE=not-read-by-the-fake-engine"
