@@ -83,5 +83,5 @@ def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_fi
     assert "Traceback" not in err
     assert command.returncode == 130
     assert (tmp_path / "calls").read_text().splitlines()[-1] == (
-        "compose --profile endpoint stop llama-server atlas-endpoint scratch-sandbox")
+        "compose --profile endpoint stop llama-server atlas-endpoint")
     assert key not in out + err

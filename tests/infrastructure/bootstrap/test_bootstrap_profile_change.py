@@ -19,7 +19,7 @@ ATLAS_RUN_DIR=.
 docker() {
     echo "$*" >> commands
     case "$*" in
-        *"--profile * config --services") printf '%s\\n' llama-server sandbox atlas-proxy atlas-endpoint scratch-sandbox ;;
+        *"--profile * config --services") printf '%s\\n' llama-server sandbox atlas-proxy atlas-endpoint ;;
         *"config --services") printf '%s\\n' $SELECTED_SERVICES ;;
     esac
 }
@@ -34,7 +34,7 @@ def commands_of_start_compose(folder, selected_services):
 
 
 def test_the_containers_of_the_profile_that_is_not_selected_are_removed_before_the_start(tmp_path):
-    commands = commands_of_start_compose(tmp_path, "llama-server atlas-endpoint scratch-sandbox")
+    commands = commands_of_start_compose(tmp_path, "llama-server atlas-endpoint")
 
     assert commands == [
         "compose pull",
@@ -47,7 +47,7 @@ def test_the_containers_of_the_profile_that_is_not_selected_are_removed_before_t
 
 def test_nothing_is_removed_when_each_service_is_selected(tmp_path):
     commands = commands_of_start_compose(
-        tmp_path, "llama-server sandbox atlas-proxy atlas-endpoint scratch-sandbox")
+        tmp_path, "llama-server sandbox atlas-proxy atlas-endpoint")
 
     assert commands == [
         "compose pull",
