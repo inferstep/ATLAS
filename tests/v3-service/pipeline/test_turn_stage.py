@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from graph.extract import available as graph_extraction_available
 from stage_telemetry import STAGES
 import test_stage_switches
 
@@ -200,3 +201,26 @@ def test_a_bad_turn_is_refused(flow, fields):
     assert refused.value.code == 400
     assert json.loads(refused.value.read())["error"].startswith("invalid turn: ")
     assert FakeEngine.requests == []
+
+
+@pytest.mark.skipif(not graph_extraction_available(), reason="tree-sitter Python grammar not installed")
+def test_a_refinement_turn_takes_the_call_chain_of_the_last_failure(flow):
+    project = {"svc.py": "def read():\n    return load()\n\ndef load():\n    return []\n"}
+    first = {"code": "print(read())\n",
+             "error": ("Traceback (most recent call last):\n"
+                       '  File "svc.py", line 2, in read\n'
+                       "    return load()\n"
+                       "TypeError: an error in read\n")}
+    last = {"code": "print(load())\n",
+            "error": ("Traceback (most recent call last):\n"
+                      '  File "svc.py", line 5, in load\n'
+                      "    return []\n"
+                      "TypeError: an error in load\n")}
+    request = {**REQUEST, "project_context": project,
+               "turn": {"start_stage": "refinement", "failures": [first, last]}}
+
+    frames = post_generate(flow.url, request)
+
+    functions = [event["data"]["function"] for kind, event in frames
+                 if kind == "progress" and event["stage"] == "call_chain_context"]
+    assert functions == ["load"]
