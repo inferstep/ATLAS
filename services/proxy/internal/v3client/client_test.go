@@ -3,6 +3,7 @@ package v3client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -578,5 +579,58 @@ func TestClientGenerateStreamingSurfaces401WithoutToken(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), token) {
 		t.Errorf("err leaked token: %q", err.Error())
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestClientGenerateStreamingScrubsTokenFromTransportErrorAndPreservesCancel(t *testing.T) {
+	const token = "synthetic-v3-transport-secret"
+	client := Client{
+		Token: token,
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return nil, fmt.Errorf("transport aborted with token=%s: %w", token, context.Canceled)
+		}),
+	}
+
+	_, err := client.GenerateStreaming(
+		context.Background(), "http://v3.invalid", "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err == nil {
+		t.Fatal("expected transport error, got nil")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want errors.Is(err, context.Canceled) == true", err)
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Errorf("transport error leaked token: %q", err.Error())
+	}
+}
+
+func TestClientGenerateStreamingScrubsTokenFromLensUnavailableError(t *testing.T) {
+	const token = "synthetic-v3-lens-secret"
+	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		sseLines(w,
+			`event: result`,
+			fmt.Sprintf(`data: {"code":"","passed":false,"lens_unavailable":"lens failed while using %s"}`, token),
+			``,
+			`data: [DONE]`,
+			``)
+	})
+	defer srv.Close()
+
+	_, err := (Client{Token: token}).GenerateStreaming(
+		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+	if err == nil {
+		t.Fatal("expected LensUnavailableError, got nil")
+	}
+	var lensErr *LensUnavailableError
+	if !errors.As(err, &lensErr) {
+		t.Fatalf("err = %T (%v), want *LensUnavailableError", err, err)
+	}
+	if strings.Contains(err.Error(), token) || strings.Contains(lensErr.Reason, token) {
+		t.Errorf("LensUnavailableError leaked token: err=%q reason=%q", err.Error(), lensErr.Reason)
 	}
 }

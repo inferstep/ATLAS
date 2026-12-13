@@ -16,6 +16,7 @@ and a minimal fake lens. Verifies:
 import http.client
 import json
 import os
+import secrets
 import subprocess
 import sys
 import threading
@@ -26,7 +27,7 @@ import pytest
 
 from atlas.endpoint_key import key_path, read_key, write_key
 
-from .conftest import REPO, free_port, wait_for_port
+from .conftest import REPO, SERVICE_TOKEN, free_port, wait_for_port
 
 ENDPOINT_BINARY = os.environ.get("ATLAS_ENDPOINT_BINARY", "/tmp/test-atlas-endpoint")
 RECORDED_REQUEST = REPO / "tests" / "conformance" / "opencode" / "2.2.7-failed-runs" / "17.json"
@@ -299,12 +300,7 @@ def _post_chat(port: int, client_key: str, payload: dict) -> tuple[int, str]:
         conn.close()
 
 
-def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path):
-    service_token = "atlas-st-e2e-matching-v3-auth-secret"
-    token_file = tmp_path / "service-token"
-    token_file.write_text(service_token + "\n")
-    token_file.chmod(0o600)
-
+def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path, service_token_file):
     write_key(key_path(tmp_path))
     client_key = read_key(key_path(tmp_path))
     endpoint_log = tmp_path / "endpoint.log"
@@ -313,8 +309,8 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path):
     with (
         _running_http_server(_FakeEngineHandler) as engine,
         _running_http_server(_FakeLensHandler) as lens,
-        _running_v3_service(v3_log, engine.server_port, lens.server_port, token_file) as v3_port,
-        _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, token_file) as ep_port,
+        _running_v3_service(v3_log, engine.server_port, lens.server_port, service_token_file) as v3_port,
+        _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
 
@@ -328,25 +324,22 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path):
 
     assert len(engine.v3_calls) >= 1, "expected real v3-service to call the fake engine"
     for auth_headers in engine.v3_calls:
-        assert auth_headers == [f"Bearer {service_token}"]
+        assert auth_headers == [f"Bearer {SERVICE_TOKEN}"]
 
     ep_log_text = endpoint_log.read_text()
     v3_log_text = v3_log.read_text()
     assert "outcome=replaced" in ep_log_text
-    for secret in (service_token, client_key):
+    for secret in (SERVICE_TOKEN, client_key):
         assert secret not in ep_log_text
         assert secret not in v3_log_text
         assert secret not in body
 
 
 @pytest.mark.parametrize("endpoint_token_mode", ["mismatched", "absent"])
-def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(tmp_path, endpoint_token_mode):
-    v3_token = "atlas-st-e2e-v3-enforced-secret"
-    v3_token_file = tmp_path / "v3-service-token"
-    v3_token_file.write_text(v3_token + "\n")
-    v3_token_file.chmod(0o600)
-
-    wrong_token = "atlas-st-e2e-wrong-endpoint-secret"
+def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(
+    tmp_path, service_token_file, endpoint_token_mode,
+):
+    wrong_token = "atlas-st-e2e-wrong-" + secrets.token_urlsafe(16)
     if endpoint_token_mode == "mismatched":
         endpoint_token_file = tmp_path / "endpoint-service-token"
         endpoint_token_file.write_text(wrong_token + "\n")
@@ -362,7 +355,7 @@ def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(tmp_path, en
     with (
         _running_http_server(_FakeEngineHandler) as engine,
         _running_http_server(_FakeLensHandler) as lens,
-        _running_v3_service(v3_log, engine.server_port, lens.server_port, v3_token_file) as v3_port,
+        _running_v3_service(v3_log, engine.server_port, lens.server_port, service_token_file) as v3_port,
         _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, endpoint_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
@@ -381,7 +374,7 @@ def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(tmp_path, en
     v3_log_text = v3_log.read_text()
     assert "401" in ep_log_text
     assert "level_down" in ep_log_text
-    for secret in (v3_token, wrong_token, client_key):
+    for secret in (SERVICE_TOKEN, wrong_token, client_key):
         assert secret not in ep_log_text
         assert secret not in v3_log_text
         assert secret not in body

@@ -840,3 +840,37 @@ func TestCandidatesSendNoAuthHeaderWhenV3KeyEmpty(t *testing.T) {
 		t.Errorf("V3 service received Authorization headers %q, want none", gotAuth)
 	}
 }
+
+func TestCandidatesScrubV3KeyFromServiceDiagnosticInLogs(t *testing.T) {
+	const v3Token = "synthetic-v3-diagnostic-secret"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sendResult(w, wire.V3GenerateResponse{
+			Passed:          false,
+			LensUnavailable: "lens diagnostic echoed " + v3Token,
+		})
+	}))
+	defer server.Close()
+
+	x := switchedRoute(t, ChatCompletions{
+		FormChecks: true,
+		Candidates: true,
+		V3URL:      server.URL,
+		V3Key:      v3Token,
+	}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+	})
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	got := readClient(t, w.Body.String(), false)
+	if w.Code != 200 || !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) {
+		t.Fatalf("client got %d %+v, want fail-soft candidate 1 %+v", w.Code, got.message.ToolCalls, modelWrite.ToolCalls)
+	}
+	logs := x.log.String()
+	if !strings.Contains(logs, "candidate service failed") || !strings.Contains(logs, "[REDACTED]") {
+		t.Errorf("logs do not show redacted service failure:\n%s", logs)
+	}
+	if strings.Contains(logs, v3Token) || strings.Contains(w.Body.String(), v3Token) {
+		t.Errorf("V3Key leaked into logs or response:\nlogs=%s\nbody=%s", logs, w.Body.String())
+	}
+}
