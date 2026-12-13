@@ -55,3 +55,43 @@ def test_nothing_is_removed_when_each_service_is_selected(tmp_path):
         "compose config --services",
         "compose up -d --remove-orphans",
     ]
+
+
+# The helpers of the install script that wait_for_healthy calls; the script gets DIM and NC from atlas-bootstrap.sh.
+WAIT_STUBS = """log_step() { :; }
+log_info() { :; }
+log_ok() { echo "$*"; }
+log_err() { echo "$*" >&2; }
+log_skip() { :; }
+sleep() { :; }
+compose_files_args() { :; }
+DOCKER_PREFIX=""
+DIM=""
+NC=""
+"""
+
+
+def wait_for_healthy_of(fake_docker):
+    wait = re.search(r"^wait_for_healthy\(\) \{.*?^\}", STEPS.read_text(), re.M | re.S).group()
+    script = f"{WAIT_STUBS}{fake_docker}\n{wait}\nwait_for_healthy"
+    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+    return result.returncode, result.stdout + result.stderr
+
+
+def test_the_wait_ends_healthy_for_the_services_that_compose_lists():
+    status, output = wait_for_healthy_of("""docker() {
+    case "$*" in
+        *"config --services") printf '%s\\n' llama-server geometric-lens v3-service atlas-endpoint scratch-sandbox ;;
+        *" ps "*) printf '%s running healthy\\n' llama-server geometric-lens v3-service atlas-endpoint scratch-sandbox ;;
+    esac
+}""")
+
+    assert status == 0
+    assert "All 5 services healthy" in output
+
+
+def test_the_wait_fails_when_compose_lists_no_service():
+    status, output = wait_for_healthy_of("docker() { :; }")
+
+    assert status != 0
+    assert "healthy after" not in output
