@@ -239,12 +239,36 @@ def _pull_timeout() -> int:
         return 3600
 
 
+def _services(atlas_root: str, profile_args: List[str]) -> set:
+    cmd = compose_config.command(
+        atlas_root, [*profile_args, "config", "--services"])
+    try:
+        out = subprocess.check_output(cmd, cwd=atlas_root, text=True,
+                                      timeout=60)
+    except (subprocess.SubprocessError, OSError) as e:
+        raise eng.UpgradeError(f"`config --services` failed: {e}")
+    return set(out.split())
+
+
+def _up(atlas_root: str) -> None:
+    """Start the stack. First remove the containers of the profile that
+    .env does not select: `up` leaves them running, and they hold the
+    host ports that the selected profile needs."""
+    left_out = sorted(_services(atlas_root, ["--profile", "*"])
+                      - _services(atlas_root, []))
+    # `rm` with no service name removes every container, so it runs only
+    # with names.
+    if left_out:
+        _compose(atlas_root, ["rm", "--stop", "--force", *left_out])
+    _compose(atlas_root, ["up", "-d", "--remove-orphans"])
+
+
 def _default_steps() -> eng.Steps:
     return eng.Steps(
         snapshot_digests=_snapshot_digests,
         set_env_tag=_set_env_tag,
         pull=lambda root: _compose(root, ["pull"], timeout=_pull_timeout()),
-        up=lambda root: _compose(root, ["up", "-d"]),
+        up=_up,
         readiness=_readiness,
         smoke=_smoke,
         verify_signatures=_verify_signatures,

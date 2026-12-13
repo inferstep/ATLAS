@@ -25,6 +25,14 @@ type formCandidate struct {
 
 var errLoopCut = errors.New("a loop check stopped the reply")
 
+// cutOnLoop keeps the failure of a loop check and stops the read when there is one.
+func (c *formCandidate) cutOnLoop(failure *gates.Failure) error {
+	if c.loop = failure; failure != nil {
+		return errLoopCut
+	}
+	return nil
+}
+
 // silenceWatch starts the silent check of one streamed read. See formRun.watchSilence.
 type silenceWatch func(ctx context.Context, delivered *atomic.Int64, cut func()) (stop func() int)
 
@@ -38,13 +46,16 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	if stream {
 		var chunks atomic.Int64 // The silent check reads the count while the read goes on.
 		stopWatch := watch(ctx, &chunks, func() { _ = closeBody() })
-		live := func(text string) error { chunks.Add(1); return reasoning(text) }
+		live := func(text string) error {
+			chunks.Add(1)
+			if err := c.cutOnLoop(loops.CheckReasoning(text)); err != nil {
+				return err
+			}
+			return reasoning(text)
+		}
 		c.selected, err = openai.ReadSelected(resp.Body, live, func(delta openai.Delta) error {
 			chunks.Add(1)
-			if c.loop = loops.CheckDelta(delta); c.loop != nil {
-				return errLoopCut
-			}
-			return nil
+			return c.cutOnLoop(loops.CheckDelta(delta))
 		})
 		c.message, c.missingIndex = c.selected.Message()
 		// shortcut: llama.cpp sends one token per chunk, so the chunks stand in for the usage the cut skipped;

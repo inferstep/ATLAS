@@ -47,7 +47,7 @@ separately.
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](0001-local-single-user-trust-model.md) | Local single-user trust model | Accepted |
+| [0001](0001-local-single-user-trust-model.md) | Local single-user trust model | Accepted, narrowed by 0026 |
 | [0002](0002-keep-redis.md) | Keep Redis as the lens-service state store | Superseded by 0007 |
 | [0003](0003-per-model-bundles.md) | Direct mode model-agnostic; V3/Lens/ASA per-model bundles | Accepted |
 | [0004](0004-v3-fail-soft.md) | V3 failures fall back to the model's own content | Accepted, narrowed by 0011, revised 2026-09 |
@@ -63,7 +63,7 @@ separately.
 | [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Accepted |
 | [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted |
 | [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Accepted, revised 2026-12 |
-| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted |
+| [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted, narrowed by 0026 |
 | [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Accepted |
 | [0019](0019-the-transcript-is-the-session-state.md) | The transcript of the client is the source of the session state | Accepted |
 | [0020](0020-atlas-selects-the-context.md) | ATLAS selects what the model sees in one turn | Accepted |
@@ -71,3 +71,4 @@ separately.
 | [0022](0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | Accepted |
 | [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Accepted |
 | [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted |
+| [0026](0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Accepted |

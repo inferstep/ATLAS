@@ -277,7 +277,7 @@ class Night:
             (tree / "docker-compose.yml").write_text("services: {}\n")
             self.script = Path(shutil.copy(SCRIPT, tree / "scripts" / "nightly_run.py"))
             for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py",
-                           "server/atlas_queue.py"):
+                           "nightly_clients.py", "server/atlas_queue.py"):
                 (tree / "scripts" / beside).parent.mkdir(exist_ok=True)
                 shutil.copy(SCRIPT.parent / beside, tree / "scripts" / beside)
         self.plan = {"head": HEAD, "built_from": {}, "driver_rows": rows(), "tests": {"tests": MODEL_TESTS}, **plan,
