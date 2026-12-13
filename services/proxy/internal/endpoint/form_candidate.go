@@ -66,6 +66,8 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 		}
 		if c.loop != nil {
 			c.selected.SetUsage(openai.ReportedUsage{CompletionTokens: &generated})
+			// The cut reply has no finish reason. A client that gets it reads length, as for a loop that reaches the output limit.
+			c.selected.FinishReason = "length"
 			return c, nil // The deferred close stops the engine.
 		}
 		return c, err

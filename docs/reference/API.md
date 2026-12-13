@@ -295,7 +295,9 @@ A reply without tool calls ends the turn with the outcome `not_verified`.
 An engine error ends the turn with `failed`.
 When a reply fails a form check and no repair passes, the client gets the first reply of the engine, as with the checks off.
 The saved request then has the outcome `unrepaired`, and the turn continues as after each delivered reply.
-When the first reply fails the loop check and no repair passes, the client gets an error, and the turn ends with `failed`.
+When the first reply fails the loop check and no repair passes, the client also gets the first reply, and the saved request has the outcome `unrepaired`.
+A complete first reply, for example a repeated call, goes to the client as it is.
+A stream that the loop check cut goes to the client up to the cut, with the finish reason `length`. Its usage has the frame count as `completion_tokens` and the prompt count 0, because the engine sends the usage only at the end of a stream.
 A lost client, or a new user message while a turn is open, ends the turn with `stopped`.
 A request can end before it holds its session, for example when another request of the session runs.
 The endpoint then saves that request as a turn of its own: `failed` after an engine error, `stopped` after a lost client.
@@ -307,7 +309,7 @@ On the checked path, each candidate gets one gate record for each check that gav
 The loop check runs first. A loop failure stops the checks, so that candidate gets no form gate record.
 The Go field `ReasoningLoops` turns on a loop check of the reasoning text of a streamed reply. It is off: its gain is not measured (see [the port check](../reports/4.0/reasoning-loop-check-port.md)).
 With `LoopChecks` or `ReasoningLoops` on, each candidate gets the loop gate record.
-The last candidate of a request without an accepted repair gets reject. A reject of the form gate does not stop the delivery of the first reply.
+The last candidate of a request without an accepted repair gets reject. A reject does not stop the delivery of the first reply.
 When the form check cannot evaluate a repaired candidate, the form gate rejects it.
 When the form check cannot evaluate the first candidate, the endpoint delivers that candidate at Level 0 without a form gate record.
 
@@ -349,7 +351,7 @@ The agent loop's `llm` stage carries the turn and the message count instead:
 
 A logical stage finished. A `stage_end` has one of two formats. The `record_type` key in the payload tells a reader which format it has.
 
-The 4.0 endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
+The 4.0 endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check or loop check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
 
 Three stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The request then fails as it does without masking. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. The stage `session_store` has the outcome `store_off` when the session store cannot save the request.
 

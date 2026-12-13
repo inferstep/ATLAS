@@ -47,6 +47,16 @@ func (r *requestRecord) setOutcome(outcome string) {
 	r.saved.Outcome = outcome
 }
 
+// setFinish keeps the finish reason of the delivered reply when it is not the last engine reply.
+func (r *requestRecord) setFinish(finish string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.finish = finish
+}
+
 // setLevel keeps the level at which the request delivered its reply.
 func (r *requestRecord) setLevel(level int) {
 	if r == nil {

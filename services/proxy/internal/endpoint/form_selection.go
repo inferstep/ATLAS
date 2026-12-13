@@ -3,7 +3,6 @@ package endpoint
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
@@ -44,7 +43,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		candidate, err := run.generate(ctx, body, first, stage, number)
 		first = nil
 		if err != nil {
-			return run.generationFailed(ctx, number, original, originalFailures, err)
+			return run.generationFailed(ctx, number, original, err)
 		}
 		failures, err := run.check(&candidate)
 		if err != nil {
@@ -64,7 +63,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
 		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
 			run.decide(repairKind(f), "reject", number)
-			return run.withoutRepair(original, originalFailures[0], f)
+			return run.withoutRepair(original), nil
 		}
 		run.decide(repairKind(f), "repair", number)
 		var ok bool
@@ -117,23 +116,21 @@ func (run *formRun) gate(gate, decision string, number int) {
 
 // A failed first generation is an engine error. A failed repair generation leaves the request without a repair.
 // A departed client needs no reply.
-func (run *formRun) generationFailed(ctx context.Context, number int, original formCandidate, originalFailures []gates.Failure, err error) (formCandidate, error) {
+func (run *formRun) generationFailed(ctx context.Context, number int, original formCandidate, err error) (formCandidate, error) {
 	if number == 1 || ctx.Err() != nil {
 		return formCandidate{}, err
 	}
 	run.Logger.Warn("form repair failed", "request_id", run.id, "error", err)
-	return run.withoutRepair(original, originalFailures[0], originalFailures[0])
+	return run.withoutRepair(original), nil
 }
 
-// withoutRepair ends a request that has no accepted repair. The client gets the first reply, as with the
-// checks off: it runs the tool, and the next request holds a real result. A first reply that failed the
-// loop check is not a complete reply, so the client gets the last check failure as an error.
-func (run *formRun) withoutRepair(original formCandidate, first, last gates.Failure) (formCandidate, error) {
-	if first.Check == "loop" {
-		return formCandidate{}, formError(last)
-	}
+// withoutRepair ends a request that has no accepted repair. The client gets the first reply: a complete
+// reply as with the checks off, and a stream that a loop check cut up to the cut. The record keeps its
+// finish reason, not the one of the last repair.
+func (run *formRun) withoutRepair(original formCandidate) formCandidate {
 	run.unrepaired = true
-	return original, nil
+	run.record.setFinish(original.selected.FinishReason)
+	return original
 }
 
 // checkCalls is the repeated-call check. The loop gate has no error path, so a test replaces it to force an internal error.
@@ -220,13 +217,6 @@ func (run *formRun) readFailure(number int, err error) error {
 		return openai.ErrEngineStopped
 	}
 	return errors.New("could not read the engine reply")
-}
-
-type formError gates.Failure
-
-// The client sees only the check and the call. Path and Reason stay in the private repair.
-func (f formError) Error() string {
-	return fmt.Sprintf("check %s failed at call %d", f.Check, f.Call)
 }
 
 func (c *formCandidate) checkRepair(original formCandidate, failures []gates.Failure) []gates.Failure {

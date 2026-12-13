@@ -24,6 +24,6 @@
     "default_model_member": ["model"],
     "default_model": "atlas/<model-id>",
     "secret_keys": ["apiKey", "headers"],
-    "reference_forms": ["{file:", "{env:"]
+    "reference_forms": [["{file:", "}"], ["{env:", "}"]]
   }
 }
