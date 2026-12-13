@@ -882,14 +882,15 @@ The first line of the report is its result:
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), the stack could not be stopped, or none of the three tasks was done (`failed: none of the three tasks was done`) |
 | `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
 | `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
 
 - A task whose change did not land is in the report and does not fail the
-  run. That number moves with the model and with chance; one night says
-  little.
+  run. A run fails when none of the three tasks was done; one or two failed
+  tasks do not fail it. That number moves with the model and with chance;
+  one night says little.
 - A skipped test fails the night, and the result gives the reasons. A
   skipped test counts as collected, so the number 37 does not show it. One
   of the tests compares the served model with the name in
@@ -1289,7 +1290,7 @@ needs no change.
    above. No key and no token goes into it. From the `.env` of the usual
    install, which takes the settings of the model by their names and
    nothing else:
-   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_EMBED_POOLING|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
+   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GRAMMAR_MODE|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_EMBED_POOLING|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
    Then the folder of the model files, as a full path. With none, or with
    `./models`, the stack of the run looks inside its own copy of the
    repository, where no model is. Docker says where the usual model server
