@@ -78,6 +78,7 @@ A cleanup that cannot check or remove a conversation directory writes one warnin
 The status `store_off` means that storage is disabled, the `sessions` directory cannot be used, or the latest write failed. The status contains no conversation text. A later turn that saves without error clears the status.
 After a failed write, the caller can continue with the incoming transcript. The failed turn keeps the status `store_off`.
 The endpoint then sends one `stage_end` event with the outcome `store_off` on `/events`.
+A disabled store keeps the status `store_off`, but the endpoint sends no event and no warning for it.
 
 ## The decision records
 
