@@ -232,6 +232,36 @@ def test_a_key_owned_by_another_user_names_the_chown_command(install, monkeypatc
     assert "chmod" not in checks["endpoint_key"]["detail"]
 
 
+def test_a_key_folder_owned_by_another_user_names_the_sudo_chown_fix_only(install, monkeypatch, capfd):
+    folder = install / "secrets"
+    folder.chmod(0o755)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["endpoint_key"]["status"] == "fail"
+    assert (f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {folder} && chmod 700 {folder}"
+            in checks["endpoint_key"]["message"])
+    assert checks["endpoint_key"]["detail"] is None
+
+
+def test_a_permission_error_on_a_host_without_a_uid_is_a_fail_result(install, monkeypatch, capfd):
+    def read_key_permission_denied(path):
+        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+
+    monkeypatch.setattr(endpoint_key, "read_key", read_key_permission_denied)
+    monkeypatch.delattr(os, "getuid")
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["endpoint_key"]["status"] == "fail"
+    assert "Permission denied" in checks["endpoint_key"]["message"]
+    assert checks["endpoint_key"]["detail"] is None
+
+
 def test_a_key_that_the_endpoint_refuses_names_the_user_setting(install, endpoint, capfd):
     endpoint.answers["/v1/models"] = (401, "")
 
