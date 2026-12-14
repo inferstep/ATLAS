@@ -372,6 +372,13 @@ func checkStoreWriteFailure(t *testing.T, checks, stream bool) {
 	if store.Status() != session.StoreOff {
 		t.Errorf("store status %q, want %q", store.Status(), session.StoreOff)
 	}
+	health := getHealth(x)
+	if health != `{"session_store":"store_off","status":"degraded"}`+"\n" {
+		t.Errorf("GET /health with the store off = %s", health)
+	}
+	if strings.Contains(health, dataDir) || strings.Contains(health, "private request text") {
+		t.Errorf("GET /health holds the path of the store or request text: %s", health)
+	}
 
 	if err := os.Remove(blocker); err != nil {
 		t.Fatal(err)
@@ -381,6 +388,16 @@ func checkStoreWriteFailure(t *testing.T, checks, stream bool) {
 	if store.Status() != "" {
 		t.Errorf("store status %q after a successful write, want none", store.Status())
 	}
+	if health := getHealth(x); health != `{"session_store":"ok","status":"ok"}`+"\n" {
+		t.Errorf("GET /health after a successful write = %s", health)
+	}
+}
+
+// getHealth gives the body of GET /health without a key.
+func getHealth(x *formExchange) string {
+	w := httptest.NewRecorder()
+	x.handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+	return w.Body.String()
 }
 
 // A store that the caller turned off is a setting, not a failure. It keeps the status store_off,

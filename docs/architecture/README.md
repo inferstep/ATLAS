@@ -79,6 +79,8 @@ The status `store_off` means that storage is disabled, the `sessions` directory 
 After a failed write, the caller can continue with the incoming transcript. The failed turn keeps the status `store_off`.
 The endpoint then sends one `stage_end` event with the outcome `store_off` on `/events`.
 A disabled store keeps the status `store_off`, but the endpoint sends no event and no warning for it.
+`GET /health` of the endpoint needs no key and gives the status as `session_store`: `ok` or `store_off`.
+It answers with HTTP 200 in both cases, because the endpoint continues without the store. `atlas doctor` reads this value.
 
 ## The decision records
 

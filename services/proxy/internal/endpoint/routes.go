@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 // The routes beside the chat route, from the public interface of ADR 0022.
@@ -94,9 +95,15 @@ func serveEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// health answers while the process runs.
-func health(w http.ResponseWriter, _ *http.Request) {
-	w.WriteHeader(http.StatusOK)
+// health answers 200 while the process runs, also with the session store off: the endpoint serves without it.
+// The body gives the state of the session store from memory, and no path or request text.
+func (h ChatCompletions) health(w http.ResponseWriter, _ *http.Request) {
+	reply := map[string]string{"status": "ok", "session_store": "ok"}
+	if h.Sessions.Status() == session.StoreOff {
+		reply = map[string]string{"status": "degraded", "session_store": session.StoreOff}
+	}
+	w.Header().Set(headerContentType, contentTypeJSON)
+	_ = json.NewEncoder(w).Encode(reply)
 }
 
 // ready answers 200 only when the engine answers its own health check with 200.

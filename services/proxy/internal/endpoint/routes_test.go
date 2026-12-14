@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 func TestKeyedRoutesRefuseAMissingOrWrongKey(t *testing.T) {
@@ -74,6 +76,34 @@ func TestOpenRoutesNeedNoKey(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("GET /ready while the engine is not ready: %s, want 503", resp.Status)
+	}
+}
+
+func TestHealthGivesTheSessionStoreStateWithoutAKey(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store *session.Store
+		want  string
+	}{
+		{"active store", session.NewStore(session.Options{DataDir: t.TempDir()}), `{"session_store":"ok","status":"ok"}` + "\n"},
+		{"disabled store", session.NewStore(session.Options{Disabled: true}), `{"session_store":"store_off","status":"degraded"}` + "\n"},
+	} {
+		engine := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			t.Errorf("%s: GET /health called the engine", tc.name)
+		}))
+		t.Cleanup(engine.Close)
+		server := newChatServer(t, ChatCompletions{ClientKey: func() string { return "client-key" }, EngineURL: engine.URL, Sessions: tc.store})
+
+		resp, err := server.Client().Get(server.URL + "/health")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" || string(body) != tc.want {
+			t.Errorf("%s: GET /health = %s %q %s, want 200 application/json %s",
+				tc.name, resp.Status, resp.Header.Get("Content-Type"), body, tc.want)
+		}
 	}
 }
 
