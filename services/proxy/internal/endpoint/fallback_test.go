@@ -372,6 +372,13 @@ func checkStoreWriteFailure(t *testing.T, checks, stream bool) {
 	if store.Status() != session.StoreOff {
 		t.Errorf("store status %q, want %q", store.Status(), session.StoreOff)
 	}
+	health := getHealth(x)
+	if health != `{"session_store":"store_off","status":"degraded"}`+"\n" {
+		t.Errorf("GET /health with the store off = %s", health)
+	}
+	if strings.Contains(health, dataDir) || strings.Contains(health, "private request text") {
+		t.Errorf("GET /health holds the path of the store or request text: %s", health)
+	}
 
 	if err := os.Remove(blocker); err != nil {
 		t.Fatal(err)
@@ -381,6 +388,16 @@ func checkStoreWriteFailure(t *testing.T, checks, stream bool) {
 	if store.Status() != "" {
 		t.Errorf("store status %q after a successful write, want none", store.Status())
 	}
+	if health := getHealth(x); health != `{"session_store":"ok","status":"ok"}`+"\n" {
+		t.Errorf("GET /health after a successful write = %s", health)
+	}
+}
+
+// getHealth gives the body of GET /health without a key.
+func getHealth(x *formExchange) string {
+	w := httptest.NewRecorder()
+	x.handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health", nil))
+	return w.Body.String()
 }
 
 // A store that the caller turned off is a setting, not a failure. It keeps the status store_off,
@@ -510,5 +527,68 @@ func checkOverflowCutWithChecks(t *testing.T, stream bool) {
 	all := drainEvents(t, sub)
 	if len(stageEvents(all, "mask", "overflow_cut")) != 1 || len(stageEvents(all, "level", "level_down")) != 0 {
 		t.Errorf("events %+v, want one overflow_cut event and no level_down", all)
+	}
+}
+
+// With masking, the checks and the candidates on (Level 2), the engine gets the masked body of an overflow
+// request. The V3 service gets its request after the reply, with the file text that the client sent.
+func TestOverflowMaskedWithCandidates(t *testing.T) {
+	eachWireFormat(t, checkOverflowMaskedWithCandidates)
+}
+
+func checkOverflowMaskedWithCandidates(t *testing.T, stream bool) {
+	const removed = "[result removed: read of old.py, 301 lines]"
+	var steps []map[string]any
+	steps = append(steps, numberedRead("call_1", "old.py", 300)...)
+	steps = append(steps, numberedRead("call_2", "b.txt", 1)...)
+	steps = append(steps, numberedRead("call_3", "c.txt", 1)...)
+	steps = append(steps, numberedRead("call_4", "d.txt", 1)...)
+	// The first 2 messages of the recorded request are the system prompt and the task.
+	body := recordedRequest(t, 2, stream, steps...)
+	const output = 1024              // max_completion_tokens of the recorded request
+	window := output + len(body) - 1 // Each byte is one token, so the request is one token too large.
+	reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_5", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
+	engine := &recordingEngine{replies: []string{engineWire(t, reply, "tool_calls", openai.Usage{CompletionTokens: 5}, stream)}}
+	service := newStandInService(t, newFile(serviceTotal))
+	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true, Masking: true, ContextTokens: window,
+		Candidates: true, V3URL: service.url, V3Limits: wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}}, engine)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
+
+	w := x.post(body)
+
+	got := readClient(t, w.Body.String(), stream)
+	want := []openai.ToolCall{toolCall("call_5", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+	if w.Code != http.StatusOK || !sameCalls(t, got.message.ToolCalls, want) {
+		t.Errorf("client got %d %+v, want the write with the file of the service", w.Code, got.message.ToolCalls)
+	}
+	if len(engine.chats) != 1 || len(service.requests) != 1 {
+		t.Fatalf("got %d engine requests and %d service requests, want 1 and 1", len(engine.chats), len(service.requests))
+	}
+	messages, _ := sentMessages(t, engine.chats[0])
+	if messages[3]["content"] != removed || len(engine.chats[0])+output > window {
+		t.Errorf("engine got the old result %.60q and %d tokens for a window of %d", messages[3]["content"], len(engine.chats[0]), window)
+	}
+	sent := service.requests[0]
+	if sent.FilePath != "total.py" || sent.FirstReply == nil || sent.FirstReply.Code != modelTotal ||
+		strings.Count(sent.ProjectContext["old.py"], "private request text") != 300 {
+		t.Errorf("the service got %+v, first reply %+v", sent, sent.FirstReply)
+	}
+	all := drainEvents(t, sub)
+	if len(stageEvents(all, "mask", "overflow_masked")) != 1 || len(stageEvents(all, "level", "level_down")) != 0 {
+		t.Errorf("events %+v, want one overflow_masked event and no level_down", all)
+	}
+}
+
+// numberedRead gives the two messages of a read of a file with this number of lines, in the form of the client.
+func numberedRead(id, path string, lines int) []map[string]any {
+	result := fmt.Sprintf("Read file %s, lines 1-%d", path, lines)
+	for n := 1; n <= lines; n++ {
+		result += fmt.Sprintf("\n%d: private request text", n)
+	}
+	return []map[string]any{
+		{"role": "assistant", "content": nil, "tool_calls": []openai.ToolCall{toolCall(id, "read", map[string]string{"path": path})}},
+		{"role": "tool", "tool_call_id": id, "content": result},
 	}
 }

@@ -69,6 +69,13 @@ def engine_bodies():
     return [json.loads(line) for line in compose("logs", "--no-log-prefix", "llama-server").splitlines()]
 
 
+def doctor_checks():
+    """Run `atlas doctor --json` in the install. Return its output and its checks by name."""
+    doctor = subprocess.run([sys.executable, "-m", "atlas", "doctor", "--json"], cwd=ROOT, capture_output=True,
+                            text=True, timeout=300, check=False)
+    return doctor.stdout + doctor.stderr, {check["name"]: check for check in json.loads(doctor.stdout)["checks"]}
+
+
 def test_a_recorded_session_goes_through_the_endpoint_to_the_engine_and_into_the_session_record():
     bodies_before = engine_bodies()
 
@@ -121,14 +128,19 @@ def test_a_session_store_that_cannot_be_written_does_not_change_the_reply():
         compose("exec", "-T", "atlas-endpoint", "sh", "-c", f"mv {SESSIONS} {SESSIONS}-aside && touch {SESSIONS}")
         try:
             without_store = http.post("/chat/completions", json=REQUESTS[3])
+            checks_without_store = doctor_checks()[1]
         finally:
             compose("exec", "-T", "atlas-endpoint", "sh", "-c", f"rm {SESSIONS} && mv {SESSIONS}-aside {SESSIONS}")
         with_store = http.post("/chat/completions", json=REQUESTS[3])
+    checks_with_store = doctor_checks()[1]
 
     assert streamed_reply(without_store) == LAST_REPLY
     assert f"store_off request_id={without_store.headers['X-Request-ID']}" in compose("logs", "atlas-endpoint")
+    assert checks_without_store["session_store"]["status"] == "warn"
+    assert "store_off" in checks_without_store["session_store"]["message"]
     assert streamed_reply(with_store) == LAST_REPLY
     assert recorded_turns()[-1] == {with_store.headers["X-Request-ID"]: "complete"}
+    assert checks_with_store["session_store"]["status"] == "pass"
 
 
 def test_atlas_doctor_passes_the_endpoint_checks_of_the_install():
@@ -136,15 +148,13 @@ def test_atlas_doctor_passes_the_endpoint_checks_of_the_install():
     # `atlas serve` returns when the endpoint is ready. Docker can report a container as healthy some seconds later.
     compose("up", "-d", "--no-build", "--wait", "llama-server", "atlas-endpoint", "v3-service")
 
-    doctor = subprocess.run([sys.executable, "-m", "atlas", "doctor", "--json"], cwd=ROOT, capture_output=True,
-                            text=True, timeout=300, check=False)
+    output, checks = doctor_checks()
 
     # The exit code is not 0, because the fake engine has no model file.
-    checks = {check["name"]: check for check in json.loads(doctor.stdout)["checks"]}
     for name in ("container/llama-server", "container/atlas-endpoint", "container/v3-service", "endpoint_ready",
-                 "endpoint_key", "health/v3"):
+                 "endpoint_key", "health/v3", "session_store"):
         assert checks[name]["status"] == "pass", checks[name]
-    assert key not in doctor.stdout + doctor.stderr
+    assert key not in output
 
 
 def test_atlas_record_shows_the_turns_that_the_endpoint_container_saved():
