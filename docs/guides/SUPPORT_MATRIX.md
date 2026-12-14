@@ -31,7 +31,7 @@ Supported row cites its validation.
 | Debian 12 | amd64 | Supported | CI install matrix |
 | Rocky Linux 9 (RHEL-like) | amd64 | Supported | CI install matrix; maintainer dev box is EL9 |
 | Linux Mint / Pop!_OS (ID_LIKE ubuntu) | amd64 | Preview | Accepted by bootstrap with a warning; not separately tested |
-| macOS 14+ (Apple Silicon) | arm64 | Supported | Maintainer-verified on M2 Pro 32GB (hybrid Metal deployment) |
+| macOS 14+ (Apple Silicon) | arm64 | Supported | 3.x services maintainer-verified on M2 Pro 32GB (hybrid Metal deployment). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. OpenCode 2.5.1 ran one task, but with a model that was not ATLAS, so this run shows no client task through ATLAS |
 | Linux | arm64 | Preview | llama-vulkan image is built multi-arch on releases; no end-to-end arm64 device validation yet (see [SETUP.md, arm64 hosts](SETUP.md#arm64-hosts-115)) |
 | Arch / openSUSE / Alpine / NixOS | any | Unsupported | Bootstrap refuses with a clear message |
 | Windows (incl. WSL) | any | Unsupported | Untested; no claims made |
@@ -43,7 +43,7 @@ Supported row cites its validation.
 | CUDA (NVIDIA, Blackwell — RTX 50xx / B100 / GB10) | Supported | RTX 5060 Ti 16GB | Primary dev hardware; release smoke tests. Published image is compiled for compute capability 12.0/12.1 only |
 | CUDA (NVIDIA, pre-Blackwell — RTX 20xx–40xx, GTX 10xx, T4/L4/V100/A100/H100) | Preview (local rebuild required) | — | Published image fails with `no kernel image`; rebuild with `--build-arg CUDA_ARCH=<cc>` per SETUP.md. Upstream llama.cpp supports these; no maintainer validation on ATLAS |
 | ROCm (AMD, x86_64) | Community-tested | RX 7900 XTX | [GH #26](https://github.com/inferstep/ATLAS/issues/26) |
-| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB | Maintainer-verified; native llama-server + Docker services |
+| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB; MacBook Air M2 16GB | 3.x services maintainer-verified on M2 Pro. Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. No client task through ATLAS (see the macOS row) |
 | Vulkan (universal) | Preview | lavapipe (CPU ICD) boot path | Smoke-tested; the designated fallback for Intel/others |
 | CPU (lavapipe via Vulkan image) | Preview | CI-adjacent smoke | Functional but slow by design |
 | Intel SYCL | Roadmap | — | Vulkan is the Intel path today |
@@ -131,11 +131,11 @@ bundle (`atlas bench`, then `atlas lens build`).
 | Mode | Level | Validation |
 |---|---|---|
 | Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
-| macOS hybrid (native llama + compose) | Supported | Maintainer-verified (M2 Pro) |
+| macOS hybrid (native llama + compose) | Supported | 3.x services maintainer-verified (M2 Pro). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image |
 | K3s (generated manifests) | Preview | CI renders the templates and tests the K3s and Helm install. Deployment of the manifests to a live cluster remains untested in CI. Publishes the services on the node's network addresses with no token check: trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
 | Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
-| Rootless Docker / Docker Desktop (Linux) | Unsupported | Untested; no claims made. (Docker Desktop **on macOS** is part of the Supported hybrid path — it hosts the four non-inference services only) |
+| Rootless Docker / Docker Desktop (Linux) | Unsupported | Untested; no claims made. (Docker **on macOS** is part of the Supported hybrid path: it runs the two services that `atlas serve` starts, the `llama-server` port forward and `atlas-endpoint`. The guide names Docker Desktop; the 2026-12-14 run used OrbStack) |
 
 ## Sandbox languages
 
