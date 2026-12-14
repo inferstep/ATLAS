@@ -209,8 +209,9 @@ SCENARIOS = {"S1": one_session, "S2": second_session, "S3": compacted_session, "
              "S5": same_time_sessions, "S6": same_time_own_slots}
 
 
-def erase_slots(engine, slots):
-    """Erase the prompt cache of each slot. The engine permits this only with --slot-save-path."""
+def erase_slots(engine, slots=2):
+    """Erase the prompt cache of each slot. The engine permits this only with --slot-save-path.
+    first_turn_length.py uses the default of two slots."""
     for slot in range(slots):
         urlopen(Request(f"{engine}/slots/{slot}?action=erase", data=b""), timeout=60).close()
 
