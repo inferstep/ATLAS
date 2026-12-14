@@ -296,6 +296,7 @@ def pytest_collection_modifyitems(config, items):
             "/tests/infrastructure/test_control_plane.py",
             "/tests/infrastructure/test_nightly_images_docker.py",
             "/tests/infrastructure/test_pipeline_connections.py",
+            "/tests/infrastructure/test_v3_connections.py",
             "/tests/infrastructure/test_guide_with_a_client.py",
         ))
         if live_infrastructure:

@@ -839,13 +839,14 @@ jobs:
             echo "ATLAS_MODEL_NAME=toy"
             echo "ATLAS_PROXY_UID=$(id -u)"
             echo "ATLAS_PROXY_GID=$(id -g)"
+            echo "ATLAS_CANDIDATES=true"
           } > .env
           python -m atlas key --new > /dev/null
           (umask 077; openssl rand -hex 32 > secrets/service-token)
 
-      - name: build the images of the endpoint and the sandbox
+      - name: build the images of the endpoint, the V3 service and the sandbox
         # A download of the build can break off, so a failed build is tried once more.
-        run: docker compose build atlas-endpoint sandbox || docker compose build atlas-endpoint sandbox
+        run: docker compose build atlas-endpoint v3-service sandbox || docker compose build atlas-endpoint v3-service sandbox
 
       - name: start the install
         run: python -m atlas serve --detach --json
