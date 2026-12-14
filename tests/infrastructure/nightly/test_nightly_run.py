@@ -803,6 +803,15 @@ def test_a_task_whose_change_did_not_land_is_reported_and_does_not_fail_the_run(
     assert [task["passed"] for task in night.report["tasks"]] == [True, False, True]
 
 
+def test_a_night_in_which_none_of_the_three_tasks_was_done_fails_the_run(tmp_path):
+    none_done = rows()
+    for row in none_done:
+        row["task_passed"] = False
+    night = Night(tmp_path, driver_rows=none_done).run()
+    assert night.done.returncode == 1
+    assert night.report["result"] == "failed: none of the three tasks was done"
+
+
 @pytest.mark.parametrize("slow, step", [(UP, "start the stack"), (DRIVER, "the smoke run"),
                                         (TESTS, "the tests that need a real model")])
 def test_at_the_time_limit_the_run_ends_and_the_stack_is_stopped(tmp_path, slow, step):

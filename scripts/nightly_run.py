@@ -200,6 +200,7 @@ PORTS = {"ATLAS_LLAMA_PORT": 18080, "ATLAS_LENS_PORT": 18099, "ATLAS_V3_PORT": 1
          "ATLAS_SANDBOX_PORT": 18020, "ATLAS_PROXY_PORT": 18090}
 NOT_RUN = "not run: the card was in use"
 STALE = "not run: the images are not of the head of the branch yet"
+NO_TASK_DONE = "none of the three tasks was done"
 NO_ROOM = "not run: too little room"
 REPO_URL, BRANCH = "https://github.com/inferstep/ATLAS.git", "dev"
 # The file of the run's folder that holds the time when a look found a process on the card with no lock, and for how
@@ -977,7 +978,15 @@ def judge(report: dict) -> str:
     if tests:
         faults += counted.faults(tests, tests["expected"])
     faults += [f"at the end of the run {fault}" for fault in report.get("not_whole_at_the_end") or []]
+    if none_of_the_tasks_was_done(report):
+        faults.append(NO_TASK_DONE)
     return "failed: " + "; ".join(faults) if faults else "passed"
+
+
+def none_of_the_tasks_was_done(report: dict) -> bool:
+    """True when the report has tasks and none of them passed: the sessions did no work."""
+    tasks = report.get("tasks") or []
+    return bool(tasks) and not any(task.get("passed") for task in tasks)
 
 
 @contextlib.contextmanager
@@ -1092,7 +1101,11 @@ def what_failed(report: dict) -> str:
     not say it."""
     if str(report.get("stack_stopped", "")).startswith("no"):
         return "the stack was not stopped"
-    return "a service was not whole at the end" if report.get("not_whole_at_the_end") else "see the report on the server"
+    if report.get("not_whole_at_the_end"):
+        return "a service was not whole at the end"
+    if none_of_the_tasks_was_done(report):
+        return NO_TASK_DONE
+    return "see the report on the server"
 
 
 def parts_not_whole(answers: dict) -> list:

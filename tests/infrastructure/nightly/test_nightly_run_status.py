@@ -264,6 +264,8 @@ SESSIONS = "3 of 3 sessions with no harness defect"
 # A run that ended when a service was not whole after the start of the stack.
 NOT_WHOLE = {"result": "failed: a service was not whole when the stack had started: x", "tasks": None, "tests": None,
              "step": "ask the services whether they are whole"}
+# The sessions of a night in which no session was done.
+NONE_DONE_TASKS = [{**task, "passed": False} for task in a_report()["tasks"]]
 
 
 @pytest.mark.parametrize("report, state, said", [
@@ -302,6 +304,9 @@ NOT_WHOLE = {"result": "failed: a service was not whole when the stack had start
                           not_whole_at_the_end=["the proxy says that v3-service is not ready"]),
                  "failure", f"failed; started {A_START}; {SESSIONS}; 32 of 32 tests passed; a service was not whole at the end",
                  id="not whole at the end"),
+    pytest.param(a_report(result="failed: none of the three tasks was done", tasks=NONE_DONE_TASKS),
+                 "failure", f"failed; started {A_START}; {SESSIONS}; 32 of 32 tests passed; none of the three tasks was done",
+                 id="none of the three tasks was done"),
     pytest.param(a_report(result="failed: the time limit of 30 minutes was reached, in the step: ask the services again",
                           step="ask the services again"),
                  "failure", f"failed; started {A_START}; {SESSIONS}; 32 of 32 tests passed; see the report on the server", id="the time limit"),
