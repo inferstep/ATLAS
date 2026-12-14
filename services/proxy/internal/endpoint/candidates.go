@@ -78,6 +78,10 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 	started := time.Now()
 	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, 0, request, relay)
 	if err != nil {
+		// The client left: this is not a failure of the service, and no reply goes to Level 1.
+		if ctx.Err() != nil {
+			return chosen, false
+		}
 		// A failure of the service never fails the request of the client.
 		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())
 		// The stage candidates gives the cause. The stage level gives the move: the client gets a Level 1 reply.
