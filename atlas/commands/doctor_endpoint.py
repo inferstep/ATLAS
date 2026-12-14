@@ -7,6 +7,7 @@ coding client connects with the client key of the install. The checks for the
 
 import errno
 import http.client
+import json
 import os
 import shlex
 import urllib.error
@@ -108,6 +109,34 @@ def check_key(atlas_root: str, endpoint_is_ready: bool) -> CheckResult:
     return CheckResult("endpoint_key", "pass", f"The endpoint accepts the key in {path}.")
 
 
+def check_session_store(atlas_root: str) -> CheckResult:
+    """The state of the session store, from GET /health of the endpoint. That route needs no key.
+
+    The endpoint answers without its session store, so store_off is a warning and not a failure.
+    """
+    url = f"http://127.0.0.1:{compose.service_port('proxy', atlas_root=atlas_root)}/health"
+    try:
+        with connect.OPENER.open(url, timeout=READY_TIMEOUT_S) as reply:
+            status, body = reply.status, reply.read(4096)
+    except urllib.error.HTTPError as error:
+        return CheckResult("session_store", "fail", f"GET {url} gave HTTP {error.code}.", SEE_LOGS)
+    except (OSError, http.client.HTTPException):
+        return CheckResult("session_store", "skip", f"GET {url} gave no answer.")
+    if status != 200:
+        return CheckResult("session_store", "fail", f"GET {url} gave HTTP {status}.", SEE_LOGS)
+    try:
+        state = json.loads(body).get("session_store")
+    except (ValueError, AttributeError):
+        state = None
+    if state == "ok":
+        return CheckResult("session_store", "pass", "The endpoint can save conversations.")
+    if state == "store_off":
+        return CheckResult("session_store", "warn", "store_off: the endpoint answers, but does not save conversations.",
+                           "Free disk space, or give the user of the endpoint container write access to its data "
+                           "volume. The next turn that saves clears store_off. " + SEE_LOGS)
+    return CheckResult("session_store", "fail", f"GET {url} gave no known session_store value.", SEE_LOGS)
+
+
 def run_checks(add: Callable[[CheckResult], None], atlas_root: str, services: List[Dict]) -> None:
     """Run each check of an endpoint install in order, after the host checks. add records a result."""
     try:
@@ -124,5 +153,6 @@ def run_checks(add: Callable[[CheckResult], None], atlas_root: str, services: Li
     ready = check_ready(atlas_root)
     add(ready)
     add(check_key(atlas_root, ready.status == "pass"))
+    add(check_session_store(atlas_root))
     add(doctor.check_model_file(atlas_root))
     add(doctor.check_image_skew(services))

@@ -1,7 +1,7 @@
 """atlas doctor in an install that `atlas serve` started, with a stub endpoint and a stub docker program.
 
 The stub docker answers `docker compose ps` with the text of the file ps.json beside it. The stub endpoint
-answers GET /ready and GET /v1/models, and GET /health in place of the engine.
+answers GET /ready, GET /v1/models and GET /health. A second stub answers GET /health in place of the engine.
 """
 
 import errno
@@ -48,7 +48,18 @@ def containers(*names, state="running", health="healthy"):
 def endpoint():
     server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
     models = json.dumps({"object": "list", "data": [{"id": "engine-model", "meta": {"n_ctx": 32768}}]})
-    server.answers = {"/ready": (200, ""), "/v1/models": (200, models), "/health": (200, '{"status": "ok"}')}
+    server.answers = {"/ready": (200, ""), "/v1/models": (200, models),
+                      "/health": (200, '{"status": "ok", "session_store": "ok"}')}
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def engine():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StubEndpoint)
+    server.answers = {"/health": (200, '{"status": "ok"}')}
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
     server.shutdown()
@@ -68,8 +79,8 @@ def docker(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def install(tmp_path, monkeypatch, endpoint, docker):
-    """A healthy endpoint install: the stub endpoint, a private key file and a model file."""
+def install(tmp_path, monkeypatch, endpoint, engine, docker):
+    """A healthy endpoint install: the stub endpoint and engine, a private key file and a model file."""
     root = tmp_path / "atlas"
     root.mkdir()
     (root / "docker-compose.yml").touch()
@@ -82,7 +93,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     for name in ("ATLAS_PROXY_PORT", "ATLAS_BACKEND", "ATLAS_CANDIDATES", "ATLAS_V3_PORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(doctor, "_find_atlas_root", lambda: str(root))
-    monkeypatch.setattr(doctor, "LLAMA_URL", f"http://127.0.0.1:{endpoint.server_port}")
+    monkeypatch.setattr(doctor, "LLAMA_URL", f"http://127.0.0.1:{engine.server_port}")
     monkeypatch.setattr(doctor, "MODEL_DIR", str(root))
     monkeypatch.setattr(doctor, "MODEL_FILE", "model.gguf")
     # The GPU check reads the hardware of the host. Each host gives the same result with no GPU.
@@ -127,7 +138,7 @@ def test_a_stopped_proxy_container_left_after_atlas_serve_gives_the_endpoint_che
     assert code == 0
     assert list(checks) == [
         "docker", "compose", "arch", "gpu", "container/llama-server", "container/atlas-endpoint",
-        "health/llama", "endpoint_ready", "endpoint_key", "model_file", "image_skew"]
+        "health/llama", "endpoint_ready", "endpoint_key", "session_store", "model_file", "image_skew"]
     assert "container/atlas-proxy" not in checks
 
 
@@ -146,6 +157,7 @@ def test_a_proxy_container_or_no_container_gives_the_present_checks(install, doc
     assert "lens_weights" in checks
     assert "endpoint_ready" not in checks
     assert "endpoint_key" not in checks
+    assert "session_store" not in checks
 
 
 # ---------------------------------------------------------------------------
@@ -159,9 +171,9 @@ def test_a_healthy_endpoint_install_passes_each_endpoint_check(install, capfd, f
     assert code == 0
     assert list(checks) == [
         "docker", "compose", "arch", "gpu", "container/llama-server", "container/atlas-endpoint",
-        "health/llama", "endpoint_ready", "endpoint_key", "model_file", "image_skew"]
+        "health/llama", "endpoint_ready", "endpoint_key", "session_store", "model_file", "image_skew"]
     for name in ("container/llama-server", "container/atlas-endpoint",
-                 "health/llama", "endpoint_ready", "endpoint_key", "model_file"):
+                 "health/llama", "endpoint_ready", "endpoint_key", "session_store", "model_file"):
         assert checks[name]["status"] == "pass", checks[name]
     assert str(install / "secrets" / "endpoint-key") in checks["endpoint_key"]["message"]
     assert "failed" not in text
@@ -297,6 +309,7 @@ def test_an_endpoint_that_does_not_answer_is_not_a_fault_of_the_key(install, end
     assert "atlas serve" in checks["endpoint_ready"]["detail"]
     assert checks["endpoint_key"]["status"] == "skip"
     assert "endpoint_ready" in checks["endpoint_key"]["message"]
+    assert checks["session_store"]["status"] == "skip"
 
 
 def test_an_endpoint_that_does_not_answer_still_shows_a_fault_of_the_key_file(install, endpoint, capfd):
@@ -309,6 +322,51 @@ def test_an_endpoint_that_does_not_answer_still_shows_a_fault_of_the_key_file(in
     assert code == 1
     assert checks["endpoint_key"]["status"] == "fail"
     assert "atlas key --new" in text
+
+
+# ---------------------------------------------------------------------------
+# The session store
+# ---------------------------------------------------------------------------
+
+def test_a_session_store_that_cannot_save_warns_with_store_off_and_exits_0(install, endpoint, capfd):
+    endpoint.answers["/health"] = (200, '{"status": "degraded", "session_store": "store_off"}')
+
+    code, checks, text = run_doctor(capfd)
+
+    assert code == 0
+    assert checks["session_store"]["status"] == "warn"
+    assert "store_off" in checks["session_store"]["message"]
+    assert "atlas compose --profile endpoint logs atlas-endpoint" in checks["session_store"]["detail"]
+    assert "store_off" in text
+
+
+def test_the_session_store_is_checked_when_the_engine_is_not_ready(install, endpoint, capfd):
+    endpoint.answers["/ready"] = (503, "")
+    endpoint.answers["/health"] = (200, '{"status": "degraded", "session_store": "store_off"}')
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["endpoint_ready"]["status"] == "fail"
+    assert checks["session_store"]["status"] == "warn"
+
+
+@pytest.mark.parametrize("answer", [
+    (500, ""),
+    (200, "not json"),
+    (200, '["store_off"]'),
+    (200, '{"status": "ok"}'),
+    (200, '{"status": "ok", "session_store": "unknown"}'),
+])
+def test_a_health_answer_without_a_known_session_store_state_fails(install, endpoint, capfd, answer):
+    endpoint.answers["/health"] = answer
+
+    code, checks, _ = run_doctor(capfd)
+
+    assert code == 1
+    assert checks["health/llama"]["status"] == "pass"
+    assert checks["session_store"]["status"] == "fail"
+    assert "atlas compose --profile endpoint logs atlas-endpoint" in checks["session_store"]["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +395,7 @@ def test_candidates_on_checks_v3_container_and_health_after_llama(install, docke
     assert names == [
         "docker", "compose", "arch", "gpu",
         "container/llama-server", "container/atlas-endpoint", "container/v3-service",
-        "health/llama", "health/v3", "endpoint_ready", "endpoint_key", "model_file", "image_skew",
+        "health/llama", "health/v3", "endpoint_ready", "endpoint_key", "session_store", "model_file", "image_skew",
     ]
     assert checks["container/v3-service"]["status"] == "pass"
     assert checks["health/v3"]["status"] == "pass"
