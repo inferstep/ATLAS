@@ -90,6 +90,18 @@ def load_gates_module():
     return module
 
 
+def integration_groups() -> dict[str, object]:
+    """Each integration test file, mapped to the group of scripts/tests_counted.py that runs it."""
+    script = ROOT / "scripts" / "tests_counted.py"
+    if not script.is_file():
+        return {}
+    spec = importlib.util.spec_from_file_location("tests_counted", script)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return {path: group for group in module.GROUPS.values() for path in group.files}
+
+
 def git(*args: str) -> str:
     done = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
     if done.returncode != 0:
@@ -111,15 +123,24 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
     gates = [name for covers, names in rules if any(map(covers, changed)) for name in names]
     suites = [suite for prefix, group in SUITES_BY_PATH if any(p.startswith(prefix) for p in changed)
               for suite in group if full or suite not in SLOW_SUITES]
-    # A changed test file is run itself, whatever its suite.
+    # A changed test file is run itself, whatever its suite. An integration
+    # test file is not run here; tests_counted.py's groups run it in CI.
+    integration = integration_groups()
     suites += [p for p in changed if p.startswith("tests/") and Path(p).name.startswith("test_")
-               and (ROOT / p).is_file() and not p.startswith(tuple(suites))]
+               and (ROOT / p).is_file() and not p.startswith(tuple(suites)) and p not in integration]
     if any(sends_to_the_agent(p) for p in changed) and not SENDER_CONTRACT.startswith(tuple(suites)):
         suites.append(SENDER_CONTRACT)
     if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
         suites.append(PLAN_GUARD)
     lens = any(p.startswith("services/geometric-lens/") for p in changed)
     return list(dict.fromkeys(gates)), list(dict.fromkeys(suites)), lens
+
+
+def skipped_integration(changed: list[str]) -> list[str]:
+    """Skip lines for the changed integration test files that exist."""
+    groups = integration_groups()
+    return [f"skip {path}: integration test (needs {groups[path].needs}; runs in {groups[path].runs_in})"
+            for path in changed if path in groups and (ROOT / path).is_file()]
 
 
 def sends_to_the_agent(path: str) -> bool:
@@ -243,6 +264,8 @@ def main() -> int:
     print(f"verify: {len(changed)} changed file(s) against {args.base} (merge base {merge_base[:7]})")
     pr = load_gates_module()
     failed = run_gates(pr, gates_to_run(pr, changed, args.full))
+    for line in skipped_integration(changed):
+        print(line)
     print("\n".join(advisory(changed, args.base)) or "ok   advisory checks: nothing to report")
     if not args.full:
         print("note the slow suites (the whole proxy suite, tests/infrastructure, tests/e2e) run in CI; "
