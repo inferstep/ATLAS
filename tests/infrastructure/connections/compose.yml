@@ -14,3 +14,6 @@ services:
       - ./tests/infrastructure/connections/fake_engine.py:/fake_engine.py:ro
     healthcheck:
       interval: 1s
+  v3-service:
+    healthcheck:
+      interval: 1s
