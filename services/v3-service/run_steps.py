@@ -531,6 +531,14 @@ def _evaluate_probe(ctx, probe, _task):
     return probe_result, None
 
 
+def _first_reply_is_hard(reply, probe):
+    """True when the first reply needs other candidates: the parse check
+    refused it, the caller's gates refused it, or its score is below the
+    deliver threshold."""
+    return (not probe.passed or not reply["gates_passed"]
+            or ("score" in reply and reply["score"] < reply["deliver_threshold"]))
+
+
 def _allocate(ctx, probe, diagnostic_total_candidates):
     """Phase 2: k and the thinking tier from the CxGx gate, on the probe's
     Lens scores and the clock; a diagnostic floor may raise k. Returns
@@ -552,7 +560,18 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     # budget can actually generate. The floor is not budget-dependent.
     check_client()
     emit("phase2", "Allocating compute budget...")
-    if _start_stage(ctx, "allocation"):
+    if not _start_stage(ctx, "allocation"):
+        # The gate's own floor, with no score and no clock in it.
+        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
+                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+                                     reason="switched off")
+    elif ctx.first_reply is not None and not _first_reply_is_hard(ctx.first_reply, probe):
+        # No candidate of this request has a score, so the selection takes the
+        # first reply by its index: a generated candidate could not win.
+        alloc = cxgx_gate.Allocation(k=1, tier=cxgx_gate.FLOOR_TIER,
+                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+                                     reason="the first reply is not hard")
+    else:
         alloc = cxgx_gate.allocate(
             cx_normalized=probe_energy_norm,
             cx_calibrated=probe_cx_calibrated,
@@ -562,11 +581,6 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
             remaining_ms=ctx.remaining_ms(),
             observed_llm_call_ms=getattr(llm, "avg_call_ms", 0.0),
         )
-    else:
-        # The gate's own floor, with no score and no clock in it.
-        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
-                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
-                                     reason="switched off")
     k, budget_tier = alloc.k, alloc.tier
     bf_tier = budget_tier
     # Diagnostic floor: raises the pool, never lowers it, and leaves the

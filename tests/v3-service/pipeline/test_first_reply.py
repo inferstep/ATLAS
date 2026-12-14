@@ -219,3 +219,66 @@ def test_a_bad_first_reply_is_refused(recorded, first_reply):
     assert "invalid first_reply" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
     assert recorded.lens_calls == []
+
+
+def allocated_k(frames):
+    """The k of the phase2_allocated event of the stream."""
+    [allocated] = [event for kind, event in frames if kind == "progress" and event["stage"] == "phase2_allocated"]
+    return allocated["data"]["k"]
+
+
+@pytest.mark.parametrize("file_path, first_reply, stages, parse_status", [
+    ("solution.py", {"code": 'print("total")\n', "gates_passed": True}, {}, "passed"),
+    ("solution.py", json.loads(FIXTURE.read_text()), {"early_exit": False}, "passed"),
+    ("solution.go", {"code": 'package main\n\nfunc main() {}\n', "gates_passed": True}, {}, "not_checked"),
+], ids=["no score", "score at the threshold, early exit off", "no parser for the language"])
+def test_a_first_reply_that_is_not_hard_gets_no_model_call(flow, file_path, first_reply, stages, parse_status):
+    FakeEngine.code = 'print("generated")\n'
+
+    frames = post_generate(flow.url, {"file_path": file_path, "user_message": TASK,
+                                      "stages": stages, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert FakeEngine.requests == []
+    assert allocated_k(frames) == 1
+    assert response["code"] == first_reply["code"]
+    assert response["passed"] is True
+    assert response["phase_solved"] not in ("first_reply", "no_replacement")
+    assert response["candidates_tested"] == 1
+    [evidence] = response["verification_evidence"]
+    assert (evidence["verifier"], evidence["status"]) == ("parse_check", parse_status)
+
+
+@pytest.mark.parametrize("first_reply, expected_code", [
+    ({"code": 'print("total")\n', "gates_passed": True, "score": -2.0, "deliver_threshold": -1.5},
+     'print("total")\n'),
+    ({"code": 'print("total")\n', "gates_passed": False}, 'print("total")\n'),
+    ({"code": NO_PARSE_PY, "gates_passed": True}, 'print("generated")\n'),
+], ids=["score below the threshold", "gates failed", "does not parse"])
+def test_a_hard_first_reply_keeps_the_allocation_and_its_candidates(flow, first_reply, expected_code):
+    FakeEngine.code = 'print("generated")\n'
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == expected_code
+    assert response["passed"] is True
+
+
+def test_with_the_allocation_off_a_first_reply_that_is_not_hard_gets_candidates(flow):
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": 'print("total")\n', "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {"allocation": False}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert stage_outcomes(frames)["allocation"] == "switched off"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
