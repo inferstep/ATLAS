@@ -859,7 +859,9 @@ Each night it:
    own, so that it stands beside a stack on the usual ports, and asks the
    services whether they are whole;
 6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
-   tasks, once each, and keeps the seconds and the tokens of each;
+   tasks, once each, and keeps the seconds and the tokens of each. Before
+   each task, the driver waits up to 60 s for the stack to say that it is
+   ready, and keeps the wait in its result (`ready_wait_s`);
 7. runs the tests that need a real model, and judges pytest's result file
    with the judge of such runs: all 37 of them are to be collected and to
    pass, and none is to be skipped;

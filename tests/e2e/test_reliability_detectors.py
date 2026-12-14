@@ -762,6 +762,118 @@ def test_a_session_with_no_call_of_the_model_has_no_tokens(rel, tmp_path):
     assert rel.result_row(s, {}, {})["tokens"] == 0
 
 
+# --- the ready wait and a refusal that names its reason -------------------
+
+def test_an_http_refusal_keeps_the_detail_from_its_json_body(rel, tmp_path):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            body = json.dumps({
+                "error": "dependency_unavailable",
+                "detail": "ATLAS needs the geometric lens for every request, and it cannot reach llama-server",
+                "api_version": "1.0.0",
+            }).encode()
+            self.send_response(503)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        task = rel.Task(name="t", prompt="do it", files={}, check=lambda ws: (True, "ok"))
+        result = rel.run_session(task, 1, f"http://127.0.0.1:{server.server_port}",
+                                 tmp_path / "ws", "", 30)
+    finally:
+        server.shutdown()
+        server.server_close()
+    defects = rel.h6_service_fault(result)
+    assert len(defects) == 1, defects
+    assert "it cannot reach llama-server" in defects[0], defects
+
+
+def test_the_ready_wait_returns_when_the_stack_becomes_ready(rel, monkeypatch):
+    import reliability_stream
+    monkeypatch.setattr(reliability_stream, "READY_INTERVAL_S", 0.05)
+    monkeypatch.setattr(reliability_stream, "READY_LIMIT_S", 1.0)
+    statuses = [503, 503, 200]
+    asked = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(statuses.pop(0))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        waited, last = rel.wait_for_ready(f"http://127.0.0.1:{server.server_port}")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert 0 < waited < 1.0, waited
+    assert len(asked) == 3, asked
+    assert last is not None, last
+    assert "503" in last, last
+
+
+def test_the_ready_wait_gives_up_at_the_limit_when_every_answer_is_503(rel, monkeypatch):
+    import reliability_stream
+    monkeypatch.setattr(reliability_stream, "READY_INTERVAL_S", 0.05)
+    monkeypatch.setattr(reliability_stream, "READY_LIMIT_S", 0.3)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = b"busy"
+            self.send_response(503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    started = time.monotonic()
+    try:
+        waited, last = rel.wait_for_ready(f"http://127.0.0.1:{server.server_port}")
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert time.monotonic() - started >= 0.3
+    assert waited >= 0.3, waited
+    assert last is not None, last
+    assert "503" in last, last
+
+
+def test_the_ready_wait_gives_up_at_the_limit_when_nothing_listens(rel, monkeypatch):
+    import reliability_stream
+    monkeypatch.setattr(reliability_stream, "READY_INTERVAL_S", 0.05)
+    monkeypatch.setattr(reliability_stream, "READY_LIMIT_S", 0.3)
+    started = time.monotonic()
+    waited, last = rel.wait_for_ready("http://127.0.0.1:9")
+    assert time.monotonic() - started >= 0.3
+    assert waited >= 0.3, waited
+    assert last is not None, last
+    assert "refused" in last.lower(), last
+
+
+def test_the_result_row_holds_the_ready_wait(rel, tmp_path):
+    session = rel.Session(task="t", rep=1, events=[], workspace=tmp_path, wall_s=1.0,
+                          stream_ok=True, ready_wait_s=12.3)
+    row = rel.result_row(session, {}, {})
+    assert row["ready_wait_s"] == 12.3
+
+
 # --- A stopped run keeps what it has (#222) -------------------------------
 
 _DETECTORS = ("h1_protocol", "h2_false_rejection", "h3_dead_end_steering", "h4_gate_escape",

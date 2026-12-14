@@ -59,7 +59,7 @@ from reliability_report import (Stopped, log_defects, report, sibling,
                                 stop_on_signals, write_summary)
 from reliability_sandbox import (_extract_script, _file_parses, _function_names, _js_parses, _quality_parser,
                                  _runtime_argv, _ws_path, evaluator_identity, use_sandbox)
-from reliability_stream import PROMPT_POLICIES, answer_prompt, read_stream
+from reliability_stream import PROMPT_POLICIES, answer_prompt, read_stream, wait_for_ready
 
 # --------------------------------------------------------------------------
 # Task suite
@@ -931,6 +931,19 @@ def run_session(task: Task, rep: int, url: str, workspace: Path,
             # expectation.
             take({"type": "error", "data": {
                 "error": f"harness cap: session exceeded {timeout}s"}})
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", "replace")
+        except OSError:
+            body = ""
+        try:
+            parsed = json.loads(body)
+        except ValueError:
+            parsed = {}
+        detail = parsed.get("detail") if isinstance(parsed, dict) else None
+        if detail is None:
+            detail = body[:300]
+        take({"type": "error", "data": {"error": f"stream failed: HTTP {e.code}: {detail}"}})
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         take({"type": "error", "data": {"error": f"stream failed: {e}"}})
 
@@ -1234,6 +1247,7 @@ def result_row(s: Session, evaluator, stack) -> dict:
         "task_mode": task_contract(TASKS[s.task])["task_mode"] if s.task in TASKS else None,
         "turns": len(s.of_type("turn_start")),
         "tools": len(s.of_type("tool_call")), "wall_s": round(s.wall_s, 1),
+        "ready_wait_s": s.ready_wait_s,
         # total_tokens grows over a turn, and each task is one turn: the largest is the count of the session.
         "tokens": max([int((e.get("data") or {}).get("total_tokens") or 0) for e in s.of_type("llm_call_end")] or [0]),
         "v3": s.v3,
@@ -1362,9 +1376,14 @@ def _scored_session(task: Task, rep: int, args, ws: Path, known: set[str],
         subprocess.run(["docker", "exec", args.sandbox_container,
                         "pkill", "-f", "python app"],
                        capture_output=True, timeout=30)
+    ready_wait_s, last_answer = wait_for_ready(args.url)
+    if last_answer is not None:
+        shown = str(last_answer).replace("\n", " ")
+        print(f"      /ready waited {ready_wait_s:.1f}s, last answer: {shown}", flush=True)
     before = container_states(args.compose_project) if args.compose_project else None
     s = run_session(task, rep, args.url, ws,
                     args.subdir, args.timeout, prompt_policy=args.prompts)
+    s.ready_wait_s = ready_wait_s
     if args.compose_project:
         s.stack_changes = stack_changes(before, container_states(args.compose_project))
     s.defects += h1_protocol(s, known)

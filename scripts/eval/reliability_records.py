@@ -66,6 +66,8 @@ class Session:
     workspace: Path
     wall_s: float
     stream_ok: bool
+    # Seconds spent before the session waiting for the proxy's /ready answer.
+    ready_wait_s: float = 0.0
     defects: list[str] = field(default_factory=list)
     task_passed: bool = False
     task_detail: str = ""

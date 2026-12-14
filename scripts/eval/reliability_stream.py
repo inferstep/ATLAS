@@ -15,6 +15,11 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
+from typing import Optional
+
+READY_INTERVAL_S = 2.0
+READY_REQUEST_TIMEOUT_S = 10.0
+READY_LIMIT_S = 60.0
 
 PROMPT_POLICIES = {
     "deny": "answer no at once: an unattended run has nobody who could approve",
@@ -49,6 +54,36 @@ def read_stream(lines: Iterable[bytes], take: Callable[[dict], None], deadline: 
         except json.JSONDecodeError:
             take({"type": "__unparseable__", "raw": payload[:200]})
     return "end"
+
+
+def wait_for_ready(url: str) -> tuple[float, Optional[str]]:
+    """Wait until GET <url>/ready answers 200, or READY_LIMIT_S pass.
+
+    Returns the seconds waited, rounded to 0.1, and the last answer that was
+    not 200: its status and the first 200 characters of the body, or the
+    exception text. None when the first answer was 200. Never raises.
+    """
+    start = time.monotonic()
+    last = None
+    while True:
+        try:
+            with urllib.request.urlopen(f"{url}/ready", timeout=READY_REQUEST_TIMEOUT_S) as response:
+                body = response.read().decode("utf-8", "replace")
+                if response.status == 200:
+                    return round(time.monotonic() - start, 1), last
+                last = f"{response.status}: {body[:200]}"
+        except urllib.error.HTTPError as error:
+            try:
+                body = error.read().decode("utf-8", "replace")
+            except Exception:
+                body = ""
+            last = f"{error.code}: {body[:200]}"
+        except Exception as error:
+            last = str(error)
+        remaining = READY_LIMIT_S - (time.monotonic() - start)
+        if remaining <= 0:
+            return round(time.monotonic() - start, 1), last
+        time.sleep(min(READY_INTERVAL_S, remaining))
 
 
 def answer_prompt(url: str, session_id: str, event: dict, policy: str, opener=urllib.request.urlopen) -> dict:
