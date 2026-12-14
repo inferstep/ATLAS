@@ -129,13 +129,21 @@ def test_production_bases_are_digest_pinned():
     package versions are not individually pinned across the board — that
     fights distro security patching — so the digest-pinned base plus the
     pinned Python/apk layers above are the reproducibility mechanism.
-    See docs/project/CONTAINER_PACKAGING.md."""
+    See docs/project/CONTAINER_PACKAGING.md.
+    A FROM line passes when it has a digest, or when it names a stage that
+    an earlier FROM ... AS line of the same file defined."""
     offenders = []
     for rel in DOCKERFILES:
+        stages = set()
         for line in (REPO / rel).read_text().splitlines():
-            st = line.strip()
-            if st.startswith("FROM ") and "@sha256:" not in st:
-                offenders.append(f"{rel}: {st}")
+            words = line.split()
+            if not words or words[0] != "FROM":
+                continue
+            base = words[1]
+            if "@sha256:" not in base and base not in stages:
+                offenders.append(f"{rel}: {line.strip()}")
+            if len(words) == 4 and words[2].upper() == "AS":
+                stages.add(words[3])
     assert not offenders, (
         "production base images must be digest-pinned:\n  "
         + "\n  ".join(offenders))

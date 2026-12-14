@@ -3,7 +3,7 @@
 # agent output, so a Python older than the one models write for turns valid
 # code into a rejection. On 3.11 a model burned a whole session re-emitting
 # f"{d["k"]}" — a SyntaxError there, valid from 3.12 (PEP 701).
-FROM docker.io/python:3.13-slim@sha256:ae14d4ce8771606477a81446e7ef429edd6762305fc50c84507c1041fa8285d1
+FROM docker.io/python:3.13-slim@sha256:ae14d4ce8771606477a81446e7ef429edd6762305fc50c84507c1041fa8285d1 AS eval-grader
 WORKDIR /app
 
 # The week of the commit, which build-images.yml passes for a push to dev and
@@ -200,6 +200,13 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/sand
     # the user it runs as.
     && groupadd -g 1000 sandbox && useradd -u 1000 -g 1000 -d /home/sandbox -s /bin/bash sandbox \
     && mkdir -p /home/sandbox && chown 1000:1000 /home/sandbox
+USER sandbox
+ENV HOME=/home/sandbox
+
+# Stage eval-grader: the runtimes and the user. It is the grader image of the benchmark
+# (scripts/eval/README.md). The stage below adds the sandbox service. Migration step 6
+# (docs/reports/4.0/scratch-sandbox-review.md) moves this file to scripts/eval and deletes that stage.
+FROM eval-grader
 
 COPY structured_log.py .
 COPY private_values.py .
@@ -214,8 +221,6 @@ COPY executor_server.py .
 
 EXPOSE 8020
 
-USER sandbox
-ENV HOME=/home/sandbox
 # The other containers of the stack reach the executor over their network.
 ENV ATLAS_SANDBOX_HOST=0.0.0.0
 
