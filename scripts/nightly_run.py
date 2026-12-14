@@ -54,7 +54,10 @@ lock first. The night waits for the lock until one deadline:
 run takes the lock first, the night keeps waiting until that deadline. Unlike
 the queue's nightly, it never stops a job itself. A run of another kind that
 uses the card goes through that queue, or takes the same lock:
-`flock ~/atlas-queue/lock <command>`.
+`flock ~/atlas-queue/lock <command>`. A night or a smoke run of one commit
+that is itself the command of the queued job that holds the lock (started by
+hand through a card booking) uses the card under that lock, and asks no job
+to yield.
 
 The run is best effort. A night with no run (the card was in use, the images
 were not of the head yet, or the server was off) is not a failure: no check
@@ -1010,11 +1013,15 @@ def one_night(args, report: dict, folder: Path, first_start: bool) -> None:
 def take_the_card(args, report: dict):
     """The open lock file of the card, or None when the lock stayed held.
 
-    A night asks the queue for the lock, as the queue's own nightly does, and waits up to --yield-wait-minutes for a
-    job to give way. Any other run tries only once: its look found the lock free a moment ago.
+    A run that is the command of the queued job that holds the lock uses the card under that lock. Otherwise a night
+    asks the queue for the lock, as the queue's own nightly does, and waits up to --yield-wait-minutes for a job to
+    give way. Any other run tries only once: its look found the lock free a moment ago.
     """
     folder = args.queue
     folder.mkdir(parents=True, exist_ok=True)
+    if queue.this_run_is_the_holder(folder):  # started by hand through a card booking: its queued job holds the lock
+        report["card_lock"] = f"held by this run's own queue job: {queue.read_note(folder).get('what')}"
+        return contextlib.nullcontext()
     is_night = report["mode"] == "night"
     role = "nightly" if is_night else "smoke"
     wait = args.yield_wait_minutes if is_night else 0

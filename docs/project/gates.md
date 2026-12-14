@@ -928,11 +928,23 @@ The first line of the report is its result:
   look of the night's hour starts the night again. A smoke run of one
   commit does not wait. A run of another kind that needs the card goes
   through that queue, or takes the same file:
-  `flock ~/atlas-queue/lock <command>`. The
-  queue does not start the run: the run would find the lock held by the
-  queue itself. A stack that simply runs takes no lock, so
+  `flock ~/atlas-queue/lock <command>`. The timer starts the run directly,
+  not through the queue. A night or a smoke run of one commit that is itself
+  the command of the queued job that holds the lock uses the card under that
+  lock: it asks no job to yield, and its report has the line `card_lock`
+  with the job's name from the note. The run checks this with the queue's
+  note: the note has to name the run's own process group, and the leader of
+  that group has to run the noted command.
+  A stack that simply runs takes no lock, so
   the run also asks `nvidia-smi` which processes compute on the card. Where
   that tool is missing, the report says that the card was not read.
+- To start a night by hand, book the card on the development server, and
+  give the night as the booked command. The booking runs its command as a
+  development job of the queue, so the night runs under the booking's lock.
+  Without a booking tool, start the same job of the queue yourself:
+  `python3 ~/atlas-nightly/tree/scripts/server/atlas_queue.py dev --
+  ~/atlas-nightly/venv/bin/python ~/atlas-nightly/tree/scripts/nightly_run.py
+  --dir ~/atlas-nightly --python ~/atlas-nightly/venv/bin/python`.
 - Only one run of a folder goes at a time.
 - The stack of the run has no service token: the driver and the tests above
   send none. A user's install has a token when `atlas init` was run.

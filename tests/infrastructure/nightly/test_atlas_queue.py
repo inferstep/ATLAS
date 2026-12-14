@@ -395,6 +395,19 @@ def test_cleanup_by_a_caller_that_never_published_a_request_leaves_other_request
         stop_processes(nightly)
 
 
+def test_a_night_that_is_the_command_of_the_queued_job_uses_the_card_under_that_jobs_lock(tmp_path):
+    # As a card booking runs a night by hand: the queue's dev job holds the lock, and its command is the night itself.
+    # The night may wait a whole minute, so a request to yield would stop the job's command before it ends.
+    scripts_dir = str(Path(nightly_run.__file__).resolve().parent)
+    job = subprocess.run([sys.executable, str(QUEUE), "dev", "--queue", str(tmp_path / "q"), "--poll-seconds", "0.1",
+                          "--", sys.executable, "-c", TIMER_TAKE_THE_CARD, scripts_dir, str(tmp_path / "q"), "1",
+                          str(tmp_path / "night-ran")], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+
+    assert job.returncode == 0, job.stdout + job.stderr
+    assert (tmp_path / "night-ran").read_text() == "acquired\n"
+    assert not (tmp_path / "q" / "yield").exists()
+
+
 def test_a_stale_yield_request_cannot_hide_a_fresh_one(tmp_path, sleeping_group):
     q = tmp_path / "q"
     held = hold_the_lock(tmp_path, {"what": "a smoke run", "command": ["sleep", "60"],
