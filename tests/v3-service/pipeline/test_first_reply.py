@@ -26,6 +26,8 @@ flow = test_stage_switches.flow
 
 FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "testdata" / "first_reply_request.json"
 TASK = "Print the total of the numbers on stdin."
+# Python that does not parse. The gates and the score of a reply below pass it.
+NO_PARSE_PY = "total = = 1\n"
 
 
 @pytest.fixture
@@ -112,6 +114,36 @@ def test_an_empty_first_reply_that_leaves_stays_empty(flow):
     assert response["phase_solved"] == "first_reply"
     assert response["evidence"] is None
     assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+
+
+@pytest.mark.parametrize("stages", [{}, {"early_exit": False}], ids=["early exit on", "early exit off"])
+def test_a_python_first_reply_that_does_not_parse_does_not_leave(flow, stages):
+    # The gates pass and the score is at the threshold, so only the parse check can stop the exit.
+    FakeEngine.code = 'print("total")\n'
+    first_reply = {"code": NO_PARSE_PY, "gates_passed": True, "score": 1, "deliver_threshold": 0}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": stages, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert response["phase_solved"] != "first_reply"
+    assert response["passed"] is True
+    assert response["code"] != NO_PARSE_PY
+    # The replacement is Python that the built-in compile accepts.
+    compile(response["code"], "solution.py", "exec")
+
+
+def test_the_same_text_in_a_javascript_file_leaves_as_the_first_reply(flow):
+    # The parse check reads Python only, so the same text leaves unchanged.
+    first_reply = {"code": NO_PARSE_PY, "gates_passed": True, "score": 1, "deliver_threshold": 0}
+
+    kind, response = post_generate(flow.url, {"file_path": "solution.js", "user_message": TASK,
+                                              "first_reply": first_reply})[-1]
+
+    assert kind == "result"
+    assert response["phase_solved"] == "first_reply"
+    assert response["code"] == NO_PARSE_PY
 
 
 @pytest.mark.parametrize("change, stages, probe_record, early_exit_record", [
