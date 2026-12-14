@@ -83,7 +83,7 @@ Two builds on the development server (Python 3.9) and one build on another compu
   [The assessment of the superseded model file](superseded-model-file-assessment.md) gives this change.
   The selected chat template has not run on llama.cpp build 12921, the engine of L3.
   If its runs fail, few trial exercises are mixed, and the trial stops the test before any score ([The short trial](#the-short-trial)).
-  No booking of this test starts before that result is merged. One file serves all runs and all scores, and the result gives its SHA-256.
+  No booking of this test starts before the assessment of the superseded model file is merged. One file serves all runs and all scores, and the result of this test gives its SHA-256.
 - The runs follow `order.json`. All 6 runs of all exercises of one name end before the next name starts.
 
 ### The short trial

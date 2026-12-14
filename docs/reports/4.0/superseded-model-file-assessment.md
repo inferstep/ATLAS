@@ -6,14 +6,6 @@ It names the mechanisms and the registered tests that must be validated again wi
 This work used no graphics card, started no model and read no private row.
 It read the reports and the code at commit `71871862ddebfc489d7dec2620fe0cedcc1b07cd` of the `dev` branch.
 
-## Summary
-
-- 41 published results used the superseded file. 24 get the verdict V, 13 get R and 4 get D.
-- The model fault adds 0 GPU hours before Gate G2. The tests that check the R rows run anyway.
-- If Phase 3 planning reopens a decision, the repeats need at most 33.11 GPU hours.
-- This change amends two registrations: [verifier-claim-test.md](verifier-claim-test.md) and [verifier-reader-test.md](verifier-reader-test.md).
-- No row of this report decides an endpoint switch.
-
 ## Terms
 
 - **Superseded file.** The model file `gemma-4-12b-it-Q4_K_M.gguf` of the repository `unsloth/gemma-4-12b-it-GGUF` at revision `9330eeb1288166a2113c65d3890de58804ec6c89`, uploaded on 2026-06-03.
@@ -40,6 +32,12 @@ It read the reports and the code at commit `71871862ddebfc489d7dec2620fe0cedcc1b
   - NI-1 is GF-1071: "Count the form errors and the output-limit ends of the three model files in the stored replay replies, at 0 GPU hours".
   - NI-2 is the item "Recount the scratch-check rule on records of the selected model file". It waits for GF-895. Its board number was not visible to this work.
   - NI-3 is GF-1073: "Move the nightly test on the development server to the selected model file, and keep that file in a lasting folder".
+- **Phase 0 experiments.** The experiments of Part 5 that ran before Phase 1.
+  P0-2 is the short tool view screen, P0-3 the write defect replay and P0-4 the test of K and the token budget.
+  P0-5 is the first round, which gave the result of Gate G0. P0-6 is the prompt cache replay.
+- **Gate G0 and Gate G1.** The gates at the end of Phase 0 and at the end of Phase 1 (Part 8, section 8.2).
+- **L3.** The bench experiment of the turn verifier ([verifier-bench-registration.md](verifier-bench-registration.md)). Its step B failed on 2026-12-11.
+- **C1.** The experiment of the context method. Step 1 applies text operations to recorded sessions. Step 2 gives the packets to a model.
 - **The five registered tests.**
   - GF-895: the Level 1 check, [level-1-check.md](level-1-check.md). It supplies line 5 of Gate G2.
   - GF-1022: the live gain of the reasoning loop check, [reasoning-loop-check-gain.md](reasoning-loop-check-gain.md).
@@ -47,14 +45,23 @@ It read the reports and the code at commit `71871862ddebfc489d7dec2620fe0cedcc1b
   - GF-893: the claim test of the turn verifier, [verifier-claim-test.md](verifier-claim-test.md).
   - GF-912: the reader test of the turn verifier, [verifier-reader-test.md](verifier-reader-test.md).
 
+## Summary
+
+- 41 published results used the superseded file. 20 get the verdict V, 16 get R and 5 get D.
+- The model fault adds 0 GPU hours before Gate G2. The tests that check the R rows run anyway.
+- If Phase 3 planning reopens a decision, the repeats need at most 36.72 GPU hours.
+- This change amends two registrations: [verifier-claim-test.md](verifier-claim-test.md) and [verifier-reader-test.md](verifier-reader-test.md).
+- No row of this report decides an endpoint switch.
+
 ## The three files
 
 | Files | Equal | Different | Source |
 | --- | --- | --- | --- |
-| Selected and replacement | The tensor data: 667 tensors, 7,106,037,248 bytes, data hash prefix `4eea3e34`. The tokenizer and the sampling defaults. | The chat template: 17,466 bytes against 18,924 bytes. The value of `gemma4.context_length`: 131,072 against 262,144. | [model-file-selection.md](model-file-selection.md) |
+| Selected and replacement | The tensor data: 667 tensors, 7,106,037,248 bytes, data hash prefix `4eea3e34`. The tokenizer and the sampling defaults. | The chat template and the value of `gemma4.context_length`. Selected file: 18,924 bytes and 262,144. Replacement file: 17,466 bytes and 131,072. | [model-file-selection.md](model-file-selection.md) |
 | Superseded and replacement | The metadata part, the first 15,822,752 bytes. It holds the tokenizer, the chat template, the sampling defaults and the description of each tensor. | The weight values. | [python-write-replay.md](python-write-replay.md) |
 
 Thus the tokenizer is equal in all three files.
+The superseded and the replacement file have the same chat template, with the SHA-256 prefix `36e3a42e`. The selected file has the template `845f1ee4`.
 The superseded and the replacement file have the same tensor shapes, because the metadata part holds them.
 The selected and the replacement file have the same tensor data.
 
@@ -119,7 +126,7 @@ Each row answers four questions:
 - (c) Is the evidence still sufficient?
 - (d) What is the smallest additional test, and how many GPU hours does it need?
 
-The column "GPU h spent" gives the hours that the report states. "Not given" means that the report states no total.
+The column "GPU h spent" gives the hours that the report states. When a report gives the booked hours and the run hours, the column gives the booked hours. "Not given" means that the report states no total.
 
 ## Results that stay valid (V)
 
@@ -129,10 +136,6 @@ The column "GPU h spent" gives the hours that the report states. "Not given" mea
 | [p0-5-prototype-acceptance.md](../p0-5-prototype-acceptance.md) | Accepted at `c2204f0b`. 20 calibration sessions through arm C with no generation. 341 of 341 token counts equal. | Not given | Yes | None: code checks and token counts. | Yes | None, 0 | V: code checks and token counts. |
 | [reasoning-loop-check-port.md](reasoning-loop-check-port.md) | The Go port against the frozen Python rule on stored replies. Fires on healthy replies: 24 of 2,748 in both. | 0 | Yes | None: code equivalence on fixed text. | Yes | None, 0. GF-1022 measures the live gain. | V: code equivalence. |
 | [client-compaction.md](client-compaction.md) | A scripted endpoint took the place of the model. 20 of 20 forced cases. 5 of 5 error cases recover. | 0 | Yes | None: no model wrote text in the measured path. | Yes | None, 0 | V: scripted endpoint, no model. |
-| [engine-conformance.md](engine-conformance.md) | Six engine cases with eight context checkpoints. The stock image passed all six. | 0.0503, a lower bound | Yes | None: the cases test the engine protocol. | Yes | None, 0 | V: see note 1. |
-| [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md) | The move of the engine to llama.cpp v1.1.1, commit `1579b025`. | 3.7258 | Yes | None: the cases test the engine protocol. | Yes | None, 0 | V: see note 1. |
-| [prompt-cache-replay.md](prompt-cache-replay.md) | P0-6. Forced recorded prompts, one generated token for each request. | 11.374 | Yes | None: it measures prompt reuse. The tensor shapes of a correct file are equal, so the work for each token is equal. | Yes | None, 0 | V: forced prompts, one token. |
-| [gate-g1.md](gate-g1.md) | Gate G1 passed on `a5c8f298` on 2026-12-10. | Not given | Yes | None: its lines are process lines (merges, required checks and written results) and the engine conformance of note 1. | Yes | None, 0 | V: process lines. |
 | [installed-live-check.md](installed-live-check.md) | `atlas chat`, `atlas doctor --live` and the record step passed, one booking for each run. | Not given | Yes | None: it checks the command path. | Yes | None, 0 | V: command path. |
 | [context-replay-test.md](context-replay-test.md) | Step 1 of experiment C1. Text operations on recorded sessions, no model. Method 1,629 of 1,645 (99.0 %), packets 532 of 532. | 0 | Yes | None: text operations on fixed records. | Yes, for step 1 | None, 0. Step 2 is D. | V: text operations. |
 | [context-replay-session-supply.md](context-replay-session-supply.md) | Recorded sessions for step 1 of C1. | 0.7333 (13 + 31 minutes) | Yes | None: step 1 applies text operations to any recorded session. | Yes | None, 0 | V: text operations. |
@@ -144,10 +147,6 @@ The column "GPU h spent" gives the hours that the report states. "Not given" mea
 | [python-write-replay.md](python-write-replay.md) | The first replay. The control reproduced the fault: 34 of 66. | 3.9 | Yes | None: it measures the fault. | Yes | None, 0 | V: the diagnosis. |
 | [python-write-replay-repeat.md](python-write-replay-repeat.md) | 54 of 129 against 0 of 120. EXPLAINS MOST. | 4.86 | Yes | None: it measures the fault. | Yes | None, 0 | V: the diagnosis. |
 | [model-file-selection.md](model-file-selection.md) | The selected file: 202 replies, 0 engine errors, 0 of 129 Python writes that do not parse. | 2.59 | Yes | None: it selects the file. | Yes | None, 0 | V: the diagnosis. |
-
-**Note 1.** The selected file ran 202 requests in each arm with 0 engine errors.
-The engine image was `sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033`, llama.cpp v1.1.1 ([model-file-selection.md](model-file-selection.md)).
-The compose file sets the engine context (section [The three files](#the-three-files)), so the value `gemma4.context_length` does not change it.
 
 ## Decisions not to act (V)
 
@@ -169,10 +168,13 @@ The tests of this table run anyway. Thus the model fault adds 0 GPU hours to the
 
 | Result | Method and count | GPU h spent | (a) | (b) | (c) | (d), GPU h | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [p0-5-first-round.md](../p0-5-first-round.md) | Gate G0: NO DIFFERENCE. Delivered A 29, B 23, C 27 of 72. 137 undelivered runs: 0 confirmed defects, 77 wrong output with the correct facts, 60 not decidable. | 34.62 (19.48 + 15.14 of the abandoned attempt) | Yes | Unknown: the fault possibly lowered all three arms. The difference can move in each direction. | For the decision that it made. Not for the size of a difference. | GF-895: Level 1 against the bare engine on the selected file. Cap 29. | R by GF-895. |
+| [p0-5-first-round.md](../p0-5-first-round.md) | Gate G0: NO DIFFERENCE. Delivered A 29, B 23, C 27 of 72. 137 undelivered runs: 0 confirmed defects, 77 wrong output with the correct facts, 60 not decidable. | 35.13, a lower bound (19.72 + at least 15.41 of the abandoned attempt) | Yes | Unknown: the fault possibly lowered all three arms. The difference can move in each direction. | For the decision that it made. Not for the size of a difference. | GF-895: Level 1 against the bare engine on the selected file. Cap 29. | R by GF-895. |
 | [phase0-development-split.md](../phase0-development-split.md) | Bare OpenCode delivered 18 of 48 (37.5 %). Target 10 to 28. | 10.1422 | Yes: it is the split of line 5 of Gate G2. | Down, a hypothesis: 438 of 706 recorded Python writes do not parse. No delivery count with the selected file exists. | For the selection. The split is not selected again. | GF-895 gives the bare delivery share. Read it against the band 20 to 60 % (Part 7, section 7.4). Cap 29. | R by GF-895. |
 | [product-masking-replay-results.md](product-masking-replay-results.md) | NO HARM: −0.0433 [−0.0833, −0.0082]. The switch `Masking` is on. | 8.88 | Yes | Unknown: the replay used invalid first replies of the superseded file. | For no harm on that file only | GF-895, for the whole configuration only. Cap 29. Masking alone is D. | R by GF-895. |
 | [client-live-run.md](client-live-run.md) | OpenCode 2.2.7 and Crush 1.0.0 passed the live runs and the nightly step. | Not given | Yes | None for the path. | Yes, for the path | The nightly on the selected file, after NI-3. 0 | R by the nightly (NI-3). |
+| [engine-conformance.md](engine-conformance.md) | Six engine cases with eight context checkpoints. The stock image passed all six. | 0.0503, a lower bound | Yes | Unknown: two of the six cases send tool calls through the chat template of the file. The selected file has a different template. See note 1. | Not for the selected file | The nightly on the selected file, after NI-3. 0 | R by the nightly (NI-3). |
+| [experiment-e1-llama-pin.md](experiment-e1-llama-pin.md) | The move of the engine to llama.cpp v1.1.1, commit `1579b025`. | 3.7258 | Yes | Unknown: its model tests include the two cases with tool calls. See note 1. | Not for the selected file | The nightly on the selected file, after NI-3. 0 | R by the nightly (NI-3). |
+| [gate-g1.md](gate-g1.md) | Gate G1 passed on `a5c8f298` on 2026-12-10. | Not given | Yes | None for the process lines: merges, required checks and written results. Unknown for the engine line: see note 1. | For the process lines: yes. For the engine line: not for the selected file. | The nightly on the selected file, after NI-3. 0 | R for the engine line, by the nightly (NI-3). The process lines stay valid. |
 | [verifier-bench-registration.md](verifier-bench-registration.md) | The registration of experiment L3. Budget about 25 GPU hours. | 0 | Yes, as the history of L3 | Unknown | The established causes of the L3 failure are bench design. | GF-893 (trial 3 to 5, cap 40) and GF-912 (cap 6) with the selected file. No L3 run again. | R by GF-893 and GF-912. |
 | [verifier-bench-run.md](verifier-bench-run.md) | The run of L3. | 0.47 | Yes, as history | Unknown | As above | As above | R by GF-893 and GF-912. |
 | [verifier-bench-result.md](verifier-bench-result.md) | Arm h does not pass. | 0 | Yes, as history | Unknown | As above | As above | R by GF-893 and GF-912. |
@@ -183,14 +185,23 @@ The tests of this table run anyway. Thus the model fault adds 0 GPU hours to the
 | [silent-reply-replay.md](silent-reply-replay.md) | 0 of 10 silent replies reproduced. | 0.5083 (7.3 + 12.4 + 10.8 minutes) | Yes | Unknown | No | GF-1044 registers with the selected file. The plan estimates 2 to 8. | R by GF-1044. |
 | [scratch-sandbox-review.md](scratch-sandbox-review.md) | 14 of 277 parsing files have a real fault (5.1 %), against the 10 % rule. 448 of 725 files do not parse. 4 to 16 false refusals. | 0 | The owner decision stays. | Unknown: with fewer files that do not parse, the share can move in each direction. | For the owner decision. The count needs records of the selected file. | NI-2, a recount on records of the selected file, after GF-895. 0 | R by NI-2. |
 
+**Note 1.** The engine starts with `--jinja` ([engine-conformance.md](engine-conformance.md)). Thus it renders the chat template of the model file.
+Two of the six cases, `test_chat_tool_call` and `test_streamed_chat_tool_call`, send chat requests with tools through that template.
+The selected file has a different chat template (section [The three files](#the-three-files)).
+The selection ran 202 requests in each arm with 0 engine errors, but it did not test the tool-call format ([model-file-selection.md](model-file-selection.md)).
+The nightly runs `tests/infrastructure/test_engine_conformance.py` and `tests/infrastructure/test_llm.py` with its own model file (`scripts/tests_counted.py`, the group "model").
+NI-3 moves the nightly to the selected file. Its first passing run checks these rows again, with 0 additional GPU hours.
+The compose file sets the engine context, so the value `gemma4.context_length` does not change it.
+
 ## Results deferred to Phase 3 planning (D)
 
 | Result | Method and count | GPU h spent | (a) | (b) | (c) | (d), GPU h | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [k-and-token-budget.md](k-and-token-budget.md) | P0-4. Cell 2 (K 5, budget 16,384) gives the start values. 3 to 6 of 32 delivered in each cell. | 25.32, a lower bound | Yes, for the candidate step | Unknown: the fault possibly lowered the delivery in each cell. | For start values only | A repeat in Phase 3, only if Phase 3 planning reopens the choice: 25.32 | D: Gate G2 first. |
+| [k-and-token-budget.md](k-and-token-budget.md) | P0-4. Cell 2 (K 5, budget 16,384) gives the start values. 3 to 6 of 32 delivered in each cell. | 25.32, a lower bound | Yes, for the candidate step | Unknown: the fault possibly lowered the delivery in each cell. | For start values only | Only if Phase 3 planning reopens the choice. First cells 2 and 6 only, 64 of 192 runs: about 8.44. The decision rule compares each cell with cell 6. The other four cells run only if cell 2 is then above cell 6: at most 25.32 in total | D: Gate G2 first. |
 | [short-tool-view-screen.md](short-tool-view-screen.md) | P0-2. Do not keep: 33 against 30 invalid calls. Most invalid calls are empty replies: 29, 33 and 32 for variants 1, 2 and 3. | 7.79, a lower bound | Yes, if Phase 3 takes the short view back | Unknown: empty replies can come from the fault. | For no action now | A repeat, only if Phase 3 takes the short view back: 7.79 | D: Gate G2 first. |
 | [next-step-replay.md](next-step-replay.md) | 150 of 222 hints correct (67.57 %). Hints on 28.21 % of the steps, so the entry rule fails. | 0 | Yes | Unknown: the steps are of the superseded file. | For no action now | A recount on records of the selected file: 0 | D: Gate G2 first. |
 | [write-defect-replay.md](write-defect-replay.md) | P0-3. 3 of 219 (1.37 %), below 2 %, so P0-3 ends at step 1. | 0 | Yes | Unknown: the writes are of the superseded file. | For no action now | A recount on records of the selected file: 0 | D: Gate G2 first. |
+| [prompt-cache-replay.md](prompt-cache-replay.md) | P0-6. Forced recorded prompts, one generated token for each request. | 12.267, in 11 bookings | Yes | Unknown: the driver rendered each request with the chat template of the superseded file, and the selected file has a different template. The shared prefix and the lost reuse depend on that rendering. The direction of a change is unknown. | Not for the selected file | First a CPU render of the recorded P0-6 requests with both templates, tokenizer and template only: 0. Only if the token sequences differ, a repeat of the run with eight checkpoints, the setting of the product (`services/inference/entrypoint-v3.1.sh`, line 240): 3.61 | D: Gate G2 first. |
 
 Two more points are D. They are parts of results in the tables above.
 
@@ -249,14 +260,15 @@ The turn verifier and the scratch sandbox are not switches of that file. No row 
 | --- | --- | --- | --- |
 | NI-1 (GF-1071) | `FormChecks`, `OutputTokens`, H1 | 0 | 0 |
 | NI-2 | scratch-sandbox-review | 0 | 0 |
-| NI-3 (GF-1073) | client-live-run | 0 | 0 (the nightly) |
+| NI-3 (GF-1073) | client-live-run, engine-conformance, experiment-e1-llama-pin, the engine line of gate-g1 | 0 | 0 (the nightly) |
 | GF-895 | p0-5-first-round, phase0-development-split, product-masking-replay-results, `FormChecks`, `Masking` | 0 | Cap 29 |
 | GF-893 | The five L3 reports, the turn verifier | 0 | Trial 3 to 5, cap 40 |
 | GF-912 | The five L3 reports, the turn verifier | 0 | Cap 6 |
 | GF-1022 | reasoning-loop-count, reasoning-loop-check-fit, `ReasoningLoops` | 0 | Cap 24 |
 | GF-1044 | silent-reply-replay, `SilentChecks` | 0 | 2 to 8, the estimate of the plan |
-| Repeat of P0-4 in Phase 3 | k-and-token-budget | At most 25.32, only if Phase 3 planning reopens the choice | 25.32 |
+| Repeat of P0-4 in Phase 3 | k-and-token-budget | At most 25.32, only if Phase 3 planning reopens the choice | About 8.44 for cells 2 and 6, at most 25.32 |
 | Repeat of P0-2 in Phase 3 | short-tool-view-screen | At most 7.79, only if Phase 3 takes the short view back | 7.79 |
+| Repeat of P0-6 in Phase 3 | prompt-cache-replay | At most 3.61, only if the CPU render gives different token sequences | 0 for the render, 3.61 for the repeat |
 | Recounts in Phase 3 planning | next-step-replay, write-defect-replay | 0 | 0 |
 
 ### The total that the model fault causes
@@ -265,14 +277,14 @@ The turn verifier and the scratch sandbox are not switches of that file. No row 
 | --- | ---: |
 | The diagnosis, already spent: 3.9 + 4.86 + 2.59 | 11.35 |
 | New hours before Gate G2 | 0 |
-| Phase 3 repeats, only if Phase 3 planning reopens a decision: 25.32 + 7.79 | At most 33.11 |
+| Phase 3 repeats, only if Phase 3 planning reopens a decision: 25.32 + 7.79 + 3.61 | At most 36.72 |
 
 ### The hours that the 41 results spent
 
-- 16 results state hours above 0. Their sum is 121.18 GPU hours.
-  This sum includes the 11.35 hours of the diagnosis and the 15.14 hours of the abandoned first attempt of P0-5.
-  Without that attempt, the sum is 106.04 GPU hours.
-- The sum is a lower bound. engine-conformance, k-and-token-budget, short-tool-view-screen and verifier-step-screen state partial values.
+- 16 results state hours above 0. Their sum is 122.59 GPU hours.
+  This sum includes the 11.35 hours of the diagnosis and at least 15.41 booked hours of the abandoned first attempt of P0-5.
+  Without that attempt, the sum is 107.18 GPU hours.
+- The sum is a lower bound. engine-conformance, k-and-token-budget, p0-5-first-round, short-tool-view-screen and verifier-step-screen state partial values.
 - 19 results state 0 GPU hours.
 - 6 results state no total: p0-5-prototype-acceptance, gate-g1, installed-live-check, agent-slot-choice, client-live-run and loop-gate-replay.
 
@@ -300,6 +312,7 @@ The amendment of GF-912: the product model paragraph names the selected file in 
 
 1. The independent review approves this change, and it merges.
 2. NI-3 moves the nightly to the selected file. It can run at any time before line 1 of Gate G2 is read, so that this line uses the real model.
+   Its first passing run also checks the engine rows of note 1.
 3. GF-895 gets the graphics card first. It is the only test with the card on the path to Gate G2.
 4. NI-1 runs at any time. NI-2 runs after GF-895.
 5. GF-912, GF-1022 and GF-1044 run in the order of their age on the board. GF-893 runs after GF-895, by a recorded wait.
@@ -314,6 +327,6 @@ Decisions by Part 8, section 8.9:
 ## Limits
 
 - This report reads the published reports only. It does not check a count against the private records.
-- The GPU hours are those that the reports state. Six results state no total, and four state partial values.
+- The GPU hours are those that the reports state. Six results state no total, and five state partial values.
 - The verdicts V of the five decisions not to act do not show that each decision is correct with the selected file. They show only that no adopted mechanism depends on them.
 - The board number of NI-2 was not visible to this work.
