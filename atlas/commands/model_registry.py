@@ -367,17 +367,22 @@ REGISTRY: List[Model] = [
         tier="medium",
         model_file="gemma-4-12b-it-Q4_K_M.gguf",
         model_display="gemma-4-12b-it-Q4_K_M",
-        model_size_gb=6.6,
+        model_size_gb=6.63,
         # Published before cx_normalization.json/gx_thresholds.json became
         # required. Keep the model-specific weights downloadable while the
         # separate calibration flag prevents a production-ready claim.
         lens_status="supported",
         lens_calibrated=False,
-        download_url=None,
-        sha256=None,
-        # Gemma-family weights ship under Google's Gemma Terms of Use,
-        # not Apache-2.0 (HF license identifier: "gemma").
-        license="gemma",
+        # Selected by docs/reports/4.0/model-file-selection.md; size and
+        # etag checked 2026-12-13.
+        download_url=(
+            "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/"
+            "fc034cfff751157913579611efad8462ac1be606/"
+            "gemma-4-12b-it-Q4_K_M.gguf"
+        ),
+        sha256="0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+        # Gemma 4 is Apache-2.0: https://ai.google.dev/gemma/docs/gemma_4_license
+        license="Apache-2.0",
         lens_artifact_files=["cost_field.pt", "cost_field.safetensors", "gx_xgboost.json", "gx_weights.json", "model_identity.json"],
         lens_hf_repo="itigges22/atlas-lens-gemma4-12b",
         lens_artifact_url_base=(
@@ -396,8 +401,7 @@ REGISTRY: List[Model] = [
         },
         notes="Added via `atlas lens publish` — legacy uncalibrated artifacts "
               "(3840-dim) at https://huggingface.co/itigges22/atlas-lens-gemma4-12b. "
-              "download_url not captured at publish time; maintainers "
-              "can fill it in for `atlas model install` support.",
+              "The download is pinned to the selected upload.",
         # Unverified: built from contrast prompts that named the tool
         # ast_edit (now structural_edit) and never A/B measured on gemma.
         # It is installed and active all the same (steering is always on);

@@ -8,6 +8,8 @@ Covers:
   - artifact_download_hint
 """
 
+import re
+
 import pytest
 
 from atlas.commands import model_registry
@@ -62,11 +64,12 @@ def test_a_model_without_a_bundle_says_why_and_how_to_build_one():
         assert "silently no-op" not in notes, f"{m.name}: stale no-op claim"
 
 
-def test_only_9b_quants_are_installable():
-    """Only the three 9B quants have a download source."""
+def test_installable_models():
+    """The three 9B quants and the pinned Gemma 4 file have a download
+    source."""
     installable = {m.name for m in model_registry.REGISTRY if m.can_install}
     assert installable == {"Qwen3.5-9B-Q4_K_M", "Qwen3.5-9B-Q6_K",
-                           "Qwen3.5-9B-Q8_0"}
+                           "Qwen3.5-9B-Q8_0", "gemma-4-12b-it-Q4_K_M"}
 
 
 def test_9b_has_verified_download_metadata():
@@ -86,7 +89,7 @@ def test_download_urls_are_pinned_to_a_commit():
         if m.download_url is None:
             continue
         assert "/main/" not in m.download_url, m.name
-        assert "/3885219b" in m.download_url, m.name  # the unsloth Qwen3.5 9B commit
+        assert re.search(r"/resolve/[0-9a-f]{40}/", m.download_url), m.name
 
 
 def test_supported_9b_needs_no_hf_token():
