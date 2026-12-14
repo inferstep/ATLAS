@@ -51,9 +51,13 @@ MODEL_HASH_CONTEXT_RE = re.compile(
 )
 NON_ARTIFACT_CLAUSE_RE = re.compile(
     r"(?:calibration manifest|input manifest|manifest of|private request list|private rows|private result|"
-    r"engine log|error reply|entrypoint|committed script|replacement suite|suite file|script of)",
+    r"engine log|error reply|entrypoint|committed script|replacement suite|suite file|script of|"
+    r"tensor data|chat template)",
     re.IGNORECASE,
 )
+
+TABLE_SEPARATOR_RE = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
+SENTENCE_END_RE = re.compile(r"[.!?;]\s*$")
 
 PLACEHOLDER_MODELS = {"model.gguf", "ATLAS_MODEL_NAME.gguf"}
 LOCAL_DIR_PREFIXES = {
@@ -141,23 +145,49 @@ def _extract_clause_repos(clause: str) -> list[tuple[str, str]]:
     return items
 
 
-def _extract_clause_hashes(line: str) -> list[tuple[str, str]]:
-    """Extract bare 64-hex digests from image or model clauses, preserving the line label across sentences."""
+def _hash_context_kind(text: str) -> str:
+    """Return the kind of bare SHA-256 digest that text introduces, or "" when it introduces none."""
+    if NON_ARTIFACT_CLAUSE_RE.search(text):
+        return ""
+    if IMAGE_CONTEXT_RE.search(text):
+        return "container image digest"
+    if MODEL_HASH_CONTEXT_RE.search(text):
+        return "model SHA-256"
+    return ""
+
+
+def _is_table_row(stripped: str) -> bool:
+    """Return True when a stripped line is a Markdown table row."""
+    return stripped.startswith("|") and stripped.endswith("|")
+
+
+def _next_wrapped_kind(line: str, wrapped_kind: str) -> str:
+    """Return the digest kind that the next line inherits when this line does not end its sentence."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#") or _is_table_row(stripped) or SENTENCE_END_RE.search(stripped):
+        return ""
+    clauses = re.split(r"(?<=[.;])\s+", stripped)
+    last_clause = clauses[-1]
+    if NON_ARTIFACT_CLAUSE_RE.search(last_clause):
+        return ""
+    return _hash_context_kind(last_clause) or (wrapped_kind if len(clauses) == 1 else "")
+
+
+def _extract_clause_hashes(line: str, table_kind: str, wrapped_kind: str) -> list[tuple[str, str]]:
+    """Extract bare 64-hex digests from image or model clauses, starting from the table or wrapped label."""
     items: list[tuple[str, str]] = []
-    line_kind = ""
-    for clause in re.split(r"(?<=[.;])\s+", line):
+    line_kind = table_kind
+    for index, clause in enumerate(re.split(r"(?<=[.;])\s+", line)):
         if NON_ARTIFACT_CLAUSE_RE.search(clause):
             continue
-        if IMAGE_CONTEXT_RE.search(clause):
-            line_kind = "container image digest"
-        elif MODEL_HASH_CONTEXT_RE.search(clause):
-            line_kind = "model SHA-256"
-        if line_kind:
-            items.extend((line_kind, digest) for digest in HEX64_RE.findall(clause))
+        line_kind = _hash_context_kind(clause) or line_kind
+        active_kind = line_kind or (wrapped_kind if index == 0 else "")
+        if active_kind:
+            items.extend((active_kind, digest) for digest in HEX64_RE.findall(clause))
     return items
 
 
-def _extract_line_identifiers(line: str) -> list[tuple[str, str]]:
+def _extract_line_identifiers(line: str, table_kind: str, wrapped_kind: str) -> list[tuple[str, str]]:
     """Extract context-dependent image refs, model repositories, script calls, and bare SHA-256 digests."""
     items: list[tuple[str, str]] = []
     if IMAGE_CONTEXT_RE.search(line):
@@ -174,15 +204,25 @@ def _extract_line_identifiers(line: str) -> list[tuple[str, str]]:
         )
     for clause in re.split(r"(?<=[.;])\s+", line):
         items.extend(_extract_clause_repos(clause))
-    items.extend(_extract_clause_hashes(line))
+    items.extend(_extract_clause_hashes(line, table_kind, wrapped_kind))
     return items
 
 
 def extract_artifact_identifiers(text: str) -> list[tuple[str, str]]:
     """Extract unique (kind, identifier) pairs for container images and model files in text."""
     items = _extract_global_identifiers(text)
-    for line in text.splitlines():
-        items.extend(_extract_line_identifiers(line))
+    lines = text.splitlines()
+    table_kind = ""
+    wrapped_kind = ""
+    for index, line in enumerate(lines):
+        if _is_table_row(line.strip()):
+            wrapped_kind = ""
+            if index + 1 < len(lines) and TABLE_SEPARATOR_RE.match(lines[index + 1]):
+                table_kind = _hash_context_kind(line)
+        else:
+            table_kind = ""
+        items.extend(_extract_line_identifiers(line, table_kind, wrapped_kind))
+        wrapped_kind = _next_wrapped_kind(line, wrapped_kind)
     return list(dict.fromkeys(items))
 
 
@@ -313,3 +353,77 @@ def test_listed_artifacts_pass():
         )
     }
     assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_unlisted_checksum_in_model_table_row_fails():
+    digest = "1111" * 16
+    synthetic = {
+        "docs/reports/4.0/table-row.md": (
+            "| Model | Size | SHA-256 |\n"
+            "| --- | --- | --- |\n"
+            f"| Gemma 4 12B IT | 7 GB | `{digest}` |\n"
+        )
+    }
+    missing = find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY)
+    assert any("docs/reports/4.0/table-row.md" in line and digest in line for line in missing), missing
+
+
+def test_unlisted_checksum_on_wrapped_line_after_replacement_label_fails():
+    digest = "2222" * 16
+    synthetic = {
+        "docs/reports/4.0/wrapped.md": (
+            "The replacement file has this SHA-256 checksum:\n"
+            f"`{digest}`.\n"
+        )
+    }
+    missing = find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY)
+    assert any("docs/reports/4.0/wrapped.md" in line and digest in line for line in missing), missing
+
+
+def test_checksum_after_finished_sentence_passes():
+    digest = "3333" * 16
+    synthetic = {
+        "docs/reports/4.0/sentence.md": (
+            "The model file is tracked in the registry.\n"
+            f"SHA-256 of the prompt cache: `{digest}`\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_checksum_after_non_artifact_clause_on_wrapped_line_passes():
+    digest = "4444" * 16
+    synthetic = {
+        "docs/reports/4.0/engine.md": (
+            "The engine log for the model run is saved as:\n"
+            f"`{digest}`.\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_second_sentence_on_wrapped_line_passes():
+    digest = "5555" * 16
+    synthetic = {
+        "docs/reports/4.0/second.md": (
+            "The model file is\n"
+            f"listed in the registry. Its SHA-256 checksum is `{digest}`.\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_non_artifact_row_in_model_table_passes():
+    model_digest = "6666" * 16
+    engine_digest = "7777" * 16
+    synthetic = {
+        "docs/reports/4.0/rows.md": (
+            "| Model | SHA-256 |\n"
+            "| --- | --- |\n"
+            f"| Gemma 4 12B IT | `{model_digest}` |\n"
+            f"| Engine log | `{engine_digest}` |\n"
+        )
+    }
+    missing = find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY)
+    assert any(model_digest in line for line in missing), missing
+    assert not any(engine_digest in line for line in missing), missing
