@@ -204,6 +204,46 @@ def test_key_new_names_the_chmod_fix_for_a_loose_secrets_dir_of_the_user(atlas_r
     assert not (secrets / "endpoint-key").exists()
 
 
+def test_key_new_accepts_a_secrets_dir_with_the_setgid_bit(atlas_root, capsys):
+    """A secrets/ made below a setgid folder has mode 2700. Its owner is the only user with access, so the key is written."""
+    secrets = atlas_root / "secrets"
+    secrets.mkdir()
+    secrets.chmod(0o2700)
+    assert stat.S_IMODE(secrets.stat().st_mode) == 0o2700
+
+    assert key_command.main(["--new"]) == 0
+
+    assert (secrets / "endpoint-key").exists()
+
+
+def test_key_new_refuses_a_secrets_symlink_and_names_the_fix(atlas_root, capsys):
+    """A secrets link to a 0700 folder: chmod would change the target, so the refusal names the fix instead."""
+    target = atlas_root / "elsewhere"
+    target.mkdir(mode=0o700)
+    secrets = atlas_root / "secrets"
+    secrets.symlink_to(target, target_is_directory=True)
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {secrets} must be a directory, not a symbolic link or a file. "
+        "Fix: put a directory with mode 0700 in its place.\n")
+    assert not (target / "endpoint-key").exists()
+
+
+def test_key_new_refuses_a_secrets_file_and_keeps_its_content(atlas_root, capsys):
+    """A regular file at secrets: the refusal names the fix, and the file is not changed."""
+    secrets = atlas_root / "secrets"
+    secrets.write_text("not a folder\n")
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {secrets} must be a directory, not a symbolic link or a file. "
+        "Fix: put a directory with mode 0700 in its place.\n")
+    assert secrets.read_text() == "not a folder\n"
+
+
 def test_key_new_names_the_chown_fix_for_a_loose_secrets_dir_of_another_owner(
         atlas_root, monkeypatch, capsys):
     """A 0755 secrets/ of another uid, as Docker makes it: the refusal names the chown and chmod fix."""
