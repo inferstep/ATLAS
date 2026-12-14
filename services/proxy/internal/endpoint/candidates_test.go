@@ -471,6 +471,8 @@ func TestCandidatesEndWhenTheClientLeaves(t *testing.T) {
 		reply := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
 			toolCall("call_1", "write", map[string]string{"path": "total.py", "content": modelTotal})}}
 		x := candidateRoute(t, ChatCompletions{}, service, reply, stream)
+		sub := events.Default.Subscribe()
+		defer events.Default.Unsubscribe(sub)
 		ctx, cancel := context.WithCancel(t.Context())
 
 		w, done := startFormStream(ctx, x.handler, recordedRequest(t, 4, stream))
@@ -478,6 +480,20 @@ func TestCandidatesEndWhenTheClientLeaves(t *testing.T) {
 		cancel()
 		<-done
 
+		all := drainEvents(t, sub)
+		if failed := stageEvents(all, "candidates", "service_failed"); len(failed) != 0 {
+			t.Errorf("the client left, but the endpoint emitted %d candidates/service_failed events", len(failed))
+		}
+		if down := stageEvents(all, "level", "level_down"); len(down) != 0 {
+			t.Errorf("the client left, but the endpoint emitted %d level/level_down events", len(down))
+		}
+		logs := x.log.String()
+		if strings.Contains(logs, "candidate service failed") {
+			t.Errorf("the client left, but the log says the candidate service failed:\n%s", logs)
+		}
+		if !strings.Contains(logs, `"outcome":"client_gone"`) {
+			t.Errorf("the log has no line with outcome client_gone:\n%s", logs)
+		}
 		if strings.Contains(w.Body.String(), "total.py") {
 			t.Errorf("the client left, but the reply has a tool call:\n%s", w.Body.String())
 		}
