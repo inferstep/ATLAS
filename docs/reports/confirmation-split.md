@@ -417,6 +417,8 @@ The script calls `grading.copy_to_grade` and changes no argument of `docker run`
 - `removal_s`: from the die event to the return of `docker run`.
 - `cleanup_s`: the removal of the copy.
 
+A later change corrected the script for a grade that passes the outer limit of the harness. The SHA-256 in the table names the bytes of this measure. In the 2 grades with a grader error, those bytes counted the time of `docker rm -f` in `cleanup_s` (4.70 and 4.82 seconds), not in `removal_s`. With that time, the removal of these 2 grades is at most 8.3 and 9.0 seconds. The largest `start_s` plus `removal_s` is then at most 93.7 seconds, not 88.9 seconds. No decision changes, because rule a applies at 33 seconds.
+
 The run graded the hang copies of the five slow checks: 2 Go checks with a limit of 600 seconds and 3 Python checks with a limit of 120 seconds.
 It graded one copy at a time, in the order A, B, C, A, B, C. All 30 grades have a record.
 
