@@ -695,6 +695,7 @@ The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU)
 | `health/v3` | Checked only when `ATLAS_CANDIDATES=true`, right after `health/llama`. The V3 service answers `GET /health` with HTTP 200. |
 | `endpoint_ready` | The endpoint answers `GET /ready` with HTTP 200. |
 | `endpoint_key` | The key file is private and valid, and the endpoint accepts its key on `GET /v1/models`. |
+| `session_store` | The endpoint answers `GET /health` with `"session_store": "ok"`. When the endpoint cannot save conversations, the check warns with `store_off` and gives the command that shows the logs. The endpoint still answers chat requests, so the warning does not change the exit code. When the endpoint does not answer, the check shows skip. |
 | `model_file` | The model file of `.env` is in the models folder. |
 | `image_skew` | The ATLAS images have the same tag. |
 

@@ -146,7 +146,9 @@ def test_health_ready_and_version_need_no_key(tmp_path, service_token_file, engi
     write_key(key_path(tmp_path))
 
     with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
-        assert send(port, ("GET", "/health")) == (200, "")
+        status, health = send(port, ("GET", "/health"))
+        assert status == 200
+        assert json.loads(health) == {"status": "ok", "session_store": "ok"}
         assert send(port, ("GET", "/ready")) == (200, "")
         status, version = send(port, ("GET", "/version"))
         assert status == 200

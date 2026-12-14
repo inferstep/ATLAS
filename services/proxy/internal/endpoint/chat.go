@@ -77,7 +77,7 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+chatPath, h.logged(chatPath, h.keyed(h.serve)))
 	mux.HandleFunc("GET "+modelsPath, h.logged(modelsPath, h.keyed(h.models)))
 	mux.HandleFunc("GET /events", h.keyed(serveEvents))
-	mux.HandleFunc("GET /health", health)
+	mux.HandleFunc("GET /health", h.health)
 	mux.HandleFunc("GET /ready", h.ready)
 	version := events.FormatVersion()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
