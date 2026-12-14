@@ -63,6 +63,7 @@ The 10 % of line (g) is a choice of this plan. No measurement gave it.
 
 Decision: line (g) is false at four slots. Thus no new work item follows, and all sessions keep slot 0.
 In plain words: one slot for each session showed no gain in total time.
+S6 named slot 3 for session B at four slots, so this result is for the slot pair 0 and 3 only.
 With four slots, two sessions that each used their own slot (S6) took a median of 76,576 ms.
 Two sessions that shared slot 0 (S5) took a median of 72,704 ms.
 Line (e) is true. The switch `AgentSlot` stays on.
@@ -73,7 +74,7 @@ Line (e) is true. The switch `AgentSlot` stays on.
   The Go code of this commit is the Go code of dev at `784a04b4`.
 - Script: `scripts/eval/slot_choice.py` of commit `c9c40588`.
 - Engine image: `ghcr.io/inferstep/atlas-llama@sha256:f312769d318848089773ca9f9a8bbd2cc33099540b00b05c61401d8d7c2373b7`.
-- Model file: `gemma-4-12b-it-Q4_K_M.gguf`. One card, an RTX 5060 Ti with 16 GB.
+- Model file: `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` (7,121,860,000 bytes). One card, an RTX 5060 Ti with 16 GB.
 - Two slots, booking `gpu-PBX8V7` (75 minutes). Engine command line:
   `/usr/local/bin/llama-server -m /models/gemma-4-12b-it-Q4_K_M.gguf -c 65536 -ctk f16 -ctv f16 --parallel 2 --cont-batching -ngl 99 --fit off --host 0.0.0.0 --port 8080 --flash-attn on --load-mode mmap+mlock -b 1024 -ub 1024 --slot-save-path /slots --ctx-checkpoints 8 --embeddings --pooling none --jinja`
   `/props` of the engine: `total_slots` 2, `n_ctx` 32,768 for each slot, build `b1-1579b02`.
@@ -113,8 +114,22 @@ S5 with the switch off, beside the switch on (the state before GF-762 beside the
 - Switch off, S5: in each run, the engine put the two sessions on two different slots, and their calls overlapped in time.
 - The first agent call of a session generated 1,024 tokens in each run. Alone on the card, it took about 25 s (S5, switch on, the first session).
   Beside the first call of the other session, on another slot, it took 31,308 to 34,640 ms with two slots.
-  With four slots it took 53,248 to 57,093 ms in S6, and 31,448 to 54,718 ms in S5 with the switch off.
-  Thus with four slots, two calls at the same time took about as long as the same two calls one after the other.
+  With four slots, the time depended on the slot pair, not on the slot count.
+  S5 with the switch off: slots 1 and 2, 31,448 and 31,544 ms (run 1); slots 1 and 0, 37,224 and 37,150 ms (run 3);
+  slots 1 and 3, 54,507 and 54,718 ms (run 2). S6 (slots 0 and 3): 53,248 to 57,093 ms in all six calls.
+- Decode speed (`predicted_n` divided by `predicted_ms`) of the calls that overlapped with a call on one other slot
+  for more than 90 % of their wall time, in tokens per second:
+
+  | Slot count | Busy slots | Calls | Lowest | Median | Highest |
+  |---|---|---:|---:|---:|---:|
+  | Two | 0 and 1 | 54 | 14.7 | 38.0 | 41.5 |
+  | Four | 0 and 1 | 22 | 21.5 | 35.4 | 42.0 |
+  | Four | 1 and 2 | 7 | 36.6 | 39.4 | 41.8 |
+  | Four | 0 and 3 | 21 | 14.2 | 21.0 | 22.5 |
+  | Four | 1 and 3 | 8 | 13.6 | 20.7 | 21.6 |
+
+  Thus at four slots, the calls beside a busy slot 3 decoded at about half the speed of the other pairs.
+  Each S6 run at four slots used slots 0 and 3. The slow pairs also occur with the switch off, for example in S2 of run 2.
 - Lines (a) to (d) of [the agent slot choice](agent-slot-choice.md), in the rows of S1 to S4 at four slots:
   - (a) true: switch on, each agent call ran on slot 0 and each title ran on slot 1.
   - (b) false: switch off, no agent call ran on slot 1 in the 9 scenario runs of S1 to S3. The engine used slot 0, 2 or 3. No title waited, and the reused tokens were equal.
@@ -129,12 +144,16 @@ S5 with the switch off, beside the switch on (the state before GF-762 beside the
 - With two or four engine slots and the switch on, the endpoint sends `id_slot` 0 for the agent calls of each session, and the engine obeys it.
   Thus a session that asks while the other session has a call on slot 0 waits until that call ends. In these runs the first wait was about 25 s.
 - The endpoint keeps a slot that the client names in `id_slot`, in each switch position.
-- In these runs, one slot for each session did not make the total time of two sessions shorter at four slots.
+- In these runs, one slot for each session did not make the total time of two sessions shorter at four slots, with the slot pair 0 and 3.
 
 ### Not established
 
-- Why two calls at the same time are slower on four slots than on two slots. The runs show the times, not their cause.
-  The four-slot engine has twice the context in total (131,072 tokens). The effect of this is not measured.
+- Why calls beside a busy slot 3 decode at about half speed. The runs show the times, not their cause.
+  The pairs 0 and 1, and 1 and 2, ran at the two-slot speed with the same total context, so the total context alone does not explain it.
+  Hypothesis, not tested: the engine log says `kv_unified = 'false'`, so each slot has its own cache stream.
+  At the pinned llama.cpp build (`1579b02`), `llama_kv_cache::get_k` in `src/llama-kv-cache.cpp` makes one view over the streams
+  from the lowest to the highest stream of the batch. A batch on slots 0 and 3 can thus cover four streams, and a batch on slots 0 and 1 covers two.
+- That one slot for each session gives a gain with another slot pair at four slots, for example slots 0 and 2. Only the pair 0 and 3 was measured.
 - That one slot for each session is faster at two slots. The median of S6 is lower, but the three totals of S5 and S6 overlap.
   Line (g) at two slots causes no mechanism, because slot 1 is the slot of the title.
 - That the switch has a gain at four slots. Line (b) of the agent slot choice is false at four slots in these runs, because the engine did not select slot 1 for an agent call.
@@ -151,6 +170,7 @@ The 10 % of line (g) is a choice of this plan. No measurement gave it.
 - Synthetic prompts from repository files. A real session has longer prompts and more turns.
 - Three runs for each position. The spread between the runs is as large as some differences.
 - Two sessions only. Three or more sessions at the same time were not measured.
+- S6 measured one slot pair for each slot count: slots 0 and 1 at two slots, slots 0 and 3 at four slots.
 - The engine sampled with its defaults, so the length of a reply differs between runs.
 - The engine kept its prompt cache in host memory. A slot erase does not empty this cache.
 
