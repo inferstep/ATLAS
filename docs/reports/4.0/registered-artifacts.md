@@ -133,6 +133,22 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version. The run is an acceptance record, and no registered protocol needs this image again.
 - Named in: [installed-live-check.md](installed-live-check.md)
 
+### 15. ATLAS endpoint image (nightly of 2026-12-13)
+
+- Full digest: `sha256:3c64c8eb21d728ecf0c1adffd4c38d76289768d3624f6a913d38f330d2942991`
+- Local and registry tags: `localhost/atlas-nightly/atlas-proxy:night` (a local tag of the development server; the night moves it)
+- Repository digests: `ghcr.io/inferstep/atlas-proxy@sha256:3c64c8eb21d728ecf0c1adffd4c38d76289768d3624f6a913d38f330d2942991`, `atlas-proxy@sha256:3c64c8eb21d728ecf0c1adffd4c38d76289768d3624f6a913d38f330d2942991`
+- Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `0580a5978028f30411c31e066cddee8dac14a661` (a rebuild gives a different digest).
+- Named in: [client-live-run.md](client-live-run.md)
+
+### 16. Node.js image of the live client containers (`node:24-slim`)
+
+- Full digest: `sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` (the index of all platforms)
+- Local and registry tags: `docker.io/node:24-slim`
+- Repository digests: `docker.io/node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`
+- Recovery: Pull by digest from Docker Hub. `scripts/client_smoke.py` pins this digest, and the development server keeps a copy for the nightly check.
+- Named in: [client-live-run.md](client-live-run.md)
+
 ## Model, tokenizer, and steering files
 
 Keep both Gemma 4 12B files (the early file and the replacement file) so earlier results and newer comparisons stay reproducible.
