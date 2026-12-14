@@ -37,6 +37,7 @@ cd ATLAS
 ./scripts/install/atlas-setup-macos.sh
 
 # Wizard: detects Apple Silicon, writes .env for the hybrid Metal path
+# Before release 4.0.0, on a checkout of dev: atlas init --image-tag dev
 atlas init
 
 # Bring up the stack — TWO terminals:
@@ -217,7 +218,7 @@ The binary is installed but you haven't started it. Open a new terminal and run 
 
 ### `atlas serve` stops with `Docker Compose could not start the endpoint`
 
-The lines above the message are from Docker Compose. When they say `dependency failed to start` and name the `llama-server` container as `is unhealthy`, the port forward found no native llama-server on the host. Start `./scripts/install/atlas-llama-macos.sh` in its own terminal, with the same `ATLAS_LLAMA_PORT`, then run `atlas serve` again.
+The lines above the message are from Docker Compose. When they say `dependency failed to start` and name the `llama-server` container as `is unhealthy`, the port forward found no native llama-server on the host. Start `./scripts/install/atlas-llama-macos.sh` in its own terminal, with the same `ATLAS_LLAMA_PORT`, then run `atlas serve` again. When they say `exec: "atlas-endpoint": executable file not found`, the images are older than release 4.0.0. Set `ATLAS_IMAGE_TAG=dev` in `.env`, then run `atlas serve` again.
 
 ### Native llama-server starts but Docker services can't reach it
 
