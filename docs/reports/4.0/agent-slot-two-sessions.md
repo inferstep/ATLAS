@@ -150,9 +150,11 @@ S5 with the switch off, beside the switch on (the state before GF-762 beside the
 
 - Why calls beside a busy slot 3 decode at about half speed. The runs show the times, not their cause.
   The pairs 0 and 1, and 1 and 2, ran at the two-slot speed with the same total context, so the total context alone does not explain it.
-  Hypothesis, not tested: the engine log says `kv_unified = 'false'`, so each slot has its own cache stream.
-  At the pinned llama.cpp build (`1579b02`), `llama_kv_cache::get_k` in `src/llama-kv-cache.cpp` makes one view over the streams
-  from the lowest to the highest stream of the batch. A batch on slots 0 and 3 can thus cover four streams, and a batch on slots 0 and 1 covers two.
+  Hypothesis from the source, not tested by a measurement: the engine log says `kv_unified = 'false'`, so each slot has its own cache stream.
+  At the pinned llama.cpp build (`1579b02`), the cache then splits a batch with `split_equal(n_ubatch, true, 0)` (`src/llama-kv-cache.cpp`).
+  In this sequential mode, `split_equal` (`src/llama-batch.cpp`) puts a sequence into a micro-batch only when its id is the last id plus one.
+  The server uses the slot number as the sequence id. Thus slots 0 and 1, or 1 and 2, decode in one pass, and slots 0 and 3, or 1 and 3, need two passes for each step.
+  This agrees with the about half speed of both pairs with slot 3.
 - That one slot for each session gives a gain with another slot pair at four slots, for example slots 0 and 2. Only the pair 0 and 3 was measured.
 - That one slot for each session is faster at two slots. The median of S6 is lower, but the three totals of S5 and S6 overlap.
   Line (g) at two slots causes no mechanism, because slot 1 is the slot of the title.
