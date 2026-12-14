@@ -2,6 +2,7 @@
 
 Date 2026-12-12. Issue #1152. Part 3c, section 3c.6. Part 8, section 8.9.
 This file registers one test of the turn verifier on new public exercises, before any run.
+Changed on 2026-12-14, before the first run: the model file.
 **At the commit of this file, no run of the test exists and no score exists.**
 The [assessment](verifier-research-assessment.md) asked for this test and for its changes to the first plan. A later work item does the runs and publishes the result.
 
@@ -75,9 +76,14 @@ Two builds on the development server (Python 3.9) and one build on another compu
 - The engine has the flags of L3, with `--cache-ram 0` (decision (g) of that run).
 - The output limit is 4,096 tokens. The context limit is 32,768 tokens, as in the runs that L3 read.
 - Each exercise gets 6 runs, with the seeds 892001 to 892006.
-- **The model file.** The result of the Python write replay (work item GF-938, file `python-write-replay.md` in this folder) names the model file for later experiments.
-  This test uses that file. If the result names none, this test uses the file of L3, with the SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`.
-  No booking of this test starts before that result is merged. One file serves all runs and all scores, and the result gives its SHA-256.
+- **The model file.** The result of the Python write replay (work item GF-938, file `python-write-replay.md` in this folder) names no model file.
+  [The model file selection](model-file-selection.md) then selected the model file for the next registered tests.
+  This test uses that file: `gemma-4-12b-it-Q4_K_M.gguf` with the SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`.
+  The selection says that no registered test starts a scored run with the file of L3. Thus this test has no fallback to the file of L3.
+  [The assessment of the superseded model file](superseded-model-file-assessment.md) gives this change.
+  The selected chat template has not run on llama.cpp build 12921, the engine of L3.
+  If its runs fail, few trial exercises are mixed, and the trial stops the test before any score ([The short trial](#the-short-trial)).
+  No booking of this test starts before the assessment of the superseded model file is merged. One file serves all runs and all scores, and the result of this test gives its SHA-256.
 - The runs follow `order.json`. All 6 runs of all exercises of one name end before the next name starts.
 
 ### The short trial

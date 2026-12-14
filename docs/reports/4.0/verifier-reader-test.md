@@ -1,6 +1,7 @@
 # The reader test of the turn verifier on public agent runs: registration
 
 Date 2026-12-12. Issue #1152. Part 3c, sections 3c.7 and 3c.10. Part 5, experiment L3.
+Changed on 2026-12-14, before the first run: the model file.
 This document fixes the data, the readers, the measures, the limits and the decisions of one held-out test.
 It merges before the first held-out score. No held-out score exists at the date of this document.
 The work for this document used the central processing unit (CPU) of the development server only. Graphics processing unit (GPU) hours were 0.
@@ -162,10 +163,12 @@ A run with no value ranks below each run with a value.
 
 These values come from Hugging Face. This work downloaded no model file.
 
-**The product model.** The SHA-256 of the product model file is `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`.
-A different work, the replay of the Python writes, tests if a newer upload of this file must replace it.
-If that work causes a change of the product file before the first held-out score, the run uses the replacement:
-`5e6cf45aecd660fc1352c3b86d0c7fc34e5d7d17db2466ed7a40d19ad9a62626`.
+**The product model.** The run uses the selected model file of [the model file selection](model-file-selection.md).
+Its SHA-256 is `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`.
+It takes the place of the replacement file that this paragraph named before, `5e6cf45aecd660fc1352c3b86d0c7fc34e5d7d17db2466ed7a40d19ad9a62626`.
+The repeat of the Python write replay showed that the earlier product file `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` causes Python writes that do not parse.
+The selection then chose the newest upload, which has the same weight values as the replacement file and a different chat template.
+[The assessment of the superseded model file](superseded-model-file-assessment.md) gives this change.
 The run uses one product file only, for the valid-read check and for each held-out score.
 
 **Devstral Small 2 24B is not used.** The research assessment named it as a start choice. Its file does not fit in the free disk space of the development server.
