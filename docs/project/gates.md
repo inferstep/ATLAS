@@ -1534,7 +1534,9 @@ with the real model. Each client reads two files and tells their values.
   (`atlas key --new`), the endpoint (`atlas serve`) and the configuration of
   each client (`atlas connect`). It removes the install at the end.
 - Each client is pinned by the hash of its archive. A client runs in a
-  container with no network. A relay passes its requests to the endpoint.
+  container with no network. The container starts from a public Node.js
+  image that is pinned by its digest, and not from an ATLAS image. A relay
+  passes its requests to the endpoint.
   The relay keeps the bodies of the requests, and no header and no key.
 - A client passes when one of its requests holds a result of its read tool
   with the color value, and its final answer holds both values. The color

@@ -98,6 +98,9 @@ LIVE_IMAGES = {
     "llama-server": "atlas-llama",
     "atlas-endpoint": "atlas-proxy",
 }
+# The client containers need only Node.js for forward.js, and the shell tools sh and timeout.
+# shortcut: Dependabot does not update this pin, move it to a file that Dependabot reads when the base needs regular updates
+LIVE_CLIENT_IMAGE = "docker.io/node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
 LIVE_INSTALL_FILES = (
     "docker-compose.yml",
     "services/inference/entrypoint-v3.1.sh",
@@ -106,18 +109,25 @@ LIVE_INSTALL_FILES = (
 ATLAS = (sys.executable, "-m", "atlas")
 COMPOSE = ("docker", "compose", "--profile", "endpoint")
 # The client container has no network. forward.js takes the address of the endpoint there, and passes each connection
-# to the socket of the relay. timeout ends the client also when nobody waits for the container any more.
+# to the socket of the relay. The client starts when the relay answers, with any status, for at most about 20 seconds.
+# timeout ends the client also when nobody waits for the container any more.
+LIVE_RELAY_WAIT = (
+    "(async () => { for (let i = 0; i < 20; i++) { "
+    "try { await fetch(`http://127.0.0.1:${process.env.RELAY_PORT}/health`); return; } "
+    "catch { await new Promise((wake) => setTimeout(wake, 1000)); } "
+    "} process.exit(1); })()"
+)
 LIVE_CLIENT_START = (
     "node /forward.js & "
-    'curl --silent --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$RELAY_PORT/health" '
+    f"node --eval '{LIVE_RELAY_WAIT}' "
     f'&& exec timeout --kill-after=10 {CLIENT_SECONDS} "$@"'
 )
 
 
 def pinned_version() -> str:
-    return json.loads((PIN / PACKAGE_JSON).read_text(encoding="utf-8"))[
-        "dependencies"
-    ][PACKAGE]
+    return json.loads((PIN / PACKAGE_JSON).read_text(encoding="utf-8"))["dependencies"][
+        PACKAGE
+    ]
 
 
 def recording(version: str) -> Path:
@@ -676,7 +686,6 @@ def live(settings: Path, images: str, cache: Path, out: Path) -> int:
     # The end of a GPU booking sends SIGTERM. The exit runs the clean-up below, so the stack does not stay on the card.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     install = Path(tempfile.mkdtemp(prefix="client-live-"))
-    sandbox = images.format("atlas-sandbox")
     prepare_install(install, settings, images)
     try:
         output_of(install, *ATLAS, "key", "--new")
@@ -691,7 +700,12 @@ def live(settings: Path, images: str, cache: Path, out: Path) -> int:
         }
         for client in live_clients():
             result["clients"][client.name] = run_live_client(
-                client, install, served["key_file"], sandbox, cache, out / client.name
+                client,
+                install,
+                served["key_file"],
+                LIVE_CLIENT_IMAGE,
+                cache,
+                out / client.name,
             )
     finally:
         output_of(install, *COMPOSE, "down", "--volumes")
@@ -825,7 +839,7 @@ def main(argv: list | None = None) -> int:
     live_runner.add_argument(
         "--images",
         required=True,
-        help="the name of the images, with {} for atlas-llama, atlas-proxy and atlas-sandbox",
+        help="the name of the images, with {} for atlas-llama and atlas-proxy",
     )
     live_runner.add_argument(
         "--cache",

@@ -104,6 +104,27 @@ All three corrections ran on the server with real images. The third one came aft
 run and the step of the nightly run then passed again for both clients, on commit
 `a17be20c430031bab06d35df0ea758c6440a3854` with the same endpoint image and engine.
 
+## The run with the Node.js image
+
+Date 2026-12-13. The client containers no longer start from the image `atlas-sandbox`, because ATLAS 4.0 ships
+without the scratch sandbox. They start from a public Node.js image that is pinned by its digest. The start command
+waits for the relay with `node` in place of `curl`, because the slim image has no `curl`.
+
+| Item | Value |
+|---|---|
+| Commit of the run | `94269e8327e5ea9402a25b1aa508d3d7c9e8113a`. The commit of the branch after its rebase onto `dev` has the same `scripts/client_smoke.py` |
+| Image of the client containers | `docker.io/node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8` |
+| Endpoint image | `atlas-proxy@sha256:3c64c8eb21d728ecf0c1adffd4c38d76289768d3624f6a913d38f330d2942991`, of commit `0580a5978028f30411c31e066cddee8dac14a661` |
+| Model file and llama.cpp version | The same as in the section "What ran" |
+
+| Check | Result |
+|---|---|
+| OpenCode | Passed. The third request holds the result of `read`. The answer holds both values |
+| Crush | Passed. The fifth request holds the result of `view`. The answer holds both values |
+| A request without a key gets 401 | Passed |
+
+The slim image was sufficient. The run did not need the fallback, the full Node.js image.
+
 ## Limits
 
 - Each client passed two live runs and two runs of the nightly step with the corrected value. This shows that the path

@@ -39,7 +39,7 @@ CONTROL = "control"
 ENGINE_ERROR = "engine error"  # the names of three counts of the result table
 OUTPUT_LIMIT = "output limit"
 NO_WRITE = "no write"
-ARMS = {CONTROL: {}, "replacement-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
+ARMS = {CONTROL: {}, "replacement-file": {}, "newest-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
 
 
 def python_writes(reply):

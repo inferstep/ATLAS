@@ -372,3 +372,12 @@ def test_a_client_archive_with_another_hash_is_refused(tmp_path):
         smoke.unpack_program(crush, tmp_path, tmp_path / "crush")
     assert not (tmp_path / "crush").exists()
     assert not archive.exists()
+
+
+def test_each_image_of_the_live_check_is_for_a_service_of_the_compose_file():
+    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    services = set(compose["services"])
+    missing = set(smoke.LIVE_IMAGES) - services
+    assert not missing, (
+        f"LIVE_IMAGES names services that docker-compose.yml lacks: {missing}"
+    )
