@@ -159,7 +159,7 @@ The 10 % of line (d), the 500 ms of a title that waits and the 100 tokens of a r
 - Three runs for each position. The spread between the runs is as large as the difference in S4.
 - The engine sampled with its defaults, so the length of a reply differs between runs.
 - The engine kept its prompt cache in host memory. A slot erase does not empty this cache. The new identifier of each scenario prevents the reuse of an agent prompt, but not of the title prompt.
-- At most two sessions and two slots. One slot for each session was not measured.
+- At most two sessions and two slots. One slot for each session was not measured here. [Two sessions at the same time](agent-slot-two-sessions.md) measures it.
 - The method changed after the first booking, before the runs of these results. The rule did not change.
 
 ### The tables
