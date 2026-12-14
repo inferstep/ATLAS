@@ -143,6 +143,52 @@ class TestStockLlamaCpp:
         assert tokens
         assert all(type(token) is int and token >= 0 for token in tokens)
 
+    def test_token_count_of_a_chat_request(self, llama_client):
+        request = {
+            "model": os.environ["ATLAS_MODEL_NAME"],
+            "messages": [
+                {"role": "user", "content": "Read the file notes.txt."},
+                {"role": "assistant", "content": None, "tool_calls": [{
+                    "id": "call_1",
+                    "type": "function",
+                    "function": {"name": "read_file", "arguments": json.dumps({"path": "notes.txt"})},
+                }]},
+                {"role": "tool", "tool_call_id": "call_1", "content": "The sky is blue.\nThe grass is green.\n"},
+            ],
+            "tools": [{
+                "type": "function",
+                "function": {
+                    "name": "read_file",
+                    "description": "Return the text of a file.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {"path": {"type": "string"}},
+                        "required": ["path"],
+                        "additionalProperties": False,
+                    },
+                },
+            }],
+            "id_slot": 0,
+            "temperature": 0,
+            "max_tokens": 1,
+        }
+
+        # The endpoint counts a request this way before it masks old tool results (countTokens in mask.go).
+        response = llama_client.post("/apply-template", json=request)
+        response.raise_for_status()
+        prompt = response.json()["prompt"]
+        response = llama_client.post("/tokenize", json={"content": prompt, "add_special": True, "parse_special": True})
+        response.raise_for_status()
+        counted = len(response.json()["tokens"])
+
+        response = llama_client.post(CHAT, json=request)
+        response.raise_for_status()
+        reported = response.json()["usage"]["prompt_tokens"]
+
+        print("counted", counted, "prompt_tokens", reported)
+        assert counted > 0
+        assert counted == reported
+
     def test_prompt_reuse_on_one_slot(self, llama_client):
         # The prefix starts with a new random value, so the slot holds no part of it before the first request.
         prefix = f"{uuid4().hex}\n" + "The sky is blue. " * 128
