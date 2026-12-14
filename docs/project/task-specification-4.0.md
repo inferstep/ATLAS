@@ -156,17 +156,17 @@ The author requirements apply even to fields that Phase 0 only copies into the r
 
 ### How the check runs
 
-- The harness copies the workspace to a grading copy. Links stay links (harness README, lines 42 to 44; grading.py, lines 103 to 105).
+- The harness copies the workspace to a grading copy. Links stay links (harness README, lines 42 to 44; grading.py, lines 104 to 106).
 - The harness runs the check in a new container with no network (harness README, lines 34 and 35). The container runs as the user who runs the harness.
 - The harness reads the content ID of the sandbox image once. It uses that ID for every grade (harness README, lines 37 to 39).
-- The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, lines 40 and 41; grading.py, lines 170 to 177).
-- The harness mounts the check file at `/grade`, read-only. It mounts `grader/` at `/grader`, read-only, when that folder exists (grading.py, lines 172 to 175).
+- The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, lines 40 and 41; grading.py, lines 171 to 178).
+- The harness mounts the check file at `/grade`, read-only. It mounts `grader/` at `/grader`, read-only, when that folder exists (grading.py, lines 173 to 176).
 - The check sees the grading copy and its data. It does not see the messages, the controls or the records.
 - The check, its data and the controls stay outside the workspace that the client sees.
-- The harness runs the check under the `timeout` command. The time limit is `grader_timeout_s` (grading.py, lines 176 and 177).
-- After the check reaches its limit, the harness allows five seconds before the kill signal and another 60 seconds for the container to exit. A timeout gives `INDETERMINATE` (grading.py, lines 16 and 123 to 127).
-- The harness removes the grading copy after the grader returns or raises an error (grading.py, lines 112 to 116).
-- After a timeout, the harness requests forced removal of the named container. It records the reason if removal fails (grading.py, lines 125 to 127 and 134 to 143).
+- The harness runs the check under the `timeout` command. The time limit is `grader_timeout_s` (grading.py, lines 177 and 178).
+- After the check reaches its limit, the harness allows five seconds before the kill signal and another 300 seconds for the container to exit. A timeout gives `INDETERMINATE` (grading.py, lines 16, 18 and 124 to 128).
+- The harness removes the grading copy after the grader returns or raises an error (grading.py, lines 113 to 117).
+- After a timeout, the harness requests forced removal of the named container. It records the reason if removal fails (grading.py, lines 126 to 128 and 135 to 144).
 
 ### Outcomes
 
@@ -199,7 +199,7 @@ Gate G0 counts deliveries across every scheduled task and seed in each arm. An u
 - Compare numbers by value, not by their written form: `5.0` equals `5`. Apply a rule for the written form only when the request gives one. For each task with a whole number in its expected data, run a positive control that writes the number with a decimal point.
 - Make `grade` executable. Otherwise the harness records a broken check.
 
-For a pass or failure, the harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 182). It keeps up to 200 characters from that line (grading.py, lines 213 to 217). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, lines 17 and 146 to 151; harness README, lines 90 and 91).
+For a pass or failure, the harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 183). It keeps up to 200 characters from that line (grading.py, lines 214 to 218). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, lines 17 and 147 to 152; harness README, lines 90 and 91).
 
 ### Controls
 
@@ -212,7 +212,7 @@ For a pass or failure, the harness keeps the first non-blank line of standard ou
 - The plan requires the reference solution and the empty workspace control before the registration (7.10, line 313). The harness README also requires the wrong-answer control (harness README, lines 54 and 55).
 - The first line of the wrong-answer control's result names the obligation that it misses.
 - If a control gives another result, repair the check or the control. Then run all three controls again.
-- An overlay adds or replaces files. It cannot delete a file of `seed/`, because the harness has no deletion step (grading.py, lines 82 to 87).
+- An overlay adds or replaces files. It cannot delete a file of `seed/`, because the harness has no deletion step (grading.py, lines 83 to 88).
 - Run all three controls on the check before any run of the task (section 8, item 12). Phase 0 runs all three controls before the first task (harness README, lines 182 to 190).
 
 ## 3. Limits and counting
@@ -452,8 +452,8 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
 
 - **B1, budget.** The 3.x driver applies one time budget per suite (harness README, lines 64 to 68). Its default is 600 seconds (driver.py, lines 203 and 204). Phase 0 reads call and token limits for each task (harness README, lines 140 and 141).
 - **B2, time.** The 3.x baseline arm's time budget can end a run (baseline_arm.py, lines 60 to 62). The 3.x ATLAS arm's timeout adds 180 seconds (driver.py, lines 102 and 103). The plan gives no run a time limit (7.3, line 43).
-- **B3, container.** The harness now names each check container (grading.py, line 170). It requests forced removal after a timeout (grading.py, lines 125 to 127 and 134 to 143).
-- **B4, controls.** The harness now tests the reference solution, the wrong answer and the untouched seed (grading.py, lines 194 to 209).
+- **B3, container.** The harness now names each check container (grading.py, line 171). It requests forced removal after a timeout (grading.py, lines 126 to 128 and 135 to 144).
+- **B4, controls.** The harness now tests the reference solution, the wrong answer and the untouched seed (grading.py, lines 195 to 210).
 - **B5, messages.** The 3.x harness sent only the user message in `prompt.md`.
   **Phase 0 update.** Message 1 comes from `prompt.md`. Later messages come from `messages/2.md`, `messages/3.md` and so on, with no gaps.
   The client finishes each message before it continues the same session with the next one, while the run limits permit.
