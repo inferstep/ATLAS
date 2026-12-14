@@ -873,6 +873,27 @@ def test_download_sha_mismatch_deletes_part(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "Qwen3.5-9B-Q6_K.gguf").exists()
 
 
+def test_gemma_install_uses_the_pin_and_refuses_another_file(
+        tmp_path, monkeypatch, capsys):
+    """The real Gemma entry downloads from the selected revision, and a
+    body with another SHA-256 is refused and leaves no file."""
+    gemma = dataclasses.replace(
+        model_registry.by_name("gemma-4-12b-it-Q4_K_M"), model_size_gb=0.11)
+    monkeypatch.setattr(model_registry, "REGISTRY", [gemma])
+    requests = []
+    _install_with_fake_urlopen(monkeypatch,
+                               body=b"\0" * (101 * 1024 * 1024),
+                               captured=requests)
+    rc = model.main(["install", gemma.name, "--no-artifacts",
+                     "--models-dir", str(tmp_path), "--no-color"])
+    assert rc == 1, capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert requests[0].full_url == gemma.download_url
+    assert "mismatch" in out.lower()
+    assert not (tmp_path / gemma.model_file).exists()
+    assert not (tmp_path / f"{gemma.model_file}.part").exists()
+
+
 def test_download_resume_continues_hash_correctly(tmp_path, monkeypatch, capsys):
     """Existing .part contains the first half of the body; mocked server
     returns the second half via 206. Final SHA should match the WHOLE body."""

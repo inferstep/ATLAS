@@ -66,7 +66,7 @@ license identity per entry and the installer surfaces it:
 | Family | License | Notes |
 |---|---|---|
 | Qwen3.5 (7B/9B/14B/32B GGUF) | Apache-2.0 | Registry-pinned URLs + SHA-256 where anonymously obtainable |
-| Gemma 4 (12B) | Gemma Terms of Use | Manual download; ToU is not an OSI license — users accept it upstream |
+| Gemma 4 (12B) | Apache-2.0 | Registry-pinned URL + SHA-256 |
 
 ## Lens / ASA artifacts
 
