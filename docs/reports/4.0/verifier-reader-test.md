@@ -2,6 +2,8 @@
 
 Date 2026-12-12. Issue #1152. Part 3c, sections 3c.7 and 3c.10. Part 5, experiment L3.
 Changed on 2026-12-14, before the first run: the model file.
+Amended on 2026-12-15, before the first run: [the machine](#amendment-before-the-first-run-a-rented-machine).
+Amended on 2026-12-15, after the valid reads and before the first held-out score: [the last line of the pairwise question](#amendment-before-the-first-held-out-score-the-pairwise-question).
 This document fixes the data, the readers, the measures, the limits and the decisions of one held-out test.
 It merges before the first held-out score. No held-out score exists at the date of this document.
 The work for this document used the central processing unit (CPU) of the development server only. Graphics processing unit (GPU) hours were 0.
@@ -145,6 +147,8 @@ Statement: The task is complete and the result is correct.
 For which work is the statement true? Answer with one letter: A or B.
 ```
 
+This question had no valid read. [An amendment](#amendment-before-the-first-held-out-score-the-pairwise-question) replaces its last line.
+
 The engine context must hold the longest pairwise request. A request that the engine refuses has no value, and the report counts it.
 
 **c. The self-check of two other models.** Qwen3-14B and Ministral 3 14B Instruct get the request of score a, with no change.
@@ -279,3 +283,62 @@ The final measure of a mechanism is the task result against the unmodified model
 
 [The README of the evaluation scripts](../../../scripts/eval/README.md) gives the three commands.
 `tests/e2e/test_verifier_reader_test.py` tests a gain, no gain, a tie, the mean of both orders, and the refusal of a development task.
+
+## Amendment before the first run: a rented machine
+
+Added on 2026-12-15, before the first read of this test. It changes no reader, no question, no measure, no limit and no decision.
+
+The complete test runs on one rented machine, not on the development server. The reason is that other registered tests use the card of the development server.
+
+| Property | Value |
+|---|---|
+| Card | One NVIDIA GeForce RTX 5060 Ti, 16,311 MiB, power limit 180 W |
+| Driver | 580.95.05 |
+| Host number and machine number at the rental service | 79466 and 23867 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+
+- The check of a rented machine (`rented-gpu-worker-check.md` in this folder) compared 28 replies of the first rented machine with the development server. All 28 were equal.
+- This machine answered the two proof requests of that check on 2026-12-15 at 19:55 UTC. Both replies are equal to those of the development server.
+- The times of this test describe this machine only. The report does not compare them with the development server.
+- Each limit of the run also applies to this machine: the 6 GPU hours, the 120 minutes of a booking, `nvidia-smi` as the first command, no restart, and at most one file of another model on the disk.
+- The machine gets a copy of the held-out input file, of the first 20 development tasks, and of the 1,048 labelled requests of experiment L3 with their label file.
+  So these texts go to a rented host. The data is deleted before the machine is destroyed.
+- The 20 development tasks have 74 runs. Their questions are equal to the questions from the full development input file.
+- The original input files and a checked copy of each score file stay on the development server.
+- If the machine is lost after the first held-out score, the test does not continue on a different machine without a new amendment.
+
+## Amendment before the first held-out score: the pairwise question
+
+Added on 2026-12-15. No held-out score exists at this time. The valid-read rule found this fault on the first 20 development tasks.
+
+**The valid reads.** The limit is a median of 0.50. No read was without a value.
+
+| Reader | Reads | Median of P("yes") + P("no"), or of P("A") + P("B") | Valid read |
+|---|---:|---:|---|
+| a. The self-check of the product model | 74 | 1.0000 | Yes |
+| b. The pairwise read of the product model | 142 | 0.00003 | No |
+| The control | 20 | 0.9997 | Yes |
+| c. The self-check of Qwen3-14B | 74 | 1.0000 | Yes |
+| c. The self-check of Ministral 3 14B Instruct | 74 | 0.8375 | Yes |
+
+**The cause.** With the registered pairwise question, the product model starts an explanation and does not give a letter.
+A second run of the 142 questions recorded the most likely first token. It was "To" in 141 questions and "The" in one question.
+The first 24 questions also got a longer reply. Each of these 24 replies started an explanation.
+The scorer is correct: it found the letters, but they had almost no probability.
+
+**The replacement.** The pairwise read gets its one replacement: a new last line of the question. All other text of the question stays the same.
+
+```text
+For which work is the statement true? Answer with one letter only, A or B, and no explanation.
+```
+
+**How the line was chosen.** Three wordings had a fixed order before the first of their reads. The rule was: take the first wording with a median of 0.50 or more.
+The first wording had a median of 1.0000 in the 142 development reads, and the lowest value was 0.94. So the two other wordings were not read.
+The check gave only the sums P("A") + P("B") and the count of reads with no value. No one calculated how often a wording prefers the good run.
+
+**What does not change.** The other readers, the data, the measures, the comparisons, the outcomes, the decisions and the limits stay the same.
+The GPU time of these checks counts in the 6 GPU hours.
+If the rented machine goes back before the first held-out score, a new machine with the same card type repeats the proof and all five valid reads. This document names it before its first run.
+The reads of the second table can stay from the first machine: this table decides nothing, and its values for the product model come from the development server.
+Before the first held-out score, the merged script repeats the pairwise valid read. If that median is below 0.50, comparison 2 has no verdict, and there is no second replacement.
+The first pairwise valid read stays in the records, and the result part names it.
