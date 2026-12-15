@@ -144,6 +144,33 @@ The rule uses both sets together, if a row does not name one. Use the first row 
 - A cut call counts the tokens up to the last slot poll. The engine generates some more tokens before it sees the closed connection. Thus the tokens of ON are a small undercount.
 - The result is for one model file, one engine commit and the switch positions of one endpoint commit.
 
+## Amendment of 2026-12-15: a rented machine and a cut probe
+
+This amendment comes before any scored call. It changes the machine and adds one probe without a score.
+The sample, the two programs, the engine, the measures, the decision rule and the GPU cap do not change.
+
+**The machine.** The measurement moves from the development server to a rented machine, because other tests wait for the card of that server.
+The [check of the rented machines](https://github.com/inferstep/ATLAS/blob/dev/docs/reports/4.0/rented-gpu-worker-check.md) compares the first of these machines with the development server.
+No scored call runs before that check passes.
+
+| Part | Value |
+| --- | --- |
+| Machine | An on-demand virtual machine of Vast.ai, host id 70221, machine id 38619 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Driver | 580.95.05 |
+
+- All 213 pairs run on this machine. The proof and the one-slot check run there again before the first scored pair, and both must pass.
+- The development server ran two bookings and no scored call. The first booking (220 seconds) ran the proof and the one-slot check, which passed.
+  The second booking (88 seconds) ran only the cut probe. Both count against the GPU cap. On the rented machine, each start of the booking script counts as one booking.
+- The times of this measurement are descriptive. They are not compared with the development server.
+- The recorded requests of the sample go to the rented host. No key and no secret goes there. The data is deleted before the machine is destroyed.
+
+**The cut probe.** The registration says that the proof shows that a cut reaches the engine. The first proof had no silent reply, and thus no cut.
+The cut probe shows a cut without a change of the registered script. It asks the engine for a long list of numbers, with the complete list as the stop text.
+The engine holds back text that can be the start of the stop text. Thus it generates tokens and delivers nothing.
+The probe passes when the ON program cuts the first reply at 1,000 or more tokens, and the repair gets its headers less than 5 seconds after the cut.
+The probe passed on the development server. It runs again on the rented machine before the first scored pair. If it fails, no scored call runs.
+
 ## Commands
 
 `ROUND_A`, `ROUND_B`, `ROUND_C`, `MANIFEST`, `ROWS`, `HOMES`, `OFF`, `ON` and `ENGINE` name private inputs, the two programs and the address of the engine.
