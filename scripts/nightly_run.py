@@ -1110,7 +1110,7 @@ def what_failed(report: dict) -> str:
         return "the stack was not stopped"
     if report.get("not_whole_at_the_end"):
         return "a service was not whole at the end"
-    if none_of_the_tasks_was_done(report):
+    if NO_TASK_DONE in report["result"]:
         return NO_TASK_DONE
     return "see the report on the server"
 
