@@ -55,6 +55,7 @@ from dataclasses import dataclass, asdict, field
 from typing import List, Optional, Tuple
 
 from atlas.commands import model_registry
+from atlas.commands.fit import DEFAULT_SLOTS
 
 # Shared ANSI colors + unicode-safe output primitives.
 # NOTE: fit.py imports _safe_print from this module — keep the alias.
@@ -607,15 +608,15 @@ TIERS: List[TierProfile] = [
         tier="medium",
         label="Medium (mid-range GPU)",
         description="ATLAS development target. Registry-selected model with "
-                    "32K context and q8/q4 KV cache.",
+                    "two slots of 32K context and q8/q4 KV cache.",
         min_vram_gb=12.0, max_vram_gb=20.0,
         example_gpus=["RTX 4060 Ti 16GB", "RTX 5060 Ti 16GB",
                       "RTX 3080 Ti 12GB", "RTX 4070 Ti Super 16GB",
                       "RX 6800 16GB", "RX 7700 XT 12GB",
                       "Arc A770 16GB",
                       "Apple M3 Pro 18GB (unified)"],
-        context_length=32768,
-        parallel_slots=1,
+        context_length=65536,
+        parallel_slots=2,
         kv_cache_k="q8_0", kv_cache_v="q4_0",
         # Larger model + 4× context vs small means more KV cache + more
         # prompt processing memory in v3 PR-CoT.
@@ -623,20 +624,22 @@ TIERS: List[TierProfile] = [
         min_cpu_cores=4,
         # Model (6.9 GB) + images (8 GB) + ~10 GB working.
         min_disk_gb=25.0,
-        notes="Default ATLAS configuration. Verified on RTX 5060 Ti 16GB "
-              "with ~3 GB headroom remaining. Apple Silicon: unified memory "
+        notes="Default ATLAS configuration. Two slots of 32,768 tokens "
+              "with f16 KV left about 5.2 GiB free on an RTX 5060 Ti 16GB "
+              "(Gemma 4 12B Q4_K_M). A 12 GB card can need less context: run "
+              "`atlas tier fit --write`. Apple Silicon: unified memory "
               "means realistic GPU budget is ~70% of system RAM.",
     ),
     TierProfile(
         tier="large",
         label="Large (high-end consumer GPU)",
-        description="Headroom for a larger registry model with 32K context and "
-                    "2 parallel slots for multi-conversation.",
+        description="Headroom for a larger registry model with two slots "
+                    "of 32K context for multi-conversation.",
         min_vram_gb=20.0, max_vram_gb=32.0,
         example_gpus=["RTX 3090 24GB", "RTX 4090 24GB", "RTX 5090 24GB",
                       "RX 7900 XT 20GB", "RX 7900 XTX 24GB",
                       "Apple M3 Max 36GB (unified)"],
-        context_length=32768,
+        context_length=65536,
         parallel_slots=2,
         kv_cache_k="q8_0", kv_cache_v="q8_0",
         # 2 parallel slots = doubled prompt-processing CPU + memory.
@@ -1027,7 +1030,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--write", action="store_true",
         help="for `fit`: write the result into .env")
     parser.add_argument("--slots", type=int, default=None,
-        help="for `fit`: parallel slot count (default: 4)")
+        help=f"for `fit`: parallel slot count (default: {DEFAULT_SLOTS})")
     parser.add_argument("--json", action="store_true",
         help="emit JSON output (for PC-054 wizard, PC-056 model registry)")
     parser.add_argument("--raw", action="store_true",
