@@ -149,7 +149,14 @@ The macOS overlay swaps the `llama-server` service for a pinned `alpine/socat` c
 
 If port 8080 is already occupied, set `ATLAS_LLAMA_PORT` in `.env` or launch with `./scripts/install/atlas-llama-macos.sh --port 8081`, then run `atlas serve` with the same `ATLAS_LLAMA_PORT` value. The container-side URL remains `http://llama-server:8080`; only the native host-side port changes.
 
-The first start pulls the images: ~4 MB for socat, and the image of `atlas-endpoint` from GHCR.
+The first start pulls the socat image (about 4 MB). The published image `ghcr.io/inferstep/atlas-proxy` has no build for Apple Silicon (arm64). Docker Compose can first show a warning that this pull failed. Then it builds the image of `atlas-endpoint` on your Mac, from `services/proxy` in this folder. Thus the first start takes longer. Later starts use the image that you built.
+
+After you update this folder with `git pull`, build the image again. Then start the endpoint:
+
+```bash
+atlas compose --profile endpoint build atlas-endpoint
+atlas serve
+```
 
 ### Step 5: Connect a coding client
 
