@@ -1284,6 +1284,26 @@ def test_the_folder_stays_locked_between_the_run_and_the_new_copy_that_it_starts
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def test_a_night_that_is_the_command_of_a_queued_job_keeps_that_jobs_lock_in_the_new_copy(tmp_path):
+    # As a night started by hand through a card booking, written as `python3` and a path from the job's folder: the
+    # new copy runs the same command line, so the queue still finds that its job's command is this night.
+    night = Night(tmp_path, from_the_tree=True, checkout_adds="\n# one more line\n")
+    # The queue starts a dev job with nice, and the path of the test holds only the stand-ins.
+    for name, real in (("nice", shutil.which("nice")), ("python3", sys.executable)):
+        (tmp_path / "bin" / name).symlink_to(real)
+    # The night may wait, so a night that did not know its own job would ask that job to yield.
+    command = ["python3", "nightly/tree/scripts/nightly_run.py", *night.command("--yield-wait-minutes", "1")[2:]]
+    # No floor of free room: the disk of the machine that runs the tests says nothing about the run.
+    job = subprocess.run([sys.executable, str(ROOT / "scripts" / "server" / "atlas_queue.py"), "dev",
+                          "--queue", str(tmp_path), "--poll-seconds", "0.1", "--floor-gib", "0", "--home-floor-gib", "0",
+                          "--", *command], cwd=tmp_path, env=night.env(), capture_output=True, text=True, timeout=90)
+    assert job.returncode == 0, job.stdout + job.stderr
+    assert night.report["script"] == "the new copy: taking the head changed the script"
+    assert night.report["result"] == "passed"
+    assert night.report["card_lock"].startswith("held by this run's own queue job")
+    assert not (tmp_path / "yield").exists()
+
+
 @pytest.mark.parametrize("given", ["20261008T040000Z 987654", "20261008T040000Z 0", "20261008T040000Z", "not a time 5"])
 def test_a_start_time_with_a_number_that_is_not_the_kept_lock_file_is_a_run_like_any_other(tmp_path, given):
     # The number names no open file, or a file that is not the lock file: the lock file is opened afresh and taken.

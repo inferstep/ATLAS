@@ -403,8 +403,8 @@ def script_changed(args) -> bool:
         return False
 
 
-def start_the_new_copy(argv: list, stamp: str, report: dict, folder: Path, held) -> None:
-    """Replace this run by the tree's copy of the script. It gets the same arguments and the start time of the run.
+def start_the_new_copy(stamp: str, report: dict, folder: Path, held) -> None:
+    """Replace this run by the tree's copy of the script. It gets the same command line, as it was given, and the start time of the run.
 
     The lock of the folder stays held: its file stays open across the start, and the new copy gets its number.
     """
@@ -414,7 +414,8 @@ def start_the_new_copy(argv: list, stamp: str, report: dict, folder: Path, held)
     os.set_inheritable(held.fileno(), True)
     # A look of the timer has chosen what to run. The new copy runs that, and does not choose again.
     chosen = f" {report['commit']}" if report.get("mode") == "one commit" else ""
-    os.execve(sys.executable, [sys.executable, str(Path(__file__).resolve()), *argv],
+    # The command line as it was given: the queue compares it (this_run_is_the_holder). sys.orig_argv needs 3.10; the server runs 3.9.
+    os.execve(sys.executable, Path("/proc/self/cmdline").read_bytes().split(b"\0")[:-1],
               {**os.environ, STARTED_AGAIN: f"{stamp} {held.fileno()}{chosen}"})
 
 
@@ -1430,7 +1431,7 @@ def tell(args, report: dict, folder: Path) -> None:
                                   f"report: {folder / 'report.json'}", f"GitHub: {report['sent']}", *remove])))
 
 
-def run(args, argv: list, started: dt.datetime, first_start: bool, folder: Path, held) -> dict:
+def run(args, started: dt.datetime, first_start: bool, folder: Path, held) -> dict:
     """The run itself, under the lock of the folder: the night or the run for one commit, then its report and its
     status. Gives the report."""
     report = {"started": started.strftime("%Y-%m-%dT%H:%M:%SZ"), "step": "start", "mode": "one commit" if args.commit else "night",
@@ -1441,7 +1442,7 @@ def run(args, argv: list, started: dt.datetime, first_start: bool, folder: Path,
         with halt_on(signal.SIGTERM, "the run was told to stop"), failures_into(report):
             (one_commit if args.commit else one_night)(args, report, folder, first_start)
     except NewScript:
-        start_the_new_copy(argv, started.strftime(STAMP), report, folder, held)
+        start_the_new_copy(started.strftime(STAMP), report, folder, held)
     report["ended"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     report["free_gb_after"] = images.free_room(args.docker_folder)[0]
     to_github(args, report, folder, started.strftime(STAMP))
@@ -1468,7 +1469,7 @@ def main(argv: list | None = None) -> int:
             if ends_with is not None:
                 return ends_with
         args.commit = args.commit or chosen or None
-        report = run(args, argv, started, first_start, folder, alone)
+        report = run(args, started, first_start, folder, alone)
     tell(args, report, folder)
     return 0 if report["result"] == "passed" or report["result"].startswith("not run: ") else 1
 
