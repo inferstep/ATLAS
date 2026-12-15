@@ -162,8 +162,8 @@ def test_grammar_mode_is_loose_for_gemma_and_strict_for_the_rest():
 @pytest.mark.parametrize(
     "tier, expected_name, expected_lens_status",
     [
-        # Q4_K_M is listed first, but Q6_K has published lens weights.
-        ("medium", "Qwen3.5-9B-Q6_K", "supported"),
+        # The first Lens-supported entry of the tier is the default.
+        ("medium", "gemma-4-12b-it-Q4_K_M", "supported"),
         # No supported entry: the first match (the caller shows a warning).
         ("xlarge", "Qwen3.5-32B-Q5_K_M", "no-artifacts"),
     ],

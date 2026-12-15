@@ -247,8 +247,8 @@ def test_list_calibration_and_size_warnings(
 
 def test_recommend_on_medium_tier_returns_supported(monkeypatch, capsys):
     """Mock the tier classifier so the test doesn't depend on the host's
-    actual GPU. Classify as medium → recommend should print 9B as the
-    Lens-supported tier-default."""
+    actual GPU. Classify as medium → recommend should print the
+    gemma model as the Lens-supported tier-default."""
     fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=16.0,
                       gpu_count=1, system_ram_gb=32.0, cpu_cores=8,
                       disk_free_gb=100.0, platform="linux")
@@ -258,14 +258,14 @@ def test_recommend_on_medium_tier_returns_supported(monkeypatch, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "Detected tier: medium" in out
-    assert "Qwen3.5-9B-Q6_K" in out
+    assert "gemma-4-12b-it-Q4_K_M" in out
     assert "Lens supported" in out
     assert "Calibration required" in out
 
 
-def test_recommend_on_xlarge_surfaces_fallback_to_9b(monkeypatch, capsys):
+def test_recommend_on_xlarge_surfaces_the_supported_fallback(monkeypatch, capsys):
     """On xlarge hardware, the tier-default (32B) is no-artifacts, so
-    recommend should surface the 9B as the supported fallback."""
+    recommend should surface the Lens-supported model as the fallback."""
     fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0,
                       gpu_count=1, system_ram_gb=128.0, cpu_cores=32,
                       disk_free_gb=500.0, platform="linux")
@@ -278,7 +278,7 @@ def test_recommend_on_xlarge_surfaces_fallback_to_9b(monkeypatch, capsys):
     assert "Qwen3.5-32B-Q5_K_M" in out
     assert "no Lens artifacts" in out
     assert "Recommended fallback" in out
-    assert "Qwen3.5-9B-Q6_K" in out
+    assert "gemma-4-12b-it-Q4_K_M" in out
 
 
 def test_recommend_json_includes_fallback_when_default_unsupported(monkeypatch, capsys):
@@ -293,7 +293,7 @@ def test_recommend_json_includes_fallback_when_default_unsupported(monkeypatch, 
     assert payload["host_tier"] == "xlarge"
     assert payload["recommendation"]["name"] == "Qwen3.5-32B-Q5_K_M"
     assert payload["fallback"] is not None
-    assert payload["fallback"]["name"] == "Qwen3.5-9B-Q6_K"
+    assert payload["fallback"]["name"] == "gemma-4-12b-it-Q4_K_M"
 
 
 def test_recommend_json_no_fallback_when_default_supported(monkeypatch, capsys):
@@ -306,7 +306,7 @@ def test_recommend_json_no_fallback_when_default_supported(monkeypatch, capsys):
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["host_tier"] == "medium"
-    assert payload["recommendation"]["name"] == "Qwen3.5-9B-Q6_K"
+    assert payload["recommendation"]["name"] == "gemma-4-12b-it-Q4_K_M"
     assert payload["fallback"] is None
 
 
@@ -1529,9 +1529,9 @@ def test_recommend_tells_how_to_install_the_tier_default(monkeypatch, capsys):
     assert out.startswith(f"ATLAS model recommend {model.DASH} "
                           f"matching registry to your hardware tier\n")
     assert "  Detected tier: medium  (Test GPU, 16.0 GB VRAM)\n" in out
-    assert "Tier-default: Qwen3.5-9B-Q6_K (" in out
+    assert "Tier-default: gemma-4-12b-it-Q4_K_M (" in out
     assert out.endswith(
-        "      Ready to install: `atlas model install Qwen3.5-9B-Q6_K`\n")
+        "      Ready to install: `atlas model install gemma-4-12b-it-Q4_K_M`\n")
     assert "Upstream is gated" not in out
 
 
@@ -1547,13 +1547,13 @@ def test_recommend_colours_the_tier_default_on_a_colour_terminal(monkeypatch,
     assert rc == 0
     assert out.startswith(
         f"{model.BOLD}ATLAS model recommend{model.RESET} {model.DASH} ")
-    assert (f"Tier-default: {model.BOLD}Qwen3.5-9B-Q6_K{model.RESET} ("
+    assert (f"Tier-default: {model.BOLD}gemma-4-12b-it-Q4_K_M{model.RESET} ("
             in out)
     assert f"      {model.YELL}Calibration required: " in out
     assert f"before production use.{model.RESET}\n" in out
     assert out.endswith(
         f"      {model.GREEN}Ready to install:{model.RESET} "
-        f"`atlas model install Qwen3.5-9B-Q6_K`\n")
+        f"`atlas model install gemma-4-12b-it-Q4_K_M`\n")
 
 
 def test_recommend_says_when_the_tier_default_has_no_download_source(
@@ -1612,7 +1612,7 @@ def test_recommend_json_for_a_tier_with_no_model_gives_only_the_fallback(
     assert rc == 0
     assert payload["host_tier"] == "cpu"
     assert payload["recommendation"] is None
-    assert payload["fallback"]["name"] == "Qwen3.5-9B-Q6_K"
+    assert payload["fallback"]["name"] == "gemma-4-12b-it-Q4_K_M"
 
 
 @pytest.mark.parametrize("vram_gb, host_tier, fit", [
@@ -1631,9 +1631,9 @@ def test_recommend_fallback_tells_how_the_fallback_fits_the_host(
     assert rc == 0
     assert out.endswith(
         "  Recommended fallback (published Lens weights; calibration "
-        "required): Qwen3.5-9B-Q6_K\n"
+        "required): gemma-4-12b-it-Q4_K_M\n"
         f"      tier: medium (your hardware: {host_tier} {model.DASH} {fit})\n"
-        "      `atlas model install Qwen3.5-9B-Q6_K`\n")
+        "      `atlas model install gemma-4-12b-it-Q4_K_M`\n")
 
 
 def test_recommend_colours_the_fallback_on_a_colour_terminal(monkeypatch,
@@ -1650,7 +1650,7 @@ def test_recommend_colours_the_fallback_on_a_colour_terminal(monkeypatch,
             f"artifacts.{model.RESET} The lens could not score it") in out
     assert (f"  {model.GREEN}Recommended fallback (published Lens weights; "
             f"calibration required):{model.RESET} "
-            f"{model.BOLD}Qwen3.5-9B-Q6_K{model.RESET}\n") in out
+            f"{model.BOLD}gemma-4-12b-it-Q4_K_M{model.RESET}\n") in out
 
 
 def test_recommend_prefers_a_calibrated_fallback(monkeypatch, capsys):

@@ -538,12 +538,15 @@ def test_status_dimensions_fail_while_the_agent_is_blocked(monkeypatch):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("host_tier, model_file, artifacts_ok, status, words", [
-    pytest.param("medium", "Qwen3.5-9B-Q6_K.gguf", False, "warn",
+    pytest.param("medium", "gemma-4-12b-it-Q4_K_M.gguf", False, "warn",
                  "registered as Lens-supported but 1 artifact file(s) missing: cost_field.pt",
                  id="the tier's own model, its Lens files missing"),
-    pytest.param("medium", "Qwen3.5-9B-Q6_K.gguf", True, "pass",
+    pytest.param("medium", "gemma-4-12b-it-Q4_K_M.gguf", True, "pass",
                  "medium tier matches configured model",
                  id="the tier's own model, its Lens files present"),
+    pytest.param("medium", "Qwen3.5-9B-Q6_K.gguf", True, "pass",
+                 "is not the medium-tier default",
+                 id="another model of the host's tier"),
     pytest.param("large", "Qwen3.5-7B-Q4_K_M.gguf", True, "warn",
                  "has Lens status `no-artifacts`",
                  id="a smaller model without a Lens bundle"),

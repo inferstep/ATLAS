@@ -186,9 +186,12 @@ def _unsloth_qwen35_9b_url(file: str) -> str:
             f"{_UNSLOTH_QWEN35_9B_COMMIT}/{file}")
 
 
-# Single source of truth. Order: by tier (cpu → xlarge), then by quant.
+# Single source of truth. The entries are in tier order (cpu → xlarge). In a
+# tier the default comes first, because for_tier() takes the first
+# Lens-supported entry of the tier.
 #
 # Truthful state today:
+#   - gemma-4-12b-it-Q4_K_M: Lens supported with the uncalibrated legacy bundle; the default of the medium tier.
 #   - 9B Q6_K: SUPPORTED. Public unsloth/Qwen3.5-9B-GGUF, trained metric
 #     tensor + embeddings in services/geometric-lens/geometric_lens/models/.
 #   - 9B Q4_K_M / Q8_0: NO-ARTIFACTS. Same model family as Q6_K, but the
@@ -219,6 +222,71 @@ REGISTRY: List[Model] = [
               "so ATLAS stops agent work on it until you build a bundle "
               "(install with --no-lens, then `atlas bench` and "
               "`atlas lens build --from-results`).",
+    ),
+    # The default of the medium tier, and the model file of the 4.0
+    # measurements (docs/reports/4.0/model-file-selection.md).
+    Model(
+        name="gemma-4-12b-it-Q4_K_M",
+        tier="medium",
+        model_file="gemma-4-12b-it-Q4_K_M.gguf",
+        model_display="gemma-4-12b-it-Q4_K_M",
+        model_size_gb=6.63,
+        # Published before cx_normalization.json/gx_thresholds.json became
+        # required. Keep the model-specific weights downloadable while the
+        # separate calibration flag prevents a production-ready claim.
+        lens_status="supported",
+        lens_calibrated=False,
+        # Selected by docs/reports/4.0/model-file-selection.md; size and
+        # etag checked 2026-12-13.
+        download_url=(
+            "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/"
+            "fc034cfff751157913579611efad8462ac1be606/"
+            "gemma-4-12b-it-Q4_K_M.gguf"
+        ),
+        sha256="0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
+        # Gemma 4 is Apache-2.0: https://ai.google.dev/gemma/docs/gemma_4_license
+        license="Apache-2.0",
+        lens_artifact_files=["cost_field.pt", "cost_field.safetensors", "gx_xgboost.json", "gx_weights.json", "model_identity.json"],
+        lens_hf_repo="itigges22/atlas-lens-gemma4-12b",
+        lens_artifact_url_base=(
+            "https://huggingface.co/itigges22/atlas-lens-gemma4-12b/"
+            "resolve/main/"
+        ),
+        # x-linked-etag of the HF LFS objects; gx_xgboost.json is a small
+        # non-LFS file, so its hash is sha256sum of the published bytes.
+        # Captured 2026-07-02; update on re-publish.
+        lens_artifact_sha256={
+            "cost_field.pt": "82b2d960b71b84a90ecc69189c67bc72a9b7cbc5c79b7b207dcaf2634b0af509",
+            "cost_field.safetensors": "d1ce645da3e3453505c6e31a5d055f5dd1d27da030a713fc79be6f148b3b4324",
+            "gx_weights.json": "343805ed5eec909fa21456f553382d7c5a7eeacd71cd99e7622d2db557770ed8",
+            "gx_xgboost.json": "5fc13d9054616e789244391df6f1264c7547bc330f938aaf9799c12263e77d8d",
+            "model_identity.json": "e08d6c596b3f8354e0c7ef5e5b8fe1d5b683f1fd367156ded68861b787737105",
+        },
+        notes="Added via `atlas lens publish` — legacy uncalibrated artifacts "
+              "(3840-dim) at https://huggingface.co/itigges22/atlas-lens-gemma4-12b. "
+              "The download is pinned to the selected upload.",
+        # Unverified: built from contrast prompts that named the tool
+        # ast_edit (now structural_edit) and never A/B measured on gemma.
+        # It is installed and active all the same (steering is always on);
+        # the label says only what has been shown. Rebuild with `atlas asa
+        # build`, measure, then promote.
+        asa_status="unverified",
+        asa_artifact_files=["ast_edit_steering.gguf"],
+        asa_hf_repo="itigges22/atlas-asa-gemma4-12b",
+        # Gemma under the strict schema grammar emits `done` instead of
+        # calling tools (docs/guides/CONFIGURATION.md, ADR 0008); every recorded
+        # gemma measurement ran loose. Not A/B measured against strict.
+        grammar_mode="loose",
+        asa_artifact_url_base=(
+            "https://huggingface.co/itigges22/atlas-asa-gemma4-12b/"
+            "resolve/main/"
+        ),
+        # sha256sum of the published vector — verified byte-identical to
+        # the locally built models/ast_edit_steering.gguf (gemma4,
+        # layer 36). Captured 2026-07-02; update on re-publish.
+        asa_artifact_sha256={
+            "ast_edit_steering.gguf": "fbcfd8af85980c21fd0eb7d37c5627b027008934ad6c626b99eabf6e5587bb46",
+        },
     ),
     Model(
         name="Qwen3.5-9B-Q4_K_M",
@@ -296,7 +364,7 @@ REGISTRY: List[Model] = [
         asa_artifact_sha256={
             "ast_edit_steering.gguf": "8b9a7d8ba617dc2b9d6c0f53b398314390ac3e3573748c71a2b3a2721bdeea70",
         },
-        notes="ATLAS development target. Legacy Lens artifacts are "
+        notes="Legacy Lens artifacts are "
               "downloadable but require `atlas lens build` to add current "
               "per-model calibration. "
               "ASA control vector built + published to HF 2026-05-12. "
@@ -361,69 +429,6 @@ REGISTRY: List[Model] = [
               "ATLAS stops agent work on it until you build a bundle "
               "(install with --no-lens, then `atlas bench` and "
               "`atlas lens build --from-results`).",
-    ),
-    Model(
-        name="gemma-4-12b-it-Q4_K_M",
-        tier="medium",
-        model_file="gemma-4-12b-it-Q4_K_M.gguf",
-        model_display="gemma-4-12b-it-Q4_K_M",
-        model_size_gb=6.63,
-        # Published before cx_normalization.json/gx_thresholds.json became
-        # required. Keep the model-specific weights downloadable while the
-        # separate calibration flag prevents a production-ready claim.
-        lens_status="supported",
-        lens_calibrated=False,
-        # Selected by docs/reports/4.0/model-file-selection.md; size and
-        # etag checked 2026-12-13.
-        download_url=(
-            "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/"
-            "fc034cfff751157913579611efad8462ac1be606/"
-            "gemma-4-12b-it-Q4_K_M.gguf"
-        ),
-        sha256="0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
-        # Gemma 4 is Apache-2.0: https://ai.google.dev/gemma/docs/gemma_4_license
-        license="Apache-2.0",
-        lens_artifact_files=["cost_field.pt", "cost_field.safetensors", "gx_xgboost.json", "gx_weights.json", "model_identity.json"],
-        lens_hf_repo="itigges22/atlas-lens-gemma4-12b",
-        lens_artifact_url_base=(
-            "https://huggingface.co/itigges22/atlas-lens-gemma4-12b/"
-            "resolve/main/"
-        ),
-        # x-linked-etag of the HF LFS objects; gx_xgboost.json is a small
-        # non-LFS file, so its hash is sha256sum of the published bytes.
-        # Captured 2026-07-02; update on re-publish.
-        lens_artifact_sha256={
-            "cost_field.pt": "82b2d960b71b84a90ecc69189c67bc72a9b7cbc5c79b7b207dcaf2634b0af509",
-            "cost_field.safetensors": "d1ce645da3e3453505c6e31a5d055f5dd1d27da030a713fc79be6f148b3b4324",
-            "gx_weights.json": "343805ed5eec909fa21456f553382d7c5a7eeacd71cd99e7622d2db557770ed8",
-            "gx_xgboost.json": "5fc13d9054616e789244391df6f1264c7547bc330f938aaf9799c12263e77d8d",
-            "model_identity.json": "e08d6c596b3f8354e0c7ef5e5b8fe1d5b683f1fd367156ded68861b787737105",
-        },
-        notes="Added via `atlas lens publish` — legacy uncalibrated artifacts "
-              "(3840-dim) at https://huggingface.co/itigges22/atlas-lens-gemma4-12b. "
-              "The download is pinned to the selected upload.",
-        # Unverified: built from contrast prompts that named the tool
-        # ast_edit (now structural_edit) and never A/B measured on gemma.
-        # It is installed and active all the same (steering is always on);
-        # the label says only what has been shown. Rebuild with `atlas asa
-        # build`, measure, then promote.
-        asa_status="unverified",
-        asa_artifact_files=["ast_edit_steering.gguf"],
-        asa_hf_repo="itigges22/atlas-asa-gemma4-12b",
-        # Gemma under the strict schema grammar emits `done` instead of
-        # calling tools (docs/guides/CONFIGURATION.md, ADR 0008); every recorded
-        # gemma measurement ran loose. Not A/B measured against strict.
-        grammar_mode="loose",
-        asa_artifact_url_base=(
-            "https://huggingface.co/itigges22/atlas-asa-gemma4-12b/"
-            "resolve/main/"
-        ),
-        # sha256sum of the published vector — verified byte-identical to
-        # the locally built models/ast_edit_steering.gguf (gemma4,
-        # layer 36). Captured 2026-07-02; update on re-publish.
-        asa_artifact_sha256={
-            "ast_edit_steering.gguf": "fbcfd8af85980c21fd0eb7d37c5627b027008934ad6c626b99eabf6e5587bb46",
-        },
     ),
 ]
 
