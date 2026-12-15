@@ -16,6 +16,7 @@ import pytest
 
 import adapters
 import scoring
+import symbols
 from stage_telemetry import STAGES
 import test_stage_switches
 
@@ -28,6 +29,8 @@ FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "tes
 TASK = "Print the total of the numbers on stdin."
 # Python that does not parse. The gates and the score of a reply below pass it.
 NO_PARSE_PY = "total = = 1\n"
+# The flow fixture replaces this check. A test of the name checks puts it back.
+REAL_STRUCTURAL_SCORE = symbols.structural_score
 
 
 @pytest.fixture
@@ -282,3 +285,53 @@ def test_with_the_allocation_off_a_first_reply_that_is_not_hard_gets_candidates(
     assert stage_outcomes(frames)["allocation"] == "switched off"
     assert allocated_k(frames) == 3
     assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+
+
+def test_a_first_reply_that_calls_an_undefined_name_gets_candidates(flow, monkeypatch):
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": "print(total_of([1, 2]))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == FakeEngine.code
+    assert response["passed"] is True
+
+
+def test_a_first_reply_that_calls_a_name_its_project_lacks_gets_candidates(flow, monkeypatch):
+    # The wildcard import satisfies the structural check. Only the call graph sees that helpers.py has no total_of.
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": "from helpers import *\nprint(total_of([1, 2]))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "project_context": {"helpers.py": "def add(a, b):\n    return a + b\n"},
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == FakeEngine.code
+    assert response["passed"] is True
+
+
+def test_a_first_reply_that_calls_a_name_of_its_project_gets_no_model_call(flow, monkeypatch):
+    # The control of the two tests above: the same files, and a call that resolves.
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    first_reply = {"code": "from helpers import *\nprint(add(1, 2))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "project_context": {"helpers.py": "def add(a, b):\n    return a + b\n"},
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert FakeEngine.requests == []
+    assert response["code"] == first_reply["code"]
+    assert response["passed"] is True
