@@ -71,3 +71,36 @@ Use the first row that applies:
 - The rented machine gets no secret. It gets the recorded requests of the list, so these texts go to a rented host.
   The data is deleted before the machine is destroyed.
 - The request list, the replies and the scripts for the rental stay private. This page gives counts, hashes and settings only.
+
+## Results
+
+Added on 2026-12-15, after the last call of the check. No registered rule changed.
+
+**The first machine is IDENTICAL, so it passes.** The two proof requests on the second machine are also equal.
+
+| Machine | Seed | Compared replies | Different replies | SHA-256 of the rows |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 2 | 0 | `1a91fda8cc4a236437c4597e9032a0d88fe8545af903af4fd0e9ed3b5636b7c0` |
+| 1 | 1040 | 26 | 0 | `674b7060036fc77912eba99812b7adff6b7ca6ef732ec1d3611c803b5146a035` |
+| 2 | 1 | 2 | 0 | `cdd5926a50f48108bd68df6dadb1be030f0a17a15b09e781d0c9c094bda29c1a` |
+
+The 28 replies of machine 1 have 135,207 characters. No reply has an engine error, and no reply with a Python write fails.
+The calls ran from 19:12 to 19:30 UTC, after the registration commit at 18:52 UTC.
+
+| Property | Machine 1 | Machine 2 | Development server |
+| --- | --- | --- | --- |
+| Card | RTX 5060 Ti, 16311 MiB, 180 W | The same | RTX 5060 Ti, 16311 MiB, 150 W |
+| Driver | 580.95.05 | 580.95.05 | 595.71.05 |
+| Docker, kernel | 29.0.3, 6.8.0-87 | 29.0.3, 6.8.0-87 | 29.4.1, 5.14.0-611 |
+| Host number, country | 721705, Norway | 70221, Canada | — |
+| Price for each hour | 0.184 dollars | 0.201 dollars | — |
+
+- Machine 1 cost 0.10 dollars from its rent to the end of the check, 34 minutes.
+- Two starts stopped before the engine answered, and no request went out. They count as two of the three permitted failures.
+  On machine 1, a copy step had changed a symbolic link in the checkout. On machine 2, a different test used the same port.
+- The owner changed the order during the check: machines 2 and 3 were rented before machine 1 passed.
+  No scored run of a waiting test started before the pass.
+- Machine 3 had no test that was ready. It was destroyed after 12 minutes, for 0.04 dollars.
+
+The result covers one request list, one model file and one engine setting.
+It does not show that each machine of the service gives the same replies. Thus each later machine answers the two proof requests first.
