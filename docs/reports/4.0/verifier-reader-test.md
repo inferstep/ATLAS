@@ -4,6 +4,7 @@ Date 2026-12-12. Issue #1152. Part 3c, sections 3c.7 and 3c.10. Part 5, experime
 Changed on 2026-12-14, before the first run: the model file.
 Amended on 2026-12-15, before the first run: [the machine](#amendment-before-the-first-run-a-rented-machine).
 Amended on 2026-12-15, after the valid reads and before the first held-out score: [the last line of the pairwise question](#amendment-before-the-first-held-out-score-the-pairwise-question).
+Amended on 2026-12-15, before the first read on the second machine: [the new machine](#amendment-before-the-first-held-out-score-a-new-rented-machine).
 This document fixes the data, the readers, the measures, the limits and the decisions of one held-out test.
 It merges before the first held-out score. No held-out score exists at the date of this document.
 The work for this document used the central processing unit (CPU) of the development server only. Graphics processing unit (GPU) hours were 0.
@@ -342,3 +343,25 @@ If the rented machine goes back before the first held-out score, a new machine w
 The reads of the second table can stay from the first machine: this table decides nothing, and its values for the product model come from the development server.
 Before the first held-out score, the merged script repeats the pairwise valid read. If that median is below 0.50, comparison 2 has no verdict, and there is no second replacement.
 The first pairwise valid read stays in the records, and the result part names it.
+
+## Amendment before the first held-out score: a new rented machine
+
+Added on 2026-12-15, before the first read on this machine. No held-out score exists at this time.
+It changes no reader, no question, no measure, no limit and no decision.
+
+The first rented machine went back after its reads, because a rented machine must not wait for a merge.
+All five valid reads and all held-out scores run on a new machine with the same card type:
+
+| Property | Value |
+|---|---|
+| Card | One NVIDIA GeForce RTX 5060 Ti, 16,311 MiB, power limit 180 W |
+| Driver | 580.95.05 |
+| Host number and machine number at the rental service | 838611 and 155876 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+
+- This machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) on 2026-12-15 at 22:30 UTC.
+  Both replies are equal to those of the development server.
+- The scripts are those of the merged change of the pairwise question (commit `974b62c4`).
+- The reads of the second table stay from the first machine. Thus the new machine gets no request and no label of experiment L3.
+- The GPU time of the first machine (2,032 seconds) counts in the 6 GPU hours.
+- The other rules of [the amendment for the first machine](#amendment-before-the-first-run-a-rented-machine) also apply to this machine.
