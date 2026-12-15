@@ -466,7 +466,8 @@ The second replay did the three points of the first replay: the replay with seed
 - Replay the other 27 silent replies of P0-5 arm C and the 6 of the other record sets, or find a rule that decides the cause from the recorded stream.
 
 The repair is decided: the endpoint stops a streamed reply when the engine has generated 1,000 tokens more than it delivered, and repairs it as a loop.
-The switch of this check (`SilentChecks`) is off until a measurement shows a gain.
+The switch of this check (`SilentChecks`) is off. The [measurement of 2026-12-15](silent-reply-check-measure.md#results) decided that the code of the check is deleted:
+only 1 of 113 recorded silent requests gave a silent reply again with the newest model file.
 With more than one engine slot, the check reads the slot that the endpoint names for an agent turn (`id_slot`).
 It is inactive for an engine call with no named slot on an engine with more than one slot.
 
@@ -480,7 +481,8 @@ Request A generated 1,499 tokens in 31.7 seconds. Request B was sent 1.4 seconds
 During the wait, `GET /slots` showed the count of A, up to 1,490. The headers of B came 0.16 seconds after the end of A.
 The next `GET /slots` showed a new task with a count of 3.
 
-Not checked: an engine that was started with one slot. The measurement of the switch must send two requests at the same time to such an engine.
+The measurement also sent two requests at the same time to an engine that was started with one slot. The [check passed](silent-reply-check-measure.md#validity-checks-before-score):
+the second request got its headers after the end of the first one, and no reply was cut.
 Do the run again when the engine commit changes.
 
 ## Phase 2 title limit
