@@ -50,6 +50,12 @@ def verify():
     pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"], False,
                  id="a slow suite runs with --full"),
     pytest.param([CHANGED_TEST], False, PYTHON, [CHANGED_TEST], False, id="a changed test file is run itself"),
+    pytest.param(["tests/infrastructure/test_guide_with_a_client.py"], False, PYTHON, [], False,
+                 id="a changed integration test file is left to its group in CI"),
+    pytest.param(["tests/infrastructure/test_pipeline_connections.py"], True, PYTHON, [], False,
+                 id="a changed integration test file is left out with --full too"),
+    pytest.param(["tests/infrastructure/test_guide_with_a_client.py", CHANGED_TEST], False, PYTHON, [CHANGED_TEST], False,
+                 id="a changed hermetic test file still runs beside an integration test file"),
     pytest.param(["services/v3-service/symbols.py", CHANGED_TEST], False, PYTHON, ["tests/v3-service"], False,
                  id="a changed test file is not run again when its suite runs"),
     pytest.param(["tests/replay/stage.py"], False, PYTHON, [SENDERS], False,
@@ -82,6 +88,33 @@ def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
     assert picked <= known, sorted(picked - known)
     for name in picked | {"python-tests", "python-tests-lens", "go-proxy-changed-tests", "code-health"}:
         assert verify.FIXES.get(name, "").strip(), name
+
+
+def test_skipped_integration_names_what_a_changed_integration_file_needs_and_where_it_runs(verify):
+    assert verify.skipped_integration(["tests/infrastructure/test_guide_with_a_client.py", CHANGED_TEST]) == [
+        "skip tests/infrastructure/test_guide_with_a_client.py: integration test "
+        "(needs the endpoint profile with a fake engine; runs in the job `Pipeline connections`)"]
+
+
+def test_main_skips_an_integration_test_file_and_passes_without_running_python_tests(verify, monkeypatch, capsys):
+    integration = "tests/infrastructure/test_guide_with_a_client.py"
+    monkeypatch.setattr(verify, "changed_files", lambda base: ("abc1234", [integration]))
+    monkeypatch.setattr(verify, "advisory", lambda changed, base: [])
+    monkeypatch.setattr(verify.sys, "argv", ["verify.py", "--base", "HEAD"])
+    ran = []
+
+    def record(pr, gates):
+        ran.extend(gate.name for gate in gates)
+        return 0
+
+    monkeypatch.setattr(verify, "run_gates", record)
+    assert verify.main() == 0
+    assert "python-tests" not in ran
+    assert {"python-compile", "min-python", "ruff", "code-health", "test-integrity", "dockerfile-sources"} <= set(ran)
+    out = capsys.readouterr().out
+    assert ("skip tests/infrastructure/test_guide_with_a_client.py: integration test "
+            "(needs the endpoint profile with a fake engine; runs in the job `Pipeline connections`)") in out
+    assert "verify: all checks that ran passed" in out
 
 
 def test_changed_go_test_files_give_a_run_pattern(verify):
