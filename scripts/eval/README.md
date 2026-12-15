@@ -391,8 +391,11 @@ after it removed the client container.
 
 The grader has a time limit, `grader_timeout_s` of the task. A grader that
 does not stop at the limit gets a kill signal 5 seconds later, and the grade
-is `grader_error`. If the container still runs 60 seconds after that, the
-command removes it. If docker cannot remove it, the reason of the grade names
+is `grader_error`. The command stops `docker run` 305 seconds after the limit
+of the check, timed from the call, and then removes the container. The 300
+seconds of that allowance are for a slow start and removal. The section
+[Time outside the check](../../docs/reports/confirmation-split.md#time-outside-the-check)
+gives the measure. If docker cannot remove it, the reason of the grade names
 the container.
 
 If the launch of the client fails on a later message, the row keeps the
