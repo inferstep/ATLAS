@@ -145,16 +145,20 @@ S5 with the switch off, beside the switch on (the state before GF-762 beside the
   Thus a session that asks while the other session has a call on slot 0 waits until that call ends. In these runs the first wait was about 25 s.
 - The endpoint keeps a slot that the client names in `id_slot`, in each switch position.
 - In these runs, one slot for each session did not make the total time of two sessions shorter at four slots, with the slot pair 0 and 3.
+- At the pinned llama.cpp build (`1579b02`), the engine log says `kv_unified = 'false'`.
+  Then `llama_kv_cache::init_batch` and `llama_kv_cache_iswa::init_batch` cut the batch of a chat call with `split_equal` in sequential mode.
+  That mode puts a sequence into a micro-batch only when its id is the id before it plus one.
+  The server uses the slot number as the sequence id.
+  Thus a decode step on slots 0 and 3, 1 and 3, or 0 and 2 runs as two micro-batches, one after the other.
+  A decode step on slots 0 and 1, or 1 and 2, runs as one.
+  This fits the tables: the pairs 0 and 3, and 1 and 3, decoded at about half the speed of the pairs 0 and 1, and 1 and 2.
 
 ### Not established
 
-- Why calls beside a busy slot 3 decode at about half speed. The runs show the times, not their cause.
-  The pairs 0 and 1, and 1 and 2, ran at the two-slot speed with the same total context, so the total context alone does not explain it.
-  Hypothesis from the source, not tested by a measurement: the engine log says `kv_unified = 'false'`, so each slot has its own cache stream.
-  At the pinned llama.cpp build (`1579b02`), the cache then splits a batch with `split_equal(n_ubatch, true, 0)` (`src/llama-kv-cache.cpp`).
-  In this sequential mode, `split_equal` (`src/llama-batch.cpp`) puts a sequence into a micro-batch only when its id is the last id plus one.
-  The server uses the slot number as the sequence id. Thus slots 0 and 1, or 1 and 2, decode in one pass, and slots 0 and 3, or 1 and 3, need two passes for each step.
-  This agrees with the about half speed of both pairs with slot 3.
+- That the two micro-batches are the whole cause of the half speed.
+  No run changed only the split, for example the pair 0 and 2, or an engine with `--kv-unified`.
+  A draft of this report had another hypothesis: `llama_kv_cache::get_k` makes one view from the lowest to the highest slot of a batch.
+  It does not apply, because a micro-batch holds only slots with consecutive numbers.
 - That one slot for each session gives a gain with another slot pair at four slots, for example slots 0 and 2. Only the pair 0 and 3 was measured.
 - That one slot for each session is faster at two slots. The median of S6 is lower, but the three totals of S5 and S6 overlap.
   Line (g) at two slots causes no mechanism, because slot 1 is the slot of the title.
