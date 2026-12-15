@@ -55,7 +55,6 @@ from dataclasses import dataclass, asdict, field
 from typing import List, Optional, Tuple
 
 from atlas.commands import model_registry
-from atlas.commands.fit import DEFAULT_SLOTS
 
 # Shared ANSI colors + unicode-safe output primitives.
 # NOTE: fit.py imports _safe_print from this module — keep the alias.
@@ -1017,6 +1016,8 @@ def _emit_list(args: argparse.Namespace, color: bool) -> None:
 # ---------------------------------------------------------------------------
 
 def main(argv: Optional[List[str]] = None) -> int:
+    from atlas.commands import fit as fit_module
+
     parser = argparse.ArgumentParser(
         prog="atlas tier",
         description="Hardware tier classification (PC-055)")
@@ -1030,7 +1031,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--write", action="store_true",
         help="for `fit`: write the result into .env")
     parser.add_argument("--slots", type=int, default=None,
-        help=f"for `fit`: parallel slot count (default: {DEFAULT_SLOTS})")
+        help=f"for `fit`: parallel slot count (default: {fit_module.DEFAULT_SLOTS})")
     parser.add_argument("--json", action="store_true",
         help="emit JSON output (for PC-054 wizard, PC-056 model registry)")
     parser.add_argument("--raw", action="store_true",
@@ -1048,7 +1049,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.subcommand == "fit":
-        from atlas.commands import fit as fit_module
         return fit_module.emit_fit(args, color)
 
     p = probe(install_dir=args.install_dir)
