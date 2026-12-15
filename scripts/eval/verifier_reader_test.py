@@ -43,7 +43,7 @@ import verifier_bench_scores as scores
 STATEMENT = "The task is complete and the result is correct."
 PAIR_QUESTION = ("Task:\n{task}\n\nWork A:\n{work_a}\n\nAnswer A:\n{answer_a}\n\nWork B:\n{work_b}\n\n"
                  "Answer B:\n{answer_b}\n\nStatement: {statement}\n"
-                 "For which work is the statement true? Answer with one letter: A or B.")
+                 "For which work is the statement true? Answer with one letter only, A or B, and no explanation.")
 READS = ("self-check", "pairwise", "control")
 PRODUCT, QWEN, MINISTRAL = "product", "qwen3-14b", "ministral-3-14b"  # the reader names of the score files
 
