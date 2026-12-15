@@ -152,6 +152,7 @@ The sample, the two programs, the engine, the measures, the decision rule and th
 **The machine.** The measurement moves from the development server to a rented machine, because other tests wait for the card of that server.
 The [check of the rented machines](https://github.com/inferstep/ATLAS/blob/dev/docs/reports/4.0/rented-gpu-worker-check.md) compares the first of these machines with the development server.
 No scored call runs before that check passes.
+It passed before the first scored call, with the result IDENTICAL. The two proof requests on the machine of this measurement also gave the same replies as the development server.
 
 | Part | Value |
 | --- | --- |
