@@ -27,7 +27,7 @@ from candidate_records import (INCUMBENT_INDEX, _announce_selection, _candidate_
                                _lens_view, _record_closes, _select_by_contract,
                                _unscored_lens_view, _without_retypings)
 from stage_telemetry import STAGES
-from vetoes import _call_graph_veto, _lens_veto, _structural_veto
+from vetoes import _call_graph_veto, _fails_a_name_check, _lens_veto, _structural_veto
 from pool_capture import _capture_case, _capture_pool_member
 from candidate_cases import (_consensus_winners, _evaluate_candidate, _failed_a_project_check,
                              _make_self_test, _trusted_oracle)
@@ -531,6 +531,16 @@ def _evaluate_probe(ctx, probe, _task):
     return probe_result, None
 
 
+def _first_reply_is_hard(ctx, probe):
+    """True when the first reply needs other candidates: V3's check of it
+    failed, the caller's gates refused it, its score is below the deliver
+    threshold, or one of the two name checks of the selection refuses it."""
+    reply = ctx.first_reply
+    return (not probe.passed or not reply["gates_passed"]
+            or ("score" in reply and reply["score"] < reply["deliver_threshold"])
+            or _fails_a_name_check(reply["code"], ctx.files, ctx.file_path, ctx.smoke_language))
+
+
 def _allocate(ctx, probe, diagnostic_total_candidates):
     """Phase 2: k and the thinking tier from the CxGx gate, on the probe's
     Lens scores and the clock; a diagnostic floor may raise k. Returns
@@ -539,8 +549,9 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     probe_energy_norm, probe_cx_calibrated, probe_scores = probe.energy_norm, probe.cx_calibrated, probe.scores
     # ===== PHASE 2: CxGx K ALLOCATION =====
     # The probe failed verification, so this task is not trivial: C(x)
-    # picks a base tier, G(x) escalates it, and k never drops below the
-    # gate's k=3 floor.
+    # picks a base tier, G(x) escalates it, and the gate never gives less
+    # than its k=3 floor. Only a first reply that is not hard skips the gate:
+    # it gets k=1.
     #
     # On the live path the proxy's V3 bridge abandons this call at its
     # cap (ATLAS_V3_TIMEOUT, default 300s, and at most half the session's
@@ -552,7 +563,19 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     # budget can actually generate. The floor is not budget-dependent.
     check_client()
     emit("phase2", "Allocating compute budget...")
-    if _start_stage(ctx, "allocation"):
+    if not _start_stage(ctx, "allocation"):
+        # The gate's own floor, with no score and no clock in it.
+        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
+                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+                                     reason="switched off")
+    elif ctx.first_reply is not None and not _first_reply_is_hard(ctx, probe):
+        # The first reply passes each check that can remove it, and no candidate
+        # of this request has a score. The selection then takes the lowest
+        # index, which is the first reply, whatever V3 generates.
+        alloc = cxgx_gate.Allocation(k=1, tier=cxgx_gate.FLOOR_TIER,
+                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+                                     reason="the first reply is not hard")
+    else:
         alloc = cxgx_gate.allocate(
             cx_normalized=probe_energy_norm,
             cx_calibrated=probe_cx_calibrated,
@@ -562,11 +585,6 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
             remaining_ms=ctx.remaining_ms(),
             observed_llm_call_ms=getattr(llm, "avg_call_ms", 0.0),
         )
-    else:
-        # The gate's own floor, with no score and no clock in it.
-        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
-                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
-                                     reason="switched off")
     k, budget_tier = alloc.k, alloc.tier
     bf_tier = budget_tier
     # Diagnostic floor: raises the pool, never lowers it, and leaves the

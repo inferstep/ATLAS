@@ -92,6 +92,35 @@ def _lens_veto(passing, emit):
     return passing
 
 
+def _fails_a_name_check(code, files, file_path, smoke_language):
+    """True when the structural veto or the call-graph veto would refuse this
+    code. It marks nothing and emits nothing: the allocation asks it before
+    the vetoes run. A check that cannot run refuses nothing."""
+    if smoke_language not in ("python", "py"):
+        return False
+    struct = symbols.structural_score(symbols.build_project_symbols(files or {}), code)
+    if _has_unresolved_call(struct):
+        return True
+    return bool(files and file_path and _unresolved_in_graph(file_path, code, files))
+
+
+def _has_unresolved_call(struct):
+    """The structural veto's rule, on one structural_score result."""
+    return bool(struct.get("ok") and struct.get("n_unresolved", 0) >= 1)
+
+
+def _unresolved_in_graph(file_path, code, files):
+    """The call-graph veto's rule: the direct calls of the code that resolve
+    to no in-scope definition. Empty when the check cannot run."""
+    try:
+        from graph import unresolved_calls
+        res = unresolved_calls(file_path, code, files, strict=True)
+    except Exception as cge:
+        print(f"  [call_graph] check skipped: {cge}", flush=True)
+        return []
+    return res.get("unresolved", []) if res.get("ok") else []
+
+
 def _structural_veto(passing, files, smoke_language, emit):
     """GH #39 point 1: for Python, a sandbox-passing candidate with a direct
     call that resolves to nothing is vetoed. Returns the candidates kept."""
@@ -136,7 +165,7 @@ def _keep_structurally_resolved(passing, files, emit):
     kept = []
     for c in passing:
         struct = symbols.structural_score(project_symbols, c.get("code", ""))
-        if struct.get("ok") and struct.get("n_unresolved", 0) >= 1:
+        if _has_unresolved_call(struct):
             # Same contract as the lens veto: vetoed = failing.
             c["passed"] = False
             c["vetoed_by"] = "structural"
@@ -190,34 +219,20 @@ def _call_graph_veto(passing, files, file_path, smoke_language, emit):
     if passing and files and file_path and smoke_language not in ("python", "py"):
         print(f"  [call_graph] veto skipped: {smoke_language} is not Python", flush=True)
     elif passing and files and file_path:
-        try:
-            from graph import unresolved_calls
-            _cg_on = True
-        except Exception as cge:
-            print(f"  [call_graph] veto unavailable: {cge}", flush=True)
-            _cg_on = False
-        if _cg_on:
-            passing = _prune_unresolved_calls(passing, files, file_path, unresolved_calls, emit)
+        passing = _prune_unresolved_calls(passing, files, file_path, emit)
     return passing
 
 
-def _prune_unresolved_calls(passing, files, file_path, unresolved_calls, emit):
+def _prune_unresolved_calls(passing, files, file_path, emit):
     """The call-graph veto's resolution of each candidate; it marks and
     drops the unresolved ones only when at least one candidate survives."""
     cg_kept, cg_vetoed = [], []
     for c in passing:
-        try:
-            res = unresolved_calls(
-                file_path, c.get("code", ""), files, strict=True)
-        except Exception as cge:
-            print(f"  [call_graph] veto skipped for cand {c.get('index')}: {cge}",
-                  flush=True)
+        unresolved = _unresolved_in_graph(file_path, c.get("code", ""), files)
+        if unresolved:
+            cg_vetoed.append((c, unresolved))
+        else:
             cg_kept.append(c)
-            continue
-        if res.get("ok") and res.get("unresolved"):
-            cg_vetoed.append((c, res["unresolved"]))
-            continue
-        cg_kept.append(c)
     if cg_kept:  # only prune when at least one candidate survives
         # Marking happens only when the prune actually applies —
         # the conservative all-vetoed case keeps the full set
