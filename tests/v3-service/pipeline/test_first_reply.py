@@ -96,9 +96,9 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
     assert response["candidates_tested"] == 1
-    # V3 checked nothing, so it sends no record that a V3 verifier accepted the bytes.
+    # V3 only parsed the reply, so it sends no record that a V3 verifier accepted the bytes.
     assert response["evidence"] is None
-    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply and made no evidence record"
     assert stage_outcomes(frames) == {
         **{name: "not reached" for name in STAGES},
         "probe": "the first reply was supplied", "early_exit": "ran"}
@@ -116,7 +116,7 @@ def test_an_empty_first_reply_that_leaves_stays_empty(flow):
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
     assert response["evidence"] is None
-    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply and made no evidence record"
 
 
 @pytest.mark.parametrize("stages", [{}, {"early_exit": False}], ids=["early exit on", "early exit off"])

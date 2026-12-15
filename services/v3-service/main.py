@@ -480,7 +480,7 @@ class V3Handler(BaseHTTPRequestHandler):
                                       passed, consensus by agreement alone,
                                       incumbent when the caller's own bytes
                                       held (code is then those bytes),
-                                      first_reply when it left unchecked,
+                                      first_reply when it left on the first-reply exit,
                                       no_replacement when only the old file passed (code "")
             candidates_tested: int
             winning_score: float
@@ -647,7 +647,7 @@ class V3Handler(BaseHTTPRequestHandler):
         the evidence envelope."""
         # If baseline code was provided and pipeline didn't produce anything better,
         # use the baseline
-        # An empty first reply that left unchecked stays empty: the caller gets its own bytes.
+        # An empty first reply that left on the first-reply exit stays empty: the caller gets its own bytes.
         keeps_empty_code = result.get("phase_solved") in ("no_replacement", "first_reply")
         if not result.get("code") and baseline_code and not keeps_empty_code:
             result["code"] = baseline_code
@@ -661,7 +661,7 @@ class V3Handler(BaseHTTPRequestHandler):
         # the gap is visible instead of silent.
         evidence_envelope, evidence_unavailable = None, ""
         if result.get("phase_solved") == "first_reply":
-            evidence_unavailable = "the first-reply exit delivered the reply with no V3 check"
+            evidence_unavailable = "the first-reply exit delivered the reply and made no evidence record"
         elif result.get("phase_solved") == "no_replacement":
             evidence_unavailable = "no_replacement: no candidate other than the old file passed"
         try:

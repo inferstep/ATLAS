@@ -165,7 +165,7 @@ class V3PipelineService:
                 a stage_ran or stage_skipped event for each stage.
             first_reply: The model's own reply, as main.check_first_reply
                 reads it. A reply that passed its gates with a score at or
-                above the deliver threshold leaves at once, unchecked
+                above the deliver threshold, and parses if it is Python, leaves
                 (_exit_with_first_reply); otherwise its code is candidate 1
                 in place of the probe. With it, baseline_code is no
                 candidate, and a run that ends on no code or on the
