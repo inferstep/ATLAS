@@ -134,3 +134,59 @@ python3 scripts/research/python_write_replay.py forms --seeds 1040 1041 --manife
 `score` must print the tables that the two source reports give. This shows that the rows are the published rows.
 
 No later commit changes a rule of this registration. If a fault of the script makes a change necessary, the report names the change and its reason, and the count runs again.
+
+## Results
+
+Added on 2026-12-15, after the count. No registered rule changed, and the script has no change after the registration.
+
+| Event | Time (UTC) |
+| --- | --- |
+| Registration commit `59034c2d` | 2026-12-15 17:50:41 |
+| Start of the count | 2026-12-15 17:51:00 |
+| End of the count | 2026-12-15 17:51:39 |
+
+- The count ran on the development server with the scripts of the registration commit `59034c2d93074e362f0caa26333489642fa5ddf2`. `forms` ran one time.
+- Before the count, the private request list had the SHA-256 `262d9acd3783517576d89b1e83fdae9e8ad63d1851485c5eb953df30b2cfa044`,
+  and the private joined rows had the SHA-256 `4f14bb55645ebadf7abf8d3cbf06d484faf1398efc4db0abf1158302bc421465`. These are the registered values.
+- Before the count, `--self-check` passed. `score` printed the same text as the score output that the selection of the model file recorded for the same joined rows.
+- After the count, the same scripts ran `score` on the rows file of the repeat. They printed the same text as the recorded score output of the repeat.
+
+`forms` printed these two tables:
+
+| Arm | Replies | Engine error | Output limit | Empty reply | Call at the output limit | Invalid call | Unknown tool | Invalid form |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| control | 202 | 0 | 20 | 17 | 4 | 5 | 0 | 22 |
+| replacement-file | 202 | 0 | 20 | 14 | 6 | 6 | 0 | 20 |
+| newest-file | 202 | 0 | 24 | 18 | 6 | 6 | 0 | 24 |
+
+| Comparison with the control | Difference | Lower bound | Upper bound | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| replacement-file | +0.0099 | -0.0479 | +0.0707 | NO DIFFERENCE SHOWN |
+| newest-file | -0.0099 | -0.0745 | +0.0536 | NO DIFFERENCE SHOWN |
+
+The registered outcome is the outcome of the primary line, `newest-file`: **NO DIFFERENCE SHOWN**. Row 4 of the decision rule applied:
+
+- The two arms together have 46 replies with an invalid form. The floor is 20, so row 1 does not apply.
+- The lower bound is below 0 and the upper bound is above 0, so rows 2 and 3 do not apply.
+
+The interval cannot exclude a share of the selected file that is up to 5.4 points lower than the share of the superseded file, or up to 7.5 points higher.
+Thus this count neither supports nor contradicts H1 for this measure. It does not show that the two shares are equal.
+
+### Observations
+
+- The share of replies with an invalid form is 10.9 % for the superseded file (22 of 202), 9.9 % for the replacement file (20 of 202) and 11.9 % for the selected file (24 of 202).
+- Most replies with an invalid form are empty replies: 17 of 22, 14 of 20 and 18 of 24.
+- The other replies with an invalid form have an invalid call: 5, 6 and 6. All of them except one, of the superseded file, also stopped at the output limit.
+  This follows from the table, because an empty reply has no call.
+- No reply called an unknown tool.
+
+### Established causes
+
+- None. The registered rule shows no difference between the files, and this count did not test a cause of the empty replies or of the invalid calls.
+
+### Hypotheses
+
+- The fault of the superseded file possibly changes the text inside a call, but not the form of the call. The repeat found many Python writes that do not parse with this file, and this count finds no difference in the form. No test compared the two directly.
+- The output limit possibly causes most of the empty replies, for example when the reasoning of the model uses all the tokens.
+  The replies at the output limit with no call (16, 14 and 18) are near the empty replies (17, 14 and 18). The tables do not show if they are the same replies.
+- A smaller effect of the model file on the form is possible. These 606 replies cannot show it.
