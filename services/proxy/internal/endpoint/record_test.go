@@ -215,6 +215,109 @@ func checkLargeCompleteReply(t *testing.T, checked bool) {
 	}
 }
 
+// flushCancel cancels the request when the client gets the [DONE] frame. Such a client may close the connection after it.
+type flushCancel struct {
+	*httptest.ResponseRecorder
+	cancel context.CancelFunc
+}
+
+func (w flushCancel) FlushError() error {
+	w.Flush()
+	if strings.Contains(w.Body.String(), "data: [DONE]") {
+		w.cancel()
+	}
+	return nil
+}
+
+// A client that leaves after a complete reply keeps its turn open after a reply with tool calls.
+func TestRecordKeepsTheTurnOfAClientThatLeavesAfterTheReply(t *testing.T) {
+	for _, checked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("checked=%t", checked), func(t *testing.T) { checkClientLeavesAfterTheReply(t, checked) })
+	}
+}
+
+func checkClientLeavesAfterTheReply(t *testing.T, checked bool) {
+	dataDir := t.TempDir()
+	usage := openai.Usage{PromptTokens: 10, CompletionTokens: 4, TotalTokens: 14}
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{FormChecks: checked, Sessions: store}, func(call int, _ *http.Request) (*http.Response, error) {
+		if call == 1 {
+			return wireResponse(200, engineWire(t, readCall, "tool_calls", usage, true)), nil
+		}
+		return wireResponse(200, engineWire(t, finalAnswer, "stop", usage, true)), nil
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := flushCancel{httptest.NewRecorder(), cancel}
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, chatPath, bytes.NewReader(recordRequest(t, true, "Read main.go.", 0)))
+	req.Header.Set("Authorization", "Bearer client")
+	x.handler.ServeHTTP(first, req)
+	if got := readClient(t, first.Body.String(), true); got.finish != "tool_calls" {
+		t.Fatalf("client finish %q, want tool_calls", got.finish)
+	}
+
+	second := x.post(recordRequest(t, true, "Read main.go.", 1))
+	if second.Code != http.StatusOK {
+		t.Fatalf("second request: status %d", second.Code)
+	}
+
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != "not_verified" {
+		t.Fatalf("saved turns %+v, want one not_verified turn", turns)
+	}
+	events := eventSummaries(turns[0].Events)
+	complete := 0
+	for _, event := range events {
+		if event == "request complete" {
+			complete++
+		}
+	}
+	if complete != 2 {
+		t.Fatalf("saved events %q, want two complete requests", events)
+	}
+	if slices.Contains(events, "request client_gone") {
+		t.Fatalf("saved events %q, want no client_gone request", events)
+	}
+}
+
+// cancelOnClose is an engine reply whose body cancels the request when the endpoint closes it after reading.
+type cancelOnClose struct {
+	io.Reader
+	cancel context.CancelFunc
+}
+
+func (b cancelOnClose) Close() error {
+	b.cancel()
+	return nil
+}
+
+// A client that leaves before the endpoint writes gets no reply. Its turn stops.
+func TestRecordStopsTheTurnOfAClientThatLeavesBeforeTheWrite(t *testing.T) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, Sessions: store}, func(int, *http.Request) (*http.Response, error) {
+		reply := engineWire(t, finalAnswer, "stop", openai.Usage{}, false)
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: cancelOnClose{strings.NewReader(reply), cancel}}, nil
+	})
+
+	w, done := startFormStream(ctx, x.handler, recordRequest(t, false, "Read main.go.", 0))
+	<-done
+
+	if w.Body.Len() != 0 {
+		t.Fatalf("client body %q, want none", w.Body.String())
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || turns[0].Summary["outcome"] != "stopped" {
+		t.Fatalf("saved turns %+v, want one stopped turn", turns)
+	}
+	if events := eventSummaries(turns[0].Events); !slices.Contains(events, "request client_gone") {
+		t.Fatalf("saved events %q, want request client_gone", events)
+	}
+}
+
 // requestSpans gives each request record as "<span id> in <parent span id>".
 func requestSpans(events []wire.Envelope) []string {
 	var spans []string
