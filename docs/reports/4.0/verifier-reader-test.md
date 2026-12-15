@@ -2,6 +2,7 @@
 
 Date 2026-12-12. Issue #1152. Part 3c, sections 3c.7 and 3c.10. Part 5, experiment L3.
 Changed on 2026-12-14, before the first run: the model file.
+Amended on 2026-12-15, before the first run: [the machine](#amendment-before-the-first-run-a-rented-machine).
 This document fixes the data, the readers, the measures, the limits and the decisions of one held-out test.
 It merges before the first held-out score. No held-out score exists at the date of this document.
 The work for this document used the central processing unit (CPU) of the development server only. Graphics processing unit (GPU) hours were 0.
@@ -279,3 +280,26 @@ The final measure of a mechanism is the task result against the unmodified model
 
 [The README of the evaluation scripts](../../../scripts/eval/README.md) gives the three commands.
 `tests/e2e/test_verifier_reader_test.py` tests a gain, no gain, a tie, the mean of both orders, and the refusal of a development task.
+
+## Amendment before the first run: a rented machine
+
+Added on 2026-12-15, before the first read of this test. It changes no reader, no question, no measure, no limit and no decision.
+
+The complete test runs on one rented machine, not on the development server. The reason is that other registered tests use the card of the development server.
+
+| Property | Value |
+|---|---|
+| Card | One NVIDIA GeForce RTX 5060 Ti, 16,311 MiB, power limit 180 W |
+| Driver | 580.95.05 |
+| Host number and machine number at the rental service | 79466 and 23867 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+
+- [The check of a rented machine](rented-gpu-worker-check.md) compared 28 replies of the first rented machine with the development server. All 28 were equal.
+- This machine answered the two proof requests of that check on 2026-12-15 at 19:55 UTC. Both replies are equal to those of the development server.
+- The times of this test describe this machine only. The report does not compare them with the development server.
+- Each limit of the run also applies to this machine: the 6 GPU hours, the 120 minutes of a booking, `nvidia-smi` as the first command, no restart, and at most one file of another model on the disk.
+- The machine gets a copy of the held-out input file, of the first 20 development tasks, and of the 1,048 labelled requests of experiment L3 with their label file.
+  So these texts go to a rented host. The data is deleted before the machine is destroyed.
+- The 20 development tasks have 74 runs. Their questions are equal to the questions from the full development input file.
+- The original input files and a checked copy of each score file stay on the development server.
+- If the machine is lost after the first held-out score, the test does not continue on a different machine without a new amendment.
