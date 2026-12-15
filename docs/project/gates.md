@@ -1313,6 +1313,12 @@ needs no change.
    repository, where no model is. Docker says where the usual model server
    takes its models from:
    `echo "ATLAS_MODELS_DIR=$(docker inspect atlas-llama-server-1 --format '{{range .Mounts}}{{if eq .Destination "/models"}}{{.Source}}{{end}}{{end}}')" >> ~/atlas-nightly/nightly.env`
+   On the development server the nightly does not take the folder of the usual
+   install. Its ATLAS_MODELS_DIR is `/srv/atlas-models`, which holds the model
+   file that the 4.0 tests selected (see
+   [model-file-selection.md](../reports/4.0/model-file-selection.md)). That
+   folder has no steering vector, so the model server of the nightly runs
+   without one.
    Then the folder of the lens's files, as a full path, for the same
    reason: the run's own copy of the repository has no `cost_field.pt`
    (git leaves it out), so a lens that reads that copy cannot score. Docker
