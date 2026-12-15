@@ -52,12 +52,13 @@ MODEL_HASH_CONTEXT_RE = re.compile(
 NON_ARTIFACT_CLAUSE_RE = re.compile(
     r"(?:calibration manifest|input manifest|manifest of|private request list|private rows|private result|"
     r"engine log|error reply|entrypoint|committed script|replacement suite|suite file|script of|"
-    r"tensor data|chat template)",
+    r"tensor data|^(?!.*\.jinja\b).*chat template)",  # a .jinja template file stays in scope
     re.IGNORECASE,
 )
 
 TABLE_SEPARATOR_RE = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
 SENTENCE_END_RE = re.compile(r"[.!?;]\s*$")
+LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
 
 PLACEHOLDER_MODELS = {"model.gguf", "ATLAS_MODEL_NAME.gguf"}
 LOCAL_DIR_PREFIXES = {
@@ -208,21 +209,35 @@ def _extract_line_identifiers(line: str, table_kind: str, wrapped_kind: str) -> 
     return items
 
 
-def extract_artifact_identifiers(text: str) -> list[tuple[str, str]]:
+def _wrapped_kinds(lines: list[str]) -> list[str]:
+    """Return the digest kind that each Markdown line inherits from an unfinished label on the line before it."""
+    kinds: list[str] = []
+    wrapped_kind = ""
+    in_fence = False
+    for line in lines:
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+        if _is_table_row(line.strip()) or LIST_ITEM_RE.match(line):
+            wrapped_kind = ""
+        kinds.append(wrapped_kind)
+        wrapped_kind = "" if in_fence else _next_wrapped_kind(line, wrapped_kind)
+    return kinds
+
+
+def extract_artifact_identifiers(text: str, markdown: bool) -> list[tuple[str, str]]:
     """Extract unique (kind, identifier) pairs for container images and model files in text."""
     items = _extract_global_identifiers(text)
     lines = text.splitlines()
+    # Only Markdown prose wraps a label onto the next line; code fences and scripts do not.
+    wrapped_kinds = _wrapped_kinds(lines) if markdown else [""] * len(lines)
     table_kind = ""
-    wrapped_kind = ""
     for index, line in enumerate(lines):
         if _is_table_row(line.strip()):
-            wrapped_kind = ""
             if index + 1 < len(lines) and TABLE_SEPARATOR_RE.match(lines[index + 1]):
                 table_kind = _hash_context_kind(line)
         else:
             table_kind = ""
-        items.extend(_extract_line_identifiers(line, table_kind, wrapped_kind))
-        wrapped_kind = _next_wrapped_kind(line, wrapped_kind)
+        items.extend(_extract_line_identifiers(line, table_kind, wrapped_kinds[index]))
     return list(dict.fromkeys(items))
 
 
@@ -237,7 +252,7 @@ def find_unlisted_artifacts(documents: dict[str, str], registry_text: str) -> li
     """Return a human-readable error line for each artifact identifier missing from registry_text."""
     missing: list[str] = []
     for label, text in sorted(documents.items()):
-        for kind, identifier in extract_artifact_identifiers(text):
+        for kind, identifier in extract_artifact_identifiers(text, label.endswith(".md")):
             if not _contains_identifier(registry_text, identifier):
                 missing.append(f"{label}: unlisted {kind} '{identifier}'")
     return missing
@@ -427,3 +442,61 @@ def test_non_artifact_row_in_model_table_passes():
     missing = find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY)
     assert any(model_digest in line for line in missing), missing
     assert not any(engine_digest in line for line in missing), missing
+
+
+def test_checksum_in_next_list_item_passes():
+    digest = "8888" * 16
+    synthetic = {
+        "docs/reports/4.0/list.md": (
+            "- Model file: `gemma-4-12b-it-Q4_K_M.gguf`\n"
+            f"- Suite fingerprint: `{digest}`\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_checksum_on_next_script_line_passes():
+    digest = "9999" * 16
+    synthetic = {
+        "scripts/eval/example.py": (
+            'MODEL_FILE = "gemma-4-12b-it-Q4_K_M.gguf"\n'
+            f'SUITE = "{digest}"\n'
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_checksum_on_next_line_in_code_fence_passes():
+    digest = "aaaa" * 16
+    synthetic = {
+        "docs/reports/4.0/fence.md": (
+            "```sh\n"
+            "docker run -v x:/models/gemma-4-12b-it-Q4_K_M.gguf \\\n"
+            f"  --suite {digest}\n"
+            "```\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
+
+
+def test_unlisted_checksum_of_chat_template_file_fails():
+    digest = "bbbb" * 16
+    synthetic = {
+        "docs/reports/4.0/template.md": (
+            f"The SHA-256 of the chat template file `chat_template.jinja` is `{digest}`.\n"
+        )
+    }
+    missing = find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY)
+    assert any("docs/reports/4.0/template.md" in line and digest in line for line in missing), missing
+
+
+def test_checksum_after_wrapped_non_artifact_line_passes():
+    digest = "cccc" * 16
+    synthetic = {
+        "docs/reports/4.0/chain.md": (
+            "The model run wrote the\n"
+            "engine log, saved as\n"
+            f"`{digest}`.\n"
+        )
+    }
+    assert find_unlisted_artifacts(synthetic, SAMPLE_REGISTRY) == []
