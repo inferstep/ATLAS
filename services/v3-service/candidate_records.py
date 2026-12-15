@@ -120,7 +120,7 @@ def _ensure_delivered_evidence(result, *, file_path, problem, parse_only=False):
     `passed=true` sits on evidence that is not closure-eligible, the envelope
     says so plainly rather than hiding the contradiction.
     """
-    # The first-reply exit checked nothing, so it gets no record.
+    # The first-reply exit gets no record: V3 at most parsed the reply.
     if not result or result.get("phase_solved") == "first_reply":
         return
     code = result.get("code") or ""

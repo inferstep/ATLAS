@@ -9,7 +9,8 @@ runs the noted command, and never a group of 1 or less or its own: a wrong note 
 
 The lock is also the lock of the graphics card: scripts/nightly_run.py takes <queue>/lock itself (its --queue) before
 it uses the card, so a queued job never holds the card beside a nightly or smoke run. Its timer starts it directly,
-not through this queue: run through the queue, it would find the lock held by the queue itself and run nothing.
+not through this queue. A run that is itself the command of the job that holds the lock (a night started by hand
+through a card booking) finds that with this_run_is_the_holder below, and uses the card under the job's lock.
 A night of nightly_run.py waits for the lock with wait_for_the_lock below, so it asks a job to yield as the nightly
 does here; it never stops a job itself, and when the job has not yielded in its wait it skips the night.
 
@@ -179,6 +180,14 @@ def leader_command(group: int) -> list | None:
     except OSError:
         return None
     return [part.decode("utf-8", "replace") for part in raw.split(b"\0")[:-1]]
+
+
+def this_run_is_the_holder(queue: Path) -> bool:
+    """True when the holder's note names this process's own group, and that group's leader runs the noted command:
+    this run is the queued job's own command, so it uses the card under the job's lock. It only reads."""
+    holder = read_note(queue)
+    own_group = os.getpgrp()
+    return holder.get("process_group") == own_group and leader_command(own_group) == holder.get("command")
 
 
 def stop_the_holder(holder: dict, kill=os.killpg) -> str:

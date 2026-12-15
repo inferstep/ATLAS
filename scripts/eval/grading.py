@@ -15,6 +15,7 @@ TIMEOUT_EXIT = 124  # what coreutils `timeout` exits with
 KILLED_EXIT = 137   # what it exits with after the kill signal
 KILL_AFTER_S = 5    # a grader that does not stop at its time limit gets the kill signal after this
 OUTPUT_CAP = 1_000_000  # characters of grader output kept per session
+START_AND_REMOVAL_S = 300  # docker can need 90 s to start a container and 30 s to remove it under a disk write load
 
 
 class GraderState(str, Enum):
@@ -121,7 +122,7 @@ def run_grader(task, copy: Path, image: str, run) -> Grade:
     try:
         # errors="replace": a grader that prints bytes that are not text is still graded
         p = run(grader_argv(task, copy, image), capture_output=True, text=True, errors="replace",
-                timeout=task.grader_timeout_s + KILL_AFTER_S + 60)
+                timeout=task.grader_timeout_s + KILL_AFTER_S + START_AND_REMOVAL_S)
     except subprocess.TimeoutExpired:
         not_removed = remove_container(copy.parent.name, run)
         return Grade(GRADER_ERROR, f"the grader container outlived {task.grader_timeout_s} s{not_removed}")

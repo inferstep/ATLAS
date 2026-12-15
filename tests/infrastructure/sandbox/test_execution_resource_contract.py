@@ -355,14 +355,18 @@ def test_the_wait_for_a_command_that_never_ends_is_bounded(small, monkeypatch):
 
 
 # Each case sleeps a number of seconds of its own, so its processes can be
-# counted apart from those of any other case.
+# counted apart from those of any other case. The numbers are unique per run:
+# another run of these cases on the same host must not count in.
+MARKER_BASE = 17000 + (os.getpid() % 900) * 10
+
+
 @needs_proc
 @pytest.mark.parametrize("script, secs", [
-    pytest.param("(sleep %d &) ; exit 0", 4211, id="subshell background"),
-    pytest.param("bash -c 'sleep %d &' ; exit 0", 4212, id="double fork"),
-    pytest.param("setsid sleep %d </dev/null >/dev/null 2>&1 & exit 0", 4213, id="explicit setsid"),
-    pytest.param("nohup sleep %d >/dev/null 2>&1 & disown; exit 0", 4214, id="nohup disown"),
-    pytest.param("python3 -c \"import subprocess;subprocess.Popen(['sleep','%d'])\"", 4215,
+    pytest.param("(sleep %d &) ; exit 0", MARKER_BASE + 1, id="subshell background"),
+    pytest.param("bash -c 'sleep %d &' ; exit 0", MARKER_BASE + 2, id="double fork"),
+    pytest.param("setsid sleep %d </dev/null >/dev/null 2>&1 & exit 0", MARKER_BASE + 3, id="explicit setsid"),
+    pytest.param("nohup sleep %d >/dev/null 2>&1 & disown; exit 0", MARKER_BASE + 4, id="nohup disown"),
+    pytest.param("python3 -c \"import subprocess;subprocess.Popen(['sleep','%d'])\"", MARKER_BASE + 5,
                  id="grandchild via python"),
 ])
 def test_nothing_the_command_started_outlives_the_request(small, script, secs):

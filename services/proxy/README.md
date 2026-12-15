@@ -49,6 +49,8 @@ With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model w
 The model reply must pass the form checks first. The endpoint sends the calls of one reply in their order.
 When V3 returns a different file, the endpoint puts that file in the same tool call and checks the reply again.
 The client gets one reply. A failure of V3 never fails the chat request: the client then gets the reply of the model.
+With no verifier score, the service makes new candidates on a first request only for a file that fails one of its checks.
+For example, the file does not parse, drops a top-level name of the old file, or calls a name that nothing defines.
 The endpoint sends no request to V3 for text, for other tools, for a file that is not code and for a code file
 with fewer than 10 lines. It sends none for an edit when the messages do not show the text of the file.
 When a reply changes one file two times or more, V3 gets only the last change.

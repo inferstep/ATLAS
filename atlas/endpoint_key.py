@@ -3,6 +3,7 @@
 import contextlib
 import os
 import secrets
+import shlex
 import stat
 import tempfile
 from pathlib import Path
@@ -21,19 +22,21 @@ def _check_directory(directory: Path) -> None:
     if status.st_mode & ~stat.S_ISGID == (stat.S_IFDIR | 0o700):
         return
     problem = f"{directory} must be a private directory with mode 0700."
+    folder = shlex.quote(str(directory))
     if not hasattr(os, "getuid"):  # non-POSIX host: it has no owner to compare and no chmod fix
         raise PermissionError(problem)
     if status.st_uid == os.getuid():
-        raise PermissionError(f"{problem} Fix: chmod 700 {directory}")
+        raise PermissionError(f"{problem} Fix: chmod 700 {folder}")
     # Docker makes a folder it bind-mounts as root when the folder does not exist yet.
     raise PermissionError(f"{problem} It belongs to uid {status.st_uid}. "
-                          f"Fix: sudo chown -R {os.getuid()}:{os.getgid()} {directory} && chmod 700 {directory}")
+                          f"Fix: sudo chown -R {os.getuid()}:{os.getgid()} {folder} && chmod 700 {folder}")
 
 
 def read_key(path: Path) -> str:
     _check_directory(path.parent)
     if path.lstat().st_mode != (stat.S_IFREG | 0o600):
-        raise PermissionError(f"{path} must be a regular file with mode 0600")
+        raise PermissionError(f"{path} must be a regular file with mode 0600. "
+                              f"Fix: chmod 600 {shlex.quote(str(path))}")
     value = path.read_bytes()
     if not value or not all(33 <= byte <= 126 for byte in value):
         raise ValueError(f"Invalid key in {path}. Run `atlas key --new`.")

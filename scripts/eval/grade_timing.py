@@ -26,18 +26,18 @@ def timed_grade(task, workspace: Path, image: str, run=subprocess.run, popen=sub
     streams = []
 
     def timed_run(argv, **kwargs):
-        if argv[:2] != ["docker", "run"]:
-            return run(argv, **kwargs)  # the removal of a container that outlived its limit
-        name = argv[argv.index("--name") + 1]
-        # --since replays an event that occurs before the stream connects.
-        streams.append(popen(["docker", "events", "--since", f"{clock() - 1:.3f}",
-                              "--filter", f"container={name}", "--filter", "event=start",
-                              "--filter", "event=die", "--format", EVENT_FORMAT],
-                             stdout=subprocess.PIPE, text=True))
-        at["call"] = clock()
+        if argv[:2] == ["docker", "run"]:
+            name = argv[argv.index("--name") + 1]
+            # --since replays an event that occurs before the stream connects.
+            streams.append(popen(["docker", "events", "--since", f"{clock() - 1:.3f}",
+                                  "--filter", f"container={name}", "--filter", "event=start",
+                                  "--filter", "event=die", "--format", EVENT_FORMAT],
+                                 stdout=subprocess.PIPE, text=True))
+            at["call"] = clock()
         try:
             return run(argv, **kwargs)
         finally:
+            # After a time limit, the harness calls docker rm: its return replaces that of docker run.
             at["return"] = clock()
 
     at["begin"] = clock()

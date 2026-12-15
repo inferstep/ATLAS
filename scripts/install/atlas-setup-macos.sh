@@ -357,9 +357,8 @@ Install prefix:      $PREFIX
 Next steps:
   1. atlas init                                       # wizard writes .env (picks Metal hybrid)
   2. ATLAS_MACOS_PREFIX="$PREFIX" ./scripts/install/atlas-llama-macos.sh  # start native llama-server
-  3. docker compose -f docker-compose.yml \\
-                    -f deploy/compose/docker-compose.macos.yml up -d # start proxy + v3 + lens + sandbox
-  4. atlas doctor                                     # verify install health
+  3. atlas serve                                      # in a second terminal: start the endpoint and show the connection data
+  4. atlas doctor                                     # in a third terminal: verify install health
   5. atlas                                            # show the endpoint state and the commands
 
 If anything in steps 2-5 fails, see docs/guides/SETUP_MACOS.md § Troubleshooting.

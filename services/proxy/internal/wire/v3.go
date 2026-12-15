@@ -45,10 +45,10 @@ type V3GenerateRequest struct {
 	// is uncapped.
 	BudgetMs int64 `json:"budget_ms,omitempty"`
 	// FirstReply is the model's own reply with its gate result. A reply that
-	// passed its gates with a score at or above the deliver threshold comes
-	// back unchecked, with phase_solved "first_reply"; any other reply is
-	// candidate 1 in place of V3's probe. nil sends no field. The 3.x
-	// callers never set it.
+	// passed its gates with a score at or above the deliver threshold, and
+	// parses if it is Python, comes back with phase_solved "first_reply"; any
+	// other reply is candidate 1 in place of V3's probe. nil sends no field.
+	// The 3.x callers never set it.
 	FirstReply *V3FirstReply `json:"first_reply,omitempty"`
 	// Turn asks for a later turn: the stage to start at and the failed
 	// attempts of the turn, oldest first. A request has FirstReply or Turn,

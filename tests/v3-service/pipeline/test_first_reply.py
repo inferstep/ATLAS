@@ -16,6 +16,7 @@ import pytest
 
 import adapters
 import scoring
+import symbols
 from stage_telemetry import STAGES
 import test_stage_switches
 
@@ -28,6 +29,8 @@ FIXTURE = Path(__file__).resolve().parents[3] / "services" / "v3-service" / "tes
 TASK = "Print the total of the numbers on stdin."
 # Python that does not parse. The gates and the score of a reply below pass it.
 NO_PARSE_PY = "total = = 1\n"
+# The flow fixture replaces this check. A test of the name checks puts it back.
+REAL_STRUCTURAL_SCORE = symbols.structural_score
 
 
 @pytest.fixture
@@ -93,9 +96,9 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
     assert response["candidates_tested"] == 1
-    # V3 checked nothing, so it sends no record that a V3 verifier accepted the bytes.
+    # V3 only parsed the reply, so it sends no record that a V3 verifier accepted the bytes.
     assert response["evidence"] is None
-    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply and made no evidence record"
     assert stage_outcomes(frames) == {
         **{name: "not reached" for name in STAGES},
         "probe": "the first reply was supplied", "early_exit": "ran"}
@@ -113,7 +116,7 @@ def test_an_empty_first_reply_that_leaves_stays_empty(flow):
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
     assert response["evidence"] is None
-    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply with no V3 check"
+    assert response["evidence_unavailable_reason"] == "the first-reply exit delivered the reply and made no evidence record"
 
 
 @pytest.mark.parametrize("stages", [{}, {"early_exit": False}], ids=["early exit on", "early exit off"])
@@ -219,3 +222,116 @@ def test_a_bad_first_reply_is_refused(recorded, first_reply):
     assert "invalid first_reply" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
     assert recorded.lens_calls == []
+
+
+def allocated_k(frames):
+    """The k of the phase2_allocated event of the stream."""
+    [allocated] = [event for kind, event in frames if kind == "progress" and event["stage"] == "phase2_allocated"]
+    return allocated["data"]["k"]
+
+
+@pytest.mark.parametrize("file_path, first_reply, stages, parse_status", [
+    ("solution.py", {"code": 'print("total")\n', "gates_passed": True}, {}, "passed"),
+    ("solution.py", json.loads(FIXTURE.read_text()), {"early_exit": False}, "passed"),
+    ("solution.go", {"code": 'package main\n\nfunc main() {}\n', "gates_passed": True}, {}, "not_checked"),
+], ids=["no score", "score at the threshold, early exit off", "no parser for the language"])
+def test_a_first_reply_that_is_not_hard_gets_no_model_call(flow, file_path, first_reply, stages, parse_status):
+    FakeEngine.code = 'print("generated")\n'
+
+    frames = post_generate(flow.url, {"file_path": file_path, "user_message": TASK,
+                                      "stages": stages, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert FakeEngine.requests == []
+    assert allocated_k(frames) == 1
+    assert response["code"] == first_reply["code"]
+    assert response["passed"] is True
+    assert response["phase_solved"] not in ("first_reply", "no_replacement")
+    assert response["candidates_tested"] == 1
+    [evidence] = response["verification_evidence"]
+    assert (evidence["verifier"], evidence["status"]) == ("parse_check", parse_status)
+
+
+@pytest.mark.parametrize("first_reply, expected_code", [
+    ({"code": 'print("total")\n', "gates_passed": True, "score": -2.0, "deliver_threshold": -1.5},
+     'print("total")\n'),
+    ({"code": 'print("total")\n', "gates_passed": False}, 'print("total")\n'),
+    ({"code": NO_PARSE_PY, "gates_passed": True}, 'print("generated")\n'),
+], ids=["score below the threshold", "gates failed", "does not parse"])
+def test_a_hard_first_reply_keeps_the_allocation_and_its_candidates(flow, first_reply, expected_code):
+    FakeEngine.code = 'print("generated")\n'
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == expected_code
+    assert response["passed"] is True
+
+
+def test_with_the_allocation_off_a_first_reply_that_is_not_hard_gets_candidates(flow):
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": 'print("total")\n', "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {"allocation": False}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert stage_outcomes(frames)["allocation"] == "switched off"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+
+
+def test_a_first_reply_that_calls_an_undefined_name_gets_candidates(flow, monkeypatch):
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": "print(total_of([1, 2]))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == FakeEngine.code
+    assert response["passed"] is True
+
+
+def test_a_first_reply_that_calls_a_name_its_project_lacks_gets_candidates(flow, monkeypatch):
+    # The wildcard import satisfies the structural check. Only the call graph sees that helpers.py has no total_of.
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    FakeEngine.code = 'print("generated")\n'
+    first_reply = {"code": "from helpers import *\nprint(total_of([1, 2]))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "project_context": {"helpers.py": "def add(a, b):\n    return a + b\n"},
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert allocated_k(frames) == 3
+    assert any(r["stage"] in ("plansearch", "divsampling") for r in FakeEngine.requests)
+    assert response["code"] == FakeEngine.code
+    assert response["passed"] is True
+
+
+def test_a_first_reply_that_calls_a_name_of_its_project_gets_no_model_call(flow, monkeypatch):
+    # The control of the two tests above: the same files, and a call that resolves.
+    monkeypatch.setattr(symbols, "structural_score", REAL_STRUCTURAL_SCORE)
+    first_reply = {"code": "from helpers import *\nprint(add(1, 2))\n", "gates_passed": True}
+
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
+                                      "project_context": {"helpers.py": "def add(a, b):\n    return a + b\n"},
+                                      "stages": {}, "first_reply": first_reply})
+
+    kind, response = frames[-1]
+    assert kind == "result"
+    assert FakeEngine.requests == []
+    assert response["code"] == first_reply["code"]
+    assert response["passed"] is True

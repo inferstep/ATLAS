@@ -709,7 +709,7 @@ When `endpoint_key` fails, the message gives the fix:
 | Fault | Fix |
 |---|---|
 | There is no key file. | Run `atlas key --new`. |
-| Other users can read the key file or its folder. | Run the `chmod 700` and `chmod 600` commands that the message shows. |
+| Other users can read the key file or its folder. | Run the `chmod` command that the message shows. |
 | Another user owns the key file or its folder. | Run the `sudo chown` command that the message shows. |
 | The key file holds an invalid key. | Run `atlas key --new`. |
 | The endpoint refuses the key (HTTP 401). | Set `ATLAS_PROXY_UID` in `.env` to the owner of the key file, then run `atlas serve` again. |

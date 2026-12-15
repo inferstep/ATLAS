@@ -177,10 +177,12 @@ def test_a_grader_that_cannot_start_has_no_verdict(tmp_path):
 def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(tmp_path):
     task = S.load_suite(make_suite(tmp_path / "s"))[0]
     calls = []
+    run_timeouts = []
 
     def docker(argv, **kw):
         calls.append(argv)
         if argv[:2] == ["docker", "run"]:
+            run_timeouts.append(kw["timeout"])
             raise subprocess.TimeoutExpired(argv, kw["timeout"])
         return subprocess.CompletedProcess(argv, 0, "", "")
 
@@ -188,6 +190,7 @@ def test_a_grader_container_that_outlives_its_time_limit_is_removed_by_its_name(
 
     assert got.grader_state == "INDETERMINATE"
     assert got.reason
+    assert run_timeouts == [365]
     run, remove = calls
     assert remove == ["docker", "rm", "-f", run[run.index("--name") + 1]]
 

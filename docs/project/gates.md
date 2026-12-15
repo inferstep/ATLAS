@@ -884,14 +884,15 @@ The first line of the report is its result:
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), the stack could not be stopped, or none of the three tasks was done (`failed: none of the three tasks was done`) |
 | `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
 | `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
 
 - A task whose change did not land is in the report and does not fail the
-  run. That number moves with the model and with chance; one night says
-  little.
+  run. A run fails when none of the three tasks was done; one or two failed
+  tasks do not fail it. That number moves with the model and with chance;
+  one night says little.
 - A skipped test fails the night, and the result gives the reasons. A
   skipped test counts as collected, so the number 37 does not show it. One
   of the tests compares the served model with the name in
@@ -931,11 +932,23 @@ The first line of the report is its result:
   look of the night's hour starts the night again. A smoke run of one
   commit does not wait. A run of another kind that needs the card goes
   through that queue, or takes the same file:
-  `flock ~/atlas-queue/lock <command>`. The
-  queue does not start the run: the run would find the lock held by the
-  queue itself. A stack that simply runs takes no lock, so
+  `flock ~/atlas-queue/lock <command>`. The timer starts the run directly,
+  not through the queue. A night or a smoke run of one commit that is itself
+  the command of the queued job that holds the lock uses the card under that
+  lock: it asks no job to yield, and its report has the line `card_lock`
+  with the job's name from the note. The run checks this with the queue's
+  note: the note has to name the run's own process group, and the leader of
+  that group has to run the noted command.
+  A stack that simply runs takes no lock, so
   the run also asks `nvidia-smi` which processes compute on the card. Where
   that tool is missing, the report says that the card was not read.
+- To start a night by hand, book the card on the development server, and
+  give the night as the booked command. The booking runs its command as a
+  development job of the queue, so the night runs under the booking's lock.
+  Without a booking tool, start the same job of the queue yourself:
+  `python3 ~/atlas-nightly/tree/scripts/server/atlas_queue.py dev --
+  ~/atlas-nightly/venv/bin/python ~/atlas-nightly/tree/scripts/nightly_run.py
+  --dir ~/atlas-nightly --python ~/atlas-nightly/venv/bin/python`.
 - Only one run of a folder goes at a time.
 - The stack of the run has no service token: the driver and the tests above
   send none. A user's install has a token when `atlas init` was run.
@@ -1291,7 +1304,7 @@ needs no change.
    above. No key and no token goes into it. From the `.env` of the usual
    install, which takes the settings of the model by their names and
    nothing else:
-   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_EMBED_POOLING|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
+   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GRAMMAR_MODE|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_EMBED_POOLING|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
    Then the folder of the model files, as a full path. With none, or with
    `./models`, the stack of the run looks inside its own copy of the
    repository, where no model is. Docker says where the usual model server

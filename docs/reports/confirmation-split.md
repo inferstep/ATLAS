@@ -417,6 +417,8 @@ The script calls `grading.copy_to_grade` and changes no argument of `docker run`
 - `removal_s`: from the die event to the return of `docker run`.
 - `cleanup_s`: the removal of the copy.
 
+A later change corrected the script for a grade that passes the outer limit of the harness. The SHA-256 in the table names the bytes of this measure. In the 2 grades with a grader error, those bytes counted the time of `docker rm -f` in `cleanup_s` (4.70 and 4.82 seconds), not in `removal_s`. With that time, the removal of these 2 grades is at most 8.3 and 9.0 seconds. The largest `start_s` plus `removal_s` is then at most 93.7 seconds, not 88.9 seconds. No decision changes, because rule a applies at 33 seconds.
+
 The run graded the hang copies of the five slow checks: 2 Go checks with a limit of 600 seconds and 3 Python checks with a limit of 120 seconds.
 It graded one copy at a time, in the order A, B, C, A, B, C. All 30 grades have a record.
 
@@ -476,7 +478,7 @@ The record of condition A shows such work: a wait share up to 30 % and short wri
 
 The plan of this measure set the rule before the run.
 
-- **a. Outer limit.** The rule applies when the largest `start_s` plus `removal_s` of a grade is 33 seconds or more. The largest value is 88.9 seconds, in condition C. In conditions A and B it is 1.3 and 1.1 seconds. So the decision is a larger allowance of the harness above the limit of a check. A new work item has that change.
+- **a. Outer limit.** The rule applies when the largest `start_s` plus `removal_s` of a grade is 33 seconds or more. The largest value is 88.9 seconds, in condition C. In conditions A and B it is 1.3 and 1.1 seconds. So the decision is a larger allowance of the harness above the limit of a check. A new work item has that change. The change sets the allowance to 300 seconds.
 - **b. Check time.** The rule applies when a hang copy in condition B or C gives a grader error, or when its `check_s` is above the limit minus 10 seconds. In condition C, 2 hang copies gave a grader error, and one Python check took 110.94 seconds against 110. In condition B, no value came near: the largest `check_s` is 29.5 seconds below the limit. So the checks depend on a write load to the disk, and they do not depend on a processor load. Part 7 must grade without a continuous write load. The measured level that is too high is a median of 347,764 KiB/s of blocks written. The measured level that is safe is the level of condition A.
 - **c. Audit rule.** The rule applies when the work outside the check takes 10 seconds or more in condition A. The largest value in condition A is 1.3 seconds, so the rule does not apply. In condition C that work takes up to 93.7 seconds. So the audit rule, timed from outside, is correct only on a server without a write load.
 - **d.** Rules a and b apply, so the decision of rule d is not used.
@@ -586,7 +588,7 @@ These decisions are new in part 5:
 - The test of the time rule used programs that wait and use no processor time. No test used a work that is only slow.
 - The audit gives no time for a hang copy that passes. Only the five slow checks have a measured margin, from the review of part 6. The margin of the other 50 checks is not known.
 - The work outside a check takes 1.3 seconds or less without added load, and up to 93.7 seconds with a write load to the disk. The section [Time outside the check](#time-outside-the-check) gives the measure. It used only the five slow checks.
-- The harness counts a fault of the check when the check passes its time limit inside the container. It also gives a grader error when the container outlives the time limit of the check plus 65 seconds. One copy of the first run took 649 seconds for a 600-second check. That is about 16 seconds below the outer limit. With a write load to the disk, 2 of 6 Python hang copies passed the outer limit.
+- The harness counts a fault of the check when the check passes its time limit inside the container. It also gives a grader error when the container outlives the time limit of the check plus 65 seconds at that time (305 seconds now). One copy of the first run took 649 seconds for a 600-second check. That is about 16 seconds below the outer limit. With a write load to the disk, 2 of 6 Python hang copies passed the outer limit.
 - No work whose programs never end ran against the checks of the 145 candidates of parts 1 to 3. The time rule applies to them, but parts 4 and 5 measured it only for their own 55 checks.
 - No obligation tests a general condition of a request. A solver that breaks such a condition can still pass, if it meets each obligation.
 - One long request asked for a change that no obligation tested. Its author removed that part of the request.

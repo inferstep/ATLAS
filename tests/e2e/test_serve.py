@@ -60,12 +60,15 @@ def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_fi
 
     with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
         (tmp_path / ".env").write_text(f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={port}\n")
+        # A shell background job ignores SIGINT, and a child keeps an ignored signal. A handler resets at exec.
+        previous_handler = signal.signal(signal.SIGINT, signal.default_int_handler)
         with open(errors, "w") as stderr:
             command = subprocess.Popen(
                 [sys.executable, "-m", "atlas", "serve", "--json"], cwd=tmp_path,
                 env={"PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "PYTHONPATH": str(REPO)},
                 stdout=subprocess.PIPE, stderr=stderr, text=True,
                 start_new_session=True)  # so that the interrupt reaches the command and its docker, as on a terminal
+        signal.signal(signal.SIGINT, previous_handler)
         try:
             wait_for_call(tmp_path / "calls", "logs")
             assert send(port, CHAT, key)[0] == 200
@@ -73,7 +76,11 @@ def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_fi
             wait_for_request_lines(errors, 2)
         finally:
             os.killpg(command.pid, signal.SIGINT)
-            out, _ = command.communicate(timeout=20)
+            try:
+                out, _ = command.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(command.pid, signal.SIGKILL)  # leave no process of the test behind
+                raise
 
     err = errors.read_text()
     assert json.loads(out) == {"base_url": f"http://127.0.0.1:{port}/v1", "key_file": str(key_path(tmp_path)),
