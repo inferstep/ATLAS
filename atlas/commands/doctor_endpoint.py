@@ -97,13 +97,13 @@ def check_key(atlas_root: str, endpoint_is_ready: bool) -> CheckResult:
                                "get the key, because endpoint_ready failed.")
         connect.context_limit(values, key)
     except PermissionError as error:
-        # endpoint_key raises a wrong mode with no errno; EACCES means another user owns the file or folder.
-        if error.errno == errno.EACCES:
+        # EACCES comes from the operating system: another user owns the key file or its folder.
+        # endpoint_key raises a wrong mode with no errno, and its message names the fix. A non-POSIX host has no uid.
+        if error.errno == errno.EACCES and hasattr(os, "getuid"):
             owner_fix = (f"Another user owns the key file or its folder. Run `sudo chown -R {os.getuid()} "
                          f"{shlex.quote(str(path.parent))}`.")
             return CheckResult("endpoint_key", "fail", str(error), owner_fix)
-        return CheckResult("endpoint_key", "fail", str(error),
-                           f"Run `chmod 700 {shlex.quote(str(path.parent))}` and `chmod 600 {shlex.quote(str(path))}`.")
+        return CheckResult("endpoint_key", "fail", str(error))
     except (connect.Stop, OSError, ValueError) as error:
         return CheckResult("endpoint_key", "fail", str(error))
     return CheckResult("endpoint_key", "pass", f"The endpoint accepts the key in {path}.")
