@@ -3,6 +3,7 @@
 Registered on 2026-12-12, before the first run. This page holds no result.
 Changed on 2026-12-12, before the first run: the rules for an engine that stops and for an engine error reply.
 Changed on 2026-12-12, before the first run: start condition 4.
+Changed on 2026-12-15, before the first run: the model file, the next step of each outcome, and the report of the masking in arm B.
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 8, section 8.8, row 2.5d of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -40,11 +41,11 @@ A run is **delivered** when its status is `ok`, its grade is `pass` and its fina
 
 `scripts/eval/phase0_compare.py` uses the number of delivered runs of each task. Each task has three seeds, so the probability is the same.
 
-| Outcome | Effect |
-| --- | --- |
-| NOT BELOW | Line 5 of Gate G2 is met. |
-| BELOW | Line 5 of Gate G2 is not met. |
-| No result | Line 5 of Gate G2 stays open. The GPU cap or an incomplete set of runs gives this outcome. |
+| Outcome | Meaning | Next step |
+| --- | --- | --- |
+| NOT BELOW (positive result) | Line 5 of Gate G2 is met. | The result goes to the Gate G2 report ([issue #1177](https://github.com/inferstep/ATLAS/issues/1177)). No follow-up for masking starts before Phase 3. |
+| BELOW (negative result) | Line 5 of Gate G2 is not met. The result decides only this configuration at this budget: the endpoint commit with its switch positions, the selected model file, the engine settings and the limits of the tasks. | The first follow-up is one new work item. It runs only the tasks where arm B lost, with masking off. It is registered before its first call. No other switch changes before that result. |
+| No result (inconclusive) | Line 5 of Gate G2 stays open. The GPU cap or an incomplete set of runs gives this outcome. The report gives the cause. | One new work item registers a new round before its first call. |
 
 **Limit.** NOT BELOW does not prove that the two arms are equal (Part 5, section 5.5).
 A test with 24 tasks can miss a true loss. NOT BELOW also does not show that Level 1 is better.
@@ -58,7 +59,7 @@ The settings are those of the [masking screen](product-masking-screen.md) with t
 | Suite | `phase0-development-split-v2`, commit `9f3909650952c2444dab0735cdc30e59cf4d6619`, all 24 tasks. SHA-256 of `suite.json`: `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde` |
 | Client | OpenCode 2.2.7, image ID `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db` |
 | Grader | Image ID `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
-| Model | Gemma 4 12B IT, Q4_K_M, alias `default`, steering off. SHA-256 of the file: `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Model | Gemma 4 12B IT, Q4_K_M, alias `default`, steering off. File `gemma-4-12b-it-Q4_K_M.gguf` of `unsloth/gemma-4-12b-it-GGUF` at revision `fc034cfff751157913579611efad8462ac1be606`, 7,121,861,440 bytes. SHA-256 of the file: `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
 | Engine | Stock llama.cpp v1.1.1, commit `1579b02545274244eb159d204218d8dfab37baf0`, image `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` |
 | Engine settings | Development RTX 5060 Ti, stock attention, 16-bit key and value caches, batch and microbatch 1,024, eight context checkpoints for each slot, slot saving on |
 | Host prompt cache | Off (`LLAMA_ARG_CACHE_RAM=0`) |
@@ -68,6 +69,14 @@ The settings are those of the [masking screen](product-masking-screen.md) with t
 | Medium task | 16 model calls and 155,000 tokens |
 | Long task | 30 model calls and 340,000 tokens |
 | Isolation | A new client container and a new work folder for each run. The harness erases both engine slots before each run |
+
+Note of 2026-12-15: the Model row now names the selected file. No other fixed setting changes.
+Before this date the row named the superseded file, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`.
+
+- The [second replay of the Python writes](python-write-replay-repeat.md) has the outcome EXPLAINS MOST.
+  The superseded file is an established cause of Python writes that do not parse.
+- The [model file selection](model-file-selection.md) selected the new file for the next registered tests.
+- The [assessment of the superseded file](superseded-model-file-assessment.md) asks for this correction.
 
 In each booking, compare the engine build, the image, the flags and the slots with this table before the first run.
 
@@ -123,8 +132,10 @@ Build the endpoint, write down its SHA-256 and start it. `DOOR` is the engine do
 (cd services/proxy && go build -o "$ROUND/atlas-endpoint" ./cmd/atlas-endpoint)
 sha256sum "$ROUND/atlas-endpoint"
 HOME="$ROUND/home" ATLAS_INFERENCE_URL="http://$DOOR" ATLAS_ENDPOINT_KEY_FILE="$ROUND/endpoint-key" \
-  "$ROUND/atlas-endpoint"
+  "$ROUND/atlas-endpoint" 2>> "$ROUND/endpoint.log"
 ```
+
+The file `endpoint.log` keeps the log of the endpoint. The masking lines of the result report come from this file.
 
 Do one run of each arm for each pair, in the order of the table. `PHASE0_API_KEY` holds the key of the endpoint in arm B only.
 
@@ -151,6 +162,11 @@ python3 scripts/eval/phase0_compare.py --a "$ROUND/a" --b "$ROUND/b"
   - the number of form repairs: the `repair` records with the gate `form`;
   - the number of replies at Level 0: requests with tools that have a `level_down` record;
   - the number of replies at Level 1: all other requests with tools that have a reply.
+- Added on 2026-12-15: the exposure of masking in arm B. The reason (Isaac, 2026-12-14): masking is on in arm B, and its no-harm result used the superseded model file.
+  - From the saved turns: the number of requests with a `mask` stage record.
+  - From the log of the endpoint: the number of requests with each masking outcome. A normal masking run writes no saved-turn record ([`stage_end`](../../reference/API.md#stage_end)).
+    The endpoint writes one log line with `stage=mask` and the outcome for each request that masking examines.
+  - For each of these two counts: the number of runs with at least one such request, delivered and not delivered.
 - The SHA-256 of the manifest of the private records. The records stay private, because the development split is private.
 
 The files `record` and `open-turn` of each session hold the saved turns. [Saved turns](../../reference/API.md#saved-turns)
