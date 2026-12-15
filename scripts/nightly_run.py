@@ -1359,11 +1359,11 @@ def parse(argv: list) -> argparse.Namespace:
     parser.add_argument("--python", default=sys.executable, help="a Python that has pytest and httpx")
     parser.add_argument("--yield-wait-minutes", type=float, default=20,
                         help="how long a night waits for a queued job that holds the lock to give way (the queue's own wait)")
-    parser.add_argument("--limit-minutes", type=float, default=30, help="the time limit of the stack, the sessions and the tests")
+    parser.add_argument("--limit-minutes", type=float, default=60, help="the time limit of the stack, the sessions and the tests")
     parser.add_argument("--image-wait-minutes", type=float, default=20, help="how long the run looks again for the images of the head")
     parser.add_argument("--start-seconds", type=int, default=600, help="how long the stack may take to be healthy")
     parser.add_argument("--settle-seconds", type=float, default=60, help="how long the services may take to be whole after that")
-    parser.add_argument("--task-seconds", type=int, default=300, help="the time limit of one task of the smoke run")
+    parser.add_argument("--task-seconds", type=int, default=660, help="the time limit of one task of the smoke run; above the 600 seconds after which the stack ends a session itself")
     parser.add_argument("--test-seconds", type=int, default=600, help="the time limit of the tests")
     parser.add_argument("--compose-file", action="append", default=[], help="one more compose file of the tree, for another backend")
     parser.add_argument("--status-key", type=Path, default=None, help="the file with the key of the app that writes the statuses")

@@ -875,7 +875,10 @@ Each night it:
     check" below).
 
 Steps 1 to 3 need no card. They come before the lock, and the time limit of
-30 minutes does not count them. Step 10 has a time limit of its own.
+60 minutes does not count them. Step 10 has a time limit of its own. A task of
+step 6 has a time limit of 11 minutes, longer than the 10 minutes after which
+the stack ends a session itself, so the stack ends a slow session and the
+driver does not cut it.
 
 The first line of the report is its result:
 
@@ -1278,7 +1281,7 @@ What it needs on the server:
   client id of the app (`--status-app`), the id of the account that writes
   the app's statuses (`--status-writer`) and each person whose push to a
   `smoke/` branch counts (`--smoke-by`);
-- the graphics card free for the run, which has a time limit of 30 minutes.
+- the graphics card free for the run, which has a time limit of 60 minutes.
 
 The server needs no `javac`, `kotlinc`, `ruby` or `php`, no Go and no built
 TUI: the tests that needed them run in jobs on GitHub.
