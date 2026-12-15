@@ -628,7 +628,7 @@ def check_internal_auth(atlas_root: str) -> List[CheckResult]:
     if not tok:
         return [CheckResult(
             "internal_auth", "warn",
-            "internal service auth disabled (no secrets/service-token)",
+            f"internal service auth disabled (no {token_mod.token_path(atlas_root)})",
             "run `atlas init` (or `atlas init --rotate-token`) to enable; "
             "services stay open-localhost until then")]
     if not ok:

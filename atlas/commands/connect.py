@@ -258,7 +258,7 @@ def _remove(args, root, profile, destination):
 
 def _record_path(root, client):
     """The record of the default model that ATLAS set in the configuration file of the client."""
-    return Path(root, "secrets", f"connect-{client}-default-model.json")
+    return compose.secrets_dir(root) / f"connect-{client}-default-model.json"
 
 
 def _load_record(path, destination):

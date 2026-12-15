@@ -93,6 +93,17 @@ def a_token_file(tmp_path, monkeypatch):
     return token
 
 
+def test_internal_auth_names_the_missing_token_file_in_a_moved_folder(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_SERVICE_TOKEN_FILE", raising=False)
+
+    (result,) = doctor.check_internal_auth(str(tmp_path))
+
+    assert result.status == "warn"
+    assert result.message == f"internal service auth disabled (no {tmp_path / 'keys' / 'service-token'})"
+
+
 def test_internal_auth_fails_when_the_services_run_as_a_user_who_cannot_read_the_token(tmp_path, monkeypatch):
     token = a_token_file(tmp_path, monkeypatch)
     monkeypatch.setattr(doctor.sys, "platform", "linux")

@@ -609,6 +609,8 @@ Use `--json` to get a setup summary. The `endpoint_key_path` field gives the key
 
 On an older installation with a service token, run `atlas init` to add the client key and keep the existing settings.
 Setup stores the key in `secrets/endpoint-key`. Only the owner can read or write it.
+When `ATLAS_SECRETS_DIR` names another folder, the commands and the services use `endpoint-key` and `service-token` in that folder.
+Then read `secrets/` in this section and the next one as that folder. [Configuration](../guides/CONFIGURATION.md) gives the path forms that work.
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
 A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.

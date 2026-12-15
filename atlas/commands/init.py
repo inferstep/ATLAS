@@ -10,7 +10,9 @@ Composes existing primitives (no new install/probe/registry logic):
 Then writes:
   * <atlas_root>/.env                       — Compose configuration
   * <atlas_root>/secrets/api-keys.json      — bearer-token auth (mode 0600, parent 0700)
-  * <atlas_root>/secrets/endpoint-key       — raw client key (mode 0600)
+  * <key folder>/service-token              — internal service auth (mode 0600)
+  * <key folder>/endpoint-key               — raw client key (mode 0600)
+The key folder is ATLAS_SECRETS_DIR, or <atlas_root>/secrets.
 
 Flags:
   --yes              non-interactive, accept all defaults
@@ -36,7 +38,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from atlas import endpoint_key
+from atlas import compose, endpoint_key
 from atlas.commands import model, model_registry, tier
 from atlas.env import checkout_root
 
@@ -635,6 +637,10 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
     if backend_id in ("rocm", "vulkan"):
         keys.update(_host_group_ids())
         keys["ATLAS_LLAMA_USER"] = f"{sandbox_uid}:{sandbox_gid}"
+    # --reconfigure replaces .env: keep the folder that holds the keys of this install.
+    key_folder = compose.read_env_file(atlas_root).get("ATLAS_SECRETS_DIR")
+    if key_folder:
+        keys["ATLAS_SECRETS_DIR"] = key_folder
 
     gpu_descr = (f"{selected_gpu.name} ({selected_gpu.vram_gb:.1f} GB VRAM)"
                  if selected_gpu else "none")
@@ -790,9 +796,10 @@ def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespa
 
 def _loose_secrets_dir_accepted(secrets_dir: str, filename: str, args: argparse.Namespace,
                                 color: bool) -> bool:
-    """False when secrets/ exists with loose permissions and the user did
+    """False when the folder exists with loose permissions and the user did
     not agree to set it to 0700. True in all other cases."""
     yellow, reset = (YELLOW, RESET) if color else ("", "")
+    folder = os.path.basename(secrets_dir) + "/"
     if os.path.islink(secrets_dir):
         _safe_print(f"  {secrets_dir} must be a directory, not a symbolic link.")
         return False
@@ -801,19 +808,20 @@ def _loose_secrets_dir_accepted(secrets_dir: str, filename: str, args: argparse.
     mode = os.stat(secrets_dir).st_mode & 0o777
     if not mode & 0o077 or args.yes:
         return True
-    _safe_print(f"  {yellow}secrets/ exists with "
+    _safe_print(f"  {yellow}{folder} exists with "
                 f"loose permissions ({oct(mode)})."
                 f"{reset}")
     # Interactive: ask before tightening (the user might have
     # chmod'd it intentionally for a multi-user setup).
     # Non-interactive without --yes: refuse — the caller reports
     # failure instead of a silent skip masquerading as success.
-    if _confirm("chmod secrets/ to 0700 and continue?",
+    if _confirm(f"chmod {folder} to 0700 and continue?",
                 default_yes=False, args=args):
         return True
     _safe_print(f"  Not writing {filename} into a loose "
-                "secrets/ dir. Re-run with --yes to chmod to "
+                f"{folder} dir. Re-run with --yes to chmod to "
                 "0700, or chmod manually.")
+    _safe_print(f"  Fix: chmod 700 {secrets_dir}")
     return False
 
 
@@ -860,7 +868,7 @@ def _write_api_keys_file(keys_path: str, key: str) -> None:
 
 def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
                                color: bool) -> str:
-    """Generate <root>/secrets/service-token (0600) unless present.
+    """Generate service-token (0600) in the key folder unless present.
 
     The token authenticates internal service-to-service and CLI-to-
     service requests (Authorization: Bearer). Existing tokens are kept
@@ -868,7 +876,7 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
     regenerates (restart services afterwards so they reload it). The
     value itself is never printed.
     """
-    secrets_dir = os.path.join(atlas_root, "secrets")
+    secrets_dir = compose.secrets_dir(atlas_root)
     tok_path = os.path.join(secrets_dir, "service-token")
 
     if args.dry_run:
@@ -1062,7 +1070,7 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
         help="write config but don't download the model "
              "(bring-your-own gguf)")
     parser.add_argument("--rotate-token", action="store_true",
-        help="regenerate secrets/service-token (internal service auth); "
+        help="regenerate service-token (internal service auth); "
              "restart the stack afterwards so services reload it")
     parser.add_argument("--reconfigure", action="store_true",
         help="back up existing .env and api-keys.json (.bak suffix) "
