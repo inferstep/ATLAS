@@ -34,6 +34,7 @@ workspace the proxy has mounted at /workspace.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -934,7 +935,7 @@ def run_session(task: Task, rep: int, url: str, workspace: Path,
     except urllib.error.HTTPError as e:
         try:
             body = e.read().decode("utf-8", "replace")
-        except OSError:
+        except (OSError, http.client.HTTPException):
             body = ""
         try:
             parsed = json.loads(body)

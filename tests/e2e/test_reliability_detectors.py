@@ -795,6 +795,73 @@ def test_an_http_refusal_keeps_the_detail_from_its_json_body(rel, tmp_path):
     assert "it cannot reach llama-server" in defects[0], defects
 
 
+def test_an_http_refusal_with_a_body_that_ends_early_still_gives_a_session(rel, tmp_path):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.send_response(503)
+            self.send_header("Content-Length", "500")
+            self.end_headers()
+            self.wfile.write(b"short refusal")
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        task = rel.Task(name="t", prompt="do it", files={}, check=lambda ws: (True, "ok"))
+        result = rel.run_session(task, 1, f"http://127.0.0.1:{server.server_port}",
+                                 tmp_path / "ws", "", 30)
+    finally:
+        server.shutdown()
+        server.server_close()
+    errors = [str((e.get("data") or {}).get("error") or "") for e in result.of_type("error")]
+    assert len(errors) == 1, errors
+    assert errors[0].startswith("stream failed: HTTP 503"), errors[0]
+
+
+def test_the_ready_wait_lets_the_stop_signal_through(rel, monkeypatch):
+    import reliability_stream
+    monkeypatch.setattr(reliability_stream, "READY_INTERVAL_S", 0.05)
+    monkeypatch.setattr(reliability_stream, "READY_LIMIT_S", 0.5)
+    started = threading.Event()
+    release = threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            started.set()
+            release.wait(1)
+            try:
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except OSError:
+                # The stop signal closes the client, so the late answer has nowhere to go.
+                return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def stop():
+        if started.wait(2):
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    stopper = threading.Thread(target=stop, daemon=True)
+    stopper.start()
+    try:
+        with pytest.raises(rel.Stopped):
+            with rel.stop_on_signals():
+                rel.wait_for_ready(f"http://127.0.0.1:{server.server_port}")
+    finally:
+        release.set()
+        stopper.join(timeout=2)
+        server.shutdown()
+        server.server_close()
+
+
 def test_the_ready_wait_returns_when_the_stack_becomes_ready(rel, monkeypatch):
     import reliability_stream
     monkeypatch.setattr(reliability_stream, "READY_INTERVAL_S", 0.05)
@@ -906,6 +973,7 @@ def _run_main(rel, tmp_path, monkeypatch, sessions, reps):
     for name in _DETECTORS:
         monkeypatch.setattr(rel, name, lambda *a: [])
     monkeypatch.setattr(rel, "h6_service_fault", lambda s: ["H6 service fault: sandbox answered 500"])
+    monkeypatch.setattr(rel, "wait_for_ready", lambda url: (0.0, None))
     queue = iter(sessions)
     monkeypatch.setattr(rel, "run_session",
                         lambda task, rep, *a, **k: rel.Session(**next(queue)(task, rep, ws)))

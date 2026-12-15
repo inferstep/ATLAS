@@ -10,6 +10,7 @@ keeps every answer with the session.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -61,7 +62,8 @@ def wait_for_ready(url: str) -> tuple[float, Optional[str]]:
 
     Returns the seconds waited, rounded to 0.1, and the last answer that was
     not 200: its status and the first 200 characters of the body, or the
-    exception text. None when the first answer was 200. Never raises.
+    exception text. None when the first answer was 200. It does not raise for
+    an answer or a network failure; the stop signal (Stopped) passes through.
     """
     start = time.monotonic()
     last = None
@@ -75,10 +77,10 @@ def wait_for_ready(url: str) -> tuple[float, Optional[str]]:
         except urllib.error.HTTPError as error:
             try:
                 body = error.read().decode("utf-8", "replace")
-            except Exception:
+            except (OSError, http.client.HTTPException, ValueError):
                 body = ""
             last = f"{error.code}: {body[:200]}"
-        except Exception as error:
+        except (OSError, http.client.HTTPException, ValueError) as error:
             last = str(error)
         remaining = READY_LIMIT_S - (time.monotonic() - start)
         if remaining <= 0:
