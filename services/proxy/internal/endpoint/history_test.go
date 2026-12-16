@@ -158,8 +158,11 @@ func TestReturnedThinkingReachesTheEngineWithoutItsLastNewline(t *testing.T) {
 	const before = `{"model":"test-model","stream":true,"tools":` + historyTools + `,"messages":[{"role":"user","content":"Say hello."}`
 
 	first := readClient(t, x.post([]byte(before+`]}`)).Body.String(), true)
-	returned := string(wireJSON(t, first.message.ReasoningContent))
-	x.post([]byte(before + `,{"role":"assistant","content":"Done.","reasoning_content":` + returned + `},{"role":"user","content":"Thanks."}]}`))
+	x.post(wireJSON(t, map[string]any{"model": "test-model", "stream": true, "tools": json.RawMessage(historyTools), "messages": []map[string]any{
+		{"role": "user", "content": "Say hello."},
+		{"role": "assistant", "content": "Done.", "reasoning_content": first.message.ReasoningContent},
+		{"role": "user", "content": "Thanks."},
+	}}))
 
 	want := before + `,{"role":"assistant","content":"Done.","reasoning_content":"First line.\n\n  Second line."},{"role":"user","content":"Thanks."}]}`
 	if len(x.generations) != 2 || !sameJSON(t, x.generations[1], want) {
