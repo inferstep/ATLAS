@@ -146,3 +146,23 @@ func TestSessionFollowsReplyReturnedInZedForm(t *testing.T) {
 		t.Fatalf("saved rows = %v, want %v with no progress text:\n%s", roles, want, saved)
 	}
 }
+
+// The model ends its thinking with one newline, and the chat template writes that newline again.
+// So the engine must get the thinking back without it, or the prompt differs from the tokens that the model wrote.
+func TestReturnedThinkingReachesTheEngineWithoutItsLastNewline(t *testing.T) {
+	answer := "Done."
+	reply := openai.AssistantReply{Role: "assistant", ReasoningContent: "First line.\n\n  Second line.\n", Content: &answer}
+	x := scriptedRoute(t, true, nil, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, reply, "stop", openai.Usage{CompletionTokens: 2}, true)), nil
+	})
+	const before = `{"model":"test-model","stream":true,"tools":` + historyTools + `,"messages":[{"role":"user","content":"Say hello."}`
+
+	first := readClient(t, x.post([]byte(before+`]}`)).Body.String(), true)
+	returned := string(wireJSON(t, first.message.ReasoningContent))
+	x.post([]byte(before + `,{"role":"assistant","content":"Done.","reasoning_content":` + returned + `},{"role":"user","content":"Thanks."}]}`))
+
+	want := before + `,{"role":"assistant","content":"Done.","reasoning_content":"First line.\n\n  Second line."},{"role":"user","content":"Thanks."}]}`
+	if len(x.generations) != 2 || !sameJSON(t, x.generations[1], want) {
+		t.Fatalf("engine bodies = %s", x.generations)
+	}
+}
