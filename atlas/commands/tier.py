@@ -365,19 +365,16 @@ def vulkan_available() -> bool:
       1. vulkaninfo is on PATH (most reliable signal)
       2. /dev/dri exists (Linux GPU rendering nodes — covers AMD/Intel
          and NVIDIA-via-toolkit cases for Vulkan in the container)
-      3. host is macOS (MoltenVK path via QEMU + Docker Desktop)
-      4. there's already a detected GPU (worst-case, Vulkan via lavapipe
+      3. there's already a detected GPU (worst-case, Vulkan via lavapipe
          CPU fallback inside the container will at least boot)
 
-    False when none of those hold — typically a non-Linux/non-macOS host
+    False when none of those hold — typically a host
     with no GPU at all, where the container couldn't even fall back to
     lavapipe sensibly.
     """
     if shutil.which("vulkaninfo"):
         return True
     if os.path.exists("/dev/dri"):
-        return True
-    if sys.platform == "darwin":
         return True
     # Last-resort: if the regular GPU probes found ANYTHING, Vulkan-in-
     # docker will probably work even without host-side vulkaninfo.

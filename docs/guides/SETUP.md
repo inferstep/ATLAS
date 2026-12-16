@@ -20,7 +20,7 @@ The install steps depend on your hardware + OS. Find the row that matches your s
 | Older AMD GPU (Vega, RDNA1, no ROCm 6.x) | Linux | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Preview |
 | NVIDIA on ARM64 (DGX Spark, Jetson) | Linux | [arm64 section](#arm64) (CUDA via sbsa/l4t base swap) | Preview — build recipes provided, no device validated end-to-end yet (#115) |
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | Preview — expect CPU-tier perf |
-| Intel Mac (pre-2020) | macOS | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Unsupported — requires Docker Desktop (untested); Metal is Apple-Silicon-only |
+| Intel Mac | macOS | None | Unsupported — Metal is Apple-Silicon-only, and Docker on macOS cannot use the GPU |
 | CPU only, no GPU | any | [CPU-only install](#cpu-only) | Preview — smoke-test only, very slow |
 | Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview. CI checks the templates and the K3s and Helm install. |
 | Bare-metal / development | Linux | [Method 2: Bare Metal](#method-2-bare-metal) | Preview — manual validation only |
@@ -320,7 +320,7 @@ For "I have an unsupported GPU but ROCm sort-of works on it" cases (older Vega, 
 
 #### Vulkan — cross-vendor fallback
 
-When the native vendor backend isn't packaged for your hardware (Intel Arc, Snapdragon Adreno, older AMD without ROCm 6.x), Vulkan is the fallback. One Dockerfile covers AMD (Mesa RADV), Intel (Mesa ANV), NVIDIA (nvidia-container-toolkit), Apple (MoltenVK via macOS Docker), Snapdragon (Adreno), and CPU (Mesa lavapipe).
+When the native vendor backend isn't packaged for your hardware (Intel Arc, Snapdragon Adreno, older AMD without ROCm 6.x), Vulkan is the fallback. One Dockerfile covers AMD (Mesa RADV), Intel (Mesa ANV), NVIDIA (nvidia-container-toolkit), Snapdragon (Adreno), and CPU (Mesa lavapipe). It does not cover a Mac: Docker on macOS cannot use the GPU.
 
 Use it when CUDA/ROCm isn't an option, or to smoke-test whether ATLAS boots on unusual hardware.
 
@@ -364,7 +364,7 @@ ATLAS targets two CPU architectures: `x86_64` (default, all backends available) 
 
 - **NVIDIA DGX Spark** (Grace-Blackwell GB10) — CUDA via sbsa base image, compute cap 12.0/12.1
 - **NVIDIA Jetson Orin / AGX / Nano** — CUDA via l4t base image, compute cap 8.7
-- **Apple Silicon (M1/M2/M3/M4)** — Vulkan via MoltenVK in Docker Desktop (slow path); the shipped fast path is the native hybrid Metal install — see [SETUP_MACOS.md](SETUP_MACOS.md)
+- **Apple Silicon (M1/M2/M3/M4)** — the native hybrid Metal install only; see [SETUP_MACOS.md](SETUP_MACOS.md)
 - **Snapdragon X Elite** (Windows on ARM laptops) — Vulkan via the Adreno driver
 - **Raspberry Pi 5** — Vulkan via Mesa V3D driver, expect CPU-tier performance
 - **Ampere Altra / AWS Graviton workstations** — Vulkan via lavapipe (CPU fallback, since no consumer arm64 dGPU yet)

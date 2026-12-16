@@ -7,8 +7,7 @@
 #
 # Why Vulkan: it's the safety-net backend. Vulkan ICDs exist for NVIDIA
 # (via nvidia-container-toolkit), AMD (Mesa RADV in this image), Intel
-# (Mesa ANV in this image), Apple Silicon (MoltenVK via QEMU on macOS
-# Docker — slow but functional), Snapdragon Adreno (no CUDA/ROCm option
+# (Mesa ANV in this image), Snapdragon Adreno (no CUDA/ROCm option
 # at all there, so Vulkan is the ONLY path), and CPU lavapipe fallback
 # (Mesa software rasterizer — very slow but means everyone can boot).
 #
@@ -21,10 +20,9 @@
 # multi-arch image manually:
 #   docker buildx build --platform linux/amd64,linux/arm64 \
 #     -t atlas-llama-server:vulkan -f Dockerfile.vulkan .
-# Targets: Apple Silicon (via MoltenVK in Docker Desktop), Snapdragon X
-# Elite (via Adreno vulkan driver), Raspberry Pi 5 (via V3D mesa driver),
-# Jetson + DGX Spark (via NVIDIA arm64 vulkan ICD), and Ampere Altra /
-# AWS Graviton workstations (via lavapipe CPU fallback).
+# Targets: Snapdragon X Elite (via Adreno vulkan driver), Raspberry Pi 5
+# (via V3D mesa driver), Jetson + DGX Spark (via NVIDIA arm64 vulkan ICD),
+# and Ampere Altra / AWS Graviton workstations (via lavapipe CPU fallback).
 #
 # Tradeoff vs the native backends: typically 20–40% slower than CUDA on
 # the same NVIDIA card (compute shaders have more overhead than tuned
