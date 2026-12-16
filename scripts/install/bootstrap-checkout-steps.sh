@@ -87,13 +87,16 @@ ensure_default_model_selected() {
     # selection normally happens in `atlas init`). A one-shot `curl | bash`
     # install never runs the wizard, so an empty selection would kill the
     # model-download step — and even with ATLAS_BOOTSTRAP_SKIP_MODELS=1,
-    # compose's ${ATLAS_MODEL_FILE:?} guard. Default to the registry's
-    # recommended model (atlas/commands/model_registry.py — the
-    # lens-supported development target) so the advertised fully-automatic
-    # flow actually completes. An existing non-empty selection is respected.
-    local default_model_file="Qwen3.5-9B-Q6_K.gguf"
-    local default_model_name="Qwen3.5-9B-Q6_K"
-    local default_model_display="Qwen3.5 9B (Q6_K)"
+    # compose's ${ATLAS_MODEL_FILE:?} guard. Select a default so the
+    # advertised fully-automatic flow actually completes. An existing
+    # non-empty selection is respected.
+    # The values are a copy of for_tier("medium") in
+    # atlas/commands/model_registry.py, because this step runs before python3
+    # is checked. tests/infrastructure/bootstrap/test_bootstrap_default_model.py
+    # keeps them equal.
+    local default_model_file="gemma-4-12b-it-Q4_K_M.gguf"
+    local default_model_name="gemma-4-12b-it-Q4_K_M"
+    local default_model_display="gemma-4-12b-it-Q4_K_M"
 
     local model_file model_name
     model_file=$(env_file_value ATLAS_MODEL_FILE)
@@ -103,6 +106,8 @@ ensure_default_model_selected() {
         log_info "No model selected — defaulting to ${default_model_display}; edit .env or run \`atlas init\` to change"
         set_env_file_value ATLAS_MODEL_FILE "$default_model_file"
         set_env_file_value ATLAS_MODEL_NAME "$default_model_name"
+        # The registry's grammar_mode of this model; `atlas doctor` warns when .env says strict.
+        set_env_file_value ATLAS_GRAMMAR_MODE loose
         model_file="$default_model_file"
         model_name="$default_model_name"
     elif [[ -z "$model_name" ]]; then
