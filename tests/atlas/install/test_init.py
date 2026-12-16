@@ -15,6 +15,7 @@ import stat
 
 import pytest
 
+from atlas import compose
 from atlas.commands import init, model_registry, tier
 from atlas.commands import key as key_command
 
@@ -696,6 +697,83 @@ def test_reconfigure_moves_the_model_folder_only_when_the_flag_says_so(atlas_roo
 
     assert rc == 0
     assert "ATLAS_MODELS_DIR=./models" in (atlas_root / ".env").read_text().splitlines()
+
+
+@pytest.mark.parametrize("line", [
+    "ATLAS_SECRETS_DIR='./my #1 keys'",
+    "ATLAS_SECRETS_DIR='./$HOME keys'",
+    "ATLAS_SECRETS_DIR=./my keys",
+    "ATLAS_SECRETS_DIR=./anna's keys",
+    "ATLAS_SECRETS_DIR=${DATA:-/srv}/keys",
+    "ATLAS_MODELS_DIR='/srv/my #1 models'",
+    "ATLAS_MODELS_DIR='/srv/$HOME/models'",
+])
+def test_reconfigure_keeps_a_folder_with_special_characters(atlas_root, monkeypatch, line):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"{line}\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+
+    assert line in (atlas_root / ".env").read_text().splitlines()
+
+
+@pytest.mark.parametrize("line, folder_after_setup", [
+    ("ATLAS_SECRETS_DIR=./$KEY_GROUP/keys", "./team/keys"),
+    ("ATLAS_SECRETS_DIR='./$KEY_GROUP/keys'", "./$KEY_GROUP/keys"),
+])
+def test_reconfigure_keeps_a_variable_for_the_variable_set_later(atlas_root, monkeypatch, line, folder_after_setup):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    monkeypatch.delenv("KEY_GROUP", raising=False)
+    (atlas_root / ".env").write_text(f"{line}\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+    assert line in (atlas_root / ".env").read_text().splitlines()
+
+    monkeypatch.setenv("KEY_GROUP", "team")
+    assert compose.read_env_file(str(atlas_root))["ATLAS_SECRETS_DIR"] == folder_after_setup
+
+
+def test_reconfigure_keeps_an_image_tag_variable_for_compose(atlas_root, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--image-tag", "$RELEASE_TAG"]) == 0
+
+    assert "ATLAS_IMAGE_TAG=$RELEASE_TAG" in (atlas_root / ".env").read_text().splitlines()
+
+
+def test_models_folder_ending_in_a_backslash_stays_unquoted(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    folder = str(tmp_path / "cost$5\\")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--models-dir", folder]) == 0
+
+    lines = (atlas_root / ".env").read_text().splitlines()
+    assert f"ATLAS_MODELS_DIR={folder}" in lines
+    assert compose.read_env_file(str(atlas_root))["ATLAS_MODELS_DIR"] == folder
+    assert any(line.startswith("ATLAS_MODEL_FILE=") for line in lines)
+
+
+def test_models_dir_option_replaces_an_old_home_variable(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    (atlas_root / ".env").write_text("ATLAS_MODELS_DIR=$HOME/models\n")
+    folder = str(home / "models")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--models-dir", folder]) == 0
+
+    assert f"ATLAS_MODELS_DIR={folder}" in (atlas_root / ".env").read_text().splitlines()
+    monkeypatch.setenv("HOME", str(tmp_path / "other_home"))
+    assert compose.read_env_file(str(atlas_root))["ATLAS_MODELS_DIR"] == folder
+
+
+def test_reconfigure_writes_a_relative_models_folder_as_a_full_path(atlas_root, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text("ATLAS_MODELS_DIR=models2\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+
+    assert f"ATLAS_MODELS_DIR={atlas_root / 'models2'}" in (atlas_root / ".env").read_text().splitlines()
 
 
 def test_reconfigure_with_nothing_to_back_up_writes_no_backup(atlas_root):
