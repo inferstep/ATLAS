@@ -1,10 +1,10 @@
 # ATLAS Setup — macOS (Apple Silicon, Hybrid Metal + Docker)
 
-This is the install guide for **Apple Silicon Macs** (M1, M2, M3, M4). Intel Macs should use the [Vulkan path](SETUP.md#vulkan--cross-vendor-fallback) instead — Metal is Apple-Silicon-only.
+This is the install guide for **Apple Silicon Macs** (M1, M2, M3, M4). ATLAS does not support Intel Macs: Metal is Apple-Silicon-only, and Docker on macOS cannot use the GPU.
 
 ATLAS on Mac uses a **hybrid architecture** (#32):
 
-- **llama-server** runs **natively** on macOS with **Metal** GPU acceleration (5-10x faster than running it inside Docker via MoltenVK)
+- **llama-server** runs **natively** on macOS with **Metal** GPU acceleration, because Docker on macOS cannot use the GPU
 - **The endpoint** (`atlas-endpoint`) runs in **Docker**. The `llama-server` service becomes a small port forward to the native server (`deploy/compose/docker-compose.macos.yml`)
 
 The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path while letting Mac users get native Metal inference speed.
@@ -106,12 +106,10 @@ The wizard detects Apple Silicon and writes a `.env` for the hybrid Metal path. 
   It installs the build tools and compiles llama.cpp with Metal. Full
   instructions in docs/guides/SETUP_MACOS.md.
 
-  Other options:
-    --backend vulkan   Docker-only (no native build, slower)
   Continue with the recommended setup? [Y/n]
 ```
 
-If you want the slow docker-only fallback instead (e.g. you're scripting a CI run on a Mac and don't want to install brew), re-run with `atlas init --backend vulkan`.
+There is no Docker-only setup on a Mac. `atlas init` refuses `--backend vulkan` there.
 
 Then size the context for your model and your Mac:
 
@@ -218,7 +216,7 @@ Your Mac
      |   forwards every connection to the native server on the host.)
 ```
 
-`atlas-endpoint` and the base `docker-compose.yml` are unchanged — only the `deploy/compose/docker-compose.macos.yml` overlay differs, so `atlas init` / `atlas serve` / `atlas doctor` use the same commands as on Linux. Native Metal (`-DGGML_METAL=ON`) uses Apple's GPU directly. The path is reversible: stop the native server and rerun `atlas init --backend vulkan` to fall back to the docker-only MoltenVK path.
+`atlas-endpoint` and the base `docker-compose.yml` are unchanged — only the `deploy/compose/docker-compose.macos.yml` overlay differs, so `atlas init` / `atlas serve` / `atlas doctor` use the same commands as on Linux. Native Metal (`-DGGML_METAL=ON`) uses Apple's GPU directly.
 
 ## Troubleshooting
 
@@ -284,17 +282,6 @@ This is Homebrew Python's PEP 668 enforcement — `pip install` and `pip install
    ```
 
 Either path puts the `atlas` binary in `~/.local/bin/` with its dependencies isolated in a pipx-managed venv. `git pull` upgrades atlas in place because we used `--editable`.
-
-### I want to skip the native build entirely (use only Docker)
-
-The Vulkan-via-MoltenVK path still works:
-
-```bash
-atlas init --backend vulkan
-atlas serve
-```
-
-Inference will be slower but you don't need brew, cmake, or the setup script.
 
 ## Roadmap
 

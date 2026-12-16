@@ -784,8 +784,7 @@ counts the KV cache only for those layers.
 On a Mac, the GPU shares the memory with macOS. The budget is two thirds of the
 memory: 10.67 GiB on a 16 GB Mac. The GPU line of the report shows the full memory.
 With the Metal backend, stop the native llama-server with Ctrl-C. Then start
-it again with `./scripts/install/atlas-llama-macos.sh`. The Docker-only setup
-(`atlas init --backend vulkan`) uses the `atlas compose` command instead.
+it again with `./scripts/install/atlas-llama-macos.sh`.
 
 Run it whenever `ATLAS_MODEL_FILE` or the GPU changes; `atlas onboard` prints
 the recommendation and flags a stale `.env`. For the full VRAM-budget

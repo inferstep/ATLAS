@@ -4,12 +4,10 @@
 # install needs. Docker still runs the other 4 ATLAS services (proxy,
 # v3, lens, sandbox) via deploy/compose/docker-compose.macos.yml.
 #
-# Why hybrid: Apple Silicon under MoltenVK in Docker Desktop is 5-10x
-# slower than native Metal. Running ONLY llama-server natively gets us
-# the inference perf without rewriting the entire service stack as
-# native Mac binaries (the bulk of the slowdown is inference, not the
-# small Python/Go services). See docs/guides/SETUP_MACOS.md for the full
-# walkthrough.
+# Why hybrid: Docker on macOS cannot use the GPU of the Mac. Running ONLY
+# llama-server natively gets us the Metal GPU without rewriting the entire
+# service stack as native Mac binaries. See docs/guides/SETUP_MACOS.md for
+# the full walkthrough.
 #
 # Usage:
 #   ./scripts/install/atlas-setup-macos.sh                # default install
@@ -105,11 +103,8 @@ fi
 
 ARCH="$(uname -m)"
 if [[ "$ARCH" != "arm64" ]]; then
-  yellow "Detected $ARCH (Intel Mac). Metal acceleration is Apple-Silicon-only."
-  yellow "  llama.cpp will still build but use CPU. For Intel Macs the Docker"
-  yellow "  + Vulkan path is usually a better tradeoff. Continue anyway? [y/N]"
-  read -r ans
-  case "$ans" in y|Y|yes) ;; *) exit 0;; esac
+  red "ATLAS does not support Intel Macs (got $ARCH): it needs the Metal GPU of Apple Silicon."
+  exit 1
 fi
 
 green "  OK: $(uname -s) $(uname -m), $(sw_vers -productVersion)"

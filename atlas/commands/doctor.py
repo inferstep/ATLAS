@@ -298,8 +298,8 @@ def _check_vulkan_via_docker() -> CheckResult:
             "no /dev/dri on host — Vulkan container would only see "
             "the CPU lavapipe ICD (very slow)",
             "On Linux: install kernel modules for your GPU + ensure "
-            "the render-node devices exist. On macOS: Vulkan-in-Docker "
-            "uses MoltenVK via qemu; native install (#32) is the fast path.")
+            "the render-node devices exist. On a Mac: Docker cannot use "
+            "the GPU; run `atlas init --reconfigure` for the Metal setup.")
     rc, out, err = _run([
         "docker", "run", "--rm",
         "--device=/dev/dri",
