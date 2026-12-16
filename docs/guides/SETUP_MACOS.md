@@ -15,7 +15,7 @@ The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path whi
 |---|---|---|
 | macOS 14+ (Sonoma or newer; the maintainer-verified configuration — see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md)) | Metal API requirements; earlier versions may work but are untested | System Settings → Software Update |
 | Apple Silicon (M1/M2/M3/M4) | Metal GPU backend | `uname -m` should print `arm64` |
-| 16 GB unified memory | medium tier minimum (9B-Q6 + KV cache) | 32 GB+ recommended for full context |
+| 16 GB unified memory | medium tier minimum (Gemma 4 12B Q4_K_M or Qwen3.5-9B Q6_K, + KV cache) | 32 GB+ recommended for full context |
 | Xcode Command Line Tools | cmake, git, metal-cpp headers | `xcode-select --install` |
 | Homebrew | brew package manager | https://brew.sh |
 | pipx | install atlas CLI in an isolated venv (Homebrew Python enforces PEP 668, plain `pip install` is blocked) | `brew install pipx` (the setup script handles this automatically) |
@@ -25,7 +25,7 @@ Notes:
 
 - **You do NOT need full Xcode** — just the Command Line Tools (~2 GB vs ~12 GB).
 - **Docker Desktop is still required** — only `llama-server` runs natively, everything else stays in containers.
-- **8 GB Macs:** technically supported on the `small` tier (7B-Q4 model) but performance will be tight. 16 GB is the realistic floor.
+- **8 GB Macs:** too small. By estimate, neither Gemma 4 12B Q4_K_M nor Qwen3.5-9B Q6_K fits. 16 GB is the realistic floor.
 
 ## Install — TL;DR
 
@@ -253,15 +253,14 @@ If that fails, update Docker Desktop to 4.x or newer.
 
 Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the memory as the GPU budget. Run `atlas tier fit --write`, then start the launcher again. If the model does not fit, use a smaller one. These sizes are estimates:
 
-- 16 GB Mac: 7B-Q4 (~4 GB), 9B-Q4_K_M (~5.5 GB) or Qwen3.5-9B Q6_K (~7.5 GB). Q6_K has little headroom: close other large programs first
-- 32 GB Mac: 9B-Q6 (~7.5 GB) or 14B-Q5 (~10 GB) fits comfortably
-- 64 GB+ Mac: 32B-Q5 (~22 GB) or larger
+- 16 GB Mac: Gemma 4 12B Q4_K_M (6.6 GB), which `atlas init` selects, or Qwen3.5-9B Q6_K (6.9 GB)
+- 24 GB Mac or larger: the same two models, with room for more context
 
 Only a model with its own Lens bundle runs agent work out of the box;
 `atlas model list` shows which ones have one. For any other model, build
 a bundle first: `atlas bench`, then `atlas lens build --from-results`.
 
-Run `atlas tier` to see the recommendation for your hardware.
+Run `atlas tier fit` to see the context that fits your model and hardware.
 
 ### Setup script fails at step 7 with `error: externally-managed-environment`
 
