@@ -20,7 +20,7 @@ Flags:
   --reconfigure      back up existing .env → .env.bak before writing
   --dry-run          print proposed writes; touch nothing
   --json             machine-readable summary
-  --models-dir PATH  override default <atlas_root>/models
+  --models-dir PATH  model folder (default: ATLAS_MODELS_DIR, then <atlas_root>/models)
   --image-tag TAG    non-interactive image-source choice (default: latest)
   --no-color
 """
@@ -186,19 +186,6 @@ def _gpu_override() -> Tuple[Optional[str], Optional[int]]:
     except ValueError:
         override_index = None
     return override_vendor, override_index
-
-
-# ---------------------------------------------------------------------------
-# Path resolution
-# ---------------------------------------------------------------------------
-
-def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: str) -> str:
-    if arg_models_dir:
-        return os.path.abspath(arg_models_dir)
-    env = os.environ.get("ATLAS_MODELS_DIR")
-    if env:
-        return os.path.abspath(env)
-    return os.path.join(atlas_root, "models")
 
 
 # ---------------------------------------------------------------------------
@@ -963,7 +950,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     if atlas_root is None:
         _print_no_checkout(color)
         return 1
-    models_dir = _resolve_models_dir(args.models_dir, atlas_root)
+    models_dir = model._resolve_models_dir(args.models_dir, atlas_root)
 
     # Header
     _safe_print(f"{bold}atlas init{reset} — "
@@ -1080,7 +1067,8 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true",
         help="machine-readable summary on stdout")
     parser.add_argument("--models-dir", default=None,
-        help="override default <atlas_root>/models")
+        help="model folder (default: ATLAS_MODELS_DIR from the shell or "
+             ".env, then <atlas_root>/models)")
     parser.add_argument("--gpu-position", type=int,
         help="select a GPU by its position in the detected list (starts at 1)")
     parser.add_argument("--image-tag", default="latest",

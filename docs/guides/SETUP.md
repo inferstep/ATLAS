@@ -787,6 +787,10 @@ from the registry, downloads it with SHA verification, and rewrites
 or model registry default changes; after a wizard run, `atlas tier fit
 --write` tightens the wizard's tier-level defaults to the chosen model.
 
+`--reconfigure` keeps the model folder and the key folder
+(`ATLAS_MODELS_DIR` and `ATLAS_SECRETS_DIR`). It writes the other settings
+again from the defaults. The old file stays in `.env.bak`.
+
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|
 | GPU VRAM | 8 GB | 16 GB | See tier table above |
