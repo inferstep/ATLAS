@@ -464,7 +464,10 @@ Test 2 of the claim test also uses evidence from the runs: the checked state. Th
 | Fewer than 5 mixed exercises | A new design | No third trial of this suite |
 
 All other settings stay as registered above. These are the exercises, the order, the model file, the engine, the images, the output limit of 4,096 tokens, and the limits of 9 calls and 75,000 tokens.
-The check of the graphics card and [the commands](#the-commands-of-the-run-item) also stay, with the new seeds and a new records folder.
+The check of the graphics card also stays. [The commands](#the-commands-of-the-run-item) stay, with the new seeds, a new records folder and two changes:
+
+- Step 0, the control check, runs only in the cases that [the suite of version 2](#the-suite-of-version-2) gives.
+- Step 1 uses more than one command for each name, as [the early end](#the-rules-of-the-second-trial) needs.
 
 ### The suite of version 2
 
@@ -486,8 +489,16 @@ The first two lines are new. The documents of the exercise before them did not c
 - Two builds of version 2 from the registered commits gave the same files.
 - A comparison of all files of version 1 and version 2 found differences only in the 183 `prompt.md` files and in `suite.json`.
   The starter files, the graders and the controls are equal.
-- **The control check of version 1 still applies**, because `driver.py check` reads no prompt. The run item compares the two SHA-256 before its first run.
-  If another file differs, the run item does a new control check before the first run.
+- **The control check of version 1 still applies.** The command `driver.py check` compares the SHA-256 of each file, also of the prompt, with `suite.json`.
+  But its grading uses only the starter files, the controls and the graders, and these files are equal in both versions.
+
+**When the run item does step 0.** Before its first run, the run item compares the two SHA-256 of its suite with this table, and the ID of the grader image with the registered ID.
+
+- If the three values are equal, the run item skips step 0. `suite.json` holds the SHA-256 of each file, so an equal value shows that no file differs.
+- If one value differs, no run starts. The run item first finds the files that differ and writes them on this page with a date.
+  If a file other than a `prompt.md` or `suite.json` differs, or the grader image differs, step 0 must then print "controls separate" for the 183 exercises.
+
+`phase0.py` also checks the controls of its exercises at the start of each command. This check stays.
 
 ### The runs of the second trial
 
@@ -519,14 +530,22 @@ So a limit of 40 GPU hours that includes the second trial leaves about 61 exerci
 | GO ON | 5 or more of the 12 exercises are mixed. | A new work item registers the full run. It gives the power at the measured mixed share and the measured run time. |
 | STOP | Fewer than 5 of the 12 exercises are mixed. | There is no third trial of this suite. The result stays "not decided". |
 
-**The early end.** The trial ends when 8 exercises are finished and not mixed, because 5 of 12 are then not possible. An exercise is finished after its 6 runs.
-The run item counts after each exercise name, so the earliest end is after the fifth name, at 48 runs and about 4.4 GPU hours.
+**The early end.** The trial ends when 8 exercises are finished and not mixed, because 5 of 12 are then not possible. An exercise is finished when all 6 of its runs have a result.
+The run item counts each time that an exercise finishes, and **it starts the next run only after this count**. It does not wait for the end of the exercise name.
+
+- The order of the runs stays: for each name, all its trial exercises with the first seed, then with the second seed, and so on.
+- `phase0.py` starts its next run without a stop. So the run item uses one command for each name with the seeds 1193001 to 1193005.
+  Then it uses one command for each trial exercise of the name with the seed 1193006, and it counts after each of these commands.
+- The earliest end is at 48 runs, after `go-series`, and about 4.4 GPU hours.
+- Example: 2 of the first 9 exercises are mixed, and `go-book-store` is not. Then the trial ends at run 65, and the sixth run of `python-book-store` does not start.
+
 Reaching 5 mixed exercises does not end the trial, because the plan of the full run needs the share of all 12.
 
 **After STOP.** The result does not say that a verifier gives no gain. The numbers go to the project owner under Part 8, section 8.9, item 4.
 They go with a recommendation on the stop of Part 3c, section 3c.6. Before that decision, this stop is not final, and it is not lifted.
 
-**Why there is no third trial.** The output limit of 4,096 tokens is also the limit of the product. A test with a higher limit would not show the turns of the product.
+**Why there is no third trial.** The output limit of 4,096 tokens is a setting of the client. The registered product configuration has the same setting ([the fixed settings of experiment V1](candidate-path-v1.md#fixed-settings)).
+A trial with a higher limit would not show the turns of that configuration. The endpoint does not set this limit: a client can ask for more.
 Mixed exercises or tasks are also rare in the stored rounds:
 
 | Stored round | Runs for each task | Mixed tasks |
@@ -551,10 +570,23 @@ This work counted these tasks on 2026-12-16 from the labels of the stored runs. 
 
 1. **Only good claims.**
 2. **Only bad claims.**
-3. **No claim because of the output limit.** More of its runs ended with a reply at the output limit than at the limits of cause 4.
-4. **No claim because of the call limit or the token limit.** More of its runs ended at one of these limits than at the output limit.
+3. **No claim because of the output limit.**
+4. **No claim because of the call limit or the token limit.**
+5. **Not established.** The records do not show one of the causes above.
 
-Only a claim with a label counts. A claim with no label comes from a run over its token limit, so it belongs to cause 4. If causes 3 and 4 have the same number of runs, the cause is 3.
+Causes 1 and 2 use the claims with a label. The result also gives the count of the claims with no label, and the recorded reason of each one.
+
+An exercise that has no claim with a label gets cause 3, 4 or 5. Each of its runs has one end. The first line that fits gives the end:
+
+| End of the run | What the records show |
+|---|---|
+| Call limit or token limit | The field `stop` of the run is `call_limit` or `token_limit`. |
+| Output limit | The client stopped as in [the runs of the second trial](#the-runs-of-the-second-trial), or the last work reply is a "cut reply" in the jobs file. |
+| Other end | Each other case. An example is a claim with the label reason "another client session worked in the same folder". |
+
+- The result first lists each run with an "other end": its exercise, its `stop`, the job of its last work reply and the label reason. Only then does it give the causes.
+- The end with the most runs gives the cause. "Other end" gives cause 5, also when it has as many runs as another end.
+- If the output limit and the call or token limit have the same number of runs, and "other end" has fewer, the cause is 3. The result gives both numbers.
 
 The result also gives two counts, which show if the new prompt worked:
 
