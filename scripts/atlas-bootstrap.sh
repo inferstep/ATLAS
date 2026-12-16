@@ -990,6 +990,36 @@ configure_rhel_extras() {
 # Step 4: Repo + .env
 # ---------------------------------------------------------------------------
 
+# Take `export` away from each assignment in ./.env, so the install steps find
+# KEY= at the start of a line. A line inside a quoted value keeps its text.
+# A file that needs no change is not written, so a read-only .env still works.
+strip_export_from_env() {
+    local tmp
+    tmp=$(mktemp)
+    awk -v sq="'" '
+        {
+            if (quote != "") {
+                if (index($0, quote) > 0) quote = ""
+            } else {
+                if ($0 ~ /^[[:space:]]*export[[:space:]]+[A-Za-z_][A-Za-z0-9_]*=/) sub(/^[[:space:]]*export[[:space:]]+/, "")
+                if ($0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=/) {
+                    value = $0
+                    sub(/^[^=]*=/, "", value)
+                    first = substr(value, 1, 1)
+                    if ((first == "\"" || first == sq) && index(substr(value, 2), first) == 0) quote = first
+                }
+            }
+            print
+        }
+    ' .env > "$tmp"
+    # Keep a missing final newline as it was.
+    if [[ -n "$(tail -c1 .env)" ]]; then truncate -s -1 "$tmp"; fi
+    if ! cmp -s "$tmp" .env; then
+        cat "$tmp" > .env || { rm -f "$tmp"; die ".env cannot be written, so the install cannot take export away. Fix: make .env writable for this user, then run the script again."; }
+    fi
+    rm -f "$tmp"
+}
+
 ensure_repo_and_env() {
     log_step "Step 4: Repo, .env, and ATLAS CLI"
 
@@ -1068,7 +1098,7 @@ ensure_repo_and_env() {
     # .env
     if [[ -f .env ]]; then
         # The install steps search for KEY= at the start of a line, so take `export` away.
-        sed -i --follow-symlinks -E 's/^[[:space:]]*export[[:space:]]+//' .env
+        strip_export_from_env
         # download-models.sh and docker compose need these keys, and a .env of the user can lack them.
         local missing=()
         for key in ATLAS_MODELS_DIR ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_CTX_SIZE COMPOSE_PROFILES; do
