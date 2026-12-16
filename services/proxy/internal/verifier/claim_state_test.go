@@ -37,6 +37,7 @@ func TestClaimStatesOnSyntheticRound(t *testing.T) {
 {"run":"run-2","request":2,"state":"none"}
 {"run":"run-3","request":1,"state":"passed"}
 {"run":"run-3","request":2,"state":"passed"}
+{"run":"run-4","request":1,"state":"failed"}
 `
 	if got := string(claimStates(t, "testdata/round")); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
