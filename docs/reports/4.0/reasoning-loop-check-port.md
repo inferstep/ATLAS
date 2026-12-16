@@ -4,8 +4,10 @@
 The reasoning text is the thinking text that the engine (the server that runs the local model) sends as `reasoning_content`.
 This report uses the terms of the fit report: reply, healthy reply, visible loop, read loop, silent loop, setting, waste, and found, early and missed.
 
-The endpoint now has this check in Go, in [`services/proxy/internal/gates/reasoning_loop.go`](../../../services/proxy/internal/gates/reasoning_loop.go).
-The Go field `ReasoningLoops` of the endpoint is its switch. The switch is off.
+The endpoint had this check in Go, in `services/proxy/internal/gates/reasoning_loop.go`.
+The Go field `ReasoningLoops` of the endpoint was its switch. The switch was always off in the product.
+The [registered round](reasoning-loop-check-gain-results.md) gave the result NO DIFFERENCE, so the code of the check is deleted.
+The last commit with the check and its Go tests is `b390492dd5ec4ff9f05602260899c0a2e88f926b`.
 The setting did not change: tail 1,000 characters, ratio 4.75, repeats 56.
 
 The Go check uses the compressor `compress/zlib` of the Go standard library. The Python check uses the zlib library.
@@ -113,8 +115,8 @@ On the evaluation server (AMD Ryzen 5 2600), one fragment took 152 microseconds.
 
 ## Next step
 
-A new item measures the gain of the check with a live engine, with the switch on and off, and with all that the endpoint does after a cut.
-The switch stays off until that item gives a measured gain. Before the release, the switch is on or the code is deleted.
+The gain was measured with a live engine, with the switch on and off. The [result](reasoning-loop-check-gain-results.md) is NO DIFFERENCE.
+By the registered rule and [ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md), the code of the check is deleted. No step is open.
 
 ## Privacy check
 
@@ -126,6 +128,8 @@ Each count is 0.
 ## Run it again
 
 `RECORD_ROOT` is the folder with the record folders. The two labels files and the rows file are private.
+
+The Go test and the benchmark are deleted with the check. Run the commands in a checkout of the commit `b390492dd5ec4ff9f05602260899c0a2e88f926b`.
 
 ```sh
 python3 scripts/research/reasoning_loop_port.py --self-check
