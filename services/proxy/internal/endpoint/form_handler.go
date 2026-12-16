@@ -142,7 +142,11 @@ func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream
 		return
 	}
 	selected, err := run.selectReply(ctx, body, first)
-	if err == nil && ctx.Err() == nil {
+	// A client that left before the write gets no reply.
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
 		w.Header().Set("Content-Type", "application/json")
 		_, err = w.Write(selected.complete)
 		if err == nil {
@@ -192,7 +196,8 @@ func (run *formRun) logOutcome(ctx context.Context, err error) {
 	if run.turn != nil {
 		repairs = run.turn.RepairCount
 	}
-	if ctx.Err() != nil {
+	// A client may close the connection directly after a complete reply.
+	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	outcome := streamOutcome(err)
