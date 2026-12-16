@@ -137,7 +137,8 @@ No later commit changes a rule of this registration. If a fault of the script ma
 
 ## Results
 
-Added on 2026-12-15, after the count. No registered rule changed, and the script has no change after the registration.
+Added on 2026-12-15, after the count. No registered rule changed. The script changed one time after this count, and the count ran again with the same result.
+The section "Change of the script and second count" gives the reason.
 
 | Event | Time (UTC) |
 | --- | --- |
@@ -171,6 +172,26 @@ The registered outcome is the outcome of the primary line, `newest-file`: **NO D
 
 The interval cannot exclude a share of the selected file that is up to 5.4 points lower than the share of the superseded file, or up to 7.5 points higher.
 Thus this count neither supports nor contradicts H1 for this measure. It does not show that the two shares are equal.
+
+### Change of the script and second count
+
+SonarCloud, the code check of the pull request, reported two findings in the script after the first count. Commit `920fd3f8` corrects them:
+
+- The self-check of `forms` used one list as the shared value of `dict.fromkeys`. A later change of that list would change each entry.
+  No code changed the list, so no check and no count was wrong. A dictionary comprehension now makes the entries.
+- The text "replay rows" of the error messages was in the script three times. It is now one constant.
+
+The change has no effect on a rule or on the code that counts. The count ran again, as the registration requires:
+
+| Event | Time (UTC) |
+| --- | --- |
+| Commit `920fd3f8` | 2026-12-16 00:27:18 |
+| Start of the second count | 2026-12-16 00:27:40 |
+| End of the second count | 2026-12-16 00:28:25 |
+
+- The second count used the scripts of commit `920fd3f8c1a234f51e0dcd2460a7b3d1d335d785`. The two private files had the registered SHA-256 values.
+- `--self-check` passed, and `score` printed the two recorded score outputs again.
+- `forms` printed the same text as in the first count. Thus the tables and the outcome have no change.
 
 ### Observations
 
