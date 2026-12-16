@@ -5,14 +5,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -69,8 +67,8 @@ func TestRecordedRequestGetsACompleteReplyAndACompleteStream(t *testing.T) {
 	// The output is complete only after the command stops.
 	_ = endpoint.cmd.Process.Signal(syscall.SIGTERM)
 	_ = endpoint.cmd.Wait()
-	if strings.Contains(endpoint.output.String(), "level_down") {
-		t.Errorf("the output of the endpoint holds level_down:\n%s", endpoint.output.String())
+	if strings.Contains(endpoint.output(), "level_down") {
+		t.Errorf("the output of the endpoint holds level_down:\n%s", endpoint.output())
 	}
 }
 
@@ -282,10 +280,11 @@ type endpointProcess struct {
 	cmd     *exec.Cmd
 	url     string
 	keyFile string
-	output  *bytes.Buffer // All that the command wrote. Read it only after the command stopped.
+	output  func() string // All that the command wrote until now. It is complete only after the command stopped.
 }
 
-// startEndpoint builds the command and starts it on a free port, with the key files in a temporary folder.
+// startEndpoint builds the command and starts it on a port that the system selects, with the key files in a temporary folder.
+// The test does not select the port: another process could take it before the command listens.
 // When the test ends, it stops the command and checks that its output holds no key.
 // Each of settings is one more NAME=value setting of the command.
 func startEndpoint(t *testing.T, engineURL string, settings ...string) endpointProcess {
@@ -302,19 +301,24 @@ func startEndpoint(t *testing.T, engineURL string, settings ...string) endpointP
 	if err := os.WriteFile(tokenFile, []byte(serviceToken+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	outputFile, err := os.Create(filepath.Join(dir, "output"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	listener.Close()
+	defer outputFile.Close()
+	output := func() string {
+		text, err := os.ReadFile(outputFile.Name())
+		if err != nil {
+			t.Error(err)
+		}
+		return string(text)
+	}
 
-	var output bytes.Buffer
 	cmd := exec.Command(binary)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_INFERENCE_URL="+engineURL, "ATLAS_SERVICE_TOKEN_FILE="+tokenFile,
-		"ATLAS_ENDPOINT_KEY_FILE="+keyFile, "ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT="+port)
+		"ATLAS_ENDPOINT_KEY_FILE="+keyFile, "ATLAS_PROXY_HOST=127.0.0.1", "ATLAS_PROXY_PORT=0")
 	cmd.Env = append(cmd.Env, settings...)
-	cmd.Stdout, cmd.Stderr = &output, &output
+	cmd.Stdout, cmd.Stderr = outputFile, outputFile
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -324,26 +328,27 @@ func startEndpoint(t *testing.T, engineURL string, settings ...string) endpointP
 			_ = cmd.Wait()
 		}
 		for _, key := range []string{firstKey, "client-key-two", serviceToken} {
-			if strings.Contains(output.String(), key) {
-				t.Errorf("the output of the endpoint holds a key:\n%s", output.String())
+			if strings.Contains(output(), key) {
+				t.Errorf("the output of the endpoint holds a key:\n%s", output())
 			}
 		}
 	})
 
-	url := "http://127.0.0.1:" + port
-	waitForHealth(t, url)
-	return endpointProcess{cmd: cmd, url: url, keyFile: keyFile, output: &output}
+	return endpointProcess{cmd: cmd, url: "http://" + waitForAddress(t, output), keyFile: keyFile, output: output}
 }
 
-func waitForHealth(t *testing.T, url string) {
+// waitForAddress gives the address in the line that the command writes when it listens.
+func waitForAddress(t *testing.T, output func() string) string {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if resp, err := http.Get(url + "/health"); err == nil {
-			resp.Body.Close()
-			return
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if _, rest, found := strings.Cut(output(), "atlas-endpoint listening address="); found {
+			if address, _, complete := strings.Cut(rest, "\n"); complete {
+				return address
+			}
 		}
 	}
-	t.Fatalf("the endpoint did not answer /health in 10 seconds")
+	t.Fatalf("the endpoint did not listen in 10 seconds. Its output:\n%s", output())
+	return ""
 }
 
 // send sends one request with the client key, when key is not empty, and gives the status and the body of the reply.
