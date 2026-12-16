@@ -4,6 +4,7 @@ Date 2026-12-12. Issue #1152. Part 3c, section 3c.6. Part 8, section 8.9.
 This file registers one test of the turn verifier on new public exercises, before any run.
 Changed on 2026-12-14, before the first run: the model file.
 **At the commit of this file, no run of the test exists and no score exists.**
+Added on 2026-12-16: the first trial ran, and its result is [below](#the-result). [The second trial](#the-second-trial-the-registration) is registered, and it has no run.
 The [assessment](verifier-research-assessment.md) asked for this test and for its changes to the first plan. A later work item does the runs and publishes the result.
 
 ## The terms
@@ -437,3 +438,134 @@ These values also do not exist: the checked states, the share of "not decided" c
 - The registration gave a high chance for this result. With the claim rates of Phase 0, a trial gives DESIGN AGAIN in 84 % to 96 % of the cases.
 - The measured rates are lower than these rates: 4 of 44 graded runs passed.
 - The private records and the logs of the bookings are kept for a replay. This page gives counts and hashes only.
+
+## The second trial: the registration
+
+Registered on 2026-12-16, after the result of the first trial. **No run of the second trial exists.** The issue is [#1152](https://github.com/inferstep/ATLAS/issues/1152).
+This part follows Part 3c, section 3c.6 and Part 8, section 8.9. The text above did not change, other than one line at the top that points here.
+
+**The question.** Does a prompt that names the starter file give 5 or more mixed exercises of 12? The starter file is the stub in the work folder.
+The trial counts labels only, and it reads no score. A later work item does the runs.
+
+### Why the test is still useful
+
+The [reader test](verifier-reader-test.md#the-decision) stopped the research on reads of text only. For the turns of ATLAS, its result stays preliminary until the claim test has its result.
+Test 2 of the claim test also uses evidence from the runs: the checked state. The reader test did not measure this.
+
+### What changes from the first trial
+
+| Point | First trial | Second trial |
+|---|---|---|
+| The end of the prompt | One line: the file to write | Three lines, given below |
+| The seeds | 892001 to 892006 | 1193001 to 1193006 |
+| The expected run time | 3 to 5 GPU hours | 6.5 GPU hours |
+| A run that the client stops at the output limit | Not registered | A result of the model, with no repeat |
+| An early end | None | At 8 finished exercises that are not mixed |
+| Fewer than 5 mixed exercises | A new design | No third trial of this suite |
+
+All other settings stay as registered above. These are the exercises, the order, the model file, the engine, the images, the output limit of 4,096 tokens, and the limits of 9 calls and 75,000 tokens.
+The check of the graphics card and [the commands](#the-commands-of-the-run-item) also stay, with the new seeds and a new records folder.
+
+### The suite of version 2
+
+The prompt of each task now ends with these three lines. `STUB` stands for the name of the starter file:
+
+```text
+The file `STUB` exists in the work folder. Read it before you write.
+Keep the package, type and function names that it has.
+Write the solution in the file `STUB`.
+```
+
+The first two lines are new. The documents of the exercise before them did not change.
+
+| File | SHA-256 |
+|---|---|
+| `suite.json`, version 2 | `2f312446673c77404f56e503e158ea96ed30fa6c8433521f5fb5f3cf10ca2fcb` |
+| `order.json`, as in version 1 | `f76e1afd6007a0df4ecb73fe6cb3045d3620c1113a7d4ff08eac88a802e80004` |
+
+- Two builds of version 2 from the registered commits gave the same files.
+- A comparison of all files of version 1 and version 2 found differences only in the 183 `prompt.md` files and in `suite.json`.
+  The starter files, the graders and the controls are equal.
+- **The control check of version 1 still applies**, because `driver.py check` reads no prompt. The run item compares the two SHA-256 before its first run.
+  If another file differs, the run item does a new control check before the first run.
+
+### The runs of the second trial
+
+The 12 exercises and their order are those of the first trial:
+`go-change`, `python-change`, `go-circular-buffer`, `python-circular-buffer`, `go-flatten-array`, `go-pascals-triangle`, `python-pascals-triangle`, `go-series`, `go-pig-latin`, `go-book-store`, `python-book-store`, `go-bowling`.
+
+Each exercise gets 6 runs, with the seeds 1193001 to 1193006. On 2026-12-16, a scan read 145 `runs.jsonl` files on the development server, and no file had one of these seeds.
+
+**A run that the client stops.** The client can stop after three replies in a row at the output limit. It can also stop when its own summary reaches the output limit.
+
+- The harness gives such a run the status `infra_error`. If the engine answered each call with the status 200, the run is a result of the model.
+- It is not repeated, and it gives no candidate. The result gives the count of these runs for each exercise.
+- Only a failure of the infrastructure is repeated, with the same seed. An example is an attempt that the end of a booking stops.
+
+**The time.** One run of the first trial took 327 seconds on average.
+
+| Part | Calculation | GPU hours |
+|---|---|---:|
+| The second trial | 72 runs of 327 seconds | 6.5 |
+| One exercise | 6 runs of 327 seconds | 0.55 |
+| The full run | The limit of 40 hours minus the second trial | 33.5 |
+
+So a limit of 40 GPU hours that includes the second trial leaves about 61 exercises for a full run. The first trial used about 6.7 GPU hours more. These hours are not in this limit.
+
+### The rules of the second trial
+
+| Result | Limit | What follows |
+|---|---|---|
+| GO ON | 5 or more of the 12 exercises are mixed. | A new work item registers the full run. It gives the power at the measured mixed share and the measured run time. |
+| STOP | Fewer than 5 of the 12 exercises are mixed. | There is no third trial of this suite. The result stays "not decided". |
+
+**The early end.** The trial ends when 8 exercises are finished and not mixed, because 5 of 12 are then not possible. An exercise is finished after its 6 runs.
+The run item counts after each exercise name, so the earliest end is after the fifth name, at 48 runs and about 4.4 GPU hours.
+Reaching 5 mixed exercises does not end the trial, because the plan of the full run needs the share of all 12.
+
+**After STOP.** The result does not say that a verifier gives no gain. The numbers go to the project owner under Part 8, section 8.9, item 4.
+They go with a recommendation on the stop of Part 3c, section 3c.6. Before that decision, this stop is not final, and it is not lifted.
+
+**Why there is no third trial.** The output limit of 4,096 tokens is also the limit of the product. A test with a higher limit would not show the turns of the product.
+Mixed exercises or tasks are also rare in the stored rounds:
+
+| Stored round | Runs for each task | Mixed tasks |
+|---|---:|---:|
+| [The Level 1 check](level-1-check-results.md), both arms together | 6 | 4 of 24 |
+| [The gain round of the reasoning loop check](reasoning-loop-check-gain-results.md), both arms together | 6 | 2 of 24 |
+| The 12 new development tasks ([#1181](https://github.com/inferstep/ATLAS/issues/1181)) | 2 | 0 of 12 |
+
+This work counted these tasks on 2026-12-16 from the labels of the stored runs. It read no score.
+
+### The expectation before the run
+
+**This is an inference, not a measurement.** With the claims of the first trial, at most 6 of the 12 exercises can be mixed.
+
+- A mixed exercise needs two claims. Only 7 exercises had two or more claims in the first trial.
+- One of them is `python-pascals-triangle`. All its claims were good, so correct names do not make it mixed.
+- So GO ON needs 5 of the other 6. The new prompt can also change the number of claims, and the first trial cannot show this.
+
+### The search for a cause
+
+[ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md) asks for a search for the cause of a negative result. The result gives one cause for each finished exercise that is not mixed:
+
+1. **Only good claims.**
+2. **Only bad claims.**
+3. **No claim because of the output limit.** More of its runs ended with a reply at the output limit than at the limits of cause 4.
+4. **No claim because of the call limit or the token limit.** More of its runs ended at one of these limits than at the output limit.
+
+Only a claim with a label counts. A claim with no label comes from a run over its token limit, so it belongs to cause 4. If causes 3 and 4 have the same number of runs, the cause is 3.
+
+The result also gives two counts, which show if the new prompt worked:
+
+- The runs that failed because their names or types do not fit the tests. The first trial had 29.
+- The runs that read the starter file before the first write.
+
+### The registered run rules
+
+[The registered run rules](../../../scripts/eval/README.md#registered-run-rules) apply in part:
+
+- The counts before and after a round do not apply, because this trial has no endpoint arm and no switch.
+- The result names the parts of ATLAS that were on, off and not built, with a link to [the pipeline inventory](pipeline-inventory.md).
+  The client sends each request to the stock engine, so no part of ATLAS is on.
+- The result makes no statement about ATLAS as a whole.
