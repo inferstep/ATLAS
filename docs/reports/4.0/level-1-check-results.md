@@ -35,8 +35,6 @@ The command ran one time on 2026-12-16 at 05:01 UTC, after all 144 runs were com
 ```sh
 python3 scripts/eval/phase0_compare.py --a "$ROUND/a" --b "$ROUND/b"
 ```
-129674e17fa5586328253e2d492fc9074db1fa02
-0
 
 ### Table 1, all
 
@@ -233,7 +231,8 @@ grep 'stage=mask ' endpoint.log | grep -o 'outcome=[a-z_]*' | sort | uniq -c
 
 # Runs with a masking outcome, all and delivered. The reply to the client holds the request ID of the log line.
 jq -r 'select(.status == "ok" and .grade == "pass" and .check == "pass") | .run' b/runs.jsonl > delivered.txt
-for outcome in unchanged masked overflow_masked overflow_cut; do
+# The last pattern matches the 7 requests with a mask stage record.
+for outcome in unchanged masked overflow_masked overflow_cut 'overflow_[a-z]*'; do
   grep "stage=mask .*outcome=$outcome\b" endpoint.log | grep -o 'chatcmpl-[A-Z0-9]*' |
     grep -lFf - b/requests/*.jsonl | xargs -n 1 basename -s .jsonl > runs.txt
   echo "$outcome: $(wc -l < runs.txt) runs, $(grep -cxFf delivered.txt runs.txt) delivered"
