@@ -553,7 +553,7 @@ In order of preference:
 
 ### What fits on my GPU?
 
-Approximate rule before you download anything: on the default 4 slots, a GGUF
+Approximate rule before you download anything: at 4 slots, a GGUF
 fits comfortably when
 
 ```
@@ -562,8 +562,13 @@ file size  ≤  VRAM − ~4.5 GiB
 
 (the ~4.5 GiB covers the minimum KV cache at 4 × 8k context, compute buffers,
 and the ~1.9 GiB fixed CUDA overhead). With `--slots 1` the margin shrinks to
-roughly `VRAM − 3 GiB`. Sliding-window models (Gemma-style) need less than
-this; the rule is sized for full-attention models.
+roughly `VRAM − 3 GiB`. The default of 2 slots lies between them.
+Sliding-window models (Gemma-style) and hybrid models (such as Qwen3.5, where only
+some layers have a KV cache) need less than this; the rule is sized for
+full-attention models.
+
+On a Mac, put two thirds of the memory in place of the VRAM: about 10.7 GiB on a
+16 GB Mac.
 
 | VRAM | GGUF file size (4 slots) | GGUF file size (1 slot) | Typical models |
 |------|--------------------------|--------------------------|----------------|
@@ -630,7 +635,7 @@ If this returns raw text instead of JSON, your llama.cpp build doesn't support `
 
 **Symptom:** Tool call arguments get truncated. Tool results carry "Tool call was truncated (output too long for context window)" / "Your output was truncated — the content is too long for a single tool call", or proxy logs show `truncated args detected for <tool> at turn N`.
 
-**Fix:** Per-slot context (`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`; compose default 131072 ÷ 4 = 32k per slot) may be too small for the task. `atlas tier fit` shows the largest budget your GPU supports. Check:
+**Fix:** Per-slot context (`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`; compose default 65536 ÷ 2 = 32k per slot) may be too small for the task. `atlas tier fit` shows the largest budget your GPU supports. Check:
 ```bash
 # Docker Compose
 grep CTX_SIZE .env

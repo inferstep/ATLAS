@@ -48,7 +48,7 @@ llama-server is the only GPU-using service; every other ATLAS service runs on CP
 |---|---|---|---|---|
 | **CUDA** (NVIDIA) | Supported (since V3.1.0) | `services/inference/Dockerfile.v31` → `atlas-llama` | (default) | RTX 5060 Ti 16GB (canonical). The published image is compiled for Blackwell (compute capability 12.0/12.1) only; earlier generations need a local rebuild — see [SETUP.md](../guides/SETUP.md) |
 | **ROCm / HIP** (AMD) | Community-tested (since V3.1.1) | `services/inference/Dockerfile.rocm` → `atlas-llama-rocm`, built on the host (`pull_policy: build`; no GHCR image) | `deploy/compose/docker-compose.rocm.yml` | RX 7900 XTX (community smoke-test, GH #26) |
-| **Metal** (Apple Silicon) | Supported ([#32](https://github.com/inferstep/ATLAS/issues/32)) | Hybrid: native llama-server (Metal) + Docker for the rest (macOS can't passthrough GPU to containers) | `deploy/compose/docker-compose.macos.yml` | M-series; Q4_K_M on ≤16 GB, Q6_K on ≥24 GB unified |
+| **Metal** (Apple Silicon) | Supported ([#32](https://github.com/inferstep/ATLAS/issues/32)) | Hybrid: native llama-server (Metal) + Docker for the rest (macOS can't passthrough GPU to containers) | `deploy/compose/docker-compose.macos.yml` | M-series; see section 7.1 for the memory |
 | **Vulkan** (cross-vendor fallback) | Preview | `services/inference/Dockerfile.vulkan` → `atlas-llama-vulkan` | `deploy/compose/docker-compose.vulkan.yml` | lavapipe CPU boot path (smoke-tested); no real-GPU validation yet |
 | **SYCL** (Intel Arc) | Roadmap — Intel Arc uses `vulkan` today | TBD | TBD | — |
 
@@ -1168,7 +1168,7 @@ The 8.2 GB / 7.8 GB-free split above is an example, not an ATLAS model default. 
 |---|---|---|---|
 | **CUDA** (dedicated VRAM) | Hardware spec (16 GB on the canonical 5060 Ti) | ~95% of spec (driver reserves ~500 MB) | The numbers in the table above apply directly. |
 | **ROCm** (dedicated VRAM) | Hardware spec | ~90–95% of spec (HIP runtime slightly heavier than CUDA's) | RX 7900 XTX (24 GB) → comfortably runs 14B Q5 + 32K context with 2 parallel slots. |
-| **Metal** (Apple unified) | Total system RAM | **~70%** of system RAM | OS + browser + IDE eat ~30%. A 16 GB MBP has a *realistic* 11 GB budget — little headroom for Qwen3.5-9B Q6_K (~6.9 GB weights + ~1.3 GB KV at 32K, per §7) once macOS's own GPU working set is on the same memory. Use Q4_K_M (5 GB) on ≤16 GB; Q6_K wants ≥24 GB unified. |
+| **Metal** (Apple unified) | Total system RAM | **Two thirds** of system RAM | macOS and other programs use the same memory. `atlas tier fit` uses two thirds as the budget: 10.67 GiB on a 16 GB Mac. It estimates 10.6 GiB for Qwen3.5-9B Q6_K with two slots of 32,768 tokens, so the model fits with little headroom. This is an estimate, not a measurement. |
 | **Vulkan** (cross-vendor) | Hardware spec | No measured deployment yet (Preview — validated on the lavapipe CPU path only) | Expect ~20–40% below a tuned native backend on the same card. |
 | **SYCL** (Intel Arc) | Hardware spec | Roadmap — Intel Arc uses Vulkan today | A770 (16 GB) target is conservative-equivalent to NVIDIA 16 GB. |
 

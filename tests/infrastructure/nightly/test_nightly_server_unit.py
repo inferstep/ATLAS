@@ -292,6 +292,16 @@ def test_a_look_that_is_told_to_stop_has_the_time_to_stop_the_stack_of_the_run()
     assert in_seconds(one(UNIT, "TimeoutStartSec")) >= (defaults.image_wait_minutes + defaults.limit_minutes) * 60 * 2
 
 
+def test_the_limits_of_the_nightly_run_agree_with_the_session_limit_of_the_stack():
+    defaults = nightly.parse(["--dir", "/not-used"])
+    loop_end = (ROOT / "services" / "proxy" / "internal" / "app" / "loop_end.go").read_text(encoding="utf-8")
+    session_seconds = int(re.search(r"defaultSessionTotalSec = (\d+)", loop_end)[1])
+    assert defaults.task_seconds >= session_seconds + 60
+    # The stack starts, settles, runs three tasks after their 60 s ready wait, and then runs the tests.
+    assert defaults.limit_minutes * 60 >= (defaults.start_seconds + defaults.settle_seconds
+                                          + 3 * (defaults.task_seconds + 60) + defaults.test_seconds)
+
+
 @pytest.mark.parametrize("path", [UNIT, TIMER, SCRIPT], ids=[UNIT.name, TIMER.name, SCRIPT.name])
 def test_no_file_of_the_timer_names_a_path_or_a_machine_of_a_server(path):
     text = path.read_text(encoding="utf-8")

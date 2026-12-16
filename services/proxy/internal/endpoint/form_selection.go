@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"sync/atomic"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -164,7 +163,6 @@ func (run *formRun) checkFault(ctx context.Context, candidate formCandidate, num
 // levelZero sends the client body to the engine and returns the reply without checks.
 func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, error) {
 	run.LoopChecks, run.ReasoningLoops = false, false
-	run.SilentChecks = false
 	run.record.setLevel(0)
 	return run.generate(ctx, run.clientBody, nil, "generating", number)
 }
@@ -196,10 +194,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		}
 	}
 	loops := gates.LoopGate{Enabled: run.LoopChecks, Reasoning: run.ReasoningLoops}
-	watch := func(ctx context.Context, delivered *atomic.Int64, cut func()) func() int {
-		return run.watchSilence(ctx, body, delivered, cut)
-	}
-	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops, watch)
+	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops)
 	if err != nil {
 		if ctx.Err() != nil {
 			return formCandidate{}, ctx.Err()

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"sync"
-	"sync/atomic"
 
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -33,10 +32,7 @@ func (c *formCandidate) cutOnLoop(failure *gates.Failure) error {
 	return nil
 }
 
-// silenceWatch starts the silent check of one streamed read. See formRun.watchSilence, which also gets the engine body.
-type silenceWatch func(ctx context.Context, delivered *atomic.Int64, cut func()) (stop func() int)
-
-func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error, loops *gates.LoopGate, watch silenceWatch) (c formCandidate, err error) {
+func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error, loops *gates.LoopGate) (c formCandidate, err error) {
 	closeBody := sync.OnceValue(resp.Body.Close)
 	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
 	defer func() { stop(); err = errors.Join(err, closeBody()) }()
@@ -44,28 +40,23 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 		return c, openai.ErrEngineRejected
 	}
 	if stream {
-		var chunks atomic.Int64 // The silent check reads the count while the read goes on.
-		stopWatch := watch(ctx, &chunks, func() { _ = closeBody() })
+		chunks := 0
 		live := func(text string) error {
-			chunks.Add(1)
+			chunks++
 			if err := c.cutOnLoop(loops.CheckReasoning(text)); err != nil {
 				return err
 			}
 			return reasoning(text)
 		}
 		c.selected, err = openai.ReadSelected(resp.Body, live, func(delta openai.Delta) error {
-			chunks.Add(1)
+			chunks++
 			return c.cutOnLoop(loops.CheckDelta(delta))
 		})
 		c.message, c.missingIndex = c.selected.Message()
-		// shortcut: llama.cpp sends one token per chunk, so the chunks stand in for the usage the cut skipped;
-		// count tokens another way when an engine joins tokens in one chunk.
-		generated := int(chunks.Load())
-		if silent := stopWatch(); silent > 0 && c.loop == nil {
-			c.loop, generated = silentFailure(), silent // The engine gave the token count of a silent reply.
-		}
 		if c.loop != nil {
-			c.selected.SetUsage(openai.ReportedUsage{CompletionTokens: &generated})
+			// shortcut: llama.cpp sends one token per chunk, so the chunks stand in for the usage the cut skipped;
+			// count tokens another way when an engine joins tokens in one chunk.
+			c.selected.SetUsage(openai.ReportedUsage{CompletionTokens: &chunks})
 			// The cut reply has no finish reason. A client that gets it reads length, as for a loop that reaches the output limit.
 			c.selected.FinishReason = "length"
 			return c, nil // The deferred close stops the engine.

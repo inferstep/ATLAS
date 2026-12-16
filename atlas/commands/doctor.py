@@ -628,7 +628,7 @@ def check_internal_auth(atlas_root: str) -> List[CheckResult]:
     if not tok:
         return [CheckResult(
             "internal_auth", "warn",
-            "internal service auth disabled (no secrets/service-token)",
+            f"internal service auth disabled (no {token_mod.token_path(atlas_root)})",
             "run `atlas init` (or `atlas init --rotate-token`) to enable; "
             "services stay open-localhost until then")]
     if not ok:
@@ -1020,6 +1020,11 @@ def check_tier_match() -> CheckResult:
     warning = _undershoot_lens_warning(actual_model)
     if warning is not None:
         return warning
+    if act_idx == rec_idx:
+        return CheckResult("tier_match", "pass",
+            f"{actual_model} is not the {recommended.tier}-tier default "
+            f"({rec_model.model_display})",
+            "`atlas init --reconfigure` selects the default")
     return CheckResult("tier_match", "pass",
         f"running {actual_tier_name}-tier model on {recommended.tier}-tier "
         f"hardware (under-utilized but safe)")

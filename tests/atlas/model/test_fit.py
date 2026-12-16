@@ -265,8 +265,8 @@ def test_fit_json_reports_the_model_the_fit_and_its_env(monkeypatch, tmp_path, c
 
     report = json.loads(capsys.readouterr().out)
     assert report["model"] == str(tmp_path / "models" / "m.gguf")
-    assert report["fit"]["parallel"] == 4  # the default slot count
-    assert report["env"]["ATLAS_CTX_SIZE"] == "65536"
+    assert report["fit"]["parallel"] == 2  # the default slot count
+    assert report["env"]["ATLAS_CTX_SIZE"] == "32768"
     assert "wrote" not in report
     assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=m.gguf\n"
 
@@ -277,7 +277,7 @@ def test_fit_json_write_names_the_env_file_it_wrote(monkeypatch, tmp_path, capsy
     assert tier.main(["fit", "--json", "--write"]) == 0
 
     assert json.loads(capsys.readouterr().out)["wrote"] == str(tmp_path / ".env")
-    assert "ATLAS_CTX_SIZE=65536" in (tmp_path / ".env").read_text().splitlines()
+    assert "ATLAS_CTX_SIZE=32768" in (tmp_path / ".env").read_text().splitlines()
 
 
 def test_a_json_no_fit_has_no_env_and_writes_nothing(monkeypatch, tmp_path, capsys):
@@ -302,11 +302,11 @@ def test_the_fit_report_shows_the_budget_the_fit_and_how_to_write_it(monkeypatch
         "atlas tier fit — m.gguf",
         f"  arch fixture | 2 layers | 256-dim | head_dim 64 | {note}",
         "  GPU: test GPU (24.0 GiB)",
-        "  budget: weights 0.0 + KV 0.01 + compute 0.4 + reserve 1.9 GiB of 24.0 GiB",
-        "  fit: ctx 65536 (16384/slot × 4), KV f16, ubatch 512",
+        "  budget: weights 0.0 + KV 0.0 + compute 0.4 + reserve 1.9 GiB of 24.0 GiB",
+        "  fit: ctx 32768 (16384/slot × 2), KV f16, ubatch 512",
         f"  note: {note}",
-        "    ATLAS_CTX_SIZE=65536",
-        "    ATLAS_PARALLEL_SLOTS=4",
+        "    ATLAS_CTX_SIZE=32768",
+        "    ATLAS_PARALLEL_SLOTS=2",
         "    ATLAS_KV_TYPE_K=f16",
         "    ATLAS_KV_TYPE_V=f16",
         "    ATLAS_UBATCH=512",
@@ -314,6 +314,14 @@ def test_the_fit_report_shows_the_budget_the_fit_and_how_to_write_it(monkeypatch
         "  (re-run with --write to update .env)",
     ]
     assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=m.gguf\n"
+
+
+def test_the_slots_help_gives_the_default_of_the_fit(capsys):
+    with pytest.raises(SystemExit):
+        tier.main(["--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert f"parallel slot count (default: {fit.DEFAULT_SLOTS})" in help_text
 
 
 @pytest.mark.parametrize("run_from, warned", [
@@ -333,7 +341,7 @@ def test_fit_write_warns_when_atlas_runs_from_another_deployment(monkeypatch, tm
     assert f"  wrote {tmp_path / 'link' / '.env'}" in out
     assert "  apply: docker compose up -d llama-server --no-deps --force-recreate" in out
     assert ("docker compose reads the .env next to the docker-compose.yml" in out) == warned
-    assert "ATLAS_CTX_SIZE=65536" in (tmp_path / ".env").read_text().splitlines()
+    assert "ATLAS_CTX_SIZE=32768" in (tmp_path / ".env").read_text().splitlines()
 
 
 # The geometry every header below starts from: 2 layers, 4096-dim, 32 heads.
@@ -422,6 +430,80 @@ def test_sliding_window_layers_and_their_note(tmp_path, extra_keys, local_mask, 
     meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", GEOMETRY + extra_keys))
     assert meta.local_mask == local_mask
     assert meta.swa_note == swa_note
+
+
+@pytest.mark.parametrize("extra_keys, kv_heads, note", [
+    pytest.param([("fixture.full_attention_interval", UINT32, 4)], [0, 0, 0, 4, 0, 0, 0, 4],
+                 "full attention on 2 of 8 layers", id="every-4th-layer"),
+    pytest.param([("fixture.full_attention_interval", UINT32, 0)], [4] * 8, "full attention", id="interval-0"),
+    pytest.param([], [4] * 8, "full attention", id="no-interval"),
+])
+def test_a_hybrid_model_has_kv_heads_only_on_its_full_attention_layers(tmp_path, extra_keys, kv_heads, note):
+    path = write_gguf(tmp_path / "m.gguf", [
+        ("general.architecture", STRING, "fixture"),
+        ("fixture.block_count", UINT32, 8),
+        ("fixture.embedding_length", UINT32, 4096),
+        ("fixture.attention.head_count", UINT32, 16),
+        ("fixture.attention.head_count_kv", UINT32, 4),
+    ] + extra_keys)
+
+    meta = read_gguf_meta(path)
+
+    assert meta.kv_heads == kv_heads
+    assert meta.swa_note == note
+
+
+# The header keys of Qwen3.5-9B-Q6_K that the fit reads, and the size of its file.
+QWEN_9B_KEYS = [
+    ("general.architecture", STRING, "qwen35"),
+    ("qwen35.block_count", UINT32, 32),
+    ("qwen35.context_length", UINT32, 262144),
+    ("qwen35.embedding_length", UINT32, 4096),
+    ("qwen35.attention.head_count", UINT32, 16),
+    ("qwen35.attention.head_count_kv", UINT32, 4),
+    ("qwen35.attention.key_length", UINT32, 256),
+    ("qwen35.attention.value_length", UINT32, 256),
+    ("qwen35.full_attention_interval", UINT32, 4),
+]
+QWEN_9B_FILE_SIZE = 7458301152
+
+
+def test_two_full_slots_of_the_default_model_fit_in_12_gib(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+
+    result = fit_runtime_knobs(meta, vram_gib=12.0, slots=2)
+
+    assert result.fits
+    assert result.per_slot == 32768
+    assert result.kv_type_k == result.kv_type_v == "q8_0"
+    assert result.ubatch == 1024
+    assert result.kv_gib == 1.06
+
+
+def test_two_full_slots_of_the_default_model_fit_on_a_16_gb_mac(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+    mac = tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)
+
+    result = fit_runtime_knobs(meta, fit.gpu_budget_gib(mac), slots=2)
+
+    assert result.fits
+    assert result.vram_gib == 10.67  # two thirds of 16 GiB
+    assert result.per_slot == 32768
+    assert result.kv_type_k == result.kv_type_v == "q8_0"
+    assert result.ubatch == 512
+
+
+def test_the_fit_report_on_a_mac_shows_the_budget_and_the_native_launcher(monkeypatch, tmp_path, capsys):
+    an_install(monkeypatch, tmp_path, [tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)])
+
+    assert tier.main(["fit", "--write"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert "  GPU: Apple M2 (16.0 GiB)" in lines
+    assert "  budget: weights 0.0 + KV 0.0 + compute 0.4 + reserve 1.9 GiB of 10.67 GiB" in lines
+    assert lines[-1] == "  apply: ./scripts/install/atlas-llama-macos.sh"
 
 
 # An 8-layer, 4096-dim model with 8 K/V heads of 128 on every layer: 16384 K+V

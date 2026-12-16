@@ -2,7 +2,10 @@
 
 import os
 import pathlib
+import shutil
 import subprocess
+
+import pytest
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -49,3 +52,38 @@ def test_launcher_accepts_disabled_asa_on_macos_bash(tmp_path):
     assert "KV cache K / V:       q8_0 / q4_0" in result.stdout
     assert "Batch / micro-batch:  256 / 256" in result.stdout  # 512 capped
     assert "--control-vector-scaled" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("setting", "folder"),
+    [
+        ("", "atlas/secrets"),
+        ("ATLAS_SECRETS_DIR=./keys", "atlas/./keys"),
+        ("ATLAS_SECRETS_DIR=~/keys", "home/keys"),
+        ("ATLAS_SECRETS_DIR=$HOME/keys", "home/keys"),
+        ('ATLAS_SECRETS_DIR="${HOME}/keys"', "home/keys"),
+    ],
+    ids=["no-setting", "relative", "home", "variable", "quoted-variable"],
+)
+def test_launcher_gives_the_engine_the_token_file_of_the_key_folder(tmp_path, setting, folder):
+    root = tmp_path / "atlas"
+    launcher = root / "scripts" / "install" / LAUNCHER.name
+    launcher.parent.mkdir(parents=True)
+    shutil.copy(LAUNCHER, launcher)
+    (root / "models").mkdir()
+    (root / "models" / "fixture.gguf").write_bytes(b"GGUF")
+    (root / ".env").write_text(f"ATLAS_MODEL_FILE=fixture.gguf\n{setting}\n")
+    token = f"{tmp_path}/{folder}/service-token"
+    pathlib.Path(token).parent.mkdir(parents=True)
+    pathlib.Path(token).write_text("fixture-token\n")
+    binary = tmp_path / "home" / ".atlas" / "macos" / "bin" / "llama-server-metal"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n")
+    binary.chmod(0o755)
+
+    # Only these variables: a setting in the shell of the developer would win over .env.
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home"), "TMPDIR": str(tmp_path)}
+    result = subprocess.run(["/bin/bash", str(launcher)], env=env, capture_output=True, text=True, timeout=10)
+
+    assert result.returncode == 0, result.stderr
+    assert f"--api-key-file\n{token}\n" in result.stdout

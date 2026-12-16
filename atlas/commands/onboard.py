@@ -441,7 +441,7 @@ def _print_runtime_fit(model_path: str, env: Dict[str, str], color: bool) -> Non
             meta = fit_mod.read_gguf_meta(model_path)
             # Compare like-for-like: fit at the slot count .env is sized for.
             slots = _env_slots(env)
-            res = fit_mod.fit_runtime_knobs(meta, gpu.vram_gb,
+            res = fit_mod.fit_runtime_knobs(meta, fit_mod.gpu_budget_gib(gpu),
                                             slots=max(1, slots))
             if res.fits:
                 _safe_print(f"  fit: ctx {res.ctx_total} ({res.per_slot}/slot "
@@ -466,15 +466,17 @@ def _print_runtime_fit(model_path: str, env: Dict[str, str], color: bool) -> Non
 
 
 def _env_slots(env: Dict[str, str]) -> int:
-    """The parallel slot count the environment or .env sets; 4 when unset
-    or not a number."""
+    """The parallel slot count the environment or .env sets; the default of
+    `atlas tier fit` when unset or not a number."""
+    from atlas.commands import fit as fit_mod
     try:
         slots = int(os.environ.get("ATLAS_PARALLEL_SLOTS")
                     or env.get("ATLAS_PARALLEL_SLOTS")
                     or os.environ.get("PARALLEL_SLOTS")
-                    or env.get("PARALLEL_SLOTS") or 4)
+                    or env.get("PARALLEL_SLOTS")
+                    or fit_mod.DEFAULT_SLOTS)
     except ValueError:
-        slots = 4
+        slots = fit_mod.DEFAULT_SLOTS
     return slots
 
 

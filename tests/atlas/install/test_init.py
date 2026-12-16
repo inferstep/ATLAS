@@ -191,6 +191,57 @@ def test_hand_written_settings_recover_with_key_new(atlas_root, capsys):
     assert capsys.readouterr().out.encode() == client
 
 
+def test_key_new_writes_into_the_configured_folder_only(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./private/keys\n")
+
+    assert key_command.main(["--new"]) == 0
+
+    key = (atlas_root / "private" / "keys" / "endpoint-key").read_text()
+    assert (capsys.readouterr().out == key) is True  # a failure must not print the key
+    assert not (atlas_root / "secrets").exists()
+
+
+def test_reconfigure_keeps_the_configured_folder_and_writes_the_keys_there(atlas_root):
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+
+    keys = atlas_root / "keys"
+    assert stat.S_IMODE(keys.stat().st_mode) == 0o700
+    assert sorted(path.name for path in keys.iterdir()) == ["endpoint-key", "service-token"]
+    assert "ATLAS_SECRETS_DIR=./keys" in (atlas_root / ".env").read_text().splitlines()
+    assert [path.name for path in (atlas_root / "secrets").iterdir()] == ["api-keys.json"]
+
+
+def test_reconfigure_writes_no_client_key_into_a_loose_configured_folder(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(0o755)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 1
+
+    assert f"Fix: chmod 700 {keys}" in capsys.readouterr().err
+    assert not (keys / "endpoint-key").exists()
+    assert stat.S_IMODE(keys.stat().st_mode) == 0o755
+
+
+def test_older_install_names_the_loose_configured_folder(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(0o755)
+    (keys / "service-token").write_text("existing-service-token\n")
+
+    assert init.main([]) == 1
+
+    out = capsys.readouterr().out
+    assert "Not writing endpoint-key into a loose keys/ dir." in out
+    assert f"Fix: chmod 700 {keys}" in out
+    assert not (keys / "endpoint-key").exists()
+    assert stat.S_IMODE(keys.stat().st_mode) == 0o755
+
+
 def test_key_new_names_the_chmod_fix_for_a_loose_secrets_dir_of_the_user(atlas_root, capsys):
     """A 0755 secrets/ of your own: the refusal ends with the chmod that corrects it, and no key is written."""
     secrets = atlas_root / "secrets"
@@ -389,11 +440,12 @@ def test_the_next_steps_for_metal_start_the_native_engine_before_the_endpoint(at
 
     assert rc == 0
     steps = capsys.readouterr().err
-    assert "  1. ./scripts/install/atlas-setup-macos.sh " in steps
-    assert "  2. ./scripts/install/atlas-llama-macos.sh " in steps
-    assert "  3. atlas serve " in steps
-    assert "  4. atlas connect opencode --write " in steps
-    assert "  5. atlas doctor " in steps
+    assert "  1. atlas tier fit --write " in steps
+    assert "  2. ./scripts/install/atlas-setup-macos.sh " in steps
+    assert "  3. ./scripts/install/atlas-llama-macos.sh " in steps
+    assert "  4. atlas serve " in steps
+    assert "  5. atlas connect opencode --write " in steps
+    assert "  6. atlas doctor " in steps
     assert steps.endswith("  See docs/guides/USE_WITH_A_CLIENT.md for the full walkthrough.\n")
     assert "docker compose" not in steps
 

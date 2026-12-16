@@ -31,7 +31,7 @@ Supported row cites its validation.
 | Debian 12 | amd64 | Supported | CI install matrix |
 | Rocky Linux 9 (RHEL-like) | amd64 | Supported | CI install matrix; maintainer dev box is EL9 |
 | Linux Mint / Pop!_OS (ID_LIKE ubuntu) | amd64 | Preview | Accepted by bootstrap with a warning; not separately tested |
-| macOS 14+ (Apple Silicon) | arm64 | Supported | 3.x services maintainer-verified on M2 Pro 32GB (hybrid Metal deployment). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. OpenCode 2.5.1 ran one task, but with a model that was not ATLAS, so this run shows no client task through ATLAS |
+| macOS 14+ (Apple Silicon) | arm64 | Supported | 3.x services maintainer-verified on M2 Pro 32GB (hybrid Metal deployment). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0. The proof is the endpoint log: `POST /v1/chat/completions` with status 200 |
 | Linux | arm64 | Preview | llama-vulkan image is built multi-arch on releases; no end-to-end arm64 device validation yet (see [SETUP.md, arm64 hosts](SETUP.md#arm64-hosts-115)) |
 | Arch / openSUSE / Alpine / NixOS | any | Unsupported | Bootstrap refuses with a clear message |
 | Windows (incl. WSL) | any | Unsupported | Untested; no claims made |
@@ -43,7 +43,7 @@ Supported row cites its validation.
 | CUDA (NVIDIA, Blackwell — RTX 50xx / B100 / GB10) | Supported | RTX 5060 Ti 16GB | Primary dev hardware; release smoke tests. Published image is compiled for compute capability 12.0/12.1 only |
 | CUDA (NVIDIA, pre-Blackwell — RTX 20xx–40xx, GTX 10xx, T4/L4/V100/A100/H100) | Preview (local rebuild required) | — | Published image fails with `no kernel image`; rebuild with `--build-arg CUDA_ARCH=<cc>` per SETUP.md. Upstream llama.cpp supports these; no maintainer validation on ATLAS |
 | ROCm (AMD, x86_64) | Community-tested | RX 7900 XTX | [GH #26](https://github.com/inferstep/ATLAS/issues/26) |
-| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB; MacBook Air M2 16GB | 3.x services maintainer-verified on M2 Pro. Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. No client task through ATLAS (see the macOS row) |
+| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB; MacBook Air M2 16GB | 3.x services maintainer-verified on M2 Pro. Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | Vulkan (universal) | Preview | lavapipe (CPU ICD) boot path | Smoke-tested; the designated fallback for Intel/others |
 | CPU (lavapipe via Vulkan image) | Preview | CI-adjacent smoke | Functional but slow by design |
 | Intel SYCL | Roadmap | — | Vulkan is the Intel path today |
@@ -61,7 +61,7 @@ and `atlas lens check` report against the installed bundle.
 | Registry ID | Level | Lens | ASA | Notes |
 |---|---|---|---|---|
 | Qwen3.5-9B-Q6_K | Supported | supported (uncalibrated legacy bundle) | supported (A/B-validated May 2026) | Reference model; hash-pinned public download |
-| gemma-4-12b-it-Q4_K_M | Preview | supported, uncalibrated: the published bundle is the legacy uncalibrated one (`lens_status` and `lens_calibrated` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)); re-publishing a calibrated bundle is a maintainer decision | Unverified (`asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)) — vector built, published, hash-pinned, and **on**: steering is always on, so `atlas model install-artifacts` writes its `.model` marker. Built from prompts that named the tool `ast_edit` (now `structural_edit`; [build_cvector_prompts.py](../../services/geometric-lens/asa_calibration/build_cvector_prompts.py)). Not Supported: no benefit is measured (see § Feature paths — ASA steering) | Hash-pinned public download; artifacts hash-pinned |
+| gemma-4-12b-it-Q4_K_M | Preview | supported, uncalibrated: the published bundle is the legacy uncalibrated one (`lens_status` and `lens_calibrated` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)); re-publishing a calibrated bundle is a maintainer decision | Unverified (`asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)) — vector built, published, hash-pinned, and **on**: steering is always on, so `atlas model install-artifacts` writes its `.model` marker. Built from prompts that named the tool `ast_edit` (now `structural_edit`; [build_cvector_prompts.py](../../services/geometric-lens/asa_calibration/build_cvector_prompts.py)). Not Supported: no benefit is measured (see § Feature paths — ASA steering) | Default of the medium tier (`atlas init` and the one-command install). Hash-pinned public download; artifacts hash-pinned |
 | Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | no-artifacts: the lens loads a bundle only for the exact model, so each quant needs its own (`atlas bench`, then `atlas lens build --from-results`) | unverified (the Q6_K vector) | Hash-pinned public downloads |
 | Qwen3.5-7B / 14B / 32B | Preview | no-artifacts | no-artifacts | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url`. Requests are refused until a lens bundle exists (`atlas lens build`): the lens is required (ADR 0011) |
 | Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build`, which needs the research build of llama-server (NVIDIA only; `--build-arg HIDDEN_STATES_PATCH=1`) | Requests are refused until the model has its lens bundle (ADR 0011); `atlas bench` runs without one, to build it — see § Model contract |
@@ -131,7 +131,7 @@ bundle (`atlas bench`, then `atlas lens build`).
 | Mode | Level | Validation |
 |---|---|---|
 | Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
-| macOS hybrid (native llama + compose) | Supported | 3.x services maintainer-verified (M2 Pro). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image |
+| macOS hybrid (native llama + compose) | Supported | 3.x services maintainer-verified (M2 Pro). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | K3s (generated manifests) | Preview | CI renders the templates and tests the K3s and Helm install. Deployment of the manifests to a live cluster remains untested in CI. Publishes the services on the node's network addresses with no token check: trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
 | Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
@@ -172,8 +172,9 @@ timeouts/output caps; **syntax** = compile/parse check only.
 ## Context lengths
 
 Sized per model + hardware by `atlas tier fit` (KV-cache-aware). The
-compose default is 131072 total across 4 slots on a 16 GB card;
-macOS-native defaults are smaller (documented in SETUP_MACOS). Any
+compose default is 65536 total across 2 slots on a 16 GB card. On a
+Mac, the native launcher uses the values that `atlas init` writes to
+`.env`. Without them, it starts with 32768 total and 1 slot. Any
 context a model + VRAM combination can hold is in scope; exceeding VRAM
 fails fast at llama-server startup (fit is off).
 

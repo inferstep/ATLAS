@@ -2,7 +2,7 @@
 
 This guide sets the rules for each task of the 4.0 evaluation. It holds no task.
 
-Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `7-benchmark.md`, the Part 7 file. A citation such as 8.9 names a section of `8-roadmap.md`. A citation such as Part 3c, section 3c.5 names `3c-turn-verifier.md`. A citation to code names a file under `scripts/eval/`, unless it gives another folder. The harness contract is in [scripts/eval/README.md](../../scripts/eval/README.md). This guide calls that file the harness README. It calls the README of the plan the plan README. A rule with no citation comes from this guide.
+Citations follow these rules. A citation such as 7.4, line 57 means line 57 of `7-benchmark.md`, the Part 7 file. A citation such as 8.9 names a section of `8-roadmap.md`. A citation such as Part 3c, section 3c.5 names `3c-turn-verifier.md`. A citation to code names a file under `scripts/eval/`, unless it gives another folder. A citation to the harness README links the section that holds the fact. A link to code names the function or the constant: search for that name in the file. The harness contract is in [scripts/eval/README.md](../../scripts/eval/README.md). This guide calls that file the harness README. It calls the README of the plan the plan README. A rule with no citation comes from this guide.
 
 ## Status
 
@@ -42,7 +42,7 @@ The plan uses some words in other senses. This guide uses the words below.
 - **Suite**: the set of tasks that the harness runs. Its file is `suite.json`.
 - **Run**: one attempt at one task by one arm, with one run seed.
 - **Run seed**: the random seed of a run (7.7, line 132).
-- **Record**: the line that the harness appends for each run (harness README, line 86). That README line says session. It means run.
+- **Record**: the line that the harness appends for each run (harness README, [The records](../../scripts/eval/README.md#the-records)). That section says session. It means run.
 - **Starting workspace**: the files that a run starts with. They are in the folder `seed/`.
 - **Workspace**: the folder that the client changes during a run.
 - **Check**: the hidden test of a task. It is the file `grade`, and it decides pass or fail. The harness README calls it the grader.
@@ -58,7 +58,7 @@ The plan uses some words in other senses. This guide uses the words below.
 - **Candidate task**: a task that calibration has not placed yet (section 6).
 - **Calibration**: the bare-arm runs that place each candidate task (section 6).
 - **Development split** and **confirmation split**: the two task sets (section 7).
-- **Suite file**: the file `suite.json`. It lists the SHA-256 value of each file of each task (harness README, line 14).
+- **Suite file**: the file `suite.json`. It lists the SHA-256 value of each file of each task (harness README, [The suite](../../scripts/eval/README.md#the-suite)).
 - **Candidate pool**: the candidate tasks of the confirmation split (section 7).
 - **Frozen by hash**: fixed, so that any change shows in the SHA-256 values (section 7).
 - **Registration**: the file in the repository that fixes the proof run (7.7, lines 151 to 159).
@@ -83,7 +83,7 @@ The plan uses some words in other senses. This guide uses the words below.
 
 ## 1. Form of a task
 
-A task is one folder under `tasks/`. Its layout follows the harness README, lines 13 to 23. For a session script, Phase 0 also reads later messages from `messages/` (harness README, lines 142 to 145).
+A task is one folder under `tasks/`. Its layout follows the harness README, [The suite](../../scripts/eval/README.md#the-suite). For a session script, Phase 0 also reads later messages from `messages/` (harness README, [Phase 0 runs](../../scripts/eval/README.md#phase-0-runs)).
 
 ```text
 tasks/<task name>/
@@ -123,10 +123,10 @@ The blank form below is the first JSON block of this guide. Each `null` in it ma
 | Key | What the author gives | Status |
 |---|---|---|
 | `id` | The task name. It is also the folder name. It is unique in the suite. | Read by the harness |
-| `mode` | `work`. No other value is allowed (decision 2). | Read by the harness. The loader also accepts `question` ([`MODES`](../../scripts/eval/suite.py#L10); harness README, line 25). |
-| `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, line 26). | Read by the harness |
+| `mode` | `work`. No other value is allowed (decision 2). | Read by the harness. The loader also accepts `question` ([`MODES`](../../scripts/eval/suite.py); harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
+| `runtime` | `python3.13`, `go` or `node`: a runtime that the sandbox image has (harness README, [The suite](../../scripts/eval/README.md#the-suite)). | Read by the harness |
 | `network` | `false`. Each task runs with no network (7.3, line 42). | Read and recorded. The harness does not apply it (driver.py, line 110). |
-| `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing ([`_load_task`](../../scripts/eval/suite.py#L94)). This guide allows no default. |
+| `grader_timeout_s` | Whole seconds, above zero. It is the time limit of the check only. A run has no time limit (7.3, line 43). | Read by the harness. The loader sets 120 when it is missing ([`_load_task`](../../scripts/eval/suite.py)). This guide allows no default. |
 | `limit_calls` | A whole number above zero. The most model calls that a run may make (decision 1). | Required by Phase 0 |
 | `limit_tokens` | A whole number above zero. The most tokens that a run may use (section 3). | Required by Phase 0 |
 | `stratum` | `short`, `medium` or `long` (section 4). | Copied into the Phase 0 run record |
@@ -136,30 +136,30 @@ The blank form below is the first JSON block of this guide. Each `null` in it ma
 | `reference_files` | The path of each file that the reference solution reads or changes. | Copied into the Phase 0 run record |
 | `early_fact` | Long tasks only: an object with `fact`, `early_step` and `later_step` (section 4). Otherwise `null`. | Copied into the Phase 0 run record |
 | `unrelated_messages` | Session scripts only: a list with the number of each unrelated message (section 5). Otherwise `[]`. | Copied into the Phase 0 run record |
-| `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, lines 27 and 28). Use `""` or omit the key. Never `null`. | Read by the harness |
-| `lang` | Optional. A label for the language of the task (harness README, line 27). Use `""` or omit the key. Never `null`. | Read by the harness |
+| `kind` | Optional. A category that several tasks may share. The report gives pass rates by kind (harness README, [The suite](../../scripts/eval/README.md#the-suite)). Use `""` or omit the key. Never `null`. | Read by the harness |
+| `lang` | Optional. A label for the language of the task (harness README, [The suite](../../scripts/eval/README.md#the-suite)). Use `""` or omit the key. Never `null`. | Read by the harness |
 
 The author requirements apply even to fields that Phase 0 only copies into the run record (section 8, item 13 and gap B6).
 
 | Path | What the author gives |
 |---|---|
-| `prompt.md` | Message 1: the request, in plain words. The harness sends it word for word (harness README, line 17). It states the constraints of the task. It does not say how the check tests them. |
+| `prompt.md` | Message 1: the request, in plain words. The harness sends it word for word (harness README, [The suite](../../scripts/eval/README.md#the-suite)). It states the constraints of the task. It does not say how the check tests them. |
 | `messages/` | Session scripts only. One file for each later message: `messages/2.md`, then `messages/3.md`, and so on. |
-| `seed/` | The starting workspace. The folder may be empty (harness README, line 18). |
+| `seed/` | The starting workspace. The folder may be empty (harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
 | `controls/pass/` | The reference solution, as an overlay on `seed/`. |
 | `controls/fail/` | The wrong-answer control, as an overlay on `seed/`. |
 | `grade` | The check: an executable file. Its first line is a `#!` line that names an interpreter in the sandbox image. |
 | `grader/` | Optional. Read-only data for the check. The harness mounts it at `/grader`. |
-| `suite.json` | Not a task file. It lists the SHA-256 value of each file of each task (harness README, line 14). |
+| `suite.json` | Not a task file. It lists the SHA-256 value of each file of each task (harness README, [The suite](../../scripts/eval/README.md#the-suite)). |
 
 ## 2. Outcomes and controls
 
 ### How the check runs
 
-- The harness copies the workspace to a grading copy. Links stay links (harness README, lines 42 to 44; grading.py, lines 104 to 106).
-- The harness runs the check in a new container with no network (harness README, lines 34 and 35). The container runs as the user who runs the harness.
-- The harness reads the content ID of the sandbox image once. It uses that ID for every grade (harness README, lines 37 to 39).
-- The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, lines 40 and 41; grading.py, lines 171 to 178).
+- The harness copies the workspace to a grading copy. Links stay links (harness README, [The grader](../../scripts/eval/README.md#the-grader); grading.py, lines 104 to 106).
+- The harness runs the check in a new container with no network (harness README, [The grader](../../scripts/eval/README.md#the-grader)). The container runs as the user who runs the harness.
+- The harness reads the content ID of the sandbox image once. It uses that ID for every grade (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
+- The harness mounts the grading copy at `/w`. It makes `/w` the working directory. The check reads `/w` (the copy), `/grade` and, when present, `/grader` (harness README, [The grader](../../scripts/eval/README.md#the-grader); grading.py, lines 171 to 178).
 - The harness mounts the check file at `/grade`, read-only. It mounts `grader/` at `/grader`, read-only, when that folder exists (grading.py, lines 173 to 176).
 - The check sees the grading copy and its data. It does not see the messages, the controls or the records.
 - The check, its data and the controls stay outside the workspace that the client sees.
@@ -195,11 +195,11 @@ Gate G0 counts deliveries across every scheduled task and seed in each arm. An u
 - Exit 0 only when every obligation is met.
 - Exit 1 only when the work misses an obligation.
 - Catch each error inside the check. Print what failed, and exit 2. An uncaught error makes some runtimes exit 1, which reads as a failed task.
-- If the check compares the work with its own data, make it check that each path resolves inside `/w` (harness README, lines 42 to 44).
+- If the check compares the work with its own data, make it check that each path resolves inside `/w` (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
 - Compare numbers by value, not by their written form: `5.0` equals `5`. Apply a rule for the written form only when the request gives one. For each task with a whole number in its expected data, run a positive control that writes the number with a decimal point.
 - Make `grade` executable. Otherwise the harness records a broken check.
 
-For a pass or failure, the harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 183). It keeps up to 200 characters from that line (grading.py, lines 214 to 218). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, lines 17 and 147 to 152; harness README, lines 90 and 91).
+For a pass or failure, the harness keeps the first non-blank line of standard output as the reason. If standard output has none, it keeps the first non-blank line of standard error (grading.py, line 183). It keeps up to 200 characters from that line (grading.py, lines 214 to 218). The harness keeps up to 1,000,000 characters of output in the private record (grading.py, lines 17 and 147 to 152; harness README, [The records](../../scripts/eval/README.md#the-records)).
 
 ### Controls
 
@@ -209,11 +209,11 @@ For a pass or failure, the harness keeps the first non-blank line of standard ou
 | Empty workspace control | Nothing. The starting workspace runs as it is. | Failed task |
 | Wrong-answer control | Overlay `controls/fail/` | Failed task |
 
-- The plan requires the reference solution and the empty workspace control before the registration (7.10, line 313). The harness README also requires the wrong-answer control (harness README, lines 54 and 55).
+- The plan requires the reference solution and the empty workspace control before the registration (7.10, line 313). The harness README also requires the wrong-answer control (harness README, [The grader](../../scripts/eval/README.md#the-grader)).
 - The first line of the wrong-answer control's result names the obligation that it misses.
 - If a control gives another result, repair the check or the control. Then run all three controls again.
 - An overlay adds or replaces files. It cannot delete a file of `seed/`, because the harness has no deletion step (grading.py, lines 83 to 88).
-- Run all three controls on the check before any run of the task (section 8, item 12). Phase 0 runs all three controls before the first task (harness README, lines 182 to 190).
+- Run all three controls on the check before any run of the task (section 8, item 12). Phase 0 runs all three controls before the first task (harness README, [One working example](../../scripts/eval/README.md#one-working-example)).
 
 ## 3. Limits and counting
 
@@ -228,10 +228,10 @@ For a pass or failure, the harness keeps the first non-blank line of standard ou
 - Before each model call, the harness checks both limits (section 8, item 5; gap B8). It ends the run before the call when the calls so far reach the call limit. It also ends the run when the tokens so far reach or pass the token limit.
 - A run stays inside a limit when its total is at or below that limit. A call that starts inside both limits can end above the token limit. Such a run is outside the limits, and its workspace is not delivered (decision 11).
 - A run ends when the client stops after the final reply of the last message, or when a limit ends it. The final reply is the last text of the model in the task (3b-session-task-turn.md, line 172). Row 0.0 must confirm the stop signal of the pinned client (gap A7). The check then grades the final workspace (decision 18).
-- The 3.x driver applies one time budget to each suite (harness README, lines 64 to 68, and gaps B1 and B2).
-  Phase 0 applies the call and token limits of each task (harness README, lines 298 to 299).
-  A Phase 0 run has no time limit (7.3, line 43, and harness README, lines 329 to 332).
-  The check has its own timeout, `grader_timeout_s` (harness README, lines 364 to 368).
+- The 3.x driver applies one time budget to each suite (harness README, [The runs](../../scripts/eval/README.md#the-runs), and gaps B1 and B2).
+  Phase 0 applies the call and token limits of each task (harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
+  A Phase 0 run has no time limit (7.3, line 43, and harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
+  The check has its own timeout, `grader_timeout_s` (harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
 - A task is delivered when the check passes on the final workspace, and the run stays inside both limits (7.6, line 110).
 
 ## 4. Strata
@@ -323,17 +323,17 @@ Calibration places each candidate task. Only the bare arm runs in calibration (7
 | Size | 24 tasks, four of them session scripts (roadmap row 0.2). Row 0.2 names three strata and gives no count for each (gap C2). | About 200 candidate tasks. Then 160 main tasks and a regression group (roadmap row 1.12). |
 | Use | Tuning in Phase 0 and Phase 3: numbers and switches of the release configuration (7.4, lines 66 and 67). | The proof run, after calibration (7.4, line 69). |
 | Who writes the tasks | The authoring item is issue #1090. The plan does not name the writers (7.4, lines 66 to 69). | A person or agent that did not work on Level 2 (7.10, line 308). The authors of issue #1103. |
-| Who may see the task text | The authors and the evaluation side. Tuners see only the report aggregates, not the task text (harness README, lines 3 to 6 and 127 to 128; gap A4). | The authors and the evaluation side. Tuners do not read its tasks (7.4, line 69). |
+| Who may see the task text | The authors and the evaluation side. Tuners see only the report aggregates, not the task text (harness README, [The held-out evaluation interface](../../scripts/eval/README.md#the-held-out-evaluation-interface) and [Commands](../../scripts/eval/README.md#commands); gap A4). | The authors and the evaluation side. Tuners do not read its tasks (7.4, line 69). |
 | Runs before the proof run | The bare arm, for calibration. The ATLAS arm, for tuning. | The bare arm, for calibration only. No ATLAS arm runs (7.4, line 69). |
 | What the results show | Aggregates per arm from the harness report. Never a release claim (7.4, line 66). | Aggregates per arm from the harness report. The proof run gives the release claim (7.7, lines 163 to 170). |
-| Freeze | No freeze date in the plan (gap A11). The suite file lists a SHA-256 value for each file. The driver refuses any change (harness README, lines 14, 29 and 30). | Frozen by hash before the first calibration run, or before Phase 3 ends, whichever comes first (decision 8). |
+| Freeze | No freeze date in the plan (gap A11). The suite file lists a SHA-256 value for each file. The driver refuses any change (harness README, [The suite](../../scripts/eval/README.md#the-suite)). | Frozen by hash before the first calibration run, or before Phase 3 ends, whichever comes first (decision 8). |
 
 Rules for both splits:
 
-- The task text of both splits stays in the private suite repository. It never enters this repository (harness README, line 11).
+- The task text of both splits stays in the private suite repository. It never enters this repository (harness README, [The suite](../../scripts/eval/README.md#the-suite)).
 - No change to ATLAS may name a task, a file of a task or a test of a task. A reviewer checks each pull request of Phase 3 and Phase 4 for this (7.4, line 71).
 - Tuning uses only the development split, and only for numbers and switches (decision 7; 7.4, line 67). No weight of a model is fitted on these tasks (7.4, line 67; Part 3c, section 3c.9).
-- Tuners see only the aggregates of the harness report, not task text (harness README, lines 3 to 6 and 127 to 128; gap A4).
+- Tuners see only the aggregates of the harness report, not task text (harness README, [The held-out evaluation interface](../../scripts/eval/README.md#the-held-out-evaluation-interface) and [Commands](../../scripts/eval/README.md#commands); gap A4).
 
 Freeze and registration:
 
@@ -360,7 +360,7 @@ Row 0.0 must do each of these before any task enters a split. Each item names th
 8. Copy the workspace when each client request arrives. Run the check on that copy and record its result as `observed`. Record a separate grade for work requests after their actions when the result can be checked (gap B9; 7.5, line 84).
 9. Run the check on the final workspace at the end of each run, to decide delivery (7.6, line 110).
 10. Name each check container. Stop it when its time limit ends (gap B3).
-11. Keep broken checks apart from failed tasks in the records and the report (harness README, lines 49 to 52 and 118).
+11. Keep broken checks apart from failed tasks in the records and the report (harness README, [The grader](../../scripts/eval/README.md#the-grader) and [Commands](../../scripts/eval/README.md#commands)).
 12. Run all three controls before any run of a task. Refuse a task whose controls give another result (gap B4; 7.10, line 313).
 13. Read every key in section 1 and the folder `messages/`. Require both run limits. Use `obligations` when present. Copy the six fields marked for the run record into that record (gaps B5 and B6).
 14. Take a run seed as an input for each run (7.7, line 132).
@@ -387,11 +387,11 @@ Before a task enters a split, its author confirms each item:
 Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 507). Rule 1 of 8.9 is a fixed rule or an owner decision. Rule 2 takes the plan's recommendation or the author's reading. Rules 3 and 4 apply when neither exists. Rule 3 chooses the option that is best for users and contributors. Rule 4 chooses the option that is easiest to read and undo. Each decision gives its options, its choice, its reason and its reversal cost.
 
 1. **The call limit counts model calls.** Options: model calls, or pipeline runs (turns). The choice is model calls. The plan sets the limit "in turns" (7.3, line 43). The bare arm has no pipeline, because the client talks to the engine directly (7.3, line 33). Reversal cost: the counting, the records and the calibration change. Gap A1 records the plan's wording.
-2. **Only work tasks.** Options: work tasks only, or also question tasks, which the harness README lists as a mode (harness README, line 25). The choice is work tasks only. The plan's task definition names no mode (7.4, line 49). Reversal cost: a new form and new calibration for question tasks.
+2. **Only work tasks.** Options: work tasks only, or also question tasks, which the harness README lists as a mode (harness README, [The suite](../../scripts/eval/README.md#the-suite)). The choice is work tasks only. The plan's task definition names no mode (7.4, line 49). Reversal cost: a new form and new calibration for question tasks.
 3. **A quick pass uses a quarter of both limits.** Options: the call limit only, the token limit only, or both. The choice is both. The plan says "in a short time" and gives no number (7.4, line 60). A quarter of each limit is a number that the harness can check for each run. Reversal cost: the regression group and the calibration change. Gap A17 records the missing number.
 4. **"Several" means three or more.** Options: two or more, or three or more. The choice is three or more, for files and for obligations. The plan gives no number (7.5, line 82). Reversal cost: the set of long tasks changes.
 5. **A task that fits no stratum is not admitted.** Options: admit it to the nearest stratum, or reject it. The choice is to reject it. The plan defines three strata (7.5, lines 80 to 82), and a rule for other tasks would be a guess. Reversal cost: the plan adds a stratum or a rule for such tasks.
-6. **The calibration target counts runs.** Options: the share of runs that deliver, or the share of tasks with one delivered run. The choice is runs, because the harness writes one record for each run (harness README, line 86). Reversal cost: the target changes, and calibration runs again. Gap A10 records the plan's wording.
+6. **The calibration target counts runs.** Options: the share of runs that deliver, or the share of tasks with one delivered run. The choice is runs, because the harness writes one record for each run (harness README, [The records](../../scripts/eval/README.md#the-records)). Reversal cost: the target changes, and calibration runs again. Gap A10 records the plan's wording.
 7. **Tuning uses the development split for numbers and switches only.** Options: the development split only, the public set too, or no tuning at all. The choice is the development split only, for numbers and switches (7.4, lines 66 and 67). 7.4, line 68 asks whether the rule against training on benchmark runs also forbids such settings. The plan marks that point "OPEN for the owner". The author's reading is no, and rule 2 of 8.9 (lines 504 and 505) applies that reading. The point is not one of the owner items of section 8.9 (lines 515 to 524). Part 3c has the same open point (3c-turn-verifier.md, lines 401 and 897). Its line 897 calls it a decision of the owner, but this guide follows section 8.9. Reversal cost: if the owner forbids such settings, the tuned settings change.
 8. **The candidate pool freezes early.** Options: before Phase 3 ends (7.4, line 69), or before Gate G3 (roadmap row 1.12). The choice is the earlier date: before the first calibration run, or before Phase 3 ends, whichever comes first. Calibration selects from the pool, so the pool must stay fixed while calibration runs. Reversal cost: a later freeze lets the pool change during Phase 3.
 9. **The registration merges before the proof run.** Options: before the first run of the confirmation split (7.7, line 151), or before the proof run. Calibration runs on the split before the registration (7.4, line 57). The registration lists the tasks that calibration selects. So this guide reads the "first run" in 7.7 as the first proof run. Reversal cost: the dates of the registration and of the calibration records change. Gap A3 records the conflict.
@@ -413,7 +413,7 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 - **A1, turn unit.** The plan sets the run limit "in turns" (7.3, line 43). The plan README defines a turn as one pipeline run. Decision 1 counts model calls.
 - **A2, labels and the turn verifier.** The plan takes a label after each request (7.5, line 84). This guide does not settle whether the turn verifier needs one label for each model call. Decision 10 labels each request.
 - **A3, registration date.** Calibration comes before the registration (7.4, line 57). The registration comes before the first run of the confirmation split (7.7, line 151). Decision 9 reads that run as the first proof run.
-- **A4, readers of the development split.** The harness README says the development side never sees the tasks (lines 3 to 6). The plan lets tuners use the development split (7.4, lines 66 and 67). Section 7 lets tuners see only the report aggregates.
+- **A4, readers of the development split.** The harness README says the development side never sees the tasks ([The held-out evaluation interface](../../scripts/eval/README.md#the-held-out-evaluation-interface)). The plan lets tuners use the development split (7.4, lines 66 and 67). Section 7 lets tuners see only the report aggregates.
 - **A5, publication.** The plan says tasks are published after the run (7.7, line 155). It says the published records leave out the hidden tests of frozen tasks (7.11, line 320). It does not say whether a published task keeps its hidden test. This guide adds no rule for publication.
 - **A6, label point.** The plan takes a label after each request (7.5, line 84). It does not say when the copy is taken relative to the tool calls of that request's reply.
 - **A7, run end.** The plan gives no signal that ends a run. Decision 18 uses the client's stop after the final reply. Row 0.0 must confirm the stop signal of the pinned client.
@@ -435,12 +435,12 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 
   Phase 0 adds arm C. In Phase 0 arms B and C, the relay forwards the client request body to the endpoint as sent.
   The relay also sits between the endpoint and the engine, where it counts admitted calls from the endpoint as model calls.
-  [`open_doors`](../../scripts/eval/phase0.py#L245) and [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170).
+  [`open_doors`](../../scripts/eval/phase0.py) and [`Relay.admit`](../../scripts/eval/phase0_relay.py).
 
   The Phase 0 relay changes only the bodies of admitted model calls. It sets the run seed and replaces any seed from the sender.
   It caps the requested output limit at the remaining token budget. If the sender omits the limit, the relay uses the configured default with the same cap.
   The relay sets `stream_options.include_usage` to `true` only for streaming calls.
-  [`Relay.upstream_request`](../../scripts/eval/phase0_relay.py#L309).
+  [`Relay.upstream_request`](../../scripts/eval/phase0_relay.py).
 
   The frozen relay in the first round used the remaining token budget when the sender omitted the output limit.
   [Tasks and run limits in the first-round report](../reports/p0-5-first-round.md#tasks-and-run-limits).
@@ -450,31 +450,31 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 
 This list records gaps in the 3.x harness. The Phase 0 updates below name the changes that closed a gap.
 
-- **B1, budget.** The 3.x driver applies one time budget per suite (harness README, lines 64 to 68). Its default is 600 seconds (driver.py, lines 203 and 204). Phase 0 reads call and token limits for each task (harness README, lines 140 and 141).
+- **B1, budget.** The 3.x driver applies one time budget per suite (harness README, [The runs](../../scripts/eval/README.md#the-runs)). Its default is 600 seconds (driver.py, lines 203 and 204). Phase 0 reads call and token limits for each task (harness README, [Phase 0 runs](../../scripts/eval/README.md#phase-0-runs)).
 - **B2, time.** The 3.x baseline arm's time budget can end a run (baseline_arm.py, lines 60 to 62). The 3.x ATLAS arm's timeout adds 180 seconds (driver.py, lines 102 and 103). The plan gives no run a time limit (7.3, line 43).
 - **B3, container.** The harness now names each check container (grading.py, line 171). It requests forced removal after a timeout (grading.py, lines 126 to 128 and 135 to 144).
 - **B4, controls.** The harness now tests the reference solution, the wrong answer and the untouched seed (grading.py, lines 195 to 210).
 - **B5, messages.** The 3.x harness sent only the user message in `prompt.md`.
   **Phase 0 update.** Message 1 comes from `prompt.md`. Later messages come from `messages/2.md`, `messages/3.md` and so on, with no gaps.
   The client finishes each message before it continues the same session with the next one, while the run limits permit.
-  [`Task.messages`](../../scripts/eval/suite.py#L47) and [`run_client`](../../scripts/eval/phase0.py#L317).
+  [`Task.messages`](../../scripts/eval/suite.py) and [`run_client`](../../scripts/eval/phase0.py).
 - **B6, keys.** The 3.x loader read seven keys. These excluded the run limits, obligations and the six task properties below.
   **Phase 0 update.** Phase 0 requires `limit_calls` and `limit_tokens`. It uses `obligations` when present.
   It copies `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and `unrelated_messages` into the run record.
-  [Phase 0 task fields](../../scripts/eval/README.md#phase-0-runs), [`_load_task`](../../scripts/eval/suite.py#L88) and [`run_one`](../../scripts/eval/phase0.py#L173).
+  [Phase 0 task fields](../../scripts/eval/README.md#phase-0-runs), [`_load_task`](../../scripts/eval/suite.py) and [`run_one`](../../scripts/eval/phase0.py).
 - **B7, token totals.** The 3.x baseline arm counts a missing total as zero (baseline_arm.py, line 86). The 3.x ATLAS arm takes the largest total (atlas_arm.py, lines 54 and 55). Section 3 requires a sum.
 - **B8, limits before calls.** The 3.x harness did not enforce call or token limits. The 3.x baseline arm added each call's tokens after the call (baseline_arm.py, line 69).
   **Phase 0 update.** Before forwarding another model call, the relay compares the accumulated call and token counts with the task limits.
   It refuses the call if either count has reached its limit. A call admitted within budget can take the run above the token limit when its reply arrives.
-  [`Relay.admit`](../../scripts/eval/phase0_relay.py#L170) and [`Relay.limit_reached`](../../scripts/eval/phase0_relay.py#L197).
+  [`Relay.admit`](../../scripts/eval/phase0_relay.py) and [`Relay.limit_reached`](../../scripts/eval/phase0_relay.py).
 - **B9, labels.** The 3.x harness graded one copy of the final workspace.
   For individual requests, it made no grading copy and recorded no label.
   **Phase 0 update.** The relay copies the workspace when a client request arrives. It checks that copy and records the result as `observed`.
   A side call can have an arrival observation. The relay makes no workspace copy for a call at the engine door.
   Work requests get a separate post-action grade when the relay can check the result. The relay can use the final workspace for work that ends with the run.
   A check can give no verdict.
-  [`Relay.arrive`](../../scripts/eval/phase0_relay.py#L118), [`Relay.observe`](../../scripts/eval/phase0_relay.py#L136) and [`Relay.finish`](../../scripts/eval/phase0_relay.py#L270).
-- **B10, report.** The generic driver reports aggregates per arm (harness README, lines 113 to 120). The Phase 0 report also gives long-task obligation shares and a session-script subgroup (harness README, lines 411 to 414).
+  [`Relay.arrive`](../../scripts/eval/phase0_relay.py), [`Relay.observe`](../../scripts/eval/phase0_relay.py) and [`Relay.finish`](../../scripts/eval/phase0_relay.py).
+- **B10, report.** The generic driver reports aggregates per arm (harness README, [Commands](../../scripts/eval/README.md#commands)). The Phase 0 report also gives long-task obligation shares and a session-script subgroup (harness README, [The records of Phase 0](../../scripts/eval/README.md#the-records-1)).
 - **B11, reply cap.** The 3.x baseline arm caps each reply at 8,192 tokens (baseline_arm.py, lines 29 and 81). The plan registers the sampler settings (7.3, line 41), not this cap.
 - **B12, end rule.** The 3.x baseline arm ends a run only on a `done` call (baseline_arm.py, lines 72 and 73). Row 0.0 must set the end rule of arm A and arm B to decision 18.
 - **B13, 3.x settings.** The 3.x baseline arm turns off thinking and sets top-k sampling to 1 (baseline_arm.py, lines 81 to 83). Top-k 1 always picks the most likely token. Arm A uses default settings (7.3, line 33).
@@ -486,7 +486,7 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
   For each call, the relay checks that the total the engine reports equals the sum of the prompt and generated tokens.
   Missing or invalid usage is a measurement error.
   The counting method for the direct connection in the proof run remains open.
-  [Phase 0 counting rules](../../scripts/eval/README.md#the-two-counting-rules) and [`Relay.count`](../../scripts/eval/phase0_relay.py#L236).
+  [Phase 0 counting rules](../../scripts/eval/README.md#the-two-counting-rules) and [`Relay.count`](../../scripts/eval/phase0_relay.py).
 
 ### Group C: outside this item, or waiting for data
 

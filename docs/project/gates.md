@@ -859,7 +859,9 @@ Each night it:
    own, so that it stands beside a stack on the usual ports, and asks the
    services whether they are whole;
 6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
-   tasks, once each, and keeps the seconds and the tokens of each;
+   tasks, once each, and keeps the seconds and the tokens of each. Before
+   each task, the driver waits up to 60 s for the stack to say that it is
+   ready, and keeps the wait in its result (`ready_wait_s`);
 7. runs the tests that need a real model, and judges pytest's result file
    with the judge of such runs: all 37 of them are to be collected and to
    pass, and none is to be skipped;
@@ -875,7 +877,10 @@ Each night it:
     check" below).
 
 Steps 1 to 3 need no card. They come before the lock, and the time limit of
-30 minutes does not count them. Step 10 has a time limit of its own.
+60 minutes does not count them. Step 10 has a time limit of its own. A task of
+step 6 has a time limit of 11 minutes, longer than the 10 minutes after which
+the stack ends a session itself, so the stack ends a slow session and the
+driver does not cut it.
 
 The first line of the report is its result:
 
@@ -1278,7 +1283,7 @@ What it needs on the server:
   client id of the app (`--status-app`), the id of the account that writes
   the app's statuses (`--status-writer`) and each person whose push to a
   `smoke/` branch counts (`--smoke-by`);
-- the graphics card free for the run, which has a time limit of 30 minutes.
+- the graphics card free for the run, which has a time limit of 60 minutes.
 
 The server needs no `javac`, `kotlinc`, `ruby` or `php`, no Go and no built
 TUI: the tests that needed them run in jobs on GitHub.
@@ -1308,6 +1313,12 @@ needs no change.
    repository, where no model is. Docker says where the usual model server
    takes its models from:
    `echo "ATLAS_MODELS_DIR=$(docker inspect atlas-llama-server-1 --format '{{range .Mounts}}{{if eq .Destination "/models"}}{{.Source}}{{end}}{{end}}')" >> ~/atlas-nightly/nightly.env`
+   On the development server the nightly does not take the folder of the usual
+   install. Its ATLAS_MODELS_DIR is `/srv/atlas-models`, which holds the model
+   file that the 4.0 tests selected (see
+   [model-file-selection.md](../reports/4.0/model-file-selection.md)). That
+   folder has no steering vector, so the model server of the nightly runs
+   without one.
    Then the folder of the lens's files, as a full path, for the same
    reason: the run's own copy of the repository has no `cost_field.pt`
    (git leaves it out), so a lens that reads that copy cannot score. Docker

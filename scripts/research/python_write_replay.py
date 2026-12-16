@@ -4,11 +4,12 @@
   python_write_replay.py select --manifest FILE FOLDER [FOLDER ...]
   python_write_replay.py run --arm ARM --manifest FILE --engine URL --rows FILE --minutes N [--seed N] [--proof]
   python_write_replay.py score --manifest FILE --rows FILE [--seeds N [N ...]]
+  python_write_replay.py forms --manifest FILE --rows FILE [--seeds N [N ...]]
   python_write_replay.py --self-check
 
-docs/reports/4.0/python-write-replay.md registers the rules, and python-write-replay-repeat.md those of the
-repeat with two seeds. The manifest and the rows hold private
-text, so the script prints only counts, hashes and the result tables.
+docs/reports/4.0/python-write-replay.md registers the rules, python-write-replay-repeat.md those of the
+repeat with two seeds, and form-errors-by-model-file.md those of the forms command. The manifest and the
+rows hold private text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
 import ast
@@ -22,12 +23,14 @@ import sys
 import time
 import warnings
 
-from client_results import arguments, record_files, reply_calls, work_requests
-from masking_replay import replay, request_hash
+from client_results import arguments, record_files, reply_calls, reply_messages, work_requests
+from masking_replay import invalid_reply, replay, request_hash
+from masking_screen import reply_counts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
+from experiment_e1 import valid_call
 from phase0 import clear_engine
-from phase0_compare import InputError, read_jsonl
+from phase0_compare import InputError, read_jsonl, result_text
 from phase0_relay import read_reply
 
 SEED = 938           # the default seed of a scored call, and the seed of the bootstrap
@@ -35,10 +38,17 @@ PROOF_SEED = 1       # the seed of the two calls that prove the script
 DRAWS = 10_000       # bootstrap resamples of the tasks
 FEW = 70             # fewer replies with a Python write: INCONCLUSIVE
 REPRODUCED = 0.30    # a lower share of the control: INCONCLUSIVE
+FEW_INVALID = 20     # fewer replies with an invalid form in the two arms together: TOO FEW TO DECIDE
 CONTROL = "control"
 ENGINE_ERROR = "engine error"  # the names of three counts of the result table
 OUTPUT_LIMIT = "output limit"
 NO_WRITE = "no write"
+EMPTY_REPLY = "empty reply"  # the four classes of an invalid form
+CUT_CALL = "call at the output limit"
+INVALID_CALL = "invalid call"
+UNKNOWN_TOOL = "unknown tool"
+INVALID_FORM = "invalid form"
+REPLAY_ROWS = "replay rows"  # the name of the rows file in an error message
 ARMS = {CONTROL: {}, "replacement-file": {}, "newest-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
 
 
@@ -108,7 +118,7 @@ def run(arm, manifest, engine, rows, minutes, proof, seed):
         seed = PROOF_SEED
     done = set()
     if rows.exists():
-        done = {row["request"] for row in read_jsonl(rows, "replay rows") if row["arm"] == arm and row["seed"] == seed}
+        done = {row["request"] for row in read_jsonl(rows, REPLAY_ROWS) if row["arm"] == arm and row["seed"] == seed}
     still_open = [entry for entry in entries if entry["request"] not in done]
     stop = time.monotonic() + minutes * 60
     replayed = 0
@@ -164,14 +174,12 @@ def count_arm(replies, tasks):
 
 
 def share(pairs):
-    """Failed replies divided by replies with a Python write."""
-    return sum(failed for failed, _ in pairs) / sum(written for _, written in pairs)
+    """Failed replies divided by counted replies: those with a Python write in score, all replies in forms."""
+    return sum(failed for failed, _ in pairs) / sum(counted for _, counted in pairs)
 
 
-def compare(control, arm, complete):
-    """(outcome, difference, lower bound, upper bound) of two {task: [failed, with a write]}. No bounds: None."""
-    if not complete or min(sum(written for _, written in tally.values()) for tally in (control, arm)) < FEW:
-        return "INCONCLUSIVE", None, None, None
+def bootstrap_bounds(control, arm):
+    """The 95 % interval of the share of the control minus the share of the arm, from draws of whole tasks."""
     tasks = sorted(control.keys() | arm.keys())
     pairs = [(control.get(task, [0, 0]), arm.get(task, [0, 0])) for task in tasks]
     draw = random.Random(SEED)
@@ -180,7 +188,14 @@ def compare(control, arm, complete):
         of_control, of_arm = zip(*draw.choices(pairs, k=len(pairs)))
         differences.append(share(of_control) - share(of_arm))
     differences.sort()
-    lower, upper = differences[249], differences[9749]  # the 250th and the 9,750th of the 10,000
+    return differences[249], differences[9749]  # the 250th and the 9,750th of the 10,000
+
+
+def compare(control, arm, complete):
+    """(outcome, difference, lower bound, upper bound) of two {task: [failed, with a write]}. No bounds: None."""
+    if not complete or min(sum(written for _, written in tally.values()) for tally in (control, arm)) < FEW:
+        return "INCONCLUSIVE", None, None, None
+    lower, upper = bootstrap_bounds(control, arm)
     control_share, arm_share = share(control.values()), share(arm.values())
     if control_share < REPRODUCED:
         outcome = "INCONCLUSIVE"
@@ -195,7 +210,7 @@ def compare(control, arm, complete):
 
 def score(manifest, rows, seeds):
     tasks = {entry["request"]: entry["task"] for entry in read_jsonl(manifest, "manifest")}
-    replies = read_rows(read_jsonl(rows, "replay rows"), tasks, seeds)
+    replies = read_rows(read_jsonl(rows, REPLAY_ROWS), tasks, seeds)
     print(f"first scored call: {min(row['started_utc'] for arm in replies.values() for row in arm.values())}\n")
     print("| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed"
           " | Unmatched closing bracket |")
@@ -217,6 +232,123 @@ def score(manifest, rows, seeds):
         outcome, *numbers = compare(tallies[CONTROL], tallies[arm], complete)
         cells = " | ".join("none" if number is None else f"{number:+.4f}" for number in numbers)
         print(f"| {arm} | {cells} | {outcome} |")
+
+
+def form_classes(raw, finish, tools):
+    """The classes that make the form of a complete reply invalid. reply_counts gives only the one flag for them."""
+    schemas = {tool["function"]["name"]: tool["function"]["parameters"] for tool in tools}
+    calls = reply_calls(raw)
+    text = "".join(result_text(message) for _, message in reply_messages(raw))
+    classes = set()
+    if not calls and not text.strip():
+        classes.add(EMPTY_REPLY)
+    if calls and finish == "length":
+        classes.add(CUT_CALL)
+    for function in calls:
+        function["arguments"] = function["arguments"] or "{}"  # as in reply_counts
+        if function["name"] not in schemas:
+            classes.add(UNKNOWN_TOOL)
+        elif not valid_call({"type": "function", "function": function}, schemas):
+            classes.add(INVALID_CALL)
+    if bool(classes) != reply_counts(raw, finish, tools)[0]:
+        raise InputError("the form classes of a reply disagree with reply_counts")
+    return classes
+
+
+def count_forms(replies, tasks, tools):
+    """The table counts of one arm, and {task: [replies with an invalid form, replies]}."""
+    counts = dict.fromkeys(("replies", ENGINE_ERROR, OUTPUT_LIMIT, EMPTY_REPLY, CUT_CALL, INVALID_CALL, UNKNOWN_TOOL,
+                            INVALID_FORM), 0)
+    by_task = defaultdict(lambda: [0, 0])
+    for (request, _), row in replies.items():
+        counts["replies"] += 1
+        finish = read_reply(row["reply"])[1] if row["status"] == 200 else ""
+        if finish:
+            counts[OUTPUT_LIMIT] += finish == "length"
+            for name in form_classes(row["reply"], finish, tools[request]):
+                counts[name] += 1
+        else:
+            counts[ENGINE_ERROR] += 1
+        invalid = invalid_reply(row, tools[request])
+        counts[INVALID_FORM] += invalid
+        by_task[tasks[request]][0] += invalid
+        by_task[tasks[request]][1] += 1
+    return counts, by_task
+
+
+def compare_forms(control, arm):
+    """(outcome, difference, lower bound, upper bound) of two {task: [with an invalid form, replies]}."""
+    lower, upper = bootstrap_bounds(control, arm)
+    if sum(invalid for tally in (control, arm) for invalid, _ in tally.values()) < FEW_INVALID:
+        outcome = "TOO FEW TO DECIDE"
+    elif lower > 0:
+        outcome = "LESS FORM ERROR WITH THE ARM"
+    elif upper < 0:
+        outcome = "MORE FORM ERROR WITH THE ARM"
+    else:
+        outcome = "NO DIFFERENCE SHOWN"
+    return outcome, share(control.values()) - share(arm.values()), lower, upper
+
+
+def forms(manifest, rows, seeds):
+    entries = read_jsonl(manifest, "manifest")
+    tasks = {entry["request"]: entry["task"] for entry in entries}
+    tools = {entry["request"]: entry["body"]["tools"] for entry in entries}
+    replies = read_rows(read_jsonl(rows, REPLAY_ROWS), tasks, seeds)
+    print("| Arm | Replies | Engine error | Output limit | Empty reply | Call at the output limit | Invalid call"
+          " | Unknown tool | Invalid form |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    tallies = {}
+    for arm in ARMS:
+        if replies[arm]:
+            counts, tallies[arm] = count_forms(replies[arm], tasks, tools)
+            print(f"| {arm} | {' | '.join(map(str, counts.values()))} |")
+    print("\n| Comparison with the control | Difference | Lower bound | Upper bound | Outcome |")
+    print("| --- | ---: | ---: | ---: | --- |")
+    for arm in tallies:
+        if arm != CONTROL:
+            outcome, difference, lower, upper = compare_forms(tallies[CONTROL], tallies[arm])
+            print(f"| {arm} | {difference:+.4f} | {lower:+.4f} | {upper:+.4f} | {outcome} |")
+
+
+def self_check_forms():
+    tools = [{"function": {"name": "read", "parameters": {
+        "type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}]
+
+    def row(finish, content="", name=None, arguments=""):
+        calls = [{"function": {"name": name, "arguments": arguments}}] if name else []
+        choice = {"message": {"content": content, "tool_calls": calls}, "finish_reason": finish}
+        return {"status": 200, "reply": json.dumps({"choices": [choice]})}
+
+    good = '{"path": "a"}'
+    expected = {
+        "valid call": (row("tool_calls", name="read", arguments=good), set()),
+        "text only": (row("length", content="text"), set()),
+        "blank text": (row("stop", content=" \n"), {EMPTY_REPLY}),
+        "cut after the call": (row("length", name="read", arguments=good), {CUT_CALL}),
+        "cut in the call": (row("length", name="read", arguments='{"pa'), {CUT_CALL, INVALID_CALL}),
+        "no arguments": (row("tool_calls", name="read"), {INVALID_CALL}),
+        "other tool": (row("tool_calls", name="other", arguments=good), {UNKNOWN_TOOL}),
+    }
+    for reply, classes in expected.values():
+        finish = read_reply(reply["reply"])[1]
+        assert form_classes(reply["reply"], finish, tools) == classes
+        assert reply_counts(reply["reply"], finish, tools)[0] == bool(classes)
+    rows = {(name, SEED): reply for name, (reply, _) in expected.items()}
+    rows["refused", SEED] = {"status": 500, "reply": ""}
+    counts, by_task = count_forms(rows, dict.fromkeys([*expected, "refused"], "task"),
+                                  {name: tools for name in [*expected, "refused"]})
+    assert counts == {"replies": 8, ENGINE_ERROR: 1, OUTPUT_LIMIT: 3, EMPTY_REPLY: 1, CUT_CALL: 2, INVALID_CALL: 2,
+                      UNKNOWN_TOOL: 1, INVALID_FORM: 6}
+    assert by_task == {"task": [6, 8]}
+
+    def ten_tasks(invalid):
+        return {task: [invalid, 10] for task in range(10)}
+
+    assert compare_forms(ten_tasks(3), ten_tasks(1))[0] == "LESS FORM ERROR WITH THE ARM"
+    assert compare_forms(ten_tasks(1), ten_tasks(3))[0] == "MORE FORM ERROR WITH THE ARM"
+    assert compare_forms(ten_tasks(1), ten_tasks(1))[0] == "NO DIFFERENCE SHOWN"  # 20 invalid replies
+    assert compare_forms(ten_tasks(1), ten_tasks(0))[0] == "TOO FEW TO DECIDE"    # 10 invalid replies
 
 
 def self_check():
@@ -251,6 +383,7 @@ def self_check():
     assert compare(control, ten_tasks(3), False)[0] == "INCONCLUSIVE"              # the cap stopped an arm
     assert compare(control, ten_tasks(3, written=6), True)[0] == "INCONCLUSIVE"    # 60 replies with a write
     assert compare(ten_tasks(2), ten_tasks(0), True)[0] == "INCONCLUSIVE"          # the fault did not occur again
+    self_check_forms()
     print("self-check passed")
 
 
@@ -275,6 +408,10 @@ def main():
     scoring.add_argument("--manifest", type=Path, required=True)
     scoring.add_argument("--rows", type=Path, required=True)
     scoring.add_argument("--seeds", type=int, nargs="+", default=[SEED], help="the registered seeds of the calls")
+    forming = commands.add_parser("forms", help="print the replies with an invalid tool-call form")
+    forming.add_argument("--manifest", type=Path, required=True)
+    forming.add_argument("--rows", type=Path, required=True)
+    forming.add_argument("--seeds", type=int, nargs="+", default=[SEED], help="the registered seeds of the calls")
     args = parser.parse_args()
     warnings.simplefilter("ignore")  # A warning of the Python parser can print a private line.
     if args.self_check:
@@ -287,6 +424,8 @@ def main():
         run(args.arm, args.manifest, args.engine.rstrip("/"), args.rows, args.minutes, args.proof, args.seed)
     elif args.command == "score":
         score(args.manifest, args.rows, args.seeds)
+    elif args.command == "forms":
+        forms(args.manifest, args.rows, args.seeds)
     else:
         parser.error("give a command or --self-check")
 

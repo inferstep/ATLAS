@@ -465,14 +465,15 @@ The second replay did the three points of the first replay: the replay with seed
 - Find why the model generates empty thinking parts at the two replayed points.
 - Replay the other 27 silent replies of P0-5 arm C and the 6 of the other record sets, or find a rule that decides the cause from the recorded stream.
 
-The repair is decided: the endpoint stops a streamed reply when the engine has generated 1,000 tokens more than it delivered, and repairs it as a loop.
-The switch of this check (`SilentChecks`) is off until a measurement shows a gain.
-With more than one engine slot, the check reads the slot that the endpoint names for an agent turn (`id_slot`).
-It is inactive for an engine call with no named slot on an engine with more than one slot.
+The endpoint had a check for silent replies, with the switch `SilentChecks`. The switch was always off in the product.
+The check stopped a streamed reply when the engine had generated 1,000 tokens more than it delivered, and repaired it as a loop.
+The [measurement of 2026-12-15](silent-reply-check-measure.md#results) gave the result DELETE CODE:
+only 1 of 113 recorded silent requests gave a silent reply again with the newest model file. Thus the code of the check is deleted.
+Its last version is `services/proxy/internal/endpoint/silent_check.go` at the commit `0d3bf932012491dfb063db4e344bcde0267766aa`.
 
-The check reads the token count of the slot. It does not read which request the slot holds. With one slot this is correct at the engine commit `1579b025`, for two reasons from the engine source (`tools/server/server-context.cpp`):
+The check read the token count of the slot. It did not read which request the slot held. With one slot this was correct at the engine commit `1579b025`, for two reasons from the engine source (`tools/server/server-context.cpp`):
 
-- For a streamed request, the engine sends the status and the headers only when the slot starts this request. The endpoint starts the check after the headers.
+- For a streamed request, the engine sends the status and the headers only when the slot starts this request. The endpoint started the check after the headers.
 - The engine sets the count to 0 when it releases a slot.
 
 One run on 2026-12-12 agrees (booking `gpu-PEJ8VE`, build `b1-1579b02`, four slots, the two requests named slot 0).
@@ -480,8 +481,8 @@ Request A generated 1,499 tokens in 31.7 seconds. Request B was sent 1.4 seconds
 During the wait, `GET /slots` showed the count of A, up to 1,490. The headers of B came 0.16 seconds after the end of A.
 The next `GET /slots` showed a new task with a count of 3.
 
-Not checked: an engine that was started with one slot. The measurement of the switch must send two requests at the same time to such an engine.
-Do the run again when the engine commit changes.
+The measurement also sent two requests at the same time to an engine that was started with one slot. The [check passed](silent-reply-check-measure.md#validity-checks-before-score):
+the second request got its headers after the end of the first one, and no reply was cut.
 
 ## Phase 2 title limit
 

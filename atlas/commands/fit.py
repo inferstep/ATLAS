@@ -18,6 +18,7 @@ errs toward smaller-but-safe):
   kv       = global-attention layers × ctx_total × (k+v) dims × bytes/elem
            + sliding-window layers × (slots × window + ubatch) × (k+v) dims
              × bytes/elem   (llama.cpp pads the SWA cache by one batch)
+             (a hybrid model has a KV cache only on its full-attention layers)
   compute  = ubatch × n_embd × ~280 B   (calibrated on a 12B/3840-dim model)
   reserve  = 1.9 GiB (CUDA context, graphs, embedding buffers, fragmentation;
              calibrated against measured llama-server footprints)
@@ -56,6 +57,10 @@ RESERVE_GIB = 1.9          # CUDA context + graphs + embeddings + fragmentation
 WEIGHTS_OVERHEAD = 1.02    # mmap rounding / tensor alignment
 PER_SLOT_MIN = 8192        # below this a slot can't hold prompt + generation
 PER_SLOT_CAP = 32768       # diminishing returns past this for ATLAS workloads
+DEFAULT_SLOTS = 2          # the release configuration: two slots of 32,768 tokens
+# The share of a Mac's memory that Metal lets the GPU use: the lowest share of
+# recommendedMaxWorkingSetSize in public llama.cpp logs of Macs with 16, 32 and 36 GB.
+APPLE_GPU_SHARE = 2 / 3
 CTX_ROUND = 1024           # llama-server context granularity per slot
 
 # When a model declares a sliding window but not the local/global layer
@@ -116,6 +121,11 @@ def read_gguf_meta(path: str) -> GGUFMeta:
 
     sliding = int(a("attention.sliding_window", 0) or 0)
     local_mask, swa_note = _sliding_layers(sliding, a("attention.sliding_window_pattern", 0), n_layers)
+
+    interval = int(a("full_attention_interval", 0))
+    if interval:
+        kv_heads = _hybrid_kv_heads(kv_heads, interval)
+        swa_note = f"full attention on {n_layers // interval} of {n_layers} layers"
 
     return GGUFMeta(
         path=path,
@@ -197,6 +207,15 @@ def _kv_heads(kv_raw, n_head: int, n_layers: int) -> List[int]:
     return [int(kv_raw)] * n_layers
 
 
+def _hybrid_kv_heads(kv_heads: List[int], interval: int) -> List[int]:
+    """The K/V head count of each layer of a hybrid model, where only each
+    `interval`-th layer has full attention."""
+    # The other layers keep only a small fixed state (19 MiB for one slot of
+    # the 2B model), not a KV cache.
+    return [heads if (i + 1) % interval == 0 else 0
+            for i, heads in enumerate(kv_heads)]
+
+
 def _sliding_layers(sliding: int, pattern, n_layers: int) -> Tuple[List[bool], str]:
     """Which layers use the sliding window, and a note on how that is known."""
     if not sliding:
@@ -226,8 +245,16 @@ def _layer_dims(meta: GGUFMeta):
     return global_dims, local_dims
 
 
+def gpu_budget_gib(gpu) -> float:
+    """The memory that the engine can use on this GPU. `vram_gb` of an Apple
+    GPU is the full memory of the Mac, and Metal gives the GPU only a share."""
+    if gpu.vendor == "apple":
+        return gpu.vram_gb * APPLE_GPU_SHARE
+    return gpu.vram_gb
+
+
 def fit_runtime_knobs(meta: GGUFMeta, vram_gib: float,
-                      slots: int = 4) -> FitResult:
+                      slots: int = DEFAULT_SLOTS) -> FitResult:
     """Largest context + micro-batch whose full budget fits in `vram_gib`."""
     best = None
     for ubatch in (2048, 1024, 512):
@@ -427,19 +454,18 @@ def emit_fit(args: argparse.Namespace, color: bool) -> int:
     if gpu is None or not getattr(gpu, "vram_gb", 0):
         _safe_print("  No GPU with reported VRAM detected — fit requires one.")
         return 1
-    vram_gib = float(gpu.vram_gb)
 
     slots = getattr(args, "slots", None)
-    slots = 4 if slots is None else int(slots)
+    slots = DEFAULT_SLOTS if slots is None else int(slots)
     if slots < 1:
         _safe_print("  --slots must be at least 1.")
         return 2
-    result = fit_runtime_knobs(meta, vram_gib, slots=slots)
+    result = fit_runtime_knobs(meta, gpu_budget_gib(gpu), slots=slots)
 
     write = getattr(args, "write", False)
     if getattr(args, "json", False):
         return _emit_fit_json(model, meta, result, write)
-    return _emit_fit_report(model, meta, gpu.name, vram_gib, result, write)
+    return _emit_fit_report(model, meta, gpu, result, write)
 
 
 def _model_to_fit(args: argparse.Namespace) -> Optional[str]:
@@ -471,8 +497,8 @@ def _emit_fit_json(model: str, meta: GGUFMeta, result: FitResult,
     return 0 if result.fits else 1
 
 
-def _emit_fit_report(model: str, meta: GGUFMeta, gpu_name: str,
-                     vram_gib: float, result: FitResult, write: bool) -> int:
+def _emit_fit_report(model: str, meta: GGUFMeta, gpu, result: FitResult,
+                     write: bool) -> int:
     """The fit as a report for the operator; with `write`, a fit is also
     written into .env."""
     from atlas.commands.tier import _safe_print
@@ -480,7 +506,7 @@ def _emit_fit_report(model: str, meta: GGUFMeta, gpu_name: str,
     _safe_print(f"atlas tier fit — {os.path.basename(model)}")
     _safe_print(f"  arch {meta.architecture} | {meta.n_layers} layers | "
                 f"{meta.n_embd}-dim | head_dim {meta.head_dim} | {meta.swa_note}")
-    _safe_print(f"  GPU: {gpu_name} ({vram_gib:.1f} GiB)")
+    _safe_print(f"  GPU: {gpu.name} ({gpu.vram_gb:.1f} GiB)")
     _safe_print(f"  budget: weights {result.weights_gib} + KV {result.kv_gib} "
                 f"+ compute {result.compute_gib} + reserve {result.reserve_gib} "
                 f"GiB of {result.vram_gib} GiB")
@@ -503,8 +529,11 @@ def _emit_fit_report(model: str, meta: GGUFMeta, gpu_name: str,
             _safe_print(f"  note: that is the ATLAS install's .env — NOT "
                         f"{cwd_root}/.env. docker compose reads the .env "
                         f"next to the docker-compose.yml it runs from.")
-        _safe_print("  apply: docker compose up -d llama-server --no-deps "
-                    "--force-recreate")
+        if gpu.vendor == "apple":
+            _safe_print("  apply: ./scripts/install/atlas-llama-macos.sh")
+        else:
+            _safe_print("  apply: docker compose up -d llama-server --no-deps "
+                        "--force-recreate")
     else:
         _safe_print("  (re-run with --write to update .env)")
     return 0

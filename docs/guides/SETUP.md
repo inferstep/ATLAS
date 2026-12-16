@@ -79,7 +79,7 @@ set `ATLAS_BOOTSTRAP_SKIP_DOCKER=1` before running the bootstrap.
 **Model selection:** `.env.example` ships with no model selected. When the bootstrap creates `.env` and `ATLAS_MODEL_FILE` is empty, it writes the registry's default recommended model into `.env` (logged as it happens) so the one-shot flow completes without a wizard. Change the selection any time by editing `.env` or running `atlas init`. An existing non-empty selection is respected.
 
 <a id="cpu-only"></a>
-**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` and the TUI send it for the installing user. Another user on the box cannot read the token, so their calls are refused.
+**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` and the TUI send it for the installing user. Another user on the box cannot read the token, so their calls are refused.
 
 **CPU-only / no-GPU hosts (Preview — smoke-test only).** ATLAS boots without a
 GPU via the Vulkan image's lavapipe CPU rasterizer, but inference is very
@@ -97,8 +97,8 @@ slow; use this to verify the stack works, not for real coding sessions.
 Manual equivalent:
 
 ```bash
-cp .env.example .env    # set ATLAS_MODEL_FILE / ATLAS_MODEL_NAME
-atlas model install Qwen3.5-9B-Q6_K
+cp .env.example .env    # set ATLAS_MODEL_FILE, ATLAS_MODEL_NAME and ATLAS_GRAMMAR_MODE=loose
+atlas model install gemma-4-12b-it-Q4_K_M
 docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml -f deploy/compose/docker-compose.cpu.yml up -d
 atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns exit 0
 ```
@@ -752,11 +752,13 @@ which tier your hardware lands in and the exact `.env` values to use.
 |------|------|-------------------|--------:|------:|--------------|
 | **cpu** | n/a | [CPU-only install](#cpu-only) — Preview, smoke-test only | n/a | n/a | (no GPU) |
 | **small** | 8–12 GB | Qwen3.5 7B Q4_K_M (4.4 GB) | 8K | 1 | RTX 3060/4060 8GB, T4 |
-| **medium** | 12–20 GB | Qwen3.5 9B Q6_K (6.9 GB) | 32K | 1 | RTX 4060/5060 Ti 16GB, 3080 Ti, 4070 Ti Super |
-| **large** | 20–32 GB | Qwen3.5 14B Q5_K_M (10.5 GB) | 32K | 2 | RTX 3090, 4090, 5090 24GB |
+| **medium** | 12–20 GB | Gemma 4 12B Q4_K_M (6.6 GB) | 64K | 2 | RTX 4060/5060 Ti 16GB, 3080 Ti, 4070 Ti Super |
+| **large** | 20–32 GB | Qwen3.5 14B Q5_K_M (10.5 GB) | 64K | 2 | RTX 3090, 4090, 5090 24GB |
 | **xlarge** | 32 GB+ | Qwen3.5 32B Q5_K_M (23 GB) | 64K | 2 | RTX 5090 32GB, A6000, A100, H100 |
 
-The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Qwen3.5 9B Q6_K instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
+The context is the total of all slots: 64K with 2 slots gives each slot 32K.
+
+The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
 
 ```bash
 atlas tier              # classify this host + show recommendations
@@ -777,7 +779,7 @@ for pre-download sizing guidance.
 
 The medium tier is the ATLAS development target — `atlas-bootstrap.sh`
 defaults to its model; context and slots stay at the `.env.example` values
-(`ATLAS_CTX_SIZE=131072`, 4 slots) until you run `atlas tier fit --write`. For other tiers, run
+(`ATLAS_CTX_SIZE=65536`, 2 slots) until you run `atlas tier fit --write`. For other tiers, run
 **`atlas init`** (the first-run wizard) after the bootstrap
 completes. It probes hardware via `atlas tier`, picks the right model
 from the registry, downloads it with SHA verification, and rewrites

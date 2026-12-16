@@ -26,7 +26,7 @@ body:
     id: model
     attributes:
       label: Model
-      placeholder: "Qwen3.5-9B-Q6_K"
+      placeholder: "gemma-4-12b-it-Q4_K_M"
   - type: textarea
     id: output
     attributes:

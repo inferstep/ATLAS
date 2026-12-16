@@ -77,10 +77,9 @@ services:
       - PORT=8080
       # Context length is TOTAL across all slots. llama-server divides it
       # by PARALLEL_SLOTS for per-slot n_ctx_seq. The compose default of
-      # 131072 / 4 slots = 32k per slot matches ATLAS's pre-/demo
-      # behavior; the entrypoint comments confirm --parallel 4 at 40k
-      # per slot fits within budget on a 16 GB card.
-      - CONTEXT_LENGTH=${ATLAS_CTX_SIZE:-131072}
+      # 65536 / 2 slots gives 32,768 tokens for each slot, the release
+      # configuration.
+      - CONTEXT_LENGTH=${ATLAS_CTX_SIZE:-65536}
       # Embedding pooling for the Geometric Lens (`--pooling`). `none`
       # returns per-token vectors, which the per-step C(x)/G(x) path
       # requires; the whole-text path mean-pools the raw vectors
@@ -90,7 +89,7 @@ services:
       - ATLAS_EMBED_POOLING=${ATLAS_EMBED_POOLING:-none}
       # Canonical ATLAS_* names take precedence; the nested legacy fallback
       # keeps .env files generated before the rename working during upgrade.
-      - PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
+      - PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
       # Model-aware runtime sizing (PC-208). `atlas tier fit --write`
       # derives these from the GGUF header + GPU VRAM; the defaults
       # match a 16 GB card. The entrypoint runs with --fit off, so a
@@ -209,7 +208,7 @@ services:
       - ATLAS_LOG_FORMAT=${ATLAS_LOG_FORMAT:-}
       # Same slot count llama-server gets: V3 keeps no more generations in
       # flight than it has slots.
-      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
+      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
       # Plan-generation thinking mode (read inside this process — must be
       # forwarded here or setting it in .env has no effect).
       - ATLAS_PLAN_THINKING=${ATLAS_PLAN_THINKING:-}
@@ -502,8 +501,8 @@ services:
       # values the llama-server gets; the proxy trims history to a
       # token budget derived from per-slot context instead of a
       # blind message count, so a just-read file isn't dropped.
-      - ATLAS_CTX_SIZE=${ATLAS_CTX_SIZE:-131072}
-      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
+      - ATLAS_CTX_SIZE=${ATLAS_CTX_SIZE:-65536}
+      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
       # Redundant-read short-circuit: when "1" (default), a re-read of an
       # unchanged file already in context returns a compact pointer instead
       # of re-injecting the file. Set "0" to always serve the full re-read
@@ -599,7 +598,7 @@ services:
       - ATLAS_INFERENCE_URL=http://llama-server:8080
       - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
       # Same slot count llama-server gets: with a second slot, a title does not use the slot of the agent turns.
-      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-4}}
+      - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
       # V3 candidate selection (off by default until measured). Empty values keep the in-code defaults.
       - ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}
       - ATLAS_V3_URL=${ATLAS_V3_URL:-http://v3-service:8070}

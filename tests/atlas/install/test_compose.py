@@ -93,6 +93,16 @@ def test_read_env_file_empty_value_with_inline_comment(tmp_path):
     assert values["PLAIN"] == "value"
 
 
+def test_read_env_file_expands_variables_as_compose_does(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", "/home/user")
+    monkeypatch.delenv("NOT_SET", raising=False)
+    (tmp_path / ".env").write_text(
+        "PLAIN=$HOME/a\nDOUBLE=\"${HOME}/b\"\nSINGLE='$HOME/c'\nUNSET=$NOT_SET/d\n")
+
+    assert compose.read_env_file(str(tmp_path)) == {
+        "PLAIN": "/home/user/a", "DOUBLE": "/home/user/b", "SINGLE": "$HOME/c", "UNSET": "$NOT_SET/d"}
+
+
 # Order: an explicit URL variable, then the port variable, then the port in
 # .env (passed as `values` or read from the file), then the default port.
 @pytest.mark.parametrize(
@@ -159,3 +169,35 @@ def test_container_id_falls_back_when_service_down(tmp_path, monkeypatch):
     cid = compose.container_id(str(tmp_path), "sandbox", environ={},
                                fallback="atlas-sandbox-1")
     assert cid == "atlas-sandbox-1"
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("", "atlas/secrets"),
+        ("ATLAS_SECRETS_DIR=", "atlas/secrets"),
+        ("ATLAS_SECRETS_DIR=./keys", "atlas/keys"),
+        ("ATLAS_SECRETS_DIR=../keys", "atlas/../keys"),
+        ("ATLAS_SECRETS_DIR=~/keys", "home/keys"),
+        ("ATLAS_SECRETS_DIR=$HOME/keys", "home/keys"),
+        ("ATLAS_SECRETS_DIR={tmp}/elsewhere", "elsewhere"),
+    ],
+    ids=["no-setting", "empty", "relative", "parent", "home", "variable", "absolute"],
+)
+def test_key_folder_is_the_folder_that_compose_mounts(tmp_path, monkeypatch, line, expected):
+    root = tmp_path / "atlas"
+    root.mkdir()
+    (root / ".env").write_text(line.format(tmp=tmp_path) + "\n")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+
+    assert compose.key_folder(str(root)) == tmp_path / expected
+
+
+@pytest.mark.parametrize(("shell_value", "expected"), [("./shell-keys", "shell-keys"), ("", "secrets")])
+def test_a_shell_value_of_the_key_folder_wins_over_dotenv(tmp_path, monkeypatch, shell_value, expected):
+    """As in Compose, an empty shell value hides .env too, and the default folder applies."""
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    monkeypatch.setenv("ATLAS_SECRETS_DIR", shell_value)
+
+    assert compose.key_folder(str(tmp_path)) == tmp_path / expected
