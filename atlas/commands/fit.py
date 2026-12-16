@@ -58,7 +58,7 @@ RESERVE_GIB = 1.9          # CUDA context + graphs + embeddings + fragmentation
 WEIGHTS_OVERHEAD = 1.02    # mmap rounding / tensor alignment
 PER_SLOT_MIN = 8192        # below this a slot can't hold prompt + generation
 # KV cache, compute part and reserve of one slot of 8192 tokens, rounded up.
-# The setup wizard adds it to a model's file size to estimate the memory it needs.
+# `misfit_by_estimate` adds it to a model's file size to estimate the memory it needs.
 ONE_SLOT_OVERHEAD_GIB = 3.0
 PER_SLOT_CAP = 32768       # diminishing returns past this for ATLAS workloads
 DEFAULT_SLOTS = 2          # the release configuration: two slots of 32,768 tokens
@@ -255,6 +255,14 @@ def gpu_budget_gib(gpu) -> float:
     if gpu.vendor == "apple":
         return gpu.vram_gb * APPLE_GPU_SHARE
     return gpu.vram_gb
+
+
+def misfit_by_estimate(model, gpu) -> Optional[Tuple[float, float]]:
+    """None when the registry model fits this GPU by the estimate. Otherwise the
+    memory that the model needs and the budget of the GPU, both in GiB."""
+    needed = model.model_size_gb + ONE_SLOT_OVERHEAD_GIB
+    budget = gpu_budget_gib(gpu)
+    return None if needed <= budget else (needed, budget)
 
 
 def fit_runtime_knobs(meta: GGUFMeta, vram_gib: float,
