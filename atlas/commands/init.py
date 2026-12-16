@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from atlas import compose, endpoint_key
-from atlas.commands import model, model_registry, tier
+from atlas.commands import fit, model, model_registry, tier
 from atlas.env import checkout_root
 
 
@@ -291,7 +291,7 @@ def _step_select_model(profile: tier.TierProfile,
                 selected_gpu, backend_id, backend_name, args, color):
             return None
 
-    return _pick_model(profile, args, color)
+    return _pick_model(profile, selected_gpu, args, color)
 
 
 def _gpu_backend(selected_gpu: tier.GPUInfo, probe: tier.Probe,
@@ -404,7 +404,9 @@ def _print_vulkan_fallback(color: bool) -> None:
                 "native backend would.")
 
 
-def _pick_model(profile: tier.TierProfile, args: argparse.Namespace,
+def _pick_model(profile: tier.TierProfile,
+                selected_gpu: Optional[tier.GPUInfo],
+                args: argparse.Namespace,
                 color: bool) -> Optional[model_registry.Model]:
     """The tier's default model when the lens supports it, else the first
     Lens-supported model; None when the user declines or none exists."""
@@ -423,11 +425,12 @@ def _pick_model(profile: tier.TierProfile, args: argparse.Namespace,
         return tier_default
 
     # Tier default is missing or no-artifacts — fall back.
-    return _offer_fallback_model(tier_default, fallback, args, color)
+    return _offer_fallback_model(tier_default, fallback, selected_gpu, args, color)
 
 
 def _offer_fallback_model(tier_default: Optional[model_registry.Model],
                           fallback: Optional[model_registry.Model],
+                          selected_gpu: Optional[tier.GPUInfo],
                           args: argparse.Namespace,
                           color: bool) -> Optional[model_registry.Model]:
     """Offer the first Lens-supported model when the tier default cannot be
@@ -442,10 +445,35 @@ def _offer_fallback_model(tier_default: Optional[model_registry.Model],
         return None
     _safe_print(f"  Falling back to: {BOLD if color else ''}{fallback.name}{RESET if color else ''} "
                 f"({fallback.model_size_gb:.1f} GB, Lens supported)")
-    if not _confirm(f"Use {fallback.name}?", default_yes=True, args=args):
-        _safe_print("  User declined — see `atlas model list` for alternatives.")
+    fits = _fits_by_estimate(fallback, selected_gpu, color)
+    # With --skip-download the user brings a model file of their own, so the
+    # default answer is yes even when the estimate says the model does not fit.
+    if not _confirm(f"Use {fallback.name}?", default_yes=fits or args.skip_download, args=args):
+        _safe_print("  Model not selected — see `atlas model list` for alternatives.")
         return None
     return fallback
+
+
+def _fits_by_estimate(model: model_registry.Model,
+                      selected_gpu: Optional[tier.GPUInfo],
+                      color: bool) -> bool:
+    """True when the model fits the graphics memory by the estimate, or when
+    the GPU is unknown. Otherwise prints why it probably does not fit."""
+    if selected_gpu is None:
+        return True
+    needed = model.model_size_gb + fit.ONE_SLOT_OVERHEAD_GIB
+    budget = fit.gpu_budget_gib(selected_gpu)
+    if needed <= budget:
+        return True
+    _safe_print(f"  {YELLOW if color else ''}{model.name} most likely does not fit "
+                f"the graphics memory.{RESET if color else ''}")
+    _safe_print(f"  Estimate: the model needs {needed:.1f} GiB with one slot of 8192 tokens.")
+    _safe_print(f"  The budget is {budget:.1f} GiB, the memory that the engine can use. "
+                "This is an estimate, not a measurement.")
+    _safe_print("  The engine does not start with a model that does not fit.")
+    _safe_print("  With --skip-download, the wizard writes the settings only. "
+                "Use it for a model file of your own.")
+    return False
 
 
 # ---------------------------------------------------------------------------

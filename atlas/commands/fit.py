@@ -56,6 +56,9 @@ RESERVE_GIB = 1.9          # CUDA context + graphs + embeddings + fragmentation
                            # the calibration host)
 WEIGHTS_OVERHEAD = 1.02    # mmap rounding / tensor alignment
 PER_SLOT_MIN = 8192        # below this a slot can't hold prompt + generation
+# KV cache, compute part and reserve of one slot of 8192 tokens, rounded up.
+# The setup wizard adds it to a model's file size to estimate the memory it needs.
+ONE_SLOT_OVERHEAD_GIB = 3.0
 PER_SLOT_CAP = 32768       # diminishing returns past this for ATLAS workloads
 DEFAULT_SLOTS = 2          # the release configuration: two slots of 32,768 tokens
 # The share of a Mac's memory that Metal lets the GPU use: the lowest share of

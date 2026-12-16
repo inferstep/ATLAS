@@ -495,6 +495,16 @@ def test_two_full_slots_of_the_default_model_fit_on_a_16_gb_mac(tmp_path):
     assert result.ubatch == 512
 
 
+def test_qwen_9b_with_one_slot_fits_a_10_gib_card_by_estimate_but_not_8_gib(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+    needed_gib = meta.file_size / GIB + fit.ONE_SLOT_OVERHEAD_GIB
+
+    assert 8.0 < needed_gib <= 10.0
+    assert fit_runtime_knobs(meta, vram_gib=10.0, slots=1).fits
+    assert not fit_runtime_knobs(meta, vram_gib=8.0, slots=1).fits
+
+
 def test_the_fit_report_on_a_mac_shows_the_budget_and_the_native_launcher(monkeypatch, tmp_path, capsys):
     an_install(monkeypatch, tmp_path, [tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)])
 

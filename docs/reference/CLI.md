@@ -604,6 +604,7 @@ atlas compose --profile endpoint logs atlas-endpoint
 ## Endpoint client key
 
 Run `atlas init --yes` in the installation directory for unattended setup.
+When the model does not fit the graphics memory by estimate, `atlas init --yes` stops with exit code 1 before the download. Add `--skip-download` to write the settings without the download.
 Use `--gpu-position 2` to select the second graphics processor on a host with several processors.
 Use `--json` to get a setup summary. The `endpoint_key_path` field gives the key file location.
 
