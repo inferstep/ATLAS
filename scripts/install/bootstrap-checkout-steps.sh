@@ -342,6 +342,24 @@ download_models() {
     fi
 }
 
+# Writes the layout that fits this model and GPU into .env. The engine does not
+# start with a layout that is too large (--fit off). A layout of the user stays.
+# Runs as the current user: under sudo, .env belongs to root.
+size_engine_for_gpu() {
+    local layout_keys='ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_K|ATLAS_KV_TYPE_V|ATLAS_UBATCH|ATLAS_BATCH'
+    local old_layout_keys='PARALLEL_SLOTS|KV_CACHE_TYPE_K|KV_CACHE_TYPE_V'
+    if grep -qE "^($layout_keys|$old_layout_keys)=" .env \
+        || [[ "$(grep '^ATLAS_CTX_SIZE=' .env)" != "$(grep '^ATLAS_CTX_SIZE=' .env.example)" ]]; then
+        log_ok "Keeping the engine layout of .env"
+        return
+    fi
+
+    log_info "Sizing the engine for the model and the GPU…"
+    if ! python3 -m atlas tier fit --write; then
+        log_warn "The engine keeps the default layout of .env. The lines above say why."
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Step 6: docker compose up
 # ---------------------------------------------------------------------------
@@ -353,6 +371,8 @@ start_compose() {
         log_skip "Skipped (ATLAS_BOOTSTRAP_SKIP_COMPOSE=1)"
         return
     fi
+
+    size_engine_for_gpu
 
     # Use the same DOCKER_PREFIX we set up at the top — handles "user just
     # added to docker group, current shell doesn't know yet" transparently.
