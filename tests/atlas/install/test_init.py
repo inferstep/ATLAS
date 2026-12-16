@@ -226,6 +226,45 @@ def test_reconfigure_writes_no_client_key_into_a_loose_configured_folder(atlas_r
     assert stat.S_IMODE(keys.stat().st_mode) == 0o755
 
 
+@pytest.mark.parametrize("mode", [0o555, 0o755])
+def test_reconfigure_refuses_a_loose_configured_folder_before_it_touches_env(atlas_root, capsys, mode):
+    """A configured key folder you cannot write: the refusal comes before .env is replaced, and the same command works at 0700."""
+    env = atlas_root / ".env"
+    env.write_text("ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(mode)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 1
+
+    assert f"Fix: chmod 700 {keys}" in capsys.readouterr().err
+    assert env.read_text() == "ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n"
+    assert not (atlas_root / ".env.bak").exists()
+    assert not (atlas_root / "secrets" / "api-keys.json").exists()
+    assert list(keys.iterdir()) == []
+    assert stat.S_IMODE(keys.stat().st_mode) == mode
+
+    keys.chmod(0o700)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+    assert (atlas_root / ".env.bak").read_text() == "ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n"
+
+
+def test_reconfigure_names_the_chown_fix_for_a_configured_folder_of_another_owner(atlas_root, monkeypatch, capsys):
+    """A configured folder of another uid, as Docker makes it: the refusal names the sudo chown and the chmod."""
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(0o555)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 1
+
+    assert f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {keys} && chmod 700 {keys}" in capsys.readouterr().err
+    assert not (keys / "endpoint-key").exists()
+
+
 def test_older_install_names_the_loose_configured_folder(atlas_root, capsys):
     (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
     keys = atlas_root / "keys"
@@ -309,6 +348,24 @@ def test_key_new_names_the_chown_fix_for_a_loose_secrets_dir_of_another_owner(
     error = capsys.readouterr().err
     assert (f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {secrets} && chmod 700 {secrets}") in error
     assert not (secrets / "endpoint-key").exists()
+
+
+def test_key_new_names_the_chown_fix_for_a_private_folder_of_another_owner_you_cannot_enter(
+        atlas_root, monkeypatch, capsys):
+    """A 0700 folder of another uid: only its owner can enter it. The refusal names the fix, not a bare Permission denied."""
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir(mode=0o700)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+    monkeypatch.setattr(os, "access", lambda path, mode: False)
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {keys} must be a private directory with mode 0700. It belongs to uid {uid}. "
+        f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {keys} && chmod 700 {keys}\n")
+    assert not (keys / "endpoint-key").exists()
 
 
 def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
@@ -570,6 +627,22 @@ def test_loose_secrets_dir_without_yes_reports_setup_incomplete(atlas_root, caps
     assert "Setup incomplete" in out
     assert "Setup complete" not in out
     assert not (secrets_dir / "api-keys.json").exists()
+
+
+def test_loose_default_secrets_dir_is_refused_before_env_is_written(atlas_root, capsys):
+    """A loose secrets/ and no --yes: the refusal comes before .env is written, and the same command works at 0700."""
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+
+    assert init.main(["--skip-download", "--no-color"]) == 1
+
+    assert "Setup incomplete: api-keys.json was not written." in capsys.readouterr().out
+    assert not (atlas_root / ".env").exists()
+
+    secrets_dir.chmod(0o700)
+
+    assert init.main(["--skip-download", "--no-color"]) == 0
 
 
 def test_your_own_secrets_dir_that_its_filesystem_will_not_set_to_0700_is_refused(atlas_root, monkeypatch, capsys):

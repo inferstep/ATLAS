@@ -788,8 +788,8 @@ def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_resu
 
 
 def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
-                          color: bool) -> Tuple[str, Optional[str], bool]:
-    """Return the legacy key file path, its backup and whether setup wrote it.
+                          color: bool) -> Tuple[str, Optional[str]]:
+    """Return the legacy key file path and its backup.
 
     Permissions: parent dir 0700, file 0600. Refuses to fix loose perms
     on existing parent dir without --yes (security guardrail — the user
@@ -798,11 +798,11 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     keys_path = os.path.join(secrets_dir, "api-keys.json")
 
     if not _prepare_secrets_dir(secrets_dir, "api-keys.json", args, color):
-        return keys_path, None, False
+        return keys_path, None
 
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {keys_path}")
-        return keys_path, None, False
+        return keys_path, None
 
     backup = _backup_if_exists(keys_path) if args.reconfigure else None
     if backup:
@@ -812,7 +812,7 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     _write_api_keys_file(keys_path, key)
 
     _safe_print(f"  Wrote {keys_path} (mode 0600)")
-    return keys_path, backup, True
+    return keys_path, backup
 
 
 def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespace,
@@ -1018,6 +1018,13 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
         return 1
     _safe_print("")
 
+    # Check both folders first: after a refusal, the settings stay as they were and the same command works again.
+    if not args.dry_run:
+        if not _prepare_secrets_dir(os.path.join(atlas_root, "secrets"), "api-keys.json", args, color):
+            _safe_print(f"  {red}Setup incomplete: api-keys.json was not written.{reset}")
+            return 1
+        endpoint_key.prepare_directory(key_path.parent)
+
     # Step 3
     _safe_print("[3/5] Downloading model…")
     rc = _step_download(chosen, models_dir, args, color)
@@ -1033,11 +1040,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
 
     # Step 5
     _safe_print("[5/5] Generating api-keys.json…")
-    keys_path, keys_backup, written = _step_write_api_keys(atlas_root, args, color)
-    if not args.dry_run and not written:
-        _safe_print(f"  {red}Setup incomplete: "
-                    f"api-keys.json was not written.{reset}")
-        return 1
+    keys_path, keys_backup = _step_write_api_keys(atlas_root, args, color)
     _step_write_service_token(atlas_root, args, color)
     _step_endpoint_key(key_path, args.dry_run)
     _safe_print("")
