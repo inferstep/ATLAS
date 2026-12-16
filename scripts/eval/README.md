@@ -549,6 +549,13 @@ Gate G0 and the design checks need arm C, so the command does not print them.
 
 A test of one switch compares two endpoint arms, with the switch off and on, and not the endpoint with the bare engine. Only two endpoint arms give pairs with equal replies until the mechanism acts. See [ADR 0024](../../docs/adr/0024-a-mechanism-needs-a-measured-gain.md).
 
+These rules govern each round that is registered under this section.
+
+- **Count before the round.** On the stored records, count the tasks that have one or more undelivered runs of the switch-off arm in which the part acts. If the registered primary measure is another measure, count the tasks in which the part can change that measure. The registration of the test defines when a part acts. With fewer than four tasks, the round does not start. Three tasks give a p-value of 1/8 at best, and the limit of the test is 0.10. The start rule of experiment V1 is in [the candidate path page](../../docs/reports/4.0/candidate-path-v1.md#stop-rule-before-a-rental).
+- **Count after the round.** The results page gives the same count again, with the same definition, before it gives the outcome. With fewer than four tasks, the outcome is NOT TESTED. Nothing is deleted for that outcome. The exception: if delivery is below by the registered test, and the part acted in four or more tasks, in delivered or undelivered runs, the outcome is Harm.
+- **Parts named.** Each results page names the parts that were on, off and not built, with a link to [the pipeline inventory](../../docs/reports/4.0/pipeline-inventory.md). It makes no statement about ATLAS as a whole while a part is not built.
+- **Scope.** These rules apply only to rounds that are registered after this change.
+
 Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
 Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
