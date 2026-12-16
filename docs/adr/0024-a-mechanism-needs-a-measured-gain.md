@@ -32,11 +32,11 @@ the verifier.
 3. The written result is one of four:
    - Gain: the primary measure passes its test, and delivery is not below. The mechanism joins the
      accepted configuration.
-   - Harm: delivery is below. This is a negative result. Its cause is searched, as described below.
-   - No difference: each other case, with four tasks or more. This is a negative result. Its cause
+   - Harm: delivery is below by the registered test, and the count rule gives four tasks or more. This is a negative result. Its cause is searched, as described below.
+   - No difference: each other case. This is a negative result. Its cause
      is searched, as described below.
-   - Not tested: the round is complete, but the mechanism acted in fewer than four tasks. This
-     result comes first, whatever the delivery. The count rule is in
+   - Not tested: the count of the registered run rules gives fewer than four tasks. The outcome is
+     not Harm by those rules. The count rule is in
      [the registered run rules](../../scripts/eval/README.md#registered-run-rules). Nothing is
      deleted.
 4. A mechanism that only counts events needs a replay test on recorded sessions, not a run.
