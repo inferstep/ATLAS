@@ -879,6 +879,80 @@ def test_answer_at_the_model_prompt(atlas_root, monkeypatch, answer, expected_rc
     assert (atlas_root / "secrets").is_dir() is files_written
 
 
+@pytest.fixture
+def model_install_calls(monkeypatch):
+    """Records each `atlas model install` call instead of downloading."""
+    calls = []
+
+    def record(argv):
+        calls.append(argv)
+        return 0
+    monkeypatch.setattr(init.model, "main", record)
+    return calls
+
+
+# The fallback model of the medium tier needs 9.6 GiB by the estimate.
+# An 8 GB card has 8.0 GiB and an 8 GB Mac has 5.3 GiB of graphics memory.
+@pytest.mark.parametrize("vendor, name, vram_gb, platform, system_arch, fits", [
+    ("nvidia", "NVIDIA RTX 3050 8GB", 8.0, "linux", "x86_64", False),
+    ("apple", "Apple M2 8GB", 8.0, "darwin", "aarch64", False),
+    ("nvidia", "NVIDIA RTX 3080 10GB", 10.0, "linux", "x86_64", True),
+    ("apple", "Apple M2 16GB", 16.0, "darwin", "aarch64", True),
+    ("nvidia", "NVIDIA RTX 4090", 24.0, "linux", "x86_64", True),
+], ids=["nvidia-8", "apple-8", "nvidia-10", "apple-16", "nvidia-24"])
+def test_yes_stops_before_the_download_of_a_model_that_does_not_fit(
+        atlas_root, monkeypatch, capsys, model_install_calls,
+        vendor, name, vram_gb, platform, system_arch, fits):
+    gpu = _single_gpu_probe(vendor, name, vram_gb, platform=platform, system_arch=system_arch)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: gpu)
+
+    rc = init.main(["--yes", "--no-color"])
+
+    assert rc == (0 if fits else 1)
+    out = capsys.readouterr().out
+    assert ("most likely does not fit" in out) is (not fits)
+    assert ("Model not selected" in out) is (not fits)
+    assert "User declined" not in out
+    assert bool(model_install_calls) is fits
+    assert (atlas_root / ".env").is_file() is fits
+    assert (atlas_root / "secrets").exists() is fits
+
+
+@pytest.mark.parametrize("answer, expected_rc, files_written", [
+    ("", 1, False),
+    ("y", 0, True),
+], ids=["enter-keeps-the-default-no", "y-continues"])
+def test_an_8_gb_card_asks_once_and_defaults_to_no(
+        atlas_root, monkeypatch, model_install_calls, answer, expected_rc, files_written):
+    gpu = _single_gpu_probe("nvidia", "NVIDIA RTX 3050 8GB", 8.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: gpu)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    prompts = []
+
+    def answer_prompt(prompt, *args, **kwargs):
+        prompts.append(prompt)
+        return answer
+    monkeypatch.setattr("builtins.input", answer_prompt)
+
+    rc = init.main(["--no-color"])
+
+    assert rc == expected_rc
+    assert prompts == ["  Use gemma-4-12b-it-Q4_K_M? [y/N] "]
+    assert (atlas_root / ".env").is_file() is files_written
+
+
+def test_skip_download_writes_the_settings_on_an_8_gb_card(atlas_root, monkeypatch, capsys, model_install_calls):
+    gpu = _single_gpu_probe("nvidia", "NVIDIA RTX 3050 8GB", 8.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: gpu)
+
+    rc = init.main(["--yes", "--skip-download", "--no-color"])
+
+    assert rc == 0
+    assert "most likely does not fit" in capsys.readouterr().out
+    assert model_install_calls == []
+    assert (atlas_root / ".env").is_file()
+
+
 @pytest.mark.parametrize("options", [[], ["--yes", "--gpu-position", "2"]])
 def test_the_selected_gpu_goes_into_env(atlas_root, monkeypatch, options):
     """On a host with two GPUs the wizard offers the largest as the default.
