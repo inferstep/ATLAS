@@ -69,7 +69,7 @@ Then do the first task with [USE_WITH_A_CLIENT.md](USE_WITH_A_CLIENT.md).
 
 What this does (idempotent, re-runs are cheap; the numbering below matches the `[N/7]` progress markers the script prints):
 
-1. Verifies macOS + Apple Silicon (on an Intel Mac it warns that Metal is Apple-Silicon-only, suggests the Docker + Vulkan path instead, and asks `Continue anyway? [y/N]` — confirming proceeds with a CPU-only build)
+1. Verifies macOS + Apple Silicon (on an Intel Mac it stops with an error, because ATLAS does not support Intel Macs)
 2. Checks Xcode Command Line Tools are installed
 3. Verifies Homebrew is installed, then installs missing brew packages: `cmake`, `git`, `python@3.12`, `pipx`
 4. Reads `LLAMA_CPP_REV` from `services/inference/Dockerfile.v31` (the pinned SHA used by the Docker images — keeps the native build in lockstep with the linux + cuda/rocm builds)
