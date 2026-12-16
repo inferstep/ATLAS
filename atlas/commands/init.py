@@ -34,6 +34,7 @@ import os
 import secrets as secrets_mod
 import shutil
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -913,26 +914,49 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
 
     os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
     token = "atlas-st-" + secrets_mod.token_urlsafe(32)
-    fd = os.open(tok_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write(token + "\n")
-    except Exception:
-        # fdopen failing before it takes ownership leaves fd open; a
-        # double-close after fdopen succeeded raises OSError — ignore it.
-        with contextlib.suppress(OSError):
-            os.close(fd)
-        raise
-    # Re-assert the mode in case a pre-existing file kept looser bits;
-    # some filesystems (e.g. certain network mounts) refuse chmod.
-    with contextlib.suppress(PermissionError):
-        os.chmod(tok_path, 0o600)
+    _replace_private_file(tok_path, token + "\n")
     action = "Rotated" if getattr(args, "rotate_token", False) else "Wrote"
     _safe_print(f"  {action} {tok_path} (mode 0600) — internal service auth")
     if getattr(args, "rotate_token", False):
-        _safe_print("    Restart the stack so services reload it: "
-                    "docker compose restart")
+        _print_restart_advice()
     return tok_path
+
+
+def _replace_private_file(path: str, text: str) -> None:
+    """Put text into path with mode 0600. The old file stays whole until the new one is complete.
+
+    The text goes to a new file in the same folder. That file replaces path
+    only after it is written, closed and checked. A link at path is refused,
+    so the write never changes the file the link points to.
+    """
+    if os.path.islink(path):
+        raise OSError(f"{path} is a symbolic link. Remove the link, then run atlas init --rotate-token again.")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        mode = os.stat(tmp).st_mode & 0o777
+        if mode != 0o600:
+            raise OSError(f"{tmp} has mode {oct(mode)}, not 0600. The old file is unchanged.")
+        os.replace(tmp, path)
+    except BaseException:
+        # fdopen failing before it takes ownership leaves fd open; a close
+        # after fdopen succeeded raises OSError, which is ignored.
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _print_restart_advice() -> None:
+    """The commands that reload the token. Each command line is complete; the labels stand outside it."""
+    _safe_print("    Restart the services so they reload it:")
+    _safe_print("      atlas compose --profile endpoint restart")
+    _safe_print("    If you use the 3.x reference client, also run:")
+    _safe_print("      atlas compose --profile reference-client restart")
+    _safe_print("    On macOS with the native engine, stop it with Ctrl-C, then start it again:")
+    _safe_print("      ./scripts/install/atlas-llama-macos.sh")
 
 
 # ---------------------------------------------------------------------------
@@ -947,8 +971,16 @@ def _step_endpoint_key(path: Path, dry_run: bool) -> None:
     _safe_print(f"  Endpoint key file: {path}. Run `atlas key` to see the key.")
 
 
-def _existing_install(env_path: Path, key_path: Path, args: argparse.Namespace, color: bool) -> int:
-    if (key_path.parent / "service-token").is_file() and not key_path.exists() and not args.rotate_token:
+def _existing_install(atlas_root: str, env_path: Path, key_path: Path, args: argparse.Namespace,
+                     color: bool) -> int:
+    if args.rotate_token:
+        # Only the service token changes: .env and the other keys stay as they are.
+        # A preview writes nothing, so it does not ask about a loose folder.
+        if not args.dry_run and not _prepare_secrets_dir(str(key_path.parent), "service-token", args, color):
+            return 1
+        _step_write_service_token(atlas_root, args, color)
+        return 0
+    if (key_path.parent / "service-token").is_file() and not key_path.exists():
         if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
             return 1
         _step_endpoint_key(key_path, args.dry_run)
@@ -997,7 +1029,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     summary.update(atlas_root=atlas_root, endpoint_key_path=str(key_path), dry_run=args.dry_run)
     env_file = Path(atlas_root) / ".env"
     if env_file.is_file() and not args.reconfigure:
-        return _existing_install(env_file, key_path, args, color)
+        return _existing_install(atlas_root, env_file, key_path, args, color)
 
     # Step 1
     _safe_print("[1/5] Probing hardware…")

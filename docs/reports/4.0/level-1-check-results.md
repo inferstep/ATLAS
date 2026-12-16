@@ -284,6 +284,10 @@ The [assessment of the superseded model file](superseded-model-file-assessment.m
 | `FormChecks` | The form checks made 0 repairs in 969 replies. The delivery of the whole configuration is BELOW the bare engine. The gain of a repair stays unmeasured. |
 | `Masking` | Masking changed 106 requests in 27 runs. The delivery of the whole configuration is BELOW the bare engine. The effect of masking alone stays unmeasured. |
 
+## Count of the returned reasoning, added 2026-12-16
+
+This count was made after the result. It changes no number and no outcome of this page. The endpoint removes the last newline of each returned reasoning text, and the bare engine gets the text unchanged. In 58 of 72 pairs, the first different reply follows a request that differs only in this newline and the call ids. 54 of these 58 are at request 3 or 4 of the run (requests with tools only). Of the other 14 pairs, 9 have equal replies in the whole run, and 5 first differ at a request without this difference alone. So the two arms are different runs before masking changes a request. This page does not establish if this change raises or lowers delivery.
+
 ## Changes of the method
 
 | Time (UTC) | Change |
