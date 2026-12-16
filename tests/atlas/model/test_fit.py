@@ -316,6 +316,14 @@ def test_the_fit_report_shows_the_budget_the_fit_and_how_to_write_it(monkeypatch
     assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=m.gguf\n"
 
 
+def test_the_slots_help_gives_the_default_of_the_fit(capsys):
+    with pytest.raises(SystemExit):
+        tier.main(["--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert f"parallel slot count (default: {fit.DEFAULT_SLOTS})" in help_text
+
+
 @pytest.mark.parametrize("run_from, warned", [
     pytest.param("elsewhere", True, id="another-deployment"),
     pytest.param(".", False, id="the-install-reached-by-another-path"),
