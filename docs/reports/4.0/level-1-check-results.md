@@ -99,7 +99,7 @@ Gate G2, line 5: **BELOW**, B below A (p) = 7/128
 - The private round record got the commit, the SHA-256 and the switch positions before the first scored run.
 - The round has 144 rows: 24 tasks, the seeds 20, 21 and 22, and two arms. Each task and seed has one row in each arm.
 - The start times show the registered order of the pairs.
-- Each booking compared the SHA-256 of the model file, the engine build, the image, the flags and the slots with the registration before its first run.
+- Before its first run, each booking compared the engine with the registration: the model file, the build, the image, the flags and the slots.
 - The manifest of the private records has 3,182 files, and its check passed. SHA-256 of the manifest of the private records: `33c2115037c9e7c1bf6bfab91bbd06937904e9c140e799b51ca3332ee27a14da`.
   The records stay private, because the development split is private.
 
