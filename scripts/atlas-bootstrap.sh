@@ -990,30 +990,14 @@ configure_rhel_extras() {
 # Step 4: Repo + .env
 # ---------------------------------------------------------------------------
 
-# Take `export` away from each assignment in ./.env, so the install steps find
-# KEY= at the start of a line. A line inside a quoted value keeps its text.
+# Take `export` away from the keys that the install steps search for, so they
+# find KEY= at the start of a line in ./.env. Each other line keeps its text.
 # A file that needs no change is not written, so a read-only .env still works.
 strip_export_from_env() {
+    local keys='ATLAS_[A-Z0-9_]+|COMPOSE_PROFILES|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV]'
     local tmp
     tmp=$(mktemp)
-    awk -v sq="'" '
-        {
-            if (quote != "") {
-                if (index($0, quote) > 0) quote = ""
-            } else {
-                if ($0 ~ /^[[:space:]]*export[[:space:]]+[A-Za-z_][A-Za-z0-9_]*=/) sub(/^[[:space:]]*export[[:space:]]+/, "")
-                if ($0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=/) {
-                    value = $0
-                    sub(/^[^=]*=/, "", value)
-                    first = substr(value, 1, 1)
-                    if ((first == "\"" || first == sq) && index(substr(value, 2), first) == 0) quote = first
-                }
-            }
-            print
-        }
-    ' .env > "$tmp"
-    # Keep a missing final newline as it was.
-    if [[ -n "$(tail -c1 .env)" ]]; then truncate -s -1 "$tmp"; fi
+    sed -E "s/^[[:space:]]*export[[:space:]]+(($keys)=)/\1/" .env > "$tmp"
     if ! cmp -s "$tmp" .env; then
         cat "$tmp" > .env || { rm -f "$tmp"; die ".env cannot be written, so the install cannot take export away. Fix: make .env writable for this user, then run the script again."; }
     fi

@@ -10,7 +10,7 @@ from tests.infrastructure.bootstrap.test_bootstrap_download_retry import LOGS, f
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="the bootstrap script is a bash script")
 
 
-def run_ensure_repo_and_env(folder):
+def run_ensure_repo_and_env(folder, release=""):
     script = (
         LOGS
         + "log_step() { :; }\nload_checkout_steps() { :; }\n"
@@ -20,7 +20,7 @@ def run_ensure_repo_and_env(folder):
     )
     subprocess.run(
         ["bash", "-euo", "pipefail", "-c", script], cwd=folder, check=True, capture_output=True, text=True,
-        env={"PATH": os.environ["PATH"], "TARGET_UID": str(os.getuid())})
+        env={"PATH": os.environ["PATH"], "TARGET_UID": str(os.getuid()), "ATLAS_BOOTSTRAP_REF": release})
 
 
 def test_settings_with_export_in_front_stay(tmp_path):
@@ -35,9 +35,11 @@ def test_settings_with_export_in_front_stay(tmp_path):
         "export ATLAS_MODEL_FILE=mine.gguf\n"
         "  export ATLAS_MODEL_NAME=mine\n"
         "export ATLAS_CTX_SIZE=32768\n"
-        "export ATLAS_IMAGE_TAG=dev\n")
+        "export ATLAS_IMAGE_TAG=dev\n"
+        "export PARALLEL_SLOTS=4\n"
+        "export MY_VAR=1\n")
 
-    run_ensure_repo_and_env(tmp_path)
+    run_ensure_repo_and_env(tmp_path, release="v4.0.0")
 
     assert (tmp_path / ".env").read_text() == (
         "# export ATLAS_PARALLEL_SLOTS=4\n"
@@ -46,6 +48,8 @@ def test_settings_with_export_in_front_stay(tmp_path):
         "ATLAS_MODEL_NAME=mine\n"
         "ATLAS_CTX_SIZE=32768\n"
         "ATLAS_IMAGE_TAG=dev\n"
+        "PARALLEL_SLOTS=4\n"
+        "export MY_VAR=1\n"
         "COMPOSE_PROFILES=reference-client\n")
 
 
@@ -58,6 +62,12 @@ def test_export_inside_a_quoted_multi_line_value_stays(tmp_path):
         "ATLAS_MODEL_FILE='first line\n"
         "export MY_VAR=1\n"
         "last line'\n"
+        'ESCAPED_QUOTES="a \\"word\\"\n'
+        "export MY_VAR=1\n"
+        'last line"\n'
+        "SPACE_BEFORE_QUOTE= 'first line\n"
+        "export MY_VAR=1\n"
+        "last line'\n"
         "export ATLAS_CTX_SIZE=32768\n")
     (tmp_path / ".env").write_text(env_text)
 
@@ -66,6 +76,12 @@ def test_export_inside_a_quoted_multi_line_value_stays(tmp_path):
     assert (tmp_path / ".env").read_text() == (
         "ATLAS_MODELS_DIR=/data/models\n"
         "ATLAS_MODEL_FILE='first line\n"
+        "export MY_VAR=1\n"
+        "last line'\n"
+        'ESCAPED_QUOTES="a \\"word\\"\n'
+        "export MY_VAR=1\n"
+        'last line"\n'
+        "SPACE_BEFORE_QUOTE= 'first line\n"
         "export MY_VAR=1\n"
         "last line'\n"
         "ATLAS_CTX_SIZE=32768\n")
