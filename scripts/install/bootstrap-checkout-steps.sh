@@ -193,6 +193,13 @@ ensure_service_token() {
         python3 -c 'from atlas import compose; print(compose.key_folder("."))') \
         || die "Could not find the folder for the service token. Install Python 3.9 or later, then run this again."
     SERVICE_TOKEN_FILE="$folder/service-token"
+    # Through sudo, Compose reads ~/ as the home folder of root and does not get a value of this shell.
+    # The full path makes it mount the folder that gets the token here.
+    if [[ "$folder" != secrets ]]; then
+        ATLAS_SECRETS_DIR=$(realpath -m "$folder")
+        export ATLAS_SECRETS_DIR
+        DOCKER_PREFIX="${DOCKER_PREFIX:+$DOCKER_PREFIX --preserve-env=ATLAS_SECRETS_DIR}"
+    fi
     if [[ -f "$SERVICE_TOKEN_FILE" ]]; then
         log_ok "Service token already present at $SERVICE_TOKEN_FILE (kept)"
         return

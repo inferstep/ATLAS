@@ -5,6 +5,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 STEPS = ROOT / "scripts" / "install" / "bootstrap-checkout-steps.sh"
 
@@ -185,3 +187,33 @@ def test_a_configured_path_that_is_a_file_stops_the_step(tmp_path):
     assert "keys/service-token" in done.stderr
     assert "ATLAS_SECRETS_DIR" in done.stderr
     assert "Wrote" not in done.stdout
+
+
+# Through sudo, Compose gets the home folder of root and no value of this shell, so it needs the full path.
+@pytest.mark.parametrize("docker_prefix, compose_prefix", [
+    ("sudo", "sudo --preserve-env=ATLAS_SECRETS_DIR"),
+    ("", ""),
+])
+@pytest.mark.parametrize("env_line, shell_line, folder", [
+    ("ATLAS_SECRETS_DIR=~/keys", "", "home/keys"),
+    ("ATLAS_SECRETS_DIR=./keys", "", "keys"),
+    ("", 'export ATLAS_SECRETS_DIR="$HOME/my keys"', "home/my keys"),
+])
+def test_compose_gets_the_full_path_of_the_token_folder(
+        tmp_path, env_line, shell_line, folder, docker_prefix, compose_prefix):
+    (tmp_path / ".env").write_text(f"{env_line}\n")
+    before = f'export HOME="{tmp_path}/home"\n{shell_line}\nDOCKER_PREFIX="{docker_prefix}"'
+
+    done = run_step(tmp_path, before=before, after='echo "prefix=[$DOCKER_PREFIX]"; printenv ATLAS_SECRETS_DIR')
+
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines()[-2:] == [f"prefix=[{compose_prefix}]", f"{tmp_path}/{folder}"]
+    assert (tmp_path / folder / "service-token").is_file()
+
+
+def test_the_default_folder_leaves_the_docker_command_as_it_is(tmp_path):
+    (tmp_path / ".env").write_text("")
+
+    done = run_step(tmp_path, before="DOCKER_PREFIX=sudo", after='echo "[$DOCKER_PREFIX][${ATLAS_SECRETS_DIR-unset}]"')
+
+    assert done.stdout.splitlines()[-1] == "[sudo][unset]"
