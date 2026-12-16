@@ -772,7 +772,7 @@ With `--write` it updates `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS`,
 `ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, and `ATLAS_BATCH` in the **ATLAS
 install's** `.env` (path printed as `wrote …`, resolved the same way as
 `atlas doctor` and `atlas bench`); apply with
-`docker compose up -d llama-server --no-deps --force-recreate`. If the model
+`atlas compose up -d llama-server --no-deps --force-recreate`. If the model
 can't fit at even the minimum acceptable context (8k per slot, q8_0), it names
 the largest quant file size that *would* fit and exits 1. The server runs with
 `--fit off`, so an oversized config refuses to start rather than demoting
@@ -783,8 +783,9 @@ counts the KV cache only for those layers.
 
 On a Mac, the GPU shares the memory with macOS. The budget is two thirds of the
 memory: 10.67 GiB on a 16 GB Mac. The GPU line of the report shows the full memory.
-To apply the result on a Mac, stop the native llama-server with Ctrl-C. Then start
-it again with `./scripts/install/atlas-llama-macos.sh`.
+With the Metal backend, stop the native llama-server with Ctrl-C. Then start
+it again with `./scripts/install/atlas-llama-macos.sh`. The Docker-only setup
+(`atlas init --backend vulkan`) uses the `atlas compose` command instead.
 
 Run it whenever `ATLAS_MODEL_FILE` or the GPU changes; `atlas onboard` prints
 the recommendation and flags a stale `.env`. For the full VRAM-budget
