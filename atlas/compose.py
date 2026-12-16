@@ -9,6 +9,7 @@ llama-server service from the base file.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -128,11 +129,21 @@ def _expand_and_unquote(value: str) -> str:
     return os.path.expanduser(value) if value.startswith("~/") else value
 
 
+def _without_comment(value: str) -> str:
+    """A ``#`` between quotes is part of the value. Any other ``#`` after white space starts a comment.
+    Compose differs in two cases: it keeps the comment of ``KEY= # note`` and of a ``#`` after a tab,
+    and ATLAS drops both."""
+    quoted = re.match(r"""\s*("[^"]*"|'[^']*')\s*(#|$)""", value)
+    if quoted:
+        return quoted.group(1)
+    return re.split(r"\s#", value, maxsplit=1)[0].strip()
+
+
 def read_env_path(path: str) -> Dict[str, str]:
-    """Parse one ``.env``-shaped file. The single .env parser for the CLI:
+    """Parse one ``.env``-shaped file. The single .env parser for the CLI and the macOS launcher:
     ``KEY=VALUE`` lines, an optional ``export`` prefix, ``#`` comments
-    (whole-line and whitespace-preceded inline), and surrounding quotes
-    stripped. Never executes the file."""
+    (whole-line and inline after white space), and surrounding quotes
+    stripped. Never executes the file. The launcher reads it through read_env_file."""
     values: Dict[str, str] = {}
     try:
         with open(path, encoding="utf-8-sig") as fh:
@@ -143,19 +154,7 @@ def read_env_path(path: str) -> Dict[str, str]:
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 key, value = line.split("=", 1)
-                stripped = value.lstrip()
-                if stripped.startswith("#") and stripped != value:
-                    # Empty value followed by an inline comment
-                    # ("KEY= # note") parses as empty under ATLAS's .env
-                    # parsing (this is not a byte-for-byte reimplementation
-                    # of docker compose's parser).
-                    value = ""
-                else:
-                    value = stripped
-                    head, marker, _ = value.partition("#")
-                    if marker and head and head[-1] in " \t":
-                        value = head
-                values[key.strip()] = _expand_and_unquote(value.strip())
+                values[key.strip()] = _expand_and_unquote(_without_comment(value))
     except OSError:
         # An unreadable optional .env is treated as absent; callers still
         # honor explicit process-environment values and built-in defaults.
