@@ -461,10 +461,10 @@ def _fits_by_estimate(model: model_registry.Model,
     the GPU is unknown. Otherwise prints why it probably does not fit."""
     if selected_gpu is None:
         return True
-    needed = model.model_size_gb + fit.ONE_SLOT_OVERHEAD_GIB
-    budget = fit.gpu_budget_gib(selected_gpu)
-    if needed <= budget:
+    misfit = fit.misfit_by_estimate(model, selected_gpu)
+    if misfit is None:
         return True
+    needed, budget = misfit
     _safe_print(f"  {YELLOW if color else ''}{model.name} most likely does not fit "
                 f"the graphics memory.{RESET if color else ''}")
     _safe_print(f"  Estimate: the model needs {needed:.1f} GiB with one slot of 8192 tokens.")

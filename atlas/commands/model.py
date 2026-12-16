@@ -53,7 +53,7 @@ from atlas import compose as compose_config
 # The repo-root resolver, imported under a module-local name so tests can
 # pin it with monkeypatch.setattr(model, "_find_atlas_root", ...).
 from atlas.env import atlas_root as _find_atlas_root
-from atlas.commands import model_registry, tier
+from atlas.commands import fit, model_registry, tier
 from atlas.commands.model_registry import Model
 # HF token resolution is shared publish machinery; the canonical resolver
 # (which also reads HUGGINGFACE_HUB_TOKEN) lives in atlas.publishing.
@@ -241,7 +241,7 @@ def _emit_recommend(args: argparse.Namespace, color: bool) -> int:
     _print_tier_default(rec, color)
     if rec.lens_status != "supported":
         # Tier-default has no Lens artifacts. Surface a published bundle.
-        _print_recommend_fallback(t.tier, color)
+        _print_recommend_fallback(t.tier, p, color)
     return 0
 
 
@@ -283,7 +283,7 @@ def _print_tier_default(rec: Model, color: bool) -> None:
                     f"see SETUP.md for manual download.{reset}")
 
 
-def _print_recommend_fallback(host_tier: str, color: bool) -> None:
+def _print_recommend_fallback(host_tier: str, p: tier.Probe, color: bool) -> None:
     green, yell, bold, reset = ((GREEN, YELL, BOLD, RESET) if color
                                 else ("", "", "", ""))
     _safe_print()
@@ -297,13 +297,20 @@ def _print_recommend_fallback(host_tier: str, color: bool) -> None:
         return
     f = supported[0]
     _safe_print()
+    misfit = _misfit_sentence(f, p)
+    if misfit:
+        _safe_print(f"  {yell}{misfit}{reset}")
+        _safe_print("  Install a smaller model of your own: "
+                    "`atlas model install --url <link>`")
+        return
     fallback_label = ("calibrated end-to-end" if f.lens_calibrated
                       else "published Lens weights; calibration required")
-    fit = ("over-provisioned, fine" if host_tier in ("large", "xlarge")
-           else "under-provisioned, may run slow")
+    fit_note = ("over-provisioned, fine" if host_tier in ("large", "xlarge")
+                else "fits by the estimate; run `atlas tier fit --write` "
+                     "after the download")
     _safe_print(f"  {green}Recommended fallback ({fallback_label}):{reset} "
                 f"{bold}{f.name}{reset}")
-    _safe_print(f"      tier: {f.tier} (your hardware: {host_tier} {DASH} {fit})")
+    _safe_print(f"      tier: {f.tier} (your hardware: {host_tier} {DASH} {fit_note})")
     _safe_print(f"      `atlas model install {f.name}`")
 
 
@@ -393,6 +400,32 @@ def _passes_lens_gate(m: Model, args: argparse.Namespace, color: bool) -> bool:
                     f"`atlas lens build`.{RESET if color else ''}")
         _safe_print()
     return True
+
+
+def _misfit_sentence(m: Model, p: tier.Probe) -> Optional[str]:
+    """Why the model most likely does not fit the probed GPU; None when it
+    fits by the estimate or when no GPU memory was detected."""
+    if p.vram_gb <= 0:
+        return None
+    gpu = tier.GPUInfo(vendor=p.gpu_vendor or "unknown",
+                       name=p.gpu_name or "unknown", vram_gb=p.vram_gb)
+    misfit = fit.misfit_by_estimate(m, gpu)
+    if misfit is None:
+        return None
+    needed, budget = misfit
+    return (f"{m.name} most likely does not fit the graphics memory: by estimate "
+            f"it needs {needed:.1f} GiB and the budget is {budget:.1f} GiB.")
+
+
+def _passes_fit_gate(m: Model, color: bool) -> bool:
+    """The --require-fit gate: False after printing why the model most likely
+    does not fit the GPU."""
+    misfit = _misfit_sentence(m, tier.probe())
+    if misfit is None:
+        return True
+    _safe_print(f"  {RED if color else ''}{misfit}{RESET if color else ''}")
+    _safe_print("  Nothing was downloaded.")
+    return False
 
 
 def _model_from_registry(args: argparse.Namespace, color: bool) -> Optional[Tuple[Model, str]]:
@@ -536,6 +569,9 @@ def _emit_install(args: argparse.Namespace, color: bool) -> int:
     if args.dry_run:
         _print_dry_run(m, target)
         return 0
+
+    if args.require_fit and not _passes_fit_gate(m, color):
+        return 1
 
     if not _target_ready(args, m, models_dir, target, color):
         return 1
@@ -1341,6 +1377,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument("--no-lens", action="store_true",
         help="install a model that has no Lens bundle yet, to build one "
              "(ATLAS stops agent work on it until the bundle exists)")
+    p_inst.add_argument("--require-fit", action="store_true",
+        help="stop with exit code 1 before the download when the registry "
+             "model does not fit the graphics memory by estimate")
     p_inst.add_argument("--yes", action="store_true",
         help="overwrite existing file without prompt")
     p_inst.add_argument("--no-resume", action="store_true",

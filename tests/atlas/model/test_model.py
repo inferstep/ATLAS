@@ -378,6 +378,35 @@ def test_install_url_that_names_no_gguf_is_refused(tmp_path, capsys):
     assert "Could not infer a .gguf filename from the URL." in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("probe, expected_rc, downloads", [
+    (tier.Probe(has_gpu=True, gpu_vendor="nvidia", gpu_name="RTX 3050", vram_gb=8.0), 1, []),
+    (tier.Probe(has_gpu=True, gpu_vendor="nvidia", gpu_name="RTX 3080", vram_gb=10.0),
+     0, ["gemma-4-12b-it-Q4_K_M"]),
+    (tier.Probe(has_gpu=False), 0, ["gemma-4-12b-it-Q4_K_M"]),
+], ids=["8-gb-stops", "10-gb-continues", "no-gpu-continues"])
+def test_install_require_fit_stops_before_the_download_of_a_misfit(
+        tmp_path, monkeypatch, capsys, probe, expected_rc, downloads):
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: probe)
+    monkeypatch.setattr(model, "_enough_free_disk", lambda m, models_dir, color: True)
+    download_calls = []
+
+    def record_download(m, target, color, resume=True):
+        download_calls.append(m.name)
+        return 0
+    monkeypatch.setattr(model, "_stream_download", record_download)
+
+    rc = model.main(["install", "gemma-4-12b-it-Q4_K_M", "--require-fit", "--no-artifacts",
+                     "--models-dir", str(tmp_path), "--no-color"])
+
+    out = capsys.readouterr().out
+    misfit_text = ("gemma-4-12b-it-Q4_K_M most likely does not fit the graphics memory: "
+                   "by estimate it needs 9.6 GiB and the budget is 8.0 GiB.\n"
+                   "  Nothing was downloaded.\n")
+    assert rc == expected_rc
+    assert download_calls == downloads
+    assert (misfit_text in out) is (expected_rc == 1)
+
+
 def test_install_refuses_when_the_models_disk_has_no_room(tmp_path, monkeypatch, capsys):
     from types import SimpleNamespace
     monkeypatch.setattr(model.shutil, "disk_usage", lambda _path: SimpleNamespace(
@@ -1616,7 +1645,8 @@ def test_recommend_json_for_a_tier_with_no_model_gives_only_the_fallback(
 
 
 @pytest.mark.parametrize("vram_gb, host_tier, fit", [
-    (8.0, "small", "under-provisioned, may run slow"),
+    (10.0, "small", "fits by the estimate; run `atlas tier fit --write` "
+                    "after the download"),
     (24.0, "large", "over-provisioned, fine"),
     (80.0, "xlarge", "over-provisioned, fine"),
 ])
@@ -1634,6 +1664,25 @@ def test_recommend_fallback_tells_how_the_fallback_fits_the_host(
         "required): gemma-4-12b-it-Q4_K_M\n"
         f"      tier: medium (your hardware: {host_tier} {model.DASH} {fit})\n"
         "      `atlas model install gemma-4-12b-it-Q4_K_M`\n")
+
+
+def test_recommend_on_an_8_gb_card_says_the_fallback_does_not_fit(
+        monkeypatch, capsys):
+    fake = tier.Probe(has_gpu=True, gpu_vendor="nvidia",
+                      gpu_name="NVIDIA RTX 3050 8GB", vram_gb=8.0)
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
+
+    rc = model.main(["recommend", "--no-color"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.endswith(
+        "  gemma-4-12b-it-Q4_K_M most likely does not fit the graphics memory: "
+        "by estimate it needs 9.6 GiB and the budget is 8.0 GiB.\n"
+        "  Install a smaller model of your own: "
+        "`atlas model install --url <link>`\n")
+    assert "Recommended fallback" not in out
+    assert "atlas model install gemma-4-12b-it-Q4_K_M" not in out
 
 
 def test_recommend_colours_the_fallback_on_a_colour_terminal(monkeypatch,
