@@ -176,7 +176,7 @@ func TestTheEndpointSendsTheServiceTokenToTheV3Service(t *testing.T) {
 	}
 	_ = endpoint.cmd.Process.Signal(syscall.SIGTERM)
 	_ = endpoint.cmd.Wait()
-	logs := endpoint.output.String()
+	logs := endpoint.output()
 	for _, secret := range []string{serviceToken, firstKey} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("endpoint output leaked secret %q:\n%s", secret, logs)
