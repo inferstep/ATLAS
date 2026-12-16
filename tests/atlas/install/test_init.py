@@ -577,19 +577,23 @@ def test_rotate_token_writes_a_new_token_and_changes_no_other_file(atlas_root, c
     assert init.main(["--rotate-token", "--yes", "--no-color"]) == 0
 
     out = capsys.readouterr().out
+    lines = out.splitlines()
     assert token.read_bytes().startswith(b"atlas-st-")
     assert token.read_bytes() != token_before
     assert stat.S_IMODE(token.stat().st_mode) == 0o600
     assert token.read_text().strip() not in out
-    assert "atlas compose --profile endpoint restart" in out
-    assert "atlas compose --profile reference-client restart" in out
+    assert "      atlas compose --profile endpoint restart" in lines
+    assert "      atlas compose --profile reference-client restart" in lines
+    assert "      ./scripts/install/atlas-llama-macos.sh" in lines
     assert env.read_bytes() == b"ATLAS_MODEL_FILE=custom.gguf\n"
     assert endpoint.read_bytes() == b"endpoint-fixture\n"
     assert keys.read_bytes() == b'{"sk-old": {"user": "local"}}\n'
     assert not list(atlas_root.rglob("*.bak"))
+    # No temporary file is left in the folder.
+    assert sorted(p.name for p in secrets_dir.iterdir()) == ["api-keys.json", "endpoint-key", "service-token"]
 
 
-def test_rotate_token_refuses_a_loose_secrets_dir_that_the_user_does_not_accept(atlas_root, capsys):
+def test_rotate_token_loose_folder_refuses_a_real_write_and_previews_with_the_path(atlas_root, capsys):
     (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
     secrets_dir = atlas_root / "secrets"
     secrets_dir.mkdir()
@@ -598,12 +602,50 @@ def test_rotate_token_refuses_a_loose_secrets_dir_that_the_user_does_not_accept(
     token.write_bytes(b"atlas-st-old-token\n")
     token.chmod(0o600)
 
-    assert init.main(["--rotate-token", "--no-color"]) == 1
+    assert init.main(["--rotate-token", "--dry-run", "--no-color"]) == 0
+    assert f"(dry-run) would write {token}" in capsys.readouterr().out
 
+    assert init.main(["--rotate-token", "--no-color"]) == 1
     assert "loose permissions" in capsys.readouterr().out
     assert token.read_bytes() == b"atlas-st-old-token\n"
-    assert stat.S_IMODE(token.stat().st_mode) == 0o600
     assert stat.S_IMODE(secrets_dir.stat().st_mode) == 0o755
+
+
+def test_failed_rotation_keeps_the_old_token_and_leaves_no_temporary_file(atlas_root, monkeypatch, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    token = secrets_dir / "service-token"
+    token.write_bytes(b"atlas-st-old-token\n")
+    token.chmod(0o600)
+
+    def failing_fdopen(fd, *args, **kwargs):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(init.os, "fdopen", failing_fdopen)
+
+    assert init.main(["--rotate-token", "--yes", "--no-color"]) == 1
+
+    assert "simulated write failure" in capsys.readouterr().err
+    assert token.read_bytes() == b"atlas-st-old-token\n"
+    assert sorted(p.name for p in secrets_dir.iterdir()) == ["service-token"]
+
+
+def test_rotate_token_refuses_a_token_that_is_a_link_and_changes_the_target_not(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    target = atlas_root / "elsewhere-token"
+    target.write_bytes(b"atlas-st-target-token\n")
+    target.chmod(0o600)
+    token = secrets_dir / "service-token"
+    token.symlink_to(target)
+
+    assert init.main(["--rotate-token", "--yes", "--no-color"]) == 1
+
+    assert "symbolic link" in capsys.readouterr().err
+    assert target.read_bytes() == b"atlas-st-target-token\n"
+    assert token.is_symlink()
 
 
 def test_rotate_token_dry_run_names_the_token_path_and_changes_nothing(atlas_root, capsys):

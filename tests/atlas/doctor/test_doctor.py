@@ -110,9 +110,25 @@ def test_internal_auth_without_a_token_advises_the_rotate_command_and_the_restar
     (result,) = doctor.check_internal_auth(str(tmp_path))
 
     assert result.detail == (
-        "run `atlas init --rotate-token`, then restart the services with "
-        "`atlas compose --profile endpoint restart` and `atlas compose --profile reference-client restart`; "
+        "run `atlas init --rotate-token`, then restart the endpoint with `atlas compose --profile endpoint restart`; "
+        "if you use the 3.x reference client, also run `atlas compose --profile reference-client restart`; "
+        "on macOS with the native engine, also stop it and start it again with `./scripts/install/atlas-llama-macos.sh`; "
         "services stay open-localhost until then")
+
+
+def test_internal_auth_with_a_shell_override_outside_the_installation_folder_advises_the_fix(tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+    override = tmp_path / "elsewhere" / "service-token"
+    monkeypatch.setenv("ATLAS_SERVICE_TOKEN_FILE", str(override))
+    installed = tmp_path / "secrets" / "service-token"
+
+    (result,) = doctor.check_internal_auth(str(tmp_path))
+
+    assert result.status == "warn"
+    assert result.detail.startswith(
+        f"ATLAS_SERVICE_TOKEN_FILE in your shell names {override}, but the installation token is {installed}. "
+        f"Unset ATLAS_SERVICE_TOKEN_FILE, or set it to {installed}. "
+        f"If there is no token at {installed}, run `atlas init --rotate-token`, then restart the endpoint")
 
 
 def test_internal_auth_fails_when_the_services_run_as_a_user_who_cannot_read_the_token(tmp_path, monkeypatch):
