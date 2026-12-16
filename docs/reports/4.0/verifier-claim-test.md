@@ -313,7 +313,7 @@ All times are in UTC.
 | Model file or image | SHA-256 |
 |---|---|
 | The model file `gemma-4-12b-it-Q4_K_M.gguf` | `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
-| The image that held the engine in each booking | `8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| The runtime image of the engine container in each booking | `8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
 | The client image | `8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db` |
 | The grader image | `f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
 
@@ -333,7 +333,7 @@ All times are in UTC.
 
 | Check | Start | End | Result |
 |---|---|---|---|
-| First | 09:22:27 | 10:16:38 | 305 control problems in 113 Go exercises |
+| First | 09:22:27 | 10:16:38 | 305 control problems in 116 Go exercises |
 | Second | 10:34:03 | 11:20:12 | "controls separate" for the 183 exercises |
 
 Each of the 305 problems had the exit code 75 of the disk guard of the server. None of them was a grade. The free space was about 19.1 GiB, and the limit of the guard was 19 GiB.
@@ -393,7 +393,7 @@ It made this decision after the first booking and before the count of the mixed 
 Such a run has no claim. A repeat could give one, so the count of 0 depends on this decision.
 
 **Repeats.** The number of repeats because of the infrastructure is 0, and no grading had an error.
-Three attempts stopped at the time limit of a booking, before their first model call. They ran again with the same seed, and their files are kept.
+By a rule of the run item, no run starts in the last 15 minutes of a booking. This rule stopped three attempts before their first model call. They ran again with the same seed, and their files are kept.
 
 ### Why the runs failed
 
