@@ -15,9 +15,7 @@ def shell_function(name):
     return re.search(rf"^{name}\(\) \{{.*?^\}}", STEPS.read_text(), re.M | re.S).group()
 
 
-def test_an_empty_env_gets_the_registry_default_of_the_medium_tier(tmp_path):
-    env_file = tmp_path / ".env"
-    env_file.write_text("")
+def select_model(folder):
     script = "\n".join([
         "log_info() { :; }",
         "log_ok() { :; }",
@@ -28,13 +26,29 @@ def test_an_empty_env_gets_the_registry_default_of_the_medium_tier(tmp_path):
         "ensure_default_model_selected",
     ])
 
-    subprocess.run(["bash", "-c", script], cwd=tmp_path, check=True)
+    subprocess.run(["bash", "-c", script], cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)}, check=True)
+
+
+def test_an_empty_env_gets_the_registry_default_of_the_medium_tier(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("")
+
+    select_model(tmp_path)
 
     default = model_registry.for_tier("medium")
     lines = env_file.read_text().splitlines()
     assert f"ATLAS_MODEL_FILE={default.model_file}" in lines
     assert f"ATLAS_MODEL_NAME={default.name}" in lines
     assert f"ATLAS_GRAMMAR_MODE={default.grammar_mode}" in lines
+
+
+def test_a_model_below_the_empty_line_of_the_example_stays(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("ATLAS_MODEL_FILE=\nATLAS_MODEL_NAME=\nATLAS_MODEL_FILE=mine.gguf # my model\n")
+
+    select_model(tmp_path)
+
+    assert env_file.read_text() == "ATLAS_MODEL_FILE=\nATLAS_MODEL_NAME=mine\nATLAS_MODEL_FILE=mine.gguf # my model\n"
 
 
 def test_the_default_model_is_not_downloaded_on_an_8_gb_card(tmp_path):
