@@ -118,6 +118,13 @@ def read_env_file(atlas_root: str) -> Dict[str, str]:
     return read_env_path(os.path.join(atlas_root, ".env"))
 
 
+def _expand_and_unquote(value: str) -> str:
+    """As in Compose, a single-quoted value keeps its ``$``. An unset variable stays as written."""
+    if not value.startswith("'"):
+        value = os.path.expandvars(value)
+    return value.strip("'\"")
+
+
 def read_env_path(path: str) -> Dict[str, str]:
     """Parse one ``.env``-shaped file. The single .env parser for the CLI:
     ``KEY=VALUE`` lines, an optional ``export`` prefix, ``#`` comments
@@ -145,7 +152,7 @@ def read_env_path(path: str) -> Dict[str, str]:
                     head, marker, _ = value.partition("#")
                     if marker and head and head[-1] in " \t":
                         value = head
-                values[key.strip()] = value.strip().strip("'\"")
+                values[key.strip()] = _expand_and_unquote(value.strip())
     except OSError:
         # An unreadable optional .env is treated as absent; callers still
         # honor explicit process-environment values and built-in defaults.

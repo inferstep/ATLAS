@@ -56,8 +56,14 @@ def test_launcher_accepts_disabled_asa_on_macos_bash(tmp_path):
 
 @pytest.mark.parametrize(
     ("setting", "folder"),
-    [("", "atlas/secrets"), ("ATLAS_SECRETS_DIR=./keys", "atlas/./keys"), ("ATLAS_SECRETS_DIR=~/keys", "home/keys")],
-    ids=["no-setting", "relative", "home"],
+    [
+        ("", "atlas/secrets"),
+        ("ATLAS_SECRETS_DIR=./keys", "atlas/./keys"),
+        ("ATLAS_SECRETS_DIR=~/keys", "home/keys"),
+        ("ATLAS_SECRETS_DIR=$HOME/keys", "home/keys"),
+        ('ATLAS_SECRETS_DIR="${HOME}/keys"', "home/keys"),
+    ],
+    ids=["no-setting", "relative", "home", "variable", "quoted-variable"],
 )
 def test_launcher_gives_the_engine_the_token_file_of_the_key_folder(tmp_path, setting, folder):
     root = tmp_path / "atlas"

@@ -93,6 +93,16 @@ def test_read_env_file_empty_value_with_inline_comment(tmp_path):
     assert values["PLAIN"] == "value"
 
 
+def test_read_env_file_expands_variables_as_compose_does(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", "/home/user")
+    monkeypatch.delenv("NOT_SET", raising=False)
+    (tmp_path / ".env").write_text(
+        "PLAIN=$HOME/a\nDOUBLE=\"${HOME}/b\"\nSINGLE='$HOME/c'\nUNSET=$NOT_SET/d\n")
+
+    assert compose.read_env_file(str(tmp_path)) == {
+        "PLAIN": "/home/user/a", "DOUBLE": "/home/user/b", "SINGLE": "$HOME/c", "UNSET": "$NOT_SET/d"}
+
+
 # Order: an explicit URL variable, then the port variable, then the port in
 # .env (passed as `values` or read from the file), then the default port.
 @pytest.mark.parametrize(
@@ -169,9 +179,10 @@ def test_container_id_falls_back_when_service_down(tmp_path, monkeypatch):
         ("ATLAS_SECRETS_DIR=./keys", "atlas/keys"),
         ("ATLAS_SECRETS_DIR=../keys", "atlas/../keys"),
         ("ATLAS_SECRETS_DIR=~/keys", "home/keys"),
+        ("ATLAS_SECRETS_DIR=$HOME/keys", "home/keys"),
         ("ATLAS_SECRETS_DIR={tmp}/elsewhere", "elsewhere"),
     ],
-    ids=["no-setting", "empty", "relative", "parent", "home", "absolute"],
+    ids=["no-setting", "empty", "relative", "parent", "home", "variable", "absolute"],
 )
 def test_key_folder_is_the_folder_that_compose_mounts(tmp_path, monkeypatch, line, expected):
     root = tmp_path / "atlas"
