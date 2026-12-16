@@ -113,6 +113,16 @@ The store with the limit of 4096 gave no reuse here. It evicted 61 entries in th
 `/proc/1/environ` gave `LLAMA_ARG_CACHE_RAM=0` in the first arm, `LLAMA_ARG_CACHE_RAM=4096` in the second arm and no such variable in the third arm.
 The engine build was `b1-1579b02` in each arm.
 
+### The model test group with the final entrypoint
+
+The booking `gpu-5FPJ9V` started on December 16, 2026 at 17:32:21 UTC and ended at 17:33:02 UTC.
+The engine used the changed `services/inference/entrypoint-v3.1.sh` (SHA-256 `e741a38d8029b70feed7000fca0148f0aa8b2ac3cd940b7718bcaebfced2df5e`), the same image and the same model file.
+The commands are those of [engine-conformance.md](engine-conformance.md). The test did not set `LLAMA_ARG_CACHE_RAM`.
+
+- `/proc/1/environ` of the engine gave `LLAMA_ARG_CACHE_RAM=0`.
+- All 37 tests passed, with no skipped test.
+- `python scripts/tests_counted.py model` accepted the result file: "all 37 tests that need a running model server ran and passed".
+
 ### The raw readings
 
 ```json
