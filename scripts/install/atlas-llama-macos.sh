@@ -48,36 +48,28 @@ done
 # llama-server crash with a confusing error.
 # ---------------------------------------------------------------------------
 
-# Load .env as defaults if present, without executing it as shell code.
+# Load .env as defaults if present, without executing it as shell code. The
+# atlas commands use the same parser, so both read each value the same way.
 # Existing process environment wins, matching Compose and the Python CLI
 # configuration policy, so a fully env-configured launch (no .env file) is
 # valid. The ATLAS_MODEL_FILE :? guard below still fails with a clear message
 # if required config is missing from both the environment and .env.
 if [[ -f "$ATLAS_ROOT/.env" ]]; then
-while IFS= read -r line || [[ -n "$line" ]]; do
-  line="${line#"${line%%[![:space:]]*}"}"
-  [[ -z "$line" || "$line" == \#* ]] && continue
-  [[ "$line" == export\ * ]] && line="${line#export }"
-  [[ "$line" == *=* ]] || continue
-  key="${line%%=*}"
-  value="${line#*=}"
-  key="${key%"${key##*[![:space:]]}"}"
-  [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
-  if printenv "$key" >/dev/null 2>&1; then
-    continue
-  fi
-  value="${value#"${value%%[![:space:]]*}"}"
-  value="${value%"${value##*[![:space:]]}"}"
-  if [[ ( "$value" == \"*\" && "$value" == *\" ) ||
-        ( "$value" == \'*\' && "$value" == *\' ) ]]; then
-    value="${value:1:${#value}-2}"
-  fi
-  # As in Compose, ~ or $HOME at the start of a path is the home folder.
-  if [[ "$value" == \~/* || "$value" == \$HOME/* || "$value" == \$\{HOME\}/* ]]; then
-    value="$HOME/${value#*/}"
-  fi
-  export "$key=$value"
-done < "$ATLAS_ROOT/.env"
+  settings=$(PYTHONPATH="$ATLAS_ROOT" python3 -c '
+import sys
+from atlas import compose
+for key, value in compose.read_env_file(sys.argv[1]).items():
+    print(f"{key}={value}")
+' "$ATLAS_ROOT") || {
+    echo "Could not read $ATLAS_ROOT/.env. Install Python 3.9 or later, then run this again." >&2
+    exit 1
+  }
+  while IFS= read -r setting; do
+    key="${setting%%=*}"
+    value="${setting#*=}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    printenv "$key" >/dev/null 2>&1 || export "$key=$value"
+  done <<< "$settings"
 fi
 
 PREFIX="${PREFIX_OVERRIDE:-${ATLAS_MACOS_PREFIX:-$DEFAULT_PREFIX}}"

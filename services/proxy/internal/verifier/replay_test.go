@@ -10,10 +10,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
 // TestCheckedRunReplay replays the checked-state rule on arms A, B and C of the replacement round of Phase 0.
@@ -30,29 +33,115 @@ func TestCheckedRunReplay(t *testing.T) {
 	}
 	var pooled replayCounts
 	for _, arm := range arms {
-		counts := replayArm(t, filepath.Join(round, arm.name), arm.runsSHA)
+		counts, _ := replayArm(t, filepath.Join(round, arm.name), arm.runsSHA, openCode)
 		logCounts(t, "arm "+arm.name, counts)
 		pooled.add(counts)
 	}
 	logCounts(t, "pooled", pooled)
 }
 
-// The synthetic round has three runs. The first has two turns and changes and checks shapes.py.
+// TestCheckedRunReplayLevel1 replays the checked-state rule on both arms of the Level 1 check, and counts
+// the last state and the failed checks of each run against its delivery.
+// docs/reports/4.0/client-evidence-count.md registers the inputs, the definitions and the counts.
+func TestCheckedRunReplayLevel1(t *testing.T) {
+	round := os.Getenv("ATLAS_LEVEL1_ROUND")
+	if round == "" {
+		t.Skip("set ATLAS_LEVEL1_ROUND to replay the private records of the Level 1 check")
+	}
+	tools := openCode
+	tools.ClientRows = profiles.Compaction.ClientRows // as the endpoint sets it
+	arms := []struct{ name, runsSHA string }{
+		{"a", "c0f8f084355e392e77878ee19a7bc64878e9f106e7f08ce137b70a9824569c55"},
+		{"b", "592268ac052c1b346e3f544d830d660e44cf3be7aca6f2ac8b6611858529aec7"},
+	}
+	var pooled replayCounts
+	var pooledRuns []runEvidence
+	for _, arm := range arms {
+		counts, runs := replayArm(t, filepath.Join(round, arm.name), arm.runsSHA, tools)
+		logCounts(t, "arm "+arm.name, counts)
+		logRuns(t, "arm "+arm.name, runs)
+		pooled.add(counts)
+		pooledRuns = append(pooledRuns, runs...)
+	}
+	logCounts(t, "pooled", pooled)
+	logRuns(t, "pooled", pooledRuns)
+}
+
+// The synthetic round has four runs. The first has two turns and changes and checks shapes.py: a failed check, then a repair.
 // The second has two client sessions. The third starts with a client summary and has a false and an ungraded firing.
+// The fourth has a failed check with no repair when the call limit stops it, and its record has a grader_state.
 func TestCheckedRunReplayOnSyntheticRound(t *testing.T) {
-	got := replayArm(t, "testdata/round", "")
+	got, runs := replayArm(t, "testdata/round", "", openCode)
 	want := replayCounts{
-		WorkRequests: 9, ClientResults: 7, ClientSummaries: 2, SharedFolderRuns: 1, Turns: 3, Eligible: 1, Covered: 1,
+		WorkRequests: 10, ClientResults: 8, ClientSummaries: 2, SharedFolderRuns: 1, Turns: 4, Eligible: 1, Covered: 1,
 		Firings:      grades{Correct: 2, False: 1, Missing: 1},
 		Ends:         grades{Correct: 1, False: 1},
 		TestFirings:  grades{Correct: 1},
 		OtherFirings: grades{Correct: 1, False: 1, Missing: 1},
-		FailedStates: grades{False: 1},
+		FailedStates: grades{False: 2},
 	}
 	if got != want {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 	logCounts(t, "synthetic", got)
+
+	wantRuns := []runEvidence{
+		{SessionScript: true, ClientEnded: true, Delivered: true, LastState: None, FailedChecks: 1, Repaired: 1},
+		{ClientEnded: true, Delivered: false, LastState: None},
+		{ClientEnded: true, Delivered: false, LastState: Passed},
+		{ClientEnded: false, Delivered: false, LastState: Failed, FailedChecks: 1, Repaired: 0},
+	}
+	if !slices.Equal(runs, wantRuns) {
+		t.Fatalf("got %+v\nwant %+v", runs, wantRuns)
+	}
+	logRuns(t, "synthetic", runs)
+}
+
+// One run of the tests fails for a.py and b.py. Only a later pass of both files repairs that failed check.
+func TestRepairedChecks(t *testing.T) {
+	failedCheck := []openai.Message{
+		user("Fix both files."),
+		call("w1", "write", "path", "a.py"), result("w1", "Wrote file successfully."),
+		call("w2", "write", "path", "b.py"), result("w2", "Wrote file successfully."),
+		call("r1", "shell", "command", "python3 a.py && python3 b.py"), result("r1", "Traceback (most recent call last):"),
+	}
+	passA := []openai.Message{call("r2", "shell", "command", "python3 a.py"), result("r2", "done")}
+	passB := []openai.Message{call("r3", "shell", "command", "python3 b.py"), result("r3", "done")}
+	for _, test := range []struct {
+		name     string
+		messages []openai.Message
+		want     int
+	}{
+		{"no later run", failedCheck, 0},
+		{"one file passes later", slices.Concat(failedCheck, passA), 0},
+		{"both files pass later", slices.Concat(failedCheck, passA, passB), 1},
+		{"both files pass in the next turn", slices.Concat(failedCheck, []openai.Message{user("Go on.")}, passA, passB), 0},
+	} {
+		if got := repairedChecks(test.messages, openCode); got != test.want {
+			t.Errorf("%s: got %d repaired checks, want %d", test.name, got, test.want)
+		}
+	}
+}
+
+func TestStateAgrees(t *testing.T) {
+	for _, test := range []struct {
+		state, check string
+		want         bool
+	}{
+		{`"PASS"`, "pass", true},
+		{`"FAIL"`, "fail", true},
+		{`"INDETERMINATE"`, "grader_error", true},
+		{`"UNCHECKED"`, "", true},
+		{`"PASS"`, "fail", false},
+		{`"PASS"`, "", false},
+		{`"UNCHECKED"`, "pass", false},
+		{`"OTHER"`, "", false},
+		{`null`, "", false},
+	} {
+		if got := stateAgrees(json.RawMessage(test.state), test.check); got != test.want {
+			t.Errorf("state %s with check %q: got %v, want %v", test.state, test.check, got, test.want)
+		}
+	}
 }
 
 // grades counts requests by their arrival check: PASS is correct, FAIL is false, and anything else is a missing grade.
@@ -104,9 +193,19 @@ type workRecord struct {
 	} `json:"observed"`
 }
 
-// replayArm counts one arm folder: runs.jsonl and the request files that it names.
-// An empty runsSHA skips the check of runs.jsonl.
-func replayArm(t *testing.T, folder, runsSHA string) replayCounts {
+// runEvidence is what one run shows: its delivery, the checked state at its last work request and its failed checks.
+type runEvidence struct {
+	SessionScript bool // the task has more than one user message, and the state covers only the last one
+	ClientEnded   bool // without this, the last client result can be missing
+	Delivered     bool
+	LastState     State
+	FailedChecks  int
+	Repaired      int // the failed checks whose files all pass a later check of the same turn
+}
+
+// replayArm reads one arm folder: runs.jsonl and the request files that it names. It counts the requests
+// and gives the evidence of each run. An empty runsSHA skips the check of runs.jsonl.
+func replayArm(t *testing.T, folder, runsSHA string, tools Tools) (replayCounts, []runEvidence) {
 	t.Helper()
 	manifest, err := os.ReadFile(filepath.Join(folder, "runs.jsonl"))
 	if err != nil {
@@ -116,21 +215,81 @@ func replayArm(t *testing.T, folder, runsSHA string) replayCounts {
 		t.Fatalf("%s: runs.jsonl is not the registered file", filepath.Base(folder))
 	}
 	var counts replayCounts
+	var runs []runEvidence
 	for _, line := range bytes.Split(bytes.TrimSpace(manifest), []byte("\n")) {
 		var run struct {
 			RequestsFile string `json:"requests_file"`
+			Messages     int    `json:"messages"`
+			Stop         string `json:"stop"`
+			Status       string `json:"status"`
+			Grade        string `json:"grade"`
 		}
 		if err := json.Unmarshal(line, &run); err != nil || !filepath.IsLocal(run.RequestsFile) {
 			t.Fatal("invalid run row")
 		}
 		work := readWork(t, filepath.Join(folder, run.RequestsFile))
+		evidence := runEvidence{
+			SessionScript: run.Messages > 1,
+			ClientEnded:   run.Stop == "client_ended",
+			Delivered:     run.Status == "ok" && run.Grade == "pass", // delivered() in scripts/eval/phase0_compare.py
+			LastState:     CheckedState(work[len(work)-1].Body.Messages, tools),
+		}
+		for _, messages := range lastOfEachTurn(work, tools) {
+			evidence.FailedChecks += len(FailedChecks(messages, tools))
+			evidence.Repaired += repairedChecks(messages, tools)
+		}
+		runs = append(runs, evidence)
 		if sessionCount(work) > 1 {
 			counts.SharedFolderRuns++ // another client session worked in the same folder
 			continue
 		}
-		countRun(work, &counts)
+		countRun(work, tools, &counts)
 	}
-	return counts
+	return counts, runs
+}
+
+// lastOfEachTurn gives the messages of the last work request of each turn: they hold each client result of the turn.
+func lastOfEachTurn(work []workRecord, tools Tools) map[string][]openai.Message {
+	turns := map[string][]openai.Message{}
+	for _, record := range work {
+		turns[record.Session+" "+turnKey(record.Body.Messages, tools)] = record.Body.Messages
+	}
+	return turns
+}
+
+// repairedChecks counts the failed checks of the open turn that are repaired:
+// each file that failed there later has a passed deciding run in the same turn.
+func repairedChecks(messages []openai.Message, tools Tools) int {
+	repaired := 0
+	for _, index := range FailedChecks(messages, tools) {
+		files := filesOfRun(messages[:index+1], tools)
+		for end := index + 2; end <= len(messages); end++ {
+			checks, _ := checkTurn(messages[:end], tools)
+			files = slices.DeleteFunc(files, func(file string) bool { return checks[file] != nil && checks[file].passed })
+		}
+		if len(files) == 0 {
+			repaired++
+		}
+	}
+	return repaired
+}
+
+// filesOfRun gives the changed files that the check run covers whose client result is the last message.
+func filesOfRun(messages []openai.Message, tools Tools) []string {
+	history := transcript.Derive(messages, transcript.AgentTurn, nil)
+	run, _ := history.CallForResult(history.Facts[len(history.Facts)-1])
+	checks, _ := checkTurn(messages, tools)
+	for file := range checks {
+		checks[file] = nil // Forget each earlier run, so that only the files of this run have one.
+	}
+	checks.addRun(argument(run, "command"), false)
+	var files []string
+	for file, coveringRun := range checks {
+		if coveringRun != nil {
+			files = append(files, file)
+		}
+	}
+	return files
 }
 
 func readWork(t *testing.T, path string) []workRecord {
@@ -148,8 +307,8 @@ func readWork(t *testing.T, path string) []workRecord {
 		if err := json.Unmarshal(lines.Bytes(), &record); err != nil {
 			t.Fatal("invalid request row")
 		}
-		if record.Observed.GraderState != nil {
-			t.Fatal("a grader_state field needs the full read_grader_state of scripts/eval/grading.py")
+		if state := record.Observed.GraderState; state != nil && !stateAgrees(state, record.Observed.Check) {
+			t.Fatal("a grader_state disagrees with the recorded check")
 		}
 		if record.Kind == "work" {
 			work = append(work, record)
@@ -159,6 +318,22 @@ func readWork(t *testing.T, path string) []workRecord {
 		t.Fatal(err)
 	}
 	return work
+}
+
+// stateAgrees reports whether a grader_state and the old verdict of the same check say the same,
+// as read_grader_state in scripts/eval/grading.py pairs them. UNCHECKED has no verdict: it is a missing grade.
+func stateAgrees(state json.RawMessage, check string) bool {
+	switch string(state) {
+	case `"PASS"`:
+		return check == "pass"
+	case `"FAIL"`:
+		return check == "fail"
+	case `"INDETERMINATE"`:
+		return check == "grader_error"
+	case `"UNCHECKED"`:
+		return check == ""
+	}
+	return false
 }
 
 func sessionCount(work []workRecord) int {
@@ -177,7 +352,7 @@ type turnEnd struct {
 }
 
 // countRun counts the work requests of one client session in their order.
-func countRun(work []workRecord, counts *replayCounts) {
+func countRun(work []workRecord, tools Tools, counts *replayCounts) {
 	var turns []*turnEnd
 	lastKey := ""
 	for _, record := range work {
@@ -186,12 +361,12 @@ func countRun(work []workRecord, counts *replayCounts) {
 		if startsWithClientSummary(messages) {
 			counts.ClientSummaries++
 		}
-		if key := turnKey(messages); key != lastKey {
+		if key := turnKey(messages, tools); key != lastKey {
 			turns = append(turns, &turnEnd{})
 			lastKey = key
 		}
 		if len(messages) > 0 && messages[len(messages)-1].Role == "tool" {
-			countClientResult(messages, record.Observed.Check, turns[len(turns)-1], counts)
+			countClientResult(messages, tools, record.Observed.Check, turns[len(turns)-1], counts)
 		}
 	}
 	counts.Turns += len(turns)
@@ -206,8 +381,8 @@ func countRun(work []workRecord, counts *replayCounts) {
 }
 
 // turnKey is the same for the requests of one turn: the place and the content of the last typed user message.
-func turnKey(messages []openai.Message) string {
-	last := LastTypedMessage(messages, openCode.ClientRows)
+func turnKey(messages []openai.Message, tools Tools) string {
+	last := LastTypedMessage(messages, tools.ClientRows)
 	if last < 0 {
 		return "no user message"
 	}
@@ -215,10 +390,10 @@ func turnKey(messages []openai.Message) string {
 }
 
 // countClientResult counts one client-result request with the arrival check of its folder.
-func countClientResult(messages []openai.Message, check string, turn *turnEnd, counts *replayCounts) {
+func countClientResult(messages []openai.Message, tools Tools, check string, turn *turnEnd, counts *replayCounts) {
 	counts.ClientResults++
 	turn.eligible = turn.eligible || check == "pass"
-	checks, _ := checkTurn(messages, openCode)
+	checks, _ := checkTurn(messages, tools)
 	switch checks.state() {
 	case Failed:
 		counts.FailedStates.add(check)
@@ -267,6 +442,63 @@ func logCounts(t *testing.T, label string, c replayCounts) {
 	t.Logf("%s: turns %d, ends %+v, correct of gradable %s", label, c.Turns, c.Ends, share(c.Ends.Correct, c.Ends.Correct+c.Ends.False))
 	t.Logf("%s: eligible turns %d, covered turns %d, covered of eligible %s", label, c.Eligible, c.Covered, share(c.Covered, c.Eligible))
 	t.Logf("%s: failed states at client results %+v", label, c.FailedStates)
+}
+
+func logRuns(t *testing.T, label string, runs []runEvidence) {
+	t.Helper()
+	logLastStates(t, label, runs)
+	logFailedChecks(t, label, runs)
+}
+
+// logLastStates logs the last state of each run against its delivery, for all runs and for the groups that the registration shows apart.
+func logLastStates(t *testing.T, label string, runs []runEvidence) {
+	t.Helper()
+	for _, group := range []struct {
+		name string
+		runs []runEvidence
+	}{
+		{"all runs", runs},
+		{"one user message, client ended", where(runs, func(r runEvidence) bool { return !r.SessionScript && r.ClientEnded })},
+		{"one user message, not ended by the client", where(runs, func(r runEvidence) bool { return !r.SessionScript && !r.ClientEnded })},
+		{"session script, client ended", where(runs, func(r runEvidence) bool { return r.SessionScript && r.ClientEnded })},
+		{"session script, not ended by the client", where(runs, func(r runEvidence) bool { return r.SessionScript && !r.ClientEnded })},
+	} {
+		for _, state := range []State{None, Unchecked, Passed, Failed} {
+			inState := where(group.runs, func(r runEvidence) bool { return r.LastState == state })
+			delivered := len(where(inState, isDelivered))
+			t.Logf("%s, %s: last state %s: delivered %d, not delivered %d", label, group.name, state, delivered, len(inState)-delivered)
+		}
+	}
+}
+
+// logFailedChecks logs the repair of the failed checks, the delivery of the runs that have them, and the largest gain.
+func logFailedChecks(t *testing.T, label string, runs []runEvidence) {
+	t.Helper()
+	failed, repaired := 0, 0
+	for _, run := range runs {
+		failed += run.FailedChecks
+		repaired += run.Repaired
+	}
+	t.Logf("%s: failed checks repaired %s", label, share(repaired, failed))
+
+	noFailure := where(runs, func(r runEvidence) bool { return r.FailedChecks == 0 })
+	allRepaired := where(runs, func(r runEvidence) bool { return r.FailedChecks > 0 && r.Repaired == r.FailedChecks })
+	notRepaired := where(runs, func(r runEvidence) bool { return r.Repaired < r.FailedChecks })
+	t.Logf("%s: delivered runs with no failed check %s", label, share(len(where(noFailure, isDelivered)), len(noFailure)))
+	t.Logf("%s: delivered runs with each failed check repaired %s", label, share(len(where(allRepaired, isDelivered)), len(allRepaired)))
+	t.Logf("%s: delivered runs with a failed check not repaired %s", label, share(len(where(notRepaired, isDelivered)), len(notRepaired)))
+
+	undelivered := where(runs, func(r runEvidence) bool { return !r.Delivered })
+	gain := where(undelivered, func(r runEvidence) bool { return r.Repaired < r.FailedChecks })
+	endFailed := where(undelivered, func(r runEvidence) bool { return r.LastState == Failed })
+	t.Logf("%s: largest gain, runs not delivered with a failed check not repaired %s", label, share(len(gain), len(runs)))
+	t.Logf("%s: runs not delivered with the last state failed %s", label, share(len(endFailed), len(runs)))
+}
+
+func isDelivered(run runEvidence) bool { return run.Delivered }
+
+func where(runs []runEvidence, has func(runEvidence) bool) []runEvidence {
+	return slices.DeleteFunc(slices.Clone(runs), func(run runEvidence) bool { return !has(run) })
 }
 
 // share gives k of n with its 95% Wilson interval.

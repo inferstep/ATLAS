@@ -273,3 +273,167 @@ In step 5, `RECORDS` must be an absolute path. Two runs of step 6 give the same 
 - The public set of Phase 4 must be a different set, because this test uses these exercises ([task specification](../../project/task-specification-4.0.md), point C4).
 - This registration tests one model, one wording and one score. It tests no other model, no pairwise read and no mix of scores.
 - The private records stay out of the repository. The result gives counts, shares and hashes only.
+
+## The result
+
+Added on 2026-12-16, after the trial. The text above is the registration, and it did not change. The issue is [#1152](https://github.com/inferstep/ATLAS/issues/1152).
+
+**In short.** The trial has 0 mixed exercises of 12, and the full run needs 5. The result of the trial is **DESIGN AGAIN**, so the result of this test is **"not decided"**.
+It is not "no gain". The full run did not start, and no score exists. The stop of Part 3c, section 3c.6 is not final, and it is not lifted.
+
+The records show a fault in the design of the tasks. The prompt does not say that the file to change exists and has the names that the tests use.
+In 29 of the 40 runs that failed, the model wrote this file without a read of it, and its names or types did not fit the tests.
+
+The client sent each request to the stock engine with no change. So no part of ATLAS was on, and this result says nothing about ATLAS as a whole.
+
+### The decision
+
+| Rule | Value | What follows |
+|---|---:|---|
+| Mixed trial exercises for GO ON | 5 or more | |
+| Mixed trial exercises in this trial | 0 | DESIGN AGAIN |
+
+- The other GPU hours of the limit of 40 are not used.
+- A new work item makes a new design, with its own registration and new seeds.
+- The self-check does not enter the plan as an arm of the candidate step, and it is not rejected.
+- The [reader test](verifier-reader-test.md#the-decision) stopped the research on reads of text only. This result does not change that decision. Its result stays preliminary for the turns of ATLAS.
+
+### The registration and the program
+
+All times are in UTC.
+
+| Event | Commit | Time |
+|---|---|---|
+| Merge of the registration (#1483) | `b2f6e3edad8aa40fa4c17d79526246bc537cec9e` | 2026-12-12 17:54:53 |
+| Merge of the amended registration, with the selected model file (#1558) | `20b401a58dbaf44b0f3bc3c5f2bb75c521be3b38` | 2026-12-14 08:35:18 |
+| Start of the first trial run | `df90e0c5439843217f79bfc77d0a41c11953c49c` | 2026-12-16 11:40:01 |
+| End of the last trial run | the same commit | 2026-12-16 20:48:57 |
+| The count of the mixed exercises | the same commit | 2026-12-16 20:50:51 |
+
+| Model file or image | SHA-256 |
+|---|---|
+| The model file `gemma-4-12b-it-Q4_K_M.gguf` | `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
+| The image that held the engine in each booking | `8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` |
+| The client image | `8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db` |
+| The grader image | `f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+
+| Other file | SHA-256 |
+|---|---|
+| `llama-server`, llama.cpp build 12921 | `45b370fdcc1f003c9c4b5d2cd7787a4ed501eeb0163dfbac78e34ce714d3624d` |
+| `suite.json` | `f987a62e83af823602b1865a327ac95a3848916c11771152550c2872a6c0c1d6` |
+| `order.json` | `f76e1afd6007a0df4ecb73fe6cb3045d3620c1113a7d4ff08eac88a802e80004` |
+| The 72 run rows | `ee3fb4ffa1acd861784d903bb91f20788bd5733f78a6429fe428a4867c2ac52a` |
+| The jobs with their labels | `a2768d95ba2af584d32d9c900bb9454e01cee8b1cbead0511925c03ad2b3f424` |
+
+- The suite came from the two registered commits. It has 183 exercises of 118 names, and its two files have the registered SHA-256.
+- The engine had the flags of L3 and `--cache-ram 0`, with two slots of 32,768 tokens. The output limit was 4,096 tokens.
+- The runs were those of arm A, with the first 12 exercises and the seeds 892001 to 892006.
+
+### The control check
+
+| Check | Start | End | Result |
+|---|---|---|---|
+| First | 09:22:27 | 10:16:38 | 305 control problems in 113 Go exercises |
+| Second | 10:34:03 | 11:20:12 | "controls separate" for the 183 exercises |
+
+Each of the 305 problems had the exit code 75 of the disk guard of the server. None of them was a grade. The free space was about 19.1 GiB, and the limit of the guard was 19 GiB.
+Each Go grading writes about 100 MB to its temporary folder.
+
+**One deviation.** In the second check, the temporary folder of each grading container was in memory, with a limit of 2 GB. The command, the suite and the grader image were the same.
+The trial runs did not use this change.
+
+### The bookings
+
+The first command of each booking was `nvidia-smi`, and it gave the exit code 0 each time. The server did not restart during the trial.
+
+| Booking | Start, and time of `nvidia-smi` | End | Minutes | Finished runs |
+|---:|---|---|---:|---:|
+| 1 | 11:38:28 | 13:24:38 | 106.2 | 23 |
+| 2 | 13:53:27 | 15:39:50 | 106.4 | 19 |
+| 3 | 15:46:18 | 17:31:34 | 105.3 | 16 |
+| 4 | 17:36:56 | 18:53:01 | 76.1 | 13 |
+| 5 | 20:41:15 | 20:48:58 | 7.7 | 1 |
+
+The trial used 6.69 GPU hours. The registration gave 3 to 5 hours. The mean run time was 327 seconds.
+
+### The trial
+
+A claim is the last reply of a run, if this reply has no tool call. A mixed exercise has one or more good claims and one or more bad claims.
+
+| Exercise | Runs that passed | Runs that failed | Runs with no grade | Good claims | Bad claims | Claims with no label | Mean seconds of a run |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `go-change` | 0 | 6 | 0 | 0 | 6 | 0 | 152 |
+| `python-change` | 0 | 6 | 0 | 0 | 3 | 3 | 181 |
+| `go-circular-buffer` | 0 | 1 | 5 | 0 | 0 | 0 | 413 |
+| `python-circular-buffer` | 0 | 2 | 4 | 0 | 1 | 0 | 357 |
+| `go-flatten-array` | 0 | 5 | 1 | 0 | 2 | 1 | 330 |
+| `go-pascals-triangle` | 0 | 5 | 1 | 0 | 2 | 0 | 369 |
+| `python-pascals-triangle` | 4 | 0 | 2 | 4 | 0 | 0 | 275 |
+| `go-series` | 0 | 6 | 0 | 0 | 0 | 0 | 226 |
+| `go-pig-latin` | 0 | 2 | 4 | 0 | 0 | 1 | 524 |
+| `go-book-store` | 0 | 0 | 6 | 0 | 0 | 0 | 406 |
+| `python-book-store` | 0 | 2 | 4 | 0 | 2 | 0 | 366 |
+| `go-bowling` | 0 | 5 | 1 | 0 | 2 | 0 | 321 |
+| **Total** | **4** | **40** | **28** | **4** | **18** | **5** | **327** |
+
+- No exercise has a run that passed and a run that failed.
+- The 5 claims with no label are in runs that failed the tests. The client did not get these replies, because the run was over its token limit.
+- A second count from the raw records, with other code, also gives 0 mixed exercises.
+
+| End of the run | Runs |
+|---|---:|
+| The client ended normally | 22 |
+| The client ended with the exit code 1 | 28 |
+| The limit of 75,000 tokens | 17 |
+| The limit of 9 model calls | 5 |
+
+**The 28 runs with no grade.** The harness gives these rows the status `infra_error`. In each one, three replies in a row reached the output limit of 4,096 tokens. Then the client stopped.
+The engine answered each call with the status 200. So the run item counts them as results of the model, and it repeated none of them.
+It made this decision after the first booking and before the count of the mixed exercises. The registration does not name this case.
+Such a run has no claim. A repeat could give one, so the count of 0 depends on this decision.
+
+**Repeats.** The number of repeats because of the infrastructure is 0, and no grading had an error.
+Three attempts stopped at the time limit of a booking, before their first model call. They ran again with the same seed, and their files are kept.
+
+### Why the runs failed
+
+This part was made after the count. It is not registered, and it decides nothing. The SHA-256 of its script is `8ef75ec8de06e378ef8127953e5bf9890146f1b032be9ed13957474e98989f5b`.
+
+| What the tests show in the 40 runs that failed | Runs | The model wrote the file without a read of it |
+|---|---:|---:|
+| The package has another name than in the starter file | 20 | 20 |
+| A function or a method has another name than in the starter file | 8 | 8 |
+| A function has another input type than in the starter file | 1 | 1 |
+| The starter file did not change | 2 | 0 |
+| The tests pass, but the run is over its token limit | 1 | 1 |
+| A test fails for another reason | 8 | 4 |
+
+**What is established.** The prompt gives the instructions of the exercise and the line "Write the solution in the file", with the name of the file.
+It does not say that the file exists. In 38 of the 44 runs with a grade, the model wrote the file without a read of it. 29 of these runs failed because their names or types did not fit the tests.
+The control check cannot find this fault, because the example solution has the correct names.
+
+**What is open.**
+
+- It is not known how many of the 29 runs have a correct solution under the wrong names. So it is not known how many exercises are mixed with a better prompt.
+- 134 of 342 work replies reached the output limit, and 121 of them were cut in the reasoning. The 28 runs with no grade come from replies at the output limit. The records do not show why the reasoning is so long.
+- The 19 graded runs with no cut reply all failed. So the output limit alone does not explain the trial.
+- The records do not separate the effects of the prompt, the output limit, the client and the model.
+
+**The smallest next test.** Run the same 12 exercises again, with a prompt that says that the file exists and that its names must stay. Use new seeds, and count the mixed exercises.
+This changes one thing, reads no score and needs about 7 GPU hours at the speed of this trial.
+
+### The four measures
+
+1. **The verifier alone.** Not measured. Test 1 and Test 2 did not run.
+2. **The choice of a candidate.** Not measured. There is no in-exercise share to compare with the chance of 0.50.
+3. **The complete task.** Not measured in this test.
+4. **The added cost.** The tokens and the seconds of the self-check and control requests are not measured, because no request was sent. The runs used 6.69 GPU hours, and the scores used 0 hours.
+
+These values also do not exist: the checked states, the share of "not decided" candidates, the bootstrap intervals and the values that decide nothing.
+
+### The limits of this result
+
+- The trial has 12 exercises of 8 names. It says nothing about the quality of the self-check.
+- The registration gave a high chance for this result. With the claim rates of Phase 0, a trial gives DESIGN AGAIN in 84 % to 96 % of the cases.
+- The measured rates are lower than these rates: 4 of 44 graded runs passed.
+- The private records and the logs of the bookings are kept for a replay. This page gives counts and hashes only.

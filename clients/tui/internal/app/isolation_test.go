@@ -10,6 +10,10 @@ import (
 // testHome is the folder the whole test run uses in place of the user's own.
 var testHome string
 
+// userEnv is the environment from before TestMain changes HOME. A go command
+// that a test starts needs it, to use the module cache of the user.
+var userEnv = os.Environ()
+
 // TestMain keeps every test away from the real user folders. A test that
 // drives the model can save a session without asking for a folder of its own,
 // and the session folder hangs off os.UserCacheDir, which reads
@@ -26,7 +30,12 @@ func TestMain(m *testing.M) {
 	os.Setenv("HOME", dir)
 	os.Setenv("XDG_CACHE_HOME", dir)
 	code := m.Run()
-	os.RemoveAll(dir)
+	// go test hides the output of a package that passes, so a failed removal
+	// must fail the run.
+	if err := os.RemoveAll(dir); err != nil {
+		fmt.Fprintln(os.Stderr, "cannot remove the folder of the test run:", err)
+		os.Exit(1)
+	}
 	os.Exit(code)
 }
 

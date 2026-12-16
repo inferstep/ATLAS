@@ -15,10 +15,10 @@
 #     the host's NVIDIA driver, mounted via the toolkit when
 #     NVIDIA_DRIVER_CAPABILITIES includes `graphics`)
 #   * Snapdragon Adreno via the user-space driver in the host
-#   * Apple Silicon via MoltenVK + qemu (the slow path; native macOS
-#     install is the fast path — separate ticket #32)
 #   * Pure CPU via Mesa lavapipe software rasterizer (very slow but
 #     functional fallback for hardware nothing else supports)
+#
+# The image does not cover a Mac: Docker on macOS cannot use the GPU of the Mac.
 #
 # Hardware prereqs on the host:
 #   * For AMD/Intel: /dev/dri/* render nodes accessible to docker

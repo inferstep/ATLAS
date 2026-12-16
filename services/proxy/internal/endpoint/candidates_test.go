@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/events"
+	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -888,5 +889,193 @@ func TestCandidatesScrubV3KeyFromServiceDiagnosticInLogs(t *testing.T) {
 	}
 	if strings.Contains(logs, v3Token) || strings.Contains(w.Body.String(), v3Token) {
 		t.Errorf("V3Key leaked into logs or response:\nlogs=%s\nbody=%s", logs, w.Body.String())
+	}
+}
+
+// serviceRequestLine is the log line that the endpoint writes for one request to the service.
+type serviceRequestLine struct {
+	RequestID   string   `json:"request_id"`
+	Form        string   `json:"form"`
+	StartStage  string   `json:"start_stage"`
+	Outcome     string   `json:"outcome"`
+	PhaseSolved string   `json:"phase_solved"`
+	Candidates  int      `json:"candidates"`
+	ModelCalls  int      `json:"model_calls"`
+	Usage       int      `json:"usage"`
+	DurationMS  *float64 `json:"duration_ms"`
+}
+
+// serviceRequestLines gives the lines of the log about the requests to the service, in their order.
+// It reads each line as the log filter of the program leaves it.
+// It checks that each line has a duration, and then removes it, because no test knows its value.
+func serviceRequestLines(t *testing.T, log string) []serviceRequestLine {
+	t.Helper()
+	var lines []serviceRequestLine
+	for text := range strings.Lines(log) {
+		if !strings.Contains(text, `"msg":"candidate request"`) {
+			continue
+		}
+		var filtered bytes.Buffer
+		if _, err := (logsafe.Writer{W: &filtered}).Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+		var line serviceRequestLine
+		if err := json.Unmarshal(filtered.Bytes(), &line); err != nil {
+			t.Fatalf("the filter changed the line: %v\n%s", err, filtered.String())
+		}
+		if line.DurationMS == nil || *line.DurationMS < 0 {
+			t.Errorf("the line has no duration: %s", text)
+		}
+		line.DurationMS = nil
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// twoModelCalls is the event stream of a service that calls the model two times.
+const twoModelCalls = `data: {"stage":"llm_start","detail":"call #1","data":{"call":1}}
+
+data: {"stage":"llm_start","detail":"call #2","data":{"call":2}}
+
+`
+
+func TestCandidateRequestLineOfAFirstReplyThatIsReplaced(t *testing.T) {
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) {
+		fmt.Fprint(w, twoModelCalls)
+		sendResult(w, wire.V3GenerateResponse{Code: serviceTotal, Passed: true, PhaseSolved: "phase1", CandidatesTested: 3, TotalTokens: 700})
+	})
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, false)
+
+	w := x.post(recordedRequest(t, 4, false)) // no check run failed
+
+	want := []serviceRequestLine{{RequestID: w.Header().Get("X-Request-ID"), Form: "first_reply", StartStage: "",
+		Outcome: "replaced", PhaseSolved: "phase1", Candidates: 3, ModelCalls: 2, Usage: 700}}
+	if got := serviceRequestLines(t, x.log.String()); want[0].RequestID == "" || !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+func TestCandidateRequestLineOfATurnAfterAFailedCheck(t *testing.T) {
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) {
+		fmt.Fprint(w, twoModelCalls)
+		sendResult(w, wire.V3GenerateResponse{Code: serviceTotal, Passed: true, PhaseSolved: "pr_cot", CandidatesTested: 1, TotalTokens: 900})
+	})
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, false)
+
+	w := x.post(recordedRequest(t, 12, false)) // one check run failed
+
+	want := []serviceRequestLine{{RequestID: w.Header().Get("X-Request-ID"), Form: "turn", StartStage: "pr_cot",
+		Outcome: "replaced", PhaseSolved: "pr_cot", Candidates: 1, ModelCalls: 2, Usage: 900}}
+	if got := serviceRequestLines(t, x.log.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+// The service gives the first reply back, so the client gets the reply of the model.
+func TestCandidateRequestLineOfAKeptReply(t *testing.T) {
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) {
+		sendResult(w, wire.V3GenerateResponse{Code: modelTotal, Passed: true, PhaseSolved: "phase1", CandidatesTested: 1})
+	})
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, false)
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	want := []serviceRequestLine{{RequestID: w.Header().Get("X-Request-ID"), Form: "first_reply",
+		Outcome: "kept", PhaseSolved: "phase1", Candidates: 1, ModelCalls: 0, Usage: 0}}
+	if got := serviceRequestLines(t, x.log.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+// The service calls the model two times and then ends its stream without a result.
+func TestCandidateRequestLineOfAFailedService(t *testing.T) {
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) { fmt.Fprint(w, twoModelCalls) })
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, false)
+
+	w := x.post(recordedRequest(t, 16, false)) // two check runs failed
+
+	want := []serviceRequestLine{{RequestID: w.Header().Get("X-Request-ID"), Form: "turn", StartStage: "refinement",
+		Outcome: "service_failed", PhaseSolved: "", Candidates: 0, ModelCalls: 2, Usage: 0}}
+	if got := serviceRequestLines(t, x.log.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+func TestCandidateRequestLineWhenTheClientLeaves(t *testing.T) {
+	arrived, release := make(chan struct{}), make(chan struct{})
+	service := newStandInService(t, func(int, http.ResponseWriter) {
+		close(arrived)
+		<-release
+	})
+	defer close(release)
+	x := candidateRoute(t, ChatCompletions{}, service, modelWrite, true)
+	ctx, cancel := context.WithCancel(t.Context())
+
+	w, done := startFormStream(ctx, x.handler, recordedRequest(t, 4, true))
+	<-arrived
+	cancel()
+	<-done
+
+	want := []serviceRequestLine{{RequestID: w.Header().Get("X-Request-ID"), Form: "first_reply",
+		Outcome: "client_left", PhaseSolved: "", Candidates: 0, ModelCalls: 0, Usage: 0}}
+	if got := serviceRequestLines(t, x.log.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+// One reply writes two files. Each request to the service has its own line, and its model calls start at 0.
+func TestCandidateRequestLinesOfTwoRequestsInOneReply(t *testing.T) {
+	twoWrites := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_a", "write", map[string]string{"path": "reader.py", "content": modelTotal}),
+		toolCall("call_b", "write", map[string]string{"path": "total.py", "content": modelTotal}),
+	}}
+	service := newStandInService(t, func(_ int, w http.ResponseWriter) {
+		fmt.Fprint(w, twoModelCalls)
+		sendResult(w, wire.V3GenerateResponse{Code: serviceTotal, Passed: true, PhaseSolved: "phase1", CandidatesTested: 2, TotalTokens: 300})
+	})
+	x := candidateRoute(t, ChatCompletions{}, service, twoWrites, false)
+
+	w := x.post(recordedRequest(t, 4, false))
+
+	line := serviceRequestLine{RequestID: w.Header().Get("X-Request-ID"), Form: "first_reply",
+		Outcome: "replaced", PhaseSolved: "phase1", Candidates: 2, ModelCalls: 2, Usage: 300}
+	want := []serviceRequestLine{line, line}
+	if got := serviceRequestLines(t, x.log.String()); !reflect.DeepEqual(got, want) {
+		t.Errorf("got the lines %+v, want %+v", got, want)
+	}
+}
+
+// The log has the line, but no text of the request or of a file, no file path and no key.
+func TestCandidateRequestLineHoldsNoTextOfTheClient(t *testing.T) {
+	service := newStandInService(t, newFile(serviceTotal))
+	x := candidateRoute(t, ChatCompletions{V3Key: "key-of-the-service"}, service, modelWrite, false)
+
+	x.post(recordedRequest(t, 12, false))
+
+	log := x.log.String()
+	if lines := serviceRequestLines(t, log); len(lines) != 1 {
+		t.Fatalf("got %d lines, want 1:\n%s", len(lines), log)
+	}
+	// The file path, the task, the file of the model, the file of the service, and the two keys.
+	for _, private := range []string{"total.py", "Write total", "numbers", "append", "key-of-the-service", "Bearer"} {
+		if strings.Contains(log, private) {
+			t.Errorf("the log holds %q:\n%s", private, log)
+		}
+	}
+}
+
+func TestNoCandidateRequestLineWithTheSwitchOff(t *testing.T) {
+	x := switchedRoute(t, ChatCompletions{FormChecks: true}, func(int, *http.Request) (*http.Response, error) {
+		return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, false)), nil
+	})
+
+	w := x.post(recordedRequest(t, 12, false))
+
+	got := readClient(t, w.Body.String(), false)
+	if !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) {
+		t.Errorf("client got %+v, want the reply of the model", got.message)
+	}
+	if lines := serviceRequestLines(t, x.log.String()); len(lines) != 0 {
+		t.Errorf("got the lines %+v, want none", lines)
 	}
 }

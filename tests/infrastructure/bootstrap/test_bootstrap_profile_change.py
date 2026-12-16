@@ -13,6 +13,7 @@ log_ok() { :; }
 log_err() { echo "$*" >&2; }
 die() { echo "$*" >&2; exit 1; }
 compose_files_args() { :; }
+size_engine_for_gpu() { echo "size the engine" >> commands; }
 DOCKER_PREFIX=""
 GPU_VENDOR=nvidia
 ATLAS_RUN_DIR=.
@@ -37,6 +38,7 @@ def test_the_containers_of_the_profile_that_is_not_selected_are_removed_before_t
     commands = commands_of_start_compose(tmp_path, "llama-server atlas-endpoint")
 
     assert commands == [
+        "size the engine",
         "compose pull",
         "compose --profile * config --services",
         "compose config --services",
@@ -50,6 +52,7 @@ def test_nothing_is_removed_when_each_service_is_selected(tmp_path):
         tmp_path, "llama-server sandbox atlas-proxy atlas-endpoint")
 
     assert commands == [
+        "size the engine",
         "compose pull",
         "compose --profile * config --services",
         "compose config --services",

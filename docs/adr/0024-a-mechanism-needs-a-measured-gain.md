@@ -1,6 +1,6 @@
 # ADR 0024: A mechanism enters only with a measured gain
 
-Status: Accepted 2026-12. RFC: #1231
+Status: Accepted 2026-12, revised 2026-12. RFC: #1231
 
 ## Context
 Release 3.x holds mechanisms that no run measured alone.
@@ -29,12 +29,24 @@ the verifier.
 1. Before the run, the item registers one primary measure and its threshold.
 2. One new arm runs the accepted configuration with the mechanism on. The comparison is against the
    accepted configuration, not against the bare engine.
-3. The written result is one of three:
+3. The written result is one of four:
    - Gain: the primary measure passes its test, and delivery is not below. The mechanism joins the
      accepted configuration.
-   - Harm: delivery is below. The code is deleted.
-   - No difference: each other case. The code is deleted in the same phase.
+   - Harm: delivery is below by the registered test, and the mechanism acted in four or more tasks,
+     in delivered or undelivered runs. This is a negative result. Its cause is searched, as
+     described below.
+   - No difference: each other case. This is a negative result. Its cause
+     is searched, as described below.
+   - Not tested: the count of the registered run rules gives fewer than four tasks. The outcome is
+     not Harm by those rules. The count rule is in
+     [the registered run rules](../../scripts/eval/README.md#registered-run-rules). Nothing is
+     deleted.
 4. A mechanism that only counts events needs a replay test on recorded sessions, not a run.
+
+**The search for a cause.** A negative result is an observation, not a final cause. First, the
+cause is searched in the records. If a repair can change the cause, the repair is made, and the
+mechanism is tested again with new seeds. The code is deleted when the repaired mechanism gives no
+gain, or when the records show no cause that a repair can change.
 
 The result is kept in the repository. No mechanism ships in the off position: it is on in the
 release configuration, or its code is deleted. The flag of a V3 stage is the exception. Gate G3

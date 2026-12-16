@@ -216,7 +216,7 @@ def test_the_path_that_a_failed_step_gives_is_a_file_that_is_there_after_the_run
     guard = "" if "/" in stand_in else (f'[[ "$(command -v {stand_in})" == "{tmp_path}/{stand_in}" ]] || '
                                         f'{{ echo "the stand-in for {stand_in} is not the first on the path"; exit 99; }}\n')
     stubs = ('run_as_target() { "$@"; }\n' + f'target_home_dir() {{ echo "{tmp_path}/home"; }}\n' + f'ATLAS_INSTALL_DIR="{tmp_path}"\n'
-             + 'DOCKER_PREFIX=""\nGPU_VENDOR="nvidia"\ncompose_files_args() { echo "-f /no-such-folder/compose.yml"; }\n')
+             + 'DOCKER_PREFIX=""\nGPU_VENDOR="nvidia"\ncompose_files_args() { echo "-f /no-such-folder/compose.yml"; }\nsize_engine_for_gpu() { :; }\n')
     retry = function("retry_download") + setting("PIP_NETWORK_ERROR")
     # The step's own function from the script, then the call of it as the script makes it.
     done = run(tmp_path, guard + retry + stubs + function(call.split()[0]) + call + "\n")

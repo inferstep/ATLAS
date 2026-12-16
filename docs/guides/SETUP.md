@@ -20,7 +20,7 @@ The install steps depend on your hardware + OS. Find the row that matches your s
 | Older AMD GPU (Vega, RDNA1, no ROCm 6.x) | Linux | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Preview |
 | NVIDIA on ARM64 (DGX Spark, Jetson) | Linux | [arm64 section](#arm64) (CUDA via sbsa/l4t base swap) | Preview — build recipes provided, no device validated end-to-end yet (#115) |
 | Raspberry Pi 5 | Linux | [Vulkan + arm64](#arm64) | Preview — expect CPU-tier perf |
-| Intel Mac (pre-2020) | macOS | [Method 1: Docker — Vulkan](#vulkan--cross-vendor-fallback) | Unsupported — requires Docker Desktop (untested); Metal is Apple-Silicon-only |
+| Intel Mac | macOS | None | Unsupported — Metal is Apple-Silicon-only, and Docker on macOS cannot use the GPU |
 | CPU only, no GPU | any | [CPU-only install](#cpu-only) | Preview — smoke-test only, very slow |
 | Kubernetes cluster | Linux | [Method 3: K3s](#method-3-k3s) | Preview. CI checks the templates and the K3s and Helm install. |
 | Bare-metal / development | Linux | [Method 2: Bare Metal](#method-2-bare-metal) | Preview — manual validation only |
@@ -77,6 +77,11 @@ set `ATLAS_BOOTSTRAP_SKIP_DOCKER=1` before running the bootstrap.
 
 
 **Model selection:** `.env.example` ships with no model selected. When the bootstrap creates `.env` and `ATLAS_MODEL_FILE` is empty, it writes the registry's default recommended model into `.env` (logged as it happens) so the one-shot flow completes without a wizard. Change the selection any time by editing `.env` or running `atlas init`. An existing non-empty selection is respected.
+
+The install stops before the download when the selected registry model does not fit the graphics memory by estimate. The default model needs about 9.6 GiB by estimate, so the install stops on an 8 GB card. This figure is an estimate, not a measurement. You can then do one of these steps and run the install again:
+
+- For a smaller model of your own, set `ATLAS_MODEL_URL`, `ATLAS_MODEL_FILE` and `ATLAS_MODEL_NAME` in `.env`.
+- To use the selected model anyway, download its file by hand: `atlas model install <name> --no-lens`.
 
 <a id="cpu-only"></a>
 **Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` and the TUI send it for the installing user. Another user on the box cannot read the token, so their calls are refused.
@@ -154,6 +159,8 @@ bash atlas-bootstrap.sh
 | `ATLAS_REPO_URL=https://...` | Alternate repo URL |
 | `ATLAS_DOWNLOAD_TRIES=3` | How often a download that fails is tried before the install stops (the pip downloads) |
 | `ATLAS_DOWNLOAD_WAIT_SECONDS=5` | The wait between two tries of a download |
+
+Set every other setting, for example `ATLAS_MODELS_DIR`, in `.env` and not in the shell: when the installer runs Docker through `sudo`, Compose does not get the values of the shell. The installer writes `~/` and `$HOME/` in `.env` out as the full path of your home folder.
 
 **Downloads and logs.** The installer keeps its downloads and logs in a private temporary folder that it makes for the run. An install that passed removes the folder at the end. When the install failed, or a step warned and named its log, the folder is kept, and the last line of the output gives its path.
 
@@ -313,7 +320,7 @@ For "I have an unsupported GPU but ROCm sort-of works on it" cases (older Vega, 
 
 #### Vulkan — cross-vendor fallback
 
-When the native vendor backend isn't packaged for your hardware (Intel Arc, Snapdragon Adreno, older AMD without ROCm 6.x), Vulkan is the fallback. One Dockerfile covers AMD (Mesa RADV), Intel (Mesa ANV), NVIDIA (nvidia-container-toolkit), Apple (MoltenVK via macOS Docker), Snapdragon (Adreno), and CPU (Mesa lavapipe).
+When the native vendor backend isn't packaged for your hardware (Intel Arc, Snapdragon Adreno, older AMD without ROCm 6.x), Vulkan is the fallback. One Dockerfile covers AMD (Mesa RADV), Intel (Mesa ANV), NVIDIA (nvidia-container-toolkit), Snapdragon (Adreno), and CPU (Mesa lavapipe). It does not cover a Mac: Docker on macOS cannot use the GPU.
 
 Use it when CUDA/ROCm isn't an option, or to smoke-test whether ATLAS boots on unusual hardware.
 
@@ -357,7 +364,7 @@ ATLAS targets two CPU architectures: `x86_64` (default, all backends available) 
 
 - **NVIDIA DGX Spark** (Grace-Blackwell GB10) — CUDA via sbsa base image, compute cap 12.0/12.1
 - **NVIDIA Jetson Orin / AGX / Nano** — CUDA via l4t base image, compute cap 8.7
-- **Apple Silicon (M1/M2/M3/M4)** — Vulkan via MoltenVK in Docker Desktop (slow path); the shipped fast path is the native hybrid Metal install — see [SETUP_MACOS.md](SETUP_MACOS.md)
+- **Apple Silicon (M1/M2/M3/M4)** — the native hybrid Metal install only; see [SETUP_MACOS.md](SETUP_MACOS.md)
 - **Snapdragon X Elite** (Windows on ARM laptops) — Vulkan via the Adreno driver
 - **Raspberry Pi 5** — Vulkan via Mesa V3D driver, expect CPU-tier performance
 - **Ampere Altra / AWS Graviton workstations** — Vulkan via lavapipe (CPU fallback, since no consumer arm64 dGPU yet)
@@ -780,14 +787,17 @@ stays fully on-GPU (`atlas tier fit --write` applies the result to
 for pre-download sizing guidance.
 
 The medium tier is the ATLAS development target — `atlas-bootstrap.sh`
-defaults to its model; context and slots stay at the `.env.example` values
-(`ATLAS_CTX_SIZE=65536`, 2 slots) until you run `atlas tier fit --write`. For other tiers, run
+defaults to its model. When `.env` has the default layout (`ATLAS_CTX_SIZE=65536` and no slot, cache or batch setting), the install sizes the engine for your model and graphics card before it starts the containers. A layout that you set in `.env` stays. When no graphics memory is found or nothing fits, the install prints a warning and keeps the default layout: 65536 tokens of context and 2 slots. For other tiers, run
 **`atlas init`** (the first-run wizard) after the bootstrap
 completes. It probes hardware via `atlas tier`, picks the right model
 from the registry, downloads it with SHA verification, and rewrites
 `.env`. Re-run with `atlas init --reconfigure` whenever your hardware
 or model registry default changes; after a wizard run, `atlas tier fit
 --write` tightens the wizard's tier-level defaults to the chosen model.
+
+`--reconfigure` keeps the model folder and the key folder
+(`ATLAS_MODELS_DIR` and `ATLAS_SECRETS_DIR`). It writes the other settings
+again from the defaults. The old file stays in `.env.bak`.
 
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|

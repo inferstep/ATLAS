@@ -144,13 +144,18 @@ main() {
         # --no-lens: the artifact bundle is fetched by the --lens pass the
         # installer runs next, so a model without one must not block the
         # gguf download here.
-        if ! atlas_cli model install "$selected" --no-lens --yes --no-color; then
+        # --require-fit: stop before the download of a model that most likely
+        # does not fit the graphics memory.
+        if ! atlas_cli model install "$selected" --no-lens --require-fit --yes --no-color; then
             log_error "Could not install '$selected'."
             log_error ""
             log_error "Options:"
             log_error "  1. Pick a registered model:  atlas model list"
-            log_error "  2. Set ATLAS_MODEL_URL=<url> for your own GGUF and re-run"
+            log_error "  2. For a GGUF file of your own, set ATLAS_MODEL_URL, ATLAS_MODEL_FILE"
+            log_error "     and ATLAS_MODEL_NAME in .env and run the install again"
             log_error "  3. Place the file manually in $models_path"
+            log_error "  4. Download the selected model anyway, then run the install again:"
+            log_error "     atlas model install $selected --no-lens"
             return 1
         fi
     fi

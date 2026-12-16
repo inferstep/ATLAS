@@ -298,8 +298,8 @@ def _check_vulkan_via_docker() -> CheckResult:
             "no /dev/dri on host — Vulkan container would only see "
             "the CPU lavapipe ICD (very slow)",
             "On Linux: install kernel modules for your GPU + ensure "
-            "the render-node devices exist. On macOS: Vulkan-in-Docker "
-            "uses MoltenVK via qemu; native install (#32) is the fast path.")
+            "the render-node devices exist. On a Mac: Docker cannot use "
+            "the GPU; run `atlas init --reconfigure` for the Metal setup.")
     rc, out, err = _run([
         "docker", "run", "--rm",
         "--device=/dev/dri",
@@ -609,6 +609,30 @@ def _probe_service_auth(name: str, method: str, url: str, body: Optional[dict], 
     return CheckResult(check, "pass", f"enforced (wrong token 401; valid token {right})")
 
 
+_RESTART_ADVICE = (
+    "restart the endpoint with `atlas compose --profile endpoint restart`; "
+    "if you use the 3.x reference client, also run `atlas compose --profile reference-client restart`; "
+    "on macOS with the native engine, also stop it and start it again with "
+    "`./scripts/install/atlas-llama-macos.sh`")
+
+
+def _missing_token_advice(atlas_root: str) -> str:
+    """The fix when no service token is read.
+
+    Rotation writes the installation token only. A shell override that
+    names another file is therefore fixed by the user, not by rotation.
+    """
+    installed = str(compose_config.key_folder(atlas_root) / "service-token")
+    override = os.environ.get("ATLAS_SERVICE_TOKEN_FILE", "").strip()
+    if override and override != installed:
+        return (f"ATLAS_SERVICE_TOKEN_FILE in your shell names {override}, but the installation token is "
+                f"{installed}. Unset ATLAS_SERVICE_TOKEN_FILE, or set it to {installed}. If there is no token "
+                f"at {installed}, run `atlas init --rotate-token`, then {_RESTART_ADVICE}; "
+                "services stay open-localhost until then")
+    return (f"run `atlas init --rotate-token`, then {_RESTART_ADVICE}; "
+            "services stay open-localhost until then")
+
+
 def check_internal_auth(atlas_root: str) -> List[CheckResult]:
     """Internal service auth: token file status + live enforcement.
 
@@ -629,8 +653,7 @@ def check_internal_auth(atlas_root: str) -> List[CheckResult]:
         return [CheckResult(
             "internal_auth", "warn",
             f"internal service auth disabled (no {token_mod.token_path(atlas_root)})",
-            "run `atlas init` (or `atlas init --rotate-token`) to enable; "
-            "services stay open-localhost until then")]
+            _missing_token_advice(atlas_root))]
     if not ok:
         return [CheckResult("internal_auth", "fail", detail)]
     cannot = _services_cannot_read(token_mod.token_path(atlas_root))

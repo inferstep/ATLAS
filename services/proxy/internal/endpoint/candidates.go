@@ -72,18 +72,26 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 
 // askService sends one request to the V3 service and gives the candidate for the client after it:
 // with call i replaced, or as it was. It gives false when the service fails.
-// relay gets each progress event of the service.
+// relay gets each progress event of the service. The log gets one line for the request, whatever its end is.
 func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int, request wire.V3GenerateRequest,
 	relay v3client.ProgressFn) (formCandidate, bool) {
-	started := time.Now()
-	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, 0, request, relay)
+	started, modelCalls := time.Now(), 0
+	countCalls := func(event, detail string, data map[string]interface{}) {
+		if event == "llm_start" {
+			modelCalls++
+		}
+		relay(event, detail, data)
+	}
+	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, 0, request, countCalls)
 	if err != nil {
 		// The client left: this is not a failure of the service, and no reply goes to Level 1.
 		if ctx.Err() != nil {
+			run.logServiceRequest(request, nil, "client_left", modelCalls, started)
 			return chosen, false
 		}
 		// A failure of the service never fails the request of the client.
 		run.Logger.Warn("candidate service failed", "request_id", run.id, "call", i, "error", err.Error())
+		run.logServiceRequest(request, nil, "service_failed", modelCalls, started)
 		// The stage candidates gives the cause. The stage level gives the move: the client gets a Level 1 reply.
 		run.emitStage(run.id, "candidates", started, "service_failed")
 		run.levelDown(run.id, "candidates", 2)
@@ -93,8 +101,26 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 	if replaced, ok := chosen.withFile(i, request, result, run.request.form); ok {
 		chosen, outcome = replaced, "replaced"
 	}
+	run.logServiceRequest(request, result, outcome, modelCalls, started)
 	run.recordStage(run.id, "candidates", started, outcome, nil)
 	return chosen, true
+}
+
+// logServiceRequest writes the log line of one request to the V3 service: its form, its end and its cost.
+// A request with no result has a nil result. The line holds no text, no file path and no key.
+// "usage" is the number of generated tokens: the log filter of the program masks each key that has "token" in it.
+func (run *formRun) logServiceRequest(request wire.V3GenerateRequest, result *wire.V3GenerateResponse,
+	outcome string, modelCalls int, started time.Time) {
+	form, startStage := "first_reply", ""
+	if request.Turn != nil {
+		form, startStage = "turn", request.Turn.StartStage
+	}
+	if result == nil {
+		result = &wire.V3GenerateResponse{}
+	}
+	run.Logger.Info("candidate request", "request_id", run.id, "form", form, "start_stage", startStage,
+		"outcome", outcome, "phase_solved", result.PhaseSolved, "candidates", result.CandidatesTested,
+		"model_calls", modelCalls, "usage", result.TotalTokens, "duration_ms", time.Since(started).Milliseconds())
 }
 
 // relayService gives the function that sends the progress of the service to the client stream.

@@ -1,3 +1,4 @@
-{"run": "run-1", "requests_file": "requests/run-1.jsonl"}
-{"run": "run-2", "requests_file": "requests/run-2.jsonl"}
-{"run": "run-3", "requests_file": "requests/run-3.jsonl"}
+{"run": "run-1", "messages": 2, "stop": "client_ended", "status": "ok", "grade": "pass", "requests_file": "requests/run-1.jsonl"}
+{"run": "run-2", "messages": 1, "stop": "client_ended", "status": "ok", "grade": "fail", "requests_file": "requests/run-2.jsonl"}
+{"run": "run-3", "messages": 1, "stop": "client_ended", "status": "infra_error", "grade": "unverified", "requests_file": "requests/run-3.jsonl"}
+{"run": "run-4", "messages": 1, "stop": "call_limit", "status": "ok", "grade": "fail", "requests_file": "requests/run-4.jsonl"}

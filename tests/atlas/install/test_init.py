@@ -15,6 +15,7 @@ import stat
 
 import pytest
 
+from atlas import compose
 from atlas.commands import init, model_registry, tier
 from atlas.commands import key as key_command
 
@@ -226,6 +227,45 @@ def test_reconfigure_writes_no_client_key_into_a_loose_configured_folder(atlas_r
     assert stat.S_IMODE(keys.stat().st_mode) == 0o755
 
 
+@pytest.mark.parametrize("mode", [0o555, 0o755])
+def test_reconfigure_refuses_a_loose_configured_folder_before_it_touches_env(atlas_root, capsys, mode):
+    """A configured key folder you cannot write: the refusal comes before .env is replaced, and the same command works at 0700."""
+    env = atlas_root / ".env"
+    env.write_text("ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(mode)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 1
+
+    assert f"Fix: chmod 700 {keys}" in capsys.readouterr().err
+    assert env.read_text() == "ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n"
+    assert not (atlas_root / ".env.bak").exists()
+    assert not (atlas_root / "secrets" / "api-keys.json").exists()
+    assert list(keys.iterdir()) == []
+    assert stat.S_IMODE(keys.stat().st_mode) == mode
+
+    keys.chmod(0o700)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+    assert (atlas_root / ".env.bak").read_text() == "ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n"
+
+
+def test_reconfigure_names_the_chown_fix_for_a_configured_folder_of_another_owner(atlas_root, monkeypatch, capsys):
+    """A configured folder of another uid, as Docker makes it: the refusal names the sudo chown and the chmod."""
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir()
+    keys.chmod(0o555)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 1
+
+    assert f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {keys} && chmod 700 {keys}" in capsys.readouterr().err
+    assert not (keys / "endpoint-key").exists()
+
+
 def test_older_install_names_the_loose_configured_folder(atlas_root, capsys):
     (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
     keys = atlas_root / "keys"
@@ -309,6 +349,24 @@ def test_key_new_names_the_chown_fix_for_a_loose_secrets_dir_of_another_owner(
     error = capsys.readouterr().err
     assert (f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {secrets} && chmod 700 {secrets}") in error
     assert not (secrets / "endpoint-key").exists()
+
+
+def test_key_new_names_the_chown_fix_for_a_private_folder_of_another_owner_you_cannot_enter(
+        atlas_root, monkeypatch, capsys):
+    """A 0700 folder of another uid: only its owner can enter it. The refusal names the fix, not a bare Permission denied."""
+    (atlas_root / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    keys = atlas_root / "keys"
+    keys.mkdir(mode=0o700)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+    monkeypatch.setattr(os, "access", lambda path, mode: False)
+
+    assert key_command.main(["--new"]) == 1
+
+    assert capsys.readouterr().err == (
+        f"atlas key: {keys} must be a private directory with mode 0700. It belongs to uid {uid}. "
+        f"Fix: sudo chown -R {uid + 1}:{os.getgid()} {keys} && chmod 700 {keys}\n")
+    assert not (keys / "endpoint-key").exists()
 
 
 def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, capsys):
@@ -503,6 +561,108 @@ def test_existing_env_is_kept_without_reconfigure(atlas_root, capsys):
     assert (atlas_root / ".env").read_text() == "ATLAS_MODEL_FILE=hand-edited.gguf\n"
 
 
+@pytest.mark.parametrize("token_before", [b"atlas-st-old-token\n", None], ids=["with-a-token", "without-a-token"])
+def test_rotate_token_writes_a_new_token_and_changes_no_other_file(atlas_root, capsys, token_before):
+    env = atlas_root / ".env"
+    env.write_bytes(b"ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    endpoint = secrets_dir / "endpoint-key"
+    endpoint.write_bytes(b"endpoint-fixture\n")
+    keys = secrets_dir / "api-keys.json"
+    keys.write_bytes(b'{"sk-old": {"user": "local"}}\n')
+    token = secrets_dir / "service-token"
+    if token_before is not None:
+        token.write_bytes(token_before)
+
+    assert init.main(["--rotate-token", "--yes", "--no-color"]) == 0
+
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    assert token.read_bytes().startswith(b"atlas-st-")
+    assert token.read_bytes() != token_before
+    assert stat.S_IMODE(token.stat().st_mode) == 0o600
+    assert token.read_text().strip() not in out
+    assert "      atlas compose --profile endpoint restart" in lines
+    assert "      atlas compose --profile reference-client restart" in lines
+    assert "      ./scripts/install/atlas-llama-macos.sh" in lines
+    assert env.read_bytes() == b"ATLAS_MODEL_FILE=custom.gguf\n"
+    assert endpoint.read_bytes() == b"endpoint-fixture\n"
+    assert keys.read_bytes() == b'{"sk-old": {"user": "local"}}\n'
+    assert not list(atlas_root.rglob("*.bak"))
+    # No temporary file is left in the folder.
+    assert sorted(p.name for p in secrets_dir.iterdir()) == ["api-keys.json", "endpoint-key", "service-token"]
+
+
+def test_rotate_token_loose_folder_refuses_a_real_write_and_previews_with_the_path(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+    token = secrets_dir / "service-token"
+    token.write_bytes(b"atlas-st-old-token\n")
+    token.chmod(0o600)
+
+    assert init.main(["--rotate-token", "--dry-run", "--no-color"]) == 0
+    assert f"(dry-run) would write {token}" in capsys.readouterr().out
+
+    assert init.main(["--rotate-token", "--no-color"]) == 1
+    assert "loose permissions" in capsys.readouterr().out
+    assert token.read_bytes() == b"atlas-st-old-token\n"
+    assert stat.S_IMODE(secrets_dir.stat().st_mode) == 0o755
+
+
+def test_failed_rotation_keeps_the_old_token_and_leaves_no_temporary_file(atlas_root, monkeypatch, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    token = secrets_dir / "service-token"
+    token.write_bytes(b"atlas-st-old-token\n")
+    token.chmod(0o600)
+
+    def failing_fdopen(fd, *args, **kwargs):
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(init.os, "fdopen", failing_fdopen)
+
+    assert init.main(["--rotate-token", "--yes", "--no-color"]) == 1
+
+    assert "simulated write failure" in capsys.readouterr().err
+    assert token.read_bytes() == b"atlas-st-old-token\n"
+    assert sorted(p.name for p in secrets_dir.iterdir()) == ["service-token"]
+
+
+def test_rotate_token_refuses_a_token_that_is_a_link_and_changes_the_target_not(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    target = atlas_root / "elsewhere-token"
+    target.write_bytes(b"atlas-st-target-token\n")
+    target.chmod(0o600)
+    token = secrets_dir / "service-token"
+    token.symlink_to(target)
+
+    assert init.main(["--rotate-token", "--yes", "--no-color"]) == 1
+
+    assert "symbolic link" in capsys.readouterr().err
+    assert target.read_bytes() == b"atlas-st-target-token\n"
+    assert token.is_symlink()
+
+
+def test_rotate_token_dry_run_names_the_token_path_and_changes_nothing(atlas_root, capsys):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    token = secrets_dir / "service-token"
+    token.write_bytes(b"atlas-st-old-token\n")
+    token.chmod(0o600)
+
+    assert init.main(["--rotate-token", "--dry-run", "--no-color"]) == 0
+
+    assert f"(dry-run) would write {token}" in capsys.readouterr().out
+    assert token.read_bytes() == b"atlas-st-old-token\n"
+
+
 def test_reconfigure_backs_up_env_and_api_keys(atlas_root):
     env = atlas_root / ".env"
     env.write_text("ATLAS_MODEL_FILE=old.gguf\n")
@@ -517,6 +677,103 @@ def test_reconfigure_backs_up_env_and_api_keys(atlas_root):
     # The new files are the wizard's own: a generated .env and a fresh key.
     assert "generated by `atlas init`" in env.read_text()
     assert all(k.startswith("sk-atlas-") for k in json.loads(keys.read_text()))
+
+
+def test_reconfigure_keeps_the_model_folder(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"ATLAS_MODELS_DIR={tmp_path}/big-disk\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
+
+    assert rc == 0
+    assert f"ATLAS_MODELS_DIR={tmp_path}/big-disk" in (atlas_root / ".env").read_text().splitlines()
+
+
+def test_reconfigure_moves_the_model_folder_only_when_the_flag_says_so(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"ATLAS_MODELS_DIR={tmp_path}/big-disk\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure", "--models-dir", "./models"])
+
+    assert rc == 0
+    assert "ATLAS_MODELS_DIR=./models" in (atlas_root / ".env").read_text().splitlines()
+
+
+@pytest.mark.parametrize("line", [
+    "ATLAS_SECRETS_DIR='./my #1 keys'",
+    "ATLAS_SECRETS_DIR='./$HOME keys'",
+    "ATLAS_SECRETS_DIR=./my keys",
+    "ATLAS_SECRETS_DIR=./anna's keys",
+    "ATLAS_SECRETS_DIR=${DATA:-/srv}/keys",
+    "ATLAS_MODELS_DIR='/srv/my #1 models'",
+    "ATLAS_MODELS_DIR='/srv/$HOME/models'",
+])
+def test_reconfigure_keeps_a_folder_with_special_characters(atlas_root, monkeypatch, line):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"{line}\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+
+    assert line in (atlas_root / ".env").read_text().splitlines()
+
+
+@pytest.mark.parametrize("line, folder_after_setup", [
+    ("ATLAS_SECRETS_DIR=./$KEY_GROUP/keys", "./team/keys"),
+    ("ATLAS_SECRETS_DIR='./$KEY_GROUP/keys'", "./$KEY_GROUP/keys"),
+])
+def test_reconfigure_keeps_a_variable_for_the_variable_set_later(atlas_root, monkeypatch, line, folder_after_setup):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    monkeypatch.delenv("KEY_GROUP", raising=False)
+    (atlas_root / ".env").write_text(f"{line}\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+    assert line in (atlas_root / ".env").read_text().splitlines()
+
+    monkeypatch.setenv("KEY_GROUP", "team")
+    assert compose.read_env_file(str(atlas_root))["ATLAS_SECRETS_DIR"] == folder_after_setup
+
+
+def test_reconfigure_keeps_an_image_tag_variable_for_compose(atlas_root, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--image-tag", "$RELEASE_TAG"]) == 0
+
+    assert "ATLAS_IMAGE_TAG=$RELEASE_TAG" in (atlas_root / ".env").read_text().splitlines()
+
+
+def test_models_folder_ending_in_a_backslash_stays_unquoted(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    folder = str(tmp_path / "cost$5\\")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--models-dir", folder]) == 0
+
+    lines = (atlas_root / ".env").read_text().splitlines()
+    assert f"ATLAS_MODELS_DIR={folder}" in lines
+    assert compose.read_env_file(str(atlas_root))["ATLAS_MODELS_DIR"] == folder
+    assert any(line.startswith("ATLAS_MODEL_FILE=") for line in lines)
+
+
+def test_models_dir_option_replaces_an_old_home_variable(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    (atlas_root / ".env").write_text("ATLAS_MODELS_DIR=$HOME/models\n")
+    folder = str(home / "models")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure", "--models-dir", folder]) == 0
+
+    assert f"ATLAS_MODELS_DIR={folder}" in (atlas_root / ".env").read_text().splitlines()
+    monkeypatch.setenv("HOME", str(tmp_path / "other_home"))
+    assert compose.read_env_file(str(atlas_root))["ATLAS_MODELS_DIR"] == folder
+
+
+def test_reconfigure_writes_a_relative_models_folder_as_a_full_path(atlas_root, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text("ATLAS_MODELS_DIR=models2\n")
+
+    assert init.main(["--yes", "--skip-download", "--reconfigure"]) == 0
+
+    assert f"ATLAS_MODELS_DIR={atlas_root / 'models2'}" in (atlas_root / ".env").read_text().splitlines()
 
 
 def test_reconfigure_with_nothing_to_back_up_writes_no_backup(atlas_root):
@@ -570,6 +827,22 @@ def test_loose_secrets_dir_without_yes_reports_setup_incomplete(atlas_root, caps
     assert "Setup incomplete" in out
     assert "Setup complete" not in out
     assert not (secrets_dir / "api-keys.json").exists()
+
+
+def test_loose_default_secrets_dir_is_refused_before_env_is_written(atlas_root, capsys):
+    """A loose secrets/ and no --yes: the refusal comes before .env is written, and the same command works at 0700."""
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir()
+    secrets_dir.chmod(0o755)
+
+    assert init.main(["--skip-download", "--no-color"]) == 1
+
+    assert "Setup incomplete: api-keys.json was not written." in capsys.readouterr().out
+    assert not (atlas_root / ".env").exists()
+
+    secrets_dir.chmod(0o700)
+
+    assert init.main(["--skip-download", "--no-color"]) == 0
 
 
 def test_your_own_secrets_dir_that_its_filesystem_will_not_set_to_0700_is_refused(atlas_root, monkeypatch, capsys):
@@ -1075,8 +1348,9 @@ def test_apple_silicon_declining_the_metal_setup_writes_nothing(
     rc = init.main(["--skip-download", "--no-color"])  # no --yes, so it asks
     assert rc == 1
     out = capsys.readouterr().out
-    # The refusal names the Docker-only way out, and no model is offered.
-    assert "Re-run with --backend vulkan" in out
+    # The refusal names the setup script, and no model is offered.
+    assert "Run ./scripts/install/atlas-setup-macos.sh, then run `atlas init` again." in out
+    assert "--backend vulkan" not in out
     assert "Recommended:" not in out
     assert not (atlas_root / ".env").exists()
 
@@ -1124,19 +1398,16 @@ def test_a_gpu_without_a_packaged_backend_is_offered_vulkan(
 @pytest.mark.parametrize("probe", [
     _single_gpu_probe("nvidia", "NVIDIA RTX 4090", 24.0),
     _single_gpu_probe("intel", "Intel Arc A770", 16.0),
-    _single_gpu_probe("apple", "Apple M3 Max 18GB", 18.0,
-                      platform="darwin", system_arch="aarch64"),
-], ids=["nvidia-has-cuda", "intel-sycl-not-packaged", "apple-skips-metal-prompt"])
+], ids=["nvidia-has-cuda", "intel-sycl-not-packaged"])
 def test_backend_vulkan_flag_wins_over_the_gpu_vendor(atlas_root, monkeypatch, capsys, probe):
-    """--backend vulkan writes the Vulkan .env on any GPU. It skips the
-    vendor's own backend, the not-yet-packaged refusal (Intel's SYCL) and
-    the Apple Metal prompt."""
+    """On a GPU of a Linux host, --backend vulkan writes the Vulkan .env.
+    It skips the vendor's own backend and the not-yet-packaged refusal
+    (Intel's SYCL)."""
     monkeypatch.setattr(tier, "probe", lambda install_dir=None: probe)
     rc = init.main(["--yes", "--skip-download", "--no-color", "--backend", "vulkan"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "--backend vulkan requested" in out
-    assert "Apple Silicon detected" not in out
     body = (atlas_root / ".env").read_text()
     assert "ATLAS_BACKEND=vulkan" in body
     # Without the override file in the header, an operator could start the
@@ -1169,20 +1440,36 @@ def test_a_group_the_host_does_not_have_stays_out_of_the_group_numbers(monkeypat
 @pytest.mark.parametrize("vulkaninfo_on_path, has_dev_dri, platform, expected", [
     (True, False, "linux", True),
     (False, True, "linux", True),
-    (False, False, "darwin", True),
+    (False, False, "darwin", False),
     (False, False, "linux", False),
-], ids=["vulkaninfo-on-path", "dev-dri-exists", "macos", "no-signal"])
+], ids=["vulkaninfo-on-path", "dev-dri-exists", "macos-alone", "no-signal"])
 def test_vulkan_available(monkeypatch, vulkaninfo_on_path, has_dev_dri, platform, expected):
-    """True on any sign that Vulkan can run: vulkaninfo on PATH, /dev/dri
-    (the Mesa drivers in the image do the rest) or macOS (MoltenVK). With
-    no sign and no detected GPU it is False, so the wizard refuses instead
-    of writing a .env that can't boot."""
+    """True on any sign that Vulkan can run: vulkaninfo on PATH or /dev/dri
+    (the Mesa drivers in the image do the rest). A Mac alone is no sign,
+    because Docker on macOS cannot use the GPU. With no sign and no detected
+    GPU it is False, so the wizard refuses instead of writing a .env that
+    can't boot."""
     monkeypatch.setattr("shutil.which",
                         lambda name: "/usr/bin/vulkaninfo" if vulkaninfo_on_path else None)
     monkeypatch.setattr("os.path.exists", lambda path: has_dev_dri and path == "/dev/dri")
     monkeypatch.setattr("sys.platform", platform)
     monkeypatch.setattr(tier, "detect_gpu", lambda: [])
     assert tier.vulkan_available() is expected
+
+
+@pytest.mark.parametrize("backend", ["vulkan", "cuda", "rocm"])
+def test_a_docker_backend_is_refused_on_a_mac(atlas_root, monkeypatch, capsys, backend):
+    """Docker on macOS cannot use the GPU. A Docker backend stops the wizard
+    before it writes any file, and the output names the Metal setup."""
+    apple = _single_gpu_probe("apple", "Apple M3 Max 18GB", 18.0,
+                              platform="darwin", system_arch="aarch64")
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: apple)
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--backend", backend])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert f"--backend {backend} does not work on a Mac" in out
+    assert "docs/guides/SETUP_MACOS.md" in out
+    assert not (atlas_root / ".env").exists()
 
 
 @pytest.mark.parametrize("probe, arch_line_shown", [

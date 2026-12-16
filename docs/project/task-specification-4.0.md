@@ -346,6 +346,33 @@ Freeze and registration:
 - After the freeze, a task changes only to repair a broken check or a defect of form. The change gives the task a new hash. The task then needs calibration again before the registration.
 - A candidate task enters the main set only if it meets sections 1 to 5 and is in the frozen pool. Calibration must not make it a quick pass.
 
+### New development tasks
+
+The task rules of this subsection apply to the 12 new development tasks of [issue #1181](https://github.com/inferstep/ATLAS/issues/1181). The 24 first development tasks and the candidate pool of the confirmation split do not change.
+
+The 24 first development tasks cannot show the gain of a mechanism that uses client check results. None of them starts with a test that the model can run. In the candidate pool of the confirmation split, 198 of the 200 candidate tasks do. Both numbers come from [Count 6 of the client evidence count](../reports/4.0/client-evidence-count.md#count-6-starting-workspaces-with-a-test).
+
+Each of the 12 new tasks must meet these rules:
+
+1. The starting workspace holds a test that the model can run. The test meets both parts of definition D6 in the count page: by name and by reading.
+2. The test examines code that the request changes.
+3. The test runs in the client image, with the runtime of the task and no network. The count page found pytest, the Python test runner, version 9.1.1, in the client image and in the grading image.
+4. The test exits with status 0 on the reference solution. The author runs it once there. The author records the command and the exit status in the private note of the suite. A test that fails on correct work would start a repair of correct work.
+5. The test is not the check. It holds no expected value that only the check has.
+6. The authors do not read a task of the confirmation split. They use this guide and the published counts only.
+
+A report on a mechanism that uses client check results follows these rules. Two such mechanisms are known: the candidate step (issues [#1192](https://github.com/inferstep/ATLAS/issues/1192) and [#1196](https://github.com/inferstep/ATLAS/issues/1196), experiment V1) and the turn verifier (issue [#1152](https://github.com/inferstep/ATLAS/issues/1152)). A failed client check is a failed check of definition D3 in the [count page](../reports/4.0/client-evidence-count.md#definitions). It is not the check of a task.
+
+1. The report gives these numbers apart for the 24 first tasks and for the 12 new tasks. For each arm, it gives:
+   - the delivered runs;
+   - the runs with a failed client check;
+   - the undelivered runs with a failed client check that was not repaired.
+
+   These numbers describe the runs. They are not a second test.
+2. A result of "No difference" on the 24 first tasks alone does not decide such a mechanism. Those tasks start with no test that the model can run.
+
+This subsection changes no Phase 3 test, level, number of runs or result name. It changes no registration.
+
 ## 8. Harness requirements
 
 Row 0.0 must do each of these before any task enters a split. Each item names the gap that it closes, if any.

@@ -3,11 +3,10 @@
 # Bring up the stack with both files:
 #   docker compose -f docker-compose.yml -f deploy/compose/docker-compose.macos.yml up -d
 #
-# Why hybrid: on Apple Silicon, llama.cpp under MoltenVK + Docker
-# Desktop is 5-10x slower than native Metal. We run llama-server
-# NATIVELY on macOS (via scripts/install/atlas-llama-macos.sh) for the inference
-# perf, but keep proxy/v3/lens/sandbox in Docker so the rest of the
-# stack is unchanged from the linux + cuda/rocm path.
+# Why hybrid: Docker on macOS cannot use the GPU of the Mac. We run
+# llama-server NATIVELY on macOS (via scripts/install/atlas-llama-macos.sh)
+# for the Metal GPU, but keep proxy/v3/lens/sandbox in Docker so the rest of
+# the stack is unchanged from the linux + cuda/rocm path.
 #
 # The trick: instead of removing the `llama-server` service from the
 # base file (which would require profiles or rewrites that ripple

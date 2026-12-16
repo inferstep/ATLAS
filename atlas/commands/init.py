@@ -20,7 +20,7 @@ Flags:
   --reconfigure      back up existing .env → .env.bak before writing
   --dry-run          print proposed writes; touch nothing
   --json             machine-readable summary
-  --models-dir PATH  override default <atlas_root>/models
+  --models-dir PATH  model folder (default: ATLAS_MODELS_DIR, then <atlas_root>/models)
   --image-tag TAG    non-interactive image-source choice (default: latest)
   --no-color
 """
@@ -34,9 +34,10 @@ import os
 import secrets as secrets_mod
 import shutil
 import sys
+import tempfile
 from dataclasses import replace
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from atlas import compose, endpoint_key
 from atlas.commands import fit, model, model_registry, tier
@@ -109,6 +110,9 @@ def _choose(prompt: str, choices: List[str], default: str,
 
 
 # ---------------------------------------------------------------------------
+# The bearer-token file that setup writes into the secrets folder.
+_API_KEYS_FILE = "api-keys.json"
+
 # Backend mapping — vendor → llama.cpp backend → docker image tag suffix
 # ---------------------------------------------------------------------------
 
@@ -189,19 +193,6 @@ def _gpu_override() -> Tuple[Optional[str], Optional[int]]:
 
 
 # ---------------------------------------------------------------------------
-# Path resolution
-# ---------------------------------------------------------------------------
-
-def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: str) -> str:
-    if arg_models_dir:
-        return os.path.abspath(arg_models_dir)
-    env = os.environ.get("ATLAS_MODELS_DIR")
-    if env:
-        return os.path.abspath(env)
-    return os.path.join(atlas_root, "models")
-
-
-# ---------------------------------------------------------------------------
 # Step 1 — hardware probe
 # ---------------------------------------------------------------------------
 
@@ -259,6 +250,10 @@ def _step_select_model(profile: tier.TierProfile,
     #115 addition: arch-aware backend filtering. AMD ROCm has no aarch64
     release, so on arm64 hosts with an AMD GPU we treat rocm as
     not-supported and offer the Vulkan fallback (Mesa RADV is multi-arch)."""
+    if probe.platform == "darwin" and args.backend not in (None, "metal"):
+        _print_backend_not_on_a_mac(args.backend, color)
+        return None
+
     if profile.tier == "cpu":
         _safe_print(f"  {RED if color else ''}No GPU detected. "
                     f"ATLAS requires a CUDA, ROCm, or Metal-capable GPU for "
@@ -272,9 +267,7 @@ def _step_select_model(profile: tier.TierProfile,
         backend_id, backend_name, supported = _gpu_backend(selected_gpu, probe,
                                                            color)
         # #32: Apple Silicon hybrid path — native llama-server (Metal) +
-        # Docker for the rest of the stack. This is the FAST path; the
-        # docker-only Vulkan-via-MoltenVK path is the slow fallback (kept
-        # available via --backend vulkan). Surface the setup-script
+        # Docker for the rest of the stack. Surface the setup-script
         # prerequisite so users know they need to run it before bringing
         # the stack up.
         if (backend_id == "metal" and probe.platform == "darwin"
@@ -292,6 +285,14 @@ def _step_select_model(profile: tier.TierProfile,
             return None
 
     return _pick_model(profile, selected_gpu, args, color)
+
+
+def _print_backend_not_on_a_mac(backend_id: str, color: bool) -> None:
+    """Say that Docker on macOS cannot use the GPU, and name the Metal setup."""
+    _safe_print(f"  {RED if color else ''}--backend {backend_id} does not work on a Mac: "
+                f"Docker on macOS cannot use the GPU of the Mac.{RESET if color else ''}")
+    _safe_print("  On Apple Silicon, run ./scripts/install/atlas-setup-macos.sh and then "
+                "`atlas init`. See docs/guides/SETUP_MACOS.md.")
 
 
 def _gpu_backend(selected_gpu: tier.GPUInfo, probe: tier.Probe,
@@ -321,8 +322,8 @@ def _apple_silicon_setup_confirmed(args: argparse.Namespace,
     if not _confirm("Continue with the recommended setup?",
                     default_yes=True, args=args):
         _safe_print("  Refusing rather than writing a .env that won't "
-                    "boot. Re-run with --backend vulkan for the "
-                    "Docker-only path, or run the setup script + retry.")
+                    "boot. Run ./scripts/install/atlas-setup-macos.sh, then "
+                    "run `atlas init` again.")
         return False
     return True
 
@@ -335,9 +336,8 @@ def _vulkan_fallback_accepted(selected_gpu: tier.GPUInfo, backend_id: str,
     the user declines."""
     # PC-114 (#114): when the native backend isn't packaged, offer
     # Vulkan as the universal fallback before refusing. Vulkan
-    # works on Apple Silicon (via MoltenVK), Intel Arc (Mesa
-    # ANV), Snapdragon Adreno, and CPU lavapipe — covering the
-    # gap left by the cuda/rocm-only matrix.
+    # works on Intel Arc (Mesa ANV), Snapdragon Adreno, and CPU
+    # lavapipe — covering the gap left by the cuda/rocm-only matrix.
     _print_backend_not_packaged(selected_gpu, backend_id, backend_name,
                                 color)
     if tier.vulkan_available():
@@ -359,7 +359,7 @@ def _vulkan_fallback_accepted(selected_gpu: tier.GPUInfo, backend_id: str,
 
 def _print_apple_silicon_setup(color: bool) -> None:
     """Recommend the native Metal setup on Apple Silicon and name its
-    prerequisite (the macOS setup script) and the Docker-only option."""
+    prerequisite (the macOS setup script)."""
     _safe_print(f"  {GREEN if color else ''}Apple Silicon detected. "
                 f"Recommended setup: native Metal inference + Docker "
                 f"for the supporting services.{RESET if color else ''}")
@@ -368,10 +368,6 @@ def _print_apple_silicon_setup(color: bool) -> None:
                 f"run ./scripts/install/atlas-setup-macos.sh if you haven't. "
                 f"It installs the build tools and compiles llama.cpp "
                 f"with Metal. Full instructions in docs/guides/SETUP_MACOS.md.")
-    _safe_print("")
-    _safe_print("  Other options:")
-    _safe_print("    --backend vulkan   Docker-only (no native build, "
-                "slower)")
 
 
 def _print_backend_not_packaged(selected_gpu: tier.GPUInfo, backend_id: str,
@@ -461,10 +457,10 @@ def _fits_by_estimate(model: model_registry.Model,
     the GPU is unknown. Otherwise prints why it probably does not fit."""
     if selected_gpu is None:
         return True
-    needed = model.model_size_gb + fit.ONE_SLOT_OVERHEAD_GIB
-    budget = fit.gpu_budget_gib(selected_gpu)
-    if needed <= budget:
+    misfit = fit.misfit_by_estimate(model, selected_gpu)
+    if misfit is None:
         return True
+    needed, budget = misfit
     _safe_print(f"  {YELLOW if color else ''}{model.name} most likely does not fit "
                 f"the graphics memory.{RESET if color else ''}")
     _safe_print(f"  Estimate: the model needs {needed:.1f} GiB with one slot of 8192 tokens.")
@@ -594,13 +590,17 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
                  selected_gpu: Optional[tier.GPUInfo],
                  models_dir: str, atlas_root: str, image_tag: str,
                  ghcr_owner: str,
-                 backend_override: Optional[str] = None) -> str:
+                 backend_override: Optional[str] = None,
+                 models_from_option: bool = False) -> str:
     """Compose the .env body. Order is stable for diff-friendliness.
 
     `backend_override` (PC-114): when set, takes precedence over the
     vendor-derived backend. Set by `atlas init --backend vulkan` (or
     the wizard's Vulkan-fallback path when the native backend isn't
     packaged).
+
+    `models_from_option`: the model folder came from --models-dir, so
+    it is written as given and the old .env text does not apply.
     """
     # models_dir written as a relative path when it's the default
     # <atlas_root>/models, absolute otherwise — keeps `.env` portable
@@ -681,10 +681,21 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         "",
     ]
     _append_backend_note(lines, backend_id)
-    for k, v in keys.items():
-        lines.append(f"{k}={v}")
+    lines.extend(_setting_lines(keys, atlas_root, models_from_option))
     lines.append("")
     return "\n".join(lines)
+
+
+def _setting_lines(keys: Dict[str, str], atlas_root: str, models_from_option: bool) -> List[str]:
+    """One `KEY=value` line per setting. Folder settings get the text that compose.folder_setting_text picks."""
+    lines = []
+    for k, v in keys.items():
+        if k in compose.FOLDER_SETTINGS:
+            from_option = models_from_option and k == "ATLAS_MODELS_DIR"
+            lines.append(f"{k}={compose.folder_setting_text(atlas_root, k, v, from_option)}")
+        else:
+            lines.append(f"{k}={v}")
+    return lines
 
 
 def _append_backend_note(lines: List[str], backend_id: str) -> None:
@@ -705,7 +716,7 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
             "-f deploy/compose/docker-compose.vulkan.yml up -d")
         lines.append(
             "# Vulkan is the universal fallback (~20-40% slower than tuned "
-            "native backends) — works on AMD/Intel/Snapdragon/Apple-via-MoltenVK/CPU.")
+            "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac.")
         lines.append("")
     elif backend_id == "metal":
         lines.append(
@@ -715,7 +726,7 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
             "# Bring the stack up in TWO steps:")
         lines.append(
             "#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
-            "(uses Metal, 5-10x faster than MoltenVK)")
+            "(uses Metal)")
         lines.append("#   2. atlas serve        # the endpoint, in Docker")
         lines.append(
             "# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
@@ -741,7 +752,8 @@ def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
     body = _render_env(m, profile, selected_gpu, models_dir, atlas_root,
                        image_tag=args.image_tag,
                        ghcr_owner=args.ghcr_owner,
-                       backend_override=args.backend)
+                       backend_override=args.backend,
+                       models_from_option=args.models_dir is not None)
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {env_path} ({len(body)} bytes)")
         return env_path, None
@@ -788,21 +800,21 @@ def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_resu
 
 
 def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
-                          color: bool) -> Tuple[str, Optional[str], bool]:
-    """Return the legacy key file path, its backup and whether setup wrote it.
+                          color: bool) -> Tuple[str, Optional[str]]:
+    """Return the legacy key file path and its backup.
 
     Permissions: parent dir 0700, file 0600. Refuses to fix loose perms
     on existing parent dir without --yes (security guardrail — the user
     might have intentionally chmod'd it for a multi-user setup)."""
     secrets_dir = os.path.join(atlas_root, "secrets")
-    keys_path = os.path.join(secrets_dir, "api-keys.json")
+    keys_path = os.path.join(secrets_dir, _API_KEYS_FILE)
 
-    if not _prepare_secrets_dir(secrets_dir, "api-keys.json", args, color):
-        return keys_path, None, False
+    if not _prepare_secrets_dir(secrets_dir, _API_KEYS_FILE, args, color):
+        return keys_path, None
 
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {keys_path}")
-        return keys_path, None, False
+        return keys_path, None
 
     backup = _backup_if_exists(keys_path) if args.reconfigure else None
     if backup:
@@ -812,7 +824,7 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     _write_api_keys_file(keys_path, key)
 
     _safe_print(f"  Wrote {keys_path} (mode 0600)")
-    return keys_path, backup, True
+    return keys_path, backup
 
 
 def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespace,
@@ -918,26 +930,49 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
 
     os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
     token = "atlas-st-" + secrets_mod.token_urlsafe(32)
-    fd = os.open(tok_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write(token + "\n")
-    except Exception:
-        # fdopen failing before it takes ownership leaves fd open; a
-        # double-close after fdopen succeeded raises OSError — ignore it.
-        with contextlib.suppress(OSError):
-            os.close(fd)
-        raise
-    # Re-assert the mode in case a pre-existing file kept looser bits;
-    # some filesystems (e.g. certain network mounts) refuse chmod.
-    with contextlib.suppress(PermissionError):
-        os.chmod(tok_path, 0o600)
+    _replace_private_file(tok_path, token + "\n")
     action = "Rotated" if getattr(args, "rotate_token", False) else "Wrote"
     _safe_print(f"  {action} {tok_path} (mode 0600) — internal service auth")
     if getattr(args, "rotate_token", False):
-        _safe_print("    Restart the stack so services reload it: "
-                    "docker compose restart")
+        _print_restart_advice()
     return tok_path
+
+
+def _replace_private_file(path: str, text: str) -> None:
+    """Put text into path with mode 0600. The old file stays whole until the new one is complete.
+
+    The text goes to a new file in the same folder. That file replaces path
+    only after it is written, closed and checked. A link at path is refused,
+    so the write never changes the file the link points to.
+    """
+    if os.path.islink(path):
+        raise OSError(f"{path} is a symbolic link. Remove the link, then run atlas init --rotate-token again.")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(text)
+        mode = os.stat(tmp).st_mode & 0o777
+        if mode != 0o600:
+            raise OSError(f"{tmp} has mode {oct(mode)}, not 0600. The old file is unchanged.")
+        os.replace(tmp, path)
+    except BaseException:
+        # fdopen failing before it takes ownership leaves fd open; a close
+        # after fdopen succeeded raises OSError, which is ignored.
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _print_restart_advice() -> None:
+    """The commands that reload the token. Each command line is complete; the labels stand outside it."""
+    _safe_print("    Restart the services so they reload it:")
+    _safe_print("      atlas compose --profile endpoint restart")
+    _safe_print("    If you use the 3.x reference client, also run:")
+    _safe_print("      atlas compose --profile reference-client restart")
+    _safe_print("    On macOS with the native engine, stop it with Ctrl-C, then start it again:")
+    _safe_print("      ./scripts/install/atlas-llama-macos.sh")
 
 
 # ---------------------------------------------------------------------------
@@ -952,8 +987,16 @@ def _step_endpoint_key(path: Path, dry_run: bool) -> None:
     _safe_print(f"  Endpoint key file: {path}. Run `atlas key` to see the key.")
 
 
-def _existing_install(env_path: Path, key_path: Path, args: argparse.Namespace, color: bool) -> int:
-    if (key_path.parent / "service-token").is_file() and not key_path.exists() and not args.rotate_token:
+def _existing_install(atlas_root: str, env_path: Path, key_path: Path, args: argparse.Namespace,
+                     color: bool) -> int:
+    if args.rotate_token:
+        # Only the service token changes: .env and the other keys stay as they are.
+        # A preview writes nothing, so it does not ask about a loose folder.
+        if not args.dry_run and not _prepare_secrets_dir(str(key_path.parent), "service-token", args, color):
+            return 1
+        _step_write_service_token(atlas_root, args, color)
+        return 0
+    if (key_path.parent / "service-token").is_file() and not key_path.exists():
         if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
             return 1
         _step_endpoint_key(key_path, args.dry_run)
@@ -991,7 +1034,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     if atlas_root is None:
         _print_no_checkout(color)
         return 1
-    models_dir = _resolve_models_dir(args.models_dir, atlas_root)
+    models_dir = model._resolve_models_dir(args.models_dir, atlas_root)
 
     # Header
     _safe_print(f"{bold}atlas init{reset} — "
@@ -1002,7 +1045,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     summary.update(atlas_root=atlas_root, endpoint_key_path=str(key_path), dry_run=args.dry_run)
     env_file = Path(atlas_root) / ".env"
     if env_file.is_file() and not args.reconfigure:
-        return _existing_install(env_file, key_path, args, color)
+        return _existing_install(atlas_root, env_file, key_path, args, color)
 
     # Step 1
     _safe_print("[1/5] Probing hardware…")
@@ -1017,6 +1060,13 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
                     f"for tier={profile.tier}.{reset}")
         return 1
     _safe_print("")
+
+    # Check both folders first: after a refusal, the settings stay as they were and the same command works again.
+    if not args.dry_run:
+        if not _prepare_secrets_dir(os.path.join(atlas_root, "secrets"), _API_KEYS_FILE, args, color):
+            _safe_print(f"  {red}Setup incomplete: api-keys.json was not written.{reset}")
+            return 1
+        endpoint_key.prepare_directory(key_path.parent)
 
     # Step 3
     _safe_print("[3/5] Downloading model…")
@@ -1033,11 +1083,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
 
     # Step 5
     _safe_print("[5/5] Generating api-keys.json…")
-    keys_path, keys_backup, written = _step_write_api_keys(atlas_root, args, color)
-    if not args.dry_run and not written:
-        _safe_print(f"  {red}Setup incomplete: "
-                    f"api-keys.json was not written.{reset}")
-        return 1
+    keys_path, keys_backup = _step_write_api_keys(atlas_root, args, color)
     _step_write_service_token(atlas_root, args, color)
     _step_endpoint_key(key_path, args.dry_run)
     _safe_print("")
@@ -1108,7 +1154,8 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true",
         help="machine-readable summary on stdout")
     parser.add_argument("--models-dir", default=None,
-        help="override default <atlas_root>/models")
+        help="model folder (default: ATLAS_MODELS_DIR from the shell or "
+             ".env, then <atlas_root>/models)")
     parser.add_argument("--gpu-position", type=int,
         help="select a GPU by its position in the detected list (starts at 1)")
     parser.add_argument("--image-tag", default="latest",
@@ -1120,7 +1167,7 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
         help="force a specific llama-server backend instead of "
              "auto-detecting from GPU vendor. `vulkan` is the universal "
              "fallback (PC-114, #114) — works on basically any GPU + "
-             "CPU lavapipe, ~30%% slower than the native backends. "
+             "CPU lavapipe, ~30%% slower than the native backends, but not on a Mac. "
              "`metal` is the macOS hybrid path (#32) — native llama-server "
              "+ Docker for the rest. Requires running "
              "./scripts/install/atlas-setup-macos.sh first. See "

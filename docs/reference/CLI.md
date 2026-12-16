@@ -615,6 +615,7 @@ Then read `secrets/` in this section and the next one as that folder. [Configura
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
 A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.
+`atlas init --rotate-token` replaces the service token and keeps the other settings. Then restart the endpoint with `atlas compose --profile endpoint restart`. If you use the 3.x reference client, also run `atlas compose --profile reference-client restart`. On macOS with the native engine, stop it with Ctrl-C, then start it again with `./scripts/install/atlas-llama-macos.sh`.
 
 ## Connect a coding client
 
@@ -739,6 +740,7 @@ Notes:
 
 - **Models dir resolution:** `--models-dir` flag → `ATLAS_MODELS_DIR` shell env → `ATLAS_MODELS_DIR` in the checkout's Docker `.env` → `<atlas_root>/models`. Relative `ATLAS_MODELS_DIR` values resolve against the ATLAS root (the compose deployment's frame of reference), not your cwd; a relative `--models-dir` resolves against your cwd.
 - **Interrupted downloads resume.** A partial `.part` file continues from where it stopped (HTTP Range). If the server reports the range is already complete (HTTP 416), the `.part` is verified (SHA-256 when registered, size otherwise) and promoted in place; a `.part` that fails verification is deleted with retry guidance.
+- **`install <name> --require-fit`** stops before the download with exit code `1` when the model does not fit the graphics memory by estimate. It prints the memory that the model needs and the budget of the GPU. Both figures are estimates, not measurements. When no GPU memory is detected, the install continues. The one-command install uses this option.
 - **`install-artifacts` exit codes:** `0` success, `1` error, `3` when the registry has no artifacts registered for direct download for that model — the command prints where they are published (HF repo) or how to train them locally (`atlas lens build` / `atlas asa build`).
 
 ---
@@ -784,8 +786,7 @@ counts the KV cache only for those layers.
 On a Mac, the GPU shares the memory with macOS. The budget is two thirds of the
 memory: 10.67 GiB on a 16 GB Mac. The GPU line of the report shows the full memory.
 With the Metal backend, stop the native llama-server with Ctrl-C. Then start
-it again with `./scripts/install/atlas-llama-macos.sh`. The Docker-only setup
-(`atlas init --backend vulkan`) uses the `atlas compose` command instead.
+it again with `./scripts/install/atlas-llama-macos.sh`.
 
 Run it whenever `ATLAS_MODEL_FILE` or the GPU changes; `atlas onboard` prints
 the recommendation and flags a stale `.env`. For the full VRAM-budget

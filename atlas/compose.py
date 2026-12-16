@@ -9,10 +9,11 @@ llama-server service from the base file.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, Optional
+from typing import Dict, Iterable, Iterator, List, Mapping, Optional, Tuple
 
 
 # Backend -> the overlay file(s) layered on top of docker-compose.yml, in
@@ -42,6 +43,8 @@ _SERVICES = {
 
 # The `.env` line that names the host folder of the client key and the service token.
 KEY_FOLDER_SETTING = "ATLAS_SECRETS_DIR"
+# The settings whose values are folder paths. Only these get quotes or keep their own text.
+FOLDER_SETTINGS = ("ATLAS_MODELS_DIR", KEY_FOLDER_SETTING)
 
 
 def service_port(
@@ -128,39 +131,80 @@ def _expand_and_unquote(value: str) -> str:
     return os.path.expanduser(value) if value.startswith("~/") else value
 
 
+def _without_comment(value: str) -> str:
+    """A ``#`` between quotes is part of the value. Any other ``#`` after white space starts a comment.
+    Compose differs in two cases: it keeps the comment of ``KEY= # note`` and of a ``#`` after a tab,
+    and ATLAS drops both."""
+    quoted = re.match(r"""\s*("[^"]*"|'[^']*')\s*(#|$)""", value)
+    if quoted:
+        return quoted.group(1)
+    return re.split(r"\s#", value, maxsplit=1)[0].strip()
+
+
+def quote_env_value(value: str) -> str:
+    """The text of a value for `.env`. In quotes, `` #`` starts no comment and ``$NAME`` is no variable.
+    ``${NAME:-default}`` stays without quotes: only Compose expands it. So does a value with a ``'``,
+    because Compose stops at a ``'`` between single quotes. So does a value that ends in a ``\\``,
+    because the backslash would escape the closing quote."""
+    if "'" in value or value.endswith("\\"):
+        return value
+    if re.search(r"\s#|\$[^{]", value):
+        return f"'{value}'"
+    return value
+
+
+def _env_assignments(path: str) -> Iterator[Tuple[str, str]]:
+    """Each ``KEY=VALUE`` line of a ``.env``-shaped file, in order. The value keeps its quotes and
+    has its comment removed. Raises OSError when the file cannot be read."""
+    with open(path, encoding="utf-8-sig") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if line.startswith("export "):
+                line = line[len("export "):].lstrip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            yield key.strip(), _without_comment(value)
+
+
 def read_env_path(path: str) -> Dict[str, str]:
-    """Parse one ``.env``-shaped file. The single .env parser for the CLI:
+    """Parse one ``.env``-shaped file. The single .env parser for the CLI and the macOS launcher:
     ``KEY=VALUE`` lines, an optional ``export`` prefix, ``#`` comments
-    (whole-line and whitespace-preceded inline), and surrounding quotes
-    stripped. Never executes the file."""
+    (whole-line and inline after white space), and surrounding quotes
+    stripped. Never executes the file. The launcher reads it through read_env_file."""
     values: Dict[str, str] = {}
     try:
-        with open(path, encoding="utf-8-sig") as fh:
-            for raw in fh:
-                line = raw.strip()
-                if line.startswith("export "):
-                    line = line[len("export "):].lstrip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, value = line.split("=", 1)
-                stripped = value.lstrip()
-                if stripped.startswith("#") and stripped != value:
-                    # Empty value followed by an inline comment
-                    # ("KEY= # note") parses as empty under ATLAS's .env
-                    # parsing (this is not a byte-for-byte reimplementation
-                    # of docker compose's parser).
-                    value = ""
-                else:
-                    value = stripped
-                    head, marker, _ = value.partition("#")
-                    if marker and head and head[-1] in " \t":
-                        value = head
-                values[key.strip()] = _expand_and_unquote(value.strip())
+        for key, value in _env_assignments(path):
+            values[key] = _expand_and_unquote(value)
     except OSError:
         # An unreadable optional .env is treated as absent; callers still
         # honor explicit process-environment values and built-in defaults.
         pass
     return values
+
+
+def folder_setting_text(atlas_root: str, key: str, value: str, from_option: bool = False) -> str:
+    """The text of a folder setting for a new `.env`. A value given on the command line is written
+    as it is. Otherwise, when the current `.env` has a ``$`` in this setting and names the same
+    folder, its text is kept, so the ``$`` stays a variable. In all other cases the value gets
+    the quotes that it needs."""
+    if from_option:
+        return quote_env_value(value)
+    path = os.path.join(atlas_root, ".env")
+    try:
+        kept = [text for name, text in _env_assignments(path) if name == key]
+    except OSError:
+        kept = []
+    if kept and "$" in kept[-1]:
+        kept_folder = _folder_in(atlas_root, _expand_and_unquote(kept[-1]))
+        if kept_folder == _folder_in(atlas_root, value):
+            return kept[-1]
+    return quote_env_value(value)
+
+
+def _folder_in(atlas_root: str, folder: str) -> str:
+    """The folder that a setting names, as the reader resolves it: relative to the checkout."""
+    return os.path.normpath(os.path.join(atlas_root, os.path.expanduser(folder)))
 
 
 def resolve_backend(
