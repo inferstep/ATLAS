@@ -62,14 +62,20 @@ def test_launcher_accepts_disabled_asa_on_macos_bash(tmp_path):
         ("ATLAS_SECRETS_DIR=~/keys", "home/keys"),
         ("ATLAS_SECRETS_DIR=$HOME/keys", "home/keys"),
         ('ATLAS_SECRETS_DIR="${HOME}/keys"', "home/keys"),
+        ("ATLAS_SECRETS_DIR='$HOME/keys'", "atlas/$HOME/keys"),
+        ("ATLAS_SECRETS_DIR=./keys # note", "atlas/./keys"),
+        ('ATLAS_SECRETS_DIR="./my # keys"', "atlas/./my # keys"),
+        ("ATLAS_SECRETS_DIR=./old\nATLAS_SECRETS_DIR=./keys", "atlas/./keys"),
     ],
-    ids=["no-setting", "relative", "home", "variable", "quoted-variable"],
+    ids=["no-setting", "relative", "home", "variable", "quoted-variable", "single-quoted-variable",
+         "comment", "hash-between-quotes", "last-line-wins"],
 )
 def test_launcher_gives_the_engine_the_token_file_of_the_key_folder(tmp_path, setting, folder):
     root = tmp_path / "atlas"
     launcher = root / "scripts" / "install" / LAUNCHER.name
     launcher.parent.mkdir(parents=True)
     shutil.copy(LAUNCHER, launcher)
+    (root / "atlas").symlink_to(ROOT / "atlas")  # the launcher reads .env with atlas/compose.py
     (root / "models").mkdir()
     (root / "models" / "fixture.gguf").write_bytes(b"GGUF")
     (root / ".env").write_text(f"ATLAS_MODEL_FILE=fixture.gguf\n{setting}\n")
@@ -95,6 +101,7 @@ def test_launcher_finds_the_model_in_the_home_folder(tmp_path, setting):
     launcher = root / "scripts" / "install" / LAUNCHER.name
     launcher.parent.mkdir(parents=True)
     shutil.copy(LAUNCHER, launcher)
+    (root / "atlas").symlink_to(ROOT / "atlas")  # the launcher reads .env with atlas/compose.py
     (root / ".env").write_text(f"ATLAS_MODEL_FILE=fixture.gguf\nATLAS_MODELS_DIR={setting}\n")
     home = tmp_path / "home"
     (home / "models").mkdir(parents=True)

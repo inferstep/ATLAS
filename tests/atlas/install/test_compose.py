@@ -93,6 +93,13 @@ def test_read_env_file_empty_value_with_inline_comment(tmp_path):
     assert values["PLAIN"] == "value"
 
 
+def test_read_env_file_keeps_a_hash_between_quotes(tmp_path):
+    (tmp_path / ".env").write_text(
+        "DOUBLE=\"a # b\" # note\nSINGLE='a # b'\nPLAIN=a#b # note\n")
+
+    assert compose.read_env_file(str(tmp_path)) == {"DOUBLE": "a # b", "SINGLE": "a # b", "PLAIN": "a#b"}
+
+
 def test_read_env_file_expands_variables_as_compose_does(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", "/home/user")
     monkeypatch.delenv("NOT_SET", raising=False)
