@@ -249,7 +249,14 @@ fi
 
 # Internal service auth: native path reads the checkout's token file
 # directly (no container mount). llama-server exempts /health.
-TOKEN_FILE="${ATLAS_SERVICE_TOKEN_FILE:-$ATLAS_ROOT/secrets/service-token}"
+# The folder is the one of compose.key_folder in atlas/compose.py.
+SECRETS_DIR="${ATLAS_SECRETS_DIR:-secrets}"
+if [[ "$SECRETS_DIR" == "$TILDE_PREFIX"* ]]; then
+  SECRETS_DIR="$HOME/${SECRETS_DIR:2}"
+elif [[ "$SECRETS_DIR" != /* ]]; then
+  SECRETS_DIR="$ATLAS_ROOT/$SECRETS_DIR"
+fi
+TOKEN_FILE="${ATLAS_SERVICE_TOKEN_FILE:-$SECRETS_DIR/service-token}"
 if [[ -s "$TOKEN_FILE" ]]; then
   SERVER_ARGS+=(--api-key-file "$TOKEN_FILE")
   echo "Internal auth: enabled (api-key-file)"

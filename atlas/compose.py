@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional
 
 
@@ -39,6 +40,9 @@ _SERVICES = {
     "v3":      ("ATLAS_V3_URL",        "ATLAS_V3_PORT",      "8070"),
 }
 
+# The `.env` line that names the host folder of the client key and the service token.
+KEY_FOLDER_SETTING = "ATLAS_SECRETS_DIR"
+
 
 def service_port(
     service: str,
@@ -58,6 +62,13 @@ def service_port(
             values = read_env_file(atlas_root or _resolve_root())
         port = values.get(port_key)
     return port or default_port
+
+
+def key_folder(atlas_root: str) -> Path:
+    """The host folder that Compose mounts at /run/atlas-secrets: shell env > `.env` > <root>/secrets.
+    As in Compose, an empty value in the shell hides `.env` and gives the default."""
+    folder = os.environ.get(KEY_FOLDER_SETTING, read_env_file(atlas_root).get(KEY_FOLDER_SETTING))
+    return Path(atlas_root) / Path(folder or "secrets").expanduser()
 
 
 def service_url(

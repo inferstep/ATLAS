@@ -55,6 +55,16 @@ def test_permission_check_passes_strict(tmp_path, monkeypatch):
     assert ok, detail
 
 
+def test_token_path_follows_the_configured_folder_and_the_explicit_file_wins(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_SERVICE_TOKEN_FILE", raising=False)
+    assert token_mod.token_path(str(tmp_path)) == str(tmp_path / "keys" / "service-token")
+
+    monkeypatch.setenv("ATLAS_SERVICE_TOKEN_FILE", "/run/atlas-secrets/service-token")
+    assert token_mod.token_path(str(tmp_path)) == "/run/atlas-secrets/service-token"
+
+
 def test_init_step_generates_and_keeps_token(tmp_path):
     from atlas.commands import init as init_mod
 
