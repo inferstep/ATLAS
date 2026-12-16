@@ -224,6 +224,7 @@ def an_install(monkeypatch, tmp_path, gpus):
     (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=m.gguf\n")
     (tmp_path / "elsewhere").mkdir()
     monkeypatch.chdir(tmp_path / "elsewhere")
+    monkeypatch.delenv("ATLAS_BACKEND", raising=False)
     monkeypatch.setattr(fit, "_atlas_root", lambda: str(tmp_path))
     monkeypatch.setattr(cli_env, "MODEL_DIR", "./models")
     monkeypatch.setattr(cli_env, "MODEL_FILE", "m.gguf")
@@ -339,7 +340,7 @@ def test_fit_write_warns_when_atlas_runs_from_another_deployment(monkeypatch, tm
 
     out = capsys.readouterr().out
     assert f"  wrote {tmp_path / 'link' / '.env'}" in out
-    assert "  apply: docker compose up -d llama-server --no-deps --force-recreate" in out
+    assert "  apply: atlas compose up -d llama-server --no-deps --force-recreate" in out
     assert ("docker compose reads the .env next to the docker-compose.yml" in out) == warned
     assert "ATLAS_CTX_SIZE=32768" in (tmp_path / ".env").read_text().splitlines()
 
@@ -495,8 +496,19 @@ def test_two_full_slots_of_the_default_model_fit_on_a_16_gb_mac(tmp_path):
     assert result.ubatch == 512
 
 
+def test_qwen_9b_with_one_slot_needs_its_file_size_plus_the_setup_overhead(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+    needed_gib = meta.file_size / GIB + fit.ONE_SLOT_OVERHEAD_GIB
+
+    assert 8.0 < needed_gib <= 10.0
+    assert fit_runtime_knobs(meta, vram_gib=needed_gib, slots=1).fits
+    assert not fit_runtime_knobs(meta, vram_gib=8.0, slots=1).fits
+
+
 def test_the_fit_report_on_a_mac_shows_the_budget_and_the_native_launcher(monkeypatch, tmp_path, capsys):
     an_install(monkeypatch, tmp_path, [tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)])
+    (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=m.gguf\nATLAS_BACKEND=metal\n")
 
     assert tier.main(["fit", "--write"]) == 0
 
@@ -504,6 +516,16 @@ def test_the_fit_report_on_a_mac_shows_the_budget_and_the_native_launcher(monkey
     assert "  GPU: Apple M2 (16.0 GiB)" in lines
     assert "  budget: weights 0.0 + KV 0.0 + compute 0.4 + reserve 1.9 GiB of 10.67 GiB" in lines
     assert lines[-1] == "  apply: ./scripts/install/atlas-llama-macos.sh"
+
+
+def test_the_fit_report_on_a_mac_with_the_docker_only_setup_names_compose(monkeypatch, tmp_path, capsys):
+    an_install(monkeypatch, tmp_path, [tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)])
+    (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=m.gguf\nATLAS_BACKEND=vulkan\n")
+
+    assert tier.main(["fit", "--write"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1] == "  apply: atlas compose up -d llama-server --no-deps --force-recreate"
 
 
 # An 8-layer, 4096-dim model with 8 K/V heads of 128 on every layer: 16384 K+V

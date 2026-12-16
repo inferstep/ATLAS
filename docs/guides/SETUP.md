@@ -181,7 +181,7 @@ If you'd rather do each step manually, use Method 1 below.
 
 | Requirement | Details |
 |-------------|---------|
-| **GPU** | 8 GB+ VRAM (16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
+| **GPU** | 10 GB+ VRAM for the models with a lens bundle (by estimate; an 8 GB card needs a smaller model of your own; 16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
 | **GPU drivers** | NVIDIA: proprietary drivers (`nvidia-smi` should show your GPU). AMD: `amdgpu-dkms` kernel driver (`/dev/kfd` must exist; `rocm-smi` should show your GPU). |
 | **Python 3.9+** | With pip, for the CLI. Method 2 runs the services on the host: Python 3.12+ |
 | **curl** | For downloading model weights |
@@ -760,6 +760,8 @@ The context is the total of all slots: 64K with 2 slots gives each slot 32K.
 
 The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
 
+The models with a lens bundle, Gemma 4 12B Q4_K_M and Qwen3.5-9B-Q6_K, need about 10 GB of graphics memory by estimate. An 8 GB card needs a smaller model of your own. When the model that `atlas init` offers does not fit by the estimate, `atlas init` prints a warning before the download and asks you to confirm. The default answer is No. `atlas init --yes` stops with exit code 1 and downloads nothing. `atlas init --skip-download` defaults to Yes, and it writes the settings for a model file of your own.
+
 ```bash
 atlas tier              # classify this host + show recommendations
 atlas tier list         # show all 5 tier definitions
@@ -789,7 +791,7 @@ or model registry default changes; after a wizard run, `atlas tier fit
 
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|
-| GPU VRAM | 8 GB | 16 GB | See tier table above |
+| GPU VRAM | 10 GB by estimate for the models with a lens bundle (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
 | System RAM | 12 GB | 16 GB+ | PyTorch runtime + container overhead |
 | Disk | 20 GB | 25 GB | Model (4.4–23 GB depending on tier) + container images (5–8 GB) + working space |
 | CPU | 4 cores | 8+ cores | V3 pipeline is CPU-intensive during repair phases |

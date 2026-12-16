@@ -36,6 +36,7 @@ import struct
 from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional, Tuple
 
+from atlas import compose
 from atlas.gguf import read_gguf_kv
 # Canonical resolver; imported under the module-local name so tests can
 # pin the root with monkeypatch.setattr(fit, "_atlas_root", ...).
@@ -56,6 +57,9 @@ RESERVE_GIB = 1.9          # CUDA context + graphs + embeddings + fragmentation
                            # the calibration host)
 WEIGHTS_OVERHEAD = 1.02    # mmap rounding / tensor alignment
 PER_SLOT_MIN = 8192        # below this a slot can't hold prompt + generation
+# KV cache, compute part and reserve of one slot of 8192 tokens, rounded up.
+# The setup wizard adds it to a model's file size to estimate the memory it needs.
+ONE_SLOT_OVERHEAD_GIB = 3.0
 PER_SLOT_CAP = 32768       # diminishing returns past this for ATLAS workloads
 DEFAULT_SLOTS = 2          # the release configuration: two slots of 32,768 tokens
 # The share of a Mac's memory that Metal lets the GPU use: the lowest share of
@@ -529,10 +533,10 @@ def _emit_fit_report(model: str, meta: GGUFMeta, gpu, result: FitResult,
             _safe_print(f"  note: that is the ATLAS install's .env — NOT "
                         f"{cwd_root}/.env. docker compose reads the .env "
                         f"next to the docker-compose.yml it runs from.")
-        if gpu.vendor == "apple":
+        if compose.resolve_backend(_atlas_root()) == "metal":
             _safe_print("  apply: ./scripts/install/atlas-llama-macos.sh")
         else:
-            _safe_print("  apply: docker compose up -d llama-server --no-deps "
+            _safe_print("  apply: atlas compose up -d llama-server --no-deps "
                         "--force-recreate")
     else:
         _safe_print("  (re-run with --write to update .env)")
