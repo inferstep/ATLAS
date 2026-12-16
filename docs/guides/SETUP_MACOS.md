@@ -15,7 +15,7 @@ The hybrid keeps the rest of ATLAS unchanged from the Linux + CUDA/ROCm path whi
 |---|---|---|
 | macOS 14+ (Sonoma or newer; the maintainer-verified configuration — see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md)) | Metal API requirements; earlier versions may work but are untested | System Settings → Software Update |
 | Apple Silicon (M1/M2/M3/M4) | Metal GPU backend | `uname -m` should print `arm64` |
-| 16 GB unified memory | medium tier minimum (Gemma 4 12B Q4_K_M or Qwen3.5-9B Q6_K, + KV cache) | 32 GB+ recommended for full context |
+| 16 GB unified memory | medium tier minimum (Gemma 4 12B Q4_K_M or Qwen3.5-9B Q6_K, + KV cache) | 24 GB+ recommended for more headroom |
 | Xcode Command Line Tools | cmake, git, metal-cpp headers | `xcode-select --install` |
 | Homebrew | brew package manager | https://brew.sh |
 | pipx | install atlas CLI in an isolated venv (Homebrew Python enforces PEP 668, plain `pip install` is blocked) | `brew install pipx` (the setup script handles this automatically) |
@@ -251,10 +251,12 @@ If that fails, update Docker Desktop to 4.x or newer.
 
 ### llama-server fails to load model: `unable to allocate Metal buffer`
 
-Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the memory as the GPU budget. Run `atlas tier fit --write`, then start the launcher again. If the model does not fit, use a smaller one. These sizes are estimates:
+Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the memory as the GPU budget. Run `atlas tier fit --write`, then start the launcher again. If the model does not fit, use one of these:
 
-- 16 GB Mac: Gemma 4 12B Q4_K_M (6.6 GB), which `atlas init` selects, or Qwen3.5-9B Q6_K (6.9 GB)
-- 24 GB Mac or larger: the same two models, with room for more context
+- 16 GB Mac: Gemma 4 12B Q4_K_M (6.6 GiB file), which `atlas init` selects, or Qwen3.5-9B Q6_K (6.9 GiB file). Both have little headroom: close other large programs first
+- 24 GB Mac or larger: the same two models, with more headroom and a larger batch
+
+The engine needs more memory than the size of the file. On a 16 GB Mac, the budget is 10.67 GiB. `atlas tier fit` estimates 10.1 GiB for Gemma 4 and 10.6 GiB for Qwen3.5, with two slots of 32,768 tokens.
 
 Only a model with its own Lens bundle runs agent work out of the box;
 `atlas model list` shows which ones have one. For any other model, build
