@@ -3,6 +3,7 @@
 The bare OpenCode client delivered 18 of 48 runs (37.5%) on the frozen development split. The target was 10 through 28 deliveries.
 The split contains eight short, eight medium, and eight long tasks. Four long tasks use three messages in one client session.
 Both seeds produced valid records for every selected task. No selected task was a quick pass. The median run took 3.79 minutes.
+On 2026-12-16, 12 tasks with a starting test joined these 24 tasks. [Twelve new tasks with a starting test](#twelve-new-tasks-with-a-starting-test) gives their numbers.
 
 | Selected tasks | Runs | Valid | Delivered | Share of valid runs |
 | --- | ---: | ---: | ---: | ---: |
@@ -211,6 +212,59 @@ Later bookings verified the engine process on the card and checked the size of b
 | `gpu-HXWXBX` | 5,597 | 1.5547 |
 | `gpu-UM8MQ9` | 1,074 | 0.2983 |
 | **Total** | **36,512** | **10.1422** |
+
+## Twelve new tasks with a starting test
+
+[Issue #1181](https://github.com/inferstep/ATLAS/issues/1181) asks for 12 new development tasks. Each one starts with a test that the model can run.
+The [task specification](../project/task-specification-4.0.md#new-development-tasks) gives the reason and the rules.
+Isaac started this work before Gate G2, on 2026-12-16. [ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md) describes the gates.
+
+Eight tasks are session scripts of three or four messages in the long group. Four are medium single requests. The limits of each group did not change.
+The 24 first tasks did not change, and the tags v1 and v2 did not move.
+
+| Input | Identifier |
+| --- | --- |
+| Private tag | `phase0-development-split-v3` |
+| Private commit | `3f149fde8dfa847a09e1bcf5a24fccbdff56c567` |
+| Suite SHA-256, 36 tasks | `daf28a260f3940df016f7cc8766f261c3f6487206f815ed31f3a51ace0465d00` |
+| Evaluation harness commit | `4dfa693216bbd71ad069fe9aa81ec1a4f75f09db` |
+
+The images, the engine, the model file and the settings are those of the [V1 registration](4.0/candidate-path-v1.md).
+The engine and the model file are not those of the first calibration above, so do not compare the delivered shares of the two groups of tasks.
+
+| Control | Tasks | Required result | Result as required |
+| --- | ---: | --- | ---: |
+| Reference solution | 36 | Pass | 36 |
+| Wrong answer | 36 | Fail | 36 |
+| Untouched starting workspace | 36 | Fail | 36 |
+| Starting test on the reference solution, in the client image with no network | 12 | Exit status 0 | 12 |
+| Each whole number of the reference written with a decimal point | 12 | Pass | 12 |
+| One number changed by one | 12 | Fail | 12 |
+| One number written as text | 12 | Fail | 12 |
+
+The bare OpenCode client ran each new task with seeds 1 and 2. It delivered 10 of 24 runs (41.7%). The target was 5 through 14 deliveries.
+No new task was a quick pass. The median run took 4.79 minutes.
+
+| New tasks | Runs | Valid | Delivered | Share of valid runs |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 8 | 8 | 3 | 37.5% |
+| Long, all session scripts | 16 | 16 | 7 | 43.8% |
+| All | 24 | 24 | 10 | 41.7% |
+
+The first round ran 24 runs, and 23 were valid. In the other run, three replies in a row reached the output limit, and the client ended with an error.
+The rule for missing measurements applied: no second try of the seed. A new medium task replaced that task, and the second round ran its two runs.
+The table counts the 12 tasks of the tag. The records of the 11 other tasks keep the suite fingerprint of the first round,
+`9c518b661f7cd5c771161d9d5e79c6fb6aa19c7a645c09ed199135fdf78bd7fa`. The files of these tasks did not change.
+No task was selected or changed because of its number of failed client checks.
+
+| Booking | Seconds | GPU hours |
+| --- | ---: | ---: |
+| `gpu-3K2FMT` | 6,388 | 1.7744 |
+| `gpu-8XV22F` | 1,092 | 0.3033 |
+| `gpu-DUY2V2` | 674 | 0.1872 |
+| **Total** | **8,154** | **2.2650** |
+
+The cap for this work was 6 GPU hours. The total under [Resource use](#resource-use) does not include these bookings.
 
 ## Scope
 
