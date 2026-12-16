@@ -109,6 +109,9 @@ def _choose(prompt: str, choices: List[str], default: str,
 
 
 # ---------------------------------------------------------------------------
+# The bearer-token file that setup writes into the secrets folder.
+_API_KEYS_FILE = "api-keys.json"
+
 # Backend mapping — vendor → llama.cpp backend → docker image tag suffix
 # ---------------------------------------------------------------------------
 
@@ -795,9 +798,9 @@ def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
     on existing parent dir without --yes (security guardrail — the user
     might have intentionally chmod'd it for a multi-user setup)."""
     secrets_dir = os.path.join(atlas_root, "secrets")
-    keys_path = os.path.join(secrets_dir, "api-keys.json")
+    keys_path = os.path.join(secrets_dir, _API_KEYS_FILE)
 
-    if not _prepare_secrets_dir(secrets_dir, "api-keys.json", args, color):
+    if not _prepare_secrets_dir(secrets_dir, _API_KEYS_FILE, args, color):
         return keys_path, None
 
     if args.dry_run:
@@ -1020,7 +1023,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
 
     # Check both folders first: after a refusal, the settings stay as they were and the same command works again.
     if not args.dry_run:
-        if not _prepare_secrets_dir(os.path.join(atlas_root, "secrets"), "api-keys.json", args, color):
+        if not _prepare_secrets_dir(os.path.join(atlas_root, "secrets"), _API_KEYS_FILE, args, color):
             _safe_print(f"  {red}Setup incomplete: api-keys.json was not written.{reset}")
             return 1
         endpoint_key.prepare_directory(key_path.parent)
