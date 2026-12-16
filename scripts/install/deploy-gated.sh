@@ -33,11 +33,6 @@ ALL="llama-server geometric-lens v3-service sandbox atlas-proxy"
 fail() { echo "NOT DEPLOYED: $*"; exit 1; }
 cid() { local service=$1; docker compose ps -a -q "$service" 2>/dev/null | head -1; }
 image_of() { local service=$1; docker inspect -f '{{.Image}}' "$(cid "$service")" 2>/dev/null || true; }
-port() {  # .env key, default
-  local v
-  v=$(grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"')
-  echo "${v:-$2}"
-}
 
 echo "=== deploying $SHA (last deployed: ${PREV_SHA:-none}) ==="
 git log --oneline -1
@@ -154,33 +149,32 @@ cat "$RUNNING"
 
 # --- the running stack does what this commit does ----------------------------
 echo "=== post-deploy checks ==="
-PROXY=$(port ATLAS_PROXY_PORT 8090) V3=$(port ATLAS_V3_PORT 8070) \
-LENS=$(port ATLAS_LENS_PORT 8099) SANDBOX=$(port ATLAS_SANDBOX_PORT 30820) \
 python3 - <<'PY' || fail "a post-deploy check failed"
-import json, os, sys, urllib.request
+import json, sys, urllib.request
+from atlas.compose import service_port
 
-def get(port, path):
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20) as r:
+def get(service, path):
+    with urllib.request.urlopen(f"http://127.0.0.1:{service_port(service, '.')}{path}", timeout=20) as r:
         return r.status, json.loads(r.read() or b"null")
 
 def syntax(code, language, filename):
     body = json.dumps({"code": code, "language": language, "filename": filename}).encode()
-    req = urllib.request.Request(f"http://127.0.0.1:{os.environ['SANDBOX']}/syntax-check",
+    req = urllib.request.Request(f"http://127.0.0.1:{service_port('sandbox', '.')}/syntax-check",
                                  data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.loads(r.read())
 
 def proxy_upstreams():
-    _, d = get(os.environ["PROXY"], "/health")
+    _, d = get("proxy", "/health")
     return d.get("status") == "ok", d
 
 def v3_health():
-    code, d = get(os.environ["V3"], "/health")
+    code, d = get("v3", "/health")
     return code == 200, d
 
 def lens_is_this_commit():
     # The pattern cache was removed; its routes must be gone from the lens.
-    _, spec = get(os.environ["LENS"], "/openapi.json")
+    _, spec = get("lens", "/openapi.json")
     paths = sorted(spec.get("paths", {}))
     return not any("/patterns" in p for p in paths), paths
 

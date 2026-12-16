@@ -23,14 +23,13 @@ write_out_home_folder_in_env_file() {
     sed -i --follow-symlinks -E "s#^(ATLAS_[A-Z0-9_]+=[\"']?)(~|[$]HOME|[$][{]HOME[}])/#\1$(target_home_dir)/#" .env
 }
 
-# Read a key's value from ./.env (first match, raw text after `=`).
+# Read a key's value from ./.env with the parser of the atlas commands. An absent key reads as empty.
+# -B: the install can run as root, and root must not leave cache files in the user's checkout.
 env_file_value() {
-    # `|| true`: under `set -euo pipefail`, an absent key would otherwise
-    # exit the whole script when the result is captured in a bare
-    # assignment (grep's 1 fails the pipeline) — an absent key must read
-    # as empty, not fatal. Broke every install-matrix distro when
-    # persist_backend_selection queried the commented-out ATLAS_BACKEND.
-    grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2- || true
+    python3 -B -c 'import sys
+from atlas import compose
+print(compose.read_env_file(".").get(sys.argv[1], ""))' "$1" \
+        || die "Could not read .env. Install Python 3.9 or later, then run this again."
 }
 
 # ATLAS moved from itigges22/ATLAS to inferstep/ATLAS, and releases after
@@ -45,10 +44,8 @@ migrate_legacy_ghcr_owner() {
     local owner tag
     [[ -z "${ATLAS_GHCR_OWNER:-}" ]] || return 0
     owner=$(env_file_value ATLAS_GHCR_OWNER)
-    owner="${owner//[\"\']/}"
     [[ "$owner" == "itigges22" ]] || return 0
     tag=$(env_file_value ATLAS_IMAGE_TAG)
-    tag="${tag//[\"\']/}"
     if [[ "${tag:-latest}" =~ ^v?[0-9]+(\.[0-9]+)*([.-].*)?$ ]]; then
         log_info "Keeping ATLAS_GHCR_OWNER=itigges22: ATLAS_IMAGE_TAG=${tag} pins a release from before the move. \`atlas upgrade\` moves it with the next release."
         return 0
@@ -98,9 +95,8 @@ ensure_default_model_selected() {
     # advertised fully-automatic flow actually completes. An existing
     # non-empty selection is respected.
     # The values are a copy of for_tier("medium") in
-    # atlas/commands/model_registry.py, because this step runs before python3
-    # is checked. tests/infrastructure/bootstrap/test_bootstrap_default_model.py
-    # keeps them equal.
+    # atlas/commands/model_registry.py.
+    # tests/infrastructure/bootstrap/test_bootstrap_default_model.py keeps them equal.
     local default_model_file="gemma-4-12b-it-Q4_K_M.gguf"
     local default_model_name="gemma-4-12b-it-Q4_K_M"
     local default_model_display="gemma-4-12b-it-Q4_K_M"
@@ -542,23 +538,16 @@ wait_for_healthy() {
 # this step trains one locally and degrades to no steering on failure.
 
 load_atlas_keys_from_env_file() {
-    # This step reads ATLAS_* keys (models dir, model file/name, ports,
-    # image tag) that live in the install's .env, not this process's
-    # environment. Load them the same way scripts/install/download-models.sh
-    # does: values already set in the environment win, .env fills gaps.
-    local env_file="$1"
-    if [[ -f "$env_file" ]]; then
-        local key value
-        while IFS='=' read -r key value; do
-            [[ "$key" =~ ^ATLAS_[A-Z0-9_]+$ ]] || continue
-            # Strip surrounding quotes from value
-            value="${value%\"}"; value="${value#\"}"
-            value="${value%\'}"; value="${value#\'}"
-            if [[ -z "${!key:-}" ]]; then
-                export "$key=$value"
-            fi
-        done < <(grep -E '^[A-Z][A-Z0-9_]+=' "$env_file")
-    fi
+    # This step reads these settings from its environment. A value that the
+    # shell already sets wins, and .env fills the gaps.
+    local key value
+    for key in ATLAS_IMAGE_TAG ATLAS_GHCR_OWNER ATLAS_MODELS_DIR \
+               ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_LLAMA_PORT; do
+        if [[ -z "${!key:-}" ]]; then
+            value=$(env_file_value "$key")
+            export "$key=$value"
+        fi
+    done
 }
 
 make_asa_prompt_files() {
@@ -639,7 +628,7 @@ build_asa_steering_vector() {
         return
     fi
 
-    load_atlas_keys_from_env_file "$ATLAS_INSTALL_DIR/.env"
+    load_atlas_keys_from_env_file
 
     # ASA extraction runs the model through llama-cvector-generator — a
     # GPU job. Dispatch per detected vendor; skip cleanly when there is

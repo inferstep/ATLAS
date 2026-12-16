@@ -217,3 +217,14 @@ def test_the_default_folder_leaves_the_docker_command_as_it_is(tmp_path):
     done = run_step(tmp_path, before="DOCKER_PREFIX=sudo", after='echo "[$DOCKER_PREFIX][${ATLAS_SECRETS_DIR-unset}]"')
 
     assert done.stdout.splitlines()[-1] == "[sudo][unset]"
+
+
+def test_an_install_without_python_stops_and_does_not_change_env(tmp_path):
+    (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=mine.gguf\n")
+    script = f"{STUBS}{shell_function('env_file_value')}\n{shell_function('ensure_default_model_selected')}\nensure_default_model_selected"
+
+    done = subprocess.run(["/bin/bash", "-euc", script], cwd=tmp_path, env={"PATH": "/nowhere"}, capture_output=True, text=True)
+
+    assert done.returncode == 1
+    assert "Install Python 3.9 or later" in done.stderr
+    assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=mine.gguf\n"
