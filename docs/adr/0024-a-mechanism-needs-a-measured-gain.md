@@ -32,7 +32,9 @@ the verifier.
 3. The written result is one of four:
    - Gain: the primary measure passes its test, and delivery is not below. The mechanism joins the
      accepted configuration.
-   - Harm: delivery is below by the registered test, and the count rule gives four tasks or more. This is a negative result. Its cause is searched, as described below.
+   - Harm: delivery is below by the registered test, and the mechanism acted in four or more tasks,
+     in delivered or undelivered runs. This is a negative result. Its cause is searched, as
+     described below.
    - No difference: each other case. This is a negative result. Its cause
      is searched, as described below.
    - Not tested: the count of the registered run rules gives fewer than four tasks. The outcome is
