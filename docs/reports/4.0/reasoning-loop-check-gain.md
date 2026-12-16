@@ -1,6 +1,7 @@
 # Registration of the gain round of the reasoning loop check
 
 Registered on 2026-12-13, before the first run. The rule on this page is frozen before the first run. This page holds no result.
+Changed on 2026-12-15, before the first run with a grade: the model file, then the machine.
 [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 8, section 8.8, row 2.5c of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -92,9 +93,9 @@ The settings are those of the table in the [registration of the Level 1 check](l
 | Suite | `phase0-development-split-v2`, commit `9f3909650952c2444dab0735cdc30e59cf4d6619`, all 24 tasks. SHA-256 of `suite.json`: `e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde` |
 | Client | OpenCode 2.2.7, image ID `sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db` |
 | Grader | Image ID `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
-| Model | Gemma 4 12B IT, Q4_K_M, alias `default`, steering off. SHA-256 of the file: `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e` |
+| Model | Gemma 4 12B IT, Q4_K_M, alias `default`, steering off. File `gemma-4-12b-it-Q4_K_M.gguf` of `unsloth/gemma-4-12b-it-GGUF` at revision `fc034cfff751157913579611efad8462ac1be606`, 7,121,861,440 bytes. SHA-256 of the file: `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` |
 | Engine | Stock llama.cpp v1.1.1, commit `1579b02545274244eb159d204218d8dfab37baf0`, image `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` |
-| Engine settings | Development RTX 5060 Ti, stock attention, 16-bit key and value caches, batch and microbatch 1,024, eight context checkpoints for each slot, slot saving on |
+| Engine settings | RTX 5060 Ti with 16 GB in the rented machine of the [machine note](#machine), stock attention, 16-bit key and value caches, batch and microbatch 1,024, eight context checkpoints for each slot, slot saving on |
 | Host prompt cache | Off (`LLAMA_ARG_CACHE_RAM=0`) |
 | Engine container | Memory limit 10 GiB, no limit on locked memory |
 | Slots and output | Two slots of 32,768 tokens. Output limit 4,096 tokens |
@@ -102,6 +103,34 @@ The settings are those of the table in the [registration of the Level 1 check](l
 | Medium task | 16 model calls and 155,000 tokens |
 | Long task | 30 model calls and 340,000 tokens |
 | Isolation | A new client container and a new work folder for each run. The harness erases both engine slots before each run |
+
+Note of 2026-12-15: the Model row now names the selected file.
+Before this date the row named the superseded file, SHA-256 `b755a8cdd435e972c50958d04a6818d30bb8c5a03550b64ba5a7d1c4cd1dc18e`.
+
+- The [second replay of the Python writes](python-write-replay-repeat.md) has the outcome EXPLAINS MOST.
+  The superseded file is an established cause of Python writes that do not parse.
+- The [model file selection](model-file-selection.md) selected the new file for the next registered tests.
+
+### Machine
+
+Note of 2026-12-15: the full round, with both arms, runs on one rented machine and not on the development server.
+The reason is time: other registered tests use the card of the development server.
+
+| Item | Value |
+| --- | --- |
+| Machine | Rented virtual machine at Vast.ai, host id 721705, machine id 154320 |
+| Card | One RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+
+- The [check of the rented machine](rented-gpu-worker-check.md) gave the result IDENTICAL.
+  It compared 28 replies with those of the development server, and 0 replies were different.
+- The times of this round are descriptive. Do not compare them with times of the development server.
+- A booking on this machine is one start of the booking script with a fixed number of minutes. All bookings count against the GPU cap.
+- One attempt started on the development server on 2026-12-15 and was stopped after 3 minutes, before the harness wrote its row.
+  It has no grade. It is a stopped attempt, and its time counts against the GPU cap.
+- If the machine is lost after the first run with a grade, the round does not continue on a different machine without a new dated note.
+
+No other fixed setting, rule, seed or run order changes.
 
 In each booking, compare the engine build, the image, the flags and the slots with this table before the first run.
 
