@@ -38,7 +38,6 @@ type ChatCompletions struct {
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
 	ReasoningLoops    bool              // Stop a streamed reply whose reasoning text repeats, and repair it on the same path.
-	SilentChecks      bool              // Stop a streamed reply that generates tokens and sends no chunk, and repair it as a loop.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
@@ -138,7 +137,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.endWithoutSession(id, key, wait, "client_gone")
 		return
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks || h.ReasoningLoops || h.SilentChecks) {
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks || h.ReasoningLoops) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}
