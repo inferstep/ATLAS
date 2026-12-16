@@ -520,6 +520,10 @@ load_atlas_keys_from_env_file() {
             # Strip surrounding quotes from value
             value="${value%\"}"; value="${value#\"}"
             value="${value%\'}"; value="${value#\'}"
+            # ~ or $HOME at the start of a path is the home folder of the user who owns the install.
+            if [[ "$value" == \~/* || "$value" == \$HOME/* || "$value" == \$\{HOME\}/* ]]; then
+                value="$(target_home_dir)/${value#*/}"
+            fi
             if [[ -z "${!key:-}" ]]; then
                 export "$key=$value"
             fi

@@ -44,6 +44,7 @@ log_ok() { :; }
 log_skip() { :; }
 log_warn() { echo "warning: $*"; }
 compose_files_args() { :; }
+target_home_dir() { echo "$PWD"; }
 run_as_target() {
     echo positive > models/_asa_positive.txt
     echo negative > models/_asa_negative.txt
@@ -63,8 +64,11 @@ build_asa_steering_vector
     )
 
 
-def test_the_build_installs_the_vector_and_its_model_name(tmp_path: Path):
-    (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=weights.gguf\nATLAS_MODEL_NAME=test-model\n")
+# The stub of target_home_dir gives tmp_path, so each setting names the same folder.
+@pytest.mark.parametrize("models_dir", ["./models", "~/models", "$HOME/models"])
+def test_the_build_installs_the_vector_and_its_model_name(tmp_path: Path, models_dir: str):
+    (tmp_path / ".env").write_text(
+        f"ATLAS_MODELS_DIR={models_dir}\nATLAS_MODEL_FILE=weights.gguf\nATLAS_MODEL_NAME=test-model\n")
     models = tmp_path / "models"
 
     done = run_steering_build(tmp_path, generator_exit=0)

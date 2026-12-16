@@ -103,6 +103,15 @@ def test_read_env_file_expands_variables_as_compose_does(tmp_path, monkeypatch):
         "PLAIN": "/home/user/a", "DOUBLE": "/home/user/b", "SINGLE": "$HOME/c", "UNSET": "$NOT_SET/d"}
 
 
+def test_read_env_file_expands_the_home_folder(tmp_path, monkeypatch):
+    """Compose does this for a folder that it mounts, with and without quotes."""
+    monkeypatch.setenv("HOME", "/home/user")
+    (tmp_path / ".env").write_text("PLAIN=~/a\nQUOTED='~/b'\nINSIDE=./~/c\nOTHER_USER=~bob/d\n")
+
+    assert compose.read_env_file(str(tmp_path)) == {
+        "PLAIN": "/home/user/a", "QUOTED": "/home/user/b", "INSIDE": "./~/c", "OTHER_USER": "~bob/d"}
+
+
 # Order: an explicit URL variable, then the port variable, then the port in
 # .env (passed as `values` or read from the file), then the default port.
 @pytest.mark.parametrize(

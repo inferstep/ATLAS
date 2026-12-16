@@ -28,7 +28,7 @@ and falls through. The CLI applies this order
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ATLAS_MODELS_DIR` | `./models` | Host path to directory containing GGUF model weights |
+| `ATLAS_MODELS_DIR` | `./models` | Host path to directory containing GGUF model weights. `~/` at the start is your home folder. When you run Docker with `sudo`, write the full path: Compose then uses the home folder of root. |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename (must exist in ATLAS_MODELS_DIR) |
 | `ATLAS_MODEL_NAME` | **required** | Selected model identifier; normally the filename without `.gguf`. `.env` must set it; the proxy, the V3 service and the CLI fall back to `local-model` if unset; the lens does not. |
 | `ATLAS_CTX_SIZE` | `65536` | Context window size in tokens, TOTAL across all parallel slots (mapped to `CONTEXT_LENGTH` inside the llama container). Sized per model + GPU by `atlas tier fit --write`. |
