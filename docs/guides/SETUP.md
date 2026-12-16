@@ -787,8 +787,7 @@ stays fully on-GPU (`atlas tier fit --write` applies the result to
 for pre-download sizing guidance.
 
 The medium tier is the ATLAS development target — `atlas-bootstrap.sh`
-defaults to its model; context and slots stay at the `.env.example` values
-(`ATLAS_CTX_SIZE=65536`, 2 slots) until you run `atlas tier fit --write`. For other tiers, run
+defaults to its model. When `.env` has the default layout (`ATLAS_CTX_SIZE=65536` and no slot, cache or batch setting), the install sizes the engine for your model and graphics card before it starts the containers. A layout that you set in `.env` stays. When no graphics memory is found or nothing fits, the install prints a warning and keeps the default layout: 65536 tokens of context and 2 slots. For other tiers, run
 **`atlas init`** (the first-run wizard) after the bootstrap
 completes. It probes hardware via `atlas tier`, picks the right model
 from the registry, downloads it with SHA verification, and rewrites
