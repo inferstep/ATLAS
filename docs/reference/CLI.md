@@ -777,6 +777,14 @@ the largest quant file size that *would* fit and exits 1. The server runs with
 `--fit off`, so an oversized config refuses to start rather than demoting
 layers to CPU.
 
+In a hybrid model such as Qwen3.5, only some layers have a KV cache. The fit
+counts the KV cache only for those layers.
+
+On a Mac, the GPU shares the memory with macOS. The budget is two thirds of the
+memory: 10.67 GiB on a 16 GB Mac. The GPU line of the report shows the full memory.
+To apply the result on a Mac, stop the native llama-server with Ctrl-C. Then start
+it again with `./scripts/install/atlas-llama-macos.sh`.
+
 Run it whenever `ATLAS_MODEL_FILE` or the GPU changes; `atlas onboard` prints
 the recommendation and flags a stale `.env`. For the full VRAM-budget
 derivation see [ARCHITECTURE.md](ARCHITECTURE.md); for pre-download sizing see

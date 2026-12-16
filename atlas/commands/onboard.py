@@ -441,7 +441,7 @@ def _print_runtime_fit(model_path: str, env: Dict[str, str], color: bool) -> Non
             meta = fit_mod.read_gguf_meta(model_path)
             # Compare like-for-like: fit at the slot count .env is sized for.
             slots = _env_slots(env)
-            res = fit_mod.fit_runtime_knobs(meta, gpu.vram_gb,
+            res = fit_mod.fit_runtime_knobs(meta, fit_mod.gpu_budget_gib(gpu),
                                             slots=max(1, slots))
             if res.fits:
                 _safe_print(f"  fit: ctx {res.ctx_total} ({res.per_slot}/slot "
