@@ -350,7 +350,7 @@ Freeze and registration:
 
 The task rules of this subsection apply to the 12 new development tasks of [issue #1181](https://github.com/inferstep/ATLAS/issues/1181). The 24 first development tasks and the candidate pool of the confirmation split do not change.
 
-The development split cannot show the gain of a mechanism that uses test results. None of the 24 first development tasks starts with a test that the model can run. In the candidate pool of the confirmation split, 198 of the 200 candidate tasks do. Both numbers come from [Count 6 of the client evidence count](../reports/4.0/client-evidence-count.md#count-6-starting-workspaces-with-a-test).
+The 24 first development tasks cannot show the gain of a mechanism that uses client check results. None of them starts with a test that the model can run. In the candidate pool of the confirmation split, 198 of the 200 candidate tasks do. Both numbers come from [Count 6 of the client evidence count](../reports/4.0/client-evidence-count.md#count-6-starting-workspaces-with-a-test).
 
 Each of the 12 new tasks must meet these rules:
 
@@ -361,17 +361,17 @@ Each of the 12 new tasks must meet these rules:
 5. The test is not the check. It holds no expected value that only the check has.
 6. The authors do not read a task of the confirmation split. They use this guide and the published counts only.
 
-A report on a mechanism that uses test results follows these rules:
+A report on a mechanism that uses client check results follows these rules. Two such mechanisms are known: the candidate step (issues [#1192](https://github.com/inferstep/ATLAS/issues/1192) and [#1196](https://github.com/inferstep/ATLAS/issues/1196), experiment V1) and the turn verifier (issue [#1152](https://github.com/inferstep/ATLAS/issues/1152)). A failed client check is a failed check of definition D3 in the [count page](../reports/4.0/client-evidence-count.md#definitions). It is not the check of a task.
 
-1. The report names the two known mechanisms: the candidate step (issues [#1192](https://github.com/inferstep/ATLAS/issues/1192) and [#1196](https://github.com/inferstep/ATLAS/issues/1196), experiment V1) and the turn verifier (issue [#1152](https://github.com/inferstep/ATLAS/issues/1152)).
-2. The report gives these numbers apart for the 24 first tasks and for the 12 new tasks. For each arm, it gives:
+1. The report gives these numbers apart for the 24 first tasks and for the 12 new tasks. For each arm, it gives:
    - the delivered runs;
-   - the runs with a failed test;
-   - the undelivered runs with a failed test that was not repaired.
+   - the runs with a failed client check;
+   - the undelivered runs with a failed client check that was not repaired.
 
    These numbers describe the runs. They are not a second test.
-3. A result of "No difference" on the 24 first tasks alone does not decide such a mechanism. Those tasks start with no test that the model can run.
-4. This subsection changes no Phase 3 test, level, number of runs or result name. It changes no registration.
+2. A result of "No difference" on the 24 first tasks alone does not decide such a mechanism. Those tasks start with no test that the model can run.
+
+This subsection changes no Phase 3 test, level, number of runs or result name. It changes no registration.
 
 ## 8. Harness requirements
 
