@@ -752,9 +752,11 @@ which tier your hardware lands in and the exact `.env` values to use.
 |------|------|-------------------|--------:|------:|--------------|
 | **cpu** | n/a | [CPU-only install](#cpu-only) — Preview, smoke-test only | n/a | n/a | (no GPU) |
 | **small** | 8–12 GB | Qwen3.5 7B Q4_K_M (4.4 GB) | 8K | 1 | RTX 3060/4060 8GB, T4 |
-| **medium** | 12–20 GB | Gemma 4 12B Q4_K_M (6.6 GB) | 32K | 1 | RTX 4060/5060 Ti 16GB, 3080 Ti, 4070 Ti Super |
-| **large** | 20–32 GB | Qwen3.5 14B Q5_K_M (10.5 GB) | 32K | 2 | RTX 3090, 4090, 5090 24GB |
+| **medium** | 12–20 GB | Gemma 4 12B Q4_K_M (6.6 GB) | 64K | 2 | RTX 4060/5060 Ti 16GB, 3080 Ti, 4070 Ti Super |
+| **large** | 20–32 GB | Qwen3.5 14B Q5_K_M (10.5 GB) | 64K | 2 | RTX 3090, 4090, 5090 24GB |
 | **xlarge** | 32 GB+ | Qwen3.5 32B Q5_K_M (23 GB) | 64K | 2 | RTX 5090 32GB, A6000, A100, H100 |
+
+The context is the total of all slots: 64K with 2 slots gives each slot 32K.
 
 The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
 
@@ -777,7 +779,7 @@ for pre-download sizing guidance.
 
 The medium tier is the ATLAS development target — `atlas-bootstrap.sh`
 defaults to its model; context and slots stay at the `.env.example` values
-(`ATLAS_CTX_SIZE=131072`, 4 slots) until you run `atlas tier fit --write`. For other tiers, run
+(`ATLAS_CTX_SIZE=65536`, 2 slots) until you run `atlas tier fit --write`. For other tiers, run
 **`atlas init`** (the first-run wizard) after the bootstrap
 completes. It probes hardware via `atlas tier`, picks the right model
 from the registry, downloads it with SHA verification, and rewrites

@@ -265,8 +265,8 @@ def test_fit_json_reports_the_model_the_fit_and_its_env(monkeypatch, tmp_path, c
 
     report = json.loads(capsys.readouterr().out)
     assert report["model"] == str(tmp_path / "models" / "m.gguf")
-    assert report["fit"]["parallel"] == 4  # the default slot count
-    assert report["env"]["ATLAS_CTX_SIZE"] == "65536"
+    assert report["fit"]["parallel"] == 2  # the default slot count
+    assert report["env"]["ATLAS_CTX_SIZE"] == "32768"
     assert "wrote" not in report
     assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=m.gguf\n"
 
@@ -277,7 +277,7 @@ def test_fit_json_write_names_the_env_file_it_wrote(monkeypatch, tmp_path, capsy
     assert tier.main(["fit", "--json", "--write"]) == 0
 
     assert json.loads(capsys.readouterr().out)["wrote"] == str(tmp_path / ".env")
-    assert "ATLAS_CTX_SIZE=65536" in (tmp_path / ".env").read_text().splitlines()
+    assert "ATLAS_CTX_SIZE=32768" in (tmp_path / ".env").read_text().splitlines()
 
 
 def test_a_json_no_fit_has_no_env_and_writes_nothing(monkeypatch, tmp_path, capsys):
@@ -302,11 +302,11 @@ def test_the_fit_report_shows_the_budget_the_fit_and_how_to_write_it(monkeypatch
         "atlas tier fit — m.gguf",
         f"  arch fixture | 2 layers | 256-dim | head_dim 64 | {note}",
         "  GPU: test GPU (24.0 GiB)",
-        "  budget: weights 0.0 + KV 0.01 + compute 0.4 + reserve 1.9 GiB of 24.0 GiB",
-        "  fit: ctx 65536 (16384/slot × 4), KV f16, ubatch 512",
+        "  budget: weights 0.0 + KV 0.0 + compute 0.4 + reserve 1.9 GiB of 24.0 GiB",
+        "  fit: ctx 32768 (16384/slot × 2), KV f16, ubatch 512",
         f"  note: {note}",
-        "    ATLAS_CTX_SIZE=65536",
-        "    ATLAS_PARALLEL_SLOTS=4",
+        "    ATLAS_CTX_SIZE=32768",
+        "    ATLAS_PARALLEL_SLOTS=2",
         "    ATLAS_KV_TYPE_K=f16",
         "    ATLAS_KV_TYPE_V=f16",
         "    ATLAS_UBATCH=512",
@@ -314,6 +314,14 @@ def test_the_fit_report_shows_the_budget_the_fit_and_how_to_write_it(monkeypatch
         "  (re-run with --write to update .env)",
     ]
     assert (tmp_path / ".env").read_text() == "ATLAS_MODEL_FILE=m.gguf\n"
+
+
+def test_the_slots_help_gives_the_default_of_the_fit(capsys):
+    with pytest.raises(SystemExit):
+        tier.main(["--help"])
+
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert f"parallel slot count (default: {fit.DEFAULT_SLOTS})" in help_text
 
 
 @pytest.mark.parametrize("run_from, warned", [
@@ -333,7 +341,7 @@ def test_fit_write_warns_when_atlas_runs_from_another_deployment(monkeypatch, tm
     assert f"  wrote {tmp_path / 'link' / '.env'}" in out
     assert "  apply: docker compose up -d llama-server --no-deps --force-recreate" in out
     assert ("docker compose reads the .env next to the docker-compose.yml" in out) == warned
-    assert "ATLAS_CTX_SIZE=65536" in (tmp_path / ".env").read_text().splitlines()
+    assert "ATLAS_CTX_SIZE=32768" in (tmp_path / ".env").read_text().splitlines()
 
 
 # The geometry every header below starts from: 2 layers, 4096-dim, 32 heads.
