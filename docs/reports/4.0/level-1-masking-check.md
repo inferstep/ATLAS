@@ -1,6 +1,7 @@
 # Registration of the masking test on the lost tasks of the Level 1 check
 
 Registered on 2026-12-16, before the first run. This page holds no result.
+Changed on 2026-12-16 at 09:57 UTC, before the first scored run: [the round runs on a rented machine, and the hidden tests stay on the development server](#amendment-before-the-first-scored-run-a-rented-machine).
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 8, section 8.8, row 2.5d of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -89,6 +90,59 @@ the suite, the client, the grader, the engine, the engine settings, the slots, t
 - Only the 8 tasks run. The list of these tasks is private, because the development split is private.
 
 In each booking, compare the engine build, the image, the flags and the slots with these settings before the first run.
+
+## Amendment before the first scored run: a rented machine
+
+Added on 2026-12-16 at 09:57 UTC. No scored run of this test exists at this time.
+It changes no task, no seed, no arm, no run order, no decision rule and no limit.
+It changes two fixed settings: the place of the runs and the place of the grading.
+
+All three arms of this round run on one rented machine, not on the development server.
+The reason is the disk of the development server: its home file system is 89 % full, and a booking of an earlier round did not start for this cause.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, host id 79466, machine id 23867 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.205 dollars for each hour |
+
+- The [check of a rented machine](rented-gpu-worker-check.md) compared 28 replies of the first rented machine with the development server. All 28 were equal.
+- This machine answered the two proof requests of that check at 09:29 UTC. Both replies are equal to those of the development server.
+- The times of this round are descriptive. Do not compare them with times of the development server.
+- A booking on this machine is one start of the booking script with a fixed number of minutes. The stop signal comes at the end of these minutes.
+  Each booking counts against the GPU cap of 20 hours.
+- The preflight started on the development server at 09:00 UTC and was stopped after 122 seconds, before the harness wrote a row.
+  It has no grade. Its time counts against the GPU cap. The preflight group ran again on the rented machine: in arm B the log has masking lines, and in arm C it has none.
+- No key, token or secret of the project goes to the rented host. The endpoint keys are made on the machine.
+  The data is deleted before the machine is destroyed. A checked copy of the records stays on the development server.
+- If the machine is lost after the first scored run, the round does not continue on a different machine without a new dated amendment.
+- The result report also gives the cost of the machine in dollars, its hours and its price for each hour.
+
+### The hidden tests stay on the development server
+
+Control 5 of Part 7, section 7.8 of the plan says that the hidden tests never go to a rented card.
+The card makes the work folders, and a processor at home grades them. This round obeys that control as follows:
+
+- The rented machine gets the 8 tasks with no hidden test and no reference solution.
+  The two fields of the task file that give a part of an answer are empty, and the names of the obligations are numbers.
+- The check file on the machine tests nothing. At each point where the harness grades, it packs the work folder into the private record.
+- After the last run, the development server opens each packed folder and runs the hidden tests on its processor.
+  It uses the suite, the grader image and the grading functions of the registration.
+- No arm gets a grade during a run, so the later grading changes no input of the model.
+- The SHA-256 of `suite.json` on the machine is `5ce6b867ece267ca8578fe81090bda2cdd4ded1d92fabf2f35e9af5aad71c3aa`.
+  The rows for the registered calculation have the SHA-256 of the registered suite.
+- The first setup did not obey the control: the complete suite was on the machine from 09:26 to 09:43 UTC, and one preflight group used it.
+  It was deleted there before the first scored run, together with the grading output of that group.
+
+Three checks of this method passed before the first scored run:
+
+- The method graded the 48 final work folders that the Level 1 check stored for these 8 tasks in arms A and B.
+  Each field of a row that the grading writes is equal to the stored one. 31 folders pass the hidden tests and 17 fail.
+- For the task with 3 messages, 36 request labels are equal to the labels of the harness, at each message number.
+- The preflight group ran two times on the rented machine: with the registered suite, and then with the suite for the machine.
+  The 3 rows differ only in the start time and the duration. The grades of all 30 requests are equal.
 
 ## Start condition
 
