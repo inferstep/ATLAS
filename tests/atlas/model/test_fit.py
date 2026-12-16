@@ -495,13 +495,13 @@ def test_two_full_slots_of_the_default_model_fit_on_a_16_gb_mac(tmp_path):
     assert result.ubatch == 512
 
 
-def test_qwen_9b_with_one_slot_fits_a_10_gib_card_by_estimate_but_not_8_gib(tmp_path):
+def test_qwen_9b_with_one_slot_needs_its_file_size_plus_the_setup_overhead(tmp_path):
     meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
     meta.file_size = QWEN_9B_FILE_SIZE
     needed_gib = meta.file_size / GIB + fit.ONE_SLOT_OVERHEAD_GIB
 
     assert 8.0 < needed_gib <= 10.0
-    assert fit_runtime_knobs(meta, vram_gib=10.0, slots=1).fits
+    assert fit_runtime_knobs(meta, vram_gib=needed_gib, slots=1).fits
     assert not fit_runtime_knobs(meta, vram_gib=8.0, slots=1).fits
 
 
