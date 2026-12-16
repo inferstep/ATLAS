@@ -533,7 +533,7 @@ different KV geometry.
 **Fix:** size the runtime for this model + GPU and recreate the container:
 ```bash
 atlas tier fit --write
-docker compose up -d llama-server --no-deps --force-recreate
+atlas compose up -d llama-server --no-deps --force-recreate
 ```
 `atlas tier fit` reads the GGUF header and your GPU's VRAM and solves for the
 largest fully-on-GPU configuration (see [CLI.md § atlas tier fit](../reference/CLI.md#atlas-tier-fit)).

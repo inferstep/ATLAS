@@ -141,7 +141,7 @@ stops at the one step only you can do (the rebuild); the manual flow is:
    [TROUBLESHOOTING.md § What fits on my GPU?](TROUBLESHOOTING.md#what-fits-on-my-gpu)
    for pre-download sizing guidance.
 
-4. **Restart inference only**: `docker compose up -d llama-server --no-deps --force-recreate`.
+4. **Restart inference only**: `atlas compose up -d llama-server --no-deps --force-recreate`.
 
 5. **Confirm the engine recognizes the architecture.**
    `docker compose logs -f llama-server` — a healthy load ends in

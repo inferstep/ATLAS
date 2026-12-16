@@ -33,9 +33,9 @@ smallest GPU in the band." Users can always override in `.env` — the
 tier output is a recommendation, not a lock.
 
 Apple Silicon caveat: unified memory means the reported "VRAM" is total
-system RAM. Realistic GPU budget under load is ~70% (OS + apps eat the
-rest). Tier classification uses the raw unified-memory figure but the
-tier card flags the caveat.
+system RAM. `atlas tier fit` uses two thirds of it as the GPU budget (the
+OS and apps use the rest). Tier classification uses the raw unified-memory
+figure but the tier card flags the caveat.
 
 Invoke:
     atlas tier              # classify this host + show recommendations
@@ -267,9 +267,9 @@ def _read_apple_metal() -> List[GPUInfo]:
     """Detect Apple Silicon GPU via system_profiler. macOS-only.
 
     Apple Silicon has unified memory — the GPU shares the system RAM
-    pool. Reported "VRAM" is total system RAM. Realistic GPU budget
-    under load is ~70% (OS + browser + IDE eat the rest). The tier card
-    surfaces this caveat in its notes; this detector reports the raw
+    pool. Reported "VRAM" is total system RAM. `atlas tier fit` uses two
+    thirds of it as the GPU budget (the OS and apps use the rest). The
+    tier card surfaces this caveat in its notes; this detector reports the raw
     figure so downstream code makes the same tier classification
     decision as for dedicated-VRAM platforms.
 
@@ -626,8 +626,8 @@ TIERS: List[TierProfile] = [
         notes="Default ATLAS configuration. Two slots of 32,768 tokens "
               "with f16 KV left about 5.2 GiB free on an RTX 5060 Ti 16GB "
               "(Gemma 4 12B Q4_K_M). A 12 GB card can need less context: run "
-              "`atlas tier fit --write`. Apple Silicon: unified memory "
-              "means realistic GPU budget is ~70% of system RAM.",
+              "`atlas tier fit --write`. Apple Silicon: macOS uses the same "
+              "memory, so the fit uses two thirds of it as the GPU budget.",
     ),
     TierProfile(
         tier="large",
@@ -810,7 +810,7 @@ def classify(p: Probe) -> TierProfile:
 
     Apple Silicon unified memory: VRAM = total system RAM. A 16 GB MBP
     lands in `medium` tier on raw numbers, but the tier card's notes
-    field warns that realistic GPU budget is ~70% under load.
+    field warns that `atlas tier fit` uses two thirds as the GPU budget.
     """
     if not p.has_gpu or p.vram_gb <= 0:
         return TIERS[0]  # cpu
