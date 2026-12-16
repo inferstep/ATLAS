@@ -40,6 +40,9 @@ _SERVICES = {
     "v3":      ("ATLAS_V3_URL",        "ATLAS_V3_PORT",      "8070"),
 }
 
+# The `.env` line that names the host folder of the client key and the service token.
+KEY_FOLDER_SETTING = "ATLAS_SECRETS_DIR"
+
 
 def service_port(
     service: str,
@@ -61,10 +64,10 @@ def service_port(
     return port or default_port
 
 
-def secrets_dir(atlas_root: str) -> Path:
+def key_folder(atlas_root: str) -> Path:
     """The host folder that Compose mounts at /run/atlas-secrets: shell env > `.env` > <root>/secrets.
     As in Compose, an empty value in the shell hides `.env` and gives the default."""
-    folder = os.environ.get("ATLAS_SECRETS_DIR", read_env_file(atlas_root).get("ATLAS_SECRETS_DIR"))
+    folder = os.environ.get(KEY_FOLDER_SETTING, read_env_file(atlas_root).get(KEY_FOLDER_SETTING))
     return Path(atlas_root) / Path(folder or "secrets").expanduser()
 
 

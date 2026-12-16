@@ -638,9 +638,9 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         keys.update(_host_group_ids())
         keys["ATLAS_LLAMA_USER"] = f"{sandbox_uid}:{sandbox_gid}"
     # --reconfigure replaces .env: keep the folder that holds the keys of this install.
-    key_folder = compose.read_env_file(atlas_root).get("ATLAS_SECRETS_DIR")
+    key_folder = compose.read_env_file(atlas_root).get(compose.KEY_FOLDER_SETTING)
     if key_folder:
-        keys["ATLAS_SECRETS_DIR"] = key_folder
+        keys[compose.KEY_FOLDER_SETTING] = key_folder
 
     gpu_descr = (f"{selected_gpu.name} ({selected_gpu.vram_gb:.1f} GB VRAM)"
                  if selected_gpu else "none")
@@ -876,7 +876,7 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
     regenerates (restart services afterwards so they reload it). The
     value itself is never printed.
     """
-    secrets_dir = compose.secrets_dir(atlas_root)
+    secrets_dir = compose.key_folder(atlas_root)
     tok_path = os.path.join(secrets_dir, "service-token")
 
     if args.dry_run:

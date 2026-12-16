@@ -249,7 +249,7 @@ fi
 
 # Internal service auth: native path reads the checkout's token file
 # directly (no container mount). llama-server exempts /health.
-# The folder is the one of compose.secrets_dir in atlas/compose.py.
+# The folder is the one of compose.key_folder in atlas/compose.py.
 SECRETS_DIR="${ATLAS_SECRETS_DIR:-secrets}"
 if [[ "$SECRETS_DIR" == "$TILDE_PREFIX"* ]]; then
   SECRETS_DIR="$HOME/${SECRETS_DIR:2}"

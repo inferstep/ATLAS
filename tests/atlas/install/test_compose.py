@@ -173,20 +173,20 @@ def test_container_id_falls_back_when_service_down(tmp_path, monkeypatch):
     ],
     ids=["no-setting", "empty", "relative", "parent", "home", "absolute"],
 )
-def test_secrets_dir_is_the_folder_that_compose_mounts(tmp_path, monkeypatch, line, expected):
+def test_key_folder_is_the_folder_that_compose_mounts(tmp_path, monkeypatch, line, expected):
     root = tmp_path / "atlas"
     root.mkdir()
     (root / ".env").write_text(line.format(tmp=tmp_path) + "\n")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
 
-    assert compose.secrets_dir(str(root)) == tmp_path / expected
+    assert compose.key_folder(str(root)) == tmp_path / expected
 
 
 @pytest.mark.parametrize(("shell_value", "expected"), [("./shell-keys", "shell-keys"), ("", "secrets")])
-def test_a_shell_value_of_secrets_dir_wins_over_dotenv(tmp_path, monkeypatch, shell_value, expected):
+def test_a_shell_value_of_the_key_folder_wins_over_dotenv(tmp_path, monkeypatch, shell_value, expected):
     """As in Compose, an empty shell value hides .env too, and the default folder applies."""
     (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
     monkeypatch.setenv("ATLAS_SECRETS_DIR", shell_value)
 
-    assert compose.secrets_dir(str(tmp_path)) == tmp_path / expected
+    assert compose.key_folder(str(tmp_path)) == tmp_path / expected

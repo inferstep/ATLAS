@@ -12,7 +12,7 @@ from atlas import compose
 
 
 def key_path(atlas_root: str) -> Path:
-    return compose.secrets_dir(atlas_root) / "endpoint-key"
+    return compose.key_folder(atlas_root) / "endpoint-key"
 
 
 def _check_directory(directory: Path) -> None:

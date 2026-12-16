@@ -9,7 +9,7 @@ Resolution order (first hit wins):
   1. ATLAS_SERVICE_TOKEN_FILE — explicit path (containers use the
      read-only mount /run/atlas-secrets/service-token)
   2. service-token in the key folder of the host: ATLAS_SECRETS_DIR,
-     or <repo root>/secrets (compose.secrets_dir)
+     or <repo root>/secrets (compose.key_folder)
 
 Absent/unreadable file => "" => auth disabled (services accept
 unauthenticated requests; `atlas doctor` warns). The token value is
@@ -34,7 +34,7 @@ def token_path(atlas_root: Optional[str] = None) -> str:
     if explicit:
         return explicit
     root = atlas_root or _find_root()
-    return str(compose.secrets_dir(root) / "service-token")
+    return str(compose.key_folder(root) / "service-token")
 
 
 def read_token(atlas_root: Optional[str] = None) -> str:
