@@ -1,4 +1,5 @@
 """The one-command install makes the service token as `atlas init` does, and the services can read it."""
+import os
 import re
 import stat
 import subprocess
@@ -13,7 +14,7 @@ def shell_function(name):
 
 
 FUNCTIONS = ("env_file_value", "set_env_file_value", "keep_or_set_env_file_value", "ensure_service_token")
-STUBS = """log_ok() { :; }
+STUBS = """log_ok() { echo "OK $*"; }
 log_warn() { echo "WARN $*"; }
 die() { echo "$*" >&2; exit 1; }
 run_as_target() { "$@"; }
@@ -24,8 +25,10 @@ stat() { echo 1500; }
 def run_step(folder, before="", after=""):
     """The bootstrap's step, for an installing user of uid 1500, with what the case needs on each side."""
     functions = "\n".join(shell_function(name) for name in FUNCTIONS)
-    script = f"TARGET_UID=1500\nTARGET_GID=1600\nSUDO=false\n{STUBS}{functions}\n{before}\nensure_service_token\n{after}"
-    return subprocess.run(["bash", "-c", script], cwd=folder, capture_output=True, text=True)
+    script = f"TARGET_USER=installer\nTARGET_UID=1500\nTARGET_GID=1600\nSUDO=false\n{STUBS}{functions}\n{before}\nensure_service_token\n{after}"
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    env.pop("ATLAS_SECRETS_DIR", None)
+    return subprocess.run(["bash", "-c", script], cwd=folder, env=env, capture_output=True, text=True)
 
 
 def ensure_service_token(folder):
@@ -126,3 +129,59 @@ def test_a_normal_user_gets_no_root_warning(tmp_path):
     done = run_step(tmp_path)
 
     assert "WARN" not in done.stdout
+
+
+def test_a_configured_folder_gets_the_token_and_no_secrets_folder(tmp_path):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+
+    first = run_step(tmp_path)
+    token = (tmp_path / "keys" / "service-token").read_text()
+    second = run_step(tmp_path)
+
+    assert first.returncode == 0, first.stderr
+    assert stat.S_IMODE((tmp_path / "keys").stat().st_mode) == 0o700
+    assert stat.S_IMODE((tmp_path / "keys" / "service-token").stat().st_mode) == 0o600
+    assert "keys/service-token" in first.stdout
+    assert not (tmp_path / "secrets").exists()
+    assert second.returncode == 0, second.stderr
+    assert (tmp_path / "keys" / "service-token").read_text() == token
+    assert "keys/service-token (kept)" in second.stdout
+
+
+def test_a_token_in_the_configured_folder_is_kept_and_the_services_are_not_recreated(tmp_path):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    (tmp_path / "keys").mkdir()
+    (tmp_path / "keys" / "service-token").write_text("atlas-st-kept\n")
+
+    done = run_step(tmp_path, after='echo "new=[${SERVICE_TOKEN_IS_NEW:-}]"')
+
+    assert done.returncode == 0, done.stderr
+    assert "new=[]" in done.stdout
+    assert (tmp_path / "keys" / "service-token").read_text() == "atlas-st-kept\n"
+    assert not (tmp_path / "secrets").exists()
+
+
+def test_a_configured_folder_of_another_user_keeps_its_owner_and_mode(tmp_path):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    (tmp_path / "keys").mkdir()
+    (tmp_path / "keys").chmod(0o755)
+    owned_by_root = 'stat() { echo 0; }\nowner() { echo "$*" > took; }\nSUDO=owner'
+
+    done = run_step(tmp_path, before=owned_by_root)
+
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "keys" / "service-token").is_file()
+    assert stat.S_IMODE((tmp_path / "keys").stat().st_mode) == 0o755
+    assert not (tmp_path / "took").exists()
+
+
+def test_a_configured_path_that_is_a_file_stops_the_step(tmp_path):
+    (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
+    (tmp_path / "keys").write_text("not a folder\n")
+
+    done = run_step(tmp_path)
+
+    assert done.returncode == 1
+    assert "keys/service-token" in done.stderr
+    assert "ATLAS_SECRETS_DIR" in done.stderr
+    assert "Wrote" not in done.stdout

@@ -131,3 +131,27 @@ def test_a_first_bootstrap_records_the_backend_and_the_account(tmp_path):
     assert "ATLAS_BACKEND=rocm" in body
     assert "ATLAS_VIDEO_GID=" in body
     assert "ATLAS_LLAMA_USER=0:0" in body
+
+
+def test_the_prompt_builder_gets_the_token_file_of_the_install(tmp_path: Path):
+    script = r"""
+set -euo pipefail
+source "$1"
+SERVICE_TOKEN_FILE=keys/service-token
+ATLAS_RUN_DIR=$PWD
+asa=services/geometric-lens/asa_calibration
+mkdir -p "$asa" models
+echo '{}' > "$asa/contrast_pairs.jsonl"
+log_info() { :; }
+run_as_target() {
+    echo "$*" >> calls.log
+    echo positive > models/_asa_positive.txt
+    echo negative > models/_asa_negative.txt
+}
+make_asa_prompt_files "$asa" models
+"""
+    subprocess.run(["bash", "-c", script, "bash", str(STEPS)], cwd=tmp_path, env={}, check=True,
+                   capture_output=True, text=True)
+
+    calls = (tmp_path / "calls.log").read_text()
+    assert "env ATLAS_SERVICE_TOKEN_FILE=keys/service-token python3" in calls

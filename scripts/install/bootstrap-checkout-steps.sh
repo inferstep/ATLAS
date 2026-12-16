@@ -186,15 +186,27 @@ ensure_service_token() {
         $SUDO chown -R "$TARGET_UID:$TARGET_GID" secrets \
             || die "secrets/ belongs to another user. Fix: sudo chown -R $TARGET_UID:$TARGET_GID secrets, then run this again."
     fi
-    if [[ -f secrets/service-token ]]; then
-        log_ok "Service token already present at secrets/service-token (kept)"
+    # The folder that Compose mounts. Pass the shell value only when the shell sets it:
+    # an empty value would hide .env, which is the wrong answer when the shell sets nothing.
+    local folder
+    folder=$(run_as_target env ${ATLAS_SECRETS_DIR+ATLAS_SECRETS_DIR="$ATLAS_SECRETS_DIR"} \
+        python3 -c 'from atlas import compose; print(compose.key_folder("."))') \
+        || die "Could not find the folder for the service token. Install Python 3.9 or later, then run this again."
+    SERVICE_TOKEN_FILE="$folder/service-token"
+    if [[ -f "$SERVICE_TOKEN_FILE" ]]; then
+        log_ok "Service token already present at $SERVICE_TOKEN_FILE (kept)"
         return
     fi
-    run_as_target bash -c 'umask 077 && mkdir -p secrets && chmod 700 secrets &&
-        printf "atlas-st-%s\n" "$(head -c 32 /dev/urandom | base64 | tr "+/" "-_" | tr -d "=\n")" > secrets/service-token' \
-        || die "Could not write secrets/service-token."
+    # Only the default folder gets a mode change. A folder that the user chose keeps its mode.
+    if [[ "$folder" -ef secrets ]]; then
+        run_as_target chmod 700 secrets || die "Could not set the mode of secrets/. $TARGET_USER must own it."
+    fi
+    run_as_target bash -c 'umask 077 && mkdir -p "$1" &&
+        printf "atlas-st-%s\n" "$(head -c 32 /dev/urandom | base64 | tr "+/" "-_" | tr -d "=\n")" > "$1/service-token"' \
+        _ "$folder" \
+        || die "Could not write $SERVICE_TOKEN_FILE. $TARGET_USER must own the folder $folder. Fix the owner, or set ATLAS_SECRETS_DIR to another folder, then run this again."
     SERVICE_TOKEN_IS_NEW=1
-    log_ok "Wrote secrets/service-token (mode 0600) — internal service auth"
+    log_ok "Wrote $SERVICE_TOKEN_FILE (mode 0600) — internal service auth"
 }
 
 install_atlas_cli() {
@@ -531,7 +543,7 @@ make_asa_prompt_files() {
     fi
     log_info "Generating ASA prompt files from $asa_dir/contrast_pairs.jsonl…"
     set +e
-    run_as_target python3 "$asa_dir/build_cvector_prompts.py" \
+    run_as_target env ATLAS_SERVICE_TOKEN_FILE="${SERVICE_TOKEN_FILE:-}" python3 "$asa_dir/build_cvector_prompts.py" \
         --pairs "$asa_dir/contrast_pairs.jsonl" \
         --positive "$models_dir/_asa_positive.txt" \
         --negative "$models_dir/_asa_negative.txt" \
