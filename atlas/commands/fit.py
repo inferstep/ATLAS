@@ -56,6 +56,7 @@ RESERVE_GIB = 1.9          # CUDA context + graphs + embeddings + fragmentation
 WEIGHTS_OVERHEAD = 1.02    # mmap rounding / tensor alignment
 PER_SLOT_MIN = 8192        # below this a slot can't hold prompt + generation
 PER_SLOT_CAP = 32768       # diminishing returns past this for ATLAS workloads
+DEFAULT_SLOTS = 2          # the release configuration: two slots of 32,768 tokens
 CTX_ROUND = 1024           # llama-server context granularity per slot
 
 # When a model declares a sliding window but not the local/global layer
@@ -227,7 +228,7 @@ def _layer_dims(meta: GGUFMeta):
 
 
 def fit_runtime_knobs(meta: GGUFMeta, vram_gib: float,
-                      slots: int = 4) -> FitResult:
+                      slots: int = DEFAULT_SLOTS) -> FitResult:
     """Largest context + micro-batch whose full budget fits in `vram_gib`."""
     best = None
     for ubatch in (2048, 1024, 512):
@@ -430,7 +431,7 @@ def emit_fit(args: argparse.Namespace, color: bool) -> int:
     vram_gib = float(gpu.vram_gb)
 
     slots = getattr(args, "slots", None)
-    slots = 4 if slots is None else int(slots)
+    slots = DEFAULT_SLOTS if slots is None else int(slots)
     if slots < 1:
         _safe_print("  --slots must be at least 1.")
         return 2

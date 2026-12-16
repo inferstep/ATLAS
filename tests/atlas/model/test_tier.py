@@ -383,6 +383,14 @@ def test_tier_env_vars_hold_runtime_settings_and_no_model():
         assert key in env
 
 
+@pytest.mark.parametrize("tier_name", ["medium", "large"])
+def test_the_medium_and_large_tiers_give_two_slots_of_32k(tier_name):
+    profile = tier.by_name(tier_name)
+
+    assert profile.parallel_slots == 2
+    assert profile.context_length // profile.parallel_slots == 32768
+
+
 def test_each_gpu_tier_has_a_model_that_maps_back_to_it():
     """doctor.check_tier_match needs the forward and reverse lookups to
     agree. The cpu tier has no model: ATLAS needs a GPU (PC-056)."""

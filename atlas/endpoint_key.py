@@ -8,9 +8,11 @@ import stat
 import tempfile
 from pathlib import Path
 
+from atlas import compose
+
 
 def key_path(atlas_root: str) -> Path:
-    return Path(atlas_root) / "secrets" / "endpoint-key"
+    return compose.key_folder(atlas_root) / "endpoint-key"
 
 
 def _check_directory(directory: Path) -> None:
@@ -47,7 +49,7 @@ def write_key(path: Path, *, rotate: bool = False) -> None:
     """Publish a complete key. Only an explicit rotation can replace an existing key."""
     # A file or a dangling link here makes mkdir fail. The check below names the fix.
     with contextlib.suppress(FileExistsError):
-        path.parent.mkdir(mode=0o700, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     _check_directory(path.parent)
     if not rotate and path.exists():
         read_key(path)

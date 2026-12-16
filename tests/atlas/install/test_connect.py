@@ -440,6 +440,25 @@ def test_set_default_then_remove_gives_back_the_original_model(install, destinat
     assert not record.exists()
 
 
+def test_the_record_of_the_default_model_is_beside_the_key_in_a_moved_folder(install, destination, capsys):
+    (install / "secrets").rename(install / "keys")
+    with (install / ".env").open("a") as settings:
+        settings.write("ATLAS_SECRETS_DIR=./keys\n")
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(ORIGINAL)
+
+    assert run_connect(capsys, "opencode", "--write", "--yes", "--set-default")[0] == 0
+
+    record = install / "keys" / "connect-opencode-default-model.json"
+    assert json.loads(record.read_text())["previous"] == "other/model"
+    assert not (install / "secrets").exists()
+
+    assert run_connect(capsys, "opencode", "--remove", "--yes")[0] == 0
+
+    assert destination.read_bytes() == ORIGINAL
+    assert not record.exists()
+
+
 def test_set_default_then_remove_deletes_a_model_that_was_absent(install, destination, capsys):
     original = ORIGINAL.replace(b',\r\n\t"model": "other/model"', b"")
     destination.parent.mkdir(parents=True)

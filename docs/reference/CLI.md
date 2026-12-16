@@ -609,6 +609,8 @@ Use `--json` to get a setup summary. The `endpoint_key_path` field gives the key
 
 On an older installation with a service token, run `atlas init` to add the client key and keep the existing settings.
 Setup stores the key in `secrets/endpoint-key`. Only the owner can read or write it.
+When `ATLAS_SECRETS_DIR` names another folder, the commands and the services use `endpoint-key` and `service-token` in that folder.
+Then read `secrets/` in this section and the next one as that folder. [Configuration](../guides/CONFIGURATION.md) gives the path forms that work.
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
 A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.
@@ -751,7 +753,7 @@ and the GPU's VRAM, then solves for the largest context that keeps inference
 atlas tier fit                          # fit the model configured in .env
 atlas tier fit models/other.gguf        # fit a specific GGUF
 atlas tier fit --write                  # apply the result to .env
-atlas tier fit --slots 2                # size for 2 parallel slots instead of 4
+atlas tier fit --slots 4                # size for 4 parallel slots instead of 2
 atlas tier fit --json                   # machine-readable ({model, meta, fit, env})
 ```
 
@@ -761,8 +763,8 @@ Example:
 atlas tier fit — selected-model-Q4_K_M.gguf
   arch modelarch | 48 layers | 3840-dim | head_dim 512 | window 1024, per-layer mask (40/48 sliding)
   GPU: NVIDIA GeForce RTX 5060 Ti (15.9 GiB)
-  budget: weights 6.77 + KV 3.88 + compute 2.05 + reserve 1.9 GiB of 15.93 GiB
-  fit: ctx 131072 (32768/slot × 4), KV f16, ubatch 2048
+  budget: weights 6.77 + KV 2.25 + compute 2.05 + reserve 1.9 GiB of 15.93 GiB
+  fit: ctx 65536 (32768/slot × 2), KV f16, ubatch 2048
 ```
 
 With `--write` it updates `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS`,
