@@ -930,8 +930,9 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
     action = "Rotated" if getattr(args, "rotate_token", False) else "Wrote"
     _safe_print(f"  {action} {tok_path} (mode 0600) — internal service auth")
     if getattr(args, "rotate_token", False):
-        _safe_print("    Restart the stack so services reload it: "
-                    "docker compose restart")
+        _safe_print("    Restart the services so they reload it:")
+        _safe_print("      atlas compose --profile endpoint restart")
+        _safe_print("      atlas compose --profile reference-client restart (3.x reference client)")
     return tok_path
 
 
@@ -947,8 +948,15 @@ def _step_endpoint_key(path: Path, dry_run: bool) -> None:
     _safe_print(f"  Endpoint key file: {path}. Run `atlas key` to see the key.")
 
 
-def _existing_install(env_path: Path, key_path: Path, args: argparse.Namespace, color: bool) -> int:
-    if (key_path.parent / "service-token").is_file() and not key_path.exists() and not args.rotate_token:
+def _existing_install(atlas_root: str, env_path: Path, key_path: Path, args: argparse.Namespace,
+                     color: bool) -> int:
+    if args.rotate_token:
+        # Only the service token changes: .env and the other keys stay as they are.
+        if not _prepare_secrets_dir(str(key_path.parent), "service-token", args, color):
+            return 1
+        _step_write_service_token(atlas_root, args, color)
+        return 0
+    if (key_path.parent / "service-token").is_file() and not key_path.exists():
         if not _prepare_secrets_dir(str(key_path.parent), key_path.name, args, color):
             return 1
         _step_endpoint_key(key_path, args.dry_run)
@@ -997,7 +1005,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     summary.update(atlas_root=atlas_root, endpoint_key_path=str(key_path), dry_run=args.dry_run)
     env_file = Path(atlas_root) / ".env"
     if env_file.is_file() and not args.reconfigure:
-        return _existing_install(env_file, key_path, args, color)
+        return _existing_install(atlas_root, env_file, key_path, args, color)
 
     # Step 1
     _safe_print("[1/5] Probing hardware…")

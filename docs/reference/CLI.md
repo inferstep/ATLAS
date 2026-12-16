@@ -615,6 +615,7 @@ Then read `secrets/` in this section and the next one as that folder. [Configura
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
 A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.
+`atlas init --rotate-token` replaces the service token and keeps the other settings, and the services need a restart.
 
 ## Connect a coding client
 

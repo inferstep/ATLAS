@@ -629,7 +629,9 @@ def check_internal_auth(atlas_root: str) -> List[CheckResult]:
         return [CheckResult(
             "internal_auth", "warn",
             f"internal service auth disabled (no {token_mod.token_path(atlas_root)})",
-            "run `atlas init` (or `atlas init --rotate-token`) to enable; "
+            "run `atlas init --rotate-token`, then restart the services with "
+            "`atlas compose --profile endpoint restart` and "
+            "`atlas compose --profile reference-client restart`; "
             "services stay open-localhost until then")]
     if not ok:
         return [CheckResult("internal_auth", "fail", detail)]

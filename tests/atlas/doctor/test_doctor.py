@@ -103,6 +103,18 @@ def test_internal_auth_names_the_missing_token_file_in_a_moved_folder(tmp_path, 
     assert result.message == f"internal service auth disabled (no {tmp_path / 'keys' / 'service-token'})"
 
 
+def test_internal_auth_without_a_token_advises_the_rotate_command_and_the_restarts(tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_SERVICE_TOKEN_FILE", raising=False)
+
+    (result,) = doctor.check_internal_auth(str(tmp_path))
+
+    assert result.detail == (
+        "run `atlas init --rotate-token`, then restart the services with "
+        "`atlas compose --profile endpoint restart` and `atlas compose --profile reference-client restart`; "
+        "services stay open-localhost until then")
+
+
 def test_internal_auth_fails_when_the_services_run_as_a_user_who_cannot_read_the_token(tmp_path, monkeypatch):
     token = a_token_file(tmp_path, monkeypatch)
     monkeypatch.setattr(doctor.sys, "platform", "linux")
