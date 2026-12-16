@@ -61,6 +61,8 @@ func cleanReasoning(text string) string {
 			kept.WriteString(line)
 		}
 	}
+	// The engine returns the thinking with its last newline, and the chat template of the model writes that newline again.
+	// Without this trim, the model reads two newlines where it wrote one, and the engine cannot reuse its last reply.
 	return strings.TrimSpace(kept.String())
 }
 

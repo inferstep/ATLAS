@@ -547,6 +547,8 @@ Gate G0 and the design checks need arm C, so the command does not print them.
 
 ### Registered run rules
 
+A test of one switch compares two endpoint arms, with the switch off and on, and not the endpoint with the bare engine. Only two endpoint arms give pairs with equal replies until the mechanism acts. See [ADR 0024](../../docs/adr/0024-a-mechanism-needs-a-measured-gain.md).
+
 Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
 Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
