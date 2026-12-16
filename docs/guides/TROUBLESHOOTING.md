@@ -563,8 +563,12 @@ file size  ≤  VRAM − ~4.5 GiB
 (the ~4.5 GiB covers the minimum KV cache at 4 × 8k context, compute buffers,
 and the ~1.9 GiB fixed CUDA overhead). With `--slots 1` the margin shrinks to
 roughly `VRAM − 3 GiB`. The default of 2 slots lies between them.
-Sliding-window models (Gemma-style) need less than this; the rule is sized for
+Sliding-window models (Gemma-style) and hybrid models (such as Qwen3.5, where only
+some layers have a KV cache) need less than this; the rule is sized for
 full-attention models.
+
+On a Mac, put two thirds of the memory in place of the VRAM: about 10.7 GiB on a
+16 GB Mac.
 
 | VRAM | GGUF file size (4 slots) | GGUF file size (1 slot) | Typical models |
 |------|--------------------------|--------------------------|----------------|

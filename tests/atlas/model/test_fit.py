@@ -432,6 +432,80 @@ def test_sliding_window_layers_and_their_note(tmp_path, extra_keys, local_mask, 
     assert meta.swa_note == swa_note
 
 
+@pytest.mark.parametrize("extra_keys, kv_heads, note", [
+    pytest.param([("fixture.full_attention_interval", UINT32, 4)], [0, 0, 0, 4, 0, 0, 0, 4],
+                 "full attention on 2 of 8 layers", id="every-4th-layer"),
+    pytest.param([("fixture.full_attention_interval", UINT32, 0)], [4] * 8, "full attention", id="interval-0"),
+    pytest.param([], [4] * 8, "full attention", id="no-interval"),
+])
+def test_a_hybrid_model_has_kv_heads_only_on_its_full_attention_layers(tmp_path, extra_keys, kv_heads, note):
+    path = write_gguf(tmp_path / "m.gguf", [
+        ("general.architecture", STRING, "fixture"),
+        ("fixture.block_count", UINT32, 8),
+        ("fixture.embedding_length", UINT32, 4096),
+        ("fixture.attention.head_count", UINT32, 16),
+        ("fixture.attention.head_count_kv", UINT32, 4),
+    ] + extra_keys)
+
+    meta = read_gguf_meta(path)
+
+    assert meta.kv_heads == kv_heads
+    assert meta.swa_note == note
+
+
+# The header keys of Qwen3.5-9B-Q6_K that the fit reads, and the size of its file.
+QWEN_9B_KEYS = [
+    ("general.architecture", STRING, "qwen35"),
+    ("qwen35.block_count", UINT32, 32),
+    ("qwen35.context_length", UINT32, 262144),
+    ("qwen35.embedding_length", UINT32, 4096),
+    ("qwen35.attention.head_count", UINT32, 16),
+    ("qwen35.attention.head_count_kv", UINT32, 4),
+    ("qwen35.attention.key_length", UINT32, 256),
+    ("qwen35.attention.value_length", UINT32, 256),
+    ("qwen35.full_attention_interval", UINT32, 4),
+]
+QWEN_9B_FILE_SIZE = 7458301152
+
+
+def test_two_full_slots_of_the_default_model_fit_in_12_gib(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+
+    result = fit_runtime_knobs(meta, vram_gib=12.0, slots=2)
+
+    assert result.fits
+    assert result.per_slot == 32768
+    assert result.kv_type_k == result.kv_type_v == "q8_0"
+    assert result.ubatch == 1024
+    assert result.kv_gib == 1.06
+
+
+def test_two_full_slots_of_the_default_model_fit_on_a_16_gb_mac(tmp_path):
+    meta = read_gguf_meta(write_gguf(tmp_path / "m.gguf", QWEN_9B_KEYS))
+    meta.file_size = QWEN_9B_FILE_SIZE
+    mac = tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)
+
+    result = fit_runtime_knobs(meta, fit.gpu_budget_gib(mac), slots=2)
+
+    assert result.fits
+    assert result.vram_gib == 10.67  # two thirds of 16 GiB
+    assert result.per_slot == 32768
+    assert result.kv_type_k == result.kv_type_v == "q8_0"
+    assert result.ubatch == 512
+
+
+def test_the_fit_report_on_a_mac_shows_the_budget_and_the_native_launcher(monkeypatch, tmp_path, capsys):
+    an_install(monkeypatch, tmp_path, [tier.GPUInfo(vendor="apple", name="Apple M2", vram_gb=16.0)])
+
+    assert tier.main(["fit", "--write"]) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert "  GPU: Apple M2 (16.0 GiB)" in lines
+    assert "  budget: weights 0.0 + KV 0.0 + compute 0.4 + reserve 1.9 GiB of 10.67 GiB" in lines
+    assert lines[-1] == "  apply: ./scripts/install/atlas-llama-macos.sh"
+
+
 # An 8-layer, 4096-dim model with 8 K/V heads of 128 on every layer: 16384 K+V
 # elements per token over its global layers when none slides.
 FULL_ATTENTION = {

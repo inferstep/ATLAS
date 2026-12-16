@@ -40,6 +40,9 @@ cd ATLAS
 # Before release 4.0.0, on a checkout of dev: atlas init --image-tag dev
 atlas init
 
+# Size the context for your model and your Mac
+atlas tier fit --write
+
 # Bring up the stack — TWO terminals:
 # Terminal 1 (foreground):
 ./scripts/install/atlas-llama-macos.sh
@@ -109,6 +112,14 @@ The wizard detects Apple Silicon and writes a `.env` for the hybrid Metal path. 
 ```
 
 If you want the slow docker-only fallback instead (e.g. you're scripting a CI run on a Mac and don't want to install brew), re-run with `atlas init --backend vulkan`.
+
+Then size the context for your model and your Mac:
+
+```bash
+atlas tier fit --write
+```
+
+This writes the context size, the KV cache type and the batch size to `.env`. It uses two thirds of the memory of the Mac as the budget.
 
 ### Step 3: Start the native llama-server
 
@@ -240,9 +251,9 @@ If that fails, update Docker Desktop to 4.x or newer.
 
 ### llama-server fails to load model: `unable to allocate Metal buffer`
 
-Unified memory is shared with the OS. Realistic GPU budget on Apple Silicon is ~70% of total RAM under load. If you're trying to load a model larger than that:
+Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the memory as the GPU budget. Run `atlas tier fit --write`, then start the launcher again. If the model does not fit, use a smaller one. These sizes are estimates:
 
-- 16 GB Mac: stick to 7B-Q4 (~4 GB) or 9B-Q4_K_M (~5.5 GB)
+- 16 GB Mac: 7B-Q4 (~4 GB), 9B-Q4_K_M (~5.5 GB) or Qwen3.5-9B Q6_K (~7.5 GB). Q6_K has little headroom: close other large programs first
 - 32 GB Mac: 9B-Q6 (~7.5 GB) or 14B-Q5 (~10 GB) fits comfortably
 - 64 GB+ Mac: 32B-Q5 (~22 GB) or larger
 

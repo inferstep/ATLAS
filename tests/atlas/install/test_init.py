@@ -440,11 +440,12 @@ def test_the_next_steps_for_metal_start_the_native_engine_before_the_endpoint(at
 
     assert rc == 0
     steps = capsys.readouterr().err
-    assert "  1. ./scripts/install/atlas-setup-macos.sh " in steps
-    assert "  2. ./scripts/install/atlas-llama-macos.sh " in steps
-    assert "  3. atlas serve " in steps
-    assert "  4. atlas connect opencode --write " in steps
-    assert "  5. atlas doctor " in steps
+    assert "  1. atlas tier fit --write " in steps
+    assert "  2. ./scripts/install/atlas-setup-macos.sh " in steps
+    assert "  3. ./scripts/install/atlas-llama-macos.sh " in steps
+    assert "  4. atlas serve " in steps
+    assert "  5. atlas connect opencode --write " in steps
+    assert "  6. atlas doctor " in steps
     assert steps.endswith("  See docs/guides/USE_WITH_A_CLIENT.md for the full walkthrough.\n")
     assert "docker compose" not in steps
 
