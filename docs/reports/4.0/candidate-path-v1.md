@@ -86,6 +86,7 @@ The code does not rank by agreement between candidates. No step runs model code 
 - The output limit of the client is 4,096 tokens, and the V3 service can ask for more. Its general maximum is 8,192 tokens.
   The calls of the two request forms ask for 2,048 to 6,144 tokens. The relay gives each call the number that it asks for, up to the tokens that are left in the run.
 - The relay serves one model call at a time. So the seconds of a stage in V1 are not the seconds of a normal installation.
+- The distance filter of the refinement stage removes nothing in V1, because the relay answers its requests for embeddings with the error 404.
 - After a limit, the relay answers each call with the fixed sentence "The limit of this run is reached. No more work is possible."
   V3 can take this sentence as a candidate for a file that is not Python. The result excludes it from each count of candidates.
 - Two runs with the same seed can differ without the step. In the [gain round of the reasoning loop check](reasoning-loop-check-gain-results.md),
@@ -208,6 +209,7 @@ The join of the records:
 ### Limits and other counts
 
 - For each arm, the number of runs that the call limit stopped and the number that the token limit stopped.
+  For each of these numbers, the result also gives how many of the runs are delivered.
 - The delivered runs, model calls and tokens of each arm.
 - The V3 requests for each outcome, with the causes of `service_failed`.
 - The repeated and stopped attempts of each arm with their causes.
@@ -242,7 +244,8 @@ The settings are those of the [Level 1 check](level-1-check.md#fixed-settings), 
 | Long | 30 | 340,000 |
 
 The model calls of V3 count against these limits, the same as the calls of the endpoint.
-A run that a limit stopped counts as not delivered, also when its final work folder passes the hidden tests.
+A run over its token limit is not delivered, also when its final work folder passes the hidden tests.
+After the call limit, the grade of the final work folder decides. A run that stopped before the client got each message of its task is not delivered.
 So the step must gain more than the work that its calls displace.
 
 ## Stop rule before a rental
@@ -360,7 +363,7 @@ The rules are the same in all arms. They follow the [Level 1 check](level-1-chec
 | Event | Rule | Repeat |
 | --- | --- | --- |
 | **Client exit.** The client program ends with an error after replies of the model, and its container worked | Not delivered | No |
-| **Limit.** The call limit or the token limit stops the run | Not delivered | No |
+| **Limit.** The call limit or the token limit stops the run | A run over its token limit is not delivered. After the call limit, the grade of the final work folder decides | No |
 | **Harness fault.** The harness, the client container or the packing of a work folder stops the run | Run it again with the same seed. After a second fault it counts as not delivered | One time |
 | **Grader fault.** The grader on the development server gives an error | Grade the packed folder again. After a second fault the run counts as not delivered. No new model run | Grading only |
 | **Engine stop.** The engine stops or loses the GPU, and no evidence shows that an arm caused it. The container, its log or the GPU status must show the stop | Start the engine again, then use the rule for a harness fault | One time |
