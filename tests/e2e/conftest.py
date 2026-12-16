@@ -87,6 +87,12 @@ def service_token_file(tmp_path_factory):
     return _TOKEN_FILE
 
 
+@pytest.fixture(autouse=True)
+def _ignore_the_key_folder_of_the_shell(monkeypatch):
+    """With ATLAS_SECRETS_DIR from the shell, a test would replace the keys of a real install."""
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
+
+
 @pytest.fixture(scope="session")
 def workspace_root(tmp_path_factory):
     return tmp_path_factory.mktemp("workspace-root")
