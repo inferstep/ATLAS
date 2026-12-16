@@ -1,6 +1,6 @@
 # Pipeline inventory of the 4.0 endpoint
 
-Date 2026-12-16. The states are the states of `dev` at `3173baea22726e0c5da4f04d6050182b74bfbc1e`.
+Date 2026-12-16. The states are the states of `dev` at `783589eae67f85f2c4ca3346ed59c5ba9aabd5d2`.
 This page cites the 4.0 plan by part and section only. The plan files are not in the repository.
 [ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md) has the rule for a mechanism: it needs a measured gain, or its code is deleted.
 
@@ -29,6 +29,13 @@ The table has one row for each mechanism of the plan. It shows which mechanisms 
 
 The test `tests/contracts/docs/test_pipeline_inventory.py` compares the rows that name a switch with the code. A person must keep the other rows correct.
 
+## The result of the combined configuration
+
+The [Level 1 check](level-1-check-results.md) compared this configuration, at an earlier commit, with the bare engine in live runs.
+The result is BELOW: the endpoint delivered 38 of 72 runs, and the bare engine delivered 44 of 72.
+The form checks, masking and the agent slot were on, as in this table. The check had one engine slot, so the agent slot had no effect.
+The result does not show which mechanism causes the loss.
+
 ## The V3 stages
 
 The flag of each V3 stage is on when the candidate step is on. The candidate step is off, so each V3 stage is off.
@@ -44,19 +51,20 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Level switch after a fault | Part 3, 3.16 | none | on | Base path. A fault of a check or of masking sends the request down to Level 0. | [#1139](https://github.com/inferstep/ATLAS/issues/1139) | no | yes |
 | Live thinking and keepalive | Part 3, 3.12 | none | on | Base path. The keepalive line comes after 15 seconds with no data. | [#1136](https://github.com/inferstep/ATLAS/issues/1136) | no | yes |
 | Removal of the ATLAS lines from the returned history | Part 3, 3.12 | none | on | Base path. The model does not see the progress lines of ATLAS again. | [#1136](https://github.com/inferstep/ATLAS/issues/1136) | no | yes |
-| Recognition of title calls | Part 3, 3.5 | none | on | Base path. The client profile has the title prompt. | [agent-slot-choice.md](agent-slot-choice.md) | no | yes |
+| Recognition of title calls | Part 3, 3.5 | none | on | The endpoint limits a title to 1,024 tokens. Live replay of three title calls: it kept two titles and stopped one repeating reply, which saved 3,072 tokens. | [silent-reply-replay.md](silent-reply-replay.md#phase-2-title-limit) | yes | yes |
 | Recognition of compaction calls | Part 3, 3.5 | none | on | Live client runs: 20 of 20 summary requests marked, and no false mark on 192 requests. | [client-compaction.md](client-compaction.md) | yes | yes |
 | Session identity and store | Part 3, 3.4 | none | on | Base path. It has tests and no measurement of a gain. | [#1138](https://github.com/inferstep/ATLAS/issues/1138) | no | yes |
 | Reconcile rules | Part 3, 3.4 | none | on | Base path. They compare a request with the stored session. | [#1138](https://github.com/inferstep/ATLAS/issues/1138) | no | yes |
 | Request record | Part 3, 3.13 | none | on | Base path. It records what ATLAS did, and it changes no reply. | [#1154](https://github.com/inferstep/ATLAS/issues/1154) | no | yes |
 | Agent slot | Part 3, 3.15 | `AgentSlot` | on | Live engine runs: the registered rule gave a gain. It has an effect only when the engine has two slots or more. The default is one slot. | [agent-slot-choice.md](agent-slot-choice.md) | yes | yes |
+| One slot for each session | Part 3, 3.15 | none | deleted | Live engine runs with two sessions at four slots: no gain in total time. All sessions keep slot 0. | [agent-slot-two-sessions.md](agent-slot-two-sessions.md) | yes | no |
 | Token budget and overflow cut | Part 3, 3.7 | none | on | It runs with masking, and no result separates the two. | [product-masking-replay-results.md](product-masking-replay-results.md) | no | yes |
 | Client profile | Part 3, 3.8 | none | on | Base path. It holds the session header and the prompts of the side calls. | [client-live-run.md](client-live-run.md) | no | yes |
 | Tool map | Part 3, 3.8 | none | not built | Phase 3 builds it. The candidate step names the client tools in its code today. | [#1182](https://github.com/inferstep/ATLAS/issues/1182) | no | no |
 | Profile drift event | Part 3, 3.8 | none | not built | The endpoint records no such event. A nightly job compares each new client version with the profile. | [#1182](https://github.com/inferstep/ATLAS/issues/1182) | no | no |
-| Masking | Part 3, 3.7 | `Masking` | on | Paired replay: NO HARM. The replay does not show better replies. | [product-masking-replay-results.md](product-masking-replay-results.md) | yes | yes |
+| Masking | Part 3, 3.7 | `Masking` | on | Paired replay: NO HARM, but it does not show better replies. The earlier live [screen](product-masking-results.md) reports harm: 22 invalid first replies with masking and 20 without it. Live runs of the prototype with masking and the reply check together: 23 of 72 delivered, against 29 for the bare engine ([first round](../p0-5-first-round.md)). The [Level 1 check](level-1-check-results.md) gives masking as a hypothesis for its loss, and not as a cause. | [product-masking-replay-results.md](product-masking-replay-results.md) | yes | yes |
 | Form checks | Part 3, 3.10 | `FormChecks` | on | Replay of recorded replies with the checks alone: they marked each faulty reply and no valid one. | [form check replay](../../../services/proxy/internal/gates/testdata/README.md#replay-result) | yes | yes |
-| Private form repair | Part 3, 3.9 | `FormChecks` | on | At most two repairs. The replay used scripted repairs, and no result shows how often the model repairs its call. | [form repair replay](../../../services/proxy/internal/gates/testdata/README.md#registered-endpoint-replay) | no | yes |
+| Private form repair | Part 3, 3.9 | `FormChecks` | on | At most two repairs. Live runs of the prototype: 146 flagged replies, 6 with a repair, and 4 of these 6 then passed. The other 140 had reached the output limit. The [Level 1 check](level-1-check-results.md) of the endpoint had 40 faulty replies in 969, and 0 repairs. No result compares the delivery with and without the repair. | [p0-5-first-round.md](../p0-5-first-round.md) | no | yes |
 | Corrective line after repeated failures | Part 3, 3.9 | none | not built | The endpoint has no rule that counts the failures across turns. | [#1178](https://github.com/inferstep/ATLAS/issues/1178) | no | no |
 | Repeated tool call check | Part 3, 3.10 | `LoopChecks` | off | The switch failed the frozen rule of the loop replay. The replay decided on the output text, so this check has no result of its own. | [loop-gate-replay.md](loop-gate-replay.md) | no | no |
 | Repeated output text check | Part 3, 3.10 | `LoopChecks` | off | Replay of recorded streams: the check failed the frozen rule. It stopped 23 of 29 fresh loops and cut no healthy stream. | [loop-gate-replay.md](loop-gate-replay.md) | yes | no |
@@ -65,17 +73,17 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Text gate: promised content | Part 3, 3.10 | none | not built | Phase 3 ports and measures it. | [#1193](https://github.com/inferstep/ATLAS/issues/1193) | no | no |
 | Text gate: deferred reply | Part 3, 3.10 | none | not built | Phase 3 ports and measures it. | [#1193](https://github.com/inferstep/ATLAS/issues/1193) | no | no |
 | Text gate: announced tool | Part 3, 3.10 | none | not built | Phase 3 ports and measures it. | [#1193](https://github.com/inferstep/ATLAS/issues/1193) | no | no |
-| Ledger | Part 3, 3.6 | none | not built | Phase 3 builds it with the compiled prompt. | [#1184](https://github.com/inferstep/ATLAS/issues/1184) | no | no |
+| Ledger | Part 3, 3.6 | none | not built | Phase 3 builds it with the compiled prompt. Live runs of the prototype with the ledger, the compiled prompt and the reply check together: NO DIFFERENCE. It delivered 27 of 72 runs, and the bare engine 29. No result separates the parts. | [p0-5-first-round.md](../p0-5-first-round.md) | no | no |
 | Obligations | Part 3, 3.6 | none | not built | They are a part of the ledger. | [#1184](https://github.com/inferstep/ATLAS/issues/1184) | no | no |
 | Plan and active step | Part 3, 3.6 | none | not built | Phase 3 builds and measures it. | [#1185](https://github.com/inferstep/ATLAS/issues/1185) | no | no |
 | State table and file copies | Part 3b, 3b.5 | none | not built | They are a part of the ledger. | [#1184](https://github.com/inferstep/ATLAS/issues/1184) | no | no |
-| Compiled prompt | Part 3, 3.7 | none | not built | Phase 3 builds it. Live runs of the prototype chose only its start values. | [k-and-token-budget.md](k-and-token-budget.md) | no | no |
+| Compiled prompt | Part 3, 3.7 | none | not built | Phase 3 builds it. Live runs of the prototype with the ledger, the compiled prompt and the reply check together: NO DIFFERENCE. It delivered 27 of 72 runs, and the bare engine 29. No result separates the parts. In the [prompt cache replay](prompt-cache-replay.md), it was 3.233 seconds slower at the median on nine sessions, and the primary rule is unresolved. Its start values come from [k-and-token-budget.md](k-and-token-budget.md). | [p0-5-first-round.md](../p0-5-first-round.md) | no | no |
 | Short tool view | Part 3, 3.8 | none | deleted | Live runs of the prototype: do not keep. It had 33 invalid calls, against 30 without it. | [short-tool-view-screen.md](short-tool-view-screen.md) | yes | no |
 | Hidden tools | Part 3, 3.8 | none | deleted | Live runs of the prototype: do not keep. The rule keeps the hiding only when it keeps the short tool view. | [short-tool-view-screen.md](short-tool-view-screen.md) | no | no |
 | Plain-text file bodies | Part 3, 3.8 | none | deleted | The entry rule failed on recorded replies: 3 of 219 calls were cut, below the limit of 2 %. The mechanism did not run. | [write-defect-replay.md](write-defect-replay.md) | no | no |
-| Apply gate | Part 3, 3.10 | none | not built | Phase 3 builds it only when its prediction agrees with the client. | [#1187](https://github.com/inferstep/ATLAS/issues/1187) | no | no |
+| Apply gate | Part 3, 3.10 | none | deleted | Replay of recorded edits: the prediction was correct for 245 of 253 held-out edits (96.8 %), and the rule needed 98 %. The [first replay](client-result-replay.md) gave 33 of 44. So the gate is not built. Issue [#1187](https://github.com/inferstep/ATLAS/issues/1187) is still open. | [client-fact-rules.md](client-fact-rules.md#fact-3-dropped) | yes | no |
 | Parse check of a whole-file body | Part 3, 3.10 | none | not built | The endpoint has no such gate. V3 has a parse check of its own for a candidate (see the V3 rows). | [#1187](https://github.com/inferstep/ATLAS/issues/1187) | no | no |
-| Work state | Part 3a, 3a.5 | none | not built | Phase 3 builds and measures it. | [#1191](https://github.com/inferstep/ATLAS/issues/1191) | no | no |
+| Work state | Part 3a, 3a.5 | none | not built | Phase 3 builds and measures it. It cannot say that a test passed or failed, because that reading rule failed its [replay](client-fact-rules.md#fact-2-dropped). | [#1191](https://github.com/inferstep/ATLAS/issues/1191) | no | no |
 | Completion note | Part 3, 3.11 | none | not built | Phase 3 builds and measures it. | [#1190](https://github.com/inferstep/ATLAS/issues/1190) | no | no |
 | Candidate step | Part 3a, 3a.4 | `Candidates` | off | Its gain is not measured. The setting `ATLAS_CANDIDATES` moves the switch. | [#1192](https://github.com/inferstep/ATLAS/issues/1192) | no | no |
 | Agreement between candidates | Part 3a, 3a.4 | none | not built | V3 has agreement by a run of code, and it runs no code for a request of the endpoint. | [#1192](https://github.com/inferstep/ATLAS/issues/1192) | no | no |
@@ -94,7 +102,7 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Repair after a contradiction with a session row | Part 3b, 3b.6 | none | not built | It is a part of the context method. | [#1188](https://github.com/inferstep/ATLAS/issues/1188) | no | no |
 | Session rule as a gate | Part 3b, 3b.6 | none | not built | It is a part of the context method. | [#1188](https://github.com/inferstep/ATLAS/issues/1188) | no | no |
 | Path prior | Part 3b, 3b.7 | none | not built | It is a part of the context method. | [#1188](https://github.com/inferstep/ATLAS/issues/1188) | no | no |
-| Saved start of a slot | Part 3b, 3b.7 | none | not built | It needs the compiled prompt. | [#1188](https://github.com/inferstep/ATLAS/issues/1188) | no | no |
+| Saved start of a slot | Part 3b, 3b.7 | none | not built | It needs the compiled prompt. Engine probe of save, erase and restore: 5,094 of 5,122 tokens reused, and 47.1 ms of prompt evaluation against 3,009.0 ms with a fresh cache. The restore took 0.107 seconds, and the file has 419,099,444 bytes (checkpoints off). A prompt with a changed end got no reuse. The open issue is [#1188](https://github.com/inferstep/ATLAS/issues/1188). | [prompt-cache-replay.md](prompt-cache-replay.md#probes) | yes | no |
 | Next-step hint | Part 3b, 3b.7 | none | deleted | Replay on records: the entry rule failed. 67.57 % of the hints were correct (70 % needed), on 28.21 % of the steps (40 % needed). | [next-step-replay.md](next-step-replay.md) | yes | no |
 | Working set | Part 3b, 3b.8 | none | not built | It is a part of the context method. | [#1188](https://github.com/inferstep/ATLAS/issues/1188) | no | no |
 | Checked facts (`verifier.CheckedState`) | Part 3c, 3c.2 | none | off | No product code calls it. Replay on records: the hidden check passed at 137 of 275 "passed" states. | [checked-run-replay.md](checked-run-replay.md) | yes | no |
@@ -102,7 +110,7 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Connection of the score (the field `Score`) | Part 3c, 3c.3 | none | off | Only tests set the field, because the endpoint has no score. It is a function and not a switch. | [#1152](https://github.com/inferstep/ATLAS/issues/1152) | no | no |
 | End of a turn by the score | Part 3c, 3c.4 | none | not built | It needs the self-check score. The bench on recorded runs failed this line of its rule. | [verifier-bench-result.md](verifier-bench-result.md) | yes | no |
 | Stop rule after six failed checks | Part 3c, 3c.4 | none | off | It runs only with the candidate step. | [#1151](https://github.com/inferstep/ATLAS/issues/1151) | no | no |
-| V3 stage: probe | Part 4, 4.3 | none | off | The candidate step is off. The first reply of the model is the probe. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
+| V3 stage: probe | Part 4, 4.3 | none | off | The candidate step is off. V3 takes the reply that the model already gave as its first candidate. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: early exit | Part 4, 4.3 | none | off | The candidate step is off. The stage also needs the self-check score. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: number of candidates | Part 4, 4.3 | none | off | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: PlanSearch | Part 4, 4.3 | none | off | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
