@@ -1067,9 +1067,9 @@ ensure_repo_and_env() {
 
     # .env
     if [[ -f .env ]]; then
-        # Make sure .env actually has the keys download-models.sh and
-        # docker compose need. A user-supplied .env (e.g. with only an
-        # ATLAS_IMAGE_TAG override) will fail downstream without them.
+        # The install steps search for KEY= at the start of a line, so take `export` away.
+        sed -i --follow-symlinks -E 's/^[[:space:]]*export[[:space:]]+//' .env
+        # download-models.sh and docker compose need these keys, and a .env of the user can lack them.
         local missing=()
         for key in ATLAS_MODELS_DIR ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_CTX_SIZE COMPOSE_PROFILES; do
             grep -q "^${key}=" .env || missing+=("$key")
