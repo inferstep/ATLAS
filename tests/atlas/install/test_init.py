@@ -1168,8 +1168,9 @@ def test_apple_silicon_declining_the_metal_setup_writes_nothing(
     rc = init.main(["--skip-download", "--no-color"])  # no --yes, so it asks
     assert rc == 1
     out = capsys.readouterr().out
-    # The refusal names the Docker-only way out, and no model is offered.
-    assert "Re-run with --backend vulkan" in out
+    # The refusal names the setup script, and no model is offered.
+    assert "Run ./scripts/install/atlas-setup-macos.sh, then run `atlas init` again." in out
+    assert "--backend vulkan" not in out
     assert "Recommended:" not in out
     assert not (atlas_root / ".env").exists()
 
@@ -1217,19 +1218,16 @@ def test_a_gpu_without_a_packaged_backend_is_offered_vulkan(
 @pytest.mark.parametrize("probe", [
     _single_gpu_probe("nvidia", "NVIDIA RTX 4090", 24.0),
     _single_gpu_probe("intel", "Intel Arc A770", 16.0),
-    _single_gpu_probe("apple", "Apple M3 Max 18GB", 18.0,
-                      platform="darwin", system_arch="aarch64"),
-], ids=["nvidia-has-cuda", "intel-sycl-not-packaged", "apple-skips-metal-prompt"])
+], ids=["nvidia-has-cuda", "intel-sycl-not-packaged"])
 def test_backend_vulkan_flag_wins_over_the_gpu_vendor(atlas_root, monkeypatch, capsys, probe):
-    """--backend vulkan writes the Vulkan .env on any GPU. It skips the
-    vendor's own backend, the not-yet-packaged refusal (Intel's SYCL) and
-    the Apple Metal prompt."""
+    """On a GPU of a Linux host, --backend vulkan writes the Vulkan .env.
+    It skips the vendor's own backend and the not-yet-packaged refusal
+    (Intel's SYCL)."""
     monkeypatch.setattr(tier, "probe", lambda install_dir=None: probe)
     rc = init.main(["--yes", "--skip-download", "--no-color", "--backend", "vulkan"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "--backend vulkan requested" in out
-    assert "Apple Silicon detected" not in out
     body = (atlas_root / ".env").read_text()
     assert "ATLAS_BACKEND=vulkan" in body
     # Without the override file in the header, an operator could start the
@@ -1262,20 +1260,36 @@ def test_a_group_the_host_does_not_have_stays_out_of_the_group_numbers(monkeypat
 @pytest.mark.parametrize("vulkaninfo_on_path, has_dev_dri, platform, expected", [
     (True, False, "linux", True),
     (False, True, "linux", True),
-    (False, False, "darwin", True),
+    (False, False, "darwin", False),
     (False, False, "linux", False),
-], ids=["vulkaninfo-on-path", "dev-dri-exists", "macos", "no-signal"])
+], ids=["vulkaninfo-on-path", "dev-dri-exists", "macos-alone", "no-signal"])
 def test_vulkan_available(monkeypatch, vulkaninfo_on_path, has_dev_dri, platform, expected):
-    """True on any sign that Vulkan can run: vulkaninfo on PATH, /dev/dri
-    (the Mesa drivers in the image do the rest) or macOS (MoltenVK). With
-    no sign and no detected GPU it is False, so the wizard refuses instead
-    of writing a .env that can't boot."""
+    """True on any sign that Vulkan can run: vulkaninfo on PATH or /dev/dri
+    (the Mesa drivers in the image do the rest). A Mac alone is no sign,
+    because Docker on macOS cannot use the GPU. With no sign and no detected
+    GPU it is False, so the wizard refuses instead of writing a .env that
+    can't boot."""
     monkeypatch.setattr("shutil.which",
                         lambda name: "/usr/bin/vulkaninfo" if vulkaninfo_on_path else None)
     monkeypatch.setattr("os.path.exists", lambda path: has_dev_dri and path == "/dev/dri")
     monkeypatch.setattr("sys.platform", platform)
     monkeypatch.setattr(tier, "detect_gpu", lambda: [])
     assert tier.vulkan_available() is expected
+
+
+@pytest.mark.parametrize("backend", ["vulkan", "cuda", "rocm"])
+def test_a_docker_backend_is_refused_on_a_mac(atlas_root, monkeypatch, capsys, backend):
+    """Docker on macOS cannot use the GPU. A Docker backend stops the wizard
+    before it writes any file, and the output names the Metal setup."""
+    apple = _single_gpu_probe("apple", "Apple M3 Max 18GB", 18.0,
+                              platform="darwin", system_arch="aarch64")
+    monkeypatch.setattr(tier, "probe", lambda install_dir=None: apple)
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--backend", backend])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert f"--backend {backend} does not work on a Mac" in out
+    assert "docs/guides/SETUP_MACOS.md" in out
+    assert not (atlas_root / ".env").exists()
 
 
 @pytest.mark.parametrize("probe, arch_line_shown", [

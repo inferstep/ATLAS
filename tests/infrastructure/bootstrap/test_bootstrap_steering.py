@@ -1,4 +1,5 @@
 """The steering build runs as the user who owns the models folder, and reaches the GPU by the host's group numbers."""
+import os
 import re
 import shutil
 import subprocess
@@ -59,12 +60,14 @@ build_asa_steering_vector
 """
     return subprocess.run(
         ["bash", "-c", script, "bash", STEPS, str(generator_exit)],
-        cwd=folder, env={}, capture_output=True, text=True,
+        cwd=folder, env={"PYTHONPATH": str(ROOT)}, capture_output=True, text=True,
     )
 
 
 def test_the_build_installs_the_vector_and_its_model_name(tmp_path: Path):
-    (tmp_path / ".env").write_text("ATLAS_MODEL_FILE=weights.gguf\nATLAS_MODEL_NAME=test-model\n")
+    (tmp_path / ".env").write_text(
+        "ATLAS_MODELS_DIR=./models # my disk\nATLAS_MODEL_FILE=old.gguf\n"
+        "ATLAS_MODEL_FILE=weights.gguf\nATLAS_MODEL_NAME=test-model\n")
     models = tmp_path / "models"
 
     done = run_steering_build(tmp_path, generator_exit=0)
@@ -76,6 +79,8 @@ def test_the_build_installs_the_vector_and_its_model_name(tmp_path: Path):
     assert not (models / "_asa_negative.txt").exists()
     calls = (tmp_path / "docker.log").read_text()
     assert calls.index("run --rm ") < calls.index("compose start llama-server\n")
+    assert f"-v {models}:/models:rw " in calls
+    assert "-m /models/weights.gguf " in calls
 
 
 def test_the_build_discards_partial_output_and_warns_when_the_generator_fails(tmp_path: Path):
@@ -106,12 +111,13 @@ def persist_backend(folder):
     functions = "\n".join(shell_function(name) for name in (
         "env_file_value", "set_env_file_value", "host_gid", "persist_backend_selection"))
     subprocess.run(["bash", "-c", f"TARGET_USER=root\nGPU_VENDOR=amd\nlog_ok() {{ :; }}\n{functions}\npersist_backend_selection"],
-                   cwd=folder, check=True)
+                   cwd=folder, env={**os.environ, "PYTHONPATH": str(ROOT)}, check=True)
 
 
 @needs_getent
-def test_an_env_that_already_names_a_backend_gets_the_numbers_and_keeps_its_account(tmp_path):
-    (tmp_path / ".env").write_text("ATLAS_BACKEND=rocm\n")
+@pytest.mark.parametrize("value", ["rocm", '"rocm"', "rocm # my card"])
+def test_an_env_that_already_names_a_backend_gets_the_numbers_and_keeps_its_account(tmp_path, value):
+    (tmp_path / ".env").write_text(f"ATLAS_BACKEND={value}\n")
 
     persist_backend(tmp_path)
 

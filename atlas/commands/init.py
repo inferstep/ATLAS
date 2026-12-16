@@ -249,6 +249,10 @@ def _step_select_model(profile: tier.TierProfile,
     #115 addition: arch-aware backend filtering. AMD ROCm has no aarch64
     release, so on arm64 hosts with an AMD GPU we treat rocm as
     not-supported and offer the Vulkan fallback (Mesa RADV is multi-arch)."""
+    if probe.platform == "darwin" and args.backend not in (None, "metal"):
+        _print_backend_not_on_a_mac(args.backend, color)
+        return None
+
     if profile.tier == "cpu":
         _safe_print(f"  {RED if color else ''}No GPU detected. "
                     f"ATLAS requires a CUDA, ROCm, or Metal-capable GPU for "
@@ -262,9 +266,7 @@ def _step_select_model(profile: tier.TierProfile,
         backend_id, backend_name, supported = _gpu_backend(selected_gpu, probe,
                                                            color)
         # #32: Apple Silicon hybrid path — native llama-server (Metal) +
-        # Docker for the rest of the stack. This is the FAST path; the
-        # docker-only Vulkan-via-MoltenVK path is the slow fallback (kept
-        # available via --backend vulkan). Surface the setup-script
+        # Docker for the rest of the stack. Surface the setup-script
         # prerequisite so users know they need to run it before bringing
         # the stack up.
         if (backend_id == "metal" and probe.platform == "darwin"
@@ -282,6 +284,14 @@ def _step_select_model(profile: tier.TierProfile,
             return None
 
     return _pick_model(profile, selected_gpu, args, color)
+
+
+def _print_backend_not_on_a_mac(backend_id: str, color: bool) -> None:
+    """Say that Docker on macOS cannot use the GPU, and name the Metal setup."""
+    _safe_print(f"  {RED if color else ''}--backend {backend_id} does not work on a Mac: "
+                f"Docker on macOS cannot use the GPU of the Mac.{RESET if color else ''}")
+    _safe_print("  On Apple Silicon, run ./scripts/install/atlas-setup-macos.sh and then "
+                "`atlas init`. See docs/guides/SETUP_MACOS.md.")
 
 
 def _gpu_backend(selected_gpu: tier.GPUInfo, probe: tier.Probe,
@@ -311,8 +321,8 @@ def _apple_silicon_setup_confirmed(args: argparse.Namespace,
     if not _confirm("Continue with the recommended setup?",
                     default_yes=True, args=args):
         _safe_print("  Refusing rather than writing a .env that won't "
-                    "boot. Re-run with --backend vulkan for the "
-                    "Docker-only path, or run the setup script + retry.")
+                    "boot. Run ./scripts/install/atlas-setup-macos.sh, then "
+                    "run `atlas init` again.")
         return False
     return True
 
@@ -325,9 +335,8 @@ def _vulkan_fallback_accepted(selected_gpu: tier.GPUInfo, backend_id: str,
     the user declines."""
     # PC-114 (#114): when the native backend isn't packaged, offer
     # Vulkan as the universal fallback before refusing. Vulkan
-    # works on Apple Silicon (via MoltenVK), Intel Arc (Mesa
-    # ANV), Snapdragon Adreno, and CPU lavapipe — covering the
-    # gap left by the cuda/rocm-only matrix.
+    # works on Intel Arc (Mesa ANV), Snapdragon Adreno, and CPU
+    # lavapipe — covering the gap left by the cuda/rocm-only matrix.
     _print_backend_not_packaged(selected_gpu, backend_id, backend_name,
                                 color)
     if tier.vulkan_available():
@@ -349,7 +358,7 @@ def _vulkan_fallback_accepted(selected_gpu: tier.GPUInfo, backend_id: str,
 
 def _print_apple_silicon_setup(color: bool) -> None:
     """Recommend the native Metal setup on Apple Silicon and name its
-    prerequisite (the macOS setup script) and the Docker-only option."""
+    prerequisite (the macOS setup script)."""
     _safe_print(f"  {GREEN if color else ''}Apple Silicon detected. "
                 f"Recommended setup: native Metal inference + Docker "
                 f"for the supporting services.{RESET if color else ''}")
@@ -358,10 +367,6 @@ def _print_apple_silicon_setup(color: bool) -> None:
                 f"run ./scripts/install/atlas-setup-macos.sh if you haven't. "
                 f"It installs the build tools and compiles llama.cpp "
                 f"with Metal. Full instructions in docs/guides/SETUP_MACOS.md.")
-    _safe_print("")
-    _safe_print("  Other options:")
-    _safe_print("    --backend vulkan   Docker-only (no native build, "
-                "slower)")
 
 
 def _print_backend_not_packaged(selected_gpu: tier.GPUInfo, backend_id: str,
@@ -695,7 +700,7 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
             "-f deploy/compose/docker-compose.vulkan.yml up -d")
         lines.append(
             "# Vulkan is the universal fallback (~20-40% slower than tuned "
-            "native backends) — works on AMD/Intel/Snapdragon/Apple-via-MoltenVK/CPU.")
+            "native backends) — works on AMD/Intel/Snapdragon/CPU, not on a Mac.")
         lines.append("")
     elif backend_id == "metal":
         lines.append(
@@ -705,7 +710,7 @@ def _append_backend_note(lines: List[str], backend_id: str) -> None:
             "# Bring the stack up in TWO steps:")
         lines.append(
             "#   1. ./scripts/install/atlas-llama-macos.sh        # native llama-server "
-            "(uses Metal, 5-10x faster than MoltenVK)")
+            "(uses Metal)")
         lines.append("#   2. atlas serve        # the endpoint, in Docker")
         lines.append(
             "# Run ./scripts/install/atlas-setup-macos.sh first if you haven't already "
@@ -1114,7 +1119,7 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
         help="force a specific llama-server backend instead of "
              "auto-detecting from GPU vendor. `vulkan` is the universal "
              "fallback (PC-114, #114) — works on basically any GPU + "
-             "CPU lavapipe, ~30%% slower than the native backends. "
+             "CPU lavapipe, ~30%% slower than the native backends, but not on a Mac. "
              "`metal` is the macOS hybrid path (#32) — native llama-server "
              "+ Docker for the rest. Requires running "
              "./scripts/install/atlas-setup-macos.sh first. See "

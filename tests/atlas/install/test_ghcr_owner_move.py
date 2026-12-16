@@ -241,6 +241,7 @@ def _bootstrap_migrate(cwd, shell_owner=None):
     env = {k: v for k, v in os.environ.items() if k != "ATLAS_GHCR_OWNER"}
     if shell_owner:
         env["ATLAS_GHCR_OWNER"] = shell_owner
+    env["PYTHONPATH"] = str(REPO)
     return subprocess.run(["bash", "-c", script], cwd=cwd, env=env,
                           capture_output=True, text=True, check=True)
 
@@ -262,8 +263,9 @@ def test_bootstrap_moves_the_owner_and_keeps_file_mode(tmp_path):
 
 
 @needs_bash
-def test_bootstrap_moves_a_quoted_owner(tmp_path):
-    path = _env(tmp_path, line='ATLAS_GHCR_OWNER="itigges22"')
+@pytest.mark.parametrize("value", ['"itigges22"', "itigges22 # old"])
+def test_bootstrap_moves_an_owner_with_quotes_or_a_comment(tmp_path, value):
+    path = _env(tmp_path, line=f"ATLAS_GHCR_OWNER={value}")
     _bootstrap_migrate(tmp_path)
     assert _owner_in(path) == "inferstep"
 
