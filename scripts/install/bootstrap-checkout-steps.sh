@@ -8,12 +8,19 @@
 #   PIP_NETWORK_ERROR
 
 configure_checkout() {
+    write_out_home_folder_in_env_file
     migrate_legacy_ghcr_owner
     ensure_default_model_selected
     persist_backend_selection
     ensure_service_token
 
     install_atlas_cli || die "ATLAS CLI installation failed."
+}
+
+# Compose can run as root here. It then reads ~/ and $HOME/ in .env as the home folder of root.
+# shortcut: a home folder path with #, & or \ breaks this sed; upgrade by escaping the path first.
+write_out_home_folder_in_env_file() {
+    sed -i --follow-symlinks -E "s#^(ATLAS_[A-Z0-9_]+=[\"']?)(~|[$]HOME|[$][{]HOME[}])/#\1$(target_home_dir)/#" .env
 }
 
 # Read a key's value from ./.env (first match, raw text after `=`).
@@ -527,10 +534,6 @@ load_atlas_keys_from_env_file() {
             # Strip surrounding quotes from value
             value="${value%\"}"; value="${value#\"}"
             value="${value%\'}"; value="${value#\'}"
-            # ~ or $HOME at the start of a path is the home folder of the user who owns the install.
-            if [[ "$value" == \~/* || "$value" == \$HOME/* || "$value" == \$\{HOME\}/* ]]; then
-                value="$(target_home_dir)/${value#*/}"
-            fi
             if [[ -z "${!key:-}" ]]; then
                 export "$key=$value"
             fi
