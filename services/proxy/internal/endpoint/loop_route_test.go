@@ -516,10 +516,131 @@ func TestLoopChecksLeaveLevelZero(t *testing.T) {
 	}
 }
 
-// Level 0 turns the loop checks off. The form check of the repair faults, so the engine answers the client
-// body again, and a loop in that reply is not cut.
-func TestLevelZeroDoesNotCutALoop(t *testing.T) {
-	loop := readLoopExcerpts(t)[0] // A recorded loop in the answer text.
+// The made reasoning loop: one sentence 60 times. The engine sends one word in each frame, then the answer.
+var (
+	reasoningLoop       = strings.Repeat("The value is wrong, so I check the next value again. ", 60)
+	reasoningLoopAnswer = "The value is 4."
+	reasoningFeedback   = "A loop check stopped your last reply: reasoning text repeats. Do not repeat it. Choose a different next step."
+)
+
+func reasoningLoopFrames(t *testing.T) []string {
+	t.Helper()
+	frame := func(delta openai.Delta, finish *string) string {
+		chunk := openai.Chunk{Choices: []openai.ChunkChoice{{Delta: delta, FinishReason: finish}}}
+		return fmt.Sprintf("data: %s\n\n", wireJSON(t, chunk))
+	}
+	frames := []string{frame(openai.Delta{Role: "assistant"}, nil)}
+	for _, word := range strings.Fields(reasoningLoop) {
+		frames = append(frames, frame(openai.Delta{ReasoningContent: word + " "}, nil))
+	}
+	stop := "stop"
+	usage := fmt.Sprintf("data: %s\n\n", wireJSON(t, openai.Chunk{Usage: &openai.Usage{CompletionTokens: len(frames)}}))
+	return append(frames, frame(openai.Delta{Content: &reasoningLoopAnswer}, nil), frame(openai.Delta{}, &stop), usage, "data: [DONE]\n\n")
+}
+
+// reasoningLoopEngine streams the made loop for the first call. It answers each later call with a different step.
+func reasoningLoopEngine(t *testing.T, sent chan<- int) func(int, *http.Request) (*http.Response, error) {
+	return func(call int, _ *http.Request) (*http.Response, error) {
+		if call > 1 {
+			repair := openai.AssistantReply{Role: "assistant", Content: &differentStep}
+			return wireResponse(200, engineWire(t, repair, "stop", openai.Usage{CompletionTokens: 9}, true)), nil
+		}
+		return pipeFrames(reasoningLoopFrames(t), sent), nil
+	}
+}
+
+func TestReasoningLoopSwitchOnCutsTheStreamAndRepairs(t *testing.T) {
+	sent := make(chan int, 1)
+	x := switchedRoute(t, ChatCompletions{ReasoningLoops: true}, reasoningLoopEngine(t, sent))
+
+	got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
+
+	if n, frames := <-sent, len(reasoningLoopFrames(t)); n >= frames {
+		t.Fatalf("the engine sent %d of %d frames", n, frames)
+	}
+	if len(x.generations) != 2 || lastMessage(t, x.generations[1]) != reasoningFeedback {
+		t.Fatalf("got %d engine calls, or the repair request does not end with the feedback sentence", len(x.generations))
+	}
+	if got.message.Content == nil || *got.message.Content != differentStep || got.finish == "" || got.usage == nil {
+		t.Fatalf("the client did not receive the repair with a finish reason and usage: %+v", got)
+	}
+}
+
+func TestReasoningLoopSwitchOffForwardsTheStream(t *testing.T) {
+	sent := make(chan int, 1)
+	body := wireJSON(t, toolRequest(true))
+	x := switchedRoute(t, ChatCompletions{ReasoningLoops: false}, reasoningLoopEngine(t, sent))
+
+	got := readClient(t, x.post(body).Body.String(), true)
+
+	if n, frames := <-sent, len(reasoningLoopFrames(t)); n != frames {
+		t.Fatalf("the engine sent %d of %d frames", n, frames)
+	}
+	if len(x.generations) != 1 || !bytes.Equal(x.generations[0], body) {
+		t.Fatalf("got %d engine calls, or the engine request is not the client request", len(x.generations))
+	}
+	if got.message.Content == nil || *got.message.Content != reasoningLoopAnswer || got.message.ReasoningContent != reasoningLoop {
+		t.Fatal("the client did not receive the whole reply")
+	}
+}
+
+func TestLoopChecksAloneDoNotCutAReasoningLoop(t *testing.T) {
+	sent := make(chan int, 1)
+	x := switchedRoute(t, ChatCompletions{LoopChecks: true}, reasoningLoopEngine(t, sent))
+
+	got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
+
+	if n, frames := <-sent, len(reasoningLoopFrames(t)); n != frames || len(x.generations) != 1 {
+		t.Fatalf("the engine sent %d of %d frames in %d calls", n, frames, len(x.generations))
+	}
+	if got.message.Content == nil || *got.message.Content != reasoningLoopAnswer {
+		t.Fatal("the client did not receive the answer")
+	}
+}
+
+func TestReasoningLoopSwitchAloneDoesNotCutAnswerLoops(t *testing.T) {
+	checked := 0
+	for _, row := range readLoopExcerpts(t) {
+		if row.Channel != "answer" || row.TokensBeforeLoop == nil {
+			continue
+		}
+		checked++
+		sent := make(chan int, 1)
+		x := switchedRoute(t, ChatCompletions{ReasoningLoops: true}, row.engine(t, true, 1, sent))
+
+		got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
+
+		if n, frames := <-sent, len(row.Tokens)+4; n != frames || len(x.generations) != 1 {
+			t.Fatalf("%s: the engine sent %d of %d frames in %d calls", row.Source, n, frames, len(x.generations))
+		}
+		if got.message.Content == nil || *got.message.Content != strings.Join(row.Tokens, "") {
+			t.Fatalf("%s: the client did not receive the whole answer", row.Source)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no excerpt has a loop in the answer")
+	}
+}
+
+// A complete reply cannot be cut early, so the check does not read it.
+func TestReasoningLoopSwitchLeavesACompleteReply(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		reply := openai.AssistantReply{Role: "assistant", Content: &reasoningLoopAnswer, ReasoningContent: reasoningLoop}
+		x := switchedRoute(t, ChatCompletions{ReasoningLoops: on}, func(int, *http.Request) (*http.Response, error) {
+			return wireResponse(200, engineWire(t, reply, "stop", openai.Usage{CompletionTokens: 9}, false)), nil
+		})
+
+		got := readClient(t, x.post(wireJSON(t, toolRequest(false))).Body.String(), false)
+
+		if len(x.generations) != 1 || got.message.Content == nil || *got.message.Content != reasoningLoopAnswer {
+			t.Fatalf("switch %t: got %d engine calls, or the client did not receive the answer", on, len(x.generations))
+		}
+	}
+}
+
+// Level 0 turns the reasoning check off. The form check of the repair faults, so the engine answers the client
+// body again, and a reasoning loop in that reply is not cut.
+func TestLevelZeroDoesNotCutAReasoningLoop(t *testing.T) {
 	request := toolRequest(true)
 	request["tools"] = json.RawMessage(faultTools)
 	body := wireJSON(t, request)
@@ -527,16 +648,34 @@ func TestLevelZeroDoesNotCutALoop(t *testing.T) {
 	engine := &recordingEngine{replies: []string{
 		engineWire(t, oneCall("act", "{\"x\":"), "tool_calls", usage, true), // Not JSON: the form check fails.
 		engineWire(t, oneCall("act", "{}"), "tool_calls", usage, true),      // The validator faults.
-		strings.Join(loop.frames(t), ""),
+		strings.Join(reasoningLoopFrames(t), ""),
 	}}
-	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true}, engine)
+	x := recordingRoute(ChatCompletions{FormChecks: true, ReasoningLoops: true}, engine)
 
 	got := readClient(t, x.post(body).Body.String(), true)
 
 	if len(engine.chats) != 3 || !bytes.Equal(engine.chats[2], body) {
 		t.Fatalf("engine got %d requests, want the client body in the third one", len(engine.chats))
 	}
-	if got.message.Content == nil || *got.message.Content != strings.Join(loop.Tokens, "") {
+	if got.message.Content == nil || *got.message.Content != reasoningLoopAnswer || !strings.Contains(got.message.ReasoningContent, reasoningLoop) {
 		t.Fatalf("the client did not receive the whole Level 0 reply: %q", got.failure)
+	}
+}
+
+// With only ReasoningLoops on, the session record gives the loop gate decision of each candidate.
+func TestReasoningLoopSwitchAloneRecordsTheLoopGate(t *testing.T) {
+	dataDir := t.TempDir()
+	store := session.NewStore(session.Options{DataDir: dataDir})
+	x := switchedRoute(t, ChatCompletions{ReasoningLoops: true, Sessions: store}, reasoningLoopEngine(t, make(chan int, 1)))
+
+	x.post(recordRequest(t, true, "Solve the task.", 0))
+
+	want := []string{
+		"stage session_wait acquired", "candidate c1", "gate loop repair c1", "repair loop 1 c2", "candidate c2",
+		"gate loop pass c2", "request complete",
+	}
+	turns := savedTurns(t, dataDir)
+	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {
+		t.Fatalf("saved turns %+v, want one turn with the events %q", turns, want)
 	}
 }
