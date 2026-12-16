@@ -118,7 +118,7 @@ func producedStageEvents(t *testing.T) (map[string]proxyclient.Envelope, []byte)
 	out := filepath.Join(t.TempDir(), "stage-events.jsonl")
 	producer := exec.Command("go", "test", "-count=1", "-run", "^TestDebugFormatStageEvent$", "./internal/endpoint")
 	producer.Dir = filepath.Join(tuiModuleRoot(t), "..", "..", "services", "proxy")
-	producer.Env = append(os.Environ(), "ATLAS_STAGE_EVENTS_OUT="+out)
+	producer.Env = append(userEnv, "ATLAS_STAGE_EVENTS_OUT="+out)
 	if output, err := producer.CombinedOutput(); err != nil {
 		t.Fatalf("the proxy's producer test failed: %v\n%s", err, output)
 	}
