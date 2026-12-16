@@ -37,7 +37,7 @@ import sys
 import tempfile
 from dataclasses import replace
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from atlas import compose, endpoint_key
 from atlas.commands import fit, model, model_registry, tier
@@ -590,13 +590,17 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
                  selected_gpu: Optional[tier.GPUInfo],
                  models_dir: str, atlas_root: str, image_tag: str,
                  ghcr_owner: str,
-                 backend_override: Optional[str] = None) -> str:
+                 backend_override: Optional[str] = None,
+                 models_from_option: bool = False) -> str:
     """Compose the .env body. Order is stable for diff-friendliness.
 
     `backend_override` (PC-114): when set, takes precedence over the
     vendor-derived backend. Set by `atlas init --backend vulkan` (or
     the wizard's Vulkan-fallback path when the native backend isn't
     packaged).
+
+    `models_from_option`: the model folder came from --models-dir, so
+    it is written as given and the old .env text does not apply.
     """
     # models_dir written as a relative path when it's the default
     # <atlas_root>/models, absolute otherwise — keeps `.env` portable
@@ -677,10 +681,21 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         "",
     ]
     _append_backend_note(lines, backend_id)
-    for k, v in keys.items():
-        lines.append(f"{k}={v}")
+    lines.extend(_setting_lines(keys, atlas_root, models_from_option))
     lines.append("")
     return "\n".join(lines)
+
+
+def _setting_lines(keys: Dict[str, str], atlas_root: str, models_from_option: bool) -> List[str]:
+    """One `KEY=value` line per setting. Folder settings get the text that compose.folder_setting_text picks."""
+    lines = []
+    for k, v in keys.items():
+        if k in compose.FOLDER_SETTINGS:
+            from_option = models_from_option and k == "ATLAS_MODELS_DIR"
+            lines.append(f"{k}={compose.folder_setting_text(atlas_root, k, v, from_option)}")
+        else:
+            lines.append(f"{k}={v}")
+    return lines
 
 
 def _append_backend_note(lines: List[str], backend_id: str) -> None:
@@ -737,7 +752,8 @@ def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
     body = _render_env(m, profile, selected_gpu, models_dir, atlas_root,
                        image_tag=args.image_tag,
                        ghcr_owner=args.ghcr_owner,
-                       backend_override=args.backend)
+                       backend_override=args.backend,
+                       models_from_option=args.models_dir is not None)
     if args.dry_run:
         _safe_print(f"  (dry-run) would write {env_path} ({len(body)} bytes)")
         return env_path, None
