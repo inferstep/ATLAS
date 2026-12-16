@@ -576,6 +576,26 @@ def test_reconfigure_backs_up_env_and_api_keys(atlas_root):
     assert all(k.startswith("sk-atlas-") for k in json.loads(keys.read_text()))
 
 
+def test_reconfigure_keeps_the_model_folder(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"ATLAS_MODELS_DIR={tmp_path}/big-disk\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
+
+    assert rc == 0
+    assert f"ATLAS_MODELS_DIR={tmp_path}/big-disk" in (atlas_root / ".env").read_text().splitlines()
+
+
+def test_reconfigure_moves_the_model_folder_only_when_the_flag_says_so(atlas_root, tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_MODELS_DIR", raising=False)
+    (atlas_root / ".env").write_text(f"ATLAS_MODELS_DIR={tmp_path}/big-disk\n")
+
+    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure", "--models-dir", "./models"])
+
+    assert rc == 0
+    assert "ATLAS_MODELS_DIR=./models" in (atlas_root / ".env").read_text().splitlines()
+
+
 def test_reconfigure_with_nothing_to_back_up_writes_no_backup(atlas_root):
     rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
     assert rc == 0

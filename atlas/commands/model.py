@@ -83,14 +83,14 @@ from atlas.display import (
 )
 
 
-def _resolve_models_dir(arg_models_dir: Optional[str]) -> str:
+def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: Optional[str] = None) -> str:
     """Resolution order: --models-dir flag > ATLAS_MODELS_DIR env >
     ATLAS_MODELS_DIR in the compose .env > ./models/ relative to
     atlas_root. Relative values resolve against the atlas root (the
     compose deployment's frame of reference), not the cwd."""
     if arg_models_dir:
         return os.path.abspath(arg_models_dir)
-    atlas_root = _find_atlas_root()
+    atlas_root = atlas_root or _find_atlas_root()
     env = (os.environ.get("ATLAS_MODELS_DIR")
            or compose_config.read_env_file(atlas_root).get("ATLAS_MODELS_DIR"))
     if env:
