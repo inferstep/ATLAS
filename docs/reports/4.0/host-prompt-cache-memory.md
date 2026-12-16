@@ -66,11 +66,28 @@ It also keeps the peak memory and the out-of-memory kills of the container, the 
 From the engine log it counts the checkpoints of each slot, the evicted cache entries and the skipped cache entries.
 An evicted entry leaves the store to make room. A skipped entry is larger than the limit, and the engine does not store it.
 
+### The first booking and the lost arm
+
+The first booking, `gpu-82Z9SW`, started on December 16, 2026 at 13:25:42 UTC. The arms with 0 and 4096 completed the load.
+
+The arm with the engine default started at 13:50:58 UTC. Its engine was killed 108 seconds later, at 13:52:46 UTC.
+Docker recorded two kill commands in that second and no out-of-memory event, and no other container started.
+This agrees with a stop by the launcher at low host memory and then the removal of the container.
+The load script had a fault: it did not handle a reply that ends with no data. It ended with an error before it saved the samples and the log of this arm.
+
+The memory of the container at the stop is thus not known, and the rule cannot decide if the arm is void.
+This case is not in the rule. The decision is to handle the arm as void: it runs one more time, in a second booking, and that run counts.
+The results of the arms with 0 and 4096 were known at this decision. They stay, and these arms do not run again.
+
+The script got three changes. It handles a reply with no data, it handles a cut reply, and it gives the last memory of the container.
+The load, the limits and the rule did not change. The script [below](#the-load-script) is the changed script.
+
 ### The commands
 
 ```bash
 git archive b639a0a3 docs | tar -xO --wildcards '*.md' > corpus.txt
-python3 cache_memory.py corpus.txt records 0 4096 unset
+python3 cache_memory.py corpus.txt records 0 4096 unset   # first booking
+python3 cache_memory.py corpus.txt records-2 unset        # second booking
 ```
 
 The SHA-256 of `corpus.txt` is `658b858ef05132d8f0642e8e3f52765b00026ceb6179bc662c490c8d96195cac`.
@@ -85,6 +102,7 @@ The SHA-256 of `corpus.txt` is `658b858ef05132d8f0642e8e3f52765b00026ceb6179bc66
 Usage: cache_memory.py CORPUS_FILE RECORD_FOLDER SETTING...
 A setting is a value of LLAMA_ARG_CACHE_RAM, or "unset" for the default of the engine.
 """
+import http.client
 import json
 import pathlib
 import re
@@ -178,6 +196,7 @@ def complete(session, slot, tokens):
     """Send one request and return its row: the processed and reused tokens and the time to the first token."""
     start = time.time()
     first_token = None
+    event = {}
     body = {"prompt": tokens, "id_slot": slot, "cache_prompt": True, "stream": True,
             "n_predict": 16, "ignore_eos": True, "temperature": 0, "seed": 42}
     with post("/completion", body) as reply:
@@ -238,7 +257,7 @@ def run_arm(setting, corpus, folder):
             with urllib.request.urlopen(URL + "/props", timeout=30) as reply:
                 result["build"] = json.load(reply)["build_info"]
             send_load(corpus, rows, state)
-        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        except (OSError, ValueError, http.client.HTTPException, subprocess.CalledProcessError) as error:
             result["error"] = repr(error)
         time.sleep(2)  # one more sample, and time for Docker to record an ended container
         result["oom_killed"] = docker("inspect", "-f", "{{.State.OOMKilled}}", CONTAINER)
@@ -257,6 +276,7 @@ def run_arm(setting, corpus, folder):
                   swapped_out_pages=swap_after["pswpout"] - swap_before["pswpout"],
                   highest_rss_mib=max((s["rss_mib"] for s in loaded), default=None),
                   highest_anon_mib=max((s["anon_mib"] for s in loaded), default=None),
+                  last_cgroup_mib=samples[-1]["cgroup_mib"],
                   cgroup_peak_mib=samples[-1]["cgroup_peak_mib"], oom_kill=samples[-1]["oom_kill"],
                   lowest_available_mib=min(s["available_mib"] for s in samples))
     (folder / f"{setting}.json").write_text(json.dumps({"result": result, "rows": rows, "samples": samples}, indent=1))
