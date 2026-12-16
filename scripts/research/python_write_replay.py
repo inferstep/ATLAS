@@ -48,6 +48,7 @@ CUT_CALL = "call at the output limit"
 INVALID_CALL = "invalid call"
 UNKNOWN_TOOL = "unknown tool"
 INVALID_FORM = "invalid form"
+REPLAY_ROWS = "replay rows"  # the name of the rows file in an error message
 ARMS = {CONTROL: {}, "replacement-file": {}, "newest-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
 
 
@@ -117,7 +118,7 @@ def run(arm, manifest, engine, rows, minutes, proof, seed):
         seed = PROOF_SEED
     done = set()
     if rows.exists():
-        done = {row["request"] for row in read_jsonl(rows, "replay rows") if row["arm"] == arm and row["seed"] == seed}
+        done = {row["request"] for row in read_jsonl(rows, REPLAY_ROWS) if row["arm"] == arm and row["seed"] == seed}
     still_open = [entry for entry in entries if entry["request"] not in done]
     stop = time.monotonic() + minutes * 60
     replayed = 0
@@ -209,7 +210,7 @@ def compare(control, arm, complete):
 
 def score(manifest, rows, seeds):
     tasks = {entry["request"]: entry["task"] for entry in read_jsonl(manifest, "manifest")}
-    replies = read_rows(read_jsonl(rows, "replay rows"), tasks, seeds)
+    replies = read_rows(read_jsonl(rows, REPLAY_ROWS), tasks, seeds)
     print(f"first scored call: {min(row['started_utc'] for arm in replies.values() for row in arm.values())}\n")
     print("| Arm | Replies | Engine error | Output limit | No Python write | Python write | Failed | Share failed"
           " | Unmatched closing bracket |")
@@ -293,7 +294,7 @@ def forms(manifest, rows, seeds):
     entries = read_jsonl(manifest, "manifest")
     tasks = {entry["request"]: entry["task"] for entry in entries}
     tools = {entry["request"]: entry["body"]["tools"] for entry in entries}
-    replies = read_rows(read_jsonl(rows, "replay rows"), tasks, seeds)
+    replies = read_rows(read_jsonl(rows, REPLAY_ROWS), tasks, seeds)
     print("| Arm | Replies | Engine error | Output limit | Empty reply | Call at the output limit | Invalid call"
           " | Unknown tool | Invalid form |")
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
@@ -336,7 +337,7 @@ def self_check_forms():
     rows = {(name, SEED): reply for name, (reply, _) in expected.items()}
     rows["refused", SEED] = {"status": 500, "reply": ""}
     counts, by_task = count_forms(rows, dict.fromkeys([*expected, "refused"], "task"),
-                                  dict.fromkeys([*expected, "refused"], tools))
+                                  {name: tools for name in [*expected, "refused"]})
     assert counts == {"replies": 8, ENGINE_ERROR: 1, OUTPUT_LIMIT: 3, EMPTY_REPLY: 1, CUT_CALL: 2, INVALID_CALL: 2,
                       UNKNOWN_TOOL: 1, INVALID_FORM: 6}
     assert by_task == {"task": [6, 8]}
