@@ -816,6 +816,19 @@ What follows from it:
 - The step does not help on a day when the mirror and Docker Hub both give no
   answer.
 
+## Ubuntu mirrors and the install matrix
+
+The Ubuntu hostnames are served by several servers. For a few hours, those
+servers can hold different package versions. Then an install job fails with
+a 404 or with an index of the wrong size, and the change is not at fault.
+
+So the Ubuntu install jobs ask the Azure mirror first, then `archive.ubuntu.com`.
+The list file `/etc/apt/ubuntu-mirrors.txt` names both. The retry delay is off,
+so apt does not wait for minutes on a mirror that is down.
+
+The limit: both sources can fail on the same day, and then the job is red
+again. The Debian job keeps its own sources. The Rocky Linux job is not changed.
+
 ## The nightly run
 
 `scripts/nightly_run.py` is one run for the development server, in a folder
