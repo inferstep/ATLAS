@@ -520,6 +520,7 @@ Both Docker Compose and K3s use the same image with the same entrypoint (`servic
 | `UBATCH_SIZE` | `${ATLAS_UBATCH:-1024}` | `1024` (entrypoint default) | Micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes). Set by `atlas tier fit --write`. |
 | `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Normalized to `UBATCH_SIZE` when larger because self-embeddings require `n_batch <= n_ubatch`. Set by `atlas tier fit --write`. |
 | `SLOT_SAVE_PATH` | `/tmp/slots` | `/tmp/slots` | Slot-save directory used by `/slots/0?action=save` |
+| `LLAMA_ARG_CACHE_RAM` | `0` (entrypoint default) | `0` (entrypoint default) | Limit in MiB of the host prompt cache: copies of earlier prompts that the engine keeps in host memory. `0` turns the cache off. The engine default is `8192`. The entrypoint keeps a value that the container environment already has; Compose does not pass one from `.env`. See the memory note below the flag table before you set a limit. |
 | `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | same | ASA control-vector path (requires matching `.model` marker). Compose forwards it from `.env`, like the three knobs below; an empty value keeps the entrypoint default. |
 | `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | same | Scale applied to the control vector |
 | `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (unset → all layers) | same | Optional layer restriction — two space-separated integers, e.g. `"24 30"`, passed to `--control-vector-layer-range` |
@@ -554,12 +555,21 @@ The entrypoint always launches with this flag set (regardless of deployment mode
 
 Context checkpoints use host memory for each slot. Measured with two slots of 32,768 tokens: one checkpoint used at most 320 MiB,
 and the engine held 2,625 to 3,917 MiB of host memory at the end of a ten-session replay, beside 1,295 MiB with no checkpoints.
+That replay ran with the host prompt cache off.
 The process peak was 7,203 MiB, which the model load also causes with checkpoints off
 ([measurement](../reports/4.0/prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)).
 Other slot counts and slot sizes are not measured. As an estimate only, plan for the slot count x 8 x the size of one checkpoint;
 a larger slot can make a larger checkpoint. If you set `ATLAS_LLAMA_MEM`, include this memory.
 
+The host prompt cache is a second store in host memory. When a slot changes to another prompt, the engine copies the old prompt and its checkpoints there.
+The launchers turn it off with `LLAMA_ARG_CACHE_RAM=0`. With this setting and two slots of 32,768 tokens, the engine held at most 2,556 MiB
+after the model load, in a load of eight sessions ([measurement](../reports/4.0/host-prompt-cache-memory.md)). Each slot then held two checkpoints at most.
+With the engine default of 8192 MiB, the engine held 9,673 MiB and did not fit in a container of 9 GiB.
+With the cache off, a session that returns to a slot after another session processes its prompt again: 17.5 seconds at the median for about 26,000 tokens, beside 1.8 seconds from the cache.
+Four slots and a Mac are not measured.
+
 Prompt caching stays enabled so each agent-loop turn reuses its encoded prefix; cross-session isolation comes from the proxy erasing the KV slot at session start (`ATLAS_FRESH_SLOT_PER_SESSION`, § 2), not from disabling the cache.
+An erase of a slot does not remove a copy in the host prompt cache. With the shipped value of `0`, no such copy exists.
 
 > **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`), `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that a title call has its own slot and the agent turns keep their cache ([measurement](../reports/4.0/agent-slot-choice.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`) and `ATLAS_EMBED_POOLING` (Docker `none`; the K3s template pins `mean`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
 

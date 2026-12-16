@@ -6,9 +6,11 @@ A session that returns can then load its state and does not process its prompt a
 A slot is one of the parallel places where the engine holds a prompt. A checkpoint is a saved copy of a part of the slot state.
 
 The engine limits this store with `LLAMA_ARG_CACHE_RAM`, in MiB. The default is 8192. The value 0 turns the store off.
-The ATLAS launchers do not set this value, and the guides do not name the store.
+Before this work, the ATLAS launchers did not set this value, and the guides did not name the store.
 
 This experiment selects the limit that the launchers ship.
+**Result: the launchers ship the value 0.** See [the results](#the-results).
+
 The question is: which limit stays inside the host memory that the documented minimum machine has, and does the store make a return faster?
 
 ## The rule
@@ -36,6 +38,97 @@ The rows apply from top to bottom. The shipped value does not change after the r
 **A void arm.** The launcher stops an engine when the available host memory falls below 768 MiB.
 When the container then holds less than 8 GiB, other programs used the memory, and the arm is void.
 A void arm gives no result. It runs one more time at most.
+
+## The results
+
+**Decision: the launchers ship `LLAMA_ARG_CACHE_RAM=0`.**
+The engine default does not fit. The limit of 4096 fits and has no gain by the rule. The arm with 0 fits. This is the last row of the table.
+
+| Arm | Booking | Start of the booking (UTC) | Start of the arm (UTC) | Fits | Gain |
+|---|---|---|---|---|---|
+| 0 | `gpu-82Z9SW` | December 16, 2026, 13:25:42 | 13:25:42 | Yes | Reference |
+| 4096 | `gpu-82Z9SW` | December 16, 2026, 13:25:42 | 13:38:39 | Yes | No |
+| Not set (8192), lost run | `gpu-82Z9SW` | December 16, 2026, 13:25:42 | 13:50:58 | No valid result | No valid result |
+| Not set (8192) | `gpu-V2QEG3` | December 16, 2026, 15:40:28 | 15:40:28 | No | Does not apply |
+
+The commit of the rule has the time 12:49:22 UTC on the same day, before the first booking.
+
+**The engine default.** The launcher stopped the engine about 60 seconds after its start, in the fourth request of part B.
+The available host memory was 506 MiB, and the container held 9,136 MiB of its 9,216 MiB. This is more than 8 GiB, so the arm is not void.
+The request that then ran ended with no data.
+
+**The limit of 4096.** Four of the six return turns processed 1,005 tokens. Turns 3 and 4 of session B processed the complete prompt.
+Before these two turns the engine evicted the only other entry of the store to make room. One stored prompt of 24,015 to 27,015 tokens with its checkpoints used 1,336 to 2,982 MiB.
+The first line of the gain is thus false. The median time to the first token was lower, 1.829 seconds beside 17.516 seconds.
+
+### The memory
+
+| Reading | 0 | 4096 | Not set (8192) |
+|---|---:|---:|---:|
+| Completed requests, of 68 | 68 | 68 | 11 |
+| Highest `VmRSS` after the model load (MiB) | 2,556 | 5,879 | 9,673 |
+| Highest `RssAnon` after the model load (MiB) | 1,751 | 5,145 | 8,900 |
+| Highest `VmRSS` during the model load (MiB) | 7,168 | 7,168 | 7,169 |
+| Peak memory of the container, `memory.peak` (MiB) | 3,180 | 7,407 | 9,136 |
+| Out-of-memory kills | 0 | 0 | 0 |
+| Lowest available host memory (MiB) | 7,252 | 4,050 | 506 |
+| Host swap, pages in / out | 0 / 92 | 649 / 46,362 | 10,704 / 32,259 |
+| Most checkpoints, slot 0 / slot 1 | 2 / 2 | 7 / 2 | 7 / 2 |
+| Evicted cache entries | 0 | 61 | 1 |
+| Skipped cache entries | 0 | 0 | 0 |
+
+`VmRSS` can be higher than the memory of the container. The host already held pages of the model file, and the kernel does not count those pages for the container.
+A page is 4 KiB. The swap counts are for the complete host.
+
+### Part A, each turn
+
+Turn 1 of each session is not a return turn.
+
+| Turn | Prompt tokens | 0: processed | 0: first token (s) | 4096: processed | 4096: first token (s) | Not set: processed | Not set: first token (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A, turn 1 | 24,000 | 24,000 | 16.194 | 24,000 | 15.898 | 24,000 | 16.026 |
+| B, turn 1 | 24,000 | 24,000 | 16.057 | 24,000 | 16.268 | 24,000 | 16.440 |
+| A, turn 2 | 25,000 | 25,000 | 16.752 | 1,005 | 1.803 | 1,005 | 1.704 |
+| B, turn 2 | 25,000 | 25,000 | 16.791 | 1,005 | 1.797 | 1,005 | 1.708 |
+| A, turn 3 | 26,000 | 26,000 | 17.528 | 1,005 | 1.855 | 1,005 | 1.751 |
+| B, turn 3 | 26,000 | 26,000 | 17.503 | 26,000 | 17.962 | 1,005 | 1.826 |
+| A, turn 4 | 27,000 | 27,000 | 18.277 | 1,005 | 1.761 | 1,005 | 1.827 |
+| B, turn 4 | 27,000 | 27,000 | 18.267 | 27,000 | 18.773 | 1,005 | 1.914 |
+
+The median over the six return turns is 17.516 seconds with 0, 1.829 seconds with 4096 and 1.789 seconds with the engine default.
+
+### Part B
+
+With 0 and with 4096, each of the 60 requests processed its complete prompt: 924,000 tokens in each arm.
+The store with the limit of 4096 gave no reuse here. It evicted 61 entries in the complete load.
+
+### The start command
+
+`/proc/1/cmdline` was the same in the three arms:
+
+```text
+/usr/local/bin/llama-server -m /models/gemma-4-12b-it-Q4_K_M.gguf -c 65536 -ctk f16 -ctv f16 --parallel 2 --cont-batching -ngl 99 --fit off --host 0.0.0.0 --port 8080 --flash-attn on --load-mode mmap+mlock -b 1024 -ub 1024 --slot-save-path /tmp/slots --ctx-checkpoints 8 --embeddings --pooling none --jinja
+```
+
+`/proc/1/environ` gave `LLAMA_ARG_CACHE_RAM=0` in the first arm, `LLAMA_ARG_CACHE_RAM=4096` in the second arm and no such variable in the third arm.
+The engine build was `b1-1579b02` in each arm.
+
+### The raw readings
+
+```json
+{"setting": "0", "start": "2026-12-16T13:25:42Z", "available_before_mib": 9892, "error": null, "engine_settings": ["LLAMA_ARG_CACHE_RAM=0", "LLAMA_ARG_LOG_VERBOSITY=4"], "build": "b1-1579b02", "oom_killed": "false", "exit_code": "0", "most_checkpoints_by_slot": {"0": 2, "1": 2}, "evicted": 0, "skipped": 0, "checkpoint_mib": ["320.013"], "stop": null, "requests": 68, "swapped_in_pages": 0, "swapped_out_pages": 92, "highest_rss_mib": 2556, "highest_anon_mib": 1751, "cgroup_peak_mib": 3180, "oom_kill": 0, "lowest_available_mib": 7252}
+{"setting": "4096", "start": "2026-12-16T13:38:39Z", "available_before_mib": 9888, "error": null, "engine_settings": ["LLAMA_ARG_CACHE_RAM=4096", "LLAMA_ARG_LOG_VERBOSITY=4"], "build": "b1-1579b02", "oom_killed": "false", "exit_code": "0", "most_checkpoints_by_slot": {"0": 7, "1": 2}, "evicted": 61, "skipped": 0, "checkpoint_mib": ["319.700", "320.013"], "stop": null, "requests": 68, "swapped_in_pages": 649, "swapped_out_pages": 46362, "highest_rss_mib": 5879, "highest_anon_mib": 5145, "cgroup_peak_mib": 7407, "oom_kill": 0, "lowest_available_mib": 4050}
+{"setting": "unset", "start": "2026-12-16T15:40:28Z", "available_before_mib": 10143, "error": "ValueError('the reply has no timings: {}')", "engine_settings": ["LLAMA_ARG_LOG_VERBOSITY=4"], "build": "b1-1579b02", "oom_killed": "false", "exit_code": "137", "most_checkpoints_by_slot": {"0": 7, "1": 2}, "evicted": 1, "skipped": 0, "checkpoint_mib": ["319.700", "320.013"], "stop": "stopped", "requests": 11, "swapped_in_pages": 10704, "swapped_out_pages": 32259, "highest_rss_mib": 9673, "highest_anon_mib": 8900, "last_cgroup_mib": 9136, "cgroup_peak_mib": 9136, "oom_kill": 0, "lowest_available_mib": 506}
+```
+
+## What this result does not show
+
+- The load has two slots of 32,768 tokens. Four slots and a Mac are not measured.
+- With 0, no slot held more than two checkpoints. Eight checkpoints in each slot use more memory: see [the replay with eight checkpoints](prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget).
+- The engine default was faster for a return in part A. The decision is about the host memory, and it has this cost: with 0, a session that returns after another session on the same slot processes its prompt again.
+- In the nightly run of December 14, 2026, a V3 call took 41 seconds for each stream and the complete host stalled. The launchers then set no limit, so the engine used its default.
+  That the store caused the stall is a hypothesis. This measurement does not test it, and the new value is not a proven repair.
+  If a night with V3 calls stalls again with the new value, that result speaks against the hypothesis.
 
 ## The method
 

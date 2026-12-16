@@ -258,4 +258,7 @@ if [[ -s "$TOKEN_FILE" ]]; then
   echo "Internal auth: enabled (api-key-file)"
 fi
 
+# The host prompt cache is off: with the engine default it outgrew the host memory left for the engine (docs/reports/4.0/host-prompt-cache-memory.md).
+export LLAMA_ARG_CACHE_RAM="${LLAMA_ARG_CACHE_RAM:-0}"
+
 exec "$LLAMA_SERVER" "${SERVER_ARGS[@]}"
