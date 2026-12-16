@@ -2,7 +2,7 @@
 
 Date 2026-12-16. The states are the states of `dev` at `783589eae67f85f2c4ca3346ed59c5ba9aabd5d2`.
 This page cites the 4.0 plan by part and section only. The plan files are not in the repository.
-[ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md) has the rule for a mechanism: it needs a measured gain, or its code is deleted.
+[ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md) has the rule for a mechanism: it needs a measured gain. After a negative result, the cause is searched first. ADR 0024 says when the code is deleted.
 
 The table has one row for each mechanism of the plan. It shows which mechanisms a measurement of the endpoint contains, and which it does not contain.
 
