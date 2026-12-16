@@ -65,6 +65,7 @@ REPLY_LIMIT_S = 1800  # the longest wait for the next bytes of a reply
 CLOCK_TOLERANCE_S = 0.1
 ARMS = ("off", "on")
 SLOTS_ROUTE = "/slots"
+JSON_TYPE = "application/json"
 # The engine routes of the endpoint. The recorder sends a request only to one of these constants.
 ENGINE_ROUTES = {
     route: route
@@ -250,7 +251,7 @@ class Recorder(BaseHTTPRequestHandler):
         call = EngineCall()
         self.server.calls.append(call)
         self.close_connection = True
-        headers = {"Content-Type": "application/json", "Connection": "close"}
+        headers = {"Content-Type": JSON_TYPE, "Connection": "close"}
         address = urllib.parse.urlsplit(self.server.engine).netloc
         engine = http.client.HTTPConnection(address)
         try:
@@ -265,7 +266,7 @@ class Recorder(BaseHTTPRequestHandler):
         request = urllib.request.Request(
             self.server.engine + route,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": JSON_TYPE},
         )
         try:
             with OPEN(request, timeout=60) as reply:
@@ -275,7 +276,7 @@ class Recorder(BaseHTTPRequestHandler):
         if route == SLOTS_ROUTE:
             self.keep_slot_count(status, data)
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", JSON_TYPE)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -351,7 +352,7 @@ def send(client, body):
     url, key = client
     headers = {
         "Authorization": f"Bearer {key}",
-        "Content-Type": "application/json",
+        "Content-Type": JSON_TYPE,
         SESSION_HEADER: secrets.token_hex(16),
     }
     request = urllib.request.Request(

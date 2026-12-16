@@ -292,6 +292,15 @@ The library 580.95.05 was then installed again, without a restart, and the autom
 repeat the first 2 and the last 2 of these pairs, and go on only if the 4 replies of OFF are equal to the recorded ones. All 8 replies of OFF and ON were equal.
 Thus no scored pair ran again. The script, the sample and the rules did not change.
 
+### Change of the script after the measurement
+
+The registration says that no later commit changes the script. One later commit changes it, because the code scan of the pull request refuses a text that repeats 4 times.
+The commit gives the text `"application/json"` one name, `JSON_TYPE`. It changes nothing else, and it corrects no fault, so no pair ran again.
+
+- All calls of this measurement used the script of the registration commit.
+- With the name replaced by its text, the syntax tree of the new script is equal to that of the registration commit.
+- `score` of the new script gives an output that is identical to the one above.
+
 ### Observations
 
 - The undelivered tokens of the OFF replies are in two clear groups: one reply has 4,096, and the other 212 replies have 15 or fewer. Thus a threshold of 256, 512 or 1,000 finds the same one reply.
@@ -322,4 +331,4 @@ This measurement changed both at the same time, so it cannot separate them. A ru
 - One silent reply is too few to estimate a gain. The result says that silent replies are rare in this sample. It does not say that the check does not work.
 - The tokens of ON are a small undercount. The engine generates some tokens between the last slot poll and the closed connection.
 - Each other switch had its position of the registration commit: the form checks and the masking were on, and the loop checks were off.
-- The plan of this work estimated a script of 350 lines. The script has 810 lines, because it also holds the recorder, the one-slot check and the score.
+- The plan of this work estimated a script of 350 lines. The script of the registration commit has 810 lines, because it also holds the recorder, the one-slot check and the score.
