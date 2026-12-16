@@ -21,7 +21,8 @@ def _check_directory(directory: Path) -> None:
         raise NotADirectoryError(f"{directory} must be a directory, not a symbolic link or a file. "
                                  "Fix: put a directory with mode 0700 in its place.")
     # The setgid bit only gives new files the group of the folder. It opens the folder to no one.
-    if status.st_mode & ~stat.S_ISGID == (stat.S_IFDIR | 0o700):
+    # X_OK, not W_OK: a 0700 folder of yours on a read-only filesystem must stay readable.
+    if status.st_mode & ~stat.S_ISGID == (stat.S_IFDIR | 0o700) and os.access(directory, os.X_OK):
         return
     problem = f"{directory} must be a private directory with mode 0700."
     folder = shlex.quote(str(directory))
@@ -45,12 +46,17 @@ def read_key(path: Path) -> str:
     return value.decode("ascii")
 
 
-def write_key(path: Path, *, rotate: bool = False) -> None:
-    """Publish a complete key. Only an explicit rotation can replace an existing key."""
+def prepare_directory(directory: Path) -> None:
+    """Make the key folder if it is missing, and refuse it unless only its owner can use it."""
     # A file or a dangling link here makes mkdir fail. The check below names the fix.
     with contextlib.suppress(FileExistsError):
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _check_directory(path.parent)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _check_directory(directory)
+
+
+def write_key(path: Path, *, rotate: bool = False) -> None:
+    """Publish a complete key. Only an explicit rotation can replace an existing key."""
+    prepare_directory(path.parent)
     if not rotate and path.exists():
         read_key(path)
         return
