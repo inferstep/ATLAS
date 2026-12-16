@@ -80,8 +80,12 @@ jobs:
               # baseline; pip + lspci come from the bootstrap path.
               if command -v apt-get &>/dev/null; then
                 export DEBIAN_FRONTEND=noninteractive
-                # apt tries a failed download 3 more times, here and in the bootstrap.
-                echo "Acquire::Retries \"3\";" > /etc/apt/apt.conf.d/80-retries
+                # Servers of archive.ubuntu.com and security.ubuntu.com can be hours behind the others.
+                # So apt asks the Azure mirror first, and archive.ubuntu.com when a file is missing or wrong there.
+                # With the retry delay on, apt waits for minutes on a mirror that is down.
+                printf "%s\n" "Acquire::Retries \"3\";" "Acquire::Retries::Delay \"false\";" > /etc/apt/apt.conf.d/80-retries
+                printf "%s\tpriority:%s\n" http://azure.archive.ubuntu.com/ubuntu/ 1 http://archive.ubuntu.com/ubuntu/ 2 > /etc/apt/ubuntu-mirrors.txt
+                find /etc/apt -name "*sources*" -type f -exec sed -Ei "s#http://(archive|security)\.ubuntu\.com/ubuntu/?#mirror+file:/etc/apt/ubuntu-mirrors.txt#" {} +
                 apt-get update -qq
                 apt-get install -y -qq --no-install-recommends \
                   curl ca-certificates git python3 python3-pip python3-venv \
@@ -197,8 +201,12 @@ jobs:
             bash -c '
               set -euo pipefail
               export DEBIAN_FRONTEND=noninteractive
-              # apt tries a failed download 3 more times, here and in the bootstrap.
-              echo "Acquire::Retries \"3\";" > /etc/apt/apt.conf.d/80-retries
+              # Servers of archive.ubuntu.com and security.ubuntu.com can be hours behind the others.
+              # So apt asks the Azure mirror first, and archive.ubuntu.com when a file is missing or wrong there.
+              # With the retry delay on, apt waits for minutes on a mirror that is down.
+              printf "%s\n" "Acquire::Retries \"3\";" "Acquire::Retries::Delay \"false\";" > /etc/apt/apt.conf.d/80-retries
+              printf "%s\tpriority:%s\n" http://azure.archive.ubuntu.com/ubuntu/ 1 http://archive.ubuntu.com/ubuntu/ 2 > /etc/apt/ubuntu-mirrors.txt
+              find /etc/apt -name "*sources*" -type f -exec sed -Ei "s#http://(archive|security)\.ubuntu\.com/ubuntu/?#mirror+file:/etc/apt/ubuntu-mirrors.txt#" {} +
               apt-get update -qq
               apt-get install -y -qq --no-install-recommends \
                 curl ca-certificates git python3 python3-pip python3-venv \
