@@ -38,3 +38,9 @@ def _hide_repo_env():
     finally:
         if hidden and _HIDDEN.exists():
             _HIDDEN.rename(_ENV)
+
+
+@pytest.fixture(autouse=True)
+def _ignore_the_key_folder_of_the_shell(monkeypatch):
+    """With ATLAS_SECRETS_DIR from the shell, a test would replace the keys of a real install."""
+    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)

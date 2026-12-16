@@ -57,7 +57,6 @@ def test_permission_check_passes_strict(tmp_path, monkeypatch):
 
 def test_token_path_follows_the_configured_folder_and_the_explicit_file_wins(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("ATLAS_SECRETS_DIR=./keys\n")
-    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
     monkeypatch.delenv("ATLAS_SERVICE_TOKEN_FILE", raising=False)
     assert token_mod.token_path(str(tmp_path)) == str(tmp_path / "keys" / "service-token")
 

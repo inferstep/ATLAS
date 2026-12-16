@@ -189,7 +189,6 @@ def test_key_folder_is_the_folder_that_compose_mounts(tmp_path, monkeypatch, lin
     root.mkdir()
     (root / ".env").write_text(line.format(tmp=tmp_path) + "\n")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("ATLAS_SECRETS_DIR", raising=False)
 
     assert compose.key_folder(str(root)) == tmp_path / expected
 
