@@ -172,8 +172,9 @@ timeouts/output caps; **syntax** = compile/parse check only.
 ## Context lengths
 
 Sized per model + hardware by `atlas tier fit` (KV-cache-aware). The
-compose default is 131072 total across 4 slots on a 16 GB card;
-macOS-native defaults are smaller (documented in SETUP_MACOS). Any
+compose default is 65536 total across 2 slots on a 16 GB card. On a
+Mac, the native launcher uses the values that `atlas init` writes to
+`.env`. Without them, it starts with 32768 total and 1 slot. Any
 context a model + VRAM combination can hold is in scope; exceeding VRAM
 fails fast at llama-server startup (fit is off).
 

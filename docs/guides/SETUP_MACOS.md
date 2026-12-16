@@ -123,8 +123,8 @@ This reads `.env` and starts `llama-server-metal` with the same flags as the Doc
 ```
 ATLAS llama-server (native macOS Metal) — #32 hybrid path
   Model:                /Users/you/ATLAS/models/<selected-model>.gguf
-  Context length:       32768
-  Parallel slots:       1
+  Context length:       65536
+  Parallel slots:       2
   KV cache K / V:       q8_0 / q4_0
   Port:                 8080
   Host:                 127.0.0.1
