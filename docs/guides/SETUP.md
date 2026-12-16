@@ -155,6 +155,8 @@ bash atlas-bootstrap.sh
 | `ATLAS_DOWNLOAD_TRIES=3` | How often a download that fails is tried before the install stops (the pip downloads) |
 | `ATLAS_DOWNLOAD_WAIT_SECONDS=5` | The wait between two tries of a download |
 
+Set every other setting, for example `ATLAS_MODELS_DIR`, in `.env` and not in the shell: when the installer runs Docker through `sudo`, Compose does not get the values of the shell. The installer writes `~/` and `$HOME/` in `.env` out as the full path of your home folder.
+
 **Downloads and logs.** The installer keeps its downloads and logs in a private temporary folder that it makes for the run. An install that passed removes the folder at the end. When the install failed, or a step warned and named its log, the folder is kept, and the last line of the output gives its path.
 
 **NVIDIA downloads.** On Debian and Ubuntu, the installer checks the NVIDIA Container Toolkit signing key and sources list before it installs either file.
