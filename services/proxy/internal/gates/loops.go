@@ -17,10 +17,13 @@ type LoopGate struct {
 	reasoning reasoningText
 }
 
+// ReasoningLoop is the reason of the failure that CheckReasoning returns.
+const ReasoningLoop = "reasoning text repeats"
+
 // CheckReasoning returns the reason to stop the engine after one fragment of reasoning text.
 func (g *LoopGate) CheckReasoning(fragment string) *Failure {
 	if g.Reasoning && g.reasoning.feed(fragment) {
-		return &Failure{Check: "loop", Reason: "reasoning text repeats"}
+		return &Failure{Check: "loop", Reason: ReasoningLoop}
 	}
 	return nil
 }

@@ -520,7 +520,6 @@ func TestLoopChecksLeaveLevelZero(t *testing.T) {
 var (
 	reasoningLoop       = strings.Repeat("The value is wrong, so I check the next value again. ", 60)
 	reasoningLoopAnswer = "The value is 4."
-	reasoningFeedback   = "A loop check stopped your last reply: reasoning text repeats. Do not repeat it. Choose a different next step."
 )
 
 func reasoningLoopFrames(t *testing.T) []string {
@@ -538,31 +537,57 @@ func reasoningLoopFrames(t *testing.T) []string {
 	return append(frames, frame(openai.Delta{Content: &reasoningLoopAnswer}, nil), frame(openai.Delta{}, &stop), usage, "data: [DONE]\n\n")
 }
 
-// reasoningLoopEngine streams the made loop for the first call. It answers each later call with a different step.
+// reasoningLoopEngine streams the made loop for each call.
 func reasoningLoopEngine(t *testing.T, sent chan<- int) func(int, *http.Request) (*http.Response, error) {
-	return func(call int, _ *http.Request) (*http.Response, error) {
-		if call > 1 {
-			repair := openai.AssistantReply{Role: "assistant", Content: &differentStep}
-			return wireResponse(200, engineWire(t, repair, "stop", openai.Usage{CompletionTokens: 9}, true)), nil
-		}
+	return func(int, *http.Request) (*http.Response, error) {
 		return pipeFrames(reasoningLoopFrames(t), sent), nil
 	}
 }
 
-func TestReasoningLoopSwitchOnCutsTheStreamAndRepairs(t *testing.T) {
+func TestReasoningLoopSwitchOnGivesTheCutReplyToTheClient(t *testing.T) {
 	sent := make(chan int, 1)
 	x := switchedRoute(t, ChatCompletions{ReasoningLoops: true}, reasoningLoopEngine(t, sent))
 
 	got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
 
+	if len(x.generations) != 1 {
+		t.Fatalf("got %d engine calls, want one call and no repair", len(x.generations))
+	}
 	if n, frames := <-sent, len(reasoningLoopFrames(t)); n >= frames {
 		t.Fatalf("the engine sent %d of %d frames", n, frames)
 	}
-	if len(x.generations) != 2 || lastMessage(t, x.generations[1]) != reasoningFeedback {
-		t.Fatalf("got %d engine calls, or the repair request does not end with the feedback sentence", len(x.generations))
+	if got.failure != "" || got.finish != "length" || got.message.Content != nil {
+		t.Fatalf("got failure %q, finish reason %q and answer %v; want only the finish reason length", got.failure, got.finish, got.message.Content)
 	}
-	if got.message.Content == nil || *got.message.Content != differentStep || got.finish == "" || got.usage == nil {
-		t.Fatalf("the client did not receive the repair with a finish reason and usage: %+v", got)
+	// The endpoint puts a progress line before and after the thinking text of the engine.
+	_, thinking, _ := strings.Cut(got.message.ReasoningContent, "ATLAS: generating (candidate 1)\n")
+	thinking, _, _ = strings.Cut(thinking, "\nATLAS: selected")
+	if thinking == "" || !strings.HasPrefix(reasoningLoop, thinking) {
+		t.Fatalf("the thinking text is not the start of the loop text: %q", thinking)
+	}
+	// The endpoint read the role frame, then one frame for each word.
+	chunks := 1 + len(strings.Fields(thinking))
+	if got.usage == nil || got.usage.PromptTokens != 0 || got.usage.CompletionTokens != chunks {
+		t.Fatalf("got usage %+v, want 0 prompt tokens and %d completion tokens", got.usage, chunks)
+	}
+}
+
+// The first reply has an invalid call, and the reply of its form repair has a reasoning loop.
+func TestReasoningLoopInAFormRepairGivesTheFirstReply(t *testing.T) {
+	invalid := oneCall("act", "{\"x\":") // Not JSON: the form check fails.
+	engine := &recordingEngine{replies: []string{
+		engineWire(t, invalid, "tool_calls", openai.Usage{CompletionTokens: 5}, true),
+		strings.Join(reasoningLoopFrames(t), ""),
+	}}
+	x := recordingRoute(ChatCompletions{FormChecks: true, ReasoningLoops: true}, engine)
+
+	got := readClient(t, x.post(wireJSON(t, toolRequest(true))).Body.String(), true)
+
+	if len(engine.chats) != 2 {
+		t.Fatalf("got %d engine calls, want the first call and one form repair", len(engine.chats))
+	}
+	if got.failure != "" || got.finish != "tool_calls" || !slices.Equal(got.message.ToolCalls, invalid.ToolCalls) {
+		t.Fatalf("the client did not receive the first reply: %+v", got)
 	}
 }
 
@@ -638,6 +663,31 @@ func TestReasoningLoopSwitchLeavesACompleteReply(t *testing.T) {
 	}
 }
 
+// Level 0 turns the loop checks off. The form check of the repair faults, so the engine answers the client
+// body again, and a loop in that reply is not cut.
+func TestLevelZeroDoesNotCutALoop(t *testing.T) {
+	loop := readLoopExcerpts(t)[0] // A recorded loop in the answer text.
+	request := toolRequest(true)
+	request["tools"] = json.RawMessage(faultTools)
+	body := wireJSON(t, request)
+	usage := openai.Usage{CompletionTokens: 5}
+	engine := &recordingEngine{replies: []string{
+		engineWire(t, oneCall("act", "{\"x\":"), "tool_calls", usage, true), // Not JSON: the form check fails.
+		engineWire(t, oneCall("act", "{}"), "tool_calls", usage, true),      // The validator faults.
+		strings.Join(loop.frames(t), ""),
+	}}
+	x := recordingRoute(ChatCompletions{FormChecks: true, LoopChecks: true}, engine)
+
+	got := readClient(t, x.post(body).Body.String(), true)
+
+	if len(engine.chats) != 3 || !bytes.Equal(engine.chats[2], body) {
+		t.Fatalf("engine got %d requests, want the client body in the third one", len(engine.chats))
+	}
+	if got.message.Content == nil || *got.message.Content != strings.Join(loop.Tokens, "") {
+		t.Fatalf("the client did not receive the whole Level 0 reply: %q", got.failure)
+	}
+}
+
 // Level 0 turns the reasoning check off. The form check of the repair faults, so the engine answers the client
 // body again, and a reasoning loop in that reply is not cut.
 func TestLevelZeroDoesNotCutAReasoningLoop(t *testing.T) {
@@ -662,7 +712,7 @@ func TestLevelZeroDoesNotCutAReasoningLoop(t *testing.T) {
 	}
 }
 
-// With only ReasoningLoops on, the session record gives the loop gate decision of each candidate.
+// With only ReasoningLoops on, the session record gives the loop gate decision, and no repair.
 func TestReasoningLoopSwitchAloneRecordsTheLoopGate(t *testing.T) {
 	dataDir := t.TempDir()
 	store := session.NewStore(session.Options{DataDir: dataDir})
@@ -671,8 +721,7 @@ func TestReasoningLoopSwitchAloneRecordsTheLoopGate(t *testing.T) {
 	x.post(recordRequest(t, true, "Solve the task.", 0))
 
 	want := []string{
-		"stage session_wait acquired", "candidate c1", "gate loop repair c1", "repair loop 1 c2", "candidate c2",
-		"gate loop pass c2", "request complete",
+		"stage session_wait acquired", "candidate c1", "gate loop reject c1", "request unrepaired",
 	}
 	turns := savedTurns(t, dataDir)
 	if len(turns) != 1 || !slices.Equal(eventSummaries(turns[0].Events), want) {

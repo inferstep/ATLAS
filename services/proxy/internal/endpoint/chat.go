@@ -37,7 +37,7 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
-	ReasoningLoops    bool              // Stop a streamed reply whose reasoning text repeats, and repair it on the same path.
+	ReasoningLoops    bool              // Stop a streamed reply whose reasoning text repeats. The client gets the cut reply, with no repair.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.

@@ -61,7 +61,9 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
-		if run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
+		// A repair gets only the output tokens that the cut reply left. So a reasoning loop gets no repair:
+		// the client gets the cut reply and can ask again with its full output limit.
+		if f.Reason == gates.ReasoningLoop || run.turn.RepairCount >= formRepairLimit || !run.request.spend(candidate.selected) {
 			run.decide(repairKind(f), "reject", number)
 			return run.withoutRepair(original), nil
 		}
