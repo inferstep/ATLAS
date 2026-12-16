@@ -966,3 +966,4 @@ python3 client_fact_rules.py reference "$labels/r1.jsonl" "$labels/r2.jsonl" "$l
 - Fact 3: the Wilson interval (93.9 % to 98.4 %) contains 98 %. The verdict uses the point value, as registered.
 - This work used all held-out records of part d. A test of a changed rule needs records that no rule saw.
 - After the comparison, the build found no error in the script, the rows or the labels.
+- A later count of the frozen rules on runs of the selected model file is in [Client evidence in the runs of the selected model file](client-evidence-count.md).

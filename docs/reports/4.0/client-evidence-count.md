@@ -2,6 +2,19 @@
 
 Date 2026-12-16. Issues #329 and #1152. Part 3a, section 3a.4. Part 3c, section 3c.8.
 
+**Does ATLAS get client evidence that it can use? Only a little.**
+The client reports the result of each command, but only 35 of the 717 shell commands (4.9 %) were tests.
+ATLAS saw a "passed" check often, but that usually meant only that the program ran without an error.
+The work was then correct in about half of the cases (281 of 541). After a real test that passed, it was correct in all 21 cases.
+
+**Is that evidence important for delivery? On these tasks, not much.**
+The model repaired 11 of the 14 failed checks with no help. No run ended with a failed check as its final state.
+Only 3 of the 144 runs (2.1 %) failed with a failed check that was not repaired.
+So a repair that starts from a failed check can add at most 3 deliveries here. This is an upper limit, not an estimate.
+
+**These answers hold only for tasks with no test.** None of the 24 starting folders of this round holds a test that the model can run.
+In the pool for the final benchmark, 198 of the 200 candidate tasks hold one. So these runs do not show how important the evidence is there.
+
 ATLAS runs no code of the model. The client runs the code and the tests, and ATLAS reads the results.
 This page counts that evidence in the 144 runs of the [Level 1 check](level-1-check-results.md).
 The count uses records that exist. It uses no graphics processing unit (GPU) and makes no new run.
@@ -122,3 +135,166 @@ Thus `r1.jsonl`, `r2.jsonl` and `ref.jsonl` have the same content, and two files
 | `ref.jsonl` | The reference labels | `aa210dd8d8fb1e7d5be133ad191f8ea402c5292604ef5a4fd5783a59e815bf53` |
 
 The readers are agents of the same kind with the same instruction. Their agreement does not show that a person agrees.
+
+## Result
+
+The replay ran one time on 2026-12-16, at the commit of the registration. It took 8 seconds. The comparison ran one time, after the commit of the label digests.
+No run was out, because each run has one client session. No grade was missing.
+The brackets hold the Wilson 95 % interval. Runs of the same task, and firings of the same run, are not independent. Thus each interval is too narrow.
+
+### How reliable each state is
+
+- **Passed.** The hidden check passed at 281 of 541 "passed" states: 0.519 [0.477, 0.561]. This state does not tell that the work is correct.
+  - By a test: 21 of 21, 1.000 [0.845, 1.000]. This is a strong sign, but it is rare: 21 of the 541 states.
+  - By another run of the file: 260 of 520, 0.500 [0.457, 0.543].
+- **Failed.** The hidden check failed at 5 of 14 "failed" states: 0.357 [0.163, 0.612]. With 14 states, this number is weak.
+- **Unchecked and none.** These states make no statement about the work. Their relation to delivery is in the table of the final states.
+
+### Count 1: the replay
+
+| Count | Arm A | Arm B | Pooled |
+| --- | ---: | ---: | ---: |
+| Work requests read | 933 | 991 | 1,924 |
+| Client-result requests | 753 | 837 | 1,590 |
+| First user message is a client summary | 220 | 223 | 443 |
+| Firings: correct | 138 | 143 | 281 |
+| Firings: false | 100 | 160 | 260 |
+| Firings: missing grade | 0 | 0 | 0 |
+| By a test: correct, false, missing | 13, 0, 0 | 8, 0, 0 | 21, 0, 0 |
+| By another run: correct, false, missing | 125, 100, 0 | 135, 160, 0 | 260, 260, 0 |
+| Turns | 161 | 132 | 293 |
+| Ends: correct | 33 | 35 | 68 |
+| Ends: false | 26 | 26 | 52 |
+| Eligible turns | 54 | 46 | 100 |
+| Covered turns | 33 | 35 | 68 |
+| "Failed" states: hidden check passed | 4 | 5 | 9 |
+| "Failed" states: hidden check failed | 2 | 3 | 5 |
+
+| Share | Arm A | Arm B | Pooled |
+| --- | --- | --- | --- |
+| Correct of all firings | 0.580 [0.516, 0.641] | 0.472 [0.416, 0.528] | 0.519 [0.477, 0.561] |
+| Correct of the firings by a test | 1.000 [0.772, 1.000] | 1.000 [0.676, 1.000] | 1.000 [0.845, 1.000] |
+| Correct of the firings by another run | 0.556 [0.490, 0.619] | 0.458 [0.402, 0.515] | 0.500 [0.457, 0.543] |
+| Correct of the ends | 0.559 [0.433, 0.678] | 0.574 [0.449, 0.690] | 0.567 [0.477, 0.652] |
+| Covered of the eligible turns | 0.611 [0.478, 0.730] | 0.761 [0.621, 0.861] | 0.680 [0.583, 0.763] |
+
+### Count 2: the final state and delivery
+
+Each cell gives the delivered runs and the runs not delivered. The sums agree with the [published result](level-1-check-results.md).
+
+| Final state | Arm A | Arm B | Pooled | Delivered share, pooled |
+| --- | ---: | ---: | ---: | --- |
+| None | 10, 15 | 2, 13 | 12, 28 | 0.300 [0.181, 0.454] |
+| Unchecked | 14, 5 | 13, 5 | 27, 10 | 0.730 [0.570, 0.846] |
+| Passed | 20, 8 | 23, 16 | 43, 24 | 0.642 [0.522, 0.746] |
+| Failed | 0, 0 | 0, 0 | 0, 0 | No run |
+| All | 44, 28 | 38, 34 | 82, 62 | 0.569 [0.488, 0.647] |
+
+The delivered share of the state "passed" (0.642) is not higher than the share of the state "unchecked" (0.730). The two intervals overlap.
+A relation between a state and delivery does not show a cause. For example, a run that stops early has no change and no delivery.
+
+The same runs by the two properties of D1. No run has the final state "failed", so the table leaves it out.
+
+| Runs | Final state | Arm A | Arm B | Pooled |
+| --- | --- | ---: | ---: | ---: |
+| One user message, the client ended the run | None | 10, 4 | 2, 2 | 12, 6 |
+| | Unchecked | 12, 0 | 10, 0 | 22, 0 |
+| | Passed | 19, 5 | 20, 8 | 39, 13 |
+| One user message, the client did not end the run | None | 0, 6 | 0, 7 | 0, 13 |
+| | Unchecked | 0, 3 | 2, 3 | 2, 6 |
+| | Passed | 1, 0 | 3, 3 | 4, 3 |
+| Session script, the client ended the run | None | 0, 1 | 0, 1 | 0, 2 |
+| | Unchecked | 2, 2 | 1, 0 | 3, 2 |
+| | Passed | 0, 0 | 0, 1 | 0, 1 |
+| Session script, the client did not end the run | None | 0, 4 | 0, 3 | 0, 7 |
+| | Unchecked | 0, 0 | 0, 2 | 0, 2 |
+| | Passed | 0, 3 | 0, 4 | 0, 7 |
+
+### Count 3: failed checks and their repair
+
+| Count | Arm A | Arm B | Pooled |
+| --- | --- | --- | --- |
+| Failed checks | 6 | 8 | 14 |
+| Repaired | 4 of 6, 0.667 [0.300, 0.903] | 7 of 8, 0.875 [0.529, 0.978] | 11 of 14, 0.786 [0.524, 0.924] |
+| Delivered runs with no failed check | 42 of 67, 0.627 [0.507, 0.733] | 35 of 67, 0.522 [0.405, 0.637] | 77 of 134, 0.575 [0.490, 0.655] |
+| Delivered runs with each failed check repaired | 2 of 3, 0.667 [0.208, 0.939] | 3 of 4, 0.750 [0.301, 0.954] | 5 of 7, 0.714 [0.359, 0.918] |
+| Delivered runs with a failed check not repaired | 0 of 2, 0.000 [0.000, 0.658] | 0 of 1, 0.000 [0.000, 0.793] | 0 of 3, 0.000 [0.000, 0.562] |
+
+Only 10 of the 144 runs have a failed check. So the delivered shares of the last two rows are weak numbers.
+
+### Count 4: tests and the three reading rules
+
+| Count | Arm A | Arm B | Pooled |
+| --- | --- | --- | --- |
+| Shell rows | 324 | 393 | 717 |
+| Reference test rows | 15 | 20 | 35 |
+| Test share (D5) | 0.046 [0.028, 0.075] | 0.051 [0.033, 0.077] | 0.049 [0.035, 0.067] |
+| Reference outcome: pass, fail, unknown | 11, 4, 0 | 13, 6, 1 | 24, 10, 1 |
+
+| Fact | Arm A | Arm B | Pooled | Threshold | Verdict |
+| --- | ---: | ---: | --- | ---: | --- |
+| 1. Is the shell command a test? | 323 of 324 | 392 of 393 | 715 of 717, 99.7 % [99.0, 99.9] | 95 % | Holds |
+| 2. Did the test pass or fail? | 12 of 15 | 17 of 20 | 29 of 35, 82.9 % [67.3, 91.9] | 95 % | Not decided: fewer than 50 test rows |
+| 3. Does the edit apply? | 8 of 9 | 10 of 10 | 18 of 19, 94.7 % [75.4, 99.1] | 98 % | Dropped, on 19 edit rows |
+
+- Fact 1: the constant "not a test" agrees on 682 of 717 rows (95.1 %). The rule found 34 of the 35 tests, and 34 of its 35 "test" answers are correct.
+- Fact 2: the rule gave "pass" or "fail" on 29 rows, and 28 of them are correct. It gave "unknown" on 6 rows, and the reference is "pass" on 5 of them.
+- Fact 3: there are only 19 edit rows, so this verdict is weak. One error is enough for "dropped".
+
+### Count 5: the `execute` tool
+
+The records hold 17 results of the `execute` tool: 13 in arm A and 4 in arm B. The checked state does not read this tool.
+
+### Count 6: starting workspaces with a test
+
+| Set | Size group | Tasks | With a test, by name | With a test, by reading |
+| --- | --- | ---: | ---: | ---: |
+| Development split | Short | 8 | 0 | 0 |
+| | Medium | 8 | 0 | 0 |
+| | Long | 8 | 0 | 0 |
+| | All | 24 | 0 | 0 |
+| Candidates of the confirmation split | Short | 55 | 55 | 55 |
+| | Medium | 60 | 58 | 58 |
+| | Long | 85 | 85 | 85 |
+| | All | 200 | 198 | 198 |
+
+The second set is the candidate pool before its calibration. It is not the final split.
+Of the 85 long candidates, 25 are session scripts, and each one holds a test.
+
+A new agent with no ATLAS work made the second count, and it gave counts only. The build session and the review session did not read those tasks.
+The tests of 23 short candidates need the package pytest. The agent could not see if the runtime has it.
+The build session then found pytest 9.1.1 in the client image and in the grading image. Without it, the number by reading is 175.
+The agent read one full test file of each task with a test, and the other test files by pattern only. It ran no test.
+
+The two sets are very different here. A count on the development split does not show the share of tests or of failed checks on the confirmation split.
+
+### Count 7: the largest gain
+
+| Count | Arm A | Arm B | Pooled |
+| --- | --- | --- | --- |
+| Largest gain (D4) | 2 of 72, 0.028 [0.008, 0.096] | 1 of 72, 0.014 [0.002, 0.075] | 3 of 144, 0.021 [0.007, 0.059] |
+| Not delivered, final state "failed" | 0 of 72, 0.000 [0.000, 0.051] | 0 of 72, 0.000 [0.000, 0.051] | 0 of 144, 0.000 [0.000, 0.026] |
+
+The first row is an upper limit, not an estimate. It assumes that each repair of a failed check gives a delivery.
+It covers only a repair that starts from a failed check. Of the 62 runs not delivered, 38 ended with the state "none" or "unchecked", and 24 with the state "passed".
+This count does not tell what a request to run a check, or a better check, can give for those runs.
+
+### Difference from the first replay
+
+| Count | First replay | This count |
+| --- | --- | --- |
+| Correct of all "passed" states | 137 of 275, 0.498 | 281 of 541, 0.519 |
+| "Passed" states by a test | 5 of 275 | 21 of 541 |
+| Hidden check failed at the "failed" states | 175 of 195, 0.897 | 5 of 14, 0.357 |
+| Tests in the shell rows | 50 of 2,323, 2.2 % | 35 of 717, 4.9 % |
+
+The model file is not the only difference. The checked-state rule changed after the first replay (#1465), and the arms, the requests and the runs are different.
+The shell rows of the older count come from a larger set of records. So this table does not show what the new model file changed.
+
+## Limits
+
+- The records hold one model file, one client and 24 tasks of the development split. The result can be different on tasks that hold tests.
+- A client summary replaces the earlier messages, and 443 of the 1,924 work requests start with one. So a final state "none" can come from a summary, and a repair can be lost.
+- The final state of a session script covers only its last user message.
+- Agents made all labels. No person checked a label.
+- The private copies of the records on the host of this session are deleted. The records of the Level 1 check stay.

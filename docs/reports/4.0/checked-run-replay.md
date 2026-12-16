@@ -11,6 +11,7 @@ The replay asks one question: when the client results show a passed check of eac
 - 270 of the 275 firings came from a run that names the changed file. Only 5 came from a test file or a test runner.
 - A "failed" state is a strong sign of an unfinished folder: the hidden check failed at 175 of 195 of them.
 - So in Phase 0, a "passed" state of this rule does not tell that the work is correct.
+- A later count on runs of the selected model file is in [Client evidence in the runs of the selected model file](client-evidence-count.md).
 
 This item builds only the package and the replay. Experiment L3 reported that arm h did not pass step B of the verifier bench.
 So, as the plan requires (Part 3c, section 3c.6), this item leaves out the self-check question, the score request, the model profile, the decisions, the score record and the parity with experiment One.
