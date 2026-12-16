@@ -102,3 +102,23 @@ Only its list of record folders is set to the two arms, when it starts.
 The build session counts the 24 development tasks.
 A new agent with no ATLAS work counts the 200 candidates of the confirmation split. It gets only D6, the tag, the commit and the SHA-256 of `suite.json`.
 It returns counts by size group only, and deletes its copy. The build session does not read that copy or the work of that agent.
+
+## Labels
+
+This section was committed before the comparison. The label files are private.
+
+The reader file has 736 rows: 717 shell rows and 19 edit rows, in 8 batches. Each batch had two reader agents.
+Each reader got only its batch and the registered instruction. The tool calls of the 16 readers name no file of another reader.
+No batch was repeated. The two readers gave the same label to all 736 rows, so the third reader had no row.
+Thus `r1.jsonl`, `r2.jsonl` and `ref.jsonl` have the same content, and two files are empty.
+
+| File | Content | SHA-256 |
+| --- | --- | --- |
+| `reader.jsonl` | The rows for the readers | `d7fd9a47437215b586e6e276659e076a837d78781ec8844d1f4782cd1d52242d` |
+| `r1.jsonl` | The labels of reader 1 | `aa210dd8d8fb1e7d5be133ad191f8ea402c5292604ef5a4fd5783a59e815bf53` |
+| `r2.jsonl` | The labels of reader 2 | `aa210dd8d8fb1e7d5be133ad191f8ea402c5292604ef5a4fd5783a59e815bf53` |
+| `dis.jsonl` | The rows with a disagreement: none | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `r3.jsonl` | The labels of the third reader: none | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `ref.jsonl` | The reference labels | `aa210dd8d8fb1e7d5be133ad191f8ea402c5292604ef5a4fd5783a59e815bf53` |
+
+The readers are agents of the same kind with the same instruction. Their agreement does not show that a person agrees.
