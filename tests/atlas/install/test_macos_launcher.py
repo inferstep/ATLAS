@@ -87,3 +87,25 @@ def test_launcher_gives_the_engine_the_token_file_of_the_key_folder(tmp_path, se
 
     assert result.returncode == 0, result.stderr
     assert f"--api-key-file\n{token}\n" in result.stdout
+
+
+@pytest.mark.parametrize("setting", ["~/models", "$HOME/models"])
+def test_launcher_finds_the_model_in_the_home_folder(tmp_path, setting):
+    root = tmp_path / "atlas"
+    launcher = root / "scripts" / "install" / LAUNCHER.name
+    launcher.parent.mkdir(parents=True)
+    shutil.copy(LAUNCHER, launcher)
+    (root / ".env").write_text(f"ATLAS_MODEL_FILE=fixture.gguf\nATLAS_MODELS_DIR={setting}\n")
+    home = tmp_path / "home"
+    (home / "models").mkdir(parents=True)
+    (home / "models" / "fixture.gguf").write_bytes(b"GGUF")
+    binary = home / ".atlas" / "macos" / "bin" / "llama-server-metal"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n")
+    binary.chmod(0o755)
+
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "TMPDIR": str(tmp_path)}
+    result = subprocess.run(["/bin/bash", str(launcher)], env=env, capture_output=True, text=True, timeout=10)
+
+    assert result.returncode == 0, result.stderr
+    assert f"\n{home}/models/fixture.gguf\n" in result.stdout

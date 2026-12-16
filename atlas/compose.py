@@ -119,10 +119,13 @@ def read_env_file(atlas_root: str) -> Dict[str, str]:
 
 
 def _expand_and_unquote(value: str) -> str:
-    """As in Compose, a single-quoted value keeps its ``$``. An unset variable stays as written."""
+    """As in Compose, a single-quoted value keeps its ``$``. An unset variable stays as written.
+    ``~/`` at the start is the home folder, as Compose reads a folder that it mounts."""
     if not value.startswith("'"):
         value = os.path.expandvars(value)
-    return value.strip("'\"")
+    value = value.strip("'\"")
+    # Only ``~/``: ``~user/`` stays as written, because Python and Compose read it differently.
+    return os.path.expanduser(value) if value.startswith("~/") else value
 
 
 def read_env_path(path: str) -> Dict[str, str]:

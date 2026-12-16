@@ -72,8 +72,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         ( "$value" == \'*\' && "$value" == *\' ) ]]; then
     value="${value:1:${#value}-2}"
   fi
-  # As in Compose, $HOME at the start of a path is the home folder.
-  if [[ "$value" == \$HOME/* || "$value" == \$\{HOME\}/* ]]; then
+  # As in Compose, ~ or $HOME at the start of a path is the home folder.
+  if [[ "$value" == \~/* || "$value" == \$HOME/* || "$value" == \$\{HOME\}/* ]]; then
     value="$HOME/${value#*/}"
   fi
   export "$key=$value"
