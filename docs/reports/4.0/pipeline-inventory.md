@@ -33,8 +33,9 @@ The test `tests/contracts/docs/test_pipeline_inventory.py` compares the rows tha
 
 The [Level 1 check](level-1-check-results.md) compared this configuration, at an earlier commit, with the bare engine in live runs.
 The result is BELOW: the endpoint delivered 38 of 72 runs, and the bare engine delivered 44 of 72.
-The form checks, masking and the agent slot were on, as in this table. The check had one engine slot, so the agent slot had no effect.
+The form checks, masking and the agent slot were on, as in this table. The endpoint had the setting for one engine slot, so the agent slot had no effect.
 The result does not show which mechanism causes the loss.
+The [second round](level-1-second-round.md) is registered and has no result.
 
 ## The V3 stages
 
@@ -56,7 +57,7 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Session identity and store | Part 3, 3.4 | none | on | Base path. It has tests and no measurement of a gain. | [#1138](https://github.com/inferstep/ATLAS/issues/1138) | no | yes |
 | Reconcile rules | Part 3, 3.4 | none | on | Base path. They compare a request with the stored session. | [#1138](https://github.com/inferstep/ATLAS/issues/1138) | no | yes |
 | Request record | Part 3, 3.13 | none | on | Base path. It records what ATLAS did, and it changes no reply. | [#1154](https://github.com/inferstep/ATLAS/issues/1154) | no | yes |
-| Agent slot | Part 3, 3.15 | `AgentSlot` | on | Live engine runs: the registered rule gave a gain. It has an effect only when the engine has two slots or more. The default is one slot. | [agent-slot-choice.md](agent-slot-choice.md) | yes | yes |
+| Agent slot | Part 3, 3.15 | `AgentSlot` | on | Live engine runs: the registered rule gave a gain. It has an effect only when the engine has two slots or more. `docker-compose.yml` gives two slots. The program alone uses one. | [agent-slot-choice.md](agent-slot-choice.md) | yes | yes |
 | One slot for each session | Part 3, 3.15 | none | not built | Live engine runs with two sessions. At four slots with short prompts: no gain in total time. At two slots with prompts of about 25,000 tokens and the host prompt cache off: one slot for each session took about half the total time, so a new work item builds it. Until then, all sessions keep slot 0. | [agent-slot-two-sessions.md](agent-slot-two-sessions.md), [agent-slot-long-prompts.md](agent-slot-long-prompts.md) | yes | no |
 | Token budget and overflow cut | Part 3, 3.7 | none | on | It runs with masking, and no result separates the two. | [product-masking-replay-results.md](product-masking-replay-results.md) | no | yes |
 | Client profile | Part 3, 3.8 | none | on | Base path. It holds the session header and the prompts of the side calls. | [client-live-run.md](client-live-run.md) | no | yes |
