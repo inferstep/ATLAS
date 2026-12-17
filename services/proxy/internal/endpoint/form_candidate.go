@@ -24,6 +24,14 @@ type formCandidate struct {
 
 var errLoopCut = errors.New("a loop check stopped the reply")
 
+// cutOnLoop keeps the failure of a loop check and stops the read when there is one.
+func (c *formCandidate) cutOnLoop(failure *gates.Failure) error {
+	if c.loop = failure; failure != nil {
+		return errLoopCut
+	}
+	return nil
+}
+
 func readCandidate(ctx context.Context, resp *http.Response, stream bool, reasoning func(string) error, loops *gates.LoopGate) (c formCandidate, err error) {
 	closeBody := sync.OnceValue(resp.Body.Close)
 	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
@@ -33,13 +41,16 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	}
 	if stream {
 		chunks := 0
-		live := func(text string) error { chunks++; return reasoning(text) }
+		live := func(text string) error {
+			chunks++
+			if err := c.cutOnLoop(loops.CheckReasoning(text)); err != nil {
+				return err
+			}
+			return reasoning(text)
+		}
 		c.selected, err = openai.ReadSelected(resp.Body, live, func(delta openai.Delta) error {
 			chunks++
-			if c.loop = loops.CheckDelta(delta); c.loop != nil {
-				return errLoopCut
-			}
-			return nil
+			return c.cutOnLoop(loops.CheckDelta(delta))
 		})
 		c.message, c.missingIndex = c.selected.Message()
 		if c.loop != nil {
