@@ -2,6 +2,7 @@
 
 Registered on 2026-12-16, before the first run. The rule on this page is frozen before the first run. This page holds no result.
 Changed on 2026-12-16, before the first run: the [row of a repeated run](#row-of-a-repeated-run) and the comparison of the settings in the [calculation](#calculation).
+Changed on 2026-12-17, before the first run: the folder of the [smoke check](#start-conditions) and the file for the [output of the harness](#commands).
 [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 5, section 5.5, Part 7, section 7.8 and Part 8, section 8.8, row 2.5c of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -186,6 +187,11 @@ Do not start a scored run before all of these points are true:
 The check passes when its rows have the settings that the calculation block compares, and the saved turns of both arms meet the last two [validity checks](#validity-checks).
 If a point fails, correct the setup and do the smoke check again. A change of the program needs a new commit for both arms.
 
+Each smoke check has a new folder of its own in `ROUND`, the private folder of the round: `$ROUND/smoke-1`, then `$ROUND/smoke-2` for the next one.
+In the [commands](#commands), this folder takes the place of `$ROUND` in `--out`, in `HOME` and in the count of the loop gate records.
+Before the first scored run, stop both programs. Start them again with `$ROUND/home-off` and `$ROUND/home-on`.
+The folders of the round then hold no row and no saved turn of a smoke check. With such a row, the calculation block stops with "No result".
+
 ## Faults, GPU cap and result
 
 The fault rules are those of the [first round](reasoning-loop-check-gain.md#faults-gpu-cap-and-result), the same in both arms. The numbers of this round are:
@@ -237,6 +243,9 @@ sha256sum "$ROUND/atlas-endpoint-off" "$ROUND/atlas-endpoint-on"
 
 The commands that start the endpoints, do one run and count the loop gate records are those of the [first round](reasoning-loop-check-gain.md#commands).
 For `home-off`, the count must print nothing. For `home-on`, it must print a count for `pass` or `reject`, and no count for `repair`.
+
+The harness prints the grade of each run on its standard output. So add `>> "$ROUND/harness.log"` to the end of the command that does one run, also in the smoke check.
+Nobody reads this file before all 132 runs are complete. The error output stays on the screen: it tells why the harness refuses a command, and it holds no grade.
 
 ### Calculation
 
