@@ -207,6 +207,10 @@ Each of the 36 first changes of the new tasks is wrong. So the three firings the
 The rule never fires on a change that is not wrong, by both definitions. So it would ask for no model call on correct work in these runs.
 With only 8 firings, this does not show that the cost is zero in other runs.
 
+Added on 2026-12-17, after the count: two of the 8 firings are in runs that were delivered at the end with the step off.
+One is a later change with masking on, and one is a first change in the new tasks.
+In these two runs, the step would use model calls, and the run succeeded without it. This is an observation and not a registered number.
+
 ### Uncertainty
 
 | Input | The rule fires: changes | Runs | Tasks | Wrong without a firing, main definition: changes | Runs | Tasks |
@@ -221,11 +225,14 @@ Three of the four firings in the new tasks are first changes of one task.
 
 ### The deciding number
 
-| Number of different tasks | Level 1 check and new tasks | All four inputs |
-| --- | ---: | ---: |
-| **N: a lost run with failed hidden tests in which the rule fires** | **3** | 5 |
-| Any lost run in which the rule fires | 3 | 5 |
-| Any lost run with a change of group b or group e | 5 | 7 |
+| Number of different tasks | Level 1 check | Masking on | Masking off | New tasks | Level 1 check and new tasks | All four inputs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **N: a lost run with failed hidden tests in which the rule fires** | 1 | 1 | 1 | 2 | **3** | 5 |
+| Any lost run in which the rule fires | 1 | 1 | 1 | 2 | 3 | 5 |
+| Any lost run with a change of group b or group e | 3 | 3 | 2 | 2 | 5 | 7 |
+
+Added on 2026-12-17, after the count: the four columns with the number of each input. They come from the saved output of `rule` and the four `runs.jsonl` files.
+The masking arms use 8 of the 24 tasks of the Level 1 check again. So the four numbers of the last row do not add to 7.
 
 The Level 1 check has 34 lost runs, and 24 of them have the status `ok` and failed hidden tests. The new tasks have 21 and 16.
 Each masking arm has 35 and 25.
