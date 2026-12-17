@@ -1,6 +1,8 @@
 # Registration of the second round of the reasoning loop check
 
 Registered on 2026-12-16, before the first run. The rule on this page is frozen before the first run. This page holds no result.
+Changed on 2026-12-16, before the first run: the [row of a repeated run](#row-of-a-repeated-run) and the comparison of the settings in the [calculation](#calculation).
+Changed on 2026-12-17, before the first run: the folder of the [smoke check](#start-conditions) and the file for the [output of the harness](#commands).
 [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 5, section 5.5, Part 7, section 7.8 and Part 8, section 8.8, row 2.5c of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -83,7 +85,7 @@ The row Not tested and its exception for Harm follow the [registered run rules](
 
 ### Validity checks
 
-- The two folders hold 132 rows with equal settings, and the runs started in the registered order. The calculation block stops when this is not true.
+- The two folders hold 132 rows with the registered settings, and the runs started in the registered order. The calculation block stops when this is not true.
 - The saved turns of OFF hold no loop gate record.
 - The saved turns of ON hold loop gate records, and no loop gate record has the decision `repair`.
 
@@ -158,7 +160,12 @@ The settings are those of the [first round](reasoning-loop-check-gain.md#fixed-s
 | Long task | 30 model calls and 340,000 tokens |
 | Isolation | A new client container and a new work folder for each run. The harness erases both engine slots before each run |
 
-Compare the engine build, the image, the flags and the slots with this table before the first run of each booking or rental.
+Compare the engine build, the image, the flags, the slots and the SHA-256 of the model file with this table before the first run of each booking or rental.
+The rows of the harness do not hold these values. So this step by hand is their only check.
+
+Give the client image and the grader image to the harness by the image IDs of this table.
+The calculation block compares the suite, the model alias, the context and output limits and both images of each row with this table.
+The limits of the tasks are in the suite, and the harness compares each file of the suite with `suite.json`.
 
 ### Machine
 
@@ -177,8 +184,13 @@ Do not start a scored run before all of these points are true:
 5. The smoke check passed.
 
 **Smoke check.** Run the tasks 1, 11 and 18 in both arms with the seed 99: one short, one medium and one long task. These runs do not count, and nobody grades them.
-The check passes when the saved turns of both arms meet the last two [validity checks](#validity-checks).
+The check passes when its rows have the settings that the calculation block compares, and the saved turns of both arms meet the last two [validity checks](#validity-checks).
 If a point fails, correct the setup and do the smoke check again. A change of the program needs a new commit for both arms.
+
+Each smoke check has a new folder of its own in `ROUND`, the private folder of the round: `$ROUND/smoke-1`, then `$ROUND/smoke-2` for the next one.
+In the [commands](#commands), this folder takes the place of `$ROUND` in `--out`, in `HOME` and in the count of the loop gate records.
+Before the first scored run, stop both programs. Start them again with `$ROUND/home-off` and `$ROUND/home-on`.
+The folders of the round then hold no row and no saved turn of a smoke check. With such a row, the calculation block stops with "No result".
 
 ## Faults, GPU cap and result
 
@@ -200,6 +212,22 @@ The fault rules are those of the [first round](reasoning-loop-check-gain.md#faul
 | Used by earlier rentals | 3.05 dollars |
 | Limit for all rented machines together | 25 dollars |
 
+### Row of a repeated run
+
+The harness can write a row for a run that a fault stopped, and it does not start a run that has a row in `runs.jsonl`.
+So `runs.jsonl` of an arm holds one row for each run, and only this row counts. `ROUND` is the private folder of the round, and `ARM` is `off` or `on`.
+
+1. After each run, and before the next run starts, print the fields `status` and `error` of its row. Print `check_reason` only when `check` is `grader_error`.
+   Do not print the other fields, because they show the grade. Find the cause of each `infra_error` and each `grader_error`. Use the client log and the engine log also.
+   The status alone does not show a harness fault: a client exit gives the same status.
+2. If the cause is not a harness fault or an engine stop, the row stays and counts. Do not do steps 3 to 5.
+3. After the first fault of a run, move its row from `$ROUND/ARM/runs.jsonl` to `$ROUND/attempts/ARM-rows.jsonl`.
+   Move its request file, its client log and its work folder from `$ROUND/ARM` to a new folder in `$ROUND/attempts`. If they stay, the harness writes over them.
+4. Do the run again with the same command before any other run starts. The registered order then stays.
+5. The row of the second attempt stays and counts. After a second fault, the run counts as not delivered.
+
+If an attempt stops before the harness writes its row, move its files as in step 3 and start the run again. Nobody writes or changes a row by hand.
+
 ## Commands
 
 `ROUND` is the private folder of the round, and `CHECKOUT` is the clean checkout of its commit. Build the two programs and write down their SHA-256:
@@ -215,6 +243,9 @@ sha256sum "$ROUND/atlas-endpoint-off" "$ROUND/atlas-endpoint-on"
 
 The commands that start the endpoints, do one run and count the loop gate records are those of the [first round](reasoning-loop-check-gain.md#commands).
 For `home-off`, the count must print nothing. For `home-on`, it must print a count for `pass` or `reject`, and no count for `repair`.
+
+The harness prints the grade of each run on its standard output. So add `>> "$ROUND/harness.log"` to the end of the command that does one run, also in the smoke check.
+Nobody reads this file before all 132 runs are complete. The error output stays on the screen: it tells why the harness refuses a command, and it holds no grade.
 
 ### Calculation
 
@@ -237,7 +268,16 @@ folders = {"off": Path(sys.argv[1]), "on": Path(sys.argv[2])}
 tasks = sorted(Path(sys.argv[3]).read_text().split())
 
 rows, runs, starts = {}, {}, []
-reference = {}  # check_settings stops when a row has other settings than the first row
+CLIENT = "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
+GRADER = "sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b"
+reference = {  # the registered settings: check_settings stops when a row has another value
+    "suite_sha256": "e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde",
+    "model": "default",
+    "context_tokens": 32768,
+    "output_tokens": 4096,
+    "client_image": {"ref": CLIENT, "id": CLIENT},
+    "grader_image": {"ref": GRADER, "id": GRADER},
+}
 for arm, folder in folders.items():
     for row in read_jsonl(folder / "runs.jsonl", "runs file"):
         if row["task"] in tasks:

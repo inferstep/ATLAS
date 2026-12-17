@@ -992,14 +992,15 @@ configure_rhel_extras() {
 
 # Take `export` away from the keys that the install steps search for, so they
 # find KEY= at the start of a line in ./.env. Each other line keeps its text.
+# End the last line, so a step that appends a key does not join it to that line.
 # A file that needs no change is not written, so a read-only .env still works.
-strip_export_from_env() {
+prepare_env_file() {
     local keys='ATLAS_[A-Z0-9_]+|COMPOSE_PROFILES|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV]'
     local tmp
     tmp=$(mktemp)
-    sed -E "s/^[[:space:]]*export[[:space:]]+(($keys)=)/\1/" .env > "$tmp"
+    sed -E -e "s/^[[:space:]]*export[[:space:]]+(($keys)=)/\1/" -e '$a\' .env > "$tmp"
     if ! cmp -s "$tmp" .env; then
-        cat "$tmp" > .env || { rm -f "$tmp"; die ".env cannot be written, so the install cannot take export away. Fix: make .env writable for this user, then run the script again."; }
+        cat "$tmp" > .env || { rm -f "$tmp"; die ".env cannot be written, so the install cannot prepare its settings. Fix: make .env writable for this user, then run the script again."; }
     fi
     rm -f "$tmp"
 }
@@ -1081,8 +1082,8 @@ ensure_repo_and_env() {
 
     # .env
     if [[ -f .env ]]; then
-        # The install steps search for KEY= at the start of a line, so take `export` away.
-        strip_export_from_env
+        # The install steps search for KEY= at the start of a line and add keys after the last line.
+        prepare_env_file
         # download-models.sh and docker compose need these keys, and a .env of the user can lack them.
         local missing=()
         for key in ATLAS_MODELS_DIR ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_CTX_SIZE COMPOSE_PROFILES; do
