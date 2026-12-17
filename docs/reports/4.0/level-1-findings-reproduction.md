@@ -161,7 +161,11 @@ It is the range from 2.5 % to 97.5 % of the draws.
 - The session knew the numbers of the report when it wrote the definitions. So the count is independent in its program, not in its knowledge.
 - Before the definitions, the session looked at names of fields and tools in records of trial runs. Those runs are not in the 396 runs.
 - The program checks the SHA-256 of the six `runs.jsonl` files before it counts. It stops when one differs.
-- No fault of the program was found after the first run, so there is one output. Three more programs only test the causes of the differences.
+- The program has one output. Three more programs only test the causes of the differences.
+- A review then found one wrong number in that output: the cut replies with reasoning only.
+  The program leaves out a tool call whose arguments the limit cut. So it counts a reply with such a call as reasoning only.
+- The program did not change. A small separate program, written after the review, counts these replies and the first changes again.
+  Its SHA-256 is `5bce23f0ebbca124bc44e135a4b4cc972a9337c417606a7d2ecf7e4f61a9afff`. One more program tests the cause of a median.
 - The programs and their outputs are private. They stay with the records.
 
 The text under "Definitions" did not change after its commit.
@@ -293,6 +297,12 @@ The table gives the state of the hidden check at three times. The last column is
 - So the hidden check does not pass on a medium or long task before the client runs something after the first change.
   A check of the folder at the first change alone gives no correct work on these tasks. That does not show that the code is wrong.
 - The second reading of the state, with only the obligations of the messages sent so far, gives the same first changes: 73 of 355 and 0 of 36.
+  Later changes differ. On the first tasks, the second and third change are correct in 51 of 120 and 5 of 39 runs.
+  On the new tasks, these numbers are 16 of 32 and 2 of 9.
+- The program has a rule that the definitions do not give: a call whose arguments the limit cut is not a change, because the client did not run it.
+  In 15 of the 355 runs, the first call of `write` or `edit` was cut: 8 short, 2 medium and 5 long runs.
+  With the written definition, 65 of 355 first changes are correct. With the rule of the program, 73 are correct, as in the table.
+  On the new tasks, no first call was cut.
 
 The three seeds of one task:
 
@@ -333,7 +343,10 @@ Two or three different seeds give 75 % and 79 % (bare engine), 65 % and 71 % (en
 | Report | 34 of 56 | 30 of 47 | 92 of 178 | 9 of 26 |
 
 - Four cut replies of the arm with masking off are shorter than 4,096 tokens, because the token limit of the run left less room.
-- 94 of the 99 cut replies on the first tasks and all 8 on the new tasks hold reasoning only.
+- The table counts cut model calls. On the first tasks, the 99 cut model calls are in 97 work calls.
+  71 of these work calls hold reasoning only. 23 hold a tool call that the limit cut: 20 `write`, 2 `edit` and 1 `shell`. 3 hold text.
+- On the new tasks, the 8 cut model calls are in 8 work calls. 7 hold reasoning only, and 1 holds a cut `write` call.
+- The separate program of the review gives these numbers. The program of the report also gives 71 and 7 with reasoning only.
 
 ### Finding 6: runs that a limit ended on wrong work
 
@@ -433,10 +446,12 @@ A cause is **established** when the changed definition gives the number of the r
 | Runs that start wrong and end correct | 37, 33, 41, 43, 42 | 50, 45, 45, 47, 46 | **Established.** The report takes the state after the first reply as the start. So 37 runs are missing in this column. Its shares do include them |
 | Share after the first correct call | 35, 27, 38, 36, 39 and 5 % | 39.6, 40.1, 38.0, 39.4, 42.9 and 7.0 % | **Established.** A refused last request has no state. In 18 runs that end correct, this sets the share to zero. The join of the engine calls in the file order gives the rest |
 | Calls after the first correct call | 45 % run, 22 % read, 12 % write | 37 %, 29 %, 11 % | Hypothesis. The report has only the bare arm of the masking test and includes the first correct call. That gives 45 %, 23 % and 12 % |
+| Median number of the first correct call, new tasks | 16 | 15.5 | **Established.** The report counts the calls from zero. In 5 of the 20 runs, a refused last request has no state, and the report then takes the end of the run. The choice between the two middle values is not the cause: its rule gives 16 with each choice |
 | Runs that lost correct work, Level 1 check | 1 and 1 | 1 and 2 | **Established.** The report counts only the runs that also end wrong |
 | Rule Q, Level 1 endpoint | 40 delivered, 3 harmed | 41 delivered, 2 harmed | **Established.** The report also needs a correct state one reply after the stop. It lets the rule act only in runs with a verified result |
 | Rule Q, GPU hours, real | 3.71, 4.16, 3.27, 3.52, 3.42, 2.48 | 3.91, 4.18, 3.49, 3.50, 3.41, 2.47 | **Established.** The cause of the GPU seconds |
 | Rule Q, GPU hours with the rule | 2.76, 3.24, 2.30, 2.18, 2.12, 1.21 | 2.96, 3.14, 2.53, 2.17, 2.12, 1.22 | **Established** for five arms, by the cause of the GPU seconds. For the Level 1 endpoint it gives 3.29, not 3.24. Hypothesis: the report counts tool calls that a limit cut |
+| Rule Q, less GPU time on the first tasks | 22 % to 38 % | 24 % to 38 % | Hypothesis. The 22 % is the Level 1 endpoint, see the row above |
 | Rule T, clean results | 85 of 112 | 87 of 112 | **Established.** The report needs a word of success in the result. This page uses the exit code |
 | Rule T, new tasks | 5 delivered, 26 of 30 on wrong work | 7 delivered, 24 of 30 | **Established.** The report also needs a correct state one reply after the stop |
 | First change correct, first tasks | 191 of 355: 73, 86, 32 | 73 of 355: 73, 0, 0 | **Established.** The state one reply too late, and a file change that a limit cut counts as a change |
@@ -445,7 +460,11 @@ A cause is **established** when the changed definition gives the number of the r
 | First to fifth change, new tasks | 3, 2, 6, 5, 1 | 0, 0, 5, 5, 1 | **Established.** The state one reply too late |
 | Reasoning at the first change, long and medium tasks | 3 of 65 and 29 of 62; 53 % and 58 % | 0 of 64 and 0 of 63; 0 % and 0 % | **Established.** The state one reply too late |
 | Cut replies | 41, 42, 11 | 40, 34, 8 | **Established.** The report adds an engine call to the request before it in the file. So cut title calls count as work replies |
-| Share of tokens and deliveries with a cut | 8 of 25, 24 of 38, 6 of 10 | 8 of 24, 18 of 28, 4 of 8 | **Established.** The row above |
+| Deliveries of the runs with a cut | 8 of 25, 24 of 38, 6 of 10 | 8 of 24, 18 of 28, 4 of 8 | **Established.** The row above |
+| Deliveries of the runs with no cut | 30 of 47, 92 of 178, 9 of 26 | 30 of 48, 98 of 188, 11 of 28 | **Established.** The same cause |
+| Share of the replies, masking test and new tasks | 1.4 % and 1.3 % | 1.1 % and 1.0 % | **Established.** The same cause. It gives 42 of 2,974 and 11 of 820 |
+| Share of the generated tokens, masking test and new tasks | 8 % to 11 % and 10 % | 8 % to 10 % and 9 % | **Established.** The same cause. It gives 8.39 %, 9.12 %, 10.92 % and 9.56 % |
+| Calls that only read or list, first tasks | 51, 39, 39, 39 and 43 % | 53, 40, 44, 40 and 44 % | **Established.** The report also counts the refused requests. In the bare arm of the masking test, it has 6 runs in place of 5: it includes the run that ended with an error |
 | Exact repeats | 10 % to 16 % against 1 % to 5 % | 10.6 % to 14.0 % against 0.9 % to 4.3 % | **Established.** The report leaves `write` and `edit` out of the tool calls, and it counts tool calls that a limit cut |
 | Repeats on the new tasks | not given | 5.2 % against 6.6 % | The report leaves them out. Its own program gives 6 % against 8 % |
 | Time of the state | "about one third" | all cases | Hypothesis, see [the section on the state](#when-the-state-of-the-hidden-check-is-taken) |
