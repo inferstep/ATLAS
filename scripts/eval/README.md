@@ -201,6 +201,7 @@ docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE="$SANDBOX_IMAGE" s
 The lockfile pins OpenCode and its platform packages. To register another version,
 run `npm install --package-lock-only --ignore-scripts --save-exact @opencode/cli@VERSION` in a clean `scripts/eval/phase0-client` directory.
 Set the Dockerfile's `OPENCODE_VERSION` default to that version and commit both package files with it.
+Check which ripgrep release the new client downloads when it finds no `rg`. Set the same release and its two SHA-256 values in the Dockerfile.
 Use the new version in the client image tag.
 
 Check the controls of the suite with the grader image. Each grader must pass
@@ -560,8 +561,15 @@ Use the private suite tag `phase0-development-split-v1` and the limits of the ca
 Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
 
-The registered protocols pin two images by their image ID. Do not build these
-images again for a registered run: a new build gives another ID. The project
+The registered protocols pin their images by the image ID. Do not build these
+images again for a registered run: a new build gives another ID.
+
+A new round uses the grader image below and the client image with ripgrep, `phase0-client:2.2.7-ripgrep`:
+`sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`.
+[The rule for the two client images](../../docs/reports/4.0/registered-artifacts.md#rule-for-the-two-client-images)
+says which round uses which image. That page also gives the archive of the new image.
+
+The earlier registered protocols pin the two images below. The project
 keeps one private archive of both images on a second machine, made on 2026-12-12.
 
 - Grader: `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`

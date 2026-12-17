@@ -2,6 +2,10 @@
 
 Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-16:** the [stop rule before a rental](#stop-rule-before-a-rental) gives a no. V1 does not start now.
+**State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks.
+The [result](#result-of-the-count) is 2 tasks, and the rule needs 4.
+The answer is no: no machine is rented, and V1 is not tested. The numbers go to Isaac.
+A later section counts [why lost runs give no failed check](#why-lost-runs-give-no-failed-check). Its answer is that no repair of the check rule follows.
 [Issue #1192](https://github.com/inferstep/ATLAS/issues/1192) has the candidate step. [Issue #1196](https://github.com/inferstep/ATLAS/issues/1196) has the V3 stages and this experiment.
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
@@ -479,3 +483,316 @@ It gave the [published numbers](level-1-check-results.md): 44 and 38 delivered r
 - The test measures the complete step. It does not show which stage caused a gain or a harm.
 - The counts by request form are descriptions. A run can have both forms, so a delivered run does not prove which form helped.
 - V3 calls use the same budget as the client. A different budget can give a different result.
+
+## Amendment of 2026-12-17: a count on the 12 new tasks
+
+Added on 2026-12-17, before the first run of the count and before the first run of V1.
+The text above this section stays as it was registered. Only the state line of 2026-12-17 at the top is new.
+The [last table of this section](#statements-that-this-amendment-replaces) names each statement that the amendment replaces.
+
+**The decision.** On 2026-12-16, Isaac decided that the 12 new tasks come first, before Gate G2. The count on these tasks decides about V1.
+Gate G2 is the gate of the plan that normally comes before the Phase 3 tests.
+
+### What was known before this amendment
+
+- The count on the 24 first tasks gave 1 task. The limit is 4.
+- The [calibration of the new tasks](../phase0-development-split.md#twelve-new-tasks-with-a-starting-test) is public. The bare client delivered 10 of 24 runs there.
+- The session that wrote this amendment did not count the failed checks of the calibration runs.
+
+### The suite
+
+| Input | Value |
+| --- | --- |
+| Private tag | `phase0-development-split-v3`, 36 tasks: the 24 first tasks and the 12 new tasks |
+| Private commit | `3f149fde8dfa847a09e1bcf5a24fccbdff56c567` |
+| SHA-256 of `suite.json` | `daf28a260f3940df016f7cc8766f261c3f6487206f815ed31f3a51ace0465d00` |
+
+All runs of V1 use this suite, also the runs of the 24 first tasks.
+The reason is in `scripts/eval/phase0_compare.py`: it stops when two rows have a different `suite_sha256`.
+The 24 first tasks did not change. On 2026-12-17, a comparison of their folders at the tags v2 and v3 found no difference.
+
+### Masking
+
+Masking is on in all arms of V1 and in the count.
+The source is the [result of the masking test](level-1-masking-check-results.md). Its outcome is NOT SHOWN, and masking stays on.
+
+### The rule of the count
+
+| Point | Value |
+| --- | --- |
+| Runs | 36: the 12 new tasks, the seeds 38, 39 and 40, and arm OFF only |
+| Order | Seed 38 for all 12 tasks in the order of the task identifier, then seed 39, then seed 40 |
+| Place | The card of the development server. No machine is rented |
+| Commit of the harness and the endpoint | `30c7bffb7cd80c027d84b9a9458ce2b80a0956eb` on `dev` |
+| Cap | 6 GPU hours with setup and preflight. These hours are apart from the 20 hours of V1 |
+| Preflight | One medium new task with the seed 99. It does not count |
+| End of a booking | No run starts in the last 20 minutes of a booking |
+
+- The [fixed settings](#fixed-settings) and the [fault table](#faults-gpu-cap-and-result) apply, with the suite of this amendment.
+  A booking of the card has the rule of a rental period. The grader runs on the development server after each run, so no work folder is packed.
+- **Input of the rule.** Count the new tasks with one or more undelivered runs that have a failed check with no repair.
+  Add the 1 task of the 24 first tasks. The definitions are those of the [stop rule](#stop-rule-before-a-rental).
+- **Four or more tasks in the sum:** part 3 can start. Part 3 is the rental and the runs of V1. The start conditions 3, 4 and 5 are then still open.
+- **Fewer than four tasks in the sum:** no machine is rented, V1 is not tested, and the numbers go to Isaac.
+- **The cap stops the count before 36 rows:** there is no count, and the answer stays no.
+- Nobody reads a grade or calculates the count before the last run. The calculation runs one time, with `TestCheckedRunReplayNewTasks` in `services/proxy/internal/verifier/replay_test.go`.
+
+**Seed scan.** On 2026-12-17 at 03:03 UTC, a scan read 203 `runs.jsonl` files on the development server. No file had a run with the seed 38, 39 or 40.
+The scan could not read 77 system folders.
+
+**V1 does not use these 36 runs.** The count selects by the failures of OFF. Arm OFF of V1 would then start with runs that have many failures, and this would favor ON.
+V1 runs both arms on the new tasks with its own seeds 35, 36 and 37.
+
+### Order and calculation of V1
+
+The registered order stays: first the 144 runs on the 24 first tasks, then the 72 runs on the 12 new tasks.
+The condition under which the 72 runs join the test does not change.
+When they join, the calculation is one test over 36 tasks. The [calculation block](#calculation) then uses these numbers:
+
+| Number for each arm | 24 tasks | 36 tasks |
+| --- | ---: | ---: |
+| Runs | 72 | 108 |
+| Tasks | 24 | 36 |
+| Seeds | 3 | 3 |
+
+The changed condition of the block is `(len(off), len(tasks), len(seeds)) != (108, 36, 3)`. No other line changes.
+
+The third arm does not run when its 72 runs do not fit under the cap of 20 GPU hours.
+The 144 runs and the 72 runs on the new tasks come first, and their hours count before this decision.
+
+### Money
+
+On 2026-12-16, Isaac set the limit for all rented machines together to 50 US dollars. The earlier rentals used 5.84 dollars: 3.05 and 2.79 for the masking test.
+No other threshold or cap changes, and the number of machines does not change.
+
+### Statements that this amendment replaces
+
+| Place | Earlier statement | Now |
+| --- | --- | --- |
+| [Arms](#arms), masking | A test of masking runs now, and a later amendment can use its result | The result is published. Masking is on in all arms |
+| [Fixed settings](#fixed-settings), suite | `phase0-development-split-v2` with its commit and SHA-256 | `phase0-development-split-v3` with the commit and the SHA-256 above, for all runs |
+| [Stop rule](#stop-rule-before-a-rental), input | The tasks of the Level 1 check only | The sum of these tasks and the new tasks of the count |
+| [Stop rule](#stop-rule-before-a-rental), answer of 2026-12-16 | V1 starts only if Isaac decides it | The sum of the count decides |
+| [Second part](#second-part-36-further-runs-for-each-arm) | An amendment names the new suite and its SHA-256 later | This amendment names them |
+| [Third arm](#third-arm-no-repair-after-the-first-failed-check), point 2 | The hours that remain after the 144 runs | The hours that remain after the 144 runs and the 72 runs on the new tasks |
+| [Cost](#cost), used by earlier rentals | 3.05 dollars, and a plan of at most about 4.5 for the masking test | 5.84 dollars with the masking test |
+| [Cost](#cost), limit for all rented machines together | 25 dollars | 50 dollars |
+| [Calculation](#calculation), for the test over 36 tasks | 72 runs, 24 tasks and 3 seeds for each arm | 108 runs, 36 tasks and 3 seeds for each arm |
+
+### Result of the count
+
+Added on 2026-12-17, after the last run. The sections above did not change after the first run, apart from the state line at the top.
+
+| Value | 24 first tasks | 12 new tasks |
+| --- | ---: | ---: |
+| Runs of arm OFF | 72 | 36 |
+| Delivered runs | 38 | 15 |
+| Undelivered runs | 34 | 21 |
+| Runs with a failed check | 5 | 2 |
+| Failed checks | 8 | 2 |
+| Repaired checks | 7 | 0 |
+| Undelivered runs that have a failed check with no repair | 1 | 1 |
+| **Tasks that count** | **1** | **1** |
+
+The numbers of the 24 first tasks are from the endpoint arm of the Level 1 check.
+The changed test read its stored records again and gave the same numbers as before.
+
+**The sum is 2. The rule needs 4, so the answer is no.** No machine is rented, V1 is not tested, and the numbers go to Isaac.
+
+What the number shows and does not show:
+
+- On the new tasks, 20 of the 21 undelivered runs had no failed check. So the client evidence gave no failure that the candidate step could use in these runs.
+- In the other run with a failed check with no repair, the hidden tests passed. The step could not gain a delivery there.
+- In 17 of the 36 runs, a `pytest` command could not import a module, and the endpoint did not count it as a failed check.
+  In each of these runs, the last `pytest` result was a pass. So these commands add no task to the count. This look at the records was not registered, and it came after the count.
+- The count does not measure the candidate step. It does not show what a different source of evidence can give.
+
+**Order of the events.** The commit of the amendment is `6be2ff4d90f55639b6c446d4b3cb76b6bad88e61`, of 2026-12-17 at 03:07:28 UTC.
+The first scored run started on 2026-12-17 at 09:00:46 UTC. The last booking ended at 11:52:06 UTC, and the calculation ran one time after it.
+
+| Booking | Start on 2026-12-17 (UTC) | Seconds | Completed runs |
+| --- | --- | ---: | ---: |
+| Preflight, `gpu-U5ZGPX` | 04:27:44 | 204 | 1, with seed 99 and no score |
+| 1, `gpu-7S6CR7` | 09:00:19 | 6,077 | 21 |
+| 2, `gpu-J4HWSF` | 10:47:18 | 3,888 | 15 |
+| Total | | 10,169 | 36 scored |
+
+The total is 2.82 GPU hours. The cap is 6 GPU hours. No machine was rented.
+One more booking, `gpu-KMHVCA`, was cancelled before it started, because the program that makes the bookings had a fault. It used no GPU time.
+
+No attempt was repeated or stopped. All 36 runs have the status `ok`: the client ended 11 runs, the call limit ended 16, and the token limit ended 9.
+A check of the rows found the registered order, commit, suite, images, model file, engine settings and limits in all 36 rows.
+The endpoint log has 806 lines with `stage=mask` and no line `candidate request`.
+
+| Record | SHA-256 |
+| --- | --- |
+| `runs.jsonl` of the 36 runs | `e136ac0fdd5a3089f614e683c888770c686a1923bf86928a0010dda9d4a634e9` |
+| Manifest of the private records, 1,530 files | `2f128f2e7b9718549a6a5d009e3daf489aa1a2832f9de08db87c0d6818f7dfc8` |
+| Endpoint program | `7be14a7e1b5272b0c8300719c8a935d49d0b66873e376ddd63e0347e73545eb1` |
+
+The records stay private on the development server, because the development split is private.
+
+## Why lost runs give no failed check
+
+Added on 2026-12-17. The rules below were written before the program read a private record.
+
+**The question.** The candidate step needs a failed check, and 53 of the 55 lost runs had no failed check that stayed unrepaired. Why?
+
+This count uses no GPU time and makes no new run. It changes no rule of the endpoint. Only totals are public.
+
+### What was known before the reading
+
+- The [result of the count](#result-of-the-count) above, and the last check state of the 34 lost runs on the 24 first tasks:
+  13 with no evidence, 5 unchecked and 16 with a passed check ([Count 2](client-evidence-count.md)).
+- The totals by end, status and hidden test result. In 12 of the 55 lost runs, the hidden tests passed and the token limit took the delivery:
+  7 on the first tasks and 5 on the new tasks. In 3 of the 55, the client ended with an error.
+- A gap in the **check rule**, which decides if the result of a command is evidence for a changed file. Invented messages showed the gap.
+  The model changes `prices.py`, and then `python3 -m pytest` reports a failed test. The endpoint gives the state "unchecked" and no failed check.
+  The result is the same for `pytest tests/`, for `python3 -m unittest` and for a command that ends with `| tail`.
+  When the command names the test file of `prices.py`, the endpoint gives one failed check.
+
+It was not known if this gap caused a lost run without a failed check.
+
+### Input
+
+A **lost run** is a run that is not delivered, as in `scripts/eval/phase0_compare.py`.
+The input is the 34 lost runs of the endpoint arm of the Level 1 check and the 21 lost runs of the count on the new tasks.
+The program checks the SHA-256 of both `runs.jsonl` files before it reads them.
+
+### Classes
+
+Each lost run gets one class. The first rule that matches decides. A lost run with no class stops the program with an error.
+
+| Class | Rule | Can the candidate step act? |
+| --- | --- | --- |
+| a. Complete | The hidden tests pass at the end. Only a limit took the delivery | No. The step uses more tokens |
+| b. Client error | The status of the run is not `ok` | No |
+| c. Failed check | A failed check has no repair, or the last state is "failed" | Yes, today |
+| d. Missed failure | An open missed failure exists | Yes, after a repair of the check rule |
+| e. Passed check | The last state is "passed", but the hidden tests fail | No. It needs a new source of evidence, and [ATLAS runs no code of the model](../../adr/0026-atlas-runs-no-code-of-the-model.md) |
+| f. No check after the last change | The last state is "unchecked" | No. There is no failed result to use |
+| g. No change in the last turn | The last state is "none" | No. There is no failed result to use |
+
+A **missed failure** is a shell result with all of these properties:
+
+- It fails by the rule `Succeeded` in `services/proxy/internal/verifier/success.go`.
+- A file changed earlier in the same turn.
+- The command ran the program or its tests, or the command line hides the exit status of such a run.
+- The endpoint connects the result to no changed file.
+
+A missed failure is **open** when no later command of the same turn that ran the program or its tests succeeds.
+A later command that hides its exit status also closes it, when its output shows no failure.
+
+Each missed failure has one reason:
+
+- **Hidden exit status:** the command line hides the exit status, for example with `| tail`.
+- **No changed file connected:** the exit status is visible. This reason has two parts: a test runner, or another program.
+
+### Decision rule
+
+**N** is the number of different tasks with a lost run in class c or d, over both inputs together. The limit stays 4.
+
+- **N is 4 or more:** one repair of the check rule is the next work, for the reason with the most different tasks in class d.
+  If two reasons have the same number of tasks, the reason with more runs decides. If these are also equal, "no changed file connected" decides.
+  The repair gets a new registered count, with new seeds and the limit 4.
+- **N is less than 4:** the records show no cause in the check rule that a repair can change to reach the limit. No repair follows.
+
+In both cases, V1 stays "Not tested", the switch stays off and nothing is deleted. The deletion of a V3 stage is a decision of the project owner.
+
+The result also gives an upper number: the different tasks with a lost run that has a failed check or a missed failure, repaired or not. It does not decide.
+
+### Program
+
+The class rules are in `services/proxy/internal/verifier/lost_runs_test.go`. They use the turns, the states and the success rule of the earlier replays.
+Run it one time, from `services/proxy`. `LEVEL1` is the round folder of the Level 1 check, and `NEW_TASKS` is the run folder of the count on the new tasks:
+
+```sh
+ATLAS_LEVEL1_ROUND="$LEVEL1" ATLAS_NEW_TASKS_COUNT="$NEW_TASKS" \
+  go test -count=1 -v -run TestLostRunClasses ./internal/verifier/
+```
+
+### If V1 runs later
+
+Each smoke check uses its own folder, `$ROUND/smoke-1`, in place of `$ROUND` in all [commands](#commands), with the same program file.
+Before the first scored run, start the V3 service and both endpoints again with the round folders.
+
+### Result of the classes
+
+The commit of the rules, the program and its tests is `e5d739cffa44df6ef6e318ffe5b102e555013688`, of 2026-12-17 at 13:58:47 UTC.
+After it, the two earlier replays ran again on both inputs and gave the published numbers.
+Then the class count ran one time on both inputs, from 13:59:07 to 13:59:12 UTC. No fault stopped it, and no rule changed after it.
+
+Each cell gives the runs, and then the different tasks:
+
+| Class | 24 first tasks | 12 new tasks | Both |
+| --- | ---: | ---: | ---: |
+| a. Complete | 7 runs, 6 tasks | 5 runs, 3 tasks | 12 runs, 9 tasks |
+| b. Client error | 3 runs, 2 tasks | 0 | 3 runs, 2 tasks |
+| c. Failed check | 1 run, 1 task | 1 run, 1 task | 2 runs, 2 tasks |
+| d. Missed failure | 0 | 0 | 0 |
+| e. Passed check | 13 runs, 8 tasks | 0 | 13 runs, 8 tasks |
+| f. No check after the last change | 2 runs, 1 task | 8 runs, 6 tasks | 10 runs, 7 tasks |
+| g. No change in the last turn | 8 runs, 7 tasks | 7 runs, 4 tasks | 15 runs, 11 tasks |
+| **Lost runs** | **34** | **21** | **55** |
+
+A task can have runs in more than one class, so the tasks do not add up.
+
+What ended the runs of each class. The first number is for the first tasks, and the second number is for the new tasks:
+
+| Class | Client | Call limit | Token limit |
+| --- | ---: | ---: | ---: |
+| a. Complete | 0 and 0 | 0 and 0 | 7 and 5 |
+| b. Client error | 3 and 0 | 0 and 0 | 0 and 0 |
+| c. Failed check | 0 and 0 | 1 and 1 | 0 and 0 |
+| d. Missed failure | 0 and 0 | 0 and 0 | 0 and 0 |
+| e. Passed check | 8 and 0 | 4 and 0 | 1 and 0 |
+| f. No check after the last change | 0 and 0 | 2 and 6 | 0 and 2 |
+| g. No change in the last turn | 1 and 1 | 5 and 4 | 2 and 2 |
+
+Missed failures in all lost runs:
+
+| Reason | 24 first tasks | 12 new tasks | Closed by a later run |
+| --- | ---: | ---: | ---: |
+| Hidden exit status | 0 | 0 | 0 |
+| No changed file connected, a test runner | 0 | 9 | 9 |
+| No changed file connected, another program | 0 | 3 | 3 |
+
+**N is 2: one task of the first tasks and one of the new tasks, both in class c. The limit is 4.**
+So the records show no cause in the check rule that a repair can change to reach the limit. No repair follows.
+V1 stays "Not tested", the switch stays off and nothing is deleted. The deletion of a V3 stage is a decision of the project owner.
+
+The upper number is 8 tasks: 2 of the first tasks and 6 of the new tasks. It does not decide.
+
+**Agreement with the published table.** Each input has 1 lost run with a failed check with no repair, as in the [result of the count](#result-of-the-count).
+On the new tasks, two runs have such a check. The lost run is in class c, because its hidden tests fail, so N counts it.
+The other run was delivered. The sentence "the hidden tests passed" in that result is about this delivered run.
+
+### What the classes show
+
+**Observations.**
+
+- The gap in the check rule occurs in the records: 12 missed failures, all on the new tasks. A later run of the same turn closed each of them.
+- In 13 lost runs on 8 of the first tasks, the last check passed and the hidden tests failed. On the new tasks, no lost run is in this class.
+- In 25 lost runs, the last turn has no change, or no check is connected to its last change. A limit ended 23 of them.
+- In 12 lost runs, the hidden tests passed and the token limit took the delivery.
+
+**Established.** In the stored records of these 55 runs, the gap in the check rule left no failure open at the end of a turn. So a repair of this gap adds no task to N.
+
+**Hypotheses, not tested.**
+
+- The checks at the client do not cover the behavior that the hidden tests examine. This can explain class e.
+- The limit came before the client could check its last change. This can explain a part of class f.
+- A request to run a check after the last change can give more evidence. This count does not measure it, and nothing here registers it.
+
+The count does not establish why a run was lost.
+
+### Limits of the class count
+
+- When a limit ended the run, the last client result can be missing. So a last failed check can be missing too.
+- A summary of the client can hide an earlier part of a turn. The program then does not see the changes and the runs of that part.
+- The endpoint never connects a `.go` file to a run. So a failed run after a change of only `.go` files is a missed failure.
+- Class f also holds a run whose later check passed, if the endpoint connected that check to no changed file.
+- The candidate step can also act on the first reply of a turn. That form needs no failed check, and N does not count it.
+- The same runs gave the idea for this count and its numbers. A later repair needs new seeds.
+
+The log of the count stays private with the records. Its SHA-256 is `98854ff63c1f9747505413dcf55e699240520a7b0d67d714c8a44e1a67d22ae0`.

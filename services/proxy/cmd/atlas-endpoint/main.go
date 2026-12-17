@@ -71,7 +71,8 @@ func run() error {
 		V3Key:             serviceToken,
 		V3Limits:          candidates.limits,
 		EngineSlots:       engineSlots,
-		AgentSlot:         true, // GF-762: on, the agent turns stay on slot 0 and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
+		AgentSlot:         true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
+		SessionSlots:      true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
 	}
 
 	// Routes.

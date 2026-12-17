@@ -1,7 +1,6 @@
 """Run the slot measurement script with the real atlas-endpoint binary and a fake engine."""
 
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -10,9 +9,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from tests.e2e.conftest import REPO
-
-ENDPOINT_BINARY = os.environ.get("ATLAS_ENDPOINT_BINARY", "/tmp/test-atlas-endpoint")
-pytestmark = pytest.mark.skipif(not os.path.exists(ENDPOINT_BINARY), reason="the atlas-endpoint binary is not built")
 
 
 class FakeEngine(BaseHTTPRequestHandler):
@@ -55,14 +51,14 @@ class FakeEngine(BaseHTTPRequestHandler):
 
 
 @pytest.mark.parametrize("slots", [2, 4])
-def test_rows_of_the_six_scenarios(tmp_path, slots):
+def test_rows_of_the_eight_scenarios(endpoint_binary, tmp_path, slots):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
     engine.log = (tmp_path / "engine.log").open("w")
     threading.Thread(target=engine.serve_forever, daemon=True).start()
 
     subprocess.run(
-        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
+        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", endpoint_binary,
          "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
          "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", str(slots)],
         cwd=REPO, check=True, timeout=120)
@@ -76,25 +72,41 @@ def test_rows_of_the_six_scenarios(tmp_path, slots):
         + [("S3", "agent", "A")] * 4 + [("S3", "title", "A")]
         + [("S4", "agent", "A")] * 3 + [("S4", "agent", "B")] * 3
         + [("S5", "agent", "A")] * 3 + [("S5", "agent", "B")] * 3
-        + [("S6", "agent", "A")] * 3 + [("S6", "agent", "B")] * 3)
-    assert {row["slot"] for row in rows if row["call"] == "title"} == {1}
-    assert {row["slot"] for row in rows if row["call"] == "agent" and row["scenario"] != "S6"} == {0}
+        + [("S6", "agent", "A")] * 3 + [("S6", "agent", "B")] * 3
+        + [("S7", "agent", "A")] * 3 + [("S7", "agent", "B")] * 3 + [("S7", "title", "B")]
+        + [("S8", "agent", "A")] * 3 + [("S8", "agent", "B")] * 3 + [("S8", "agent", "C")] * 3)
+
+    agent_slots, title_slots = {}, {}  # The slots of each session, by scenario and session.
+    for row in rows:
+        if row["call"] != "total":
+            slots_of_call = agent_slots if row["call"] == "agent" else title_slots
+            slots_of_call.setdefault((row["scenario"], row["session"]), set()).add(row["slot"])
+    # Each session stays on one slot, and its title uses another slot. S8 has more sessions than an engine with two slots.
+    for (scenario, session), used in agent_slots.items():
+        if scenario != "S8" or slots == 4:
+            assert len(used) == 1, f"session {session} of {scenario} used the slots {used}"
+            assert not used & title_slots.get((scenario, session), set())
+    # Sessions that run in turns or at the same time have different slots.
+    for scenario in ("S4", "S5", "S6", "S7"):
+        assert agent_slots[scenario, "A"] != agent_slots[scenario, "B"]
+    s8_slots = agent_slots["S8", "A"] | agent_slots["S8", "B"] | agent_slots["S8", "C"]
+    assert len(s8_slots) == min(slots, 3)
     # S6 names the slot of each session: slot 0 for A and the last slot for B.
     s6 = [(row["session"], row["requested_slot"], row["slot"]) for row in rows if row["scenario"] == "S6" and row["call"] == "agent"]
     assert sorted(s6) == [("A", 0, 0)] * 3 + [("B", slots - 1, slots - 1)] * 3
     assert {row["cache_n"] for row in rows if row["call"] != "total"} == {10}
-    assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S1", "S2", "S3", "S4", "S5", "S6"]
-    assert engine.erased == [f"/slots/{slot}?action=erase" for slot in range(slots)] * 6
+    assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
+    assert engine.erased == [f"/slots/{slot}?action=erase" for slot in range(slots)] * 8
 
 
-def test_selected_scenarios_with_long_prompts(tmp_path):
+def test_selected_scenarios_with_long_prompts(endpoint_binary, tmp_path):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
     engine.log = (tmp_path / "engine.log").open("w")
     threading.Thread(target=engine.serve_forever, daemon=True).start()
 
     subprocess.run(
-        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
+        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", endpoint_binary,
          "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
          "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", "2",
          "--scenarios", "S6", "S5", "--own-chars", "30000"],

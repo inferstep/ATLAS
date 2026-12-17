@@ -14,6 +14,7 @@ The question is: with two engine slots, is one slot for each session faster for 
 
 The design reference is Part 3, section 3.15 of the 4.0 plan: one slot for each session.
 This report measures the question. It does not change the endpoint.
+[The report on the switch `SessionSlots`](session-slots.md) measures the endpoint with one slot for each session.
 **Result: yes. The shared slot needed about two times as long.** See [the results](#the-results).
 
 ## The rule
