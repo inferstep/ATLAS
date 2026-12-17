@@ -126,3 +126,33 @@ No sign and no threshold is added or changed after the comparison.
    Of a run it reads only the name and the request file. Of a request it reads only the number, the kind, the session, the messages and the existence of a reply.
 3. A second commit has the SHA-256 of the programs and of the file of firings.
 4. The program `compare` then joins the firings with the state of the hidden check, one time. It prints totals only.
+
+## The run of the program `signs`
+
+This section was committed before the program `compare` ran.
+The programs and the files of firings are private. They are in the folder `gf1221-end-of-work` on the development server.
+
+| File | Contents | SHA-256 |
+| --- | --- | --- |
+| `signs` | The program that writes the firings of signs E1 to E4 | `a43100717d31ed3168a796fd38a31135c21f2b4b325f09026f6d9741bc6e85a4` |
+| `signs_test.go` | Its source, a scratch test of the package `verifier` at commit `442cbb05` | `03129a4908f3963d63c7ae6e038ce135564e04dc53218da5ef7033a24a90888e` |
+| `firings.jsonl` | Its output: 932 firings | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
+| `compare.py` | The program that joins the firings with the hidden check | `107a91623c94192dbeb259b78c7593ec8f104722e5746e6529363b67304c43d9` |
+| `count.py` | The program of the second count, with no change. It has rules Q and T | `35f0583f212cf905bc192638e590a50d8292e24e92900d2b99802a1ffe579c8e` |
+
+The program `signs` ran three times on 2026-12-17. Only the last file of firings goes into the comparison.
+
+| Run | Start and end, UTC | Periods found | SHA-256 of the file of firings |
+| --- | --- | ---: | --- |
+| 1 | 21:56:11 to 21:56:54 | 830 | `0c401e9188078ed96bf846360b46053869919ebe53566dd68c1ca35ee2b1dc17` |
+| 2 | 21:58:14 to 21:58:57 | 521 | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
+| 3 | 21:59:28 to 22:00:12 | 506 | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
+
+- **Why three runs.** The client sent 506 messages in the 396 runs, so 506 periods is the correct number.
+  Run 1 started a false period at each row of a client summary. Run 2 did so at the client's retry of a summary.
+  That was an error against the rule that a row of the client starts no new period. No sign and no threshold changed.
+- **How the error was found.** The number of periods was larger than the number of sent messages. No state of the hidden check was read.
+  Run 3 stops if the number of periods of a run is not its number of sent messages. For this it also reads the field `messages_sent`.
+- **The rows of the client.** The program gives `CheckedState` the three client rows of the present profile and four starts of summary rows.
+  The second count uses the same rows. The code of `CheckedState` has no change.
+- The self-checks of both programs pass on invented records. One record has two user messages, one has a row that the client wrote, and one has a client summary.
