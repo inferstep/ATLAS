@@ -567,6 +567,8 @@ The state comes from GitHub and from the board on 2026-12-12. "Closes" and "wait
 
 ## The smallest experiment
 
+**2026-12-17:** V1 did not run, so its records do not exist, and step 6 does not wait for this check. See [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md).
+
 The replay decides, so no experiment is necessary before the decision. Two facts can make the decision wrong later: a new model file, and the result of set C.
 So this report proposes one cheap check after the decision and before step 6 of the migration.
 

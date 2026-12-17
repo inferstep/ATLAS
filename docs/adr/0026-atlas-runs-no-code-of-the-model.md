@@ -1,6 +1,6 @@
 # ADR 0026: ATLAS runs no code of the model
 
-Status: Accepted 2026-12. RFC: #1488
+Status: Accepted 2026-12, revised 2026-12. RFC: #1488
 
 ## Context
 In release 3.x, ATLAS runs candidate code in a scratch sandbox container. V3 is the pipeline that
@@ -56,8 +56,8 @@ Part 4, section 4.3, gives the rules for V3. Part 3a, sections 3a.3 to 3a.5, des
   ([ADR 0001](0001-local-single-user-trust-model.md)).
 - The way back is to revert the pull requests of migration steps 3 and 4. After step 6, the sandbox
   code stays in git history only.
-- Before migration step 6 deletes `services/sandbox`, a second replay runs on the records of
-  experiment V1 with the same decision rule. If that rule passes, the numbers go to the project
-  owner.
+- Migration step 6 deletes `services/sandbox` without a second replay. The plan was a replay on the
+  records of [experiment V1](../reports/4.0/candidate-path-v1.md). V1 did not run, so its records do
+  not exist, and step 6 does not wait for them.
 - No code, compose file, workflow or registered protocol changes in migration step 1. Later steps
   remove the scratch sandbox and update the other documents.

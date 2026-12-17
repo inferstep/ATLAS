@@ -5,6 +5,7 @@ Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks.
 The [result](#result-of-the-count) is 2 tasks, and the rule needs 4.
 The answer is no: no machine is rented, and V1 is not tested. The numbers go to Isaac.
+A later section counts [why lost runs give no failed check](#why-lost-runs-give-no-failed-check). Its answer is that no repair of the check rule follows.
 [Issue #1192](https://github.com/inferstep/ATLAS/issues/1192) has the candidate step. [Issue #1196](https://github.com/inferstep/ATLAS/issues/1196) has the V3 stages and this experiment.
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
@@ -630,3 +631,168 @@ The endpoint log has 806 lines with `stage=mask` and no line `candidate request`
 | Endpoint program | `7be14a7e1b5272b0c8300719c8a935d49d0b66873e376ddd63e0347e73545eb1` |
 
 The records stay private on the development server, because the development split is private.
+
+## Why lost runs give no failed check
+
+Added on 2026-12-17. The rules below were written before the program read a private record.
+
+**The question.** The candidate step needs a failed check, and 53 of the 55 lost runs had no failed check that stayed unrepaired. Why?
+
+This count uses no GPU time and makes no new run. It changes no rule of the endpoint. Only totals are public.
+
+### What was known before the reading
+
+- The [result of the count](#result-of-the-count) above, and the last check state of the 34 lost runs on the 24 first tasks:
+  13 with no evidence, 5 unchecked and 16 with a passed check ([Count 2](client-evidence-count.md)).
+- The totals by end, status and hidden test result. In 12 of the 55 lost runs, the hidden tests passed and the token limit took the delivery:
+  7 on the first tasks and 5 on the new tasks. In 3 of the 55, the client ended with an error.
+- A gap in the **check rule**, which decides if the result of a command is evidence for a changed file. Invented messages showed the gap.
+  The model changes `prices.py`, and then `python3 -m pytest` reports a failed test. The endpoint gives the state "unchecked" and no failed check.
+  The result is the same for `pytest tests/`, for `python3 -m unittest` and for a command that ends with `| tail`.
+  When the command names the test file of `prices.py`, the endpoint gives one failed check.
+
+It was not known if this gap caused a lost run without a failed check.
+
+### Input
+
+A **lost run** is a run that is not delivered, as in `scripts/eval/phase0_compare.py`.
+The input is the 34 lost runs of the endpoint arm of the Level 1 check and the 21 lost runs of the count on the new tasks.
+The program checks the SHA-256 of both `runs.jsonl` files before it reads them.
+
+### Classes
+
+Each lost run gets one class. The first rule that matches decides. A lost run with no class stops the program with an error.
+
+| Class | Rule | Can the candidate step act? |
+| --- | --- | --- |
+| a. Complete | The hidden tests pass at the end. Only a limit took the delivery | No. The step uses more tokens |
+| b. Client error | The status of the run is not `ok` | No |
+| c. Failed check | A failed check has no repair, or the last state is "failed" | Yes, today |
+| d. Missed failure | An open missed failure exists | Yes, after a repair of the check rule |
+| e. Passed check | The last state is "passed", but the hidden tests fail | No. It needs a new source of evidence, and [ATLAS runs no code of the model](../../adr/0026-atlas-runs-no-code-of-the-model.md) |
+| f. No check after the last change | The last state is "unchecked" | No. There is no failed result to use |
+| g. No change in the last turn | The last state is "none" | No. There is no failed result to use |
+
+A **missed failure** is a shell result with all of these properties:
+
+- It fails by the rule `Succeeded` in `services/proxy/internal/verifier/success.go`.
+- A file changed earlier in the same turn.
+- The command ran the program or its tests, or the command line hides the exit status of such a run.
+- The endpoint connects the result to no changed file.
+
+A missed failure is **open** when no later command of the same turn that ran the program or its tests succeeds.
+A later command that hides its exit status also closes it, when its output shows no failure.
+
+Each missed failure has one reason:
+
+- **Hidden exit status:** the command line hides the exit status, for example with `| tail`.
+- **No changed file connected:** the exit status is visible. This reason has two parts: a test runner, or another program.
+
+### Decision rule
+
+**N** is the number of different tasks with a lost run in class c or d, over both inputs together. The limit stays 4.
+
+- **N is 4 or more:** one repair of the check rule is the next work, for the reason with the most different tasks in class d.
+  If two reasons have the same number of tasks, the reason with more runs decides. If these are also equal, "no changed file connected" decides.
+  The repair gets a new registered count, with new seeds and the limit 4.
+- **N is less than 4:** the records show no cause in the check rule that a repair can change to reach the limit. No repair follows.
+
+In both cases, V1 stays "Not tested", the switch stays off and nothing is deleted. The deletion of a V3 stage is a decision of the project owner.
+
+The result also gives an upper number: the different tasks with a lost run that has a failed check or a missed failure, repaired or not. It does not decide.
+
+### Program
+
+The class rules are in `services/proxy/internal/verifier/lost_runs_test.go`. They use the turns, the states and the success rule of the earlier replays.
+Run it one time, from `services/proxy`. `LEVEL1` is the round folder of the Level 1 check, and `NEW_TASKS` is the run folder of the count on the new tasks:
+
+```sh
+ATLAS_LEVEL1_ROUND="$LEVEL1" ATLAS_NEW_TASKS_COUNT="$NEW_TASKS" \
+  go test -count=1 -v -run TestLostRunClasses ./internal/verifier/
+```
+
+### If V1 runs later
+
+Each smoke check uses its own folder, `$ROUND/smoke-1`, in place of `$ROUND` in all [commands](#commands), with the same program file.
+Before the first scored run, start the V3 service and both endpoints again with the round folders.
+
+### Result of the classes
+
+The commit of the rules, the program and its tests is `e5d739cffa44df6ef6e318ffe5b102e555013688`, of 2026-12-17 at 13:58:47 UTC.
+After it, the two earlier replays ran again on both inputs and gave the published numbers.
+Then the class count ran one time on both inputs, from 13:59:07 to 13:59:12 UTC. No fault stopped it, and no rule changed after it.
+
+Each cell gives the runs, and then the different tasks:
+
+| Class | 24 first tasks | 12 new tasks | Both |
+| --- | ---: | ---: | ---: |
+| a. Complete | 7 runs, 6 tasks | 5 runs, 3 tasks | 12 runs, 9 tasks |
+| b. Client error | 3 runs, 2 tasks | 0 | 3 runs, 2 tasks |
+| c. Failed check | 1 run, 1 task | 1 run, 1 task | 2 runs, 2 tasks |
+| d. Missed failure | 0 | 0 | 0 |
+| e. Passed check | 13 runs, 8 tasks | 0 | 13 runs, 8 tasks |
+| f. No check after the last change | 2 runs, 1 task | 8 runs, 6 tasks | 10 runs, 7 tasks |
+| g. No change in the last turn | 8 runs, 7 tasks | 7 runs, 4 tasks | 15 runs, 11 tasks |
+| **Lost runs** | **34** | **21** | **55** |
+
+A task can have runs in more than one class, so the tasks do not add up.
+
+What ended the runs of each class. The first number is for the first tasks, and the second number is for the new tasks:
+
+| Class | Client | Call limit | Token limit |
+| --- | ---: | ---: | ---: |
+| a. Complete | 0 and 0 | 0 and 0 | 7 and 5 |
+| b. Client error | 3 and 0 | 0 and 0 | 0 and 0 |
+| c. Failed check | 0 and 0 | 1 and 1 | 0 and 0 |
+| d. Missed failure | 0 and 0 | 0 and 0 | 0 and 0 |
+| e. Passed check | 8 and 0 | 4 and 0 | 1 and 0 |
+| f. No check after the last change | 0 and 0 | 2 and 6 | 0 and 2 |
+| g. No change in the last turn | 1 and 1 | 5 and 4 | 2 and 2 |
+
+Missed failures in all lost runs:
+
+| Reason | 24 first tasks | 12 new tasks | Closed by a later run |
+| --- | ---: | ---: | ---: |
+| Hidden exit status | 0 | 0 | 0 |
+| No changed file connected, a test runner | 0 | 9 | 9 |
+| No changed file connected, another program | 0 | 3 | 3 |
+
+**N is 2: one task of the first tasks and one of the new tasks, both in class c. The limit is 4.**
+So the records show no cause in the check rule that a repair can change to reach the limit. No repair follows.
+V1 stays "Not tested", the switch stays off and nothing is deleted. The deletion of a V3 stage is a decision of the project owner.
+
+The upper number is 8 tasks: 2 of the first tasks and 6 of the new tasks. It does not decide.
+
+**Agreement with the published table.** Each input has 1 lost run with a failed check with no repair, as in the [result of the count](#result-of-the-count).
+On the new tasks, two runs have such a check. The lost run is in class c, because its hidden tests fail, so N counts it.
+The other run was delivered. The sentence "the hidden tests passed" in that result is about this delivered run.
+
+### What the classes show
+
+**Observations.**
+
+- The gap in the check rule occurs in the records: 12 missed failures, all on the new tasks. A later run of the same turn closed each of them.
+- In 13 lost runs on 8 of the first tasks, the last check passed and the hidden tests failed. On the new tasks, no lost run is in this class.
+- In 25 lost runs, the last turn has no change, or no check is connected to its last change. A limit ended 23 of them.
+- In 12 lost runs, the hidden tests passed and the token limit took the delivery.
+
+**Established.** In the stored records of these 55 runs, the gap in the check rule left no failure open at the end of a turn. So a repair of this gap adds no task to N.
+
+**Hypotheses, not tested.**
+
+- The checks at the client do not cover the behavior that the hidden tests examine. This can explain class e.
+- The limit came before the client could check its last change. This can explain a part of class f.
+- A request to run a check after the last change can give more evidence. This count does not measure it, and nothing here registers it.
+
+The count does not establish why a run was lost.
+
+### Limits of the class count
+
+- When a limit ended the run, the last client result can be missing. So a last failed check can be missing too.
+- A summary of the client can hide an earlier part of a turn. The program then does not see the changes and the runs of that part.
+- The endpoint never connects a `.go` file to a run. So a failed run after a change of only `.go` files is a missed failure.
+- Class f also holds a run whose later check passed, if the endpoint connected that check to no changed file.
+- The candidate step can also act on the first reply of a turn. That form needs no failed check, and N does not count it.
+- The same runs gave the idea for this count and its numbers. A later repair needs new seeds.
+
+The log of the count stays private with the records. Its SHA-256 is `98854ff63c1f9747505413dcf55e699240520a7b0d67d714c8a44e1a67d22ae0`.
