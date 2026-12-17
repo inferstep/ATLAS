@@ -8,6 +8,21 @@ FROM ${SANDBOX_IMAGE}
 # The registration of an experiment names this version. A new version is a new image.
 ARG OPENCODE_VERSION=2.2.7
 USER root
+# The client searches files with ripgrep. Without an `rg` on the PATH it downloads this release, and a run has no network.
+ARG RIPGREP_VERSION=15.1.0
+ARG RIPGREP_SHA256_AMD64=1c9297be4a084eea7ecaedf93eb03d058d6faae29bbc57ecdaf5063921491599
+ARG RIPGREP_SHA256_ARM64=2b661c6ef508e902f388e9098d9c4c5aca72c87b55922d94abdba830b4dc885e
+RUN case "$(dpkg --print-architecture)" in \
+      amd64) target=x86_64-unknown-linux-musl; sha="${RIPGREP_SHA256_AMD64}" ;; \
+      arm64) target=aarch64-unknown-linux-gnu; sha="${RIPGREP_SHA256_ARM64}" ;; \
+      *) echo "no ripgrep archive for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+    && name="ripgrep-${RIPGREP_VERSION}-${target}" \
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/ripgrep.tar.gz "https://github.com/BurntSushi/ripgrep/releases/download/${RIPGREP_VERSION}/${name}.tar.gz" \
+    && echo "${sha}  /tmp/ripgrep.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/ripgrep.tar.gz -C /usr/local/bin --strip-components=1 --no-same-owner "${name}/rg" \
+    && rm /tmp/ripgrep.tar.gz \
+    && rg --version
 WORKDIR /opt/phase0-client
 COPY package.json package-lock.json ./
 RUN --mount=type=tmpfs,target=/tmp/npm-cache set -e; \
