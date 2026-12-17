@@ -337,6 +337,119 @@ Send the first cut request of each run again to the same engine, with the same s
 For the masking test, the next test is the one that the [page of known differences](endpoint-differences.md#what-the-endpoint-changes) names.
 It has two endpoint arms with the same seeds: one with the last newline of the returned reasoning, and one without it.
 
+## The replay with a higher output limit
+
+This section has a registration and a result. The registration was committed before the first request of the replay.
+After the first request, a change of the registration is only a dated amendment.
+
+### Registration of the replay
+
+**The question.** The reasoning of 45 runs was cut three times at the output limit of 4,096 tokens.
+Does this reasoning end by itself soon after the limit, or does it go on? The answer selects one of three repairs:
+
+- a **higher output limit**, with its value;
+- the **return of the cut reasoning** to the model;
+- a **budget that ends the reasoning**.
+
+**The requests.** A **cut request** is the first work request of a run whose reply has the finish reason `length`.
+An **earlier request** is a request that the engine got before the cut request in the same run. The title call is one of them.
+
+| Set | Trial | Cut requests | Earlier requests | Cut requests of each exercise |
+| --- | --- | --- | --- | --- |
+| First | Second trial | 30 | 62 | `go-change` 2, `go-circular-buffer` 6, `go-flatten-array` 4, `go-pig-latin` 6, `python-circular-buffer` 6, `python-pascals-triangle` 6 |
+| Second | First trial | 52 | 59 | `go-book-store` 6, `go-bowling` 6, `go-change` 1, `go-circular-buffer` 6, `go-flatten-array` 3, `go-pascals-triangle` 4, `go-pig-latin` 6, `python-book-store` 6, `python-change` 2, `python-circular-buffer` 6, `python-pascals-triangle` 6 |
+
+The first trial has 53 cut requests. One is left out: `go-pascals-triangle` with seed 892004.
+The token limit of its run cut this reply at 427 tokens. The output limit of 4,096 tokens did not cut it.
+The second set runs only if the result of the first set is not clear.
+
+**The settings.** The booking script checks the engine, the image and the model file before the first request.
+It also compares the engine command and the engine properties with those of the second trial.
+
+| Setting | Value | Compared with the two trials |
+| --- | --- | --- |
+| Engine | Stock llama.cpp, build 12921 (`08dc1cea9`), program SHA-256 `45b370fdcc1f003c9c4b5d2cd7787a4ed501eeb0163dfbac78e34ce714d3624d` | Same |
+| Runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` | Same |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` | Same |
+| Engine flags | `--parallel 2 -c 65536 --no-kv-unified --device CUDA0 -ngl 99 --verbosity 4 --fit off --flash-attn on -ctk f16 -ctv f16 -b 2048 -ub 2048 --jinja --cont-batching --ctx-checkpoints 0 --cache-ram 0`, with a key file and a folder for the slots | Same |
+| Card | NVIDIA GeForce RTX 5060 Ti, driver 595.71.05 | Same |
+| Seed | The seed of the run | Same |
+| Output limit of an earlier request | Its stored allowance | Same |
+| Output limit of a cut request | 16,384 tokens | **Different:** 4,096 tokens in the trials |
+| Sender | The driver sends the stored requests | Different: the client made the requests in the trials |
+
+**How the requests are sent.**
+
+1. The driver does the runs by seed, and then by exercise name.
+2. Before each run, it erases the two engine slots.
+3. It sends the earlier requests of the run in their order. Then it sends the cut request. It sends one request at a time.
+4. Each sent body is the stored body plus the seed of the run, `max_completion_tokens` and the request for the token count. Nothing else differs.
+5. The driver waits 1,200 seconds for a silent engine before it stops a reply.
+6. If a reply has an error or no end, the driver sends the whole run one more time. After a second error, the run counts as "no result".
+7. No run starts if the booking has too little time for it. If the end of a booking stops a run, the next booking sends the whole run again. This is not an error.
+
+**The replay check.** The stored reply **came again** if its delivered reasoning, text and tool call are the start of the new reply.
+An earlier reply came again if the delivered parts, the finish reason and the token counts are equal. The check ignores the random identifiers of the tool calls.
+
+If the first three cut requests of a set all differ from the record, the driver stops.
+Then the setup gets one check for a difference, and a repair. After that, the set starts again.
+The page reports the three replies, and the rule does not use them. If the replies still differ, the set continues, and the page calls the replies new samples.
+
+**The classes.** Each new reply to a cut request has one class:
+
+- **ended:** the finish reason is `stop` or `tool_calls`, and the reply has a tool call or a text that is not only white space;
+- **ended empty:** the reply stopped, but it has no such text and no tool call;
+- **not ended:** the reply reached 16,384 tokens.
+
+Only the class "ended" counts as ended in the rule.
+For each reply that did not end, the page says if its last 4,096 characters are one repeated block (`repeat_period` in `scripts/eval/first_turn_length.py`).
+The rule does not use this description.
+
+**The number S(L).** S(L) is the share of the replies that ended with at most L generated tokens.
+It is calculated for each exercise. Then the mean over the exercises is taken, so each exercise has the same weight. The page also gives the plain count.
+A reply that stops at or before 4,096 tokens says nothing about the time after the limit. The rule leaves out these replies, and the page gives their number.
+An exercise with no reply in the rule is not in the mean.
+
+**The rule after the first set:**
+
+| Condition | Result |
+| --- | --- |
+| Fewer than 20 replies have more than 4,096 tokens | Not clear |
+| S(12,288) is 2/3 or more | A higher output limit. The value is 8,192 if S(8,192) is 2/3 or more, and 12,288 if not |
+| S(16,384) is 1/3 or less | A budget that ends the reasoning |
+| Each other result | Not clear |
+
+**The rule after the two sets.** It uses the replies of the two sets together, for each exercise name:
+
+| Condition | Result |
+| --- | --- |
+| S(12,288) is 2/3 or more | A higher output limit, with the value as above |
+| If not, S(16,384) is 2/3 or more | The return of the cut reasoning to the model |
+| Each other result | A budget that ends the reasoning |
+
+In the two tables, the first condition that is true decides.
+
+**The reason for 12,288.** The client reserves space for its output. The page of the [client compaction](client-compaction.md) gives the bound:
+with a context limit of 32,768 tokens in a slot of 32,768 tokens, the output limit plus the tokens that the client does not count is at most 16,001.
+So an output limit of 16,384 does not fit. The limit 12,288 leaves 3,713 tokens for them.
+
+**The reason for the order of the repairs.** A higher limit is one number in `services/proxy/profiles/clients/opencode.json`.
+The return of the reasoning needs a change of the chat template or of the endpoint, and it makes the next prompt longer.
+
+**The caps.** The first set gets at most 4.5 GPU hours, and the second set at most 7. The time of a booking counts from its start to its end.
+If a cap ends a set early, the rule uses the finished replies, and the page says so.
+
+**The private files.** The driver passed a self-check with made-up replies. It covers the three classes, a replay that differs, a reply with no end and each result of the rule.
+A dry run gave the counts of the table above.
+
+| File | SHA-256 |
+| --- | --- |
+| Driver | `a5f507ec2f2feac41c217fd5faf43394abd7504dd06622f8d7c645a8eeb24750` |
+| Booking script | `60d4c5ec10ac989135e6c4cb89bc32b52fb9fb7713af12ab3d2dd2dc9c8f973f` |
+| Run rows of the second trial | `8ea957f56504595294127327f96719aaa5d58a9aeaf0a3fe55c764e9d583520c` |
+| Run rows of the first trial | `ee3fb4ffa1acd861784d903bb91f20788bd5733f78a6429fe428a4867c2ac52a` |
+| List of the hashes of all input files, with each stored request file | `988e78b822ab5f03f47ef293467bf1ee711a1fa0ca6dc5a412dc8229492c844a` |
+
 ## The limits of this page
 
 - The questions came after the results. The counts describe these runs, and they do not predict other runs.
