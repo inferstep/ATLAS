@@ -751,6 +751,8 @@ This part was made after the count. It is not registered, and it decides nothing
 - **A hypothesis:** the failed edge cases are a property of these exercises, because their prompts do not name all cases that the tests check. No run had a prompt with these cases.
 - The records do not separate the effects of the exercises, the limits, the client and the model. So this page names none of them as the one cause.
 
+Added on 2026-12-17: a later [count on the stored records](run-limit-causes.md) says what used the limits of these runs, and which part of the cause is still open.
+
 ### The parts of ATLAS in the second trial
 
 The client sent each request to the stock engine. These are the states of the mechanisms in [the pipeline inventory](pipeline-inventory.md) for this trial:
