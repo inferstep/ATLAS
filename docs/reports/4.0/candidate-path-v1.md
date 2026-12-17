@@ -2,6 +2,7 @@
 
 Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-16:** the [stop rule before a rental](#stop-rule-before-a-rental) gives a no. V1 does not start now.
+**State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks. The count decides if V1 can start. It has no result yet.
 [Issue #1192](https://github.com/inferstep/ATLAS/issues/1192) has the candidate step. [Issue #1196](https://github.com/inferstep/ATLAS/issues/1196) has the V3 stages and this experiment.
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
@@ -479,3 +480,98 @@ It gave the [published numbers](level-1-check-results.md): 44 and 38 delivered r
 - The test measures the complete step. It does not show which stage caused a gain or a harm.
 - The counts by request form are descriptions. A run can have both forms, so a delivered run does not prove which form helped.
 - V3 calls use the same budget as the client. A different budget can give a different result.
+
+## Amendment of 2026-12-17: a count on the 12 new tasks
+
+Added on 2026-12-17, before the first run of the count and before the first run of V1.
+The text above this section stays as it was registered. Only the state line of 2026-12-17 at the top is new.
+The [last table of this section](#statements-that-this-amendment-replaces) names each statement that the amendment replaces.
+
+**The decision.** On 2026-12-16, Isaac decided that the 12 new tasks come first, before Gate G2. The count on these tasks decides about V1.
+Gate G2 is the gate of the plan that normally comes before the Phase 3 tests.
+
+### What was known before this amendment
+
+- The count on the 24 first tasks gave 1 task. The limit is 4.
+- The [calibration of the new tasks](../phase0-development-split.md#twelve-new-tasks-with-a-starting-test) is public. The bare client delivered 10 of 24 runs there.
+- The session that wrote this amendment did not count the failed checks of the calibration runs.
+
+### The suite
+
+| Input | Value |
+| --- | --- |
+| Private tag | `phase0-development-split-v3`, 36 tasks: the 24 first tasks and the 12 new tasks |
+| Private commit | `3f149fde8dfa847a09e1bcf5a24fccbdff56c567` |
+| SHA-256 of `suite.json` | `daf28a260f3940df016f7cc8766f261c3f6487206f815ed31f3a51ace0465d00` |
+
+All runs of V1 use this suite, also the runs of the 24 first tasks.
+The reason is in `scripts/eval/phase0_compare.py`: it stops when two rows have a different `suite_sha256`.
+The 24 first tasks did not change. On 2026-12-17, a comparison of their folders at the tags v2 and v3 found no difference.
+
+### Masking
+
+Masking is on in all arms of V1 and in the count.
+The source is the [result of the masking test](level-1-masking-check-results.md). Its outcome is NOT SHOWN, and masking stays on.
+
+### The rule of the count
+
+| Point | Value |
+| --- | --- |
+| Runs | 36: the 12 new tasks, the seeds 38, 39 and 40, and arm OFF only |
+| Order | Seed 38 for all 12 tasks in the order of the task identifier, then seed 39, then seed 40 |
+| Place | The card of the development server. No machine is rented |
+| Commit of the harness and the endpoint | `30c7bffb7cd80c027d84b9a9458ce2b80a0956eb` on `dev` |
+| Cap | 6 GPU hours with setup and preflight. These hours are apart from the 20 hours of V1 |
+| Preflight | One medium new task with the seed 99. It does not count |
+| End of a booking | No run starts in the last 20 minutes of a booking |
+
+- The [fixed settings](#fixed-settings) and the [fault table](#faults-gpu-cap-and-result) apply, with the suite of this amendment.
+  A booking of the card has the rule of a rental period. The grader runs on the development server after each run, so no work folder is packed.
+- **Input of the rule.** Count the new tasks with one or more undelivered runs that have a failed check with no repair.
+  Add the 1 task of the 24 first tasks. The definitions are those of the [stop rule](#stop-rule-before-a-rental).
+- **Four or more tasks in the sum:** part 3 can start. Part 3 is the rental and the runs of V1. The start conditions 3, 4 and 5 are then still open.
+- **Fewer than four tasks in the sum:** no machine is rented, V1 is not tested, and the numbers go to Isaac.
+- **The cap stops the count before 36 rows:** there is no count, and the answer stays no.
+- Nobody reads a grade or calculates the count before the last run. The calculation runs one time, with `TestCheckedRunReplayNewTasks` in `services/proxy/internal/verifier/replay_test.go`.
+
+**Seed scan.** On 2026-12-17 at 03:03 UTC, a scan read 203 `runs.jsonl` files on the development server. No file had a run with the seed 38, 39 or 40.
+The scan could not read 77 system folders.
+
+**V1 does not use these 36 runs.** The count selects by the failures of OFF. Arm OFF of V1 would then start with runs that have many failures, and this would favor ON.
+V1 runs both arms on the new tasks with its own seeds 35, 36 and 37.
+
+### Order and calculation of V1
+
+The registered order stays: first the 144 runs on the 24 first tasks, then the 72 runs on the 12 new tasks.
+The condition under which the 72 runs join the test does not change.
+When they join, the calculation is one test over 36 tasks. The [calculation block](#calculation) then uses these numbers:
+
+| Number for each arm | 24 tasks | 36 tasks |
+| --- | ---: | ---: |
+| Runs | 72 | 108 |
+| Tasks | 24 | 36 |
+| Seeds | 3 | 3 |
+
+The changed condition of the block is `(len(off), len(tasks), len(seeds)) != (108, 36, 3)`. No other line changes.
+
+The third arm does not run when its 72 runs do not fit under the cap of 20 GPU hours.
+The 144 runs and the 72 runs on the new tasks come first, and their hours count before this decision.
+
+### Money
+
+On 2026-12-16, Isaac set the limit for all rented machines together to 50 US dollars. The earlier rentals used 5.84 dollars: 3.05 and 2.79 for the masking test.
+No other threshold or cap changes, and the number of machines does not change.
+
+### Statements that this amendment replaces
+
+| Place | Earlier statement | Now |
+| --- | --- | --- |
+| [Arms](#arms), masking | A test of masking runs now, and a later amendment can use its result | The result is published. Masking is on in all arms |
+| [Fixed settings](#fixed-settings), suite | `phase0-development-split-v2` with its commit and SHA-256 | `phase0-development-split-v3` with the commit and the SHA-256 above, for all runs |
+| [Stop rule](#stop-rule-before-a-rental), input | The tasks of the Level 1 check only | The sum of these tasks and the new tasks of the count |
+| [Stop rule](#stop-rule-before-a-rental), answer of 2026-12-16 | V1 starts only if Isaac decides it | The sum of the count decides |
+| [Second part](#second-part-36-further-runs-for-each-arm) | An amendment names the new suite and its SHA-256 later | This amendment names them |
+| [Third arm](#third-arm-no-repair-after-the-first-failed-check), point 2 | The hours that remain after the 144 runs | The hours that remain after the 144 runs and the 72 runs on the new tasks |
+| [Cost](#cost), used by earlier rentals | 3.05 dollars, and a plan of at most about 4.5 for the masking test | 5.84 dollars with the masking test |
+| [Cost](#cost), limit for all rented machines together | 25 dollars | 50 dollars |
+| [Calculation](#calculation), for the test over 36 tasks | 72 runs, 24 tasks and 3 seeds for each arm | 108 runs, 36 tasks and 3 seeds for each arm |
