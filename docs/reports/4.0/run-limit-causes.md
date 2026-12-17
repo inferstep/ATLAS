@@ -495,6 +495,15 @@ The table gives the share of the replies that ended with at most L generated tok
 **The margin is small.** One ended reply less in an exercise with 6 replies gives exactly 2/3, and the rule still selects this repair. Two less give "not clear".
 One reply of `go-pig-latin` ended at 12,257 tokens, only 31 tokens before the limit.
 
+**A check after the result.** This check was made on 2026-12-17, after the result was known. The rule does not use it, and the outcome stays the same.
+
+- **Two stored replies were not cut in the reasoning.** The reply of `go-change` with seed 1193003 was cut in its text. The reply of `go-circular-buffer` with seed 1193003 was cut in a tool call.
+  In the replay, the reasoning of both ended by itself, at 4,194 and 4,587 generated tokens. The registration includes them, so the count of 30 is correct.
+- **Without these two replies, the first rule gives "not clear".** For the other 28 replies, the mean over the exercises is 0.386 at 8,192 tokens.
+  It is 0.600 at 12,288 tokens and 0.750 at 16,384 tokens.
+- **One ended reply less can also give "not clear".** This is so in the two exercises with fewer than 6 replies.
+  S(12,288) is then 0.611 for `go-change` (2 replies) or 0.653 for `go-flatten-array` (4 replies). Both are below 2/3.
+
 The table gives each request. The last column is only for the replies that did not end. It describes their last 4,096 characters.
 
 | Exercise | Seed | Prompt tokens | Generated tokens | Finish reason | Class | Came again | End of the reply |
