@@ -11,21 +11,8 @@ import (
 // LoopGate checks one candidate. Each tool argument stream has its own history.
 type LoopGate struct {
 	Enabled   bool
-	Reasoning bool // The check of the reasoning text. It does not depend on Enabled.
 	answer    loopText
 	arguments map[int]*loopText
-	reasoning reasoningText
-}
-
-// ReasoningLoop is the reason of the failure that CheckReasoning returns.
-const ReasoningLoop = "reasoning text repeats"
-
-// CheckReasoning returns the reason to stop the engine after one fragment of reasoning text.
-func (g *LoopGate) CheckReasoning(fragment string) *Failure {
-	if g.Reasoning && g.reasoning.feed(fragment) {
-		return &Failure{Check: "loop", Reason: ReasoningLoop}
-	}
-	return nil
 }
 
 // CheckDelta returns the reason to stop the engine and request a repair.
