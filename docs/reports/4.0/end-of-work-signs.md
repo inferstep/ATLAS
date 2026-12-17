@@ -9,6 +9,9 @@ It is not a registered test. It changes no registered rule and no published resu
 The question: can the endpoint see in the messages of the client that the work is finished, on both kinds of task?
 If it can, a short block of facts could tell the model so, and a later test could measure the gain.
 
+**The answer: no sign found on these records.** Three signs almost never fire on the new tasks. The fourth fires too often on wrong work.
+No live test follows. [The result](#result) has the numbers.
+
 ## The rules
 
 This section was committed before a program of this count read a record. It does not change after that commit.
@@ -156,3 +159,126 @@ The program `signs` ran three times on 2026-12-17. Only the last file of firings
 - **The rows of the client.** The program gives `CheckedState` the three client rows of the present profile and four starts of summary rows.
   The second count uses the same rows. The code of `CheckedState` has no change.
 - The self-checks of both programs pass on invented records. One record has two user messages, one has a row that the client wrote, and one has a client summary.
+
+## Result
+
+**No sign found on these records.** No sign passes on both kinds of task. So no live test follows, and no new work item.
+
+The program `compare` ran one time, on 2026-12-17 from 22:00:29 to 22:01:39 UTC, after the commit `be880c9b`.
+Its output has the SHA-256 `b564d9c1a893ddb64678f63065a628d0648f341780b0ad6da224721f4b94df93`.
+
+| Sign | 1. Enough firings | 2. Correct share | 3. More recoverable runs than runs at risk | 4. Tasks for a live test | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| E1, checked | no: 1 period on the new tasks | no: 0.631 on the first tasks | no: 0 and 0 on the new tasks | no: 7 first, 0 new | not decided: too few firings |
+| E2, checked and quiet | no: 1 period on the new tasks | no: 0.629 on the first tasks | no: 0 and 0 on the new tasks | no: 5 first, 0 new | not decided: too few firings |
+| E3, strong check | no: 1 period on the new tasks | yes, but from 1 firing on the new tasks | no: 0 recoverable runs | no: 0 and 0 | not decided: too few firings |
+| E4, adaptive quiet | yes | no: 0.624 and 0.783 | yes | yes: 5 first, 3 new | does not pass |
+
+### The two kinds of task
+
+| Tasks | Sign | Periods (runs, tasks) | Correct share (95 % interval) | Firings on wrong work (tasks) | Recoverable runs (tasks) | Runs at risk (tasks) | Generated tokens after a correct firing | GPU seconds after a correct firing |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | E1 | 328 (315, 24) | 0.631 (0.44 to 0.81) | 121 (14) | 31 (8) | 10 (6) | 589,408 (21.3 %) | 14,407 (21.6 %) |
+| First | E2 | 256 (250, 19) | 0.629 (0.41 to 0.82) | 95 (12) | 26 (6) | 3 (2) | 452,711 (16.4 %) | 11,168 (16.8 %) |
+| First | E3 | 36 (36, 11) | 0.833 (0.48 to 1.00) | 6 (3) | 0 (0) | 0 (0) | 18,157 (0.7 %) | 476 (0.7 %) |
+| First | E4 | 263 (257, 19) | 0.624 (0.42 to 0.80) | 99 (12) | 26 (6) | 4 (3) | 458,235 (16.6 %) | 11,293 (17.0 %) |
+| First | Q | 275 (267, 19) | 0.596 (0.39 to 0.77) | 111 (12) | 25 (6) | 5 (4) | 458,956 (16.6 %) | 11,310 (17.0 %) |
+| First | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
+| New | E1 | 1 (1, 1) | 1.000 (1.00 to 1.00) | 0 (0) | 0 (0) | 0 (0) | 314 (0.1 %) | 8 (0.1 %) |
+| New | E2 | 1 (1, 1) | 1.000 (1.00 to 1.00) | 0 (0) | 0 (0) | 0 (0) | 249 (0.1 %) | 6 (0.1 %) |
+| New | E3 | 1 (1, 1) | 1.000 (1.00 to 1.00) | 0 (0) | 0 (0) | 0 (0) | 314 (0.1 %) | 8 (0.1 %) |
+| New | E4 | 46 (33, 12) | 0.783 (0.62 to 0.91) | 10 (7) | 5 (3) | 2 (2) | 51,284 (13.6 %) | 1,226 (13.8 %) |
+| New | Q | 47 (34, 12) | 0.787 (0.62 to 0.91) | 10 (7) | 5 (3) | 2 (2) | 52,956 (14.0 %) | 1,264 (14.2 %) |
+| New | T | 67 (30, 12) | 0.910 (0.79 to 1.00) | 6 (3) | 3 (2) | 0 (0) | 65,908 (17.5 %) | 1,565 (17.6 %) |
+
+- The percentages are parts of all generated tokens and of all GPU seconds of the same runs.
+- The token limit ended each recoverable run. The call limit ended none of them.
+- Each state of the hidden check had a verdict.
+
+### Gains
+
+- E1 has recoverable runs in 31 of the 360 runs on the first tasks. E2 and E4 have 26. Rule Q has 25.
+- E4 has 5 recoverable runs on the new tasks, the same number as rule Q.
+- E3 is the most correct sign on the first tasks: 30 of 36 firings. It has no recoverable run.
+- After a correct firing of E4, the model generated 16.6 % of all tokens on the first tasks and 13.6 % on the new tasks.
+
+These numbers are upper limits. A block of facts does not force the model to stop.
+
+### Regressions
+
+- On the first tasks, E1, E2 and E4 fire on wrong work in more than one of three firings. A note that says "finished" would then be false.
+- E1 has 10 runs at risk on the first tasks, E4 has 4 and E2 has 3. On the new tasks, E4 has 2.
+- E4 is not better than rule Q on the new tasks: its share is 0.783, and the share of rule Q is 0.787. Rule T has 0.910 there.
+
+### Uncertainty
+
+- The intervals are wide, because the firings come from few tasks. On the first tasks, the interval of E4 is 0.42 to 0.80, and that of E3 is 0.48 to 1.00.
+- The masking test has 8 tasks, and these tasks are also in the Level 1 check. So the five arms are not five independent samples.
+- The verdict "not decided" of E1, E2 and E3 is about the new tasks. It does not say that these signs are wrong there.
+- The rules were written after the totals of rules Q and T were known. A sign that passed here would still need a live test.
+- The runs had no such block. This count cannot say what a model does when it reads one.
+
+### Why the checked state seldom passes on the new tasks
+
+The client of these 36 runs changed only Python files. After the first change, the runs had 106 commands with `pytest`. Only 6 of them name a changed file.
+The checked state connects a run to a file by the name in the command. It does not connect a run of the whole test folder to the changed files.
+At the end of the 84 periods, the checked state was "unchecked" in 72, "none" in 10, "failed" in 1 and "passed" in 1.
+So the cause of the few firings is a missing connection, not a failed test. This small count was made after the comparison. It read no state of the hidden check.
+The page does not test a different connection, because the rules permit no fifth sign after the comparison.
+
+Rule T has no such connection. It fires in 67 periods on the new tasks. It never fires on the first tasks, because [those runs start no known test program](level-1-findings-reproduction.md).
+
+### Rules Q and T, and the message of the firing
+
+With the reading of the second count, the program gives its published totals again: rule Q fires in 268 runs on the first tasks and in 35 on the new tasks, and rule T in 0 and 30.
+The firings on wrong work are also equal: 136 and 28 for rule Q, and 24 for rule T.
+
+Many of these firings came before the client sent its last message. The whole check also tests the later messages, and it failed at each of these early firings.
+
+| Rule | Tasks | Firings, whole run | On wrong work, whole check | Firings before the last user message | Of these, the work met each message sent so far |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Q | first | 268 | 136 | 50 | 27 |
+| Q | new | 35 | 28 | 24 | 18 |
+| T | new | 30 | 24 | 23 | 22 |
+
+The reading for each message changes two things: a rule can fire once for each message, and the work is compared only with the messages sent so far.
+With it, the correct share of rule Q goes from 0.493 to 0.596 on the first tasks, and from 0.200 to 0.787 on the new tasks. The share of rule T goes from 0.200 to 0.910.
+So most of the firings of rules Q and T on wrong work on the new tasks came from the reading, not from wrong work on the message.
+This does not change the result of the second count. A stop of the whole run at these firings still loses the later messages.
+
+### Each arm
+
+The arm of the new tasks is the second part of the first table.
+
+| Arm | Sign | Periods (runs, tasks) | Correct share (95 % interval) | Firings on wrong work (tasks) | Recoverable runs (tasks) | Runs at risk (tasks) | Generated tokens after a correct firing | GPU seconds after a correct firing |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1, bare | E1 | 59 (57, 23) | 0.627 (0.46 to 0.79) | 22 (12) | 4 (4) | 4 (4) | 101,069 (17.0 %) | 2,403 (17.1 %) |
+| Level 1, bare | E2 | 44 (43, 18) | 0.659 (0.45 to 0.85) | 15 (7) | 4 (4) | 1 (1) | 80,990 (13.6 %) | 1,940 (13.8 %) |
+| Level 1, bare | E3 | 8 (8, 7) | 0.875 (0.57 to 1.00) | 1 (1) | 0 (0) | 0 (0) | 2,539 (0.4 %) | 62 (0.4 %) |
+| Level 1, bare | E4 | 45 (44, 18) | 0.644 (0.43 to 0.85) | 16 (7) | 4 (4) | 1 (1) | 80,990 (13.6 %) | 1,940 (13.8 %) |
+| Level 1, bare | Q | 49 (47, 19) | 0.592 (0.38 to 0.82) | 20 (8) | 4 (4) | 1 (1) | 80,990 (13.6 %) | 1,940 (13.8 %) |
+| Level 1, bare | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
+| Level 1, endpoint | E1 | 60 (59, 24) | 0.650 (0.48 to 0.82) | 21 (10) | 6 (5) | 0 (0) | 100,384 (16.2 %) | 2,536 (16.8 %) |
+| Level 1, endpoint | E2 | 44 (44, 16) | 0.568 (0.37 to 0.77) | 19 (10) | 5 (4) | 0 (0) | 66,953 (10.8 %) | 1,763 (11.7 %) |
+| Level 1, endpoint | E3 | 9 (9, 8) | 0.889 (0.62 to 1.00) | 1 (1) | 0 (0) | 0 (0) | 4,104 (0.7 %) | 95 (0.6 %) |
+| Level 1, endpoint | E4 | 44 (44, 16) | 0.568 (0.37 to 0.77) | 19 (10) | 5 (4) | 0 (0) | 66,953 (10.8 %) | 1,763 (11.7 %) |
+| Level 1, endpoint | Q | 45 (45, 16) | 0.533 (0.33 to 0.73) | 21 (10) | 5 (4) | 1 (1) | 66,953 (10.8 %) | 1,763 (11.7 %) |
+| Level 1, endpoint | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
+| Masking, bare | E1 | 68 (67, 8) | 0.647 (0.35 to 0.91) | 24 (5) | 3 (2) | 1 (1) | 122,933 (23.2 %) | 2,889 (23.0 %) |
+| Masking, bare | E2 | 53 (52, 8) | 0.679 (0.38 to 1.00) | 17 (3) | 3 (2) | 0 (0) | 89,523 (16.9 %) | 2,106 (16.8 %) |
+| Masking, bare | E3 | 6 (6, 2) | 1.000 (1.00 to 1.00) | 0 (0) | 0 (0) | 0 (0) | 5,796 (1.1 %) | 139 (1.1 %) |
+| Masking, bare | E4 | 55 (54, 8) | 0.673 (0.38 to 0.93) | 18 (4) | 3 (2) | 0 (0) | 89,899 (17.0 %) | 2,117 (16.8 %) |
+| Masking, bare | Q | 59 (58, 8) | 0.627 (0.34 to 0.89) | 22 (5) | 2 (2) | 0 (0) | 89,614 (16.9 %) | 2,111 (16.8 %) |
+| Masking, bare | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
+| Masking, on | E1 | 71 (67, 8) | 0.620 (0.39 to 0.82) | 27 (7) | 9 (5) | 3 (2) | 126,073 (24.8 %) | 3,250 (25.8 %) |
+| Masking, on | E2 | 57 (56, 7) | 0.596 (0.38 to 0.80) | 23 (7) | 6 (3) | 1 (1) | 101,901 (20.0 %) | 2,647 (21.0 %) |
+| Masking, on | E3 | 7 (7, 3) | 0.714 (0.00 to 1.00) | 2 (1) | 0 (0) | 0 (0) | 4,191 (0.8 %) | 142 (1.1 %) |
+| Masking, on | E4 | 59 (58, 8) | 0.593 (0.38 to 0.78) | 24 (7) | 6 (3) | 1 (1) | 104,475 (20.6 %) | 2,704 (21.5 %) |
+| Masking, on | Q | 60 (59, 8) | 0.600 (0.39 to 0.79) | 24 (7) | 6 (3) | 1 (1) | 105,481 (20.7 %) | 2,727 (21.6 %) |
+| Masking, on | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
+| Masking, off | E1 | 70 (65, 8) | 0.614 (0.38 to 0.82) | 27 (7) | 9 (4) | 2 (1) | 138,949 (27.1 %) | 3,330 (27.1 %) |
+| Masking, off | E2 | 58 (55, 7) | 0.638 (0.40 to 0.85) | 21 (6) | 8 (3) | 1 (1) | 113,344 (22.1 %) | 2,712 (22.1 %) |
+| Masking, off | E3 | 6 (6, 2) | 0.667 (0.00 to 1.00) | 2 (1) | 0 (0) | 0 (0) | 1,527 (0.3 %) | 38 (0.3 %) |
+| Masking, off | E4 | 60 (57, 8) | 0.633 (0.40 to 0.84) | 22 (6) | 8 (3) | 2 (2) | 115,918 (22.6 %) | 2,769 (22.6 %) |
+| Masking, off | Q | 62 (58, 8) | 0.613 (0.40 to 0.80) | 24 (7) | 8 (3) | 2 (2) | 115,918 (22.6 %) | 2,769 (22.6 %) |
+| Masking, off | T | 0 | no share | 0 | 0 | 0 | 0 | 0 |
