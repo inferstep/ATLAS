@@ -498,7 +498,7 @@ One reply of `go-pig-latin` ended at 12,257 tokens, only 31 tokens before the li
 **A check after the result.** This check was made on 2026-12-17, after the result was known. The rule does not use it, and the outcome stays the same.
 
 - **Two stored replies were not cut in the reasoning.** The reply of `go-change` with seed 1193003 was cut in its text. The reply of `go-circular-buffer` with seed 1193003 was cut in a tool call.
-  In the replay, the reasoning of both ended by itself, at 4,194 and 4,587 generated tokens. The registration includes them, so the count of 30 is correct.
+  In both, the reasoning ended before 4,096 tokens. The registration includes them, so the count of 30 is correct.
 - **Without these two replies, the first rule gives "not clear".** For the other 28 replies, the mean over the exercises is 0.386 at 8,192 tokens.
   It is 0.600 at 12,288 tokens and 0.750 at 16,384 tokens.
 - **One ended reply less can also give "not clear".** This is so in the two exercises with fewer than 6 replies.
