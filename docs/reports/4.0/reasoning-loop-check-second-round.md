@@ -4,6 +4,7 @@ Registered on 2026-12-16, before the first run. The rule on this page is frozen 
 Changed on 2026-12-16, before the first run: the [row of a repeated run](#row-of-a-repeated-run) and the comparison of the settings in the [calculation](#calculation).
 Changed on 2026-12-17, before the first run: the folder of the [smoke check](#start-conditions) and the file for the [output of the harness](#commands).
 Changed on 2026-12-17 at 07:09 UTC, before the first scored run: [the amendment](#amendment-before-the-first-scored-run) names the commit, the machine and the new money limit.
+The round ran on 2026-12-17. [The results page](reasoning-loop-check-second-round-results.md) gives its outcome.
 [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 5, section 5.5, Part 7, section 7.8 and Part 8, section 8.8, row 2.5c of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
