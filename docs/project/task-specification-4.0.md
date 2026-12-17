@@ -335,6 +335,7 @@ Rules for both splits:
 - No change to ATLAS may name a task, a file of a task or a test of a task. A reviewer checks each pull request of Phase 3 and Phase 4 for this (7.4, line 71).
 - Tuning uses only the development split, and only for numbers and switches (decision 7; 7.4, line 67). No weight of a model is fitted on these tasks (7.4, line 67; Part 3c, section 3c.9).
 - Tuners see only the aggregates of the harness report, not task text (harness README, [The held-out evaluation interface](../../scripts/eval/README.md#the-held-out-evaluation-interface) and [Commands](../../scripts/eval/README.md#commands); gap A4).
+- A session that designs a mechanism, a selector or a stop rule does not read the fields that name a failed hidden check. In a run, these are `check_reason`, `grade_reason` and `grade_output`. In a request state, these are `reason` and `output` ([record of 17 December 2026](../reports/phase0-development-split.md#names-of-hidden-checks-that-a-session-saw)).
 
 Freeze and registration:
 

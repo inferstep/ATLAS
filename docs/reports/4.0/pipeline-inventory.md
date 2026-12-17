@@ -37,6 +37,7 @@ The form checks, masking and the agent slot were on, as in this table. The endpo
 The result does not show which mechanism causes the loss.
 The [second round](level-1-second-round.md) is registered and has no result.
 The page on the [known differences](endpoint-differences.md) gives the state of each difference between the bare engine and the endpoint.
+The [second count of the Level 1 findings](level-1-findings-reproduction.md) tells how the stored runs of both arms end, and what they cost.
 
 ## The V3 stages
 
