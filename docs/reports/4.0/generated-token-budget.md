@@ -66,10 +66,12 @@ It multiplies all prompt tokens by the measured prompt seconds for each processe
   The cost is 23.68 s in arm A and 24.27 s in arm B, and the ratio is 1.025. So the verdict of this pair was known before the rule.
 - An earlier private count gave the GPU seconds for each run: 186 and 208 in the Level 1 check, and 164, 176 and 171 in the masking check.
 - The plan of a second private count gave 195.5 and 209.2 for the Level 1 check, with all stored calls.
+  The report with that plan also gave 174.6, 174.9 and 170.5 for the masking check, with all stored calls.
+  These three values do not give the ratio of the cost, because that report did not give the generated tokens.
 - The earlier count gave about 0.1 s for 1,000 prompt tokens and about 22 s for 1,000 generated tokens.
   Prompt tokens were 94 % to 96 % of the tokens that the present limit counts.
 
-The ratios of the masking check and of each seed were not calculated before.
+The ratios of the cost for the masking check and for each seed were not calculated before.
 
 ## The script
 
