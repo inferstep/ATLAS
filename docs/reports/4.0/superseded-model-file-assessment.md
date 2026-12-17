@@ -108,7 +108,7 @@ This report gives no other cause as established. The rows give their own establi
 
 The set of results is the union of three sources:
 
-1. Each report in the "Named in" cell of the row of the superseded file in [registered-artifacts.md](registered-artifacts.md). The cell names 23 files.
+1. Each report in the "Named in" cell of the row of the superseded file in [registered-artifacts.md](registered-artifacts.md). The cell named 23 files at the checked commit. A later change removed the cell.
 2. Each Phase 0 report that `tests/contracts/docs/test_registered_artifacts.py` reads. The four reports are also in source 1.
 3. Each 4.0 report whose runs or records came from the default model of the development server.
    This work read the method part of each of the 44 files in `docs/reports/4.0`.
