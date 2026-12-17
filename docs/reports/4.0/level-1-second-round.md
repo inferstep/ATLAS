@@ -48,7 +48,7 @@ A switch can change only by a dated amendment on this page before the first scor
 **The slot setting changes the engine requests of arm B.** In the first round, a title request named slot 0. An agent request named no slot.
 With the value 2, each agent request names slot 0 and a title request names slot 1. The [agent slot choice](agent-slot-choice.md) measured this position.
 
-**Changes of the endpoint.** These changes of `services/proxy` were merged after the commit of the first round. Changes of tests only are not in the table.
+**Changes of the endpoint.** These changes of `services/proxy` were merged after the commit of the first round. Changes of tests or documents only are not in the table.
 
 | Change | What it does | Can it change a request or a reply of arm B? |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ With the value 2, each agent request names slot 0 and a title request names slot
 | [#1627](https://github.com/inferstep/ATLAS/pull/1627) | Adds a log line for each request of the candidate step. | No. The candidate step is off. |
 | [#1639](https://github.com/inferstep/ATLAS/pull/1639) | Restores the reasoning loop check, with no repair after a cut. | No. The switch is off. |
 
-This table ends at commit `30c7bffb7cd80c027d84b9a9458ce2b80a0956eb`. If the commit of the round contains a later change of `services/proxy`,
+This table ends at commit `e6d3a193a9285d0b811d5bf2e5b1c15b9ab47f3c`. If the commit of the round contains a later change of the code in `services/proxy`,
 a dated amendment adds its row before the first scored run.
 
 ## Rule
