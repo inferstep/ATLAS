@@ -299,7 +299,7 @@ The table gives the state of the hidden check at three times. The last column is
 - The second reading of the state, with only the obligations of the messages sent so far, gives the same first changes: 73 of 355 and 0 of 36.
   Later changes differ. On the first tasks, the second and third change are correct in 51 of 120 and 5 of 39 runs.
   On the new tasks, these numbers are 16 of 32 and 2 of 9.
-- The program has a rule that the definitions do not give: a call whose arguments the limit cut is not a change, because the client did not run it.
+- The program has a rule that the definitions do not give. A call whose arguments the limit cut is not a change, because the client did not run it.
   In 15 of the 355 runs, the first call of `write` or `edit` was cut: 8 short, 2 medium and 5 long runs.
   With the written definition, 65 of 355 first changes are correct. With the rule of the program, 73 are correct, as in the table.
   On the new tasks, no first call was cut.
