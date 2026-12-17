@@ -590,8 +590,11 @@ Experiments that were registered before keep their rules, their thresholds and t
 - **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
 - **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
 
-Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
-Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
+This paragraph is for the rounds that were registered with the private suite tag `phase0-development-split-v1`. It is not a rule for a new round.
+The registration of a new round names the suite tag of that round. The option of the harness, in the rules above, gives its limits.
+The prototype commit and the table of seeds below are only for the comparison of the three Phase 0 arms ([#1092](https://github.com/inferstep/ATLAS/issues/1092)).
+A round with this tag uses the limits of the calibration.
+The SHA-256 fingerprint of its suite is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
 
 The registered protocols pin their images by the image ID. Do not build these
