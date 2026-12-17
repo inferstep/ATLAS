@@ -387,3 +387,46 @@ def main():
 
 main()
 ```
+
+### The result for the values
+
+| Input | Value |
+| --- | --- |
+| Commit with the rule and the script | `b8d1e9227c9aa3494f03ff917f1e5ddd4eba2aa5`, 2026-12-17 at 20:54:17 UTC |
+| First run of the script | 2026-12-17 at 20:54:24 UTC |
+| Second run of the script | 2026-12-17 at 20:54:27 UTC, with the same output |
+| SHA-256 of the script | `607a9d2a5e1e0edf553fff522c8d081c696c4faf91516e6ccf39e3aa2629caae` |
+| SHA-256 of the output | `286c94654dc15551368998582c71335cbc9f7442e18859cac13bb42243002b0a` |
+
+The two tables below are the unchanged output of the script.
+
+| Size group | Tasks | Runs | Stopped by the old call limit | Stopped by the old token limit | Median of the task medians | Limit of generated tokens | Runs at or above it | Call limit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| short | 8 | 32 | 3 | 1 | 6086.0 | 13000 | 2 | 36 |
+| medium | 12 | 68 | 5 | 13 | 7679.5 | 16000 | 1 | 64 |
+| long | 16 | 65 | 25 | 0 | 12249.0 | 25000 | 1 | 120 |
+
+| Size group | 1 times | 2 times | 3 times | 4 times |
+| --- | ---: | ---: | ---: | ---: |
+| short | 24 | 8 | 3 | 1 |
+| medium | 64 | 19 | 5 | 0 |
+| long | 62 | 39 | 9 | 1 |
+
+The second table gives the runs that reach the call limit first, for one, two, three and four times the old call limit.
+With four times the old limit, 2 of the 165 runs reach the call limit first. With three times, 17 runs do.
+
+These are the limits of a run with the option:
+
+| Size group | Generated tokens | Calls |
+| --- | ---: | ---: |
+| short | 13,000 | 36 |
+| medium | 16,000 | 64 |
+| long | 25,000 | 120 |
+
+### The limits of these values
+
+- The old limits stopped 47 of the 165 runs. These runs can need more tokens than they generated, so the medians can be too low.
+- The second table assumes that a run keeps its number of calls for each generated token. No run was made with the new limits.
+- The bare engine can deliver more tasks with the new limits than with the old limits. So compare a new round only with arms that have the same limits.
+- The GPU time of a round with the new limits is not measured.
+- The values come from one model and one client. They apply to the size groups of the task specification, and not to other tasks.
