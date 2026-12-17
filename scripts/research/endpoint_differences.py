@@ -10,6 +10,7 @@ Usage: python3 scripts/research/endpoint_differences.py BARE_FOLDER ENDPOINT_FOL
 
 import argparse
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 import sys
@@ -61,13 +62,13 @@ class Run:
 
 def request_difference(sent: dict, received: dict) -> str:
     """Compare the request of the client with the request that the engine received."""
-    if sent == received:
-        return UNCHANGED
     if tool_results(sent) != tool_results(received):
         return CHANGED_TOOL_RESULT
-    if without_thinking(sent) == without_thinking(received):
+    if without_thinking(sent) != without_thinking(received):
+        return OTHER_DIFFERENCE
+    if sent != received:
         return THINKING_ONLY
-    return OTHER_DIFFERENCE
+    return UNCHANGED
 
 
 def tool_results(body: dict) -> list:
@@ -75,11 +76,10 @@ def tool_results(body: dict) -> list:
 
 
 def without_thinking(body: dict) -> dict:
-    messages = [
-        {field: value for field, value in message.items() if field != "reasoning_content"}
-        for message in body["messages"]
-    ]
-    return {**body, "messages": messages}
+    body = deepcopy(body)
+    for message in body["messages"]:
+        message.pop("reasoning_content", None)
+    return body
 
 
 def has_progress_line(body: dict) -> bool:
@@ -239,12 +239,12 @@ def print_tasks(bare: dict, endpoints: dict) -> None:
         "cut tool call": has_cut_tool_call,
         "token limit stop": lambda run: run.token_limit_stop,
     }
-    tasks = {task for task, _ in bare}
+    tasks = {key[0] for key in bare}
     print("\nTasks by the number of runs with an event, against the bare arm\n")
     table_header(["Arm", "Event", "Tasks with more runs", "Tasks with fewer runs", "Tasks with equally many runs"])
     for arm, runs in endpoints.items():
         for name, happened in events.items():
-            change = {task: 0 for task in tasks}
+            change = dict.fromkeys(tasks, 0)
             for key, run in runs.items():
                 change[key[0]] += happened(run) - happened(bare[key])
             more = sum(value > 0 for value in change.values())
