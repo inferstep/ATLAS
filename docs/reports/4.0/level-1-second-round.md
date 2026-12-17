@@ -33,6 +33,7 @@ Arm B uses the switch positions of `services/proxy/cmd/atlas-endpoint/main.go` a
 | `ReasoningLoops` | off |
 | Candidate step (`ATLAS_CANDIDATES`) | off |
 
+The command of this page sets `ATLAS_CANDIDATES=false`, because the endpoint reads this switch from its environment. The other positions are in the code.
 A switch can change only by a dated amendment on this page before the first scored run.
 
 ### Differences from the first round
@@ -159,6 +160,7 @@ Do not start a scored run before all of these points are true:
 
 1. This page is on `dev`, and the amendment that names the machine is published.
 2. The private round record holds the commit, the Go version, the SHA-256 of the endpoint program, the switch positions and the value of `ATLAS_PARALLEL_SLOTS`.
+   For each booking or rental, it also holds the SHA-256 of the model file, the digest of the engine image and the start command of the engine.
 3. A new scan of the `runs.jsonl` files on the development server finds none of the seeds 50 to 55. The private round record holds its result.
 4. One preflight pair with the seed 99 and no score ran. Its folder and its endpoint `HOME` are not those of the round.
 5. In the preflight pair, each engine request of arm B with tools names slot 0.
@@ -171,18 +173,18 @@ Do not start a scored run before all of these points are true:
 - **GPU cap.** The cap is 24 GPU hours, preflight included. If the cap stops the round, there is no result.
 - **Estimate.** The round needs 17 to 19 GPU hours. The basis is 9.20 hours for 144 runs and 12.87 hours for 216 runs.
 - **Both rounds together.** Part 5, section 5.8 gives 29 hours for this check. At the estimate, both rounds use at most 28.2 hours.
-  They can pass 29 hours only if this round goes above its estimate to its cap. The total is then 33.2 hours.
+  Both rounds together pass 29 hours when this round uses more than 19.80 hours. At the cap of 24 hours, the total is 33.2 hours.
 - **No early result.** Nobody calculates a result or reads a total of grades before all 288 rows are complete. The calculation runs one time.
 
 ## Commands
 
 Use the [commands of the first registration](level-1-check.md#commands) with two changes. `ROUND` is the private folder of the round.
 
-1. Start the endpoint with two slots:
+1. Start the endpoint with two slots and with the candidate step off:
 
    ```sh
    HOME="$ROUND/home" ATLAS_INFERENCE_URL="http://$DOOR" ATLAS_ENDPOINT_KEY_FILE="$ROUND/endpoint-key" \
-     ATLAS_PARALLEL_SLOTS=2 "$ROUND/atlas-endpoint" 2>> "$ROUND/endpoint.log"
+     ATLAS_PARALLEL_SLOTS=2 ATLAS_CANDIDATES=false "$ROUND/atlas-endpoint" 2>> "$ROUND/endpoint.log"
    ```
 
 2. Add `>> "$ROUND/harness.log"` to the end of each command that does a run. The harness prints the grade of each run on its standard output.
@@ -194,23 +196,58 @@ Do these checks after the last run and before the calculation. If one of them fa
 
 - Each arm has 144 rows.
 - The runs started in the registered order.
-- All rows have one commit and one set of settings. The calculation command also checks this, and it stops at a difference.
-- The endpoint log has lines with `stage=mask`.
-- The saved turns have no reasoning loop record. The saved turns and the log have no candidate request.
+- Each row has the commit of the private round record and the registered suite, images, model name, context, output limit and task limits.
+- For each booking or rental, the private round record has the registered model file, engine image, host prompt cache, slots and switch positions.
+  The rows do not hold these values.
+- The endpoint log has lines with `stage=mask`. It has no reasoning loop failure and no candidate request.
+- Each scored run of arm B has a saved turn that can be read. The saved turns have no reasoning loop record and no candidate step.
 
-These commands show no grade:
+A command that cannot read a file gives no answer, also when it prints 0. Correct the cause and do the command again. If the file is lost, the check fails.
+A closed turn has no `open-turn` file, so an absent `open-turn` file is normal.
+A run that a second fault stopped before its first reply can have no saved turn. It does not fail the check, and the result page names its cause.
+
+`COMMIT` is the commit in the private round record. These commands show no grade:
 
 ```sh
-cd "$ROUND"
-wc -l a/runs.jsonl b/runs.jsonl                                                        # 144 for each arm
-jq -r '[.started_utc, .seed, .task, .arm] | @tsv' a/runs.jsonl b/runs.jsonl | sort     # the registered order
-grep -c 'stage=mask ' endpoint.log                                                     # above 0
-grep -c 'candidate request' endpoint.log                                               # 0
-cat home/.local/share/atlas/sessions/*/record home/.local/share/atlas/sessions/*/open-turn \
-  | grep -cE '"gate":"loop"|"stage":"candidates"'                                       # 0
+(
+  cd "$ROUND" || exit 1
+  SESSIONS=home/.local/share/atlas/sessions
+
+  wc -l a/runs.jsonl b/runs.jsonl                                                      # 144 for each arm
+  jq -r '[.started_utc, .seed, .task, .arm] | @tsv' a/runs.jsonl b/runs.jsonl | sort   # the registered order
+
+  # The registered settings of each row: true
+  jq -es --arg commit "$COMMIT" '
+    {short: [9, 75000], medium: [16, 155000], long: [30, 340000]} as $limits
+    | all(.[];
+        .driver == {commit: $commit, dirty: false}
+        and .suite_sha256 == "e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde"
+        and .client_image.id == "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
+        and .grader_image.id == "sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b"
+        and [.model, .context_tokens, .output_tokens] == ["default", 32768, 4096]
+        and [.limit_calls, .limit_tokens] == $limits[.stratum])' a/runs.jsonl b/runs.jsonl
+
+  grep -c 'stage=mask ' endpoint.log                                                   # above 0
+  grep -cE 'check=loop|candidate request|stage=candidates' endpoint.log                # 0
+
+  # The scored runs of arm B that have a saved turn: 144
+  for run in $(jq -r .run b/runs.jsonl); do
+    grep -oh 'chatcmpl-[A-Za-z0-9]*' "b/requests/$run.jsonl" \
+      | grep -rqF -f - --include=record --include=open-turn "$SESSIONS" && echo saved
+  done | wc -l
+
+  # The excluded records in the saved turns: exit status 1
+  grep -rlE --include=record --include=open-turn '"gate":"loop"|"stage":"candidates"' "$SESSIONS"
+  echo "exit status $?"
+)
 ```
 
+The last command looks for records that must not exist. Its exit status is 1 when it read each file and found none.
+The status 0 means that it found a record, and the status 2 means that it could not read a file.
+
 ### Calculation
+
+Run this command in the checkout of the registered commit:
 
 ```sh
 python3 scripts/eval/phase0_compare.py --a "$ROUND/a" --b "$ROUND/b"
