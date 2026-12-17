@@ -597,7 +597,7 @@ services:
       - ATLAS_PROXY_PORT=8090
       - ATLAS_INFERENCE_URL=http://llama-server:8080
       - ATLAS_ENDPOINT_KEY_FILE=/run/atlas-secrets/endpoint-key
-      # Same slot count llama-server gets: with a second slot, a title does not use the slot of the agent turns.
+      # Same slot count llama-server gets: with two or more, each session keeps a slot of its own.
       - ATLAS_PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
       # V3 candidate selection (off by default until measured). Empty values keep the in-code defaults.
       - ATLAS_CANDIDATES=${ATLAS_CANDIDATES:-}

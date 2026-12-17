@@ -38,7 +38,7 @@ The endpoint reads these settings from the environment:
 | ATLAS_ENDPOINT_KEY_FILE | /run/atlas-secrets/endpoint-key | The client key. The endpoint reads it on each request that needs a key. With no key, each of these requests gets 401. |
 | ATLAS_PROXY_HOST | 127.0.0.1 | The listen address |
 | ATLAS_PROXY_PORT | 8090 | The listen port |
-| ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, the endpoint sends a title request to slot 1, and the agent turns of all sessions use slot 0. Thus two sessions that ask at the same time take turns: in [a measurement](../../docs/reports/4.0/agent-slot-two-sessions.md), the first turn of the second session waited about 25 s. With prompts of about 25,000 tokens, two such sessions took 165 s on slot 0 and 84 s with one slot for each session ([measurement](../../docs/reports/4.0/agent-slot-long-prompts.md)). Docker Compose gives the endpoint the same value as the engine. |
+| ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
 | ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads it only when the switch is on. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
