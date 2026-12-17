@@ -29,6 +29,7 @@ class FakeEngine(BaseHTTPRequestHandler):
             return
         with self.server.lock:
             self.server.calls += 1
+            self.server.requests.append(json.loads(body))
             prompt_ms = self.server.calls + 0.25  # A different prompt time for each call, as the script needs.
             slot = json.loads(body).get("id_slot", 0)
             self.server.log.write(
@@ -56,7 +57,7 @@ class FakeEngine(BaseHTTPRequestHandler):
 @pytest.mark.parametrize("slots", [2, 4])
 def test_rows_of_the_six_scenarios(tmp_path, slots):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
-    engine.lock, engine.calls, engine.erased = threading.Lock(), 0, []
+    engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
     engine.log = (tmp_path / "engine.log").open("w")
     threading.Thread(target=engine.serve_forever, daemon=True).start()
 
@@ -84,3 +85,33 @@ def test_rows_of_the_six_scenarios(tmp_path, slots):
     assert {row["cache_n"] for row in rows if row["call"] != "total"} == {10}
     assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S1", "S2", "S3", "S4", "S5", "S6"]
     assert engine.erased == [f"/slots/{slot}?action=erase" for slot in range(slots)] * 6
+
+
+def test_selected_scenarios_with_long_prompts(tmp_path):
+    engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
+    engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
+    engine.log = (tmp_path / "engine.log").open("w")
+    threading.Thread(target=engine.serve_forever, daemon=True).start()
+
+    subprocess.run(
+        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
+         "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
+         "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", "2",
+         "--scenarios", "S6", "S5", "--own-chars", "30000"],
+        cwd=REPO, check=True, timeout=120)
+    engine.shutdown()
+
+    rows = [json.loads(line) for line in (tmp_path / "rows.jsonl").read_text().splitlines()]
+    assert [row["scenario"] for row in rows if row["call"] == "total"] == ["S6", "S5"]
+    assert {row["scenario"] for row in rows} == {"S5", "S6"}
+
+    # S6 runs first, so the first request of each session is a request of S6.
+    assert len(engine.requests) == 12
+    request_a = next(request for request in engine.requests if "Task A:" in request["messages"][1]["content"])
+    request_b = next(request for request in engine.requests if "Task B:" in request["messages"][1]["content"])
+    assert request_a["messages"][0] == request_b["messages"][0]  # The same system message.
+    first_user_a, first_user_b = request_a["messages"][1]["content"], request_b["messages"][1]["content"]
+    assert len(first_user_a) > 30000
+    assert len(first_user_b) > 30000
+    # The long text follows the task line. Each session has its own text.
+    assert first_user_a.split("\n", 1)[1] != first_user_b.split("\n", 1)[1]
