@@ -19,7 +19,6 @@ from atlas.endpoint_key import key_path, read_key, write_key
 
 from .conftest import REPO
 from .test_endpoint_key import CHAT, engine, running_endpoint, send
-from .test_endpoint_key import pytestmark as needs_endpoint_binary
 
 # It finds the end of the log before it records the call, so the test knows which lines it will show.
 DOCKER = """#!/bin/sh
@@ -48,8 +47,7 @@ def wait_for_request_lines(errors, count):
     pytest.fail(f"atlas serve did not show {count} request lines in 20 s. Its standard error:\n{errors.read_text()}")
 
 
-@needs_endpoint_binary
-def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_file, engine):  # noqa: F811
+def test_serve_shows_one_line_for_each_client_request(endpoint_binary, tmp_path, service_token_file, engine):  # noqa: F811
     (tmp_path / "docker-compose.yml").touch()
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin" / "docker").write_text(DOCKER)
@@ -58,7 +56,7 @@ def test_serve_shows_one_line_for_each_client_request(tmp_path, service_token_fi
     key = read_key(key_path(tmp_path))
     errors = tmp_path / "serve-errors.log"
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         (tmp_path / ".env").write_text(f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={port}\n")
         # A shell background job ignores SIGINT, and a child keeps an ignored signal. A handler resets at exec.
         previous_handler = signal.signal(signal.SIGINT, signal.default_int_handler)
