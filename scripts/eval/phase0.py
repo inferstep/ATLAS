@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE))
 
 from driver import refused, select
 from grading import FAIL, PASS, build_workspace, check_controls, copy_to_grade, resolve_image
-from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer
+from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer, gpu_seconds
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
@@ -229,6 +229,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "limit_calls": task.limit_calls, "limit_tokens": task.limit_tokens,
             "calls": relay.calls, "tokens": relay.tokens,
             "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in admitted),
+            "generated_tokens": sum(r.get("completion_tokens") or 0 for r in admitted),
+            "gpu_s": gpu_seconds(admitted),
             "requests": len(relay.records), "side_calls": sum(r["kind"] == "side" for r in admitted),
             "engine_calls": sum(r["kind"] == ENGINE_CALL for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),

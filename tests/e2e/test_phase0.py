@@ -1303,6 +1303,23 @@ def test_in_arm_b_the_limit_counts_the_calls_that_the_endpoint_makes_to_the_engi
     assert (row["status"], row["grade"]) == ("ok", "pass")
 
 
+def test_in_arm_b_the_compute_of_the_row_is_the_compute_of_the_engine_calls(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=3)}})
+    # The endpoint makes two calls for each client request. The relay refuses the fourth call.
+    engine = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}], tokens=10, delay_s=0.05)
+    door = free_address()
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=RetryingEndpoint(door), door=door)
+
+    requests = requests_of(out, row)
+    engine_calls = [r for r in requests if r["kind"] == "engine_call" and "refused" not in r]
+    client_requests = [r for r in requests if r["kind"] == "work" and "refused" not in r]
+    assert (row["calls"], row["refused_requests"], row["generated_tokens"]) == (3, 2, 30)
+    assert client_requests[0]["elapsed_s"] > 0  # it contains two engine calls, and it must not count again
+    assert row["gpu_s"] == round(sum(r["elapsed_s"] for r in engine_calls), 3) > 0
+    assert all("elapsed_s" not in r for r in requests if "refused" in r)
+
+
 def test_a_task_whose_controls_do_not_separate_gets_no_run(tmp_path, capsys):
     # The untouched seed has the answer already, so a client that does nothing would pass.
     make_suite(tmp_path / "suite", {"t01": {"seed/answer.txt": "42"}})
@@ -1598,6 +1615,20 @@ def test_phase0_report_measures_only_conclusive_workspace_checks(tmp_path, capsy
         assert summary["pass_rate"] == summary["delivered"]
         assert summary["pass_rate"]["rate"] == (0.5 if expected_passes else None)
     assert summary["pass_rate"]["ci95"] is None
+
+
+def test_the_report_gives_the_compute_of_all_runs_and_null_for_rows_from_before_gpu_s():
+    rows = [phase0_row("t01", check="pass", grade="pass", generated_tokens=1000, gpu_s=1200.0),
+            phase0_row("t02", generated_tokens=500, gpu_s=600.0)]
+
+    summary = report.phase0_summary(rows)
+    old_summary = report.phase0_summary([rows[0], phase0_row("t02")])
+
+    # One delivered run in half an hour. The run that is not delivered also used compute.
+    assert (summary["generated_tokens"], summary["gpu_hours"], summary["delivered_per_gpu_hour"]) == (1500, 0.5, 2.0)
+    assert old_summary["generated_tokens"] is None
+    assert old_summary["gpu_hours"] is None
+    assert old_summary["delivered_per_gpu_hour"] is None
 
 
 def test_the_share_of_a_long_task_leaves_out_a_broken_final_check_and_a_task_with_no_obligations():

@@ -233,6 +233,7 @@ For a pass or failure, the harness keeps the first non-blank line of standard ou
   A Phase 0 run has no time limit (7.3, line 43, and harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
   The check has its own timeout, `grader_timeout_s` (harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
 - A task is delivered when the check passes on the final workspace, and the run stays inside both limits (7.6, line 110).
+- The budget of a new experiment follows [the registered run rules](../../scripts/eval/README.md#registered-run-rules) of the harness README.
 
 ## 4. Strata
 

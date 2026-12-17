@@ -430,9 +430,11 @@ OUT/client/<run>.log         what the client printed
 - `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - the six fields of the task that the command only carries (`stratum` and so on);
-- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`, `engine_calls`,
+- the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
-  (the suite hash, the two image identifiers, the driver commit).
+  (the suite hash, the two image identifiers, the driver commit);
+- `gpu_s`: the GPU seconds of the run. It is the sum of `elapsed_s` of the records that have a `call` number.
+  A refused request adds nothing. A call with no reply at the end of the run has no time, so it also adds nothing.
 
 `driver.py report OUT/runs.jsonl` summarizes one arm. `runs` counts all attempts.
 The final workspace state comes from the final check, even when a budget or infrastructure fault prevents delivery.
@@ -440,6 +442,8 @@ The final workspace state comes from the final check, even when a budget or infr
 `delivered` measures deliveries among valid runs with conclusive checks and a known delivery outcome.
 `not_valid` counts infrastructure errors. `final_check_errors` counts indeterminate final checks.
 `check_errors_of_all_checks` also includes intermediate check errors.
+`generated_tokens` and `gpu_hours` are sums over all attempts, also over runs that are not valid.
+`delivered_per_gpu_hour` divides the deliveries by `gpu_hours`. These three values are null when a row has no `gpu_s`.
 `obligations_met` gives the share of obligations met in valid runs with conclusive checks.
 `obligations_met_share_of_each_long_task` gives the long-task shares in order of size.
 `session_scripts` gives the same measures for tasks with multiple messages.
@@ -499,6 +503,9 @@ The command reads the request file for each run. Its Markdown tables contain agg
 | Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Count only conclusive observations and report how many work observations lack a verdict. |
 | Prompt tokens | Use the engine's `prompt_tokens` from work records in A and `engine_call` records in B and C. Count each measured call above 16,384 tokens. |
 | Wall time | Use each work record's `elapsed_s` for turn time. Use the row's `wall_s` for run time. Both use seconds. Omit absent measurements from medians. |
+| Generated tokens | Add the `completion_tokens` of all model calls in all runs. Title calls count. |
+| GPU hours | Add `elapsed_s` of each record with a `call` number, and divide by 3,600. Older records have these fields too. A client request that the endpoint answers has no `call` number, so it does not count again. |
+| Delivered per GPU hour | Divide the delivered runs by the GPU hours of all runs, also of the runs that are not delivered. With zero GPU hours, the table shows `n/a`. |
 | False completion | Count a stop of `client_ended` only when the final workspace state is `FAIL`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
 
 Table 1 gives a row per arm for all runs, each size group, and the session scripts.
@@ -556,6 +563,17 @@ These rules govern each round that is registered under this section.
 - **Count after the round.** The results page gives the same count again, with the same definition, before it gives the outcome. With fewer than four tasks, the outcome is NOT TESTED. Nothing is deleted for that outcome. The exception: if delivery is below by the registered test, and the part acted in four or more tasks, in delivered or undelivered runs, the outcome is Harm.
 - **Parts named.** Each results page names the parts that were on, off and not built, with a link to [the pipeline inventory](../../docs/reports/4.0/pipeline-inventory.md). It makes no statement about ATLAS as a whole while a part is not built.
 - **Scope.** These rules apply only to rounds that are registered after this change.
+
+The next rules are about the compute. They apply to rounds and to replays, but only to experiments that are registered after the change that added these rules.
+Experiments that were registered before keep their rules, their thresholds and their results.
+
+- **Budget.** The primary inference budget is the number of generated tokens. It is equal for all arms. [The fairness check](../../docs/reports/4.0/generated-token-budget.md) compared the GPU time of the stored configurations at this budget.
+- **Until the harness has the limit.** The Phase 0 harness has no limit of generated tokens yet. Its limits count calls and all tokens. A new Phase 0 round under these rules is registered after the harness has that limit. A replay sets its own limit of generated tokens for each request.
+- **Records.** Each experiment records the prompt tokens, the number of calls, the GPU seconds and the wall-clock time.
+- **All inference counts.** All inference that ATLAS starts itself counts in the budget and in each record. This includes candidates, repairs, checks by a model, title calls and calls to a second engine.
+- **GPU seconds.** The GPU seconds of a run are the time in which the engine works on one or more model calls of the run. A program that runs calls in parallel counts the time that the calls share one time only. Compare arms only when they ran on the same card.
+- **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
+- **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
 
 Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
 Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
