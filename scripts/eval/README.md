@@ -163,7 +163,8 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
 `phase0.py` uses these:
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
-  command refuses a task that has no limit.
+  command refuses a task that has no limit. With `--generated-token-budget`,
+  the command does not use these two values.
 - The folder `messages/`: the user messages after the first. Message 1 is
   `prompt.md`. Each later message is one file: `messages/2.md`,
   `messages/3.md` and so on. The suite does not load if the numbers have a
@@ -172,8 +173,9 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
   check tests, and the message that brings each obligation. The check prints
   one line `<name>: met` or `<name>: not met` for each obligation.
 - `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and
-  `unrelated_messages`: the command does not use them. It copies them into the
-  row of each run, for the report.
+  `unrelated_messages`: the command copies them into the row of each run, for
+  the report. It uses only `stratum` (the size group), and only with
+  `--generated-token-budget`.
 
 The command sends the messages in number order into one client session. It
 sends each message after the client ended its work on the one before. Each
@@ -324,8 +326,18 @@ the result of the check in `check`.
 A work request is a model request that has tool definitions. A side call is a
 model request that has none, for example the title call of the client.
 
-The limits come from the task: `limit_calls` and `limit_tokens`. The rules are
-those of the task specification of the 4.0 plan.
+Each run has a limit of calls and a limit of tokens. The command has two budgets:
+
+| Budget in the row | Option | The limits come from | Tokens that count |
+| --- | --- | --- | --- |
+| `all_tokens` | none | `limit_calls` and `limit_tokens` of the task | the prompt tokens and the generated tokens |
+| `generated_tokens` | `--generated-token-budget` | the table in `phase0.py`, by the size group of the task | the generated tokens |
+
+The size group is the field `stratum` of the task: `short`, `medium` or `long`.
+[The report page](../../docs/reports/4.0/generated-token-budget.md#the-limits-of-a-run) gives the values and their rule.
+With the option, the command refuses a task that has no size group or an unknown one.
+
+The rules are those of the task specification of the 4.0 plan. In rule 2, `limit_tokens` is the token limit of the run.
 
 1. **Calls.** In arm A, each request that the relay sends to the model is one
    model call: a work request, a side call, and also a request that fails. In
@@ -334,7 +346,7 @@ those of the task specification of the 4.0 plan.
    no model call. The relay admits `limit_calls` model calls. The client can do the actions of the last
    admitted request, and the grader grades them.
 2. **Tokens.** The count is the total that the engine reports for each model
-   call. The relay accepts a total only if it is the sum of the prompt tokens
+   call. With `--generated-token-budget`, only the generated tokens of that total count. The relay accepts a total only if it is the sum of the prompt tokens
    and the generated tokens of the same reply. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
    that number. A request that names no output limit gets the value of
@@ -350,6 +362,8 @@ those of the task specification of the 4.0 plan.
    when the final work folder passes the check. The relay does not count a
    prompt before it sends the request: the size of the output is not known
    then, and the endpoint of arm B or C can change the prompt.
+   With `--generated-token-budget`, a valid run cannot pass its token limit, because each request can generate only what is left.
+   When no token is left, the relay refuses the next request. The grade then comes from the final work folder.
 
 The relay sends the reply headers of a request at once. While a stream
 request waits for its turn, and while the relay holds its reply, it gets one
@@ -427,7 +441,8 @@ OUT/client/<run>.log         what the client printed
   and how many the final work folder meets. An obligation of a message that
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
-- `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
+- `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;
+- `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - the six fields of the task that the command only carries (`stratum` and so on);
 - the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
@@ -484,7 +499,7 @@ python3 scripts/eval/phase0_compare.py --a out-a --b out-b --c out-c
 ```
 
 Each arm must have one row per task and seed, with the same pairs in all three arms.
-Use the same suite, model, context limit, output limit, grader image, client image, and clean harness commit.
+Use the same suite, model, context limit, output limit, budget, grader image, client image, and clean harness commit.
 The command reads the request file for each run. Its Markdown tables contain aggregate measures and anonymous differences.
 
 ### Measures
@@ -568,7 +583,7 @@ The next rules are about the compute. They apply to rounds and to replays, but o
 Experiments that were registered before keep their rules, their thresholds and their results.
 
 - **Budget.** The primary inference budget is the number of generated tokens. It is equal for all arms. [The fairness check](../../docs/reports/4.0/generated-token-budget.md) compared the GPU time of the stored configurations at this budget.
-- **Until the harness has the limit.** The Phase 0 harness has no limit of generated tokens yet. Its limits count calls and all tokens. A new Phase 0 round under these rules is registered after the harness has that limit. A replay sets its own limit of generated tokens for each request.
+- **The option of the harness.** A new Phase 0 round uses the option `--generated-token-budget` for each arm. [The two counting rules](#the-two-counting-rules) describe it. A replay sets its own limit of generated tokens for each request.
 - **Records.** Each experiment records the prompt tokens, the number of calls, the GPU seconds and the wall-clock time.
 - **All inference counts.** All inference that ATLAS starts itself counts in the budget and in each record. This includes candidates, repairs, checks by a model, title calls and calls to a second engine.
 - **GPU seconds.** The GPU seconds of a run are the time in which the engine works on one or more model calls of the run. A program that runs calls in parallel counts the time that the calls share one time only. Compare arms only when they ran on the same card.

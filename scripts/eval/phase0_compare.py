@@ -296,6 +296,7 @@ def check_settings(row: dict, arm: str, reference: dict) -> None:
     if row["driver"]["dirty"] is not False:
         raise InputError(f"arm {arm} has a dirty driver")
     settings = {key: row[key] for key in SETTINGS}
+    settings["budget"] = row.get("budget", "all_tokens")  # older rows do not have the field
     settings["driver commit"] = row["driver"]["commit"]
     if not settings["driver commit"]:
         raise InputError(f"arm {arm} has no driver commit")
