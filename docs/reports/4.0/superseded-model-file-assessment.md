@@ -256,6 +256,76 @@ The turn verifier and the scratch sandbox are not switches of that file. No row 
 - Only a pass in the unfavorable reading goes back to Isaac. A pass in the favorable reading only is inconclusive.
 - Step 6 of the migration is not held.
 
+### Recount on the selected file, 2026-12-16
+
+The recount ran once on 2026-12-16, from about 23:32 to 23:34 UTC. It used the scored records of arms A and B of the round [level-1-check-results.md](level-1-check-results.md), 72 runs for each arm, on the selected file.
+
+A GPU booking for the owner's personal model was active from 21:29 to 23:45 UTC. This departs from the conduct rule in [scratch-sandbox-review.md](scratch-sandbox-review.md). That rule allows the replay only when no booking and no registered run is active. No experiment booking and no registered run was active.
+
+The counts show no effect of the booking. The replay uses the CPU only. No run ended with the reason time limit. The longest run took 172 ms, against a limit of 15 s per run. The replay did not stop early, and it needed no retry.
+
+Provenance:
+
+- Replay commit: `df90e0c5439843217f79bfc77d0a41c11953c49c`. The replay script and its sibling script are equal to this commit.
+- Sandbox image: `ghcr.io/inferstep/atlas-sandbox:sha-d6be513`, digest `sha256:01188b86bb84c39348da5f456d1dd2ae12fd659a0efbb215d6e2daa50ce109a1`. Its eight Python files are equal to `services/sandbox` at this commit.
+- Model: the selected file, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`.
+- Round records: manifest SHA-256 `33c2115037c9e7c1bf6bfab91bbd06937904e9c140e799b51ca3332ee27a14da`. All files passed the check.
+- Input digests: arm A `85b546c5ed7b4036380d3fc14a6384224ff01de897923c58ba7a83d15c46c679`, arm B `4d218f133f52c9bcc62efe69c9cda9a165af4ae61e226f675917d199d18dee68`.
+- Private result digest: `99fca7f6293d6da23a6116e170a0a8070c7b584ddf72f18dda97689b91a57bc7`. The result file stays private.
+
+Counts. Each count agrees with the stored tables.
+
+| Arm | Files | Do not parse | Parse | With files: accepted / refused | Alone: accepted / refused |
+|---|---|---|---|---|---|
+| A | 125 | 6 | 119 | 116 / 3 | 73 / 46 |
+| B | 117 | 2 | 115 | 108 / 7 | 82 / 33 |
+| Both | 242 | 8 | 234 | 224 / 10 | 155 / 79 |
+
+The 242 files hold 242 Python writes and no JavaScript write. The other writes are 9 in arm A and 3 in arm B. One eligible write has no next grade, and it counts as registered.
+
+Bounds (lower to upper):
+
+| Arm | Real faults, with files | False refusals, with files | Real faults, alone | False refusals, alone |
+|---|---|---|---|---|
+| A | 0 to 1 | 0 to 3 | 0 to 1 | 7 to 46 |
+| B | 0 to 0 | 0 to 7 | 0 to 0 | 3 to 33 |
+| Both | 0 to 1 | 0 to 10 | 0 to 1 | 10 to 79 |
+
+No run contributes a lower-bound real fault. The stored table counts 0 runs.
+
+The rule for both arms together, with N = 234 parsing writes:
+
+- Favorable reading: 10 × 1 = 10, which is less than 234. The first condition fails. The second condition holds: 1 real fault is more than 0 false refusals.
+- Unfavorable reading: 10 × 0 = 0, which is less than 234. The first condition fails. The second condition also fails: 0 real faults is not more than 10 false refusals.
+
+The favorable reading fails. This confirms the existing recommendation for these records: alternative B with a parse check that runs no code. The unfavorable reading does not pass, so no decision goes to Isaac.
+
+Comparison with the earlier result:
+
+- Real faults: the earlier result had 14 of 277 (5.1 %). The new upper bound is 1 of 234 (0.4 %), and the lower bound is 0.
+- Nonparsing writes: the earlier result had 448 of 725 (61.8 %). The new count is 8 of 242 (3.3 %).
+- False refusals with files: the earlier result had 4 to 16. The new bounds are 0 to 10.
+- JavaScript writes: the earlier pool had 19. The new pool has none.
+
+The observed rates changed. The records differ in more than the model file. These counts cannot separate the causes, so the change cannot be credited to the model alone. This recount does not show a gain in delivered tasks.
+
+Reproduction, with placeholders for private locations:
+
+```bash
+# 1. Start the container with the docker run command of "Run it again" in scratch-sandbox-review.md.
+#    Use the image by digest: sha256:01188b86bb84c39348da5f456d1dd2ae12fd659a0efbb215d6e2daa50ce109a1
+
+# 2. Replay from the checkout root at the replay commit.
+python3 scripts/research/scratch_check_replay.py --container <container> --results <new private result file> \
+  A=<round folder>/a B=<round folder>/b
+
+# 3. Print the counts and bounds from the private result file.
+python3 scripts/research/scratch_check_replay.py --tables <new private result file>
+
+# 4. Remove the container.
+docker rm -f <container>
+```
+
 ## GPU hours
 
 ### The tests of (d)
