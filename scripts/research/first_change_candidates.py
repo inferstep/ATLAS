@@ -69,6 +69,13 @@ OUTPUT_LIMIT = "output limit"
 ENGINE_ERROR = "engine error"
 CLASSES = (CHANGE, NO_CHANGE, NO_FIT, REFUSED, OUTPUT_LIMIT, ENGINE_ERROR)
 
+# Files of the private folder, and keys and labels that the program uses more than one time.
+MANIFEST, REPLIES, APPLIED, GRADES = "manifest.jsonl", "replies.jsonl", "applied.jsonl", "grades.jsonl"
+REQUEST_RECORDS = "request records"
+LARGEST_GROUP = "largest group"
+EARLY_RULE = "early rule fires"
+SMALL_CODE = "x = 1\n"  # the text of an invented file in the self-check
+
 # The state of a work folder that gets a grade.
 AFTER_RUN = "after the change and one run of the file"  # the main grade
 AFTER_CHANGE = "after the change alone"
@@ -160,7 +167,7 @@ def make_change(workspace, change):
 
 
 def read_manifest(folder):
-    return read_jsonl(folder / "manifest.jsonl", "manifest")
+    return read_jsonl(folder / MANIFEST, "manifest")
 
 
 def answered(row):
@@ -184,7 +191,7 @@ def is_closed(tries):
 
 def closed_replies(folder, manifest):
     """The tries of each call. Refuse to continue while a call is open."""
-    tries = read_tries(folder / "replies.jsonl")
+    tries = read_tries(folder / REPLIES)
     if not all(is_closed(tries[entry["request"], seed]) for entry in manifest for seed in SEEDS):
         raise InputError("not all replies are saved")
     return tries
@@ -192,7 +199,7 @@ def closed_replies(folder, manifest):
 
 def read_applied(folder, manifest):
     """The apply row of each candidate: {(entry, candidate): row}. Refuse to continue while one is missing."""
-    path = folder / "applied.jsonl"
+    path = folder / APPLIED
     rows = {(row["entry"], row["candidate"]): row for row in read_jsonl(path, "apply rows")} if path.exists() else {}
     if len(rows) != len(manifest) * len(CANDIDATES):
         raise InputError("not all candidates are applied")
@@ -255,7 +262,7 @@ def select(folder, suite, level1, new_tasks):
     entries, runs = [], Counter()
     for kind, records_folder, run in read_runs(level1, new_tasks):
         runs[kind] += 1
-        records = read_jsonl(records_folder / run["requests_file"], "request records")
+        records = read_jsonl(records_folder / run["requests_file"], REQUEST_RECORDS)
         found = first_change_call(records)
         if found is None:
             continue
@@ -268,7 +275,7 @@ def select(folder, suite, level1, new_tasks):
             "body": call["body"], "reply": call["reply"]})
     entries.sort(key=lambda entry: (entry["request"], entry["requests_file"]))
     folder.mkdir(mode=0o700, exist_ok=True)
-    manifest = folder / "manifest.jsonl"
+    manifest = folder / MANIFEST
     with manifest.open("x", encoding="utf-8") as out:  # A manifest is never replaced.
         for entry in entries:
             out.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -297,7 +304,7 @@ def send(engine, body, seed):
 def run(folder, engine, minutes, proof):
     """Send the open calls in the order of the request hash. Start no call after the given minutes."""
     bodies = {entry["request"]: entry["body"] for entry in read_manifest(folder)}  # an equal body is sent one time
-    requests, seeds, rows = sorted(bodies), SEEDS, folder / "replies.jsonl"
+    requests, seeds, rows = sorted(bodies), SEEDS, folder / REPLIES
     if proof:
         requests, seeds, rows = requests[:2], (PROOF_SEED,), folder / "proof.jsonl"
     tries = read_tries(rows)
@@ -360,7 +367,9 @@ def failed_tests(task, changed):
     if code == 0:
         return 0
     if code == 1:  # pytest: the tests ran and some failed
-        return sum(int(number) for number in re.findall(r"(\d+) (?:failed|errors?)\b", last_line))
+        words = last_line.replace(",", " ").split()  # for example "== 2 failed, 1 error, 3 passed in 0.5s =="
+        return sum(int(number) for number, word in zip(words, words[1:])
+                   if number.isdigit() and word in ("failed", "error", "errors"))
     return None
 
 
@@ -396,7 +405,7 @@ def apply(folder, suite):
     manifest, tasks = read_manifest(folder), read_tasks(suite)
     tries = closed_replies(folder, manifest)
     classes = Counter()
-    with (folder / "applied.jsonl").open("x", encoding="utf-8") as out:
+    with (folder / APPLIED).open("x", encoding="utf-8") as out:
         for number, entry in enumerate(manifest):
             replies = [entry["reply"]]
             for seed in SEEDS:
@@ -494,9 +503,9 @@ def choose(folder, suite):
             start_files = {file.relative_to(seed).as_posix(): file.read_bytes().decode()
                            for file in sorted(seed.rglob("*.py"))}
             stored = [candidate for candidate in candidates if candidate["index"] == 0]
-            choice = {"entry": number, "first": 0, "largest group": largest_group(candidates),
+            choice = {"entry": number, "first": 0, LARGEST_GROUP: largest_group(candidates),
                       "V3 as it is": v3_choice(candidates, start_files), "simulated client trial": client_trial(candidates),
-                      "early rule fires": bool(stored) and early_rule_fires(stored[0], start_files)}
+                      EARLY_RULE: bool(stored) and early_rule_fires(stored[0], start_files)}
             out.write(json.dumps(choice) + "\n")
     print(f"choices saved: {len(manifest)}")
     print(f"early rule fires: {sum(row['early rule fires'] for row in read_jsonl(choices, 'choices'))}")
@@ -517,7 +526,7 @@ def demands(task, message, check, output):
 
 def stored_state(task, entry, folders):
     """The stored state directly after the first change of the run. None: the run has no such state."""
-    records = read_jsonl(folders[entry["kind"]] / entry["requests_file"], "request records")
+    records = read_jsonl(folders[entry["kind"]] / entry["requests_file"], REQUEST_RECORDS)
     stored = records[entry["position"]].get("grade")
     return demands(task, entry["message"], stored["check"], stored["output"]) if stored else None
 
@@ -529,7 +538,7 @@ def grade_all(folder, suite, level1, new_tasks):
     applied = read_applied(folder, manifest)
     read_choices(folder, manifest)
     tasks = read_tasks(suite)
-    path = folder / "grades.jsonl"
+    path = folder / GRADES
     done = {(row["entry"], row["candidate"], row["state"]) for row in read_jsonl(path, "grades")} if path.exists() else set()
     with path.open("a", encoding="utf-8") as out:
         for number, candidate in sorted(applied):
@@ -550,7 +559,7 @@ def grade_all(folder, suite, level1, new_tasks):
 
 # --- score --------------------------------------------------------------------
 
-SELECTORS = ("first", "random", "largest group", "V3 as it is", "simulated client trial")
+SELECTORS = ("first", "random", LARGEST_GROUP, "V3 as it is", "simulated client trial")
 NOT_GRADED = {"check": FAIL, "good": False, "met": 0}  # a candidate with no change
 
 
@@ -590,7 +599,7 @@ def make_case(entry, states, choices, tries):
     picks = {name: list(CANDIDATES) if name == "random" else [choices[name]] for name in SELECTORS}
     replies = [row["reply"] for seed in SEEDS for row in tries[entry["request"], seed]]
     return {"kind": entry["kind"], "task": entry["task"], "values": values, "good": good, "picks": picks,
-            "cost": total_cost(replies), "early rule fires": choices["early rule fires"]}
+            "cost": total_cost(replies), EARLY_RULE: choices[EARLY_RULE]}
 
 
 def mean(numbers):
@@ -665,7 +674,7 @@ def print_compute(cases, runs):
     """The cost, the baseline with the same compute, and the estimate of the delivered tasks for each GPU hour."""
     tokens, seconds = (mean(case["cost"][part] for case in cases) for part in (0, 1))
     run_tokens, run_seconds = (mean(one["cost"][part] for one in runs) for part in (0, 1))
-    fires = [case for case in cases if case["early rule fires"]]
+    fires = [case for case in cases if case[EARLY_RULE]]
     print("\n| Cost | Generated tokens | GPU seconds | GPU seconds for each 1,000 tokens |")
     print("| --- | ---: | ---: | ---: |")
     print(f"| Three new candidates, mean of a request | {tokens:.0f} | {seconds:.1f} | {seconds / tokens * 1000:.2f} |")
@@ -698,7 +707,7 @@ def print_compute(cases, runs):
 
 def stored_run(kind, folder, row):
     """The result and the cost of one stored run. Each model call has a call number, also a title call."""
-    records = read_jsonl(folder / row["requests_file"], "request records")
+    records = read_jsonl(folder / row["requests_file"], REQUEST_RECORDS)
     return {"kind": kind, "task": row["task"], "requests_file": row["requests_file"], "delivered": delivered(row),
             "cost": total_cost(record.get("reply") or "" for record in records if "call" in record)}
 
@@ -718,7 +727,7 @@ def score(folder, level1, new_tasks):
     tries, applied = closed_replies(folder, manifest), read_applied(folder, manifest)
     choices = read_choices(folder, manifest)
     states = defaultdict(dict)
-    for row in read_jsonl(folder / "grades.jsonl", "grades"):
+    for row in read_jsonl(folder / GRADES, "grades"):
         states[row["entry"]][row["candidate"], row["state"]] = row
     if sum(map(len, states.values())) != 2 * sum(row["class"] == CHANGE for row in applied.values()):
         raise InputError("not all saved copies have a grade")
@@ -757,7 +766,7 @@ def invented_reply(name, values):
 def check_title_call():
     """The title call comes before the first engine call with tools."""
     records = [
-        {"kind": "work", "body": {}, "reply": invented_reply("write", {"path": "a.py", "content": "x = 1\n"})},
+        {"kind": "work", "body": {}, "reply": invented_reply("write", {"path": "a.py", "content": SMALL_CODE})},
         {"kind": "engine_call", "body": {"messages": ["title"]}},
         {"kind": "engine_call", "body": {"messages": ["work"], "tools": ["write"]}},
     ]
@@ -769,7 +778,7 @@ def check_arguments_do_not_parse():
     records = [
         {"kind": "work", "body": {}, "reply": invented_reply("write", '{"path": "a.py", "content": "x')},
         {"kind": "engine_call", "body": {"tools": ["write"], "number": 1}},
-        {"kind": "work", "body": {}, "reply": invented_reply("write", {"path": "a.py", "content": "x = 1\n"})},
+        {"kind": "work", "body": {}, "reply": invented_reply("write", {"path": "a.py", "content": SMALL_CODE})},
         {"kind": "engine_call", "body": {"tools": ["write"], "number": 2}},
     ]
     assert first_change_call(records) == (2, records[3])
@@ -796,11 +805,11 @@ def check_paths():
         workspace.mkdir()
         outside.mkdir()
         (workspace / "link").symlink_to(outside)
-        assert make_change(workspace, {"path": "/workspace/new/a.py", "content": "x = 1\n"}) == "new/a.py"
-        assert (workspace / "new" / "a.py").read_text() == "x = 1\n"
+        assert make_change(workspace, {"path": "/workspace/new/a.py", "content": SMALL_CODE}) == "new/a.py"
+        assert (workspace / "new" / "a.py").read_text() == SMALL_CODE
         for path in (f"{outside}/a.py", "../outside/a.py", "link/a.py"):
             try:
-                make_change(workspace, {"path": path, "content": "x = 1\n"})
+                make_change(workspace, {"path": path, "content": SMALL_CODE})
             except ChangeError as error:
                 assert str(error) == REFUSED
             else:
@@ -810,7 +819,7 @@ def check_paths():
 
 def check_group_tie():
     """Two groups of two equal answers: the group with the earliest candidate wins."""
-    candidates = [{"index": 0, "path": "a.py", "code": "x = 1\n"}, {"index": 1, "path": "a.py", "code": "x = 2\n"},
+    candidates = [{"index": 0, "path": "a.py", "code": SMALL_CODE}, {"index": 1, "path": "a.py", "code": "x = 2\n"},
                   {"index": 2, "path": "a.py", "code": "x = 2  # the same tree\n"},
                   {"index": 3, "path": "a.py", "code": "x  =  1\n"}]
     assert largest_group(candidates) == 0
@@ -834,9 +843,9 @@ def check_client_trial():
 
 def check_harmed():
     """The selector takes a candidate that is worse than candidate 0 in one of two requests."""
-    cases = [{"kind": FIRST, "task": "one", "values": {AFTER_RUN: [1, 0, 1, 1]}, "picks": {"largest group": [1]}},
-             {"kind": FIRST, "task": "two", "values": {AFTER_RUN: [0, 0, 0, 1]}, "picks": {"largest group": [0]}}]
-    result = score_selector(cases, AFTER_RUN, "largest group")
+    cases = [{"kind": FIRST, "task": "one", "values": {AFTER_RUN: [1, 0, 1, 1]}, "picks": {LARGEST_GROUP: [1]}},
+             {"kind": FIRST, "task": "two", "values": {AFTER_RUN: [0, 0, 0, 1]}, "picks": {LARGEST_GROUP: [0]}}]
+    result = score_selector(cases, AFTER_RUN, LARGEST_GROUP)
     assert (result["recovered"], result["harmed"], result["net"]) == (0, 0.5, -0.5)
     assert result["closed"] == -1
     assert headroom(cases, AFTER_RUN, 2) == [0, 0]
@@ -847,10 +856,10 @@ def check_grade_needs_choices():
     """All replies and all candidates are saved, but no choice is saved."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        reply = invented_reply("write", {"path": "a.py", "content": "x = 1\n"})
-        rows = {"manifest.jsonl": [{"request": "r"}],
-                "replies.jsonl": [{"request": "r", "seed": seed, "status": 200, "reply": reply} for seed in SEEDS],
-                "applied.jsonl": [{"entry": 0, "candidate": candidate, "class": CHANGE} for candidate in CANDIDATES]}
+        reply = invented_reply("write", {"path": "a.py", "content": SMALL_CODE})
+        rows = {MANIFEST: [{"request": "r"}],
+                REPLIES: [{"request": "r", "seed": seed, "status": 200, "reply": reply} for seed in SEEDS],
+                APPLIED: [{"entry": 0, "candidate": candidate, "class": CHANGE} for candidate in CANDIDATES]}
         for name, values in rows.items():
             (folder / name).write_text("".join(json.dumps(value) + "\n" for value in values))
         try:
@@ -859,7 +868,7 @@ def check_grade_needs_choices():
             assert str(error) == "not all choices are saved"
         else:
             raise AssertionError("grade started without saved choices")
-        assert not (folder / "grades.jsonl").exists()
+        assert not (folder / GRADES).exists()
 
 
 def check_repeat():
