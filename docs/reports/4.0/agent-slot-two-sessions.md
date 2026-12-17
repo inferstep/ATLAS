@@ -179,6 +179,7 @@ The 10 % of line (g) is a choice of this plan. No measurement gave it.
 - S6 measured one slot pair for each slot count: slots 0 and 1 at two slots, slots 0 and 3 at four slots.
 - The engine sampled with its defaults, so the length of a reply differs between runs.
 - The engine kept its prompt cache in host memory. A slot erase does not empty this cache.
+- Long prompts with the host prompt cache off are measured in [the report about long prompts](agent-slot-long-prompts.md).
 
 ## The tables
 
