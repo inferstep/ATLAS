@@ -375,3 +375,24 @@ def test_refuses_incomparable_folders(tmp_path: Path, capsys: pytest.CaptureFixt
     assert message in captured.err
     assert captured.out == ""
     assert "private" not in captured.err
+
+
+@pytest.mark.parametrize(("budget", "code", "error"), [
+    ("all_tokens", 0, ""),
+    ("generated_tokens", 2, "arm B differs in budget\n"),
+])
+def test_a_row_with_no_budget_field_matches_only_the_limit_of_all_tokens(tmp_path: Path, capsys: pytest.CaptureFixture,
+                                                                         budget: str, code: int, error: str) -> None:
+    """Arm A has an older row with no budget field. Arm B names its budget."""
+    old_row = {"task": "private-id", "arm": "A", "seed": 3, "stratum": "short", "messages": 1,
+               "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+               "grader_image": "grader", "client_image": "client", "driver": {"commit": "clean", "dirty": False},
+               "status": "ok", "grade": "pass", "check": "pass", "obligations_met": 0, "obligations": 0,
+               "stop": "client_ended", "wall_s": 1, "requests_file": "requests"}
+    for folder, row in (("a", old_row), ("b", dict(old_row, arm="B", budget=budget))):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "runs.jsonl").write_text(json.dumps(row) + "\n")
+        (tmp_path / folder / "requests").write_text(json.dumps({"kind": "side"}) + "\n")
+
+    assert compare.main(["--a", str(tmp_path / "a"), "--b", str(tmp_path / "b")]) == code
+    assert capsys.readouterr().err == error
