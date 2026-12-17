@@ -5,7 +5,7 @@ Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks.
 The [result](#result-of-the-count) is 2 tasks, and the rule needs 4.
 The answer is no: no machine is rented, and V1 is not tested. The numbers go to Isaac.
-A later section counts [why lost runs give no failed check](#why-lost-runs-give-no-failed-check).
+A later section counts [why lost runs give no failed check](#why-lost-runs-give-no-failed-check). Its answer is that no repair of the check rule follows.
 [Issue #1192](https://github.com/inferstep/ATLAS/issues/1192) has the candidate step. [Issue #1196](https://github.com/inferstep/ATLAS/issues/1196) has the V3 stages and this experiment.
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
@@ -715,3 +715,84 @@ ATLAS_LEVEL1_ROUND="$LEVEL1" ATLAS_NEW_TASKS_COUNT="$NEW_TASKS" \
 
 Each smoke check uses its own folder, `$ROUND/smoke-1`, in place of `$ROUND` in all [commands](#commands), with the same program file.
 Before the first scored run, start the V3 service and both endpoints again with the round folders.
+
+### Result of the classes
+
+The commit of the rules, the program and its tests is `e5d739cffa44df6ef6e318ffe5b102e555013688`, of 2026-12-17 at 13:58:47 UTC.
+After it, the two earlier replays ran again on both inputs and gave the published numbers.
+Then the class count ran one time on both inputs, from 13:59:07 to 13:59:12 UTC. No fault stopped it, and no rule changed after it.
+
+Each cell gives the runs, and then the different tasks:
+
+| Class | 24 first tasks | 12 new tasks | Both |
+| --- | ---: | ---: | ---: |
+| a. Complete | 7 runs, 6 tasks | 5 runs, 3 tasks | 12 runs, 9 tasks |
+| b. Client error | 3 runs, 2 tasks | 0 | 3 runs, 2 tasks |
+| c. Failed check | 1 run, 1 task | 1 run, 1 task | 2 runs, 2 tasks |
+| d. Missed failure | 0 | 0 | 0 |
+| e. Passed check | 13 runs, 8 tasks | 0 | 13 runs, 8 tasks |
+| f. No check after the last change | 2 runs, 1 task | 8 runs, 6 tasks | 10 runs, 7 tasks |
+| g. No change in the last turn | 8 runs, 7 tasks | 7 runs, 4 tasks | 15 runs, 11 tasks |
+| **Lost runs** | **34** | **21** | **55** |
+
+A task can have runs in more than one class, so the tasks do not add up.
+
+What ended the runs of each class. The first number is for the first tasks, and the second number is for the new tasks:
+
+| Class | Client | Call limit | Token limit |
+| --- | ---: | ---: | ---: |
+| a. Complete | 0 and 0 | 0 and 0 | 7 and 5 |
+| b. Client error | 3 and 0 | 0 and 0 | 0 and 0 |
+| c. Failed check | 0 and 0 | 1 and 1 | 0 and 0 |
+| d. Missed failure | 0 and 0 | 0 and 0 | 0 and 0 |
+| e. Passed check | 8 and 0 | 4 and 0 | 1 and 0 |
+| f. No check after the last change | 0 and 0 | 2 and 6 | 0 and 2 |
+| g. No change in the last turn | 1 and 1 | 5 and 4 | 2 and 2 |
+
+Missed failures in all lost runs:
+
+| Reason | 24 first tasks | 12 new tasks | Closed by a later run |
+| --- | ---: | ---: | ---: |
+| Hidden exit status | 0 | 0 | 0 |
+| No changed file connected, a test runner | 0 | 9 | 9 |
+| No changed file connected, another program | 0 | 3 | 3 |
+
+**N is 2: one task of the first tasks and one of the new tasks, both in class c. The limit is 4.**
+So the records show no cause in the check rule that a repair can change to reach the limit. No repair follows.
+V1 stays "Not tested", the switch stays off and nothing is deleted. The deletion of a V3 stage is a decision of the project owner.
+
+The upper number is 8 tasks: 2 of the first tasks and 6 of the new tasks. It does not decide.
+
+**Agreement with the published table.** Each input has 1 lost run with a failed check with no repair, as in the [result of the count](#result-of-the-count).
+On the new tasks, two runs have such a check. The lost run is in class c, because its hidden tests fail, so N counts it.
+The other run was delivered. The sentence "the hidden tests passed" in that result is about this delivered run.
+
+### What the classes show
+
+**Observations.**
+
+- The gap in the check rule occurs in the records: 12 missed failures, all on the new tasks. A later run of the same turn closed each of them.
+- In 13 lost runs on 8 of the first tasks, the last check passed and the hidden tests failed. On the new tasks, no lost run is in this class.
+- In 25 lost runs, the last turn has no change, or no check is connected to its last change. A limit ended 23 of them.
+- In 12 lost runs, the hidden tests passed and the token limit took the delivery.
+
+**Established.** In the stored records of these 55 runs, the gap in the check rule left no failure open at the end of a turn. So a repair of this gap adds no task to N.
+
+**Hypotheses, not tested.**
+
+- The checks at the client do not cover the behavior that the hidden tests examine. This can explain class e.
+- The limit came before the client could check its last change. This can explain a part of class f.
+- A request to run a check after the last change can give more evidence. This count does not measure it, and nothing here registers it.
+
+The count does not establish why a run was lost.
+
+### Limits of the class count
+
+- When a limit ended the run, the last client result can be missing. So a last failed check can be missing too.
+- A summary of the client can hide an earlier part of a turn. The program then does not see the changes and the runs of that part.
+- The endpoint never connects a `.go` file to a run. So a failed run after a change of only `.go` files is a missed failure.
+- Class f also holds a run whose later check passed, if the endpoint connected that check to no changed file.
+- The candidate step can also act on the first reply of a turn. That form needs no failed check, and N does not count it.
+- The same runs gave the idea for this count and its numbers. A later repair needs new seeds.
+
+The log of the count stays private with the records. Its SHA-256 is `98854ff63c1f9747505413dcf55e699240520a7b0d67d714c8a44e1a67d22ae0`.
