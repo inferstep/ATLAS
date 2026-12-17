@@ -9,7 +9,8 @@ docs/reports/4.0/verifier-claim-test.md registers the test. The command needs gi
 and no network. Two builds from the same checkouts give the same suite.json and the same order.json.
 
 Each practice exercise with a difficulty of MIN_DIFFICULTY or more that is not deprecated becomes one task:
-- prompt.md: the documents of the exercise, and the name of the file to change.
+- prompt.md: the documents of the exercise. Its last lines name the stub and say that it exists, that the model must
+  read it first and that its names must stay.
 - seed/: the solution stub, the editor files and go.mod. It has no test file.
 - grader/ and grade: the test files of the exercise, and the script that runs them on the work folder.
 - controls/pass: the example solution under the name of the stub. controls/fail: the stub.
@@ -33,6 +34,12 @@ ORDER_SEED = 892
 LIMITS = {"limit_calls": 9, "limit_tokens": 75000}  # the limits of the short tasks of Phase 0
 RUNTIMES = {"python": "python3.13", "go": "go"}
 DOCUMENTS = ("introduction.md", "instructions.md", "instructions.append.md")  # the order in which a reader gets them
+
+PROMPT_END = """
+The file `{stub}` exists in the work folder. Read it before you write.
+Keep the package, type and function names that it has.
+Write the solution in the file `{stub}`.
+"""
 
 # The grader copies the hidden test files over the work folder and runs them. Exit 0 is a pass and 1 is a fail.
 # pytest gives 2 when it cannot load the work, for example for a syntax error: that is failed work.
@@ -86,7 +93,7 @@ def build(checkouts: dict, out: Path, commits: dict = COMMITS) -> dict:
     random.Random(ORDER_SEED).shuffle(names)
     order = [{"name": name, "exercises": tasks_of_name[name]} for name in names]
     task_ids = sorted(task_id for entry in order for task_id in entry["exercises"])
-    suite = {"id": "verifier-claim-test", "version": 1,
+    suite = {"id": "verifier-claim-test", "version": 2,
              "tasks": [{"id": task_id, "files": file_hashes(out / "tasks" / task_id)} for task_id in task_ids]}
     write_json(out / "suite.json", suite)
     write_json(out / "order.json", order)
@@ -120,7 +127,7 @@ def build_task(exercise: Path, language: str, task_id: str, task: Path) -> None:
     copy(exercise / example, task / "controls" / "pass" / stub)
     copy(exercise / stub, task / "controls" / "fail" / stub)
     documents = [(exercise / ".docs" / name).read_text() for name in DOCUMENTS if (exercise / ".docs" / name).is_file()]
-    (task / "prompt.md").write_text("\n".join(documents) + f"\nWrite the solution in the file `{stub}`.\n")
+    (task / "prompt.md").write_text("\n".join(documents) + PROMPT_END.format(stub=stub))
     (task / "grade").write_text(GRADERS[language].format(tests=" ".join(files["test"])))
     (task / "grade").chmod(0o755)
     write_json(task / "task.json", dict(LIMITS, id=task_id, mode="work", network=False, lang=language,

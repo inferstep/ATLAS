@@ -75,6 +75,8 @@ def test_the_builder_makes_the_task_folder_of_a_python_and_a_go_exercise(tmp_pat
         "seed/double.py", "task.json"]
     assert (task / "prompt.md").read_text() == (
         "# Introduction\n\nNumbers grow.\n\n# Instructions\n\nGive two times the number.\n\n"
+        "The file `double.py` exists in the work folder. Read it before you write.\n"
+        "Keep the package, type and function names that it has.\n"
         "Write the solution in the file `double.py`.\n")
     assert json.loads((task / "task.json").read_text()) == {
         "id": "python-double", "mode": "work", "network": False, "lang": "python", "runtime": "python3.13",
@@ -83,6 +85,11 @@ def test_the_builder_makes_the_task_folder_of_a_python_and_a_go_exercise(tmp_pat
     assert (task / "controls" / "fail" / "double.py").read_text() == "def double(n):\n    pass\n"
     assert "pytest -q -p no:cacheprovider --noconftest double_test.py" in (task / "grade").read_text()
     go_task = tmp_path / "suite" / "tasks" / "go-double"
+    assert (go_task / "prompt.md").read_text() == (
+        "# Instructions\n\nGive two times the number.\n\n"
+        "The file `double.go` exists in the work folder. Read it before you write.\n"
+        "Keep the package, type and function names that it has.\n"
+        "Write the solution in the file `double.go`.\n")
     assert sorted(path.name for path in (go_task / "seed").iterdir()) == ["double.go", "go.mod", "types.go"]
     assert sorted(path.name for path in (go_task / "grader").iterdir()) == ["double_test.go"]
     assert "go test" in (go_task / "grade").read_text()

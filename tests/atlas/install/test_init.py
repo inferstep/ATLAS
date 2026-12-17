@@ -15,7 +15,7 @@ import stat
 
 import pytest
 
-from atlas import compose
+from atlas import compose, endpoint_key
 from atlas.commands import init, model_registry, tier
 from atlas.commands import key as key_command
 
@@ -620,16 +620,59 @@ def test_failed_rotation_keeps_the_old_token_and_leaves_no_temporary_file(atlas_
     token.write_bytes(b"atlas-st-old-token\n")
     token.chmod(0o600)
 
-    def failing_fdopen(fd, *args, **kwargs):
-        raise OSError("simulated write failure")
+    def failing_fsync(fd):
+        raise OSError("simulated fsync failure")
 
-    monkeypatch.setattr(init.os, "fdopen", failing_fdopen)
+    monkeypatch.setattr(init.os, "fsync", failing_fsync)
 
     assert init.main(["--rotate-token", "--yes", "--no-color"]) == 1
 
-    assert "simulated write failure" in capsys.readouterr().err
+    assert "simulated fsync failure" in capsys.readouterr().err
     assert token.read_bytes() == b"atlas-st-old-token\n"
     assert sorted(p.name for p in secrets_dir.iterdir()) == ["service-token"]
+
+
+@pytest.mark.parametrize("name", ["service-token", "endpoint-key"])
+def test_a_new_file_that_cannot_get_mode_0600_keeps_the_old_file(atlas_root, monkeypatch, capsys, name):
+    (atlas_root / ".env").write_text("ATLAS_MODEL_FILE=custom.gguf\n")
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    old_file = secrets_dir / name
+    old_file.write_bytes(b"old-value\n")
+    old_file.chmod(0o600)
+
+    # A filesystem that ignores the mode change: the new file keeps mode 0400 from the umask.
+    monkeypatch.setattr(os, "fchmod", lambda fd, mode: None)
+    previous_umask = os.umask(0o200)
+    try:
+        if name == "service-token":
+            exit_code = init.main(["--rotate-token", "--yes", "--no-color"])
+        else:
+            exit_code = key_command.main(["--new"])
+    finally:
+        os.umask(previous_umask)
+
+    assert exit_code == 1
+    assert "0o400, not 0600" in capsys.readouterr().err
+    assert old_file.read_bytes() == b"old-value\n"
+    assert sorted(p.name for p in secrets_dir.iterdir()) == [name]
+
+
+def test_a_client_key_published_by_another_setup_during_the_write_stays(atlas_root, monkeypatch):
+    secrets_dir = atlas_root / "secrets"
+    secrets_dir.mkdir(mode=0o700)
+    path = secrets_dir / "endpoint-key"
+
+    def other_setup_publishes_its_key(fd):
+        path.write_bytes(b"other-setup-key")
+        path.chmod(0o600)
+
+    monkeypatch.setattr(os, "fsync", other_setup_publishes_its_key)
+
+    endpoint_key.write_key(path)
+
+    assert path.read_bytes() == b"other-setup-key"
+    assert sorted(p.name for p in secrets_dir.iterdir()) == ["endpoint-key"]
 
 
 def test_rotate_token_refuses_a_token_that_is_a_link_and_changes_the_target_not(atlas_root, capsys):

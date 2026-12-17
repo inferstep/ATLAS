@@ -142,6 +142,29 @@ Both launchers (`services/inference/entrypoint-v3.1.sh` and
   ([conformance report](docs/reports/4.0/engine-conformance.md)).
 - The entrypoint comes from your checkout: run `git pull`.
 
+### Changed: the launchers turn the host prompt cache of llama-server off
+
+Both launchers (`services/inference/entrypoint-v3.1.sh` and
+`scripts/install/atlas-llama-macos.sh`) now set `LLAMA_ARG_CACHE_RAM` to 0.
+They did not set it before, so the engine used its default of 8192 MiB.
+
+- The host prompt cache keeps copies of earlier prompts in host memory. The
+  guides did not name it. In a load of eight sessions with two slots of 32,768
+  tokens, the engine held 9,673 MiB with the default and did not fit in a
+  container of 9 GiB. With 0 it held 2,556 MiB at most after the model load.
+- The cost: a session that returns to a slot after another session processes
+  its prompt again. In the measurement this took 17.5 seconds at the median for
+  about 26,000 tokens, and 1.8 seconds with the cache. A session that keeps its
+  slot still reuses its prompt.
+- To use the cache, set `LLAMA_ARG_CACHE_RAM` to a limit in MiB in the
+  environment of the launcher. The launcher keeps that value. See
+  [CONFIGURATION.md](docs/guides/CONFIGURATION.md).
+- In the nightly run of December 14, 2026, the host stalled. That this cache
+  caused the stall is a hypothesis. This change is not a proven repair of it.
+- Four slots and a Mac are not measured
+  ([report](docs/reports/4.0/host-prompt-cache-memory.md)).
+- The entrypoint comes from your checkout: run `git pull`.
+
 ### Changed: the inference images build stock llama.cpp
 
 The default images (CUDA, ROCm, Vulkan) and the macOS setup script build
