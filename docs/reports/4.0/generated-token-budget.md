@@ -303,3 +303,87 @@ The limit for this difference was 2 %. The delivered numbers, all old columns an
 - A configuration that is not on this page can have more cache misses. The guard finds this after a round, and not before it.
 - The seeds are not independent tests of the rule. Each seed has the same tasks.
 - The page compares the compute. It does not show that one configuration delivers more than another.
+
+## The limits of a run
+
+The check above says that generated tokens are a fair budget. This section sets the number of generated tokens that one run can use.
+The option `--generated-token-budget` of [the Phase 0 harness](../../../scripts/eval/README.md#the-two-counting-rules) applies the values.
+
+**The rule for the values came after a look at the data.** The plan session of this work saw the totals of generated tokens before it wrote the rule.
+It also counted how many runs reach each call limit before it chose the number four. It used no delivery result.
+
+### The rule for the values
+
+- The input is each valid stored run (`status` is `ok`) of the bare engine on the 36 tasks of the private tag `phase0-development-split-v3`.
+  The runs come from the Level 1 check, from the masking check and from the two calibration rounds of the 12 new tasks.
+- **The limit of generated tokens.** For each task, take the median of the generated tokens of its runs. For each size group, take the median of these task medians.
+  Multiply it by two, and round it up to the next 1,000. So a run has space for about two usual tries.
+- **The call limit.** It is four times the call limit of the task files: 9 calls for a short task, 16 for a medium task and 30 for a long task.
+  It stops a run that makes many small calls. The generated tokens are the primary budget, so few runs must reach the call limit first.
+- **Which limit comes first.** The second table of the script answers this question for one, two, three and four times the old call limit.
+  It takes the calls for each generated token of a run, and calculates the calls of that run at the new limit of generated tokens.
+  The run counts when this number is at or above the call limit.
+
+### The script for the values
+
+The script uses Python 3.9 and the standard library. It prints totals only.
+From the row of a run it uses the task identifier, the size group, the status, the stop, the number of calls and the two token counts.
+The generated tokens are the total tokens without the prompt tokens. The script uses no grade and no check result.
+
+```python
+"""Count the generated tokens of stored runs of the bare engine, and calculate the limits of a run."""
+import json
+from math import ceil
+from pathlib import Path
+from statistics import median
+import sys
+
+OLD_CALL_LIMITS = {"short": 9, "medium": 16, "long": 30}  # limit_calls in the task files
+
+
+def read_runs(suite, folders):
+    """(task, size group, stop, calls, generated tokens) of each valid run of a task in the suite."""
+    tasks = {task["id"] for task in json.loads(Path(suite).read_text(encoding="utf-8"))["tasks"]}
+    runs = []
+    for folder in folders:
+        for line in (Path(folder) / "runs.jsonl").read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            if row["status"] == "ok" and row["task"] in tasks:
+                generated = row["tokens"] - row["prompt_tokens"]
+                runs.append((row["task"], row["stratum"], row["stop"], row["calls"], generated))
+    return runs
+
+
+def describe(group, runs):
+    """The values of one size group, in the order of the two tables."""
+    by_task = {}
+    for task, _, _, _, generated in runs:
+        by_task.setdefault(task, []).append(generated)
+    middle = median(median(values) for values in by_task.values())
+    token_limit = ceil(2 * middle / 1000) * 1000
+    stops = [stop for _, _, stop, _, _ in runs]
+    limits = [len(by_task), len(runs), stops.count("call_limit"), stops.count("token_limit"), middle, token_limit,
+              sum(generated >= token_limit for *_, generated in runs), 4 * OLD_CALL_LIMITS[group]]
+    # At its own rate, a run makes calls * token_limit / generated calls before it reaches the token limit.
+    calls_first = [sum(calls * token_limit >= times * OLD_CALL_LIMITS[group] * generated
+                       for _, _, _, calls, generated in runs) for times in (1, 2, 3, 4)]
+    return limits, calls_first
+
+
+def main():
+    """Arguments: the suite.json of the tag, and the folder of each set of runs."""
+    runs = read_runs(sys.argv[1], sys.argv[2:])
+    groups = {group: describe(group, [run for run in runs if run[1] == group]) for group in OLD_CALL_LIMITS}
+    print("| Size group | Tasks | Runs | Stopped by the old call limit | Stopped by the old token limit "
+          "| Median of the task medians | Limit of generated tokens | Runs at or above it | Call limit |")
+    print("| --- |" + " ---: |" * 8)
+    for group, (limits, _) in groups.items():
+        print(f"| {group} | " + " | ".join(map(str, limits)) + " |")
+    print("\n| Size group | 1 times | 2 times | 3 times | 4 times |")
+    print("| --- |" + " ---: |" * 4)
+    for group, (_, calls_first) in groups.items():
+        print(f"| {group} | " + " | ".join(map(str, calls_first)) + " |")
+
+
+main()
+```
