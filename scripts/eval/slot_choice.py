@@ -7,6 +7,7 @@ Run it once with a binary that has the agent slot switch on and once with the sw
 The report docs/reports/4.0/agent-slot-choice.md gives the rule that reads the rows of S1 to S4,
 and docs/reports/4.0/agent-slot-two-sessions.md the rule that reads the rows of S5 and S6.
 docs/reports/4.0/agent-slot-long-prompts.md gives the rule for S5 and S6 with --own-chars.
+docs/reports/4.0/session-slots.md gives the rule for the session slot switch, with S7 and S8.
 
 A recorder stands between the endpoint and the engine and copies each reply. The slot of a
 call is not in the reply, so the script reads it from the engine log, by the prompt time.
@@ -36,16 +37,18 @@ SYSTEM_TEXT = (REPO / ".github/CONTRIBUTING.md").read_text(encoding="utf-8")[:16
 # Each tool result is about 1,000 tokens. Each session reads its own part of this file.
 RESULT_TEXT = (REPO / "docs/guides/TROUBLESHOOTING.md").read_text(encoding="utf-8")
 RESULT_CHARS = 4000
-SESSION_OFFSETS = {"A": 0, "B": 5 * RESULT_CHARS}
-# --own-chars takes the first characters of these texts. The two sessions then have long prompts that differ.
+SESSION_OFFSETS = {"A": 0, "B": 5 * RESULT_CHARS, "C": 10 * RESULT_CHARS}
+# --own-chars takes the first characters of these texts. The sessions then have long prompts that differ.
 OWN_TEXT = {"A": (REPO / "docs/guides/CONFIGURATION.md").read_text(encoding="utf-8"),
             "B": (REPO / "docs/guides/SETUP.md").read_text(encoding="utf-8")
-                 + (REPO / "docs/guides/OPERATIONS.md").read_text(encoding="utf-8")}
+                 + (REPO / "docs/guides/OPERATIONS.md").read_text(encoding="utf-8"),
+            "C": RESULT_TEXT + (REPO / "docs/guides/SUPPORT_MATRIX.md").read_text(encoding="utf-8")}
 SUMMARY_TEXT = (REPO / "README.md").read_text(encoding="utf-8")[:2000]
 READ_TOOL = {"type": "function", "function": {
     "name": "read", "description": "Read one file of the project.",
     "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}
 TITLE_DELAY_S = 1.0  # The client asks for the title while the first agent turn runs.
+SECOND_SESSION_DELAY_S = 1.0  # In S7, session B starts while the first agent turn of session A runs.
 # One line of the engine log for each call: the slot, the prompt time and the prompt tokens.
 LOG_TIMING = re.compile(r"print_timing: id +(\d+) \| task \d+ \|\s+prompt eval time = +([0-9.]+) ms / +(\d+) tokens")
 
@@ -194,7 +197,7 @@ def alternating_sessions(client):
         client.turn("B", results)
 
 
-def three_agent_turns(client, session, named_slot):
+def three_agent_turns(client, session, named_slot=None):
     """Three agent turns in sequence, with no title. A named slot goes into id_slot of each request."""
     for results in range(3):
         body = agent_request(client.run_id, session, results, own_chars=client.own_chars)
@@ -215,8 +218,28 @@ def same_time_own_slots(client):
     same_time_sessions(client, slot_a=0, slot_b=client.slots - 1)
 
 
+def title_beside_two_sessions(client):
+    """Session A starts. Session B starts one second later, and the title request of B follows one second after that."""
+    with ThreadPoolExecutor(2) as pool:
+        turns = [pool.submit(three_agent_turns, client, "A")]
+        time.sleep(SECOND_SESSION_DELAY_S)
+        turns.append(pool.submit(three_agent_turns, client, "B"))
+        time.sleep(TITLE_DELAY_S)
+        client.send("B", title_request("B"))
+        for done in turns:
+            done.result()  # Stop the run when a session failed.
+
+
+def three_same_time_sessions(client):
+    with ThreadPoolExecutor(3) as pool:
+        turns = [pool.submit(three_agent_turns, client, session) for session in "ABC"]
+        for done in turns:
+            done.result()  # Stop the run when a session failed.
+
+
 SCENARIOS = {"S1": one_session, "S2": second_session, "S3": compacted_session, "S4": alternating_sessions,
-             "S5": same_time_sessions, "S6": same_time_own_slots}
+             "S5": same_time_sessions, "S6": same_time_own_slots,
+             "S7": title_beside_two_sessions, "S8": three_same_time_sessions}
 
 
 def erase_slots(engine, slots=2):
@@ -270,11 +293,11 @@ def main():
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS),
                         help="scenarios to run, in this order (default: all)")
     parser.add_argument("--own-chars", type=int, default=0,
-                        help="characters of its own text in the first user message of each session, in S5 and S6 only")
+                        help="characters of its own text in the first user message of each session, in S5 to S8 only")
     args = parser.parse_args()
     longest = min(len(text) for text in OWN_TEXT.values())
     if not 0 <= args.own_chars <= longest:
-        parser.error(f"--own-chars must be between 0 and {longest}, the length of the shorter text")
+        parser.error(f"--own-chars must be between 0 and {longest}, the length of the shortest text")
 
     recorder = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
     recorder.engine, recorder.rows = args.engine.rstrip("/"), []

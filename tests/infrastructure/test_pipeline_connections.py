@@ -94,8 +94,12 @@ def test_a_recorded_session_goes_through_the_endpoint_to_the_engine_and_into_the
     # The tool calls of the first reply keep its turn open, so the second request is in the same turn.
     first, second, third, fourth = [response.headers["X-Request-ID"] for response in responses]
     assert recorded_turns()[-3:] == [{first: "complete", second: "complete"}, {third: "complete"}, {fourth: "complete"}]
-    # Each request has tools and the engine of the install has more than one slot, so the endpoint asks for slot 0.
-    assert engine_bodies()[len(bodies_before):] == [{**request, "id_slot": 0} for request in REQUESTS]
+    # The requests are one session and the engine of the install has two slots, so the endpoint asks for one slot each time.
+    # An earlier session can hold slot 0, so the number is 0 or 1.
+    bodies = engine_bodies()[len(bodies_before):]
+    slot = bodies[0]["id_slot"]
+    assert slot in (0, 1)
+    assert bodies == [{**request, "id_slot": slot} for request in REQUESTS]
     # Masking counted the prompt tokens at the engine: the log has the count of the fake engine, 321 tokens.
     # The budget is the context limit of /props minus the 1024 output tokens that each recorded request asks for.
     endpoint_log = compose("logs", "atlas-endpoint")
