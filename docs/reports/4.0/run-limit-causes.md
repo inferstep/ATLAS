@@ -281,8 +281,17 @@ The first line is the number of extra calls multiplied by the mean prompt of the
   This p is the share of the patterns that give a difference of this size or a larger one.
 - The same four of the eight tasks carry the difference in both arms. The other four tasks together used fewer tokens than the bare engine.
 
-**The first request that differs.** In 61 of 72 pairs of each arm, this request has two differences only: the last newline of the returned reasoning, and the identifiers of the tool calls.
-The records cannot separate an effect of the newline from a different random path.
+**The first request that differs.** This count compares each request of the bare engine with the same call of the endpoint arm.
+The identifiers of the tool calls differ from the first tool call on. The count ignores them.
+
+- **By the text of the messages:** in 67 of 72 pairs of each arm, the first different request differs only by the last newline of the returned reasoning.
+  The number of prompt tokens is equal in all 67 pairs. In 60 of them, the reply to this request has a different length.
+- **By the token counts:** this rule finds the first call with a different number of prompt tokens or generated tokens.
+  In 61 of 72 pairs of each arm, the request of this call also differs only by this newline.
+- **With an equal request:** the first different token count came at a work call with an equal request in only 3 pairs with masking on and 2 pairs with masking off.
+  In 5 more pairs of each arm, it came at the title call, because the endpoint limits this call to 1,024 tokens.
+
+The records cannot separate a steady effect of the newline on the token use from a different random path.
 
 **The replies at the token limit.** The last reply before the stop was a final text of the engine in few runs:
 
