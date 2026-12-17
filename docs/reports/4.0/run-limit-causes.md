@@ -5,6 +5,7 @@ The plan files are not in the repository. This page cites the 4.0 plan by part a
 
 **This page is a count on stored records, made after the results of the trials were known.**
 It is not a registered test. It changes no registered rule and no published result.
+One part is a registered test: [the replay with a higher output limit](#the-replay-with-a-higher-output-limit).
 
 ## The answer in short
 
@@ -15,8 +16,9 @@ The [claim test of the turn verifier](verifier-claim-test.md) had two trials. 50
 - **Token limit, 24 runs.** The harness counts the full prompt of each call again. The first prompt alone used about half of the tokens of these runs.
 - **Call limit, 16 runs.** These runs used their calls to write, to check and to look at the folder. 11 of the 16 runs are runs of one exercise, `go-series`.
 
-The loss of the cut reasoning is an established mechanism. The records do not show if a higher output limit gives more final claims.
-The [smallest experiment](#the-smallest-experiment) tests if a longer reply ends by itself. It did not run.
+The loss of the cut reasoning is an established mechanism.
+The [replay](#result-of-the-replay) sent 30 cut requests again with an output limit of 16,384 tokens. 26 of the 30 replies ended by themselves.
+Its registered rule selects the repair: a higher output limit, with the value 12,288. No test shows yet if this limit gives more final claims or more correct work.
 
 ## Terms
 
@@ -253,12 +255,12 @@ The rest must hold the title call, the growth and all generated tokens. One cut 
 
 The records do not prove these points:
 
-- With a higher output limit, the reasoning of a cut reply ends by itself, and more runs have a claim.
+- With a higher output limit, more runs have a claim. The [replay](#result-of-the-replay) shows only that most of the cut replies end by themselves.
 - If the model sees its cut reasoning, it continues, and fewer next replies are cut.
 - The names of the missing tests in `go-series` cause the many looks and the test files. No run had a text without these names.
 - The exercises cause the higher share of cut replies in the claim trials. The engine settings in the table above can also have an effect.
 
-**This page does not name the model as a cause.** The comparison for that is missing: the replay of [the smallest experiment](#the-smallest-experiment).
+**This page does not name the model as a cause.** No part of this page compares two models.
 
 ## The masking test
 
@@ -306,23 +308,20 @@ So a count from the client record is wrong here. This page uses the engine calls
 
 ## What stays open
 
-No stored work reply is longer than 4,096 tokens. So the records cannot show if the reasoning ends soon after this limit or goes on.
-It is open which repair is necessary:
-
-- raise the output limit;
-- return the cut reasoning to the model;
-- end the reasoning after a budget.
+No stored work reply is longer than 4,096 tokens. So the stored records cannot show if the reasoning ends soon after this limit or goes on.
+[The result of the replay](#result-of-the-replay) answers this question, and it selects a higher output limit as the repair.
 
 A new trial must settle these points. This page makes no decision about them:
 
-- the output limit;
+- the gain of the higher output limit in final claims and in correct work;
 - the count of the first prompt in the token limit;
 - the title call in the call limit;
 - the exercise texts that name missing tests.
 
 ## The smallest experiment
 
-**This experiment did not run.**
+**This experiment ran on 2026-12-17.** [The replay](#the-replay-with-a-higher-output-limit) gives its registration and its result.
+This part is the first proposal, and the registration replaces it.
 
 Send the first cut request of each run again to the same engine, with the same settings and seed. Change only the output limit, from 4,096 to 16,384 tokens.
 
@@ -337,10 +336,232 @@ Send the first cut request of each run again to the same engine, with the same s
 For the masking test, the next test is the one that the [page of known differences](endpoint-differences.md#what-the-endpoint-changes) names.
 It has two endpoint arms with the same seeds: one with the last newline of the returned reasoning, and one without it.
 
+## The replay with a higher output limit
+
+This section has a registration and a result. The registration was committed before the first request of the replay.
+After the first request, a change of the registration is only a dated amendment.
+
+### Registration of the replay
+
+**The question.** The reasoning of 45 runs was cut three times at the output limit of 4,096 tokens.
+Does this reasoning end by itself soon after the limit, or does it go on? The answer selects one of three repairs:
+
+- a **higher output limit**, with its value;
+- the **return of the cut reasoning** to the model;
+- a **budget that ends the reasoning**.
+
+**The requests.** A **cut request** is the first work request of a run whose reply has the finish reason `length`.
+An **earlier request** is a request that the engine got before the cut request in the same run. The title call is one of them.
+
+| Set | Trial | Cut requests | Earlier requests | Cut requests of each exercise |
+| --- | --- | --- | --- | --- |
+| First | Second trial | 30 | 62 | `go-change` 2, `go-circular-buffer` 6, `go-flatten-array` 4, `go-pig-latin` 6, `python-circular-buffer` 6, `python-pascals-triangle` 6 |
+| Second | First trial | 52 | 59 | `go-book-store` 6, `go-bowling` 6, `go-change` 1, `go-circular-buffer` 6, `go-flatten-array` 3, `go-pascals-triangle` 4, `go-pig-latin` 6, `python-book-store` 6, `python-change` 2, `python-circular-buffer` 6, `python-pascals-triangle` 6 |
+
+The first trial has 53 cut requests. One is left out: `go-pascals-triangle` with seed 892004.
+The token limit of its run cut this reply at 427 tokens. The output limit of 4,096 tokens did not cut it.
+The second set runs only if the result of the first set is not clear.
+
+**The settings.** The booking script checks the engine, the image and the model file before the first request.
+It also compares the engine command and the engine properties with those of the second trial.
+
+| Setting | Value | Compared with the two trials |
+| --- | --- | --- |
+| Engine | Stock llama.cpp, build 12921 (`08dc1cea9`), program SHA-256 `45b370fdcc1f003c9c4b5d2cd7787a4ed501eeb0163dfbac78e34ce714d3624d` | Same |
+| Runtime image | `sha256:8e012110c9c85e243b6765ef477802071c5a18abc781e29e20436bee8fc57aeb` | Same |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf`, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42` | Same |
+| Engine flags | `--parallel 2 -c 65536 --no-kv-unified --device CUDA0 -ngl 99 --verbosity 4 --fit off --flash-attn on -ctk f16 -ctv f16 -b 2048 -ub 2048 --jinja --cont-batching --ctx-checkpoints 0 --cache-ram 0`, with a key file and a folder for the slots | Same |
+| Card | NVIDIA GeForce RTX 5060 Ti, driver 595.71.05 | Same |
+| Seed | The seed of the run | Same |
+| Output limit of an earlier request | Its stored allowance | Same |
+| Output limit of a cut request | 16,384 tokens | **Different:** 4,096 tokens in the trials |
+| Sender | The driver sends the stored requests | Different: the client made the requests in the trials |
+
+**How the requests are sent.**
+
+1. The driver does the runs by seed, and then by exercise name.
+2. Before each run, it erases the two engine slots.
+3. It sends the earlier requests of the run in their order. Then it sends the cut request. It sends one request at a time.
+4. Each sent body is the stored body plus the seed of the run, `max_completion_tokens` and the request for the token count. Nothing else differs.
+5. The driver waits 1,200 seconds for a silent engine before it stops a reply.
+6. If a reply has an error or no end, the driver sends the whole run one more time. After a second error, the run counts as "no result".
+7. No run starts if the booking has too little time for it. If the end of a booking stops a run, the next booking sends the whole run again. This is not an error.
+
+**The replay check.** The stored reply **came again** if its delivered reasoning, text and tool call are the start of the new reply.
+An earlier reply came again if the delivered parts, the finish reason and the token counts are equal. The check ignores the random identifiers of the tool calls.
+
+If the first three cut requests of a set all differ from the record, the driver stops.
+Then the setup gets one check for a difference, and a repair. After that, the set starts again.
+The page reports the three replies, and the rule does not use them. If the replies still differ, the set continues, and the page calls the replies new samples.
+
+**The classes.** Each new reply to a cut request has one class:
+
+- **ended:** the finish reason is `stop` or `tool_calls`, and the reply has a tool call or a text that is not only white space;
+- **ended empty:** the reply stopped, but it has no such text and no tool call;
+- **not ended:** the reply reached 16,384 tokens.
+
+Only the class "ended" counts as ended in the rule.
+For each reply that did not end, the page says if its last 4,096 characters are one repeated block (`repeat_period` in `scripts/eval/first_turn_length.py`).
+The rule does not use this description.
+
+**The number S(L).** S(L) is the share of the replies that ended with at most L generated tokens.
+It is calculated for each exercise. Then the mean over the exercises is taken, so each exercise has the same weight. The page also gives the plain count.
+A reply that stops at or before 4,096 tokens says nothing about the time after the limit. The rule leaves out these replies, and the page gives their number.
+An exercise with no reply in the rule is not in the mean.
+
+**The rule after the first set:**
+
+| Condition | Result |
+| --- | --- |
+| Fewer than 20 replies have more than 4,096 tokens | Not clear |
+| S(12,288) is 2/3 or more | A higher output limit. The value is 8,192 if S(8,192) is 2/3 or more, and 12,288 if not |
+| S(16,384) is 1/3 or less | A budget that ends the reasoning |
+| Each other result | Not clear |
+
+**The rule after the two sets.** It uses the replies of the two sets together, for each exercise name:
+
+| Condition | Result |
+| --- | --- |
+| S(12,288) is 2/3 or more | A higher output limit, with the value as above |
+| If not, S(16,384) is 2/3 or more | The return of the cut reasoning to the model |
+| Each other result | A budget that ends the reasoning |
+
+In the two tables, the first condition that is true decides.
+
+**The reason for 12,288.** The client reserves space for its output. The page of the [client compaction](client-compaction.md) gives the bound:
+with a context limit of 32,768 tokens in a slot of 32,768 tokens, the output limit plus the tokens that the client does not count is at most 16,001.
+So an output limit of 16,384 does not fit. The limit 12,288 leaves 3,713 tokens for them.
+
+**The reason for the order of the repairs.** A higher limit is one number in `services/proxy/profiles/clients/opencode.json`.
+The return of the reasoning needs a change of the chat template or of the endpoint, and it makes the next prompt longer.
+
+**The caps.** The first set gets at most 4.5 GPU hours, and the second set at most 7. The time of a booking counts from its start to its end.
+If a cap ends a set early, the rule uses the finished replies, and the page says so.
+
+**The private files.** The driver passed a self-check with made-up replies. It covers the three classes, a replay that differs, a reply with no end and each result of the rule.
+A dry run gave the counts of the table above.
+
+| File | SHA-256 |
+| --- | --- |
+| Driver | `a5f507ec2f2feac41c217fd5faf43394abd7504dd06622f8d7c645a8eeb24750` |
+| Booking script | `60d4c5ec10ac989135e6c4cb89bc32b52fb9fb7713af12ab3d2dd2dc9c8f973f` |
+| Run rows of the second trial | `8ea957f56504595294127327f96719aaa5d58a9aeaf0a3fe55c764e9d583520c` |
+| Run rows of the first trial | `ee3fb4ffa1acd861784d903bb91f20788bd5733f78a6429fe428a4867c2ac52a` |
+| List of the hashes of all input files, with each stored request file | `988e78b822ab5f03f47ef293467bf1ee711a1fa0ca6dc5a412dc8229492c844a` |
+
+### Result of the replay
+
+**The outcome of the rule is a higher output limit, with the value 12,288.** S(12,288) is 0.694, and the rule asks for 2/3 (0.667) or more.
+S(8,192) is 0.486, so the smaller value 8,192 is not enough. The first set is clear, so the second set did not run.
+
+**The repair that follows** is one number: the output limit for the client, from 4,096 to 12,288. This page does not change it.
+
+#### The run of the replay
+
+- **The time:** the registration was committed on 2026-12-17 at 17:35:00 UTC. The driver sent the first request at 17:39:25 UTC. The registration has no amendment.
+- **The bookings:** `gpu-JA47QX` with 6,794 seconds and `gpu-VP2S8H` with 1,356 seconds. Together they are 2.26 GPU hours, and the cap is 4.5.
+- **The requests:** 30 cut requests and 62 earlier requests. No request had an error, and no run counts as "no result".
+- **The second count:** two other programs counted the raw replies again, with no code of the driver. They gave the same shares and the same replay check.
+
+| File | SHA-256 |
+| --- | --- |
+| Records of the replay, with each raw reply | `a55af62aa6931377d10c0b4c1959d1102c4d196d4fb0334bad59ea216febec23` |
+
+#### Observations of the replay
+
+**The replay gives the stored replies again.** All 62 earlier replies came again. In all 30 cut requests, the stored reply is the start of the new reply.
+So the new replies are the continuation of the cut replies, and not new samples.
+
+**Most of the replies end by themselves.**
+
+- 26 of 30 replies ended: 25 with a tool call and 1 with a text. No reply has the class "ended empty".
+- The 26 replies have 4,194 to 15,727 generated tokens. The median is 7,667.
+- 4 of 30 replies reached 16,384 tokens. All 4 were still in the reasoning. At the end, 2 of them repeat one block, and 2 do not.
+- All 30 replies have more than 4,096 tokens. So the rule leaves out no reply.
+
+The table gives the share of the replies that ended with at most L generated tokens.
+
+| Exercise | Replies | S(8,192) | S(12,288) | S(16,384) |
+| --- | --- | --- | --- | --- |
+| `go-change` | 2 | 1 of 2 | 1 of 2 | 1 of 2 |
+| `go-circular-buffer` | 6 | 3 of 6 | 4 of 6 | 6 of 6 |
+| `go-flatten-array` | 4 | 1 of 4 | 4 of 4 | 4 of 4 |
+| `go-pig-latin` | 6 | 3 of 6 | 4 of 6 | 6 of 6 |
+| `python-circular-buffer` | 6 | 4 of 6 | 4 of 6 | 5 of 6 |
+| `python-pascals-triangle` | 6 | 3 of 6 | 4 of 6 | 4 of 6 |
+| **Mean over the exercises** | | **0.486** | **0.694** | **0.833** |
+| Plain count | 30 | 15 of 30 | 21 of 30 | 26 of 30 |
+
+**The margin is small.** One ended reply less in an exercise with 6 replies gives exactly 2/3, and the rule still selects this repair. Two less give "not clear".
+One reply of `go-pig-latin` ended at 12,257 tokens, only 31 tokens before the limit.
+
+The table gives each request. The last column is only for the replies that did not end. It describes their last 4,096 characters.
+
+| Exercise | Seed | Prompt tokens | Generated tokens | Finish reason | Class | Came again | End of the reply |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `go-circular-buffer` | 1193001 | 5,979 | 7,400 | `tool_calls` | Ended | Yes | – |
+| `go-flatten-array` | 1193001 | 5,614 | 10,803 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193001 | 7,791 | 15,684 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193001 | 6,647 | 16,384 | `length` | Not ended | Yes | No repeated block |
+| `python-pascals-triangle` | 1193001 | 7,076 | 5,839 | `tool_calls` | Ended | Yes | – |
+| `go-circular-buffer` | 1193002 | 6,467 | 14,428 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193002 | 6,734 | 15,727 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193002 | 6,629 | 6,501 | `tool_calls` | Ended | Yes | – |
+| `python-pascals-triangle` | 1193002 | 6,588 | 6,068 | `tool_calls` | Ended | Yes | – |
+| `go-change` | 1193003 | 8,993 | 4,194 | `stop` | Ended | Yes | – |
+| `go-circular-buffer` | 1193003 | 6,083 | 4,587 | `tool_calls` | Ended | Yes | – |
+| `go-flatten-array` | 1193003 | 5,503 | 8,665 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193003 | 8,483 | 7,862 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193003 | 8,936 | 7,043 | `tool_calls` | Ended | Yes | – |
+| `python-pascals-triangle` | 1193003 | 6,800 | 16,384 | `length` | Not ended | Yes | No repeated block |
+| `go-change` | 1193004 | 6,267 | 16,384 | `length` | Not ended | Yes | Repeats each 82 characters |
+| `go-circular-buffer` | 1193004 | 5,552 | 5,091 | `tool_calls` | Ended | Yes | – |
+| `go-flatten-array` | 1193004 | 5,549 | 8,696 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193004 | 5,702 | 6,359 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193004 | 6,023 | 12,377 | `tool_calls` | Ended | Yes | – |
+| `python-pascals-triangle` | 1193004 | 6,580 | 7,915 | `tool_calls` | Ended | Yes | – |
+| `go-circular-buffer` | 1193005 | 6,065 | 15,600 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193005 | 5,702 | 4,970 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193005 | 6,530 | 7,472 | `tool_calls` | Ended | Yes | – |
+| `python-pascals-triangle` | 1193005 | 6,718 | 11,050 | `tool_calls` | Ended | Yes | – |
+| `go-circular-buffer` | 1193006 | 6,088 | 8,771 | `tool_calls` | Ended | Yes | – |
+| `go-flatten-array` | 1193006 | 5,464 | 5,063 | `tool_calls` | Ended | Yes | – |
+| `go-pig-latin` | 1193006 | 6,041 | 12,257 | `tool_calls` | Ended | Yes | – |
+| `python-circular-buffer` | 1193006 | 6,023 | 7,418 | `tool_calls` | Ended | Yes | – |
+| `python-pascals-triangle` | 1193006 | 7,607 | 16,384 | `length` | Not ended | Yes | Repeats each 52 characters |
+
+#### Established cause
+
+**The output limit of 4,096 tokens cut these 26 replies before their own end.** The replay had the same engine, settings, prompt and seed, and the stored text came again.
+Only the output limit and the sender were different. With more space, the 26 replies ended by themselves.
+
+For the other 4 replies, the replay does not show if they end after 16,384 tokens.
+
+#### Hypotheses after the replay
+
+The replay does not prove these points:
+
+- With the output limit 12,288, more runs have a final claim.
+- With this limit, more runs have correct work. No reply of the replay was graded, so a reply that ended can be wrong.
+- The later cut replies of a run also end with more space. The replay sent only the first cut request of each run.
+
+Only a new test with full runs can show a gain. Two points are important for this test:
+
+- **Some replies are still cut.** With the limit 12,288, 9 of these 30 replies do not end.
+- **The token limit of a run.** One reply of 12,288 tokens uses 16 % of the 75,000 tokens of a run. So more runs can end at the token limit.
+
+#### The limits of the replay
+
+- The result holds for these exercises, this client prompt, this engine and this model file.
+- The exercises are 6 of the 9 exercises of the second trial. The other 3 had no cut request.
+- **The value for users.** 4,096 is also the output limit that `atlas connect` gives to OpenCode. For these exercises, this value is too small for most of the replies that it cuts.
+  The development tasks have [fewer cut replies](#observations-the-cut-replies), so the gain for other work can be smaller. This page does not alter the value.
+
 ## The limits of this page
 
 - The questions came after the results. The counts describe these runs, and they do not predict other runs.
 - The two claim trials have 12 exercises of 8 names, and one model file.
 - A program put the calls in their classes by the names of the tools and the text of the commands. It read no intent.
 - The two trials differ in their texts and their start folders. So a difference between them has no single cause.
+- The replay has limits of its own. [Its result](#the-limits-of-the-replay) gives them.
 - The records are private. This page gives counts, seeds and hashes only.
