@@ -1,7 +1,6 @@
 """Run the slot measurement script with the real atlas-endpoint binary and a fake engine."""
 
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -10,9 +9,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from tests.e2e.conftest import REPO
-
-ENDPOINT_BINARY = os.environ.get("ATLAS_ENDPOINT_BINARY", "/tmp/test-atlas-endpoint")
-pytestmark = pytest.mark.skipif(not os.path.exists(ENDPOINT_BINARY), reason="the atlas-endpoint binary is not built")
 
 
 class FakeEngine(BaseHTTPRequestHandler):
@@ -55,14 +51,14 @@ class FakeEngine(BaseHTTPRequestHandler):
 
 
 @pytest.mark.parametrize("slots", [2, 4])
-def test_rows_of_the_eight_scenarios(tmp_path, slots):
+def test_rows_of_the_eight_scenarios(endpoint_binary, tmp_path, slots):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
     engine.log = (tmp_path / "engine.log").open("w")
     threading.Thread(target=engine.serve_forever, daemon=True).start()
 
     subprocess.run(
-        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
+        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", endpoint_binary,
          "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
          "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", str(slots)],
         cwd=REPO, check=True, timeout=120)
@@ -103,14 +99,14 @@ def test_rows_of_the_eight_scenarios(tmp_path, slots):
     assert engine.erased == [f"/slots/{slot}?action=erase" for slot in range(slots)] * 8
 
 
-def test_selected_scenarios_with_long_prompts(tmp_path):
+def test_selected_scenarios_with_long_prompts(endpoint_binary, tmp_path):
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
     engine.lock, engine.calls, engine.erased, engine.requests = threading.Lock(), 0, [], []
     engine.log = (tmp_path / "engine.log").open("w")
     threading.Thread(target=engine.serve_forever, daemon=True).start()
 
     subprocess.run(
-        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", ENDPOINT_BINARY,
+        [sys.executable, "scripts/eval/slot_choice.py", "--endpoint-binary", endpoint_binary,
          "--engine", f"http://127.0.0.1:{engine.server_address[1]}",
          "--engine-log", str(tmp_path / "engine.log"), "--out", str(tmp_path / "rows.jsonl"), "--slots", "2",
          "--scenarios", "S6", "S5", "--own-chars", "30000"],

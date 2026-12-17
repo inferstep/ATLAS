@@ -94,6 +94,15 @@ def _ignore_the_key_folder_of_the_shell(monkeypatch):
 
 
 @pytest.fixture(scope="session")
+def endpoint_binary(tmp_path_factory):
+    """The atlas-endpoint command of this checkout. The build needs `go` on the PATH."""
+    binary = tmp_path_factory.mktemp("endpoint") / "atlas-endpoint"
+    subprocess.run(["go", "build", "-buildvcs=false", "-o", str(binary), "./cmd/atlas-endpoint"],
+                   cwd=REPO / "services" / "proxy", check=True)
+    return str(binary)
+
+
+@pytest.fixture(scope="session")
 def workspace_root(tmp_path_factory):
     return tmp_path_factory.mktemp("workspace-root")
 

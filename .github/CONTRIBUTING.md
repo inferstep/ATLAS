@@ -422,8 +422,9 @@ python scripts/ci/production-readiness.py
 pytest tests/v3-service/stages/test_plan_search.py -v
 
 # End-to-end acceptance: real proxy + sandbox executor + fake
-# llama-server. No GPU or model needed. Build the two binaries first.
-cd services/proxy && go build -o /tmp/test-atlas-proxy . && go build -o /tmp/test-atlas-endpoint ./cmd/atlas-endpoint && cd ../..
+# llama-server. No GPU or model needed. Build the proxy first. The tests
+# build atlas-endpoint themselves, so Go must be installed.
+cd services/proxy && go build -o /tmp/test-atlas-proxy . && cd ../..
 pip install -r services/sandbox/requirements-runtime.txt
 pytest tests/e2e -v
 ```

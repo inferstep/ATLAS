@@ -20,13 +20,6 @@ from atlas.endpoint_key import key_path, read_key, write_key
 
 from .conftest import REPO, SERVICE_TOKEN, free_port, wait_for_port
 
-ENDPOINT_BINARY = os.environ.get("ATLAS_ENDPOINT_BINARY", "/tmp/test-atlas-endpoint")
-
-pytestmark = pytest.mark.skipif(
-    not os.access(ENDPOINT_BINARY, os.X_OK),
-    reason=f"atlas-endpoint binary not available at {ENDPOINT_BINARY} "
-           f"— run `cd services/proxy && go build -o {ENDPOINT_BINARY} ./cmd/atlas-endpoint` first")
-
 CHAT = ("POST", "/v1/chat/completions")
 MODELS = ("GET", "/v1/models")
 EVENTS = ("GET", "/events")
@@ -73,7 +66,7 @@ def engine():
 
 
 @contextmanager
-def running_endpoint(install, service_token_file, engine):
+def running_endpoint(endpoint_binary, install, service_token_file, engine):
     """Run the endpoint on the key file of the install folder. Its output goes to endpoint.log there."""
     port = free_port()
     env = {
@@ -85,7 +78,7 @@ def running_endpoint(install, service_token_file, engine):
         "ATLAS_ENDPOINT_KEY_FILE": str(key_path(install)),
     }
     with open(install / "endpoint.log", "wb") as log:
-        process = subprocess.Popen([ENDPOINT_BINARY], env=env, stdout=log, stderr=subprocess.STDOUT)
+        process = subprocess.Popen([endpoint_binary], env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         wait_for_port(port)
         yield port, process
@@ -111,11 +104,11 @@ def send(port, route, key=None):
         return reply.status, reply.read().decode()
 
 
-def test_the_installed_key_opens_chat_models_and_events(tmp_path, service_token_file, engine):
+def test_the_installed_key_opens_chat_models_and_events(endpoint_binary, tmp_path, service_token_file, engine):
     write_key(key_path(tmp_path))
     key = read_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         status, chat = send(port, CHAT, key)
         assert status == 200
         assert json.loads(chat)["choices"][0]["message"]["content"] == "The color is violet."
@@ -130,10 +123,10 @@ def test_the_installed_key_opens_chat_models_and_events(tmp_path, service_token_
 
 
 @pytest.mark.parametrize("wrong_key", [None, "wrong-key", SERVICE_TOKEN], ids=["no key", "wrong key", "service token"])
-def test_another_key_opens_no_keyed_route_and_reaches_no_engine(tmp_path, service_token_file, engine, wrong_key):
+def test_another_key_opens_no_keyed_route_and_reaches_no_engine(endpoint_binary, tmp_path, service_token_file, engine, wrong_key):
     write_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         for route in KEYED_ROUTES:
             status, reply = send(port, route, wrong_key)
             assert status == 401, route
@@ -142,10 +135,10 @@ def test_another_key_opens_no_keyed_route_and_reaches_no_engine(tmp_path, servic
     assert engine.received == []
 
 
-def test_health_ready_and_version_need_no_key(tmp_path, service_token_file, engine):
+def test_health_ready_and_version_need_no_key(endpoint_binary, tmp_path, service_token_file, engine):
     write_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         status, health = send(port, ("GET", "/health"))
         assert status == 200
         assert json.loads(health) == {"status": "ok", "session_store": "ok"}
@@ -155,12 +148,12 @@ def test_health_ready_and_version_need_no_key(tmp_path, service_token_file, engi
         assert "format_version" in json.loads(version)
 
 
-def test_atlas_key_new_replaces_the_key_of_a_running_endpoint(tmp_path, service_token_file, engine):
+def test_atlas_key_new_replaces_the_key_of_a_running_endpoint(endpoint_binary, tmp_path, service_token_file, engine):
     (tmp_path / "docker-compose.yml").touch()  # `atlas key` finds the install folder by this file.
     write_key(key_path(tmp_path))
     old_key = read_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, process):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, process):
         assert send(port, CHAT, old_key)[0] == 200
 
         new_key = subprocess.run(
@@ -173,13 +166,13 @@ def test_atlas_key_new_replaces_the_key_of_a_running_endpoint(tmp_path, service_
         assert process.poll() is None, "the endpoint that started with the old key must still run"
 
 
-def test_an_unreadable_or_missing_key_file_closes_the_keyed_routes(tmp_path, service_token_file, engine):
+def test_an_unreadable_or_missing_key_file_closes_the_keyed_routes(endpoint_binary, tmp_path, service_token_file, engine):
     assert os.geteuid() != 0, "root reads a file with mode 000, so this test needs another user"
     key_file = key_path(tmp_path)
     write_key(key_file)
     first_key = read_key(key_file)
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         assert send(port, MODELS, first_key)[0] == 200
 
         key_file.chmod(0o000)
@@ -194,11 +187,11 @@ def test_an_unreadable_or_missing_key_file_closes_the_keyed_routes(tmp_path, ser
         assert send(port, MODELS, read_key(key_file))[0] == 200
 
 
-def test_the_engine_gets_the_service_token_and_no_client_key(tmp_path, service_token_file, engine):
+def test_the_engine_gets_the_service_token_and_no_client_key(endpoint_binary, tmp_path, service_token_file, engine):
     write_key(key_path(tmp_path))
     key = read_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         assert send(port, CHAT, key)[0] == 200
         assert send(port, MODELS, key)[0] == 200
         assert send(port, ("GET", "/ready"), key)[0] == 200
@@ -209,11 +202,11 @@ def test_the_engine_gets_the_service_token_and_no_client_key(tmp_path, service_t
         assert key not in str(headers) + body
 
 
-def test_the_output_and_the_events_hold_no_key(tmp_path, service_token_file, engine):
+def test_the_output_and_the_events_hold_no_key(endpoint_binary, tmp_path, service_token_file, engine):
     write_key(key_path(tmp_path))
     old_key = read_key(key_path(tmp_path))
 
-    with running_endpoint(tmp_path, service_token_file, engine) as (port, _):
+    with running_endpoint(endpoint_binary, tmp_path, service_token_file, engine) as (port, _):
         events = open_request(port, EVENTS, old_key)
         assert send(port, CHAT, old_key)[0] == 200
         assert send(port, CHAT, SERVICE_TOKEN)[0] == 401
