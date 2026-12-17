@@ -3,6 +3,8 @@
 Registered on 2026-12-16, before the first run. The rule on this page is frozen before the first run. This page holds no result.
 Changed on 2026-12-16, before the first run: the [row of a repeated run](#row-of-a-repeated-run) and the comparison of the settings in the [calculation](#calculation).
 Changed on 2026-12-17, before the first run: the folder of the [smoke check](#start-conditions) and the file for the [output of the harness](#commands).
+Changed on 2026-12-17 at 07:09 UTC, before the first scored run: [the amendment](#amendment-before-the-first-scored-run) names the commit, the machine and the new money limit.
+The round ran on 2026-12-17. [The results page](reasoning-loop-check-second-round-results.md) gives its outcome.
 [Issue #1142](https://github.com/inferstep/ATLAS/issues/1142). Part 5, section 5.5, Part 7, section 7.8 and Part 8, section 8.8, row 2.5c of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -172,6 +174,49 @@ The limits of the tasks are in the suite, and the harness compares each file of 
 All runs are on one machine. A dated amendment on this page names the machine before the first scored run.
 
 On a rented machine, the hidden tests never go to the machine. The rules for [the rented machine and the hidden tests](candidate-path-v1.md#the-rented-machine-and-the-hidden-tests) then apply, also the rules for the packed work folders.
+
+## Amendment before the first scored run
+
+Added on 2026-12-17 at 07:09 UTC. No scored run of this round exists at this time.
+It changes no threshold, seed, task, run order, setting, outcome, fault rule or GPU cap.
+
+**Commit.** The harness and both programs use the commit `b07a57349872c99d90ab9b8a520e33a900880c5f` of `dev`.
+The commit does not change after this amendment, also when newer code merges.
+
+**Machine.** Both arms run on one rented machine, because other tests use the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66363874, host id 79466, machine id 23867 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.205 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 06:24 UTC.
+  Both replies are equal to those of the development server.
+- The [smoke check](#start-conditions) passed on this machine at 07:05 UTC. Both programs stopped after it.
+- The times of this round are descriptive. Do not compare them with times of the development server.
+
+**Slots and masking.** `ATLAS_PARALLEL_SLOTS` is not set in both arms. So the endpoint uses the value 1, as in the first round.
+The engine has two slots, as the [fixed settings](#fixed-settings) say. Masking stays on in both arms.
+
+**Money.** The limit for all rented machines together is now 50 dollars. They used 6.38 dollars until 07:00 UTC.
+These two values replace the last two rows of the cost table in [Faults, GPU cap and result](#faults-gpu-cap-and-result).
+
+**The hidden tests stay on the development server.** The rules for
+[the rented machine and the hidden tests](candidate-path-v1.md#the-rented-machine-and-the-hidden-tests) apply:
+
+- The machine gets the 11 tasks with no hidden test and no reference solution. The fields that give a part of an answer are empty.
+- The check file on the machine tests nothing. At each point where the harness grades, it packs the work folder into the private record.
+- The SHA-256 of `suite.json` on the machine is `ec58b8ace4c9b6502eb8650ef33506d8418239529963111dcfe7021357fc802e`.
+  The smoke check compares its rows with this SHA-256.
+- After the last run, the development server opens each packed folder and runs the hidden tests on its processor.
+  It uses the registered suite, the grader image and the grading functions of the harness.
+- The [calculation](#calculation) reads the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+- No key, token or secret of the project goes to the machine. The endpoint keys are made there.
+
+Before this amendment, this method graded 66 stored work folders of the Level 1 check again. Each field that the grading writes was equal to the stored one.
 
 ## Start conditions
 

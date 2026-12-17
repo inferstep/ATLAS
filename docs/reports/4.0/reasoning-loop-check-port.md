@@ -6,7 +6,7 @@ This report uses the terms of the fit report: reply, healthy reply, visible loop
 
 The endpoint now has this check in Go, in [`services/proxy/internal/gates/reasoning_loop.go`](../../../services/proxy/internal/gates/reasoning_loop.go).
 The Go field `ReasoningLoops` of the endpoint is its switch. The switch is off.
-After its [first live test](reasoning-loop-check-gain-results.md), the check was deleted. It is on `dev` again with its switch off, for a [second test](reasoning-loop-check-second-round.md).
+After its [first live test](reasoning-loop-check-gain-results.md), the check was deleted. It came back to `dev` with its switch off, for a [second test](reasoning-loop-check-second-round-results.md).
 Only the step after a cut changed. The endpoint asks for no repair, and the client gets the cut reply with the finish reason `length`.
 The setting did not change: tail 1,000 characters, ratio 4.75, repeats 56.
 
@@ -116,8 +116,8 @@ On the evaluation server (AMD Ryzen 5 2600), one fragment took 152 microseconds.
 ## Next step
 
 The [first round](reasoning-loop-check-gain-results.md) with a live engine gave NO DIFFERENCE.
-The [second round](reasoning-loop-check-second-round.md) tests the check with the repaired step after a cut.
-The switch stays off until that round gives a measured gain. Before the release, the switch is on or the code is deleted.
+The [second round](reasoning-loop-check-second-round-results.md) tested the check with the repaired step after a cut. It also gave NO DIFFERENCE.
+The switch stays off. By the registered rule, one pull request deletes the check.
 
 ## Privacy check
 
