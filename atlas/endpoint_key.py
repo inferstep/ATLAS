@@ -54,6 +54,29 @@ def prepare_directory(directory: Path) -> None:
     _check_directory(directory)
 
 
+def write_private_file(path: Path, content: bytes, *, replace: bool) -> None:
+    """Publish content as a mode 0600 file at path. With replace=False an existing file raises FileExistsError."""
+    pending = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    temporary = Path(pending.name)
+    try:
+        with pending:
+            if stat.S_IMODE(os.fstat(pending.fileno()).st_mode) != 0o600:
+                os.fchmod(pending.fileno(), 0o600)
+            # Some filesystems accept the mode change and ignore it.
+            mode = stat.S_IMODE(os.fstat(pending.fileno()).st_mode)
+            if mode != 0o600:
+                raise PermissionError(f"{path} would get mode {oct(mode)}, not 0600. The old file is unchanged.")
+            pending.write(content)
+            pending.flush()
+            os.fsync(pending.fileno())
+        if replace:
+            os.replace(temporary, path)
+        else:
+            os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def write_key(path: Path, *, rotate: bool = False) -> None:
     """Publish a complete key. Only an explicit rotation can replace an existing key."""
     prepare_directory(path.parent)
@@ -61,22 +84,8 @@ def write_key(path: Path, *, rotate: bool = False) -> None:
         read_key(path)
         return
 
-    pending = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
-    temporary = Path(pending.name)
     try:
-        with pending:
-            if stat.S_IMODE(os.fstat(pending.fileno()).st_mode) != 0o600:
-                os.fchmod(pending.fileno(), 0o600)
-            pending.write(secrets.token_urlsafe(32).encode("ascii"))
-            pending.flush()
-            os.fsync(pending.fileno())
-        if rotate:
-            os.replace(temporary, path)
-        else:
-            # Two setups can both reach this point before either one publishes its key.
-            try:
-                os.link(temporary, path)
-            except FileExistsError:
-                read_key(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+        write_private_file(path, secrets.token_urlsafe(32).encode("ascii"), replace=rotate)
+    except FileExistsError:
+        # Two setups can both reach this point before either one publishes its key.
+        read_key(path)

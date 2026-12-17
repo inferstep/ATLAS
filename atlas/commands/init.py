@@ -34,7 +34,6 @@ import os
 import secrets as secrets_mod
 import shutil
 import sys
-import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -930,39 +929,14 @@ def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
 
     os.makedirs(secrets_dir, mode=0o700, exist_ok=True)
     token = "atlas-st-" + secrets_mod.token_urlsafe(32)
-    _replace_private_file(tok_path, token + "\n")
+    if os.path.islink(tok_path):
+        raise OSError(f"{tok_path} is a symbolic link. Remove the link, then run atlas init --rotate-token again.")
+    endpoint_key.write_private_file(Path(tok_path), f"{token}\n".encode("ascii"), replace=True)
     action = "Rotated" if getattr(args, "rotate_token", False) else "Wrote"
     _safe_print(f"  {action} {tok_path} (mode 0600) — internal service auth")
     if getattr(args, "rotate_token", False):
         _print_restart_advice()
     return tok_path
-
-
-def _replace_private_file(path: str, text: str) -> None:
-    """Put text into path with mode 0600. The old file stays whole until the new one is complete.
-
-    The text goes to a new file in the same folder. That file replaces path
-    only after it is written, closed and checked. A link at path is refused,
-    so the write never changes the file the link points to.
-    """
-    if os.path.islink(path):
-        raise OSError(f"{path} is a symbolic link. Remove the link, then run atlas init --rotate-token again.")
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
-    try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write(text)
-        mode = os.stat(tmp).st_mode & 0o777
-        if mode != 0o600:
-            raise OSError(f"{tmp} has mode {oct(mode)}, not 0600. The old file is unchanged.")
-        os.replace(tmp, path)
-    except BaseException:
-        # fdopen failing before it takes ownership leaves fd open; a close
-        # after fdopen succeeded raises OSError, which is ignored.
-        with contextlib.suppress(OSError):
-            os.close(fd)
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
 
 
 def _print_restart_advice() -> None:
