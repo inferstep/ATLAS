@@ -993,13 +993,16 @@ To get faster (but lower quality) results:
 **Symptom:** System becomes sluggish or services get OOMKilled.
 
 **Expected RAM usage:**
-- llama-server: ~8 GB (model in VRAM, minimal RAM)
+- llama-server: 2.5 to 3.8 GiB after the model load, and 7.0 GiB for a short time during the load. Measured with two slots of 32,768 tokens
+  ([host prompt cache](../reports/4.0/host-prompt-cache-memory.md), [checkpoints](../reports/4.0/prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)).
+  Four slots and a Mac are not measured.
 - geometric-lens: ~200 MB (PyTorch runtime + models)
 - v3-service: ~150 MB (no PyTorch: it parses and orchestrates)
 - sandbox: ~100 MB (base, spikes during compilation)
 - atlas-proxy: ~30 MB (Go binary)
 
-**Total:** ~500 MB RAM + 8.2 GB VRAM. If you have less than 14 GB system RAM, other services may compete for memory.
+**Total:** about 3 to 4.3 GiB of RAM after the model load and about 7.5 GiB during the load, plus 8.2 GB of VRAM.
+If you set `LLAMA_ARG_CACHE_RAM`, add its value: the launchers ship `0`, which turns the host prompt cache off. If you have less than 14 GB system RAM, other services may compete for memory.
 
 ---
 
