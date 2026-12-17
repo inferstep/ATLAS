@@ -67,6 +67,20 @@ func TestCheckedRunReplayLevel1(t *testing.T) {
 	logRuns(t, "pooled", pooledRuns)
 }
 
+// TestCheckedRunReplayNewTasks counts the client evidence of the 36 runs on the 12 new tasks of the development split.
+// docs/reports/4.0/candidate-path-v1.md has the rule of this count in its first amendment.
+func TestCheckedRunReplayNewTasks(t *testing.T) {
+	folder := os.Getenv("ATLAS_NEW_TASKS_COUNT")
+	if folder == "" {
+		t.Skip("set ATLAS_NEW_TASKS_COUNT to replay the private records of the count on the new tasks")
+	}
+	tools := openCode
+	tools.ClientRows = profiles.Compaction.ClientRows // as the endpoint sets it
+	counts, runs := replayArm(t, folder, "e136ac0fdd5a3089f614e683c888770c686a1923bf86928a0010dda9d4a634e9", tools)
+	logCounts(t, "new tasks", counts)
+	logRuns(t, "new tasks", runs)
+}
+
 // The synthetic round has four runs. The first has two turns and changes and checks shapes.py: a failed check, then a repair.
 // The second has two client sessions. The third starts with a client summary and has a false and an ungraded firing.
 // The fourth has a failed check with no repair when the call limit stops it, and its record has a grader_state.
@@ -86,15 +100,30 @@ func TestCheckedRunReplayOnSyntheticRound(t *testing.T) {
 	logCounts(t, "synthetic", got)
 
 	wantRuns := []runEvidence{
-		{SessionScript: true, ClientEnded: true, Delivered: true, LastState: None, FailedChecks: 1, Repaired: 1},
-		{ClientEnded: true, Delivered: false, LastState: None},
-		{ClientEnded: true, Delivered: false, LastState: Passed},
-		{ClientEnded: false, Delivered: false, LastState: Failed, FailedChecks: 1, Repaired: 0},
+		{Task: "task-1", SessionScript: true, ClientEnded: true, Delivered: true, LastState: None, FailedChecks: 1, Repaired: 1},
+		{Task: "task-2", ClientEnded: true, Delivered: false, LastState: None},
+		{Task: "task-3", ClientEnded: true, Delivered: false, LastState: Passed},
+		{Task: "task-4", ClientEnded: false, Delivered: false, LastState: Failed, FailedChecks: 1, Repaired: 0},
 	}
 	if !slices.Equal(runs, wantRuns) {
 		t.Fatalf("got %+v\nwant %+v", runs, wantRuns)
 	}
 	logRuns(t, "synthetic", runs)
+}
+
+// Two runs of the first task and one run of the second task count. The runs of the other tasks do not count.
+func TestTasksOfUnrepairedLosses(t *testing.T) {
+	losses := unrepairedLosses([]runEvidence{
+		{Task: "first", FailedChecks: 1},
+		{Task: "first", FailedChecks: 2, Repaired: 1},
+		{Task: "second", FailedChecks: 1},
+		{Task: "delivered", Delivered: true, FailedChecks: 1},
+		{Task: "repaired", FailedChecks: 1, Repaired: 1},
+		{Task: "no failed check"},
+	})
+	if len(losses) != 3 || taskCount(losses) != 2 {
+		t.Fatalf("got %d runs of %d tasks, want 3 runs of 2 tasks", len(losses), taskCount(losses))
+	}
 }
 
 // One run of the tests fails for a.py and b.py. Only a later pass of both files repairs that failed check.
@@ -195,8 +224,9 @@ type workRecord struct {
 
 // runEvidence is what one run shows: its delivery, the checked state at its last work request and its failed checks.
 type runEvidence struct {
-	SessionScript bool // the task has more than one user message, and the state covers only the last one
-	ClientEnded   bool // without this, the last client result can be missing
+	Task          string // private in a real round: a log gives only the number of tasks
+	SessionScript bool   // the task has more than one user message, and the state covers only the last one
+	ClientEnded   bool   // without this, the last client result can be missing
 	Delivered     bool
 	LastState     State
 	FailedChecks  int
@@ -218,17 +248,19 @@ func replayArm(t *testing.T, folder, runsSHA string, tools Tools) (replayCounts,
 	var runs []runEvidence
 	for _, line := range bytes.Split(bytes.TrimSpace(manifest), []byte("\n")) {
 		var run struct {
+			Task         string `json:"task"`
 			RequestsFile string `json:"requests_file"`
 			Messages     int    `json:"messages"`
 			Stop         string `json:"stop"`
 			Status       string `json:"status"`
 			Grade        string `json:"grade"`
 		}
-		if err := json.Unmarshal(line, &run); err != nil || !filepath.IsLocal(run.RequestsFile) {
+		if err := json.Unmarshal(line, &run); err != nil || run.Task == "" || !filepath.IsLocal(run.RequestsFile) {
 			t.Fatal("invalid run row")
 		}
 		work := readWork(t, filepath.Join(folder, run.RequestsFile))
 		evidence := runEvidence{
+			Task:          run.Task,
 			SessionScript: run.Messages > 1,
 			ClientEnded:   run.Stop == "client_ended",
 			Delivered:     run.Status == "ok" && run.Grade == "pass", // delivered() in scripts/eval/phase0_compare.py
@@ -488,11 +520,24 @@ func logFailedChecks(t *testing.T, label string, runs []runEvidence) {
 	t.Logf("%s: delivered runs with each failed check repaired %s", label, share(len(where(allRepaired, isDelivered)), len(allRepaired)))
 	t.Logf("%s: delivered runs with a failed check not repaired %s", label, share(len(where(notRepaired, isDelivered)), len(notRepaired)))
 
-	undelivered := where(runs, func(r runEvidence) bool { return !r.Delivered })
-	gain := where(undelivered, func(r runEvidence) bool { return r.Repaired < r.FailedChecks })
-	endFailed := where(undelivered, func(r runEvidence) bool { return r.LastState == Failed })
+	gain := unrepairedLosses(runs)
+	endFailed := where(runs, func(r runEvidence) bool { return !r.Delivered && r.LastState == Failed })
 	t.Logf("%s: largest gain, runs not delivered with a failed check not repaired %s", label, share(len(gain), len(runs)))
+	t.Logf("%s: different tasks of these runs %d", label, taskCount(gain))
 	t.Logf("%s: runs not delivered with the last state failed %s", label, share(len(endFailed), len(runs)))
+}
+
+// unrepairedLosses gives the runs that are not delivered and have a failed check with no repair.
+func unrepairedLosses(runs []runEvidence) []runEvidence {
+	return where(runs, func(r runEvidence) bool { return !r.Delivered && r.Repaired < r.FailedChecks })
+}
+
+func taskCount(runs []runEvidence) int {
+	tasks := map[string]bool{}
+	for _, run := range runs {
+		tasks[run.Task] = true
+	}
+	return len(tasks)
 }
 
 func isDelivered(run runEvidence) bool { return run.Delivered }
