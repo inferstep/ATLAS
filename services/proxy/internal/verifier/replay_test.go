@@ -100,10 +100,10 @@ func TestCheckedRunReplayOnSyntheticRound(t *testing.T) {
 	logCounts(t, "synthetic", got)
 
 	wantRuns := []runEvidence{
-		{Task: "task-1", SessionScript: true, ClientEnded: true, Delivered: true, LastState: None, FailedChecks: 1, Repaired: 1},
-		{Task: "task-2", ClientEnded: true, Delivered: false, LastState: None},
-		{Task: "task-3", ClientEnded: true, Delivered: false, LastState: Passed},
-		{Task: "task-4", ClientEnded: false, Delivered: false, LastState: Failed, FailedChecks: 1, Repaired: 0},
+		{Task: "task-1", SessionScript: true, ClientEnded: true, Stop: "client_ended", Status: "ok", Delivered: true, LastState: None, FailedChecks: 1, Repaired: 1},
+		{Task: "task-2", ClientEnded: true, Stop: "client_ended", Status: "ok", Delivered: false, LastState: None},
+		{Task: "task-3", ClientEnded: true, Stop: "client_ended", Status: "infra_error", Delivered: false, LastState: Passed},
+		{Task: "task-4", ClientEnded: false, Stop: "call_limit", Status: "ok", Delivered: false, LastState: Failed, FailedChecks: 1, Repaired: 0},
 	}
 	if !slices.Equal(runs, wantRuns) {
 		t.Fatalf("got %+v\nwant %+v", runs, wantRuns)
@@ -227,10 +227,24 @@ type runEvidence struct {
 	Task          string // private in a real round: a log gives only the number of tasks
 	SessionScript bool   // the task has more than one user message, and the state covers only the last one
 	ClientEnded   bool   // without this, the last client result can be missing
+	Stop          string // what ended the run: the client or a limit
+	Status        string // "ok", or an error of the client or the harness
+	GraderState   string // the result of the hidden tests at the end of the run
 	Delivered     bool
 	LastState     State
 	FailedChecks  int
-	Repaired      int // the failed checks whose files all pass a later check of the same turn
+	Repaired      int          // the failed checks whose files all pass a later check of the same turn
+	Missed        missedCounts // the missed failures (lost_runs_test.go)
+	OpenMissed    missedCounts // the missed failures that no later run of the same turn closed
+}
+
+// addTurn adds the failed checks and the missed failures of one turn. The messages are those of its last work request.
+func (e *runEvidence) addTurn(messages []openai.Message, tools Tools) {
+	e.FailedChecks += len(FailedChecks(messages, tools))
+	e.Repaired += repairedChecks(messages, tools)
+	missed, open := missedFailures(messages, tools)
+	e.Missed.add(missed)
+	e.OpenMissed.add(open)
 }
 
 // replayArm reads one arm folder: runs.jsonl and the request files that it names. It counts the requests
@@ -254,6 +268,7 @@ func replayArm(t *testing.T, folder, runsSHA string, tools Tools) (replayCounts,
 			Stop         string `json:"stop"`
 			Status       string `json:"status"`
 			Grade        string `json:"grade"`
+			GraderState  string `json:"grader_state"`
 		}
 		if err := json.Unmarshal(line, &run); err != nil || run.Task == "" || !filepath.IsLocal(run.RequestsFile) {
 			t.Fatal("invalid run row")
@@ -263,12 +278,14 @@ func replayArm(t *testing.T, folder, runsSHA string, tools Tools) (replayCounts,
 			Task:          run.Task,
 			SessionScript: run.Messages > 1,
 			ClientEnded:   run.Stop == "client_ended",
+			Stop:          run.Stop,
+			Status:        run.Status,
+			GraderState:   run.GraderState,
 			Delivered:     run.Status == "ok" && run.Grade == "pass", // delivered() in scripts/eval/phase0_compare.py
 			LastState:     CheckedState(work[len(work)-1].Body.Messages, tools),
 		}
 		for _, messages := range lastOfEachTurn(work, tools) {
-			evidence.FailedChecks += len(FailedChecks(messages, tools))
-			evidence.Repaired += repairedChecks(messages, tools)
+			evidence.addTurn(messages, tools)
 		}
 		runs = append(runs, evidence)
 		if sessionCount(work) > 1 {
