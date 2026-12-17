@@ -414,6 +414,13 @@ def dicts(value) -> list:
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
 
+def gpu_seconds(records: list) -> float:
+    """The seconds in which the engine worked on the model calls of a run. Only a model call has a
+    "call" number, so a client request that contains model calls does not count again.
+    A door sends one model call at a time, so these times do not overlap."""
+    return round(sum(r.get("elapsed_s", 0) for r in records if "call" in r), 3)
+
+
 def refusal_reply(stream: bool) -> tuple:
     """(content type, body) of the reply to a refused request: a short final
     text with no tool call, so that the client ends its turn."""
