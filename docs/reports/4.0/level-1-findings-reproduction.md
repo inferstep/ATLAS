@@ -259,8 +259,8 @@ One term of the report is not exact. It says that the client ends each delivered
 | Number of the first correct call, median | 4 | 4 | 5 | 5 | 5 | 15.5 |
 | Work calls after it, median | 4 | 4 | 4 | 6 | 6 | 4 |
 
-- So the range for the time of the state is 33 % to 43 % on the first tasks and 6 % to 7 % on the new tasks.
-- On the first tasks, the calls after the first correct call are shell commands (37 %), reading (29 %), no tool (23 %), a file change (11 %) and other tools (1 %).
+- With both times of the state, the range is 33.5 % to 42.9 % on the first tasks. On the new tasks it is 6.2 % to 7.0 %.
+- On the first tasks, 37 % of the calls after the first correct call are shell commands and 29 % read. 23 % use no tool, 11 % change a file and 1 % use another tool.
 - In the Level 1 check, 1 bare run and 2 endpoint runs lost correct work at some time. One run in each arm also ended wrong. No other run lost correct work.
 
 **Rules Q and T** have their own section: [The replays of rules Q and T](#the-replays-of-rules-q-and-t).
@@ -309,9 +309,10 @@ Two or three different seeds give 75 % and 79 % (bare engine), 65 % and 71 % (en
 
 - The size of the task separates the runs at each time of the state after the reply: 73 of 73, 0 of 155 and 0 of 127 with `grade`.
 - With `grade`, no medium or long first change is correct. So no signal can separate the runs inside these sizes, also on the new tasks.
-- One reply later, the halves by the reasoning of the first change are 4 of 64 against 29 of 63 on long tasks, and 43 of 78 against 45 of 77 on medium tasks.
+- One reply later, the halves by the length of the reasoning differ on long tasks: 4 of 64 against 29 of 63. On medium tasks they are 43 of 78 and 45 of 77.
   The report has 3 of 65 against 29 of 62, and 53 % against 58 %. The half with little reasoning holds runs of 8 long tasks, and the other half also. So the task can be the cause.
-- One reply later, the halves by the number of work calls before the first change are 21 of 73 against 12 of 54 on long tasks, and 45 of 79 against 43 of 76 on medium tasks.
+- The halves by the number of work calls before the first change are 21 of 73 and 12 of 54 on long tasks, one reply later.
+  On medium tasks they are 45 of 79 and 43 of 76.
 - The state of a check at a claim comes from the [client evidence count](client-evidence-count.md). This page does not count it again.
 
 ### Finding 5: cut replies
@@ -347,7 +348,7 @@ Two or three different seeds give 75 % and 79 % (bare engine), 65 % and 71 % (en
 | Exact repeats, share | 14.0 % | 11.5 % | 11.0 % | 10.6 % | 10.6 % | 5.2 % |
 | Exact repeats in delivered runs, share | 0.9 % | 3.6 % | 1.3 % | 4.3 % | 3.0 % | 6.6 % |
 
-- The report gives about 25 calls, 10 % with a change, 39 % to 51 % that only read, and 10 % to 16 % repeats against 1 % to 5 %. These ranges are for the first tasks only.
+- The report gives about 25 calls, 10 % with a change and 39 % to 51 % that only read. It gives 10 % to 16 % repeats against 1 % to 5 %. These ranges are for the first tasks only.
 - On the new tasks, delivered runs have as many repeats as the runs that a limit ended. There, a repeat is no sign of a lost run.
 - The 41 runs of the first tasks come from 13 tasks, and the 15 runs of the new tasks come from 7 tasks.
 
@@ -393,12 +394,12 @@ So it gives 7 deliveries when the stop ends the run, and 18 when it ends the wor
 
 - Rule Q recovers 25 runs of the first tasks, from 6 tasks. Their work was correct, and the run then ended with no delivery.
 - Rule Q recovers 5 runs of the new tasks, from 3 tasks. Rule T recovers 3 of them, from 2 tasks.
-- On the first tasks, rule Q uses 30 % less GPU time when the stop ends the run, and 27 % less when it ends the work on the message.
+- On the first tasks, rule Q uses 30 % less GPU time when the stop ends the run. It uses 27 % less when the stop ends the work on the message.
 - On the new tasks, rule Q uses 51 % and 19 % less GPU time. Rule T uses 46 % and 19 % less.
 
 ### Regressions
 
-- When the stop ends the run, rule Q harms 19 runs of the first tasks, from 4 tasks, and 12 runs of the new tasks, from 6 tasks.
+- When the stop ends the run, rule Q harms 19 runs of the first tasks (4 tasks) and 12 runs of the new tasks (6 tasks).
   Rule T harms 11 runs of the new tasks, from 5 tasks.
 - When the stop ends only the work on the message, rule Q harms 4 runs of the first tasks (3 tasks) and 1 run of the new tasks. Rule T harms no run.
 - When the stop ends the run, rule Q fires on wrong work in 136 of 268 runs of the first tasks and in 28 of 35 runs of the new tasks.
@@ -418,7 +419,7 @@ So it gives 7 deliveries when the stop ends the run, and 18 when it ends the wor
 | T, ends the message | new tasks, 36 runs | +3 | 0 to +8 | -26 % to -13 % | 9 |
 
 - For the runs "result not known", the replay leaves out a call that changes a file. The table counts them with the states of the records, so the numbers of the second reading can be too high.
-- Few tasks carry each number. The five arms of the first tasks share 24 tasks, and the masking test uses 8 tasks that were selected because the endpoint lost on them.
+- Few tasks carry each number. The five arms of the first tasks share 24 tasks. The masking test uses 8 of them, selected because the endpoint lost on them.
 - The intervals do not include the effect of a stop on the next steps of the client and the model.
 
 ## Each difference and its cause
