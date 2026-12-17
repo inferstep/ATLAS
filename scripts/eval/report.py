@@ -79,19 +79,30 @@ def _phase0_group(rows: list) -> dict:
     counts = grade_counts(r["grader_state"] for r in rows)
     valid = [r for r in rows if r["status"] == "ok"]
     checked = [r for r in valid if r["grader_state"] in CONCLUSIVE and r["grade"] != "unverified"]
+    delivered = sum(r["grade"] == PASS for r in checked)
     return {
         "runs": len(rows), **counts,
         "not_valid": len(rows) - len(valid),
         "final_check_errors": counts["indeterminate"],
         "false_completed": sum(r["stop"] == "client_ended" and r["grader_state"] == GraderState.FAIL for r in rows),
         "check_errors_of_all_checks": sum(r["grader_errors"] for r in rows),
-        "delivered": _rate(sum(r["grade"] == PASS for r in checked), len(checked)),
+        "delivered": _rate(delivered, len(checked)),
+        **_compute(rows, delivered),
         "check_passed_not_delivered": sum(r["grader_state"] == GraderState.PASS and r["grade"] != PASS for r in checked),
         "endings_of_runs_not_delivered": dict(Counter(r["stop"] for r in checked if r["grade"] != PASS)),
         "tasks_whose_repeats_disagree": _disagreeing_tasks(checked, "grade"),
         "delivered_by_kind": _by_kind(checked, "grade", PASS),
         "obligations_met": _obligations(checked),
     }
+
+
+def _compute(rows: list, delivered: int) -> dict:
+    """The compute of all runs, also of the runs that are not valid. A row from before `gpu_s` makes it unknown."""
+    if any("gpu_s" not in r for r in rows):
+        return {"generated_tokens": None, "gpu_hours": None, "delivered_per_gpu_hour": None}
+    gpu_hours = sum(r["gpu_s"] for r in rows) / 3600
+    return {"generated_tokens": sum(r["generated_tokens"] for r in rows), "gpu_hours": round(gpu_hours, 4),
+            "delivered_per_gpu_hour": round(delivered / gpu_hours, 4) if gpu_hours else None}
 
 
 def _obligations(rows: list) -> dict:
