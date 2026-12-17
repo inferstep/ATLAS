@@ -793,6 +793,7 @@ The count does not establish why a run was lost.
 - The endpoint never connects a `.go` file to a run. So a failed run after a change of only `.go` files is a missed failure.
 - Class f also holds a run whose later check passed, if the endpoint connected that check to no changed file.
 - The candidate step can also act on the first reply of a turn. That form needs no failed check, and N does not count it.
+  Added 2026-12-17: [the count of the early rule](early-rule-count.md) gives the numbers of that form.
 - The same runs gave the idea for this count and its numbers. A later repair needs new seeds.
 
 The log of the count stays private with the records. Its SHA-256 is `98854ff63c1f9747505413dcf55e699240520a7b0d67d714c8a44e1a67d22ae0`.

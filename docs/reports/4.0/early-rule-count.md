@@ -2,6 +2,17 @@
 
 Date 2026-12-17. Issues #1192 and #1196. Part 3c, section 3c.8.
 
+**How often does the early rule fire? Rarely.** It fires on 8 of the 529 changes of the four inputs.
+That is 1 of 138 in the Level 1 check, 2 of 135 with masking on, 1 of 126 with masking off and 4 of 130 in the new tasks.
+
+**Is the change wrong then? Yes, in all 8 cases.** But most changes are wrong at that moment also when the rule does not fire.
+Eight cases describe cases and show no rate.
+
+**Can the early rule act on enough lost runs? No: N is 3, and the limit is 4.**
+A test of the rule as it is could not show a gain. The result is one task below the limit.
+
+No switch changes. `ATLAS_CANDIDATES` stays off, and V1 stays "Not tested". The [result](#result) has the numbers.
+
 ## Registration
 
 This section was written before a program of this count read a private record. Its rules do not change after a total is seen.
@@ -124,3 +135,108 @@ Three more numbers decide nothing:
 - The early rule reads only Python. The parse check uses the Python version that runs the count.
 - N says where the step can act. It does not say what V3 would repair.
 - The candidate step was off. A replaced reply would change the later requests of the run.
+
+## Result
+
+The registration and the two programs are commit `ca04dc8d1b6dc8435670003b65de3528b5c245e8`.
+The first run of a program on a private record started later, on 2026-12-17 at 18:35:13 UTC. No fault stopped a program, and each program ran one time.
+
+| Output, private with the records | Start (UTC) | SHA-256 |
+| --- | --- | --- |
+| The changes with their V3 requests | 18:35:13 | `dcf52925c2de1ba0065077281b12e294fc9c1d08419b21dc48a8d4045316a71e` |
+| The groups and reasons, from `rule` | 18:35:59 | `cce1bc5b44a4b01c04a2011ac5c7edc45195e85cc1a7473228ed640cee689681` |
+| The totals, from `states` | 18:36:08 | `6274186be2b043a083c1de2b071b60fb38f8397686a3420839db17fbcec6e80b` |
+
+The count used Python 3.13.13.
+
+### The changes and their groups
+
+The numbers of changes are the same as those of the plan session: 138, 135, 126 and 130. No withheld reply held a change that the reader can read.
+
+| Input | Changes | Runs with a change | Tasks | Left out: no reply | Left out: withheld | Left out: not readable |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check | 138 | 70 of 72 | 24 | 22 | 10 | 0 |
+| Masking on | 135 | 72 of 72 | 8 | 4 | 13 | 0 |
+| Masking off | 126 | 71 of 72 | 8 | 6 | 11 | 0 |
+| New tasks | 130 | 36 of 36 | 12 | 16 | 9 | 0 |
+
+| Input | Changes | a, no request | b, after a failed check | c, not Python | d, not hard | e, the rule fires | Sum |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check | First | 7 | 0 | 0 | 63 | **0** | 70 |
+| | Later | 8 | 12 | 0 | 47 | **1** | 68 |
+| Masking on | First | 6 | 0 | 0 | 65 | **1** | 72 |
+| | Later | 11 | 2 | 0 | 49 | **1** | 63 |
+| Masking off | First | 6 | 0 | 0 | 65 | **0** | 71 |
+| | Later | 10 | 1 | 0 | 43 | **1** | 55 |
+| New tasks | First | 5 | 0 | 0 | 28 | **3** | 36 |
+| | Later | 18 | 1 | 0 | 74 | **1** | 94 |
+
+The 12 changes of group b and the 1 of group e agree with the replay of 2026-12-16: 13 requests with a model call, 1 of them for a first reply.
+
+| Input | Changes | Lost top-level name | Parse check | Known input or screen error | Name check |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Level 1 check | First | 0 | 0 | 0 | 0 |
+| | Later | 1 | 0 | 0 | 0 |
+| Masking on | First | 0 | 1 | 0 | 0 |
+| | Later | 1 | 0 | 0 | 0 |
+| Masking off | First | 0 | 0 | 0 | 0 |
+| | Later | 1 | 0 | 0 | 0 |
+| New tasks | First | 3 | 0 | 0 | 0 |
+| | Later | 1 | 0 | 0 | 0 |
+
+### What the rule finds
+
+In no input does the rule fire on 10 changes or in 4 tasks. So this page gives counts and no percentage. The counts describe cases and show no rate.
+A cell with two numbers gives the main definition of wrong first and the second definition after it. Each change has a conclusive state.
+
+| Input | Changes | All | Wrong, all changes (baseline) | The rule fires | The rule fires, wrong | Wrong, and the rule does not fire |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check | First | 70 | 48 / 48 | 0 | 0 / 0 | 48 / 48 |
+| | Later | 68 | 32 / 34 | 1 | 1 / 1 | 31 / 33 |
+| Masking on | First | 72 | 65 / 65 | 1 | 1 / 1 | 64 / 64 |
+| | Later | 63 | 29 / 31 | 1 | 1 / 1 | 28 / 30 |
+| Masking off | First | 71 | 64 / 64 | 0 | 0 / 0 | 64 / 64 |
+| | Later | 55 | 21 / 25 | 1 | 1 / 1 | 20 / 24 |
+| New tasks | First | 36 | 36 / 36 | 3 | 3 / 3 | 33 / 33 |
+| | Later | 94 | 31 / 79 | 1 | 1 / 1 | 30 / 78 |
+
+Each of the 36 first changes of the new tasks is wrong. So the three firings there do not show that the rule selects wrong changes.
+
+### What it costs
+
+The rule never fires on a change that is not wrong, by both definitions. So it would ask for no model call on correct work in these runs.
+With only 8 firings, this does not show that the cost is zero in other runs.
+
+### Uncertainty
+
+| Input | The rule fires: changes | Runs | Tasks | Wrong without a firing, main definition: changes | Runs | Tasks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check | 1 | 1 | 1 | 79 | 50 | 18 |
+| Masking on | 2 | 2 | 2 | 92 | 65 | 8 |
+| Masking off | 1 | 1 | 1 | 84 | 64 | 8 |
+| New tasks | 4 | 4 | 2 | 63 | 35 | 12 |
+
+Changes of the same run and runs of the same task are not independent. The masking arms use 8 of the 24 tasks of the Level 1 check again.
+Three of the four firings in the new tasks are first changes of one task.
+
+### The deciding number
+
+| Number of different tasks | Level 1 check and new tasks | All four inputs |
+| --- | ---: | ---: |
+| **N: a lost run with failed hidden tests in which the rule fires** | **3** | 5 |
+| Any lost run in which the rule fires | 3 | 5 |
+| Any lost run with a change of group b or group e | 5 | 7 |
+
+The Level 1 check has 34 lost runs, and 24 of them have the status `ok` and failed hidden tests. The new tasks have 21 and 16.
+Each masking arm has 35 and 25.
+
+**Answer by the registered rule: N is less than 4.** The present early rule cannot act on enough lost runs. A test of the rule as it is could not show a gain.
+
+### What this shows
+
+- **Observations.** The rule fires on 8 of 529 changes: 7 for a lost top-level name and 1 for the parse check. All 8 changes are wrong.
+  Most of the wrong changes get no firing.
+- **Hypotheses.** The hypothesis before the count said that the rule fires rarely. The count agrees with that part.
+  It does not test the reason, the logic of valid code, because it did not read why a hidden test failed.
+  Some wrong first changes can be correct first steps of a larger task.
+- **Established causes.** None. The count does not show why a change is wrong, and it does not show what V3 would repair.
