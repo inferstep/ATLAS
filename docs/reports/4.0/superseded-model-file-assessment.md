@@ -258,7 +258,11 @@ The turn verifier and the scratch sandbox are not switches of that file. No row 
 
 ### Recount on the selected file, 2026-12-16
 
-The recount ran once on 2026-12-16, after 23:30 UTC. It used the scored records of arms A and B of the round on the selected file. No GPU booking and no registered run was active. The replay did not stop early, and it needed no retry.
+The recount ran once on 2026-12-16, from about 23:32 to 23:34 UTC. It used the scored records of arms A and B of the round [level-1-check-results.md](level-1-check-results.md), 72 runs for each arm, on the selected file.
+
+A GPU booking for the owner's personal model was active from 21:29 to 23:45 UTC. This departs from the conduct rule in [scratch-sandbox-review.md](scratch-sandbox-review.md). That rule allows the replay only when no booking and no registered run is active. No experiment booking and no registered run was active.
+
+The counts show no effect of the booking. The replay uses the CPU only. No run ended with the reason time limit. The longest run took 172 ms, against a limit of 15 s per run. The replay did not stop early, and it needed no retry.
 
 Provenance:
 
@@ -291,8 +295,8 @@ No run contributes a lower-bound real fault. The stored table counts 0 runs.
 
 The rule for both arms together, with N = 234 parsing writes:
 
-- Favorable reading: 10 × 1 = 10, which is less than 234. It fails.
-- Unfavorable reading: 10 × 0 = 0, which is less than 234. It fails.
+- Favorable reading: 10 × 1 = 10, which is less than 234. The first condition fails. The second condition holds: 1 real fault is more than 0 false refusals.
+- Unfavorable reading: 10 × 0 = 0, which is less than 234. The first condition fails. The second condition also fails: 0 real faults is not more than 10 false refusals.
 
 The favorable reading fails. This confirms the existing recommendation for these records: alternative B with a parse check that runs no code. The unfavorable reading does not pass, so no decision goes to Isaac.
 
@@ -308,9 +312,8 @@ The observed rates changed. The records differ in more than the model file. Thes
 Reproduction, with placeholders for private locations:
 
 ```bash
-# 1. Start the container with the run flags of "Run it again" in scratch-sandbox-review.md.
+# 1. Start the container with the docker run command of "Run it again" in scratch-sandbox-review.md.
 #    Use the image by digest: sha256:01188b86bb84c39348da5f456d1dd2ae12fd659a0efbb215d6e2daa50ce109a1
-docker start <container>
 
 # 2. Replay from the checkout root at the replay commit.
 python3 scripts/research/scratch_check_replay.py --container <container> --results <new private result file> \
