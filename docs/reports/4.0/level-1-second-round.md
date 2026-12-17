@@ -1,6 +1,7 @@
 # Registration of the second round of the Level 1 check
 
 Registered on 2026-12-17, before the first run. This page holds no result.
+Changed on 2026-12-17 at 06:02 UTC, before the first scored run: [the amendment](#amendment-before-the-first-scored-run) names the commit and the machine, and it corrects one validity check.
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 5, sections 5.5 and 5.8, and Part 8, section 8.2 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -154,6 +155,57 @@ The two runs of a task and a seed are a **pair**. Finish a pair before you start
 
 Start a new pair only when the booking or the rental has at least 30 minutes left.
 
+## Amendment before the first scored run
+
+Added on 2026-12-17 at 06:02 UTC. No scored run of this round exists at this time.
+It changes no limit, seed, run order, setting, outcome, fault rule or cap.
+
+**Commit.** The harness and the endpoint use the commit `1db62c47f503fa6c0e9ccf269f3c144f95c42aff` of `dev`.
+No later commit of `dev` changes the code of `services/proxy`, so the [table of the changes](#differences-from-the-first-round) is complete.
+The commit does not change after this amendment.
+
+**Validity check.** One sentence about the saved turns of arm B in [Validity checks](#validity-checks) has a new text. The sentence after it stays.
+
+- Old text: "A run that a second fault stopped before its first reply can have no saved turn."
+- New text: "A run of arm B that ended before its first reply and counts as not delivered by the fault rules can have no saved turn that the check finds."
+- Reason: the check finds a saved turn by the request identifier in the stored reply.
+  When the engine is not available, the endpoint makes a 502 reply itself, and this reply has no request identifier.
+  The fault rules can count such a run as not delivered. With the old text, that one run could give No result.
+
+**Machine.** Both arms run on one rented machine, because other tests use the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66359007, host id 120071, machine id 21018 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.219 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 05:47 UTC.
+  Both replies are equal to those of the development server.
+- The preflight pair ran on this machine. Each of the 3 engine requests of arm B with tools names slot 0.
+  In both arms, the client ended after three replies that each used all 4,096 output tokens. This is a result of the model and not a fault.
+- The times of this round are descriptive. Do not compare them with times of the development server.
+- A booking on this machine is one start of the booking script with 120 minutes. The stop signal comes at the end of these minutes.
+  The time of each booking counts against the GPU cap of 24 hours.
+- If the machine is lost after the first scored run, the round does not continue on a different machine before a new dated amendment.
+
+**The hidden tests stay on the development server.** The rules for
+[the rented machine and the hidden tests](candidate-path-v1.md#the-rented-machine-and-the-hidden-tests) apply:
+
+- The machine gets the 24 tasks with no hidden test and no reference solution. The fields that give a part of an answer are empty.
+- The check file on the machine tests nothing. At each point where the harness grades, it packs the work folder into the private record.
+- The SHA-256 of `suite.json` on the machine is `e4e2f4656ab3d6b5a56ef6a1595ece6dcbbb664b4dd254f4de9807288908c1b2`.
+- After the last run, the development server opens each packed folder and runs the hidden tests on its processor.
+  It uses the registered suite, the grader image and the grading functions of the harness.
+- The [validity checks](#validity-checks) and the [calculation](#calculation) read the rows that the development server graded.
+  These rows have the SHA-256 of the registered suite.
+- No key, token or secret of the project goes to the machine. The endpoint keys are made there.
+  The data is deleted before the machine is destroyed, after a checked copy of the records is on the development server.
+
+Before this amendment, this method graded the 144 stored work folders of the first round again. Each field that the grading writes was equal to the stored one.
+
 ## Start conditions
 
 Do not start a scored run before all of these points are true:
@@ -204,7 +256,8 @@ Do these checks after the last run and before the calculation. If one of them fa
 
 A command that cannot read a file gives no answer, also when it prints 0. Correct the cause and do the command again. If the file is lost, the check fails.
 A closed turn has no `open-turn` file, so an absent `open-turn` file is normal.
-A run that a second fault stopped before its first reply can have no saved turn. It does not fail the check, and the result page names its cause.
+A run of arm B that ended before its first reply and counts as not delivered by the fault rules can have no saved turn that the check finds.
+It does not fail the check, and the result page names its cause.
 
 `COMMIT` is the commit in the private round record. These commands show no grade:
 
