@@ -117,9 +117,10 @@ In S6 the calls of the two sessions overlap in time, so the two sums together ar
 - In S5, turns 2 and 3 of the two sessions used 61,143 to 61,732 ms for their prompts in one run. In S6 they used 5,515 to 5,629 ms.
 - In S5, the first turn of the second session waited 39,016 to 40,289 ms. Each later call waited 17,022 to 37,281 ms.
 - In S6, no call waited more than 1,856 ms.
-- In S6, the decoding of the same first replies of 1,024 tokens was slower: 28,639 to 43,531 ms, beside 23,120 to 23,387 ms in S5.
+- Each first reply had 1,024 tokens. In S6, its decoding was slower: 28,639 to 43,531 ms, beside 23,120 to 23,387 ms in S5.
   The prompt time of the first turn of B was also longer, 31,912 to 33,406 ms. The two first turns ran at the same time.
-- The engine log has one warning: `failed to mlock 582074368-byte buffer`. The earlier slot runs had the same kind of warning.
+- The engine log has the warning `failed to mlock 582074368-byte buffer`: the engine could not lock this buffer in host memory.
+  The earlier slot runs had the same kind of warning.
 
 ### Established
 
