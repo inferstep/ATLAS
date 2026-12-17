@@ -1,4 +1,4 @@
-"""The installer keeps a setting that the user wrote with `export` in front of it in .env."""
+"""The installer keeps the settings that the user wrote in .env."""
 import os
 import shutil
 import subprocess
@@ -14,7 +14,7 @@ def run_ensure_repo_and_env(folder, release=""):
     script = (
         LOGS
         + "log_step() { :; }\nload_checkout_steps() { :; }\n"
-        + function("strip_export_from_env")
+        + function("prepare_env_file")
         + function("ensure_repo_and_env")
         + "ensure_repo_and_env\n"
     )
@@ -85,6 +85,20 @@ def test_export_inside_a_quoted_multi_line_value_stays(tmp_path):
         "export MY_VAR=1\n"
         "last line'\n"
         "ATLAS_CTX_SIZE=32768\n")
+
+
+def test_last_setting_without_a_line_end_stays(tmp_path):
+    (tmp_path / "docker-compose.yml").touch()
+    (tmp_path / "services" / "proxy").mkdir(parents=True)
+    (tmp_path / ".env.example").write_text("ATLAS_CTX_SIZE=65536\nCOMPOSE_PROFILES=reference-client\n")
+    (tmp_path / ".env").write_text("ATLAS_CTX_SIZE=32768")
+
+    run_ensure_repo_and_env(tmp_path, release="v4.0.0")
+
+    assert (tmp_path / ".env").read_text() == (
+        "ATLAS_CTX_SIZE=32768\n"
+        "COMPOSE_PROFILES=reference-client\n"
+        "ATLAS_IMAGE_TAG=4.0.0\n")
 
 
 def test_env_that_needs_no_change_is_not_written_into_a_read_only_folder(tmp_path):
