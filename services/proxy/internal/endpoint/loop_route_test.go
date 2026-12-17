@@ -565,7 +565,8 @@ func TestReasoningLoopSwitchOnGivesTheCutReplyToTheClient(t *testing.T) {
 	if thinking == "" || !strings.HasPrefix(reasoningLoop, thinking) {
 		t.Fatalf("the thinking text is not the start of the loop text: %q", thinking)
 	}
-	// The endpoint read the role frame, then one frame for each word.
+	// The endpoint counts one chunk for each word of the client and one for the word on which the check fired.
+	// The client does not get that last word.
 	chunks := 1 + len(strings.Fields(thinking))
 	if got.usage == nil || got.usage.PromptTokens != 0 || got.usage.CompletionTokens != chunks {
 		t.Fatalf("got usage %+v, want 0 prompt tokens and %d completion tokens", got.usage, chunks)
