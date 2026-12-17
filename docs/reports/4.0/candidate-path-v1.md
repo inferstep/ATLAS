@@ -2,7 +2,9 @@
 
 Registered on 2026-12-16, before the first run. This page holds no result.
 **State on 2026-12-16:** the [stop rule before a rental](#stop-rule-before-a-rental) gives a no. V1 does not start now.
-**State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks. The count decides if V1 can start. It has no result yet.
+**State on 2026-12-17:** the [amendment](#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) registers a count on 12 new tasks.
+The [result](#result-of-the-count) is 2 tasks, and the rule needs 4.
+The answer is no: no machine is rented, and V1 is not tested. The numbers go to Isaac.
 [Issue #1192](https://github.com/inferstep/ATLAS/issues/1192) has the candidate step. [Issue #1196](https://github.com/inferstep/ATLAS/issues/1196) has the V3 stages and this experiment.
 Part 3a, section 3a.4, Part 5, section 5.5 and Part 7, section 7.8 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
@@ -575,3 +577,56 @@ No other threshold or cap changes, and the number of machines does not change.
 | [Cost](#cost), used by earlier rentals | 3.05 dollars, and a plan of at most about 4.5 for the masking test | 5.84 dollars with the masking test |
 | [Cost](#cost), limit for all rented machines together | 25 dollars | 50 dollars |
 | [Calculation](#calculation), for the test over 36 tasks | 72 runs, 24 tasks and 3 seeds for each arm | 108 runs, 36 tasks and 3 seeds for each arm |
+
+### Result of the count
+
+Added on 2026-12-17, after the last run. The sections above did not change after the first run, apart from the state line at the top.
+
+| Value | 24 first tasks | 12 new tasks |
+| --- | ---: | ---: |
+| Runs of arm OFF | 72 | 36 |
+| Delivered runs | 38 | 15 |
+| Undelivered runs | 34 | 21 |
+| Runs with a failed check | 5 | 2 |
+| Failed checks | 8 | 2 |
+| Repaired checks | 7 | 0 |
+| Undelivered runs that have a failed check with no repair | 1 | 1 |
+| **Tasks that count** | **1** | **1** |
+
+The numbers of the 24 first tasks are from the endpoint arm of the Level 1 check.
+The changed test read its stored records again and gave the same numbers as before.
+
+**The sum is 2. The rule needs 4, so the answer is no.** No machine is rented, V1 is not tested, and the numbers go to Isaac.
+
+What the number shows and does not show:
+
+- On the new tasks, 20 of the 21 undelivered runs had no failed check. So the client evidence gave no failure that the candidate step could use in these runs.
+- In the other run with a failed check with no repair, the hidden tests passed. The step could not gain a delivery there.
+- In 17 of the 36 runs, a `pytest` command could not import a module, and the endpoint did not count it as a failed check.
+  In each of these runs, the last `pytest` result was a pass. So these commands add no task to the count. This look at the records was not registered, and it came after the count.
+- The count does not measure the candidate step. It does not show what a different source of evidence can give.
+
+**Order of the events.** The commit of the amendment is `6be2ff4d90f55639b6c446d4b3cb76b6bad88e61`, of 2026-12-17 at 03:07:28 UTC.
+The first scored run started on 2026-12-17 at 09:00:46 UTC. The last booking ended at 11:52:06 UTC, and the calculation ran one time after it.
+
+| Booking | Start on 2026-12-17 (UTC) | Seconds | Completed runs |
+| --- | --- | ---: | ---: |
+| Preflight, `gpu-U5ZGPX` | 04:27:44 | 204 | 1, with seed 99 and no score |
+| 1, `gpu-7S6CR7` | 09:00:19 | 6,077 | 21 |
+| 2, `gpu-J4HWSF` | 10:47:18 | 3,888 | 15 |
+| Total | | 10,169 | 36 scored |
+
+The total is 2.82 GPU hours. The cap is 6 GPU hours. No machine was rented.
+One more booking, `gpu-KMHVCA`, was cancelled before it started, because the program that makes the bookings had a fault. It used no GPU time.
+
+No attempt was repeated or stopped. All 36 runs have the status `ok`: the client ended 11 runs, the call limit ended 16, and the token limit ended 9.
+A check of the rows found the registered order, commit, suite, images, model file, engine settings and limits in all 36 rows.
+The endpoint log has 806 lines with `stage=mask` and no line `candidate request`.
+
+| Record | SHA-256 |
+| --- | --- |
+| `runs.jsonl` of the 36 runs | `e136ac0fdd5a3089f614e683c888770c686a1923bf86928a0010dda9d4a634e9` |
+| Manifest of the private records, 1,530 files | `2f128f2e7b9718549a6a5d009e3daf489aa1a2832f9de08db87c0d6818f7dfc8` |
+| Endpoint program | `7be14a7e1b5272b0c8300719c8a935d49d0b66873e376ddd63e0347e73545eb1` |
+
+The records stay private on the development server, because the development split is private.

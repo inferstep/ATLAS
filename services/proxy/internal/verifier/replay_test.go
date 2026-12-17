@@ -76,7 +76,7 @@ func TestCheckedRunReplayNewTasks(t *testing.T) {
 	}
 	tools := openCode
 	tools.ClientRows = profiles.Compaction.ClientRows // as the endpoint sets it
-	counts, runs := replayArm(t, folder, "", tools)
+	counts, runs := replayArm(t, folder, "e136ac0fdd5a3089f614e683c888770c686a1923bf86928a0010dda9d4a634e9", tools)
 	logCounts(t, "new tasks", counts)
 	logRuns(t, "new tasks", runs)
 }
