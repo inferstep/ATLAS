@@ -48,8 +48,8 @@ func copyObserved(w io.Writer, body io.Reader, observe func(map[string]json.RawM
 	return nil
 }
 
-// agentSlot asks the engine for slot 0 for an engine call of an agent turn or of a summary request.
-// A title uses slot 1, so it does not wait for the agent turn and does not replace its prompt cache.
+// agentSlot asks the engine for the slot of the request, for an engine call of an agent turn or of a summary request.
+// With SessionSlots it is the slot of the session, and slot 0 without it.
 // A request that names a slot keeps it. All other requests keep their bytes.
 func (h ChatCompletions) agentSlot(request *chatFields, body []byte) []byte {
 	if !h.AgentSlot || h.EngineSlots < 2 || (len(request.Tools) == 0 && !h.Sessions.IsSummaryRequest(request.Messages)) {
@@ -59,7 +59,7 @@ func (h ChatCompletions) agentSlot(request *chatFields, body []byte) []byte {
 	if json.Unmarshal(body, &fields) != nil || fields["id_slot"] != nil {
 		return body
 	}
-	fields["id_slot"] = json.RawMessage("0")
+	fields["id_slot"] = json.RawMessage(strconv.Itoa(request.slot))
 	updated, err := json.Marshal(fields)
 	if err != nil {
 		return body
@@ -95,9 +95,11 @@ func (h ChatCompletions) routeTitle(id string, request *chatFields, body []byte)
 	if _, exists := fields["max_completion_tokens"]; !exists {
 		fields["max_tokens"] = value
 	}
-	slot := 0
-	if h.EngineSlots > 1 {
-		slot = 1
+	slot, held := 0, true // The only slot of the engine.
+	if h.slots != nil {
+		slot, held = h.slots.leastRecentlyUsed()
+	} else if h.EngineSlots > 1 {
+		slot, held = 1, false
 	}
 	fields["id_slot"] = json.RawMessage(strconv.Itoa(slot))
 	updated, err := json.Marshal(fields)
@@ -106,6 +108,6 @@ func (h ChatCompletions) routeTitle(id string, request *chatFields, body []byte)
 	}
 	request.title = true
 	h.Logger.Info("chat request", "request_id", id, "stage", "title", "requested_slot", slot,
-		"work_cache_displacement_possible", slot == 0) // The engine request body records the output limit.
+		"work_cache_displacement_possible", held) // The engine request body records the output limit.
 	return updated, nil
 }
