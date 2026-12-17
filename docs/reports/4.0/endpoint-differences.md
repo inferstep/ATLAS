@@ -44,8 +44,11 @@ The request counts of this table compare each client request with its first engi
 | Title limit of 1,024 tokens | Level 1 check: 1 of 72 title calls ended at the limit. Masking test: 5 of 72 in each endpoint arm. | Tested with no effect | A [count](#output-of-the-script), not a registered test. In the masking test, the endpoint delivered 3 of the 5 runs, the same as the bare engine. In the Level 1 check, only the bare engine delivered the 1 run. One run cannot show a cause. The client does not send the title call in its requests with tools. | None is necessary now |
 | ATLAS progress lines in the thinking text | The client sent back a progress line in 873 of 969 requests in the Level 1 check. In the masking test it was 915 of 1,008 with masking on, and 896 of 1,001 with masking off. The engine received a progress line in 0 requests. | Tested with no effect | A [count](#output-of-the-script), not a registered test. The endpoint removes its lines before the engine (Part 3, section 3.12), so the model does not see them. The removal also takes away the last newline, which has its own row. | None is necessary now |
 
-In both rounds, the script found no other difference between a request of the client and its first engine call.
+In both rounds, the script found no other difference between a client request with tools and its first engine call.
 An extra model call has two more changes: one added message, and a lower value of `max_completion_tokens`.
+
+The script does not compare the requests without tools. A separate count shows two changes in each title call: the endpoint adds the limit of 1,024 tokens and the number of engine slot 0.
+The 3 other requests without tools did not change.
 
 ## What differs in the runs, with no known cause
 
@@ -114,7 +117,7 @@ The reason is the extra model call: the endpoint masked that request again for t
 | --- | --- | --- |
 | Form checks (`FormChecks`) | on | on |
 | Masking (`Masking`) | on | on in arm B, off in arm C |
-| Agent slot (`AgentSlot`) | on, with no effect, because the engine had one slot | on, with no effect, because the engine had one slot |
+| Agent slot (`AgentSlot`) | on, with no effect on the requests with tools, because the endpoint had the setting for one slot | the same as in the Level 1 check |
 | Loop checks, reasoning loop check, silent reply check and candidate step (`LoopChecks`, `ReasoningLoops`, `SilentChecks`, `Candidates`) | off | off |
 
 The parts of the later phases were not built, for example the ledger, the compiled prompt and the completion note.
@@ -136,10 +139,11 @@ python3 scripts/research/endpoint_differences.py "$LEVEL_1/a" "$LEVEL_1/b"
 python3 scripts/research/endpoint_differences.py "$MASKING/a" "$MASKING/b" "$MASKING/c"
 ```
 
-The script does not count four facts of this page:
+The script does not count five facts of this page:
 
 - the text of the replies before and after an extra model call, and the changed fields of that call;
-- the 2 other requests without tools in the Level 1 check;
+- the other requests without tools: 2 in the Level 1 check, and 1 in arm C of the masking test;
+- the changed fields of the requests without tools;
 - the title calls in the requests with tools (0 in each arm);
 - the lines of the endpoint log.
 
