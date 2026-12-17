@@ -132,7 +132,7 @@ No sign and no threshold is added or changed after the comparison.
 
 ## The run of the program `signs`
 
-This section was committed before the program `compare` ran.
+This section was committed before the program `compare` ran. Only the column with the SHA-256 of `signs` for each run was added after it.
 The programs and the files of firings are private. They are in the folder `gf1221-end-of-work` on the development server.
 
 | File | Contents | SHA-256 |
@@ -145,11 +145,11 @@ The programs and the files of firings are private. They are in the folder `gf122
 
 The program `signs` ran three times on 2026-12-17. Only the last file of firings goes into the comparison.
 
-| Run | Start and end, UTC | Periods found | SHA-256 of the file of firings |
-| --- | --- | ---: | --- |
-| 1 | 21:56:11 to 21:56:54 | 830 | `0c401e9188078ed96bf846360b46053869919ebe53566dd68c1ca35ee2b1dc17` |
-| 2 | 21:58:14 to 21:58:57 | 521 | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
-| 3 | 21:59:28 to 22:00:12 | 506 | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
+| Run | Start and end, UTC | Periods found | SHA-256 of `signs` | SHA-256 of the file of firings |
+| --- | --- | ---: | --- | --- |
+| 1 | 21:56:11 to 21:56:54 | 830 | `3023688ea3cdfd7463d10a517b25082a2c8b49a392b5c3b5deb6058877507a35` | `0c401e9188078ed96bf846360b46053869919ebe53566dd68c1ca35ee2b1dc17` |
+| 2 | 21:58:14 to 21:58:57 | 521 | `dfa718c91afd2b623f7dbc3571e90439fdfe5a368dc0d3a749f8a98a091451af` | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
+| 3 | 21:59:28 to 22:00:12 | 506 | `a43100717d31ed3168a796fd38a31135c21f2b4b325f09026f6d9741bc6e85a4` | `add33e55893f738d8b5d9f0c3ea88cd334a0260cb1bd68a46934e407f0b76af4` |
 
 - **Why three runs.** The client sent 506 messages in the 396 runs, so 506 periods is the correct number.
   Run 1 started a false period at each row of a client summary. Run 2 did so at the client's retry of a summary.
