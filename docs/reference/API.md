@@ -314,6 +314,19 @@ When the error comes on the first candidate, the endpoint delivers that candidat
 When the error comes on a repaired candidate, the engine answers the client request again without checks.
 The endpoint delivers this new candidate, which gets no gate record.
 
+A saved request event (`record_type` `request`) can carry two optional measures. They hold numbers only, and `format_version` stays 1.
+
+- `first_token_ms` is a count of milliseconds. It starts at `started_at` of the request span.
+  It ends when the endpoint passes the first chunk with model text to the client stream: non-empty `content`, `reasoning_content` or `tool_calls`.
+  A role-only chunk, an empty content string, a keepalive comment and a progress label do not count.
+  On the checked path, the first delta of the selected reply counts, so the live reasoning of the candidates does not count.
+  The field is absent when the reply is not streamed or has no such chunk.
+- `reused_prompt_tokens` is a count of prompt tokens that the engine read from its cache.
+  Its source is the engine's `timings.cache_n`, summed over the engine generations of the request, candidates and repairs included.
+  The field is absent when a generation gives no `timings.cache_n`. The calls of the V3 service are not in the sum.
+
+The reply to the client does not change: its usage object gets no new field.
+
 The debug capture is off by default. The Go field `SaveEngineRequests` of the endpoint turns it on.
 When it is on, the endpoint appends each request body that it sends to the engine to the file `requests`.
 The turn then names this file in `debug.request_file`.

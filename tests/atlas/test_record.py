@@ -69,6 +69,18 @@ def test_record_prints_the_saved_turns_unchanged_as_json(home, capsys):
     assert json.loads(capsys.readouterr().out) == saved
 
 
+def test_record_json_keeps_the_measures_of_a_request(home, capsys):
+    turn = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+    request = next(event for event in turn["events"] if event["payload"]["record_type"] == "request")
+    request["payload"].update(first_token_ms=840, reused_prompt_tokens=4069)
+    save_session(home, "session-a", json.dumps(turn) + "\n")
+
+    assert record.main(["session-a", "--json"]) == 0
+    [printed] = json.loads(capsys.readouterr().out)
+    request = next(event for event in printed["events"] if event["payload"]["record_type"] == "request")
+    assert (request["payload"]["first_token_ms"], request["payload"]["reused_prompt_tokens"]) == (840, 4069)
+
+
 def test_record_turn_shows_only_that_turn(home, capsys):
     save_session(home, "session-a", FIXTURE.read_text(encoding="utf-8"))
     save_session(home, "session-b", "")

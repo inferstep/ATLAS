@@ -17,6 +17,11 @@ type ReportedUsage struct {
 	TotalTokens      int  `json:"total_tokens"`
 }
 
+// Timings holds the prompt tokens that the engine read from its cache, as llama.cpp reports them.
+type Timings struct {
+	CacheN *int `json:"cache_n"` // nil when the engine did not report it.
+}
+
 func (reply *SelectedReply) SetUsage(u ReportedUsage) {
 	reply.Usage = Usage{PromptTokens: u.PromptTokens, TotalTokens: u.TotalTokens}
 	reply.HasCompletionCount = u.CompletionTokens != nil
@@ -56,12 +61,16 @@ func (reply *SelectedReply) addChunk(data []byte, content *strings.Builder, reas
 	var chunk struct {
 		Choices []ChunkChoice
 		Usage   *ReportedUsage
+		Timings Timings
 	}
 	if err := json.Unmarshal(data, &chunk); err != nil {
 		return errors.New("invalid engine stream chunk")
 	}
 	if chunk.Usage != nil {
 		reply.SetUsage(*chunk.Usage)
+	}
+	if chunk.Timings.CacheN != nil {
+		reply.CachedTokens = chunk.Timings.CacheN
 	}
 	if len(chunk.Choices) == 0 {
 		return nil

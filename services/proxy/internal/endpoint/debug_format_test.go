@@ -189,3 +189,33 @@ func TestDebugFormatRejectsMalformedRecords(t *testing.T) {
 		})
 	}
 }
+
+// A saved request event may carry first_token_ms and reused_prompt_tokens, each a count. A stage event may not.
+func TestDebugFormatRequestMeasures(t *testing.T) {
+	schema := jsonschema.NewCompiler().MustCompile(debugSchema + "#/$defs/turn")
+	if err := schema.Validate(savedTurn(t)); err != nil {
+		t.Fatalf("a turn without the measures: %v", err)
+	}
+	for _, tc := range []struct {
+		recordType string
+		value      float64
+		valid      bool
+	}{
+		{"request", 4069, true},
+		{"request", -1, false},
+		{"stage", 4069, false},
+	} {
+		for _, field := range []string{"first_token_ms", "reused_prompt_tokens"} {
+			turn := savedTurn(t)
+			for _, event := range turn["events"].([]any) {
+				payload := event.(map[string]any)["payload"].(map[string]any)
+				if payload["record_type"] == tc.recordType {
+					payload[field] = tc.value
+				}
+			}
+			if err := schema.Validate(turn); (err == nil) != tc.valid {
+				t.Errorf("%s event with %s %v: error %v, want valid %t", tc.recordType, field, tc.value, err, tc.valid)
+			}
+		}
+	}
+}

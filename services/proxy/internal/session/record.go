@@ -38,6 +38,10 @@ type SavedRequest struct {
 	Outcome   string          `json:"outcome"`
 	Events    []wire.Envelope `json:"events"`          // The stage and check records of the request, in time order.
 	Usage     *openai.Usage   `json:"usage,omitempty"` // nil unless the engine reported the usage of each generation.
+	// Milliseconds from the start of the request to the first chunk with model text. nil when none was streamed.
+	FirstTokenMS *int64 `json:"first_token_ms,omitempty"`
+	// The sum of the engine's timings.cache_n over the generations. nil unless each generation reported it.
+	ReusedPromptTokens *int `json:"reused_prompt_tokens,omitempty"`
 	// With the debug switch: each body that the endpoint sent to the engine. They go to the file "requests".
 	EngineRequests []json.RawMessage `json:"-"`
 	Captured       bool              `json:"captured,omitempty"` // SaveRequest sets it when it wrote EngineRequests.
@@ -191,6 +195,12 @@ func requestEvent(request SavedRequest, parent string) wire.Envelope {
 		"outcome":     request.Outcome,
 		"span":        span{ID: request.ID, ParentID: parent, StartedAt: request.StartedAt, EndedAt: request.EndedAt},
 	})
+	if request.FirstTokenMS != nil {
+		event.Payload["first_token_ms"] = *request.FirstTokenMS
+	}
+	if request.ReusedPromptTokens != nil {
+		event.Payload["reused_prompt_tokens"] = *request.ReusedPromptTokens
+	}
 	event.Timestamp = request.EndedAt
 	event.DurationMS = int64((request.EndedAt - request.StartedAt) * 1000)
 	return event
