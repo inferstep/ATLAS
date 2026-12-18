@@ -1,8 +1,7 @@
 // Pure SSE frame parser for the 3.x /v1/agent chat stream: line-oriented,
-// skips `:` comments (the
-// proxy sends `: connected` on open), takes `data:` frames, stops on
-// the `[DONE]` sentinel, and skips malformed frames rather than
-// killing the turn. No vscode imports — unit-testable under vitest.
+// skips `:` comments (the proxy sends `: connected` on open), takes `data:`
+// frames, stops on the `[DONE]` sentinel, and skips malformed frames rather
+// than killing the turn. No vscode imports — unit-testable under vitest.
 
 import type { ChatEvent } from './types';
 

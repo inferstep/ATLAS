@@ -2,9 +2,9 @@
 //
 // These suites drive real coroutines: a turn runs on the scope the test opened,
 // and the work that outlives it — a fire-and-forget permission decision POST,
-// the `/cancel` a cancelled turn posts, the cleanup in a turn's `finally` — is
-// launched on that same scope. A test that asserts on any of it has to let it
-// run first.
+// the client's `cancelTurn` that a cancelled turn calls, the cleanup in a
+// turn's `finally` — is launched on that same scope. A test that asserts on
+// any of it has to let it run first.
 //
 // A sleep, not a virtual clock, because there is deliberately no coroutines
 // test library here: the build declares no coroutines dependency of its own
@@ -21,7 +21,8 @@ private const val LAUNCHED_WORK_MS = 50L
 
 /**
  * Give the work a test launched a chance to run: a turn reaching its first
- * suspension point, a decision POST, a `/cancel`, or a turn's cleanup.
+ * suspension point, a decision POST, the client's `cancelTurn`, or a turn's
+ * cleanup.
  *
  * Not a synchronisation primitive — the flow does not await a decision POST, so
  * there is nothing to join on; this is the wait that stands in for that.

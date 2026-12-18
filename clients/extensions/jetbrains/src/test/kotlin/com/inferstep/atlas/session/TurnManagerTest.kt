@@ -199,7 +199,7 @@ class TurnManagerTest {
         }
 
     @Test
-    fun `cancel aborts the stream, posts cancel, and keeps partial text`() =
+    fun `cancel aborts the stream, calls cancelTurn, and keeps partial text`() =
         runBlocking {
             val client = FakeTurnClient(listOf(text("half an ans")))
             client.hangAfter = 0
@@ -216,7 +216,7 @@ class TurnManagerTest {
                         }
                 }
             turn.join()
-            // The POST /cancel is fire-and-forget.
+            // The client's cancelTurn is fire-and-forget.
             letTheLaunchedWorkRun()
 
             assertEquals(listOf("text"), seen.map { it.type })
