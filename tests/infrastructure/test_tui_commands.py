@@ -24,6 +24,9 @@ STEPS = [
     ("/help", "/help\r", r"/copy \[N\]"),
     ("/hide", "/hide events\r", r"."),
     ("/show", "/show all\r", r"."),
+    # One help fits in the notes pane. With two, PgUp and PgDn have rows to scroll, so they repaint
+    # without the blink of the cursor, which does not always come.
+    ("/help again", "/help\r", r"."),
     ("pgup", "\x1b[5~", r"."),
     ("pgdown", "\x1b[6~", r"."),
     ("/copy", "/copy\r", r"."),
