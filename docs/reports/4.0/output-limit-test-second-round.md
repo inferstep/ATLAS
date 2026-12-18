@@ -103,6 +103,50 @@ The two runs of a task and a seed are a **pair**. Finish a pair before you start
 
 Start a new pair only when the booking or the rental has at least 30 minutes left.
 
+## Amendment before the first scored run
+
+Added on 2026-12-18 at 17:38 UTC. No scored run of this round exists at this time.
+It changes no limit, seed, task, run order, setting, result row, validity check, fault rule, GPU cap or line of the calculation block.
+
+**Commit.** The harness and the program use the commit `2ca9bd2190078705de08d9a383955cd85a2a29b3` of `dev`.
+The commit does not change after this amendment, also when newer code merges.
+The program `atlas-endpoint` was built from this commit with Go 1.26.2. Its SHA-256 is `1d3e520c0db4af29e3da7269f5ed6097d779f88c4f703f9cffbe89cb6c7d4083`.
+Both arms use this one program.
+
+**Machine.** Both arms run on one rented machine, because other tests use the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66644791, host id 863486, machine id 159124 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.1385 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 17:02 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The [smoke check](#start-conditions) passed on this machine at 17:34 UTC. Both programs stopped after it.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 13.58 dollars before this rental.
+
+**The hidden tests stay on the development server.** The rules of the [amendment of the first round](output-limit-test.md#amendment-before-the-first-scored-run)
+for the hidden tests and for the grading at home apply:
+
+- The machine has no hidden test, no reference solution and no key, token or secret of the project.
+- The SHA-256 of `suite.json` on the machine is `5c3fc15065593f5aed93593aeb68bbf8d73e46360a5955decf493743d991d095`.
+- The smoke check and the checks after each block use the [calculation block](#calculation) with only this value changed in `registered`.
+- The check by hand and the calculation read the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+- Before this amendment, the grading at home graded the 60 stored runs of the first amendment again.
+  Each grade, check and grade reason was equal to the stored one.
+  An invented row with the budget `generated_tokens`, a check that passes and generated tokens equal to its limit got the grade pass.
+
+**Early stop.** After each block of runs, a check runs the calculation block on the rows and the endpoint logs of the round until then.
+While the round has fewer than 216 runs, the block must stop with "No result: a run is missing, or the runs did not start in the registered order".
+When it stops with a different text, a check of [point 1, 2 or 3](#validity-checks) failed. Then the round stops, and the result is No result.
+The reason: the registered block gives No result for such a failure at the end of the round too. So the early stop changes no result. It only saves machine time.
+The block does these checks before it reads a grade, so the check after a block reads no grade.
+
 ## Start conditions
 
 Do not start a scored run before all of these points are true:
