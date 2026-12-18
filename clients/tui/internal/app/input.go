@@ -14,9 +14,9 @@ import (
 	"github.com/itigges22/atlas-tui/internal/termtext"
 )
 
-// noChatNote answers text that is not a command.
-const noChatNote = "This screen has no chat. For a chat with the model, connect a coding client " +
-	"with `atlas connect`. Type /help for the commands."
+// notCommandNote answers text that is not a command.
+const notCommandNote = "This text is not a command. For a test message, type /chat MESSAGE. " +
+	"For work with a coding client, connect it with `atlas connect`. Type /help for the commands."
 
 func (m tuiModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
@@ -39,7 +39,7 @@ func (m tuiModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // submitInput runs the typed command. "?" is /help, and text that is not a
-// command gets a note that the screen has no chat.
+// command gets a note that names /chat and `atlas connect`.
 func (m tuiModel) submitInput() (tea.Model, tea.Cmd) {
 	text := strings.TrimSpace(m.input.Value())
 	if text == "" {
@@ -51,7 +51,7 @@ func (m tuiModel) submitInput() (tea.Model, tea.Cmd) {
 		text = "/help"
 	}
 	if !strings.HasPrefix(text, "/") {
-		m.note(noChatNote)
+		m.note(notCommandNote)
 		return m, nil
 	}
 	cmd, quit := m.handleSlash(text)

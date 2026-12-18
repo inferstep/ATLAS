@@ -1,7 +1,7 @@
 // The Bubbletea model of the terminal interface. It reads one stream, /events
 // of the endpoint, into the pipeline pane and the events pane. The notes pane
 // holds the program's own text: the help, the answers to commands and the
-// startup note. The screen has no chat.
+// startup note, and the test chat of /chat.
 //
 // Update hands key and mouse messages to the handlers in input.go and the
 // slash commands to commands.go. The events pane's lines are built in
@@ -174,6 +174,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleTick()
 
 	case recordMsg:
+		m.note(string(msg))
+		return m, nil
+
+	case chatMsg:
 		m.note(string(msg))
 		return m, nil
 	}
