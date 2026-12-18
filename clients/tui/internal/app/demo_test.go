@@ -92,6 +92,37 @@ func TestTheDemoMakesOneRequestAndShowsTheReply(t *testing.T) {
 	}
 }
 
+// The model's name and the error come from the endpoint. The header shows
+// them on one row, made visible.
+func TestTheDemoHeaderShowsEndpointTextOnOneLine(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"orion\u001b[2J\nnext"}]}`))
+		case "/v1/chat/completions":
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte("first\nsecond \x1b[2Jcleared"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	view := runDemoRequest(t, srv.URL).View()
+	if strings.Contains(view, "\x1b[2J") {
+		t.Errorf("view holds ESC[2J:\n%q", view)
+	}
+	if got := lipgloss.Height(view); got != 24 {
+		t.Errorf("view height = %d, want 24", got)
+	}
+	header := strings.Split(ansi.Strip(view), "\n")[0]
+	for _, shown := range []string{"Orion\uFFFD[2J next", "✗ error: raw model returned 502: first second"} {
+		if !strings.Contains(header, shown) {
+			t.Errorf("header %q does not show %q", header, shown)
+		}
+	}
+}
+
 // When the endpoint names no model and refuses the request, the title has the
 // neutral label and the status gives the error.
 func TestTheDemoShowsAFailedRequest(t *testing.T) {

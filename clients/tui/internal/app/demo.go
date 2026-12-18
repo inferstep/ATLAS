@@ -297,7 +297,11 @@ func (m *demoModel) View() string {
 		return "loading demo…"
 	}
 	innerW := max(m.width, 20) - 2
-	title := ansi.Truncate(demoRawTitleStyle.Render(m.title)+demoStatusStyle.Render(m.status), m.width, "")
+	// The model's name and the status come from the endpoint. Each stays on one
+	// line, with its control characters made visible.
+	label := strings.ReplaceAll(termtext.VisibleControls(m.title), "\n", " ")
+	status := strings.ReplaceAll(termtext.VisibleControls(m.status), "\n", " ")
+	title := ansi.Truncate(demoRawTitleStyle.Render(label)+demoStatusStyle.Render(status), m.width, "")
 
 	prompt := termtext.WrapPlain("Prompt: "+termtext.VisibleControls(m.prompt), m.width)
 	if len(prompt) > demoPromptMaxLines {
