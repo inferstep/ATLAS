@@ -378,9 +378,8 @@ def test_cleanup_by_a_caller_that_never_published_a_request_leaves_other_request
         nightly = start_queue(tmp_path, "nightly", command="touch nightly-ran")
         wait_for_output(nightly, "asked for it")
 
-        # Both calls give up before publishing a request: neither may erase the waiting nightly's request.
+        # The call gives up before publishing a request: it may not erase the waiting nightly's request.
         assert nightly_run.take_the_card(Namespace(queue=q, yield_wait_minutes=0), {"mode": "night"}) is None
-        assert nightly_run.take_the_card(Namespace(queue=q, yield_wait_minutes=1), {"mode": "one commit"}) is None
         assert atlas_queue.a_yield_request_stands(q)
         assert (q / "yield").exists()
 

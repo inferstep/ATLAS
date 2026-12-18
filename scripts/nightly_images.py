@@ -36,8 +36,7 @@ from pathlib import Path
 
 REGISTRY, TAG = "ghcr.io/inferstep", "dev"
 # The service of the compose file -> the image it runs.
-IMAGES = {"llama-server": "atlas-llama", "geometric-lens": "atlas-lens", "v3-service": "atlas-v3",
-          "sandbox": "atlas-sandbox", "atlas-proxy": "atlas-proxy"}
+IMAGES = {"llama-server": "atlas-llama", "atlas-endpoint": "atlas-proxy"}
 # The names of this run's own: of this machine only, so Docker cannot pull another image under one of them.
 OWN = "localhost/atlas-nightly"
 REVISION = "org.opencontainers.image.revision"
@@ -47,26 +46,21 @@ RECORD = "night-images.json"
 # containerd's image store. A folder of this list that is not there is passed over.
 FOLDERS = ("/var/lib/docker", "/var/lib/containerd")
 # The room, in GB as `df -h` counts them, that a look wants free before it starts a run.
-# The first set: the five images are about 4 GB compressed in the registry and 13 GB unpacked, and the image store
-# of containerd keeps both. A machine that has some of their layers already needs less.
+# The first set: the image store of containerd keeps each image compressed and unpacked. A machine that has some
+# of their layers already needs less. The number was measured for a larger set of images and stays as a margin.
 FIRST_SET_GB = 17.0
 # The reserve, before every run: for what the containers of the stack write, and for an image that grew. It is a
 # choice, not a measure.
 RESERVE_GB = 5.0
 # What a layer takes on disk, as a multiple of its compressed size: the image store of containerd keeps the layer
-# compressed and unpacked, and the registry gives the compressed size only. The five images took 17.1 GB on disk
-# for 4.18 GB compressed; one image alone took between 3.3 and 6.3 times its compressed size.
+# compressed and unpacked, and the registry gives the compressed size only. One image alone took between 3.3 and
+# 6.3 times its compressed size.
 ON_DISK = 4.1
 
 
 def own_name(service: str) -> str:
     """The name of this run's own for the registry's image of a service."""
     return f"{OWN}/{IMAGES[service]}:night"
-
-
-def built_name(service: str, stamp: str, commit: str) -> str:
-    """The name of an image that a run builds: with the start time of the run and the commit."""
-    return f"{OWN}/{IMAGES[service]}:{stamp}-{commit[:12]}"
 
 
 def by_digest(service: str, digest: str) -> str:
@@ -166,10 +160,10 @@ def take(folder: Path, services, must, ended, failed, hold_room) -> tuple:
     return found, removed
 
 
-def compose_file(built: dict) -> str:
-    """The compose file that names the image of each service: the one that this run built, or else the run's own
-    name for the registry's image. JSON is YAML. An image of this run is never looked for in a registry."""
-    return json.dumps({"services": {service: {"image": built.get(service) or own_name(service), "pull_policy": "never"}
+def compose_file() -> str:
+    """The compose file that names the image of each service: the run's own name for the registry's image. JSON is
+    YAML. An image of this run is never looked for in a registry."""
+    return json.dumps({"services": {service: {"image": own_name(service), "pull_policy": "never"}
                                     for service in IMAGES}}, indent=2) + "\n"
 
 
@@ -265,10 +259,3 @@ def room_on_disk(layers: list, stacks: list) -> float:
             same += 1
         here = max(here, same)
     return sum(size for _id, size in layers[here:]) * ON_DISK / 2**30
-
-
-def room_of_a_build(service: str, must, failed) -> float:
-    """The room in GB that the build of a service's image is given: that of the finished image as the registry has
-    it for the service, with no layer counted as here. What a build writes cannot be known before it. It can be
-    more than its finished image: the images that the build starts from, and its cache. The reserve is for that."""
-    return room_on_disk(layers_in_the_registry(service, f"{REGISTRY}/{IMAGES[service]}:{TAG}", must, failed), [])

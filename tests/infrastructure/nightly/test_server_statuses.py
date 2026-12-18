@@ -1,5 +1,5 @@
-"""The script that writes the statuses of the development server and the two checks that read them agree: on the
-names, on the account that writes, and on the text of a status.
+"""The script that writes the statuses of the development server and the two checks that read statuses of the server
+agree: on the names, on the account that writes, and on the text of a status.
 
 Each of the three has its own tests. These hold what no one of them can see alone.
 """
@@ -26,24 +26,19 @@ A_START = "2026-10-08T08:00:03Z"
 
 
 def reports():
-    """Reports of a night and of a smoke run, passed and failed, as the run writes them."""
-    tasks = [{"task": task, "seconds": 10.5, "passed": True, "defects": 0} for task in nightly.TASKS]
-    tests = {"expected": 32, "collected": 32, "passed": 32, "failed": 0, "skipped": 0, "skip_reasons": {}}
-    night = {"started": A_START, "mode": "night", "commit": "1" * 40, "result": "passed", "step": "done", "tasks": tasks, "tests": tests}
-    one = {**night, "mode": "one commit", "pushed_as": ["smoke/a-change"], "mark": "0123456789ab"}
-    del one["tests"]
-    for report in (night, one):
-        yield report
-        yield {**report, "result": "failed: a step did not end", "tasks": None, "tests": None, "step": "start the stack"}
-        yield {**report, "result": "failed: x", "tasks": [{**task, "defects": 2} for task in tasks]}
-        yield {**report, "result": "failed: x", "stack_stopped": "no: status 1"}
-    yield {**night, "result": "failed: x", "tests": {**tests, "passed": 28, "failed": 3, "skipped": 1}}
+    """Reports of a night, passed and failed, as the run writes them."""
+    tests = {"expected": 37, "collected": 37, "passed": 37, "failed": 0, "skipped": 0, "skip_reasons": {}}
+    night = {"started": A_START, "mode": "night", "commit": "1" * 40, "result": "passed", "step": "done", "tests": tests}
+    yield night
+    yield {**night, "result": "failed: a step did not end", "tests": None, "step": "start the stack"}
+    yield {**night, "result": "failed: x", "stack_stopped": "no: status 1"}
+    yield {**night, "result": "failed: x", "tests": {**tests, "passed": 33, "failed": 3, "skipped": 1}}
 
 
-def test_the_three_scripts_use_the_same_two_names():
-    assert nightly.STATUS == {"night": LIST["status"], "one commit": smoke.STATUS}
+def test_the_run_and_the_canary_use_the_same_name_and_the_run_writes_no_status_of_the_smoke_check():
+    assert nightly.STATUS == LIST["status"] == "server/nightly"
     assert smoke.STATUS == "server/smoke"
-    assert LIST["status"] == "server/nightly"
+    assert smoke.STATUS not in (nightly.STATUS, nightly.statuses.CLIENTS)
 
 
 def test_the_two_checks_take_the_statuses_of_the_same_account():
@@ -68,15 +63,7 @@ def test_the_unit_of_the_servers_timer_names_the_same_account_and_the_app_by_its
 
 
 def test_the_repository_and_the_address_are_the_same_for_the_writer_and_the_reader():
-    assert (nightly.REPOSITORY, nightly.statuses.GITHUB_API) == (smoke.REPOSITORY, smoke.GITHUB_API) == ("inferstep/ATLAS", "https://api.github.com")
-
-
-def test_the_smoke_check_prints_the_text_of_each_status_of_the_server_as_it_is():
-    # The check prints a text of a status in its plain letters only. A text that the server writes has no other.
-    texts = [status["description"] for status, _why in map(nightly.status_of, reports()) if status]
-    assert len(texts) == 9
-    for text in texts:
-        assert smoke.plain(text) == f"`{text}`", text
+    assert (nightly.statuses.REPOSITORY, nightly.statuses.GITHUB_API) == (smoke.REPOSITORY, smoke.GITHUB_API) == ("inferstep/ATLAS", "https://api.github.com")
 
 
 def test_the_canary_check_reads_the_start_time_of_a_night_from_the_text_of_its_status():
@@ -84,10 +71,3 @@ def test_the_canary_check_reads_the_start_time_of_a_night_from_the_text_of_its_s
         status, _why = nightly.status_of(report)
         assert canary.start_of(status) == A_START, status["description"]
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", A_START)
-
-
-def test_the_script_of_the_run_asks_the_smoke_check_for_the_mark_in_the_way_that_it_gives_it():
-    source = (ROOT / "scripts" / "nightly_run.py").read_text(encoding="utf-8")
-    assert '[args.python, "scripts/ci/smoke_result.py", "--mark", commit]' in source
-    assert '"--mark"' in (ROOT / "scripts" / "ci" / "smoke_result.py").read_text(encoding="utf-8")
-    assert "scripts/ci/smoke_result.py" in nightly.FROM_DEV

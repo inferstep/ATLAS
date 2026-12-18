@@ -2,8 +2,8 @@
 
 No test here reaches git, docker, a graphics card, a model or the network. The
 run is started with a path that holds only stand-ins made for the test: `git`,
-`docker`, `nvidia-smi`, `openssl` and the Python that would run the driver and
-the tests. Each stand-in writes down how it was called and answers from a
+`docker`, `nvidia-smi`, `openssl` and the Python that would run the tests. Each
+stand-in writes down how it was called and answers from a
 small plan. GitHub is a stand-in too: a small server on this machine. Every
 call that a started run makes to GitHub's address is turned to it and written
 down, and a call to another address is refused (ON_EVERY_START). Every run has
@@ -41,25 +41,8 @@ HEAD = "1" * 40
 OLD = "2" * 40
 NEWER = "3" * 40
 # Words that are in one call only, for the plan of a stand-in: the first pull, the start of the stack (and not its
-# stop), the driver, the tests.
-PULL, UP, DRIVER, TESTS = "pull --quiet ghcr.io/inferstep/atlas-llama@sha256:", "up -d --wait", "scripts/eval/e2e-reliability.py", "-m pytest"
-
-# What whole services answer: the status of the reply, and its body.
-WHOLE = {
-    "proxy/ready": [200, {"ready": True, "inference": True, "lens_ready": True, "sandbox": True, "v3": True}],
-    "lens/ready": [200, {"ready": True, "llama_server": True, "lens_self_test": True, "fingerprint_ok": True,
-                         "embed_capacity_tokens": 4096, "reason": None}],
-    "lens/health": [200, {"service": "geometric-lens", "status": "healthy", "subsystems": {
-        "llama_server": {"reachable": True},
-        "lens": {"cost_field_loaded": True, "gx_loaded": True, "cx_calibrated": True, "gx_calibrated": True,
-                 "self_test_pass": True, "self_test_error": None}}}],
-}
-
-
-def proxy_says(**parts):
-    """The proxy's answer about the services, with these parts not as they are for a whole stack."""
-    return [503, {**WHOLE["proxy/ready"][1], "ready": False, **parts}]
-
+# stop), the tests.
+PULL, UP, TESTS = "pull --quiet ghcr.io/inferstep/atlas-llama@sha256:", "up -d --wait", "-m pytest"
 
 # A stand-in is two files. The first line of the one on the path is fixed: a line that named the path of Python would
 # not start where that path holds a space.
@@ -125,8 +108,6 @@ elif "checkout" in args and plan.get("checkout_asks_for_the_lock"):
         open(script, "w").write(text.replace(first, first + asks, 1))
 elif "rev-parse" in args:
     print(head_now())
-elif args[0] == "ls-remote":
-    print("\\n".join(plan.get("smoke_tips", [])))
 '''
 DOCKER = '''
 if args[0] == "ps":
@@ -170,21 +151,9 @@ if args[:2] == ["image", "inspect"]:
 if args[0] == "compose" and "logs" in args:
     print("the last lines of the log of " + args[-1])
 if args[-6:] == ["exec", "-T", "llama-server", "printenv", "CONTEXT_LENGTH", "PARALLEL_SLOTS"]:
-    print("a compose warning", 98304, 3, sep=chr(10))
-    sys.exit(0)
-if "exec" in args:
-    url = args[-1]
-    said = plan["answers"][("proxy" if ":8090" in url else "lens") + url[url.rindex("/"):]]
-    status, body = this_time(said if isinstance(said[0], list) else [said], lambda c: c["args"] == args)
-    sys.stdout.write((body if isinstance(body, str) else json.dumps(body)) + "\\n" + str(status))
+    print(*plan.get("launch", ["a compose warning", 98304, 3]), sep=chr(10))
 '''
 PYTHON = '''
-if args and args[0] == "scripts/eval/e2e-reliability.py":
-    if plan.get("driver_rows") is not None:
-        out = args[args.index("--json") + 1]
-        json.dump(plan["driver_rows"], open(out, "w"))
-    print("the driver ran")
-    sys.exit(plan.get("driver_status", 0))
 if args[:2] == ["-m", "pytest"]:
     if plan.get("tests") is not None:
         out = [a for a in args if a.startswith("--junitxml=")][0].split("=", 1)[1]
@@ -237,11 +206,6 @@ APP, WRITER, INSTALLATION = "Iv23liMadeForThisTest", 424242, 77
 TOKEN = "a-token-made-for-this-test-0123456789"
 
 
-def rows(*defects):
-    return [{"task": task, "wall_s": 10.5 + n, "tokens": 2000 + 100 * n, "task_passed": True, "defects": ["d"] * count}
-            for n, (task, count) in enumerate(zip(nightly.TASKS, defects or (0, 0, 0)))]
-
-
 class Night:
     """A folder for one run with its stand-ins, and what the run did."""
 
@@ -254,8 +218,7 @@ class Night:
         (root / "bin").mkdir()
         (root / "stand-ins").mkdir()
         self.dir.mkdir()
-        (self.dir / "nightly.env").write_text("ATLAS_MODEL_FILE=model.gguf\nATLAS_MODEL_NAME=model\nATLAS_PROXY_PORT=8090\n"
-                                              f"ATLAS_LENS_MODELS={root / 'lens-files'}\n")
+        (self.dir / "nightly.env").write_text("ATLAS_MODEL_FILE=model.gguf\nATLAS_MODEL_NAME=model\nATLAS_LLAMA_PORT=8080\n")
         # The key lies outside the folder of the run, and only the user of the run can read it.
         self.key = root / "keys of the server" / "status-app.pem"
         self.key.parent.mkdir()
@@ -276,12 +239,11 @@ class Night:
             (tree / "scripts").mkdir()
             (tree / "docker-compose.yml").write_text("services: {}\n")
             self.script = Path(shutil.copy(SCRIPT, tree / "scripts" / "nightly_run.py"))
-            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_trend.py",
-                           "nightly_clients.py", "server/atlas_queue.py"):
+            for beside in ("tests_counted.py", "nightly_images.py", "nightly_statuses.py", "nightly_clients.py",
+                           "server/atlas_queue.py"):
                 (tree / "scripts" / beside).parent.mkdir(exist_ok=True)
                 shutil.copy(SCRIPT.parent / beside, tree / "scripts" / beside)
-        self.plan = {"head": HEAD, "built_from": {}, "driver_rows": rows(), "tests": {"tests": MODEL_TESTS}, **plan,
-                     "answers": {**WHOLE, **plan.get("answers", {})}}
+        self.plan = {"head": HEAD, "built_from": {}, "tests": {"tests": MODEL_TESTS}, **plan}
         (root / "plan.json").write_text(json.dumps(self.plan))
 
     def command(self, *more):
@@ -290,7 +252,7 @@ class Night:
         # says nothing about the run.
         return [sys.executable, str(self.script), "--dir", str(self.dir), "--queue", str(self.root),
                 "--python", str(self.root / "bin" / "python-for-the-run"),
-                "--image-wait-minutes", "0", "--yield-wait-minutes", "0", "--settle-seconds", "0", *self.room(), *more]
+                "--image-wait-minutes", "0", "--yield-wait-minutes", "0", *self.room(), *more]
 
     def room(self):
         return ["--docker-folder", str(self.root), "--first-set-gb", "0", "--reserve-gb", "0"]
@@ -343,8 +305,7 @@ class Night:
         return [json.loads(path.read_text()) for path in sorted((self.dir / folder).glob("*.json"))]
 
     def did(self):
-        """What was called, in order, in a few words each. The questions of one round to the services are one step, and
-        so are the logs of the services and the questions about the room of one pull or build."""
+        """What was called, in order, in a few words each. The questions about the room of one pull are one step."""
         short = []
         for call in self.calls():
             args = call["args"]
@@ -357,14 +318,14 @@ class Night:
                 step = {"ps": "look", "buildx": "image digest", "pull": "image pull", "tag": "image name", "build": "image build",
                         "image": "image " + args[1]}[args[0]]
             elif call["tool"] == "git":
-                step = "git " + next(word for word in args if word in ("clone", "fetch", "checkout", "rev-parse", "ls-remote"))
+                step = "git " + next(word for word in args if word in ("clone", "fetch", "checkout", "rev-parse"))
             elif call["tool"] == "nvidia-smi":
                 step = "card"
             elif call["tool"] == "openssl":
                 step = "sign"
             else:
-                step = "driver" if "e2e-reliability" in args[0] else "tests"
-            if not (step in ("ask", "logs", "image room") and short and short[-1] == step):
+                step = "tests"
+            if not (step == "image room" and short and short[-1] == step):
                 short.append(step)
         return short
 
@@ -375,8 +336,9 @@ ABOUT_THE_ROOM = {"version", "--raw", "{{json .Image}}", "ls", "{{json .RootFS.L
 ONE_HEAD = ["git fetch", "git checkout", "git rev-parse"]
 # For each image: the registry is asked for the digest of the tag, the room of the pull is read, the image is
 # pulled by that digest, it gets the run's own name, and the commit that it was built from is read.
-IMAGES = ["image digest", "image room", "image pull", "image name", "image inspect"] * 5
-WITH_THE_CARD = ["card", "stack up", "ask", "driver", "ask", "tests", "ask", "logs", "stack down"]
+IMAGES = ["image digest", "image room", "image pull", "image name", "image inspect"] * 2
+# "ask" reads the launch settings of the model server, which the tests need.
+WITH_THE_CARD = ["card", "stack up", "ask", "tests", "logs", "stack down"]
 
 
 def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(tmp_path):
@@ -399,21 +361,11 @@ def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(t
         assert about["image"] == f"ghcr.io/inferstep/{nightly.IMAGES[service]}:dev"
         assert about["digest"].startswith("sha256:")
         assert about["commit"] == HEAD
-    assert report["tasks"] == [{"task": task, "seconds": 10.5 + n, "tokens": 2000 + 100 * n, "passed": True, "defects": 0}
-                               for n, task in enumerate(nightly.TASKS)]
-    # The first night has no nights before it to compare with.
-    assert report["trend"] == {"judged": "too few nights", "nights": [report["started"]], "status": "no status: too few nights",
-                               "tasks": {task: {measure: {"judged": "too few nights", "nights_with_a_value": 0}
-                                                for measure in ("seconds", "tokens")} for task in nightly.TASKS}}
     assert report["tests"] == {"expected": MODEL_TESTS, "collected": MODEL_TESTS, "passed": MODEL_TESTS, "failed": 0, "skipped": 0,
                                "failed_tests": [],
                                "skip_reasons": {}}
-    for when in ("at the start", "at the end"):
-        assert report["services"][when] == {
-            "the proxy's /ready": {"status": 200, "answer": WHOLE["proxy/ready"][1]},
-            "the lens's /ready": {"status": 200, "answer": WHOLE["lens/ready"][1]},
-            "the lens's /health": {"status": 200, "answer": WHOLE["lens/health"][1]}}
-    assert report["not_whole_at_the_end"] == []
+    for gone in ("services", "tasks", "not_whole_at_the_end", "trend"):
+        assert gone not in report
     assert report["stack_stopped"] == "yes"
     assert report["mode"] == "night"
     # No key was given: the status of the night waits, and the run asked GitHub nothing.
@@ -421,60 +373,49 @@ def test_a_night_does_its_steps_in_order_and_the_report_holds_what_it_measured(t
     assert night.asked() == []
 
 
-def test_the_stack_has_a_name_and_ports_of_its_own_and_the_driver_and_the_tests_are_sent_to_it(tmp_path):
+def test_the_stack_has_a_name_and_a_port_of_its_own_and_runs_only_the_model_server_for_the_tests(tmp_path):
     night = Night(tmp_path).run()
     calls = night.calls()
     compose_calls = [call["args"] for call in calls if call["tool"] == "docker" and "compose" in call["args"]]
     assert compose_calls, "the run called compose not once"
     for args in compose_calls:
-        assert args[args.index("--profile") + 1] == "reference-client"
+        assert "--profile" not in args
         assert args[args.index("-p") + 1] == "atlas-nightly"
         assert args[args.index("--env-file") + 1] == str(night.dir / "run.env")
         assert args[args.index("-f") + 1] == str(night.dir / "tree" / "docker-compose.yml")
+    (up,) = [args for args in compose_calls if "up" in args]
+    assert up[up.index("--wait-timeout") + 2:] == ["llama-server"]
+    # Only the two images of the run are pulled, and each gets the run's own name.
+    assert [call["args"][2].split("@")[0] for call in calls if call["args"][0] == "pull"] == [
+        "ghcr.io/inferstep/atlas-llama", "ghcr.io/inferstep/atlas-proxy"]
+    assert [call["args"][-1] for call in calls if call["args"][0] == "tag"] == [
+        "localhost/atlas-nightly/atlas-llama:night", "localhost/atlas-nightly/atlas-proxy:night"]
+    # No driver session and no question to the services of the 3.x stack.
+    assert not any("e2e-reliability" in arg or "/ready" in arg or "/health" in arg for call in calls for arg in call["args"])
     settings = (night.dir / "run.env").read_text().splitlines()
     # The server's own settings come first, and the run's settings after them, so a port of the server's file does not hold.
     assert settings[0] == "ATLAS_MODEL_FILE=model.gguf"
-    assert settings.index("ATLAS_PROXY_PORT=8090") < settings.index("ATLAS_PROXY_PORT=18090")
+    assert settings.index("ATLAS_LLAMA_PORT=8080") < settings.index("ATLAS_LLAMA_PORT=18080")
     assert "ATLAS_IMAGE_TAG=dev" in settings
-    assert f"ATLAS_PROJECT_DIR={night.dir / 'workspace'}" in settings
     assert f"ATLAS_SECRETS_DIR={night.dir / 'secrets'}" in settings
-    # The proxy and the sandbox mount the same workspace: both run as the user of the run.
-    for name in ("ATLAS_PROXY_UID", "ATLAS_SANDBOX_UID"):
-        assert f"{name}={os.getuid()}" in settings
-        assert f"{name.replace('UID', 'GID')}={os.getgid()}" in settings
-    driver = next(call for call in calls if call["tool"] == "python-for-the-run" and "e2e" in call["args"][0])
-    said = dict(zip(driver["args"][1::2], driver["args"][2::2]))
-    assert said["--url"] == "http://127.0.0.1:18090"
-    assert said["--tasks"] == ",".join(nightly.TASKS)
-    assert said["--reps"] == "1"
-    assert said["--compose-project"] == "atlas-nightly"
-    assert said["--sandbox-container"] == "atlas-nightly-sandbox-1"
-    assert said["--workspace"] == str(night.dir / "workspace" / "_reliability")
-    assert said["--commit"] == HEAD
+    # The model server runs as the user of the run.
+    assert f"ATLAS_PROXY_UID={os.getuid()}" in settings
+    assert f"ATLAS_PROXY_GID={os.getgid()}" in settings
     tests = next(call for call in calls if call["args"][:2] == ["-m", "pytest"])
     assert tests["args"][2:6] == ["-m", "integration", *nightly.TESTS.files]
     assert tests["environment"]["ATLAS_CTX_SIZE"] == "98304"
     assert tests["environment"]["ATLAS_PARALLEL_SLOTS"] == "3"
-    assert tests["env"]["SANDBOX_URL"] == "http://127.0.0.1:18020"
-    assert tests["env"]["LLAMA_URL"] == "http://127.0.0.1:18080"
-    assert tests["env"]["ATLAS_PROXY_URL"] == "http://127.0.0.1:18090"
     # One of the tests compares the served model with this name, and skips when it has none.
-    assert tests["env"]["ATLAS_MODEL_NAME"] == "model"
-    assert driver["env"]["ATLAS_MODEL_NAME"] == "model"
+    assert tests["env"] == {"LLAMA_URL": "http://127.0.0.1:18080", "ATLAS_MODEL_NAME": "model"}
     assert [call["env"] for call in calls if call["tool"] in ("git", "docker", "nvidia-smi") and "ATLAS_MODEL_NAME" in call["env"]] == []
 
 
 def test_the_stack_of_the_run_has_no_service_token(tmp_path):
-    # The driver and the tests send no token, so a stack that asks for one would refuse every session and most tests.
+    # The tests send no token, so a model server that asks for one would refuse most of them.
     night = Night(tmp_path).run()
     assert night.report["result"] == "passed"
     assert list((night.dir / "secrets").iterdir()) == []
     assert [call for call in night.calls() if "ATLAS_SERVICE_TOKEN_FILE" in call["env"]] == []
-    driver = "".join((ROOT / "scripts" / "eval" / name).read_text(encoding="utf-8") for name in (
-        "e2e-reliability.py", "reliability_detectors.py", "reliability_records.py", "reliability_sandbox.py"))
-    assert "Authorization" not in driver, (
-        "the driver now sends a token. Then the stack of the nightly run can have one: see check_settings in "
-        "scripts/nightly_run.py, which refuses a token file today.")
 
 
 def test_beside_a_token_file_in_its_folder_the_run_starts_no_stack_and_says_how_to_fix_it(tmp_path):
@@ -495,7 +436,7 @@ def stale(image, built_from=OLD[:12]):
 
 
 @pytest.mark.parametrize("built_from, says", [
-    pytest.param({"atlas-sandbox": OLD}, stale("atlas-sandbox"), id="an image built from another commit"),
+    pytest.param({"atlas-llama": OLD}, stale("atlas-llama"), id="an image built from another commit"),
     pytest.param({"atlas-proxy": ""}, stale("atlas-proxy", "no named commit"), id="an image that names no commit"),
 ])
 def test_with_an_image_that_was_not_built_from_the_head_the_night_is_not_run_and_that_is_no_failure(tmp_path, built_from, says):
@@ -505,9 +446,7 @@ def test_with_an_image_that_was_not_built_from_the_head_the_night_is_not_run_and
     did = night.did()
     assert "card" not in did
     assert "stack up" not in did
-    assert "driver" not in did
     assert "tests" not in did
-    assert "tasks" not in night.report
     assert "tests" not in night.report
     assert "stack_stopped" not in night.report
 
@@ -521,7 +460,7 @@ def test_a_pull_that_does_not_fit_with_the_reserve_after_it_does_not_start_and_t
 
 
 @pytest.mark.parametrize("service", sorted(nightly.IMAGES))
-def test_each_of_the_five_images_is_compared_with_the_head(service):
+def test_each_of_the_two_images_is_compared_with_the_head(service):
     images = {name: {"image": f"ghcr.io/inferstep/{image}:dev", "digest": "sha256:0", "commit": HEAD}
               for name, image in nightly.IMAGES.items()}
     assert nightly.stale_images(images, HEAD) == []
@@ -540,11 +479,11 @@ def test_images_that_come_some_minutes_after_the_push_are_waited_for(tmp_path):
 
 
 def test_images_that_do_not_come_in_the_time_of_the_wait_leave_the_night_not_run(tmp_path):
-    night = Night(tmp_path, built_from={"atlas-v3": OLD}).run("--image-wait-minutes", "0.02")
+    night = Night(tmp_path, built_from={"atlas-llama": OLD}).run("--image-wait-minutes", "0.02")
     assert night.done.returncode == 0
-    assert night.report["result"] == stale("atlas-v3")
+    assert night.report["result"] == stale("atlas-llama")
     assert night.report["waited_for_images"] == "1.2 s"
-    assert night.did().count("image pull") == 5 * 11
+    assert night.did().count("image pull") == 2 * 11
 
 
 def test_when_the_branch_moves_during_the_wait_the_run_measures_its_new_head(tmp_path):
@@ -552,8 +491,6 @@ def test_when_the_branch_moves_during_the_wait_the_run_measures_its_new_head(tmp
     night = Night(tmp_path, head=[HEAD, NEWER], built_from=dict.fromkeys(nightly.IMAGES.values(), NEWER)).run("--image-wait-minutes", "0.02")
     assert night.report["result"] == "passed"
     assert night.report["commit"] == NEWER
-    driver = next(call for call in night.calls() if call["tool"] == "python-for-the-run" and "e2e" in call["args"][0])
-    assert driver["args"][driver["args"].index("--commit") + 1] == NEWER
 
 
 # --- the card -----------------------------------------------------------------------------------------------------
@@ -679,10 +616,10 @@ def test_a_lock_file_that_cannot_be_used_fails_the_run_and_the_report_says_in_wh
 def test_a_second_run_does_not_stop_the_stack_of_a_run_that_is_in_its_middle(tmp_path):
     # For Docker the stack of the first run is "a stack of this name that is there": the look of a second run would
     # find it. So the lock of the folder is taken before that look.
-    night = Night(tmp_path, sleep={DRIVER: 6}, left=["0a1b2c3d4e5f"])
+    night = Night(tmp_path, sleep={TESTS: 6}, left=["0a1b2c3d4e5f"])
     first = night.start()
     try:
-        night.wait_for("driver")
+        night.wait_for("tests")
         before = night.did()
         second = subprocess.run(night.command(), env=night.env(), capture_output=True, text=True, timeout=60, check=False)
         assert second.returncode == 0
@@ -691,7 +628,7 @@ def test_a_second_run_does_not_stop_the_stack_of_a_run_that_is_in_its_middle(tmp
     finally:
         first.communicate(timeout=60)
     assert night.report["result"] == "passed"
-    assert night.did()[-4:] == ["tests", "ask", "logs", "stack down"]
+    assert night.did()[-3:] == ["tests", "logs", "stack down"]
 
 
 def test_only_one_run_of_a_folder_goes_at_a_time(tmp_path):
@@ -710,14 +647,14 @@ def test_only_one_run_of_a_folder_goes_at_a_time(tmp_path):
 @pytest.mark.parametrize("plan, says, last_step", [
     ({"fail": ["fetch --quiet"]}, "failed: the newest commit of the branch: status 1: a planted failure of: fetch --quiet", "git fetch"),
     ({"fail": ["ps --all"]}, "failed: the look for a stack that an earlier run left: status 1", "look"),
-    ({"fail": ["imagetools inspect ghcr.io/inferstep/atlas-lens:dev"]}, "failed: the reading of the digest of ghcr.io/inferstep/atlas-lens:dev: status 1", "image digest"),
-    ({"digests": {"atlas-lens": ["not a digest"]}}, "failed: the reading of the digest of ghcr.io/inferstep/atlas-lens:dev: the registry's answer names no digest", "image digest"),
-    ({"fail": ["pull --quiet ghcr.io/inferstep/atlas-lens@sha256:"]}, "failed: the pull of ghcr.io/inferstep/atlas-lens@sha256:", "image pull"),
-    ({"fail": ["tag ghcr.io/inferstep/atlas-lens@sha256:"]}, "failed: the naming of ghcr.io/inferstep/atlas-lens@sha256:", "image name"),
-    ({"fail": ["image inspect localhost/atlas-nightly/atlas-lens:night"]}, "failed: the reading of localhost/atlas-nightly/atlas-lens:night: status 1", "image inspect"),
+    ({"fail": ["imagetools inspect ghcr.io/inferstep/atlas-proxy:dev"]}, "failed: the reading of the digest of ghcr.io/inferstep/atlas-proxy:dev: status 1", "image digest"),
+    ({"digests": {"atlas-proxy": ["not a digest"]}}, "failed: the reading of the digest of ghcr.io/inferstep/atlas-proxy:dev: the registry's answer names no digest", "image digest"),
+    ({"fail": ["pull --quiet ghcr.io/inferstep/atlas-proxy@sha256:"]}, "failed: the pull of ghcr.io/inferstep/atlas-proxy@sha256:", "image pull"),
+    ({"fail": ["tag ghcr.io/inferstep/atlas-proxy@sha256:"]}, "failed: the naming of ghcr.io/inferstep/atlas-proxy@sha256:", "image name"),
+    ({"fail": ["image inspect localhost/atlas-nightly/atlas-proxy:night"]}, "failed: the reading of localhost/atlas-nightly/atlas-proxy:night: status 1", "image inspect"),
+    # A model server that does not become healthy: compose's wait fails.
     ({"fail": [UP]}, "failed: the start of the stack: status 1", "stack up"),
-    ({"driver_rows": None, "driver_status": 2}, "failed: the driver left no result (status 2): the driver ran", "driver"),
-    ({"driver_rows": rows()[:2]}, "failed: the driver gave no result for ask_explain (status 0)", "driver"),
+    ({"fail": ["printenv"]}, "failed: read the model server's launch settings: status 1", "ask"),
     ({"tests": None, "tests_status": 4}, "failed: the tests left no result (status 4): the tests ran", "tests"),
 ])
 def test_a_step_that_fails_ends_the_run_with_its_reason_and_the_stack_is_stopped(tmp_path, plan, says, last_step):
@@ -736,19 +673,15 @@ def test_a_step_that_fails_ends_the_run_with_its_reason_and_the_stack_is_stopped
         assert "stack_stopped" not in night.report
 
 
-def measured(defects=(0, 0, 0), collected=MODEL_TESTS, failed=0, at_the_end=(), skipped=None):
+def measured(collected=MODEL_TESTS, failed=0, skipped=None):
     """What a run that came to its end holds in its report."""
     skipped = skipped or {}
-    return {"stale": [], "tasks": [{"task": task, "seconds": 10.5, "passed": True, "defects": count}
-                                   for task, count in zip(nightly.TASKS, defects)],
-            "tests": {"expected": MODEL_TESTS, "collected": collected, "passed": collected - failed - sum(skipped.values()), "failed": failed,
-                      "skipped": sum(skipped.values()), "skip_reasons": skipped},
-            "not_whole_at_the_end": list(at_the_end)}
+    return {"stale": [], "tests": {"expected": MODEL_TESTS, "collected": collected, "passed": collected - failed - sum(skipped.values()),
+                                   "failed": failed, "skipped": sum(skipped.values()), "skip_reasons": skipped}}
 
 
 @pytest.mark.parametrize("report, says", [
     (measured(), "passed"),
-    (measured(defects=(0, 2, 0)), "failed: offbyone: 2 defect(s) of the harness"),
     (measured(collected=13), f"failed: 13 tests were collected, and there are {MODEL_TESTS}"),
     (measured(collected=MODEL_TESTS + 1), f"failed: {MODEL_TESTS + 1} tests were collected, and there are {MODEL_TESTS}"),
     (measured(failed=3), "failed: 3 test(s) failed"),
@@ -758,19 +691,16 @@ def measured(defects=(0, 0, 0), collected=MODEL_TESTS, failed=0, at_the_end=(), 
      "failed: 13 test(s) were skipped (3: one; 2: two; 2: three; 2: four; 2: five; and 2 more reason(s))"),
     ({**measured(), "tests": {"expected": MODEL_TESTS, "collected": MODEL_TESTS, "passed": MODEL_TESTS - 4, "failed": 0, "skipped": 4}},
      "failed: 4 test(s) were skipped (the result file gives no reason)"),
-    (measured(at_the_end=["the proxy says that the lens is not ready"]),
-     "failed: at the end of the run the proxy says that the lens is not ready"),
 ])
 def test_each_fault_that_a_run_measured_fails_it_and_is_named(report, says):
     assert nightly.judge(report) == says
 
 
 def test_a_run_that_measured_faults_fails_and_names_each_fault(tmp_path):
-    night = Night(tmp_path, driver_rows=rows(1, 0, 0), tests={"tests": 13, "failures": 1, "errors": 1}).run()
+    night = Night(tmp_path, tests={"tests": 13, "failures": 1, "errors": 1}).run()
     assert night.done.returncode == 1
-    assert night.report["result"] == ("failed: add_function: 1 defect(s) of the harness; 13 tests were collected, and there "
-                                      f"are {MODEL_TESTS}; 2 test(s) failed")
-    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
+    assert night.report["result"] == f"failed: 13 tests were collected, and there are {MODEL_TESTS}; 2 test(s) failed"
+    assert night.did()[-4:] == ["ask", "tests", "logs", "stack down"]
 
 
 def test_a_night_with_failed_tests_names_them(tmp_path):
@@ -794,26 +724,7 @@ def test_a_night_with_skipped_tests_fails_and_the_result_gives_the_reasons(tmp_p
     assert night.report["tests"]["passed"] == MODEL_TESTS - 6
 
 
-def test_a_task_whose_change_did_not_land_is_reported_and_does_not_fail_the_run(tmp_path):
-    landed = rows()
-    landed[1]["task_passed"] = False
-    night = Night(tmp_path, driver_rows=landed).run()
-    assert night.done.returncode == 0
-    assert night.report["result"] == "passed"
-    assert [task["passed"] for task in night.report["tasks"]] == [True, False, True]
-
-
-def test_a_night_in_which_none_of_the_three_tasks_was_done_fails_the_run(tmp_path):
-    none_done = rows()
-    for row in none_done:
-        row["task_passed"] = False
-    night = Night(tmp_path, driver_rows=none_done).run()
-    assert night.done.returncode == 1
-    assert night.report["result"] == "failed: none of the three tasks was done"
-
-
-@pytest.mark.parametrize("slow, step", [(UP, "start the stack"), (DRIVER, "the smoke run"),
-                                        (TESTS, "the tests that need a real model")])
+@pytest.mark.parametrize("slow, step", [(UP, "start the stack"), (TESTS, "the tests that need a real model")])
 def test_at_the_time_limit_the_run_ends_and_the_stack_is_stopped(tmp_path, slow, step):
     night = Night(tmp_path, sleep={slow: 30})
     start = time.monotonic()
@@ -826,13 +737,13 @@ def test_at_the_time_limit_the_run_ends_and_the_stack_is_stopped(tmp_path, slow,
 
 
 def test_a_run_that_is_told_to_stop_stops_its_stack_and_says_so(tmp_path):
-    night = Night(tmp_path, sleep={DRIVER: 30})
+    night = Night(tmp_path, sleep={TESTS: 30})
     process = night.start()
-    night.wait_for("driver")
+    night.wait_for("tests")
     process.send_signal(signal.SIGTERM)
     process.communicate(timeout=30)
     assert process.returncode == 1
-    assert night.report["result"] == "failed: the run was told to stop, in the step: the smoke run"
+    assert night.report["result"] == "failed: the run was told to stop, in the step: the tests that need a real model"
     assert night.did()[-1] == "stack down"
 
 
@@ -844,8 +755,7 @@ def test_a_run_that_is_told_to_stop_while_it_keeps_the_logs_still_stops_its_stac
     process.communicate(timeout=30)
     assert night.did()[-1] == "stack down", night.did()
     assert night.report["stack_stopped"] == "yes", night.did()
-    assert len(night.report["logs_not_saved"]) == 1
-    assert "the services after it were not asked" in night.report["logs_not_saved"][0]
+    assert night.report["logs_not_saved"] == ["llama-server: Halted('the run was told to stop')"]
 
 
 def test_a_run_that_is_told_to_stop_before_it_took_the_card_writes_its_report(tmp_path):
@@ -861,34 +771,34 @@ def test_a_run_that_is_told_to_stop_before_it_took_the_card_writes_its_report(tm
 
 
 def test_an_error_of_the_run_itself_is_in_the_report_and_the_stack_is_stopped(tmp_path):
-    # A row of the driver that lacks a field: the run did not expect it.
-    night = Night(tmp_path, driver_rows=[{"task": "add_function"}]).run()
+    # The model server gives one of its two launch settings: the run did not expect that.
+    night = Night(tmp_path, launch=["98304"]).run()
     assert night.done.returncode == 1
-    assert night.report["result"].startswith("failed: an error of the run itself, in the step: the smoke run: KeyError(")
+    assert night.report["result"].startswith("failed: an error of the run itself, in the step: the tests that need a real model: "
+                                             "ValueError(")
     assert night.did()[-1] == "stack down"
     assert night.report["stack_stopped"] == "yes"
 
 
 @pytest.mark.parametrize("fail, kept", [
-    pytest.param([], True, id="each service's log is kept"),
+    pytest.param([], True, id="the log of the model server is kept"),
     pytest.param(["logs --no-color"], False, id="a compose that gives no logs changes nothing else"),
 ])
-def test_before_the_stack_is_stopped_the_log_of_each_service_is_kept_in_the_report_folder(tmp_path, fail, kept):
+def test_before_the_stack_is_stopped_the_log_of_the_model_server_is_kept_in_the_report_folder(tmp_path, fail, kept):
     night = Night(tmp_path, fail=fail).run()
     assert night.done.returncode == 0, night.done.stdout + night.done.stderr
     assert night.report["result"] == "passed"
     assert night.report["stack_stopped"] == "yes"
     assert night.did()[-2:] == ["logs", "stack down"]
     asked = [call["args"][call["args"].index("logs"):] for call in night.calls() if "logs" in call["args"]]
-    assert asked == [["logs", "--no-color", "--tail", "200", service] for service in nightly.IMAGES]
+    assert asked == [["logs", "--no-color", "--tail", "200", "llama-server"]]
     (folder,) = night.dir.glob("reports/*")
     if kept:
-        assert {service: (folder / f"{service}.log").read_text() for service in nightly.IMAGES} == {
-            service: f"the last lines of the log of {service}\n" for service in nightly.IMAGES}
+        assert (folder / "llama-server.log").read_text() == "the last lines of the log of llama-server\n"
         assert "logs_not_saved" not in night.report
     else:
-        assert [service for service in nightly.IMAGES if (folder / f"{service}.log").exists()] == []
-        assert night.report["logs_not_saved"] == [f"{service}: status 1" for service in nightly.IMAGES]
+        assert not (folder / "llama-server.log").exists()
+        assert night.report["logs_not_saved"] == ["llama-server: status 1"]
 
 
 def test_a_stack_that_could_not_be_stopped_fails_the_run_and_the_result_says_so_first(tmp_path):
@@ -922,7 +832,7 @@ def test_without_the_servers_settings_file_the_run_fails_before_it_starts_a_stac
 ])
 def test_the_name_of_the_model_is_read_from_the_servers_settings_file(tmp_path, settings, name):
     night = Night(tmp_path)
-    (night.dir / "nightly.env").write_text(settings + f"ATLAS_LENS_MODELS={tmp_path / 'lens-files'}\n")
+    (night.dir / "nightly.env").write_text(settings)
     night.run()
     assert night.report["result"] == "passed", night.report["result"]
     tests = next(call for call in night.calls() if call["args"][:2] == ["-m", "pytest"])
@@ -938,22 +848,6 @@ def test_a_settings_file_with_no_name_of_the_model_stops_the_run_before_the_stac
     assert night.done.returncode == 1
     assert "nightly.env has no line `ATLAS_MODEL_NAME=<name>`" in night.report["result"]
     assert "Fix: add the line" in night.report["result"]
-    assert "stack up" not in night.did()
-    assert "driver" not in night.did()
-
-
-@pytest.mark.parametrize("line", ["", "ATLAS_LENS_MODELS=./services/geometric-lens/geometric_lens/models\n", "ATLAS_LENS_MODELS=~/lens\n"],
-                         ids=["no line", "a relative folder", "a folder that compose does not expand"])
-def test_a_settings_file_with_no_full_path_of_the_lens_files_fails_the_run_before_the_stack(tmp_path, line):
-    # The run's own copy of the repository has no cost_field.pt, so a lens that reads that copy cannot score.
-    night = Night(tmp_path)
-    (night.dir / "nightly.env").write_text("ATLAS_MODEL_FILE=model.gguf\nATLAS_MODEL_NAME=model\n" + line)
-    night.run()
-    assert night.done.returncode == 1
-    assert night.report["result"].startswith("failed: the run's settings name no folder of lens files as a full path "
-                                             "(ATLAS_LENS_MODELS in "), night.report["result"]
-    assert "Fix: add the line with the folder that the usual lens mounts" in night.report["result"]
-    assert "image pull" not in night.did()
     assert "stack up" not in night.did()
 
 
@@ -985,122 +879,6 @@ def test_the_stand_ins_start_where_the_path_of_python_holds_a_space(tmp_path):
     assert night.report["result"] == "passed", night.report["result"]
 
 
-# --- whether the services are whole -------------------------------------------------------------------------------
-
-def answers(name="", said=None):
-    """The answers of whole services, as the run keeps them, with this answer of one service in place of its whole one."""
-    kept = {question: {"status": WHOLE[key][0], "answer": WHOLE[key][1]}
-            for question, key in zip(nightly.QUESTIONS, ("proxy/ready", "lens/ready", "lens/health"))}
-    if name:
-        kept[name] = {"status": said[0], "answer": said[1]}
-    return kept
-
-
-@pytest.mark.parametrize("said, faults", [
-    pytest.param(answers(), [], id="whole services"),
-    pytest.param(answers("the proxy's /ready", proxy_says(lens_ready=False, lens_reason="it has no C(x) model loaded")),
-                 ["the proxy says that the lens is not ready (it has no C(x) model loaded)"], id="the proxy: the lens"),
-    pytest.param(answers("the proxy's /ready", proxy_says(sandbox=False)), ["the proxy says that the sandbox is not ready"],
-                 id="the proxy: the sandbox"),
-    pytest.param(answers("the proxy's /ready", proxy_says(sandbox=False, lens_reason="it has no C(x) model loaded")),
-                 ["the proxy says that the sandbox is not ready"], id="the proxy: the lens reason only on the lens"),
-    pytest.param(answers("the proxy's /ready", proxy_says(inference=False, v3=False)),
-                 ["the proxy says that the model server is not ready", "the proxy says that v3-service is not ready"],
-                 id="the proxy: two parts"),
-    # A part that the proxy does not give is not taken as ready.
-    pytest.param(answers("the proxy's /ready", [200, {"ready": True, "inference": True, "sandbox": True, "v3": True}]),
-                 ["the proxy says that the lens is not ready"], id="the proxy: a part not given"),
-    pytest.param(answers("the proxy's /ready", [0, "no answer: timed out"]),
-                 ["the proxy gave no answer about the services (no answer: timed out)"], id="the proxy: no answer"),
-    pytest.param(answers("the lens's /ready", [503, {"detail": {"ready": False,
-                                                                "reason": "the cost field has another dimension than the model"}}]),
-                 ["the lens says that it cannot score (the cost field has another dimension than the model)"], id="the lens: not ready"),
-    pytest.param(answers("the lens's /ready", [0, "no answer: timed out"]),
-                 ["the lens says that it cannot score (no answer: timed out)"], id="the lens: no answer"),
-    # The lens's /health is kept for the reader and is not judged: a lens with no calibration scores.
-    pytest.param(answers("the lens's /health", [200, {"status": "degraded"}]), [], id="the lens's health is not judged"),
-])
-def test_what_the_answers_of_the_services_say_is_wrong(said, faults):
-    assert nightly.not_whole(said) == faults
-
-
-@pytest.mark.parametrize("plan, says", [
-    ({"answers": {"lens/ready": [503, {"detail": {"ready": False, "reason": "the cost field has another dimension than the model"}}]}},
-     "the lens says that it cannot score (the cost field has another dimension than the model)"),
-    ({"fail": ["exec -T atlas-proxy"]},
-     "the proxy gave no answer about the services (no answer that can be read: a planted failure of: exec -T atlas-proxy)"),
-])
-def test_a_service_that_is_not_whole_after_the_start_fails_the_run_and_no_session_is_run(tmp_path, plan, says):
-    # The stack is "healthy" for compose all the same: the health check of the lens asks whether the process serves.
-    night = Night(tmp_path, **plan).run()
-    assert night.done.returncode == 1
-    assert night.report["result"] == "failed: a service was not whole when the stack had started: " + says
-    did = night.did()
-    assert did[-4:] == ["stack up", "ask", "logs", "stack down"]
-    assert "driver" not in did
-    assert "tests" not in did
-    assert set(night.report["services"]["at the start"]) == set(nightly.QUESTIONS)
-
-
-def test_a_service_that_is_whole_a_moment_after_the_start_is_waited_for(tmp_path):
-    night = Night(tmp_path, answers={"proxy/ready": [proxy_says(lens_ready=False), WHOLE["proxy/ready"]]}).run("--settle-seconds", "1")
-    assert night.done.returncode == 0
-    assert night.report["result"] == "passed"
-    asked = [call for call in night.calls() if "exec" in call["args"] and call["args"][-1].endswith(":8090/ready")]
-    assert len(asked) == 3, "twice at the start, once at the end"
-
-
-def test_a_service_that_is_not_whole_at_the_end_fails_the_run_and_the_result_names_it(tmp_path):
-    # Whole at the start, and not when the sessions and the tests are over.
-    night = Night(tmp_path, answers={"proxy/ready": [WHOLE["proxy/ready"], proxy_says(v3=False)]}).run()
-    assert night.done.returncode == 1
-    assert night.report["result"] == "failed: at the end of the run the proxy says that v3-service is not ready"
-    assert night.did()[-6:] == ["driver", "ask", "tests", "ask", "logs", "stack down"]
-    assert night.report["not_whole_at_the_end"] == ["the proxy says that v3-service is not ready"]
-
-
-def test_a_lens_with_no_calibration_is_in_the_report_and_does_not_fail_the_run(tmp_path):
-    lens = {**WHOLE["lens/health"][1]["subsystems"]["lens"], "cx_calibrated": False}
-    night = Night(tmp_path, answers={"lens/health": [200, {"status": "healthy", "subsystems": {"lens": lens}}]}).run()
-    assert night.done.returncode == 0
-    assert night.report["result"] == "passed"
-    for when in ("at the start", "at the end"):
-        assert night.report["services"][when]["the lens's /health"]["answer"]["subsystems"]["lens"] == lens
-
-
-def test_each_service_is_asked_inside_its_own_container_of_the_runs_own_stack(tmp_path):
-    night = Night(tmp_path).run()
-    asked = [call["args"] for call in night.calls() if "exec" in call["args"] and "curl" in call["args"]]
-    assert len(asked) == 2 * len(nightly.QUESTIONS)
-    for args, (service, url) in zip(asked, list(nightly.QUESTIONS.values()) * 2):
-        assert args[args.index("-p") + 1] == "atlas-nightly"
-        assert args[args.index("exec"):] == ["exec", "-T", service, "curl", "-s", "-m", "60", "-w", "\n%{http_code}", url]
-
-
-@pytest.mark.parametrize("printed, status, answer", [
-    ('{"ready": true}\n200', 200, {"ready": True}),
-    ('{"ready": true}\n\n200', 200, {"ready": True}),
-    ('time="2026" level=warning msg="The \\"X\\" variable is not set"\n{"ready": false}\n503', 503, {"ready": False}),
-    ("curl: (7) Failed to connect\n000", 0, "no answer that can be read: curl: (7) Failed to connect\n000"),
-    ("", 0, "no answer that can be read: "),
-])
-def test_the_answer_of_a_service_is_read_from_its_last_two_lines(printed, status, answer):
-    assert nightly.read_answer(printed) == {"status": status, "answer": answer}
-
-
-def test_each_question_goes_to_a_service_of_the_compose_file_at_the_port_of_its_health_check():
-    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    for service, url in nightly.QUESTIONS.values():
-        block = re.search(rf"^  {re.escape(service)}:\n(.*?)(?=^  [\w-]+:\n|\Z)", compose, re.M | re.S).group(1)
-        (checked,) = re.findall(r'test: \["CMD", "curl", "-sf", "(http://localhost:\d+)/health"\]', block)
-        assert url.startswith(checked + "/"), (service, url, checked)
-    proxy = (ROOT / "services" / "proxy" / "internal" / "app" / "server.go").read_text(encoding="utf-8")
-    said = set(re.findall(r'^\t\t"(\w+)":\s+\w+,$', proxy.split("func handleReady(", 1)[1].split("\n}\n", 1)[0], re.M))
-    assert said == {"ready", *nightly.PROXY_PARTS}, (
-        f"the proxy's /ready gives {sorted(said)}, and the nightly run judges {sorted(nightly.PROXY_PARTS)}. Fix: "
-        "PROXY_PARTS in scripts/nightly_run.py.")
-
-
 # --- GitHub, as a test has it -------------------------------------------------------------------------------------
 
 def unpadded(part: str) -> bytes:
@@ -1111,13 +889,10 @@ class GitHub(http.server.BaseHTTPRequestHandler):
     """A stand-in for the part of GitHub that the run uses. It writes down each call and answers as GitHub does.
 
     `plan` changes its answers: "refuse" maps words of a call to the status that it gets; "moved" is a word of a call
-    that is answered with a redirect; "writer" is the account that the statuses of the key are written by; "activity"
-    maps a branch to what GitHub's record of it says; "statuses" maps a commit to the statuses that it has already;
-    "pulls" maps a commit to the pull requests that GitHub names for it.
+    that is answered with a redirect; "writer" is the account that the statuses of the key are written by.
     """
     plan: dict = {}
     seen: list = []
-    statuses: dict = {}
     port = 0
 
     def answer(self, status, body, where=""):
@@ -1161,14 +936,7 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             if self.headers.get("Authorization") != f"Bearer {TOKEN}":
                 return self.answer(401, {})
             made = {**body, "creator": {"id": plan.get("writer", WRITER), "type": "Bot"}}
-            GitHub.statuses.setdefault(where.path.rsplit("/", 1)[1], []).insert(0, made)
             return self.answer(201, plan.get("written", made))
-        if self.command == "GET" and where.path.startswith(f"{repo}/commits/") and where.path.endswith("/statuses"):
-            return self.answer(200, GitHub.statuses.get(where.path.split("/")[-2], []))
-        if self.command == "GET" and where.path.startswith(f"{repo}/commits/") and where.path.endswith("/pulls"):
-            return self.answer(200, plan.get("pulls", {}).get(where.path.split("/")[-2], []))
-        if self.command == "GET" and where.path == f"{repo}/activity":
-            return self.answer(200, plan.get("activity", {}).get(urllib.parse.parse_qs(where.query)["ref"][0], []))
         return self.answer(404, {"message": "the stand-in has no such place"})
 
     do_GET = do_POST = do_PATCH = do_PUT = do_DELETE = take
@@ -1180,7 +948,7 @@ class GitHub(http.server.BaseHTTPRequestHandler):
 @contextlib.contextmanager
 def a_stand_in_for_github(**plan):
     """A server on this machine that answers as GitHub does. Gives the stand-in: its port, and what it saw."""
-    GitHub.plan, GitHub.seen, GitHub.statuses = plan, [], {commit: list(have) for commit, have in plan.get("statuses", {}).items()}
+    GitHub.plan, GitHub.seen = plan, []
     server = http.server.HTTPServer(("127.0.0.1", 0), GitHub)
     GitHub.port = server.server_port
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -1223,22 +991,15 @@ def test_a_left_stack_that_cannot_be_stopped_fails_the_run_before_anything_is_pu
     assert "stack up" not in night.did()
 
 
-@pytest.mark.parametrize("settings, step, says, last", [
-    # The stop needs no lens folder, so the left stack does not keep the card until the line is added.
-    ("ATLAS_MODEL_FILE=model.gguf\nATLAS_MODEL_NAME=model\n", "read the settings of the server",
-     "the run's settings name no folder of lens files as a full path", ["look", "stack down"]),
-    # Compose reads no file of the stack without the name of the model, so no stop can go without it: the run says so.
-    ("ATLAS_MODEL_FILE=model.gguf\n", "stop a stack that an earlier run left",
-     "has no line `ATLAS_MODEL_NAME=<name>`", ["git rev-parse", "look"]),
-], ids=["no lens folder", "no name of the model"])
-def test_a_left_stack_is_stopped_before_the_settings_are_read_when_its_stop_can_go(tmp_path, settings, step, says, last):
+def test_a_left_stack_with_no_name_of_the_model_in_the_settings_is_not_stopped_and_the_run_says_why(tmp_path):
+    # Compose reads no file of the stack without the name of the model, so no stop can go without it.
     night = Night(tmp_path, left=["0a1b2c3d4e5f"])
-    (night.dir / "nightly.env").write_text(settings)
+    (night.dir / "nightly.env").write_text("ATLAS_MODEL_FILE=model.gguf\n")
     night.run()
     assert night.done.returncode == 1
-    assert night.report["step"] == step
-    assert says in night.report["result"], night.report["result"]
-    assert night.did()[-2:] == last
+    assert night.report["step"] == "stop a stack that an earlier run left"
+    assert "has no line `ATLAS_MODEL_NAME=<name>`" in night.report["result"], night.report["result"]
+    assert night.did()[-2:] == ["git rev-parse", "look"]
 
 
 def test_a_left_stack_is_stopped_also_in_a_night_whose_images_are_stale(tmp_path):
@@ -1266,8 +1027,6 @@ def test_when_taking_the_head_changes_the_script_or_the_judge_beside_it_the_new_
     assert night.report["result"] == "passed"
     assert night.report["script"] == "the new copy: taking the head changed the script"
     assert len(list(night.dir.glob("reports/*"))) == 1, "the new copy writes into the folder of the run that started it"
-    # The report that the run left there when it started the new copy is not an earlier run of the night.
-    assert night.report["trend"]["judged"] == "too few nights"
     for name in (night.lock, night.dir / "run.lock"):
         with open(name, "a") as other:
             fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1339,26 +1098,19 @@ def test_a_new_copy_that_does_not_start_leaves_a_report_that_says_so(tmp_path):
 
 # --- what the run takes from the repository -----------------------------------------------------------------------
 
-def test_the_three_tasks_are_tasks_of_the_driver():
-    driver = (ROOT / "scripts" / "eval" / "e2e-reliability.py").read_text(encoding="utf-8")
-    known = set(re.findall(r'^    "(\w+)": Task\(', driver, re.M)) | set(re.findall(r'^TASKS\["(\w+)"\] = Task\(', driver, re.M))
-    assert len(nightly.TASKS) == 3, (nightly.TASKS, sorted(known))
-    assert set(nightly.TASKS) <= known, (nightly.TASKS, sorted(known))
-
-
 def test_the_tests_of_the_run_are_the_group_that_needs_a_real_model_and_the_judge_is_the_one_beside_the_script():
     assert nightly.JUDGE == SCRIPT.resolve().with_name("tests_counted.py")
     assert nightly.TESTS is nightly.counted.GROUPS["model"]
     assert nightly.TESTS.files == ("tests/infrastructure/test_llm.py", "tests/infrastructure/test_engine_conformance.py")
 
 
-def test_every_port_and_every_image_of_the_compose_file_is_one_the_run_knows():
+def test_the_port_and_the_images_of_the_run_are_those_of_the_services_in_the_compose_file():
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    published = set(re.findall(r'"127\.0\.0\.1:\$\{(ATLAS_\w+_PORT):-\d+\}:\d+"', compose))
-    assert published
-    assert published <= set(nightly.PORTS), (
-        f"docker-compose.yml publishes {sorted(published - set(nightly.PORTS))}, and the nightly run gives it no port of "
-        "its own, so its stack would take the usual port. Fix: add it to PORTS in scripts/nightly_run.py.")
-    assert len(set(nightly.PORTS.values())) == len(nightly.PORTS)
-    images = set(re.findall(r"image: ghcr\.io/\$\{ATLAS_GHCR_OWNER:-inferstep\}/([\w-]+):", compose))
-    assert images == set(nightly.IMAGES.values()), (images, nightly.IMAGES)
+
+    def block(service):
+        return re.search(rf"^  {re.escape(service)}:\n(.*?)(?=^  [\w-]+:\n|\Z)", compose, re.M | re.S).group(1)
+
+    # The stack of the run is the model server alone, so its port is the one port that the run must move.
+    assert re.findall(r'"127\.0\.0\.1:\$\{(ATLAS_\w+_PORT):-\d+\}:\d+"', block("llama-server")) == list(nightly.PORTS)
+    for service, image in nightly.IMAGES.items():
+        assert re.findall(r"image: ghcr\.io/\$\{ATLAS_GHCR_OWNER:-inferstep\}/([\w-]+):", block(service)) == [image], service
