@@ -370,7 +370,7 @@ docker compose up -d llama-server --no-deps
 
 The prebuilt GHCR images need no local build. Build only when you need an architecture that is newer than the published image. A newer llama.cpp can remove a flag that the start script gives; if the server does not start, read `docker compose logs llama-server`. The start script gives `--load-mode mmap+mlock`, the flag that replaced `--mlock` in llama.cpp v1.1.1. A llama.cpp commit that does not know `--load-mode` does not start with this script.
 
-To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree.
+To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree. Before the pull request merges, it must also pass the live client check with the real engine and model on the development server: see [gates.md § The live client check](../project/gates.md#the-live-client-check).
 
 After the rebuild loads the model, the Geometric Lens still needs retraining for the new model — see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
 

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -381,3 +382,160 @@ def test_each_image_of_the_live_check_is_for_a_service_of_the_compose_file():
     assert not missing, (
         f"LIVE_IMAGES names services that docker-compose.yml lacks: {missing}"
     )
+
+
+def strata_command(tmp_path, monkeypatch, strata: dict) -> list:
+    """The live command with a strata file, for a suite of three tasks: task-0 short, task-1 medium, task-2 long."""
+    suite = [
+        SimpleNamespace(id=f"task-{n}", metadata={"stratum": stratum})
+        for n, stratum in enumerate(smoke.STRATA)
+    ]
+    monkeypatch.setattr(smoke, "load_suite", lambda root: suite)
+    monkeypatch.setattr(
+        smoke,
+        "prepare_install",
+        lambda *args: pytest.fail("the command made the install"),
+    )
+    (tmp_path / "strata.json").write_text(json.dumps(strata), encoding="utf-8")
+    return [
+        "live",
+        "--settings",
+        "nightly.env",
+        "--images",
+        "atlas/{}",
+        "--out",
+        str(tmp_path / "out"),
+        "--strata",
+        str(tmp_path / "strata.json"),
+    ]
+
+
+def test_a_strata_file_with_a_task_of_another_stratum_is_refused_before_the_install(
+    tmp_path, monkeypatch
+):
+    strata = {
+        "suite": str(tmp_path),
+        "tasks": {"short": "task-0", "medium": "task-2", "long": "task-2"},
+        "grader_image": "grader",
+        "client_image": "client",
+    }
+    with pytest.raises(SystemExit) as refused:
+        smoke.main(strata_command(tmp_path, monkeypatch, strata))
+    assert (
+        str(refused.value)
+        == "client smoke live: the task of the key medium has another stratum in its task.json"
+    )
+
+
+def test_a_strata_file_with_an_unknown_key_is_refused_before_the_install(
+    tmp_path, monkeypatch
+):
+    strata = {
+        "suite": str(tmp_path),
+        "tasks": {"short": "task-0", "medium": "task-1", "long": "task-2"},
+        "grader_image": "grader",
+        "client_image": "client",
+        "seed": 7,
+    }
+    with pytest.raises(SystemExit) as refused:
+        smoke.main(strata_command(tmp_path, monkeypatch, strata))
+    assert (
+        str(refused.value)
+        == "client smoke live: the strata file has the unknown key seed"
+    )
+
+
+def write_saved_turn(sessions: Path, session: str, payloads: list) -> None:
+    """A record file of the endpoint with one saved turn, and the part of a turn that it did not finish writing."""
+    (sessions / session).mkdir(parents=True)
+    turn = {"events": [{"payload": payload} for payload in payloads]}
+    (sessions / session / "record").write_text(
+        json.dumps(turn) + "\n" + '{"events": [', encoding="utf-8"
+    )
+
+
+def test_a_stratum_has_the_median_time_to_the_first_token_and_the_sum_of_reused_prompt_tokens(
+    tmp_path,
+):
+    write_saved_turn(tmp_path, "one", [
+        {"record_type": "stage", "span": {"started_at": 101.0}},
+        {"record_type": "request", "span": {"started_at": 101.0}, "first_token_ms": 300, "reused_prompt_tokens": 0},
+        {"record_type": "request", "span": {"started_at": 102.0}, "first_token_ms": 900, "reused_prompt_tokens": 4000},
+        {"record_type": "request", "span": {"started_at": 103.0}, "first_token_ms": 500, "reused_prompt_tokens": 6000},
+    ])  # fmt: skip
+    row = {
+        "status": "ok",
+        "grade": "pass",
+        "stop": "client_ended",
+        "calls": 3,
+        "wall_s": 41.5,
+    }
+    part = smoke.stratum_result(row, smoke.request_events(tmp_path, 100.0, 200.0))
+    assert part == {
+        "delivered": True,
+        "status": "ok",
+        "stop": "client_ended",
+        "calls": 3,
+        "wall_s": 41.5,
+        "requests": 3,
+        "first_token_ms": 500,
+        "reused_prompt_tokens": 10000,
+        "outcome": "passed",
+        "failures": [],
+    }
+
+
+def test_a_request_without_reused_prompt_tokens_gives_null_and_a_failed_stratum(
+    tmp_path,
+):
+    write_saved_turn(tmp_path, "one", [
+        {"record_type": "request", "span": {"started_at": 101.0}, "first_token_ms": 300, "reused_prompt_tokens": 0},
+        {"record_type": "request", "span": {"started_at": 102.0}, "first_token_ms": 900},
+    ])  # fmt: skip
+    part = smoke.stratum_result(
+        {"status": "ok", "grade": "pass"}, smoke.request_events(tmp_path, 100.0, 200.0)
+    )
+    assert (part["requests"], part["reused_prompt_tokens"], part["outcome"]) == (
+        2,
+        None,
+        "failed",
+    )
+    assert part["failures"] == ["A saved request has no count of reused prompt tokens."]
+
+
+def test_a_request_of_another_run_is_not_counted(tmp_path):
+    write_saved_turn(tmp_path, "earlier", [
+        {"record_type": "request", "span": {"started_at": 50.0}, "first_token_ms": 9000, "reused_prompt_tokens": 1},
+    ])  # fmt: skip
+    write_saved_turn(tmp_path, "this", [
+        {"record_type": "request", "span": {"started_at": 101.0}, "first_token_ms": 300, "reused_prompt_tokens": 20},
+    ])  # fmt: skip
+    write_saved_turn(tmp_path, "later", [
+        {"record_type": "request", "span": {"started_at": 250.0}, "first_token_ms": 9000, "reused_prompt_tokens": 1},
+    ])  # fmt: skip
+    events = smoke.request_events(tmp_path, 100.0, 200.0)
+    assert [
+        (event["first_token_ms"], event["reused_prompt_tokens"]) for event in events
+    ] == [(300, 20)]
+
+
+def test_the_part_of_a_stratum_names_no_task(tmp_path):
+    row = {
+        "run": "task-0_s1000",
+        "task": "task-0",
+        "status": "ok",
+        "grade": "pass",
+        "stop": "client_ended",
+        "calls": 3,
+        "wall_s": 41.5,
+        "error": "",
+        "grade_reason": "task-0 passed",
+        "requests_file": "task-0.jsonl",
+    }
+    event = {
+        "record_type": "request",
+        "span": {"started_at": 101.0},
+        "first_token_ms": 300,
+        "reused_prompt_tokens": 0,
+    }
+    assert "task-0" not in json.dumps(smoke.stratum_result(row, [event]))
