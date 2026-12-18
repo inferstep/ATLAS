@@ -740,10 +740,11 @@ in one place.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
 - `sandbox tests (containerized)` builds the sandbox image from the change
-  and starts it as the stack starts it: by the `sandbox` service of the
-  compose file, with its read-only base, its tmpfs mounts, its dropped
-  capabilities and its limits. The job gives none of these itself, so a
-  change of the stack's settings is under test by itself. The build
+  and starts it with `tests/infrastructure/sandbox/compose.yml`. That file
+  holds the `sandbox` service that the 3.x stack ran, with its read-only
+  base, its tmpfs mounts, its dropped capabilities and its limits. The stack
+  does not run the sandbox since #1146. The job gives none of these settings
+  itself, so a change of the test file is under test by itself. The build
   downloads tools from servers outside GitHub, so a build that fails is
   tried once more. It waits for the service's own health answer, and runs
   the 83 against it. The languages are in the image. No test asks the

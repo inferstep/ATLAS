@@ -29,20 +29,16 @@ inference backend:
 | Vulkan | Verify `/dev/dri` exists, then run `docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml exec llama-server vulkaninfo --summary`. |
 | CPU-only | Confirm the `deploy/compose/docker-compose.vulkan.yml` and `deploy/compose/docker-compose.cpu.yml` overlays are active. `atlas doctor` should warn and exit successfully rather than fail solely because no GPU exists. |
 
-For the per-service health-check curls, see [SETUP.md § Verify Installation](SETUP.md#verify-installation). The atlas-proxy health endpoint is the most useful for triage — it reports the status of all upstream services:
-```json
-{
-  "status": "ok",
-  "inference": true,
-  "lens": true,
-  "lens_ready": true,
-  "sandbox": true,
-  "port": "8090",
-  "capabilities": ["demo_raw_completion_v1"]
-}
+For the per-service health-check curls, see [SETUP.md § Verify Installation](SETUP.md#verify-installation). The endpoint has two checks for triage:
+
+```bash
+curl -s http://localhost:8090/health
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8090/ready
 ```
 
-If any field is `false`, that service is the problem. `status` flips to `"degraded"` whenever any of `inference`, `lens`, `lens_ready`, or `sandbox` is false. `lens` says whether the lens answers at all. `lens_ready` says whether it can score, by the same check the proxy applies to every request: when it is `false`, `lens_reason` says why, and every request is refused until it is `true` (see [Requests Refused: the Lens Cannot Score](#requests-refused-the-lens-cannot-score)).
+`/health` answers `{"status":"ok","session_store":"ok"}`. When the session store is off, it answers `{"status":"degraded","session_store":"store_off"}`.
+`/ready` answers 200 only when llama-server answers its own health check. Otherwise it answers 503.
+`atlas doctor` runs the same checks as `endpoint_ready` and `session_store`.
 
 ---
 
@@ -64,40 +60,18 @@ Exact error strings and symptoms, mapped to their entries.
 | `docker compose build` fails with CUDA errors | [First Build Fails (CUDA Not Found)](#first-build-fails-cuda-not-found) |
 | `RPC failed; curl 56` / `early EOF` / `fetch-pack: invalid index-pack output` | [llama.cpp Clone Times Out](#llamacpp-clone-times-out) |
 | `error loading model: unknown (model) architecture '…'` | [Rebuilding llama.cpp](#rebuilding-llamacpp-new-model-architecture) |
-| `open /workspace/....atlas.tmp: permission denied` on every write | [Proxy Can't Write the Workspace](#proxy-cant-write-the-workspace-atlastmp-permission-denied) |
-| Agent insists a file "does not exist" that's right there; `read_file` and `run_command` disagree | [Agent Says Files Don't Exist That Are Right There](#agent-says-files-dont-exist-that-are-right-there-workspace-mount-split) |
 | Permission denied on mounted volumes / model files (Fedora/RHEL) | [SELinux Blocking Container Access](#selinux-blocking-container-access-fedorarhel) |
-| `"sandbox": false` in proxy health (manual container setup) | [Sandbox Unreachable](#sandbox-unreachable) |
-| `"sandbox": false` in proxy health (Compose stack) | [Sandbox Unreachable](#sandbox-unreachable) |
 | `address already in use` on startup | [Port Conflicts](#port-conflicts) |
 | CUDA allocation error after "fitting params to device memory" | [Model + KV cache don't fit on the GPU](#model--kv-cache-dont-fit-on-the-gpu-startup-fails-or-generation-is-5-slow) |
 | Generation at ~2 tok/s, llama-server burning CPU cores | [Model + KV cache don't fit on the GPU](#model--kv-cache-dont-fit-on-the-gpu-startup-fails-or-generation-is-5-slow) / [Model Loading on CPU Instead of GPU](#model-loading-on-cpu-instead-of-gpu) |
 | Sizing a model before download | [What fits on my GPU?](#what-fits-on-my-gpu) |
 | `failed to load model` at startup | [Model File Not Found](#model-file-not-found) |
 | llama-server crashes / OOMKilled, VRAM near 100% | [Out of VRAM](#out-of-vram) |
-| Model outputs `<think>` tags or prose instead of JSON tool calls | [Grammar Not Enforced](#grammar-not-enforced-model-outputs-thinking-blocks) |
-| Gemma keeps emitting `done` without doing anything | [Grammar Not Enforced](#grammar-not-enforced-model-outputs-thinking-blocks) |
-| `unexpected end of JSON` on tool calls | [Context Window Too Small](#context-window-too-small) / [Truncation Errors](#truncation-errors-write_file-fails-repeatedly) |
-| No tool calls, no V3 — requests pass straight through | [Agent Loop Not Activating](#agent-loop-not-activating) |
-| Writes/edits never trigger V3 stages | [V3 Pipeline Not Firing on Feature Files](#v3-pipeline-not-firing-on-feature-files) |
-| `Your output was truncated — the content is too long for a single tool call` | [Truncation Errors](#truncation-errors-write_file-fails-repeatedly) |
-| `Tool call was truncated (output too long for context window)` | [Truncation Errors](#truncation-errors-write_file-fails-repeatedly) |
-| ~30 s idle between a tool result and the next action | [Long Pause Between Tool Result and Next Action](#long-pause-between-tool-result-and-next-action) |
-| Agent keeps editing after the fix was verified | [Model Keeps Editing After V3 Already Confirmed the Fix](#model-keeps-editing-after-v3-already-confirmed-the-fix) |
-| First tool call reads a file that doesn't exist here | [Model Hallucinates Filenames From Previous Sessions](#model-hallucinates-filenames-from-previous-sessions) |
-| `ModuleNotFoundError` during V3 verification only | [Multi-File Project: Sandbox `ModuleNotFoundError`](#multi-file-project-sandbox-modulenotfounderror) |
+| `unexpected end of JSON` on tool calls | [Context Window Too Small](#context-window-too-small) |
 | `_curses.error: addwstr() returned ERR` | [Curses Bottom-Row `addwstr() returned ERR`](#curses-bottom-row-addwstr-returned-err) |
-| ~5-minute pause writing HTML/CSS/JSON files | [V3 Hangs for Several Minutes on Non-Python Files](#v3-hangs-for-several-minutes-on-non-python-files) |
-| Terse follow-up ("ok", "yes") gets chat instead of action | [V3 Pipeline Doesn't Fire on "Fix It Again" Prompts](#v3-pipeline-doesnt-fire-on-fix-it-again-prompts) |
-| `file not read yet — use read_file first before editing` | [File Not Read Before Editing](#file-not-read-before-editing) |
-| `file modified since last read — read it again before editing` | [File Modified Externally](#file-modified-externally) |
-| `You have full project context in the system prompt. Do not read more files.` | [Exploration Budget Warning](#exploration-budget-warning) |
-| "ATLAS needs the geometric lens for every request" / run ends `lens_unavailable` / `"lens_ready": false` | [Requests Refused: the Lens Cannot Score](#requests-refused-the-lens-cannot-score) |
 | "No gx_thresholds.json — Lens scores are uncalibrated" | [Lens Uncalibrated](#lens-uncalibrated) |
 | Scores plausible but off-scale; `fingerprint_ok: false` / `drifted: true` | [Embedding-convention drift](#scores-look-plausible-but-are-wildly-off-scale-embedding-convention-drift) |
 | "embedding extraction failed" in lens logs | [Embedding Extraction Fails](#embedding-extraction-fails) |
-| Sandbox returns `"error_type": "Timeout"` | [Code Execution Timeout](#code-execution-timeout) |
-| Sandbox errors on a specific language | [Language Not Supported](#language-not-supported) |
 | `LIMITED MODE: running N tasks` below `--tasks` | [Bench runs fewer tasks than requested](#bench-runs-fewer-tasks-than-requested-limited-mode-running-n-tasks-with-n-below---tasks) |
 | System sluggish, services OOMKilled | [High RAM Usage](#high-ram-usage) |
 
@@ -382,43 +356,6 @@ docker build -f services/inference/Dockerfile.v31 --build-arg HIDDEN_STATES_PATC
 
 The patch applies only at the pinned SHA, and the same CI job checks that. When you move the pin, make the patch again: `git apply --reject` the patch on the new source, put each `*.rej` hunk at its moved location, then `git diff > services/inference/patches/expose-hidden-states.patch`.
 
-### Proxy Can't Write the Workspace (`.atlas.tmp: permission denied`)
-
-**Symptom:** Every `write_file`/`edit_file` fails with `cannot write /workspace/...: open /workspace/....atlas.tmp: permission denied` (the agent then wanders looking for "a writable subdirectory").
-
-**Cause:** The atlas-proxy image runs as a baked-in non-root user (uid 1001, `atlas`), but the host directory bind-mounted at `/workspace` (`ATLAS_PROJECT_DIR`) is owned by the operator's uid. Reads work (mode 755); every write is denied. Installs whose `.env` predates `ATLAS_PROXY_UID` hit this after pulling a hardened proxy image.
-
-**Fix:** run the proxy as the invoking user, the same way the sandbox already does:
-
-```bash
-# add your ids to .env (atlas init --reconfigure also writes these now)
-echo "ATLAS_PROXY_UID=$(id -u)" >> .env
-echo "ATLAS_PROXY_GID=$(id -g)" >> .env
-docker compose up -d --no-deps --force-recreate atlas-proxy
-```
-
-Verify: `docker exec atlas-atlas-proxy-1 touch /workspace/.write_test` succeeds (then remove the file). K3s deployments render the same ids into the proxy Pod's `securityContext` via `scripts/install/generate-manifests.sh`.
-
-### Agent Says Files Don't Exist That Are Right There (workspace mount split)
-
-**Symptom:** Agent sessions insist a file "does not exist" even though it's plainly in the project directory — `read_file` fails while `run_command` (`ls`, `cat`) sees the file fine, or vice versa. Sessions give up early ("It seems the file X does not exist"), writes never land in the project, and every `/health` endpoint is green.
-
-**Cause:** The proxy and the sandbox bind-mount **different host directories** as `/workspace`. File tools (`read_file`/`write_file`/`edit_file`) are served by the proxy against *its* mount; `run_command` executes in the *sandbox's* mount. Compose resolves the mount source from `ATLAS_PROJECT_DIR` (default: the compose working directory) **per container at creation time** — so recreating one container from a different directory, or with a different `.env`, silently splits them. Nothing fails at startup; the agent just operates split-brained.
-
-**Diagnose:** `atlas doctor` — the `workspace_mounts` check compares both mounts and fails with the two host paths when they differ. By hand:
-
-```bash
-docker inspect atlas-atlas-proxy-1 --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-docker inspect atlas-sandbox-1     --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-```
-
-**Fix:** pin `ATLAS_PROJECT_DIR` in `.env` to your project directory, then recreate both containers together:
-
-```bash
-echo "ATLAS_PROJECT_DIR=/path/to/your/project" >> .env
-docker compose up -d --force-recreate atlas-proxy sandbox
-```
-
 ### SELinux Blocking Container Access (Fedora/RHEL)
 
 **Symptom:** Containers can't read mounted volumes, permission denied on model files.
@@ -612,28 +549,9 @@ The filename must match the required `ATLAS_MODEL_FILE` selection in `.env`.
 nvidia-smi --query-compute-apps=pid --format=csv,noheader | xargs -I{} kill {}
 ```
 
-### Grammar Not Enforced (Model Outputs Thinking Blocks)
-
-**Symptom:** Model outputs `<think>` tags or raw text instead of JSON tool calls.
-
-**Fix:** The proxy sets a `response_format` automatically inside the `/v1/agent` agent-loop handler. `ATLAS_GRAMMAR_MODE` picks the shape: the default `strict` sends `{"type":"json_object","schema":<full tool-call schema>}` so llama-server's GBNF sampler can only emit the tool_call/text/done union; `ATLAS_GRAMMAR_MODE=loose` sends `{"type":"json_object"}` only (valid JSON, shape not enforced) — the escape hatch for models that handle the schema-to-GBNF conversion poorly (Gemma-family models need `loose` — strict mode makes them done-spam). If you're hitting llama-server directly via `/v1/chat/completions` or `/v1/completions`, you have to include the parameter yourself:
-```bash
-curl http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "local-model",
-    "messages": [{"role":"user","content":"Say hi"}],
-    "max_tokens": 50,
-    "response_format": {"type": "json_object"}
-  }'
-```
-
-If this returns raw text instead of JSON, your llama.cpp build doesn't support `response_format`. Rebuild from the latest source.
-
 ### Context Window Too Small
 
-**Symptom:** Tool call arguments get truncated. Tool results carry "Tool call was truncated (output too long for context window)" / "Your output was truncated — the content is too long for a single tool call", or proxy logs show `truncated args detected for <tool> at turn N`.
+**Symptom:** Tool call arguments get truncated.
 
 **Fix:** Per-slot context (`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`; compose default 65536 ÷ 2 = 32k per slot) may be too small for the task. `atlas tier fit` shows the largest budget your GPU supports. Check:
 ```bash
@@ -646,105 +564,19 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## Proxy Issues
+## Removed 3.x Services
 
-### Agent Loop Not Activating
+Release 3.x ran an agent loop in the service `atlas-proxy` and a code runner in the service `sandbox`.
+[#1146](https://github.com/inferstep/ATLAS/issues/1146) removed both from the stack.
+In release 4.0, the coding client runs each tool call in its own workspace, and the stack has no `/workspace` mount.
+This guide has no entries for the 3.x agent loop, its tools or the sandbox.
+To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](OPERATIONS.md#an-upgrade-from-31x).
 
-**Symptom:** Requests go directly to llama-server. No tool calls, no streaming status icons, no V3 pipeline.
+---
 
-**Cause:** You're hitting the wrong endpoint. The agent loop only runs on `POST /v1/agent`. `POST /v1/chat/completions` (and anything else under `/v1/`) is a transparent passthrough to llama-server — no tools, no V3, no streaming chat events.
+## V3 Candidate Issues
 
-**Fix:** Point your client at `POST http://localhost:8090/v1/agent`. If you're writing a third-party client, see [docs/reference/API.md](../reference/API.md) for the `/v1/agent` SSE event protocol. There is no longer an `ATLAS_AGENT_LOOP` env-var toggle — the split is endpoint-based, not config-based.
-
-### V3 Pipeline Not Firing on Feature Files
-
-**Symptom:** All `write_file` *or* `edit_file` calls are T1 (direct write). No V3 pipeline stages in output.
-
-V3 fires when **all conditions** are met:
-1. File has **10+ lines** of content (under 10 lines is always T1)
-2. File has **2+ logic indicators** (function defs, control flow, API patterns) — **or** a recognized code/markup extension (`.py`, `.go`, `.js`, `.html`, …), which goes T2 at 10+ lines even with zero indicators
-3. V3 service is reachable at `ATLAS_V3_URL`
-4. For `edit_file` only: the resulting file warrants a whole-file re-run — cyclomatic complexity ≥ 8, or ≥ 80 lines when complexity can't be measured
-
-Config, data, style, markdown, and shell files (`package.json`, `.yaml`, `.css`, `.md`, `.sh`, …) are always T1 regardless of size. The request tier is forwarded to V3 but doesn't gate activation — the file's own tier does.
-
-Both `write_file` and `edit_file` route through V3.
-
-**Diagnose:**
-```bash
-# Check V3 service health
-curl -s http://localhost:8070/health
-
-# Check proxy logs for tier classification + V3 activation
-docker compose logs atlas-proxy | grep -E "write_file|edit_file|tier="
-# Look for:
-#   "tier=T2:medium" or higher in classifier output
-#   "[edit_file] V3 pipeline activating for X (file_tier=2, req_tier=2)"
-#   "[write_file] V3 pipeline activating for X"
-# T1 means direct write — no V3.
-```
-
-If V3 is unreachable, the proxy logs `V3 failed: ...` and falls back to direct write without breaking the edit.
-
-### Truncation Errors (write_file Fails Repeatedly)
-
-**Symptom:** Repeated errors like "Your output was truncated — the content is too long for a single tool call."
-
-**Cause:** The model is trying to write too much content in one call. The proxy detects truncated JSON and rejects the tool call.
-
-The proxy rejects every `write_file` against an existing path — `write_file` is for creating files — and tells the model to use `edit_file` instead. The only exceptions: files of 5 lines or fewer, files that look corrupted on disk (prose preamble, stray markdown fences), and files this session wrote itself. After 3 consecutive failures the error loop breaker stops the agent and returns a summary.
-
-**Fix:** Rephrase your request to ask for targeted changes rather than full file rewrites — "Add input validation to the login function" instead of "Rewrite auth.py".
-
-The proxy distinguishes real truncation (args payload over 200 bytes) from a tool call sent with empty or missing `args` — the latter gets a per-tool hint like `read_file: no arguments provided. Call with {"path":"<file>"}` instead of the truncation remap. It also normalizes OpenAI-style (`arguments`), Anthropic-style (`parameters`), and top-level-inlined argument shapes into the canonical `args` envelope. If a tool call still arrives empty after normalization, the proxy logs `[agent] turn=N EMPTY ARGS — raw model output: "..."` so you can see the exact shape and rephrase.
-
-### Long Pause Between Tool Result and Next Action
-
-**Symptom:** A tool succeeds, then the agent loop sits idle for ~30 seconds before the next turn fires. No errors, no output — eventually the next tool call appears.
-
-**What's happening:** Under a constrained JSON grammar, some local models emit EOS as their first token after a tool result, returning empty content that the parse-error retry path has to recover from — that's the lost ~30 seconds.
-
-**What to do:** The proxy catches the empty turn inside `callLLMConstrained` and retries inline once with `temperature=0.7` and a continuation nudge. If it recurs consistently, restart the proxy to clear llama.cpp's slot cache:
-```bash
-docker compose restart atlas-proxy llama-server
-```
-Check `docker compose logs atlas-proxy | grep -E "empty LLM|raw_len=0"` — `raw_len=0` on both the initial call and the retry means the model is in a worse state than the retry handles.
-
-### Model Keeps Editing After V3 Already Confirmed the Fix
-
-**Symptom:** The agent makes a successful V3-verified edit (the V3 progress events end in `Probe passed`), then re-reads the same file and starts editing unrelated functions. Each follow-on edit triggers another full V3 cycle (~110s).
-
-**What's happening:** Compact local models can have trouble self-assessing "is the user's original problem solved?" and keep planning more work after a verified edit.
-
-**What to do:** The agent loop appends a strong user-role nudge after a V3-verified write toward emitting `{"type":"done"}`. If the model ignores it, be more explicit in your prompt that the single change is all you want. Harder stops (per-file edit cap, auto-done) are tracked as follow-up options.
-
-### Model Hallucinates Filenames From Previous Sessions
-
-**Symptom:** Brand-new session, fresh prompt, and the model's first tool call is a `read_file` on a filename that doesn't exist in this workspace — usually one that exists somewhere else you've worked recently.
-
-**What's happening:** llama.cpp's KV slot persists between chat completions to keep the cache warm. Across sessions, residual attention bias from the previous session's tokens can leak into low-entropy outputs like fabricated filenames.
-
-**What to do:** Every user turn starts by erasing **all** llama KV slots (with `--parallel` > 1 a session can land on any slot) so the next completion re-encodes the system prompt fresh (~1-2s on warm GPU). To disable the per-session erase if you'd rather keep the cache fully warm:
-```bash
-# .env
-ATLAS_FRESH_SLOT_PER_SESSION=0
-```
-Restart the proxy after changing. If you see hallucinations with the erase disabled, restart `llama-server` to clear all slots.
-
-### Multi-File Project: Sandbox `ModuleNotFoundError`
-
-**Symptom:** Edit on a file that imports another module in the same project. V3 reports verification failure with `ModuleNotFoundError: No module named 'utils'` even though the import works on your machine.
-
-**What's happening:** V3's `SandboxAdapter` ships every file the agent has read into the sandbox workspace alongside `solution.py`. A file that isn't in the read set (`ctx.FilesRead`) won't be there, so its imports fail.
-
-**What to do:** Read the missing file via `read_file` so it lands in the project context. If you're calling the sandbox `/execute` API directly, pass supporting files in the request body:
-```bash
-curl -X POST http://localhost:30820/execute -H "Authorization: Bearer $(cat secrets/service-token)" -d '{
-  "code": "from utils import greet\nprint(greet(\"x\"))",
-  "language": "python",
-  "files": {"utils.py": "def greet(n): return f\"hi {n}\""}
-}'
-```
+This entry applies only when `ATLAS_CANDIDATES=true`.
 
 ### Curses Bottom-Row `addwstr() returned ERR`
 
@@ -760,79 +592,13 @@ except curses.error:
 
 **What to do:** If V3 can't synthesize the wrap on its own, tell the model explicitly: *"wrap the addstr call at line N in `try: ... except curses.error: pass`."* Check `docker compose logs v3-service | grep interactive_lint` to confirm the lint gate fired.
 
-### V3 Hangs for Several Minutes on Non-Python Files
-
-**Symptom:** Asking ATLAS to write an HTML/CSS/JSON file causes a ~5-minute pause with PR-CoT repair attempts and LLM timeouts. The file eventually lands via the direct-write fallback.
-
-**What's happening:** The V3 smoke check is language-aware — it derives language from the target file's extension and routes to the right checker (`.py` → Python compile, `.js` → `node --check`, `.ts` → `tsc --noEmit`, `.go` → `gofmt -e`, `.java` → `javac`, `.kt` → `kotlinc`, `.rs` → `rustc`, `.rb` → `ruby`, `.php` → `php`, `.sh` → `bash -n`, `.html` → `html.parser`, `.xml` → `ElementTree`, `.json` → `json.loads`, `.yaml` → `yaml.safe_load`). An unrecognized extension falls back to Python and fails, which cascades into repair. Note `.c`/`.cpp`/`.h` are not in the extension map (`_ext_to_lang` in `services/v3-service/run_steps.py`), so C/C++ files hit the Python fallback even though the sandbox itself has C/C++ checkers.
-
-If `/v3/generate` receives an approved project build command, V3 emits a `build_verify` event after syntax/self-test verification. The command runs in an ephemeral sandbox workspace with the candidate overlaid onto the project, so failed build evidence blocks `passed=true` without writing the candidate into the real checkout. Overlay snapshots skip dependency caches, secrets, model/data artifacts, symlinks, and large files, and enforce file-count and byte limits. If a project needs heavyweight dependencies to build, install them inside the sandbox workspace as part of the explicit verification workflow.
-
-**What to do:** For an unrecognized extension, add it to `_ext_to_lang` in `services/v3-service/run_steps.py` and rebuild the `v3-service` image. The proxy falls back to a direct write when V3 errors out, so the file lands regardless — just slowly. Check `docker compose logs v3-service | grep smoke_check` to confirm the right language was routed.
-
-### V3 Pipeline Doesn't Fire on "Fix It Again" Prompts
-
-**Symptom:** First request creates a file and V3 runs. A terse follow-up like "ok" or "yes" gets a conversational reply — no tool calls, no V3 events.
-
-**What's happening:** The agent-loop tier classifier (`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`) answers one question: is this conversation, or work? Work is the default, and T0 requires positive evidence, because the two mistakes cost very differently. Reading conversation as work wastes one planner call on a message the model closes in a single turn; reading work as conversation caps the turn at 12 and skips planning, which makes the request fail outright.
-
-A message is conversational only when it is under 12 characters (`hi`, `thanks`, `ok`) or shaped as a question — a `?` that ends a clause, or an interrogative opener (`why`, `what`, `how`, `is`, `can`, …) matched as a whole word. Task wording outranks both, so `can you fix the login bug?` is work despite the question mark. A client that declares `task_mode: work` is never classified as conversational. Everything else is work: `still doesn't work, try again` and `the snake is moving way too fast, slow it down` both get the pipeline, even though neither names a file or matches a task-verb list.
-
-**What to do:** Say what you want, even briefly — "yes, fix it" clears the T0 gate. If a follow-up runs the agent loop but V3 stays silent, the request tier isn't the gate — the file's own tier is. See [V3 Pipeline Not Firing on Feature Files](#v3-pipeline-not-firing-on-feature-files) and check `docker compose logs atlas-proxy | grep -E "write_file|edit_file"` for the file-tier line (e.g. `[write_file] app.py → T1:simple (8 lines)`).
-
-### File Not Read Before Editing
-
-**Symptom:** `edit_file` fails with "file not read yet — use read_file first before editing."
-
-**Cause:** The proxy tracks which files the agent has read. If the model tries to edit a file it hasn't read in this session, the edit is rejected as a staleness protection.
-
-**Fix:** The model should read the file first. If it keeps failing, start a new session in the client and rephrase.
-
-### File Modified Externally
-
-**Symptom:** `edit_file` fails with "file modified since last read — read it again before editing."
-
-**Cause:** The file was changed on disk (by you or another process) after the model read it. The proxy compares modification timestamps.
-
-**Fix:** The model needs to re-read the file. This usually resolves automatically on the next turn.
-
-### Exploration Budget Warning
-
-**Symptom:** Output shows "You have full project context in the system prompt. Do not read more files."
-
-**Cause:** The model has made 4+ consecutive read-only calls (read_file, search_files, list_directory) without writing anything. At 4 reads, the proxy injects a nudge toward writing; at 5+, an escalated nudge. Reads always execute — the nudge steers the next turn, it never skips the read.
-
-**Fix:** If the model is genuinely stuck exploring, be more specific about what you want changed.
-
 ---
 
 ## Geometric Lens Issues
 
-### Requests Refused: the Lens Cannot Score
-
-**Symptom:** A request fails at once with HTTP 503 `dependency_unavailable`: "ATLAS needs the geometric lens for every request, and it ... Run `atlas doctor`." Or a run stops with `lens_unavailable`: "Stopped: ATLAS needs the geometric lens for every request, and it stopped answering (...)". Proxy `/ready` shows `"lens_ready": false` with a `lens_reason`; `atlas doctor` fails `status_dimensions` with `direct_agent: blocked`.
-
-**Impact:** No request runs until the lens can score. This is deliberate: the lens is required ([ADR 0011](../adr/0011-the-lens-is-required.md)). A run that stopped says whether it changed files before it stopped.
-
-**Fix:** The message names the cause. Check the lens health and logs:
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool
-docker compose logs geometric-lens
-```
-
-| Reason in the message | Fix |
-|---|---|
-| unreachable | The lens container is down or `ATLAS_LENS_URL` is wrong. `docker compose ps geometric-lens`. |
-| no C(x) / no G(x) model loaded | The served model has no lens weights. Run `atlas model install-artifacts <name>` for a registry model, or `atlas lens build` ([SETUP.md](SETUP.md#geometric-lens-weights-required)). |
-| cannot reach llama-server | The lens cannot reach the model server. Check `LLAMA_URL` / `LLAMA_EMBED_URL` and llama-server health. |
-| self-test failed | See the `self_test_error` in `/health`. |
-| drifted from the served model | See [Embedding-convention drift](#scores-look-plausible-but-are-wildly-off-scale-embedding-convention-drift). |
-
-The proxy caches the lens answer for 5 seconds, so a fixed lens is accepted within 5 seconds.
-
 ### Lens Uncalibrated
 
-**Symptom:** The lens logs `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled` at startup, and the status shows `lens_calibration: uncalibrated`.
+**Symptom:** The lens logs `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled` at startup.
 
 **Impact:** Requests run. The lens scores raw C(x) energies and G(x) probabilities; the calibrated uses (normalized routing, veto and correction thresholds) stay off until the model's calibration files exist.
 
@@ -848,7 +614,7 @@ The proxy caches the lens answer for 5 seconds, so a fixed lens is accepted with
 ```bash
 curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
 ```
-`fingerprint_ok: false` with a `fingerprint_error` naming expected-vs-observed energy is the drift signal — `/ready` returns 503, the proxy refuses requests and names the drift, and scored responses carry `"drifted": true` with all `calibrated` flags forced false and no thresholds, so nothing downstream can mistake them for trustworthy or act on them.
+`fingerprint_ok: false` with a `fingerprint_error` naming expected-vs-observed energy is the drift signal — `/ready` returns 503, and scored responses carry `"drifted": true` with all `calibrated` flags forced false and no thresholds, so nothing downstream can mistake them for trustworthy or act on them.
 
 **Fix:**
 1. Confirm the embed server's convention. A pooled+normalized server returns a flat vector with ‖v‖≈1:
@@ -884,11 +650,11 @@ The `--embeddings` flag is set by the llama-server entrypoint in every deploymen
 
 ### Candidate Reported `unscored` (input exceeds the physical batch)
 
-**Symptom:** The lens log shows `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`, v3-service emits `lens_unscored` for a candidate (`kind: embed_capacity`, `input_tokens`, `capacity_tokens`), or `atlas doctor` shows `lens_scoring: partial` naming an embed capacity below `ATLAS_MAX_TOKENS`.
+**Symptom:** The lens log shows `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`, v3-service emits `lens_unscored` for a candidate (`kind: embed_capacity`, `input_tokens`, `capacity_tokens`).
 
-**Cause:** llama-server processes one embedding request in a single physical batch (`-ub`, `ATLAS_UBATCH`) and refuses any longer input with HTTP 500. A Lens score is one forward over the whole sequence, so the lens reports the candidate as unscored rather than truncating or splitting it: a split input embeds later pieces without the context of earlier ones and is not the vector the artifacts were calibrated on. The generation budgets that produce candidates (4,096-token PlanSearch code, `ATLAS_MAX_TOKENS` 8,192 for a write) are larger than the largest micro-batch `atlas tier fit` chooses (2,048), so this is expected for long candidates on a default deployment.
+**Cause:** llama-server processes one embedding request in a single physical batch (`-ub`, `ATLAS_UBATCH`) and refuses any longer input with HTTP 500. A Lens score is one forward over the whole sequence, so the lens reports the candidate as unscored rather than truncating or splitting it: a split input embeds later pieces without the context of earlier ones and is not the vector the artifacts were calibrated on. The generation budgets that produce candidates (4,096-token PlanSearch code) are larger than the largest micro-batch `atlas tier fit` chooses (2,048), so this is expected for long candidates on a default deployment.
 
-**Impact:** The candidate keeps its sandbox result and is ranked after every scored candidate; it is delivered only when no scored candidate passed, and the `selected` event says so. Nothing is scored 0.0 or 0.5 in its place.
+**Impact:** The candidate is ranked after every scored candidate; it is delivered only when no scored candidate passed, and the `selected` event says so. Nothing is scored 0.0 or 0.5 in its place.
 
 **Verify:**
 ```bash
@@ -896,55 +662,7 @@ curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(
 ```
 `embed_capacity_tokens` is the longest input the lens can score; `embed_capacity_source` is `declared` (from `ATLAS_UBATCH`) or `observed` (from a refusal, authoritative).
 
-**Fix:** Raising `ATLAS_UBATCH` raises the capacity, at a VRAM cost of roughly `ubatch × n_embd × 280` bytes for the compute buffer (about 4.4 GB at 4,096 on a 3,840-dim model): size it with `atlas tier fit`, recreate llama-server, and confirm it starts under `--fit off`. Lowering `ATLAS_MAX_TOKENS` bounds the writes the proxy asks the lens to score. Neither makes a split input scorable; scoring past the physical batch needs the calibration work described in [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md).
-
----
-
-## Sandbox Issues
-
-### Sandbox Unreachable
-
-**Symptom:** Code is never tested. V3 build verification fails. Proxy health shows `"sandbox": false`.
-
-**Fix:** Check sandbox health:
-```bash
-# Docker Compose (host port 30820 maps to container port 8020)
-curl -s http://localhost:30820/health
-
-# Bare metal (direct port 8020)
-curl -s http://localhost:8020/health
-```
-
-If the sandbox container is running but unhealthy, check logs:
-```bash
-docker compose logs sandbox
-```
-
-The sandbox is reached over `sandbox-net`, not `atlas` — it is deliberately the only service NOT on the `atlas` network, so executed code cannot reach the rest of the stack. The proxy, lens and v3-service are dual-homed on both. If running containers manually:
-```bash
-docker network create sandbox-net
-# sandbox joins ONLY sandbox-net; proxy / lens / v3-service join it too,
-# in addition to the atlas network.
-```
-
-### Code Execution Timeout
-
-**Symptom:** Sandbox returns `"error_type": "Timeout"`. Code takes too long to execute.
-
-**Default timeout:** 30 seconds per request, capped at `MAX_EXECUTION_TIME`. The Compose stack sets that cap to 300 seconds (via `ATLAS_SANDBOX_MAX_EXECUTION_TIME` in `.env`), matching the proxy's `run_command` cap so long builds and test suites complete; outside compose the executor's in-code cap is 60 seconds.
-
-**Fix:** If your code legitimately needs more time, set a higher timeout in the request (up to the cap), or raise `ATLAS_SANDBOX_MAX_EXECUTION_TIME`. If the code has an infinite loop, this is expected behavior. On timeout the whole process group is killed, so child processes the command spawned don't linger.
-
-### Language Not Supported
-
-**Symptom:** Sandbox returns an error for a specific language.
-
-**Supported languages (execution):** Python, JavaScript, TypeScript, Go, Java, Kotlin, Rust, C, C++, Ruby, PHP, Bash. Syntax-only checks (`/syntax-check`, V3 smoke check) additionally cover HTML, XML, JSON, and YAML.
-
-Check available runtimes:
-```bash
-curl -s http://localhost:30820/languages | python3 -m json.tool
-```
+**Fix:** Raising `ATLAS_UBATCH` raises the capacity, at a VRAM cost of roughly `ubatch × n_embd × 280` bytes for the compute buffer (about 4.4 GB at 4,096 on a 3,840-dim model): size it with `atlas tier fit`, recreate llama-server, and confirm it starts under `--fit off`. This does not make a split input scorable; scoring past the physical batch needs the calibration work described in [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md).
 
 ---
 
@@ -978,7 +696,7 @@ the identical `atlas bench` command.
 
 ### V3 Pipeline Takes Several Minutes
 
-This is normal for T2 files. The V3 pipeline makes multiple LLM calls:
+When `ATLAS_CANDIDATES=true`, this is normal for T2 files. The V3 pipeline makes multiple LLM calls:
 - **Probe only (best case):** ~10-15 seconds (1 generation + 1 score + 1 test)
 - **Phase 1 generation:** ~1-2 minutes (PlanSearch + DivSampling + scoring)
 - **Phase 3 repair:** ~2-5 minutes (PR-CoT + Refinement, if needed)
@@ -996,10 +714,9 @@ To get faster (but lower quality) results:
 - llama-server: 2.5 to 3.8 GiB after the model load, and 7.0 GiB for a short time during the load. Measured with two slots of 32,768 tokens
   ([host prompt cache](../reports/4.0/host-prompt-cache-memory.md), [checkpoints](../reports/4.0/prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)).
   Four slots and a Mac are not measured.
-- geometric-lens: ~200 MB (PyTorch runtime + models)
+- geometric-lens (opt-in): ~200 MB (PyTorch runtime + models)
 - v3-service: ~150 MB (no PyTorch: it parses and orchestrates)
-- sandbox: ~100 MB (base, spikes during compilation)
-- atlas-proxy: ~30 MB (Go binary)
+- atlas-endpoint: a Go program; its Compose memory limit is 256 MiB (`ATLAS_PROXY_MEM`)
 
 **Total:** about 3 to 4.3 GiB of RAM after the model load and about 7.5 GiB during the load, plus 8.2 GB of VRAM.
 If you set `LLAMA_ARG_CACHE_RAM`, add its value: the launchers ship `0`, which turns the host prompt cache off. If you have less than 14 GB system RAM, other services may compete for memory.
@@ -1010,6 +727,6 @@ If you set `LLAMA_ARG_CACHE_RAM`, add its value: the launchers ship `0`, which t
 
 If your issue isn't listed here:
 1. Check service logs: `docker compose logs <service-name>`
-2. Check the proxy health endpoint: `curl http://localhost:8090/health`
+2. Check the endpoint health: `curl http://localhost:8090/health`
 3. See [CONFIGURATION.md](CONFIGURATION.md) for all environment variables
 4. Open an issue on [GitHub](https://github.com/inferstep/ATLAS/issues)

@@ -71,10 +71,9 @@ Task-oriented index for everything under `docs/`. The
 
 ### Understand how it works
 
-- [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the two-layer design: outer agent
-  loop, inner V3 pipeline, Geometric Lens, sandbox.
+- [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the services of release 4.0: the
+  endpoint, the engine, the V3 pipeline and the Geometric Lens.
 - [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
-- [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — per-turn pre-flight planning.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
@@ -172,16 +171,15 @@ In order, each building on the last:
 5. [TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) — failure modes and diagnosis
 6. [CONFIGURATION.md](guides/CONFIGURATION.md) — every knob, per service
 7. [ARCHITECTURE.md](reference/ARCHITECTURE.md) — how the pieces fit
-8. [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — pre-flight planning
-9. [API.md](reference/API.md) — the full HTTP surface
-10. [SOURCES.md](reference/SOURCES.md) — the research it stands on
-11. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
-12. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
-13. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
-14. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
+8. [API.md](reference/API.md) — the full HTTP surface
+9. [SOURCES.md](reference/SOURCES.md) — the research it stands on
+10. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
+11. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
+12. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
+13. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
     [RELEASE.md](project/RELEASE.md), [PUBLISHING.md](project/PUBLISHING.md),
     [CONTAINER_PACKAGING.md](project/CONTAINER_PACKAGING.md) — working on it
-16. [../CHANGELOG.md](../CHANGELOG.md) — how it got here
+15. [../CHANGELOG.md](../CHANGELOG.md) — how it got here
 
 ---
 
