@@ -209,8 +209,12 @@ Observations:
 - Replies that used all 4,096 generated tokens: 73 in 48 runs of arm A, and 72 in 41 runs of arm B.
 - In 140 of the 144 runs of arm B, the number of faults is equal to the number of replies with 4,096 generated tokens. In 4 runs, the two numbers differ.
 
-In the [first round](level-1-check-results.md#exposure-of-the-form-checks-in-arm-b), each reply with a fault used all 4,096 tokens of the output limit, so no token was left for a repair.
-This page does not establish the same cause for this round, because the counts are by run and not by reply. In 4 runs the two numbers differ. Thus the form checks changed no reply in this round, and the gain of a form repair stays unmeasured.
+Established cause: each of the 68 replies with a fault came from an engine call that used all 4,096 tokens of its output limit.
+The [commands](#commands-of-the-two-exposures) match each reply to its engine call, and the endpoint log gives `repairs=0` for each of the 68 faults.
+At commit `1db62c47`, `spend` in `services/proxy/internal/endpoint/form_request.go` refuses a repair when no output token is left.
+Thus no token was left for a repair, as in the [first round](level-1-check-results.md#exposure-of-the-form-checks-in-arm-b).
+The endpoint log has no fault for the other 4 of the 72 replies with 4,096 tokens, so the two numbers differ in 4 runs.
+Thus the form checks changed no reply in this round, and the gain of a form repair stays unmeasured.
 
 ## Exposure of masking in arm B
 
@@ -257,6 +261,21 @@ events | jq -c 'select(.payload.record_type == "request" and .payload.outcome ==
 
 # Client requests with tools in the relay records.
 cat b/requests/*.jsonl | jq -c 'select(.kind != "engine_call" and (.body.tools | length) > 0 and (.refused | not)) | .request' | wc -l
+
+# Faults by reply. The endpoint log and the reply to the client hold the request ID of each fault.
+# The first engine call with tools after the request answers it. Output: 68 repairs=0 and 68 "4096 of 4096".
+grep 'form check' endpoint.log | grep -o 'repairs=[0-9]*' | sort | uniq -c
+grep 'form check' endpoint.log | grep -o 'chatcmpl-[A-Za-z0-9]*' > faults.txt
+for f in b/requests/*.jsonl; do
+  jq -s -r --rawfile faults faults.txt '
+    ($faults | split("\n") | map(select(length > 0))) as $ids
+    | . as $records | range(length) as $i | $records[$i] as $request
+    | select($request.kind == "work" and any($ids[]; . as $id | $request.reply // "" | contains($id)))
+    | first($records[$i + 1:][] | select(.kind == "engine_call" and (.body.tools | length) > 0))
+    | "\(.completion_tokens) of \(.body.max_completion_tokens)"' "$f"
+done | sort | uniq -c
+# Engine calls with tools that used all tokens of their limit: 72.
+cat b/requests/*.jsonl | jq -c 'select(.kind == "engine_call" and (.body.tools | length) > 0 and .completion_tokens == .body.max_completion_tokens)' | wc -l
 
 # Requests with a mask stage record, and requests with each masking outcome.
 events | jq -c 'select(.stage == "mask")' | wc -l
