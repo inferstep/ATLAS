@@ -1400,7 +1400,7 @@ with the real model. Each client reads two files and tells their values.
 - The last step of the nightly run starts the check
   (`scripts/nightly_clients.py`) with the images of the night. The stack of
   the night has stopped then, and the night still holds the lock of the
-  card. The check has a time limit of 25 minutes.
+  card. The check has a time limit of 50 minutes.
 - The result is the status `server/clients` on the commit of the night:
   green when all of it passed, red when a part failed, and none when the
   check did not run. A night that was stopped during the check also gives no
@@ -1409,10 +1409,67 @@ with the real model. Each client reads two files and tells their values.
 - The report of the night has the result in its part `clients`. The recorded
   requests are in the folder `clients` beside that report.
 
-To run it on a machine with Docker and a free card, with a settings file
-that names the model: `python3 scripts/client_smoke.py live --settings <file>
---images '<registry>/{}:<tag>' --out <folder>`. The report of the first
-runs is [client-live-run.md](../reports/4.0/client-live-run.md).
+**The strata run.** After the two clients, the check runs one task of each
+stratum (short, medium and long) on the same install. This is level 3 of the
+proof in Part 6, section 6.11 of the 4.0 plan: each night, the real client,
+the real engine and the default model complete one task of each stratum. No
+other check uses the real engine, because the engine image does not start
+without the GPU runtime.
+
+- The tasks come only from the development split: the tag
+  `phase0-development-split-v3` of the private held-out repository. The night
+  never uses the confirmation split.
+- The task ids, the hidden tests and the records stay on the development
+  server. The status and the pull requests give no task id and no result of
+  one task.
+- The file `strata.json` in the nightly folder names the tasks. It has four
+  keys: `suite` (the absolute path of a clone of the tag), `tasks` (a task id
+  for each of `short`, `medium` and `long`), `grader_image` and
+  `client_image`. Without the file, the check does not start, and its status
+  is red.
+- For each stratum, the check runs `scripts/eval/phase0.py` one time: arm B
+  without the engine door (`--no-engine-door`), through the endpoint of the
+  install, with the seed 1000. A round of an experiment must not use the seed
+  1000.
+- The images are `phase0-grader:gf551-pinned` and
+  `phase0-client:2.2.7-ripgrep`, images 8 and 17 of
+  [registered-artifacts.md](../reports/4.0/registered-artifacts.md).
+- The check reads the requests that the endpoint saved during the run of the
+  task. `first_token_ms` is the median time to the first token of these
+  requests. On the checked path, this is the time to the first token that the
+  client gets. `reused_prompt_tokens` is the sum of the prompt tokens that the
+  engine took from its cache.
+- A stratum passes when its run has the status `ok` and the grade pass, the
+  endpoint saved one or more requests of the run, and both measures are
+  known. The check passes only when the two clients and the three strata
+  pass.
+- The part `strata` of `result.json` has these values for each stratum. The
+  status text has a short form for each stratum, for example
+  `short yes 3s 12k`: the task was delivered (`yes` or `no`), the median time
+  to the first token was 3 seconds, and the engine reused 12 thousand prompt
+  tokens. `?` marks an unknown value. `>99s` and `>9999k` mark a value above
+  the cap.
+- The strata records of one run use about 7 MB of disk (measured on
+  2026-12-18).
+
+**The pin rule of llama.cpp.** A pull request that changes `LLAMA_CPP_REV`
+must pass the live client check before it merges:
+
+1. On the development server, build `atlas-llama` from the branch of the pull
+   request with `services/inference/Dockerfile.v31`.
+2. Run the check through a GPU booking, with that image and the `atlas-proxy`
+   image of `dev`.
+3. Give the outcome and the strata part of the status text in the text of the
+   pull request.
+
+A failed check stops the merge. No CI check enforces this rule. The ROCm and
+Vulkan images get no live run.
+
+To run the check by hand on a machine with Docker and a free card, with a
+settings file that names the model: `python3 scripts/client_smoke.py live
+--settings <file> --images '<registry>/{}:<tag>' --out <folder> --strata
+<nightly folder>/strata.json`. The report of the first runs is
+[client-live-run.md](../reports/4.0/client-live-run.md).
 
 ## The weekly cleanup
 
