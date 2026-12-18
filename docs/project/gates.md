@@ -747,7 +747,8 @@ in one place.
   runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
   a language fails its tests.
 - `proxy and TUI tests (no model)` builds the TUI from the change. The 11
-  TUI tests read the TUI's own screen in a terminal. Ten of them build the
+  TUI tests read the TUI's own screen in a terminal. The test without a key
+  and the test of `/record` start no endpoint. The other TUI tests build the
   endpoint from the change and start it with a fake engine. The test of
   `/record` runs the real `atlas record` of the change on one saved turn. When the change touches the
   reference client, the job also builds the 3.x proxy, starts it with no
