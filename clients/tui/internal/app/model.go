@@ -172,6 +172,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tickMsg:
 		return m.handleTick()
+
+	case recordMsg:
+		m.note(string(msg))
+		return m, nil
 	}
 
 	return m.forwardToInput(msg)
