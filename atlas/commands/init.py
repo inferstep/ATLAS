@@ -9,14 +9,13 @@ Composes existing primitives (no new install/probe/registry logic):
 
 Then writes:
   * <atlas_root>/.env                       — Compose configuration
-  * <atlas_root>/secrets/api-keys.json      — bearer-token auth (mode 0600, parent 0700)
   * <key folder>/service-token              — internal service auth (mode 0600)
   * <key folder>/endpoint-key               — raw client key (mode 0600)
 The key folder is ATLAS_SECRETS_DIR, or <atlas_root>/secrets.
 
 Flags:
   --yes              non-interactive, accept all defaults
-  --skip-download    write .env + api-keys but skip model.install
+  --skip-download    write .env + keys but skip model.install
   --reconfigure      back up existing .env → .env.bak before writing
   --dry-run          print proposed writes; touch nothing
   --json             machine-readable summary
@@ -109,9 +108,6 @@ def _choose(prompt: str, choices: List[str], default: str,
 
 
 # ---------------------------------------------------------------------------
-# The bearer-token file that setup writes into the secrets folder.
-_API_KEYS_FILE = "api-keys.json"
-
 # Backend mapping — vendor → llama.cpp backend → docker image tag suffix
 # ---------------------------------------------------------------------------
 
@@ -768,7 +764,7 @@ def _step_write_env(m: model_registry.Model, profile: tier.TierProfile,
 
 
 # ---------------------------------------------------------------------------
-# Step 5 — generate api-keys.json
+# Step 5 — the key folder, the service token and the endpoint key
 # ---------------------------------------------------------------------------
 
 def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_result,
@@ -796,34 +792,6 @@ def _print_secrets_dir_refused(secrets_dir: str, filename: str, st: os.stat_resu
                 f"cannot set it to 0700, so it does not write {filename} into it.{RESET if color else ''}")
     _safe_print("  Docker makes a folder it bind-mounts as root when the folder does not exist yet.")
     _safe_print(f"  Fix: sudo chown -R {you} {secrets_dir}, then run atlas init again.")
-
-
-def _step_write_api_keys(atlas_root: str, args: argparse.Namespace,
-                          color: bool) -> Tuple[str, Optional[str]]:
-    """Return the legacy key file path and its backup.
-
-    Permissions: parent dir 0700, file 0600. Refuses to fix loose perms
-    on existing parent dir without --yes (security guardrail — the user
-    might have intentionally chmod'd it for a multi-user setup)."""
-    secrets_dir = os.path.join(atlas_root, "secrets")
-    keys_path = os.path.join(secrets_dir, _API_KEYS_FILE)
-
-    if not _prepare_secrets_dir(secrets_dir, _API_KEYS_FILE, args, color):
-        return keys_path, None
-
-    if args.dry_run:
-        _safe_print(f"  (dry-run) would write {keys_path}")
-        return keys_path, None
-
-    backup = _backup_if_exists(keys_path) if args.reconfigure else None
-    if backup:
-        _safe_print(f"  Backed up existing api-keys.json → {backup}")
-
-    key = "sk-atlas-" + secrets_mod.token_urlsafe(32)
-    _write_api_keys_file(keys_path, key)
-
-    _safe_print(f"  Wrote {keys_path} (mode 0600)")
-    return keys_path, backup
 
 
 def _prepare_secrets_dir(secrets_dir: str, filename: str, args: argparse.Namespace,
@@ -879,30 +847,6 @@ def _make_private_secrets_dir(secrets_dir: str, filename: str, color: bool) -> b
             _print_secrets_dir_refused(secrets_dir, filename, st, color)
             return False
     return True
-
-
-def _write_api_keys_file(keys_path: str, key: str) -> None:
-    """Write api-keys.json with the one key, mode 0600."""
-    payload = {key: {"user": "local", "created_by": "atlas init"}}
-    body = jsonlib.dumps(payload, indent=2) + "\n"
-
-    # Write with explicit mode via O_CREAT to avoid a brief 0644 window.
-    fd = os.open(keys_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write(body)
-    except Exception:
-        try:
-            os.close(fd)
-        except OSError:
-            # best-effort: swallow on failure (caller continues)
-            pass
-        raise
-    try:
-        os.chmod(keys_path, 0o600)
-    except PermissionError:
-        # best-effort: swallow on failure (caller continues)
-        pass
 
 
 def _step_write_service_token(atlas_root: str, args: argparse.Namespace,
@@ -1035,12 +979,14 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
         return 1
     _safe_print("")
 
-    # Check both folders first: after a refusal, the settings stay as they were and the same command works again.
+    # Check the key folder first: after a refusal, the settings stay as they were and the same command works again.
+    folder = key_path.parent
+    # Only the default folder gets a mode change. scripts/install/bootstrap-checkout-steps.sh has the same rule.
+    if folder == Path(atlas_root, "secrets") and not _prepare_secrets_dir(str(folder), key_path.name, args, color):
+        _safe_print(f"  {red}Setup incomplete: {key_path.name} was not written.{reset}")
+        return 1
     if not args.dry_run:
-        if not _prepare_secrets_dir(os.path.join(atlas_root, "secrets"), _API_KEYS_FILE, args, color):
-            _safe_print(f"  {red}Setup incomplete: api-keys.json was not written.{reset}")
-            return 1
-        endpoint_key.prepare_directory(key_path.parent)
+        endpoint_key.prepare_directory(folder)
 
     # Step 3
     _safe_print("[3/5] Downloading model…")
@@ -1056,8 +1002,7 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
     _safe_print("")
 
     # Step 5
-    _safe_print("[5/5] Generating api-keys.json…")
-    keys_path, keys_backup = _step_write_api_keys(atlas_root, args, color)
+    _safe_print("[5/5] Writing the service token and the endpoint key…")
     _step_write_service_token(atlas_root, args, color)
     _step_endpoint_key(key_path, args.dry_run)
     _safe_print("")
@@ -1073,8 +1018,6 @@ def _run_init(args: argparse.Namespace, summary: dict) -> int:
             "models_dir": models_dir,
             "env_path": env_path,
             "env_backup": env_backup,
-            "api_keys_path": keys_path,
-            "api_keys_backup": keys_backup,
             "image_tag": args.image_tag,
             "ghcr_owner": args.ghcr_owner,
             "backend": backend_id,
@@ -1110,7 +1053,7 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="atlas init",
         description="First-run install wizard: probe hardware, pick a "
-                    "model, write .env + api-keys.json. (PC-054)")
+                    "model, write .env and the keys. (PC-054)")
     parser.add_argument("--yes", action="store_true",
         help="non-interactive: accept all defaults; required for "
              "scripted bootstrap")
@@ -1121,8 +1064,8 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
         help="regenerate service-token (internal service auth); "
              "restart the stack afterwards so services reload it")
     parser.add_argument("--reconfigure", action="store_true",
-        help="back up existing .env and api-keys.json (.bak suffix) "
-             "before writing new ones")
+        help="back up existing .env (.bak suffix) "
+             "before writing a new one")
     parser.add_argument("--dry-run", action="store_true",
         help="print proposed writes, touch no files, no network")
     parser.add_argument("--json", action="store_true",

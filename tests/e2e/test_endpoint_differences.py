@@ -99,7 +99,7 @@ def test_request_differences(tmp_path, capsys):
 
     output = capsys.readouterr().out
     assert "| Client requests with tools | 1 | 3 |" in output
-    assert "| Unchanged | 1 |" in output
+    assert "| Unchanged apart from the engine slot number | 1 |" in output
     assert "| Different only in the returned thinking text | 1 |" in output
     assert "| With a changed tool result | 1 |" in output
     assert "| With another difference | 0 |" in output
@@ -252,7 +252,7 @@ def test_request_that_never_reached_the_engine(tmp_path, capsys):
     assert "| Client requests with tools | 0 | 1 |" in output
     assert "| Engine calls for these requests | 0 | 0 |" in output
     assert "| Without an engine call | 1 |" in output
-    assert "| Unchanged | 0 |" in output
+    assert "| Unchanged apart from the engine slot number | 0 |" in output
     assert "| With another difference | 0 |" in output
 
 
@@ -291,6 +291,75 @@ def test_title_at_the_limit_and_token_limit_stop_with_a_passed_check(tmp_path, c
     assert "| Total tokens | 1,000 | 250,000 |" in output
     assert "| B | token limit stop | 1 | 0 | 0 |" in output
     assert "| B | title call at the limit | 1 | 0 | 1 |" in output
+
+
+def test_added_slot_number_is_counted_and_is_no_other_difference(tmp_path, capsys):
+    """The endpoint adds a slot number to a request with tools, and changes nothing else."""
+    question = {"role": "user", "content": "Read the file."}
+    answer = reply("stop", 10, {"content": "Done."})
+    bare = write_arm(
+        tmp_path / "bare", "A", {"t1": ({}, [{"kind": "work", "call": 1, "body": body(question), **answer}])}
+    )
+    endpoint = write_arm(
+        tmp_path / "endpoint",
+        "B",
+        {
+            "t1": (
+                {},
+                [
+                    {"kind": "work", "calls_before": 0, "body": body(question)},
+                    {"kind": "engine_call", "call": 1, "body": {**body(question), "id_slot": 0}, **answer},
+                ],
+            )
+        },
+    )
+
+    assert endpoint_differences.main([bare, endpoint]) == 0
+
+    output = capsys.readouterr().out
+    assert "| Unchanged apart from the engine slot number | 1 |" in output
+    assert "| With an engine slot number that the client did not send | 1 |" in output
+    assert "| With another difference | 0 |" in output
+
+
+def test_title_replies_are_compared_with_the_bare_arm(tmp_path, capsys):
+    """Two titles end before the limit. The title of t1 is identical in both arms, and the title of t2 is different."""
+    title_request = {"messages": [{"role": "system", "content": TITLE_PROMPT}]}
+    read_title = reply("stop", 10, {"content": "Read a file"})
+    write_title = reply("stop", 10, {"content": "Write a file"})
+    bare = write_arm(
+        tmp_path / "bare",
+        "A",
+        {
+            "t1": ({}, [{"kind": "side", "call": 1, "body": title_request, **read_title}]),
+            "t2": ({}, [{"kind": "side", "call": 1, "body": title_request, **read_title}]),
+        },
+    )
+    endpoint = write_arm(
+        tmp_path / "endpoint",
+        "B",
+        {
+            "t1": (
+                {},
+                [
+                    {"kind": "side", "calls_before": 0, "body": title_request},
+                    {"kind": "engine_call", "call": 1, "body": {**title_request, "id_slot": 1}, **read_title},
+                ],
+            ),
+            "t2": (
+                {},
+                [
+                    {"kind": "side", "calls_before": 0, "body": title_request},
+                    {"kind": "engine_call", "call": 1, "body": {**title_request, "id_slot": 1}, **write_title},
+                ],
+            ),
+        },
+    )
+
+    assert endpoint_differences.main([bare, endpoint]) == 0
+
+    # Two title replies, none with slot 0, two with slot 1, two that ended before the limit, and one identical.
+    assert "| B | 2 | 0 | 2 | 2 | 1 |" in capsys.readouterr().out
 
 
 def test_folders_with_different_runs_give_no_result(tmp_path, capsys):

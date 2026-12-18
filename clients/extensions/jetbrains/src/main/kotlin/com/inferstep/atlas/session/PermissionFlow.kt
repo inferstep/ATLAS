@@ -4,7 +4,7 @@
 // Composable and no Swing: the UI is injected through [PermissionUi], so the
 // flow runs under plain JUnit.
 //
-// Conventions mirrored from clients/tui/internal/app/model.go:
+// Conventions:
 //   - A tool already in the session allowlist is auto-answered allow/"once"
 //     (NOT "session" — the allowlist itself is re-sent on the next turn's
 //     request; the proxy does not persist it), fire-and-forget, no prompt.
@@ -29,8 +29,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Where a decision goes. A `fun interface`, so a caller can pass
- * `PermissionPoster { client.postPermissionDecision(it) }`. */
+/** Where a decision goes. A `fun interface`, so a test can pass a lambda;
+ * [NoHarnessClient] satisfies it in production. */
 fun interface PermissionPoster {
     suspend fun postPermissionDecision(decision: PermissionDecisionRequest)
 }

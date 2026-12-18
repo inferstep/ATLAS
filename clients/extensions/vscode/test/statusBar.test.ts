@@ -1,6 +1,4 @@
-// The status bar shows a rejected token. /ready is an open path and answers
-// without one, so the 401 of the calibration call, which needs the token, is
-// the one sign that the proxy rejects it.
+// When the status bar polls GET /ready.
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -22,33 +20,8 @@ vi.mock('vscode', () => ({
 	workspace: { getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }) },
 }));
 
-import { AtlasApiError, type AtlasClient } from '../src/client/atlasClient';
+import type { AtlasClient } from '../src/client/atlasClient';
 import { StatusBar } from '../src/ui/statusBar';
-
-const refused = () => Promise.reject(new AtlasApiError(401, { error: 'unauthorized' }, ''));
-const answered = () => Promise.resolve({ lens: { verdict: 'ok' }, asa: { verdict: 'ok' } });
-const failed = () => Promise.reject(new Error('connection refused'));
-
-describe('the status bar', () => {
-	it.each([
-		['a calibration call refused with 401', [refused], '$(circle-slash) ATLAS'],
-		['a calibration call that answers', [answered], '$(check) ATLAS'],
-		['a calibration call that fails another way', [failed], '$(check) ATLAS'],
-		['a 401, then a call that fails another way', [refused, failed], '$(circle-slash) ATLAS'],
-	])('with /ready passing and %s', async (_case, calibrations, shown) => {
-		const answers = [...calibrations];
-		const client = {
-			getReady: () => Promise.resolve({ ready: true, inference: true, lens_ready: true, sandbox: true, v3: true }),
-			getCalibrationStatus: () => answers.shift()!(),
-		} as unknown as AtlasClient;
-		const bar = new StatusBar(() => Promise.resolve(client));
-		for (let refresh = 0; refresh < calibrations.length; refresh++) {
-			await bar.refresh();
-		}
-		expect(item.text).toBe(shown);
-		bar.dispose();
-	});
-});
 
 // While a turn streams the bar does not poll: the stream shows the proxy is up.
 describe('the polls of /ready', () => {
@@ -64,7 +37,6 @@ describe('the polls of /ready', () => {
 				polls++;
 				return Promise.resolve({ ready: true, inference: true, lens_ready: true, sandbox: true, v3: true });
 			},
-			getCalibrationStatus: answered,
 		} as unknown as AtlasClient;
 		const bar = new StatusBar(() => Promise.resolve(client));
 

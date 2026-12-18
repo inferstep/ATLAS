@@ -30,7 +30,7 @@ Task-oriented index for everything under `docs/`. The
 ### Use ATLAS day to day
 
 - [CLI.md](reference/CLI.md) — the TUI and every `atlas` subcommand: panes,
-  [slash commands](reference/CLI.md#slash-commands), permission modes,
+  [slash commands](reference/CLI.md#slash-commands),
   `atlas model` / `tier fit` / `onboard` / `bench` / `lens` / `asa`.
 - [USE_WITH_A_CLIENT.md](guides/USE_WITH_A_CLIENT.md) — from the install to the first
   task in a coding client such as OpenCode or Crush, with commands only.

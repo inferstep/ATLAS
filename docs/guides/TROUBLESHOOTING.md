@@ -654,7 +654,7 @@ ps aux | grep llama-server | grep ctx-size
 
 **Cause:** You're hitting the wrong endpoint. The agent loop only runs on `POST /v1/agent`. `POST /v1/chat/completions` (and anything else under `/v1/`) is a transparent passthrough to llama-server — no tools, no V3, no streaming chat events.
 
-**Fix:** Point your client at `POST http://localhost:8090/v1/agent`. The Bubbletea TUI (`atlas-tui`) does this automatically. If you're writing a third-party client, see [docs/reference/API.md](../reference/API.md) for the `/v1/agent` SSE event protocol. There is no longer an `ATLAS_AGENT_LOOP` env-var toggle — the split is endpoint-based, not config-based.
+**Fix:** Point your client at `POST http://localhost:8090/v1/agent`. If you're writing a third-party client, see [docs/reference/API.md](../reference/API.md) for the `/v1/agent` SSE event protocol. There is no longer an `ATLAS_AGENT_LOOP` env-var toggle — the split is endpoint-based, not config-based.
 
 ### V3 Pipeline Not Firing on Feature Files
 
@@ -712,7 +712,7 @@ Check `docker compose logs atlas-proxy | grep -E "empty LLM|raw_len=0"` — `raw
 
 ### Model Keeps Editing After V3 Already Confirmed the Fix
 
-**Symptom:** The agent makes a successful V3-verified edit (the TUI shows V3 progress events ending in `Probe passed`), then re-reads the same file and starts editing unrelated functions. Each follow-on edit triggers another full V3 cycle (~110s).
+**Symptom:** The agent makes a successful V3-verified edit (the V3 progress events end in `Probe passed`), then re-reads the same file and starts editing unrelated functions. Each follow-on edit triggers another full V3 cycle (~110s).
 
 **What's happening:** Compact local models can have trouble self-assessing "is the user's original problem solved?" and keep planning more work after a verified edit.
 
@@ -776,7 +776,7 @@ If `/v3/generate` receives an approved project build command, V3 emits a `build_
 
 **What's happening:** The agent-loop tier classifier (`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`) answers one question: is this conversation, or work? Work is the default, and T0 requires positive evidence, because the two mistakes cost very differently. Reading conversation as work wastes one planner call on a message the model closes in a single turn; reading work as conversation caps the turn at 12 and skips planning, which makes the request fail outright.
 
-A message is conversational only when it is under 12 characters (`hi`, `thanks`, `ok`) or shaped as a question — a `?` that ends a clause, or an interrogative opener (`why`, `what`, `how`, `is`, `can`, …) matched as a whole word. Task wording outranks both, so `can you fix the login bug?` is work despite the question mark. A client that declares `task_mode: work` (the TUI does) is never classified as conversational. Everything else is work: `still doesn't work, try again` and `the snake is moving way too fast, slow it down` both get the pipeline, even though neither names a file or matches a task-verb list.
+A message is conversational only when it is under 12 characters (`hi`, `thanks`, `ok`) or shaped as a question — a `?` that ends a clause, or an interrogative opener (`why`, `what`, `how`, `is`, `can`, …) matched as a whole word. Task wording outranks both, so `can you fix the login bug?` is work despite the question mark. A client that declares `task_mode: work` is never classified as conversational. Everything else is work: `still doesn't work, try again` and `the snake is moving way too fast, slow it down` both get the pipeline, even though neither names a file or matches a task-verb list.
 
 **What to do:** Say what you want, even briefly — "yes, fix it" clears the T0 gate. If a follow-up runs the agent loop but V3 stays silent, the request tier isn't the gate — the file's own tier is. See [V3 Pipeline Not Firing on Feature Files](#v3-pipeline-not-firing-on-feature-files) and check `docker compose logs atlas-proxy | grep -E "write_file|edit_file"` for the file-tier line (e.g. `[write_file] app.py → T1:simple (8 lines)`).
 
@@ -786,7 +786,7 @@ A message is conversational only when it is under 12 characters (`hi`, `thanks`,
 
 **Cause:** The proxy tracks which files the agent has read. If the model tries to edit a file it hasn't read in this session, the edit is rejected as a staleness protection.
 
-**Fix:** The model should read the file first. If it keeps failing, type `/clear` in the TUI to reset chat history and rephrase.
+**Fix:** The model should read the file first. If it keeps failing, start a new session in the client and rephrase.
 
 ### File Modified Externally
 

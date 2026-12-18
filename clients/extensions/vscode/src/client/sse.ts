@@ -1,5 +1,5 @@
-// Pure SSE frame parser for the /v1/agent chat stream. Mirrors
-// clients/tui/internal/proxyclient/chat.go's parseChatSSE: line-oriented, skips `:` comments (the
+// Pure SSE frame parser for the 3.x /v1/agent chat stream: line-oriented,
+// skips `:` comments (the
 // proxy sends `: connected` on open), takes `data:` frames, stops on
 // the `[DONE]` sentinel, and skips malformed frames rather than
 // killing the turn. No vscode imports — unit-testable under vitest.

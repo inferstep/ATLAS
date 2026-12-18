@@ -2,7 +2,7 @@
 // vscode imports — the UI (native notification + webview card) is injected
 // via PermissionUi so the flow runs under plain vitest.
 //
-// Conventions mirrored from clients/tui/internal/app/model.go:
+// Conventions:
 //   - A tool already in sessionAllowedTools is auto-answered allow/"once"
 //     (NOT "session" — the allowlist itself is re-sent on the next turn's
 //     request; the proxy does not persist it), fire-and-forget, no prompt.
@@ -17,7 +17,7 @@
 
 import type { PermissionDecisionRequest, PermissionRequestEventData } from '../client/types';
 
-/** Minimal poster surface — satisfied by AtlasClient. */
+/** Minimal poster surface — satisfied by NO_HARNESS_CLIENT in turnManager.ts. */
 export interface PermissionPoster {
 	postPermissionDecision(decision: PermissionDecisionRequest): Promise<void>;
 }

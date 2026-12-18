@@ -84,7 +84,7 @@ The install stops before the download when the selected registry model does not 
 - To use the selected model anyway, download its file by hand: `atlas model install <name> --no-lens`.
 
 <a id="cpu-only"></a>
-**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` and the TUI send it for the installing user. Another user on the box cannot read the token, so their calls are refused.
+**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` sends it for the installing user. Another user on the box cannot read the token, so their calls are refused.
 
 **CPU-only / no-GPU hosts (Preview — smoke-test only).** ATLAS boots without a
 GPU via the Vulkan image's lavapipe CPU rasterizer, but inference is very
@@ -478,7 +478,7 @@ The checks:
 | Stack | container/llama-server, geometric-lens, v3-service, sandbox, atlas-proxy | all 5 running and healthy |
 | Stack | health/llama, lens, v3, sandbox, proxy | the `/health` endpoints return ok; for the lens, the strict `/ready` (scoring works), and when not, the reason it gives |
 | Stack | internal_auth | internal service auth: token file present with tight permissions and readable by the user the services run as, and live enforcement probed both ways at each of the proxy, the lens, the V3 service and the sandbox (wrong token → 401, valid token accepted); warns when auth is disabled (no `secrets/service-token`) |
-| Stack | status_dimensions | the seven lens/ASA status dimensions from the proxy `/v1/calibration/status` (the same source the TUI badge reads); fails when a dimension is `blocked` (the proxy then refuses every request), otherwise informational |
+| Stack | status_dimensions | the seven lens/ASA status dimensions from the proxy `/v1/calibration/status`; fails when a dimension is `blocked` (the proxy then refuses every request), otherwise informational |
 | Stack | image_skew | all 5 `atlas-*` images on the same tag |
 | Stack | workspace_mounts | proxy and sandbox bind the same host dir as `/workspace` |
 | End-to-end | e2e_smoke | live `/v1/chat/completions` round-trip through the proxy to llama-server (`--quick` to skip) |
@@ -527,7 +527,7 @@ docker images "ghcr.io/*/atlas-*" -q | xargs -r docker rmi
 # Remove the CLI, and atlas-tui if you built it
 pip uninstall atlas
 rm -f ~/.local/bin/atlas-tui
-rm -rf ~/.cache/atlas-tui          # TUI session history
+rm -rf ~/.cache/atlas-tui          # the sessions of an earlier atlas-tui
 
 # The repo checkout, .env, and downloaded models live wherever you put
 # them — delete the checkout and its models/ directory to reclaim the

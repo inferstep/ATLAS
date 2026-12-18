@@ -1,11 +1,9 @@
-// Real http.Server fixture streaming canned SSE the way atlas-proxy
-// does: `: connected` comment first, `data: {...}\n\n` frames, then
-// `data: [DONE]\n\n`. Drives integration tests of AtlasClient without
+// Real http.Server fixture that answers GET /ready and GET /version the
+// way atlas-proxy does. Drives integration tests of AtlasClient without
 // a live proxy.
 
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { ChatEvent } from '../../src/client/types';
 
 export interface RecordedRequest {
 	method: string;
@@ -15,28 +13,14 @@ export interface RecordedRequest {
 }
 
 export interface MockProxyOptions {
-	/** Events streamed on POST /v1/agent, in order. */
-	agentEvents?: ChatEvent[];
-	/** Pause the /v1/agent stream after this event index until a
-	 * POST /v1/permission arrives (simulates a permission_request block). */
-	pauseAfterIndex?: number;
-	/** Respond to /v1/agent with this status + error envelope, no stream. */
-	agentError?: { status: number; body: unknown };
-	/** Status for POST /v1/permission (default 200). */
-	permissionStatus?: number;
 	/** Body for GET /ready (default all-true) and its status (default 200). */
 	ready?: { status: number; body: unknown };
-	/** Milliseconds between streamed frames (default 0 — immediate). */
-	frameDelayMs?: number;
-	/** Omit the trailing [DONE] sentinel (simulates a dropped connection). */
-	omitDone?: boolean;
 }
 
 export class MockProxy {
 	readonly requests: RecordedRequest[] = [];
 	private server: http.Server | undefined;
 	private options: MockProxyOptions;
-	private resumeSignal: (() => void) | undefined;
 
 	constructor(options: MockProxyOptions = {}) {
 		this.options = options;
@@ -89,12 +73,6 @@ export class MockProxy {
 
 		const route = `${request.method} ${request.url}`;
 		switch (route) {
-			case 'POST /v1/agent':
-				return this.handleAgent(response);
-			case 'POST /v1/permission':
-				return this.handlePermission(response);
-			case 'POST /cancel':
-				return json(response, 200, { cancelled: true });
 			case 'GET /ready': {
 				const ready = this.options.ready ?? {
 					status: 200,
@@ -112,54 +90,9 @@ export class MockProxy {
 				return json(response, 404, { error: 'invalid_input', detail: `no route ${route}` });
 		}
 	}
-
-	private async handleAgent(response: http.ServerResponse): Promise<void> {
-		if (this.options.agentError) {
-			return json(response, this.options.agentError.status, this.options.agentError.body);
-		}
-		response.writeHead(200, {
-			'Content-Type': 'text/event-stream',
-			'Cache-Control': 'no-cache',
-			Connection: 'keep-alive',
-		});
-		response.write(': connected\n\n');
-
-		const events = this.options.agentEvents ?? [];
-		for (let index = 0; index < events.length; index++) {
-			if (this.options.frameDelayMs) {
-				await sleep(this.options.frameDelayMs);
-			}
-			response.write(`data: ${JSON.stringify(events[index])}\n\n`);
-			if (index === this.options.pauseAfterIndex) {
-				// Block until a permission decision lands, like the real
-				// agent loop pausing on a destructive tool call.
-				await new Promise<void>((resolve) => {
-					this.resumeSignal = resolve;
-				});
-			}
-		}
-		if (!this.options.omitDone) {
-			response.write('data: [DONE]\n\n');
-		}
-		response.end();
-	}
-
-	private handlePermission(response: http.ServerResponse): void {
-		const status = this.options.permissionStatus ?? 200;
-		json(response, status, { delivered: status === 200 });
-		if (this.resumeSignal) {
-			const resume = this.resumeSignal;
-			this.resumeSignal = undefined;
-			resume();
-		}
-	}
 }
 
 function json(response: http.ServerResponse, status: number, body: unknown): void {
 	response.writeHead(status, { 'Content-Type': 'application/json' });
 	response.end(JSON.stringify(body));
-}
-
-function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
 }

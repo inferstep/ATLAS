@@ -3,8 +3,7 @@
 Each detector returns the harness defects it finds in a session: the faults of
 ATLAS's own plumbing, apart from whether the model did the task. The runner
 applies all nine; h2, which judges a rejection against the file on disk, is
-in scripts/eval/e2e-reliability.py. Also the event types the TUI can render, which
-h1 checks against.
+in scripts/eval/e2e-reliability.py.
 """
 from __future__ import annotations
 
@@ -15,8 +14,6 @@ from pathlib import Path
 
 from reliability_records import WRITE_TOOLS, Session, Task
 from reliability_sandbox import _file_parses
-
-REPO = Path(__file__).resolve().parents[2]
 
 # --------------------------------------------------------------------------
 # Harness-defect detectors
@@ -34,8 +31,8 @@ REPO = Path(__file__).resolve().parents[2]
 TERMINAL_STATUSES = ("completed", "incomplete", "stopped", "timed_out", "failed")
 
 
-def h1_protocol(s: Session, known_types: set[str]) -> list[str]:
-    """Every tool_call answered, stream terminated, every event type known."""
+def h1_protocol(s: Session) -> list[str]:
+    """Every tool_call answered, and the stream terminated."""
     out = []
     calls = len(s.of_type("tool_call"))
     results = len(s.of_type("tool_result"))
@@ -58,10 +55,6 @@ def h1_protocol(s: Session, known_types: set[str]) -> list[str]:
             out.append("H1 protocol: stream ended without a done event")
         if not s.stream_ok:
             out.append("H1 protocol: stream terminated abnormally")
-    seen = {e.get("type") for e in s.events}
-    unknown = sorted(t for t in seen if t and t not in known_types)
-    if unknown:
-        out.append(f"H1 protocol: event type(s) the TUI cannot render: {unknown}")
     return out
 
 
@@ -393,26 +386,3 @@ def h7_background_leak(sandbox: str, s: Session) -> list[str]:
         return []
     return [f"H7 silent background leak: {n} job(s) still holding ports and the "
             f"session never said so"]
-
-
-# --------------------------------------------------------------------------
-# TUI coverage
-# --------------------------------------------------------------------------
-
-def tui_handled_types() -> set[str]:
-    """Event types the TUI's dispatcher has a case for.
-
-    Located by content marker rather than filename so a file move does not
-    silently empty the set (the repo's contract-test convention).
-    """
-    out: set[str] = set()
-    for go in sorted((REPO / "clients" / "tui").rglob("*.go")):
-        if go.name.endswith("_test.go"):
-            continue
-        src = go.read_text()
-        if "appendChatEvent" not in src:
-            continue
-        for m in re.finditer(r'^\s*case ((?:"[a-z0-9_]+"(?:,\s*)?)+):',
-                             src, re.M):
-            out.update(re.findall(r'"([a-z0-9_]+)"', m.group(1)))
-    return out

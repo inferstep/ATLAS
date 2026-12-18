@@ -18,9 +18,8 @@ image is not a release image.
 
 ## Go dependencies
 
-Charm stack — `bubbletea`, `bubbles`, `lipgloss`, `glamour`, `x/*`,
-`colorprofile` (MIT); `chroma` (MIT); `atotto/clipboard` (BSD-3);
-`go-osc52` (MIT); `douceur` (MIT). Full pinned list: `clients/tui/go.mod` /
+Charm stack — `bubbletea`, `bubbles`, `lipgloss`, `x/*`,
+`colorprofile` (MIT); `atotto/clipboard` (BSD-3); `go-osc52` (MIT). Full pinned list: `clients/tui/go.mod` /
 `clients/tui/go.sum`.
 
 The endpoint checks tool arguments with `github.com/santhosh-tekuri/jsonschema/v6` (Apache-2.0).

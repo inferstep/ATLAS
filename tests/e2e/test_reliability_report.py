@@ -21,7 +21,7 @@ class _Session(SimpleNamespace):
         return [e for e in self.events if e.get("type") == t]
 
 
-def test_report_prints_rates_defects_guards_stack_tasks_quality_and_tui_coverage(capsys):
+def test_report_prints_rates_defects_guards_stack_tasks_and_quality(capsys):
     sessions = [
         _Session(task="alpha", rep=1, task_passed=False,
                  defects=["H6 service fault: sandbox answered 500", "H2 lost write: a.py"],
@@ -31,7 +31,7 @@ def test_report_prints_rates_defects_guards_stack_tasks_quality_and_tui_coverage
                           "max_file_lines": 90, "lint_defects": 2, "lint_style": 5,
                           "unused_imports": 1, "syntax_errors": ["b.py", "c.py"],
                           "defect_codes": ["F821"], "findings": ["complexity"]},
-                 events=[TURN] * 5 + [{"type": "tool_call"}]),
+                 events=[TURN] * 5),
         _Session(task="alpha", rep=2, task_passed=True, defects=[],
                  v3={"write_calls": 1, "generated": 1, "delivered": 0}, stack_changes=[],
                  quality={"error": "ruff missing"}, events=[TURN]),
@@ -43,15 +43,14 @@ def test_report_prints_rates_defects_guards_stack_tasks_quality_and_tui_coverage
                           "max_file_lines": 70, "max_file_where": "b.py", "lint_defects": 1,
                           "lint_style": 2, "unused_imports": 0, "syntax_errors": None,
                           "defect_codes": ["E999", "F821"], "findings": []},
-                 events=[TURN] * 3 + [{"type": "v3_plan"}]),
+                 events=[TURN] * 3),
         _Session(task="beta", rep=1, task_passed=True, defects=["H6 service fault: proxy answered 502"],
                  v3={"write_calls": 1, "generated": 1, "delivered": 0}, stack_changes=[],
-                 quality={"findings": []}, events=[TURN] * 2 + [{"type": "mystery"}, {"data": {}}]),
+                 quality={"findings": []}, events=[TURN] * 2),
     ]
     guards = {("alpha", 1): ["repeat"], ("alpha", 3): ["repeat", "bad_json"]}
 
-    reliability_report.report(sessions, {"turn_start", "tool_call"},
-                              lambda s: guards.get((s.task, s.rep), []))
+    reliability_report.report(sessions, lambda s: guards.get((s.task, s.rep), []))
 
     assert capsys.readouterr().out.splitlines() == [
         "",
@@ -81,8 +80,6 @@ def test_report_prints_rates_defects_guards_stack_tasks_quality_and_tui_coverage
         "  unused imports                     1",
         "  style nits (not scored)            7",
         "  files left unparseable             2",
-        "",
-        "TUI coverage: 4 event types emitted, 2 the TUI cannot render: ['mystery', 'v3_plan']",
     ]
 
 
@@ -91,7 +88,7 @@ def test_a_clean_run_without_v3_says_so_and_prints_no_quality(capsys):
                          v3={"write_calls": 1, "generated": 0, "delivered": 0}, stack_changes=[],
                          quality={}, events=[TURN])]
 
-    reliability_report.report(sessions, {"turn_start"}, lambda s: [])
+    reliability_report.report(sessions, lambda s: [])
 
     assert capsys.readouterr().out.splitlines() == [
         "",
@@ -106,8 +103,6 @@ def test_a_clean_run_without_v3_says_so_and_prints_no_quality(capsys):
         "",
         "Per task:",
         "  alpha          harness 1/1  task 0/1  turns min/med/max 1/1/1",
-        "",
-        "TUI coverage: 1 event types emitted, 0 the TUI cannot render",
     ]
 
 
@@ -116,6 +111,6 @@ def test_a_run_with_no_write_call_has_no_v3_warning(capsys):
                          v3={"write_calls": 0, "generated": 0, "delivered": 0}, stack_changes=[],
                          quality={}, events=[TURN])]
 
-    reliability_report.report(sessions, {"turn_start"}, lambda s: [])
+    reliability_report.report(sessions, lambda s: [])
 
     assert "no write reached V3 generation" not in capsys.readouterr().out

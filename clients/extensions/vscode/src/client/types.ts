@@ -1,6 +1,6 @@
 // Request/response and SSE event shapes for the atlas-proxy public client
-// API. Mirrors docs/reference/API.md and the Go structs in services/proxy/internal/wire/ /
-// clients/tui/internal/proxyclient/chat.go — field tags there are the source of truth.
+// API. Mirrors docs/reference/API.md and the Go structs in services/proxy/internal/wire/ —
+// field tags there are the source of truth.
 
 /** One prior-turn message replayed to the proxy on each /v1/agent call.
  * The proxy caps history at the most recent 40 entries. */
@@ -18,8 +18,7 @@ export type PermissionMode = 'default' | 'accept-edits' | 'yolo';
 export type TaskMode = 'work' | 'question';
 
 /** The structured declaration sent with a request (`task_contract`). Mirrors
- * services/proxy/internal/taskcontract/task_contract.go's TaskContract and
- * clients/tui/internal/proxyclient/chat.go's taskContract.
+ * services/proxy/internal/taskcontract/task_contract.go's TaskContract.
  *
  * `expected_outputs` and `verification` stay unset from this client: someone
  * typing into a chat box has told the extension nothing structured about
@@ -38,7 +37,7 @@ export interface TaskContract {
 }
 
 /** POST /v1/agent request body. Field names MUST match the anonymous
- * struct in services/proxy/internal/app/server_agent.go's handleAgent (see clients/tui/internal/proxyclient/chat.go agentRequest). */
+ * struct in services/proxy/internal/app/server_agent.go's handleAgent. */
 export interface AgentRequest {
 	message: string;
 	working_dir: string;
@@ -244,18 +243,6 @@ export interface AgentLensInterventionEventData {
 
 // --- Non-stream endpoint payloads. ---
 
-/** POST /cancel response. 200 → cancelled:true; 404 → cancelled:false. */
-export interface CancelResponse {
-	cancelled: boolean;
-}
-
-/** POST /v1/permission response. 200 → delivered:true; 404 → the request
- * already resolved (treated as success by convention — see clients/tui/internal/proxyclient/chat.go
- * PostPermissionDecision). */
-export interface PermissionDecisionResponse {
-	delivered: boolean;
-}
-
 /** GET /ready body — 200 when all gates pass, 503 (same shape) otherwise. */
 export interface ReadyResponse {
 	ready: boolean;
@@ -270,29 +257,6 @@ export interface VersionResponse {
 	api_version: string;
 	protocol_version: number;
 	error_codes: string[];
-}
-
-/** GET /workspace body */
-export interface WorkspaceResponse {
-	project_dir: string;
-	working_dir: string;
-	containerized: boolean;
-}
-
-/** GET /v1/calibration/status — lens + ASA compat verdict for the loaded
- * model. Called once at activation and on manual refresh only: every call
- * re-probes the lens service (~50–200 ms, docs/reference/API.md). */
-export interface CalibrationStatusResponse {
-	lens: {
-		verdict: 'supported' | 'no-artifacts' | 'incomplete-artifacts' | 'uncalibrated' | 'dim-mismatch' | 'unreachable' | string;
-		hint?: string;
-	};
-	asa: {
-		verdict: 'supported' | 'missing' | 'unverified' | 'incompatible' | string;
-		hint?: string;
-	};
-	/** The seven status dimensions `atlas doctor` renders. */
-	dimensions?: { name: string; status: string; detail: string }[];
 }
 
 /** Closed error-code set from docs/reference/API.md. Switch on `error`, never on

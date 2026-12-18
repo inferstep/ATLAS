@@ -32,10 +32,6 @@
         "title": "ATLAS: Cancel Current Turn"
       },
       {
-        "command": "atlas.useThisFolder",
-        "title": "ATLAS: Use This Folder"
-      },
-      {
         "command": "atlas.setToken",
         "title": "ATLAS: Set Service Token"
       },
@@ -45,7 +41,7 @@
       },
       {
         "command": "atlas.refreshStatus",
-        "title": "ATLAS: Refresh Status & Calibration"
+        "title": "ATLAS: Refresh Status"
       },
       {
         "command": "atlas.statusMenu",

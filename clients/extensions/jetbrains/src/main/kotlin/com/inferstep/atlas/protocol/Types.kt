@@ -126,7 +126,7 @@ data class HistoryMessage(
  * The content of a replayed assistant history entry.
  *
  * An assistant turn is re-wrapped in the `{"type":"text","content":…}`
- * envelope rather than replayed as bare prose (clients/tui/internal/app/model.go). The proxy keeps
+ * envelope rather than replayed as bare prose. The proxy keeps
  * one history format for both clients, so this is the client's half of that
  * convention, and the one place it is written.
  */
@@ -163,7 +163,7 @@ enum class TaskMode {
  * The obligation lists stay null from this client. A person typing into a chat
  * box has told the plugin nothing structured about which files must exist or
  * which command must run, and deriving them from prose is the thing the
- * contract exists to replace (clients/tui/internal/proxyclient/chat.go says the same of the TUI). A caller
+ * contract exists to replace. A caller
  * that genuinely knows can fill them in.
  */
 @Serializable
@@ -175,7 +175,7 @@ data class TaskContract(
 
 /**
  * POST /v1/agent request body. Field names match the anonymous struct in
- * services/proxy/internal/app/server_agent.go's handleAgent (see clients/tui/internal/proxyclient/chat.go's agentRequest).
+ * services/proxy/internal/app/server_agent.go's handleAgent.
  */
 @Serializable
 data class AgentRequest(
@@ -197,7 +197,7 @@ data class AgentRequest(
 )
 
 // ---------------------------------------------------------------------------
-// POST /v1/permission and POST /cancel
+// POST /v1/permission
 // ---------------------------------------------------------------------------
 
 /** POST /v1/permission request body. */
@@ -230,26 +230,6 @@ enum class PermissionScope {
     SESSION,
 }
 
-/** POST /cancel request body. */
-@Serializable
-data class CancelRequest(
-    @SerialName("session_id") val sessionId: String,
-)
-
-/** POST /cancel response. 200 carries `cancelled: true`; a 404 means there was
- * nothing in flight, which is success for an idempotent cancel. */
-@Serializable
-data class CancelResponse(
-    val cancelled: Boolean = false,
-)
-
-/** POST /v1/permission response. 200 carries `delivered: true`; a 404 means
- * the request already resolved and is treated as success. */
-@Serializable
-data class PermissionDecisionResponse(
-    val delivered: Boolean = false,
-)
-
 // ---------------------------------------------------------------------------
 // Non-stream endpoints
 // ---------------------------------------------------------------------------
@@ -275,42 +255,6 @@ data class VersionResponse(
     @SerialName("error_codes") val errorCodes: List<String> = emptyList(),
     @SerialName("grammar_mode") val grammarMode: String? = null,
     @SerialName("session_timeout_s") val sessionTimeoutSeconds: Int? = null,
-)
-
-/** GET /workspace body. Requires the service token like any other route. */
-@Serializable
-data class WorkspaceResponse(
-    /** The host path; empty when the proxy cannot report an absolute one. */
-    @SerialName("project_dir") val projectDir: String = "",
-    /** The path the proxy writes to in its own process. */
-    @SerialName("working_dir") val workingDir: String = "",
-    val containerized: Boolean = false,
-)
-
-/** GET /v1/calibration/status body — the lens/ASA verdict for the loaded
- * model, plus the seven status dimensions `atlas doctor` renders. */
-@Serializable
-data class CalibrationStatusResponse(
-    val lens: CalibrationComponent = CalibrationComponent(),
-    val asa: CalibrationComponent = CalibrationComponent(),
-    val dimensions: List<StatusDimension> = emptyList(),
-)
-
-/** One half of the calibration verdict. `verdict` is left as a string: the
- * closed set is per-component and grows, so a new verdict must not break an
- * older client. */
-@Serializable
-data class CalibrationComponent(
-    val verdict: String = "",
-    val hint: String? = null,
-)
-
-/** One row of the canonical seven-dimension lens/ASA status. */
-@Serializable
-data class StatusDimension(
-    val name: String = "",
-    val status: String = "",
-    val detail: String = "",
 )
 
 // ---------------------------------------------------------------------------
