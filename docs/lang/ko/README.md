@@ -64,7 +64,7 @@
 
 ## 🧱 ATLAS의 기능
 
-1. **[atlas-tui](../../reference/CLI.md)** - 엔드포인트용 선택적 디버그 도구(Bubbletea 터미널 UI). 단계와 이벤트를 보여 주며 채팅 기능은 없습니다. 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
+1. **[atlas-tui](../../reference/CLI.md)** - 엔드포인트용 선택적 디버그 도구(Bubbletea 터미널 UI). 단계와 이벤트를 보여 주며, `/chat`으로 테스트 메시지 하나를 보낼 수 있습니다([CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)). 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
    - [라이브 파이프라인 뷰](../../reference/CLI.md#panes) - 패널에서 엔드포인트의 단계를 실시간으로 확인
    - [슬래시 명령](../../reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, 그리고 모델에 원시 요청을 한 번 보내는 `/demo`
 
