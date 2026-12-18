@@ -157,7 +157,7 @@ Every full image identifier, tag, and repository digest appears verbatim below.
   Its `forward.js` is newer: it can listen on another port, and the default port is the same.
 - Use: See [the rule for the two client images](#rule-for-the-two-client-images).
 
-### 18. ATLAS V3 image (nightly of 2026-12-15)
+### 18. ATLAS V3 image (nightly of 2026-12-17)
 
 - Full digest: `sha256:e2f579c33c91785d7586c2c9d9db9e0b744d2238000580630e961f578cdd1e75`
 - Local and registry tags: `registered-keep/atlas-v3:e2f579c33c91`, `localhost/atlas-nightly/atlas-v3:night` (a local tag of the development server; the night moves it)
