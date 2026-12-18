@@ -272,6 +272,9 @@ type fullScreenView struct {
 
 	hidePipeline, hideEvents bool
 
+	// pageKeysPane is the pane that PgUp and PgDn scroll: "notes" or "events".
+	pageKeysPane string
+
 	sel selectionState
 }
 
@@ -286,8 +289,9 @@ func layoutFullScreen(v fullScreenView, width, height int) string {
 	innerW := max(width, 20) - 2
 
 	inputBox := renderInputBox(v.inputValue, v.inputView, innerW)
-	pipelineH, notesH, eventsH := layoutPaneHeights(len(v.pipeline.Stages()), v.hidePipeline, v.hideEvents,
-		lipgloss.Height(inputBox), height)
+	notes := notesLines(v.notes, innerW-2)
+	pipelineH, notesH, eventsH := layoutPaneHeights(len(v.pipeline.Stages()), len(notes),
+		v.hidePipeline, v.hideEvents, lipgloss.Height(inputBox), height)
 
 	paneSnaps = paneSnaps[:0]
 	parts := []string{v.header}
@@ -297,12 +301,12 @@ func layoutFullScreen(v fullScreenView, width, height int) string {
 			v.pipelineScroll, topY, pipelineH, innerW, v.sel))
 		topY += pipelineH
 	}
-	parts = append(parts, renderPaneBox("notes", " Notes ", notesLines(v.notes, innerW-2),
+	parts = append(parts, renderPaneBox("notes", paneTitle("Notes", v.pageKeysPane == "notes"), notes,
 		v.notesScroll, topY, notesH, innerW, v.sel))
 	topY += notesH
 	if !v.hideEvents {
-		parts = append(parts, renderPaneBox("events", " Events ", eventsLines(v.events, innerW),
-			v.eventsScroll, topY, eventsH, innerW, v.sel))
+		parts = append(parts, renderPaneBox("events", paneTitle("Events", v.pageKeysPane == "events"),
+			eventsLines(v.events, innerW), v.eventsScroll, topY, eventsH, innerW, v.sel))
 	}
 	parts = append(parts, inputBox)
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
@@ -310,24 +314,38 @@ func layoutFullScreen(v fullScreenView, width, height int) string {
 
 // layoutPaneHeights shares the rows that the header and the input leave
 // between the boxes of the pipeline, the notes and the events. Each height
-// counts the box's title and borders; a hidden pane gets 0 rows.
-func layoutPaneHeights(stageCount int, hidePipeline, hideEvents bool, inputH, height int) (int, int, int) {
-	eventsH := 0
-	if !hideEvents {
-		eventsH = 5 // title + 2 rows + 2 border
-	}
+// counts the box's title and borders; a hidden pane gets 0 rows. The events
+// are the main view: the notes get the rows of their text, at most a third.
+func layoutPaneHeights(stageCount, noteRows int, hidePipeline, hideEvents bool, inputH, height int) (int, int, int) {
 	pipelineH := 0
 	if !hidePipeline {
 		pipelineH = min(max(stageCount, 1)+3, 10) // title + stage rows + 2 border
 	}
-	notesH := height - headerH - pipelineH - eventsH - inputH
-	if notesH < 5 {
-		// Shrink the pipeline to its 4-row minimum before the notes go below 5 rows.
-		give := min(max(pipelineH-4, 0), 5-notesH)
-		pipelineH -= give
-		notesH = max(notesH+give, 4)
+	free := height - headerH - pipelineH - inputH
+	need := 8 // 4 rows each for the notes and the events
+	if hideEvents {
+		need = 4
 	}
-	return pipelineH, notesH, eventsH
+	if free < need {
+		// Shrink the pipeline to its 4-row minimum before the boxes go below their minimum.
+		give := min(max(pipelineH-4, 0), need-free)
+		pipelineH -= give
+		free += give
+	}
+	if hideEvents {
+		return pipelineH, max(free, 4), 0
+	}
+	notesH := max(min(noteRows+3, free/3), 4)
+	return pipelineH, notesH, max(free-notesH, 4)
+}
+
+// paneTitle is the title of the notes or the events box. The pane that PgUp
+// and PgDn scroll shows those keys in its title.
+func paneTitle(name string, pageKeys bool) string {
+	if pageKeys {
+		return " " + name + " · PgUp/PgDn "
+	}
+	return " " + name + " "
 }
 
 // renderPaneBox draws one pane in a box under its title: the window of lines

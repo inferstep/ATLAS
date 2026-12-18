@@ -30,6 +30,8 @@ func keyMsg(s string) tea.KeyMsg {
 		return tea.KeyMsg(tea.Key{Type: tea.KeyPgUp})
 	case "pgdown":
 		return tea.KeyMsg(tea.Key{Type: tea.KeyPgDown})
+	case "tab":
+		return tea.KeyMsg(tea.Key{Type: tea.KeyTab})
 	}
 	// Default: treat as a single rune.
 	return tea.KeyMsg(tea.Key{Type: tea.KeyRunes, Runes: []rune(s)})
@@ -243,9 +245,9 @@ func TestPaneSnapshotsMatchTheFrame(t *testing.T) {
 		panes                    []bounds // paneSnaps, in order
 	}{
 		{"all shown", false, false, []bounds{{"pipeline", 3, 4, 1, 116, true},
-			{"notes", 8, 27, 1, 116, true}, {"events", 31, 32, 1, 116, true}}},
+			{"notes", 8, 13, 1, 116, true}, {"events", 17, 32, 1, 116, true}}},
 		{"pipeline hidden", true, false, []bounds{
-			{"notes", 3, 27, 1, 116, true}, {"events", 31, 32, 1, 116, true}}},
+			{"notes", 3, 10, 1, 116, true}, {"events", 14, 32, 1, 116, true}}},
 		{"events hidden", false, true, []bounds{
 			{"pipeline", 3, 4, 1, 116, true}, {"notes", 8, 32, 1, 116, true}}},
 	}
@@ -337,18 +339,73 @@ func TestMouseScrollsAndSelectsThePaneUnderIt(t *testing.T) {
 	}
 }
 
-// PgUp and PgDn scroll the notes, within the lines that the pane drew last.
-func TestPageKeysScrollTheNotes(t *testing.T) {
-	m := sized(80, 30)
-	m.note("one\ntwo\nthree")
+// The events are the main view. At 160x45 with one stage, the events have the
+// free rows: 27 with no note, and 20 after /help, which takes 8 rows of notes.
+func TestEventsGetTheFreeRowsAt160x45(t *testing.T) {
+	rows := func() (notes, events int) {
+		for _, p := range paneSnaps {
+			switch p.name {
+			case "notes":
+				notes = p.bottomY - p.topY + 1
+			case "events":
+				events = p.bottomY - p.topY + 1
+			}
+		}
+		return notes, events
+	}
+	m := withStages(t, 160, 45, 1)
+	m.notes = nil
+	m.View()
+	if notes, events := rows(); notes != 1 || events != 27 {
+		t.Errorf("no note: notes %d rows, events %d rows; want 1 and 27", notes, events)
+	}
+	m, _ = submit(m, "/help")
+	m.View()
+	if notes, events := rows(); notes != 8 || events != 20 {
+		t.Errorf("after /help: notes %d rows, events %d rows; want 8 and 20", notes, events)
+	}
+}
+
+// PgUp and PgDn scroll the events at start. Tab moves them to the notes, and
+// Tab again moves them back. The title of the pane they scroll shows the keys.
+func TestPageKeysFollowTheTab(t *testing.T) {
+	m := withStages(t, 80, 30, 2)
 	m.View()
 	updated, _ := m.Update(keyMsg("pgup"))
 	m = updated.(tuiModel)
-	if m.notesScroll != 3 {
-		t.Errorf("notes scroll after PgUp = %d, want 3 (the lines drawn)", m.notesScroll)
+	if m.eventsScroll <= 0 || m.notesScroll != 0 {
+		t.Errorf("PgUp: events scroll %d, notes scroll %d; want events above 0 and notes 0",
+			m.eventsScroll, m.notesScroll)
 	}
 	updated, _ = m.Update(keyMsg("pgdown"))
-	if got := updated.(tuiModel).notesScroll; got != 0 {
-		t.Errorf("notes scroll after PgDn = %d, want 0", got)
+	m = updated.(tuiModel)
+	if m.eventsScroll != 0 {
+		t.Errorf("PgDn: events scroll %d, want 0", m.eventsScroll)
+	}
+	updated, _ = m.Update(keyMsg("tab"))
+	m = updated.(tuiModel)
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Notes · PgUp/PgDn") {
+		t.Errorf("after Tab, the frame has no %q title", "Notes · PgUp/PgDn")
+	}
+	updated, _ = m.Update(keyMsg("pgup"))
+	m = updated.(tuiModel)
+	if m.notesScroll <= 0 {
+		t.Errorf("PgUp after Tab: notes scroll %d, want above 0", m.notesScroll)
+	}
+	updated, _ = m.Update(keyMsg("tab"))
+	m = updated.(tuiModel)
+	if pane := m.pageKeysPane(); pane != "events" {
+		t.Errorf("second Tab: PgUp and PgDn scroll %q, want events", pane)
+	}
+}
+
+// With the events hidden, PgUp and PgDn scroll the notes even before Tab.
+func TestPageKeysScrollTheNotesWhenEventsAreHidden(t *testing.T) {
+	m := withStages(t, 80, 30, 2)
+	m, _ = submit(m, "/hide events")
+	m.View()
+	updated, _ := m.Update(keyMsg("pgup"))
+	if got := updated.(tuiModel).notesScroll; got <= 0 {
+		t.Errorf("notes scroll after PgUp = %d, want above 0", got)
 	}
 }
