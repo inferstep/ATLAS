@@ -912,6 +912,8 @@ jobs:
           # the merge queue). A download that breaks off in its middle is tried
           # once more; a second failure fails the step with Go's own words.
           (cd clients/tui && { go mod download || { echo "The download of the TUI's modules broke off. It is tried once more."; go mod download; }; })
+          # The tests build the endpoint, so its modules come first too.
+          (cd services/proxy && { go mod download || { echo "The download of the endpoint's modules broke off. It is tried once more."; go mod download; }; })
           # The TUI tests start this file.
           (cd clients/tui && go build -o atlas-tui .)
 

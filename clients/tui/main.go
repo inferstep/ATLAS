@@ -24,10 +24,6 @@ const (
 )
 
 func main() {
-	if os.Getenv("ATLAS_API_KEY") == "" {
-		fmt.Fprintln(os.Stderr, `atlas-tui: ATLAS_API_KEY is not set. Start it as: ATLAS_API_KEY="$(atlas key)" atlas-tui`)
-		os.Exit(2)
-	}
 	proxyURL := flag.String("proxy", envOr("ATLAS_PROXY_URL", defaultProxyURL),
 		"base URL of the endpoint (default: $ATLAS_PROXY_URL or http://localhost:8090)")
 	logPath := flag.String("log", envOr("ATLAS_TUI_LOG", ""),
@@ -40,6 +36,10 @@ func main() {
 		"launch the demo of one raw model request directly (short|medium|long). "+
 			"Skips the main TUI; same as typing /demo from inside it.")
 	flag.Parse()
+	if os.Getenv("ATLAS_API_KEY") == "" {
+		fmt.Fprintln(os.Stderr, `atlas-tui: ATLAS_API_KEY is not set. Start it as: ATLAS_API_KEY="$(atlas key)" atlas-tui`)
+		os.Exit(2)
+	}
 
 	app.Run(app.Options{
 		ProxyURL:    *proxyURL,
