@@ -92,8 +92,8 @@
 
         <action id="Atlas.RefreshStatusAction"
                 class="com.inferstep.atlas.ui.RefreshStatusAction"
-                text="ATLAS: Refresh Status &amp; Calibration"
-                description="Probe /ready and re-read the lens/ASA calibration verdict">
+                text="ATLAS: Refresh Status"
+                description="Probe /ready again">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 

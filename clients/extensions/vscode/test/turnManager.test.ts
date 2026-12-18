@@ -93,7 +93,7 @@ describe('TurnManager', () => {
 		const turns = new TurnManager();
 
 		// The message is identical: the declaration tracks the control the
-		// user operated, never the words they typed (clients/tui/internal/proxyclient/chat_test.go).
+		// user operated, never the words they typed.
 		const same = 'what does solve.py do?';
 		await drain(turns.runTurn(client, same, 'default', 'work', '/tmp/ws'));
 		await drain(turns.runTurn(client, same, 'default', 'question', '/tmp/ws'));
@@ -202,7 +202,7 @@ describe('TurnManager', () => {
 		expect(turns.busy).toBe(false);
 	});
 
-	it('cancel aborts the stream and fires best-effort POST /cancel', async () => {
+	it('cancel aborts the stream and asks the client to cancel (best-effort)', async () => {
 		const client = fakeClient();
 		client.sendAgentTurn = async function* (request: AgentRequest, signal?: AbortSignal) {
 			this.requests.push(request);

@@ -1,6 +1,5 @@
-// The ATLAS status bar item: /ready at a configurable interval, a token probe
-// against an authenticated route, calibration on an explicit refresh, and a
-// click menu for the common actions.
+// The ATLAS status bar item: /ready at a configurable interval and on an
+// explicit refresh, and a click menu for the common actions.
 //
 // Polling pauses while a turn streams: the live SSE connection is stronger
 // evidence of connectivity than a probe, and /ready hits four downstream
@@ -9,13 +8,9 @@
 package com.inferstep.atlas.ui
 
 import com.inferstep.atlas.client.AtlasClient
-import com.inferstep.atlas.client.AtlasConnection
 import com.inferstep.atlas.client.AtlasStatus
-import com.inferstep.atlas.client.TokenProbe
-import com.inferstep.atlas.client.rejectedAfter
-import com.inferstep.atlas.client.rejectionApplies
-import com.inferstep.atlas.client.statusFromAnswers
 import com.inferstep.atlas.client.statusFromFailure
+import com.inferstep.atlas.client.statusFromReady
 import com.inferstep.atlas.ide.AtlasProjectService
 import com.inferstep.atlas.settings.AtlasSettings
 import com.intellij.openapi.actionSystem.DefaultActionGroup
@@ -64,18 +59,14 @@ class AtlasStatusBarWidgetFactory : StatusBarWidgetFactory {
  * bar saying "starting" forever. */
 private const val STATUS_TIMEOUT_MS = 5_000L
 
-/** The tooltip is HTML, and [detail] and [calibration] carry text from the
- * proxy's answers. Escape each line so a `<` or `&` in a verdict is shown as
- * the text the proxy sent rather than interpreted as markup. */
+/** The tooltip is HTML, and [detail] carries text from the proxy's answer.
+ * Escape each line so a `<` or `&` in it is shown as the text the proxy sent
+ * rather than interpreted as markup. */
 internal fun statusTooltip(
     detail: String,
-    calibration: String,
     running: Boolean,
 ): String {
     val lines = mutableListOf("ATLAS proxy: $detail")
-    if (calibration.isNotEmpty()) {
-        lines += calibration
-    }
     if (running) {
         lines += "turn in progress"
     }
@@ -98,16 +89,6 @@ class AtlasStatusBarWidget(
 
     @Volatile private var detail: String = "checking…"
 
-    @Volatile private var calibration: String = ""
-
-    /** The last authenticated probe's answer, for the connection it was
-     * learned on. An unknown answer, such as a timeout, leaves it as it was;
-     * only a 2xx clears a rejection, and a new address or token starts over. */
-    @Volatile private var tokenRejected = false
-
-    /** The connection [tokenRejected] belongs to. */
-    @Volatile private var probedConnection: AtlasConnection? = null
-
     @Volatile private var statusBar: StatusBar? = null
 
     @Volatile private var started = false
@@ -125,15 +106,13 @@ class AtlasStatusBarWidget(
         }
         started = true
         widgetScope.launch {
-            var firstPoll = true
             while (currentCoroutineContext().isActive) {
-                poll(includeCalibration = firstPoll)
-                firstPoll = false
+                poll()
                 delay(settings.statusBarPollIntervalSec.toLong() * 1000L)
             }
         }
         widgetScope.launch {
-            service.statusRefreshRequests.collect { poll(includeCalibration = true) }
+            service.statusRefreshRequests.collect { poll() }
         }
         widgetScope.launch {
             var wasRunning = false
@@ -159,30 +138,21 @@ class AtlasStatusBarWidget(
     override fun getTooltipText(): String =
         statusTooltip(
             detail = detail,
-            calibration = calibration,
             running = service.session.state.value.running,
         )
 
     override fun getClickConsumer(): Consumer<MouseEvent> = Consumer { showMenu() }
 
-    private suspend fun poll(includeCalibration: Boolean = false) {
+    private suspend fun poll() {
         pollLock.withLock {
             if (service.session.state.value.running) {
                 return
             }
             val connection = service.connection.value
-            tokenRejected = rejectionApplies(tokenRejected, probedConnection, connection)
-            probedConnection = connection
             val client = AtlasClient(connection.url, connection.token)
             try {
                 status = probe(client)
                 detail = detailOf(status)
-                if (includeCalibration) {
-                    // A host that did not answer /ready cannot answer this
-                    // either, and the last verdict would read as current.
-                    calibration =
-                        if (status == AtlasStatus.Unreachable) "" else calibrationLine(client)
-                }
             } finally {
                 client.close()
             }
@@ -190,47 +160,15 @@ class AtlasStatusBarWidget(
         }
     }
 
-    /**
-     * Ask `/ready` first. While the proxy does not answer, "offline" is the
-     * whole answer: a probe would add a second time limit to a poll that has
-     * already used one, and a 401 it could not get says nothing.
-     */
-    private suspend fun probe(client: AtlasClient): AtlasStatus {
-        val ready =
-            try {
-                withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.getReady() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val failed = statusFromFailure(e)
-                if (failed == AtlasStatus.Unauthorized) {
-                    tokenRejected = true
-                }
-                return failed
-            }
-        if (ready == null) {
-            return statusFromAnswers(null, tokenRejected)
-        }
-        val tokenProbe =
-            withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.probeToken() }
-                ?: TokenProbe.Unknown
-        tokenRejected = tokenProbe.rejectedAfter(tokenRejected)
-        return statusFromAnswers(ready, tokenRejected)
-    }
-
-    private suspend fun calibrationLine(client: AtlasClient): String =
+    /** Ask `/ready`. No answer within the time limit is "offline". */
+    private suspend fun probe(client: AtlasClient): AtlasStatus =
         try {
-            val calibrationStatus =
-                withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.getCalibrationStatus() }
-            if (calibrationStatus == null) {
-                ""
-            } else {
-                "lens: ${calibrationStatus.lens.verdict} · asa: ${calibrationStatus.asa.verdict}"
-            }
+            val ready = withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.getReady() }
+            if (ready == null) AtlasStatus.Unreachable else statusFromReady(ready)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            ""
+        } catch (e: Exception) {
+            statusFromFailure(e)
         }
 
     private fun detailOf(status: AtlasStatus): String =

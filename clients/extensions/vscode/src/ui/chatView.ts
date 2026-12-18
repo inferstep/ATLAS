@@ -35,10 +35,11 @@ import {
 	PermissionFlow,
 	type DismissReason,
 	type PermissionChoice,
+	type PermissionPoster,
 	commandOf,
 	isOneTimeOnly,
 } from '../session/permissionFlow';
-import { TurnManager } from '../session/turnManager';
+import { NO_HARNESS_CLIENT, TurnManager } from '../session/turnManager';
 import { describeForLog, renderError } from '../util/errors';
 import { MismatchDetector } from '../workspace/mismatch';
 import { DiffProvider } from './diffProvider';
@@ -275,21 +276,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
 		const config = vscode.workspace.getConfiguration('atlas');
 		const mode = config.get<PermissionMode>('permissionMode', 'default');
-		// Host workspace root, like the TUI's host cwd (clients/tui/internal/app/model.go) — the
-		// proxy uses it for host-to-container path translation on Docker and
-		// resolves file ops against it on bare metal. "." only when there is
-		// no folder open (a chat-only session).
+		// Host workspace root — the proxy uses it for host-to-container path
+		// translation on Docker and resolves file ops against it on bare
+		// metal. "." only when there is no folder open (a chat-only session).
 		const workingDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '.';
 
 		this.post({ type: 'userMessage', text: message });
 		this.postTransient({ type: 'busy', value: true });
 		this.statusBar?.setStreaming(true);
 		try {
-			// Inside the try: a SecretStorage failure must surface as an error
-			// card, not make Send silently do nothing.
-			const client = await this.makeClient();
-			for await (const event of this.turns.runTurn(client, message, mode, this.taskMode, workingDir)) {
-				await this.dispatch(event.type, event.data, client);
+			for await (const event of this.turns.runTurn(NO_HARNESS_CLIENT, message, mode, this.taskMode, workingDir)) {
+				await this.dispatch(event.type, event.data, NO_HARNESS_CLIENT);
 			}
 			this.post({ type: 'turnDone' });
 		} catch (error) {
@@ -306,7 +303,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async dispatch(type: string, data: unknown, client: AtlasClient): Promise<void> {
+	private async dispatch(type: string, data: unknown, client: PermissionPoster): Promise<void> {
 		switch (type) {
 			case 'text':
 				this.onText(data as TextEventData);
@@ -444,7 +441,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		void this.mismatch.recordToolResult(payload.tool, payload.success);
 	}
 
-	private async onPermissionRequest(payload: PermissionRequestEventData, client: AtlasClient): Promise<void> {
+	private async onPermissionRequest(payload: PermissionRequestEventData, client: PermissionPoster): Promise<void> {
 		// Predict the edit from the CURRENT local file so the prompt
 		// can offer "View Diff" before the user decides. structural_edit has
 		// no post-content in its result, so this is the only pre-view.
@@ -743,11 +740,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			'The proxy is mounted on a different directory, so edits are landing outside this folder.';
 		this.post({ type: 'note', text: message });
 		void vscode.window
-			.showWarningMessage(message, 'Use This Folder', "Don't Show Again")
+			.showWarningMessage(message, "Don't Show Again")
 			.then((choice) => {
-				if (choice === 'Use This Folder') {
-					void vscode.commands.executeCommand('atlas.useThisFolder');
-				} else if (choice === "Don't Show Again") {
+				if (choice === "Don't Show Again") {
 					void this.workspaceState.update(MISMATCH_DISMISSED_KEY, true);
 				}
 			});

@@ -52,6 +52,9 @@ describe('the token of the chat view\'s client', () => {
 // parts it hands work to are private, so the tests reach them through this type.
 interface ViewInternals {
 	view: { webview: { postMessage(message: unknown): Promise<boolean> } };
+	runTurn(text: string): Promise<void>;
+	transcript: unknown[];
+	turns: { busy: boolean };
 	dispatch(type: string, data: unknown, client: unknown): Promise<void>;
 	readLocalFile(target: string): Promise<string | undefined>;
 	mismatch: {
@@ -86,6 +89,25 @@ function chatWithPosts(): { chat: ViewInternals; posted: unknown[] } {
 	};
 	return { chat, posted };
 }
+
+describe('a turn with the production client', () => {
+	it('ends at once with the text that the chat comes back with the new harness', async () => {
+		const { chat } = chatWithPosts();
+
+		await chat.runTurn('hello');
+
+		expect(chat.transcript).toEqual([
+			{ type: 'userMessage', text: 'hello' },
+			{
+				type: 'turnError',
+				message:
+					'This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. The chat comes back with the new harness.',
+			},
+			{ type: 'turnDone' },
+		]);
+		expect(chat.turns.busy).toBe(false);
+	});
+});
 
 const V3_STAGES = ['v3_phase', 'v3_sandbox', 'v3_repair', 'v3_plansearch', 'v3_divsampling', 'v3_select', 'v3_probe',
 	'v3_self_test', 'v3_plan'];

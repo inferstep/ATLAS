@@ -4,6 +4,8 @@ A VS Code client for the [ATLAS](https://github.com/inferstep/ATLAS) agent proxy
 
 **Status: Work in progress.** Tracking [issue #35](https://github.com/inferstep/ATLAS/issues/35). Chat, permission flow, diff review, status bar, and the workspace-mismatch warning are implemented.
 
+> **This build has no chat.** ATLAS 4.0 removed the 3.x agent loop, so a message ends at once with a notice. The chat comes back with the harness of ATLAS 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)). If you use ATLAS 3.x, keep the extension of 3.x.
+
 ## Diff review
 
 * Permission prompts for `write_file` / `edit_file` / `structural_edit` / `insert_after` offer **View Diff** — a side-by-side preview predicted client-side from the local file (`structural_edit` results carry no content, so its predictions use a best-effort selector splice and are labeled approximate; `insert_after` names a line number rather than text to match, so its preview is exact).
@@ -12,15 +14,11 @@ A VS Code client for the [ATLAS](https://github.com/inferstep/ATLAS) agent proxy
 
 ## How it works
 
-The extension is a thin SSE client over the proxy HTTP API (see `docs/reference/API.md`):
+The extension uses one route of the proxy HTTP API (see `docs/reference/API.md`):
 
-* `POST /v1/agent` — streams a turn (text tokens, tool calls/results, permission requests) as server-sent events
-* `task_contract` — every turn declares `work` or `question` from the composer's **Task** control, so the proxy gates a request on what the user chose rather than on its wording (the TUI's `/ask` makes the same declaration for one message). `expected_outputs` and `verification` stay absent: a chat box knows nothing structured about them, and the proxy grounds a `work` request in the model's own tool call instead.
-* `POST /v1/permission` — answers permission requests raised mid-turn
-* `POST /cancel` — cancels the in-flight turn
 * `GET /ready` — status bar connectivity polling
 
-The TUI (`clients/tui/`) is the reference client; the extension mirrors its session conventions (client-minted `session_id` per turn, `session_allowed_tools` re-sent each turn, cancel = abort + best-effort `POST /cancel`). A deletion (`one_time_only`) is never answered automatically and offers no "Allow for Session"; a command is shown whole in the chat card.
+The chat view, the turn manager, the permission flow and the SSE parser stay for the harness of ATLAS 4.0. Until then, the chat uses a client that ends each turn with a notice and sends nothing. A deletion (`one_time_only`) is never answered automatically and offers no "Allow for Session"; a command is shown whole in the chat card.
 
 ## Settings
 
