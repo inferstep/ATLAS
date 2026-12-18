@@ -2,6 +2,7 @@
 
 Registered on 2026-12-18, before the first run. The rule on this page is frozen before the first run. This page holds no result, and no scored run exists.
 This round does not change the default output limit. If the result is Harm, a new item reviews the default output limit, before or after a change of it.
+Changed on 2026-12-18, before the first run: the count before the round is added, and [start condition 1](#start-conditions) names the commit of the round. No threshold, seed, exercise, setting, run order or outcome changed.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -107,7 +108,18 @@ No endpoint run exists on these exercises. So the [count block](#count-block) re
 All these runs used the output limit 4,096. The part acts in a bare-engine run when a work request ends with the finish reason `length` at 4,096 generated tokens.
 
 The plan session counted 11 of 12 exercises before this rule was written. So the rule was written with this count known.
-The count of the build follows in a later commit.
+The commit of this rule is `72ab5aef`. The count of the build follows in a later commit.
+
+The count block gave the same totals in two runs on 2026-12-18:
+
+| Measure | Count |
+| --- | ---: |
+| Runs | 126 |
+| Work requests that ask for another output limit | 0 |
+| Runs in which the part acts | 82, in 11 exercises |
+| Undelivered runs in which the part acts | 74, in 11 exercises |
+
+The count agrees with the count of the plan session. The part does not act in `go-series`. 11 exercises is more than the four exercises that the rule needs.
 
 The rule of the round counts the runs of arm 4,096 in the round, not these stored runs. A bare-engine run can differ from an endpoint run.
 
@@ -233,7 +245,7 @@ The grading is on the development server only.
 
 Do not start a scored run before all of these points are true:
 
-1. This page is on `dev`. The commit of the round contains it, and the harness runs from a clean checkout of that commit.
+1. The commit of the round is a commit of this branch after the count before the round. The harness runs from a clean checkout of that commit.
 2. The private round record is complete. It holds the commit, the Go version, the SHA-256 of the program and the result of the seed scan.
 3. The new seed scan found none of the seeds 59, 60 and 61.
 4. The smoke check passed.
