@@ -25,7 +25,7 @@ func TestNoCandidatePolicyControlRemains(t *testing.T) {
 	if last := m.chat[len(m.chat)-1]; !strings.Contains(last.Body, "unknown command") {
 		t.Errorf("/candidate-policy is still a command: %q", last.Body)
 	}
-	h := renderHeader("http://p", "/w", "default", false, 0, 200)
+	h := renderHeader("http://p", "connected", "/w", "default", false, 0, 200)
 	if strings.Contains(h, "candidates:") {
 		t.Errorf("the header still names a candidate mode: %q", h)
 	}

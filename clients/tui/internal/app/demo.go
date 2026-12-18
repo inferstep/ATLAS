@@ -289,7 +289,7 @@ func fetchDemoModelIdentity(proxyURL string) (string, string) {
 	if err != nil {
 		return "", demoModelFallback
 	}
-	proxyclient.SetProxyAuth(req)
+	proxyclient.SetKey(req)
 	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
 	if err != nil {
 		return "", demoModelFallback
@@ -318,7 +318,7 @@ func proxySupportsRawDemo(proxyURL string) bool {
 	if err != nil {
 		return false
 	}
-	proxyclient.SetProxyAuth(req)
+	proxyclient.SetKey(req)
 	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
 	if err != nil {
 		return false

@@ -11,26 +11,15 @@ own content. The rest are liveness checks, not behaviour checks — a command
 that silently does the wrong thing still passes here.
 
 Live-stack test: carries the integration marker, deselected by default.
+The TUI runs against the endpoint, built from this checkout, with a fake engine.
 """
-import errno
-import fcntl
-import os
-import pty
 import re
-import select
-import struct
-import subprocess
-import tempfile
-import termios
-import time
-from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-BINARY = REPO / "clients" / "tui" / "atlas-tui"
-PROXY = os.environ.get("ATLAS_PROXY_URL", "http://127.0.0.1:8090")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][AB0]|\x1b[=>]")
+from tests.infrastructure.tui_screen import TuiScreen, build_endpoint, fake_engine, running_endpoint
+
+KEY = "client-key-of-this-test"
 
 # (label, keystrokes, regex the frame must match afterwards)
 STEPS = [
@@ -58,62 +47,25 @@ STEPS = [
 
 
 @pytest.fixture(scope="module")
-def driven():
+def driven(tmp_path_factory):
     """Run the TUI, send every step, return {label: frame} plus liveness."""
-    if not BINARY.exists():
-        pytest.skip(f"{BINARY} not built (cd clients/tui && go build -o atlas-tui .)")
-
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 160, 0, 0))
-    env = dict(os.environ, TERM="xterm-256color", ATLAS_PROXY_URL=PROXY,
-               ATLAS_TUI_MOUSE="off", ATLAS_TUI_LOG="off")
-    # Temp cwd: /diff and /add read the working directory, and an automated
-    # pass must not be able to act on the repo it is testing.
-    workdir = tempfile.mkdtemp(prefix="atlas-tui-test-")
-    proc = subprocess.Popen([str(BINARY), "-proxy", PROXY, "-mouse", "off"],
-                            stdin=slave, stdout=slave, stderr=slave,
-                            env=env, close_fds=True, cwd=workdir)
-    os.close(slave)
-
-    def pump(seconds):
-        chunks, end = [], time.time() + seconds
-        while time.time() < end:
-            r, _, _ = select.select([master], [], [], 0.3)
-            if master in r:
-                try:
-                    data = os.read(master, 65536)
-                except OSError:
-                    break
-                if not data:
-                    break
-                chunks.append(data.decode("utf-8", "replace"))
-            if proc.poll() is not None:
-                break
-        return ANSI.sub("", "".join(chunks))
-
-    pump(6)
+    folder = tmp_path_factory.mktemp("commands")
+    endpoint_binary = build_endpoint(folder)
+    # The TUI runs in a folder of its own, so that no command can act on the repository that it tests.
+    workdir = tmp_path_factory.mktemp("workdir")
     frames = {}
-    for label, keys, _ in STEPS:
-        if proc.poll() is not None:
-            break
-        os.write(master, keys.encode())
-        frames[label] = pump(2.5)
-    alive = proc.poll() is None
-
-    if proc.poll() is None:
-        try:
-            os.write(master, b"\x03")
-            time.sleep(1.0)
-        except OSError as e:
-            if e.errno not in (errno.EIO, errno.EBADF, errno.EPIPE):
-                raise
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-    os.close(master)
+    with fake_engine() as engine_url, \
+            running_endpoint(endpoint_binary, folder, engine_url, KEY) as endpoint_url, \
+            TuiScreen(endpoint_url, KEY, cwd=workdir) as screen:
+        screen.read(6)
+        for label, keys, _ in STEPS:
+            if screen.process.poll() is not None:
+                break
+            painted = len(screen.text)
+            screen.press(keys)
+            screen.read(2.5)
+            frames[label] = screen.text[painted:]
+        alive = screen.process.poll() is None
     return {"frames": frames, "alive": alive}
 
 

@@ -1,97 +1,61 @@
-"""The TUI actually runs, paints, and consumes the proxy's event stream.
+"""atlas-tui runs against the endpoint, paints its panes and shows the events of the endpoint.
 
-`tests/contracts/clients/test_event_contract.py` proves the proxy and the TUI agree on
-event NAMES by reading both sources. It cannot prove the binary starts, paints a
-frame, or survives the events it is sent — and a Bubble Tea program refuses to
-run at all without a terminal, so a subprocess pipe would only ever prove that
-it exits.
-
-This allocates a pty, runs the real binary against the running proxy, and reads
-the painted frames back. Live-stack test: deselected by the default
-`-m 'not integration'`, run it with `-m integration` on a host with the stack up
-and `clients/tui/atlas-tui` built.
+The tests build the endpoint from this checkout, start it with a fake engine,
+and run the real atlas-tui in a pseudo-terminal. No model and no Docker. The
+job `proxy and TUI tests (no model)` builds clients/tui/atlas-tui first.
 """
-import errno
-import fcntl
-import os
-import pty
-import re
-import select
-import struct
-import subprocess
-import termios
-import time
-from pathlib import Path
+import http.client
+import json
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-BINARY = REPO / "clients" / "tui" / "atlas-tui"
-PROXY = os.environ.get("ATLAS_PROXY_URL", "http://127.0.0.1:8090")
+from tests.infrastructure.tui_screen import TuiScreen, build_endpoint, fake_engine, running_endpoint
 
-# CSI/OSC/charset-select/keypad-mode. Frames are mostly escapes, and asserting
-# on styled text without stripping them matches nothing.
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][AB0]|\x1b[=>]")
-
-
-def _strip(s: str) -> str:
-    return ANSI.sub("", s)
+KEY = "client-key-of-this-test"
 
 
 @pytest.fixture(scope="module")
-def painted() -> str:
-    """Run the TUI under a pty for a few seconds and return the stripped output."""
-    if not BINARY.exists():
-        pytest.skip(f"{BINARY} not built (cd clients/tui && go build -o atlas-tui .)")
+def endpoint_binary(tmp_path_factory):
+    return build_endpoint(tmp_path_factory.mktemp("endpoint"))
 
-    master, slave = pty.openpty()
-    # The files pane only renders at >=90 columns, so a default 80x24 would
-    # silently test a narrower layout than anyone actually uses.
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 160, 0, 0))
-    env = dict(os.environ, TERM="xterm-256color", ATLAS_PROXY_URL=PROXY,
-               ATLAS_TUI_MOUSE="off", ATLAS_TUI_LOG="off")
-    proc = subprocess.Popen([str(BINARY), "-proxy", PROXY, "-mouse", "off"],
-                            stdin=slave, stdout=slave, stderr=slave,
-                            env=env, close_fds=True)
-    os.close(slave)
 
-    chunks = []
-    deadline = time.time() + 8.0
-    while time.time() < deadline:
-        r, _, _ = select.select([master], [], [], 0.4)
-        if master in r:
-            try:
-                data = os.read(master, 65536)
-            except OSError:
-                break
-            if not data:
-                break
-            chunks.append(data.decode("utf-8", "replace"))
-        if proc.poll() is not None:
-            break
+def test_the_events_pane_shows_the_engine_stage_of_a_chat_request(endpoint_binary, tmp_path):
+    with fake_engine() as engine_url, \
+            running_endpoint(endpoint_binary, tmp_path, engine_url, KEY) as endpoint_url, \
+            TuiScreen(endpoint_url, KEY, log=tmp_path / "tui.log") as screen:
+        # The endpoint sends each event only to the streams that are open at that time.
+        screen.wait_for(r"events: connected", seconds=15)
 
-    # Ask it to quit; a TUI that already exited has closed the pty, which
-    # makes the write fail. That is the expected race, not a fault, so it is
-    # narrowed to the already-gone errnos and the terminate() below is what
-    # actually guarantees the process is reaped.
-    if proc.poll() is None:
-        try:
-            os.write(master, b"/quit\r")
-            time.sleep(1.0)
-            if proc.poll() is None:
-                os.write(master, b"\x03")
-                time.sleep(0.5)
-        except OSError as e:
-            if e.errno not in (errno.EIO, errno.EBADF, errno.EPIPE):
-                raise
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-    os.close(master)
-    return _strip("".join(chunks))
+        connection = http.client.HTTPConnection(endpoint_url.removeprefix("http://"), timeout=10)
+        connection.request("POST", "/v1/chat/completions", json.dumps({
+            "model": "atlas", "stream": False,
+            "messages": [{"role": "user", "content": "Which color?"}]}),
+            {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
+        reply = connection.getresponse()
+        assert reply.status == 200, reply.read()
+
+        screen.wait_for(r"stage_end\s+engine\s+✓", seconds=10)
+    assert KEY not in screen.text
+    assert KEY not in (tmp_path / "tui.log").read_text()
+
+
+def test_without_a_key_the_tui_stops_before_it_paints():
+    with TuiScreen("http://127.0.0.1:9", key=None) as screen:
+        screen.read(5)
+        assert screen.process.wait(timeout=5) != 0
+    assert screen.text.strip() == ('atlas-tui: ATLAS_API_KEY is not set. '
+                                   'Start it as: ATLAS_API_KEY="$(atlas key)" atlas-tui')
+
+
+@pytest.fixture(scope="module")
+def painted(endpoint_binary, tmp_path_factory) -> str:
+    """Run the TUI against the endpoint for a few seconds and return what it painted."""
+    folder = tmp_path_factory.mktemp("painted")
+    with fake_engine() as engine_url, \
+            running_endpoint(endpoint_binary, folder, engine_url, KEY) as endpoint_url, \
+            TuiScreen(endpoint_url, KEY) as screen:
+        screen.read(8)
+    return screen.text
 
 
 def test_tui_paints_a_frame(painted):
@@ -104,14 +68,11 @@ def test_tui_does_not_panic(painted):
     assert "goroutine " not in painted, "Go stack trace in the TUI output"
 
 
-def test_tui_reaches_the_proxy(painted):
-    """A TUI that cannot reach the proxy still paints, so check for the banner."""
-    bad = re.search(r"connection refused|dial tcp|cannot reach|no such host",
-                    painted, re.I)
-    assert not bad, f"TUI could not reach the proxy at {PROXY}: {bad.group(0)!r}"
+def test_tui_reaches_the_endpoint(painted):
+    assert "events: connected" in painted, "the event stream of the endpoint did not connect"
 
 
 def test_tui_renders_its_input_affordances(painted):
     """The prompt line is the one element every frame carries."""
-    assert re.search(r"Type a message|for command|for help", painted), (
+    assert "for command" in painted or "for help" in painted, (
         "no input affordance painted — the layout did not render")

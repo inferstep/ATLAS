@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -260,107 +258,6 @@ func TestParseSSEKeepsOnlyWholeEnvelopes(t *testing.T) {
 	}
 }
 
-// The token comes from the api-keys file in any of its three shapes; with no
-// file there is no token.
-func TestLoadBearerToken(t *testing.T) {
-	cases := []struct {
-		name string
-		file string // the content of the api-keys file; "" means there is no file
-		want string
-	}{
-		{"no file", "", ""},
-		{"api_key field", `{"api_key": "abc123"}`, "abc123"},
-		{"grouped keys", `{"keys": {"tui": "tok-1"}}`, "tok-1"},
-		// `atlas init` writes token strings keyed to metadata; the first in
-		// sorted order wins.
-		{"atlas init shape", `{"sk-atlas-zzz": {"user": "local", "created_by": "atlas init"},
-			"sk-atlas-aaa": {"user": "local", "created_by": "atlas init"}}`, "sk-atlas-aaa"},
-		// A token-keyed entry counts when its key starts with sk- or its value
-		// names a user or who created it; any other object is not a token.
-		{"an sk- key with no metadata", `{"sk-only": {}}`, "sk-only"},
-		{"a key with a user", `{"tok-u": {"user": "local"}}`, "tok-u"},
-		{"a key with its creator", `{"tok-c": {"created_by": "atlas init"}}`, "tok-c"},
-		{"an object of objects with no token", `{"settings": {"theme": "dark"}}`, ""},
-		// An empty tui token is no token, so the next shape is read.
-		{"an empty tui token", `{"keys": {"tui": ""}, "sk-next": {"user": "local"}}`, "sk-next"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "api-keys.json")
-			if c.file != "" {
-				if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			t.Setenv("ATLAS_API_KEYS_PATH", path)
-			if got := loadBearerToken(); got != c.want {
-				t.Errorf("loadBearerToken = %q, want %q", got, c.want)
-			}
-		})
-	}
-}
-
-// Without ATLAS_API_KEYS_PATH the file is secrets/api-keys.json under the
-// folder the TUI runs in.
-func TestLoadBearerTokenFallsBackToTheSecretsFolder(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "secrets"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "secrets", "api-keys.json"), []byte(`{"api_key": "from-cwd"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("ATLAS_API_KEYS_PATH", "")
-	t.Chdir(dir)
-	if got := loadBearerToken(); got != "from-cwd" {
-		t.Errorf("loadBearerToken = %q, want from-cwd", got)
-	}
-}
-
-// The wrapper on the default transport adds the service token to a request
-// that has no Authorization header, keeps the header a request already has,
-// and adds nothing when there is no service token.
-func TestTokenTransportAddsTheServiceTokenOnlyWhenMissing(t *testing.T) {
-	saved := serviceToken
-	t.Cleanup(func() { serviceToken = saved })
-	var gotAuth string // the Authorization header the server got
-	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		gotAuth = r.Header.Get("Authorization")
-	}))
-	defer srv.Close()
-
-	cases := []struct {
-		name  string
-		token string // the service token; "" means there is none
-		auth  string // the request's own Authorization header; "" means it has none
-		want  string
-	}{
-		{"a request without the header gets the token", "svc-secret", "", "Bearer svc-secret"},
-		{"a request's own header is kept", "svc-secret", "Bearer own", "Bearer own"},
-		{"no token adds nothing", "", "", ""},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			serviceToken = c.token
-			req, err := http.NewRequest(http.MethodGet, srv.URL, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.auth != "" {
-				req.Header.Set("Authorization", c.auth)
-			}
-			resp, err := (&tokenTransport{base: http.DefaultTransport}).RoundTrip(req)
-			if err != nil {
-				t.Fatalf("RoundTrip: %v", err)
-			}
-			resp.Body.Close()
-			if gotAuth != c.want {
-				t.Errorf("the server got Authorization %q, want %q", gotAuth, c.want)
-			}
-		})
-	}
-}
-
 // --- The structured task contract, sent by the client ------------------------
 //
 // The proxy still decides everything from the user's English. This is the
@@ -460,20 +357,9 @@ func TestLegacyOmissionFixtureIsTheOnlyContractlessSender(t *testing.T) {
 	}
 }
 
-// The chat stream, the raw demo lane and the events stream build their own
-// transports, so the wrapper that adds the service token never ran for them,
-// and a proxy with a service token answered 401. An api-keys token is not
-// what such a proxy accepts. The TUI's own requests are checked in the main
-// package (TestEveryTUIRequestToTheProxyCarriesTheServiceToken).
-func TestEveryRequestToTheProxyCarriesTheServiceToken(t *testing.T) {
-	saved := serviceToken
-	serviceToken = "svc-secret"
-	defer func() { serviceToken = saved }()
-	keys := filepath.Join(t.TempDir(), "api-keys.json")
-	if err := os.WriteFile(keys, []byte(`{"api_key":"sk-other"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("ATLAS_API_KEYS_PATH", keys)
+// Each request carries the client key of the endpoint from ATLAS_API_KEY.
+func TestEveryRequestCarriesTheClientKey(t *testing.T) {
+	t.Setenv("ATLAS_API_KEY", "client-key")
 
 	var mu sync.Mutex
 	seen := map[string]string{}
@@ -481,7 +367,7 @@ func TestEveryRequestToTheProxyCarriesTheServiceToken(t *testing.T) {
 		mu.Lock()
 		seen[r.URL.Path] = r.Header.Get("Authorization")
 		mu.Unlock()
-		if r.Header.Get("Authorization") != "Bearer svc-secret" {
+		if r.Header.Get("Authorization") != "Bearer client-key" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -507,7 +393,7 @@ func TestEveryRequestToTheProxyCarriesTheServiceToken(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	_ = streamEvents(ctx, srv.URL+"/events", make(chan Envelope, 4))
+	_ = streamEvents(ctx, srv.URL+"/events", make(chan Envelope, 4), make(chan string, 4))
 	_ = CancelTurn(srv.URL, "s")
 	_ = PostPermissionDecision(srv.URL, "s", "c", "allow", "once")
 
@@ -515,7 +401,7 @@ func TestEveryRequestToTheProxyCarriesTheServiceToken(t *testing.T) {
 	defer mu.Unlock()
 	for _, path := range []string{"/v1/agent", "/v1/chat/completions", "/events", "/cancel",
 		"/v1/permission"} {
-		if got := seen[path]; got != "Bearer svc-secret" {
+		if got := seen[path]; got != "Bearer client-key" {
 			t.Errorf("%s sent %q", path, got)
 		}
 	}

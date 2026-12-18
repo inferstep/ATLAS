@@ -21,8 +21,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -105,7 +103,7 @@ func newRawChatRequest(ctx context.Context, proxyURL, modelID, message string) (
 	}
 	req.Header.Set(headerContentType, jsonType)
 	req.Header.Set("Accept", eventStreamType)
-	SetProxyAuth(req)
+	SetKey(req)
 	return req, nil
 }
 
@@ -269,7 +267,7 @@ func PostPermissionDecision(proxyURL, sessionID, toolCallID, decision, scope str
 		return err
 	}
 	req.Header.Set(headerContentType, jsonType)
-	SetProxyAuth(req)
+	SetKey(req)
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
 		return err
@@ -296,7 +294,7 @@ func CancelTurn(proxyURL, sessionID string) error {
 		return err
 	}
 	req.Header.Set(headerContentType, jsonType)
-	SetProxyAuth(req)
+	SetKey(req)
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -401,7 +399,7 @@ func SendChat(ctx context.Context, proxyURL, message string, opts ChatOptions,
 	}
 	req.Header.Set(headerContentType, jsonType)
 	req.Header.Set("Accept", eventStreamType)
-	SetProxyAuth(req)
+	SetKey(req)
 
 	// No overall timeout — agent turns can run minutes for long
 	// generations. Connection-level timeout only.
@@ -484,145 +482,10 @@ func parseChatSSE(ctx context.Context, r io.Reader, out chan<- ChatEvent) error 
 	return scanner.Err()
 }
 
-// loadBearerToken returns the token from the api-keys file, if one is
-// configured. SetProxyAuth sends it only when no service token is: a proxy
-// with a service token accepts that token and nothing else.
-//
-// Search order: $ATLAS_API_KEYS_PATH, then ./secrets/api-keys.json
-// relative to cwd. Returns "" if no token is found — caller must
-// handle the empty case (don't set the header).
-func loadBearerToken() string {
-	path := apiKeysPath()
-	if path == "" {
-		return ""
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return tokenFromAPIKeys(data)
-}
-
-// apiKeysPath is $ATLAS_API_KEYS_PATH, else ./secrets/api-keys.json when it
-// exists, else "".
-func apiKeysPath() string {
-	path := os.Getenv("ATLAS_API_KEYS_PATH")
-	if path == "" {
-		wd, err := os.Getwd()
-		if err == nil {
-			cand := filepath.Join(wd, "secrets", "api-keys.json")
-			if _, err := os.Stat(cand); err == nil {
-				path = cand
-			}
-		}
-	}
-	return path
-}
-
-// tokenFromAPIKeys reads the token from an api-keys file's content, or "".
-func tokenFromAPIKeys(data []byte) string {
-	// File shapes: {"api_key": "..."}, {"keys": {"tui": "..."}}, or the
-	// `atlas init` shape {"sk-…": {"user": "local", …}} where each top-
-	// level key IS a token mapping to a metadata object. Try in order.
-	var single struct {
-		APIKey string `json:"api_key"`
-	}
-	if err := json.Unmarshal(data, &single); err == nil && single.APIKey != "" {
-		return single.APIKey
-	}
-	var grouped struct {
-		Keys map[string]string `json:"keys"`
-	}
-	if err := json.Unmarshal(data, &grouped); err == nil {
-		if v, ok := grouped.Keys["tui"]; ok && v != "" {
-			return v
-		}
-	}
-	return firstKeyedToken(data)
-}
-
-// firstKeyedToken reads the token-keyed shape ({"sk-…": {"user": "local", …}}):
-// accept only entries whose key looks like a token or whose value carries key
-// metadata, so an unrelated object-of-objects (e.g. {"keys": {...}}) is not
-// mistaken for a token map. Use the lexicographically first qualifying token so
-// repeated loads pick the same one.
-func firstKeyedToken(data []byte) string {
-	var keyed map[string]map[string]interface{}
-	if err := json.Unmarshal(data, &keyed); err == nil && len(keyed) > 0 {
-		tokens := make([]string, 0, len(keyed))
-		for k, meta := range keyed {
-			_, hasUser := meta["user"]
-			_, hasCreatedBy := meta["created_by"]
-			if strings.HasPrefix(k, "sk-") || hasUser || hasCreatedBy {
-				tokens = append(tokens, k)
-			}
-		}
-		if len(tokens) > 0 {
-			sort.Strings(tokens)
-			return tokens[0]
-		}
-	}
-	return ""
-}
-
-// Internal service auth, client side. The user who starts atlas-tui
-// sets ATLAS_SERVICE_TOKEN_FILE to the checkout's secrets/service-token
-// (docs/reference/CLI.md#the-terminal-interface); a cwd-relative
-// secrets/service-token is the fallback for a run from the checkout
-// root. No token => no header (works against an auth-disabled proxy).
-
-var serviceToken = loadServiceToken()
-
-func loadServiceToken() string {
-	path := os.Getenv("ATLAS_SERVICE_TOKEN_FILE")
-	if path == "" {
-		path = "secrets/service-token"
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(data))
-}
-
-// SetProxyAuth puts the credential the proxy checks on a request to it. The
-// service token wins: when the installation has one, the proxy accepts only
-// it, and sending the api-keys token instead got a 401 on every call.
-func SetProxyAuth(req *http.Request) {
-	tok := serviceToken
-	if tok == "" {
-		tok = loadBearerToken()
-	}
-	if tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-}
-
-type tokenTransport struct {
-	base http.RoundTripper
-}
-
-func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if serviceToken != "" && req.Header.Get("Authorization") == "" {
-		req = req.Clone(req.Context())
-		req.Header.Set("Authorization", "Bearer "+serviceToken)
-	}
-	base := t.base
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	return base.RoundTrip(req)
-}
-
-// InstallTokenTransport covers the clients that use the process default
-// transport and set no header themselves. Requests that build their own
-// transport (the chat stream, the raw demo lane, the events stream) set
-// the header with SetProxyAuth; the wrapper never ran for them.
-func InstallTokenTransport() {
-	if serviceToken == "" {
-		return
-	}
-	http.DefaultTransport = &tokenTransport{base: http.DefaultTransport}
+// SetKey puts the client key of the endpoint on a request. The key is the
+// value of ATLAS_API_KEY, which `atlas key` prints; main stops when it is empty.
+func SetKey(req *http.Request) {
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("ATLAS_API_KEY"))
 }
 
 // PC-062: SSE event consumer for the TUI.
@@ -678,15 +541,16 @@ func (e Envelope) StageSucceeded() bool {
 }
 
 // streamEvents connects to the /events SSE endpoint and pushes parsed
-// envelopes onto out. Returns when ctx is cancelled or the connection
+// envelopes onto out. It sends "connected" to status when the endpoint
+// accepts the stream. Returns when ctx is cancelled or the connection
 // dies unrecoverably. The TUI's reconnect loop wraps this.
-func streamEvents(ctx context.Context, eventsURL string, out chan<- Envelope) error {
+func streamEvents(ctx context.Context, eventsURL string, out chan<- Envelope, status chan<- string) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", eventsURL, nil)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Accept", eventStreamType)
-	SetProxyAuth(req)
+	SetKey(req)
 
 	client := &http.Client{
 		// No timeout on the response body — SSE streams indefinitely.
@@ -700,8 +564,15 @@ func streamEvents(ctx context.Context, eventsURL string, out chan<- Envelope) er
 		return fmt.Errorf("connect: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("the endpoint refused the key in ATLAS_API_KEY")
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	select {
+	case status <- "connected":
+	case <-ctx.Done():
 	}
 
 	return parseSSE(ctx, resp.Body, out)
@@ -751,14 +622,15 @@ func parseSSE(ctx context.Context, r io.Reader, out chan<- Envelope) error {
 
 // StreamEventsWithReconnect wraps streamEvents with exponential backoff
 // reconnection. Useful when the proxy restarts mid-session — TUI keeps
-// running rather than dying on the first dropped connection.
-func StreamEventsWithReconnect(ctx context.Context, eventsURL string, out chan<- Envelope) {
+// running rather than dying on the first dropped connection. It sends the
+// state of the stream to status: "connected", or why the stream stopped.
+func StreamEventsWithReconnect(ctx context.Context, eventsURL string, out chan<- Envelope, status chan<- string) {
 	const initialBackoff = 500 * time.Millisecond
 	backoff := initialBackoff
 	maxBackoff := 30 * time.Second
 	for {
 		connectedAt := time.Now()
-		err := streamEvents(ctx, eventsURL, out)
+		err := streamEvents(ctx, eventsURL, out, status)
 		if ctx.Err() != nil {
 			return // user quit / TUI shutdown
 		}
@@ -768,6 +640,11 @@ func StreamEventsWithReconnect(ctx context.Context, eventsURL string, out chan<-
 		// hours apart would otherwise each cost the max 30s).
 		if time.Since(connectedAt) > time.Minute {
 			backoff = initialBackoff
+		}
+		select {
+		case status <- fmt.Sprintf("%v; next try in %s", err, backoff):
+		case <-ctx.Done():
+			return
 		}
 		// Connection died; back off and retry.
 		debuglog.Log("conn", "events_disconnected", map[string]interface{}{

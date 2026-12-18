@@ -37,6 +37,9 @@ type envelopeMsg struct {
 	ev proxyclient.Envelope
 }
 
+// eventsStatusMsg is the state of the /events stream: "connected", or why it stopped.
+type eventsStatusMsg string
+
 // tickMsg fires every second to refresh durations on running stages.
 type tickMsg time.Time
 
@@ -48,6 +51,9 @@ type chatStreamMsg struct {
 type tuiModel struct {
 	proxyURL string
 	events   chan proxyclient.Envelope
+	// eventsStatus carries the state of the /events stream to the header.
+	eventsStatus chan string
+	eventsState  string
 
 	// /demo handoff: set by the slash command just before quitting; Run
 	// relaunches into the split-pane demo with this length (short|medium|long).
@@ -356,6 +362,8 @@ func newTUIModel(proxyURL string) tuiModel {
 	return tuiModel{
 		proxyURL:            proxyURL,
 		events:              make(chan proxyclient.Envelope, 256),
+		eventsStatus:        make(chan string, 4),
+		eventsState:         "connecting",
 		state:               pipelinestate.New(),
 		maxLines:            1000,
 		input:               ta,
@@ -423,6 +431,7 @@ func scanFilesCmd(root string) tea.Cmd {
 func (m tuiModel) Init() tea.Cmd {
 	return tea.Batch(
 		waitForEnvelope(m.events),
+		waitForEventsStatus(m.eventsStatus),
 		waitForChatEvent(m.chatEvents),
 		tickEvery(100*time.Millisecond),
 		textarea.Blink,
@@ -458,6 +467,12 @@ func waitForEnvelope(ch <-chan proxyclient.Envelope) tea.Cmd {
 			return nil
 		}
 		return envelopeMsg{ev: ev}
+	}
+}
+
+func waitForEventsStatus(ch <-chan string) tea.Cmd {
+	return func() tea.Msg {
+		return eventsStatusMsg(<-ch)
 	}
 }
 
@@ -660,6 +675,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case envelopeMsg:
 		return m.handleEnvelope(msg)
+
+	case eventsStatusMsg:
+		m.eventsState = string(msg)
+		return m, waitForEventsStatus(m.eventsStatus)
 
 	case chatStreamMsg:
 		return m.handleChatStream(msg)
@@ -1092,7 +1111,7 @@ func (m tuiModel) View() string {
 	if height <= 0 {
 		height = 30
 	}
-	header := renderHeader(m.proxyURL, m.workingDir, m.mode, m.turnActive,
+	header := renderHeader(m.proxyURL, m.eventsState, m.workingDir, m.mode, m.turnActive,
 		m.spinnerFrame, width)
 	sel := selectionState{}
 	if m.selecting {
@@ -1265,7 +1284,7 @@ func findPaneByName(name string) *paneSnapshot {
 
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-func renderHeader(proxyURL, workingDir, mode string, busy bool,
+func renderHeader(proxyURL, eventsState, workingDir, mode string, busy bool,
 	spinnerFrame, width int) string {
 	status := "idle"
 	if busy {
@@ -1281,8 +1300,8 @@ func renderHeader(proxyURL, workingDir, mode string, busy bool,
 		Background(lipgloss.Color("236")).
 		Foreground(lipgloss.Color("251")).
 		Padding(0, 1).
-		Render(fmt.Sprintf("%s · cwd:%s · %s · %s",
-			proxyURL, termtext.Truncate(workingDir, 30), mode, status))
+		Render(fmt.Sprintf("%s · events: %s · cwd:%s · %s · %s",
+			proxyURL, eventsState, termtext.Truncate(workingDir, 30), mode, status))
 	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		gap = 1

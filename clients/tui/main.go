@@ -14,10 +14,10 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"os"
 
 	"github.com/itigges22/atlas-tui/internal/app"
-	"github.com/itigges22/atlas-tui/internal/proxyclient"
 )
 
 const (
@@ -25,7 +25,10 @@ const (
 )
 
 func main() {
-	proxyclient.InstallTokenTransport()
+	if os.Getenv("ATLAS_API_KEY") == "" {
+		fmt.Fprintln(os.Stderr, `atlas-tui: ATLAS_API_KEY is not set. Start it as: ATLAS_API_KEY="$(atlas key)" atlas-tui`)
+		os.Exit(2)
+	}
 	proxyURL := flag.String("proxy", envOr("ATLAS_PROXY_URL", defaultProxyURL),
 		"atlas-proxy base URL (default: $ATLAS_PROXY_URL or http://localhost:8090)")
 	logPath := flag.String("log", envOr("ATLAS_TUI_LOG", ""),

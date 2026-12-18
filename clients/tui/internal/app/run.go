@@ -74,7 +74,7 @@ func Run(options Options) {
 
 	// SSE consumer goroutine: pushes envelopes onto a channel that
 	// the Bubbletea program drains via a tea.Cmd.
-	go proxyclient.StreamEventsWithReconnect(ctx, proxyURL+"/events", model.events)
+	go proxyclient.StreamEventsWithReconnect(ctx, proxyURL+"/events", model.events, model.eventsStatus)
 
 	opts := programOptions(mouseFlag)
 	prog := tea.NewProgram(model, opts...)

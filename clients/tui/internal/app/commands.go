@@ -751,7 +751,7 @@ func fetchCalibrationStatusCmd(proxyURL string) tea.Cmd {
 		if err != nil {
 			return calibrationStatusMsg{err: err}
 		}
-		proxyclient.SetProxyAuth(req)
+		proxyclient.SetKey(req)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return calibrationStatusMsg{err: err}
