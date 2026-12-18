@@ -1,8 +1,6 @@
 package termtext
 
 import (
-	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 )
@@ -40,44 +38,4 @@ func isMarked(r rune) bool {
 func isDirectionMark(r rune) bool {
 	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) ||
 		r == 0x200E || r == 0x200F || r == 0x061C
-}
-
-// characterReference is a numeric character reference, such as "&#27;" or
-// "&#x1b;", which the markdown renderer turns into its character.
-var characterReference = regexp.MustCompile(`&#(?:[0-9]+|[xX][0-9a-fA-F]+);`)
-
-// WithMarkedReferences returns markdown with each numeric character reference
-// to a marked character replaced by the reference to controlMark, so that the
-// renderer shows the mark. Every other reference stays as written.
-func WithMarkedReferences(markdown string) string {
-	return characterReference.ReplaceAllStringFunc(markdown, func(reference string) string {
-		digits, base := reference[2:len(reference)-1], 10
-		if digits[0] == 'x' || digits[0] == 'X' {
-			digits, base = digits[1:], 16
-		}
-		code, err := strconv.ParseInt(digits, base, 32)
-		if err != nil || !isMarked(rune(code)) {
-			return reference
-		}
-		return "&#xFFFD;"
-	})
-}
-
-// styleSequence is a style (SGR) sequence, the one kind of terminal sequence
-// the markdown renderer writes.
-var styleSequence = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-
-// VisibleControlsKeepingStyles is VisibleControls for the markdown renderer's
-// output: the renderer's style sequences stay, and each other control
-// character or direction mark is marked, whatever way it reached the output.
-func VisibleControlsKeepingStyles(s string) string {
-	var b strings.Builder
-	last := 0
-	for _, style := range styleSequence.FindAllStringIndex(s, -1) {
-		b.WriteString(VisibleControls(s[last:style[0]]))
-		b.WriteString(s[style[0]:style[1]])
-		last = style[1]
-	}
-	b.WriteString(VisibleControls(s[last:]))
-	return b.String()
 }

@@ -1,8 +1,6 @@
 // Status bar item fed by a GET /ready poll. Polling pauses while a turn is
 // streaming (the SSE connection is proof of connectivity, and /ready hits
-// four downstream health checks). /v1/calibration/status is only fetched at
-// activation and on explicit user refresh — each call re-probes the lens
-// service (docs/reference/API.md).
+// four downstream health checks).
 
 import * as vscode from 'vscode';
 import { AtlasApiError, AtlasClient } from '../client/atlasClient';
@@ -28,11 +26,6 @@ export class StatusBar implements vscode.Disposable {
 	private timer: NodeJS.Timeout | undefined;
 	private streaming = false;
 	private disposed = false;
-	/** Last calibration verdict line, shown in the tooltip. */
-	private calibrationLine = '';
-	/** The calibration call needs the token, so its 401 is the one sign that
-	 * the proxy rejects it: /ready is an open path and answers without one. */
-	private tokenRejected = false;
 
 	constructor(private readonly clientFactory: ClientFactory) {
 		this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -41,10 +34,9 @@ export class StatusBar implements vscode.Disposable {
 		this.render('starting', 'checking…');
 	}
 
-	/** Start polling (config-gated) and fetch calibration once. */
+	/** Start polling (config-gated). */
 	start(): void {
 		this.applyConfig();
-		void this.refreshCalibration();
 	}
 
 	/** Chat view signals: pause the poll while a turn streams. */
@@ -72,10 +64,8 @@ export class StatusBar implements vscode.Disposable {
 		void this.poll();
 	}
 
-	/** Manual refresh: a calibration re-probe, then /ready. The probe goes
-	 * first, because its answer says whether the proxy takes the token. */
+	/** Manual refresh: poll /ready now. */
 	async refresh(): Promise<void> {
-		await this.refreshCalibration();
 		await this.poll();
 	}
 
@@ -91,9 +81,7 @@ export class StatusBar implements vscode.Disposable {
 		}
 		try {
 			const ready = await client.getReady();
-			if (this.tokenRejected) {
-				this.render('unauthorized', TOKEN_REJECTED);
-			} else if (ready.ready) {
+			if (ready.ready) {
 				this.render('ready', 'all gates passing');
 			} else {
 				const failing = GATE_LABELS.filter(([key]) => ready[key] !== true).map(([, label]) => label);
@@ -108,30 +96,7 @@ export class StatusBar implements vscode.Disposable {
 		}
 	}
 
-	private async refreshCalibration(): Promise<void> {
-		try {
-			const client = await this.clientFactory();
-			const status = await client.getCalibrationStatus();
-			this.calibrationLine = `lens: ${status.lens.verdict} · asa: ${status.asa.verdict}`;
-			this.tokenRejected = false;
-		} catch (error) {
-			this.calibrationLine = ''; // proxy down or pre-auth — tooltip just omits it
-			// Only an answer clears a rejection; an error of another kind, such
-			// as a timeout, says nothing about the token.
-			if (error instanceof AtlasApiError && error.status === 401) {
-				this.tokenRejected = true;
-			}
-		}
-		if (this.tokenRejected) {
-			this.render('unauthorized', TOKEN_REJECTED);
-		}
-		this.rerenderTooltip();
-	}
-
-	private lastDetail = '';
-
 	private render(state: State, detail: string): void {
-		this.lastDetail = detail;
 		switch (state) {
 			case 'ready':
 				this.item.text = '$(check) ATLAS';
@@ -150,15 +115,7 @@ export class StatusBar implements vscode.Disposable {
 				this.item.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
 				break;
 		}
-		this.rerenderTooltip();
-	}
-
-	private rerenderTooltip(): void {
-		const lines = [`ATLAS proxy: ${this.lastDetail}`];
-		if (this.calibrationLine !== '') {
-			lines.push(this.calibrationLine);
-		}
-		this.item.tooltip = lines.join('\n');
+		this.item.tooltip = `ATLAS proxy: ${detail}`;
 	}
 
 	/** Status bar click → quick pick of the useful actions. */
@@ -166,7 +123,7 @@ export class StatusBar implements vscode.Disposable {
 		const picked = await vscode.window.showQuickPick(
 			[
 				{ label: '$(comment-discussion) Open Chat', action: 'chat' },
-				{ label: '$(refresh) Refresh Status & Calibration', action: 'refresh' },
+				{ label: '$(refresh) Refresh Status', action: 'refresh' },
 				{ label: '$(gear) ATLAS Settings', action: 'settings' },
 			],
 			{ placeHolder: this.item.tooltip?.toString() },

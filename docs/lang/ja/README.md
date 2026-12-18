@@ -64,10 +64,9 @@
 
 ## 🧱 ATLAS の機能
 
-1. **[atlas-tui](../../reference/CLI.md)** - ネイティブ Bubbletea ターミナル UI。公式チャットクライアント。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
-   - [ライブパイプライン表示](../../reference/CLI.md#panes) - V3 ステージをサイドペインで監視
-   - [スラッシュコマンド](../../reference/CLI.md#slash-commands) - `/add`、`/diff`、`/commit`、`/run` でローカルファイルとシェルを操作
-   - [入力モード](../../reference/CLI.md#input-modes) - チャット、`!bash`、`/slash` をヒントドロップダウン付きで切り替え
+1. **[atlas-tui](../../reference/CLI.md)** - エンドポイント用の任意のデバッグツール（Bubbletea ターミナル UI）。ステージとイベントを表示します。チャット機能はありません。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+   - [ライブパイプライン表示](../../reference/CLI.md#panes) - エンドポイントのステージをペインで監視
+   - [スラッシュコマンド](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`、およびモデルに生のリクエストを 1 回送る `/demo`
 
 2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - システム全体を統括する Go 製エージェントループ。
    - [ツールコールルーティング](../../reference/ARCHITECTURE.md#tools) - ファイル操作を複雑度ティアで分類

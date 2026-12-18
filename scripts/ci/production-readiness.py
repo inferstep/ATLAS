@@ -265,7 +265,9 @@ def _python_test_gates(python: str, pytest_paths: Sequence[str], go_env: dict[st
             available=lambda: (_module_available("pytest")
                                and _module_available("torch")),
             unavailable_reason="pytest/torch not installed "
-                               "(pip install -r services/geometric-lens/requirements.txt)",
+                               "(pip install --require-hashes -r .github/requirements/lens.txt; "
+                               "on a system other than x86-64 Linux: "
+                               "pip install -r services/geometric-lens/requirements.txt)",
         ),
         # Candidate staging against a REAL executor process, not a stub.
         # Isolation, `finally` teardown and the before/after observation are

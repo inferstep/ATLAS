@@ -68,9 +68,12 @@ git fetch upstream
 git checkout -b dev upstream/dev
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r .github/requirements/ci.txt
+pip install --require-hashes -r .github/requirements/lens.txt
 pip install --no-deps -e .
 python scripts/ci/production-readiness.py
 ```
+
+The lens lock, `.github/requirements/lens.txt`, gives the CPU-only torch that the lens tests need. The install downloads about 270 MB and uses about 1.1 GB of disk space. Without it, the required gate python-tests-lens reports unavailable, and `scripts/ci/production-readiness.py` exits 1. The lock is made for Python 3.12 on x86-64 Linux. On another system, install `services/geometric-lens/requirements.txt` instead.
 
 **With a GPU.** Install the full stack with [SETUP.md](../docs/guides/SETUP.md). Then
 use the dev mode in [Development workflow](#development-workflow), which runs your

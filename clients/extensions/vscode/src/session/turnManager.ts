@@ -1,25 +1,41 @@
 // Turn/session state for the chat: session_id minting, rolling history,
-// session-approved tools, and cancellation. Conventions mirror the TUI
-// reference client (clients/tui/internal/proxyclient/chat.go) — see the plan and docs/reference/API.md.
+// session-approved tools, and cancellation. Conventions follow
+// docs/reference/API.md.
 //
 // Deliberately vscode-free so it is unit-testable under plain vitest.
 
 import { randomBytes } from 'node:crypto';
 import type { AgentRequest, ChatEvent, HistoryMessage, PermissionMode, TaskMode } from '../client/types';
+import type { PermissionPoster } from './permissionFlow';
 
 /** The proxy caps replayed history at the most recent 40 entries; we cap
- * client-side too so the request body never grows unbounded (clients/tui/internal/app/model.go). */
+ * client-side too so the request body never grows unbounded. */
 export const HISTORY_LIMIT = 40;
 
-/** Minimal client surface TurnManager needs — satisfied by AtlasClient,
- * kept structural so tests can pass a fake. */
+/** Minimal client surface TurnManager needs — satisfied by
+ * NO_HARNESS_CLIENT, kept structural so tests can pass a fake. */
 export interface TurnClient {
 	sendAgentTurn(request: AgentRequest, signal?: AbortSignal): AsyncGenerator<ChatEvent, void, undefined>;
 	cancelTurn(sessionId: string): Promise<boolean>;
 }
 
+/** What a turn shows until the harness of ATLAS 4.0 exists. The JetBrains
+ * plugin shows the same text. */
+export const NO_HARNESS_TEXT =
+	'This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. The chat comes back with the new harness.';
+
+/** The production client: each turn ends at once with one error event, and
+ * nothing goes on the network. */
+export const NO_HARNESS_CLIENT: TurnClient & PermissionPoster = {
+	async *sendAgentTurn() {
+		yield { type: 'error', data: { error: NO_HARNESS_TEXT } };
+	},
+	cancelTurn: () => Promise.resolve(false),
+	postPermissionDecision: () => Promise.resolve(),
+};
+
 /** Client-minted per-turn session id: 12 random bytes, hex-encoded
- * (24 chars) — same recipe as clients/tui/internal/app/model.go. */
+ * (24 chars). */
 export function mintSessionId(): string {
 	return randomBytes(12).toString('hex');
 }
@@ -39,7 +55,7 @@ export class TurnManager {
 	}
 
 	/** session_id of the in-flight (or most recent) turn — needed to route
-	 * POST /v1/permission decisions. */
+	 * permission decisions. */
 	get sessionId(): string {
 		return this.activeSessionId;
 	}
@@ -48,8 +64,8 @@ export class TurnManager {
 	 * and yield the raw event stream. History is finalized in `finally` so it
 	 * updates on done, error, and cancel alike (partial assistant text kept).
 	 *
-	 * `workingDir` is the client's workspace root, like the TUI's host cwd
-	 * (clients/tui/internal/app/model.go): on Docker installs the proxy uses it for host-to-
+	 * `workingDir` is the client's workspace root: on Docker installs the
+	 * proxy uses it for host-to-
 	 * container path translation; on bare metal file ops resolve against it.
 	 *
 	 * `taskMode` is the user's Work/Question declaration for this one request
@@ -79,8 +95,7 @@ export class TurnManager {
 			session_id: this.activeSessionId,
 			history: [...this.history],
 			// Declared, never derived: the only input is the caller's
-			// selection. The obligation lists stay absent for the same reason
-			// the TUI's do (clients/tui/internal/proxyclient/chat.go).
+			// selection. The obligation lists stay absent (see TaskContract).
 			task_contract: { task_mode: taskMode },
 		};
 		if (this.sessionAllowedTools.size > 0) {
@@ -112,8 +127,8 @@ export class TurnManager {
 			// tool-shaped turns so the next turn's history isn't silent.
 			const finalText = assistantText !== '' ? assistantText : doneSummary;
 			if (finalText !== '') {
-				// TUI convention: assistant history entries are re-wrapped in
-				// the {"type":"text","content":...} envelope (clients/tui/internal/app/model.go).
+				// Assistant history entries are re-wrapped in the
+				// {"type":"text","content":...} envelope.
 				this.history.push({
 					role: 'assistant',
 					content: JSON.stringify({ type: 'text', content: finalText }),
@@ -127,9 +142,8 @@ export class TurnManager {
 		}
 	}
 
-	/** Cancel the in-flight turn: abort the local stream (primary) and fire a
-	 * best-effort POST /cancel (defense-in-depth — TUI convention). No-op when
-	 * idle. */
+	/** Cancel the in-flight turn: abort the local stream (primary) and ask
+	 * the client to cancel too (best-effort). No-op when idle. */
 	cancel(): void {
 		if (!this.abort) {
 			return;

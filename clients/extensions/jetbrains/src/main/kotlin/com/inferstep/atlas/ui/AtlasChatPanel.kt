@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,11 +64,6 @@ fun atlasChatPanel(service: AtlasProjectService) {
     val session = service.session
     val state by session.state.collectAsState()
     val connection by service.connection.collectAsState()
-
-    // Ask which folder the proxy edits when the panel first appears, so a
-    // misaligned install is visible before the first edit lands somewhere the
-    // user cannot see.
-    LaunchedEffect(session) { session.checkWorkspace() }
 
     Column(
         modifier =

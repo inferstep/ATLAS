@@ -2,7 +2,7 @@
 
 The wizard composes tier + model_registry + model.install, so these tests
 check the wizard's own behaviour: what it writes into .env and
-secrets/api-keys.json, when it refuses, when it prompts, and which backend
+the key folder, when it refuses, when it prompts, and which backend
 it picks for each kind of GPU.
 """
 
@@ -96,23 +96,14 @@ def test_yes_writes_every_env_key_the_stack_reads(atlas_root):
     assert "ATLAS_MACOS_PREFIX=~/.atlas/macos" in body
 
 
-def test_api_keys_file_is_0600_in_a_0700_dir(atlas_root):
+def test_a_new_install_writes_two_keys_0600_in_a_0700_dir(atlas_root):
     rc = init.main(["--yes", "--skip-download", "--no-color"])
     assert rc == 0
     secrets_dir = atlas_root / "secrets"
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
-    assert oct(stat.S_IMODE((secrets_dir / "api-keys.json").stat().st_mode)) == "0o600"
-
-
-def test_api_keys_file_holds_one_new_sk_atlas_key(atlas_root):
-    rc = init.main(["--yes", "--skip-download", "--no-color"])
-    assert rc == 0
-    payload = json.loads((atlas_root / "secrets" / "api-keys.json").read_text())
-    assert len(payload) == 1
-    (key, value), = payload.items()
-    assert key.startswith("sk-atlas-")
-    assert len(key) > len("sk-atlas-") + 20  # token_urlsafe(32) is well over 20 chars
-    assert value == {"user": "local", "created_by": "atlas init"}
+    assert sorted(path.name for path in secrets_dir.iterdir()) == ["endpoint-key", "service-token"]
+    assert oct(stat.S_IMODE((secrets_dir / "endpoint-key").stat().st_mode)) == "0o600"
+    assert oct(stat.S_IMODE((secrets_dir / "service-token").stat().st_mode)) == "0o600"
 
 
 @pytest.mark.parametrize("options", [[], ["--json"]])
@@ -122,11 +113,10 @@ def test_unattended_setup_keeps_secrets_out_of_both_streams(atlas_root, capsys, 
     directory = atlas_root / "secrets"
     client = (directory / "endpoint-key").read_bytes()
     internal = (directory / "service-token").read_bytes().strip()
-    legacy, = json.loads((directory / "api-keys.json").read_bytes())
     assert len(client) >= 32
     assert client.strip() == client
-    assert len({client, internal, legacy.encode()}) == 3
-    for value in (client.decode(), internal.decode(), legacy):
+    assert client != internal
+    for value in (client.decode(), internal.decode()):
         assert value not in output.out + output.err
     assert stat.S_IMODE(directory.stat().st_mode) == 0o700
     assert stat.S_IMODE((directory / "endpoint-key").stat().st_mode) == 0o600
@@ -211,7 +201,7 @@ def test_reconfigure_keeps_the_configured_folder_and_writes_the_keys_there(atlas
     assert stat.S_IMODE(keys.stat().st_mode) == 0o700
     assert sorted(path.name for path in keys.iterdir()) == ["endpoint-key", "service-token"]
     assert "ATLAS_SECRETS_DIR=./keys" in (atlas_root / ".env").read_text().splitlines()
-    assert [path.name for path in (atlas_root / "secrets").iterdir()] == ["api-keys.json"]
+    assert not (atlas_root / "secrets").exists()
 
 
 def test_reconfigure_writes_no_client_key_into_a_loose_configured_folder(atlas_root, capsys):
@@ -241,7 +231,7 @@ def test_reconfigure_refuses_a_loose_configured_folder_before_it_touches_env(atl
     assert f"Fix: chmod 700 {keys}" in capsys.readouterr().err
     assert env.read_text() == "ATLAS_SECRETS_DIR=./keys\nHAND_WRITTEN=keep-me\n"
     assert not (atlas_root / ".env.bak").exists()
-    assert not (atlas_root / "secrets" / "api-keys.json").exists()
+    assert not (atlas_root / "secrets").exists()
     assert list(keys.iterdir()) == []
     assert stat.S_IMODE(keys.stat().st_mode) == mode
 
@@ -396,7 +386,7 @@ def test_key_rotation_keeps_a_complete_key_on_failure(atlas_root, monkeypatch, c
     assert "No space left on device" in failure.err
     assert key_command.main([]) == 0
     assert capsys.readouterr().out.encode() == current
-    assert {child.name for child in directory.iterdir()} == {"endpoint-key", "api-keys.json", "service-token"}
+    assert {child.name for child in directory.iterdir()} == {"endpoint-key", "service-token"}
 
 
 def test_key_refuses_to_display_a_link_to_the_service_token(atlas_root, capsys):
@@ -441,9 +431,8 @@ def test_json_output_shape_is_stable(atlas_root, capsys):
     assert rc == 0
     payload = json.loads(capsys.readouterr().out)
     assert {"atlas_root", "tier", "model", "models_dir",
-            "env_path", "env_backup", "api_keys_path",
-            "api_keys_backup", "endpoint_key_path", "image_tag",
-            "ghcr_owner", "dry_run", "backend", "gpu"}.issubset(payload.keys())
+            "env_path", "env_backup", "endpoint_key_path", "image_tag",
+            "ghcr_owner", "dry_run", "backend", "gpu"} == payload.keys()
     assert payload["atlas_root"] == str(atlas_root)
     assert payload["dry_run"] is False
     assert payload["endpoint_key_path"] == str(atlas_root / "secrets" / "endpoint-key")
@@ -706,20 +695,27 @@ def test_rotate_token_dry_run_names_the_token_path_and_changes_nothing(atlas_roo
     assert token.read_bytes() == b"atlas-st-old-token\n"
 
 
-def test_reconfigure_backs_up_env_and_api_keys(atlas_root):
+def test_reconfigure_backs_up_env_and_leaves_an_old_api_keys_file_alone(atlas_root, capsys):
+    """Setup no longer writes api-keys.json. The file and its backup of an older installation stay as they are."""
     env = atlas_root / ".env"
     env.write_text("ATLAS_MODEL_FILE=old.gguf\n")
     keys = atlas_root / "secrets" / "api-keys.json"
     keys.parent.mkdir(mode=0o700)
     keys.write_text('{"sk-old-key": {"user": "alice"}}\n')
+    keys.chmod(0o644)
+    backup = atlas_root / "secrets" / "api-keys.json.bak"
+    backup.write_text('{"sk-older-key": {"user": "alice"}}\n')
+    backup.chmod(0o640)
 
     rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
     assert rc == 0
     assert (atlas_root / ".env.bak").read_text() == "ATLAS_MODEL_FILE=old.gguf\n"
-    assert "sk-old-key" in (atlas_root / "secrets" / "api-keys.json.bak").read_text()
-    # The new files are the wizard's own: a generated .env and a fresh key.
     assert "generated by `atlas init`" in env.read_text()
-    assert all(k.startswith("sk-atlas-") for k in json.loads(keys.read_text()))
+    assert keys.read_text() == '{"sk-old-key": {"user": "alice"}}\n'
+    assert stat.S_IMODE(keys.stat().st_mode) == 0o644
+    assert backup.read_text() == '{"sk-older-key": {"user": "alice"}}\n'
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o640
+    assert "api-keys" not in capsys.readouterr().out
 
 
 def test_reconfigure_keeps_the_model_folder(atlas_root, tmp_path, monkeypatch):
@@ -859,7 +855,7 @@ def test_refuses_on_a_cpu_only_host(atlas_root, monkeypatch, capsys):
 
 def test_loose_secrets_dir_without_yes_reports_setup_incomplete(atlas_root, capsys):
     """secrets/ with loose permissions, no --yes and no TTY: the wizard must
-    not report success while it skips api-keys.json."""
+    not report success while it skips the keys."""
     secrets_dir = atlas_root / "secrets"
     secrets_dir.mkdir()
     secrets_dir.chmod(0o755)  # whatever the umask is
@@ -869,7 +865,7 @@ def test_loose_secrets_dir_without_yes_reports_setup_incomplete(atlas_root, caps
     assert "loose permissions" in out
     assert "Setup incomplete" in out
     assert "Setup complete" not in out
-    assert not (secrets_dir / "api-keys.json").exists()
+    assert not (secrets_dir / "endpoint-key").exists()
 
 
 def test_loose_default_secrets_dir_is_refused_before_env_is_written(atlas_root, capsys):
@@ -880,8 +876,11 @@ def test_loose_default_secrets_dir_is_refused_before_env_is_written(atlas_root, 
 
     assert init.main(["--skip-download", "--no-color"]) == 1
 
-    assert "Setup incomplete: api-keys.json was not written." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Setup incomplete: endpoint-key was not written." in out
+    assert f"Fix: chmod 700 {secrets_dir}" in out
     assert not (atlas_root / ".env").exists()
+    assert stat.S_IMODE(secrets_dir.stat().st_mode) == 0o755
 
     secrets_dir.chmod(0o700)
 
@@ -910,7 +909,7 @@ def test_your_own_secrets_dir_that_its_filesystem_will_not_set_to_0700_is_refuse
     assert f"Fix: chmod 700 {secrets_dir} where the filesystem allows it" in out
     assert "chown" not in out
     assert "Setup incomplete" in out
-    assert not (secrets_dir / "api-keys.json").exists()
+    assert not (secrets_dir / "endpoint-key").exists()
     assert not (secrets_dir / "service-token").exists()
 
 
@@ -952,7 +951,7 @@ def test_a_0700_secrets_dir_root_owns_and_you_cannot_write_is_refused_with_its_o
     assert "Docker makes a folder it bind-mounts as root" in out
     assert f"Fix: sudo chown -R {os.getuid()}:{os.getgid()} {secrets_dir}" in out
     assert "Setup incomplete" in out
-    assert not (secrets_dir / "api-keys.json").exists()
+    assert not (secrets_dir / "endpoint-key").exists()
     assert not (secrets_dir / "service-token").exists()
 
 
@@ -971,7 +970,7 @@ def test_a_0700_secrets_dir_on_a_filesystem_that_refuses_chmod_is_written(atlas_
     rc = init.main(["--yes", "--skip-download", "--no-color"])
 
     assert rc == 0
-    assert (secrets_dir / "api-keys.json").exists()
+    assert (secrets_dir / "endpoint-key").exists()
 
 
 def test_yes_tightens_a_loose_secrets_dir_and_writes_the_key(atlas_root, capsys):
@@ -984,7 +983,7 @@ def test_yes_tightens_a_loose_secrets_dir_and_writes_the_key(atlas_root, capsys)
     assert rc == 0
     assert "loose permissions" not in capsys.readouterr().out
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
-    assert (secrets_dir / "api-keys.json").exists()
+    assert (secrets_dir / "endpoint-key").exists()
 
 
 def test_a_yes_answer_at_the_prompt_tightens_a_loose_secrets_dir(atlas_root, monkeypatch, capsys):
@@ -1000,7 +999,7 @@ def test_a_yes_answer_at_the_prompt_tightens_a_loose_secrets_dir(atlas_root, mon
     assert rc == 0
     assert "secrets/ exists with loose permissions (0o755)." in capsys.readouterr().out
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
-    assert (secrets_dir / "api-keys.json").exists()
+    assert (secrets_dir / "endpoint-key").exists()
 
 
 def test_a_0700_secrets_dir_is_used_without_yes_and_without_a_question(atlas_root, capsys):
@@ -1012,47 +1011,35 @@ def test_a_0700_secrets_dir_is_used_without_yes_and_without_a_question(atlas_roo
 
     assert rc == 0
     assert "loose permissions" not in capsys.readouterr().out
-    assert (secrets_dir / "api-keys.json").exists()
+    assert (secrets_dir / "endpoint-key").exists()
 
 
 def test_dry_run_with_a_loose_secrets_dir_and_no_yes_is_refused_before_the_dry_run_line(atlas_root, capsys):
-    """The check of the folder's permissions comes before the dry-run exit."""
+    """The check of the folder's permissions comes before the dry-run lines, and a dry run fails as the real run does."""
     secrets_dir = atlas_root / "secrets"
     secrets_dir.mkdir()
     secrets_dir.chmod(0o755)
 
     rc = init.main(["--skip-download", "--no-color", "--dry-run"])
 
-    assert rc == 0
+    assert rc == 1
     out = capsys.readouterr().out
-    assert "Not writing api-keys.json into a loose secrets/ dir." in out
-    assert f"(dry-run) would write {secrets_dir / 'api-keys.json'}" not in out
+    assert "Not writing endpoint-key into a loose secrets/ dir." in out
+    assert f"Fix: chmod 700 {secrets_dir}" in out
+    assert "(dry-run)" not in out
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o755"
+    assert sorted(os.listdir(atlas_root)) == ["docker-compose.yml", "secrets"]
+    assert os.listdir(secrets_dir) == []
 
 
-def test_reconfigure_sets_a_loose_api_keys_file_to_0600(atlas_root):
-    keys = atlas_root / "secrets" / "api-keys.json"
-    keys.parent.mkdir(mode=0o700)
-    keys.write_text("{}\n")
-    keys.chmod(0o644)
-
-    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
-
-    assert rc == 0
-    assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
-
-
-def test_the_api_keys_file_is_made_0600_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch, capsys):
+def test_the_service_token_is_made_0600_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch, capsys):
     """The file gets its mode when it is made, so a chmod that fails afterwards changes nothing."""
-    keys = atlas_root / "secrets" / "api-keys.json"
-    real_chmod = os.chmod
+    token = atlas_root / "secrets" / "service-token"
 
-    def chmod(path, mode, *args, **kwargs):
-        if os.fspath(path) == str(keys):
-            raise PermissionError(1, "Operation not permitted", os.fspath(path))
-        return real_chmod(path, mode, *args, **kwargs)
+    def refused_fchmod(fd, mode):
+        raise PermissionError(1, "Operation not permitted")
 
-    monkeypatch.setattr(os, "chmod", chmod)
+    monkeypatch.setattr(os, "fchmod", refused_fchmod)
     old_umask = os.umask(0)  # with no umask, only the mode given at creation keeps the file private
     try:
         rc = init.main(["--yes", "--skip-download", "--no-color"])
@@ -1060,8 +1047,8 @@ def test_the_api_keys_file_is_made_0600_where_the_filesystem_refuses_chmod(atlas
         os.umask(old_umask)
 
     assert rc == 0
-    assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
-    assert f"Wrote {keys} (mode 0600)" in capsys.readouterr().out
+    assert oct(stat.S_IMODE(token.stat().st_mode)) == "0o600"
+    assert f"Wrote {token} (mode 0600)" in capsys.readouterr().out
 
 
 def test_a_missing_secrets_dir_is_made_0700_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch):
@@ -1080,56 +1067,22 @@ def test_a_missing_secrets_dir_is_made_0700_where_the_filesystem_refuses_chmod(a
 
     assert rc == 0
     assert oct(stat.S_IMODE(secrets_dir.stat().st_mode)) == "0o700"
-    assert (secrets_dir / "api-keys.json").exists()
+    assert (secrets_dir / "endpoint-key").exists()
 
 
-def test_a_full_disk_during_the_key_write_is_the_error_the_caller_gets(tmp_path, monkeypatch):
-    """The failed write closes the file. The cleanup that closes it again must not hide the first error."""
-    real_fdopen = os.fdopen
+def test_a_full_disk_during_the_token_write_is_the_error_the_caller_gets(tmp_path, monkeypatch):
+    """The cleanup after the failed write must not hide the first error, and it leaves no temporary file."""
+    def fsync_on_a_full_disk(fd):
+        raise OSError(errno.ENOSPC, "No space left on device")
 
-    def fdopen_on_a_full_disk(fd, *args, **kwargs):
-        fh = real_fdopen(fd, *args, **kwargs)
-
-        def write(text):
-            raise OSError(errno.ENOSPC, "No space left on device")
-
-        fh.write = write
-        return fh
-
-    monkeypatch.setattr(os, "fdopen", fdopen_on_a_full_disk)
+    monkeypatch.setattr(os, "fsync", fsync_on_a_full_disk)
+    (tmp_path / "secrets").mkdir(mode=0o700)
 
     with pytest.raises(OSError) as raised:
-        init._step_write_api_keys(str(tmp_path), init._parse_args(["--yes"]), color=False)
+        init._step_write_service_token(str(tmp_path), init._parse_args(["--yes"]), color=False)
 
     assert raised.value.errno == errno.ENOSPC
-
-
-def test_reconfigure_prints_the_backup_of_the_api_keys(atlas_root, capsys):
-    keys = atlas_root / "secrets" / "api-keys.json"
-    keys.parent.mkdir(mode=0o700)
-    keys.write_text("{}\n")
-
-    rc = init.main(["--yes", "--skip-download", "--no-color", "--reconfigure"])
-
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert f"  Backed up existing api-keys.json → {keys}.bak\n" in out
-    new_key, = json.loads(keys.read_text())
-    assert f"  Wrote {keys} (mode 0600)" in out
-    assert new_key not in out
-
-
-def test_without_reconfigure_an_existing_api_keys_file_gets_no_backup(atlas_root, capsys):
-    """No .env, so the run is not a reconfigure; the old key file is replaced with no copy."""
-    keys = atlas_root / "secrets" / "api-keys.json"
-    keys.parent.mkdir(mode=0o700)
-    keys.write_text("{}\n")
-
-    rc = init.main(["--yes", "--skip-download", "--no-color"])
-
-    assert rc == 0
-    assert "Backed up existing api-keys.json" not in capsys.readouterr().out
-    assert not (atlas_root / "secrets" / "api-keys.json.bak").exists()
+    assert list((tmp_path / "secrets").iterdir()) == []
 
 
 def test_colour_marks_the_header_the_loose_folder_and_the_incomplete_setup(atlas_root, monkeypatch, capsys):
@@ -1144,7 +1097,7 @@ def test_colour_marks_the_header_the_loose_folder_and_the_incomplete_setup(atlas
     out = capsys.readouterr().out
     assert out.startswith(f"{init.BOLD}atlas init{init.RESET} — first-run wizard")
     assert f"  {init.YELLOW}secrets/ exists with loose permissions (0o755).{init.RESET}\n" in out
-    assert f"  {init.RED}Setup incomplete: api-keys.json was not written.{init.RESET}\n" in out
+    assert f"  {init.RED}Setup incomplete: endpoint-key was not written.{init.RESET}\n" in out
 
 
 def test_a_tier_with_no_installable_model_is_refused_in_red(atlas_root, monkeypatch, capsys):

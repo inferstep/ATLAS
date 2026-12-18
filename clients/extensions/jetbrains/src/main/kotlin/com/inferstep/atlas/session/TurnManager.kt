@@ -1,8 +1,7 @@
 // Turn state for the chat: session_id minting, rolling history, the session
 // allowlist, the task contract and cancellation.
 //
-// A port of clients/extensions/vscode/src/session/turnManager.ts. Where the VS Code
-// client and the TUI (clients/tui/internal/proxyclient/chat.go) disagree, the TUI is the reference.
+// A port of clients/extensions/vscode/src/session/turnManager.ts.
 //
 // Deliberately free of com.intellij imports: this layer runs under plain JUnit,
 // with no IDE and no live proxy, which is what makes the turn semantics
@@ -29,7 +28,7 @@ import kotlinx.coroutines.launch
 import java.security.SecureRandom
 
 /** The proxy caps replayed history at the most recent 40 entries; the client
- * caps too, so the request body never grows unbounded (clients/tui/internal/app/model.go). */
+ * caps too, so the request body never grows unbounded. */
 const val HISTORY_LIMIT = 40
 
 /** The `done` event type, the one that carries the terminal summary. */
@@ -45,8 +44,8 @@ private val sessionIdRandom = SecureRandom()
 
 /**
  * A client-minted per-turn session id: 12 random bytes, hex-encoded (24
- * characters) — the same recipe as clients/tui/internal/app/model.go and the VS Code client. The
- * proxy keys `/cancel` and pending permission requests by it, so it has to be
+ * characters) — the same recipe as the VS Code client. The proxy keys a
+ * cancel and pending permission requests by it, so it has to be
  * unguessable and unique per turn.
  */
 fun mintSessionId(): String {
@@ -63,7 +62,7 @@ fun mintSessionId(): String {
  * [busy] is what stops a second turn from starting.
  */
 class TurnManager(
-    /** Where the best-effort POST /cancel runs. The UI passes its own scope;
+    /** Where the best-effort cancel of the client runs. The UI passes its own scope;
      * a test passes one it can wait on. */
     private val scope: CoroutineScope,
     private val historyLimit: Int = HISTORY_LIMIT,
@@ -176,8 +175,8 @@ class TurnManager(
 
     /**
      * Cancel the in-flight turn: abort the local stream (the primary mechanism)
-     * and fire a best-effort POST /cancel as defense in depth, which is what
-     * the TUI does. A no-op when idle.
+     * and ask the client to cancel too, as defense in depth (best-effort).
+     * A no-op when idle.
      */
     fun cancel() {
         val active = stream ?: return
@@ -191,8 +190,8 @@ class TurnManager(
                     client.cancelTurn(sessionId)
                 } catch (_: CancellationException) {
                     // The scope going away is not a cancel failure: the local
-                    // abort has already stopped the turn, and /cancel is only
-                    // the proxy-side backstop.
+                    // abort has already stopped the turn, and the client's
+                    // cancel is only the backstop.
                 }
             }
         }

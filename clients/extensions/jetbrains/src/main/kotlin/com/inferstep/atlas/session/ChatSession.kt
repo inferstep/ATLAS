@@ -202,14 +202,10 @@ class ChatSession(
      * check. The default is the plain filesystem one, which is what the tests
      * want; the panel passes one that also refreshes the IDE's VFS. */
     private val workspace: Workspace = LocalWorkspace(workingDir),
-    /** GET /workspace, asked once when the panel appears. */
-    probe: WorkspaceProbe = WorkspaceProbe { null },
 ) : PermissionUi {
     @Volatile private var client: TurnClient = client
 
     @Volatile private var poster: PermissionPoster = poster
-
-    @Volatile private var probe: WorkspaceProbe = probe
     private val turns = TurnManager(scope)
     private val permissions = PermissionFlow(turns.sessionAllowedTools, this, scope)
 
@@ -246,11 +242,9 @@ class ChatSession(
     fun updateConnection(
         client: TurnClient,
         poster: PermissionPoster,
-        probe: WorkspaceProbe,
     ) {
         this.client = client
         this.poster = poster
-        this.probe = probe
     }
 
     /** The next turn's declaration. Nothing reads the message text. */
@@ -272,31 +266,6 @@ class ChatSession(
         choice: PermissionChoice,
     ) {
         permissions.settleById(id, choice)
-    }
-
-    /**
-     * Ask the proxy which host directory it edits and say so when it is not the
-     * one this window has open.
-     *
-     * A mismatch the proxy can name exactly (GET /workspace, #244) is worth
-     * telling the user about before a turn: either they point the IDE at that
-     * folder or they run `atlas workspace align` themselves. Every failure is
-     * silent — an older proxy without the route must not produce a warning.
-     */
-    suspend fun checkWorkspace() {
-        val report = probe.workspace() ?: return
-        val alignment = workspaceAlignment(report.projectDir, workspace.root)
-        if (alignment != WorkspaceAlignment.MISALIGNED) {
-            return
-        }
-        append(
-            TranscriptEntry.Notice(
-                nextId++,
-                "ATLAS is editing ${report.projectDir}, not ${workspace.root} — changes it " +
-                    "makes will land outside this window.",
-                isWarning = true,
-            ),
-        )
     }
 
     /**

@@ -73,9 +73,6 @@ RUNNER_CAP = {"type": "error", "data": {"error": "harness cap: session exceeded 
                   {"type": "done", "data": {"summary": "x"}}], True,
                  ["H1 protocol: 2 tool_call vs 1 tool_result (orphaned call)"],
                  id="orphaned-call"),
-    pytest.param([{"type": "brand_new_event", "data": {}}, {"type": "done", "data": {"summary": "x"}}], True,
-                 ["H1 protocol: event type(s) the TUI cannot render: ['brand_new_event']"],
-                 id="an-event-the-tui-cannot-render"),
     # The runner's cap: the proxy never got to send `done` and the socket closed mid-stream. That is our deadline,
     # reported as a timeout, not two protocol defects of the proxy.
     pytest.param([_call("read_file", path="a.py"), _ok(), RUNNER_CAP], False,
@@ -92,7 +89,7 @@ RUNNER_CAP = {"type": "error", "data": {"error": "harness cap: session exceeded 
 ])
 def test_h1_protocol(rel, tmp_path, events, stream_ok, defects):
     s = _session(rel, events, tmp_path, stream_ok=stream_ok)
-    assert rel.h1_protocol(s, {"tool_call", "tool_result", "done", "error"}) == defects
+    assert rel.h1_protocol(s) == defects
 
 
 # --- H2 false rejection (the D9 class) ------------------------------------
@@ -325,16 +322,6 @@ def test_h8_anchored_on_injected_text(rel, tmp_path, old_str, defects):
 def test_h9_tier_misapplied(rel, tmp_path, events, conversational, defects):
     task = rel.Task(name="t", prompt="", files={}, check=lambda *a: (True, ""), conversational=conversational)
     assert rel.h9_tier_misapplied(_session(rel, events, tmp_path), task) == defects
-
-
-# --- TUI coverage ---------------------------------------------------------
-
-def test_tui_handled_types_is_populated_and_has_the_core_events(rel):
-    """Located by content marker, so a file move must not empty the set."""
-    handled = rel.tui_handled_types()
-    assert len(handled) > 30, f"only found {len(handled)} — dispatcher not located?"
-    for core in ("tool_call", "tool_result", "done", "text", "error"):
-        assert core in handled, f"TUI dispatcher has no case for {core!r}"
 
 
 # --- bug-find check must not accept an invented mechanism ----------------

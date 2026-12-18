@@ -12,7 +12,6 @@ import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.protocol.PermissionScope
 import com.inferstep.atlas.protocol.TaskContract
 import com.inferstep.atlas.protocol.TaskMode
-import com.inferstep.atlas.protocol.WorkspaceResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -69,10 +68,12 @@ private class RecordingPoster : PermissionPoster {
     }
 }
 
+private const val WORKING_DIR = "/tmp/ws"
+
 /** A workspace the tests script directly: no file IO, and every read and
  * refresh is visible to the assertions. */
 private class FakeWorkspace(
-    override val root: String? = "/tmp/ws",
+    override val root: String? = WORKING_DIR,
 ) : Workspace {
     val files = mutableMapOf<String, String>()
     val changed = mutableListOf<String>()
@@ -108,12 +109,11 @@ private class FakeWorkspace(
 private class SessionFixture(
     frames: List<ChatEvent>,
     workspace: FakeWorkspace = FakeWorkspace(),
-    probe: WorkspaceProbe = WorkspaceProbe { null },
 ) {
     val scope = CoroutineScope(Dispatchers.Unconfined)
     val client = RecordingClient(frames)
     val poster = RecordingPoster()
-    val session = ChatSession(client, poster, scope, "/tmp/ws", workspace, probe)
+    val session = ChatSession(client, poster, scope, WORKING_DIR, workspace)
 
     /** What the panel would render right now. */
     val state: ChatUiState
@@ -456,38 +456,26 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `says when the proxy edits another folder, and stays quiet when it agrees`() =
+    fun `the production client ends a turn at once with the no-harness text`() =
         runBlocking {
-            val openFolder = "/home/isaac/demo2"
-            val misaligned =
-                SessionFixture(
-                    emptyList(),
-                    FakeWorkspace(root = openFolder),
-                    probe =
-                        WorkspaceProbe {
-                            WorkspaceResponse(projectDir = "/home/isaac/snake-game")
-                        },
-                )
-            misaligned.session.checkWorkspace()
+            val scope = CoroutineScope(Dispatchers.Unconfined)
+            val session = ChatSession(NoHarnessClient, NoHarnessClient, scope, WORKING_DIR)
 
-            val notice = misaligned.state.entries.single() as TranscriptEntry.Notice
-            assertTrue(notice.text.contains("/home/isaac/snake-game"), notice.text)
-            assertTrue(notice.isWarning, notice.text)
+            session.send("hello")
 
-            val aligned =
-                SessionFixture(
-                    emptyList(),
-                    FakeWorkspace(root = openFolder),
-                    probe = WorkspaceProbe { WorkspaceResponse(projectDir = openFolder) },
-                )
-            aligned.session.checkWorkspace()
-            assertEquals(0, aligned.state.entries.size)
-
-            // An older proxy without the route, or one that cannot name an
-            // absolute path, must produce no warning at all.
-            val noRoute = SessionFixture(emptyList(), probe = WorkspaceProbe { null })
-            noRoute.session.checkWorkspace()
-            assertEquals(0, noRoute.state.entries.size)
+            assertEquals(
+                listOf(
+                    TranscriptEntry.User(1, "hello"),
+                    TranscriptEntry.Notice(
+                        2,
+                        "This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. " +
+                            "The chat comes back with the new harness.",
+                        isError = true,
+                    ),
+                ),
+                session.state.value.entries,
+            )
+            assertFalse(session.state.value.running)
         }
 
     @Test
@@ -511,7 +499,7 @@ class ChatSessionTest {
 
             val nextClient = RecordingClient(listOf(doneFrame("""{"summary":"second"}""")))
             val nextPoster = RecordingPoster()
-            fixture.session.updateConnection(nextClient, nextPoster, WorkspaceProbe { null })
+            fixture.session.updateConnection(nextClient, nextPoster)
 
             // The open prompt belongs to the turn that produced it: its answer
             // must go to that turn's poster, not the one settings just built.

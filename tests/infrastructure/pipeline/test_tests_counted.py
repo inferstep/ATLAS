@@ -207,9 +207,8 @@ def test_a_call_that_names_no_group_is_refused(counted, capsys, arguments):
 
 
 def test_the_files_of_a_group_are_printed_for_the_pytest_command(counted, capsys):
-    assert counted.main(["--files", "proxy"]) == 0
-    assert capsys.readouterr().out.split() == ["tests/infrastructure/test_tui_render.py", "tests/infrastructure/test_tui_commands.py",
-                                               "tests/infrastructure/test_control_plane.py"]
+    assert counted.main(["--files", "tui"]) == 0
+    assert capsys.readouterr().out.split() == ["tests/infrastructure/test_tui_render.py", "tests/infrastructure/test_tui_commands.py"]
 
 
 # --- the one list: the groups, the mark, the page, the jobs ---------------------------------------------------------
@@ -272,7 +271,7 @@ def job_of(name):
     return found[0]
 
 
-@pytest.mark.parametrize("name", ["sandbox", "proxy", "docker", "connections"])
+@pytest.mark.parametrize("name", ["sandbox", "proxy", "docker", "connections", "tui"])
 def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judge(counted, name):
     group = counted.GROUPS[name]
     job = job_of(re.fullmatch(r"the job `(.+)`", group.runs_in).group(1))

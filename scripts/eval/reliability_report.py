@@ -51,17 +51,17 @@ def log_defects(path: Path | None, task: str, rep: int, defects: list[str]) -> N
             fh.write(json.dumps({"task": task, "rep": rep, "defect": d}) + "\n")
 
 
-def write_summary(path: Path | None, sessions: list, known: set[str],
+def write_summary(path: Path | None, sessions: list,
                   guards_of: Callable[[Any], list[str]], tail: list[str]) -> None:
     """The summary report() prints, written to `path` for a run that was stopped."""
     if path is None or not sessions:
         return
     with path.open("w", encoding="utf-8") as fh, contextlib.redirect_stdout(fh):
-        report(sessions, known, guards_of)
+        report(sessions, guards_of)
         print("\n".join(tail))
 
 
-def report(sessions: list, known: set[str], guards_of: Callable[[Any], list[str]]) -> None:
+def report(sessions: list, guards_of: Callable[[Any], list[str]]) -> None:
     """Print the run summary: rates, defects by class, per task, code quality.
 
     `guards_of` is reliability_detectors.py's model_output_guards, which
@@ -71,7 +71,6 @@ def report(sessions: list, known: set[str], guards_of: Callable[[Any], list[str]
     print_stack_changes(sessions)
     print_per_task(sessions)
     print_quality(sessions)
-    print_tui_coverage(sessions, known)
 
 
 def print_rates(sessions: list) -> None:
@@ -168,14 +167,3 @@ def print_quality(sessions: list) -> None:
         print(f"  unused imports                     {unused}")
         print(f"  style nits (not scored)            {style}")
         print(f"  files left unparseable             {broken}")
-
-
-def print_tui_coverage(sessions: list, known: set[str]) -> None:
-    """The event types the sessions emitted, and those that the TUI cannot render."""
-    observed: set[str] = set()
-    for s in sessions:
-        observed |= {e.get("type") for e in s.events if e.get("type")}
-    unrendered = sorted(observed - known)
-    print(f"\nTUI coverage: {len(observed)} event types emitted, "
-          f"{len(unrendered)} the TUI cannot render"
-          + (f": {unrendered}" if unrendered else ""))

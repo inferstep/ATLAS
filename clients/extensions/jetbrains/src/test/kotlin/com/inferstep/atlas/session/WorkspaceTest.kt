@@ -1,10 +1,5 @@
-// The local workspace: what a read and a stat return, that a path from tool
-// args cannot escape the root, and the exact alignment check GET /workspace
-// makes possible.
-//
-// The failure this exists for: the proxy was bound to ~/snake-game while the
-// IDE had ~/demo2 open. Every tool call was truthful and useless, and it took
-// several rounds of manual `atlas workspace align` to notice.
+// The local workspace: what a read and a stat return, and that a path from tool
+// args cannot escape the root.
 package com.inferstep.atlas.session
 
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -96,28 +91,6 @@ class WorkspaceTest {
         assertEquals(listOf("src/new.py"), changed)
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("coverages")
-    fun `covers is containment of a resolved path`(
-        name: String,
-        bound: String,
-        target: String,
-        want: Boolean,
-    ) {
-        assertEquals(want, covers(bound, target), name)
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("alignments")
-    fun `the proxy's host path is compared with the folder this window has open`(
-        name: String,
-        projectDir: String?,
-        localRoot: String?,
-        want: WorkspaceAlignment,
-    ) {
-        assertEquals(want, workspaceAlignment(projectDir, localRoot), name)
-    }
-
     companion object {
         @JvmStatic
         fun reads(): List<Arguments> =
@@ -132,89 +105,6 @@ class WorkspaceTest {
             listOf(
                 Arguments.of("an absolute path, even when the root has a file there", "/a.py"),
                 Arguments.of("a path that climbs out of the root", "../outside.py"),
-            )
-
-        @JvmStatic
-        fun coverages(): List<Arguments> =
-            listOf(
-                Arguments.of("the same path", "/home/isaac/monorepo", "/home/isaac/monorepo", true),
-                Arguments.of(
-                    "a folder nested inside the bound project",
-                    "/home/isaac/monorepo",
-                    "/home/isaac/monorepo/packages/api",
-                    true,
-                ),
-                Arguments.of(
-                    "a sibling directory",
-                    "/home/isaac/sudoku-solver",
-                    "/home/isaac/tic-tac-toe",
-                    false,
-                ),
-                Arguments.of(
-                    "a bind below the open folder",
-                    "/home/isaac/monorepo/api",
-                    "/home/isaac/monorepo",
-                    false,
-                ),
-                Arguments.of(
-                    "a prefix that is not a path boundary",
-                    "/home/isaac/mono",
-                    "/home/isaac/monorepo",
-                    false,
-                ),
-                Arguments.of(
-                    "no bound path at all",
-                    "",
-                    "/home/isaac/monorepo",
-                    false,
-                ),
-            )
-
-        @JvmStatic
-        fun alignments(): List<Arguments> =
-            listOf(
-                Arguments.of(
-                    "a host path that names another directory is a mismatch",
-                    "/home/isaac/sudoku-solver",
-                    "/home/isaac/tic-tac-toe",
-                    WorkspaceAlignment.MISALIGNED,
-                ),
-                Arguments.of(
-                    "the open folder covered by the proxy's project dir is aligned",
-                    "/home/isaac/monorepo",
-                    "/home/isaac/monorepo/packages/api",
-                    WorkspaceAlignment.ALIGNED,
-                ),
-                Arguments.of(
-                    "a relative project dir is never trusted",
-                    ".",
-                    "/home/isaac/monorepo",
-                    WorkspaceAlignment.UNKNOWN,
-                ),
-                Arguments.of(
-                    "an empty project dir (the proxy cannot say) is unknown",
-                    "",
-                    "/home/isaac/monorepo",
-                    WorkspaceAlignment.UNKNOWN,
-                ),
-                Arguments.of(
-                    "a missing project dir is unknown",
-                    null,
-                    "/home/isaac/monorepo",
-                    WorkspaceAlignment.UNKNOWN,
-                ),
-                Arguments.of(
-                    "no folder open is unknown, not a mismatch",
-                    "/home/isaac/monorepo",
-                    null,
-                    WorkspaceAlignment.UNKNOWN,
-                ),
-                Arguments.of(
-                    "an empty local root is unknown",
-                    "/home/isaac/monorepo",
-                    "",
-                    WorkspaceAlignment.UNKNOWN,
-                ),
             )
     }
 }

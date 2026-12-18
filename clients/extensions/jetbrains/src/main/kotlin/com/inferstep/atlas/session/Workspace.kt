@@ -1,18 +1,13 @@
 // The client's half of the workspace: reading and stat-ing the files the proxy
-// edits, so a diff can be computed, and comparing the folder the IDE has open
-// with the host path the proxy reports.
+// edits, so a diff can be computed.
 //
 // Free of com.intellij (and of Compose) on purpose: the panel supplies the
 // refresh callback that tells the IDE's VFS a file changed, and everything else
-// — path containment, reads, stats, the alignment verdict — runs under plain
-// JUnit. A port of the parts of clients/extensions/vscode/src/workspace/ that v1 needs;
-// `atlas workspace align` is deliberately out of scope for the plugin v1.
+// — path containment, reads, stats — runs under plain JUnit. A port of the
+// parts of clients/extensions/vscode/src/workspace/ that v1 needs.
 package com.inferstep.atlas.session
 
-import com.inferstep.atlas.protocol.WorkspaceResponse
 import java.io.File
-import java.nio.file.Path
-import java.nio.file.Paths
 
 /** Result of stat-ing a workspace-relative path. */
 data class PathStat(
@@ -92,83 +87,3 @@ class LocalWorkspace(
         return target
     }
 }
-
-// ---------------------------------------------------------------------------
-// GET /workspace: is the folder the IDE has open the one being edited?
-// ---------------------------------------------------------------------------
-
-/** How the IDE's open folder compares with the proxy's reported host path. */
-enum class WorkspaceAlignment {
-    /** The open folder is covered by the proxy's project dir. */
-    ALIGNED,
-
-    /** The proxy reports a host path that does not cover the open folder. */
-    MISALIGNED,
-
-    /** Older proxy, empty/relative path, or no folder open: cannot tell. */
-    UNKNOWN,
-}
-
-/** The proxy's workspace report. A function type rather than an interface, so
- * a test passes a lambda and the panel passes the client. */
-fun interface WorkspaceProbe {
-    /** GET /workspace, or null when the proxy cannot be asked. */
-    suspend fun workspace(): WorkspaceResponse?
-}
-
-/**
- * Compare the proxy's reported host project dir with the folder the IDE has
- * open. Returns [WorkspaceAlignment.UNKNOWN] whenever either side cannot be
- * trusted — a missing or unreachable route must never be read as a mismatch.
- */
-fun workspaceAlignment(
-    projectDir: String?,
-    localRoot: String?,
-): WorkspaceAlignment {
-    val reported = projectDir?.trim().orEmpty()
-    if (reported.isEmpty() || !File(reported).isAbsolute) {
-        return WorkspaceAlignment.UNKNOWN
-    }
-    if (localRoot.isNullOrEmpty()) {
-        return WorkspaceAlignment.UNKNOWN
-    }
-    return if (covers(reported, localRoot)) {
-        WorkspaceAlignment.ALIGNED
-    } else {
-        WorkspaceAlignment.MISALIGNED
-    }
-}
-
-/**
- * True when [target] is inside [bound].
- *
- * The same rule as `atlas workspace`'s own `_covers`: both sides are realpath'd
- * first where they exist, so a symlinked project dir still matches. A path that
- * does not exist yet (or a different filesystem root) resolves lexically, and a
- * root that differs entirely is not covered.
- */
-fun covers(
-    bound: String,
-    target: String,
-): Boolean {
-    if (bound.isEmpty()) {
-        return false
-    }
-    return try {
-        val relative = realPathOrResolve(bound).relativize(realPathOrResolve(target))
-        val text = relative.toString()
-        text.isEmpty() || !text.startsWith("..")
-    } catch (_: Exception) {
-        // Different roots/drives — Python's ValueError case.
-        false
-    }
-}
-
-/** realpath when the path exists (resolves symlinks, matching the Python
- * original), the lexically resolved path otherwise. */
-private fun realPathOrResolve(path: String): Path =
-    try {
-        Paths.get(path).toRealPath()
-    } catch (_: Exception) {
-        Paths.get(path).toAbsolutePath().normalize()
-    }

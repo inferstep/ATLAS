@@ -11,8 +11,8 @@ ATLAS V3.1.8 のシステムアーキテクチャ。二層構成: 外側のエ�
 
 ```mermaid
 graph LR
-    User["User"] --> TUI["atlas-tui\n(Bubbletea)"]
-    TUI --> Proxy["atlas-proxy\n:8090"]
+    User["User"] --> Client["editor extension"]
+    Client --> Proxy["atlas-proxy\n:8090"]
 
     subgraph outer["Outer Layer"]
         Proxy -->|"grammar JSON"| LLM["llama-server\n:8080"]
@@ -27,7 +27,7 @@ graph LR
     end
 
     style User fill:#333,color:#fff
-    style TUI fill:#1a3a5c,color:#fff
+    style Client fill:#1a3a5c,color:#fff
     style Proxy fill:#1a3a5c,color:#fff
     style LLM fill:#5c1a1a,color:#fff
     style V3Service fill:#2d5016,color:#fff
@@ -37,7 +37,7 @@ graph LR
 
 各サービスは Docker Compose 経由（推奨）でコンテナとして、またはベアメタル上のローカルプロセスとして動作します。GPU を使うのは llama-server だけです。それ以外はすべて CPU 上で動きます。
 
-チャットフロントエンドは **atlas-tui**（Bubbletea）です。ネイティブ Go 製のターミナル UI で、`/v1/agent`（ターンごとのチャット SSE）と `/events`（パイプラインペイン向けのグローバルな型付きエンベロープフィード）を消費します。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。パイプラインペインは V3 ステージをライブ表示し、チャットペインはアシスタントの Markdown を glamour でレンダリングします。スラッシュコマンド `/add /diff /commit /run` などがローカルファイルのコンテキストとシェルアウトを処理します。モードを意識した入力（チャット / `!bash` / `/slash`）にヒントドロップダウンが付きます。
+ターミナルインターフェース **atlas-tui**（Bubbletea）は、リリース 4.0 のエンドポイント用の任意のデバッグツールで、このプロキシのクライアントではありません。エンドポイントの `/events` を読み、ステージとイベントを表示します。チャット機能はありません。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
 
 ツールコール + V3 パイプラインを使いたいサードパーティクライアントは `/v1/agent` を直接対象にしてください。`/v1/chat/completions` は llama-server へのパススルーです（§3 を参照）。この契約は [API.md](../../reference/API.md) に記載されています。
 
@@ -77,7 +77,7 @@ Kubernetes で ROCm をサポートするには、`/dev/kfd` と `/dev/dri` の 
 |---------|------|----------|---------|
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推論（CUDA / ROCm / Metal / Vulkan; SYCL はロードマップ — §1.1 を参照）、文法制約付き JSON、セルフ埋め込み、レイヤーごとの残差隠れ状態 |
 | **atlas-proxy** | 8090 | Go | エージェントループ、ツールコールルーティング、ティア分類、`/v1/agent` SSE、`/events` 型付き SSE、`/cancel`。`/v1/chat/completions` は、`max_tokens` のクランプのみを適用して llama-server へ転送します（API.md を参照）。 |
-| **atlas-tui** | (クライアント) | Go | Bubbletea TUI; `/events` と `/v1/agent` の SSE ストリームを消費。 |
+| **atlas-tui** | (クライアント) | Go | リリース 4.0 のエンドポイント用の任意の Bubbletea デバッグツール。エンドポイントの `/events`、`/v1/models`、`/v1/chat/completions` のみを呼び出します。 |
 | **v3-service** | 8070 | Python | V3 パイプラインの HTTP ラッパー（PlanSearch、DivSampling、PR-CoT など） |
 | **geometric-lens** | 8099 | Python (FastAPI) | 内部 `/internal/*` スコアリングサービス: C(x) エネルギースコアリング、G(x) XGBoost 品質予測、ステップごとのスコアリング |
 | **sandbox** | 30820 (ホスト) / 8020 (コンテナ) | Python (FastAPI) | 分離されたコード実行、コンパイル、リント、テスト実行 |
@@ -287,7 +287,7 @@ run-first ゲート自体は1つの指示 `runFirstInstruction` を引用しま�
 
 #### ターミナル契約とセッション予算
 
-すべてのセッションは、1つのエミッタから発せられるちょうど1つのターミナルイベントで終わります。それはレガシーの `summary` を変更せず運び、加算的な `status` — `completed`、`incomplete`、`stopped`、`timed_out`、`failed` — と安定した機械可読な `reason` を伴います。クライアントは、不在の status を `incomplete` として読み、未認識の語はそのまま表示し、完了としては読みません（`clients/tui/internal/app/events.go` の `onDone`、VS Code と JetBrains の拡張機能の `doneOutcome`）。ブローカーの `done`/`stage_end` エンベロープは、`success: true` を主張する代わりに同じ結果を報告します。
+すべてのセッションは、1つのエミッタから発せられるちょうど1つのターミナルイベントで終わります。それはレガシーの `summary` を変更せず運び、加算的な `status` — `completed`、`incomplete`、`stopped`、`timed_out`、`failed` — と安定した機械可読な `reason` を伴います。クライアントは、不在の status を `incomplete` として読み、未認識の語はそのまま表示し、完了としては読みません（VS Code と JetBrains の拡張機能の `doneOutcome`）。ブローカーの `done`/`stage_end` エンベロープは、`success: true` を主張する代わりに同じ結果を報告します。
 
 `completed` 以外のすべてのステータスについて、サーバーはフィールドと同じくその文も所有します。モデル自身の説明が通されるのは、完了ゲートがそれを認可した場合のみです。サマリのない非完了ターミナルには、結果・ディスク上に何かが存在するか・それが有効と示されたかを名指しするサーバー作成のサマリが与えられ、非完了ステータスでエミッタに到達した完了の主張は、周囲を編集するのではなく全面的に差し替えられます。これによりフェーズ 2B が残したギャップが閉じられます: `summary` だけを読むクライアント — `status` が存在する前に書かれたすべてのクライアント — は今、両方を読むクライアントと同じ真実を読みます。
 
@@ -465,18 +465,6 @@ API の契約は [API.md § POST /v3/plan](../../reference/API.md#post-v3plan) �
 
 システムプロンプトのレンダリングは `buildSystemPrompt` で行われます。プランのステップは番号付きリストとしてレンダリングされ、`✓` マーカーは検証ステップにのみ付きます。検証ステップは、検証ゲートが `done` に対して守る「修正の証拠」のステップとして明示されます。（ステップごとの ☐/✓/⚐ グリフは TUI のレンダリングのものです。下記を参照してください。）
 
-##### tui: レンダリング (Go)
-
-`clients/tui/internal/pipelinestate/plan.go` は `PlanView`（モデル上の状態）を定義し、`clients/tui/internal/app/state.go` は `clients/tui/internal/app/events.go` のチャットディスパッチャーに接続された 3 つの `applyPlan*` ハンドラーを定義します:
-
-| イベント | ハンドラー | UI への効果 |
-|---|---|---|
-| `plan_loaded` | `applyPlanLoaded` | `m.plan` を新しいプランに置き換え、全ステップを状態グリフ付きで示す複数行のチャット行を追加します。修正版は `m.plan` を上書きし、Satisfied フラグをリセットします。 |
-| `plan_adherence`（一致） | `applyPlanAdherence` | 一致したステップの `Satisfied` フラグを切り替え、1 行の `✓ s2 satisfied · edit_file (1/3)` を追加します。 |
-| `plan_adherence`（不一致） | `applyPlanAdherence` | **無言** — プラン外のコールは内部状態を更新するだけです。このフィルターがないと、プラン外のコールごとにチャット行が増え、実際の進捗が埋もれてしまいます。 |
-| `plan_revise` | `applyPlanRevise` | 現在のプランに `Revising=true` を設定し、`Plan revising (rev 1): <reason>` を追加します。次の `plan_loaded`（`revision>0`）がそれを置き換えます。 |
-| `v3_plan` | `formatV3StageEvent` | プランナー自身の進捗（`candidate 1 score=0.80`、`plan 1 won`）を `plan` チャット行のメタタグの下にレンダリングします。 |
-
 #### 調整可能な値
 
 `services/proxy/internal/app/plan_gates.go` で定義:
@@ -517,7 +505,6 @@ API の契約は [API.md § POST /v3/plan](../../reference/API.md#post-v3plan) �
 | プロキシのブリッジ | `services/proxy/internal/v3client/client_test.go`。ステージのルーティングは `services/proxy/internal/app/tool_write_v3_bridge_test.go` | SSE の解析、結果が欠けたときのエラー、ステージのルーティング |
 | プロキシのフック | `services/proxy/internal/app/loop_test.go` | 優先ファイルの取得、切り詰めのしきい値、フォールバックの走査、ティアと長さの判定 |
 | プロキシの遵守 | `services/proxy/internal/app/plan_gates_test.go`。システムプロンプトは `services/proxy/internal/app/gates_test.go` | 一致ロジック（ツール名 + パス末尾）、失敗したコールの除外、修正回数の上限、システムプロンプトのレンダリング |
-| TUI のレンダリング | `clients/tui/internal/pipelinestate/plan_test.go`。ハンドラーは `clients/tui/internal/app/state_plan_test.go` | `PlanView` の状態遷移、修正時の plan_loaded による置き換え、プラン外での無言 |
 
 ### 安全制限
 
