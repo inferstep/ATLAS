@@ -5,7 +5,7 @@ Single source of truth for "which models can ATLAS run end-to-end?"
 
 This module owns the model registry. It exposes the stable public API
 (`for_tier`, `tier_for_model`, the Model record's name-compat fields)
-that doctor + tier callers depend on, extending each entry with
+that tier callers depend on, extending each entry with
 download metadata + the critical `lens_status` field that captures the
 key truth surfaced during PC-056 scoping:
 
@@ -98,8 +98,7 @@ class Model:
     # per-model training will populate this with model-specific subdirs.
     lens_artifact_dir: Optional[str] = None
     # PC-056.1: files that must exist in the artifact dir for the
-    # `supported` claim to be honest. doctor.check_tier_match
-    # cross-checks this — registered "supported" + missing files = warn.
+    # `supported` claim to be honest.
     lens_artifact_files: List[str] = field(default_factory=list)
     # Per-file SHA-256 of the published lens artifacts, keyed by filename.
     # Lens .pt files are torch checkpoints — a tampered download would be
@@ -137,7 +136,7 @@ class Model:
     # Files that must exist for the asa_status claim to be honest. Today
     # this is just `ast_edit_steering.gguf`; the list keeps the door
     # open for multi-vector setups (per-layer banks) without a schema
-    # change. doctor cross-checks alongside lens_artifact_files.
+    # change.
     asa_artifact_files: List[str] = field(default_factory=list)
     # Per-file SHA-256 of the published ASA artifacts — same contract as
     # lens_artifact_sha256.
@@ -151,18 +150,12 @@ class Model:
     # are relative to the model gguf).
     asa_artifact_url_base: Optional[str] = None
     notes: str = ""
-    # How the proxy constrains this model's tool-call JSON (ATLAS_GRAMMAR_MODE).
-    # A property of the model, written by the installer, so an install
-    # runs the configuration the model was measured with. "strict" sends the
-    # full tool-call schema as a grammar; "loose" sends plain JSON mode.
-    grammar_mode: str = "strict"
 
     def env_vars(self) -> Dict[str, str]:
         """The .env keys the wizard / installer would write for this model."""
         return {
             "ATLAS_MODEL_FILE": self.model_file,
             "ATLAS_MODEL_NAME": self.model_file.rsplit(".", 1)[0],
-            "ATLAS_GRAMMAR_MODE": self.grammar_mode,
         }
 
     @property
@@ -278,10 +271,6 @@ REGISTRY: List[Model] = [
         asa_status="unverified",
         asa_artifact_files=["ast_edit_steering.gguf"],
         asa_hf_repo="itigges22/atlas-asa-gemma4-12b",
-        # Gemma under the strict schema grammar emits `done` instead of
-        # calling tools (docs/guides/CONFIGURATION.md, ADR 0008); every recorded
-        # gemma measurement ran loose. Not A/B measured against strict.
-        grammar_mode="loose",
         asa_artifact_url_base=(
             "https://huggingface.co/itigges22/atlas-asa-gemma4-12b/"
             "resolve/main/"
@@ -462,11 +451,7 @@ def for_tier(tier_name: str) -> Optional[Model]:
 
 
 def tier_for_model(model_file: str) -> Optional[str]:
-    """Reverse lookup: which tier owns a given gguf filename?
-
-    Used by doctor.check_tier_match for the "you're running a
-    larger-than-recommended model" warning.
-    """
+    """Reverse lookup: which tier owns a given gguf filename?"""
     for m in REGISTRY:
         if m.model_file == model_file:
             return m.tier

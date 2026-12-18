@@ -109,8 +109,6 @@ ensure_default_model_selected() {
         log_info "No model selected — defaulting to ${default_model_display}; edit .env or run \`atlas init\` to change"
         set_env_file_value ATLAS_MODEL_FILE "$default_model_file"
         set_env_file_value ATLAS_MODEL_NAME "$default_model_name"
-        # The registry's grammar_mode of this model; `atlas doctor` warns when .env says strict.
-        set_env_file_value ATLAS_GRAMMAR_MODE loose
         model_file="$default_model_file"
         model_name="$default_model_name"
     elif [[ -z "$model_name" ]]; then
