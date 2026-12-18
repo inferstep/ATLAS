@@ -1413,8 +1413,7 @@ with the real model. Each client reads two files and tells their values.
 stratum (short, medium and long) on the same install. This is level 3 of the
 proof in Part 6, section 6.11 of the 4.0 plan: each night, the real client,
 the real engine and the default model complete one task of each stratum. No
-other check uses the real engine, because the engine image does not start
-without the GPU runtime.
+other check runs a task of the development split with the real engine.
 
 - The tasks come only from the development split: the tag
   `phase0-development-split-v3` of the private held-out repository. The night
@@ -1449,17 +1448,24 @@ without the GPU runtime.
   to the first token was 3 seconds, and the engine reused 12 thousand prompt
   tokens. `?` marks an unknown value. `>99s` and `>9999k` mark a value above
   the cap.
-- The strata records of one run use about 7 MB of disk (measured on
+- The strata records of one run use 7 to 9 MB of disk (four runs, measured on
   2026-12-18).
 
 **The pin rule of llama.cpp.** A pull request that changes `LLAMA_CPP_REV`
 must pass the live client check before it merges:
 
 1. On the development server, build `atlas-llama` from the branch of the pull
-   request with `services/inference/Dockerfile.v31`.
-2. Run the check through a GPU booking, with that image and the `atlas-proxy`
-   image of `dev`.
-3. Give the outcome and the strata part of the status text in the text of the
+   request with `services/inference/Dockerfile.v31`. Give the image the name
+   `localhost/pin/atlas-llama:run`.
+2. Pull the `atlas-proxy` image of `dev`,
+   `ghcr.io/inferstep/atlas-proxy:sha-<commit>`. `<commit>` is the first 7
+   characters of the `dev` commit. Give the image a name with the same pattern
+   and tag: `docker tag ghcr.io/inferstep/atlas-proxy:sha-<commit>
+   localhost/pin/atlas-proxy:run`. The check takes one name pattern for both
+   images.
+3. Run the check through a GPU booking, with the command at the end of this
+   section and `--images 'localhost/pin/{}:run'`.
+4. Give the outcome and the strata part of the status text in the text of the
    pull request.
 
 A failed check stops the merge. No CI check enforces this rule. The ROCm and
