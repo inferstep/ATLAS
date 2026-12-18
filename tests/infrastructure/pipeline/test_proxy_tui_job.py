@@ -22,15 +22,15 @@ fi
 
 
 @pytest.mark.parametrize("breaks, ends, calls", [
-    pytest.param(1, 0, ["mod download", "mod download", "build -o atlas-tui ."],
-                 id="a download that breaks off once is tried again, and the build goes on"),
+    pytest.param(1, 0, ["mod download", "mod download", "mod download", "build -o atlas-tui ."],
+                 id="a download that breaks off once is tried again, the endpoint's modules follow, and the build goes on"),
     pytest.param(2, 1, ["mod download", "mod download"],
                  id="a download that breaks off twice fails the step, and nothing is built after it"),
 ])
 def test_a_download_of_the_tuis_modules_that_breaks_off_is_tried_once_more(tmp_path, breaks, ends, calls):
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8"))
     step = next(step["run"] for step in workflow["jobs"]["proxy-tui-tests"]["steps"] if step.get("name") == "build the TUI")
-    for folder in ("checkout/clients/tui", "bin", "temp"):
+    for folder in ("checkout/clients/tui", "checkout/services/proxy", "bin", "temp"):
         (tmp_path / folder).mkdir(parents=True)
     (tmp_path / "bin" / "go").write_text(GO, encoding="utf-8")
     (tmp_path / "bin" / "go").chmod(0o755)
