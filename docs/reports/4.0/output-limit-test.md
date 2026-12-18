@@ -2,6 +2,7 @@
 
 Registered on 2026-12-18, before the first run. The rule on this page is frozen before the first run. This page holds no result, and no scored run exists.
 Changed on 2026-12-18, before the first run: three points are now exact, the image IDs, the commit order and the reason for 4,096. Each point links to its section: [fixed settings](#fixed-settings), [commands](#commands), [start conditions](#start-conditions), [count before the round](#count-before-the-round) and [part 3, only after Gain](#part-3-only-after-gain). No threshold, seed, task, setting, run order or outcome changed.
+The round ran on 2026-12-18. The [result page](output-limit-test-results.md) gives its outcome.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 

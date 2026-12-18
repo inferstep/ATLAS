@@ -18,7 +18,7 @@ The [claim test of the turn verifier](verifier-claim-test.md) had two trials. 50
 
 The loss of the cut reasoning is an established mechanism.
 The [replay](#result-of-the-replay) sent 30 cut requests again with an output limit of 16,384 tokens. 26 of the 30 replies ended by themselves.
-Its registered rule selects the repair: a higher output limit, with the value 12,288. No test shows yet if this limit gives more final claims or more correct work.
+Its registered rule selects the repair: a higher output limit, with the value 12,288. [Its test](output-limit-test-results.md) gave No result, because one work request of the client asked for another output limit. So no test shows yet if this limit gives more final claims or more correct work.
 
 ## Terms
 
