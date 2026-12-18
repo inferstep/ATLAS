@@ -34,10 +34,13 @@ SESSION_HEADER = (PROFILES / "session-header-2.2.7.txt").read_text(encoding="utf
 TITLE_PROMPT = (PROFILES / "title-2.2.7.txt").read_text(encoding="utf-8")
 # About 4,000 tokens of system prompt, the same for each session, as one client sends it.
 SYSTEM_TEXT = (REPO / ".github/CONTRIBUTING.md").read_text(encoding="utf-8")[:16000]
-# Each tool result is about 1,000 tokens. Each session reads its own part of this file.
-RESULT_TEXT = (REPO / "docs/guides/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+# Each tool result is about 1,000 tokens. Each session reads its own part of these files.
+RESULT_TEXT = "".join((REPO / path).read_text(encoding="utf-8")
+                      for path in ("docs/guides/TROUBLESHOOTING.md", "docs/guides/OPERATIONS.md"))
 RESULT_CHARS = 4000
 SESSION_OFFSETS = {"A": 0, "B": 5 * RESULT_CHARS, "C": 10 * RESULT_CHARS}
+# A session reads at most two results. A shorter text gives session C empty tool results.
+assert len(RESULT_TEXT) >= SESSION_OFFSETS["C"] + 2 * RESULT_CHARS, "the tool result text is too short"
 # --own-chars takes the first characters of these texts. The sessions then have long prompts that differ.
 OWN_TEXT = {"A": (REPO / "docs/guides/CONFIGURATION.md").read_text(encoding="utf-8"),
             "B": (REPO / "docs/guides/SETUP.md").read_text(encoding="utf-8")
