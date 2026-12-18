@@ -5,7 +5,6 @@ No test here reaches docker or the nightly run. The script is started with a pat
 test: `docker`, and a command in the place of the nightly run. Each writes down how it was called and answers from a
 small plan. Every run has a time limit.
 """
-import datetime as dt
 import json
 import os
 import re
@@ -268,16 +267,11 @@ def test_the_arguments_of_the_unit_are_arguments_of_the_script_and_the_key_lies_
     args = nightly.parse(words)
     assert args.tick is True
     assert args.look is False, "the script of the look adds --look itself"
-    assert args.commit is None
     assert args.dir == Path(HOME) / "atlas-nightly"
     assert args.python == f"{HOME}/atlas-nightly/venv/bin/python"
     assert args.status_key == Path(HOME) / ".config" / "atlas-nightly" / "status-app.pem"
     assert args.dir not in args.status_key.parents
-    assert args.smoke_by == ["itigges22"]
-    assert (args.night_hour, args.smokes_a_day) == (8, 6)
-    # The hours for smoke runs, in UTC. The night has its own hour, and it is not one of them.
-    assert args.smoke_hours == frozenset({6, 7})
-    assert args.night_hour not in args.smoke_hours
+    assert args.night_hour == 8
     # The app, by its client id, and the account that writes its statuses. Both are public.
     assert (args.status_app, args.status_writer) == ("Iv23liQAJ0Ousufa05LE", 340202947)
 
@@ -292,14 +286,9 @@ def test_a_look_that_is_told_to_stop_has_the_time_to_stop_the_stack_of_the_run()
     assert in_seconds(one(UNIT, "TimeoutStartSec")) >= (defaults.image_wait_minutes + defaults.limit_minutes) * 60 * 2
 
 
-def test_the_limits_of_the_nightly_run_agree_with_the_session_limit_of_the_stack():
+def test_the_time_limit_of_the_nightly_run_holds_the_start_of_the_stack_and_the_tests():
     defaults = nightly.parse(["--dir", "/not-used"])
-    loop_end = (ROOT / "services" / "proxy" / "internal" / "app" / "loop_end.go").read_text(encoding="utf-8")
-    session_seconds = int(re.search(r"defaultSessionTotalSec = (\d+)", loop_end)[1])
-    assert defaults.task_seconds >= session_seconds + 60
-    # The stack starts, settles, runs three tasks after their 60 s ready wait, and then runs the tests.
-    assert defaults.limit_minutes * 60 >= (defaults.start_seconds + defaults.settle_seconds
-                                          + 3 * (defaults.task_seconds + 60) + defaults.test_seconds)
+    assert defaults.limit_minutes * 60 >= defaults.start_seconds + defaults.test_seconds
 
 
 @pytest.mark.parametrize("path", [UNIT, TIMER, SCRIPT], ids=[UNIT.name, TIMER.name, SCRIPT.name])
@@ -324,10 +313,6 @@ def test_the_gates_page_gives_the_steps_on_the_server_with_the_names_of_the_file
     assert set(re.findall(r"~[\w/.-]*status-app\.pem", steps)) == {key.replace("%h", "~")}
     assert set(re.findall(r"~/atlas-nightly\b(?!/)", steps)) == {folder.replace("%h", "~")}
     assert f"`chmod 600 {key.replace('%h', '~')}`" in steps
-    hours = words[words.index("--smoke-hours") + 1]
-    assert f"(`--smoke-hours {hours}`)" in steps
-    timer = page.split("### The timer", 1)[1].split("### The smoke run of one commit", 1)[0]
-    assert "The unit names the hours 6 and 7. The hours are\n  in UTC, so against a local clock they move by one hour when that clock\n  changes" in timer
     # The tools that the script and the look start by their name are on the path of a user unit, which the page names.
     assert "What a look needs on its path: `docker`, `git` and `openssl`." in steps
     assert "The path of a look is the user unit's own, not the\npath of a login shell" in steps
@@ -346,45 +331,3 @@ def test_no_text_of_the_nightly_run_says_where_the_server_is():
     page = " ".join((ROOT / "docs" / "project" / "gates.md").read_text(encoding="utf-8").split())
     assert "The server is one machine, and it is not always on." in page
     assert "The server is one machine that is not always on, so a night with no status counts neither way." in page
-
-
-def test_with_the_real_script_of_the_run_a_card_that_is_held_with_no_lock_stops_the_usual_stack_once_and_not_at_the_next_look(tmp_path):
-    """The whole way of two looks, with the script of the look and the script of the run as they are.
-
-    A smoke branch waits. The usual stack runs, and a process computes on the card with no lock. The first look
-    says that a run is due; the usual stack is stopped; the look that runs then finds the card held and starts
-    nothing; the usual stack is started again. The second look, in the same hour, says that nothing is due: the
-    usual stack is not stopped and started a second time.
-    """
-    from tests.infrastructure.nightly import test_nightly_run as base
-    from tests.infrastructure.nightly import test_nightly_run_status as status
-
-    with base.a_stand_in_for_github() as github:
-        night = base.Night(tmp_path, github=github.port, left=["c1"], card=["4242, 9000"], smoke_tips=[status.tip("a-change")])
-        github.plan.update(activity={"refs/heads/smoke/a-change": status.by()}, pulls={status.COMMIT: [status.a_pull()]})
-        # The hour of the night is twelve hours from now, so the night is not due.
-        night_hour = str((dt.datetime.now(dt.timezone.utc).hour + 12) % 24)
-        run = ["sh", str(SCRIPT), "run", "atlas", str(tmp_path / "stopped"), "--",
-               *night.command("--tick", "--night-hour", night_hour, "--smoke-by", "a-maintainer", "--smoke-hours", "0-23",
-                              *night.with_the_key())]
-        env = {**night.env(), "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin"}
-        first = subprocess.run(run, env=env, capture_output=True, text=True, timeout=90)
-        docker = [call["args"] for call in night.calls() if call["tool"] == "docker"]
-        second = subprocess.run(run, env=env, capture_output=True, text=True, timeout=90)
-    assert first.returncode == 0, first.stdout + first.stderr
-    assert first.stdout.splitlines() == ["tick: statuses: nothing waits", "tick: the tip of `smoke/a-change` has no result yet",
-                                         "tick: statuses: nothing waits", "tick: nothing is started: the card is in use",
-                                         "nightly_look.sh: the usual stack runs again: 1 container(s) that a look had stopped were started."]
-    # The look that finds a run due asks Docker one thing first: whether the run's own images are there.
-    own = [f"localhost/atlas-nightly/{image}:night" for image in base.nightly.IMAGES.values()]
-    assert docker == [["image", "inspect", "--format", "{{.Id}}", *own],
-                      ["ps", "--quiet", "--filter", "label=com.docker.compose.project=atlas"], ["stop", "c1"], ["start", "c1"]]
-    assert second.returncode == 0, second.stdout + second.stderr
-    assert second.stdout.splitlines()[0] == "tick: statuses: nothing waits"
-    assert re.fullmatch(r"tick: nothing is started: at \S+Z a process held the card with no lock, and the looks of the 60 minutes "
-                        r"after that start nothing", second.stdout.splitlines()[1])
-    # The second look touched neither the usual stack nor the card, and no run was started by either.
-    assert [call["args"] for call in night.calls() if call["tool"] == "docker"] == docker
-    assert [call["tool"] for call in night.calls()].count("nvidia-smi") == 1
-    assert not (tmp_path / "stopped").exists()
-    assert not (night.dir / "reports").exists()

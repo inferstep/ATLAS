@@ -270,11 +270,10 @@ def test_a_change_of_text_that_every_request_carries_is_red_while_the_server_wro
     done = repo.check(base_commit, head_commit, "A pull request with no word about a smoke run.")
     assert done.returncode == 1, done.stdout + done.stderr
     assert f"::error title=smoke result::this pull request changes {what}, which every request to the model carries, {NO_STATUS}" in done.stdout
-    assert "Fix: ask a maintainer for the smoke run of the head commit" in done.stdout
-    assert "pushes that commit to a branch `smoke/<name>`" in done.stdout
-    # The message says how the check turns green when the status has come.
-    assert 'A status that comes later does not start this check again: open this job and choose "Re-run jobs"' in done.stdout
-    assert "after two red smoke runs the change stops and is thought over" in done.stdout
+    assert "Fix: the development server makes no smoke run now, so no status `server/smoke` comes." in done.stdout
+    assert "writes this line into the text of the pull request: \"No smoke run: the server is not available." in done.stdout
+    assert "No night tries the changed text" in done.stdout
+    assert "smoke/" not in done.stdout
     # The statuses of exactly the head commit were asked, at GitHub's own address, with the token of the job.
     assert repo.asked() == [f"https://api.github.com/repos/inferstep/ATLAS/commits/{head_commit}/statuses?per_page=100&page=1"]
     assert GitHub.seen == [(f"/repos/inferstep/ATLAS/commits/{head_commit}/statuses?per_page=100&page=1", f"Bearer {TOKEN}")]
@@ -742,7 +741,9 @@ def test_the_gates_page_has_the_words_of_the_rule():
          "names them."),
         "No text is changed to make the smoke pass. After two red smoke runs the change stops and is thought over.",
         ("When the server is not available, the pull request says so in one line. The change is then not tried with a real "
-         "model before it merges; the first nightly run after the server is back covers it."),
+         "model before it merges. The line says that the first nightly run covers it, but no night tries the changed text "
+         "now."),
+        "The server makes no smoke run now, and it writes no status `server/smoke`.",
         ("The replay tests are no check of such a change: its recordings are written again from the new text, so they "
          "pass."),
         "Not tried with a real model; the first nightly run after the server is back covers this text",

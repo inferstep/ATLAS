@@ -14,9 +14,9 @@ schema of the reply. When such a part has other values than on the base and
 none that the base had, the text of every request changed. A part that no
 request carries any more, and a part that is new in every request, count
 too. Then a session with a real model has to
-show that sessions still run: the smoke run. The development server makes
-it for a commit that a maintainer pushed to a branch `smoke/<name>`, and
-writes its result on that commit as the status `server/smoke`.
+show that sessions still run: the smoke run. Its result is the status
+`server/smoke` on the commit. The development server makes no smoke run
+now, so a maintainer writes the line for a server that is not available.
 
 The check is green when the newest such status on the head commit of the
 pull request is green. It counts only a status that the server's own
@@ -85,13 +85,9 @@ NO_SERVER_LINE = ("No smoke run: the server is not available. Not tried with a r
 # The text of a pull request that was typed in GitHub's web form has CR LF at the end of each line. So a CR may stand
 # before the end of the line.
 NO_SERVER = re.compile("^" + re.escape(NO_SERVER_LINE).replace(re.escape("{mark}"), "([0-9a-f]{12})") + r"[ \t]*\r?$", re.MULTILINE)
-AGAIN = ("A status that comes later does not start this check again: open this job and choose \"Re-run jobs\", or "
-         "edit the text of the pull request")
-HOW = ("Fix: ask a maintainer for the smoke run of the head commit of this pull request. The maintainer reads the "
-       "whole change and pushes that commit to a branch `smoke/<name>`; the development server runs it and writes "
-       f"the status `{STATUS}` on the commit. {AGAIN}. Do not change a text to make the smoke run pass: after two "
-       "red smoke runs the change stops and is thought over. When the server is not available, a maintainer writes "
-       "this line into the text of the pull request: \"" + NO_SERVER_LINE + "\"")
+HOW = (f"Fix: the development server makes no smoke run now, so no status `{STATUS}` comes. A maintainer reads the "
+       "whole change and writes this line into the text of the pull request: \"" + NO_SERVER_LINE + "\" The edit "
+       "starts this check again. No night tries the changed text: the nightly run starts only the model server.")
 FETCH = "the checkout of this job needs the base commit and the head commit (fetch-depth 0)"
 
 
