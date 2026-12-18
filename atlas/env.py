@@ -56,7 +56,6 @@ def _env_int(name: str, default: int) -> int:
 PROXY_URL    = compose_config.service_url("proxy",   values=_ENV)
 LLAMA_URL    = compose_config.service_url("llama",   values=_ENV)
 LENS_URL     = compose_config.service_url("lens",    values=_ENV)
-SANDBOX_URL  = compose_config.service_url("sandbox", values=_ENV)
 V3_URL       = compose_config.service_url("v3",      values=_ENV)
 MODEL_DIR    = os.environ.get("ATLAS_MODELS_DIR")  or _ENV.get("ATLAS_MODELS_DIR", "./models")
 MODEL_FILE   = os.environ.get("ATLAS_MODEL_FILE")  or _ENV.get("ATLAS_MODEL_FILE", "")

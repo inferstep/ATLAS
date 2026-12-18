@@ -79,14 +79,14 @@ def _origin(url: str) -> tuple:
 
 
 # The other names under which the CLI and the bench (atlas/bench/config.py)
-# read an address of the stack, beside the five of compose.service_url.
+# read an address of the stack, beside the four of compose.service_url.
 OTHER_ADDRESS_NAMES = ("ATLAS_RAG_URL", "ATLAS_LLAMA_URL", "LLAMA_EMBED_URL", "LLAMA_URL", "LENS_URL")
 
 
 def _stack_origins(atlas_root: Optional[str]) -> set:
     """The addresses of the stack's own services, read again for each request
     (`atlas lens` sets LLAMA_EMBED_URL while it runs)."""
-    addresses = [compose.service_url(name, atlas_root) for name in ("proxy", "llama", "lens", "sandbox", "v3")]
+    addresses = [compose.service_url(name, atlas_root) for name in ("proxy", "llama", "lens", "v3")]
     addresses += [os.environ.get(name, "") for name in OTHER_ADDRESS_NAMES]
     return {_origin(address) for address in addresses if address}
 
@@ -120,7 +120,7 @@ class _TokenForTheStackOnly(urllib.request.HTTPRedirectHandler):
 
 def install_urllib_opener(atlas_root: Optional[str] = None) -> None:
     """Global opener so every CLI urllib call site (client, doctor,
-    lens, events, runtime, onboard) sends the token to the stack's own
+    lens, events, onboard) sends the token to the stack's own
     services. Requests that set their own Authorization keep it. No-op
     without a token."""
     tok = read_token(atlas_root)

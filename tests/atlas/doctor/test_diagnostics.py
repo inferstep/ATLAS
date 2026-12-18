@@ -60,7 +60,7 @@ def test_recent_logs_hide_the_password_of_a_url(tmp_path, monkeypatch):
 
     logs = diagnostics._recent_logs(str(tmp_path), 50)
 
-    assert set(logs) == {"atlas-proxy", "v3-service", "geometric-lens", "sandbox"}
+    assert set(logs) == {"atlas-endpoint", "v3-service", "geometric-lens"}
     for text in logs.values():
         assert ":example@" not in text
 

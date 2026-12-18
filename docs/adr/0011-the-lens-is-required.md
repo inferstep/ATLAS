@@ -79,9 +79,9 @@ the verdicts `supported` and `uncalibrated`, and the verdicts `drifted`,
 `self-test-failed` and `model-server-unreachable` beside the artifact
 verdicts (`LensStatus` and `probeLensStatus` in `services/proxy/internal/app/lens.go`). The
 `direct_agent` dimension is `blocked` while the lens cannot score
-(`buildDimensions` in `services/proxy/internal/app/lens.go`). `atlas doctor` fails on a
+(`buildDimensions` in `services/proxy/internal/app/lens.go`). `atlas doctor` failed on a
 blocked dimension (`check_status_dimensions` in
-`atlas/commands/doctor.py`). The TUI badge shows a failure and names the
+`atlas/commands/doctor.py`, removed with the 3.x checks of doctor in #1146). The TUI badge shows a failure and names the
 command to run: `atlas doctor`, or `atlas lens build` when artifacts are
 missing (`renderOneBadge` and `badgeActionHint` in
 `clients/tui/internal/app/commands.go`).
