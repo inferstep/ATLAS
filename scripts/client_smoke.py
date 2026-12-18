@@ -24,6 +24,13 @@ Docker and a graphics card that no other run uses. It makes an install in a fold
 `atlas serve`, and connects each client with `atlas connect`. Each client runs in a container without a network, and
 reaches only the endpoint through a recording relay. The command writes DIR/result.json, and each request body of a client
 to DIR/<client>/. It records no header. It exits 1 when a check fails. At the end it removes the install.
+
+With `--strata FILE`, live then runs one task of each stratum, short, medium and long, on the same install: the
+Phase 0 driver scripts/eval/phase0.py, arm B, without the engine door (Part 6, section 6.11, level 3). FILE is a
+JSON object with the keys suite, tasks (a task id for each stratum), grader_image and client_image. The command
+refuses a file that does not fit its suite before it makes the install. For each stratum, result.json gets the
+grade, the median time to the first token and the reused prompt tokens of the requests that the endpoint saved.
+It names a task only by its stratum. The rows and records of the driver are in DIR/strata/<stratum>/.
 """
 
 from __future__ import annotations
@@ -41,11 +48,13 @@ import secrets
 import shutil
 import signal
 import socketserver
+import statistics
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +62,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "eval"))
+from suite import SuiteError, load_suite
+
 PROXY = ROOT / "services" / "proxy"
 PIN = ROOT / "scripts" / "eval" / "phase0-client"
 PACKAGE = "@opencode/cli"
@@ -122,6 +134,13 @@ LIVE_CLIENT_START = (
     f"node --eval '{LIVE_RELAY_WAIT}' "
     f'&& exec timeout --kill-after=10 {CLIENT_SECONDS} "$@"'
 )
+STRATA = ("short", "medium", "long")
+STRATA_KEYS = ("suite", "tasks", "grader_image", "client_image")
+# The seed of each strata run. A Phase 0 round must not use it: docs/project/gates.md, "The live client check".
+STRATA_SEED = 1000
+PHASE0 = ROOT / "scripts" / "eval" / "phase0.py"
+# Where the endpoint container saves the turns, as atlas/commands/record.py reads them.
+SAVED_SESSIONS = "/data/endpoint/.local/share/atlas/sessions"
 
 
 def pinned_version() -> str:
@@ -682,7 +701,149 @@ def run_live_client(
     }
 
 
-def live(settings: Path, images: str, cache: Path, out: Path) -> int:
+def read_strata(path: Path) -> dict:
+    """The strata file, checked against its suite. Each refusal names a key and no task id: the ids stay private."""
+    try:
+        strata = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        strata = None
+    if not isinstance(strata, dict) or not isinstance(strata.get("tasks", {}), dict):
+        sys.exit(
+            "client smoke live: the strata file or its key tasks is not a JSON object"
+        )
+    tasks = strata.get("tasks", {})
+    problems = [
+        f"the strata file has no key {key}" for key in STRATA_KEYS if key not in strata
+    ]
+    problems += [
+        f"the strata file has the unknown key {key}"
+        for key in strata
+        if key not in STRATA_KEYS
+    ]
+    problems += [
+        f"the key tasks has no key {key}" for key in STRATA if key not in tasks
+    ]
+    problems += [
+        f"the key tasks has the unknown key {key}" for key in tasks if key not in STRATA
+    ]
+    if not problems and not Path(strata["suite"]).is_absolute():
+        problems.append("the key suite is not an absolute path")
+    if not problems:
+        try:
+            suite = {
+                task.id: task.metadata["stratum"]
+                for task in load_suite(Path(strata["suite"]))
+            }
+        except SuiteError:
+            sys.exit("client smoke live: the suite of the key suite does not load")
+        for stratum in STRATA:
+            if tasks[stratum] not in suite:
+                problems.append(f"the task of the key {stratum} is not in the suite")
+            elif suite[tasks[stratum]] != stratum:
+                problems.append(
+                    f"the task of the key {stratum} has another stratum in its task.json"
+                )
+    if problems:
+        sys.exit("client smoke live: " + "; ".join(problems))
+    return strata
+
+
+def request_events(sessions: Path, started: float, ended: float) -> list:
+    """The request events that the endpoint saved in the folder `sessions` for requests that started in the time from
+    `started` to `ended`. As atlas record does, the reader skips a last line that no newline ends."""
+    turns = [
+        json.loads(line)
+        for record in sorted(sessions.glob("*/record"))
+        for line in record.read_text(encoding="utf-8").split("\n")[:-1]
+    ]
+    events = [event["payload"] for turn in turns for event in turn["events"]]
+    return [
+        event
+        for event in events
+        if event["record_type"] == "request"
+        and started <= event["span"]["started_at"] <= ended
+    ]
+
+
+def saved_requests(install: Path, started: float, ended: float) -> list:
+    """The request events that the endpoint of the install saved in that time. A copy of the sessions folder is read,
+    as atlas record does in the folder of an install."""
+    with tempfile.TemporaryDirectory(prefix="client-live-record-") as copy:
+        try:
+            output_of(install, *COMPOSE, "cp", f"atlas-endpoint:{SAVED_SESSIONS}", copy)
+        except subprocess.CalledProcessError:
+            return []  # The endpoint makes the folder when it saves its first turn.
+        return request_events(Path(copy) / "sessions", started, ended)
+
+
+def stratum_result(row: dict, requests: list) -> dict:
+    """The part of one stratum in result.json, from the row of its run and the saved request events. It names no task."""
+    first_token = [
+        event["first_token_ms"] for event in requests if "first_token_ms" in event
+    ]
+    reused = None
+    if requests and all("reused_prompt_tokens" in event for event in requests):
+        reused = sum(event["reused_prompt_tokens"] for event in requests)
+    failures = []
+    if row.get("status") != "ok":
+        failures.append("The run has no row with the status ok.")
+    if row.get("grade") != "pass":
+        failures.append("The run did not deliver.")
+    if not requests:
+        failures.append("The endpoint saved no request of the run.")
+    if not first_token:
+        failures.append("No saved request has the time to the first token.")
+    if reused is None:
+        failures.append("A saved request has no count of reused prompt tokens.")
+    return {
+        "delivered": row.get("grade") == "pass",
+        **{name: row.get(name) for name in ("status", "stop", "calls", "wall_s")},
+        "requests": len(requests),
+        "first_token_ms": statistics.median(first_token) if first_token else None,
+        "reused_prompt_tokens": reused,
+        "outcome": "failed" if failures else "passed",
+        "failures": failures,
+    }
+
+
+def run_stratum(
+    stratum: str, strata: dict, served: dict, install: Path, out: Path
+) -> dict:
+    """Run the task of one stratum with the Phase 0 driver through the endpoint of the install.
+    The key goes to the driver only in its environment."""
+    folder = out / "strata" / stratum
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        sys.executable, str(PHASE0), strata["suite"], "--arm", "B", "--no-engine-door",
+        "--seeds", str(STRATA_SEED), "--tasks", strata["tasks"][stratum], "--out", str(folder),
+        "--grader-image", strata["grader_image"], "--client-image", strata["client_image"],
+        "--engine-url", f"http://127.0.0.1:{LIVE_ENGINE_PORT}",
+        # The driver adds the route /v1/chat/completions to this address.
+        "--endpoint-url", served["base_url"].removesuffix("/v1"),
+    ]  # fmt: skip
+    key = Path(served["key_file"]).read_text(encoding="ascii").strip()
+    started = time.time()
+    # The output of the driver names the task, so it goes to a file beside the records and not to result.json.
+    with open(folder.parent / f"{stratum}.log", "w", encoding="utf-8") as log:
+        subprocess.run(
+            command,
+            env={**os.environ, "PHASE0_API_KEY": key},
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    ended = time.time()
+    rows = folder / "runs.jsonl"
+    lines = rows.read_text(encoding="utf-8").splitlines() if rows.is_file() else []
+    return stratum_result(
+        json.loads(lines[-1]) if lines else {}, saved_requests(install, started, ended)
+    )
+
+
+def live(
+    settings: Path, images: str, cache: Path, out: Path, strata_file: Path | None = None
+) -> int:
+    strata = read_strata(strata_file) if strata_file else None
     # The end of a GPU booking sends SIGTERM. The exit runs the clean-up below, so the stack does not stay on the card.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     install = Path(tempfile.mkdtemp(prefix="client-live-"))
@@ -707,12 +868,18 @@ def live(settings: Path, images: str, cache: Path, out: Path) -> int:
                 cache,
                 out / client.name,
             )
+        if strata:
+            result["strata"] = {
+                stratum: run_stratum(stratum, strata, served, install, out)
+                for stratum in STRATA
+            }
     finally:
         output_of(install, *COMPOSE, "down", "--volumes")
         shutil.rmtree(install)
     outcomes = [
         result["refusal_without_key"],
         *(client["outcome"] for client in result["clients"].values()),
+        *(stratum["outcome"] for stratum in result.get("strata", {}).values()),
     ]
     passed = all(outcome == "passed" for outcome in outcomes)
     result["outcome"] = "passed" if passed else "failed"
@@ -853,11 +1020,16 @@ def main(argv: list | None = None) -> int:
         required=True,
         help="a new folder for the result and the request bodies",
     )
+    live_runner.add_argument(
+        "--strata",
+        type=Path,
+        help="a JSON file with a task of each stratum: run each with the Phase 0 driver after the clients",
+    )
     args = parser.parse_args(argv)
     if args.command == "run":
         return run(args.release, args.out)
     if args.command == "live":
-        return live(args.settings, args.images, args.cache, args.out)
+        return live(args.settings, args.images, args.cache, args.out, args.strata)
     repo, token = (
         os.environ.get("GITHUB_REPOSITORY", ""),
         os.environ.get("GITHUB_TOKEN", ""),
