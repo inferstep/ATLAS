@@ -230,7 +230,7 @@ func TestViewHeightMatchesTerminal(t *testing.T) {
 
 // Each pane's snapshot holds the screen rows and columns its text fills, so
 // the mouse finds the pane, and the pane's title is on the row just above. A
-// hidden pane has no snapshot and the notes take its rows. The frame is
+// hidden pane has no snapshot, and the other panes share its rows. The frame is
 // 120x40 with two stages: the header is row 0, and the input box, titled
 // "Command", is the last six rows.
 func TestPaneSnapshotsMatchTheFrame(t *testing.T) {

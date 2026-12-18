@@ -25,8 +25,7 @@ STEPS = [
     ("/help", "/help\r", r"Ctrl\+C / Ctrl\+D"),
     ("/hide", "/hide events\r", r"."),
     ("/show", "/show all\r", r"."),
-    # One help fits in the notes pane. With two, PgUp and PgDn have rows to scroll, so they repaint
-    # without the blink of the cursor, which does not always come.
+    # The help is longer than the notes pane at 160x45 after /show all, so PgUp and PgDn have rows to scroll.
     ("/help again", "/help\r", r"."),
     # Tab moves PgUp and PgDn to the notes, which hold the help text. Its title shows the keys.
     ("tab", "\t", r"Notes · PgUp/PgDn"),
