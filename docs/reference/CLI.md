@@ -273,6 +273,7 @@ If your terminal handles selection itself, you can also:
 | `/copy [N]` | Copy the last N lines of the Events pane (default 1) to the clipboard: a native clipboard tool first (`wl-copy`/`xclip`/`xsel`/`pbcopy`), the OSC52 escape when there is none (covers SSH) |
 | `/mouse on\|off` | Turn mouse capture on or off (off lets the terminal select text) |
 | `/demo [short\|medium\|long]` | Leave the main screen for the raw demo (default `medium`). The demo reads the model name from `/v1/models`, sends one prompt to `/v1/chat/completions` and shows the reply in one pane. `PgUp`/`PgDn` and the mouse wheel scroll it; `q`, `Esc` or `Ctrl+C` exits. |
+| `/record [SESSION]` | Show the saved turns of the newest session, or of SESSION, in the Notes pane (see [Read the saved turns in the terminal interface](#read-the-saved-turns-in-the-terminal-interface)). It runs `atlas record --json`, so the `atlas` command must be on `PATH`. It waits at most 10 s for an answer. |
 | `/quit` (or `/exit`) | Exit |
 
 ---
@@ -287,8 +288,9 @@ its duration and a one-line detail.
 
 ### Notes
 
-The answers to your commands: the help, the result of `/copy`, an unknown
-command, and the note about `atlas connect`.
+The answers to your commands: the help, the saved turns of `/record`, the
+answers of `/hide`, `/show`, `/mouse` and `/demo`, an unknown command, and the
+note about `atlas connect`. `/copy` shows its result in the header.
 
 ### Events
 
