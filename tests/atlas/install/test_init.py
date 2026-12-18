@@ -1034,15 +1034,12 @@ def test_dry_run_with_a_loose_secrets_dir_and_no_yes_is_refused_before_the_dry_r
 
 def test_the_service_token_is_made_0600_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch, capsys):
     """The file gets its mode when it is made, so a chmod that fails afterwards changes nothing."""
-    keys = atlas_root / "secrets" / "service-token"
-    real_chmod = os.chmod
+    token = atlas_root / "secrets" / "service-token"
 
-    def chmod(path, mode, *args, **kwargs):
-        if os.fspath(path) == str(keys):
-            raise PermissionError(1, "Operation not permitted", os.fspath(path))
-        return real_chmod(path, mode, *args, **kwargs)
+    def refused_fchmod(fd, mode):
+        raise PermissionError(1, "Operation not permitted")
 
-    monkeypatch.setattr(os, "chmod", chmod)
+    monkeypatch.setattr(os, "fchmod", refused_fchmod)
     old_umask = os.umask(0)  # with no umask, only the mode given at creation keeps the file private
     try:
         rc = init.main(["--yes", "--skip-download", "--no-color"])
@@ -1050,8 +1047,8 @@ def test_the_service_token_is_made_0600_where_the_filesystem_refuses_chmod(atlas
         os.umask(old_umask)
 
     assert rc == 0
-    assert oct(stat.S_IMODE(keys.stat().st_mode)) == "0o600"
-    assert f"Wrote {keys} (mode 0600)" in capsys.readouterr().out
+    assert oct(stat.S_IMODE(token.stat().st_mode)) == "0o600"
+    assert f"Wrote {token} (mode 0600)" in capsys.readouterr().out
 
 
 def test_a_missing_secrets_dir_is_made_0700_where_the_filesystem_refuses_chmod(atlas_root, monkeypatch):
