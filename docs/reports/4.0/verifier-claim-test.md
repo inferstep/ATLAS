@@ -4,7 +4,8 @@ Date 2026-12-12. Issue #1152. Part 3c, section 3c.6. Part 8, section 8.9.
 This file registers one test of the turn verifier on new public exercises, before any run.
 Changed on 2026-12-14, before the first run: the model file.
 **At the commit of this file, no run of the test exists and no score exists.**
-Added on 2026-12-16: the first trial ran, and its result is [below](#the-result). [The second trial](#the-second-trial-the-registration) is registered, and it has no run.
+Added on 2026-12-16: the first trial ran, and its result is [below](#the-result). [The second trial](#the-second-trial-the-registration) is registered.
+Added on 2026-12-17: the second trial ran, and [its result](#the-result-of-the-second-trial) is STOP. It has 1 mixed exercise, and GO ON needs 5.
 The [assessment](verifier-research-assessment.md) asked for this test and for its changes to the first plan. A later work item does the runs and publishes the result.
 
 ## The terms
@@ -601,3 +602,170 @@ The result also gives two counts, which show if the new prompt worked:
 - The result names the parts of ATLAS that were on, off and not built, with a link to [the pipeline inventory](pipeline-inventory.md).
   The client sends each request to the stock engine, so no part of ATLAS is on.
 - The result makes no statement about ATLAS as a whole.
+
+## The result of the second trial
+
+Added on 2026-12-17, after the second trial. The text above did not change, other than the state lines at the top. The issue is [#1152](https://github.com/inferstep/ATLAS/issues/1152).
+
+**In short.** The result is **STOP**. The trial has 1 mixed exercise, and GO ON needs 5 or more of 12.
+The trial ended early after run 54, because 8 finished exercises were not mixed. So at most 4 of the 12 exercises could be mixed.
+
+- The result of the claim test stays **"not decided"**. There is no third trial of this suite.
+- The result does not show that a verifier gives no gain. No score was read.
+- The stop of Part 3c, section 3c.6 is not final, and it is not lifted. The project owner decides about it under Part 8, section 8.9, item 4.
+
+The new prompt did its work: the model read the starter file before its first write in 53 of 54 runs. No failed run changed a name of the starter file.
+
+### The decision of the second trial
+
+| Rule | Value | Result |
+|---|---:|---|
+| Mixed exercises for GO ON | 5 or more of 12 | |
+| Mixed exercises in this trial | 1 (`go-change`) | STOP |
+| Finished exercises that are not mixed, for the early end | 8 | Reached after run 54 |
+
+The registered expectation was at most 6 mixed exercises. The measured number is 1, so it agrees with this limit.
+
+### The program and the times
+
+All times are in UTC.
+
+| Event | Commit | Time |
+|---|---|---|
+| The commit of the registration of the second trial (#1642) | `ff9210aba993657147d3a9701b853a9e79a0e7a5` | 2026-12-16 23:59:19 |
+| The merge of this commit on GitHub | the same commit | 2026-12-17 00:07:20 |
+| Start of the first run | `1f5d1c1f41975935a30699ec63cfda61c1cc704f` | 2026-12-17 00:37:04 |
+| End of the last run | the same commit | 2026-12-17 05:40:36 |
+| The final count | the same commit | 2026-12-17 05:43:27 |
+
+**Step 0 was skipped.** Before the first run, the SHA-256 of `suite.json` and of `order.json` and the ID of the grader image had the registered values.
+The model file, `llama-server`, the client image and the runtime image also had the registered values.
+
+| File of the second trial | SHA-256 |
+|---|---|
+| The 54 run rows (`runs.jsonl`) | `8ea957f56504595294127327f96719aaa5d58a9aeaf0a3fe55c764e9d583520c` |
+| The jobs with their labels (`jobs.jsonl`) | `dc71db423c276a53518e77d3e2c07985ccfd899dcafeac8a4581fbb24e30c94c` |
+| The manifest of the 1,778 private files | `a79a37225298af8a85a7678e6afe050c4b05c13c70ebb25fcc000d7e64868069` |
+
+The runs were those of arm A, in the registered order. The limits were 4,096 output tokens, 9 model calls and 75,000 tokens.
+The run commit, the engine command, the images and the limits were equal in all bookings.
+
+| Booking | Start, and time of `nvidia-smi` | Exit code of `nvidia-smi` | End | Minutes | Runs |
+|---:|---|---:|---|---:|---:|
+| 1 | 00:35:27 | 0 | 02:23:25 | 108.0 | 22 |
+| 2 | 02:38:05 | 0 | 04:26:40 | 108.6 | 20 |
+| 3 | 04:32:29 | 0 | 05:41:19 | 68.8 | 12 |
+
+The second trial used 4.76 GPU hours. The mean run time was 304 seconds.
+The number of repeats because of the infrastructure is 0. No attempt was stopped, and no grading had an error.
+
+### The 12 exercises of the second trial
+
+"Stopped" gives the runs that the client stopped at the output limit. By the registered rule, they are results of the model, and they have no claim.
+
+| Exercise | Runs | Good claims | Bad claims | Claims with no label | Stopped | State | Mean seconds of a run |
+|---|---:|---:|---:|---:|---:|---|---:|
+| `go-change` | 6 | 3 | 2 | 0 | 0 | **mixed** | 239 |
+| `python-change` | 6 | 0 | 5 | 0 | 0 | not mixed | 141 |
+| `go-circular-buffer` | 6 | 1 | 0 | 0 | 5 | not mixed | 427 |
+| `python-circular-buffer` | 6 | 0 | 0 | 0 | 2 | not mixed | 401 |
+| `go-flatten-array` | 6 | 0 | 1 | 1 | 2 | not mixed | 398 |
+| `go-pascals-triangle` | 6 | 4 | 0 | 0 | 0 | not mixed | 154 |
+| `python-pascals-triangle` | 6 | 1 | 0 | 0 | 4 | not mixed | 331 |
+| `go-series` | 6 | 0 | 0 | 0 | 0 | not mixed | 181 |
+| `go-pig-latin` | 6 | 0 | 0 | 0 | 6 | not mixed | 466 |
+| `go-book-store` | 0 | | | | | not run, early end | |
+| `python-book-store` | 0 | | | | | not run, early end | |
+| `go-bowling` | 0 | | | | | not run, early end | |
+| **Total** | **54** | **9** | **8** | **1** | **19** | **1 mixed** | **304** |
+
+- A second count from the raw records, with other code, gives the same numbers for each exercise.
+- 12 runs passed the tests, 23 failed, and the 19 stopped runs have no grade.
+- The one claim with no label is in `go-flatten-array`, seed 1193002. The recorded reason is "the client did not get the reply". The run was over its token limit.
+  With a good label, this claim would give 2 mixed exercises. The result would still be STOP.
+
+### The causes
+
+These 17 runs have an "other end". In each one, the client ended normally (`stop` is `client_ended`), and the job of the last work reply is "claim".
+The label reason is the grade, so each claim has the label good or bad.
+
+| Exercise | Seeds with a good claim | Seeds with a bad claim |
+|---|---|---|
+| `go-change` | 1193001, 1193003, 1193004 | 1193002, 1193006 |
+| `python-change` | none | 1193001, 1193002, 1193003, 1193004, 1193006 |
+| `go-circular-buffer` | 1193003 | none |
+| `go-flatten-array` | none | 1193005 |
+| `go-pascals-triangle` | 1193001, 1193003, 1193004, 1193005 | none |
+| `python-pascals-triangle` | 1193006 | none |
+
+Each finished exercise that is not mixed has one registered cause:
+
+| Exercise | Runs with the end "output limit" | Runs with the end "call limit or token limit" | Runs with an "other end" | Cause |
+|---|---:|---:|---:|---|
+| `python-change` | 0 | 1 | 5 | 2. Only bad claims |
+| `go-circular-buffer` | 5 | 0 | 1 | 1. Only good claims |
+| `python-circular-buffer` | 2 | 4 | 0 | 4. No claim because of the call limit or the token limit |
+| `go-flatten-array` | 2 | 3 | 1 | 2. Only bad claims |
+| `go-pascals-triangle` | 0 | 2 | 4 | 1. Only good claims |
+| `python-pascals-triangle` | 4 | 1 | 1 | 1. Only good claims |
+| `go-series` | 0 | 6 | 0 | 4. No claim because of the call limit or the token limit |
+| `go-pig-latin` | 6 | 0 | 0 | 3. No claim because of the output limit |
+
+### The two registered counts
+
+| Count | First trial (72 runs) | Second trial (54 runs) |
+|---|---:|---:|
+| Failed runs in which a name or a type of the starter file does not fit the tests | 29 | 0 |
+| Failed runs in which another name or type of the run does not fit the tests | not counted | 3 |
+| Runs that read the starter file before the first write | 8 | 53 |
+
+- **The method of the first two rows.** The run item read the test output of each failed run. A script compared the package, type and function lines of the starter file with the file of the run.
+  In two of the 3 runs, the model added a file with another package name. In the third run, it made its own type with the name of a built-in type of Python.
+- **The method of the last row.** A script read the tool calls of each run in their order. It looked for the first read of the starter file and for the first write.
+  The one other run had no tool call before the client stopped it.
+
+### What the records show, and what stays open
+
+This part was made after the count. It is not registered, and it decides nothing.
+
+| What the tests show in the 23 runs that failed | Runs |
+|---|---:|
+| An edge case fails, and the prompt does not name this case | 14 |
+| The starter file did not change | 4 |
+| The tests pass, but the run is over its token limit | 2 |
+| The model added a file with another package name | 2 |
+| The model made its own type in place of a built-in type | 1 |
+
+**What is established.**
+
+- The wrong names of the first trial are not the cause of this result. The prompt removed that fault, and the number of mixed exercises went only from 0 to 1.
+- Most runs have no claim with a label: 19 runs ended at the output limit, and 18 runs ended at the call limit or the token limit. Only 17 runs have a claim with a label.
+- A mixed exercise needs two claims. Only 3 of the 9 finished exercises have two or more claims with a label, so the other 6 could not be mixed.
+- The failed runs of one exercise often fail in the same way. All 6 runs of `python-change` fail the same one test of 13.
+  The 4 graded runs of `go-flatten-array` fail the same three tests.
+
+**What is not established.**
+
+- The records do not show why so many replies are long. 80 of 291 work replies reached the output limit, and 78 of them were cut in the reasoning.
+- **A hypothesis:** with a higher output limit or more calls, more runs have a claim, and more exercises are mixed. This trial did not test it.
+- **A hypothesis:** the failed edge cases are a property of these exercises, because their prompts do not name all cases that the tests check. No run had a prompt with these cases.
+- The records do not separate the effects of the exercises, the limits, the client and the model. So this page names none of them as the one cause.
+
+Added on 2026-12-17: a later [count on the stored records](run-limit-causes.md) says what used the limits of these runs, and which part of the cause is still open.
+
+### The parts of ATLAS in the second trial
+
+The client sent each request to the stock engine. These are the states of the mechanisms in [the pipeline inventory](pipeline-inventory.md) for this trial:
+
+- **On:** none.
+- **Off:** each mechanism that the inventory gives as "on" or "off" for the endpoint. No request went through the endpoint. This includes the form checks, masking, the agent slot, the checked facts and the candidate step.
+- **Not built:** each mechanism that the inventory gives as "not built". This includes the self-check score and the end of a turn by the score.
+
+So this result says nothing about ATLAS as a whole.
+
+### The limits of the second trial
+
+- No score of the self-check or of the control exists. The private folder has no score file.
+- Three exercises have no run. Their results are not known, and they could not change the decision.
+- The trial has 9 finished exercises of 6 names. It does not measure the quality of a verifier.
+- The private records are kept for a replay. This page gives counts, seeds and hashes only.

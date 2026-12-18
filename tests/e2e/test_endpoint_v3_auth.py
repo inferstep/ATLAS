@@ -30,14 +30,7 @@ from atlas.endpoint_key import key_path, read_key, write_key
 
 from .conftest import REPO, SERVICE_TOKEN, free_port, wait_for_port
 
-ENDPOINT_BINARY = os.environ.get("ATLAS_ENDPOINT_BINARY", "/tmp/test-atlas-endpoint")
 RECORDED_REQUEST = REPO / "tests" / "conformance" / "opencode" / "2.2.7-failed-runs" / "17.json"
-
-pytestmark = pytest.mark.skipif(
-    not os.access(ENDPOINT_BINARY, os.X_OK),
-    reason=f"atlas-endpoint binary not available at {ENDPOINT_BINARY} "
-           f"— run `cd services/proxy && go build -o {ENDPOINT_BINARY} ./cmd/atlas-endpoint` first",
-)
 
 # The first reply of the model. Its append line has no closing bracket.
 MODEL_CODE = (
@@ -185,7 +178,7 @@ def _running_v3_service(log_path, engine_port: int, token_file):
 
 
 @contextmanager
-def _running_endpoint(install, log_path, engine_port: int, v3_port: int, token_file):
+def _running_endpoint(endpoint_binary, install, log_path, engine_port: int, v3_port: int, token_file):
     port = free_port()
     env = {
         "HOME": str(install),
@@ -201,7 +194,7 @@ def _running_endpoint(install, log_path, engine_port: int, v3_port: int, token_f
         "ATLAS_V3_REPAIRS": "0",
     }
     with open(log_path, "wb") as log:
-        proc = subprocess.Popen([ENDPOINT_BINARY], env=env, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen([endpoint_binary], env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         wait_for_port(port)
         yield port
@@ -233,7 +226,7 @@ def _post_chat(port: int, client_key: str, payload: dict) -> tuple[int, str]:
         conn.close()
 
 
-def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path, service_token_file):
+def test_matching_service_token_reaches_v3_and_delivers_replacement(endpoint_binary, tmp_path, service_token_file):
     write_key(key_path(tmp_path))
     client_key = read_key(key_path(tmp_path))
     endpoint_log = tmp_path / "endpoint.log"
@@ -242,7 +235,7 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path, se
     with (
         _running_http_server(_FakeEngineHandler) as engine,
         _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
-        _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file) as ep_port,
+        _running_endpoint(endpoint_binary, tmp_path, endpoint_log, engine.server_port, v3_port, service_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
 
@@ -269,7 +262,7 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(tmp_path, se
 
 @pytest.mark.parametrize("endpoint_token_mode", ["mismatched", "absent"])
 def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(
-    tmp_path, service_token_file, endpoint_token_mode,
+    endpoint_binary, tmp_path, service_token_file, endpoint_token_mode,
 ):
     wrong_token = "atlas-st-e2e-wrong-" + secrets.token_urlsafe(16)
     if endpoint_token_mode == "mismatched":
@@ -287,7 +280,7 @@ def test_mismatched_or_absent_service_token_gets_401_and_fails_soft(
     with (
         _running_http_server(_FakeEngineHandler) as engine,
         _running_v3_service(v3_log, engine.server_port, service_token_file) as v3_port,
-        _running_endpoint(tmp_path, endpoint_log, engine.server_port, v3_port, endpoint_token_file) as ep_port,
+        _running_endpoint(endpoint_binary, tmp_path, endpoint_log, engine.server_port, v3_port, endpoint_token_file) as ep_port,
     ):
         status, body = _post_chat(ep_port, client_key, _recorded_chat_payload())
 

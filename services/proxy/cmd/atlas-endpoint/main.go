@@ -61,7 +61,6 @@ func run() error {
 		EngineKey:         serviceToken,
 		FormChecks:        true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
 		LoopChecks:        false, // #1142: the check failed its frozen rule.
-		ReasoningLoops:    false, // #1142: off until its second test has a result (docs/reports/4.0/reasoning-loop-check-second-round.md).
 		Masking:           true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
 		OutputTokens:      4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
@@ -71,7 +70,8 @@ func run() error {
 		V3Key:             serviceToken,
 		V3Limits:          candidates.limits,
 		EngineSlots:       engineSlots,
-		AgentSlot:         true, // GF-762: on, the agent turns stay on slot 0 and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
+		AgentSlot:         true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
+		SessionSlots:      true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
 	}
 
 	// Routes.

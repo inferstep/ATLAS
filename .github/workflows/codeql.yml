@@ -146,7 +146,7 @@ jobs:
 
       - name: init codeql (java-kotlin)
         if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           languages: java-kotlin
           build-mode: manual
@@ -154,7 +154,7 @@ jobs:
 
       - name: init codeql (${{ matrix.language }})
         if: matrix.language != 'java-kotlin'
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           languages: ${{ matrix.language }}
           # security-and-quality runs the broader pack — catches both
@@ -232,7 +232,7 @@ jobs:
 
       - name: analyze
         if: steps.kotlin.outputs.run != 'false'
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
 

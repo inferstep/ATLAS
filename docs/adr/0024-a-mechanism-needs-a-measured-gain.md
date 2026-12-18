@@ -31,7 +31,9 @@ the verifier.
    accepted configuration, not against the bare engine.
 3. The written result is one of four:
    - Gain: the primary measure passes its test, and delivery is not below. The mechanism joins the
-     accepted configuration.
+     accepted configuration. When the compute of the two arms is not equal, the outcome Gain also
+     has the condition in
+     [the registered run rules](../../scripts/eval/README.md#registered-run-rules).
    - Harm: delivery is below by the registered test, and the mechanism acted in four or more tasks,
      in delivered or undelivered runs. This is a negative result. Its cause is searched, as
      described below.

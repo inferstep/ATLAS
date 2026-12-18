@@ -12,6 +12,7 @@ in this folder tells the rules of a run and the form of the records.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import fcntl
 import hashlib
 import http.client
@@ -31,13 +32,20 @@ sys.path.insert(0, str(HERE))
 
 from driver import refused, select
 from grading import FAIL, PASS, build_workspace, check_controls, copy_to_grade, resolve_image
-from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer
+from phase0_relay import CALL_LIMIT, ENGINE_CALL, OPEN, TOKEN_LIMIT, EngineDoor, Relay, RelayServer, gpu_seconds
 from run_context import driver_identity
 from suite import SuiteError, load_suite, suite_digest
 
 KEY_ENV = "PHASE0_API_KEY"  # the key of the engine or the endpoint, if it needs one
 CLIENT_PORT = 8080          # where forward.js listens in the client container
 UNVERIFIED = "unverified"   # the grade of a run that the harness could not measure
+# --generated-token-budget: size group -> the limits of a run. docs/reports/4.0/generated-token-budget.md
+# gives the rule for these values.
+GENERATED_TOKEN_LIMITS = {
+    "short": {"limit_calls": 36, "limit_tokens": 13_000},
+    "medium": {"limit_calls": 64, "limit_tokens": 16_000},
+    "long": {"limit_calls": 120, "limit_tokens": 25_000},
+}
 
 
 def main(argv=None, docker=subprocess.run) -> int:
@@ -47,6 +55,11 @@ def main(argv=None, docker=subprocess.run) -> int:
     except SuiteError as e:
         return 2 if refused([str(e)]) else 0
     context, problems = run_context(args, docker)
+    if args.generated_token_budget:
+        problems += [f"task {t.id} has the stratum {t.metadata['stratum']!r}, and --generated-token-budget needs one of "
+                     f"{', '.join(GENERATED_TOKEN_LIMITS)}" for t in tasks
+                     if t.metadata["stratum"] not in GENERATED_TOKEN_LIMITS]
+        tasks = [dataclasses.replace(t, **GENERATED_TOKEN_LIMITS.get(t.metadata["stratum"], {})) for t in tasks]
     # A run id is a file name and the name of a folder that the command removes.
     problems += [f"task id {t.id!r} is not one folder name" for t in tasks
                  if Path(t.id).name != t.id or t.id in ("", "..")]
@@ -163,6 +176,7 @@ def run_context(args, docker) -> tuple:
         problems.append(f"docker cannot resolve the client image {args.client_image!r}")
     context = {"arm": args.arm, "upstream": upstream, "engine": args.engine_url, "model": args.model,
                "context_tokens": args.context_tokens, "output_tokens": args.output_tokens,
+               "budget": "generated_tokens" if args.generated_token_budget else "all_tokens",
                "suite_sha256": suite_digest(Path(args.suite)),
                "grader_image": {"ref": args.grader_image, "id": grader_id},
                "client_image": {"ref": args.client_image, "id": client_id},
@@ -178,7 +192,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     key = os.environ.get(KEY_ENV, "")
     relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
                   lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
-                  engine_url="" if args.arm == "A" else args.engine_url)
+                  engine_url="" if args.arm == "A" else args.engine_url,
+                  generated_only=args.generated_token_budget)
     started = time.time()
     exits, error = [], ""
     try:
@@ -220,7 +235,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     without_usage, upstream_errors, fault = count_faults(admitted)
     error = error or fault
     # "check" is what the check said of the final work folder. "grade" is a pass only for a delivered run.
-    grade, grade_reason = delivery(final, error, relay.tokens, task, len(exits))
+    grade, grade_reason = delivery(final, error, relay.budget_tokens, task, len(exits))
     return {"run": run_id, "task": task.id, "kind": task.kind, "lang": task.lang, **task.metadata, "seed": seed,
             "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
             "wall_s": round(time.time() - started, 1),
@@ -229,6 +244,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "limit_calls": task.limit_calls, "limit_tokens": task.limit_tokens,
             "calls": relay.calls, "tokens": relay.tokens,
             "prompt_tokens": sum(r.get("prompt_tokens") or 0 for r in admitted),
+            "generated_tokens": sum(r.get("completion_tokens") or 0 for r in admitted),
+            "gpu_s": gpu_seconds(admitted),
             "requests": len(relay.records), "side_calls": sum(r["kind"] == "side" for r in admitted),
             "engine_calls": sum(r["kind"] == ENGINE_CALL for r in admitted),
             "refused_requests": len(relay.records) - len(admitted),
@@ -402,6 +419,9 @@ def parse_args(argv):
     ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
     ap.add_argument("--engine-door", default="",
                     help="arm B or C: HOST:PORT where the relay listens; the endpoint must use it as its engine")
+    ap.add_argument("--generated-token-budget", action="store_true",
+                    help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "
+                         "for the stratum of each task in place of the limits in its task.json")
     ap.add_argument("--tasks", default="", help="comma-separated task ids; default all")
     ap.add_argument("--model", default="default", help="the model name that the client sends")
     ap.add_argument("--context-tokens", type=int, default=32768, help="the context limit in the client configuration")

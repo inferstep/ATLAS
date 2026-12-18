@@ -266,6 +266,40 @@ No task was selected or changed because of its number of failed client checks.
 
 The cap for this work was 6 GPU hours. The total under [Resource use](#resource-use) does not include these bookings.
 
+## Names of hidden checks that a session saw
+
+This section records an event of 17 December 2026 and its consequences. The description of the event is the statement of the session that did it, the lead session.
+
+- The lead session investigated stored runs of the [Level 1 check](4.0/level-1-check-results.md) (both arms) and of the [count on the 12 new tasks](4.0/candidate-path-v1.md#result-of-the-count).
+- One of its scripts printed the record fields `grade_reason` and `check_reason`. These fields hold the name of the hidden check that failed.
+- The script printed no test text and no task text.
+- All these tasks are in the development split. The lead session read no task of the confirmation split.
+- The lead session wrote the research items that follow the investigation after it saw the names. The items name no check and no task.
+
+**What the fields hold.** A second session counted the form of the fields with a program that prints counts only. The 180 runs have 360 texts.
+
+| Count | Result |
+| --- | ---: |
+| Tasks with the name of a check in a text | 20 of 36 |
+| These tasks among the 24 first tasks | 13 |
+| These tasks among the 12 new tasks | 7 |
+| Longest text with a name | 20 characters |
+| Texts that hold more than one name | 0 |
+| Texts that hold an expected value | 0 |
+
+Each other text is only the result, or a message of the test program about a limit or the client.
+
+**Decisions:**
+
+- A session that designs a mechanism, a selector or a stop rule does not read `check_reason`, `grade_reason` or `grade_output` of a run. It also does not read `reason` or `output` of a request state.
+- The lead session designs no mechanism, no selector and no stop rule. It fixes no threshold of a registered count.
+- Each later registration page that follows this investigation says if its session read one of these fields.
+- A session that reads one of these fields by accident adds a line with the date to this section.
+- All 36 tasks stay usable for a registered count on new seeds, because the session saw only names. No text holds more than a name, so no task is excluded.
+- A result on the development split is never a release claim.
+
+The [second count of the Level 1 findings](4.0/level-1-findings-reproduction.md) tells which results of the investigation a later item can use.
+
 ## Scope
 
 Calibration covers one bare client, one model, two seeds, and the development split.

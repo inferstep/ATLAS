@@ -37,11 +37,11 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
-	ReasoningLoops    bool              // Stop a streamed reply whose reasoning text repeats. The client gets the cut reply, with no repair.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
-	AgentSlot         bool              // Ask for slot 0 for each engine call of an agent turn, when the engine has a second slot.
+	AgentSlot         bool              // Ask for an engine slot for each engine call of an agent turn, when the engine has a second slot.
+	SessionSlots      bool              // With AgentSlot: give each session a slot of its own. Off, all agent turns ask for slot 0.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking           bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
@@ -59,6 +59,7 @@ type ChatCompletions struct {
 	// nil means no turn verifier: the endpoint has none yet, so only tests set it.
 	Score func(openai.AssistantReply) (score, threshold *float64)
 
+	slots  *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
 	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
 }
 
@@ -72,6 +73,9 @@ func (h ChatCompletions) Register(mux *http.ServeMux) {
 	}
 	if h.Logger == nil {
 		h.Logger = slog.Default()
+	}
+	if h.SessionSlots && h.AgentSlot && h.EngineSlots > 1 {
+		h.slots = &slotTable{slots: make([]slotUse, h.EngineSlots)}
 	}
 	mux.HandleFunc("POST "+chatPath, h.logged(chatPath, h.keyed(h.serve)))
 	mux.HandleFunc("GET "+modelsPath, h.logged(modelsPath, h.keyed(h.models)))
@@ -104,6 +108,7 @@ type chatFields struct {
 	Stream        bool                  `json:"stream"`
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
+	slot          int // The engine slot of an agent turn or summary request, also for its repair calls.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -137,7 +142,10 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		h.endWithoutSession(id, key, wait, "client_gone")
 		return
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks || h.ReasoningLoops) {
+	if h.slots != nil {
+		fields.slot = h.slots.take(key)
+	}
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}

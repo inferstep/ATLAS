@@ -153,9 +153,26 @@ def test_counts_across_two_sessions(tmp_path: Path) -> None:
     runs = compare.load_arm(tmp_path, "A", {})
     assert compare.summary_row("A", list(runs.values())) == [
         "A", 1, 0, 1, "0.25", "3", 10, 4, "4 / 4", "1 / 1", "2 / 2", "1 / n/a",
-        "16384.5", "16385", 1, "1.5", "8.5", 1, 1, 1, 0, 1, 0, 0, 0, "0",
+        "16384.5", "16385", 1, "1.5", "8.5", 0, "0", "n/a", 1, 1, 1, 0, 1, 0, 0, 0, "0",
     ]
     assert compare.prompt_tokens(records, "C") == [17500]
+
+
+def test_table_1_gives_the_compute_of_the_model_calls() -> None:
+    """Only a record with a call number is a model call. A run that is not delivered also uses compute."""
+    row = {"arm": "B", "stratum": "short", "messages": 1, "status": "ok", "grade": "pass", "check": "pass",
+           "obligations_met": 0, "obligations": 0, "stop": "client_ended", "wall_s": 1}
+    client_request = {"kind": "side", "elapsed_s": 5000, "calls_before": 0}
+    title_call = {"kind": "engine_call", "call": 1, "elapsed_s": 600, "completion_tokens": 100}
+    work_call = {"kind": "engine_call", "call": 2, "elapsed_s": 1200, "completion_tokens": 900}
+    refused_call = {"kind": "engine_call", "refused": "call_limit"}
+    passed = compare.measure(row, [client_request, title_call, work_call, refused_call])
+    failed = compare.measure({**row, "grade": "fail", "check": "fail"}, [title_call, *[work_call] * 4])
+
+    cells = compare.summary_row("B", [passed, failed])
+
+    # 1,000 and 3,700 tokens. 1,800 and 5,400 seconds are 2 hours, for one delivered run.
+    assert cells[17:20] == [4700, "2", "0.5"]
 
 
 @pytest.mark.parametrize("work_check", [
@@ -358,3 +375,24 @@ def test_refuses_incomparable_folders(tmp_path: Path, capsys: pytest.CaptureFixt
     assert message in captured.err
     assert captured.out == ""
     assert "private" not in captured.err
+
+
+@pytest.mark.parametrize(("budget", "code", "error"), [
+    ("all_tokens", 0, ""),
+    ("generated_tokens", 2, "arm B differs in budget\n"),
+])
+def test_a_row_with_no_budget_field_matches_only_the_limit_of_all_tokens(tmp_path: Path, capsys: pytest.CaptureFixture,
+                                                                         budget: str, code: int, error: str) -> None:
+    """Arm A has an older row with no budget field. Arm B names its budget."""
+    old_row = {"task": "private-id", "arm": "A", "seed": 3, "stratum": "short", "messages": 1,
+               "suite_sha256": "suite", "model": "model", "context_tokens": 32768, "output_tokens": 4096,
+               "grader_image": "grader", "client_image": "client", "driver": {"commit": "clean", "dirty": False},
+               "status": "ok", "grade": "pass", "check": "pass", "obligations_met": 0, "obligations": 0,
+               "stop": "client_ended", "wall_s": 1, "requests_file": "requests"}
+    for folder, row in (("a", old_row), ("b", dict(old_row, arm="B", budget=budget))):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "runs.jsonl").write_text(json.dumps(row) + "\n")
+        (tmp_path / folder / "requests").write_text(json.dumps({"kind": "side"}) + "\n")
+
+    assert compare.main(["--a", str(tmp_path / "a"), "--b", str(tmp_path / "b")]) == code
+    assert capsys.readouterr().err == error

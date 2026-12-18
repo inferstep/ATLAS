@@ -4,10 +4,10 @@
 The reasoning text is the thinking text that the engine (the server that runs the local model) sends as `reasoning_content`.
 This report uses the terms of the fit report: reply, healthy reply, visible loop, read loop, silent loop, setting, waste, and found, early and missed.
 
-The endpoint now has this check in Go, in [`services/proxy/internal/gates/reasoning_loop.go`](../../../services/proxy/internal/gates/reasoning_loop.go).
-The Go field `ReasoningLoops` of the endpoint is its switch. The switch is off.
-After its [first live test](reasoning-loop-check-gain-results.md), the check was deleted. It is on `dev` again with its switch off, for a [second test](reasoning-loop-check-second-round.md).
-Only the step after a cut changed. The endpoint asks for no repair, and the client gets the cut reply with the finish reason `length`.
+The endpoint had this check in Go, in `services/proxy/internal/gates/reasoning_loop.go`.
+The Go field `ReasoningLoops` of the endpoint was its switch. The switch was always off in the product.
+After its [first live test](reasoning-loop-check-gain-results.md), the check was deleted. It came back for a [second test](reasoning-loop-check-second-round-results.md), with no repair after a cut.
+Both tests gave the result NO DIFFERENCE, so the code of the check is deleted.
 The setting did not change: tail 1,000 characters, ratio 4.75, repeats 56.
 
 The Go check uses the compressor `compress/zlib` of the Go standard library. The Python check uses the zlib library.
@@ -103,7 +103,7 @@ On the evaluation server (AMD Ryzen 5 2600), one fragment took 152 microseconds.
 ## What this report did not test
 
 - No live engine ran. This report does not measure the gain.
-  The gain depends on what comes after a cut. At the time of this report, that was a repair request. Now it is the next request of the client.
+  The gain depends on what comes after a cut. At the time of this report, that was a repair request. In the second test, it was the next request of the client.
   A cut at a fire on a healthy reply stops a reply that would deliver.
 - The limits of the fit report stay. The check finds 4 of 14 read loops of the test split.
   The fit report read the 24 Python fires on healthy test replies, and 4 look like loops that the reply left later.
@@ -116,8 +116,8 @@ On the evaluation server (AMD Ryzen 5 2600), one fragment took 152 microseconds.
 ## Next step
 
 The [first round](reasoning-loop-check-gain-results.md) with a live engine gave NO DIFFERENCE.
-The [second round](reasoning-loop-check-second-round.md) tests the check with the repaired step after a cut.
-The switch stays off until that round gives a measured gain. Before the release, the switch is on or the code is deleted.
+The [second round](reasoning-loop-check-second-round-results.md) tested the check with the repaired step after a cut. It also gave NO DIFFERENCE.
+By the registered rule and [ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md), the code of the check is deleted. No step is open.
 
 ## Privacy check
 
@@ -129,7 +129,7 @@ Each count is 0.
 ## Run it again
 
 `RECORD_ROOT` is the folder with the record folders. The two labels files and the rows file are private.
-The commands run on `dev`.
+The Go test and the benchmark are deleted with the check. Run the commands in a checkout of the commit `b07a57349872c99d90ab9b8a520e33a900880c5f`.
 
 ```sh
 python3 scripts/research/reasoning_loop_port.py --self-check

@@ -80,6 +80,9 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Local and registry tags: `phase0-client:gf258-verified` (also shown as example build tag `phase0-client:2.2.7` in [scripts/eval/README.md](../../../scripts/eval/README.md))
 - Repository digests: `phase0-client@sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`
 - Recovery: Needs an offline archive (`phase0-pinned-images.tar`). Do not rebuild for a registered run because a new build produces a different image ID.
+- Known fault: The image has no ripgrep program, and a run has no network. So each call of the client tools `glob` and `grep` fails with "ripgrep execution failed" in each run.
+  The [Level 1 check](level-1-check.md) had 26 failed searches in arm A and 38 in arm B. The records do not show if this changed a result.
+- Use: See [the rule for the two client images](#rule-for-the-two-client-images).
 
 ### 8. Phase 0 grader image (local pinned build)
 
@@ -144,6 +147,25 @@ Every full image identifier, tag, and repository digest appears verbatim below.
 - Repository digests: `docker.io/node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8`
 - Recovery: Pull by digest from Docker Hub. `scripts/client_smoke.py` pins this digest, and the development server keeps a copy for the nightly check.
 
+### 17. Phase 0 client image with ripgrep (OpenCode 2.2.7, local build)
+
+- Full digest: `sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`
+- Local and registry tags: `phase0-client:2.2.7-ripgrep`
+- Repository digests: `phase0-client@sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`
+- Recovery: Needs an offline archive (`phase0-client-2.2.7-ripgrep.tar`). Do not rebuild for a registered run because a new build produces a different image ID.
+- Contents: The client program and the base image are the same as in image 7. The image adds ripgrep 15.1.0, the release that this client downloads when it finds no `rg`.
+  Its `forward.js` is newer: it can listen on another port, and the default port is the same.
+- Use: See [the rule for the two client images](#rule-for-the-two-client-images).
+
+### Rule for the two client images
+
+Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.
+
+- A round that is registered after this change uses image 17.
+- A round that was registered before this change keeps image 7. This includes [the second Level 1 round](level-1-second-round.md) and [the second round of the reasoning loop check](reasoning-loop-check-second-round.md).
+- A round that adds to runs with image 7, or compares its runs with them, uses image 7.
+- Do not compare runs with image 7 and runs with image 17.
+
 ## Model, tokenizer, and steering files
 
 Keep the row of each superseded file, with its repository, revision, size and SHA-256. An earlier result stays reproducible from the row: download the file at that revision and check its SHA-256.
@@ -169,11 +191,12 @@ Keep the row of each superseded file, with its repository, revision, size and SH
 
 ## Offline archives for local builds
 
-Three local builds have no registry copy. Private tar archives hold these images on separate storage so a server rebuild or image loss cannot destroy them.
+Four local builds have no registry copy. Private tar archives hold these images on separate storage so a server rebuild or image loss cannot destroy them.
 
 | Archive file | Archive SHA-256 | Images inside |
 | --- | --- | --- |
 | `phase0-pinned-images.tar` | `b9b3f87a71e76e1fd36f2866e93307a89e4ad619977e6bfc3942bf2d8f4c0332` | `phase0-client:gf258-verified` (`sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db`), `phase0-grader:gf551-pinned` (`sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`) |
+| `phase0-client-2.2.7-ripgrep.tar` | `3091f1a407ca5e2baa22155c32ccb7c72800d42270809de71af9b6ff287ddb26` | `phase0-client:2.2.7-ripgrep` (`sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`) |
 | `pinned-grader.tar` | `9c6123b13b141dfce700a3b0b9d7167d5ec3f996ac776501d4fe9b9868e78809` | `phase0-grader:gf551-pinned` (`sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`) |
 | `verifier-test-glide-cpu.tar` | `d7558dca1da12a3e4a72bd2edd0988634914c3806412244e0710a2da43175316` | `verifier-test/glide:cpu` (`sha256:8ea938bb9bf3d1198db8310f6958a425315435169be80a82b26b305dd95900ad`) |
 
