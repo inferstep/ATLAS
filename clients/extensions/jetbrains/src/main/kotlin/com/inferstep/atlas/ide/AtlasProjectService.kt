@@ -7,12 +7,11 @@
 // true.
 package com.inferstep.atlas.ide
 
-import com.inferstep.atlas.client.AtlasClient
 import com.inferstep.atlas.client.AtlasConnection
 import com.inferstep.atlas.protocol.PermissionMode
-import com.inferstep.atlas.session.AtlasTurnClient
 import com.inferstep.atlas.session.ChatSession
 import com.inferstep.atlas.session.LocalWorkspace
+import com.inferstep.atlas.session.NoHarnessClient
 import com.inferstep.atlas.settings.ATLAS_SETTINGS_TOPIC
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.inferstep.atlas.settings.AtlasSettings
@@ -53,12 +52,9 @@ class AtlasProjectService(
     private val workingDir = project.basePath.orEmpty()
     private val workspace =
         LocalWorkspace(workingDir) { path -> refreshWorkspacePath(workingDir, path) }
-    private val clients = mutableListOf<AtlasClient>()
 
     val session: ChatSession =
-        openGateway().let { gateway ->
-            ChatSession(gateway, gateway, scope, workingDir, workspace, gateway)
-        }
+        ChatSession(NoHarnessClient, NoHarnessClient, scope, workingDir, workspace)
 
     private val mutableConnection = MutableStateFlow(currentConnection())
     val connection: StateFlow<AtlasConnection> = mutableConnection.asStateFlow()
@@ -125,22 +121,9 @@ class AtlasProjectService(
 
     private fun currentConnection(): AtlasConnection = settings.connection(tokens.token())
 
-    private fun openGateway(): AtlasTurnClient {
-        val connection = currentConnection()
-        val client = AtlasClient(connection.url, connection.token)
-        clients += client
-        return AtlasTurnClient(client)
-    }
-
-    /** A settings change: swap the connection only when it actually moved. */
+    /** A settings change: the status bar reads the new connection. */
     private fun applySettings() {
-        val next = currentConnection()
-        if (next != mutableConnection.value) {
-            val nextGateway = openGateway()
-            session.updateConnection(nextGateway, nextGateway, nextGateway)
-            mutableConnection.value = next
-            scope.launch { session.checkWorkspace() }
-        }
+        mutableConnection.value = currentConnection()
         session.setPermissionMode(settings.permissionMode)
         mutableStatusRefresh.tryEmit(Unit)
     }
@@ -148,8 +131,6 @@ class AtlasProjectService(
     override fun dispose() {
         notifier.dispose()
         scope.cancel()
-        clients.forEach { client -> runCatching { client.close() } }
-        clients.clear()
     }
 
     companion object {

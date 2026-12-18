@@ -87,7 +87,7 @@ class TypesTest {
     }
 
     @Test
-    fun `permission decision and cancel requests use the documented shape`() {
+    fun `a permission decision request uses the documented shape`() {
         val decision =
             PermissionDecisionRequest(
                 sessionId = "tui-1",
@@ -100,10 +100,6 @@ class TypesTest {
         assertEquals(
             """{"session_id":"tui-1","tool_call_id":"call_3","decision":"allow","scope":"once"}""",
             encoded,
-        )
-        assertEquals(
-            """{"session_id":"tui-1"}""",
-            AtlasJson.encodeToString(CancelRequest.serializer(), CancelRequest("tui-1")),
         )
     }
 

@@ -345,8 +345,6 @@ Aligning restarts containers, so it drops an in-flight turn. It is a no-op
 when the directory is already covered, and when the proxy is running
 locally rather than in Docker (there is no bind to move).
 
-In VS Code, **ATLAS: Use This Folder** runs this for the open folder.
-
 ---
 
 ## Environment variables
