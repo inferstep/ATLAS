@@ -68,10 +68,12 @@ private class RecordingPoster : PermissionPoster {
     }
 }
 
+private const val WORKING_DIR = "/tmp/ws"
+
 /** A workspace the tests script directly: no file IO, and every read and
  * refresh is visible to the assertions. */
 private class FakeWorkspace(
-    override val root: String? = "/tmp/ws",
+    override val root: String? = WORKING_DIR,
 ) : Workspace {
     val files = mutableMapOf<String, String>()
     val changed = mutableListOf<String>()
@@ -111,7 +113,7 @@ private class SessionFixture(
     val scope = CoroutineScope(Dispatchers.Unconfined)
     val client = RecordingClient(frames)
     val poster = RecordingPoster()
-    val session = ChatSession(client, poster, scope, "/tmp/ws", workspace)
+    val session = ChatSession(client, poster, scope, WORKING_DIR, workspace)
 
     /** What the panel would render right now. */
     val state: ChatUiState
@@ -457,7 +459,7 @@ class ChatSessionTest {
     fun `the production client ends a turn at once with the no-harness text`() =
         runBlocking {
             val scope = CoroutineScope(Dispatchers.Unconfined)
-            val session = ChatSession(NoHarnessClient, NoHarnessClient, scope, "/tmp/ws")
+            val session = ChatSession(NoHarnessClient, NoHarnessClient, scope, WORKING_DIR)
 
             session.send("hello")
 
