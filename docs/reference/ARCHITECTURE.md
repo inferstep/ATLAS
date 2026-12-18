@@ -36,7 +36,7 @@ graph LR
 
 Services run as containers via Docker Compose (recommended) or as local processes on bare metal. Only llama-server uses the GPU. Everything else runs on CPU.
 
-The terminal interface, **atlas-tui** (Bubbletea), is an optional debug tool of the release 4.0 endpoint, not a client of this proxy. It reads `/events` of the endpoint and shows the stages and the events. It has no chat. Build it and start it by hand ([CLI.md § The terminal interface](CLI.md#the-terminal-interface)).
+The terminal interface, **atlas-tui** (Bubbletea), is an optional debug tool of the release 4.0 endpoint, not a client of this proxy. It reads `/events` of the endpoint and shows the stages and the events. It can send one test message with `/chat` ([CLI.md § Send a test message in the terminal interface](CLI.md#send-a-test-message-in-the-terminal-interface)). Build it and start it by hand ([CLI.md § The terminal interface](CLI.md#the-terminal-interface)).
 
 Third-party clients that want tool calls + V3 pipeline target `/v1/agent` directly; `/v1/chat/completions` is a passthrough to llama-server (see §3). The contract is documented in [API.md](API.md).
 

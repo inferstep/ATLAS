@@ -67,7 +67,7 @@
 
 ## 🧱 What ATLAS Does
 
-1. **[atlas-tui](docs/reference/CLI.md)** - optional Bubbletea debug tool of the endpoint. It shows the stages and the events, and it has no chat. Build it and start it by hand ([CLI.md § The terminal interface](docs/reference/CLI.md#the-terminal-interface)).
+1. **[atlas-tui](docs/reference/CLI.md)** - optional Bubbletea debug tool of the endpoint. It shows the stages and the events, and it can send one test message with `/chat` ([CLI.md § Send a test message in the terminal interface](docs/reference/CLI.md#send-a-test-message-in-the-terminal-interface)). Build it and start it by hand ([CLI.md § The terminal interface](docs/reference/CLI.md#the-terminal-interface)).
    - [Live pipeline view](docs/reference/CLI.md#panes) - watch the stages of the endpoint stream in a pane
    - [Slash commands](docs/reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, and `/demo` for one raw model request
 
