@@ -101,6 +101,7 @@ Use the first row whose condition is true.
 The [registered run rules](../../../scripts/eval/README.md#registered-run-rules) give this guard and the rows Not tested and Harm.
 
 A run in which the client stops after three cut replies counts as not delivered. It is not repeated.
+A client can also stop because it cannot use a reply that ended at the token limit of the run. Rule 2 of [the two counting rules](../../../scripts/eval/README.md#the-two-counting-rules) gives that row the stop `token_limit`, and the grade of the final work folder counts.
 
 ### Validity checks
 
