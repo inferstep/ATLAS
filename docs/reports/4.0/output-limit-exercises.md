@@ -573,10 +573,10 @@ The relay records each request of the client. These counts come from the field `
 | Work requests | 251 | 270 |
 | Work requests that ask for another output limit | 0 | 2 |
 
-| Run of arm 12,288 | Request | Asked limit | 32,768 minus the asked limit |
+| Run of arm 12,288 | Record | Asked limit | 32,768 minus the asked limit |
 | --- | ---: | ---: | ---: |
-| go-pig-latin, seed 61 | 6 | 12,037 | 20,731 |
-| python-book-store, seed 61 | 6 | 11,274 | 21,494 |
+| go-pig-latin, seed 61 | 7 | 12,037 | 20,731 |
+| python-book-store, seed 61 | 7 | 11,274 | 21,494 |
 
 - The endpoint log marks both requests with `compaction=true`: the endpoint recognized them as summary requests of the client.
 - For a summary request, OpenCode 2.2.7 asks for the context limit minus its own count of the prompt. This is [cause 1](output-limit-test-second-round.md#cause-1-the-client-asks-for-a-smaller-limit-when-its-context-is-almost-full) of the second round of the first test.
