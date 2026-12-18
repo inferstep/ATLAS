@@ -28,7 +28,7 @@ def test_settings_with_export_in_front_stay(tmp_path):
     (tmp_path / "services" / "proxy").mkdir(parents=True)
     (tmp_path / ".env.example").write_text(
         "ATLAS_MODELS_DIR=./models\nATLAS_MODEL_FILE=\nATLAS_MODEL_NAME=\n"
-        "ATLAS_CTX_SIZE=65536\nCOMPOSE_PROFILES=reference-client\n")
+        "ATLAS_CTX_SIZE=65536\nCOMPOSE_PROFILES=endpoint\n")
     (tmp_path / ".env").write_text(
         "# export ATLAS_PARALLEL_SLOTS=4\n"
         "export ATLAS_MODELS_DIR=/data/models\n"
@@ -50,7 +50,7 @@ def test_settings_with_export_in_front_stay(tmp_path):
         "ATLAS_IMAGE_TAG=dev\n"
         "PARALLEL_SLOTS=4\n"
         "export MY_VAR=1\n"
-        "COMPOSE_PROFILES=reference-client\n")
+        "COMPOSE_PROFILES=endpoint\n")
 
 
 def test_export_inside_a_quoted_multi_line_value_stays(tmp_path):
@@ -90,14 +90,14 @@ def test_export_inside_a_quoted_multi_line_value_stays(tmp_path):
 def test_last_setting_without_a_line_end_stays(tmp_path):
     (tmp_path / "docker-compose.yml").touch()
     (tmp_path / "services" / "proxy").mkdir(parents=True)
-    (tmp_path / ".env.example").write_text("ATLAS_CTX_SIZE=65536\nCOMPOSE_PROFILES=reference-client\n")
+    (tmp_path / ".env.example").write_text("ATLAS_CTX_SIZE=65536\nCOMPOSE_PROFILES=endpoint\n")
     (tmp_path / ".env").write_text("ATLAS_CTX_SIZE=32768")
 
     run_ensure_repo_and_env(tmp_path, release="v4.0.0")
 
     assert (tmp_path / ".env").read_text() == (
         "ATLAS_CTX_SIZE=32768\n"
-        "COMPOSE_PROFILES=reference-client\n"
+        "COMPOSE_PROFILES=endpoint\n"
         "ATLAS_IMAGE_TAG=4.0.0\n")
 
 

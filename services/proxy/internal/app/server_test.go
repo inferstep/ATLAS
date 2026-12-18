@@ -1664,19 +1664,6 @@ func TestShutdownBudgetRefusesAGraceThatCannotCoverTheSession(t *testing.T) {
 	}
 }
 
-// The shipped compose grace must agree with the shipped default.
-func TestComposeGraceAgreesWithTheDefault(t *testing.T) {
-	b, err := os.ReadFile("../../../../docker-compose.yml")
-	if err != nil {
-		// A skip here would pass in silence once the compose file moves.
-		t.Fatalf("the compose file this test pins is not at ../docker-compose.yml: %v", err)
-	}
-	if !strings.Contains(string(b), "stop_grace_period: 650s") {
-		t.Error("docker-compose.yml does not pin stop_grace_period: 650s to match " +
-			"the shipped ATLAS_SHUTDOWN_GRACE_SEC default")
-	}
-}
-
 // The production path: a real listener, a real in-flight request, a real
 // /events subscriber, and a signal.
 func TestRunServerDrainsAndRunsHooks(t *testing.T) {

@@ -38,7 +38,7 @@ def run_entrypoint(tmp_path, name, token_file):
 
 def test_llama_server_runs_as_the_same_user_as_the_services_that_read_the_token():
     services = compose_services()
-    assert services["llama-server"]["user"] == services["atlas-proxy"]["user"]
+    assert services["llama-server"]["user"] == services["atlas-endpoint"]["user"]
 
 
 def test_llama_server_has_a_home_that_any_user_can_write():

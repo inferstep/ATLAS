@@ -408,7 +408,8 @@ func openShadowCapture() (*shadowcapture.Sink, error) {
 // sits a small margin for the close hooks.
 const shutdownHookMargin = 10 * time.Second
 
-// defaultShutdownGraceSec is what the shipped compose file allows. It is an
+// defaultShutdownGraceSec is what the compose file of the 3.x stack allowed
+// (stop_grace_period: 650s). No compose file runs this program since #1146. It is an
 // operator DECLARATION of the grace the environment will give this process --
 // the proxy cannot read an orchestrator's real termination budget, so the two
 // are pinned together and validated against the session configuration instead.
