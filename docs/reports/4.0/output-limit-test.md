@@ -123,6 +123,19 @@ The [count block](#count-block) reads the endpoint arm of three stored sets: the
 The plan session counted 17 of 36 tasks, in 180 runs, before this rule was written. So the rule was written with this count known.
 The commit of this rule is before the count of the build. The count follows in a later commit.
 
+The count block gave the same totals in two runs on 2026-12-18:
+
+| Measure | Count |
+| --- | ---: |
+| Runs | 180 |
+| Work requests that ask for another output limit | 0 |
+| Runs in which the part acts | 40, in 22 tasks |
+| Undelivered runs in which the part acts | 22, in 16 tasks |
+
+The plan session counted 48 runs, 25 undelivered runs and 17 tasks. Its count used each engine call with the finish reason `length`.
+The 8 runs of the difference have a cut only in a side request of the client, for example a title. The engine cut these replies at their own smaller allowance, not at 4,096.
+The rule counts only work requests, so 16 tasks is the count of the rule. It is more than the four tasks that the rule needs.
+
 ### Power
 
 Only a task with a difference between the arms adds evidence.
@@ -147,6 +160,7 @@ The round has all 36 tasks of the private suite tag `phase0-development-split-v3
 The seeds are 56, 57 and 58. The round has 36 tasks, three seeds and two arms, thus 216 runs.
 
 - Other rounds used or reserved the seeds 20 to 55.
+- On 2026-12-18 a scan of the 181 stored files `runs.jsonl` on the development server found no run with the seed 56, 57 or 58.
 - A new scan before the first scored run must find no run with one of these seeds.
 
 Run seed 56 for all 36 tasks in the order of the task identifier, then seed 57, then seed 58.
