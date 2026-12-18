@@ -205,6 +205,52 @@ The times of the two arms are then comparable, because they come from the same c
 The hidden tests never go to a rented machine. On a rented machine, the rules for [the rented machine and the hidden tests](candidate-path-v1.md#the-rented-machine-and-the-hidden-tests) apply.
 The development server then grades the packed work folders, as in the [amendment of the second round](reasoning-loop-check-second-round.md#amendment-before-the-first-scored-run).
 
+## Amendment before the first scored run
+
+Added on 2026-12-18 at 07:35 UTC. No scored run of this round exists at this time.
+It changes no limit, seed, task, run order, setting, outcome, fault rule, GPU cap or line of the calculation block.
+
+**Commit.** The harness and the program use the commit `04173dde7aab349a67788541dd9cb9ba742d52cb` of `dev`.
+The commit does not change after this amendment, also when newer code merges.
+The program `atlas-endpoint` was built from this commit with Go 1.26.2. Its SHA-256 is `17b7553e7be20ada1e98bc29980b6b9de578d2e6e75c9687b92e40f01b97fc06`.
+Both arms use this one program.
+
+**Machine.** Both arms run on one rented machine, because other tests use the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66562846, host id 863486, machine id 159124 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.1385 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 06:39 UTC.
+  Both replies are equal to those of the development server.
+- The [smoke check](#start-conditions) passed on this machine at 07:13 UTC. Both programs stopped after it.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 12.64 dollars before this rental.
+
+**The hidden tests stay on the development server.** The rules for
+[the rented machine and the hidden tests](candidate-path-v1.md#the-rented-machine-and-the-hidden-tests) apply:
+
+- The machine gets the 36 tasks with no hidden test and no reference solution. The fields that give a part of an answer are empty.
+- The check file on the machine tests nothing. At each point where the harness grades, it packs the work folder into the private record.
+- The SHA-256 of `suite.json` on the machine is `75d48aaca3610566425bb04dd73d6218e61195198a2e2ba2c8d4b41a05469399`.
+  The smoke check compares its rows with this SHA-256.
+- After the last run, the development server opens each packed folder and runs the hidden tests on its processor.
+  It uses the registered suite, the grader image and the grading functions of the harness.
+- The hand checks and the [calculation](#calculation) read the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+- No key, token or secret of the project goes to the machine. The endpoint keys are made there.
+
+**Grading at home with the generated-token limits.** The grading on the development server gives the function `delivery` the generated tokens of each row.
+It also gives the generated-token limits of the row, as the harness does with `--generated-token-budget`.
+The reason: the grading script of the earlier rented rounds compared all tokens of a run with the limits of the suite for all tokens.
+
+Before this amendment, this method graded 60 stored runs again: the 24 runs of the seed 50 of the [second Level 1 round](level-1-second-round.md) and the 36 runs on the 12 new tasks of [experiment V1](candidate-path-v1.md).
+Each grade, check and grade reason was equal to the stored one. An invented row with the budget `generated_tokens` and generated tokens equal to its limit got the grade pass.
+
 ## Start conditions
 
 Do not start a scored run before all of these points are true:
