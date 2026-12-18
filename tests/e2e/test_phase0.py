@@ -274,11 +274,20 @@ def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple
     return response.status, reply
 
 
+HELD_PORTS = []  # the sockets of free_address(): each one holds its port until pytest ends
+
+
 def free_address() -> str:
-    """HOST:PORT of a local port that is free now."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return f"127.0.0.1:{s.getsockname()[1]}"
+    """HOST:PORT of a local port that only the engine door of the test can bind.
+    The socket that holds the port sets SO_REUSEADDR and does not listen. On Linux no
+    bind to port 0 and no connect gets that port, and a server that sets SO_REUSEADDR,
+    as http.server does, can still bind it and listen.
+    shortcut: the hold needs the port rules of Linux, give EngineDoor a bound socket if these tests must run on macOS."""
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 0))
+    HELD_PORTS.append(s)
+    return f"127.0.0.1:{s.getsockname()[1]}"
 
 
 def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks="", door="", options=()):
@@ -291,6 +300,9 @@ def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks
         argv += ["--endpoint-url", endpoint.url, "--engine-door", door or free_address()]
     code = phase0.main(argv, docker=docker)
     rows = [json.loads(line) for line in (out / "runs.jsonl").read_text().splitlines()] if code == 0 else []
+    for row in rows:  # pytest shows this output when the test fails: the status line of a row has no error
+        if row["error"]:
+            print(f"{row['run']}: {row['error']}")
     return code, rows, out
 
 
@@ -1105,6 +1117,16 @@ def test_the_engine_door_answers_502_when_the_engine_does_not_answer():
 
     assert connection.getresponse().status == 502
     assert (relay.records, relay.calls) == ([], 0)
+
+
+def test_the_port_of_free_address_stays_held_for_the_engine_door():
+    address = free_address()
+    host, _, port = address.rpartition(":")
+
+    with socket.socket() as other, pytest.raises(OSError):
+        other.bind((host, int(port)))  # another server of the test, or another process, cannot take the port
+    door = EngineDoor(address, Relay("", KEY, 1, 10, 10000, 4096, copy_workspace=None, engine_url=""))
+    door.server_close()
 
 
 def test_a_request_with_no_output_limit_gets_the_output_limit_of_the_command(tmp_path):
