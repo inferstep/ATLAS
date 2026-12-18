@@ -71,6 +71,23 @@ atlas-tui --demo short                    # start the raw demo directly
                                           # (short|medium|long), same as /demo
 ```
 
+### Read the saved turns in the terminal interface
+
+Type `/record` in `atlas-tui` to see the saved turns of the session that saved
+a turn last. Type `/record SESSION` to see the turns of one session. The notes
+pane shows the same data as `atlas record`
+([Read the saved turns](#read-the-saved-turns)): a head line for each turn and
+a line for each stage, candidate, verifier score, gate, repair and checked fact.
+
+`/record` runs the installed `atlas record --json`, so the `atlas` command must
+be on `PATH`. `atlas-tui` does not read the sessions folder itself. When
+`atlas` is not on `PATH`, the notes pane tells you to install it. When
+`atlas record` fails, the notes pane shows its error line. `/record` waits at
+most 10 seconds for an answer.
+
+Type `/hide all` to give the notes pane the full screen. PgUp and PgDn then
+scroll it.
+
 ### Sessions of an earlier version
 
 An earlier `atlas-tui` was a chat client of the 3.x agent loop. It saved each

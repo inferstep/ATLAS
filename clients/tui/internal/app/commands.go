@@ -1,5 +1,5 @@
 // The slash commands of the input. Each answer goes to the notes pane or to a
-// toast; no command calls the endpoint.
+// toast; no command calls the endpoint. /record runs the installed atlas command.
 
 package app
 
@@ -85,6 +85,8 @@ const slashCommandHelp = `Commands
   /copy [N]           Copy the last N lines of the events pane (default 1).
   /mouse [on|off]     Turn mouse capture on or off. No argument = off.
   /demo [len]         Start the demo of one raw model request (short, medium or long).
+  /record [SESSION]   Show the saved turns of the newest session, or of SESSION.
+                      It runs atlas record, so the atlas command must be on PATH.
   /quit               Exit.
 
 This screen shows the stages and the events of the endpoint. It has no chat.
@@ -119,6 +121,8 @@ func (m *tuiModel) handleSlash(input string) (cmd tea.Cmd, quit bool) {
 	case "/copy":
 		m.slashCopy(args)
 		return nil, false
+	case "/record":
+		return slashRecord(args), false
 	}
 	m.note(fmt.Sprintf("unknown command %q. Type /help for the list.", parts[0]))
 	return nil, false
