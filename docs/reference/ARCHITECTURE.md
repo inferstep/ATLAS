@@ -10,8 +10,8 @@ System architecture for ATLAS V3.1.8. Two-layer design: an outer agent loop hand
 
 ```mermaid
 graph LR
-    User["User"] --> TUI["atlas-tui\n(Bubbletea)"]
-    TUI --> Proxy["atlas-proxy\n:8090"]
+    User["User"] --> Client["editor extension"]
+    Client --> Proxy["atlas-proxy\n:8090"]
 
     subgraph outer["Outer Layer"]
         Proxy -->|"grammar JSON"| LLM["llama-server\n:8080"]
@@ -26,7 +26,7 @@ graph LR
     end
 
     style User fill:#333,color:#fff
-    style TUI fill:#1a3a5c,color:#fff
+    style Client fill:#1a3a5c,color:#fff
     style Proxy fill:#1a3a5c,color:#fff
     style LLM fill:#5c1a1a,color:#fff
     style V3Service fill:#2d5016,color:#fff
@@ -36,7 +36,7 @@ graph LR
 
 Services run as containers via Docker Compose (recommended) or as local processes on bare metal. Only llama-server uses the GPU. Everything else runs on CPU.
 
-The chat front-end is the **atlas-tui** (Bubbletea): a native Go terminal UI consuming `/v1/agent` (per-turn chat SSE) and `/events` (global typed-envelope feed for the pipeline pane). Build it and start it by hand ([CLI.md § The terminal interface](CLI.md#the-terminal-interface)). Pipeline pane shows V3 stages live; chat pane renders assistant markdown via glamour; slash commands `/add /diff /commit /run` etc. handle local file context and shell-out. Mode-aware input (chat / `!bash` / `/slash`) with a hint dropdown.
+The terminal interface, **atlas-tui** (Bubbletea), is an optional debug tool of the release 4.0 endpoint, not a client of this proxy. It reads `/events` of the endpoint and shows the stages and the events. It has no chat. Build it and start it by hand ([CLI.md § The terminal interface](CLI.md#the-terminal-interface)).
 
 Third-party clients that want tool calls + V3 pipeline target `/v1/agent` directly; `/v1/chat/completions` is a passthrough to llama-server (see §3). The contract is documented in [API.md](API.md).
 
@@ -76,7 +76,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 |---------|------|----------|---------|
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON, self-embeddings |
 | **atlas-proxy** | 8090 | Go | Agent loop, tool-call routing, tier classification, `/v1/agent` SSE, `/events` typed SSE, `/cancel`. `/v1/chat/completions` forwards to llama-server with only a `max_tokens` clamp applied (see API.md). |
-| **atlas-tui** | (client) | Go | Bubbletea TUI; consumes `/events` and `/v1/agent` SSE streams. |
+| **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
 | **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.) |
 | **geometric-lens** | 8099 | Python (FastAPI) | Internal `/internal/*` scoring service: C(x) energy scoring, G(x) XGBoost quality prediction, per-step scoring |
 | **sandbox** | 30820 (host) / 8020 (container) | Python (FastAPI) | Isolated code execution, compilation, linting, test running |
@@ -85,7 +85,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 
 ## 3. atlas-proxy (Outer Layer)
 
-The proxy is the entry point for chat front-ends. It accepts user messages on `/v1/agent` (typed event stream — what the TUI uses) and runs an internal agent loop that calls llama-server, parses tool calls, executes them, and streams events back. The `/v1/chat/completions` endpoint is a transparent passthrough to llama-server; it is kept for SDK compatibility and does not run the agent loop. See [API.md](API.md) for the full event-type catalogue.
+The proxy is the entry point for chat front-ends. It accepts user messages on `/v1/agent` (typed event stream — what the editor extensions use) and runs an internal agent loop that calls llama-server, parses tool calls, executes them, and streams events back. The `/v1/chat/completions` endpoint is a transparent passthrough to llama-server; it is kept for SDK compatibility and does not run the agent loop. See [API.md](API.md) for the full event-type catalogue.
 
 The table gives files of `services/proxy/` with their areas of ownership. It is not a full list of the Go files. For the release 4.0 endpoint, for example `internal/endpoint/`, see [The architecture of release 4.0](../architecture/README.md). `main.go` only starts the program: it calls `app.Run`. A name with no folder is a file in `internal/app/`:
 
@@ -474,8 +474,8 @@ Every session ends in exactly one terminal event, from one emitter. It carries
 the legacy `summary` unchanged plus an additive `status` — `completed`,
 `incomplete`, `stopped`, `timed_out`, `failed` — and a stable machine-readable
 `reason`. The clients read an absent status as `incomplete` and show an
-unrecognised word as it came, never as completion (`onDone` in
-`clients/tui/internal/app/events.go`, `doneOutcome` in the VS Code and JetBrains extensions). The
+unrecognised word as it came, never as completion (`doneOutcome` in
+the VS Code and JetBrains extensions). The
 broker's `done`/`stage_end` envelopes report the same outcome instead of
 asserting `success: true`.
 
@@ -670,8 +670,7 @@ whether the observer and its sink can influence policy, and stays false. A schem
 new version with a closed field set and a reader for it — never a redefinition of an existing
 version, and never a parser that shrugs at unknown fields.
 
-Clients: the TUI sends `work` for an ordinary message and `question` for a one-shot `/ask <message>`;
-the VS Code extension and the JetBrains plugin send the Work/Question mode the user selected, `work`
+Clients: the VS Code extension and the JetBrains plugin send the Work/Question mode the user selected, `work`
 by default; the e2e and reliability harnesses send `work`. Every owned client declares, so a request
 with no contract is a stranger's and gets no V3 candidate
 ([CANDIDATE_POLICY.md](CANDIDATE_POLICY.md)). `expected_outputs` and `verification` are carried and
@@ -767,19 +766,7 @@ API contract documented in [API.md § POST /v3/plan](API.md#post-v3plan).
 | `services/proxy/internal/app/plan_generation.go`, `services/proxy/internal/projectcontext/sample.go` | `projectcontext.Sample()` walks priority files (app.py, templates/index.html, package.json, …) for the planner. `shouldGeneratePlan()` gates on tier, message length and read-only requests. `generatePlan()` runs the bridge, drops per-token noise, emits `plan_loaded` with the full step list. |
 | `services/proxy/internal/app/plan_gates.go` | `matchPlanStep()` (loose tool-name + path-suffix match), `recordPlanAdherence()` (per-tool-call accounting; a recon call — `read_file`/`list_directory`/`find_file`/`search_files` — that matches no step is neutral: it never extends `off_streak`), `revisePlan()` (regenerate with `FilesRead` carried forward as extra context). |
 
-The system prompt rendering happens in `buildSystemPrompt`. Plan steps are rendered as a numbered list with a `✓` marker on the verify step only, and the verify step is called out as the "evidence-of-fix" step that the verification gate guards against `done`. (The ☐/✓/⚐ per-step glyphs belong to the TUI rendering — see below.)
-
-##### tui: rendering (Go)
-
-`clients/tui/internal/pipelinestate/plan.go` defines `PlanView` (state on the model), and `clients/tui/internal/app/state.go` holds the three `applyPlan*` handlers wired into the chat dispatcher in `clients/tui/internal/app/events.go`:
-
-| Event | Handler | UI effect |
-|---|---|---|
-| `plan_loaded` | `applyPlanLoaded` | Replaces `m.plan` with the new plan; appends a multi-line chat row showing all steps with status glyphs. Revisions overwrite `m.plan` and reset Satisfied flags. |
-| `plan_adherence` (matched) | `applyPlanAdherence` | Flips the matched step's `Satisfied` flag; appends a one-liner `✓ s2 satisfied · edit_file (1/3)`. |
-| `plan_adherence` (unmatched) | `applyPlanAdherence` | **Silent** — off-plan calls only update internal state. Without this filter, every off-plan call would spawn a chat row, drowning out actual progress. |
-| `plan_revise` | `applyPlanRevise` | Sets `Revising=true` on the current plan; appends `Plan revising (rev 1): <reason>`. Next `plan_loaded` (with `revision>0`) replaces it. |
-| `v3_plan` | `formatV3StageEvent` | Renders the planner's own progress (`candidate 1 score=0.80`, `plan 1 won`) under a `plan` chat-row meta tag. |
+The system prompt rendering happens in `buildSystemPrompt`. Plan steps are rendered as a numbered list with a `✓` marker on the verify step only, and the verify step is called out as the "evidence-of-fix" step that the verification gate guards against `done`.
 
 #### Tunables
 
@@ -821,7 +808,6 @@ Both are paid up front before the agent's first tool call. The investment is rec
 | proxy bridge | `services/proxy/internal/v3client/client_test.go`; `services/proxy/internal/app/tool_write_v3_bridge_test.go` for stage routing | SSE parse, missing-result error, stage routing |
 | proxy hook | `services/proxy/internal/app/loop_test.go` | priority-file pickup, truncation thresholds, fallback walk, tier/length gating |
 | proxy adherence | `services/proxy/internal/app/plan_gates_test.go`; `services/proxy/internal/app/gates_test.go` for the system prompt | match logic (tool name + path suffix), failed-call exclusion, revision cap, system-prompt rendering |
-| TUI rendering | `clients/tui/internal/pipelinestate/plan_test.go`; `clients/tui/internal/app/state_plan_test.go` for the handlers | `PlanView` state transitions, plan_loaded replacement on revise, off-plan silence |
 
 ### Safety Limits
 

@@ -864,10 +864,12 @@ jobs:
         run: docker compose logs --tail 120
 
   proxy-tui-tests:
-    # The tests that need the built TUI and a running proxy: the group
-    # `proxy` of scripts/tests_counted.py. They ask the proxy's own answers
-    # and read the TUI's own screen. None needs a model, so the proxy runs
-    # here with no service behind it.
+    # Two groups of scripts/tests_counted.py. The group `tui` runs on each
+    # change: the built TUI in a pseudo-terminal, against the endpoint that
+    # the tests build from this checkout, with a fake engine. The group
+    # `proxy` asks the 3.x proxy for its own answers, and runs only when the
+    # change touches the reference client. None needs a model, so the proxy
+    # runs here with no service behind it.
     name: proxy and TUI tests (no model)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -888,7 +890,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: '1.26.12'
-          # No cache: the two builds take less time than restoring one.
+          # No cache: the builds take less time than restoring one.
           cache: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -901,20 +903,35 @@ jobs:
             .github/requirements/ci.txt
 
       - name: install
-        if: steps.reference.outputs.changed == 'true'
         run: |
           pip install --require-hashes -r .github/requirements/ci.txt
 
-      - name: build the proxy and the TUI
-        if: steps.reference.outputs.changed == 'true'
+      - name: build the TUI
         run: |
-          (cd services/proxy && go build -o "$RUNNER_TEMP/atlas-proxy" .)
           # Go fetches the TUI's modules first, with no cache (none would act in
           # the merge queue). A download that breaks off in its middle is tried
           # once more; a second failure fails the step with Go's own words.
           (cd clients/tui && { go mod download || { echo "The download of the TUI's modules broke off. It is tried once more."; go mod download; }; })
+          # The tests build the endpoint, so its modules come first too.
+          (cd services/proxy && { go mod download || { echo "The download of the endpoint's modules broke off. It is tried once more."; go mod download; }; })
           # The TUI tests start this file.
           (cd clients/tui && go build -o atlas-tui .)
+
+      - name: the TUI tests
+        # The tests build the endpoint themselves. The status of pytest is not
+        # the verdict; the next step reads the result file.
+        run: |
+          # shellcheck disable=SC2046  # the files of the group, each a word of its own
+          python -m pytest -m integration $(python scripts/tests_counted.py --files tui) -q -rs -p no:cacheprovider \
+            --junitxml="$RUNNER_TEMP/tui-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
+
+      - name: every TUI test ran and passed
+        run: python scripts/tests_counted.py tui "$RUNNER_TEMP/tui-tests.xml"
+
+      - name: build the proxy
+        if: steps.reference.outputs.changed == 'true'
+        run: |
+          (cd services/proxy && go build -o "$RUNNER_TEMP/atlas-proxy" .)
 
       - name: start the proxy and wait for its answer
         if: steps.reference.outputs.changed == 'true'
@@ -942,7 +959,7 @@ jobs:
           tail -n 80 "$RUNNER_TEMP/proxy.log"
           exit 1
 
-      - name: the proxy and TUI tests
+      - name: the proxy tests
         if: steps.reference.outputs.changed == 'true'
         env:
           ATLAS_PROXY_URL: http://127.0.0.1:18090
@@ -953,13 +970,13 @@ jobs:
           python -m pytest -m integration $(python scripts/tests_counted.py --files proxy) -q -rs -p no:cacheprovider \
             --junitxml="$RUNNER_TEMP/proxy-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
 
-      - name: every proxy and TUI test ran and passed
+      - name: every proxy test ran and passed
         if: steps.reference.outputs.changed == 'true'
         run: python scripts/tests_counted.py proxy "$RUNNER_TEMP/proxy-tests.xml"
 
       - name: the log of the proxy, when a step failed
         if: failure()
-        run: tail -n 120 "$RUNNER_TEMP/proxy.log"
+        run: tail -n 120 "$RUNNER_TEMP/proxy.log" || echo "The proxy was not started in this run."
 
   coverage-upload:
     name: coverage upload

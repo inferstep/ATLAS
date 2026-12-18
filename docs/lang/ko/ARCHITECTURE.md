@@ -11,8 +11,8 @@ ATLAS V3.1.8의 시스템 아키텍처입니다. 2계층 설계로, 바깥쪽 �
 
 ```mermaid
 graph LR
-    User["User"] --> TUI["atlas-tui\n(Bubbletea)"]
-    TUI --> Proxy["atlas-proxy\n:8090"]
+    User["User"] --> Client["editor extension"]
+    Client --> Proxy["atlas-proxy\n:8090"]
 
     subgraph outer["Outer Layer"]
         Proxy -->|"grammar JSON"| LLM["llama-server\n:8080"]
@@ -27,7 +27,7 @@ graph LR
     end
 
     style User fill:#333,color:#fff
-    style TUI fill:#1a3a5c,color:#fff
+    style Client fill:#1a3a5c,color:#fff
     style Proxy fill:#1a3a5c,color:#fff
     style LLM fill:#5c1a1a,color:#fff
     style V3Service fill:#2d5016,color:#fff
@@ -37,7 +37,7 @@ graph LR
 
 서비스는 Docker Compose(권장)를 통해 컨테이너로 실행되거나, 베어메탈에서 로컬 프로세스로 실행됩니다. GPU를 사용하는 것은 llama-server뿐입니다. 나머지는 모두 CPU에서 돌아갑니다.
 
-채팅 프론트엔드는 **atlas-tui**(Bubbletea)입니다. `/v1/agent`(턴별 채팅 SSE)와 `/events`(파이프라인 패널용 전역 타입 봉투 피드)를 소비하는 네이티브 Go 터미널 UI입니다. 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)). 파이프라인 패널은 V3 단계를 실시간으로 보여주고, 채팅 패널은 어시스턴트 마크다운을 glamour로 렌더링합니다. 슬래시 명령 `/add /diff /commit /run` 등이 로컬 파일 컨텍스트와 셸 호출을 처리합니다. 모드 인식 입력(채팅 / `!bash` / `/slash`)에 힌트 드롭다운이 함께 제공됩니다.
+터미널 인터페이스 **atlas-tui**(Bubbletea)는 릴리스 4.0 엔드포인트용 선택적 디버그 도구이며, 이 프록시의 클라이언트가 아닙니다. 엔드포인트의 `/events`를 읽어 단계와 이벤트를 보여 줍니다. 채팅 기능은 없습니다. 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
 
 도구 호출 + V3 파이프라인을 원하는 서드파티 클라이언트는 `/v1/agent`를 직접 대상으로 합니다. `/v1/chat/completions`는 llama-server로의 패스스루입니다(§3 참고). 계약은 [API.md](../../reference/API.md)에 문서화되어 있습니다.
 
@@ -77,7 +77,7 @@ Kubernetes에서 ROCm을 지원하려면 `/dev/kfd`와 `/dev/dri`의 `hostPath` 
 |---------|------|----------|---------|
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 추론(CUDA / ROCm / Metal / Vulkan; SYCL은 로드맵 — §1.1 참고), 문법 제약 JSON, 셀프 임베딩, 레이어별 residual 히든 스테이트 |
 | **atlas-proxy** | 8090 | Go | 에이전트 루프, 도구 호출 라우팅, 등급 분류, `/v1/agent` SSE, `/events` 타입 SSE, `/cancel`. `/v1/chat/completions`는 `max_tokens` 상한 조정만 적용한 채 llama-server로 전달(API.md 참고). |
-| **atlas-tui** | (클라이언트) | Go | Bubbletea TUI; `/events`와 `/v1/agent` SSE 스트림을 소비. |
+| **atlas-tui** | (클라이언트) | Go | 릴리스 4.0 엔드포인트용 선택적 Bubbletea 디버그 도구. 엔드포인트의 `/events`, `/v1/models`, `/v1/chat/completions`만 호출합니다. |
 | **v3-service** | 8070 | Python | V3 파이프라인 HTTP 래퍼(PlanSearch, DivSampling, PR-CoT 등) |
 | **geometric-lens** | 8099 | Python (FastAPI) | 내부 `/internal/*` 스코어링 서비스: C(x) 에너지 스코어링, G(x) XGBoost 품질 예측, 스텝별 스코어링 |
 | **sandbox** | 30820 (호스트) / 8020 (컨테이너) | Python (FastAPI) | 격리된 코드 실행, 컴파일, 린팅, 테스트 실행 |
@@ -326,7 +326,7 @@ V3 출처 필드로 투영하며, 결과가 `ctx.Messages`로 가는 유일한 �
 이벤트는 레거시 `summary`를 그대로 담고, 추가로 `status` — `completed`, `incomplete`, `stopped`,
 `timed_out`, `failed` — 와 안정적인 기계 판독용 `reason`을 담습니다. 클라이언트는 status가 없으면
 `incomplete`로 읽고, 인식하지 못한 단어는 받은 그대로 보여 주며 절대 완료로 보여 주지 않습니다
-(`clients/tui/internal/app/events.go`의 `onDone`, VS Code와 JetBrains 확장의 `doneOutcome`).
+(VS Code와 JetBrains 확장의 `doneOutcome`).
 브로커의 `done`/`stage_end` 엔벨로프는 `success: true`를 단언하는 대신 같은 결과를 보고합니다.
 
 `completed`가 아닌 status에서는 서버가 필드뿐 아니라 문장도 소유합니다. 모델 자신의 설명은 완료
@@ -599,18 +599,6 @@ API 계약은 [API.md § POST /v3/plan](../../reference/API.md#post-v3plan)에 �
 
 시스템 프롬프트 렌더링은 `buildSystemPrompt`에서 이루어집니다. 계획 단계는 번호 목록으로 렌더링되고 `✓` 표시는 verify 단계에만 붙으며, verify 단계는 검증 게이트가 `done`에 대해 지키는 "수정 증거" 단계로 명시됩니다. (단계별 ☐/✓/⚐ 글리프는 TUI 렌더링에 속합니다. 아래를 참고하세요.)
 
-##### tui: 렌더링 (Go)
-
-`clients/tui/internal/pipelinestate/plan.go`는 `PlanView`(모델의 상태)를 정의하고, `clients/tui/internal/app/state.go`는 `clients/tui/internal/app/events.go`의 채팅 디스패처에 연결된 `applyPlan*` 핸들러 3개를 정의합니다:
-
-| 이벤트 | 핸들러 | UI 효과 |
-|---|---|---|
-| `plan_loaded` | `applyPlanLoaded` | `m.plan`을 새 계획으로 교체하고, 모든 단계를 상태 글리프와 함께 보여 주는 여러 줄의 채팅 행을 추가합니다. 수정본은 `m.plan`을 덮어쓰고 Satisfied 플래그를 초기화합니다. |
-| `plan_adherence` (일치) | `applyPlanAdherence` | 일치한 단계의 `Satisfied` 플래그를 바꾸고, 한 줄짜리 `✓ s2 satisfied · edit_file (1/3)`을 추가합니다. |
-| `plan_adherence` (불일치) | `applyPlanAdherence` | **조용함** — 계획 외 호출은 내부 상태만 갱신합니다. 이 필터가 없으면 계획 외 호출마다 채팅 행이 생겨 실제 진행 상황이 묻힙니다. |
-| `plan_revise` | `applyPlanRevise` | 현재 계획에 `Revising=true`를 설정하고 `Plan revising (rev 1): <reason>`을 추가합니다. 다음 `plan_loaded`(`revision>0`)가 이를 교체합니다. |
-| `v3_plan` | `formatV3StageEvent` | 플래너 자체의 진행 상황(`candidate 1 score=0.80`, `plan 1 won`)을 `plan` 채팅 행 메타 태그 아래에 렌더링합니다. |
-
 #### 튜닝 항목
 
 `services/proxy/internal/app/plan_gates.go`에 정의:
@@ -651,7 +639,6 @@ API 계약은 [API.md § POST /v3/plan](../../reference/API.md#post-v3plan)에 �
 | 프록시 브리지 | `services/proxy/internal/v3client/client_test.go`, 스테이지 라우팅은 `services/proxy/internal/app/tool_write_v3_bridge_test.go` | SSE 파싱, 결과 누락 오류, 스테이지 라우팅 |
 | 프록시 훅 | `services/proxy/internal/app/loop_test.go` | 우선 파일 선택, 잘라내기 임계값, 폴백 순회, 티어와 길이 판단 |
 | 프록시 준수 | `services/proxy/internal/app/plan_gates_test.go`, 시스템 프롬프트는 `services/proxy/internal/app/gates_test.go` | 일치 로직(도구 이름 + 경로 접미사), 실패한 호출 제외, 수정 횟수 상한, 시스템 프롬프트 렌더링 |
-| TUI 렌더링 | `clients/tui/internal/pipelinestate/plan_test.go`, 핸들러는 `clients/tui/internal/app/state_plan_test.go` | `PlanView` 상태 전이, 수정 시 plan_loaded 교체, 계획 외 호출의 무음 처리 |
 
 ### 안전 제한
 

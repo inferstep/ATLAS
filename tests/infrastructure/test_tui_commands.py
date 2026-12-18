@@ -1,119 +1,61 @@
-"""The TUI survives its own command surface.
+"""The TUI survives its own commands.
 
-test_tui_render.py proves the binary starts and paints. It says nothing about
-the 21 slash commands and 7 key handlers, which is most of what a user
-actually touches — and a command that wedges the UI or panics would not show
-up anywhere else.
+test_tui_render.py proves that the binary starts and paints. This file sends
+each command and each key of the TUI, and text that is not a command.
 
-What this asserts, precisely: every command repaints and none crashes or
-hangs the program. `/help` and `/context` additionally have to produce their
-own content. The rest are liveness checks, not behaviour checks — a command
-that silently does the wrong thing still passes here.
+What this asserts: each step repaints, and no step crashes or stops the
+program. `/help`, an unknown command and text that is not a command must also
+show their own note. The other steps are liveness checks, not behaviour checks.
 
 Live-stack test: carries the integration marker, deselected by default.
+The TUI runs against the endpoint, built from this checkout, with a fake engine.
 """
-import errno
-import fcntl
-import os
-import pty
 import re
-import select
-import struct
-import subprocess
-import tempfile
-import termios
-import time
-from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[2]
-BINARY = REPO / "clients" / "tui" / "atlas-tui"
-PROXY = os.environ.get("ATLAS_PROXY_URL", "http://127.0.0.1:8090")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][AB0]|\x1b[=>]")
+from tests.infrastructure.tui_screen import TuiScreen, build_endpoint, fake_engine, running_endpoint
+
+KEY = "client-key-of-this-test"
 
 # (label, keystrokes, regex the frame must match afterwards)
+# /quit and /demo are not here: each one ends the screen.
 STEPS = [
-    ("/help", "/help\r", r"help|command|/diff|/undo"),
-    ("/context", "/context\r", r"context|token|ctx|model"),
-    ("/show", "/show\r", r"."),
-    ("/hide", "/hide\r", r"."),
-    ("ctrl+t", "\x14", r"."),
+    ("/help", "/help\r", r"/copy \[N\]"),
+    ("/hide", "/hide events\r", r"."),
+    ("/show", "/show all\r", r"."),
+    # One help fits in the notes pane. With two, PgUp and PgDn have rows to scroll, so they repaint
+    # without the blink of the cursor, which does not always come.
+    ("/help again", "/help\r", r"."),
     ("pgup", "\x1b[5~", r"."),
     ("pgdown", "\x1b[6~", r"."),
-    ("/clear", "/clear\r", r"."),
-    # Second wave. Excluded deliberately: /commit runs git, /demo spawns a
-    # session, /quit exits, and /undo /redo /accept /deny mutate state — none
-    # of which belong in an automated pass.
-    ("/diff", "/diff\r", r"."),
     ("/copy", "/copy\r", r"."),
-    ("/compact", "/compact\r", r"."),
     ("/mouse", "/mouse\r", r"."),
-    ("/drop", "/drop\r", r"."),
-    ("/review", "/review\r", r"."),
-    ("/add", "/add\r", r"."),          # bare: should explain it needs a path
-    ("/run", "/run\r", r"."),          # bare: should explain it needs a command
-    ("/nonsense", "/nonsense\r", r"."),  # unknown command must not wedge it
+    ("/nonsense", "/nonsense\r", r"unknown command"),
+    ("text", "fix the bug\r", r"atlas connect"),
 ]
 
 
 @pytest.fixture(scope="module")
-def driven():
+def driven(tmp_path_factory):
     """Run the TUI, send every step, return {label: frame} plus liveness."""
-    if not BINARY.exists():
-        pytest.skip(f"{BINARY} not built (cd clients/tui && go build -o atlas-tui .)")
-
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 160, 0, 0))
-    env = dict(os.environ, TERM="xterm-256color", ATLAS_PROXY_URL=PROXY,
-               ATLAS_TUI_MOUSE="off", ATLAS_TUI_LOG="off")
-    # Temp cwd: /diff and /add read the working directory, and an automated
-    # pass must not be able to act on the repo it is testing.
-    workdir = tempfile.mkdtemp(prefix="atlas-tui-test-")
-    proc = subprocess.Popen([str(BINARY), "-proxy", PROXY, "-mouse", "off"],
-                            stdin=slave, stdout=slave, stderr=slave,
-                            env=env, close_fds=True, cwd=workdir)
-    os.close(slave)
-
-    def pump(seconds):
-        chunks, end = [], time.time() + seconds
-        while time.time() < end:
-            r, _, _ = select.select([master], [], [], 0.3)
-            if master in r:
-                try:
-                    data = os.read(master, 65536)
-                except OSError:
-                    break
-                if not data:
-                    break
-                chunks.append(data.decode("utf-8", "replace"))
-            if proc.poll() is not None:
-                break
-        return ANSI.sub("", "".join(chunks))
-
-    pump(6)
+    folder = tmp_path_factory.mktemp("commands")
+    endpoint_binary = build_endpoint(folder)
+    # The TUI runs in a folder of its own, so that no command can act on the repository that it tests.
+    workdir = tmp_path_factory.mktemp("workdir")
     frames = {}
-    for label, keys, _ in STEPS:
-        if proc.poll() is not None:
-            break
-        os.write(master, keys.encode())
-        frames[label] = pump(2.5)
-    alive = proc.poll() is None
-
-    if proc.poll() is None:
-        try:
-            os.write(master, b"\x03")
-            time.sleep(1.0)
-        except OSError as e:
-            if e.errno not in (errno.EIO, errno.EBADF, errno.EPIPE):
-                raise
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-    os.close(master)
+    with fake_engine() as engine_url, \
+            running_endpoint(endpoint_binary, folder, engine_url, KEY) as endpoint_url, \
+            TuiScreen(endpoint_url, KEY, cwd=workdir) as screen:
+        screen.read(6)
+        for label, keys, _ in STEPS:
+            if screen.process.poll() is not None:
+                break
+            painted = len(screen.text)
+            screen.press(keys)
+            screen.read(2.5)
+            frames[label] = screen.text[painted:]
+        alive = screen.process.poll() is None
     return {"frames": frames, "alive": alive}
 
 
@@ -129,7 +71,7 @@ def test_no_command_panics(driven):
         assert "goroutine " not in frame, f"Go stack trace after {label}"
 
 
-def test_help_and_context_render_their_content(driven):
+def test_some_steps_render_their_note(driven):
     for label, _, want in STEPS:
         if want == r".":
             continue

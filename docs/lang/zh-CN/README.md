@@ -64,10 +64,9 @@
 
 ## 🧱 ATLAS 的功能
 
-1. **[atlas-tui](../../reference/CLI.md)** - 基于 Bubbletea 的原生终端 UI，是官方聊天客户端。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
-   - [实时 Pipeline 视图](../../reference/CLI.md#panes) - 在侧边窗格中观看 V3 各阶段的实时流
-   - [斜杠命令](../../reference/CLI.md#slash-commands) - `/add`、`/diff`、`/commit`、`/run` 操作本地文件上下文与 shell
-   - [输入模式](../../reference/CLI.md#input-modes) - 聊天、`!bash`、`/slash` 三种模式带提示下拉
+1. **[atlas-tui](../../reference/CLI.md)** - 端点的可选调试工具（基于 Bubbletea 的终端 UI），显示各阶段与事件，没有聊天功能。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+   - [实时 Pipeline 视图](../../reference/CLI.md#panes) - 在窗格中观看端点的各阶段
+   - [斜杠命令](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`，以及向模型发送一次原始请求的 `/demo`
 
 2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - 基于 Go 的 agent 循环，负责编排整个系统。
    - [工具调用路由](../../reference/ARCHITECTURE.md#tools) - 按复杂度层级分类文件操作

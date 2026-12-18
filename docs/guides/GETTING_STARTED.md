@@ -81,12 +81,10 @@ proceed on failures — the error index in
 
 ### The TUI at a glance
 
-Build and start `atlas-tui` in a project directory
-([CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface)).
-You get a chat pane, a files pane, and
-a live pipeline pane that shows what the agent is doing while it works —
-stages, tool calls, and verification results stream in real time. The layout
-and every keybinding are in [CLI.md](../reference/CLI.md#panes).
+`atlas-tui` is an optional debug tool. It shows the stages and the events of
+the endpoint while a client works. It has no chat. To build it and start it,
+see [CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface).
+The panes and the keys are in [CLI.md](../reference/CLI.md#panes).
 
 ## Your first task
 
@@ -96,22 +94,10 @@ scratch one). Good first prompts describe one concrete change: "add a
 CLI". Avoid running your first attempt in a repo with uncommitted work — not
 because ATLAS is reckless, but because `git diff` is how you review it.
 
-What you'll see:
-
-- **Small edits** are written directly after the agent reads the relevant
-  files (the T1 path).
-- **Bigger changes** trigger the V3 pipeline: the pipeline pane shows
-  planning, several candidate generations, sandbox verification, and repair
-  before anything lands on disk (the T2 path).
-- **Permission prompts** appear before destructive steps (shell commands,
-  deletions) in the default mode — `y` allows once, `a` allows for the
-  session, `n` denies. Each deletion is asked about on its own; `a` never
-  covers later ones. Modes are documented in
-  [CLI.md § Permission modes](../reference/CLI.md#permission-modes).
-
-Afterwards: review with `/diff` (or `git diff`), run your tests, and commit
-if happy. `/undo` soft-resets the last commit, whoever made it; `Ctrl+C`
-cancels a turn mid-flight.
+Give the task to a coding client such as OpenCode or Crush. `atlas connect`
+connects the client to the endpoint; [USE_WITH_A_CLIENT.md](USE_WITH_A_CLIENT.md)
+gives each step. Afterwards, review the change with `git diff`, run your
+tests, and commit if you are satisfied.
 
 ## Bring your own model
 

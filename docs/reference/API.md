@@ -20,7 +20,7 @@ API endpoints for each ATLAS service. All services communicate over HTTP/JSON. S
 
 The main entry point. Wraps llama-server with an agent loop, grammar-constrained tool calls, Lens scoring, and sandbox verification.
 
-**This is the public client surface.** The canonical client is [atlas-tui](CLI.md), but the contract below is stable and other front-ends (web UIs, editor plugins, CI bots, custom CLIs) can use it directly.
+**This is the public client surface.** The contract below is stable, and front-ends (web UIs, editor plugins, CI bots, custom CLIs) can use it directly.
 
 **Public client API** — the endpoints a front-end drives. The three a minimal client must implement are `/v1/agent`, `/cancel`, and `/v1/permission`; the rest are optional enrichments.
 
@@ -29,8 +29,8 @@ The main entry point. Wraps llama-server with an agent loop, grammar-constrained
 | `/v1/agent` | POST | Send a user message, stream back a turn (tool calls, results, tokens, completion) as SSE |
 | `/cancel` | POST | Abort an in-flight `/v1/agent` turn by `session_id` |
 | `/v1/permission` | POST | Answer a `permission_request` (approve/deny a destructive tool call mid-turn) |
-| `/events` | GET | Subscribe to a global typed-envelope event broker — same events the TUI's pipeline pane uses |
-| `/v1/calibration/status` | GET | Lens + ASA compat verdict for the loaded model — what the TUI's Pipeline pane badge reads on startup |
+| `/events` | GET | Subscribe to a global typed-envelope event broker |
+| `/v1/calibration/status` | GET | Lens + ASA compat verdict for the loaded model |
 
 **OpenAI compatibility:**
 
@@ -120,7 +120,7 @@ Every event has the shape `{"type":"<name>","data":{...}}`. Types in emission or
 | `agent_lens_intervention` | Lens detected consecutive low-quality writes against the model's `low`/`severe` thresholds and queued a corrective for the next LLM call. Absent when calibration is missing. | `turn` (int), `tool` (string), `reason` (string — the corrective injected into ctx.Messages) |
 | `agent_repeat_intervention` | Proxy saw the same `(tool_name, args)` signature ≥3× in the last 8 turns and queued a corrective. | `turn` (int), `tool` (string), `reason` (string — the corrective injected into ctx.Messages) |
 | `agent_reasoning_intervention` | Proxy saw the model's `reasoning_content` open with the same prefix for ≥3 consecutive turns and queued a corrective. | `turn` (int), `consecutive` (int — how many turns the snippet repeated), `snippet` (string — the normalized opening that triggered), `reason` (string — corrective injected into ctx.Messages) |
-| `reasoning_token` | One delta from a model's optional `reasoning_content` stream during SSE chat completion. These tokens are forwarded to the TUI for live display. Distinct from `llm_token` (which carries the JSON tool-call content destined for parse). | `text` (string — single delta of reasoning prose) |
+| `reasoning_token` | One delta from a model's optional `reasoning_content` stream during SSE chat completion. These tokens are forwarded to the client for live display. Distinct from `llm_token` (which carries the JSON tool-call content destined for parse). | `text` (string — single delta of reasoning prose) |
 | `reasoning_budget_cut` | The `reasoning_content` stream exceeded the reasoning budget with no content emitted — the proxy cuts the stream and re-prompts. | `reasoning_chars` (int — reasoning chars accumulated when cut) |
 | `content_loop_cut` | The proxy detected a verbatim repeating tail in the content stream (the model restating itself in a loop) and cut the stream. | `chars` (int — content chars accumulated when cut) |
 | `old_str_cut` | An `edit_file` old_str had stopped matching its target file and kept arriving, so the proxy cut the stream: the call could not succeed. The model is told the file and the line where old_str left it. | `path` (string), `chars` (int — content chars when cut), `old_str_chars` (int), `matched_lines` (int — old_str lines that still matched) |
@@ -131,7 +131,7 @@ Every event has the shape `{"type":"<name>","data":{...}}`. Types in emission or
 | `plan_loaded` | A winning plan has been generated. Fires once after initial generation and again after each revision. Carries the full step list. | `steps` (array of `{id, action, target, why}`), `verify_step` (string id), `rationale` (string), `winning_score` (float), `revision` (int — 0 for initial plan, 1+ for revisions) |
 | `plan_adherence` | Emitted after each tool call, indicating whether the call satisfied an outstanding plan step. Off-plan calls (`matched=false`, no `neutral`) accumulate into the off-streak counter that drives auto-revise. | On match: `matched=true`, `step_index`, `step_id`, `step_action`, `satisfied` (steps satisfied so far), `total`. On miss: `matched=false`, `tool`, `off_streak` (consecutive off-plan calls), `satisfied`, `total`. Recon tools (`read_file`, `list_directory`, `find_file`, `search_files`) emit the miss shape plus `neutral=true` — they don't satisfy steps but leave `off_streak` unchanged. |
 | `plan_revise` | The off-streak crossed `planAutoReviseThreshold` (5) — a fresh plan is being generated. The next `plan_loaded` (with `revision>0`) supersedes the prior plan; `Satisfied` flags reset. | `reason` (string), `revision` (int, 1-indexed) |
-| `done` | The session ended, once per request, whatever the outcome. Only `status: "completed"` means the work was finished. Never read an absent or unknown `status` as finished: an absent one is `incomplete`, and an unknown one may be shown as the word it came as, marked as not finished. The TUI and the VS Code extension show it that way; the JetBrains plugin and `atlas.events.terminal_status` read it as `incomplete`. See [ARCHITECTURE.md § Terminal contract](ARCHITECTURE.md#terminal-contract-and-the-session-budget) | `summary` (string — the server's account; for a `text`-shaped turn it may be empty), `status` (`completed`, `incomplete`, `stopped`, `failed` or `timed_out`; the summary ends with "V3 did not check these files: …" when a file's bytes on disk were written after V3 ran out of time or was unavailable), `reason` (string — why, for example `deliverables_demonstrated` (the deliverables that can run were run), `deliverables_parse_only` (some were only checked to parse), `verification_demanded_unmet`, `claim_check_unresolved`, `lens_unavailable` (the lens stopped scoring; the run stopped)), `unresolved` (comma-separated exit gates whose bounces were spent with their finding still true; present only when there are some — a `completed` run with `unresolved` completed with the caveats its summary names) |
+| `done` | The session ended, once per request, whatever the outcome. Only `status: "completed"` means the work was finished. Never read an absent or unknown `status` as finished: an absent one is `incomplete`, and an unknown one may be shown as the word it came as, marked as not finished. The VS Code extension shows it that way; the JetBrains plugin and `atlas.events.terminal_status` read it as `incomplete`. See [ARCHITECTURE.md § Terminal contract](ARCHITECTURE.md#terminal-contract-and-the-session-budget) | `summary` (string — the server's account; for a `text`-shaped turn it may be empty), `status` (`completed`, `incomplete`, `stopped`, `failed` or `timed_out`; the summary ends with "V3 did not check these files: …" when a file's bytes on disk were written after V3 ran out of time or was unavailable), `reason` (string — why, for example `deliverables_demonstrated` (the deliverables that can run were run), `deliverables_parse_only` (some were only checked to parse), `verification_demanded_unmet`, `claim_check_unresolved`, `lens_unavailable` (the lens stopped scoring; the run stopped)), `unresolved` (comma-separated exit gates whose bounces were spent with their finding still true; present only when there are some — a `completed` run with `unresolved` completed with the caveats its summary names) |
 | `error` | LLM/parse/turn-cap error | `error` (string) |
 
 After the final event the server writes the SSE sentinel `data: [DONE]\n\n` and closes the response.
@@ -200,8 +200,6 @@ Abort an in-flight `/v1/agent` turn. Idempotent — repeated calls for the same 
 
 When cancelled, the agent loop exits via `context.Canceled`, the SSE stream emits its trailing `[DONE]`, and the connection closes cleanly. Any in-flight LLM call to llama-server is also aborted via the cascading request context.
 
-The TUI uses this on `Ctrl+C` mid-turn — see [CLI.md → Cancelling a turn](CLI.md).
-
 ---
 
 ### POST /v1/permission
@@ -225,7 +223,7 @@ Answer a `permission_request` event. In `default` and `accept-edits` mode the ag
 **Response (200):** `{"delivered": true}` — the blocked turn was signaled.
 **Response (404):** `{"delivered": false}` — no matching pending request (already resolved, cancelled, or timed out).
 
-The correlation key is `session_id` + `tool_call_id`, so multiple destructive calls within one turn (`call_0`, `call_1`, …) are answered independently. See [CLI.md → Permission modes](CLI.md).
+The correlation key is `session_id` + `tool_call_id`, so multiple destructive calls within one turn (`call_0`, `call_1`, …) are answered independently.
 
 ---
 
@@ -527,7 +525,7 @@ Run `python -m pytest tests/atlas/test_events.py` from the repository root to ch
 
 ### GET /v1/calibration/status
 
-Returns the proxy's view of whether the loaded model has compatible Geometric Lens artifacts (the verdict distilled from the lens service's `/health` payload) and whether an ASA control vector is in play. The TUI hits this on startup to render the badge next to the Pipeline pane title.
+Returns the proxy's view of whether the loaded model has compatible Geometric Lens artifacts (the verdict distilled from the lens service's `/health` payload) and whether an ASA control vector is in play.
 
 **Response shape:**
 
@@ -558,7 +556,7 @@ Returns the proxy's view of whether the loaded model has compatible Geometric Le
 
 `cost_field_dim` / `embed_dim` reflect the loaded model's hidden dimension — the values differ per model. `embed_capacity_tokens` is the longest input the lens can score (llama-server's physical batch, `ATLAS_UBATCH`) as the lens reports it, `0` when unknown; `embed_capacity_source` is `declared` or `observed`. When it is below the proxy's per-turn generation ceiling (`ATLAS_MAX_TOKENS`), the `lens_scoring` dimension reads `partial` and its detail names both numbers: writes longer than the capacity come back unscored.
 
-The payload also carries a `dimensions` array — the seven status dimensions the TUI and `atlas doctor` render, each `{name, status, detail}`:
+The payload also carries a `dimensions` array — the seven status dimensions that `atlas doctor` renders, each `{name, status, detail}`:
 
 ```json
 {
@@ -585,7 +583,7 @@ The payload also carries a `dimensions` array — the seven status dimensions th
 curl -H "Authorization: Bearer $(cat secrets/service-token)" http://localhost:8090/v1/calibration/status | jq .
 ```
 
-**Cache:** none — every call re-probes the lens service. Cost is one HTTP round-trip to `lens/health`. The TUI fetches at startup and then every 30 s; CI / monitoring should poll no faster than every few seconds.
+**Cache:** none — every call re-probes the lens service. Cost is one HTTP round-trip to `lens/health`. CI / monitoring should poll no faster than every few seconds.
 
 ---
 
@@ -1587,7 +1585,7 @@ This endpoint requires the service token like any other route — it
 discloses a host filesystem path, so it is deliberately **not** in the
 open-path exemption list (`/health`, `/ready`, `/version`).
 
-## Building a non-TUI client
+## Building a client
 
 A minimal client needs four things (plus one header), and two more are optional:
 
@@ -1622,6 +1620,6 @@ A minimal client needs four things (plus one header), and two more are optional:
    unreachable response as "can't tell" — older proxies won't have
    this route yet.
 
-The TUI ([atlas-tui](CLI.md#the-terminal-interface)) is a Go reference implementation — its `model.go`/`events.go` show how to handle every event type, and `panes.go` shows one approach to rendering them. Browse `clients/tui/` in the repo for a complete worked example. The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
+The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
 
-This document and the TUI source are the canonical reference for building a client.
+This document and the source of the VS Code extension are the canonical reference for building a client.

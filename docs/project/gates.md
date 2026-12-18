@@ -119,7 +119,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 13 against the proxy and the TUI built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 10 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -499,7 +499,8 @@ holds the one list of their files. When no changed file is on the list:
 - `go test (proxy)` does not run the gate `go-reference-client-test`.
 - `e2e acceptance (proxy + sandbox + fake llama)` leaves out the files that
   start the 3.x proxy.
-- `proxy and TUI tests (no model)` and `replay (proxy)` run no test.
+- `proxy and TUI tests (no model)` runs only the TUI tests, and `replay (proxy)`
+  runs no test.
 
 Each of these jobs still starts and reports, so a required check never waits.
 A push to `main` and a run started by hand always run all of them.
@@ -689,13 +690,13 @@ The limits of the job:
 The pytest jobs run with `-m 'not integration'` (`addopts` in
 `pyproject.toml`). A test that carries the `integration` mark is not run by
 them. Such a test needs a running stack: the model server, the sandbox
-service, or the built TUI with a proxy.
+service, the built TUI, or a running 3.x proxy.
 
 A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in five groups, by what they need. Each group is run
+The marked files are in six groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
@@ -703,9 +704,9 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/test_tui_render.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
-| `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI and a running proxy | the job `proxy and TUI tests (no model)` |
-| `tests/infrastructure/test_control_plane.py` | 5 | a running proxy | the job `proxy and TUI tests (no model)` |
+| `tests/infrastructure/test_tui_render.py` | 6 | the built TUI | the job `proxy and TUI tests (no model)` |
+| `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
+| `tests/infrastructure/test_control_plane.py` | 5 | a running 3.x proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 7 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
@@ -713,8 +714,8 @@ in one place.
 | `tests/infrastructure/test_v3_connections.py` | 10 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 152 tests in 12 files: 83 for the sandbox, 13 for the proxy and
-  the TUI, 37 for the model, 18 for the connections of the endpoint profile,
+- That is 154 tests in 12 files: 83 for the sandbox, 10 for the TUI, 5 for
+  the 3.x proxy, 37 for the model, 18 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
@@ -745,10 +746,12 @@ in one place.
   the 83 against it. The languages are in the image. No test asks the
   runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
   a language fails its tests.
-- `proxy and TUI tests (no model)` builds the proxy and the TUI from the
-  change and starts the proxy with no service behind it. The 13 ask the
-  proxy's own answers and read the TUI's own screen in a terminal. None
-  needs a model.
+- `proxy and TUI tests (no model)` builds the TUI from the change. The 10
+  TUI tests build the endpoint from the change, start it with a fake engine
+  and read the TUI's own screen in a terminal. When the change touches the
+  reference client, the job also builds the 3.x proxy, starts it with no
+  service behind it and runs the 5 that ask its own answers. None needs a
+  model.
 - The nightly run supplies a real model server for the 37 model tests.
   Two conformance cases check tool calls and token counts on the chat interface.
   The five cases in `TestStockLlamaCpp` check stock llama.cpp features,
@@ -761,7 +764,8 @@ in one place.
   with a build of the same image. They are gone.
 - To run a group by hand:
   `pytest -m integration $(python scripts/tests_counted.py --files sandbox)`
-  with `SANDBOX_URL` set to a running sandbox; `proxy` with
+  with `SANDBOX_URL` set to a running sandbox; `tui` after
+  `cd clients/tui && go build -o atlas-tui .`; `proxy` with
   `ATLAS_PROXY_URL`; `model` on a host with the stack up.
   For the model group, set `LLAMA_URL` and `ATLAS_MODEL_NAME` to the server address and model name.
   Set `ATLAS_CTX_SIZE` to the total context size and `ATLAS_PARALLEL_SLOTS` to the slot count used at launch.

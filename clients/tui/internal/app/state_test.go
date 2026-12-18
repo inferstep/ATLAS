@@ -4,6 +4,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -22,23 +23,9 @@ func TestAFailedStageRendersFailState(t *testing.T) {
 	}
 }
 
-func TestRenderPipelinePaneEmptyShowsWaitingMessage(t *testing.T) {
+func TestThePipelinePaneWaitsBeforeTheFirstStage(t *testing.T) {
 	p := pipelinestate.New()
-	got, _, _ := renderPipelinePane(&p, 5, 80, 0)
-	if got == "" {
-		t.Fatal("expected non-empty content for empty state")
+	if got := strings.Join(pipelineLines(&p, 80), "\n"); !strings.Contains(got, "waiting for events") {
+		t.Errorf("got %q, want the waiting text", got)
 	}
-	// Should contain something user-facing about waiting.
-	if !contains(got, "waiting") {
-		t.Errorf("got %q, expected mention of waiting", got)
-	}
-}
-
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }
