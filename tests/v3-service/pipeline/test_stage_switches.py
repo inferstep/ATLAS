@@ -73,10 +73,12 @@ class FakeEngine(BaseHTTPRequestHandler):
     `delay` is the seconds before each reply. With `refuse_first`, the first
     request gets HTTP 503. A `reasoning` text goes out as one reasoning delta
     before each reply. With a threading.Event in `hold`, the engine waits for
-    it after the reasoning delta."""
+    it after the reasoning delta. `code_for` maps a text of the request to the
+    code of the reply; a code request that holds none of its texts gets `code`."""
     protocol_version = "HTTP/1.1"
     requests = []
     code = ""
+    code_for = {}
     test_cases = ""
     delay = 0.0
     refuse_first = False
@@ -119,7 +121,8 @@ class FakeEngine(BaseHTTPRequestHandler):
         elif "Analyze these failures:" in user or "Code that FAILED:" in user:
             reply = "The code prints the wrong total."
         else:
-            reply = f"```\n{FakeEngine.code}```"
+            code = next((c for text, c in FakeEngine.code_for.items() if text in user), FakeEngine.code)
+            reply = f"```\n{code}```"
         frame = "data: " + json.dumps({"choices": [{"delta": {"content": reply}}]}) + "\n\n"
         stream = (frame + "data: [DONE]\n\n").encode()
         thinking = b""
@@ -154,6 +157,7 @@ def flow(monkeypatch):
     the calls of the allocation gate and of the sandbox selection."""
     FakeEngine.requests = []
     FakeEngine.code = 'print("total")\n'
+    FakeEngine.code_for = {}
     FakeEngine.test_cases = TEST_CASES
     FakeEngine.delay = 0.0
     FakeEngine.refuse_first = False
