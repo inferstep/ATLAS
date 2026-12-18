@@ -113,19 +113,20 @@ def running_endpoint(binary: Path, folder: Path, engine_url: str, key: str):
 
 
 class TuiScreen:
-    """atlas-tui in a pseudo-terminal of 45 rows and 160 columns.
+    """atlas-tui in a pseudo-terminal of 45 rows and 160 columns, with extra_env added to its environment.
 
     text holds all that it painted, without the escapes. The program paints
     only the lines that change, so a line that was on the screen once stays
     in text.
     """
 
-    def __init__(self, proxy_url: str, key: str | None, cwd: Path | None = None, log: Path | None = None):
+    def __init__(self, proxy_url: str, key: str | None, cwd: Path | None = None, log: Path | None = None,
+                 extra_env: dict[str, str] | None = None):
         if not TUI.exists():
             pytest.skip(f"{TUI} not built (cd clients/tui && go build -o atlas-tui .)")
         self.master, worker = pty.openpty()
         fcntl.ioctl(worker, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 160, 0, 0))
-        env = dict(os.environ, TERM="xterm-256color", ATLAS_TUI_LOG=str(log) if log else "off")
+        env = dict(os.environ, TERM="xterm-256color", ATLAS_TUI_LOG=str(log) if log else "off", **(extra_env or {}))
         env.pop("ATLAS_API_KEY", None)
         if key is not None:
             env["ATLAS_API_KEY"] = key

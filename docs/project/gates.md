@@ -119,7 +119,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 10 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 11 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -704,7 +704,7 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/test_tui_render.py` | 6 | the built TUI | the job `proxy and TUI tests (no model)` |
+| `tests/infrastructure/test_tui_render.py` | 7 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running 3.x proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
@@ -714,7 +714,7 @@ in one place.
 | `tests/infrastructure/test_v3_connections.py` | 10 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 154 tests in 12 files: 83 for the sandbox, 10 for the TUI, 5 for
+- That is 155 tests in 12 files: 83 for the sandbox, 11 for the TUI, 5 for
   the 3.x proxy, 37 for the model, 18 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
@@ -746,9 +746,10 @@ in one place.
   the 83 against it. The languages are in the image. No test asks the
   runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
   a language fails its tests.
-- `proxy and TUI tests (no model)` builds the TUI from the change. The 10
-  TUI tests build the endpoint from the change, start it with a fake engine
-  and read the TUI's own screen in a terminal. When the change touches the
+- `proxy and TUI tests (no model)` builds the TUI from the change. The 11
+  TUI tests read the TUI's own screen in a terminal. Ten of them build the
+  endpoint from the change and start it with a fake engine. The test of
+  `/record` runs the real `atlas record` of the change on one saved turn. When the change touches the
   reference client, the job also builds the 3.x proxy, starts it with no
   service behind it and runs the 5 that ask its own answers. None needs a
   model.

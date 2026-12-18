@@ -53,7 +53,7 @@ GROUPS = {
         "tests/infrastructure/test_pipeline_connections.py",
         "tests/infrastructure/test_v3_connections.py",
         "tests/infrastructure/test_guide_with_a_client.py")),
-    "tui": Group("the built TUI", "the job `proxy and TUI tests (no model)`", 10, (
+    "tui": Group("the built TUI", "the job `proxy and TUI tests (no model)`", 11, (
         "tests/infrastructure/test_tui_render.py",
         "tests/infrastructure/test_tui_commands.py")),
 }
