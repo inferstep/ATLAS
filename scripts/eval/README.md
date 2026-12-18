@@ -163,7 +163,8 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
 `phase0.py` uses these:
 
 - `limit_calls` and `limit_tokens`: the limit of each run of the task. The
-  command refuses a task that has no limit.
+  command refuses a task that has no limit. With `--generated-token-budget`,
+  the command does not use these two values.
 - The folder `messages/`: the user messages after the first. Message 1 is
   `prompt.md`. Each later message is one file: `messages/2.md`,
   `messages/3.md` and so on. The suite does not load if the numbers have a
@@ -172,8 +173,9 @@ the 4.0 plan (`docs/project/task-specification-4.0.md`) defines them, and
   check tests, and the message that brings each obligation. The check prints
   one line `<name>: met` or `<name>: not met` for each obligation.
 - `stratum`, `text_tokens`, `tokenizer`, `reference_files`, `early_fact` and
-  `unrelated_messages`: the command does not use them. It copies them into the
-  row of each run, for the report.
+  `unrelated_messages`: the command copies them into the row of each run, for
+  the report. It uses only `stratum` (the size group), and only with
+  `--generated-token-budget`.
 
 The command sends the messages in number order into one client session. It
 sends each message after the client ended its work on the one before. Each
@@ -201,6 +203,7 @@ docker build -t phase0-client:2.2.7 --build-arg SANDBOX_IMAGE="$SANDBOX_IMAGE" s
 The lockfile pins OpenCode and its platform packages. To register another version,
 run `npm install --package-lock-only --ignore-scripts --save-exact @opencode/cli@VERSION` in a clean `scripts/eval/phase0-client` directory.
 Set the Dockerfile's `OPENCODE_VERSION` default to that version and commit both package files with it.
+Check which ripgrep release the new client downloads when it finds no `rg`. Set the same release and its two SHA-256 values in the Dockerfile.
 Use the new version in the client image tag.
 
 Check the controls of the suite with the grader image. Each grader must pass
@@ -323,8 +326,18 @@ the result of the check in `check`.
 A work request is a model request that has tool definitions. A side call is a
 model request that has none, for example the title call of the client.
 
-The limits come from the task: `limit_calls` and `limit_tokens`. The rules are
-those of the task specification of the 4.0 plan.
+Each run has a limit of calls and a limit of tokens. The command has two budgets:
+
+| Budget in the row | Option | The limits come from | Tokens that count |
+| --- | --- | --- | --- |
+| `all_tokens` | none | `limit_calls` and `limit_tokens` of the task | the prompt tokens and the generated tokens |
+| `generated_tokens` | `--generated-token-budget` | the table in `phase0.py`, by the size group of the task | the generated tokens |
+
+The size group is the field `stratum` of the task: `short`, `medium` or `long`.
+[The report page](../../docs/reports/4.0/generated-token-budget.md#the-limits-of-a-run) gives the values and their rule.
+With the option, the command refuses a task that has no size group or an unknown one.
+
+The rules are those of the task specification of the 4.0 plan. In rule 2, `limit_tokens` is the token limit of the run.
 
 1. **Calls.** In arm A, each request that the relay sends to the model is one
    model call: a work request, a side call, and also a request that fails. In
@@ -333,7 +346,7 @@ those of the task specification of the 4.0 plan.
    no model call. The relay admits `limit_calls` model calls. The client can do the actions of the last
    admitted request, and the grader grades them.
 2. **Tokens.** The count is the total that the engine reports for each model
-   call. The relay accepts a total only if it is the sum of the prompt tokens
+   call. With `--generated-token-budget`, only the generated tokens of that total count. The relay accepts a total only if it is the sum of the prompt tokens
    and the generated tokens of the same reply. Each request can generate only what is
    left of `limit_tokens`: the relay sets the output limit of the request to
    that number. A request that names no output limit gets the value of
@@ -349,6 +362,10 @@ those of the task specification of the 4.0 plan.
    when the final work folder passes the check. The relay does not count a
    prompt before it sends the request: the size of the output is not known
    then, and the endpoint of arm B or C can change the prompt.
+   With `--generated-token-budget`, a valid run cannot pass its token limit, because each request can generate only what is left.
+   When no token is left, the relay refuses the next request. The grade then comes from the final work folder.
+   The same holds when the client exits because it cannot use the reply with the last token: the stop is `token_limit`.
+   If tokens are left after such a reply, the row has the status `infra_error`.
 
 The relay sends the reply headers of a request at once. While a stream
 request waits for its turn, and while the relay holds its reply, it gets one
@@ -426,12 +443,15 @@ OUT/client/<run>.log         what the client printed
   and how many the final work folder meets. An obligation of a message that
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
-- `limit_calls` and `limit_tokens`: the limits of the task, as the run applied them;
+- `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;
+- `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - the six fields of the task that the command only carries (`stratum` and so on);
-- the counts (`calls`, `tokens`, `prompt_tokens`, `side_calls`, `engine_calls`,
+- the counts (`calls`, `tokens`, `prompt_tokens`, `generated_tokens`, `side_calls`, `engine_calls`,
   `refused_requests`, `requests_without_usage`, `upstream_errors`), `wall_s`, and the context
-  (the suite hash, the two image identifiers, the driver commit).
+  (the suite hash, the two image identifiers, the driver commit);
+- `gpu_s`: the GPU seconds of the run. It is the sum of `elapsed_s` of the records that have a `call` number.
+  A refused request adds nothing. A call with no reply at the end of the run has no time, so it also adds nothing.
 
 `driver.py report OUT/runs.jsonl` summarizes one arm. `runs` counts all attempts.
 The final workspace state comes from the final check, even when a budget or infrastructure fault prevents delivery.
@@ -439,6 +459,8 @@ The final workspace state comes from the final check, even when a budget or infr
 `delivered` measures deliveries among valid runs with conclusive checks and a known delivery outcome.
 `not_valid` counts infrastructure errors. `final_check_errors` counts indeterminate final checks.
 `check_errors_of_all_checks` also includes intermediate check errors.
+`generated_tokens` and `gpu_hours` are sums over all attempts, also over runs that are not valid.
+`delivered_per_gpu_hour` divides the deliveries by `gpu_hours`. These three values are null when a row has no `gpu_s`.
 `obligations_met` gives the share of obligations met in valid runs with conclusive checks.
 `obligations_met_share_of_each_long_task` gives the long-task shares in order of size.
 `session_scripts` gives the same measures for tasks with multiple messages.
@@ -479,7 +501,7 @@ python3 scripts/eval/phase0_compare.py --a out-a --b out-b --c out-c
 ```
 
 Each arm must have one row per task and seed, with the same pairs in all three arms.
-Use the same suite, model, context limit, output limit, grader image, client image, and clean harness commit.
+Use the same suite, model, context limit, output limit, budget, grader image, client image, and clean harness commit.
 The command reads the request file for each run. Its Markdown tables contain aggregate measures and anonymous differences.
 
 ### Measures
@@ -498,6 +520,9 @@ The command reads the request file for each run. Its Markdown tables contain agg
 | Regression | A partial pass has `observed.outcome` of `pass` and `observed.check` of `fail`. Count it once if any later grade loses a previously reported `<name>: met` line. For any other observed pass, count it once if a later observed outcome is `fail`. Count only conclusive observations and report how many work observations lack a verdict. |
 | Prompt tokens | Use the engine's `prompt_tokens` from work records in A and `engine_call` records in B and C. Count each measured call above 16,384 tokens. |
 | Wall time | Use each work record's `elapsed_s` for turn time. Use the row's `wall_s` for run time. Both use seconds. Omit absent measurements from medians. |
+| Generated tokens | Add the `completion_tokens` of all model calls in all runs. Title calls count. |
+| GPU hours | Add `elapsed_s` of each record with a `call` number, and divide by 3,600. Older records have these fields too. A client request that the endpoint answers has no `call` number, so it does not count again. |
+| Delivered per GPU hour | Divide the delivered runs by the GPU hours of all runs, also of the runs that are not delivered. With zero GPU hours, the table shows `n/a`. |
 | False completion | Count a stop of `client_ended` only when the final workspace state is `FAIL`. The prototype adds no completion note, so its false-alarm rate has no measurement. |
 
 Table 1 gives a row per arm for all runs, each size group, and the session scripts.
@@ -556,12 +581,33 @@ These rules govern each round that is registered under this section.
 - **Parts named.** Each results page names the parts that were on, off and not built, with a link to [the pipeline inventory](../../docs/reports/4.0/pipeline-inventory.md). It makes no statement about ATLAS as a whole while a part is not built.
 - **Scope.** These rules apply only to rounds that are registered after this change.
 
-Use the private suite tag `phase0-development-split-v1` and the limits of the calibration.
-Its SHA-256 fingerprint is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
+The next rules are about the compute. They apply to rounds and to replays, but only to experiments that are registered after the change that added these rules.
+Experiments that were registered before keep their rules, their thresholds and their results.
+
+- **Budget.** The primary inference budget is the number of generated tokens. It is equal for all arms. [The fairness check](../../docs/reports/4.0/generated-token-budget.md) compared the GPU time of the stored configurations at this budget.
+- **The option of the harness.** A new Phase 0 round uses the option `--generated-token-budget` for each arm. [The two counting rules](#the-two-counting-rules) describe it. A replay sets its own limit of generated tokens for each request.
+- **Records.** Each experiment records the prompt tokens, the number of calls, the GPU seconds and the wall-clock time.
+- **All inference counts.** All inference that ATLAS starts itself counts in the budget and in each record. This includes candidates, repairs, checks by a model, title calls and calls to a second engine.
+- **GPU seconds.** The GPU seconds of a run are the time in which the engine works on one or more model calls of the run. A program that runs calls in parallel counts the time that the calls share one time only. Compare arms only when they ran on the same card.
+- **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
+- **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
+
+This paragraph is for the rounds that were registered with the private suite tag `phase0-development-split-v1`. It is not a rule for a new round.
+The registration of a new round names the suite tag of that round. The option of the harness, in the rules above, gives its limits.
+The prototype commit and the table of seeds below are only for the comparison of the three Phase 0 arms ([#1092](https://github.com/inferstep/ATLAS/issues/1092)).
+A round with this tag uses the limits of the calibration.
+The SHA-256 fingerprint of its suite is `105de2ee67fe28e710dae03eb1e4b8f670fdeffa6c64d6ccdbc020f4ae848e0f`.
 The calibration report gives the limits and image identifiers. [Development split](../../docs/reports/phase0-development-split.md)
 
-The registered protocols pin two images by their image ID. Do not build these
-images again for a registered run: a new build gives another ID. The project
+The registered protocols pin their images by the image ID. Do not build these
+images again for a registered run: a new build gives another ID.
+
+A new round uses the grader image below and the client image with ripgrep, `phase0-client:2.2.7-ripgrep`:
+`sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d`.
+[The rule for the two client images](../../docs/reports/4.0/registered-artifacts.md#rule-for-the-two-client-images)
+says which round uses which image. That page also gives the archive of the new image.
+
+The earlier registered protocols pin the two images below. The project
 keeps one private archive of both images on a second machine, made on 2026-12-12.
 
 - Grader: `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b`

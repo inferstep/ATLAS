@@ -15,6 +15,7 @@ import sys
 from typing import Any, Iterable, Iterator, Optional
 
 from grading import CONCLUSIVE, GradeRecordError, GraderState, final_workspace_state, read_grader_state
+from phase0_relay import gpu_seconds
 from report import grade_counts
 
 
@@ -250,6 +251,8 @@ class Run:
     tokens: list
     turn_times: list
     wall_s: float
+    generated_tokens: int
+    gpu_s: float
     false_completion: bool
 
 
@@ -269,7 +272,9 @@ def measure(row: dict, records: list) -> Run:
         repeats=repeated_calls(calls), reads=repeated_reads(calls),
         repeated_failures=repeated_failures(calls), regressions=confirmed, excluded_work_observations=excluded,
         tokens=prompt_tokens(records, row["arm"]), turn_times=turn_times(work),
-        wall_s=row["wall_s"], false_completion=row["stop"] == "client_ended" and state == GraderState.FAIL,
+        wall_s=row["wall_s"],
+        generated_tokens=sum(r.get("completion_tokens") or 0 for r in records), gpu_s=gpu_seconds(records),
+        false_completion=row["stop"] == "client_ended" and state == GraderState.FAIL,
     )
 
 
@@ -291,6 +296,7 @@ def check_settings(row: dict, arm: str, reference: dict) -> None:
     if row["driver"]["dirty"] is not False:
         raise InputError(f"arm {arm} has a dirty driver")
     settings = {key: row[key] for key in SETTINGS}
+    settings["budget"] = row.get("budget", "all_tokens")  # older rows do not have the field
     settings["driver commit"] = row["driver"]["commit"]
     if not settings["driver commit"]:
         raise InputError(f"arm {arm} has no driver commit")
@@ -379,9 +385,12 @@ def summary_row(arm: str, runs: list) -> list:
     confirmed = sum(r.regressions for r in runs)
     excluded = sum(r.excluded_work_observations for r in runs)
     row.append(f"{confirmed} / {number(confirmed / len(runs) if runs and not excluded else None)}")
+    gpu_hours = sum(r.gpu_s for r in runs) / 3600
     return row + [number(median_or_none(tokens)), number(max(tokens, default=None)),
                   sum(n > 16384 for n in tokens), number(median_turn_time(runs)),
                   number(median_or_none([r.wall_s for r in runs])),
+                  sum(r.generated_tokens for r in runs), number(gpu_hours),
+                  number(sum(r.delivered for r in runs) / gpu_hours if gpu_hours else None),
                   excluded, sum(r.false_completion for r in runs), counts["graded"], counts["passed"], counts["failed"],
                   counts["unchecked"], counts["indeterminate"], counts["missing_check_evidence"],
                   number(counts["pass_rate"]["rate"])]
@@ -397,6 +406,7 @@ def summary_tables(arms: dict) -> None:
             "Repeated reads (sum / mean)", "Repeated failed actions (sum / mean)",
             "Regressions (sum / mean)", "Median prompt tokens",
             "Max prompt tokens", "Prompts > 16,384", "Median turn (s)", "Median run (s)",
+            "Generated tokens", "GPU hours", "Delivered per GPU hour",
             "Work observations without a verdict", "False completions", "Conclusive", "PASS", "FAIL", "UNCHECKED", "INDETERMINATE",
             "Missing check evidence", "Measured pass rate",
         ])

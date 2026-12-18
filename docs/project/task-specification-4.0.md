@@ -233,6 +233,8 @@ For a pass or failure, the harness keeps the first non-blank line of standard ou
   A Phase 0 run has no time limit (7.3, line 43, and harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
   The check has its own timeout, `grader_timeout_s` (harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)).
 - A task is delivered when the check passes on the final workspace, and the run stays inside both limits (7.6, line 110).
+- The budget of a new experiment follows [the registered run rules](../../scripts/eval/README.md#registered-run-rules) of the harness README.
+- A new Phase 0 round takes both limits from the harness, by the size group of the task, and only generated tokens count (harness README, [The two counting rules](../../scripts/eval/README.md#the-two-counting-rules)). The limits in the task files apply to the other rounds.
 
 ## 4. Strata
 
@@ -334,6 +336,7 @@ Rules for both splits:
 - No change to ATLAS may name a task, a file of a task or a test of a task. A reviewer checks each pull request of Phase 3 and Phase 4 for this (7.4, line 71).
 - Tuning uses only the development split, and only for numbers and switches (decision 7; 7.4, line 67). No weight of a model is fitted on these tasks (7.4, line 67; Part 3c, section 3c.9).
 - Tuners see only the aggregates of the harness report, not task text (harness README, [The held-out evaluation interface](../../scripts/eval/README.md#the-held-out-evaluation-interface) and [Commands](../../scripts/eval/README.md#commands); gap A4).
+- A session that designs a mechanism, a selector or a stop rule does not read the fields that name a failed hidden check. In a run, these are `check_reason`, `grade_reason` and `grade_output`. In a request state, these are `reason` and `output` ([record of 17 December 2026](../reports/phase0-development-split.md#names-of-hidden-checks-that-a-session-saw)).
 
 Freeze and registration:
 

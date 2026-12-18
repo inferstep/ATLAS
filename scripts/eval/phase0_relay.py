@@ -16,7 +16,7 @@ Three kinds of request:
 - A side call of the client has none (the client's title call, for example).
 - An engine call comes from the endpoint of arm B or C, at the engine door.
 
-The limit of a run comes from the task. The task specification of the 4.0
+The caller gives the limits of a run. The task specification of the 4.0
 plan gives the counting rule: the limit counts the model calls, which are the
 calls that an arm makes to the engine.
 - Arm A: each request of the client that the relay sends on is one model call:
@@ -27,7 +27,8 @@ calls that an arm makes to the engine.
   reply of the endpoint to a request that made no call at the engine door
   stops the run: the endpoint does not use the door, so the relay cannot count.
 - Calls: the relay admits `limit_calls` model calls.
-- Tokens: the total of each model call, as the engine reports it. A call can
+- Tokens: the total of each model call, as the engine reports it. With
+  `generated_only`, only its generated tokens count. A call can
   generate only what is left of `limit_tokens`. A call that names no output
   limit gets the output limit of the command (`output_tokens`), or what is
   left if that is less. The relay knows the size of a
@@ -95,13 +96,15 @@ class Relay:
     """The requests, the counts and the grades of one run."""
 
     def __init__(self, upstream_url: str, api_key: str, seed: int, limit_calls: int, limit_tokens: int,
-                 output_tokens: int, copy_workspace, obligations=(), engine_url: str = ""):
+                 output_tokens: int, copy_workspace, obligations=(), engine_url: str = "",
+                 generated_only: bool = False):
         self.upstream_url = upstream_url.rstrip("/")  # where the requests of the client go
         self.engine_url = engine_url.rstrip("/")      # arm B or C: where the calls of the endpoint go
         self.api_key = api_key              # sent to the upstream only; never recorded
         self.seed = seed
         self.limit_calls = limit_calls
         self.limit_tokens = limit_tokens
+        self.generated_only = generated_only  # the token limit does not count the prompt tokens
         self.output_tokens = output_tokens  # the output limit of a model call that names none
         # () -> (() -> grading.Grade): copies the work folder now. The function that it gives checks the copy.
         self.copy_workspace = copy_workspace
@@ -115,6 +118,7 @@ class Relay:
         self.records = []        # one for each request, in the order of arrival
         self.calls = 0           # admitted model calls
         self.tokens = 0          # prompt tokens and generated tokens of the completed model calls
+        self.budget_tokens = 0   # the part of `tokens` that counts for `limit_tokens`
         self.stop = ""           # one of the constants above: why the relay admits no more
         self.unchecked = {}      # request number -> the check of the copy that arrive() made
         self.ungraded = {}       # session -> its last work request, until its actions are graded
@@ -191,7 +195,7 @@ class Relay:
             if model_call:
                 self.calls += 1
                 record["call"] = self.calls
-                left = self.limit_tokens - self.tokens
+                left = self.limit_tokens - self.budget_tokens
                 body = record["body"]
                 asked = (whole_count(body.get("max_completion_tokens")) or whole_count(body.get("max_tokens"))
                          or self.output_tokens)
@@ -204,7 +208,7 @@ class Relay:
         """Which limit refuses a new model call, or "" if none does."""
         if self.calls >= self.limit_calls:
             return CALL_LIMIT
-        return TOKEN_LIMIT if self.tokens >= self.limit_tokens else ""
+        return TOKEN_LIMIT if self.budget_tokens >= self.limit_tokens else ""
 
     def complete(self, record: dict, status: int, reply: str, elapsed_s: float) -> bool:
         """Keep the reply of an admitted request, and count the tokens of a model
@@ -222,7 +226,7 @@ class Relay:
                 self.stop = self.stop or UNCOUNTED_REPLY
             # The sender gets only a reply that the relay counted, of a run inside its token limit.
             # A refused call stops the run too, but what the endpoint made before it is inside the limits.
-            withheld = (status != 200 or self.tokens > self.limit_tokens or self.stop in NOT_COUNTED
+            withheld = (status != 200 or self.budget_tokens > self.limit_tokens or self.stop in NOT_COUNTED
                         or bool(record.get("uncounted")))
             record.update(status=status, reply=reply, finish_reason=finish,
                           elapsed_s=round(elapsed_s, 3), withheld=withheld)
@@ -241,14 +245,16 @@ class Relay:
 
     def count(self, record: dict, usage: dict) -> None:
         """Add the tokens of a model call to the run. The task specification
-        counts the total that the call reports. The relay trusts a total only
+        counts the total that the call reports. With `generated_only`, only the
+        generated tokens count for the limit. The relay trusts a total only
         if it is the sum of the two other counts of the same reply."""
         prompt, generated, total = (whole_count(usage.get(name))
                                     for name in ("prompt_tokens", "completion_tokens", "total_tokens"))
         valid = None not in (prompt, generated, total) and total == prompt + generated
         over = valid and generated > record["allowance"]  # the model did not obey the output limit
         self.tokens += (prompt or 0) + (generated or 0)
-        self.stop = self.stop or stop_after_reply(not valid, over, self.tokens > self.limit_tokens)
+        self.budget_tokens += (generated or 0) if self.generated_only else (prompt or 0) + (generated or 0)
+        self.stop = self.stop or stop_after_reply(not valid, over, self.budget_tokens > self.limit_tokens)
         record.update(prompt_tokens=prompt, completion_tokens=generated, total_tokens=total, usage_valid=valid)
 
     def close(self, client_broke: bool) -> None:
@@ -412,6 +418,13 @@ def reply_parts(reply: str) -> list:
 def dicts(value) -> list:
     """The JSON objects in a list. A model can send null or another value in their place."""
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def gpu_seconds(records: list) -> float:
+    """The seconds in which the engine worked on the model calls of a run. Only a model call has a
+    "call" number, so a client request that contains model calls does not count again.
+    A door sends one model call at a time, so these times do not overlap."""
+    return round(sum(r.get("elapsed_s", 0) for r in records if "call" in r), 3)
 
 
 def refusal_reply(stream: bool) -> tuple:

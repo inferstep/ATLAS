@@ -37,7 +37,6 @@ type ChatCompletions struct {
 	Logger            *slog.Logger      // nil uses the default request log.
 	FormChecks        bool              // Enable tool form checks and up to two private repairs.
 	LoopChecks        bool              // Stop repeated output and repeated tool calls, and repair them on the same path.
-	ReasoningLoops    bool              // Stop a streamed reply whose reasoning text repeats. The client gets the cut reply, with no repair.
 	SessionHeader     string            // Empty uses the session header of the client profile.
 	TitleSystemPrompt string            // Exact title prompt from the active profile. Empty disables the rule.
 	EngineSlots       int               // Configured engine slot count. Defaults to one.
@@ -146,7 +145,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	if h.slots != nil {
 		fields.slot = h.slots.take(key)
 	}
-	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks || h.ReasoningLoops) {
+	if len(fields.Tools) > 0 && (h.FormChecks || h.LoopChecks) {
 		h.serveChecked(ctx, w, id, key, request, &fields, body, wait)
 		return
 	}

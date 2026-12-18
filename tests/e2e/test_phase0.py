@@ -281,12 +281,12 @@ def free_address() -> str:
         return f"127.0.0.1:{s.getsockname()[1]}"
 
 
-def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks="", door=""):
+def run_phase0(tmp_path, docker, model, arm="A", seeds="1", endpoint=None, tasks="", door="", options=()):
     """Run the command on the suite in tmp_path/suite. Gives (exit code, rows, out folder).
     With an endpoint, the relay opens its engine door at `door`, or at a free port."""
     out = tmp_path / "out"
     argv = [str(tmp_path / "suite"), "--arm", arm, "--seeds", seeds, "--out", str(out),
-            "--grader-image", "grader", "--client-image", "client", "--engine-url", model.url, "--tasks", tasks]
+            "--grader-image", "grader", "--client-image", "client", "--engine-url", model.url, "--tasks", tasks, *options]
     if endpoint:
         argv += ["--endpoint-url", endpoint.url, "--engine-door", door or free_address()]
     code = phase0.main(argv, docker=docker)
@@ -399,13 +399,8 @@ def test_a_run_that_passed_the_token_limit_fails_also_when_its_work_folder_passe
     assert row["grade_reason"] == "the run used 220 tokens, and its limit is 150"
 
 
-@pytest.mark.parametrize(("client_error", "status", "grade"), [
-    ("Compaction summary did not match the required template", "ok", "fail"),
-    ("Cannot open the session", "infra_error", "unverified"),
-])
-def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, status, grade):
-    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=150)}})
-    model = ScriptedModel([{"write": "42"}, {"say": "Summary"}])
+def client_that_exits_with(client_error: str):
+    """A docker whose client exits with code 1 and `client_error` as the last line of stderr."""
     docker = FakeDocker(client_exit=1)
 
     def run(argv, **kwargs):
@@ -414,11 +409,70 @@ def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, st
             result.stderr = client_error
         return result
 
-    _, [row], out = run_phase0(tmp_path, run, model)
+    return run
+
+
+@pytest.mark.parametrize(("client_error", "status", "grade"), [
+    ("Compaction summary did not match the required template", "ok", "fail"),
+    ("Cannot open the session", "infra_error", "unverified"),
+])
+def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, status, grade):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=150)}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Summary"}])
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with(client_error), model)
 
     assert requests_of(out, row)[-1]["withheld"]
     assert (row["tokens"], row["check"], row["client_exits"]) == (220, "pass", [1])
     assert (row["status"], row["stop"], row["grade"]) == (status, "token_limit", grade)
+
+
+@pytest.mark.parametrize(("client_error", "status", "stop", "grade"), [
+    ("Compaction summary reached the output token limit", "ok", "token_limit", "pass"),
+    ("Compaction summary did not match the required template", "ok", "token_limit", "pass"),
+    ("Response still truncated after two output token limit continuations", "ok", "token_limit", "pass"),
+    ("Cannot open the session", "infra_error", "client_ended", "unverified"),
+])
+def test_a_client_that_cannot_use_the_reply_with_the_last_token_ends_at_the_token_limit(
+        tmp_path, client_error, status, stop, grade):
+    # The four replies use 4,096, 4,096, 4,096 and 712 tokens, which is all of the 13,000 of the run.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}, {"say": "Done."}], tokens=5000)
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with(client_error), model,
+                               options=["--generated-token-budget"])
+
+    assert [body["max_tokens"] for _, body in model.seen] == [4096, 4096, 4096, 712]
+    assert not any(r.get("withheld") or r.get("refused") for r in requests_of(out, row))
+    assert (row["generated_tokens"], row["status"], row["stop"], row["grade"]) == (13000, status, stop, grade)
+
+
+@pytest.mark.parametrize("client_error", [
+    "Compaction summary reached the output token limit",
+    "Compaction summary did not match the required template",
+    "Response still truncated after two output token limit continuations",
+])
+def test_a_client_that_cannot_use_a_reply_while_tokens_are_left_is_an_infra_error(tmp_path, client_error):
+    # The two replies use 4,096 and 4,096 tokens, so 4,808 of the 13,000 are left.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], tokens=5000)
+
+    _, [row], _ = run_phase0(tmp_path, client_that_exits_with(client_error), model,
+                             options=["--generated-token-budget"])
+
+    assert row["generated_tokens"] == 8192
+    assert (row["check"], row["status"], row["stop"], row["grade"]) == ("pass", "infra_error", "client_ended", "unverified")
+
+
+def test_a_call_limit_that_refuses_the_summary_ends_at_the_call_limit(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=1)}})
+    model = ScriptedModel([{"write": "42"}])
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with("Compaction summary did not match the required template"),
+                               model)
+
+    assert requests_of(out, row)[-1]["refused"] == "call_limit"
+    assert (row["status"], row["stop"], row["grade"]) == ("ok", "call_limit", "pass")
 
 
 def test_a_stream_client_gets_a_line_while_the_relay_holds_a_slow_reply(tmp_path, monkeypatch):
@@ -1303,6 +1357,23 @@ def test_in_arm_b_the_limit_counts_the_calls_that_the_endpoint_makes_to_the_engi
     assert (row["status"], row["grade"]) == ("ok", "pass")
 
 
+def test_in_arm_b_the_compute_of_the_row_is_the_compute_of_the_engine_calls(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=3)}})
+    # The endpoint makes two calls for each client request. The relay refuses the fourth call.
+    engine = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}], tokens=10, delay_s=0.05)
+    door = free_address()
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B", endpoint=RetryingEndpoint(door), door=door)
+
+    requests = requests_of(out, row)
+    engine_calls = [r for r in requests if r["kind"] == "engine_call" and "refused" not in r]
+    client_requests = [r for r in requests if r["kind"] == "work" and "refused" not in r]
+    assert (row["calls"], row["refused_requests"], row["generated_tokens"]) == (3, 2, 30)
+    assert client_requests[0]["elapsed_s"] > 0  # it contains two engine calls, and it must not count again
+    assert row["gpu_s"] == round(sum(r["elapsed_s"] for r in engine_calls), 3) > 0
+    assert all("elapsed_s" not in r for r in requests if "refused" in r)
+
+
 def test_a_task_whose_controls_do_not_separate_gets_no_run(tmp_path, capsys):
     # The untouched seed has the answer already, so a client that does nothing would pass.
     make_suite(tmp_path / "suite", {"t01": {"seed/answer.txt": "42"}})
@@ -1600,6 +1671,20 @@ def test_phase0_report_measures_only_conclusive_workspace_checks(tmp_path, capsy
     assert summary["pass_rate"]["ci95"] is None
 
 
+def test_the_report_gives_the_compute_of_all_runs_and_null_for_rows_from_before_gpu_s():
+    rows = [phase0_row("t01", check="pass", grade="pass", generated_tokens=1000, gpu_s=1200.0),
+            phase0_row("t02", generated_tokens=500, gpu_s=600.0)]
+
+    summary = report.phase0_summary(rows)
+    old_summary = report.phase0_summary([rows[0], phase0_row("t02")])
+
+    # One delivered run in half an hour. The run that is not delivered also used compute.
+    assert (summary["generated_tokens"], summary["gpu_hours"], summary["delivered_per_gpu_hour"]) == (1500, 0.5, 2.0)
+    assert old_summary["generated_tokens"] is None
+    assert old_summary["gpu_hours"] is None
+    assert old_summary["delivered_per_gpu_hour"] is None
+
+
 def test_the_share_of_a_long_task_leaves_out_a_broken_final_check_and_a_task_with_no_obligations():
     rows = [phase0_row("t01", stratum="long", obligations=4, obligations_met=1),
             phase0_row("t02", stratum="long", obligations=4, obligations_met=4, check="grader_error", grade="grader_error"),
@@ -1677,3 +1762,105 @@ def test_an_engine_whose_reply_is_no_http_gives_a_row_and_the_next_run_starts(tm
     assert code == 0
     assert [(r["status"], r["grade"]) for r in rows] == [("infra_error", "unverified"), ("ok", "pass")]
     assert "BadStatusLine" in rows[0]["error"]
+
+
+# --- the limit of generated tokens: --generated-token-budget -----------------------
+
+def test_without_the_option_the_limits_are_those_of_the_task_file(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([{"say": "Done."}]))
+
+    assert (row["budget"], row["limit_calls"], row["limit_tokens"]) == ("all_tokens", 10, 10000)
+
+
+@pytest.mark.parametrize(("stratum", "limit_calls", "limit_tokens"), [
+    ("short", 36, 13000), ("medium", 64, 16000), ("long", 120, 25000)])
+def test_prompt_tokens_have_no_limit_and_the_size_group_gives_the_limits(tmp_path, stratum, limit_calls, limit_tokens):
+    # The limits in the task file would stop the run after its first call.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum=stratum, limit_calls=1, limit_tokens=1)}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], tokens=10,
+                          reported={"prompt_tokens": 50000, "total_tokens": 50010})
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), model, options=["--generated-token-budget"])
+
+    assert (row["status"], row["stop"], row["grade"]) == ("ok", "client_ended", "pass")
+    assert (row["budget"], row["limit_calls"], row["limit_tokens"]) == ("generated_tokens", limit_calls, limit_tokens)
+    assert (row["tokens"], row["prompt_tokens"], row["generated_tokens"]) == (100020, 100000, 20)
+
+
+def test_the_last_call_generates_what_is_left_and_the_final_work_folder_gives_the_grade(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    # Each reply uses all the tokens that its request permits. The client asks for 4096 each time.
+    model = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "41"}, {"write": "42"}], tokens=5000)
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), model, options=["--generated-token-budget"])
+
+    assert [body["max_tokens"] for _, body in model.seen] == [4096, 4096, 4096, 712]
+    # The client got the reply of the fourth call and wrote 42. The relay refused the fifth request.
+    requests = requests_of(out, row)
+    assert (requests[3]["withheld"], requests[4]["refused"]) == (False, "token_limit")
+    assert (row["status"], row["stop"], row["generated_tokens"], row["grade"]) == ("ok", "token_limit", 13000, "pass")
+
+
+def test_a_run_that_the_limit_stopped_before_the_last_message_is_not_delivered(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short"), "messages/2.md": "More.\n"}})
+    model = ScriptedModel([{"write": "42"}] * 4, tokens=5000)
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), model, options=["--generated-token-budget"])
+
+    assert (row["stop"], row["messages_sent"], row["check"], row["grade"]) == ("token_limit", 1, "pass", "fail")
+    assert row["grade_reason"] == "the client got 1 of the 2 messages of the task"
+
+
+@pytest.mark.parametrize("arm", ["B", "C"])
+def test_the_generated_tokens_of_each_engine_call_count_also_with_no_tool_definitions(tmp_path, arm):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    # The endpoint makes two calls for the title request, which has no tools, and two for the work request.
+    engine = ScriptedModel([{"write": "42"}] * 2, tokens=5000)
+    door = free_address()
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(title_call=True), engine, arm=arm, endpoint=RetryingEndpoint(door),
+                             door=door, options=["--generated-token-budget"])
+
+    assert [("tools" in body, body["max_tokens"]) for _, body in engine.seen] == [
+        (False, 4096), (False, 4096), (True, 4096), (True, 712)]
+    assert (row["engine_calls"], row["generated_tokens"], row["stop"]) == (4, 13000, "token_limit")
+    assert (row["status"], row["grade"]) == ("ok", "pass")
+
+
+def test_the_call_limit_of_the_size_group_stops_a_run_of_small_calls(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"write": "42"}] * 37, tokens=10)
+
+    _, [row], _ = run_phase0(tmp_path, FakeDocker(), model, options=["--generated-token-budget"])
+
+    assert len(model.seen) == 36
+    assert (row["stop"], row["calls"], row["generated_tokens"], row["grade"]) == ("call_limit", 36, 360, "pass")
+
+
+@pytest.mark.parametrize("fields", [{}, {"stratum": "huge"}])
+def test_a_task_with_no_known_size_group_is_refused_before_any_run(tmp_path, capsys, fields):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")},
+                                    "t02": {"task.json": toy_task("t02", **fields)}})
+    model = ScriptedModel([])
+
+    code, _, out = run_phase0(tmp_path, FakeDocker(), model, options=["--generated-token-budget"])
+
+    assert code == 2
+    assert "task t02 has the stratum" in capsys.readouterr().err
+    assert model.seen == []
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(("first", "second"), [([], ["--generated-token-budget"]), (["--generated-token-budget"], [])])
+def test_the_command_refuses_to_continue_rows_of_the_other_budget(tmp_path, capsys, first, second):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"say": "Done."}])
+
+    run_phase0(tmp_path, FakeDocker(), model, options=first)
+    code, _, out = run_phase0(tmp_path, FakeDocker(), model, seeds="2", options=second)
+
+    assert code == 2
+    assert "other settings (budget)" in capsys.readouterr().err
+    assert len((out / "runs.jsonl").read_text().splitlines()) == 1

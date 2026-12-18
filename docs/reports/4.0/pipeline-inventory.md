@@ -35,8 +35,11 @@ The [Level 1 check](level-1-check-results.md) compared this configuration, at an
 The result is BELOW: the endpoint delivered 38 of 72 runs, and the bare engine delivered 44 of 72.
 The form checks, masking and the agent slot were on, as in this table. The endpoint had the setting for one engine slot, so the agent slot had no effect.
 The result does not show which mechanism causes the loss.
-The [second round](level-1-second-round.md) is registered and has no result.
+The [second round](level-1-second-round-results.md) repeated the check with six seeds at commit `1db62c47f503fa6c0e9ccf269f3c144f95c42aff`. Its result is NOT BELOW:
+the endpoint delivered 84 of 144 runs, and the bare engine delivered 81 of 144. Line 5 of Gate G2 is met.
+The endpoint had two engine slots, so the agent slot was in use. The round does not contain one slot for each session, because that switch came later.
 The page on the [known differences](endpoint-differences.md) gives the state of each difference between the bare engine and the endpoint.
+The [second count of the Level 1 findings](level-1-findings-reproduction.md) tells how the stored runs of both arms end, and what they cost.
 
 ## The V3 stages
 
@@ -70,7 +73,7 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Corrective line after repeated failures | Part 3, 3.9 | none | not built | The endpoint has no rule that counts the failures across turns. | [#1178](https://github.com/inferstep/ATLAS/issues/1178) | no | no |
 | Repeated tool call check | Part 3, 3.10 | `LoopChecks` | off | The switch failed the frozen rule of the loop replay. The replay decided on the output text, so this check has no result of its own. | [loop-gate-replay.md](loop-gate-replay.md) | no | no |
 | Repeated output text check | Part 3, 3.10 | `LoopChecks` | off | Replay of recorded streams: the check failed the frozen rule. It stopped 23 of 29 fresh loops and cut no healthy stream. | [loop-gate-replay.md](loop-gate-replay.md) | yes | no |
-| Reasoning loop check | Part 3, 3.10 | `ReasoningLoops` | off | Live runs of the first round: NO DIFFERENCE, 41 of 72 delivered with the check and 39 of 72 without it. A cut now gives no repair call. The [second round](reasoning-loop-check-second-round.md) is registered and has no result. | [reasoning-loop-check-gain-results.md](reasoning-loop-check-gain-results.md) | yes | no |
+| Reasoning loop check | Part 3, 3.10 | none | deleted | Live runs of the first round: NO DIFFERENCE, 41 of 72 delivered with the check and 39 of 72 without it. Live runs of the second round, with no repair call after a cut, on 11 tasks: NO DIFFERENCE, 35 of 66 delivered with the check and 37 of 66 without it. | [reasoning-loop-check-second-round-results.md](reasoning-loop-check-second-round-results.md), [reasoning-loop-check-gain-results.md](reasoning-loop-check-gain-results.md) | yes | no |
 | Silent reply check | Part 3, 3.10 | none | deleted | Live model calls: 1 of 113 requests gave a silent reply, and the rule needed 10. | [silent-reply-check-measure.md](silent-reply-check-measure.md) | yes | no |
 | Text gate: promised content | Part 3, 3.10 | none | not built | Phase 3 ports and measures it. | [#1193](https://github.com/inferstep/ATLAS/issues/1193) | no | no |
 | Text gate: deferred reply | Part 3, 3.10 | none | not built | Phase 3 ports and measures it. | [#1193](https://github.com/inferstep/ATLAS/issues/1193) | no | no |
@@ -85,7 +88,7 @@ Their code stays in the V3 service for the 3.x agent loop. V3 does not run them 
 | Plain-text file bodies | Part 3, 3.8 | none | deleted | The entry rule failed on recorded replies: 3 of 219 calls were cut, below the limit of 2 %. The mechanism did not run. | [write-defect-replay.md](write-defect-replay.md) | no | no |
 | Apply gate | Part 3, 3.10 | none | deleted | Replay of recorded edits: the prediction was correct for 245 of 253 held-out edits (96.8 %), and the rule needed 98 %. The [first replay](client-result-replay.md) gave 33 of 44. So the gate is not built. Issue [#1187](https://github.com/inferstep/ATLAS/issues/1187) is still open. | [client-fact-rules.md](client-fact-rules.md#fact-3-dropped) | yes | no |
 | Parse check of a whole-file body | Part 3, 3.10 | none | not built | The endpoint has no such gate. V3 has a parse check of its own for a candidate (see the V3 rows). | [#1187](https://github.com/inferstep/ATLAS/issues/1187) | no | no |
-| Work state | Part 3a, 3a.5 | none | not built | Phase 3 builds and measures it. It cannot say that a test passed or failed, because that reading rule failed its [replay](client-fact-rules.md#fact-2-dropped). | [#1191](https://github.com/inferstep/ATLAS/issues/1191) | no | no |
+| Work state | Part 3a, 3a.5 | none | not built | Phase 3 builds and measures it. It cannot say that a test passed or failed, because that reading rule failed its [replay](client-fact-rules.md#fact-2-dropped). A [count on stored records](end-of-work-signs.md) found no sign that the work is finished. | [#1191](https://github.com/inferstep/ATLAS/issues/1191) | no | no |
 | Completion note | Part 3, 3.11 | none | not built | Phase 3 builds and measures it. | [#1190](https://github.com/inferstep/ATLAS/issues/1190) | no | no |
 | Candidate step | Part 3a, 3a.4 | `Candidates` | off | Its gain is not measured. [Experiment V1](candidate-path-v1.md) is registered to measure it. The setting `ATLAS_CANDIDATES` moves the switch. | [#1192](https://github.com/inferstep/ATLAS/issues/1192) | no | no |
 | Agreement between candidates | Part 3a, 3a.4 | none | not built | V3 has agreement by a run of code, and it runs no code for a request of the endpoint. | [#1192](https://github.com/inferstep/ATLAS/issues/1192) | no | no |

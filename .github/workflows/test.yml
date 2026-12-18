@@ -566,11 +566,10 @@ jobs:
             **/requirements*.txt
             .github/requirements/ci.txt
 
-      - name: build proxy and endpoint
+      - name: build proxy
         run: |
           cd services/proxy
           go build -o /tmp/test-atlas-proxy .
-          go build -o /tmp/test-atlas-endpoint ./cmd/atlas-endpoint
 
       - name: install
         run: |
@@ -580,7 +579,6 @@ jobs:
       - name: e2e acceptance test
         env:
           ATLAS_PROXY_BINARY: /tmp/test-atlas-proxy
-          ATLAS_ENDPOINT_BINARY: /tmp/test-atlas-endpoint
           # Empty, or an --ignore option for each file of the reference client.
           E2E_IGNORE: ${{ steps.reference.outputs.e2e_ignore }}
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
@@ -815,7 +813,7 @@ jobs:
       - name: install
         run: pip install --require-hashes -r .github/requirements/ci.txt
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '24'
 
