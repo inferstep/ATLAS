@@ -1121,10 +1121,10 @@ def test_the_engine_door_answers_502_when_the_engine_does_not_answer():
 
 def test_the_port_of_free_address_stays_held_for_the_engine_door():
     address = free_address()
-    host, _, port = address.rpartition(":")
+    port = int(address.rpartition(":")[2])
 
     with socket.socket() as other, pytest.raises(OSError):
-        other.bind((host, int(port)))  # another server of the test, or another process, cannot take the port
+        other.bind(("127.0.0.1", port))  # another server of the test, or another process, cannot take the port
     door = EngineDoor(address, Relay("", KEY, 1, 10, 10000, 4096, copy_workspace=None, engine_url=""))
     door.server_close()
 
