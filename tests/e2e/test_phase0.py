@@ -744,6 +744,18 @@ def test_no_message_is_sent_after_the_limit_of_the_run(tmp_path):
     assert (row["messages_sent"], row["stop"], row["refused_requests"]) == (1, "call_limit", 0)
 
 
+
+def test_a_client_label_goes_to_the_client_container_and_not_to_the_row(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    docker = FakeDocker()
+    model = ScriptedModel([{"say": "Done."}])
+
+    _, [row], out = run_phase0(tmp_path, docker, model, options=("--client-label", "atlas-client-live"))
+
+    start = next(argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"])
+    assert start[start.index("--label") + 1] == "atlas-client-live"
+    assert "atlas-client-live" not in (out / "runs.jsonl").read_text()
+
 def test_the_client_works_in_the_seeded_folder_with_no_network_and_three_mounts(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {}})
     docker = FakeDocker()
@@ -756,6 +768,7 @@ def test_the_client_works_in_the_seeded_folder_with_no_network_and_three_mounts(
     assert sorted(p.name for p in workspace.iterdir()) == ["README", "answer.txt"]
     start = next(argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"])
     assert start[start.index("--network") + 1] == "none"
+    assert "--label" not in start
     assert sorted(docker.mounts) == ["/config", "/relay", "/workspace"]
     assert docker.mounts["/workspace"] == workspace
     send = next(argv for argv in docker.calls if argv[:2] == ["docker", "exec"])

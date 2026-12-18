@@ -1430,6 +1430,10 @@ other check runs a task of the development split with the real engine.
   without the engine door (`--no-engine-door`), through the endpoint of the
   install, with the seed 1000. A round of an experiment must not use the seed
   1000.
+- Each run of `scripts/eval/phase0.py` has a time limit of 10 minutes. A run
+  that does not end in that time gives a failed stratum. The client container
+  of the run has the label `atlas-client-live`. After each stratum, and when
+  the night stops the check, the check removes the containers with this label.
 - The images are `phase0-grader:gf551-pinned` and
   `phase0-client:2.2.7-ripgrep`, images 8 and 17 of
   [registered-artifacts.md](../reports/4.0/registered-artifacts.md).

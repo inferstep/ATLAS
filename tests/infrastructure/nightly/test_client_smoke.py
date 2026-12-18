@@ -539,3 +539,73 @@ def test_the_part_of_a_stratum_names_no_task(tmp_path):
         "reused_prompt_tokens": 0,
     }
     assert "task-0" not in json.dumps(smoke.stratum_result(row, [event]))
+
+
+def test_a_stratum_that_does_not_end_in_time_fails_and_its_client_container_is_removed(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "key").write_text("a-key\n", encoding="ascii")
+    served = {
+        "base_url": "http://127.0.0.1:18290/v1",
+        "key_file": str(tmp_path / "key"),
+    }
+    strata = {
+        "suite": "suite",
+        "tasks": {"short": "task-0"},
+        "grader_image": "grader",
+        "client_image": "client",
+    }
+    calls = []
+
+    def fake_run(command, **options):
+        calls.append((list(command), options))
+        if command[0] == sys.executable:
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        if command[:2] == ("docker", "ps"):
+            return subprocess.CompletedProcess(command, 0, "abc123def456\n")
+        return subprocess.CompletedProcess(command, 0, "")
+
+    monkeypatch.setattr(smoke.subprocess, "run", fake_run)
+    monkeypatch.setattr(smoke, "saved_requests", lambda *_: [])
+
+    part = smoke.run_stratum("short", strata, served, tmp_path, tmp_path / "out")
+
+    driver, options = calls[0]
+    assert driver[driver.index("--client-label") + 1] == "atlas-client-live"
+    assert options["timeout"] == smoke.STRATUM_SECONDS
+    assert [command for command, _ in calls[1:]] == [
+        ["docker", "ps", "--all", "--quiet", "--filter", "label=atlas-client-live"],
+        ["docker", "rm", "--force", "abc123def456"],
+    ]
+    assert part["outcome"] == "failed"
+    assert part["failures"][0] == "The run did not end in 10 minutes."
+
+
+def test_a_stratum_that_ends_with_no_labeled_container_removes_nothing(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "key").write_text("a-key\n", encoding="ascii")
+    served = {
+        "base_url": "http://127.0.0.1:18290/v1",
+        "key_file": str(tmp_path / "key"),
+    }
+    strata = {
+        "suite": "suite",
+        "tasks": {"short": "task-0"},
+        "grader_image": "grader",
+        "client_image": "client",
+    }
+    calls = []
+
+    def fake_run(command, **options):
+        calls.append(list(command))
+        return subprocess.CompletedProcess(command, 0, "")
+
+    monkeypatch.setattr(smoke.subprocess, "run", fake_run)
+    monkeypatch.setattr(smoke, "saved_requests", lambda *_: [])
+
+    smoke.run_stratum("short", strata, served, tmp_path, tmp_path / "out")
+
+    assert calls[1:] == [
+        ["docker", "ps", "--all", "--quiet", "--filter", "label=atlas-client-live"]
+    ]

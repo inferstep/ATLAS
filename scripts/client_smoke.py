@@ -138,6 +138,8 @@ STRATA = ("short", "medium", "long")
 STRATA_KEYS = ("suite", "tasks", "grader_image", "client_image")
 # The seed of each strata run. A Phase 0 round must not use it: docs/project/gates.md, "The live client check".
 STRATA_SEED = 1000
+# Three strata of 10 min, two clients of at most CLIENT_SECONDS + 60 s and ~4 min of start stay below nightly_clients.LIMIT_SECONDS.
+STRATUM_SECONDS = 10 * 60
 PHASE0 = ROOT / "scripts" / "eval" / "phase0.py"
 # Where the endpoint container saves the turns, as atlas/commands/record.py reads them.
 SAVED_SESSIONS = "/data/endpoint/.local/share/atlas/sessions"
@@ -824,24 +826,44 @@ def run_stratum(
         "--engine-url", f"http://127.0.0.1:{LIVE_ENGINE_PORT}",
         # The driver adds the route /v1/chat/completions to this address.
         "--endpoint-url", served["base_url"].removesuffix("/v1"),
+        # A driver that is stopped does not remove its client container. The label lets this function find it.
+        "--client-label", LIVE_PROJECT,
     ]  # fmt: skip
     key = Path(served["key_file"]).read_text(encoding="ascii").strip()
     started = time.time()
+    timed_out = False
     # The output of the driver names the task, so it goes to a file beside the records and not to result.json.
     with open(folder.parent / f"{stratum}.log", "w", encoding="utf-8") as log:
-        subprocess.run(
-            command,
-            env={**os.environ, "PHASE0_API_KEY": key},
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
+        try:
+            subprocess.run(
+                command,
+                env={**os.environ, "PHASE0_API_KEY": key},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=False,
+                timeout=STRATUM_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            label = f"label={LIVE_PROJECT}"
+            ids = output_of(
+                install, "docker", "ps", "--all", "--quiet", "--filter", label
+            ).split()
+            if ids:
+                output_of(install, "docker", "rm", "--force", *ids)
     ended = time.time()
     rows = folder / "runs.jsonl"
     lines = rows.read_text(encoding="utf-8").splitlines() if rows.is_file() else []
-    return stratum_result(
+    result = stratum_result(
         json.loads(lines[-1]) if lines else {}, saved_requests(install, started, ended)
     )
+    if timed_out:
+        result["failures"].insert(
+            0, f"The run did not end in {STRATUM_SECONDS // 60} minutes."
+        )
+        result["outcome"] = "failed"
+    return result
 
 
 def live(
