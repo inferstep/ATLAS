@@ -1,8 +1,8 @@
 """atlas-tui runs against the endpoint, paints its panes and shows the events of the endpoint.
 
 The tests build the endpoint from this checkout, start it with a fake engine,
-and run the real atlas-tui in a pseudo-terminal. The test of /record runs the
-real `atlas record` of this checkout instead of the endpoint. No model and no
+and run the real atlas-tui in a pseudo-terminal. The tests of /record and /chat
+run the real `atlas record` and `atlas chat` of this checkout. No model and no
 Docker. The job `proxy and TUI tests (no model)` builds clients/tui/atlas-tui first.
 """
 import http.client
@@ -24,6 +24,15 @@ KEY = "client-key-of-this-test"
 @pytest.fixture(scope="module")
 def endpoint_binary(tmp_path_factory):
     return build_endpoint(tmp_path_factory.mktemp("endpoint"))
+
+
+def checkout_atlas(folder: Path) -> Path:
+    """Write into folder an atlas program that runs the atlas command of this checkout, and return it."""
+    folder.mkdir()
+    atlas = folder / "atlas"
+    atlas.write_text(f'#!/bin/sh\nPYTHONPATH={shlex.quote(str(REPO))} exec {shlex.quote(sys.executable)} -m atlas "$@"\n')
+    atlas.chmod(0o755)
+    return atlas
 
 
 def test_the_events_pane_shows_the_engine_stage_of_a_chat_request(endpoint_binary, tmp_path):
@@ -52,13 +61,8 @@ def test_record_shows_the_lines_of_the_real_atlas_record(tmp_path):
     session = tmp_path / ".local" / "share" / "atlas" / "sessions" / "session-a"
     session.mkdir(parents=True)
     (session / "record").write_text(fixture.read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8")
-    # An atlas program on PATH that runs the atlas command of this checkout.
-    folder = tmp_path / "bin"
-    folder.mkdir()
-    atlas = folder / "atlas"
-    atlas.write_text(f'#!/bin/sh\nPYTHONPATH={shlex.quote(str(REPO))} exec {shlex.quote(sys.executable)} -m atlas "$@"\n')
-    atlas.chmod(0o755)
-    extra_env = {"HOME": str(tmp_path), "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+    atlas = checkout_atlas(tmp_path / "bin")
+    extra_env = {"HOME": str(tmp_path), "PATH": f"{atlas.parent}{os.pathsep}{os.environ['PATH']}"}
     expected = subprocess.run([str(atlas), "record"], env=dict(os.environ, **extra_env), cwd=tmp_path,
                               capture_output=True, text=True, check=True).stdout.splitlines()
     assert expected[0].startswith("Turn req-1 (task-1, level 2)")
@@ -76,6 +80,31 @@ def test_record_shows_the_lines_of_the_real_atlas_record(tmp_path):
         # The program paints only the cells that change, so the test looks for the words of each line.
         for line in expected:
             screen.wait_for(r"\s+".join(re.escape(word) for word in line.split()), seconds=15)
+
+
+def test_chat_shows_the_reply_and_the_lines_of_the_real_atlas_record(endpoint_binary, tmp_path):
+    atlas = checkout_atlas(tmp_path / "bin")
+    # The endpoint saves its turns under its HOME, and atlas record reads them there.
+    extra_env = {"HOME": str(tmp_path), "PATH": f"{atlas.parent}{os.pathsep}{os.environ['PATH']}"}
+    with fake_engine() as engine_url, \
+            running_endpoint(endpoint_binary, tmp_path, engine_url, KEY) as endpoint_url, \
+            TuiScreen(endpoint_url, KEY, cwd=tmp_path, extra_env=extra_env) as screen:
+        screen.press("/hide all")
+        screen.read(0.5)
+        screen.press("\r")
+        screen.wait_for(r"all hidden", seconds=10)
+        screen.press("/chat Which color?")
+        screen.read(0.5)
+        screen.press("\r")
+        screen.wait_for(r"Reply:\s+The\s+color\s+is\s+violet\.", seconds=60)
+        screen.wait_for(r"Turn\s+\S+\s+\(", seconds=30)
+        expected = subprocess.run([str(atlas), "record"], env=dict(os.environ, **extra_env), cwd=tmp_path,
+                                  capture_output=True, text=True, check=True).stdout.splitlines()
+        assert expected[0].startswith("Turn ")
+        # The program paints only the cells that change, so the test looks for the words of each line.
+        for line in expected:
+            screen.wait_for(r"\s+".join(re.escape(word) for word in line.split()), seconds=5)
+    assert KEY not in screen.text
 
 
 def test_without_a_key_the_tui_stops_before_it_paints():

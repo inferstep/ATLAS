@@ -32,9 +32,10 @@ terminal, with a pipe and with no input.
 ## The terminal interface
 
 `atlas-tui` is an optional debug tool for the endpoint. It shows the stages
-and the events that the endpoint publishes on `/events`, and it can send one
-raw request to the model. It has no chat. For a chat with the model, connect
-a coding client with `atlas connect`
+and the events that the endpoint publishes on `/events`. It can send one
+raw request to the model, and one test message with `/chat`
+([Send a test message in the terminal interface](#send-a-test-message-in-the-terminal-interface)).
+For work with the model, connect a coding client with `atlas connect`
 ([Connect a coding client](#connect-a-coding-client)).
 
 The installers do not build `atlas-tui`. To build it and start it by hand:
@@ -87,6 +88,26 @@ most 10 seconds for an answer.
 
 Type `/hide all` to give the notes pane the full screen. PgUp and PgDn then
 scroll it.
+
+### Send a test message in the terminal interface
+
+Type `/chat MESSAGE` in `atlas-tui` to send MESSAGE to the test chat of the
+endpoint that the screen shows. `/chat` runs the installed `atlas chat --json`
+([Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)) with `ATLAS_PROXY_URL` set to
+that endpoint, so the `atlas` command must be on `PATH`. The message goes to
+its standard input. While the chat runs, the pipeline and events panes show
+its events. Then the notes pane shows the message, each tool call and tool
+result, the reply, and the saved turn of the chat with the same lines as
+`/record`. `/chat` gets the saved turn from `atlas record --json --turn=ID`.
+
+`/chat` waits at most 10 minutes for `atlas chat`. The endpoint saves the turn
+after it sends the reply, so `/chat` then tries `atlas record` again for at
+most 10 seconds. When `atlas chat` fails, the notes pane shows its error line
+and no turn.
+
+`/record` and `/chat` read the saved turns of this computer. When you start
+`atlas-tui` with `--proxy` to an endpoint on another host, that host saves
+the turn, and `/chat` shows the reply and a line that the turn is not saved.
 
 ### Sessions of an earlier version
 
@@ -274,6 +295,7 @@ If your terminal handles selection itself, you can also:
 | `/mouse on\|off` | Turn mouse capture on or off (off lets the terminal select text) |
 | `/demo [short\|medium\|long]` | Leave the main screen for the raw demo (default `medium`). The demo reads the model name from `/v1/models`, sends one prompt to `/v1/chat/completions` and shows the reply in one pane. `PgUp`/`PgDn` and the mouse wheel scroll it; `q`, `Esc` or `Ctrl+C` exits. |
 | `/record [SESSION]` | Show the saved turns of the newest session, or of SESSION, in the Notes pane (see [Read the saved turns in the terminal interface](#read-the-saved-turns-in-the-terminal-interface)). It runs `atlas record --json`, so the `atlas` command must be on `PATH`. It waits at most 10 s for an answer. |
+| `/chat MESSAGE` | Send MESSAGE to the test chat, and show the reply and its saved turn in the Notes pane (see [Send a test message in the terminal interface](#send-a-test-message-in-the-terminal-interface)). It runs `atlas chat --json` and `atlas record --json`, so the `atlas` command must be on `PATH`. It waits at most 10 minutes for the reply and 10 s for the saved turn. |
 | `/quit` (or `/exit`) | Exit |
 
 ---
@@ -289,8 +311,9 @@ its duration and a one-line detail.
 ### Notes
 
 The answers to your commands: the help, the saved turns of `/record`, the
-answers of `/hide`, `/show`, `/mouse` and `/demo`, an unknown command, and the
-note about `atlas connect`. `/copy` shows its result in the header.
+test chat of `/chat` with its saved turn, the answers of `/hide`, `/show`,
+`/mouse` and `/demo`, an unknown command, and the note about `/chat` and
+`atlas connect`. `/copy` shows its result in the header.
 
 ### Events
 
