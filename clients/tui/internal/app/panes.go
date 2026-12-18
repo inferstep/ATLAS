@@ -217,7 +217,7 @@ func windowLines(all []string, height, scroll int) (string, []string, int) {
 
 // slashCommandList drives the hint above the input. Keep the frequent commands first.
 var slashCommandList = []string{
-	"/help", "/hide", "/show", "/copy", "/mouse", "/record", "/demo", "/quit",
+	"/help", "/hide", "/show", "/copy", "/mouse", "/record", "/chat", "/demo", "/quit",
 }
 
 // renderSlashHint shows a one-line list of slash commands matching

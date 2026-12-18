@@ -1,8 +1,8 @@
 // The terminal interface of the ATLAS 4.0 endpoint: main entry point.
 //
 // It reads the endpoint's /events stream (typed envelopes) into a pipeline
-// pane and an events pane, and runs a demo of one raw model request. It has
-// no chat. Build it and start it by hand: see
+// pane and an events pane, runs a demo of one raw model request, and sends
+// one test message with /chat. Build it and start it by hand: see
 // docs/reference/CLI.md#the-terminal-interface.
 //
 // main reads the flags and internal/app runs the program with them. The

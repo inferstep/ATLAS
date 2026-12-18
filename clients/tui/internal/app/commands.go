@@ -1,5 +1,5 @@
 // The slash commands of the input. Each answer goes to the notes pane or to a
-// toast; no command calls the endpoint. /record runs the installed atlas command.
+// toast; no command calls the endpoint. /record and /chat run the installed atlas command.
 
 package app
 
@@ -87,10 +87,12 @@ const slashCommandHelp = `Commands
   /demo [len]         Start the demo of one raw model request (short, medium or long).
   /record [SESSION]   Show the saved turns of the newest session, or of SESSION.
                       It runs atlas record, so the atlas command must be on PATH.
+  /chat MESSAGE       Send MESSAGE to the test chat. The notes show the reply
+                      and its saved turn. It runs atlas chat and atlas record.
   /quit               Exit.
 
-This screen shows the stages and the events of the endpoint. It has no chat.
-For a chat with the model, connect a coding client with ` + "`atlas connect`" + `.
+This screen shows the stages and the events of the endpoint, and /chat sends
+one test message. For work with a coding client, connect it with ` + "`atlas connect`" + `.
 
 Keys
   Enter               Run the command.
@@ -123,6 +125,8 @@ func (m *tuiModel) handleSlash(input string) (cmd tea.Cmd, quit bool) {
 		return nil, false
 	case "/record":
 		return slashRecord(args), false
+	case "/chat":
+		return m.slashChat(input), false
 	}
 	m.note(fmt.Sprintf("unknown command %q. Type /help for the list.", parts[0]))
 	return nil, false
