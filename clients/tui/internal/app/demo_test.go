@@ -112,6 +112,30 @@ func TestTheDemoShowsAFailedRequest(t *testing.T) {
 	}
 }
 
+// The endpoint ends a failed stream with an error frame and no [DONE].
+func TestTheDemoShowsAnErrorAtTheEndOfTheStream(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"partial \"}}]}\n\n")
+			fmt.Fprint(w, "data: {\"error\":{\"message\":\"engine stopped\",\"type\":\"server_error\"}}\n\n")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	view := ansi.Strip(runDemoRequest(t, srv.URL).View())
+	for _, shown := range []string{"✗ error: engine stopped", "partial"} {
+		if !strings.Contains(view, shown) {
+			t.Errorf("view does not show %q:\n%s", shown, view)
+		}
+	}
+	if strings.Contains(view, "✓ done") {
+		t.Errorf("view shows ✓ done for a failed request:\n%s", view)
+	}
+}
+
 // PgUp, PgDn and the wheel scroll the reply within its lines, and q quits and
 // ends the request.
 func TestDemoKeysScrollAndQuit(t *testing.T) {

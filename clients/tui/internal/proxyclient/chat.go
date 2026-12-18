@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -131,8 +132,9 @@ func SendRawChat(ctx context.Context, proxyURL, modelID, message string,
 
 // relayRawChatStream reads the model's stream from resp until [DONE]. It sends
 // each reasoning and reply token to out as it arrives and adds it to reasoning
-// or content. It returns the total and completion token counts the server
-// reported, or zeros when it reported none.
+// or content. An error frame ends the stream too, and the function returns the
+// message of that frame as the error. It returns the total and completion token
+// counts the server reported, or zeros when it reported none.
 func relayRawChatStream(resp *http.Response, started time.Time, content, reasoning *strings.Builder,
 	out chan<- ChatEvent) (int, int, error) {
 	firstToken := true
@@ -157,9 +159,16 @@ func relayRawChatStream(resp *http.Response, started time.Time, content, reasoni
 				CompletionTokens int `json:"completion_tokens"`
 				TotalTokens      int `json:"total_tokens"`
 			} `json:"usage"`
+			// The endpoint ends a failed stream with an error frame and no [DONE].
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
 		}
 		if json.Unmarshal([]byte(payload), &chunk) != nil {
 			continue
+		}
+		if chunk.Error != nil {
+			return 0, 0, errors.New(chunk.Error.Message)
 		}
 		if chunk.Usage.TotalTokens > 0 {
 			totalTokens = chunk.Usage.TotalTokens
