@@ -462,8 +462,8 @@ PROFILE_NOTE = "added COMPOSE_PROFILES=reference-client to .env"
 
 
 def _profile_root(tmp_path, env_text):
-    """A root whose .env has env_text and whose .env.example selects reference-client."""
-    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    """A root whose .env has env_text and whose .env.example has the shipped default."""
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=endpoint\n")
     root = _root(tmp_path, "v1.0.0")
     (tmp_path / ".env").write_text(env_text)
     return root
@@ -492,15 +492,21 @@ def test_an_upgrade_selects_the_profile_once(tmp_path, monkeypatch, env_text, ex
     assert logged.count(PROFILE_NOTE) == 1
 
 
-def test_a_failed_upgrade_keeps_the_profile_line(tmp_path, monkeypatch):
+@pytest.mark.parametrize("old_tag", ["3.1.8", "latest"])
+def test_a_failed_upgrade_from_3_1_8_restores_the_3_x_services(tmp_path, monkeypatch, old_tag):
+    # A 3.1.8 .env has no COMPOSE_PROFILES line: no 3.1.x tag has compose
+    # profiles. The 3.1.8 images have no endpoint program, so the restore
+    # must select reference-client and not the endpoint of .env.example.
     monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    root = _profile_root(tmp_path, "ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n")
-    fake = FakeSteps(smoke=False)
+    old_env = f"ATLAS_MODEL_FILE=m.gguf\nATLAS_IMAGE_TAG={old_tag}\nOTHER=keep\n"
+    root = _profile_root(tmp_path, old_env)
+    fake = FakeSteps(fail_on="pull")
     with pytest.raises(eng.UpgradeError) as ei:
-        eng.run_upgrade(root, "v2.0.0", fake.as_steps(root), "stampB")
-    assert "Automatically restored" in str(ei.value)
-    assert (tmp_path / ".env").read_text() == (
-        "ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n")
+        eng.run_upgrade(root, "v4.0.0", fake.as_steps(root), "stampB")
+    assert "Automatically restored the previous release" in str(ei.value)
+    assert (tmp_path / ".env").read_text() == old_env + "COMPOSE_PROFILES=reference-client\n"
+    # The pull failed, so the only up is the one of the restore.
+    assert [c for c in fake.calls if c[0] == "up"] == [("up", old_tag)]
 
 
 def test_a_rollback_to_a_tag_adds_the_profile_line(tmp_path, monkeypatch):
@@ -529,7 +535,6 @@ def test_a_chosen_profile_stays(tmp_path, monkeypatch, env_text, shell_profile):
 
 def test_no_env_file_means_no_profile_line(tmp_path, monkeypatch):
     monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
     assert eng.select_compose_profile(str(tmp_path)) is None
     assert not (tmp_path / ".env").exists()
 
@@ -538,7 +543,7 @@ def test_a_read_only_env_gets_the_profile_line(tmp_path, monkeypatch):
     # A .env that root wrote (the bootstrap does this) can be read but not
     # written by the user. The line must still go in.
     monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=reference-client\n")
+    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=endpoint\n")
     env = tmp_path / ".env"
     env.write_text("ATLAS_IMAGE_TAG=v1.0.0\n")
     env.chmod(0o444)

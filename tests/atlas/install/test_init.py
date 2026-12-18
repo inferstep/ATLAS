@@ -87,8 +87,8 @@ def test_yes_writes_every_env_key_the_stack_reads(atlas_root):
     # bind mount (the image's baked-in uid 1001 can't).
     assert f"ATLAS_PROXY_UID={os.getuid()}" in body
     assert f"ATLAS_PROXY_GID={os.getgid()}" in body
-    # Without a profile, compose starts neither the proxy nor the sandbox.
-    assert "COMPOSE_PROFILES=reference-client" in body.splitlines()
+    # A new install starts the endpoint, not the 3.x agent loop.
+    assert "COMPOSE_PROFILES=endpoint" in body.splitlines()
     # Defaults. The models dir is written as ./models when it is atlas_root/models.
     assert "ATLAS_MODELS_DIR=./models" in body
     assert "ATLAS_IMAGE_TAG=latest" in body
