@@ -35,7 +35,7 @@
   "scripts/ci/integrity_check.py:tests_and_marks": 20,
   "scripts/ci/integrity_check.py:top_level": 20,
   "scripts/eval/e2e-reliability.py:deployed_identity": 19,
-  "scripts/eval/e2e-reliability.py:main": 18,
+  "scripts/eval/e2e-reliability.py:main": 17,
   "scripts/eval/e2e-reliability.py:stack_changes": 20,
   "scripts/eval/novel-atlas.py:TelemetrySubscriber._run": 17,
   "scripts/eval/novel-atlas.py:summarize_telemetry": 34,

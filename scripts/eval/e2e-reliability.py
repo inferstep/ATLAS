@@ -19,8 +19,8 @@ sampling luck, so it cannot tell you whether a pipeline regression shipped. A
 harness defect is instead something provable from the event stream and the
 workspace: a rejection whose stated reason does not hold against the file on
 disk, steering that names a remedy the target cannot accept, an exit that
-escaped the gates, a corrupt write, a service fault, an orphaned tool call, an
-event the TUI cannot render, or a background job left running after the session.
+escaped the gates, a corrupt write, a service fault, an orphaned tool call, or
+a background job left running after the session.
 
 Usage:
     python scripts/eval/e2e-reliability.py                 # default suite, 2 reps
@@ -54,7 +54,7 @@ sys.path.insert(0, str(REPO / "scripts" / "eval"))
 from code_quality import analyze as analyze_quality
 from reliability_detectors import (h1_protocol, h3_dead_end_steering, h4_gate_escape, h5_corrupt_write,
                                    h6_service_fault, h7_background_leak, h8_anchored_on_injected_text,
-                                   h9_tier_misapplied, model_output_guards, tui_handled_types)
+                                   h9_tier_misapplied, model_output_guards)
 from reliability_records import Session, Task
 from reliability_report import (Stopped, log_defects, report, sibling,
                                 stop_on_signals, write_summary)
@@ -881,7 +881,7 @@ def run_session(task: Task, rep: int, url: str, workspace: Path,
     _reset_workspace(task, workspace)
 
     # sandbox_subdir, NOT working_dir. The proxy deliberately overrides the
-    # client's working_dir with ATLAS_WORKSPACE_DIR (server_agent.go): the TUI sends
+    # client's working_dir with ATLAS_WORKSPACE_DIR (server_agent.go): a client sends
     # its HOST cwd, which does not exist inside the container, and the bind
     # mount is aligned so /workspace already IS the user's directory.
     # Passing a subdir through working_dir is therefore silently ignored, and
@@ -895,7 +895,7 @@ def run_session(task: Task, rep: int, url: str, workspace: Path,
         "session_id": f"reliability-{task.name}-{rep}",
         # Every owned sender declares a task mode; absence is reserved for
         # external callers. The harness knows which tasks are questions, as
-        # the TUI does for /ask: declaring work for them sent a question to
+        # the earlier TUI did for /ask: declaring work for them sent a question to
         # the work tier and its planner. It does NOT declare expected outputs
         # or verification: the evaluator and the holdout are offline
         # scoring, not obligations the agent was told to meet, and promoting
@@ -1346,13 +1346,6 @@ def main() -> int:
             print(f"error: {line}", file=sys.stderr)
         return 2
 
-    known = tui_handled_types()
-    if not known:
-        print("error: could not read the TUI event dispatcher", file=sys.stderr)
-        return 2
-    # Types the harness itself synthesises are not TUI concerns.
-    known |= {"__unparseable__"}
-
     sessions: list[Session] = []
     total = len(selected) * args.reps
     defects_log = sibling(args.json_out, ".defects.jsonl")
@@ -1362,15 +1355,15 @@ def main() -> int:
             for rep in range(1, args.reps + 1):
                 for task in selected:
                     print(f"[{len(sessions) + 1}/{total}] {task.name} rep {rep} ...", flush=True)
-                    sessions.append(_scored_session(task, rep, args, ws, known, defects_log))
+                    sessions.append(_scored_session(task, rep, args, ws, defects_log))
         except Stopped as e:
             stopped = e.signum
             print(f"\nstopped by {signal.Signals(stopped).name} after {len(sessions)} "
                   f"of {total} session(s)", flush=True)
-    return _finish(sessions, known, args, STACK, stopped)
+    return _finish(sessions, args, STACK, stopped)
 
 
-def _scored_session(task: Task, rep: int, args, ws: Path, known: set[str],
+def _scored_session(task: Task, rep: int, args, ws: Path,
                     defects_log: Path | None) -> Session:
     """Run one session, apply the harness-defect detectors, and report it as it ends."""
     if args.sandbox_container:
@@ -1387,7 +1380,7 @@ def _scored_session(task: Task, rep: int, args, ws: Path, known: set[str],
     s.ready_wait_s = ready_wait_s
     if args.compose_project:
         s.stack_changes = stack_changes(before, container_states(args.compose_project))
-    s.defects += h1_protocol(s, known)
+    s.defects += h1_protocol(s)
     s.defects += h2_false_rejection(s)
     s.defects += h3_dead_end_steering(s)
     s.defects += h4_gate_escape(s, task)
@@ -1417,11 +1410,11 @@ def _scored_session(task: Task, rep: int, args, ws: Path, known: set[str],
     return s
 
 
-def _finish(sessions: list[Session], known: set[str], args, stack: dict, stopped: int) -> int:
+def _finish(sessions: list[Session], args, stack: dict, stopped: int) -> int:
     """The summary and the JSON result. After a stop, both cover the sessions
     that finished, and the summary is also written to <name>.summary.txt."""
     if sessions:
-        report(sessions, known, model_output_guards)
+        report(sessions, model_output_guards)
     EVAL_ID = evaluator_identity()
     print(f"evaluator: {EVAL_ID}")
     print(f"stack: {stack}")
@@ -1430,7 +1423,7 @@ def _finish(sessions: list[Session], known: set[str], args, stack: dict, stopped
         print(f"\nwrote {args.json_out}")
     if stopped:
         summary = sibling(args.json_out, ".summary.txt")
-        write_summary(summary, sessions, known, model_output_guards,
+        write_summary(summary, sessions, model_output_guards,
                       [f"stopped by {signal.Signals(stopped).name} after {len(sessions)} session(s)",
                        f"evaluator: {EVAL_ID}", f"stack: {stack}"])
         if summary and sessions:

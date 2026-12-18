@@ -3,6 +3,8 @@
 A Bubble Tea program does not start without a terminal, so the tests give it a
 pseudo-terminal and read back what it paints.
 """
+from __future__ import annotations
+
 import errno
 import fcntl
 import json
