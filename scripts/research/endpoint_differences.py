@@ -45,6 +45,16 @@ class LimitReply:
 
 
 @dataclass
+class TitleReply:
+    """The reply of the engine to a title call."""
+
+    content: Optional[tuple]  # the thinking text, the answer text and the tool calls, or None if the call failed
+    tokens: int
+    finish: Optional[str]  # how the reply ends, or an empty value if the call failed
+    slot: Optional[int]  # the engine slot number in the request
+
+
+@dataclass
 class Run:
     delivered: bool
     check_passed: bool
@@ -53,15 +63,16 @@ class Run:
     tokens: int
     engine_calls: list  # for each client request with tools, the number of its engine calls
     differences: Counter  # how the requests with tools changed on the way to their first engine call
+    added_slots: int  # requests with tools that got an engine slot number on the way to their first engine call
     progress_lines_sent: int  # requests with tools that the client sent with a progress line
     progress_lines_received: int  # first engine calls of these requests that have a progress line
     limit_replies: list
-    title_tokens: list  # the generated tokens of each title call
-    titles_at_limit: int
+    titles: list
 
 
 def request_difference(sent: dict, received: dict) -> str:
-    """Compare the request of the client with the request that the engine received."""
+    """Compare the request of the client with the request that the engine received, apart from the slot number."""
+    sent, received = without_slot(sent), without_slot(received)
     if tool_results(sent) != tool_results(received):
         return CHANGED_TOOL_RESULT
     if without_thinking(sent) != without_thinking(received):
@@ -73,6 +84,10 @@ def request_difference(sent: dict, received: dict) -> str:
 
 def tool_results(body: dict) -> list:
     return [message.get("content") for message in body["messages"] if message["role"] == "tool"]
+
+
+def without_slot(body: dict) -> dict:
+    return {name: value for name, value in body.items() if name != "id_slot"}
 
 
 def without_thinking(body: dict) -> dict:
@@ -124,7 +139,12 @@ def read_run(row: dict, records: list, title_prompt: str) -> Run:
     first_calls = [(client["body"], calls[0]["body"]) for client, calls in with_tools if calls]
     engine_calls = sorted((record for record in records if "call" in record), key=lambda record: record["call"])
     titles = [
-        call
+        TitleReply(
+            content=reply_content(call["reply"]) if call.get("finish_reason") else None,
+            tokens=call.get("completion_tokens") or 0,
+            finish=call.get("finish_reason"),
+            slot=call["body"].get("id_slot"),
+        )
         for client, calls in pairs
         if client["body"]["messages"][0].get("content") == title_prompt
         for call in calls
@@ -137,11 +157,11 @@ def read_run(row: dict, records: list, title_prompt: str) -> Run:
         tokens=row["tokens"],
         engine_calls=[len(calls) for _, calls in with_tools],
         differences=Counter(request_difference(sent, received) for sent, received in first_calls),
+        added_slots=sum("id_slot" in received and "id_slot" not in sent for sent, received in first_calls),
         progress_lines_sent=sum(has_progress_line(client["body"]) for client, _ in with_tools),
         progress_lines_received=sum(has_progress_line(received) for _, received in first_calls),
         limit_replies=read_limit_replies(engine_calls),
-        title_tokens=[call.get("completion_tokens") or 0 for call in titles],
-        titles_at_limit=sum(call.get("finish_reason") == "length" for call in titles),
+        titles=titles,
     )
 
 
@@ -185,8 +205,13 @@ def has_cut_tool_call(run: Run) -> bool:
     return any(reply.cut_tool_calls for reply in run.limit_replies)
 
 
+def has_title_at_limit(run: Run) -> bool:
+    return any(title.finish == "length" for title in run.titles)
+
+
 def arm_counts(runs: list) -> dict:
     """The counts that all arms have."""
+    titles = [title for run in runs for title in run.titles]
     limit_replies = [reply for run in runs for reply in run.limit_replies]
     stopped = [run for run in runs if run.token_limit_stop]
     return {
@@ -199,9 +224,9 @@ def arm_counts(runs: list) -> dict:
         "Runs with a limit reply": sum(bool(run.limit_replies) for run in runs),
         "Cut tool calls": sum(reply.cut_tool_calls for reply in limit_replies),
         "Runs with a cut tool call": sum(has_cut_tool_call(run) for run in runs),
-        "Title calls": sum(len(run.title_tokens) for run in runs),
-        "Title calls at the limit": sum(run.titles_at_limit for run in runs),
-        "Generated title tokens": sum(sum(run.title_tokens) for run in runs),
+        "Title calls": len(titles),
+        "Title calls at the limit": sum(title.finish == "length" for title in titles),
+        "Generated title tokens": sum(title.tokens for title in titles),
         "Token limit stops": len(stopped),
         "Token limit stops that pass the final check": sum(run.check_passed for run in stopped),
         "Model calls": sum(run.model_calls for run in runs),
@@ -213,11 +238,12 @@ def request_counts(runs: list) -> dict:
     """The counts that only an endpoint arm has."""
     differences = sum((run.differences for run in runs), Counter())
     return {
-        "Unchanged": differences[UNCHANGED],
+        "Unchanged apart from the engine slot number": differences[UNCHANGED],
         "Different only in the returned thinking text": differences[THINKING_ONLY],
         "With a changed tool result": differences[CHANGED_TOOL_RESULT],
         "With another difference": differences[OTHER_DIFFERENCE],
         "Without an engine call": sum(calls == 0 for run in runs for calls in run.engine_calls),
+        "With an engine slot number that the client did not send": sum(run.added_slots for run in runs),
         "Sent by the client with a progress line": sum(run.progress_lines_sent for run in runs),
         "Received by the engine with a progress line": sum(run.progress_lines_received for run in runs),
     }
@@ -288,11 +314,32 @@ def print_limit_replies(bare: dict, endpoints: dict) -> None:
         table_row([arm, identical, followed, same_next, same_delivery])
 
 
+def print_titles(bare: dict, endpoints: dict) -> None:
+    """Compare the title replies of each endpoint arm with the bare arm at the same task and seed."""
+    print("\nTitle replies, against the bare arm at the same task and seed\n")
+    table_header(
+        [
+            "Arm",
+            "Title replies",
+            "Title calls with slot 0",
+            "Title calls with slot 1",
+            "Replies that ended before the limit",
+            "Identical replies among these",
+        ]
+    )
+    for arm, runs in endpoints.items():
+        titles = [(key, title) for key, run in runs.items() for title in run.titles]
+        slots = Counter(title.slot for _, title in titles)
+        ended = [(key, title) for key, title in titles if title.finish and title.finish != "length"]
+        identical = sum(title.content in [other.content for other in bare[key].titles] for key, title in ended)
+        table_row([arm, len(titles), slots[0], slots[1], len(ended), identical])
+
+
 def print_rare_events(bare: dict, endpoints: dict) -> None:
     """Give the delivery of the runs with an event that only the endpoint can cause."""
     events = {
         "extra engine call": lambda run: any(calls > 1 for calls in run.engine_calls),
-        "title call at the limit": lambda run: run.titles_at_limit > 0,
+        "title call at the limit": has_title_at_limit,
     }
     print("\nDelivery of the runs with an event that the endpoint causes\n")
     table_header(["Arm", "Event", "Runs", "Delivered", "Delivered by the bare arm at the same tasks and seeds"])
@@ -325,6 +372,7 @@ def main(argv: Optional[list] = None) -> int:
     )
     print_tasks(bare, endpoints)
     print_limit_replies(bare, endpoints)
+    print_titles(bare, endpoints)
     print_rare_events(bare, endpoints)
     return 0
 
