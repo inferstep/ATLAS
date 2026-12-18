@@ -29,6 +29,7 @@ def test_the_check_runs_after_the_stack_stopped_under_the_same_lock_and_its_fail
     result = {"outcome": "failed", "clients": {"opencode": {"outcome": "passed"}, "crush": {"outcome": "failed"}}}
     night = Night(tmp_path, from_the_tree=True, client_result=result)
     (night.dir / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    (night.dir / "strata.json").write_text("{}\n")
     with (tmp_path / "stand-ins" / "python-for-the-run.py").open("a") as stand_in:
         stand_in.write(CLIENT_CHECK)
 
@@ -39,6 +40,7 @@ def test_the_check_runs_after_the_stack_stopped_under_the_same_lock_and_its_fail
     (stack_down,) = [number for number, call in enumerate(calls) if " down " in call]
     assert stack_down < check
     assert "--images localhost/atlas-nightly/{}:night" in calls[check]
+    assert f"--strata {night.dir / 'strata.json'}" in calls[check]
     assert (tmp_path / "lock-at-the-check").read_text() == "held"
     # The failure of a client changes neither the result of the night nor its status.
     assert night.done.returncode == 0
@@ -54,6 +56,7 @@ def test_the_check_runs_after_the_stack_stopped_under_the_same_lock_and_its_fail
 def test_a_check_that_does_not_end_is_a_failure_and_its_stack_is_stopped(tmp_path):
     (tmp_path / "tree" / "scripts").mkdir(parents=True)
     (tmp_path / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    (tmp_path / "strata.json").write_text("{}\n")
     report = {"result": "passed", "stack_stopped": "yes", "commit": HEAD, "started": "2026-12-12T08:00:03Z"}
     called = []
 
@@ -76,6 +79,7 @@ def test_a_check_that_does_not_end_is_a_failure_and_its_stack_is_stopped(tmp_pat
 def test_a_stop_of_the_night_during_the_check_stops_its_stack_and_has_no_status(tmp_path):
     (tmp_path / "tree" / "scripts").mkdir(parents=True)
     (tmp_path / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    (tmp_path / "strata.json").write_text("{}\n")
     report = {"result": "passed", "stack_stopped": "yes", "commit": HEAD, "started": "2026-12-12T08:00:03Z"}
     called = []
 
@@ -110,3 +114,47 @@ def test_after_such_a_night_the_check_does_not_run_and_has_no_status(tmp_path, c
     nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
 
     assert report["clients"] == {"outcome": "not run: the night was stopped, or its stack still runs", "status": None}
+
+
+def test_without_the_strata_file_the_check_does_not_start_and_its_status_is_a_failure(tmp_path):
+    (tmp_path / "tree" / "scripts").mkdir(parents=True)
+    (tmp_path / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    report = {"result": "passed", "stack_stopped": "yes", "commit": HEAD, "started": "2026-12-12T08:00:03Z"}
+
+    def command(*_args, **_where):
+        pytest.fail("the check started a command")
+
+    args = SimpleNamespace(dir=tmp_path, python="python3")
+    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
+
+    assert report["result"] == "passed"
+    assert report["clients"] == {
+        "outcome": "failed", "why": "the nightly folder has no strata.json",
+        "status": {"context": "server/clients", "sha": HEAD, "state": "failure",
+                   "description": "failed; started 2026-12-12T08:00:03Z"}}
+
+
+def test_the_status_gives_for_each_stratum_the_delivery_the_first_token_time_and_the_reused_tokens():
+    result = {"outcome": "failed", "clients": {"opencode": {"outcome": "passed"}, "crush": {"outcome": "passed"}},
+              "strata": {"long": {"delivered": False, "first_token_ms": None, "reused_prompt_tokens": 2_345_678},
+                         "short": {"delivered": True, "first_token_ms": 1499, "reused_prompt_tokens": 12_400},
+                         "medium": {"delivered": True, "first_token_ms": 3600.5, "reused_prompt_tokens": 0}}}
+    report = {"commit": HEAD, "started": "2026-12-12T08:00:03Z"}
+
+    status = nightly.clients.status_of(report, result, "server/clients")
+
+    assert status["description"] == ("failed; started 2026-12-12T08:00:03Z; opencode: passed; crush: passed; "
+                                     "short yes 1s 12k; medium yes 4s 0k; long no ?s 2346k")
+
+
+def test_the_longest_status_text_has_at_most_140_characters_and_the_status_check_accepts_it():
+    beyond_the_caps = {"delivered": True, "first_token_ms": 10**9, "reused_prompt_tokens": 10**12}
+    result = {"outcome": "failed", "clients": {"opencode": {"outcome": "failed"}, "crush": {"outcome": "failed"}},
+              "strata": {"short": beyond_the_caps, "medium": beyond_the_caps, "long": beyond_the_caps}}
+    report = {"commit": HEAD, "started": "2026-12-12T08:00:03Z"}
+
+    status = nightly.clients.status_of(report, result, "server/clients")
+
+    assert status["description"].endswith("short yes >99s >9999k; medium yes >99s >9999k; long yes >99s >9999k")
+    assert len(status["description"]) <= 140
+    assert nightly.statuses.is_ours(status)
