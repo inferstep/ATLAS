@@ -165,6 +165,7 @@ func TestDisconnectHoldsSessionThroughReaderCleanup(t *testing.T) {
 	if held.closes.Load() != 1 || calls.Load() != 4 {
 		t.Errorf("body closes %d, engine calls %d", held.closes.Load(), calls.Load())
 	}
+	server.Close() // Close waits for each handler. The first handler writes its last log line after it frees the session.
 	if row := engineRecord(t, &log, id); row.Outcome != "client_gone" {
 		t.Errorf("disconnect outcome = %q", row.Outcome)
 	}
