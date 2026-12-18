@@ -23,7 +23,6 @@ from stages.failure_analysis import FailingCandidate
 from stages.pr_cot import PERSPECTIVES, PRCoT, PRCoTConfig
 from stages.refinement_loop import RefinementLoop, RefinementLoopConfig
 from stages.self_test_gen import SelfTestGen, SelfTestGenConfig
-from stages import cxgx_gate
 
 import adapters
 import parse_check
@@ -33,7 +32,8 @@ from candidate_records import (_candidate_lens_payload, _ensure_delivered_eviden
                                _note_lens, _task_identity, _unscored_lens_view)
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate, _task_input_file
-from run_steps import (DEFAULT_WORKING_DIR, START_LIMITS, TURN_SKIPS, _RunContext, _RunPool, _allocate,
+from run_steps import (DEFAULT_WORKING_DIR, ROUND_CANDIDATES, START_LIMITS, TURN_SKIPS, _RunContext, _RunPool,
+                       _allocate,
                        _call_chain_context, _check_incumbent, _check_repair, _client_check, _enriched_error,
                        _enter_repair, _evaluate_probe, _exit_with_first_reply, _failing_candidates,
                        _finish_with_best, _generation_problem, _leave_baseline, _new_llm, _new_result,
@@ -52,8 +52,6 @@ _VETO_STAGES = frozenset(("lens_veto", "structural_veto", "call_graph_veto"))
 BASE_TEMPERATURE = 0.6
 DIVERSITY_TEMPERATURE = 0.8
 MAX_TOKENS = 8192
-# The most candidates of one round of a counted run. The supplied first reply is one.
-ROUND_CANDIDATES = 3
 
 
 # --- diagnostic candidate allocation -----------------------------------------
@@ -379,8 +377,8 @@ class V3PipelineService:
         _task = _task_identity(ctx.file_path, ctx.problem)
         run_pool = _RunPool(None, [], "", ctx.limits["repairs"])
         if start_stage == "candidates":
-            # The gate's floor, as with the allocation switched off: no probe scores it.
-            k, tier = cxgx_gate.K_FLOOR, cxgx_gate.FLOOR_TIER
+            # The approved rule: a candidates turn is a hard answer, and gets 3 candidates.
+            k, tier = ROUND_CANDIDATES, "standard"
             return self._generate_and_repair(ctx, run_pool, k, tier, tier,
                                              verified_sandbox, self_tests, task_type, _task)
         failing = _turn_failing(ctx.turn)
@@ -419,7 +417,7 @@ class V3PipelineService:
             finished = _enter_repair(ctx, run_pool, task_type)
             if finished is not None:
                 return finished
-            failing = _failing_candidates(run_pool)
+            failing = _failing_candidates(ctx, run_pool)
             if failing:  # with nothing to repair, nothing would use new self-tests
                 self_tests = self._regenerate_self_tests(ctx, task_type, self_tests)
                 verified_sandbox.self_tests = self_tests
@@ -446,7 +444,7 @@ class V3PipelineService:
         if k <= tested or ctx.no_call_left():
             return None
         ctx.check_client()
-        failed = sorted(_failing_candidates(run_pool), key=lambda c: c.index)
+        failed = sorted(_failing_candidates(ctx, run_pool), key=lambda c: c.index)
         ctx = dataclasses.replace(ctx, failures=[{"code": c.code, "error": c.error_output} for c in failed])
         ctx.emit("phase1", f"Generating {k - tested} more candidates...", k=k - tested, round=2)
         self._generate_candidates(ctx, candidates, k, budget_tier, bf_tier)
@@ -454,7 +452,7 @@ class V3PipelineService:
         finished = _test_and_select(ctx, new_pool, verified_sandbox, verified_sandbox.self_tests, _task)
         if finished is not None:
             return finished
-        return self._repair(ctx, new_pool, _failing_candidates(new_pool), verified_sandbox, _task)
+        return self._repair(ctx, new_pool, _failing_candidates(ctx, new_pool), verified_sandbox, _task)
 
     def _generate_candidates(self, ctx, candidates, k, budget_tier, bf_tier):
         """PlanSearch, then DivSampling for the slots it left, until
