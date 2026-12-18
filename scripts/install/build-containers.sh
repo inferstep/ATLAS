@@ -98,7 +98,6 @@ main() {
         "atlas-llama|inference|services/inference/Dockerfile.v31"
         "atlas-lens|geometric-lens|services/geometric-lens/Dockerfile"
         "atlas-proxy|services/proxy|services/proxy/Dockerfile"
-        "atlas-sandbox|services/sandbox|services/sandbox/Dockerfile"
         "atlas-v3|.|services/v3-service/Dockerfile"
     )
 
