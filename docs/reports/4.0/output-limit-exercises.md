@@ -4,6 +4,7 @@ Registered on 2026-12-18, before the first run. The rule on this page is frozen 
 This round does not change the default output limit. If the result is Harm, a new item reviews the default output limit, before or after a change of it.
 Changed on 2026-12-18, before the first run: the count before the round is added, and [start condition 1](#start-conditions) names the commit of the round. No threshold, seed, exercise, setting, run order or outcome changed.
 Changed on 2026-12-18, before the first run: the two programs of the endpoint listen on other ports, see [commands](#commands). A service of the development server uses the port 8090. The listen port has no effect on the measure.
+The round ran on 2026-12-18. The outcome is No result. The [result](#result) is at the end of this page. No registered rule changed after the first scored run.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -534,3 +535,166 @@ print(f"Undelivered runs in which the part acts: {acting_undelivered_runs}, in {
 - **The two effects of the higher limit.** Less space for the prompt and an earlier compaction can count against arm 12,288. The test measures them together with the gain.
 - **Few exercises.** A test with 12 exercises and three seeds can miss a true gain or a true loss. No difference does not prove that the arms are equal.
 - The result applies to this model file, this client, these limits and these 12 exercises. It does not apply to a context limit below 32,768.
+
+## Result
+
+**The outcome is No result.** A validity check failed: two work requests of arm 12,288 asked for a smaller output limit.
+The check by hand of the masking budgets also failed. The default output limit of the client stays 4,096 tokens.
+By the [results table](#results), a new round needs a new registration.
+
+No result says nothing about the two arms. It shows no gain, no harm and no equality.
+The causes of both failures are the causes that the [second round of the first test](output-limit-test-second-round.md#why-there-is-a-second-round) found in its first round. Neither cause is a fault.
+
+| Point | Value |
+| --- | --- |
+| Outcome | No result |
+| Row of the [results table](#results) | "A validity check fails" |
+| Failed checks | "Each work request of the client asks for the output limit of its arm", and the check by hand of the `stage=mask` budgets |
+| Effect | None. The round gives no comparison of the two arms, and nobody read a grade |
+
+### Output of the calculation block
+
+The [calculation block](#calculation) ran one time, on 2026-12-18 at 17:06 UTC, after all 72 runs were complete and graded on the development server.
+It ran in a clean checkout of the commit of the round. This is its unchanged output:
+
+```text
+No result: a work request asks for another output limit than its arm
+```
+
+The block stops at its first failed check. So it prints no count after the round, no value of an arm and no p-value.
+The block read the rows in the order of the runs file of each arm. It checked the registered settings of all 36 rows of arm 4,096 and of the rows of arm 12,288 before the first failed row.
+
+### The two work requests with a smaller limit
+
+The relay records each request of the client. These counts come from the field `body` of the records. They hold no grade.
+
+| Measure | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| Work requests | 251 | 270 |
+| Work requests that ask for another output limit | 0 | 2 |
+
+| Run of arm 12,288 | Request | Asked limit | 32,768 minus the asked limit |
+| --- | ---: | ---: | ---: |
+| go-pig-latin, seed 61 | 6 | 12,037 | 20,731 |
+| python-book-store, seed 61 | 6 | 11,274 | 21,494 |
+
+- The endpoint log marks both requests with `compaction=true`: the endpoint recognized them as summary requests of the client.
+- For a summary request, OpenCode 2.2.7 asks for the context limit minus its own count of the prompt. This is [cause 1](output-limit-test-second-round.md#cause-1-the-client-asks-for-a-smaller-limit-when-its-context-is-almost-full) of the second round of the first test.
+- Both values agree with that rule. This page did not trace the count of the client for these two requests.
+- The script of the round stopped after each of these runs. The session of the round read the asked limits in the records, but no grade, and let the round continue. Both runs stay in the rows. No run is repeated.
+
+### Checks before the calculation
+
+| Check | Output |
+| --- | --- |
+| Rows of each arm | 36 and 36 |
+| The cap did not stop the round | Passed: 28,193 of 61,200 GPU seconds |
+| Endpoint log lines with `stage=mask` and a budget other than 0 | Failed. Arm 4,096: 209 lines with 28,672 and no other budget. Arm 12,288: 214 lines with 20,480 and 6 lines with other budgets |
+
+The 6 other budgets of arm 12,288 have two causes:
+
+- 2 lines are the two summary requests above: 20,731 and 21,494.
+- 4 lines are the second `stage=mask` line of one client request: 26,682, 31,019, 31,248 and 31,860. Each line follows a form check with an empty reply and comes before a form repair call.
+  The endpoint subtracts the generated tokens of the first engine call from the asked limit. This is [cause 2](output-limit-test-second-round.md#cause-2-the-endpoint-masks-a-second-engine-call-of-a-request-again) of the second round of the first test.
+
+The log of arm 12,288 has 7 form repair calls. The log of arm 4,096 has none.
+
+### The round
+
+| Input | Value |
+| --- | --- |
+| Commit of the round | `0ab1594aec535d3e1f2971553b4eb7699781ca0e`, 2026-12-18 |
+| SHA-256 of the program `atlas-endpoint` | `6b66886fc2ccc812fd36d59eb1b6acd95ceef1d63efdcfc4cfa080292dd4df89` |
+| SHA-256 of the suite copy | `f6311496c8671b9002366f75ba7d32a1beaf8f3be75c5609d2c240e7c2138525` |
+| Switches that are on | `FormChecks`, `Masking`, `AgentSlot`, `SessionSlots`, as in the [first test](output-limit-test-results.md#the-round) |
+| Switches that are off | `LoopChecks`, `Candidates` |
+| Machine | The development server, for all runs and for the grading. No machine was rented, so the round needs no amendment |
+| First scored run | 2026-12-18 at 09:01 UTC |
+| Last scored run | Ended on 2026-12-18 at 16:59 UTC |
+| Runs | 72 of 72, in the registered order |
+| Cost in dollars | 0. The round used no rented machine |
+
+- The manifest of the private records has 1,197 files. SHA-256 of the manifest of the private records: `f040c525c0b3c2501585c7136c1262c6ea731ab88900c8b5f507b4811203ded0`.
+  The records stay private, because the suite is private.
+
+| Booking | Start (UTC) | Booked seconds | Completed runs | End |
+| --- | --- | ---: | ---: | --- |
+| Smoke check | 2026-12-18 06:08 | 1,142 | 4, with no score | Complete |
+| 1 | 2026-12-18 09:01 | 6,067 | 16 | Complete |
+| 2 | 2026-12-18 10:49 | 6,089 | 18 | Complete |
+| 3 | 2026-12-18 12:35 | 6,136 | 16 | Complete |
+| 4 | 2026-12-18 14:23 | 4,763 | 12 | Stopped after the first summary request |
+| 5 | 2026-12-18 15:49 | 2,551 | 4 | Stopped after the second summary request |
+| 6 | 2026-12-18 16:35 | 1,445 | 6 | Complete |
+| Total | | 28,193 | 72 scored | |
+
+The total is 7.83 GPU hours. The cap of the round is 17 GPU hours.
+An earlier booking 1 was cancelled at 08:00 UTC, before a scored run, when a rented machine was examined. No offer was below the price limit of the guard.
+
+### How the runs ended
+
+These counts come from the fields `status`, `stop` and `error` of the rows. They hold no grade.
+
+| Status | Stop | Arm 4,096 | Arm 12,288 |
+| --- | --- | ---: | ---: |
+| `ok` | `client_ended`: the client program ended the run | 24 | 29 |
+| `ok` | `token_limit`: the generated-token budget of the exercise | 1 | 7 |
+| `infra_error` | `client_ended`, with the error "the client exited 1 on message 1" | 11 | 0 |
+
+- The 11 client exits of arm 4,096 count as not delivered, and are not repeated. The [client exit](#faults-gpu-cap-and-result) rule applies.
+- No run stopped at the call limit.
+
+### Requests that the endpoint masked or cut
+
+These counts come from the `stage=mask` lines of the log of each endpoint.
+
+| Outcome in the log | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| `masked` | 2 | 14 |
+| `overflow_cut` | 2 | 0 |
+| `unchanged` | 247 | 264 |
+| All `stage=mask` lines | 251 | 278 |
+
+### Repeated and stopped attempts
+
+| Arm | Repeated attempts | Stopped attempts |
+| --- | ---: | ---: |
+| 4,096 | 0 | 0 |
+| 12,288 | 0 | 0 |
+
+No booking had an engine stop, a memory stop or a harness fault.
+
+### Items that the registration asks for
+
+The registration lists [what the results page must publish](#what-the-results-page-must-publish).
+
+| Item | Where |
+| --- | --- |
+| The count after the round | Not printed: the calculation block stops before this line |
+| The output of the calculation block, the commit, the program hash, the GPU hours and the cost | [Output of the calculation block](#output-of-the-calculation-block), [the round](#the-round) |
+| Delivered runs, delivered exercises, GPU seconds and delivered exercises for each GPU hour | Not printed: the calculation block stops before these lines. The GPU time of the bookings is in [the round](#the-round) |
+| Recovered and harmed pairs | Not printed |
+| Replies cut at the output limit and replies cut by the rest of the run budget | Not printed |
+| Client stops after three cut replies, and final claims | Not printed. The client exits are in [how the runs ended](#how-the-runs-ended) |
+| Prompt tokens, generated tokens, model calls, GPU seconds for each 1,000 generated tokens and wall-clock time | Not printed |
+| Delivered runs of the 6 replay exercises and of the 6 other exercises | Not printed |
+| Gains, regressions and uncertainty | None: the round gives no comparison |
+| Requests that the endpoint masked or cut | [Requests that the endpoint masked or cut](#requests-that-the-endpoint-masked-or-cut) |
+| Repeated and stopped attempts | [Repeated and stopped attempts](#repeated-and-stopped-attempts) |
+| Parts on, off and not built | [Parts on, off and not built](#parts-on-off-and-not-built) |
+| The totals of the first test | The [first test](output-limit-test-results.md) also gave No result and printed no totals. So there is no table to compare |
+| SHA-256 of the manifest of the private records | [The round](#the-round) |
+
+This page calculates no other value from the rows. The registration has one calculation, and it stopped.
+The grades stay unread, so that they cannot affect the design of a new registration.
+
+### Parts on, off and not built
+
+The [pipeline inventory](pipeline-inventory.md) gives the state of each mechanism.
+The commit of the round changes only this page after the commit of the first test. So the state is that of the [first test](output-limit-test-results.md#parts-on-off-and-not-built): 16 mechanisms are on, 18 are off, 40 are not built and 17 are deleted.
+
+### What follows
+
+- The default output limit stays 4,096 tokens.
+- By the [results table](#results), a new round on these exercises needs a new registration. The [second round of the first test](output-limit-test-second-round.md) shows how the two checks can accept both causes.
+- This page makes no new item for the return of the cut reasoning. That rule applies only after No difference or Not tested.
