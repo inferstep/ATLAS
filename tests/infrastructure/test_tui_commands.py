@@ -1,7 +1,8 @@
 """The TUI survives its own commands.
 
 test_tui_render.py proves that the binary starts and paints. This file sends
-each command and each key of the TUI, and text that is not a command.
+each command and each key of the TUI (Enter, Tab, PgUp and PgDn), and text
+that is not a command.
 
 What this asserts: each step repaints, and no step crashes or stops the
 program. `/help`, an unknown command and text that is not a command must also
@@ -21,12 +22,13 @@ KEY = "client-key-of-this-test"
 # (label, keystrokes, regex the frame must match afterwards)
 # /quit and /demo are not here: each one ends the screen.
 STEPS = [
-    ("/help", "/help\r", r"/copy \[N\]"),
+    ("/help", "/help\r", r"Ctrl\+C / Ctrl\+D"),
     ("/hide", "/hide events\r", r"."),
     ("/show", "/show all\r", r"."),
-    # One help fits in the notes pane. With two, PgUp and PgDn have rows to scroll, so they repaint
-    # without the blink of the cursor, which does not always come.
+    # The help is longer than the notes pane at 160x45 after /show all, so PgUp and PgDn have rows to scroll.
     ("/help again", "/help\r", r"."),
+    # Tab moves PgUp and PgDn to the notes, which hold the help text. Its title shows the keys.
+    ("tab", "\t", r"Notes · PgUp/PgDn"),
     ("pgup", "\x1b[5~", r"."),
     ("pgdown", "\x1b[6~", r"."),
     ("/copy", "/copy\r", r"."),

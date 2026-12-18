@@ -92,7 +92,8 @@ For a chat with the model, connect a coding client with ` + "`atlas connect`" + 
 
 Keys
   Enter               Run the command.
-  PgUp / PgDn         Scroll the notes by 10 rows.
+  PgUp / PgDn         Scroll the pane whose title shows PgUp/PgDn by 10 rows.
+  Tab                 Move PgUp / PgDn between the events and the notes.
   Mouse wheel         Scroll the pane under the pointer by 3 rows.
   Mouse drag          Copy the rows that you select.
   Ctrl+C / Ctrl+D     Exit.`

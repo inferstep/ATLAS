@@ -23,11 +23,14 @@ func (m tuiModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+c", "ctrl+d":
 		m.quitting = true
 		return m, tea.Quit
+	case "tab":
+		m.pageKeysOnNotes = !m.pageKeysOnNotes
+		return m, nil
 	case "pgup":
-		m.scrollPane("notes", 10)
+		m.scrollPane(m.pageKeysPane(), 10)
 		return m, nil
 	case "pgdown":
-		m.scrollPane("notes", -10)
+		m.scrollPane(m.pageKeysPane(), -10)
 		return m, nil
 	case "enter":
 		return m.submitInput()

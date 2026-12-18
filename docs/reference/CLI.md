@@ -210,6 +210,9 @@ or the reason why the stream stopped. When the stream stops, `atlas-tui`
 connects again after a short wait. `/hide` and `/show` hide and show the
 **Pipeline** and **Events** panes.
 
+The **Events** pane gets most of the free rows. The **Notes** pane grows
+with its text, up to a third of those rows.
+
 The command box takes only commands. When you type text that is not a
 command, the Notes pane tells you to connect a coding client with
 `atlas connect`.
@@ -221,7 +224,8 @@ command, the Notes pane tells you to connect a coding client with
 | Key | Action |
 |---|---|
 | `Enter` | Run the command |
-| `PgUp` / `PgDn` | Scroll the Notes pane by 10 rows |
+| `PgUp` / `PgDn` | Scroll the pane whose title shows `PgUp/PgDn` by 10 rows |
+| `Tab` | Move `PgUp` / `PgDn` between the Events and the Notes panes |
 | `Mouse wheel` | Scroll the pane under the pointer by 3 rows |
 | `Ctrl+C` / `Ctrl+D` | Exit |
 
@@ -880,5 +884,5 @@ start, benchmark failures, GPU sizing) see
 ### Wheel scroll doesn't work in tmux
 
 tmux intercepts mouse events. Either enable mouse passthrough in tmux
-(`set -g mouse on`) or use `PgUp`/`PgDn` instead.
+(`set -g mouse on`) or use `PgUp`/`PgDn` instead. Press `Tab` to scroll the other pane with them.
 

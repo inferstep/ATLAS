@@ -62,6 +62,8 @@ type tuiModel struct {
 
 	hidePipeline bool
 	hideEvents   bool
+	// Tab flips this. False means that PgUp and PgDn scroll the events.
+	pageKeysOnNotes bool
 
 	// The drag selection of highlight-to-copy, in screen cells.
 	selecting            bool
@@ -296,6 +298,15 @@ func (m *tuiModel) scrollPane(name string, delta int) {
 	*scroll = min(max(*scroll+delta, 0), limit)
 }
 
+// pageKeysPane names the pane that PgUp and PgDn scroll. With the events
+// hidden, that is the notes.
+func (m tuiModel) pageKeysPane() string {
+	if m.pageKeysOnNotes || m.hideEvents {
+		return "notes"
+	}
+	return "events"
+}
+
 // scrollPaneAt scrolls the pane under (x, y), or the notes when the pointer
 // is between the panes.
 func (m *tuiModel) scrollPaneAt(x, y, delta int) {
@@ -338,6 +349,7 @@ func (m tuiModel) View() string {
 		pipelineScroll: m.pipelineScroll,
 		hidePipeline:   m.hidePipeline,
 		hideEvents:     m.hideEvents,
+		pageKeysPane:   m.pageKeysPane(),
 		sel:            sel,
 	}, width, height)
 	if len(m.toasts) > 0 {
