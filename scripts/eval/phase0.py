@@ -331,6 +331,14 @@ def clear_engine(engine_url: str, key: str) -> None:
             pass  # A status that is not 2xx raises. The body of the reply has no use.
 
 
+# The last line of OpenCode 2.2.7 when it stops because it cannot use a reply.
+UNUSABLE_REPLY_ERRORS = (
+    "Compaction summary did not match the required template",
+    "Compaction summary reached the output token limit",
+    "Response still truncated after two output token limit continuations",
+)
+
+
 def run_client(messages: list, exits: list, container: str, workspace: Path, tmp: Path, relay: Relay,
                image: str, log: Path, docker) -> str:
     """Send the messages of the task into one client session, each one after the
@@ -356,22 +364,22 @@ def run_client(messages: list, exits: list, container: str, workspace: Path, tmp
             transcript.write(f"{p.stdout or ''}\n[stderr]\n{p.stderr or ''}\n[exit {p.returncode}]\n")
             exits.append(p.returncode)
             if p.returncode != 0:
-                if refused_summary(p, relay):
+                if limit_ended_client(p, relay):
                     break
                 return f"the client exited {p.returncode} on message {number}"
     return ""
 
 
-def refused_summary(result, relay: Relay) -> bool:
-    """OpenCode exits with a format error when it receives a limit refusal for its summary."""
-    if result.returncode != 1 or relay.stop not in (CALL_LIMIT, TOKEN_LIMIT):
+def limit_ended_client(result, relay: Relay) -> bool:
+    """OpenCode exits with an error when the limit of the run refuses or cuts a reply that it needs.
+    With tokens left, the output limit of one request cut the reply. That is no limit of the run."""
+    if result.returncode != 1 or not (result.stderr or "").rstrip().endswith(UNUSABLE_REPLY_ERRORS):
         return False
-    if not (result.stderr or "").rstrip().endswith("Compaction summary did not match the required template"):
-        return False
-    for record in reversed(relay.records):
-        if record["kind"] == "work":
-            return record.get("refused") == relay.stop or bool(record.get("withheld"))
-    return False
+    if relay.stop in ("", TOKEN_LIMIT) and relay.budget_tokens >= relay.limit_tokens:
+        relay.stop = TOKEN_LIMIT  # the reply with the last token came before a refusal could set it
+        return True
+    last_work = next((r for r in reversed(relay.records) if r["kind"] == "work"), {})
+    return relay.stop == CALL_LIMIT and (last_work.get("refused") == CALL_LIMIT or bool(last_work.get("withheld")))
 
 
 def client_argv(container: str, workspace: Path, tmp: Path, image: str) -> list:

@@ -364,6 +364,8 @@ The rules are those of the task specification of the 4.0 plan. In rule 2, `limit
    then, and the endpoint of arm B or C can change the prompt.
    With `--generated-token-budget`, a valid run cannot pass its token limit, because each request can generate only what is left.
    When no token is left, the relay refuses the next request. The grade then comes from the final work folder.
+   The same holds when the client exits because it cannot use the reply with the last token: the stop is `token_limit`.
+   If tokens are left after such a reply, the row has the status `infra_error`.
 
 The relay sends the reply headers of a request at once. While a stream
 request waits for its turn, and while the relay holds its reply, it gets one

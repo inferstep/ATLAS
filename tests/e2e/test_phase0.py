@@ -399,13 +399,8 @@ def test_a_run_that_passed_the_token_limit_fails_also_when_its_work_folder_passe
     assert row["grade_reason"] == "the run used 220 tokens, and its limit is 150"
 
 
-@pytest.mark.parametrize(("client_error", "status", "grade"), [
-    ("Compaction summary did not match the required template", "ok", "fail"),
-    ("Cannot open the session", "infra_error", "unverified"),
-])
-def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, status, grade):
-    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=150)}})
-    model = ScriptedModel([{"write": "42"}, {"say": "Summary"}])
+def client_that_exits_with(client_error: str):
+    """A docker whose client exits with code 1 and `client_error` as the last line of stderr."""
     docker = FakeDocker(client_exit=1)
 
     def run(argv, **kwargs):
@@ -414,11 +409,70 @@ def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, st
             result.stderr = client_error
         return result
 
-    _, [row], out = run_phase0(tmp_path, run, model)
+    return run
+
+
+@pytest.mark.parametrize(("client_error", "status", "grade"), [
+    ("Compaction summary did not match the required template", "ok", "fail"),
+    ("Cannot open the session", "infra_error", "unverified"),
+])
+def test_a_client_exit_after_a_measured_token_overrun(tmp_path, client_error, status, grade):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_tokens=150)}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Summary"}])
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with(client_error), model)
 
     assert requests_of(out, row)[-1]["withheld"]
     assert (row["tokens"], row["check"], row["client_exits"]) == (220, "pass", [1])
     assert (row["status"], row["stop"], row["grade"]) == (status, "token_limit", grade)
+
+
+@pytest.mark.parametrize(("client_error", "status", "stop", "grade"), [
+    ("Compaction summary reached the output token limit", "ok", "token_limit", "pass"),
+    ("Compaction summary did not match the required template", "ok", "token_limit", "pass"),
+    ("Response still truncated after two output token limit continuations", "ok", "token_limit", "pass"),
+    ("Cannot open the session", "infra_error", "client_ended", "unverified"),
+])
+def test_a_client_that_cannot_use_the_reply_with_the_last_token_ends_at_the_token_limit(
+        tmp_path, client_error, status, stop, grade):
+    # The four replies use 4,096, 4,096, 4,096 and 712 tokens, which is all of the 13,000 of the run.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"write": "41"}, {"write": "41"}, {"write": "42"}, {"say": "Done."}], tokens=5000)
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with(client_error), model,
+                               options=["--generated-token-budget"])
+
+    assert [body["max_tokens"] for _, body in model.seen] == [4096, 4096, 4096, 712]
+    assert not any(r.get("withheld") or r.get("refused") for r in requests_of(out, row))
+    assert (row["generated_tokens"], row["status"], row["stop"], row["grade"]) == (13000, status, stop, grade)
+
+
+@pytest.mark.parametrize("client_error", [
+    "Compaction summary reached the output token limit",
+    "Compaction summary did not match the required template",
+    "Response still truncated after two output token limit continuations",
+])
+def test_a_client_that_cannot_use_a_reply_while_tokens_are_left_is_an_infra_error(tmp_path, client_error):
+    # The two replies use 4,096 and 4,096 tokens, so 4,808 of the 13,000 are left.
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", stratum="short")}})
+    model = ScriptedModel([{"write": "42"}, {"say": "Done."}], tokens=5000)
+
+    _, [row], _ = run_phase0(tmp_path, client_that_exits_with(client_error), model,
+                             options=["--generated-token-budget"])
+
+    assert row["generated_tokens"] == 8192
+    assert (row["check"], row["status"], row["stop"], row["grade"]) == ("pass", "infra_error", "client_ended", "unverified")
+
+
+def test_a_call_limit_that_refuses_the_summary_ends_at_the_call_limit(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=1)}})
+    model = ScriptedModel([{"write": "42"}])
+
+    _, [row], out = run_phase0(tmp_path, client_that_exits_with("Compaction summary did not match the required template"),
+                               model)
+
+    assert requests_of(out, row)[-1]["refused"] == "call_limit"
+    assert (row["status"], row["stop"], row["grade"]) == ("ok", "call_limit", "pass")
 
 
 def test_a_stream_client_gets_a_line_while_the_relay_holds_a_slow_reply(tmp_path, monkeypatch):
