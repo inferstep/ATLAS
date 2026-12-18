@@ -196,6 +196,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 	loops := gates.LoopGate{Enabled: run.LoopChecks}
 	candidate, err := readCandidate(ctx, resp, run.stream, publish, &loops)
 	if err != nil {
+		run.record.failedGeneration()
 		if ctx.Err() != nil {
 			return formCandidate{}, ctx.Err()
 		}

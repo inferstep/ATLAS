@@ -32,6 +32,7 @@ type SelectedReply struct {
 	FinishReason       string
 	Usage              Usage
 	HasCompletionCount bool // The engine supplied a count, including an explicit zero.
+	CachedTokens       *int // The engine's timings.cache_n. The client does not get it.
 }
 
 // WriteManaged sends progress while produce chooses a reply. produce must

@@ -162,6 +162,7 @@ func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stre
 	first *http.Response, acquire func(context.Context) error,
 ) {
 	var chosen formCandidate
+	var selectedAt time.Time
 	if first != nil {
 		// A failed header flush can prevent the producer from taking the preflighted response.
 		defer func() {
@@ -182,11 +183,13 @@ func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stre
 		}
 		var err error
 		chosen, err = run.selectReply(ctx, body, first)
+		selectedAt = time.Now()
 		first = nil
 		return chosen.selected, err
 	})
 	if err == nil {
 		chosen.record(run.turn)
+		run.record.delivered(selectedAt, chosen.selected)
 	}
 	run.logOutcome(ctx, err)
 }
