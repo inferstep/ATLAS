@@ -35,7 +35,9 @@ The [Level 1 check](level-1-check-results.md) compared this configuration, at an
 The result is BELOW: the endpoint delivered 38 of 72 runs, and the bare engine delivered 44 of 72.
 The form checks, masking and the agent slot were on, as in this table. The endpoint had the setting for one engine slot, so the agent slot had no effect.
 The result does not show which mechanism causes the loss.
-The [second round](level-1-second-round.md) is registered and has no result.
+The [second round](level-1-second-round-results.md) repeated the check with six seeds at commit `1db62c47f503fa6c0e9ccf269f3c144f95c42aff`. Its result is NOT BELOW:
+the endpoint delivered 84 of 144 runs, and the bare engine delivered 81 of 144. Line 5 of Gate G2 is met.
+The endpoint had two engine slots, so the agent slot was in use. The round does not contain one slot for each session, because that switch came later.
 The page on the [known differences](endpoint-differences.md) gives the state of each difference between the bare engine and the endpoint.
 The [second count of the Level 1 findings](level-1-findings-reproduction.md) tells how the stored runs of both arms end, and what they cost.
 

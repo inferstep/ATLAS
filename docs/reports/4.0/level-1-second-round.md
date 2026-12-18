@@ -1,6 +1,7 @@
 # Registration of the second round of the Level 1 check
 
 Registered on 2026-12-17, before the first run. This page holds no result.
+The [result page](level-1-second-round-results.md) gives the result of this round.
 Changed on 2026-12-17 at 06:02 UTC, before the first scored run: [the amendment](#amendment-before-the-first-scored-run) names the commit and the machine, and it corrects one validity check.
 [Issue #1143](https://github.com/inferstep/ATLAS/issues/1143). Part 5, sections 5.5 and 5.8, and Part 8, section 8.2 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
