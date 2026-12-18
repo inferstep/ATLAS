@@ -54,7 +54,7 @@ atlas doctor
 
 ### TUI 一览
 
-`atlas-tui` 是可选的调试工具。客户端工作时，它显示端点的各阶段与事件。它没有聊天功能。构建与启动见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)，窗格与按键见 [CLI.md](../../reference/CLI.md#panes)。
+`atlas-tui` 是可选的调试工具。客户端工作时，它显示端点的各阶段与事件。它可以用 `/chat` 发送一条测试消息（见 [CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)）。构建与启动见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)，窗格与按键见 [CLI.md](../../reference/CLI.md#panes)。
 
 ## 你的第一个任务
 

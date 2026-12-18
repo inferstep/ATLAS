@@ -64,7 +64,7 @@
 
 ## 🧱 ATLAS 的功能
 
-1. **[atlas-tui](../../reference/CLI.md)** - 端点的可选调试工具（基于 Bubbletea 的终端 UI），显示各阶段与事件，没有聊天功能。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+1. **[atlas-tui](../../reference/CLI.md)** - 端点的可选调试工具（基于 Bubbletea 的终端 UI），显示各阶段与事件，并可用 `/chat` 发送一条测试消息（见 [CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)）。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
    - [实时 Pipeline 视图](../../reference/CLI.md#panes) - 在窗格中观看端点的各阶段
    - [斜杠命令](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`，以及向模型发送一次原始请求的 `/demo`
 

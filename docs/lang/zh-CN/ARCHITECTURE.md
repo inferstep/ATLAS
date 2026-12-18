@@ -37,7 +37,7 @@ graph LR
 
 各服务既可以通过 Docker Compose（推荐）作为容器运行，也可以在裸机上作为本地进程运行。只有 llama-server 使用 GPU，其余所有组件都跑在 CPU 上。
 
-终端界面 **atlas-tui**（Bubbletea）是 4.0 版端点的可选调试工具，不是本代理的客户端。它读取端点的 `/events`，显示各阶段与事件。它没有聊天功能。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+终端界面 **atlas-tui**（Bubbletea）是 4.0 版端点的可选调试工具，不是本代理的客户端。它读取端点的 `/events`，显示各阶段与事件。它可以用 `/chat` 发送一条测试消息（见 [CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)）。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
 
 希望使用工具调用 + V3 pipeline 的第三方客户端应直接对接 `/v1/agent`；`/v1/chat/completions` 是对 llama-server 的透传（见 §3）。该契约记录在 [API.md](../../reference/API.md) 中。
 
