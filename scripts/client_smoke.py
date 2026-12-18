@@ -729,23 +729,27 @@ def read_strata(path: Path) -> dict:
     if not problems and not Path(strata["suite"]).is_absolute():
         problems.append("the key suite is not an absolute path")
     if not problems:
-        try:
-            suite = {
-                task.id: task.metadata["stratum"]
-                for task in load_suite(Path(strata["suite"]))
-            }
-        except SuiteError:
-            sys.exit("client smoke live: the suite of the key suite does not load")
-        for stratum in STRATA:
-            if tasks[stratum] not in suite:
-                problems.append(f"the task of the key {stratum} is not in the suite")
-            elif suite[tasks[stratum]] != stratum:
-                problems.append(
-                    f"the task of the key {stratum} has another stratum in its task.json"
-                )
+        problems = suite_problems(Path(strata["suite"]), tasks)
     if problems:
         sys.exit("client smoke live: " + "; ".join(problems))
     return strata
+
+
+def suite_problems(suite_dir: Path, tasks: dict) -> list:
+    """The refusals that the suite gives: a task that is not in it, or a task of another stratum."""
+    try:
+        suite = {task.id: task.metadata["stratum"] for task in load_suite(suite_dir)}
+    except SuiteError:
+        sys.exit("client smoke live: the suite of the key suite does not load")
+    problems = []
+    for stratum in STRATA:
+        if tasks[stratum] not in suite:
+            problems.append(f"the task of the key {stratum} is not in the suite")
+        elif suite[tasks[stratum]] != stratum:
+            problems.append(
+                f"the task of the key {stratum} has another stratum in its task.json"
+            )
+    return problems
 
 
 def request_events(sessions: Path, started: float, ended: float) -> list:
