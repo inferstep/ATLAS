@@ -54,8 +54,7 @@ services:
     #
     # So it stays unenforced until a real-model canary establishes a value with
     # measured headroom. `0` is docker's own spelling of "no limit", which is
-    # the state this service is in today; ATLAS_LLAMA_BUDGET_BYTES carries the
-    # measured expectation for the envelope arithmetic instead. Setting
+    # the state this service is in today. Setting
     # ATLAS_LLAMA_MEM enforces whatever you put in it; do that only with canary
     # evidence, and never below the observed peak.
     mem_limit: ${ATLAS_LLAMA_MEM:-0}

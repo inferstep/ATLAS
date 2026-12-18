@@ -172,6 +172,14 @@ _REMOVED_WITH_3X_SERVICES = (
     "ATLAS_SANDBOX_TMP_SIZE",
     "ATLAS_SANDBOX_PIP_SIZE",
     "ATLAS_SANDBOX_CACHE_SIZE",
+    # Compose gave these only to the 3.x services; the schema did not have them.
+    "ATLAS_EXEC_MEMORY_BYTES",
+    "ATLAS_EXEC_MAX_PROCESSES",
+    "ATLAS_EXEC_OUTPUT_BYTES",
+    "ATLAS_EXEC_CONCURRENCY",
+    "ATLAS_HOST_MEMORY_BYTES",
+    "ATLAS_HOST_RESERVE_BYTES",
+    "ATLAS_LLAMA_BUDGET_BYTES",
 )
 SCHEMA.update({key: Field("str", deprecated="removed with the 3.x services (#1146)")
                for key in _REMOVED_WITH_3X_SERVICES})
