@@ -352,6 +352,19 @@ def start_tests(seed):
     return sorted(path.relative_to(seed) for pattern in ("test_*.py", "*_test.py") for path in seed.rglob(pattern))
 
 
+def failed_count(code, output):
+    """Failed tests from the exit code and output of pytest -q. None: the tests did not all run."""
+    if code == 0:
+        return 0
+    last_line = (output.strip().splitlines() or [""])[-1]
+    words = last_line.replace(",", " ").split()  # for example "== 2 failed, 1 error, 3 passed in 0.5s =="
+    failed = sum(int(number) for number, word in zip(words, words[1:])
+                 if number.isdecimal() and word in ("failed", "error", "errors"))
+    if code == 1 and failed:  # pytest: the tests ran and some failed
+        return failed
+    return None  # code 1 with no count: pytest stopped early, or a line came after the summary
+
+
 def failed_tests(task, changed):
     """The number of failed tests of the start folder, or None when the tests could not all run."""
     tests = start_tests(task.seed)
@@ -363,14 +376,7 @@ def failed_tests(task, changed):
         for test in tests:  # A candidate that changes a test does not change the tests of the start folder.
             shutil.copy2(task.seed / test, copy / test)
         code, _, output = run_in_container(copy, ["python3", "-m", "pytest", "-q", *map(str, tests)])
-    last_line = (output.strip().splitlines() or [""])[-1]
-    if code == 0:
-        return 0
-    if code == 1:  # pytest: the tests ran and some failed
-        words = last_line.replace(",", " ").split()  # for example "== 2 failed, 1 error, 3 passed in 0.5s =="
-        return sum(int(number) for number, word in zip(words, words[1:])
-                   if number.isdigit() and word in ("failed", "error", "errors"))
-    return None
+    return failed_count(code, output)
 
 
 def class_of_reply(reply):
@@ -841,6 +847,14 @@ def check_client_trial():
     assert client_trial(candidates) == 2
 
 
+def check_failed_count():
+    """Exit code 1 with no failure count in the last line: the tests did not all run."""
+    assert failed_count(1, "F.\n1 failed, 1 passed in 0.02s\n") == 1
+    assert failed_count(1, "F.\n1 failed, 1 passed in 0.02s\na line printed at exit\n") is None
+    assert failed_count(1, ".\n") is None  # a test called os._exit(1)
+    assert failed_count(1, "F.\n\u00b2 failed\n") is None  # superscript two: isdigit() is true, int() raises ValueError
+
+
 def check_harmed():
     """The selector takes a candidate that is worse than candidate 0 in one of two requests."""
     cases = [{"kind": FIRST, "task": "one", "values": {AFTER_RUN: [1, 0, 1, 1]}, "picks": {LARGEST_GROUP: [1]}},
@@ -886,6 +900,7 @@ def self_check():
     check_paths()
     check_group_tie()
     check_client_trial()
+    check_failed_count()
     check_harmed()
     check_grade_needs_choices()
     check_repeat()

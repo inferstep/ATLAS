@@ -99,6 +99,8 @@ The program is `scripts/research/first_change_candidates.py`. Each command reads
 
 If a fault stops a program, the result page names the fault and the commit of the correction.
 
+Correction of 2026-12-17, before the first candidate: when pytest exited with code 1 and its last line held no failure count, `apply` saved 0 failed tests. Now it saves that the tests could not all run, as the selector rules ask. The result page names this correction and its commit.
+
 ### How `apply` makes a change
 
 - A change is the first valid `write` or `edit` call of the reply. Each of the 106 stored replies holds one call only.
