@@ -157,6 +157,14 @@ Every full image identifier, tag, and repository digest appears verbatim below.
   Its `forward.js` is newer: it can listen on another port, and the default port is the same.
 - Use: See [the rule for the two client images](#rule-for-the-two-client-images).
 
+### 18. ATLAS V3 image (nightly of 2026-12-15)
+
+- Full digest: `sha256:e2f579c33c91785d7586c2c9d9db9e0b744d2238000580630e961f578cdd1e75`
+- Local and registry tags: `registered-keep/atlas-v3:e2f579c33c91`, `localhost/atlas-nightly/atlas-v3:night` (a local tag of the development server; the night moves it)
+- Repository digests: `ghcr.io/inferstep/atlas-v3@sha256:e2f579c33c91785d7586c2c9d9db9e0b744d2238000580630e961f578cdd1e75`, `localhost/atlas-nightly/atlas-v3@sha256:e2f579c33c91785d7586c2c9d9db9e0b744d2238000580630e961f578cdd1e75`
+- Recovery: Pull by digest from GitHub Container Registry while the registry keeps this version, or rebuild from commit `d697e36526c7cd17ff17fb926ab0a981d940b75c` (a rebuild gives a different digest). Keep the local `registered-keep/` tag on the server.
+- Use: `choose` of [the first-change candidate test](first-change-candidates-results.md) ran in this image. The image gave only Python 3.13.18 and the parser packages. The V3 code came from the commit of the test.
+
 ### Rule for the two client images
 
 Image 7 has no ripgrep, and image 17 has it. The change that added image 17 to this file made this rule.
