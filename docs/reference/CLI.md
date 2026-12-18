@@ -31,8 +31,13 @@ terminal, with a pipe and with no input.
 
 ## The terminal interface
 
-`atlas-tui` is the Bubbletea terminal client of the endpoint. The installers
-do not build it. To build it and start it by hand:
+`atlas-tui` is an optional debug tool for the endpoint. It shows the stages
+and the events that the endpoint publishes on `/events`, and it can send one
+raw request to the model. It has no chat. For a chat with the model, connect
+a coding client with `atlas connect`
+([Connect a coding client](#connect-a-coding-client)).
+
+The installers do not build `atlas-tui`. To build it and start it by hand:
 
 1. Install Go 1.26.12 or later. An older Go fetches the version that
    `clients/tui/go.mod` needs.
@@ -43,45 +48,36 @@ do not build it. To build it and start it by hand:
    go build -o ~/.local/bin/atlas-tui .
    ```
 
-3. Go to your project folder and move the workspace of the containers there
-   ([Workspace alignment](#workspace-alignment)):
+3. Start it with the client key of the endpoint:
 
    ```bash
-   cd /path/to/your/project
-   atlas workspace align
+   ATLAS_API_KEY="$(atlas key)" atlas-tui
    ```
 
-4. Start the client with the service token of the checkout:
-
-   ```bash
-   ATLAS_SERVICE_TOKEN_FILE=/path/to/ATLAS/secrets/service-token atlas-tui
-   ```
+When `ATLAS_API_KEY` is not set, `atlas-tui` prints one line with the command
+of step 3 and exits with status 2. It sends the key in the `Authorization`
+header of each request. It does not show the key and does not write it to the
+debug log.
 
 `atlas-tui` connects to `ATLAS_PROXY_URL`, or to `http://localhost:8090` when
-that variable is not set. It needs only `atlas-proxy`; the proxy calls the
-other services ([ARCHITECTURE.md § Services](ARCHITECTURE.md#2-services)).
+that variable is not set. It sends requests only to `/events`, `/v1/models`
+and `/v1/chat/completions`.
 
 ```bash
-atlas-tui --continue                      # open the newest session of this folder again
-atlas-tui --resume                        # pick a saved session from a list
-atlas-tui --resume <id>                   # open a saved session by its id
 atlas-tui --proxy http://other-host:8090  # use another endpoint
 atlas-tui --log /tmp/atlas-tui.log        # write a debug log
 atlas-tui --mouse off                     # start with mouse capture off
-atlas-tui --demo short                    # start the split-pane demo directly
+atlas-tui --demo short                    # start the raw demo directly
                                           # (short|medium|long), same as /demo
 ```
 
-Sessions are saved automatically (one JSON file per session under the user
-cache dir: `~/.cache/atlas-tui/sessions/` on Linux,
-`~/Library/Caches/atlas-tui/sessions/` on macOS; written each turn). `--continue` reopens
-the newest session started in the current directory; `--resume` with no
-id prints a numbered list (newest first) to choose from; `--resume <id>`
-reopens a specific one. The saved transcript is replayed into the view
-and fed back to the model as conversation history (capped at the last 40
-user + assistant messages, i.e. ~20 turns). Resuming a session whose saved directory differs from your
-current one keeps the current directory and shows a warning. `/clear`
-(or `Ctrl+L`) starts a fresh session, leaving the prior one on disk.
+### Sessions of an earlier version
+
+An earlier `atlas-tui` was a chat client of the 3.x agent loop. It saved each
+chat session as a JSON file in `~/.cache/atlas-tui/sessions/` on Linux and in
+`~/Library/Caches/atlas-tui/sessions/` on macOS. This version does not read
+these files and does not delete them. The `--continue` and `--resume` flags
+are gone. To remove the old sessions, delete the folder.
 
 The `atlas` subcommands:
 
@@ -197,47 +193,26 @@ It does not print the content of the line.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ Header                                                           │
-│   ATLAS TUI · status · cwd · permission mode                     │
-├──────────────────────────────────────┬───────────────────────────┤
-│ Pipeline                             │                           │
-│   live stage table from /events      │  Files                    │
-├──────────────────────────────────────┤   workspace tree (depth 2)│
-│ Chat                                 │   modified files marked   │
-│   user + agent messages              │                           │
-│   tool calls and results             │                           │
-│   live LLM token stream              │                           │
-├──────────────────────────────────────┤                           │
-│ Events                               │                           │
-│   raw typed-envelope log             │                           │
-├──────────────────────────────────────┴───────────────────────────┤
-│ Stats   stage · turn · ctx % · session · tools · events          │
+│ ATLAS TUI                  <endpoint URL> · events: <state>      │
 ├──────────────────────────────────────────────────────────────────┤
-│ Message   chat (default) · ! bash · / command · ? help           │
+│ Pipeline   the stages of the endpoint, from /events              │
+├──────────────────────────────────────────────────────────────────┤
+│ Notes      the answers to your commands                          │
+├──────────────────────────────────────────────────────────────────┤
+│ Events     one line for each event from /events                  │
+├──────────────────────────────────────────────────────────────────┤
+│ Command    / command · ? help                                    │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-The **Files** sidebar appears when the terminal is ≥90 columns wide;
-below that, the remaining panes stack vertically. **Pipeline**,
-**Events**, and **Files** can each be hidden with `/hide <pane>`. See
-[Panes](#panes) for what each region renders in detail.
+The header shows the state of the event stream: `connecting`, `connected`,
+or the reason why the stream stopped. When the stream stops, `atlas-tui`
+connects again after a short wait. `/hide` and `/show` hide and show the
+**Pipeline** and **Events** panes.
 
----
-
-## Input modes
-
-The message box has three modes, distinguished by border color and the
-hint row above it:
-
-| First char | Mode | Border | Behavior |
-|---|---|---|---|
-| _(none)_ | chat | cyan | Sent to `/v1/agent` as a normal message |
-| `!` | bash | red | Run as `bash -lc <cmd>` in the working dir; output appears as a system row |
-| `/` | command | purple | Slash command; dropdown row above input shows matching commands |
-
-Switching modes is just typing the trigger character — the border flips
-and the hint row appears immediately. Backspace past the trigger char
-to return to chat mode.
+The command box takes only commands. When you type text that is not a
+command, the Notes pane tells you to connect a coding client with
+`atlas connect`.
 
 ---
 
@@ -245,39 +220,25 @@ to return to chat mode.
 
 | Key | Action |
 |---|---|
-| `Enter` | Send message / run bash command / fire slash command |
-| paste | Multi-line input arrives via bracketed paste; there is no newline key binding |
-| `Ctrl+L` | Clear chat history (starts a fresh saved session) |
-| `Ctrl+T` | Cycle permission mode (default → accept-edits → yolo) |
-| `y` / `a` / `n` | At an approval prompt: allow once / allow for session / deny (`Esc` also denies) |
-| `Ctrl+R` | Re-send the last message |
-| `Ctrl+C` | First press cancels the in-flight turn; second press exits |
-| `Ctrl+D` | Exit immediately |
-| `PgUp` / `PgDn` | Scroll chat by 10 rows |
-| `Mouse wheel` | Scroll the pane under the cursor by 3 rows |
-| `Ctrl+Home` | Jump to top of chat |
-| `Ctrl+End` | Jump to bottom (resume auto-follow) |
-
-Bracketed paste is enabled by default — pasted code arrives as a single
-input event, so newlines in pasted text don't trigger a premature send.
+| `Enter` | Run the command |
+| `PgUp` / `PgDn` | Scroll the Notes pane by 10 rows |
+| `Mouse wheel` | Scroll the pane under the pointer by 3 rows |
+| `Ctrl+C` / `Ctrl+D` | Exit |
 
 ### Copying text from the TUI
 
-Mouse capture is on by default. Drag-highlight inside any pane (chat,
-events, pipeline, files); on release, the highlighted text is auto-copied
-to your clipboard and a transient toast (`✓ copied N chars from <pane> pane`)
-appears in the header for ~2.5s. OSC52 fallback covers SSH sessions. No
-chat row gets pushed for the copy — it's pure overlay UX.
+Mouse capture is on by default. Drag-highlight inside a pane; on release,
+the highlighted text goes to your clipboard and a toast
+(`✓ copied N chars from <pane> pane`) shows in the header for about 2.5 s.
+OSC52 covers SSH sessions.
 
 If your terminal handles selection itself, you can also:
 
-1. **Hold Shift (Linux/Windows) or Option (macOS)** while dragging.
-2. **`/mouse off`** to disable capture for the rest of the session;
-   wheel-scroll stops working but native terminal select returns.
-   `/mouse on` re-enables.
+1. **Hold Shift (Linux/Windows) or Option (macOS)** while you drag.
+2. **`/mouse off`** to turn capture off; wheel scroll stops and native
+   terminal select returns. `/mouse on` turns it on again.
 
-For programmatic copy of recent chat output use `/copy [N]` (defaults to
-the last message; pass an integer for the last N messages).
+`/copy [N]` copies the last N lines of the Events pane (default 1).
 
 ---
 
@@ -285,203 +246,52 @@ the last message; pass an integer for the last N messages).
 
 | Command | Description |
 |---|---|
-| `/help` | Show in-TUI help with the full keymap and command list |
-| `/add <path>` | Add a file to the agent's working context (path-only — agent reads on demand) |
-| `/drop <path>` | Remove a file from the working context |
-| `/context` | List files currently in context |
-| `/diff [path]` | Show `git diff` (optionally for a specific path) |
-| `/commit [msg]` | Commit all changes to tracked files (`git commit -am`; new files are not added; default msg if omitted) |
-| `/undo` | `git reset --soft HEAD~1` — revert the last commit, keep changes |
-| `/run <cmd>` | Run a shell command in the working dir; output appears in chat |
-| `/review` | List the files the last pass wrote |
-| `/redo <path> [reason]` | Ask the agent to regenerate a file from the last pass |
-| `/clear` | Clear chat history (session token counter is preserved) |
-| `/compact` | Ask the agent to summarize the conversation in 3-4 sentences |
-| `/hide <pane>` | Hide a pane: `files`, `pipeline`, `events`, or `all` |
-| `/show <pane>` | Show a pane (or `all`) |
-| `/mouse on\|off` | Toggle mouse capture (off lets you copy text) |
-| `/copy [N]` | Copy the last N chat messages (default 1) to the clipboard — native clipboard tool first (`wl-copy`/`xclip`/`xsel`/`pbcopy`), OSC52 escape as the fallback (covers SSH) |
-| `/yank [N]` | Alias for `/copy` |
-| `/demo [short\|medium\|long]` | Exit to the split-pane recording demo: base agent vs V3, same proxy/model (default `medium`). Both panes scroll: mouse wheel targets the pane under the cursor, `PgUp`/`PgDn` the focused side (`Tab` switches focus); in output review `↑`/`↓` line-steps and the file body scrolls the same way. |
-| `/quit` | Exit (same as `Ctrl+D`) |
-
-The `/add /drop /context` set is TUI-side state — file paths are
-appended to outgoing messages as a hint
-(`[atlas-tui context: foo.go, bar.go]`) so the agent can `read_file`
-them on demand. No file content is sent eagerly.
+| `/help` (or `?`) | Show the commands and the keys in the Notes pane |
+| `/hide <pane>` | Hide a pane: `pipeline`, `events` or `all` |
+| `/show <pane>` | Show a pane: `pipeline`, `events` or `all` |
+| `/copy [N]` | Copy the last N lines of the Events pane (default 1) to the clipboard: a native clipboard tool first (`wl-copy`/`xclip`/`xsel`/`pbcopy`), the OSC52 escape when there is none (covers SSH) |
+| `/mouse on\|off` | Turn mouse capture on or off (off lets the terminal select text) |
+| `/demo [short\|medium\|long]` | Leave the main screen for the raw demo (default `medium`). The demo reads the model name from `/v1/models`, sends one prompt to `/v1/chat/completions` and shows the reply in one pane. `PgUp`/`PgDn` and the mouse wheel scroll it; `q`, `Esc` or `Ctrl+C` exits. |
+| `/quit` (or `/exit`) | Exit |
 
 ---
 
 ## Panes
 
-### Files
-
-Workspace tree to depth 2. Skips noisy directories (`.git`,
-`node_modules`, `__pycache__`, `.venv`, `venv`, `dist`, `build`,
-`target`, `.next`, `.nuxt`, `.idea`, `.vscode`, `.cache`,
-`.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `__MACOSX`). The scan is capped at
-500 entries; separately, when the tree is taller than the pane the
-bottom row shows a `(+N more)` overflow hint (scrollable). Files
-modified by the agent during the session are highlighted bold orange
-with a `●` prefix; folders are bold cyan with `▸`. Re-scans every 4 s,
-and a `write_file`/`edit_file`/`delete_file` tool call expires that
-debounce so the next ~100 ms UI tick rescans immediately.
-
 ### Pipeline
 
-Live stage table fed by atlas-proxy's `/events` typed-envelope stream.
-Each stage row shows an icon (⚙ running, ✓ done, ✗ failed), name,
-status, duration, and a one-line detail. Stage names are emitted by the
-proxy:
+A live table of the stages that the endpoint publishes on `/events`. Each
+row shows an icon (⚙ running, ✓ done, ✗ failed), the stage name, its status,
+its duration and a one-line detail.
 
-- `agent` — the whole `/v1/agent` turn
-- `llm` — each LLM call (per turn)
-- `tool` — each tool invocation
-- `v3` — overall V3 pipeline (only when V3 fires for a write/edit)
-- `v3:<phase>` — V3 sub-phases. `v3:plan` fires at most once per turn,
-  before the agent loop, when the planner runs (see plan-mode rows in [Chat](#chat) below).
-  Write/edit-triggered V3 adds `probe`, `plansearch`, `divsampling`,
-  `sandbox_test`, etc.
+### Notes
 
-### Chat
-
-User and agent messages, tool calls and results, and live LLM token
-streaming. Visual hierarchy:
-
-- **Bright** (outputs the user cares about): user messages (`you`),
-  finished assistant text (`agent`), executed tool calls (`→ tool`)
-  and their results (`✓ tool` / `✗ tool` with elapsed time).
-- **Purple bold**: turn separators (`── turn N · ctx=K msgs ──`).
-- **Dim / tinted** (machine internals): LLM-call rows (`· llm · …`,
-  cyan italic), V3 internal LLM rows (`· v3 · …`, violet tint),
-  planner rows (`plan` meta — see below), and other system metadata
-  (mode changes, errors, V3 stage progress) in dim grey italic.
-
-Plan-mode rows (when the planner ran for this turn — see
-[ARCHITECTURE.md § Plan Mode](ARCHITECTURE.md#plan-mode-per-turn-pre-flight)
-for mechanics):
-
-- `plan` rows from `v3_plan` events — planner progress
-  (`generating 3 candidate plans`, `candidate 1/3 (temp=0.3)`,
-  `candidate 1 score=0.80`, `plan 1 won (score=0.80)`).
-- Multi-line `plan_loaded` row — the full step list with glyphs
-  (☐ unsatisfied, ✓ satisfied, ⚐ verify-step). A revision appends a
-  new row tagged `plan rev N` and replaces the internal plan state,
-  so subsequent `plan_adherence` rows count against the revised steps.
-- `plan` adherence one-liners — `✓ s2 satisfied · edit_file (1/3)`
-  fires when a tool call matches an unsatisfied step. Off-plan
-  calls are silent (they only update internal state).
-- `Plan revising (rev 1): <reason>` — the agent went off-plan past
-  the threshold; the next `plan_loaded` replaces the plan.
-
-During an LLM call the dim row fills in token-by-token. For
-`write_file` calls, partial JSON is unescaped on the fly so you see
-actual indented HTML/code being generated. Display caps at the last 80
-lines so very long generations don't churn the renderer.
-
-A "thinking…" spinner with rotating verbs (Pondering, Cogitating,
-Brewing, Conjuring, Synthesizing, Mulling, …) sits at the bottom of the
-chat box during a turn. Word changes every 2 s.
+The answers to your commands: the help, the result of `/copy`, an unknown
+command, and the note about `atlas connect`.
 
 ### Events
 
-Compact log of the raw `/events` envelope stream — one line per event
-with timestamp, type, stage, and a short summary. Useful for debugging
-the proxy↔TUI protocol.
-
-### Stats
-
-One-line strip below the events pane:
-
-- **Active stage** (`● llm`, `● v3:probe`)
-- **Turn counter** (`turn:1`)
-- **Context utilization** (`ctx:8.5k/32k (26%)`) — color-coded ≥50% (orange),
-  ≥80% (red). Updates live during decode.
-- **Session-wide token count** (`session:9.5k`)
-- **Tool counters** (`tools:3✓/0✗`)
-- **Event counter** (`events:42`)
-
----
-
-## Permission modes
-
-Cycle with `Ctrl+T`:
-
-| Mode | Behavior |
-|---|---|
-| `default` | Read tools, in-place edits (`edit_file`, `structural_edit`, `insert_after`, `replace_lines`) and `move_file` auto-allow; `write_file`, `delete_file` and every command (`run_command`, `run_background`, `stop_background`) require user approval |
-| `accept-edits` | As above + `write_file` auto-allow; `delete_file` and every command still confirm |
-| `yolo` | Auto-allow everything except `delete_file`, which asks about each file |
-
-The exact gate is `needsPermission` in `services/proxy/internal/app/loop_checks.go`: `delete_file`
-always asks; outside yolo, every tool that runs a command asks; otherwise
-`Destructive: true` on the tool definition decides, and
-`accept-edits` additionally auto-approves `write_file`, `edit_file`,
-`structural_edit`, and `move_file`.
-
-The current mode shows in the header.
-
-### Approval prompt
-
-When a tool needs approval, the turn pauses and a bordered prompt appears
-above the input box showing the tool and what it will do. A command is shown
-whole, wrapped over as many rows as it needs; one too long for the screen
-keeps its first and last lines in view and says how many are not shown:
-
-```
-⚠ Permission required
-tool · run_command
-Run command: npm install
-[y] allow once   [a] allow for session   [n] deny
-```
-
-- **`y`** — allow this one call.
-- **`a`** — allow this tool for the rest of the session; you won't be
-  asked again for it (the tool is added to the request's
-  `session_allowed_tools` on later turns). A deletion is the exception: each
-  file is asked about, the prompt offers only `y` and `n`, and `a` allows
-  that one file. A new session (`/clear`) starts with no approvals.
-- **`n`** / **`Esc`** — deny; the model is told the call was refused and
-  continues.
-
-`Ctrl+C` still cancels the whole turn while a prompt is up. The decision
-is sent to the proxy via `POST /v1/permission`; a safety timeout
-(`ATLAS_PERMISSION_TIMEOUT_SEC`, default 600s) denies if nothing is
-answered. See [API.md → POST /v1/permission](API.md).
-
----
-
-## Cancelling a turn
-
-Each `/v1/agent` POST is tagged with a `session_id`. On `Ctrl+C` the TUI
-cancels the local `context.Context` (closing the TCP connection) **and**
-POSTs `/cancel` with the same `session_id` as defense-in-depth, in case
-a reverse proxy buffers the disconnect. The proxy's agent loop watches
-`ctx.Done()` and exits at the next turn boundary. The cancel propagates
-through to llama-server.
+A compact log of the raw `/events` envelope stream: one line for each event
+with its time, type, stage and a short summary. Use it to debug the
+events of the endpoint.
 
 ---
 
 ## Debug log
 
-When you give it a log path, the TUI writes every event it receives to
-an append-only log, so you can review what happened after the fact
-(alt-screen makes copying out of the live view impractical). The log is
-off by default.
+When you give it a log path, the TUI writes each event that it receives to
+an append-only log, so that you can read it later. The log is off by default.
 
 ```bash
 atlas-tui --log ~/.cache/atlas-tui/debug.log
 tail -f ~/.cache/atlas-tui/debug.log
 ```
 
-Each line is a JSON-tagged record with a full UTC ISO timestamp:
-`2026-05-02T17:03:21.123Z category:subject {fields}`. Categories are
-`session`, `user` (input events), `turn` (turn lifecycle), `chat` (every
-chatStreamMsg type except `llm_token` to keep the file readable), `event`
-(every typed envelope), `conn` (event-stream disconnect +
-backoff), `permission` (approval-prompt decisions), `mouse`
-(drag-select press/release), and `slash` (slash command dispatch +
-result).
+Each line is a record with a full UTC ISO timestamp:
+`2026-05-02T17:03:21.123Z category:subject {fields}`. The categories are
+`user` (the text that you enter), `event` (each typed envelope), `conn`
+(a disconnect of the event stream) and `mouse` (the press and the release of
+a drag).
 
 Set the path with `--log <path>` or `$ATLAS_TUI_LOG`. `ATLAS_TUI_LOG=off`
 turns the log off.
@@ -496,7 +306,7 @@ container, which is bind-mounted to a directory on host disk (set in
 mount has to point at the directory you're working in.
 
 Run `atlas workspace align` in your project folder before you start
-`atlas-tui` there:
+a client of the 3.x agent loop there:
 
 1. It checks whether the proxy's and the sandbox's existing `/workspace`
    mounts cover the folder.
@@ -506,12 +316,12 @@ Run `atlas workspace align` in your project folder before you start
    requests with the container-internal `/workspace` path, so the
    agent's `read_file`/`write_file` calls always resolve correctly.
 
-If you start `atlas-tui` in another folder, run `atlas workspace align`
+If you start the client in another folder, run `atlas workspace align`
 there first.
 
 ### `atlas workspace`
 
-Each client uses this command to move the workspace: `atlas-tui`, the
+Each client uses this command to move the workspace: the
 VS Code extension or a script. It also shows where ATLAS points.
 
 ```bash
@@ -544,9 +354,9 @@ In VS Code, **ATLAS: Use This Folder** runs this for the open folder.
 | Variable | Default | Purpose |
 |---|---|---|
 | `ATLAS_TUI_LOG` | _(unset — logging off)_ | TUI debug log path; set `off` to disable. Also exposed as the `--log` flag. |
-| `ATLAS_TUI_STARTUP_NOTE` | _(unset)_ | Initial system message inserted at startup |
+| `ATLAS_API_KEY` | _(unset)_ | The client key of the endpoint, which `atlas key` prints. `atlas-tui` does not start without it. |
+| `ATLAS_TUI_STARTUP_NOTE` | _(unset)_ | The first note in the Notes pane at startup |
 | `ATLAS_TUI_MOUSE` | `on` | Mouse capture at startup; `off` skips `WithMouseCellMotion` so native terminal select works without modifiers. Mid-session toggle via `/mouse on\|off`. Also exposed as the `--mouse` flag. |
-| `GLAMOUR_STYLE` | `dark` | Markdown rendering style for assistant text |
 
 This table lists only TUI-scoped variables. The proxy endpoint
 (`ATLAS_PROXY_URL`) is documented in
@@ -1057,16 +867,6 @@ atlas asa publish --vector path/to/v.gguf        # custom vector path
 
 Required: `HF_TOKEN` env var (same as `atlas lens publish`). PR body documents the residual dim, the layer the vector was trained at, the vector's SHA-256, and the suggested registry diff for adding `asa_status="unverified"` to the model entry (promote it to `"supported"` by hand, citing an A/B result).
 
-### TUI calibration badge
-
-When you start `atlas-tui`, the Pipeline pane title gets a compact Lens/ASA badge fetched from the proxy's `/v1/calibration/status`:
-
-```
-┌ Pipeline   Lens ✓   ASA ⚠ ─────────────────────────────┐
-```
-
-`✓` = supported / active, `⚠` = uncalibrated lens / missing or unverified vector, `✗` = the lens cannot score (no-artifacts, incomplete-artifacts, dim-mismatch, drifted, self-test-failed, model-server-unreachable, unreachable: requests are refused until it can, and the hint names the command to run) / incompatible vector, `?` = unknown verdict. When a verdict needs action, the badge adds a one-line pointer (`→ atlas doctor`, `→ atlas lens build`, `→ atlas asa build` or `→ atlas asa check`) — the full diagnostic stays in those CLI commands' output.
-
 ### Prereqs
 
 Both subcommands require a running `llama-server`. `atlas lens check` reuses the same URL resolution as the lens service (`ATLAS_LLAMA_URL` → `LLAMA_EMBED_URL` → `LLAMA_URL` → the compose deployment's llama service URL resolved from the Docker `.env`). The default images build stock llama.cpp, and `atlas lens check`, lens training and scoring need no more than that. Only `atlas asa build` needs the research build, which gives per-layer hidden states.
@@ -1079,29 +879,8 @@ TUI-specific symptoms are below. For stack-wide issues (llama-server won't
 start, benchmark failures, GPU sizing) see
 [TROUBLESHOOTING.md](../guides/TROUBLESHOOTING.md).
 
-### TUI renders, but files the agent writes never appear in the file pane
-
-The file pane lists your current directory from local disk. If the agent's
-writes don't show up there, the proxy's `/workspace` mount probably doesn't
-cover your `pwd`. Check that the mount matches:
-
-```bash
-docker inspect atlas-atlas-proxy-1 --format '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}'
-```
-
-If not, exit `atlas-tui`, run `atlas workspace align` in the right folder
-and start `atlas-tui` again.
-
 ### Wheel scroll doesn't work in tmux
 
 tmux intercepts mouse events. Either enable mouse passthrough in tmux
 (`set -g mouse on`) or use `PgUp`/`PgDn` instead.
 
-### "encoding prompt…" lingers for >30 s
-
-Llama.cpp doesn't flush HTTP response headers until the first decoded
-token, so "header time" = "prompt eval time". Long conversation
-histories (8K+ tokens) can take a long time in prompt eval before the first
-token arrives. The proxy sets no `ResponseHeaderTimeout`, so long V3 chains
-complete instead of being killed mid-flight. If "encoding prompt…" sits for
-many minutes, the prompt is genuinely too big — `/compact` to summarize.

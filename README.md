@@ -1,6 +1,6 @@
 <p align="center">
   <img src="docs/assets/herodemo.gif" alt="ATLAS TUI in action"/><br/>
-  <sub><i>The ATLAS TUI live, 10× sped up, running the V3 pipeline on a file creation.</i></sub>
+  <sub><i>An earlier ATLAS TUI, 10× sped up, while the 3.x agent loop ran the V3 pipeline on a file creation.</i></sub>
 </p>
 
 <h1 align="center">A.T.L.A.S.</h1>
@@ -67,10 +67,9 @@
 
 ## 🧱 What ATLAS Does
 
-1. **[atlas-tui](docs/reference/CLI.md)** - native Bubbletea terminal UI; the canonical chat client. Build it and start it by hand ([CLI.md § The terminal interface](docs/reference/CLI.md#the-terminal-interface)).
-   - [Live pipeline view](docs/reference/CLI.md#panes) - watch V3 stages stream in a side pane
-   - [Slash commands](docs/reference/CLI.md#slash-commands) - `/add`, `/diff`, `/commit`, `/run` for local file context and shell-out
-   - [Input modes](docs/reference/CLI.md#input-modes) - chat, `!bash`, and `/slash` with a hint dropdown
+1. **[atlas-tui](docs/reference/CLI.md)** - optional Bubbletea debug tool of the endpoint. It shows the stages and the events, and it has no chat. Build it and start it by hand ([CLI.md § The terminal interface](docs/reference/CLI.md#the-terminal-interface)).
+   - [Live pipeline view](docs/reference/CLI.md#panes) - watch the stages of the endpoint stream in a pane
+   - [Slash commands](docs/reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, and `/demo` for one raw model request
 
 2. **[atlas-proxy](docs/reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - Go agent loop that orchestrates the system.
    - [Tool-call routing](docs/reference/ARCHITECTURE.md#tools) - classifies file operations by complexity tier

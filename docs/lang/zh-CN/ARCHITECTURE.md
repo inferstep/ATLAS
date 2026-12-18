@@ -11,8 +11,8 @@ ATLAS V3.1.8 的系统架构。采用双层设计：外层 agent 循环负责工
 
 ```mermaid
 graph LR
-    User["User"] --> TUI["atlas-tui\n(Bubbletea)"]
-    TUI --> Proxy["atlas-proxy\n:8090"]
+    User["User"] --> Client["editor extension"]
+    Client --> Proxy["atlas-proxy\n:8090"]
 
     subgraph outer["Outer Layer"]
         Proxy -->|"grammar JSON"| LLM["llama-server\n:8080"]
@@ -27,7 +27,7 @@ graph LR
     end
 
     style User fill:#333,color:#fff
-    style TUI fill:#1a3a5c,color:#fff
+    style Client fill:#1a3a5c,color:#fff
     style Proxy fill:#1a3a5c,color:#fff
     style LLM fill:#5c1a1a,color:#fff
     style V3Service fill:#2d5016,color:#fff
@@ -37,7 +37,7 @@ graph LR
 
 各服务既可以通过 Docker Compose（推荐）作为容器运行，也可以在裸机上作为本地进程运行。只有 llama-server 使用 GPU，其余所有组件都跑在 CPU 上。
 
-聊天前端是 **atlas-tui**（Bubbletea）：一个原生 Go 终端 UI，消费 `/v1/agent`（按轮次的聊天 SSE）和 `/events`（面向 pipeline 窗格的全局类型化信封事件流）。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。Pipeline 窗格实时展示 V3 各阶段；聊天窗格通过 glamour 渲染助手的 markdown；斜杠命令 `/add /diff /commit /run` 等负责处理本地文件上下文与 shell 调用。输入是模式感知的（chat / `!bash` / `/slash`），并带有提示下拉。
+终端界面 **atlas-tui**（Bubbletea）是 4.0 版端点的可选调试工具，不是本代理的客户端。它读取端点的 `/events`，显示各阶段与事件。它没有聊天功能。需要手动构建并启动（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
 
 希望使用工具调用 + V3 pipeline 的第三方客户端应直接对接 `/v1/agent`；`/v1/chat/completions` 是对 llama-server 的透传（见 §3）。该契约记录在 [API.md](../../reference/API.md) 中。
 
@@ -77,7 +77,7 @@ K3s 部署路径（`scripts/install/install.sh`，清单在 `deploy/k3s/` 中）
 |---------|------|----------|---------|
 | **llama-server** | 8080 | C++ (llama.cpp) | LLM 推理（CUDA / ROCm / Metal / Vulkan；SYCL 在路线图上 —— 见 §1.1）、语法约束的 JSON、自嵌入、逐层残差隐藏状态 |
 | **atlas-proxy** | 8090 | Go | agent 循环、工具调用路由、tier 分类、`/v1/agent` SSE、`/events` 类型化 SSE、`/cancel`。`/v1/chat/completions` 原样透传给 llama-server。 |
-| **atlas-tui** | （客户端） | Go | Bubbletea TUI；消费 `/events` 和 `/v1/agent` SSE 流。 |
+| **atlas-tui** | （客户端） | Go | 4.0 版端点的可选 Bubbletea 调试工具；只调用端点的 `/events`、`/v1/models` 和 `/v1/chat/completions`。 |
 | **v3-service** | 8070 | Python | V3 pipeline 的 HTTP 封装（PlanSearch、DivSampling、PR-CoT 等） |
 | **geometric-lens** | 8099 | Python (FastAPI) | 内部 `/internal/*` 打分服务：C(x) 能量打分、G(x) XGBoost 质量预测、逐步打分 |
 | **sandbox** | 30820（主机）/ 8020（容器） | Python (FastAPI) | 隔离的代码执行、编译、检查、测试运行 |
@@ -258,7 +258,7 @@ run-first 门本身引用一条指令，`runFirstInstruction`：运行该扩展�
 
 #### 终端契约与会话预算
 
-每个会话恰好以一个终端事件结束，来自一个发射器。它携带原样的遗留 `summary` 加一个增量的 `status`——`completed`、`incomplete`、`stopped`、`timed_out`、`failed`——以及一个稳定的机器可读 `reason`。客户端把缺失的 status 读作 `incomplete`，无法识别的词按原样显示，绝不读作完成（`clients/tui/internal/app/events.go` 的 `onDone`，VS Code 与 JetBrains 扩展的 `doneOutcome`）。broker 的 `done`/`stage_end` 信封报告同一结果，而不是断言 `success: true`。
+每个会话恰好以一个终端事件结束，来自一个发射器。它携带原样的遗留 `summary` 加一个增量的 `status`——`completed`、`incomplete`、`stopped`、`timed_out`、`failed`——以及一个稳定的机器可读 `reason`。客户端把缺失的 status 读作 `incomplete`，无法识别的词按原样显示，绝不读作完成（VS Code 与 JetBrains 扩展的 `doneOutcome`）。broker 的 `done`/`stage_end` 信封报告同一结果，而不是断言 `success: true`。
 
 对除 `completed` 之外的任何状态，句子与字段都归服务器所有。模型自己的陈述只在完成门授权之处被放行；一个没有 summary 的非完成终端会得到一句服务器撰写的陈述，点名结果、磁盘上是否有东西、它是否被证明有效；而在非完成状态上抵达发射器的完成主张会被整个替换，而非围绕其编辑。这关闭了 Phase 2B 留下的缺口：一个只读 `summary` 的客户端——`status` 存在之前的所有客户端——现在读到与同时读两者者相同的真相。
 
@@ -442,18 +442,6 @@ API 契约见 [API.md § POST /v3/plan](../../reference/API.md#post-v3plan)。
 
 系统提示的渲染在 `buildSystemPrompt` 中完成。计划步骤渲染为编号列表，`✓` 标记只出现在验证步骤上，并把验证步骤标明为验证门控针对 `done` 所守护的“修复证据”步骤。（逐步骤的 ☐/✓/⚐ 字形属于 TUI 渲染，见下文。）
 
-##### tui：渲染（Go）
-
-`clients/tui/internal/pipelinestate/plan.go` 定义了 `PlanView`（模型上的状态），`clients/tui/internal/app/state.go` 定义了接入 `clients/tui/internal/app/events.go` 聊天分发器的三个 `applyPlan*` 处理程序：
-
-| 事件 | 处理程序 | UI 效果 |
-|---|---|---|
-| `plan_loaded` | `applyPlanLoaded` | 用新计划替换 `m.plan`；追加一个多行聊天行，用状态字形显示所有步骤。修订版会覆盖 `m.plan` 并重置 Satisfied 标志。 |
-| `plan_adherence`（匹配） | `applyPlanAdherence` | 翻转所匹配步骤的 `Satisfied` 标志；追加一行 `✓ s2 satisfied · edit_file (1/3)`。 |
-| `plan_adherence`（未匹配） | `applyPlanAdherence` | **静默** — 偏离计划的调用只更新内部状态。没有这个过滤，每次偏离计划的调用都会产生一个聊天行，淹没真正的进展。 |
-| `plan_revise` | `applyPlanRevise` | 在当前计划上设置 `Revising=true`；追加 `Plan revising (rev 1): <reason>`。下一个 `plan_loaded`（`revision>0`）会替换它。 |
-| `v3_plan` | `formatV3StageEvent` | 在 `plan` 聊天行元标签下渲染规划器自身的进度（`candidate 1 score=0.80`、`plan 1 won`）。 |
-
 #### 可调项
 
 定义在 `services/proxy/internal/app/plan_gates.go`：
@@ -494,7 +482,6 @@ API 契约见 [API.md § POST /v3/plan](../../reference/API.md#post-v3plan)。
 | 代理桥接 | `services/proxy/internal/v3client/client_test.go`；阶段路由见 `services/proxy/internal/app/tool_write_v3_bridge_test.go` | SSE 解析、缺少结果时的错误、阶段路由 |
 | 代理钩子 | `services/proxy/internal/app/loop_test.go` | 优先文件选取、截断阈值、回退遍历、层级与长度判断 |
 | 代理遵循 | `services/proxy/internal/app/plan_gates_test.go`；系统提示见 `services/proxy/internal/app/gates_test.go` | 匹配逻辑（工具名 + 路径后缀）、排除失败的调用、修订上限、系统提示渲染 |
-| TUI 渲染 | `clients/tui/internal/pipelinestate/plan_test.go`；处理程序见 `clients/tui/internal/app/state_plan_test.go` | `PlanView` 状态转换、修订时由 plan_loaded 替换、偏离计划时静默 |
 
 ### 安全限制
 

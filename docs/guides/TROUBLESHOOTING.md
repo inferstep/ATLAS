@@ -654,7 +654,7 @@ ps aux | grep llama-server | grep ctx-size
 
 **Cause:** You're hitting the wrong endpoint. The agent loop only runs on `POST /v1/agent`. `POST /v1/chat/completions` (and anything else under `/v1/`) is a transparent passthrough to llama-server — no tools, no V3, no streaming chat events.
 
-**Fix:** Point your client at `POST http://localhost:8090/v1/agent`. The Bubbletea TUI (`atlas-tui`) does this automatically. If you're writing a third-party client, see [docs/reference/API.md](../reference/API.md) for the `/v1/agent` SSE event protocol. There is no longer an `ATLAS_AGENT_LOOP` env-var toggle — the split is endpoint-based, not config-based.
+**Fix:** Point your client at `POST http://localhost:8090/v1/agent`. If you're writing a third-party client, see [docs/reference/API.md](../reference/API.md) for the `/v1/agent` SSE event protocol. There is no longer an `ATLAS_AGENT_LOOP` env-var toggle — the split is endpoint-based, not config-based.
 
 ### V3 Pipeline Not Firing on Feature Files
 
@@ -712,7 +712,7 @@ Check `docker compose logs atlas-proxy | grep -E "empty LLM|raw_len=0"` — `raw
 
 ### Model Keeps Editing After V3 Already Confirmed the Fix
 
-**Symptom:** The agent makes a successful V3-verified edit (the TUI shows V3 progress events ending in `Probe passed`), then re-reads the same file and starts editing unrelated functions. Each follow-on edit triggers another full V3 cycle (~110s).
+**Symptom:** The agent makes a successful V3-verified edit (the V3 progress events end in `Probe passed`), then re-reads the same file and starts editing unrelated functions. Each follow-on edit triggers another full V3 cycle (~110s).
 
 **What's happening:** Compact local models can have trouble self-assessing "is the user's original problem solved?" and keep planning more work after a verified edit.
 
@@ -786,7 +786,7 @@ A message is conversational only when it is under 12 characters (`hi`, `thanks`,
 
 **Cause:** The proxy tracks which files the agent has read. If the model tries to edit a file it hasn't read in this session, the edit is rejected as a staleness protection.
 
-**Fix:** The model should read the file first. If it keeps failing, type `/clear` in the TUI to reset chat history and rephrase.
+**Fix:** The model should read the file first. If it keeps failing, start a new session in the client and rephrase.
 
 ### File Modified Externally
 

@@ -64,10 +64,9 @@
 
 ## 🧱 ATLAS의 기능
 
-1. **[atlas-tui](../../reference/CLI.md)** - 네이티브 Bubbletea 터미널 UI이자 공식 채팅 클라이언트. 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
-   - [라이브 파이프라인 뷰](../../reference/CLI.md#panes) - 사이드 패널에서 V3 단계를 실시간으로 확인
-   - [슬래시 명령](../../reference/CLI.md#slash-commands) - `/add`, `/diff`, `/commit`, `/run`으로 로컬 파일 컨텍스트와 셸 호출 처리
-   - [입력 모드](../../reference/CLI.md#input-modes) - 채팅, `!bash`, `/slash` 모드와 힌트 드롭다운
+1. **[atlas-tui](../../reference/CLI.md)** - 엔드포인트용 선택적 디버그 도구(Bubbletea 터미널 UI). 단계와 이벤트를 보여 주며 채팅 기능은 없습니다. 직접 빌드하고 실행합니다([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
+   - [라이브 파이프라인 뷰](../../reference/CLI.md#panes) - 패널에서 엔드포인트의 단계를 실시간으로 확인
+   - [슬래시 명령](../../reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, 그리고 모델에 원시 요청을 한 번 보내는 `/demo`
 
 2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - 시스템을 오케스트레이션하는 Go 에이전트 루프.
    - [도구 호출 라우팅](../../reference/ARCHITECTURE.md#tools) - 파일 작업을 복잡도 등급별로 분류

@@ -54,19 +54,13 @@ atlas doctor
 
 ### TUI 一览
 
-在任意项目目录里运行 `atlas`。你会得到一个聊天窗格、一个文件窗格，外加一个实时 Pipeline 窗格，展示 agent 工作时正在做什么——各阶段、工具调用与验证结果实时流入。布局与每一个按键绑定见 [CLI.md](../../reference/CLI.md#panes)。
+`atlas-tui` 是可选的调试工具。客户端工作时，它显示端点的各阶段与事件。它没有聊天功能。构建与启动见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)，窗格与按键见 [CLI.md](../../reference/CLI.md#panes)。
 
 ## 你的第一个任务
 
 在一个**纳入版本控制**的仓库里挑一个小的、边界清晰的任务（或者克隆一个练手仓库）。好的首个提示词描述一个具体改动："给 cli.py 加一个 `--verbose` 标志，打印每一步的耗时"好过"改进 CLI"。别在还有未提交改动的仓库里做第一次尝试——不是 ATLAS 鲁莽，而是 `git diff` 正是你审阅它的方式。
 
-你会看到：
-
-- **小改动**在 agent 读完相关文件后直接写入（T1 路径）。
-- **大改动**触发 V3 流水线：Pipeline 窗格展示规划、多个候选的生成、沙箱验证与修复，然后才有任何东西落盘（T2 路径）。
-- **权限提示**在默认模式下出现在破坏性步骤（shell 命令、删除）之前——`y` 允许一次，`a` 本会话内允许，`n` 拒绝。每次删除单独询问；`a` 从不覆盖之后的删除。各模式的文档见 [CLI.md § 权限模式](../../reference/CLI.md#permission-modes)。
-
-之后：用 `/diff`（或 `git diff`）审阅，跑你的测试，满意再提交。`/undo` 会软重置 agent 做出的最后一次提交；`Ctrl+C` 中途取消一个回合。
+把任务交给 OpenCode 或 Crush 这样的编码客户端。`atlas connect` 把客户端连接到端点；每一步见 [USE_WITH_A_CLIENT.md](../../guides/USE_WITH_A_CLIENT.md)。之后：用 `git diff` 审阅，跑你的测试，满意再提交。
 
 ## 自带模型
 

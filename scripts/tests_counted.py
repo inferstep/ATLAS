@@ -2,7 +2,7 @@
 """Whether a run of the tests that need a running service ran all of them, and passed.
 
 The plain test jobs leave these tests out: each needs a service that such a
-job does not have. They are in five groups, and each group is run in one
+job does not have. They are in six groups, and each group is run in one
 place. This file is the one list of the groups and the one judge of a run.
 
 A run of a group holds only when every test of the group was collected, none
@@ -42,10 +42,8 @@ GROUPS = {
         "tests/infrastructure/sandbox/test_sandbox.py",
         "tests/infrastructure/sandbox/test_sandbox_java_kotlin.py",
         "tests/infrastructure/sandbox/test_sandbox_ruby_php.py")),
-    "proxy": Group("the built TUI and a running proxy", "the job `proxy and TUI tests (no model)`", 13, (
-        "tests/infrastructure/test_tui_render.py",
-        "tests/infrastructure/test_tui_commands.py",
-        "tests/infrastructure/test_control_plane.py")),
+    "proxy": Group("a running 3.x proxy", "the job `proxy and TUI tests (no model)`", 5, (
+        "tests/infrastructure/test_control_plane.py",)),
     "model": Group("a running model server", "the nightly run, on the development server", 37, (
         "tests/infrastructure/test_llm.py",
         "tests/infrastructure/test_engine_conformance.py")),
@@ -55,6 +53,9 @@ GROUPS = {
         "tests/infrastructure/test_pipeline_connections.py",
         "tests/infrastructure/test_v3_connections.py",
         "tests/infrastructure/test_guide_with_a_client.py")),
+    "tui": Group("the built TUI", "the job `proxy and TUI tests (no model)`", 10, (
+        "tests/infrastructure/test_tui_render.py",
+        "tests/infrastructure/test_tui_commands.py")),
 }
 SHOWN = 5
 
