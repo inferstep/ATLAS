@@ -30,11 +30,11 @@ def allocated(frames):
     return event["data"]
 
 
-def test_a_hard_first_reply_delivers_the_first_new_candidate(flow):
+def test_a_hard_first_reply_delivers_the_first_new_candidate(flow, monkeypatch):
     body = {"file_path": "solution.py", "user_message": "Print the total.",
             "first_reply": {"code": NO_PARSE_PY, "gates_passed": True}}
-    FakeEngine.code_for = {"read every line": "print(1)\n",
-                           "keep a running total": "print(2)\n"}
+    monkeypatch.setattr(FakeEngine, "code_for", {"read every line": "print(1)\n",
+                                                 "keep a running total": "print(2)\n"})
 
     frames = post_generate(flow.url, body)
     kind, response = frames[-1]
@@ -44,11 +44,11 @@ def test_a_hard_first_reply_delivers_the_first_new_candidate(flow):
     assert response["code"] == "print(1)\n"
 
 
-def test_a_first_new_candidate_that_does_not_parse_is_passed_over(flow):
+def test_a_first_new_candidate_that_does_not_parse_is_passed_over(flow, monkeypatch):
     body = {"file_path": "solution.py", "user_message": "Print the total.",
             "first_reply": {"code": NO_PARSE_PY, "gates_passed": True}}
-    FakeEngine.code_for = {"read every line": NO_PARSE_PY,
-                           "keep a running total": "print(2)\n"}
+    monkeypatch.setattr(FakeEngine, "code_for", {"read every line": NO_PARSE_PY,
+                                                 "keep a running total": "print(2)\n"})
 
     frames = post_generate(flow.url, body)
     kind, response = frames[-1]
@@ -58,12 +58,12 @@ def test_a_first_new_candidate_that_does_not_parse_is_passed_over(flow):
     assert response["code"] == "print(2)\n"
 
 
-def test_a_candidates_turn_delivers_the_first_new_candidate_as_not_checked(flow):
+def test_a_candidates_turn_delivers_the_first_new_candidate_as_not_checked(flow, monkeypatch):
     body = {"file_path": "app.js", "user_message": "Print 6.",
             "turn": {"start_stage": "candidates", "failures": [{"code": "console.log(5);\n", "error": "wrong"}]}}
-    FakeEngine.code_for = {"read every line": "console.log(6);\n",
-                           "keep a running total": "console.log(3 + 3);\n",
-                           "print once at the end": "console.log(2 * 3);\n"}
+    monkeypatch.setattr(FakeEngine, "code_for", {"read every line": "console.log(6);\n",
+                                                 "keep a running total": "console.log(3 + 3);\n",
+                                                 "print once at the end": "console.log(2 * 3);\n"})
 
     kind, response = post_generate(flow.url, body)[-1]
 
