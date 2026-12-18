@@ -983,7 +983,7 @@ def test_the_command_refuses_to_continue_rows_of_other_settings(tmp_path, capsys
     code, _, out = run_phase0(tmp_path, FakeDocker(), model, arm="B", endpoint=ScriptedModel([]))
 
     assert code == 2
-    assert "other settings (arm, upstream)" in capsys.readouterr().err
+    assert "other settings (arm, engine_door, upstream)" in capsys.readouterr().err
     assert len((out / "runs.jsonl").read_text().splitlines()) == 1
 
 
@@ -1512,6 +1512,38 @@ def test_in_arm_b_an_endpoint_that_does_not_use_the_engine_door_gives_no_valid_r
     assert (row["status"], row["stop"], row["calls"], row["check"], row["grade"]) == (
         "infra_error", "uncounted_reply", 0, "fail", "unverified")
     assert "--engine-door" in row["error"]
+
+
+def test_in_arm_b_without_the_engine_door_the_relay_counts_each_endpoint_reply_as_one_call(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    engine = ScriptedModel([])
+    engine.cache = [3, 3]  # what an earlier run left in the engine
+    # This endpoint answers each request itself, as the endpoint of an install does.
+    endpoint = ScriptedModel([{"write": "42"}, {"say": "Done."}])
+
+    _, [row], out = run_phase0(tmp_path, FakeDocker(), engine, arm="B",
+                               options=("--endpoint-url", endpoint.url, "--no-engine-door"))
+
+    assert (row["status"], row["stop"], row["grade"]) == ("ok", "client_ended", "pass")
+    assert row["calls"] == len(endpoint.seen) == 2
+    assert row["prompt_tokens"] == 200  # the usage of the two endpoint replies
+    assert not any(request.get("uncounted") for request in requests_of(out, row))
+    assert (row["engine_door"], row["upstream"]) == (False, endpoint.url)
+    # The command still erased the cache of the engine before the run, and the engine got no model call.
+    assert (engine.cache, engine.seen) == ([0, 0], [])
+
+
+def test_no_engine_door_with_an_engine_door_or_in_arm_a_does_not_start(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    endpoint = ScriptedModel([])
+
+    with_door, _, _ = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), arm="B", endpoint=endpoint,
+                                 options=("--no-engine-door",))
+    in_arm_a, _, out = run_phase0(tmp_path, FakeDocker(), ScriptedModel([]), options=("--no-engine-door",))
+
+    assert (with_door, in_arm_a) == (2, 2)
+    assert capsys.readouterr().err.count("--no-engine-door is for arm B or C, and not with --engine-door") == 2
+    assert not out.exists()
 
 
 def test_in_arm_b_the_engine_door_stays_open_for_a_request_that_the_client_did_not_wait_for(tmp_path):

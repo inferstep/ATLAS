@@ -3,7 +3,7 @@
 
   phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL \\
-            [--endpoint-url URL --engine-door HOST:PORT]
+            [--endpoint-url URL (--engine-door HOST:PORT | --no-engine-door)]
 
 One run is one task with one seed: an engine with an empty cache, a new client
 container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
@@ -168,13 +168,16 @@ def run_context(args, docker) -> tuple:
     grader_id = resolve_image(args.grader_image, docker)
     client_id = resolve_image(args.client_image, docker)
     problems = []
-    if args.arm != "A" and not (upstream and args.engine_door):
-        problems.append("arm B or C needs --endpoint-url and --engine-door")
+    if args.no_engine_door and (args.arm == "A" or args.engine_door):
+        problems.append("--no-engine-door is for arm B or C, and not with --engine-door")
+    elif args.arm != "A" and not (upstream and (args.engine_door or args.no_engine_door)):
+        problems.append("arm B or C needs --endpoint-url and --engine-door, or --endpoint-url and --no-engine-door")
     if not grader_id:
         problems.append(f"docker cannot resolve the grader image {args.grader_image!r}")
     if not client_id:
         problems.append(f"docker cannot resolve the client image {args.client_image!r}")
-    context = {"arm": args.arm, "upstream": upstream, "engine": args.engine_url, "model": args.model,
+    context = {"arm": args.arm, "upstream": upstream, "engine": args.engine_url, "engine_door": engine_door(args),
+               "model": args.model,
                "context_tokens": args.context_tokens, "output_tokens": args.output_tokens,
                "budget": "generated_tokens" if args.generated_token_budget else "all_tokens",
                "suite_sha256": suite_digest(Path(args.suite)),
@@ -192,7 +195,7 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
     key = os.environ.get(KEY_ENV, "")
     relay = Relay(context["upstream"], key, seed, task.limit_calls, task.limit_tokens, args.output_tokens,
                   lambda: copy_to_grade(task, workspace, context["grader_image"]["id"], docker), task.obligations,
-                  engine_url="" if args.arm == "A" else args.engine_url,
+                  engine_url=args.engine_url if engine_door(args) else "",
                   generated_only=args.generated_token_budget)
     started = time.time()
     exits, error = [], ""
@@ -259,10 +262,16 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             "requests_file": f"requests/{run_id}.jsonl"}
 
 
+def engine_door(args) -> bool:
+    """True when the endpoint of arm B or C makes its model calls at the engine door of the relay.
+    Without the door, the relay counts each client request as one model call, as in arm A."""
+    return args.arm != "A" and not args.no_engine_door
+
+
 def open_doors(relay: Relay, sock: Path, args) -> list:
-    """The servers of one run, started: in arm B or C the engine door, where the
-    endpoint sends its model calls, and then the socket of the client."""
-    doors = [] if args.arm == "A" else [EngineDoor(args.engine_door, relay)]
+    """The servers of one run, started: the engine door, where the endpoint
+    sends its model calls, if the run has one, and then the socket of the client."""
+    doors = [EngineDoor(args.engine_door, relay)] if engine_door(args) else []
     doors.append(RelayServer(str(sock), relay))
     for door in doors:
         threading.Thread(target=door.serve_forever, daemon=True).start()
@@ -427,6 +436,9 @@ def parse_args(argv):
     ap.add_argument("--endpoint-url", default="", help="the endpoint under test, for arm B or C")
     ap.add_argument("--engine-door", default="",
                     help="arm B or C: HOST:PORT where the relay listens; the endpoint must use it as its engine")
+    ap.add_argument("--no-engine-door", action="store_true",
+                    help="arm B or C: no engine door; the relay counts each client request as one model call "
+                         "with the usage of the endpoint reply, as in arm A")
     ap.add_argument("--generated-token-budget", action="store_true",
                     help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "
                          "for the stratum of each task in place of the limits in its task.json")
