@@ -1,6 +1,7 @@
 # Registration of the test of a higher output limit for the client
 
 Registered on 2026-12-18, before the first run. The rule on this page is frozen before the first run. This page holds no result, and no scored run exists.
+Changed on 2026-12-18, before the first run: three points are now exact, the image IDs, the commit order and the reason for 4,096. Each point links to its section: [fixed settings](#fixed-settings), [commands](#commands), [start conditions](#start-conditions), [count before the round](#count-before-the-round) and [part 3, only after Gain](#part-3-only-after-gain). No threshold, seed, task, setting, run order or outcome changed.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -60,7 +61,9 @@ D was not measured. With 12,288, a request can be longer than the slot more ofte
 If the outcome is Gain, part 3 changes `atlas connect opencode`:
 
 - It writes the output limit 12,288 when the served context limit is 32,768 or more.
-- It writes 4,096 when the served context limit is smaller. With a smaller window, 12,288 does not fit the condition above.
+- It writes 4,096 when the served context limit is smaller.
+
+Below 32,768, the reason depends on the context limit. From 32,000 to 32,767, the buffer of the client is still 16,000, so the condition is the same as for 32,768, and 12,288 fits. The rule keeps 4,096 there, because the result of this round does not apply below 32,768 ([known risks and limits](#known-risks-and-limits)). Below 32,000, the buffer is 15 percent of the context limit, so 12,288 does not fit ([the corrected rule](client-compaction.md#the-corrected-rule)).
 
 No registered page changes its value 4,096. The second Level 1 round and experiment V1 keep 4,096.
 
@@ -122,7 +125,7 @@ The run rules ask for four or more tasks with an undelivered run of arm 4,096 in
 The [count block](#count-block) reads the endpoint arm of three stored sets: the [Level 1 check](level-1-check-results.md), the [masking check](level-1-masking-check-results.md) and the count on the 12 new tasks. All three used the output limit 4,096.
 
 The plan session counted 17 of 36 tasks, in 180 runs, before this rule was written. So the rule was written with this count known.
-The commit of this rule is before the count of the build. The count follows in a later commit.
+The commit of this rule is before the count of the build. The count follows in a later commit. One commit after the count adds one sentence to the [rule](#results). The sentence names rule 2 of [the two counting rules](../../../scripts/eval/README.md#the-two-counting-rules). That rule was on `dev` before the first commit of this page, in [pull request #1675](https://github.com/inferstep/ATLAS/pull/1675). The sentence changes no threshold and no outcome. The order is in [pull request #1676](https://github.com/inferstep/ATLAS/pull/1676), and the commit is `17f7614e`.
 
 The count block gave the same totals in two runs on 2026-12-18:
 
@@ -192,7 +195,7 @@ The suite and its SHA-256 are those of [experiment V1](candidate-path-v1.md). Th
 The budget is equal for both arms, and it does not change in the round.
 
 Compare the engine build, the image, the flags, the slots and the SHA-256 of the model file with the table of the second round before the first run of each booking or rental.
-The rows of the harness do not hold these values. So this step by hand is their only check.
+The rows of the harness do not hold these values. So this step by hand is their only check. Give the client image and the grader image to the harness by the image IDs of this table, not by a tag. The harness writes the given name in the field `ref` of each row, and the calculation block compares `ref` with the ID. With a tag, the round ends with "No result" only after all 216 runs.
 
 ### Machine
 
@@ -216,8 +219,10 @@ Do not start a scored run before all of these points are true:
 The check passes when all of these points are true:
 
 - The work requests of the client ask for 4,096 tokens in arm 4,096 and for 12,288 tokens in arm 12,288.
-- Each row has the budget `generated_tokens`.
+- Each row passes `check_settings(row, "B", registered(arm))`, the check of the [calculation block](#calculation). So it has the registered suite, model, context limit, both image IDs, the budget `generated_tokens` and the output limit of its arm.
 - The log of each endpoint has lines with `stage=mask`, with the budget of its arm.
+
+On a rented machine, the amendment that names the machine gives the SHA-256 of `suite.json` there. The smoke check compares the rows with that value.
 
 Each smoke check has a new folder of its own in `ROUND`: `$ROUND/smoke-1`, then `$ROUND/smoke-2` for the next one.
 Before the first scored run, stop both programs. Start them again with `$ROUND/home-4096` and `$ROUND/home-12288`, and with new logs.
@@ -261,7 +266,7 @@ HOME="$ROUND/home-12288" ATLAS_INFERENCE_URL="http://$DOOR" ATLAS_ENDPOINT_KEY_F
 ```
 
 Do one run of each arm for each pair, in the order of the table. `ARM` is `4096` or `12288`.
-`ENDPOINT` is the address of the program of that arm, and `PHASE0_API_KEY` holds its key.
+`ENDPOINT` is the address of the program of that arm, and `PHASE0_API_KEY` holds its key. `CLIENT` and `GRADER` are the image IDs of the [fixed settings](#fixed-settings).
 
 ```sh
 python3 scripts/eval/phase0.py "$SUITE" --arm B --tasks "$TASK" --seeds "$SEED" --out "$ROUND/$ARM" \
