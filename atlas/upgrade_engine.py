@@ -246,8 +246,8 @@ def select_compose_profile(atlas_root: str) -> Optional[str]:
 
     An .env with no profile is from before the compose profiles (3.1.x or
     older), and that install ran the 3.x services. The line is fixed, not the
-    default of .env.example: a failed upgrade from 3.1.x restores the 3.1.x
-    images, and they have no endpoint program."""
+    shipped default: a failed upgrade from 3.1.x restores the 3.1.x images,
+    and they have no endpoint program."""
     env_path = _env_path(atlas_root)
     if not os.path.isfile(env_path):
         return None
