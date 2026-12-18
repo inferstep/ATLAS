@@ -1,15 +1,9 @@
-// Package proxyclient is the TUI's client for the ATLAS proxy (PC-062): the
-// agent stream and the demo's one-shot raw OpenAI-compatible stream.
+// Package proxyclient is the TUI's client for the ATLAS 4.0 endpoint. It uses
+// three routes, each with the client key of the endpoint:
 //
-// Two SSE protocols flow into this TUI:
-//
-//	/events  — typed Envelope stream (streamEvents, below) — pipeline visibility
-//	/v1/agent — {type, data} chat stream (this file) — assistant reply
-//	/v1/chat/completions — standard OpenAI SSE used only by the raw demo pane
-//
-// The chat stream is request-scoped: each user message opens a fresh
-// SSE connection that closes when the agent loop returns [DONE]. This
-// is intentional — chat turns are RPC-like, not a persistent feed.
+//	/events              — typed Envelope stream (streamEvents, below)
+//	/v1/models           — the model that the demo names (FirstModelID)
+//	/v1/chat/completions — the one streamed request of the demo (SendRawChat)
 package proxyclient
 
 import (
@@ -36,38 +30,11 @@ const (
 	streamDone        = "[DONE]"
 )
 
-// ChatEvent mirrors the SSEEvent shape in services/proxy/internal/wire/messages.go.
-// Different from Envelope — this is the older, simpler chat protocol.
+// ChatEvent is one step of the demo's request that SendRawChat reports: the
+// start, the first token, each token, the end and the whole reply.
 type ChatEvent struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
-}
-
-// HistoryMessage is one prior-turn user/assistant text row sent to the
-// proxy on each /v1/agent call. Field shape MUST match the historyMsg
-// struct in services/proxy/internal/app/server_agent.go's handleAgent.
-type HistoryMessage struct {
-	Role    string `json:"role"` // "user" or "assistant"
-	Content string `json:"content"`
-}
-
-// agentRequest is the POST body for /v1/agent. Field tags MUST match
-// the anonymous struct in services/proxy/internal/app/server_agent.go's handleAgent.
-type agentRequest struct {
-	Message    string           `json:"message"`
-	WorkingDir string           `json:"working_dir"`
-	Mode       string           `json:"mode"`       // "default" | "accept-edits" | "yolo"
-	SessionID  string           `json:"session_id"` // PC-062: required so /cancel can target this turn
-	History    []HistoryMessage `json:"history,omitempty"`
-	// SessionAllowedTools carries the tools the user approved for the whole
-	// session so the proxy skips the interactive permission prompt for them
-	// on later turns. Populated from the model's session allowlist.
-	SessionAllowedTools []string `json:"session_allowed_tools,omitempty"`
-	DisableFreshSlot    bool     `json:"disable_fresh_slot,omitempty"` // /demo flag — skip PC-045 so pre-warm survives
-	SandboxSubdir       string   `json:"sandbox_subdir,omitempty"`     // /demo flag — write files into this subdir of the workspace
-	// TaskContract is what this client declares about the request. Omitted
-	// entirely when the caller declared nothing.
-	TaskContract *taskContract `json:"task_contract,omitempty"`
 }
 
 type rawChatRequest struct {
@@ -107,9 +74,7 @@ func newRawChatRequest(ctx context.Context, proxyURL, modelID, message string) (
 	return req, nil
 }
 
-// SendRawChat makes one direct OpenAI-compatible model request. It never uses
-// /v1/agent, so the raw demo pane has no planner, tool loop, candidate search,
-// filesystem access, or other orchestration layer.
+// SendRawChat makes one streamed OpenAI-compatible model request.
 func SendRawChat(ctx context.Context, proxyURL, modelID, message string,
 	out chan<- ChatEvent) error {
 	if strings.TrimSpace(modelID) == "" {
@@ -245,192 +210,6 @@ func makeChatEvent(eventType string, payload interface{}) ChatEvent {
 	return ChatEvent{Type: eventType, Data: data}
 }
 
-// PostPermissionDecision answers a mid-turn "permission_request" by POSTing to
-// /v1/permission. decision is "allow" or "deny"; scope is "once" or "session".
-// sessionID is the turn's session id (the value sent on THIS turn) and
-// toolCallID echoes the id carried on the request. A 404 means the pending
-// request already resolved (turn cancelled or timed out) — nothing left to
-// answer, so it is treated as success. Best-effort with a short timeout.
-func PostPermissionDecision(proxyURL, sessionID, toolCallID, decision, scope string) error {
-	if sessionID == "" || toolCallID == "" {
-		return fmt.Errorf("empty session id or tool call id")
-	}
-	body, _ := json.Marshal(map[string]string{
-		"session_id":   sessionID,
-		"tool_call_id": toolCallID,
-		"decision":     decision,
-		"scope":        scope,
-	})
-	req, err := http.NewRequest("POST",
-		strings.TrimRight(proxyURL, "/")+"/v1/permission", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set(headerContentType, jsonType)
-	SetKey(req)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
-	if err != nil {
-		return err
-	}
-	// 404 (already resolved) is not an error for the caller — the decision
-	// simply has nowhere to land. Any other status is ignored too: the POST
-	// is advisory, the turn proceeds on the proxy's own fail-safe.
-	resp.Body.Close()
-	return nil
-}
-
-// CancelTurn POSTs /cancel for a session_id. Best-effort: returns
-// immediately on connection failure. The TCP-disconnect path in the
-// chat client is the primary cancel mechanism; this is defense-in-depth
-// for cases where a reverse proxy buffers the disconnect.
-func CancelTurn(proxyURL, sessionID string) error {
-	if sessionID == "" {
-		return fmt.Errorf("empty session id")
-	}
-	body, _ := json.Marshal(map[string]string{"session_id": sessionID})
-	req, err := http.NewRequest("POST",
-		strings.TrimRight(proxyURL, "/")+"/cancel", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set(headerContentType, jsonType)
-	SetKey(req)
-	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
-}
-
-// TaskMode is what the CLIENT declares about a request: whether the person
-// asked for the workspace to change, or asked a question about it. It mirrors
-// the proxy's task_mode and exists so the decision is a control the user
-// operates rather than something inferred from the words they typed.
-//
-// Nothing here reads the message. The same sentence goes either way depending
-// only on which control the user used.
-type TaskMode string
-
-const (
-	TaskModeWork     TaskMode = "work"
-	TaskModeQuestion TaskMode = "question"
-)
-
-// taskContract is the optional structured declaration sent with a request.
-// Field tags MUST match services/proxy/internal/taskcontract/task_contract.go's TaskContract.
-//
-// ExpectedOutputs and Verification stay empty from the TUI: a person typing
-// into a chat box has told the client nothing structured about which files
-// must exist or which command must run, and guessing from their prose is the
-// thing this replaces. A harness that genuinely knows fills them in.
-type taskContract struct {
-	TaskMode        TaskMode `json:"task_mode"`
-	ExpectedOutputs []string `json:"expected_outputs,omitempty"`
-	Verification    []string `json:"verification,omitempty"`
-}
-
-// ChatOptions is everything about one /v1/agent turn besides the message.
-// Held in a struct rather than positional args, so a caller names each field.
-type ChatOptions struct {
-	WorkingDir string
-	// Mode is the permission mode: "default", "accept-edits" or "yolo".
-	Mode      string
-	SessionID string
-	// History is the prior-turn user/assistant transcript so the agent can
-	// answer follow-ups. nil for the first turn of a session.
-	History []HistoryMessage
-	// DisableFreshSlot and SandboxSubdir are the /demo split-pane flags: the
-	// V3 side keeps PC-045 from wiping the pre-warmed prefix cache, and writes
-	// files into per-side sandbox subdirs so the two panes never clobber each
-	// other.
-	DisableFreshSlot bool
-	SandboxSubdir    string
-	// AllowedTools is the session allowlist sent as session_allowed_tools so
-	// the proxy skips the permission prompt for pre-approved tools.
-	AllowedTools []string
-	// TaskMode is the client's declaration for this one request. Empty means
-	// the ordinary case, which is work -- an owned sender always declares
-	// something, because a request with no contract is indistinguishable from
-	// a stranger's.
-	TaskMode TaskMode
-	// omitTaskContract sends no contract at all. Exactly one fixture sets it,
-	// to prove an external or legacy caller is still accepted; ordinary owned
-	// traffic must never reach that path by accident.
-	omitTaskContract bool
-}
-
-// SendChat opens an SSE POST to /v1/agent and forwards each parsed
-// event to out. Returns nil on clean [DONE], err otherwise. Caller is
-// responsible for closing the channel after this returns.
-func SendChat(ctx context.Context, proxyURL, message string, opts ChatOptions,
-	out chan<- ChatEvent) error {
-
-	var contract *taskContract
-	if !opts.omitTaskContract {
-		// Declared, never derived: the only input is the caller's selection,
-		// and an unselected owned caller is work.
-		mode := opts.TaskMode
-		if mode == "" {
-			mode = TaskModeWork
-		}
-		contract = &taskContract{TaskMode: mode}
-	}
-	body, err := json.Marshal(agentRequest{
-		Message:             message,
-		WorkingDir:          opts.WorkingDir,
-		Mode:                opts.Mode,
-		SessionID:           opts.SessionID,
-		History:             opts.History,
-		SessionAllowedTools: opts.AllowedTools,
-		DisableFreshSlot:    opts.DisableFreshSlot,
-		SandboxSubdir:       opts.SandboxSubdir,
-		TaskContract:        contract,
-	})
-	if err != nil {
-		return fmt.Errorf("encode request: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST",
-		strings.TrimRight(proxyURL, "/")+"/v1/agent", bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set(headerContentType, jsonType)
-	req.Header.Set("Accept", eventStreamType)
-	SetKey(req)
-
-	// No overall timeout — agent turns can run minutes for long
-	// generations. Connection-level timeout only.
-	client := &http.Client{
-		Transport: &http.Transport{
-			ResponseHeaderTimeout: 30 * time.Second,
-		},
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("connect: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(resp.Body)
-		// The proxy answers a refused request with an error envelope; its
-		// detail is the sentence meant for the user (for example: the lens
-		// cannot score, run atlas doctor).
-		var env struct {
-			Error  string `json:"error"`
-			Detail string `json:"detail"`
-		}
-		if json.Unmarshal(b, &env) == nil && env.Detail != "" {
-			return fmt.Errorf("%s", env.Detail)
-		}
-		return fmt.Errorf("status %d: %s", resp.StatusCode,
-			strings.TrimSpace(string(b)))
-	}
-	return parseChatSSE(ctx, resp.Body, out)
-}
-
 // sseData is the data of one SSE line, and whether it is a data: line with
 // data. A blank line is a frame boundary and a line starting with ':' is a
 // comment; other lines, such as named `event:` lines, are not data either.
@@ -445,41 +224,31 @@ func sseData(line string) (string, bool) {
 	return data, data != ""
 }
 
-// parseChatSSE reads the chat-protocol SSE stream. Returns nil when it
-// sees `data: [DONE]` (clean end-of-turn) or io.EOF.
-func parseChatSSE(ctx context.Context, r io.Reader, out chan<- ChatEvent) error {
-	scanner := bufio.NewScanner(r)
-	// tool_result frames carry diff blobs; bump the buffer for the
-	// same reason streamEvents does below.
-	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
-
-	for scanner.Scan() {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		data, ok := sseData(scanner.Text())
-		if !ok {
-			continue
-		}
-		if data == streamDone {
-			return nil
-		}
-		var ev ChatEvent
-		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			continue // skip malformed frame, don't kill the turn
-		}
-		if ev.Type == "" {
-			continue
-		}
-		select {
-		case out <- ev:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+// FirstModelID returns the id of the first model that /v1/models lists, or ""
+// when the endpoint gives none. The demo shows it only as a label.
+func FirstModelID(proxyURL string) string {
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(proxyURL, "/")+"/v1/models", nil)
+	if err != nil {
+		return ""
 	}
-	return scanner.Err()
+	SetKey(req)
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var payload struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&payload) != nil || len(payload.Data) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(payload.Data[0].ID)
 }
 
 // SetKey puts the client key of the endpoint on a request. The key is the

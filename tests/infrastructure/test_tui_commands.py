@@ -1,14 +1,11 @@
-"""The TUI survives its own command surface.
+"""The TUI survives its own commands.
 
-test_tui_render.py proves the binary starts and paints. It says nothing about
-the 21 slash commands and 7 key handlers, which is most of what a user
-actually touches — and a command that wedges the UI or panics would not show
-up anywhere else.
+test_tui_render.py proves that the binary starts and paints. This file sends
+each command and each key of the TUI, and text that is not a command.
 
-What this asserts, precisely: every command repaints and none crashes or
-hangs the program. `/help` and `/context` additionally have to produce their
-own content. The rest are liveness checks, not behaviour checks — a command
-that silently does the wrong thing still passes here.
+What this asserts: each step repaints, and no step crashes or stops the
+program. `/help`, an unknown command and text that is not a command must also
+show their own note. The other steps are liveness checks, not behaviour checks.
 
 Live-stack test: carries the integration marker, deselected by default.
 The TUI runs against the endpoint, built from this checkout, with a fake engine.
@@ -22,27 +19,17 @@ from tests.infrastructure.tui_screen import TuiScreen, build_endpoint, fake_engi
 KEY = "client-key-of-this-test"
 
 # (label, keystrokes, regex the frame must match afterwards)
+# /quit and /demo are not here: each one ends the screen.
 STEPS = [
-    ("/help", "/help\r", r"help|command|/diff|/undo"),
-    ("/context", "/context\r", r"context|token|ctx|model"),
-    ("/show", "/show\r", r"."),
-    ("/hide", "/hide\r", r"."),
-    ("ctrl+t", "\x14", r"."),
+    ("/help", "/help\r", r"/copy \[N\]"),
+    ("/hide", "/hide events\r", r"."),
+    ("/show", "/show all\r", r"."),
     ("pgup", "\x1b[5~", r"."),
     ("pgdown", "\x1b[6~", r"."),
-    ("/clear", "/clear\r", r"."),
-    # Second wave. Excluded deliberately: /commit runs git, /demo spawns a
-    # session, /quit exits, and /undo /redo /accept /deny mutate state — none
-    # of which belong in an automated pass.
-    ("/diff", "/diff\r", r"."),
     ("/copy", "/copy\r", r"."),
-    ("/compact", "/compact\r", r"."),
     ("/mouse", "/mouse\r", r"."),
-    ("/drop", "/drop\r", r"."),
-    ("/review", "/review\r", r"."),
-    ("/add", "/add\r", r"."),          # bare: should explain it needs a path
-    ("/run", "/run\r", r"."),          # bare: should explain it needs a command
-    ("/nonsense", "/nonsense\r", r"."),  # unknown command must not wedge it
+    ("/nonsense", "/nonsense\r", r"unknown command"),
+    ("text", "fix the bug\r", r"atlas connect"),
 ]
 
 
@@ -81,7 +68,7 @@ def test_no_command_panics(driven):
         assert "goroutine " not in frame, f"Go stack trace after {label}"
 
 
-def test_help_and_context_render_their_content(driven):
+def test_some_steps_render_their_note(driven):
     for label, _, want in STEPS:
         if want == r".":
             continue

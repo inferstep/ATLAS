@@ -1,14 +1,13 @@
-// PC-062: Bubbletea TUI for ATLAS — main entry point.
+// The terminal interface of the ATLAS 4.0 endpoint: main entry point.
 //
-// Connects to atlas-proxy /events (typed envelope SSE stream from
-// PC-061) and renders the canonical chat UI: pipeline progress, event
-// log, stats + chat input. Build it and start it by hand: see
+// It reads the endpoint's /events stream (typed envelopes) into a pipeline
+// pane and an events pane, and runs a demo of one raw model request. It has
+// no chat. Build it and start it by hand: see
 // docs/reference/CLI.md#the-terminal-interface.
 //
 // main reads the flags and internal/app runs the program with them. The
 // Bubbletea model is in internal/app/model.go; pane rendering in
-// internal/app/panes.go; chat/agent client and the /events SSE consumer both
-// in internal/proxyclient.
+// internal/app/panes.go; the client of the endpoint is internal/proxyclient.
 
 package main
 
@@ -30,21 +29,16 @@ func main() {
 		os.Exit(2)
 	}
 	proxyURL := flag.String("proxy", envOr("ATLAS_PROXY_URL", defaultProxyURL),
-		"atlas-proxy base URL (default: $ATLAS_PROXY_URL or http://localhost:8090)")
+		"base URL of the endpoint (default: $ATLAS_PROXY_URL or http://localhost:8090)")
 	logPath := flag.String("log", envOr("ATLAS_TUI_LOG", ""),
 		"append-only debug log path (default: off; alt-screen makes copy hard, "+
 			"so tail this file to see what the TUI saw)")
 	mouseFlag := flag.String("mouse", envOr("ATLAS_TUI_MOUSE", "on"),
-		"mouse capture: 'on' (wheel scrolls chat) or 'off' (lets you select/copy text). "+
+		"mouse capture: 'on' (wheel scrolls a pane) or 'off' (lets you select/copy text). "+
 			"Mid-session toggle: /mouse on|off")
 	demoMode := flag.String("demo", "",
-		"launch the split-pane recording demo directly (short|medium|long). "+
+		"launch the demo of one raw model request directly (short|medium|long). "+
 			"Skips the main TUI; same as typing /demo from inside it.")
-	continueFlag := flag.Bool("continue", false,
-		"resume the most recent saved session for the current directory")
-	resumeFlag := flag.Bool("resume", false,
-		"resume a saved session: 'atlas-tui --resume <id>' by id, or 'atlas-tui --resume' "+
-			"to pick from a list")
 	flag.Parse()
 
 	app.Run(app.Options{
@@ -52,8 +46,6 @@ func main() {
 		LogPath:     *logPath,
 		Mouse:       *mouseFlag,
 		Demo:        *demoMode,
-		Resume:      *resumeFlag,
-		Continue:    *continueFlag,
 		StartupNote: envOr("ATLAS_TUI_STARTUP_NOTE", ""),
 		DemoMouse:   envOr("ATLAS_TUI_MOUSE", "on"),
 	})

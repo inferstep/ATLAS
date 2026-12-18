@@ -1,6 +1,5 @@
-// Tests for the /v1/agent chat client. Uses httptest.NewServer to
-// stand in for atlas-proxy so the test exercises the real HTTP+SSE
-// path without needing the proxy running.
+// Tests for the endpoint client. httptest.NewServer stands in for the
+// endpoint, so the tests use the real HTTP and SSE code.
 
 package proxyclient
 
@@ -16,56 +15,6 @@ import (
 	"testing"
 	"time"
 )
-
-// SendChat posts the request to /v1/agent, with the earlier turns and the
-// tools the user allowed for the session (so the proxy does not ask again),
-// and forwards the streamed events in order.
-func TestSendChatPostsRequestBodyAndStreamsEvents(t *testing.T) {
-	var got agentRequest
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.Path != "/v1/agent" {
-			http.Error(w, "want POST /v1/agent", http.StatusNotFound)
-			return
-		}
-		_ = json.NewDecoder(r.Body).Decode(&got)
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, `data: {"type":"text","data":{"content":"hi"}}`+"\n\n")
-		fmt.Fprint(w, `data: {"type":"tool_call","data":{"name":"read_file","args":{"path":"x.go"}}}`+"\n\n")
-		fmt.Fprint(w, `data: {"type":"done","data":{"summary":"ok"}}`+"\n\n")
-		fmt.Fprint(w, "data: [DONE]\n\n")
-	}))
-	defer srv.Close()
-
-	out := make(chan ChatEvent, 16)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	err := SendChat(ctx, srv.URL, "fix bug", ChatOptions{
-		WorkingDir: "/work", Mode: "default", SessionID: "sess-1",
-		History:      []HistoryMessage{{Role: "user", Content: "earlier"}},
-		AllowedTools: []string{"run_command", "write_file"},
-	}, out)
-	if err != nil {
-		t.Fatalf("SendChat: %v", err)
-	}
-	close(out)
-
-	if got.Message != "fix bug" || got.WorkingDir != "/work" || got.Mode != "default" || got.SessionID != "sess-1" {
-		t.Errorf("request = %+v, want the message, working dir, mode and session id as given", got)
-	}
-	if len(got.History) != 1 || got.History[0].Content != "earlier" {
-		t.Errorf("history = %v, want the one earlier turn", got.History)
-	}
-	if strings.Join(got.SessionAllowedTools, ",") != "run_command,write_file" {
-		t.Errorf("session_allowed_tools = %v, want [run_command write_file]", got.SessionAllowedTools)
-	}
-	var types []string
-	for ev := range out {
-		types = append(types, ev.Type)
-	}
-	if strings.Join(types, ",") != "text,tool_call,done" {
-		t.Errorf("events = %v, want text, tool_call, done", types)
-	}
-}
 
 // The demo's raw side is one direct request to the model, carrying only the
 // user's message: no agent endpoint and no orchestration guidance. The body
@@ -115,119 +64,6 @@ func TestDemoRawSideUsesOneDirectModelRequest(t *testing.T) {
 	}
 }
 
-func TestSendChatHandlesNon200Status(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "no llama", http.StatusServiceUnavailable)
-	}))
-	defer srv.Close()
-	out := make(chan ChatEvent, 1)
-	err := SendChat(context.Background(), srv.URL, "hi", ChatOptions{
-		WorkingDir: "/", Mode: "default", SessionID: "s",
-	}, out)
-	if err == nil || !strings.Contains(err.Error(), "503") {
-		t.Errorf("error = %v, want one mentioning 503", err)
-	}
-}
-
-// Cancelling the context stops the stream early and returns an error, so a
-// cut-off turn never passes for a finished one.
-func TestSendChatContextCancelStopsStream(t *testing.T) {
-	// The server drips 100 events over two seconds unless the client goes away.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		for i := 0; i < 100; i++ {
-			fmt.Fprint(w, `data: {"type":"text","data":{"content":"drip"}}`+"\n\n")
-			w.(http.Flusher).Flush()
-			select {
-			case <-r.Context().Done():
-				return
-			case <-time.After(20 * time.Millisecond):
-			}
-		}
-	}))
-	defer srv.Close()
-
-	// Room for every event, so a client that ignores the cancel cannot block.
-	out := make(chan ChatEvent, 100)
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(80*time.Millisecond, cancel)
-	err := SendChat(ctx, srv.URL, "hi", ChatOptions{
-		WorkingDir: "/", Mode: "default", SessionID: "s",
-	}, out)
-	if err == nil {
-		t.Error("a cancelled stream returned no error")
-	}
-	if len(out) == 100 {
-		t.Error("all 100 events arrived: the cancel did not stop the stream")
-	}
-}
-
-// CancelTurn posts the turn's session id to /cancel. Without an id it refuses
-// and posts nothing.
-func TestCancelTurnPostsTheSessionID(t *testing.T) {
-	var posted []string // the path and session id of each request the proxy got
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		posted = append(posted, r.URL.Path+" "+body["session_id"])
-	}))
-	defer srv.Close()
-
-	if err := CancelTurn(srv.URL, ""); err == nil {
-		t.Error("an empty session id was not refused")
-	}
-	if err := CancelTurn(srv.URL, "sess-9"); err != nil {
-		t.Fatalf("CancelTurn: %v", err)
-	}
-	if strings.Join(posted, ", ") != "/cancel sess-9" {
-		t.Errorf("the proxy got %q, want only /cancel for sess-9", posted)
-	}
-}
-
-// Comment lines (": ...") are not events, and [DONE] ends the turn: nothing
-// after it is read.
-func TestParseChatSSESkipsCommentsAndDONE(t *testing.T) {
-	stream := ": connected\n\n" +
-		`data: {"type":"text","data":{"content":"a"}}` + "\n\n" +
-		": heartbeat\n\n" +
-		`data: {"type":"text","data":{"content":"b"}}` + "\n\n" +
-		"data: [DONE]\n\n" +
-		`data: {"type":"text","data":{"content":"after the end"}}` + "\n\n"
-	out := make(chan ChatEvent, 4)
-	if err := parseChatSSE(context.Background(), strings.NewReader(stream), out); err != nil {
-		t.Fatalf("parseChatSSE: %v", err)
-	}
-	if len(out) != 2 {
-		t.Errorf("got %d events, want 2 (comments are skipped, nothing after [DONE] is read)", len(out))
-	}
-}
-
-// A frame that is not JSON or has no type, and a line that is not a data: line
-// even when it holds JSON, are passed over and the turn goes on; a frame larger
-// than the scanner's default buffer still arrives.
-func TestParseChatSSEPassesOverWhatIsNotAChatEvent(t *testing.T) {
-	big := strings.Repeat("x", 100*1024)
-	stream := strings.Join([]string{
-		"data: not json",
-		`{"type":"raw","data":{}}`,
-		`data: {"type":"","data":{}}`,
-		`data: {"type":"text","data":{"content":"` + big + `"}}`,
-		`data: {"type":"done","data":{}}`,
-	}, "\n")
-	out := make(chan ChatEvent, 4)
-	if err := parseChatSSE(context.Background(), strings.NewReader(stream), out); err != nil {
-		t.Fatalf("parseChatSSE: %v", err)
-	}
-	close(out)
-	var types []string
-	for ev := range out {
-		types = append(types, ev.Type)
-	}
-	if !slices.Equal(types, []string{"text", "done"}) {
-		t.Errorf("event types = %q, want [text done]", types)
-	}
-}
-
 // The event stream keeps only whole envelopes: comments, other lines (also one
 // that holds JSON), frames that are not JSON, [DONE], and frames without a type or an id are passed
 // over, and a frame larger than the scanner's default buffer still arrives.
@@ -258,106 +94,8 @@ func TestParseSSEKeepsOnlyWholeEnvelopes(t *testing.T) {
 	}
 }
 
-// --- The structured task contract, sent by the client ------------------------
-//
-// The proxy still decides everything from the user's English. This is the
-// client saying, in a typed field, what only the client knows: whether the
-// person was asking for work or asking a question. It is a control the user
-// operates, never an inference from what they typed -- the same sentence can
-// go either way, and only the explicit selection differs.
-
-// captureContract posts one message and returns the decoded request body.
-func captureContract(t *testing.T, mode TaskMode, message string) map[string]interface{} {
-	t.Helper()
-	var got map[string]interface{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewDecoder(r.Body).Decode(&got)
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: {\"type\":\"done\",\"summary\":\"ok\"}\n\ndata: [DONE]\n\n")
-	}))
-	defer srv.Close()
-	out := make(chan ChatEvent, 16)
-	err := SendChat(context.Background(), srv.URL, message, ChatOptions{
-		WorkingDir: t.TempDir(), Mode: "default", SessionID: "sess-1", TaskMode: mode,
-	}, out)
-	if err != nil {
-		t.Fatalf("send: %v", err)
-	}
-	return got
-}
-
-func contractOf(t *testing.T, body map[string]interface{}) map[string]interface{} {
-	t.Helper()
-	tc, ok := body["task_contract"].(map[string]interface{})
-	if !ok {
-		t.Fatalf("no task_contract in %v", body)
-	}
-	return tc
-}
-
-// The contract's task_mode is the client's selection, and an unselected
-// caller declares work. The message is sent as typed, and the TUI invents no
-// expected outputs or verification: it knows none.
-func TestTaskContractModeIsClientSelected(t *testing.T) {
-	cases := []struct {
-		name    string
-		mode    TaskMode
-		message string
-		want    string
-	}{
-		{"no selection is work", "", "hi", "work"},
-		{"an ordinary message is work", TaskModeWork, "What does this repository do?", "work"},
-		{"the question control sends question", TaskModeQuestion, "Create app.py.", "question"},
-		// The same sentence goes either way; only the selection differs.
-		{"a sentence sent as work", TaskModeWork, "Fix the failing test.", "work"},
-		{"the same sentence sent as a question", TaskModeQuestion, "Fix the failing test.", "question"},
-		{"work that names files", TaskModeWork, "Write four files.", "work"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			body := captureContract(t, c.mode, c.message)
-			contract := contractOf(t, body)
-			if contract["task_mode"] != c.want {
-				t.Errorf("task_mode = %v, want %s", contract["task_mode"], c.want)
-			}
-			if body["message"] != c.message {
-				t.Errorf("message = %q, want it unchanged", body["message"])
-			}
-			if _, ok := contract["expected_outputs"]; ok {
-				t.Errorf("the TUI invented expected_outputs: %v", contract["expected_outputs"])
-			}
-			if _, ok := contract["verification"]; ok {
-				t.Errorf("the TUI invented verification: %v", contract["verification"])
-			}
-		})
-	}
-}
-
-// Exactly one path omits the contract, and it exists to prove an external or
-// legacy caller is still accepted.
-func TestLegacyOmissionFixtureIsTheOnlyContractlessSender(t *testing.T) {
-	var got map[string]interface{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewDecoder(r.Body).Decode(&got)
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: {\"type\":\"done\",\"summary\":\"ok\"}\n\ndata: [DONE]\n\n")
-	}))
-	defer srv.Close()
-	out := make(chan ChatEvent, 16)
-	if err := SendChat(context.Background(), srv.URL, "hi", ChatOptions{
-		WorkingDir: t.TempDir(), Mode: "default", SessionID: "s", omitTaskContract: true,
-	}, out); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := got["task_contract"]; ok {
-		t.Errorf("the legacy fixture sent a contract: %v", got["task_contract"])
-	}
-	if got["message"] != "hi" {
-		t.Errorf("the legacy path changed the message: %v", got["message"])
-	}
-}
-
-// Each request carries the client key of the endpoint from ATLAS_API_KEY.
+// The TUI uses three routes of the endpoint, and each request carries the
+// client key of the endpoint from ATLAS_API_KEY.
 func TestEveryRequestCarriesTheClientKey(t *testing.T) {
 	t.Setenv("ATLAS_API_KEY", "client-key")
 
@@ -372,51 +110,34 @@ func TestEveryRequestCarriesTheClientKey(t *testing.T) {
 			return
 		}
 		switch r.URL.Path {
-		case "/v1/agent", "/v1/chat/completions", "/events":
+		case "/v1/chat/completions", "/events":
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, "data: [DONE]\n\n")
-		default:
+		case "/v1/models":
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"data":[{"id":"m"}]}`)
 		}
 	}))
 	defer srv.Close()
 
-	out := make(chan ChatEvent, 16)
-	if err := SendChat(context.Background(), srv.URL, "hi", ChatOptions{
-		WorkingDir: "/", Mode: "default", SessionID: "s",
-	}, out); err != nil {
-		t.Errorf("chat: %v", err)
-	}
-	if err := SendRawChat(context.Background(), srv.URL, "m", "hi", out); err != nil {
+	if err := SendRawChat(context.Background(), srv.URL, "m", "hi", make(chan ChatEvent, 16)); err != nil {
 		t.Errorf("raw chat: %v", err)
+	}
+	if got := FirstModelID(srv.URL); got != "m" {
+		t.Errorf("FirstModelID = %q, want m", got)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_ = streamEvents(ctx, srv.URL+"/events", make(chan Envelope, 4), make(chan string, 4))
-	_ = CancelTurn(srv.URL, "s")
-	_ = PostPermissionDecision(srv.URL, "s", "c", "allow", "once")
 
 	mu.Lock()
 	defer mu.Unlock()
-	for _, path := range []string{"/v1/agent", "/v1/chat/completions", "/events", "/cancel",
-		"/v1/permission"} {
+	if len(seen) != 3 {
+		t.Errorf("requests went to %v, want only the three routes", seen)
+	}
+	for _, path := range []string{"/v1/chat/completions", "/v1/models", "/events"} {
 		if got := seen[path]; got != "Bearer client-key" {
 			t.Errorf("%s sent %q", path, got)
-		}
-	}
-}
-
-// The client sends no candidate_policy in either task mode: there is one
-// delivery rule, in the proxy (commands_delivery_rule_test.go in the app package).
-func TestTheTUISendsNoCandidatePolicy(t *testing.T) {
-	for _, mode := range []TaskMode{TaskModeWork, TaskModeQuestion} {
-		tc := contractOf(t, captureContract(t, mode, "Make solve fast."))
-		if v, ok := tc["candidate_policy"]; ok {
-			t.Errorf("%s: the contract carries candidate_policy=%v", mode, v)
-		}
-		if tc["task_mode"] != string(mode) {
-			t.Errorf("task_mode=%v, want %s", tc["task_mode"], mode)
 		}
 	}
 }
