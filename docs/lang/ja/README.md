@@ -27,15 +27,15 @@
 
 ## 🌎 ATLAS とは
 
-**ATLAS は、フロンティアモデル級の推論と検証をコンパクトなオープンモデルにもたらす、ローカルで動くコーディングエージェントです。** モデルを取り巻くシステム側（プランニング、候補生成、品質スコアリング、サンドボックスでのテスト、修復）により多くの知性を持たせることで、小さなモデルでも実際のソフトウェア開発の仕事を、ホスト型 API にもトークン課金にも頼らず、すべて自分のハードウェア上でこなせるようにします。
+**ATLAS は、フロンティアモデル級の推論と検証をコンパクトなオープンモデルにもたらす、ローカルで動くコーディングエージェントです。** モデルを取り巻くシステム側（プランニング、候補生成、品質スコアリング、修復）により多くの知性を持たせることで、小さなモデルでも実際のソフトウェア開発の仕事を、ホスト型 API にもトークン課金にも頼らず、すべて自分のハードウェア上でこなせるようにします。
 
 ## 💡 なぜ ATLAS なのか
 
 * **小さなモデルからより多くを引き出す。** ATLAS は単発の生成に依存する代わりに、プランニング、候補選択、検証、修復をモデルの周りに重ねます。
-* **受け入れる前に検証する。** 生成されたコードは、分離された実行環境の中でコンパイル・テスト・修正できます。
+* **受け入れる前に検証する。** エンドポイントは、各ツールコールの形式をクライアントに渡す前に確認し、不正なコールの修復を試みます。
 * **計算資源を要所に集中させる。** 単純な編集は短いパスで済ませ、難しいタスクにはより多くの候補・推論・検証を割り当てます。
 * **自分のモデルを動かす。** NVIDIA、AMD、Apple Silicon、Vulkan、あるいは CPU 対応ハードウェア上で、互換性のある GGUF モデルを使えます。モデルにはレンズバンドルが必要で、ないモデルには `atlas lens build` で作成できます。
-* **ローカルで管理する。** ATLAS は、リポジトリやプロンプトをホスト型モデルまたは ATLAS 運営サービスへ意図的にアップロードしません。サンドボックスコマンドはデフォルトで外部ネットワークへアクセスできます。無効にするには `ATLAS_SANDBOX_NET_INTERNAL=true` を設定してください。
+* **ローカルで管理する。** ATLAS は、リポジトリやプロンプトをホスト型モデルまたは ATLAS 運営サービスへ意図的にアップロードしません。エンドポイントはコマンドを実行しません。ツールはコーディングクライアントがお使いのマシンで実行します。
 * **スタック全体を所有する。** ATLAS はオープンソースかつセルフホストです。ホスト型モデルやサードパーティのモデルプロバイダー API キーは不要で、ローカルのインストール単位のサービストークンが ATLAS サービス間を認証します。
 
 ---
@@ -68,30 +68,26 @@
    - [ライブパイプライン表示](../../reference/CLI.md#panes) - エンドポイントのステージをペインで監視
    - [スラッシュコマンド](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`、およびモデルに生のリクエストを 1 回送る `/demo`
 
-2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - システム全体を統括する Go 製エージェントループ。
-   - [ツールコールルーティング](../../reference/ARCHITECTURE.md#tools) - ファイル操作を複雑度ティアで分類
-   - [文法強制](../../reference/ARCHITECTURE.md#grammar-enforcement) - GBNF スキーマで期待される JSON 形式へ強く誘導し、不正または切り詰められた出力はプロキシ側で回復
-   - [BiasBusters](../../reference/ARCHITECTURE.md#tool-selection-bias-mitigations) - 構造的なコード編集でモデルを `structural_edit` へ誘導する4つの複合的な緩和策（説明文、文法禁則、システムノート、ASA ステアリング）
-   - [安全制限](../../reference/ARCHITECTURE.md#safety-limits) - ターン上限、トークン予算、タイムアウト
+2. **[atlas-endpoint](../../guides/USE_WITH_A_CLIENT.md)** - コーディングクライアントとローカルモデルの間にある Go 製のサーバー。OpenAI Chat Completions インターフェースを提供します。ツールとワークスペースはクライアントが持ちます。リリース 3.x はここでエージェントループ (atlas-proxy) とコード実行環境 (sandbox) を動かしていました。リリース 4.0 はこの2つを削除しました。
+   - [起動](../../reference/CLI.md#start-the-endpoint) - `atlas serve` がサービスを起動し、Base URL と API キーを表示します
+   - [接続](../../reference/CLI.md#connect-a-coding-client) - `atlas connect <client>` がクライアント用のプロバイダー設定を表示します
+   - [クライアントキー](../../reference/CLI.md#endpoint-client-key) - `atlas key` がキーを表示し、`atlas key --new` が新しいキーを作ります
+   - 形式チェック - モデルのツールコールの形式を確認し、不正なコールの修復を試みます
+   - マスキング - 古いツール結果の本文を1行に置き換えてから、リクエストをエンジンに送ります。クライアントとセッションストアは全履歴を保持します
 
-3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 単一のプロンプトを検証済み候補に変換するマルチフェーズコード生成。
+3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 単一のプロンプトを検証済み候補に変換するマルチフェーズコード生成。エンドポイントは `ATLAS_CANDIDATES=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで候補を確認します。
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 制約駆動の構造化プランニング
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 温度と戦略をまたぐ多様な候補生成
    - [予算ティア](../../reference/ARCHITECTURE.md#pipeline-flow) - アロケータがタスクごとに計算ティアを選ぶ。ティアは候補数と、候補ごとのプロンプトおよびトークンの予算を決めます
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - サンドボックスのエラー出力をもとに失敗した候補を修復
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - サンドボックスでの検証と修正を繰り返す
+   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックのエラー出力をもとに失敗した候補を修復
+   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
 
 4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - モデル自身の埋め込み上で動くエネルギーベースのスコアリング。外部オラクル不要。(「[Geometric Lens とは?](../../reference/ARCHITECTURE.md#why-geometric-lens)」)
    - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 候補の品質をスコア化する、モデルの隠れ次元→512→128→1 の MLP
    - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 生成する候補数の判断に用いる XGBoost アンサンブル。候補の選択自体は最小の C(x) で行います
    - [パーステップスコアリング](../../reference/API.md#geometric-lens-port-8099) - 書き込みのトークンごとの C(x)/G(x) スコアリング。モデル別の閾値が介入を動かすのは、そのモデルのバンドルが較正済みのときだけです
 
-5. **[Sandbox](../../reference/ARCHITECTURE.md#6-sandbox)** - ビルド検証のための分離実行環境。
-   - 多言語実行: Python、Rust、Go、C、Shell など。Rust、Go、C はプロジェクト内のコマンドとして実行できます。V3 は構文を確認し、サンドボックスの `/execute` はコンパイルのみで、まだ実行できません ([#163](https://github.com/inferstep/ATLAS/issues/163))
-   - スコアリング前のコンパイルとリント
-   - 生成テストと既存テストスイートの両方を実行
-
-6. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
+5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
    - GPU 加速の量子化推論 (Q6_K / Q4_K_M) — NVIDIA CUDA、AMD ROCm、Apple Metal (macOS ハイブリッド)、Vulkan に対応。Intel SYCL はロードマップ
    - トークンレベルの文法制約デコーディング
    - セルフ埋め込み（レンズのための別モデルは不要）

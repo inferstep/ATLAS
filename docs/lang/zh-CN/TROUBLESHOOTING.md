@@ -30,21 +30,12 @@ docker compose logs --tail 50
 | Vulkan | 确认 `/dev/dri` 存在，然后运行 `docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml exec llama-server vulkaninfo --summary`。 |
 | 纯 CPU | 确认 `deploy/compose/docker-compose.vulkan.yml` 和 `deploy/compose/docker-compose.cpu.yml` 覆盖层已启用。`atlas doctor` 不应仅因没有 GPU 而失败，而应发出警告并成功退出。 |
 
-逐服务的健康检查 curl 命令见 [SETUP.md § 验证安装](SETUP.md#验证安装)。atlas-proxy 的健康检查端点对分诊最有用 —— 它会报告所有上游服务的状态：
-```json
-{
-  "status": "ok",
-  "inference": true,
-  "lens": true,
-  "lens_ready": true,
-  "sandbox": true,
-  "port": "8090",
-  "capabilities": ["demo_raw_completion_v1"],
-  "stats": { "requests": 0, "repairs": 0, "sandbox_passes": 0, "sandbox_fails": 0 }
-}
+逐服务的健康检查 curl 命令见 [SETUP.md § 验证安装](SETUP.md#验证安装)。用 `atlas doctor` 检查端点（atlas-endpoint）的状态。要手动检查，请运行以下命令：
+```bash
+curl -s http://localhost:8090/health
 ```
 
-如果任何字段为 `false`，则该服务存在问题。只要 `inference`、`lens`、`lens_ready` 或 `sandbox` 中任一为 false，`status` 就会翻转为 `"degraded"`。`lens` 表示 lens 是否有响应；`lens_ready` 表示它能否打分 —— 用的正是代理施加于每个请求的同一检查：当它为 `false` 时，`lens_reason` 说明原因，且每个请求都会被拒绝，直到它变回 `true`（见[请求被拒：Lens 无法打分](#请求被拒lens-无法打分)）。
+响应为 `{"status":"ok","session_store":"ok"}` 或 `{"status":"degraded","session_store":"store_off"}`。`degraded` 表示会话存储已停止，此时端点仍会响应。在引擎不健康期间，`GET /ready`（`http://localhost:8090/ready`）返回 503。
 
 ---
 
@@ -68,36 +59,16 @@ docker compose logs --tail 50
 | `error loading model: unknown (model) architecture '…'` | [重建 llama.cpp](#重建-llamacpp新模型架构或补丁漂移) |
 | `error: patch failed:` / `patch does not apply` | [重建 llama.cpp](#重建-llamacpp新模型架构或补丁漂移) |
 | 挂载卷 / 模型文件权限被拒绝（Fedora/RHEL） | [SELinux 阻止容器访问](#selinux-阻止容器访问fedorarhel) |
-| 代理健康检查中 `"sandbox": false`（手动容器部署） | [Sandbox 不可达](#sandbox-不可达) |
-| 代理健康检查中 `"sandbox": false`（Compose 栈） | [Sandbox 不可达](#sandbox-不可达) |
 | 启动时 `address already in use` | [端口冲突](#端口冲突) |
 | "fitting params to device memory" 之后出现 CUDA 分配错误 | [模型 + KV 缓存放不进 GPU](#模型--kv-缓存放不进-gpu启动失败或生成速度慢-5-倍) |
 | 生成约 2 tok/s，llama-server 占满多个 CPU 核心 | [模型 + KV 缓存放不进 GPU](#模型--kv-缓存放不进-gpu启动失败或生成速度慢-5-倍) / [模型在 CPU 而非 GPU 上加载](#模型在-cpu-而非-gpu-上加载) |
 | 下载前估算模型能否放下 | [我的 GPU 能放下什么？](#我的-gpu-能放下什么) |
 | 启动时 `failed to load model` | [模型文件未找到](#模型文件未找到) |
 | llama-server 崩溃 / 被 OOMKill，显存接近 100% | [显存不足](#显存不足) |
-| 模型输出 `<think>` 标签或散文而非 JSON 工具调用 | [语法未强制执行](#语法未强制执行模型输出思维块) |
-| Gemma 不断发出 `done` 却什么也不做 | [语法未强制执行](#语法未强制执行模型输出思维块) |
-| 工具调用上出现 `unexpected end of JSON` | [上下文窗口过小](#上下文窗口过小) / [截断错误](#截断错误write_file-反复失败) |
-| 没有工具调用、没有 V3 —— 请求直接透传 | [Agent 循环未激活](#agent-循环未激活) |
-| 写入/编辑从不触发 V3 阶段 | [V3 Pipeline 未对功能文件触发](#v3-pipeline-未对功能文件触发) |
-| `Your output was truncated — the content is too long for a single tool call` | [截断错误](#截断错误write_file-反复失败) |
-| `Tool call was truncated (output too long for context window)` | [截断错误](#截断错误write_file-反复失败) |
-| 工具结果与下一个动作之间约 30 秒空转 | [工具结果与下一个动作之间的长时间停顿](#工具结果与下一个动作之间的长时间停顿) |
-| 修复已被验证后 agent 仍继续编辑 | [V3 已确认修复后模型仍继续编辑](#v3-已确认修复后模型仍继续编辑) |
-| 第一个工具调用读取一个此处不存在的文件 | [模型幻觉出以前会话的文件名](#模型幻觉出以前会话的文件名) |
-| 仅在 V3 验证期间出现 `ModuleNotFoundError` | [多文件项目：sandbox 报 `ModuleNotFoundError`](#多文件项目sandbox-报-modulenotfounderror) |
+| 工具调用上出现 `unexpected end of JSON` | [上下文窗口过小](#上下文窗口过小) |
 | `_curses.error: addwstr() returned ERR` | [Curses 底行 `addwstr() returned ERR`](#curses-底行-addwstr-returned-err) |
-| 写 HTML/CSS/JSON 文件时约 5 分钟停顿 | [V3 在非 Python 文件上挂起数分钟](#v3-在非-python-文件上挂起数分钟) |
-| 简短的跟进（"ok"、"yes"）只得到聊天而非行动 | ["再修一次"的提示词不触发 V3 Pipeline](#再修一次的提示词不触发-v3-pipeline) |
-| `file not read yet — use read_file first before editing` | [编辑前未读取文件](#编辑前未读取文件) |
-| `file modified since last read — read it again before editing` | [文件被外部修改](#文件被外部修改) |
-| `You have full project context in the system prompt. Do not read more files.` | [探索预算警告](#探索预算警告) |
-| "ATLAS needs the geometric lens for every request" / 运行以 `lens_unavailable` 结束 / `"lens_ready": false` | [请求被拒：Lens 无法打分](#请求被拒lens-无法打分) |
 | "No gx_thresholds.json — Lens scores are uncalibrated" | [Lens 未校准](#lens-未校准) |
 | lens 日志中出现 "embedding extraction failed" | [嵌入向量提取失败](#嵌入向量提取失败) |
-| Sandbox 返回 `"error_type": "Timeout"` | [代码执行超时](#代码执行超时) |
-| Sandbox 对特定语言报错 | [语言不受支持](#语言不受支持) |
 | `LIMITED MODE: running N tasks` 的 N 低于 `--tasks` | [bench 运行的任务数少于请求数](#bench-运行的任务数少于请求数limited-mode-running-n-tasks-的-n-小于---tasks) |
 | 系统卡顿、服务被 OOMKill | [内存使用过高](#内存使用过高) |
 
@@ -381,43 +352,6 @@ fatal: fetch-pack: invalid index-pack output
 
 重建加载了模型之后，Geometric Lens 仍需为新模型重新训练 —— 见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)。
 
-### 代理无法写入工作区（`.atlas.tmp: permission denied`）
-
-**症状：** 所有 `write_file`/`edit_file` 都以 `cannot write /workspace/...: open /workspace/....atlas.tmp: permission denied` 失败（随后 agent 会四处寻找"可写的子目录"）。
-
-**原因：** atlas-proxy 镜像以内置的非 root 用户（uid 1001，`atlas`）运行，但绑定挂载到 `/workspace`（`ATLAS_PROJECT_DIR`）的宿主目录归操作者的 uid 所有。读取可以（模式 755），写入全部被拒绝。`.env` 早于 `ATLAS_PROXY_UID` 的安装在拉取加固后的代理镜像后会遇到这个问题。
-
-**解决：** 像 sandbox 已经做的那样，让代理以调用者身份运行：
-
-```bash
-# 把你的 id 加入 .env（atlas init --reconfigure 现在也会写入这些）
-echo "ATLAS_PROXY_UID=$(id -u)" >> .env
-echo "ATLAS_PROXY_GID=$(id -g)" >> .env
-docker compose up -d --no-deps --force-recreate atlas-proxy
-```
-
-验证：`docker exec atlas-atlas-proxy-1 touch /workspace/.write_test` 应当成功（验证后请删除该文件）。K3s 部署会通过 `scripts/install/generate-manifests.sh` 把相同的 id 渲染进代理 Pod 的 `securityContext`。
-
-### Agent 说文件不存在，但它就在那里（工作区挂载分裂）
-
-**症状：** 文件明明就在项目目录里，agent 会话却坚称它"不存在" —— `read_file` 失败而 `run_command`（`ls`、`cat`）能正常看到文件，或者反过来。会话很早就放弃（"文件 X 似乎不存在"），写入从未落到项目里，而所有 `/health` 端点都是绿的。
-
-**原因：** 代理和 sandbox 把**不同的宿主目录**绑定挂载为 `/workspace`。文件工具（`read_file`/`write_file`/`edit_file`）由代理针对*它自己的*挂载提供服务；`run_command` 则在 *sandbox 的*挂载中执行。Compose 会从 `ATLAS_PROJECT_DIR`（默认：compose 的工作目录）**在创建时逐容器**解析挂载源 —— 因此从不同目录、或用不同的 `.env` 重建其中一个容器，就会悄悄让两者分裂。启动时不会有任何失败，只是 agent 在"裂脑"状态下工作。
-
-**诊断：** `atlas doctor` —— `workspace_mounts` 检查会比较两个挂载，不一致时会带着两个宿主路径失败。手动检查：
-
-```bash
-docker inspect atlas-atlas-proxy-1 --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-docker inspect atlas-sandbox-1     --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-```
-
-**解决：** 在 `.env` 中把 `ATLAS_PROJECT_DIR` 固定为你的项目目录，然后把两个容器一起重建：
-
-```bash
-echo "ATLAS_PROJECT_DIR=/path/to/your/project" >> .env
-docker compose up -d --force-recreate atlas-proxy sandbox
-```
-
 ### SELinux 阻止容器访问（Fedora/RHEL）
 
 **现象：** 容器无法读取挂载的卷，模型文件权限被拒绝。
@@ -562,30 +496,11 @@ ls -la "$ATLAS_MODELS_DIR/$ATLAS_MODEL_FILE"
 nvidia-smi --query-compute-apps=pid --format=csv,noheader | xargs -I{} kill {}
 ```
 
-### 语法未强制执行（模型输出思维块）
-
-**现象：** 模型输出 `<think>` 标签或原始文本，而非 JSON 工具调用。
-
-**解决方法：** 代理在 `/v1/agent` 的 agent 循环处理器内部自动设置 `response_format`。`ATLAS_GRAMMAR_MODE` 决定其形态：默认的 `strict` 发送 `{"type":"json_object","schema":<full tool-call schema>}`，让 llama-server 的 GBNF 采样器只能发出 tool_call/text/done 联合形态之一；`ATLAS_GRAMMAR_MODE=loose` 只发送 `{"type":"json_object"}`（有效 JSON，不强制形态）—— 这是为 schema 转 GBNF 处理得不好的模型准备的逃生口（Gemma 家族模型需要 `loose` —— strict 模式会让它们疯狂输出 done）。如果你直接通过 `/v1/chat/completions` 或 `/v1/completions` 调用 llama-server，需要自己带上该参数：
-```bash
-curl http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "local-model",
-    "messages": [{"role":"user","content":"Say hi"}],
-    "max_tokens": 50,
-    "response_format": {"type": "json_object"}
-  }'
-```
-
-如果返回的是原始文本而非 JSON，说明你的 llama.cpp 构建不支持 `response_format`。请从最新源码重新构建。
-
 ### 上下文窗口过小
 
-**现象：** 工具调用参数被截断。工具结果携带 "Tool call was truncated (output too long for context window)" / "Your output was truncated — the content is too long for a single tool call"，或代理日志显示 `truncated args detected for <tool> at turn N`。
+**现象：** 工具调用参数被截断。
 
-**解决方法：** 每 slot 的上下文（`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`，compose 默认 131072 ÷ 4 = 每 slot 32k）可能对当前任务太小。`atlas tier fit` 会显示你的 GPU 支持的最大预算。请检查：
+**解决方法：** 每 slot 的上下文（`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`，compose 默认 65536 ÷ 2 = 每 slot 32k）可能对当前任务太小。`atlas tier fit` 会显示你的 GPU 支持的最大预算。请检查：
 ```bash
 # Docker Compose
 grep CTX_SIZE .env
@@ -596,105 +511,13 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## 代理问题
+**关于 3.x 版本：** 3.x 版本还运行 atlas-proxy（一个 Agent 循环）和 sandbox（一个代码执行服务）。4.0 版本删除了这两个服务。要回到 3.1.x，请参见 [OPERATIONS.md § An upgrade from 3.1.x](../../guides/OPERATIONS.md#an-upgrade-from-31x)。
 
-### Agent 循环未激活
+---
 
-**现象：** 请求直接发送到 llama-server。没有工具调用、没有流式状态图标、没有 V3 pipeline。
+## V3 Pipeline 问题
 
-**原因：** 你访问的是错误的端点。agent 循环仅在 `POST /v1/agent` 上运行。`POST /v1/chat/completions`（以及 `/v1/` 下的其他路径）是到 llama-server 的透明透传 —— 没有工具、没有 V3、没有流式聊天事件。
-
-**解决方法：** 把客户端指向 `POST http://localhost:8090/v1/agent`。Bubbletea TUI（`atlas-tui`）会自动这样做。如果你在编写第三方客户端，`/v1/agent` 的 SSE 事件协议见 [docs/reference/API.md](../../reference/API.md)。`ATLAS_AGENT_LOOP` 环境变量开关已不存在 —— 区分基于端点，而非配置。
-
-### V3 Pipeline 未对功能文件触发
-
-**现象：** 所有 `write_file` *或* `edit_file` 调用都是 T1（直接写入）。输出中没有 V3 pipeline 阶段。
-
-V3 在**所有条件**满足时触发：
-1. 文件内容达到 **10 行以上**（不足 10 行始终为 T1）
-2. 文件有**至少 2 个逻辑指标**（函数定义、控制流、API 模式）—— **或**具有可识别的代码/标记扩展名（`.py`、`.go`、`.js`、`.html` 等），此时即使没有任何指标，10 行以上也会归入 T2
-3. V3 服务可通过 `ATLAS_V3_URL` 访问
-4. 仅对 `edit_file`：编辑结果值得整文件重跑 —— 圈复杂度 ≥ 8，或无法测量复杂度时 ≥ 80 行
-
-配置、数据、样式、Markdown 和 shell 文件（`package.json`、`.yaml`、`.css`、`.md`、`.sh` 等）无论大小始终为 T1。请求的 tier 会被转发给 V3，但不决定是否激活 —— 由文件自身的 tier 决定。
-
-`write_file` 和 `edit_file` 都会经由 V3。
-
-**诊断方法：**
-```bash
-# Check V3 service health
-curl -s http://localhost:8070/health
-
-# Check proxy logs for tier classification + V3 activation
-docker compose logs atlas-proxy | grep -E "write_file|edit_file|tier="
-# Look for:
-#   "tier=T2:medium" or higher in classifier output
-#   "[edit_file] V3 pipeline activating for X (file_tier=2, req_tier=2)"
-#   "[write_file] V3 pipeline activating for X"
-# T1 means direct write — no V3.
-```
-
-如果 V3 不可达，代理会记录 `V3 failed: ...` 并回退到直接写入，不会中断这次编辑。
-
-### 截断错误（write_file 反复失败）
-
-**现象：** 反复出现类似 "Your output was truncated — the content is too long for a single tool call." 的错误。
-
-**原因：** 模型试图在一次调用中写入过多内容。代理检测到截断的 JSON 并拒绝了该工具调用。
-
-代理会拒绝所有针对已有路径的 `write_file` —— `write_file` 用于创建文件 —— 并告知模型改用 `edit_file`。仅有的例外：5 行以下的文件、磁盘上看起来已损坏的文件（散文式前言、游离的 markdown 围栏），以及本会话自己写入的文件。连续 3 次失败后，错误循环熔断器会停止 agent 并返回摘要。
-
-**解决方法：** 重新表述请求，要求进行针对性修改而非完整文件重写 —— 用"为登录函数添加输入验证"代替"重写 auth.py"。
-
-代理会区分真正的截断（args 载荷超过 200 字节）与带着空/缺失 `args` 发来的工具调用 —— 后者会得到逐工具的提示，例如 `read_file: no arguments provided. Call with {"path":"<file>"}`，而不是截断改写。它还会把 OpenAI 风格（`arguments`）、Anthropic 风格（`parameters`）以及顶层内联的参数形态归一化为标准的 `args` 信封。如果归一化后工具调用仍然是空的，代理会记录 `[agent] turn=N EMPTY ARGS — raw model output: "..."`，让你能看到确切形态并重新表述。
-
-### 工具结果与下一个动作之间的长时间停顿
-
-**现象：** 一个工具成功了，然后 agent 循环空转约 30 秒才进入下一轮。没有错误、没有输出 —— 最终下一个工具调用才出现。
-
-**发生了什么：** 在受约束的 JSON 语法下，一些本地模型会在工具结果之后把 EOS 作为第一个 token 发出，返回空内容，需要解析错误重试路径来恢复 —— 那就是丢失的约 30 秒。
-
-**怎么做：** 代理在 `callLLMConstrained` 内部捕获空轮次，并以 `temperature=0.7` 加一条继续提示就地重试一次。如果持续复发，重启代理以清空 llama.cpp 的 slot 缓存：
-```bash
-docker compose restart atlas-proxy llama-server
-```
-检查 `docker compose logs atlas-proxy | grep -E "empty LLM|raw_len=0"` —— 首次调用和重试都出现 `raw_len=0`，说明模型的状态比重试所能处理的更糟。
-
-### V3 已确认修复后模型仍继续编辑
-
-**现象：** agent 完成了一次成功的 V3 验证编辑（TUI 显示以 `Probe passed` 结尾的 V3 进度事件），然后又重读同一文件并开始编辑无关的函数。每次后续编辑都触发又一轮完整的 V3 周期（约 110 秒）。
-
-**发生了什么：** 紧凑的本地模型可能难以自我评估"用户原本的问题解决了吗？"，在一次已验证的编辑之后继续规划更多工作。
-
-**怎么做：** agent 循环会在一次 V3 验证的写入之后附加一条强烈的用户角色提示，引导其发出 `{"type":"done"}`。如果模型无视它，请在提示词中更明确地说明你只想要这一处修改。更强硬的停止手段（按文件的编辑上限、自动 done）作为后续选项在跟踪中。
-
-### 模型幻觉出以前会话的文件名
-
-**现象：** 全新会话、全新提示词，模型的第一个工具调用却是对一个本工作区不存在的文件的 `read_file` —— 通常是你最近在别处用过的文件。
-
-**发生了什么：** llama.cpp 的 KV slot 在多次 chat completion 之间保持，以维持缓存温热。跨会话时，上一会话 token 的残留注意力偏置可能泄漏进低熵输出，比如编造的文件名。
-
-**怎么做：** 每个用户轮次开始时都会擦除**所有** llama KV slot（`--parallel` > 1 时会话可能落在任一 slot 上），让下一次补全重新编码系统提示（温 GPU 上约 1-2 秒）。如果你宁愿让缓存完全保持温热，可禁用按会话擦除：
-```bash
-# .env
-ATLAS_FRESH_SLOT_PER_SESSION=0
-```
-修改后重启代理。如果禁用擦除后出现幻觉，重启 `llama-server` 以清空所有 slot。
-
-### 多文件项目：sandbox 报 `ModuleNotFoundError`
-
-**现象：** 编辑一个导入了同项目另一模块的文件。V3 报告验证失败，`ModuleNotFoundError: No module named 'utils'`，尽管这个导入在你的机器上没问题。
-
-**发生了什么：** V3 的 `SandboxAdapter` 会把 agent 读过的每个文件连同 `solution.py` 一起送进 sandbox 工作区。不在读取集（`ctx.FilesRead`）里的文件不会在场，其导入自然失败。
-
-**怎么做：** 通过 `read_file` 读取缺失的文件，让它进入项目上下文。如果你直接调用 sandbox 的 `/execute` API，在请求体中传入辅助文件：
-```bash
-curl -X POST http://localhost:30820/execute -H "Authorization: Bearer $(cat secrets/service-token)" -d '{
-  "code": "from utils import greet\nprint(greet(\"x\"))",
-  "language": "python",
-  "files": {"utils.py": "def greet(n): return f\"hi {n}\""}
-}'
-```
+本节只适用于 `ATLAS_CANDIDATES=true` 的情况。此时端点会调用 V3 服务。
 
 ### Curses 底行 `addwstr() returned ERR`
 
@@ -710,79 +533,13 @@ except curses.error:
 
 **怎么做：** 如果 V3 自己合成不出这个包裹，明确告诉模型：*"wrap the addstr call at line N in `try: ... except curses.error: pass`."* 检查 `docker compose logs v3-service | grep interactive_lint` 确认 lint 门控触发了。
 
-### V3 在非 Python 文件上挂起数分钟
-
-**现象：** 让 ATLAS 写一个 HTML/CSS/JSON 文件导致约 5 分钟的停顿，伴随 PR-CoT 修复尝试和 LLM 超时。文件最终经由直接写入回退落盘。
-
-**发生了什么：** V3 冒烟检查是语言感知的 —— 它从目标文件的扩展名推导语言并路由到正确的检查器（`.py` → Python 编译、`.js` → `node --check`、`.ts` → `tsc --noEmit`、`.go` → `gofmt -e`、`.rs` → `rustc`、`.sh` → `bash -n`、`.html` → `html.parser`、`.xml` → `ElementTree`、`.json` → `json.loads`、`.yaml` → `yaml.safe_load`）。无法识别的扩展名会回退到 Python 并失败，进而级联进修复。注意 `.c`/`.cpp`/`.h` 不在扩展名映射（`services/v3-service/run_steps.py` 的 `_ext_to_lang`）中，因此即使 sandbox 本身有 C/C++ 检查器，C/C++ 文件也会撞上 Python 回退。
-
-如果 `/v3/generate` 收到了被批准的项目构建命令，V3 会在语法/自测验证之后发出一个 `build_verify` 事件。命令在一个临时 sandbox 工作区中运行，候选会覆盖到项目上，因此失败的构建证据会阻止 `passed=true`，而不会把候选写进真实的检出。覆盖快照会跳过依赖缓存、密钥、模型/数据工件、符号链接和大文件，并强制文件数与字节数限制。如果一个项目的构建需要重量级依赖，请把它们作为显式验证工作流的一部分装进 sandbox 工作区。
-
-**怎么做：** 对无法识别的扩展名，把它加进 `services/v3-service/run_steps.py` 的 `_ext_to_lang` 并重建 `v3-service` 镜像。V3 出错时代理会回退到直接写入，因此文件无论如何都会落盘 —— 只是慢。检查 `docker compose logs v3-service | grep smoke_check` 确认路由到了正确的语言。
-
-### "再修一次"的提示词不触发 V3 Pipeline
-
-**现象：** 第一个请求创建了文件且 V3 运行了。像 "ok" 或 "yes" 这样简短的跟进只得到一句对话式回复 —— 没有工具调用、没有 V3 事件。
-
-**发生了什么：** agent 循环的 tier 分类器（`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`）只回答一个问题：这是对话，还是工作？默认是工作，T0 需要正面证据，因为两类错误的代价相差很大。把对话读成工作，只是为一条模型一轮就能收尾的消息浪费一次 planner 调用；把工作读成对话，则会把该轮次上限压到 12 并跳过 planning，直接让请求失败。
-
-只有当消息少于 12 个字符（`hi`、`thanks`、`ok`），或呈现为疑问句时才算对话式 —— 以结束一个子句的 `?` 结尾，或以整词匹配的疑问词开头（`why`、`what`、`how`、`is`、`can` 等）。但表示任务的措辞优先于二者，因此 `can you fix the login bug?` 尽管带问号仍是工作。声明了 `task_mode: work` 的客户端（TUI 即如此）永远不会被分类为对话。但表示任务的措辞优先于二者，因此 `can you fix the login bug?` 尽管带问号仍是工作。其余一律视为工作：`still doesn't work, try again` 和 `the snake is moving way too fast, slow it down` 都不指名文件、也不匹配任务动词列表，但两者都会走 pipeline。
-
-**怎么做：** 把你想要的说出来，哪怕很简短 —— "yes, fix it" 就能越过 T0 门控。如果一个跟进跑了 agent 循环但 V3 保持沉默，那么门控不在请求 tier —— 而在文件自身的 tier。见 [V3 Pipeline 未对功能文件触发](#v3-pipeline-未对功能文件触发)，并检查 `docker compose logs atlas-proxy | grep -E "write_file|edit_file"` 中的文件 tier 行（例如 `[write_file] app.py → T1:simple (8 lines)`）。
-
-### 编辑前未读取文件
-
-**现象：** `edit_file` 失败并报错 "file not read yet — use read_file first before editing."
-
-**原因：** 代理会跟踪 agent 读取过的文件。如果模型试图编辑本次会话中未读取的文件，编辑会作为过时保护被拒绝。
-
-**解决方法：** 模型应先读取文件。如果持续失败，在 TUI 中输入 `/clear` 重置聊天历史并重新表述。
-
-### 文件被外部修改
-
-**现象：** `edit_file` 失败并报错 "file modified since last read — read it again before editing."
-
-**原因：** 文件在模型读取后被磁盘上的其他操作（你或其他进程）修改。代理会比较修改时间戳。
-
-**解决方法：** 模型需要重新读取文件。这通常在下一轮会自动解决。
-
-### 探索预算警告
-
-**现象：** 输出显示 "You have full project context in the system prompt. Do not read more files."
-
-**原因：** 模型连续进行了 4 次以上的只读调用（read_file、search_files、list_directory）而没有写入任何内容。4 次读取时代理会注入引导写入的提示；5 次以上则注入更强的提示。读取始终会执行 —— 提示只是引导下一轮，绝不会跳过读取。
-
-**解决方法：** 如果模型确实在探索中卡住了，请更具体地说明你想要修改的内容。
-
 ---
 
 ## Geometric Lens 问题
 
-### 请求被拒：Lens 无法打分
-
-**现象：** 请求立刻以 HTTP 503 `dependency_unavailable` 失败："ATLAS needs the geometric lens for every request, and it ... Run `atlas doctor`." 或运行以 `lens_unavailable` 停止："Stopped: ATLAS needs the geometric lens for every request, and it stopped answering (...)"。代理 `/ready` 显示 `"lens_ready": false` 及 `lens_reason`；`atlas doctor` 的 `status_dimensions` 以 `direct_agent: blocked` 失败。
-
-**影响：** 在 lens 能打分之前，任何请求都不会运行。这是有意为之：lens 是必需的（[ADR 0011](../../adr/0011-the-lens-is-required.md)）。已停止的运行会说明它在停止前是否改过文件。
-
-**解决方法：** 消息里写明了原因。检查 lens 健康状态和日志：
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool
-docker compose logs geometric-lens
-```
-
-| 消息中的原因 | 修复 |
-|---|---|
-| unreachable | lens 容器已停或 `ATLAS_LENS_URL` 有误。`docker compose ps geometric-lens`。 |
-| no C(x) / no G(x) model loaded | 所服务模型没有 lens 权重。注册表模型运行 `atlas model install-artifacts <name>`，或 `atlas lens build`（见 [SETUP.md](../../guides/SETUP.md)）。 |
-| cannot reach llama-server | lens 连不上模型服务器。检查 `LLAMA_URL` / `LLAMA_EMBED_URL` 和 llama-server 健康状态。 |
-| self-test failed | 见 `/health` 中的 `self_test_error`。 |
-| drifted from the served model | 见[嵌入约定漂移](#分数看着合理但量级严重偏离嵌入约定漂移)。 |
-
-代理会缓存 lens 的应答 5 秒，因此修好的 lens 会在 5 秒内被接受。
-
 ### Lens 未校准
 
-**现象：** lens 启动时记录 `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled`，且状态显示 `lens_calibration: uncalibrated`。
+**现象：** lens 启动时记录 `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled`。
 
 **影响：** 请求可以运行。lens 打的是原始 C(x) 能量与 G(x) 概率；校准后的用途（归一化路由、否决与纠正阈值）在该模型的校准文件存在之前保持关闭。
 
@@ -798,7 +555,7 @@ docker compose logs geometric-lens
 ```bash
 curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
 ```
-出现 `fingerprint_ok: false` 以及指出期望值与观测值能量的 `fingerprint_error`，就是漂移信号 —— `/ready` 返回 503，代理拒绝请求并指明漂移，打分响应会带上 `"drifted": true` 且所有 `calibrated` 标志被强制为 false、不含任何阈值，因此下游既不会把它们误当作可信结果，也无法据此采取行动。
+出现 `fingerprint_ok: false` 以及指出期望值与观测值能量的 `fingerprint_error`，就是漂移信号 —— `/ready` 返回 503，打分响应会带上 `"drifted": true` 且所有 `calibrated` 标志被强制为 false、不含任何阈值，因此下游既不会把它们误当作可信结果，也无法据此采取行动。
 
 **解决：**
 1. 确认嵌入服务器的约定。池化 + 归一化的服务器会返回 ‖v‖≈1 的扁平向量：
@@ -829,11 +586,11 @@ curl -s http://localhost:8080/embedding \
 
 ### 候选被标记为 `unscored`（输入超过物理批次）
 
-**现象：** lens 日志显示 `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`，v3-service 对某候选发出 `lens_unscored`（`kind: embed_capacity`、`input_tokens`、`capacity_tokens`），或 `atlas doctor` 显示 `lens_scoring: partial` 并指出 embed 容量低于 `ATLAS_MAX_TOKENS`。
+**现象：** lens 日志显示 `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`，或 v3-service 对某候选发出 `lens_unscored`（`kind: embed_capacity`、`input_tokens`、`capacity_tokens`）。
 
-**原因：** llama-server 在单个物理批次（`-ub`，`ATLAS_UBATCH`）中处理一次嵌入请求，并以 HTTP 500 拒绝更长的输入。Lens 的每次打分是对整个序列的一次前向，因此 lens 将该候选报告为未打分，而不是截断或切分它：切分后的输入在嵌入后续片段时缺少前文的上下文，不再是工件校准时的那个向量。产生候选的生成预算（4,096 token 的 PlanSearch 代码、写文件的 `ATLAS_MAX_TOKENS` 8,192）大于 `atlas tier fit` 会选择的最大微批次（2,048），因此在默认部署上长候选出现这种情况是预期内的。
+**原因：** llama-server 在单个物理批次（`-ub`，`ATLAS_UBATCH`）中处理一次嵌入请求，并以 HTTP 500 拒绝更长的输入。Lens 的每次打分是对整个序列的一次前向，因此 lens 将该候选报告为未打分，而不是截断或切分它：切分后的输入在嵌入后续片段时缺少前文的上下文，不再是工件校准时的那个向量。产生候选的生成预算（4,096 token 的 PlanSearch 代码）大于 `atlas tier fit` 会选择的最大微批次（2,048），因此在默认部署上长候选出现这种情况是预期内的。
 
-**影响：** 该候选保留其沙箱结果，排在所有已打分候选之后；只有当没有任何已打分候选通过时才交付它，且 `selected` 事件会说明这一点。不会有任何东西被以 0.0 或 0.5 顶替打分。
+**影响：** 该候选排在所有已打分候选之后；只有当没有任何已打分候选通过时才交付它，且 `selected` 事件会说明这一点。不会有任何东西被以 0.0 或 0.5 顶替打分。
 
 **验证：**
 ```bash
@@ -841,55 +598,7 @@ curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(
 ```
 `embed_capacity_tokens` 是 lens 能打分的最长输入；`embed_capacity_source` 为 `declared`（来自 `ATLAS_UBATCH`）或 `observed`（来自一次拒绝，权威）。
 
-**解决：** 调大 `ATLAS_UBATCH` 可提高容量，代价是约 `ubatch × n_embd × 280` 字节的计算缓冲显存（3,840 维模型在 4,096 时约 4.4 GB）：用 `atlas tier fit` 估算、重建 llama-server、并确认它以 `--fit off` 启动。调低 `ATLAS_MAX_TOKENS` 则收窄代理请求 lens 打分的写入上限。二者都不能让切分输入变得可打分；对物理批次之外的输入打分需要 [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md) 描述的校准工作。
-
----
-
-## Sandbox 问题
-
-### Sandbox 不可达
-
-**现象：** 代码从未被测试。V3 构建验证失败。代理健康检查显示 `"sandbox": false`。
-
-**解决方法：** 检查 Sandbox 健康状态：
-```bash
-# Docker Compose (host port 30820 maps to container port 8020)
-curl -s http://localhost:30820/health
-
-# Bare metal (direct port 8020)
-curl -s http://localhost:8020/health
-```
-
-如果 Sandbox 容器正在运行但不健康，请检查日志：
-```bash
-docker compose logs sandbox
-```
-
-Sandbox 通过 `sandbox-net` 而不是 `atlas` 访问 —— 它是有意设计为唯一不在 `atlas` 网络上的服务，使执行的代码无法访问栈的其余部分。代理、Lens 和 v3-service 同时接入两个网络。如果手动运行容器：
-```bash
-docker network create sandbox-net
-# sandbox joins ONLY sandbox-net; proxy / lens / v3-service join it too,
-# in addition to the atlas network.
-```
-
-### 代码执行超时
-
-**现象：** Sandbox 返回 `"error_type": "Timeout"`。代码执行时间过长。
-
-**默认超时：** 每个请求 30 秒，上限为 `MAX_EXECUTION_TIME`。Compose 栈把该上限设为 300 秒（通过 `.env` 中的 `ATLAS_SANDBOX_MAX_EXECUTION_TIME`），与代理的 `run_command` 上限一致，让较长的构建和测试套件能跑完；Compose 之外，执行器代码内的上限是 60 秒。
-
-**解决方法：** 如果你的代码确实需要更多时间，在请求中设置更高的超时值（不超过上限），或提高 `ATLAS_SANDBOX_MAX_EXECUTION_TIME`。如果代码存在无限循环，这是预期行为。超时会杀掉整个进程组，因此命令派生的子进程不会残留。
-
-### 语言不受支持
-
-**现象：** Sandbox 对特定语言返回错误。
-
-**支持的语言（执行）：** Python、JavaScript、TypeScript、Go、Rust、C、C++、Bash。纯语法检查（`/syntax-check`、V3 冒烟检查）还额外覆盖 HTML、XML、JSON 和 YAML。
-
-检查可用的运行时：
-```bash
-curl -s http://localhost:30820/languages | python3 -m json.tool
-```
+**解决：** 调大 `ATLAS_UBATCH` 可提高容量，代价是约 `ubatch × n_embd × 280` 字节的计算缓冲显存（3,840 维模型在 4,096 时约 4.4 GB）：用 `atlas tier fit` 估算、重建 llama-server、并确认它以 `--fit off` 启动。这不能让切分输入变得可打分；对物理批次之外的输入打分需要 [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md) 描述的校准工作。
 
 ---
 
@@ -930,8 +639,7 @@ atlas bench --run-id <your-run-id> --tasks 200
 - llama-server：约 8 GB（模型在显存中，仅占少量系统内存）
 - geometric-lens：约 200 MB（PyTorch 运行时 + 模型）
 - v3-service：约 150 MB（不含 PyTorch：仅解析与编排）
-- sandbox：约 100 MB（基础值，编译时会有峰值）
-- atlas-proxy：约 30 MB（Go 二进制文件）
+- atlas-endpoint：上限 256 MiB（由 `ATLAS_PROXY_MEM` 设置）
 
 **总计：** 约 500 MB 系统内存 + 8.2 GB 显存。如果你的系统内存不足 14 GB，其他服务可能会争夺内存。
 
@@ -941,6 +649,6 @@ atlas bench --run-id <your-run-id> --tasks 200
 
 如果你的问题未在此列出：
 1. 查看服务日志：`docker compose logs <service-name>`
-2. 检查代理健康检查端点：`curl http://localhost:8090/health`
+2. 检查端点的健康状态：`curl http://localhost:8090/health`
 3. 参见 [CONFIGURATION.md](../../guides/CONFIGURATION.md) 了解所有环境变量
 4. 在 [GitHub](https://github.com/inferstep/ATLAS/issues) 上提交 issue

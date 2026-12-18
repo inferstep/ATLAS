@@ -115,7 +115,7 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write or edit of a code file of Tier 2 or above (section 3). The pipeline has four phases with early exits at every stage.
 
-> **No sandbox in release 4.0.** The pipeline still sends its build and test checks to a sandbox at `ATLAS_SANDBOX_URL`. No sandbox service runs in release 4.0, so these calls fail. Another item removes them.
+> **No sandbox in release 4.0.** Each request from the endpoint carries `first_reply` or `turn`. For such a request, V3 calls no sandbox: it parses Python in its own process and checks no other language. The sandbox steps below apply only to a request without these fields, as the 3.x agent loop sent. No install runs a sandbox since #1146.
 
 ### Pipeline Flow
 
@@ -192,7 +192,7 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 **Phase 2: Verification and Selection**
 
-- **Build Verification**: the pipeline sends each candidate to the `/execute` and `/syntax-check` routes of a sandbox. No sandbox runs in release 4.0 (see the note at the start of this section).
+- **Build Verification**: the pipeline sends each candidate to the `/execute` and `/syntax-check` routes of a sandbox. A request from the endpoint skips this step (see the note at the start of this section).
 - **Vetoes**: three checks can reject a sandbox-passing candidate — the lens veto (per-step `gx_min` below the model's calibrated severe threshold: the code executes but the generation pattern collapsed toward a stub), the structural veto (Python targets only: tree-sitter finds a direct-identifier call resolving to no local def, import, builtin, or project symbol — a `NameError` in waiting; the Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call), and the call-graph veto (Python targets only, for the same reason: cross-file calls with no in-scope definition). A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate; the final energy fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller substitutes its baseline
 - **Input-only consensus (CodeT)**: when 0/K passed and a generated suite exists, candidates run on the generated *inputs* and cluster by agreement on what they printed — the signal is convergence between independently generated programs, not the model's guessed answer key. Hard rules: a candidate joins clustering only with a real answer on *every* probe case (a crash prints a `CRASH` marker the clustering refuses, empty output clusters with nothing, and partial validity is not agreement material), and a cluster needs at least two members — one program agreeing with itself is not evidence
 - **Lens Selection** (1+ passing): sort by C(x) energy, lowest wins

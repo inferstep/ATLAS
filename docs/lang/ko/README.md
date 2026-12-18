@@ -27,15 +27,15 @@
 
 ## 🌎 ATLAS란?
 
-**ATLAS는 프런티어급 추론과 검증을 콤팩트한 오픈 모델에 가져다주는 로컬 코딩 에이전트입니다.** 모델을 둘러싼 시스템(계획 수립, 후보 생성, 품질 스코어링, 샌드박스 테스트, 수리)에 더 많은 지능을 배치하여, 더 작은 모델이 호스팅 API나 토큰당 과금 없이 본인 하드웨어만으로 실제 소프트웨어 작업을 해낼 수 있게 합니다.
+**ATLAS는 프런티어급 추론과 검증을 콤팩트한 오픈 모델에 가져다주는 로컬 코딩 에이전트입니다.** 모델을 둘러싼 시스템(계획 수립, 후보 생성, 품질 스코어링, 수리)에 더 많은 지능을 배치하여, 더 작은 모델이 호스팅 API나 토큰당 과금 없이 본인 하드웨어만으로 실제 소프트웨어 작업을 해낼 수 있게 합니다.
 
 ## 💡 왜 ATLAS인가?
 
 * **더 작은 모델에서 더 많은 것을 끌어냅니다.** ATLAS는 단일 생성에 의존하는 대신 모델 주위에 계획 수립, 후보 선택, 검증, 수리를 더합니다.
-* **받아들이기 전에 검증합니다.** 생성된 코드는 격리된 실행 환경 안에서 컴파일·테스트·수정될 수 있습니다.
+* **받아들이기 전에 검증합니다.** 엔드포인트는 각 도구 호출의 형식을 클라이언트에 넘기기 전에 확인하고, 잘못된 호출의 수리를 시도합니다.
 * **연산을 필요한 곳에 씁니다.** 단순한 편집은 짧은 경로를 타고, 어려운 작업일수록 더 많은 후보·추론·검증을 받습니다.
 * **본인 모델을 돌립니다.** NVIDIA, AMD, Apple Silicon, Vulkan, CPU 지원 하드웨어에서 호환 GGUF 모델을 사용할 수 있습니다. 모델에는 렌즈 번들이 필요하며, 없는 모델은 `atlas lens build`로 만들 수 있습니다.
-* **로컬에서 관리합니다.** ATLAS는 저장소나 프롬프트를 호스팅 모델 또는 ATLAS 운영 서비스에 의도적으로 업로드하지 않습니다. 샌드박스 명령은 기본적으로 외부 네트워크에 접근할 수 있으며, `ATLAS_SANDBOX_NET_INTERNAL=true`로 비활성화할 수 있습니다.
+* **로컬에서 관리합니다.** ATLAS는 저장소나 프롬프트를 호스팅 모델 또는 ATLAS 운영 서비스에 의도적으로 업로드하지 않습니다. 엔드포인트는 명령을 실행하지 않습니다. 도구는 코딩 클라이언트가 사용자의 컴퓨터에서 실행합니다.
 * **스택 전체를 소유합니다.** ATLAS는 오픈 소스이며 셀프 호스팅됩니다. 호스팅 모델이나 타사 모델 제공업체 API 키는 필요하지 않으며, 로컬 설치별 서비스 토큰이 ATLAS 서비스 간 통신을 인증합니다.
 
 ---
@@ -68,30 +68,26 @@
    - [라이브 파이프라인 뷰](../../reference/CLI.md#panes) - 패널에서 엔드포인트의 단계를 실시간으로 확인
    - [슬래시 명령](../../reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, 그리고 모델에 원시 요청을 한 번 보내는 `/demo`
 
-2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - 시스템을 오케스트레이션하는 Go 에이전트 루프.
-   - [도구 호출 라우팅](../../reference/ARCHITECTURE.md#tools) - 파일 작업을 복잡도 등급별로 분류
-   - [문법 강제](../../reference/ARCHITECTURE.md#grammar-enforcement) - GBNF 스키마로 출력을 예상 JSON 형식 쪽으로 강하게 유도하고, 잘못되거나 잘린 출력은 프록시에서 복구
-   - [BiasBusters](../../reference/ARCHITECTURE.md#tool-selection-bias-mitigations) - 구조적 코드 편집에서 모델을 `structural_edit` 쪽으로 밀어주는 네 가지 결합 완화책(설명, 문법 금지, 시스템 노트, ASA 스티어링)
-   - [안전 제한](../../reference/ARCHITECTURE.md#safety-limits) - 턴 상한, 토큰 예산, 타임아웃
+2. **[atlas-endpoint](../../guides/USE_WITH_A_CLIENT.md)** - 코딩 클라이언트와 로컬 모델 사이에 있는 Go 서버. OpenAI Chat Completions 인터페이스를 제공합니다. 도구와 작업 공간은 클라이언트가 가집니다. 릴리스 3.x는 여기에서 에이전트 루프(atlas-proxy)와 코드 실행 환경(sandbox)을 실행했습니다. 릴리스 4.0은 이 둘을 제거했습니다.
+   - [시작](../../reference/CLI.md#start-the-endpoint) - `atlas serve`가 서비스를 시작하고 Base URL과 API 키를 표시합니다
+   - [연결](../../reference/CLI.md#connect-a-coding-client) - `atlas connect <client>`가 클라이언트용 프로바이더 항목을 표시합니다
+   - [클라이언트 키](../../reference/CLI.md#endpoint-client-key) - `atlas key`가 키를 표시하고, `atlas key --new`가 새 키를 만듭니다
+   - 형식 검사 - 모델의 도구 호출 형식을 확인하고, 잘못된 호출의 수리를 시도합니다
+   - 마스킹 - 오래된 도구 결과의 본문을 한 줄로 바꾼 뒤 요청을 엔진에 보냅니다. 클라이언트와 세션 저장소는 전체 기록을 유지합니다
 
-3. **[V3 파이프라인](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 단일 프롬프트를 검증된 후보로 바꾸는 멀티 페이즈 코드 생성.
+3. **[V3 파이프라인](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 단일 프롬프트를 검증된 후보로 바꾸는 멀티 페이즈 코드 생성. 엔드포인트는 `ATLAS_CANDIDATES=true`일 때만 V3를 호출합니다. 이때 V3는 코드를 실행하지 않고, 구문 분석 검사만으로 후보를 확인합니다.
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 제약 기반 구조화 계획
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 온도와 전략에 걸친 다양한 후보 생성
    - [예산 티어](../../reference/ARCHITECTURE.md#pipeline-flow) - 할당기가 과제마다 계산 티어를 고릅니다. 티어는 생성할 후보 수와 후보마다의 프롬프트·토큰 예산을 정합니다
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 샌드박스의 오류 출력을 바탕으로 실패한 후보를 수리
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 샌드박스 검증과 수정의 반복
+   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사의 오류 출력을 바탕으로 실패한 후보를 수리
+   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사와 수정의 반복
 
 4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - 모델 자체 임베딩 위에서 동작하는 에너지 기반 스코어링. 외부 오라클 불필요. (["Geometric Lens"란?](../../reference/ARCHITECTURE.md#why-geometric-lens))
    - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 후보 품질을 스코어링하는 모델 hidden-dim→512→128→1 MLP
    - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 생성할 후보 수를 정하는 데 쓰이는 XGBoost 앙상블. 후보 선택 자체는 가장 낮은 C(x)로 합니다
    - [단계별 스코어링](../../reference/API.md#geometric-lens-port-8099) - 쓰기의 토큰별 C(x)/G(x) 스코어링. 모델별 임계값은 모델 번들이 보정된 경우에만 개입을 이끕니다
 
-5. **[Sandbox](../../reference/ARCHITECTURE.md#6-sandbox)** - 빌드 검증을 위한 격리 실행 환경.
-   - 다중 언어 실행: Python, Rust, Go, C, Shell 등. Rust, Go, C는 프로젝트에서 명령으로 실행할 수 있습니다. V3는 구문을 검사하고, 샌드박스의 `/execute`는 컴파일만 하고 아직 실행하지 못합니다 ([#163](https://github.com/inferstep/ATLAS/issues/163))
-   - 스코어링 전 컴파일과 린팅
-   - 생성된 테스트와 기존 테스트 스위트 모두 실행
-
-6. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
+5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
    - GPU 가속 양자화 추론(Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal(macOS 하이브리드), Vulkan; Intel SYCL은 로드맵에 있음
    - 토큰 수준의 문법 제약 디코딩
    - 셀프 임베딩 — lens에 별도 모델이 필요 없음
