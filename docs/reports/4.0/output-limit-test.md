@@ -15,7 +15,7 @@ The client stops a run after three cut replies in a row.
 - The [replay of the cut requests](run-limit-causes.md#result-of-the-replay) sent 30 cut requests again with more space. 26 of the 30 replies ended by themselves.
   Its registered rule selected the value 12,288.
 - The replay did not grade a reply, and it sent only the first cut request of each run again. With 12,288, 9 of the 30 replies are still cut.
-- 48 of 180 stored endpoint runs on the 36 development tasks have a reply cut at 4,096 tokens. 25 of these 48 runs are not delivered.
+- In 40 of 180 stored endpoint runs on the 36 development tasks, a work reply is cut at 4,096 tokens. 22 of these 40 runs, in 16 tasks, are not delivered.
 
 **The hypothesis.** With 12,288 tokens, more runs deliver correct work. No graded run shows this yet.
 So the default changes only after this test. [ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md) asks for a measured gain.
