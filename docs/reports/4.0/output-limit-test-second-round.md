@@ -147,6 +147,48 @@ When it stops with a different text, a check of [point 1, 2 or 3](#validity-chec
 The reason: the registered block gives No result for such a failure at the end of the round too. So the early stop changes no result. It only saves machine time.
 The block does these checks before it reads a grade, so the check after a block reads no grade.
 
+## Amendment after the loss of the first machine
+
+Added on 2026-12-18 at 20:51 UTC. The round has 43 scored runs at this time. Nobody read a grade, a total or the log of the harness.
+It changes no limit, seed, task, run order, setting, result row, validity check, fault rule, GPU cap or line of the calculation block.
+The commit, the program and the rules for the hidden tests of the [first amendment](#amendment-before-the-first-scored-run) stay.
+
+**The loss.** On 2026-12-18 at 19:50 UTC, the watchdog of the rented machines stopped the machine of the first amendment.
+The machine had reached its planned hours, because the operator did not raise them after the setup. This was an error of the operator.
+The watchdog then copied the records to the development server and destroyed the machine. Each copied file has an equal SHA-256.
+
+- At the loss, the first 21 pairs of seed 62 were complete. The run of arm 4,096 of the 22nd pair had its row.
+- The run of arm 12,288 of the 22nd pair had started a few seconds before. Its client had sent one request. The run has no row and no request file.
+- The endpoint log of arm 12,288 has 3 lines of this request. None of them is a `stage=mask` line.
+- The check after the block ran on the copy, with these 3 lines in the log. The calculation block stopped with "No result: a run is missing, or the runs did not start in the registered order".
+  So points 1, 2 and 3 passed for the 43 rows.
+
+**The second machine.** The round continues by the rule for a [lost machine](output-limit-test.md#faults-gpu-cap-and-result), on a new virtual machine of the same host.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66673059, host id 863486, machine id 159124 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.1385 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 20:40 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The machine got the records of the first machine: the rows, the request files, the work folders, the bookings, both endpoint logs and the log of the harness.
+  Each file has the SHA-256 of the copy on the development server.
+- The two endpoint processes get new home folders and new key files. The endpoint keys each saved session to the session header of the client, and each run of the client has a new value.
+  So no later run uses a saved session of the first machine.
+- The rule for a lost machine after the first scored run asks for no new smoke check. The checks after each block stay.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**The stopped run.** The first run on the second machine is the run of arm 12,288 of the 22nd pair of seed 62.
+The [rules for a repeated run](reasoning-loop-check-second-round.md#row-of-a-repeated-run) apply: the work folder of the stopped attempt moves to the folder of the attempts, and the run starts again before any other run.
+The [known limit](#known-limits-of-the-new-checks) "a repeated run gives No result" comes from a `stage=mask` line of a stopped attempt with no client record.
+This attempt has no such line. So the calculation block decides the result, as registered.
+
+**Money.** The rented machines used 14.01 dollars before this rental. The first machine of this round cost 0.43 dollars.
+
 ## Start conditions
 
 Do not start a scored run before all of these points are true:
