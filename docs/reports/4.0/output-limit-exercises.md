@@ -3,6 +3,7 @@
 Registered on 2026-12-18, before the first run. The rule on this page is frozen before the first run. This page holds no result, and no scored run exists.
 This round does not change the default output limit. If the result is Harm, a new item reviews the default output limit, before or after a change of it.
 Changed on 2026-12-18, before the first run: the count before the round is added, and [start condition 1](#start-conditions) names the commit of the round. No threshold, seed, exercise, setting, run order or outcome changed.
+Changed on 2026-12-18, before the first run: the two programs of the endpoint listen on other ports, see [commands](#commands). A service of the development server uses the port 8090. The listen port has no effect on the measure.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -281,6 +282,7 @@ The commands are those of the [commands of the first test](output-limit-test.md#
 
 - `SUITE` is the private copy of this round.
 - `TASK` is one exercise name.
+- The programs of the arms listen on the ports 19977 (arm 4,096) and 19978 (arm 12,288), not on 8090 and 8091.
 - The harness gets the seed of the pair, in the order of [seeds and run order](#seeds-and-run-order).
 - Nobody reads `harness.log` before all 72 runs are complete.
 
