@@ -1,6 +1,7 @@
 # Registration of the second round of the test of a higher output limit for the client
 
 Registered on 2026-12-18, before the first run. This page holds no result.
+The round ran on 2026-12-18 and 2026-12-19. The [result page](output-limit-test-second-round-results.md) gives its outcome.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
