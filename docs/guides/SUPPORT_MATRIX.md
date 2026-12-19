@@ -4,6 +4,8 @@ Applies to: **V3.1.8 and the current `dev` branch.** This document is
 versioned with the repo — the matrix for a release is the file at that
 release's tag.
 
+On `dev`, the rows describe release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model. For release 3.1.8, read the file at the tag `v3.1.8`.
+
 Support levels used throughout:
 
 | Level | Meaning |
@@ -31,7 +33,7 @@ Supported row cites its validation.
 | Debian 12 | amd64 | Supported | CI install matrix |
 | Rocky Linux 9 (RHEL-like) | amd64 | Supported | CI install matrix; maintainer dev box is EL9 |
 | Linux Mint / Pop!_OS (ID_LIKE ubuntu) | amd64 | Preview | Accepted by bootstrap with a warning; not separately tested |
-| macOS 14+ (Apple Silicon) | arm64 | Supported | 3.x services maintainer-verified on M2 Pro 32GB (hybrid Metal deployment). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0. The proof is the endpoint log: `POST /v1/chat/completions` with status 200 |
+| macOS 14+ (Apple Silicon) | arm64 | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0. The proof is the endpoint log: `POST /v1/chat/completions` with status 200 |
 | Linux | arm64 | Preview | llama-vulkan image is built multi-arch on releases; no end-to-end arm64 device validation yet (see [SETUP.md, arm64 hosts](SETUP.md#arm64-hosts-115)) |
 | Arch / openSUSE / Alpine / NixOS | any | Unsupported | Bootstrap refuses with a clear message |
 | Windows (incl. WSL) | any | Unsupported | Untested; no claims made |
@@ -43,7 +45,7 @@ Supported row cites its validation.
 | CUDA (NVIDIA, Blackwell — RTX 50xx / B100 / GB10) | Supported | RTX 5060 Ti 16GB | Primary dev hardware; release smoke tests. Published image is compiled for compute capability 12.0/12.1 only |
 | CUDA (NVIDIA, pre-Blackwell — RTX 20xx–40xx, GTX 10xx, T4/L4/V100/A100/H100) | Preview (local rebuild required) | — | Published image fails with `no kernel image`; rebuild with `--build-arg CUDA_ARCH=<cc>` per SETUP.md. Upstream llama.cpp supports these; no maintainer validation on ATLAS |
 | ROCm (AMD, x86_64) | Community-tested | RX 7900 XTX | [GH #26](https://github.com/inferstep/ATLAS/issues/26) |
-| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB; MacBook Air M2 16GB | 3.x services maintainer-verified on M2 Pro. Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
+| Metal (Apple Silicon hybrid) | Supported | MacBook Air M2 16GB | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | Vulkan (universal) | Preview | lavapipe (CPU ICD) boot path | Smoke-tested; the designated fallback for Intel/others |
 | CPU (lavapipe via Vulkan image) | Preview | CI-adjacent smoke | Functional but slow by design |
 | Intel SYCL | Roadmap | — | Vulkan is the Intel path today |
@@ -83,7 +85,7 @@ ran an agent loop that needed the lens bundle for each request
 | Mode | Level | Validation |
 |---|---|---|
 | Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
-| macOS hybrid (native llama + compose) | Supported | 3.x services maintainer-verified (M2 Pro). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
+| macOS hybrid (native llama + compose) | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | K3s (generated manifests) | Preview | CI renders the templates and tests the K3s and Helm install. Deployment of the manifests to a live cluster remains untested in CI. Publishes the services on the node's network addresses with no token check: trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
 | Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
@@ -102,12 +104,12 @@ sandbox. For its languages, see the
 | Path | Level | Validation |
 |---|---|---|
 | Direct agent of release 3.x (tools, permissions, sandbox verify) | Removed | Release 4.0 does not install it. The coding client owns the tools ([ADR 0015](../adr/0015-the-agent-loop-is-deleted.md)) |
-| V3 pipeline (probe → candidates → selection) | Supported (control plane) / Preview (per-model quality) | Deterministic V3/Lens E2E in CI; real-model quality validated on the reference model only |
+| V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
 | Lens C(x)/G(x) scoring | Supported (contract) / per-model calibration required for interventions | Identity + dim checks enforced; calibration status surfaced everywhere |
 | ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
-| Call-graph reasoning (#39) | Preview | Always on, Python files only (the veto, repair context and read/outline edges); hermetic tests; effect on task outcomes not yet measured |
+| Call-graph reasoning (#39) | Preview | A part of V3 candidate selection (`ATLAS_CANDIDATES`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
 | Benchmark/ablation stack (`ATLAS_V3_*`, lens feedback) | Research-only | Never read by the product runtime (contract-tested) |
-| IDE integration | Preview on `dev`, not in 3.1.7 (VS Code and JetBrains) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |
+| IDE integration (VS Code and JetBrains) | Preview. The builds have no chat until the harness of release 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |
 
 ## Context lengths
 

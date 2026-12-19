@@ -18,13 +18,10 @@ marks *audience* rather than maturity and composes with a level:
 | Capability | Status | Minimum verification level |
 |---|---|---|
 | Python CLI installation and command dispatch | Supported | Hermetic and install matrix |
-| TUI chat, file view, pipeline view, and cancellation | Supported | Hermetic Go race tests and local integration |
-| Proxy `/v1/agent`, `/events`, `/cancel`, health, readiness, and model listing | Supported | Hermetic Go race tests and local integration |
-| Proxy OpenAI chat-completions passthrough | Supported | Local integration |
+| Endpoint `atlas-endpoint`: `/v1/chat/completions`, `/v1/models`, `/events`, health, readiness and version | Supported | Hermetic Go race tests and the endpoint e2e tests |
+| Terminal interface `atlas-tui`, an optional debug tool for the endpoint | Experimental | Hermetic Go race tests |
 | Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
 | V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests |
-| V3 verification for non-Python syntax/toolchain checks | Supported | Hermetic unit tests and sandbox integration |
-| V3 project build-command verification | Experimental | Hermetic overlay tests plus container integration |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
 | CUDA backend | Supported | Hardware integration (maintainer hardware) |
 | ROCm backend | Community-tested | Community hardware validation (SUPPORT_MATRIX § inference backends) |
@@ -39,8 +36,7 @@ marks *audience* rather than maturity and composes with a level:
 
 | Service surface | Status | Notes |
 |---|---|---|
-| Sandbox health, languages, execute, syntax-check, shell, and background jobs | Internal | Called by proxy and V3; direct host use is a developer workflow |
-| V3 generate, plan, and health | Internal | `/v3/generate` is the proxy integration path |
+| V3 generate, plan, and health | Internal | `atlas-endpoint` calls `/v3/generate` when `ATLAS_CANDIDATES` is on |
 | V3 structural edit, symbol index, and complexity endpoints | Experimental (Internal) | Tree-sitter availability determines capability |
 | Geometric Lens `/health`, `/ready` and `/internal/*` endpoints | Internal | Every lens route is internal to the stack; the proxy and v3-service are the only callers |
 | llama-server inference, completion, embedding, and health | Internal (upstream llama.cpp contract, qualified against the pinned revision) | — |
