@@ -598,12 +598,12 @@ def test_capture_and_diagnostic_allocation_are_independent(monkeypatch, tmp_path
 
 # --- interactive repair budget guard (scenarios C, E, 2026-09-15) -----------
 #
-# For an interactive task the only verification signal is "does it compile".
+# For an interactive task the only verification signal is "does it parse".
 # The repair phase is reached only when NO candidate passed, so the sole
-# compiling code is then the model's baseline. Repairing non-compiling
-# candidates back toward that same bar cannot prove an improvement and burned
+# code that parses is then the model's baseline. Repairing candidates that do
+# not parse back toward that same bar cannot prove an improvement and burned
 # ~50% of the session in two acceptance runs. Skip repair when the baseline
-# compiles; keep it when it does not.
+# parses; keep it when it does not.
 
 def test_interactive_repair_is_skipped_when_the_baseline_compiles(monkeypatch):
     BASELINE = "print('a flask app that compiles')\n"
@@ -630,8 +630,8 @@ def test_interactive_repair_is_skipped_when_the_baseline_compiles(monkeypatch):
 
 
 def test_interactive_repair_is_skipped_when_a_failing_baseline_compiles(monkeypatch):
-    """The baseline fails a check beyond the compile (here the interactive
-    lint), so no candidate passed at all: the compile bar still holds repair
+    """The baseline fails a check beyond the parse check (here the interactive
+    lint), so no candidate passed at all: the parse check still holds repair
     back, and nothing is returned in place of the caller's bytes."""
     BASELINE = "print('a flask app that compiles')\n"
     service, _calls = _service(monkeypatch, task_type="interactive",
@@ -657,12 +657,12 @@ def test_interactive_repair_is_skipped_when_a_failing_baseline_compiles(monkeypa
 
 
 def test_interactive_repair_still_runs_when_the_baseline_does_not_compile(monkeypatch):
-    # No compiling fallback exists, so repair is the only hope and must run.
+    # No fallback that parses exists, so repair is the only hope and must run.
     service, _calls = _service(monkeypatch, task_type="interactive",
                                code=NO_PARSE_PY, alternatives=NO_PARSE_ALTS)
     result = service.run("build a flask web page for the office",
                          task_id="t", file_path="app.py",
-                         baseline_code="def broken(:\n")  # does not compile
+                         baseline_code="def broken(:\n")  # does not parse
 
     stages = [e["stage"] for e in result["events"]]
     assert "repair_skip_baseline_ok" not in stages, stages
