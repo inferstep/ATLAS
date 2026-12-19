@@ -26,11 +26,9 @@ import urllib.request
 from pathlib import Path
 
 REPOSITORY, GITHUB_API = "inferstep/ATLAS", "https://api.github.com"
-# The status that a run writes on the commit that ran, by the kind of run. Each name starts with `server/`: no
-# required check has such a name.
-STATUS = {"night": "server/nightly", "one commit": "server/smoke"}
-# The status that a night writes on its commit when its seconds or tokens are compared with the nights before it.
-TREND = "server/trend"
+# The status that a night writes on the commit that ran. Each name starts with `server/`: no required check has
+# such a name.
+STATUS = "server/nightly"
 # The status that the live client check of a night writes on the same commit.
 CLIENTS = "server/clients"
 # Where a status waits until it is sent, where it lies when it is sent, and where one goes that was tried for too
@@ -51,13 +49,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 # The paths of the calls that this script makes. A value from a file, from an argument or from an answer goes into a
-# path only as letters, digits and the few signs of a commit id, a number or an encoded name of a branch.
-PATHS = re.compile(rf"/repos/{re.escape(REPOSITORY)}/(?:installation|statuses/[0-9a-f]{{40}}|commits/[0-9a-f]{{40}}/(?:statuses|pulls)\?per_page=100"
-                   r"|activity\?ref=[A-Za-z0-9._%-]+&per_page=5)|/app/installations/[0-9]+/access_tokens")
+# path only as the digits of a commit id or a number.
+PATHS = re.compile(rf"/repos/{re.escape(REPOSITORY)}/(?:installation|statuses/[0-9a-f]{{40}})|/app/installations/[0-9]+/access_tokens")
 
 
 def github(method: str, path: str, bearer: str = "", body: dict | None = None):
-    """One call to GitHub's own address, and the decoded answer. A call that reads sends no key: the repository is public."""
+    """One call to GitHub's own address, and the decoded answer."""
     if not PATHS.fullmatch(path):
         raise NotSent("the call was not made: its path is not one that this script makes")
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "atlas-nightly",
@@ -131,7 +128,7 @@ def token_for_statuses(args) -> str:
 
 def is_ours(status) -> bool:
     """Whether a waiting file holds a status as this script writes it. Another file is not sent."""
-    return (isinstance(status, dict) and status.get("context") in (*STATUS.values(), TREND, CLIENTS)
+    return (isinstance(status, dict) and status.get("context") in (STATUS, CLIENTS)
             and status.get("state") in ("success", "failure")
             and bool(re.fullmatch(r"[0-9a-f]{40}", str(status.get("sha")))) and isinstance(status.get("description"), str)
             and len(status["description"]) <= 140)

@@ -19,8 +19,11 @@ type requestRecord struct {
 	mu         sync.Mutex
 	started    time.Time
 	saved      session.SavedRequest
-	finish     string // The finish reason of the last engine reply.
-	unmeasured bool   // A generation of the checked path has no reported usage.
+	finish     string    // The finish reason of the last engine reply.
+	unmeasured bool      // A generation of the checked path has no reported usage.
+	firstToken time.Time // When the first chunk with model text went to the client writer. Zero when none did.
+	reused     *int      // The sum of timings.cache_n over the engine generations of the request.
+	unreused   bool      // A generation reported no timings.cache_n.
 }
 
 func newRequestRecord(id string, messages []openai.Message, clientRows []string) *requestRecord {
@@ -85,6 +88,7 @@ func (r *requestRecord) candidate(reply openai.SelectedReply) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.finish = reply.FinishReason
+	r.addReused(reply.CachedTokens)
 	// A loop cut counts its chunks as completion tokens, but it has no prompt count.
 	if !reply.HasCompletionCount || reply.Usage.PromptTokens == 0 {
 		r.unmeasured = true
@@ -97,15 +101,64 @@ func (r *requestRecord) candidate(reply openai.SelectedReply) {
 	r.saved.Usage.CompletionTokens += reply.Usage.CompletionTokens
 }
 
-// observe reads the finish reason and the usage in one JSON object of a forwarded engine reply.
+// failedGeneration notes a generation of the checked path that gave no reply, so it gave no timings.cache_n.
+func (r *requestRecord) failedGeneration() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.unreused = true
+}
+
+// addReused adds the timings.cache_n of one generation. The caller holds r.mu.
+func (r *requestRecord) addReused(cached *int) {
+	if cached == nil {
+		r.unreused = true
+		return
+	}
+	sum := *cached
+	if r.reused != nil {
+		sum += *r.reused
+	}
+	r.reused = &sum
+}
+
+// delivered keeps the time at which the checked path gave its selected reply to the client writer.
+// A reply without content and without tool calls has no model text.
+func (r *requestRecord) delivered(at time.Time, reply openai.SelectedReply) {
+	if r == nil || (len(reply.ToolCalls) == 0 && (reply.Content == nil || *reply.Content == "")) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.firstToken = at
+}
+
+// observedChoice is the part of a choice of a forwarded engine reply that the record reads.
+type observedChoice struct {
+	FinishReason string `json:"finish_reason"`
+	Delta        struct {
+		Content          string            `json:"content"`
+		ReasoningContent string            `json:"reasoning_content"`
+		ToolCalls        []json.RawMessage `json:"tool_calls"`
+	} `json:"delta"`
+}
+
+// hasText is true for a delta with model text. A role-only delta and an empty content string have none.
+func (c observedChoice) hasText() bool {
+	return c.Delta.Content != "" || c.Delta.ReasoningContent != "" || len(c.Delta.ToolCalls) > 0
+}
+
+// observe reads the finish reason, the usage and timings.cache_n in one JSON object of a forwarded engine reply.
+// In a streamed reply, it keeps the time of the first chunk with model text. A complete reply has no delta.
 func (r *requestRecord) observe(fields map[string]json.RawMessage) {
 	if r == nil {
 		return
 	}
-	var choices []struct {
-		FinishReason string `json:"finish_reason"`
-	}
+	var choices []observedChoice
 	var usage openai.ReportedUsage
+	var timings openai.Timings
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if json.Unmarshal(fields["choices"], &choices) == nil {
@@ -113,7 +166,14 @@ func (r *requestRecord) observe(fields map[string]json.RawMessage) {
 			if choice.FinishReason != "" {
 				r.finish = choice.FinishReason
 			}
+			if choice.hasText() && r.firstToken.IsZero() {
+				r.firstToken = time.Now()
+			}
 		}
+	}
+	// The forward path makes one generation. The last report counts.
+	if json.Unmarshal(fields["timings"], &timings) == nil && timings.CacheN != nil {
+		r.reused = timings.CacheN
 	}
 	if json.Unmarshal(fields["usage"], &usage) == nil && usage.CompletionTokens != nil {
 		r.saved.Usage = &openai.Usage{PromptTokens: usage.PromptTokens, CompletionTokens: *usage.CompletionTokens}
@@ -158,6 +218,13 @@ func (r *requestRecord) ended() session.SavedRequest {
 	saved.EndedAt = float64(time.Now().UnixNano()) / 1e9
 	if r.unmeasured {
 		saved.Usage = nil
+	}
+	if !r.firstToken.IsZero() {
+		ms := r.firstToken.Sub(r.started).Milliseconds()
+		saved.FirstTokenMS = &ms
+	}
+	if !r.unreused {
+		saved.ReusedPromptTokens = r.reused
 	}
 	return saved
 }

@@ -24,9 +24,9 @@ func putFakeAtlas(t *testing.T, script string) {
 	t.Setenv("PATH", folder)
 }
 
-// typeRecord types input, runs the command that it starts and returns the screen
+// typeCommand types input, runs the command that it starts and returns the screen
 // with only the notes shown.
-func typeRecord(t *testing.T, input string) string {
+func typeCommand(t *testing.T, input string) string {
 	t.Helper()
 	var model tea.Model = newTUIModel("http://localhost:8090")
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 60})
@@ -56,7 +56,7 @@ printf '%s' '[{"format_version": 1, "session_id": "s1", "task_id": "task-1", "tu
   {"type": "stage_end", "stage": "request", "payload": {"record_type": "request", "outcome": "complete", "span": {"started_at": 100, "ended_at": 106.5}}}
  ]}]'`)
 
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	for _, want := range []string{
 		"Turn req-1 (task-1, level 2): successful, 6.500 s, 812 prompt and 96 completion tokens",
@@ -78,7 +78,7 @@ printf '%s' '[{"format_version": 1, "session_id": "s1", "task_id": "task-1", "tu
 func TestRecordPassesTheSessionAfterTheOptions(t *testing.T) {
 	putFakeAtlas(t, `[ "$*" = "record --json -- session-a" ] && printf '[]' || echo "wrong arguments: $*" >&2`)
 
-	view := typeRecord(t, "/record session-a")
+	view := typeCommand(t, "/record session-a")
 
 	if !strings.Contains(view, "/record: there are no saved turns.") {
 		t.Errorf("the view has no line for an empty list:\n%s", view)
@@ -92,7 +92,7 @@ func TestRecordShowsAnUnknownRecordTypeAndAnotherFormatVersion(t *testing.T) {
   "events": [{"type": "metric", "stage": "lens", "payload": {"record_type": "new_kind", "x": 1}}]},
  {"format_version": 2, "turn_id": "req-2", "events": [{"type": "metric", "stage": "lens", "payload": {"record_type": "stage"}}]}]'`)
 
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	for _, want := range []string{
 		"Turn req-1 (task-1, level 0): failed, 1.000 s",
@@ -112,7 +112,7 @@ func TestRecordShowsNoRawEscapeOfASavedValue(t *testing.T) {
 	putFakeAtlas(t, `printf '%s' '[{"format_version": 1, "turn_id": "req\u001b]0;pwned\u0007", "task_id": "t",
  "level": 1, "span": {"started_at": 1, "ended_at": 2}, "summary": {"outcome": "failed"}, "events": []}]'`)
 
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	if strings.Contains(view, "\x1b]0;pwned") {
 		t.Errorf("the view holds the raw escape sequence of the turn ID:\n%q", view)
@@ -125,7 +125,7 @@ func TestRecordShowsNoRawEscapeOfASavedValue(t *testing.T) {
 func TestRecordWithoutAtlasOnPathTellsTheUserToInstallIt(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	if !strings.Contains(view, "/record needs the atlas command on PATH. Install ATLAS") {
 		t.Errorf("the view has no install line:\n%s", view)
@@ -137,7 +137,7 @@ func TestRecordShowsTheErrorLineOfAFailedAtlasRecord(t *testing.T) {
 echo "atlas record: There are no saved sessions in /home/u/.local/share/atlas/sessions." >&2
 exit 1`)
 
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	if !strings.Contains(view, "atlas record: There are no saved sessions in /home/u/.local/share/atlas/sessions.") {
 		t.Errorf("the view has no error line:\n%s", view)
@@ -153,7 +153,7 @@ func TestRecordStopsAtTheTimeLimit(t *testing.T) {
 	t.Cleanup(func() { recordTimeLimit = 10 * time.Second })
 
 	started := time.Now()
-	view := typeRecord(t, "/record")
+	view := typeCommand(t, "/record")
 
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Errorf("/record took %s", elapsed)

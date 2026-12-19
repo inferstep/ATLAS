@@ -37,7 +37,7 @@ graph LR
 
 各サービスは Docker Compose 経由（推奨）でコンテナとして、またはベアメタル上のローカルプロセスとして動作します。GPU を使うのは llama-server だけです。それ以外はすべて CPU 上で動きます。
 
-ターミナルインターフェース **atlas-tui**（Bubbletea）は、リリース 4.0 のエンドポイント用の任意のデバッグツールで、このプロキシのクライアントではありません。エンドポイントの `/events` を読み、ステージとイベントを表示します。チャット機能はありません。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+ターミナルインターフェース **atlas-tui**（Bubbletea）は、リリース 4.0 のエンドポイント用の任意のデバッグツールで、このプロキシのクライアントではありません。エンドポイントの `/events` を読み、ステージとイベントを表示します。`/chat` でテストメッセージを 1 件送信できます（[CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)）。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
 
 ツールコール + V3 パイプラインを使いたいサードパーティクライアントは `/v1/agent` を直接対象にしてください。`/v1/chat/completions` は llama-server へのパススルーです（§3 を参照）。この契約は [API.md](../../reference/API.md) に記載されています。
 

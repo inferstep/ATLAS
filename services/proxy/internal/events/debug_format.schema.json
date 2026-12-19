@@ -45,7 +45,17 @@
       "oneOf": [
         {
           "properties": {
-            "record_type": {"enum": ["request", "stage"]},
+            "record_type": {"const": "request"},
+            "span": {"$ref": "#/$defs/span"},
+            "outcome": {"$ref": "#/$defs/id"},
+            "first_token_ms": {"$ref": "#/$defs/count", "description": "Milliseconds from the start of the request to the first streamed chunk with model text."},
+            "reused_prompt_tokens": {"$ref": "#/$defs/count", "description": "The sum of the engine's timings.cache_n over the generations of the request."}
+          },
+          "required": ["span", "outcome"]
+        },
+        {
+          "properties": {
+            "record_type": {"const": "stage"},
             "span": {"$ref": "#/$defs/span"},
             "outcome": {"$ref": "#/$defs/id"}
           },

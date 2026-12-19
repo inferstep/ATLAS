@@ -64,7 +64,7 @@
 
 ## 🧱 ATLAS の機能
 
-1. **[atlas-tui](../../reference/CLI.md)** - エンドポイント用の任意のデバッグツール（Bubbletea ターミナル UI）。ステージとイベントを表示します。チャット機能はありません。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
+1. **[atlas-tui](../../reference/CLI.md)** - エンドポイント用の任意のデバッグツール（Bubbletea ターミナル UI）。ステージとイベントを表示します。`/chat` でテストメッセージを 1 件送信できます（[CLI.md § Send a test message in the terminal interface](../../reference/CLI.md#send-a-test-message-in-the-terminal-interface)）。手動でビルドして起動します（[CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
    - [ライブパイプライン表示](../../reference/CLI.md#panes) - エンドポイントのステージをペインで監視
    - [スラッシュコマンド](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`、およびモデルに生のリクエストを 1 回送る `/demo`
 

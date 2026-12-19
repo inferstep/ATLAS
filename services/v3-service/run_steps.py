@@ -63,6 +63,9 @@ def _remaining_budget_ms(start: float, cap_ms: Optional[float] = None) -> Option
 # self-tests, 12 for PlanSearch, 5 for DivSampling, 6 for repair), plus 15 for
 # 3 parallel calls of 5 attempts each.
 START_LIMITS = {"model_calls": 40, "candidates": 6, "repairs": 2}
+# The most candidates of one round of a counted run, and the count of a hard
+# first reply. The supplied first reply is one.
+ROUND_CANDIDATES = 3
 
 
 # --- The steps of a pipeline run ---------------------------------------------
@@ -542,16 +545,16 @@ def _first_reply_is_hard(ctx, probe):
 
 
 def _allocate(ctx, probe, diagnostic_total_candidates):
-    """Phase 2: k and the thinking tier from the CxGx gate, on the probe's
-    Lens scores and the clock; a diagnostic floor may raise k. Returns
-    (k, budget_tier, bf_tier)."""
+    """Phase 2: k and the thinking tier. A counted request (first_reply)
+    gets k 3 for a hard first reply and k 1 for another one. A 3.x request
+    gets them from the CxGx gate, on the probe's Lens scores and the clock.
+    A diagnostic floor may raise k. Returns (k, budget_tier, bf_tier)."""
     check_client, emit, llm = ctx.check_client, ctx.emit, ctx.llm
     probe_energy_norm, probe_cx_calibrated, probe_scores = probe.energy_norm, probe.cx_calibrated, probe.scores
-    # ===== PHASE 2: CxGx K ALLOCATION =====
-    # The probe failed verification, so this task is not trivial: C(x)
-    # picks a base tier, G(x) escalates it, and the gate never gives less
-    # than its k=3 floor. Only a first reply that is not hard skips the gate:
-    # it gets k=1.
+    # ===== PHASE 2: K ALLOCATION =====
+    # A 3.x request: the probe failed verification, so this task is not
+    # trivial. C(x) picks a base tier, G(x) escalates it, and the gate never
+    # gives less than its k=3 floor.
     #
     # On the live path the proxy's V3 bridge abandons this call at its
     # cap (ATLAS_V3_TIMEOUT, default 300s, and at most half the session's
@@ -568,12 +571,17 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
         alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
                                      base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
                                      reason="switched off")
-    elif ctx.first_reply is not None and not _first_reply_is_hard(ctx, probe):
+    elif ctx.limits is not None and _first_reply_is_hard(ctx, probe):
+        # The approved rule of a counted request: a hard answer gets 3 candidates.
+        alloc = cxgx_gate.Allocation(k=ROUND_CANDIDATES, tier="standard",
+                                     base_tier="standard", gx_escalation=0,
+                                     reason="the first reply is hard")
+    elif ctx.limits is not None:
         # The first reply passes each check that can remove it, and no candidate
         # of this request has a score. The selection then takes the lowest
         # index, which is the first reply, whatever V3 generates.
-        alloc = cxgx_gate.Allocation(k=1, tier=cxgx_gate.FLOOR_TIER,
-                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
+        alloc = cxgx_gate.Allocation(k=1, tier="standard",
+                                     base_tier="standard", gx_escalation=0,
                                      reason="the first reply is not hard")
     else:
         alloc = cxgx_gate.allocate(
@@ -639,8 +647,18 @@ def _out_of_budget(ctx, reserve_ms: Optional[float] = None) -> bool:
     return left < reserve_ms
 
 
+def _rank_key(ctx):
+    """The sort key of the pool. A counted request (first_reply or turn)
+    takes the order of creation, the lowest index first. A 3.x request
+    takes the Lens order: the lowest energy first, then unscored by index."""
+    if ctx.limits is not None:
+        return lambda c: c["index"]
+    return energy_rank_key
+
+
 def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
-    """Hand back the best candidate found so far.
+    """Hand back the best candidate found so far: the first passing
+    candidate in the order of _rank_key.
 
     V3 is an anytime algorithm: the refinement loop is budget-gated, so it
     expands to fill the budget rather than converging early, and the clock
@@ -665,7 +683,7 @@ def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
     passing = _without_retypings([c for c in pool if c.get("passed")], emit)
     chosen = None
     if passing:
-        passing.sort(key=energy_rank_key)
+        passing.sort(key=_rank_key(ctx))
         chosen = passing[0]
         result["passed"] = True
         if chosen.get("incumbent"):
@@ -732,9 +750,10 @@ def _seed_with_probe(candidates, probe, probe_result):
 
 
 def _test_pool(ctx, run_pool, verified_sandbox, _task):
-    """Sandbox-test every pool member, easiest first, and give each its
-    contract record. The incumbent and a candidate already verified keep
-    their verdict. Returns (pool_members, passing)."""
+    """Sandbox-test every pool member in the order of _rank_key (for a 3.x
+    request, easiest first), and give each its contract record. The
+    incumbent and a candidate already verified keep their verdict. Returns
+    (pool_members, passing)."""
     emit, check_client, capture, file_path = ctx.emit, ctx.check_client, ctx.capture, ctx.file_path
     candidates, probe_code = run_pool.candidates, run_pool.probe_code
     # ===== SANDBOX TESTING =====
@@ -743,10 +762,11 @@ def _test_pool(ctx, run_pool, verified_sandbox, _task):
     pool_members = run_pool.members()
     emit("sandbox_test", f"Testing {len(pool_members)} candidates...",
          candidates=len(pool_members))
-    # Sort by energy (easy first) for early-exit potential; an
-    # unscored candidate has no energy and goes last.
-    candidates.sort(key=energy_rank_key)
-    pool_members.sort(key=energy_rank_key)
+    # A 3.x request sorts by energy (easy first) for early-exit potential;
+    # an unscored candidate has no energy and goes last. A counted request
+    # keeps the order of creation.
+    candidates.sort(key=_rank_key(ctx))
+    pool_members.sort(key=_rank_key(ctx))
 
     passing = []
     for c in pool_members:
@@ -834,10 +854,12 @@ def _agree_by_consensus(ctx, passing, pool_members, self_tests):
 
 
 def _select(ctx, passing):
-    """Candidate selection. The Lens picks the lowest-energy candidate that
-    passed (or agrees, by consensus); contract selection over the records is
-    what the evidence envelope reports. Returns the finished run, or None
-    when no candidate is selectable."""
+    """Candidate selection among the candidates that passed (or agree, by
+    consensus). A counted request takes the lowest index, the order of
+    creation. For a 3.x request the Lens picks the lowest-energy candidate.
+    Contract selection over the records is what the evidence envelope
+    reports. Returns the finished run, or None when no candidate is
+    selectable."""
     emit, capture, result = ctx.emit, ctx.capture, ctx.result
     # ===== CANDIDATE SELECTION =====
     # Lens selection: minimum C(x) energy among the passing candidates.
@@ -856,7 +878,10 @@ def _select(ctx, passing):
                           bool(c["passed"] or c.get("consensus")))
             for c in passing
         ]
-        selected = select_candidate(ci_list, strategy="lens")
+        if ctx.limits is not None:
+            selected = min(ci_list, key=lambda c: c.index)
+        else:
+            selected = select_candidate(ci_list, strategy="lens")
 
         _select_by_contract(passing, selected, result, capture)
 
@@ -931,15 +956,16 @@ def _enter_repair(ctx, run_pool, task_type):
                  strategy="repair", task_type=task_type)
             return _finish_with_best(
                 ctx, run_pool, "interactive task: baseline meets the compile bar, repair skipped")
-    failing = len(_failing_candidates(run_pool))
+    failing = len(_failing_candidates(ctx, run_pool))
     emit("phase3", f"{failing} checked candidate(s) failed — entering repair phase...",
          failing=failing)
     return None
 
 
-def _failing_candidates(run_pool):
-    """Every pool member that a check ran on and that did not pass, easiest
-    first, as the FailingCandidate list repair works on."""
+def _failing_candidates(ctx, run_pool):
+    """Every pool member that a check ran on and that did not pass, in the
+    order of _rank_key (for a 3.x request, easiest first), as the
+    FailingCandidate list repair works on."""
     failing = [
         FailingCandidate(
             index=c["index"], code=c["code"],
@@ -948,7 +974,7 @@ def _failing_candidates(run_pool):
         # The incumbent too: the caller's own file is a candidate, and
         # when it fails, it is the likeliest one to repair. A member with
         # no contract record was never checked, so it has no error to repair.
-        for c in sorted(run_pool.members(), key=energy_rank_key)
+        for c in sorted(run_pool.members(), key=_rank_key(ctx))
         if "contract_record" in c and not c.get("passed")
     ]
     return failing

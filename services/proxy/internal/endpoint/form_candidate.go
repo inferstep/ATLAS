@@ -62,6 +62,7 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	var reply struct {
 		Choices []openai.Choice
 		Usage   openai.ReportedUsage
+		Timings openai.Timings
 	}
 	if json.Unmarshal(c.complete, &reply) != nil || len(reply.Choices) != 1 || reply.Choices[0].FinishReason == "" {
 		return c, errors.New("expected one finished engine reply")
@@ -70,6 +71,7 @@ func readCandidate(ctx context.Context, resp *http.Response, stream bool, reason
 	c.message = choice.Message
 	c.selected.FinishReason = choice.FinishReason
 	c.selected.SetUsage(reply.Usage)
+	c.selected.CachedTokens = reply.Timings.CacheN
 	c.loop = loops.CheckReply(c.message)
 	return c, nil
 }

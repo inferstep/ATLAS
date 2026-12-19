@@ -9,7 +9,6 @@ V3 runs no code of these requests: its check is the parse check. In the
 `no_parse` flow the engine writes Python that does not parse, so no
 generated candidate passes.
 """
-import dataclasses
 import json
 import socket
 import threading
@@ -23,7 +22,7 @@ import pytest
 
 import adapters
 import main
-from stages import cxgx_gate
+import pipeline
 import test_stage_switches
 from test_turn_stage import FIXED_PY, NO_PARSE_PY
 
@@ -278,8 +277,13 @@ def test_the_last_call_goes_to_the_first_plan(flow, delay):
 ], ids=["start values", "3 candidates", "sandbox_selection off", "candidates turn"])
 def test_a_round_has_at_most_3_candidates(no_parse, monkeypatch, body, candidates_tested, rounds):
     flow = no_parse
-    allocate = cxgx_gate.allocate
-    monkeypatch.setattr(cxgx_gate, "allocate", lambda **kwargs: dataclasses.replace(allocate(**kwargs), k=8))
+    allocate = pipeline._allocate
+
+    def allocate_8(ctx, probe, diagnostic_total_candidates):
+        k, budget_tier, bf_tier = allocate(ctx, probe, diagnostic_total_candidates)
+        return 8, budget_tier, bf_tier
+
+    monkeypatch.setattr(pipeline, "_allocate", allocate_8)
 
     frames = post_generate(flow.url, body)
 

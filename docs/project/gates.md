@@ -119,7 +119,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 11 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 12 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -137,7 +137,7 @@ job on this list that does not start gives no red:
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
 | `checks ran` | Fails when a workflow did not start, a job with no condition was skipped or cancelled, or a required check was skipped | It waits for every other job, so as a required check it would be the last job of every merge, and a fault in GitHub's own answers would hold a merge (seen on 2026-10-13). |
 | `replay (proxy)` | The proxy, built from the change, does on each recorded session what the recording says. The test step runs only when the change touches the reference client. See "The reference-client suites" | The branch rules do not require this job. |
-| `smoke result` | For a pull request that changes text that every request to the model carries: red until the development server wrote the green status `server/smoke` on the head commit. See [below](#a-change-to-text-that-the-model-reads) | It reads a status that the development server writes, and that server is best effort: a merge must not wait on it. |
+| `smoke result` | For a pull request that changes text that every request to the model carries: red until the development server wrote the green status `server/smoke` on the head commit. The server makes no smoke run now, so such a pull request gives the line for a server that is not available. See [below](#a-change-to-text-that-the-model-reads) | It reads a status that the development server writes, and that server is best effort: a merge must not wait on it. |
 | `fix tests (fail without the fix)` | For a pull request with the type `fix`: runs the tests it adds or changes on the base's code and on the pull request, and names each test that passes without the fix | It runs only on a pull request of the type `fix`, and does not start in the merge queue. |
 | `integrity check` | Reads the change for weakened checks: removed or skipped tests, new suppressions, changes to the files that configure checks, new documents | What it finds are things for a maintainer to confirm, not faults; a form that fails only on "needs action" is not built. |
 | `sonar scan`, `SonarCloud Code Analysis` | The SonarQube Cloud analysis, and Sonar's verdict on the new code | Report only, by the maintainers' decision of 2026-10-06. |
@@ -625,11 +625,13 @@ and a changed recording marks such a pull request. Two things follow:
   the text in its situation. The recording is the proof, and no smoke run is
   asked for.
 
-The smoke run is three fixed tasks of the driver, once each, with a real
-model, on the development server. A maintainer reads the whole change and
-pushes the head commit to a branch `smoke/<name>`; nothing on GitHub starts
-the run. The server finds the branch, makes the run, and writes its result
-on that commit as the status `server/smoke`.
+The smoke run was three fixed tasks of the driver, once each, with a real
+model, on the development server. The server makes no smoke run now, and it
+writes no status `server/smoke`. So such a pull request gives the line for a
+server that is not available (below), and a maintainer reads the whole
+change before the merge. No night tries the changed text: the nightly run
+starts only the model server. The rules of the job below stay until the job
+is deleted.
 
 - The job is green when the newest `server/smoke` status of the server on
   the head commit is green.
@@ -662,8 +664,9 @@ What the result says, and what it does not say:
 - No text is changed to make the smoke pass. After two red smoke runs the
   change stops and is thought over.
 - When the server is not available, the pull request says so in one line.
-  The change is then not tried with a real model before it merges; the
-  first nightly run after the server is back covers it. The replay tests
+  The change is then not tried with a real model before it merges. The
+  line says that the first nightly run covers it, but no night tries the
+  changed text now. The replay tests
   are no check of such a change: its recordings are written again from the
   new text, so they pass. The line, with the mark of the text:
   `No smoke run: the server is not available. Not tried with a real model; the first nightly run after the server is back covers this text (text <mark>).`
@@ -704,7 +707,7 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox.py` | 41 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_java_kotlin.py` | 24 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
-| `tests/infrastructure/test_tui_render.py` | 7 | the built TUI | the job `proxy and TUI tests (no model)` |
+| `tests/infrastructure/test_tui_render.py` | 8 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_control_plane.py` | 5 | a running 3.x proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
@@ -714,7 +717,7 @@ in one place.
 | `tests/infrastructure/test_v3_connections.py` | 10 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 155 tests in 12 files: 83 for the sandbox, 11 for the TUI, 5 for
+- That is 156 tests in 12 files: 83 for the sandbox, 12 for the TUI, 5 for
   the 3.x proxy, 37 for the model, 18 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
@@ -746,10 +749,12 @@ in one place.
   the 83 against it. The languages are in the image. No test asks the
   runner for `javac`, `kotlinc`, `ruby` or `php`: a sandbox that cannot run
   a language fails its tests.
-- `proxy and TUI tests (no model)` builds the TUI from the change. The 11
-  TUI tests read the TUI's own screen in a terminal. Ten of them build the
+- `proxy and TUI tests (no model)` builds the TUI from the change. The 12
+  TUI tests read the TUI's own screen in a terminal. The test without a key
+  and the test of `/record` start no endpoint. The other TUI tests build the
   endpoint from the change and start it with a fake engine. The test of
-  `/record` runs the real `atlas record` of the change on one saved turn. When the change touches the
+  `/record` runs the real `atlas record` of the change on one saved turn. The test of `/chat` runs the
+  real `atlas chat` and `atlas record` of the change against the endpoint. When the change touches the
   reference client, the job also builds the 3.x proxy, starts it with no
   service behind it and runs the 5 that ask its own answers. None needs a
   model.
@@ -850,70 +855,58 @@ it off (the timer is disabled).
 Each night it:
 
 1. takes the head of `dev`. When that changes the script itself or one of
-   the six files it loads (`scripts/tests_counted.py`, the judge,
+   the five files it loads (`scripts/tests_counted.py`, the judge,
    `scripts/nightly_images.py`, the images, `scripts/nightly_statuses.py`,
-   the sending of the statuses, `scripts/nightly_trend.py`, the
-   comparison of the nights, `scripts/nightly_clients.py`, the live client
-   check, and `scripts/server/atlas_queue.py`, the queue whose lock is the
-   lock of the card), the new copy does the run, so a repair of one of them
-   acts in the night after its merge;
+   the sending of the statuses, `scripts/nightly_clients.py`, the live
+   client check, and `scripts/server/atlas_queue.py`, the queue whose lock
+   is the lock of the card), the new copy does the run, so a repair of one
+   of them acts in the night after its merge;
 2. stops a stack of its own name that an earlier run left: a run that was
    killed leaves its stack, and Docker starts that stack again. Then it
-   reads the settings of the server (the name of the model, the folder of
-   the lens's files, and no token file). A wrong one ends the night here,
-   before any image, with the line to fix. The stop of a left stack comes
-   first, as it needs only the name of the model;
-3. takes the `dev` images of the registry under names of its own. It reads
-   the digest of each `<image>:dev` from the registry with no pull, pulls
-   the image by that digest, and names it
-   `localhost/atlas-nightly/<image>:night`. No tag of the server moves, so a
-   usual stack on the same machine keeps its own `:dev` images. Then the run
-   compares the commit that each image was built from
+   reads the settings of the server (the name of the model, and no token
+   file). A wrong one ends the night here, before any image, with the line
+   to fix. The stop of a left stack comes first, as it needs only the name
+   of the model;
+3. takes two `dev` images of the registry under names of its own:
+   `atlas-llama`, the model server, and `atlas-proxy`, the endpoint that
+   the live client check starts. It reads the digest of each `<image>:dev`
+   from the registry with no pull, pulls the image by that digest, and
+   names it `localhost/atlas-nightly/<image>:night`. No tag of the server
+   moves, so a usual stack on the same machine keeps its own `:dev`
+   images. Then the run compares the commit that each image was built from
    with the head. The images of a push come some minutes after it, so the
    run looks again every two minutes, for up to twenty, and takes the head
    again each time;
 4. takes the lock of the graphics card, and reads what the card holds;
-5. starts a stack under the name `atlas-nightly`, on loopback ports of its
-   own, so that it stands beside a stack on the usual ports, and asks the
-   services whether they are whole;
-6. runs the driver `scripts/eval/e2e-reliability.py` with three fixed small
-   tasks, once each, and keeps the seconds and the tokens of each. Before
-   each task, the driver waits up to 60 s for the stack to say that it is
-   ready, and keeps the wait in its result (`ready_wait_s`);
-7. runs the tests that need a real model, and judges pytest's result file
+5. starts a stack under the name `atlas-nightly` with the model server
+   only, on a loopback port of its own, so that it stands beside a stack on
+   the usual ports. The run names that one service to `docker compose up`
+   and gives no profile;
+6. runs the tests that need a real model, and judges pytest's result file
    with the judge of such runs: all 37 of them are to be collected and to
-   pass, and none is to be skipped;
-8. asks the services again, and writes one report: the commit, the digest
-   of each image, what the services said, the seconds and the tokens of
-   each task, the tests collected, passed, failed and skipped, and the
-   trend (see "The trend" below);
-9. keeps the last 200 lines of each service's log in its report folder
-   (`<service>.log`), and stops its stack; both also when a step failed or
-   the time ran out. A log that cannot be had is one line of the report
+   pass, and none is to be skipped. Then it writes one report: the commit,
+   the digest of each image, and the tests collected, passed, failed and
+   skipped;
+7. keeps the last 200 lines of the model server's log in its report folder
+   (`llama-server.log`), and stops its stack; both also when a step failed
+   or the time ran out. A log that cannot be had is one line of the report
    (`logs_not_saved`) and changes neither the result nor the exit status;
-10. runs the live client check under the same lock (see "The live client
-    check" below).
+8. runs the live client check under the same lock (see "The live client
+   check" below).
 
 Steps 1 to 3 need no card. They come before the lock, and the time limit of
-60 minutes does not count them. Step 10 has a time limit of its own. A task of
-step 6 has a time limit of 11 minutes, longer than the 10 minutes after which
-the stack ends a session itself, so the stack ends a slow session and the
-driver does not cut it.
+60 minutes does not count them. Step 8 has a time limit of its own.
 
 The first line of the report is its result:
 
 | Result | When |
 |---|---|
 | `passed` | No fault below was found |
-| `failed: ...` | A step did not end, the time limit was reached, a service was not whole after the start or at the end, the driver found a defect of the harness, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), the stack could not be stopped, or none of the three tasks was done (`failed: none of the three tasks was done`) |
-| `not run: the card was in use` | Another run held the lock of the graphics card, for a night also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
+| `failed: ...` | A step did not end, the time limit was reached, the model server was not healthy after the start, a test failed, a test was skipped, the tests collected were not 37 (a missing package skips whole files without another sign), or the stack could not be stopped |
+| `not run: the card was in use` | Another run held the lock of the graphics card, also after the wait for it to give way; then the result names that run, and a later look of the night's hour starts the night again. Or a process computed on the card; then the result gives how many processes and how much memory |
 | `not run: the images are not of the head of the branch yet` | After the wait an image was still not built from the head of `dev`. Nothing more is done: the numbers would be those of another commit |
-| `not run: too little room for ...` | Before a pull or a build, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled or built, and no stack is started |
+| `not run: too little room for ...` | Before a pull, Docker's disk had less free room than that step needs with the reserve after it. Nothing more is pulled, and no stack is started |
 
-- A task whose change did not land is in the report and does not fail the
-  run. A run fails when none of the three tasks was done; one or two failed
-  tasks do not fail it. That number moves with the model and with chance;
-  one night says little.
 - A skipped test fails the night, and the result gives the reasons. A
   skipped test counts as collected, so the number 37 does not show it. One
   of the tests compares the served model with the name in
@@ -926,15 +919,7 @@ The first line of the report is its result:
   the 37 tests collected, none failed and none skipped. A night that is
   `not run`, and a night with no report (the server was off), counts
   neither as passed nor as failed. At most one run counts for a night: the
-  first one whose result is not `not run`. The trend (see "The trend"
-  below) counts nights in the same way.
-- Whole: the health check of the lens in the compose file asks whether the
-  process serves, so a stack can be healthy for Docker with a lens that
-  cannot score. The run asks the proxy's `/ready` (the model server, the
-  lens, the sandbox, v3-service) and the lens's own `/ready`, each inside
-  its container. The lens's `/health` goes into the report for the reader:
-  whether its self test passed and whether it has its calibration. A lens
-  with no calibration scores, and does not fail the run.
+  first one whose result is not `not run`.
 - The run takes a lock file before it uses the graphics card: the lock of
   the server's queue of heavy runs, `~/atlas-queue/lock`
   (`scripts/server/atlas_queue.py`). So a queued job and the run never hold
@@ -942,24 +927,22 @@ The first line of the report is its result:
   queue's own nightly does: a job that yields stops. The night's request
   keeps back development jobs only. A development job that sees the request
   waits before it tries the lock. These runs do not read the night's
-  request: a queued smoke run, a smoke run of one commit, and a run that
-  takes the lock with flock. Any of them can take a freed lock first. The
-  night waits for the lock until one deadline. The `--yield-wait-minutes`
-  option sets the wait limit. Its default is 20 minutes. The deadline counts
-  from the start of the original wait. If another run takes the lock first,
-  the night keeps waiting until that deadline. The night never stops a job
-  itself; after the wait it is not run, and the result names the holder from
-  the queue's note. The next
-  look of the night's hour starts the night again. A smoke run of one
-  commit does not wait. A run of another kind that needs the card goes
-  through that queue, or takes the same file:
+  request: a queued smoke run, and a run that takes the lock with flock.
+  Either of them can take a freed lock first. The night waits for the lock
+  until one deadline. The `--yield-wait-minutes` option sets the wait limit.
+  Its default is 20 minutes. The deadline counts from the start of the
+  original wait. If another run takes the lock first, the night keeps
+  waiting until that deadline. The night never stops a job itself; after the
+  wait it is not run, and the result names the holder from the queue's note.
+  The next look of the night's hour starts the night again. A run of another
+  kind that needs the card goes through that queue, or takes the same file:
   `flock ~/atlas-queue/lock <command>`. The timer starts the run directly,
-  not through the queue. A night or a smoke run of one commit that is itself
-  the command of the queued job that holds the lock uses the card under that
-  lock: it asks no job to yield, and its report has the line `card_lock`
-  with the job's name from the note. The run checks this with the queue's
-  note: the note has to name the run's own process group, and the leader of
-  that group has to run the noted command.
+  not through the queue. A night that is itself the command of the queued
+  job that holds the lock uses the card under that lock: it asks no job to
+  yield, and its report has the line `card_lock` with the job's name from
+  the note. The run checks this with the queue's note: the note has to name
+  the run's own process group, and the leader of that group has to run the
+  noted command.
   A stack that simply runs takes no lock, so
   the run also asks `nvidia-smi` which processes compute on the card. Where
   that tool is missing, the report says that the card was not read.
@@ -971,14 +954,14 @@ The first line of the report is its result:
   ~/atlas-nightly/venv/bin/python ~/atlas-nightly/tree/scripts/nightly_run.py
   --dir ~/atlas-nightly --python ~/atlas-nightly/venv/bin/python`.
 - Only one run of a folder goes at a time.
-- The stack of the run has no service token: the driver and the tests above
-  send none. A user's install has a token when `atlas init` was run.
+- The stack of the run has no service token: the tests above send none. A
+  user's install has a token when `atlas init` was run.
 - The run writes only inside its own folder, and it stops and removes only
   the containers of its own compose project.
 
 What a run keeps on disk:
 
-- On Docker's disk: one set of the five images, under the run's own names.
+- On Docker's disk: one set of the two images, under the run's own names.
   When the registry has another image for a service, the run removes its
   last one before it pulls the new one. It removes by the two names that
   the run itself gave that image, its own name and the name by digest that
@@ -992,35 +975,26 @@ What a run keeps on disk:
   has, and leaves the name by digest alone while a tag of the same
   repository is among them. The name stays written down, and a later run
   removes it when no such tag names the image any more.
-- An image that a smoke run builds is removed at the end of that run. The
-  build cache that such a build leaves is not removed: it cannot be told
-  from the cache of another build on the machine. `docker builder prune`
-  removes it, by hand.
-- In the folder of the run: one folder for each run under `reports/`, one
-  small file for each status, and the workspace of the last session. A
-  smoke run that builds keeps its copy of the commit's build folders in its
-  report folder. Nothing removes an old report folder.
+- In the folder of the run: one folder for each run under `reports/`, and
+  one small file for each status. Nothing removes an old report folder.
 
 ### The result on GitHub
 
-A run puts its result on GitHub as a status of the commit that ran:
-`server/nightly` on the head of `dev` that the night ran, and `server/smoke`
-on the commit of a smoke run. A night also puts two more statuses on the
-same commit: its trend as `server/trend` (see "The trend" below), and the
-live client check as `server/clients` (see "The live client check" below).
+A night puts its result on GitHub as the status `server/nightly` on the head
+of `dev` that it ran. It also puts the result of the live client check on
+the same commit, as `server/clients` (see "The live client check" below).
 
 | Result of the run | Status |
 |---|---|
-| `passed`, with no harness defect in the three sessions and, for a night, each of its 37 tests passed, none failed and none skipped | Green |
+| `passed`: each of the 37 tests passed, none failed and none skipped | Green |
 | `failed: ...` | Red |
 | `not run: ...` | None |
 
 - The text of a status has fixed words and numbers only: `passed` or
   `failed`; `started` with the start time of the run in UTC, in the form
-  `2026-10-08T08:00:03Z`; the number of sessions with no harness defect;
-  and the numbers of the tests, or the mark of the text. It has no path, no
-  name of a machine, and nothing that a tool, a test or the model wrote. It
-  has no link.
+  `2026-10-08T08:00:03Z`; and the numbers of the tests, or the step in which
+  the night ended. It has no path, no name of a machine, and nothing that a
+  tool, a test or the model wrote. It has no link.
 - No required check has a name that starts with `server/`. The server is
   one machine that is not always on, so a night with no status counts
   neither way.
@@ -1047,52 +1021,6 @@ live client check as `server/clients` (see "The live client check" below).
   of the run, and nobody else can write into it. A file in it is sent only
   then, and only when the file itself is the run's own.
 
-### The trend
-
-A night also compares the seconds and the tokens of each task with the
-nights before it (`scripts/nightly_trend.py`). One slow night says little,
-because the model and chance move these numbers. So only a change that
-stays counts.
-
-- The tokens of a task are the proxy's count for its session: the largest
-  `total_tokens` of the session's `llm_call_end` events. That number grows
-  over a turn, and each task is one turn. The tokens of v3-service are not
-  in this count.
-- The nights are counted as "Counting nights" above says. A task whose
-  session had a harness defect gives no value for that night. A value of 0
-  counts: a session with no call of the model has 0 tokens.
-- For each task and each measure, the run takes the median of the 7
-  counted nights before the last 3 nights. Then it divides the value of
-  each of the last 3 nights by that median, to 2 decimals.
-- A change stayed when all 3 values are more than 1.5 times the median,
-  or all 3 are less than the median divided by 1.5. This rule uses the
-  values, not the rounded ratios. With a median of 0, each value above 0 is
-  a rise, and the report gives no ratios.
-- A median needs the values of at least 5 nights. With fewer, the report
-  says `too few nights` for that task and measure.
-- The report of each night has a part `trend` with the median and the
-  ratios of each task and measure. These limits are a start: the reports
-  keep the ratios, so that the limits can be set from the data later.
-
-The night puts its trend on its commit as a second status, `server/trend`:
-
-| Trend | Status |
-|---|---|
-| A change stayed for a task and a measure | Red |
-| No change stayed | Green |
-| Too few nights for each task and measure, or the run is not the counted run of its night | None |
-
-- The first `server/trend` can come on the 8th counted night: 5 nights for
-  the median, then the last 3.
-- The text of the status has fixed words, the start time of the night,
-  and the first change that stayed with the ratio of this night, as in
-  `a change stayed; started 2026-10-08T08:00:03Z; offbyone seconds: 3 times
-  the median`. After a median of 0, the text says `more than a median of
-  0` in place of the ratio. The report has the others.
-- The trend changes neither the result of the night, nor its exit status,
-  nor its `server/nightly` status. A smoke run gets no trend.
-- The status is kept and sent as the other statuses are.
-
 ### The timer
 
 A timer on the server starts the script with `--tick`, every 15 minutes.
@@ -1102,14 +1030,11 @@ give that one look, not several. The server only calls out: it has no open port,
 this. One look:
 
 1. sends each status that waits;
-2. starts nothing when Docker's disk has too little free room, and no
-   smoke run when the graphics card is in use;
+2. starts nothing when Docker's disk has too little free room;
 3. runs the night, when the hour of the night has come (`--night-hour`, in
    UTC) and no night was started that day. A night whose lock of the card
    stayed held does not count: a later look of the hour starts it again;
-4. or else runs the tip of one branch `smoke/<name>` that has no result
-   yet;
-5. or else does nothing, and leaves no report.
+4. or else does nothing, and leaves no report.
 
 - The room: a look that would start a run first reads the free room of
   Docker's disk, at Docker's own folder and at the folder of containerd.
@@ -1122,77 +1047,35 @@ this. One look:
     what the containers of the stack write and for an image that grew. It
     is a choice, not a measure.
   - `--first-set-gb`, 17 GB when it is not given, on top of the reserve,
-    while Docker has not an image under each of the run's five own names.
-    The look asks Docker that with one question. The measure: the five
-    images were 4.18 GB compressed in the registry and 12.9 GB unpacked
-    when this was written, and the image store of containerd keeps both. A
-    server that has some of their layers already needs less. Compare the
-    layers of the registry's images with the layers of the images on the
-    server, and give the smaller number as `--first-set-gb` in the
-    server's copy of the unit.
-- The run reads the free room again before each pull, and before each
-  build of a smoke run. When the room of that step and the reserve after it
-  are not there, the run ends `not run: too little room for <the step>
-  (<n> GB free, <m> GB needed)`. Nothing more is pulled or built, and no
-  stack is started. The usual stack is started again as after any run.
+    while Docker has not an image under each of the run's two own names.
+    The look asks Docker that with one question. The number was measured
+    for a larger set of images, and it stays as a margin: the image store
+    of containerd keeps each image compressed and unpacked. A server that
+    has some of their layers already needs less. Compare the layers of the
+    registry's images with the layers of the images on the server, and
+    give the smaller number as `--first-set-gb` in the server's copy of the
+    unit.
+- The run reads the free room again before each pull. When the room of
+  that pull and the reserve after it are not there, the run ends `not run:
+  too little room for <the step> (<n> GB free, <m> GB needed)`. Nothing
+  more is pulled, and no stack is started. The usual stack is started
+  again as after any run.
   - The room of a pull: the run reads the layers of the image from the
     registry, with no pull, and counts those that no image on the server
     has yet. A layer counts as there only together with every layer under
     it. The registry gives the compressed size only. On disk a layer is
     given 4.1 times that, for the compressed and the unpacked layer
-    together. The measure: the five images took 17.1 GB on disk for 4.18 GB
-    compressed when this was written. One image alone took between 3.3 and
-    6.3 times its compressed size; the reserve is for that difference.
-  - The room of a build: that of the finished image as the registry has
-    it for the service, with no layer counted as there. What a build
-    writes cannot be known before it. It can be more than its finished
-    image: the images that the build starts from, and its cache. The
-    reserve is for that.
+    together. One image alone took between 3.3 and 6.3 times its
+    compressed size; the reserve is for that difference.
   - The room is read after the last image of the service was removed: the
     removal frees room, and it can take away layers that the new image
     has too. So when a pull is refused, that last image is gone, and the
     next look wants the room of a first set again.
 - The report of a run says the free room on Docker's disk before the run
   and after it, in GB (`free_gb_before`, `free_gb_after`).
-- A tip has a result when the app wrote a `server/smoke` status on it. The
-  look compares the id of the account that wrote the status
-  (`--status-writer`), not a name: a status of that name by another account
-  changes nothing. A tip also has a result when the folder of the run holds
-  a run for it that made a status, or that did not take place for a reason
-  of the commit itself.
-- Before a tip runs, the look asks GitHub which account moved the branch to
-  that commit. The tip runs only when that is a person on the list of the
-  server (`--smoke-by`). Else nothing runs, one line says so, and no status
-  is written. This guard does not rest on the rules of the repository.
-- The timer runs only the repository's own code by itself. The look knows
-  who pushed a branch, not whose code the commit is. So it also asks GitHub
-  for the pull requests of the commit, and the tip runs only when it is the
-  head of an open pull request from a branch of this repository. A pull
-  request from a `smoke/` branch does not count: a person can push
-  another's commit there. The head of a pull request from another
-  repository, a commit with no pull request and the head of a closed one
-  are not run by the timer; one line says so, and no status is written.
-- The timer starts a smoke run only in the hours for smoke runs
-  (`--smoke-hours`, in UTC, as in `22-23,0-5`). With no such hours given it
-  starts none. Outside them the look does not look for a smoke branch, and
-  says so; a branch that is there waits. The
-  night has its own hour. The unit names the hours 6 and 7. The hours are
-  in UTC, so against a local clock they move by one hour when that clock
-  changes between summer time and winter time; the setting is one argument
-  of the unit.
-- A look that finds the lock of the card held starts no smoke run. It
-  starts a night all the same: the night's run asks the holder to give way.
-- A look that finds a process on the card that holds no lock starts
-  nothing, and the looks of the 60 minutes after it start nothing either.
-  So the usual stack is not stopped and started at every look while
-  something else holds the card. A look for a night does not read the
-  card: the night's run does, after the images, and a process there leaves
-  the night not run.
-- The name after `smoke/` is one part of letters, digits, `.`, `_` and `-`.
-- `--smokes-a-day` bounds how many smoke runs the looks start in one day.
-  Without it the bound is 6.
-- The looks at GitHub need no key. GitHub answers 60 such calls an hour from
-  one address. A look that gets no answer starts no smoke run.
+- A look does not read the card: the night's run does, after the images. A
+  process there leaves the night not run. A lock that stays held leaves it
+  not run too, and a later look of the hour starts it again.
 - `--tick --look` says what is due and starts nothing. Its status is 0 when
   a run is due and 3 when none is. A server whose usual stack holds the card
   asks this first, and stops that stack only when a run is due.
@@ -1217,71 +1100,7 @@ this. One look:
 - The unit has no condition and gives nothing through the environment. The
   path of the key is an argument of the script.
 
-### The smoke run of one commit
-
-`scripts/nightly_run.py --dir <folder> --commit <full id>` runs the three
-sessions for one commit of a branch, with a real model, and nothing else. It
-is for a pull request that changes text which every request carries. A look
-of the timer starts it for the tip of a `smoke/` branch, or a maintainer
-starts it by hand on the development server. It takes the same locks as a
-night and gives the same "not run" answers, each with status 0.
-
-- It takes only what a maintainer has pushed under the name `smoke/`: the
-  commit has to be the tip of a branch `smoke/<name>` of this repository.
-  To try a commit, a maintainer reads the whole change and pushes exactly
-  that commit: `git push origin <commit>:refs/heads/smoke/<name>`. For the
-  head of an open pull request from a branch of this repository, the timer
-  then makes the run. The head of a pull request from outside is not run by
-  the timer: a maintainer who has read the whole change starts that run by
-  hand, with `--commit`. The run fetches the `smoke/` branches and no other
-  name.
-- Why not any commit of the repository: the run builds and starts what the
-  commit holds, with Docker, and a user that can use Docker can do on that
-  machine what its administrator can. The address of the repository gives
-  the head of a pull request from outside to a fetch by its id, so a fetch
-  that works shows nothing. And a branch of another name can be one that a
-  program pushes, with a change that no maintainer has read.
-- A rule of the repository holds the names under `smoke/` too: only the
-  organization's admins and the `maintainers` team create, push or delete
-  such a branch, and no app is on its list (`scripts/setup/rulesets.sh`).
-  The look's own guard stays as it is and does not rest on that rule.
-- The tip, and not a commit further down the branch: one push stands for
-  one commit. No workflow starts on a push to a `smoke/` branch, and a test
-  holds that. The run deletes nothing on GitHub; its output gives the
-  command that removes the branch.
-- The commit has to stand on the head of `dev`. Then what differs from `dev`
-  is what the pull request changes. Else the answer is "not run", and the
-  way is to update the branch.
-- No file of the commit runs on the server itself. The tree of the run stays
-  at the head of `dev`. The script of the run, the driver and its modules,
-  the compose files, the script that makes the mark, the model server's
-  folder and the files that the stack mounts are those of `dev`. A commit
-  that changes one of them is "not run", and the result names the file: the
-  run would use the copy of `dev` under the name of the commit.
-- It builds the image of each service whose build folder the commit changes,
-  from a copy of that folder, and pulls the other images as built from the
-  head of `dev`. An image that it builds has a name of this run's own
-  (`localhost/atlas-nightly/...`, with the start time and the commit) and
-  never the tag `dev`. Each build has a time limit. When no build folder
-  differs, it builds nothing and says so.
-- It runs no tests. Its result goes to GitHub as the status `server/smoke`
-  on the commit.
-- At its end it removes the images that it built, by their own names, and
-  nothing else, also when a step failed. The copy of the commit's build
-  folders (`commit.tar` and `commit/`) stays in the folder of the run, with
-  its report.
-- It prints one line that starts with "Smoke run on", for the person who
-  started it. A run with a harness defect prints its line too, with the
-  number of sessions that had none. A run that failed for another reason
-  prints no line.
-- The line names the text by a mark that is made from the commit's
-  recordings, and the proxy sends that text. So when the commit's mark is
-  not the one of `dev`, the proxy has to be built from the commit. Else the
-  answer is "not run": no session would carry the text that the line names.
-  The way is to put the change of the text into the same commit as its
-  recordings.
-
-What it needs on the server:
+What the nightly run needs on the server:
 
 - a folder for the run, and Docker for the user that runs it, with its
   `buildx` plugin: the run reads the digest of an image from the registry
@@ -1291,16 +1110,13 @@ What it needs on the server:
   has no layer of them);
 - a Python with `pytest` and `httpx`, and `git` and `openssl`;
 - the file `nightly.env` in the folder, with the settings of the model for
-  that server, the folder of the model files and the folder of the lens's
-  files, each folder as a full path, and nothing else. The key is not in it.
-  A run with no lens folder, or with one that is not a full path, fails
-  before it pulls an image, and says which line to add;
+  that server and the folder of the model files, as a full path, and
+  nothing else. The key is not in it;
 - the key file of the app, outside that folder, owned by that user, with
   mode 600;
 - a timer that starts the script with `--tick` every 15 minutes, with the
-  client id of the app (`--status-app`), the id of the account that writes
-  the app's statuses (`--status-writer`) and each person whose push to a
-  `smoke/` branch counts (`--smoke-by`);
+  client id of the app (`--status-app`) and the id of the account that
+  writes the app's statuses (`--status-writer`);
 - the graphics card free for the run, which has a time limit of 60 minutes.
 
 The server needs no `javac`, `kotlinc`, `ruby` or `php`, no Go and no built
@@ -1337,22 +1153,16 @@ needs no change.
    [model-file-selection.md](../reports/4.0/model-file-selection.md)). That
    folder has no steering vector, so the model server of the nightly runs
    without one.
-   Then the folder of the lens's files, as a full path, for the same
-   reason: the run's own copy of the repository has no `cost_field.pt`
-   (git leaves it out), so a lens that reads that copy cannot score. Docker
-   says where the usual lens takes its files from:
-   `echo "ATLAS_LENS_MODELS=$(docker inspect atlas-geometric-lens-1 --format '{{range .Mounts}}{{if eq .Destination "/app/geometric_lens/models"}}{{.Source}}{{end}}{{end}}')" >> ~/atlas-nightly/nightly.env`
    Then `cat ~/atlas-nightly/nightly.env`: it has to show the file of the
-   model, its name, and two folders that start with `/`.
+   model, its name, and a folder that starts with `/`.
 4. The key of the app: `mkdir -p ~/.config/atlas-nightly`, then the key as
    the file `~/.config/atlas-nightly/status-app.pem`, then
    `chmod 600 ~/.config/atlas-nightly/status-app.pem`. The file lies outside
    the folder of the run, and its owner is the user that types this.
 5. The unit and the timer: `mkdir -p ~/.config/systemd/user`, then
    `cp ~/atlas-nightly/tree/scripts/server/atlas-nightly.service ~/atlas-nightly/tree/scripts/server/atlas-nightly.timer ~/.config/systemd/user/`
-   The unit names the app by its client id (`--status-app`), the account
-   that writes its statuses (`--status-writer`), and the hours for smoke
-   runs (`--smoke-hours 6-7`).
+   The unit names the app by its client id (`--status-app`) and the account
+   that writes its statuses (`--status-writer`).
 6. One look that starts nothing, to try the folder and the Python:
    `~/atlas-nightly/venv/bin/python ~/atlas-nightly/tree/scripts/nightly_run.py --dir ~/atlas-nightly --tick --look`
    It prints what is due and ends with status 0 or 3. Status 2 says which
@@ -1590,7 +1400,7 @@ with the real model. Each client reads two files and tells their values.
 - The last step of the nightly run starts the check
   (`scripts/nightly_clients.py`) with the images of the night. The stack of
   the night has stopped then, and the night still holds the lock of the
-  card. The check has a time limit of 25 minutes.
+  card. The check has a time limit of 50 minutes.
 - The result is the status `server/clients` on the commit of the night:
   green when all of it passed, red when a part failed, and none when the
   check did not run. A night that was stopped during the check also gives no
@@ -1599,10 +1409,73 @@ with the real model. Each client reads two files and tells their values.
 - The report of the night has the result in its part `clients`. The recorded
   requests are in the folder `clients` beside that report.
 
-To run it on a machine with Docker and a free card, with a settings file
-that names the model: `python3 scripts/client_smoke.py live --settings <file>
---images '<registry>/{}:<tag>' --out <folder>`. The report of the first
-runs is [client-live-run.md](../reports/4.0/client-live-run.md).
+**The strata run.** After the two clients, the check runs one task of each
+stratum (short, medium and long) on the same install. This is level 3 of the
+proof in Part 6, section 6.11 of the 4.0 plan: each night, the real client,
+the real engine and the default model complete one task of each stratum. No
+other check runs a task of the development split with the real engine.
+
+- The tasks come only from the development split: the tag
+  `phase0-development-split-v3` of the private held-out repository. The night
+  never uses the confirmation split.
+- The task ids, the hidden tests and the records stay on the development
+  server. The status and the pull requests give no task id and no result of
+  one task.
+- The file `strata.json` in the nightly folder names the tasks. It has four
+  keys: `suite` (the absolute path of a clone of the tag), `tasks` (a task id
+  for each of `short`, `medium` and `long`), `grader_image` and
+  `client_image`. Without the file, the check does not start, and its status
+  is red.
+- For each stratum, the check runs `scripts/eval/phase0.py` one time: arm B
+  without the engine door (`--no-engine-door`), through the endpoint of the
+  install, with the seed 1000. A round of an experiment must not use the seed
+  1000.
+- The images are `phase0-grader:gf551-pinned` and
+  `phase0-client:2.2.7-ripgrep`, images 8 and 17 of
+  [registered-artifacts.md](../reports/4.0/registered-artifacts.md).
+- The check reads the requests that the endpoint saved during the run of the
+  task. `first_token_ms` is the median time to the first token of these
+  requests. On the checked path, this is the time to the first token that the
+  client gets. `reused_prompt_tokens` is the sum of the prompt tokens that the
+  engine took from its cache.
+- A stratum passes when its run has the status `ok` and the grade pass, the
+  endpoint saved one or more requests of the run, and both measures are
+  known. The check passes only when the two clients and the three strata
+  pass.
+- The part `strata` of `result.json` has these values for each stratum. The
+  status text has a short form for each stratum, for example
+  `short yes 3s 12k`: the task was delivered (`yes` or `no`), the median time
+  to the first token was 3 seconds, and the engine reused 12 thousand prompt
+  tokens. `?` marks an unknown value. `>99s` and `>9999k` mark a value above
+  the cap.
+- The strata records of one run use 7 to 9 MB of disk (four runs, measured on
+  2026-12-18).
+
+**The pin rule of llama.cpp.** A pull request that changes `LLAMA_CPP_REV`
+must pass the live client check before it merges:
+
+1. On the development server, build `atlas-llama` from the branch of the pull
+   request with `services/inference/Dockerfile.v31`. Give the image the name
+   `localhost/pin/atlas-llama:run`.
+2. Pull the `atlas-proxy` image of `dev`,
+   `ghcr.io/inferstep/atlas-proxy:sha-<commit>`. `<commit>` is the first 7
+   characters of the `dev` commit. Give the image a name with the same pattern
+   and tag: `docker tag ghcr.io/inferstep/atlas-proxy:sha-<commit>
+   localhost/pin/atlas-proxy:run`. The check takes one name pattern for both
+   images.
+3. Run the check through a GPU booking, with the command at the end of this
+   section and `--images 'localhost/pin/{}:run'`.
+4. Give the outcome and the strata part of the status text in the text of the
+   pull request.
+
+A failed check stops the merge. No CI check enforces this rule. The ROCm and
+Vulkan images get no live run.
+
+To run the check by hand on a machine with Docker and a free card, with a
+settings file that names the model: `python3 scripts/client_smoke.py live
+--settings <file> --images '<registry>/{}:<tag>' --out <folder> --strata
+<nightly folder>/strata.json`. The report of the first runs is
+[client-live-run.md](../reports/4.0/client-live-run.md).
 
 ## The weekly cleanup
 

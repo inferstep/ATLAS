@@ -78,13 +78,14 @@ func TestEmptyEnterDoesNothing(t *testing.T) {
 	}
 }
 
-// The screen has no chat: text that is not a command gets a note that names
+// Text that is not a command gets a note that names /chat and
 // `atlas connect`, and "?" alone shows the help. The input is empty after each.
 func TestEnterAnswersTextInTheNotes(t *testing.T) {
 	cases := []struct {
 		input string
 		want  string
 	}{
+		{"fix the snake game", "/chat MESSAGE"},
 		{"fix the snake game", "atlas connect"},
 		{"?", "/help  (or ?)"},
 		{"/help", "/help  (or ?)"},

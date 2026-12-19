@@ -82,8 +82,10 @@ proceed on failures — the error index in
 ### The TUI at a glance
 
 `atlas-tui` is an optional debug tool. It shows the stages and the events of
-the endpoint while a client works. It has no chat. To build it and start it,
-see [CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface).
+the endpoint while a client works. It can send one test message with `/chat`
+([CLI.md § Send a test message in the terminal interface](../reference/CLI.md#send-a-test-message-in-the-terminal-interface)).
+To build it and start it, see
+[CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface).
 The panes and the keys are in [CLI.md](../reference/CLI.md#panes).
 
 ## Your first task

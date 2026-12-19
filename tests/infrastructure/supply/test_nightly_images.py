@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.infrastructure.nightly.test_client_smoke import smoke
 from tests.infrastructure.nightly.test_nightly_run import Night, nightly
 
 images = nightly.images
@@ -64,7 +65,7 @@ class Docker:
 
 def test_an_image_is_pulled_by_its_digest_and_gets_the_runs_own_name(tmp_path):
     docker = Docker()
-    found, removed = images.take(tmp_path, ["atlas-proxy"], docker.must, docker.ended, RuntimeError, docker.hold_room)
+    found, removed = images.take(tmp_path, ["atlas-endpoint"], docker.must, docker.ended, RuntimeError, docker.hold_room)
     # The tag `dev` is named once, in the question to the registry. Nothing is pulled by a tag, so no tag moves.
     assert docker.commands == [
         "docker buildx imagetools inspect ghcr.io/inferstep/atlas-proxy:dev --format {{json .Manifest}}",
@@ -80,21 +81,21 @@ def test_an_image_is_pulled_by_its_digest_and_gets_the_runs_own_name(tmp_path):
         f"docker tag ghcr.io/inferstep/atlas-proxy@{NEW} {OWN}",
         f"docker image inspect {OWN}",
     ]
-    assert found == {"atlas-proxy": {"image": "ghcr.io/inferstep/atlas-proxy:dev", "digest": NEW, "name": OWN, "commit": "c" * 40}}
+    assert found == {"atlas-endpoint": {"image": "ghcr.io/inferstep/atlas-proxy:dev", "digest": NEW, "name": OWN, "commit": "c" * 40}}
     assert removed == {}
-    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-proxy": [TODAY]}
+    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-endpoint": [TODAY]}
 
 
 def test_what_was_pulled_is_written_down_after_each_image_so_a_run_that_ends_in_the_middle_knows_its_images(tmp_path):
     docker = Docker()
 
     def room_for_the_proxy_only(step, room):
-        if "atlas-lens" in step:
+        if "atlas-llama" in step:
             raise LookupError(step)
 
-    with pytest.raises(LookupError, match="the pull of ghcr.io/inferstep/atlas-lens@"):
-        images.take(tmp_path, ["atlas-proxy", "geometric-lens"], docker.must, docker.ended, RuntimeError, room_for_the_proxy_only)
-    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-proxy": [TODAY]}
+    with pytest.raises(LookupError, match="the pull of ghcr.io/inferstep/atlas-llama@"):
+        images.take(tmp_path, ["atlas-endpoint", "llama-server"], docker.must, docker.ended, RuntimeError, room_for_the_proxy_only)
+    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-endpoint": [TODAY]}
 
 
 KEPT = f"kept: {EVAL} names the same image, and Docker would remove that tag too"
@@ -126,15 +127,15 @@ KEPT = f"kept: {EVAL} names the same image, and Docker would remove that tag too
                  id="the file names another registry"),
 ])
 def test_the_last_image_goes_before_the_new_one_comes_and_only_by_a_name_that_the_run_gave_it(tmp_path, written, there, removed, written_after):
-    (tmp_path / "night-images.json").write_text(json.dumps({"atlas-proxy": written}))
+    (tmp_path / "night-images.json").write_text(json.dumps({"atlas-endpoint": written}))
     docker = Docker(there)
-    assert images.take(tmp_path, ["atlas-proxy"], docker.must, docker.ended, RuntimeError, docker.hold_room)[1] == removed
+    assert images.take(tmp_path, ["atlas-endpoint"], docker.must, docker.ended, RuntimeError, docker.hold_room)[1] == removed
     removing = [command for command in docker.commands if " rm " in command or "prune" in command]
     assert removing == [f"docker image rm {name}" for name, said in removed.items() if said == "yes"]
     # The room is read after the last image went, and before the new one comes.
     room, pull = docker.commands.index(f"room for the pull of {TODAY}: 16.4 GB"), docker.commands.index(f"docker pull --quiet {TODAY}")
     assert all(docker.commands.index(command) < room < pull for command in removing)
-    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-proxy": written_after}
+    assert json.loads((tmp_path / "night-images.json").read_text()) == {"atlas-endpoint": written_after}
 
 
 @pytest.mark.parametrize("stacks, compressed_gb", [
@@ -189,10 +190,10 @@ def test_a_look_wants_the_room_of_a_first_set_while_the_run_has_none_and_a_reser
     settings = nightly.parse(["--dir", str(night.dir), "--queue", str(night.lock.parent), "--tick", "--look", "--night-hour", "12",
                               "--docker-folder", str(tmp_path), "--first-set-gb", first_set, "--reserve-gb", reserve])
     # With too little room the night is not due, so the usual stack is not stopped.
-    mode, commit, says = nightly.what_is_due(settings, noon)
-    assert (mode, commit) == (due, None)
+    mode, says = nightly.what_is_due(settings, noon)
+    assert mode == due
     assert re.fullmatch(why, says)
-    # One question to Docker, with each of the run's five own names: its status is 0 only when every name is there.
+    # One question to Docker, with each of the run's own names: its status is 0 only when every name is there.
     assert [call["args"] for call in night.calls() if call["tool"] == "docker"] == [["image", "inspect", "--format", "{{.Id}}", *OWN_NAMES]]
 
 
@@ -204,7 +205,7 @@ def test_the_unit_of_the_server_gives_no_number_so_the_numbers_of_the_script_hol
 def test_no_command_of_a_night_names_an_image_of_the_registry_by_a_tag_or_removes_one_that_is_not_its_own(tmp_path):
     night = Night(tmp_path)
     # An earlier night pulled another image of the proxy, so this night has one to remove.
-    (night.dir / "night-images.json").write_text(json.dumps({"atlas-proxy": [LAST]}))
+    (night.dir / "night-images.json").write_text(json.dumps({"atlas-endpoint": [LAST]}))
     night.run()
     assert night.report["result"] == "passed", night.report["result"]
     docker = [call["args"] for call in night.calls() if call["tool"] == "docker"]
@@ -215,7 +216,10 @@ def test_no_command_of_a_night_names_an_image_of_the_registry_by_a_tag_or_remove
         assert not {"prune", "rmi", "push", "login"} & set(args), args
     assert [args[2] for args in docker if args[0] == "tag"] == OWN_NAMES
     assert [args[2:] for args in docker if args[:2] == ["image", "rm"]] == [[OWN], [LAST]]
-    # The stack runs the five images under the run's own names.
+    # The stack runs the two images under the run's own names.
     services = json.loads(next(night.dir.glob("reports/*/own-images.yml")).read_text())["services"]
     assert {about["image"] for about in services.values()} == {f"localhost/atlas-nightly/{image}:night" for image in nightly.IMAGES.values()}
     assert {about["pull_policy"] for about in services.values()} == {"never"}
+    # The live client check starts each of its services from the image that the night took for it.
+    for service, image in smoke.LIVE_IMAGES.items():
+        assert nightly.IMAGES[service] == image, service

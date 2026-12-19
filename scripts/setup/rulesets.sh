@@ -197,9 +197,9 @@ EOF
  "rules":[{"type":"creation"},{"type":"update"},{"type":"deletion"}],
  "bypass_actors":[$ADMINS,$MAINTAINERS,$DEPENDABOT]}
 EOF
-    # The development server builds and starts the tip of a branch
-    # `smoke/<name>` (docs/project/gates.md, section "The smoke run of one
-    # commit"). The ruleset above lets an app and the repository's admin
+    # The development server ran the tip of a branch `smoke/<name>`; it
+    # makes no smoke run now, and this ruleset stays until the owner removes
+    # it. The ruleset above lets an app and the repository's admin
     # role push a branch of any name. This one has neither on its list, and
     # under its three rules only the accounts on its own list create, push
     # or delete such a branch.

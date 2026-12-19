@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -59,26 +60,41 @@ func slashRecord(args []string) tea.Cmd {
 
 // runRecord runs the installed atlas command with argv and returns the text of the view.
 func runRecord(argv []string) string {
+	out, problem := runAtlas("/record", argv, "", nil, recordTimeLimit)
+	if problem != "" {
+		return problem
+	}
+	return recordText(out)
+}
+
+// runAtlas runs the installed atlas command with argv, with stdin as its standard
+// input and with env added to the environment of atlas-tui. It returns the
+// standard output, or the line for the notes pane when the command did not exit
+// with status 0. slash is the command of the view that runs it, such as "/record".
+func runAtlas(slash string, argv []string, stdin string, env []string, limit time.Duration) (out []byte, problem string) {
 	program, err := exec.LookPath("atlas")
 	if err != nil {
-		return "/record needs the atlas command on PATH. Install ATLAS, then start atlas-tui again."
+		return nil, slash + " needs the atlas command on PATH. Install ATLAS, then start atlas-tui again."
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), recordTimeLimit)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, argv...)
-	// A child process that keeps the output open does not keep /record waiting.
+	cmd.Stdin = strings.NewReader(stdin)
+	// For a name in both, the last value in Env wins.
+	cmd.Env = append(os.Environ(), env...)
+	// A child process that keeps the output open does not keep the view waiting.
 	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	out, err = cmd.Output()
 	var exitErr *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
-		return fmt.Sprintf("/record: atlas record gave no answer in %g s.", recordTimeLimit.Seconds())
+		return nil, fmt.Sprintf("%s: atlas %s gave no answer in %g s.", slash, argv[0], limit.Seconds())
 	case errors.As(err, &exitErr):
-		return lastLine(string(exitErr.Stderr), fmt.Sprintf("/record: atlas record exited with status %d.", exitErr.ExitCode()))
+		return nil, lastLine(string(exitErr.Stderr), fmt.Sprintf("%s: atlas %s exited with status %d.", slash, argv[0], exitErr.ExitCode()))
 	case err != nil:
-		return fmt.Sprintf("/record: cannot run atlas: %v", err)
+		return nil, fmt.Sprintf("%s: cannot run atlas: %v", slash, err)
 	}
-	return recordText(out)
+	return out, ""
 }
 
 // lastLine returns the last line of text that is not empty, or otherwise when there is none.

@@ -243,6 +243,15 @@ same in each arm. If the engine or the endpoint needs a key, put the key in
 the environment variable `PHASE0_API_KEY`. The command writes the key in no
 file.
 
+`--no-engine-door` runs arm B or C with `--endpoint-url` and no engine door.
+The nightly live client check uses it, because the door holds each engine
+reply until it is complete. The relay then counts each client request as one
+model call, with the usage of the endpoint reply, as in arm A. The command
+still erases the engine cache at `--engine-url` before each run. Its rows
+have `engine_door` false. They count client requests, not engine calls, so
+they do not compare with the rows of a round. The command refuses the option
+in arm A and together with `--engine-door`.
+
 The same command again continues after the last row. To do a run again,
 remove its row from `runs.jsonl`. If a command stopped while it wrote a row,
 the last line is not complete: the next command removes that line, says so,
@@ -444,6 +453,7 @@ OUT/client/<run>.log         what the client printed
   the client did not get counts as not met;
 - `grader_errors`: the number of grader runs of this run that broke;
 - `budget`: `all_tokens` or `generated_tokens`, the tokens that count for `limit_tokens`. Older rows do not have this field, and their budget is `all_tokens`;
+- `engine_door`: true when the command opened an engine door, else false. Older rows do not have this field;
 - `limit_calls` and `limit_tokens`: the limits that the run applied;
 - `messages` and `messages_sent`: the messages of the task, and how many the client got;
 - the six fields of the task that the command only carries (`stratum` and so on);

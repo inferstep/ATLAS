@@ -16,7 +16,7 @@ Description=ATLAS nightly run: one look (send what waits, run what is due)
 [Service]
 Type=oneshot
 # A night waits for the images up to 20 minutes, runs up to 60 with the card,
-# and then runs the live client check for up to 25. The first night also pulls
+# and then runs the live client check for up to 50. The first night also pulls
 # several gigabytes.
 TimeoutStartSec=3h
 # A look that is told to stop lets the run stop its own stack first.
@@ -29,12 +29,11 @@ TimeoutStopSec=10min
 # restart in the middle of a run the first look starts the usual stack.
 # `--status-app` is the client id of the app that writes the statuses, and
 # `--status-writer` the id of its account, `atlas-server-results[bot]`. Both
-# are public. `--smoke-hours` names the hours, in UTC, in which a look may
-# start a smoke run; the night has its own hour (`--night-hour`, 8 UTC when
-# it is not given).
+# are public. The night has its own hour (`--night-hour`, 8 UTC when it is
+# not given).
 ExecStart=%h/atlas-nightly/tree/scripts/server/nightly_look.sh run atlas %h/atlas-nightly/usual-stack.stopped -- \
     %h/atlas-nightly/venv/bin/python %h/atlas-nightly/tree/scripts/nightly_run.py \
     --dir %h/atlas-nightly --python %h/atlas-nightly/venv/bin/python --tick \
     --status-key %h/.config/atlas-nightly/status-app.pem --status-app Iv23liQAJ0Ousufa05LE \
-    --status-writer 340202947 --smoke-by itigges22 --smoke-hours 6-7
+    --status-writer 340202947
 ExecStopPost=%h/atlas-nightly/tree/scripts/server/nightly_look.sh after atlas %h/atlas-nightly/usual-stack.stopped

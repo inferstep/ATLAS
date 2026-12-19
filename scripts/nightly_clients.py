@@ -2,8 +2,9 @@
 """The live client check of a night: OpenCode and Crush use the endpoint of the night's commit with the real model.
 
 The file beside this one, scripts/nightly_run.py, loads it and calls `check` after the stack of the night has
-stopped, while the night still holds the lock of the card. The check itself is `scripts/client_smoke.py live`. It
-has a stack, a time limit and a status of its own. No fault here changes the result of the night or its status.
+stopped, while the night still holds the lock of the card. The check itself is `scripts/client_smoke.py live`, with
+the task of each stratum in the file strata.json of the nightly folder. It has a stack, a time limit and a status of
+its own. No fault here changes the result of the night or its status.
 """
 from __future__ import annotations
 
@@ -15,7 +16,10 @@ from pathlib import Path
 
 # The compose project of the check, as scripts/client_smoke.py names it.
 PROJECT = "atlas-client-live"
-LIMIT_SECONDS = 25 * 60
+LIMIT_SECONDS = 50 * 60
+# The file of the strata tasks in the nightly folder. Its task ids and its suite stay on the server.
+STRATA_FILE = "strata.json"
+STRATA = ("short", "medium", "long")
 
 
 def check(args, report: dict, folder: Path, command, images: str, name: str, stopped: type[BaseException]) -> None:
@@ -36,8 +40,11 @@ def run(args, out: Path, command, images: str, stopped: type[BaseException]) -> 
     """The result file of the check, or why there is none."""
     own = args.dir / "clients"
     temporary = own / "tmp"
+    if not (args.dir / STRATA_FILE).is_file():
+        return {"outcome": "failed", "why": f"the nightly folder has no {STRATA_FILE}"}
     argv = [args.python, "scripts/client_smoke.py", "live", "--settings", str(args.dir / "nightly.env"),
-            "--images", images, "--cache", str(own / "cache"), "--out", str(out)]
+            "--images", images, "--cache", str(own / "cache"), "--out", str(out),
+            "--strata", str(args.dir / STRATA_FILE)]
     try:
         # A check that was killed leaves its install here.
         shutil.rmtree(temporary, ignore_errors=True)
@@ -68,5 +75,30 @@ def status_of(report: dict, result: dict, name: str) -> dict | None:
         return None
     said = [result["outcome"], f"started {report['started']}"]
     said += [f"{client}: {facts['outcome']}" for client, facts in result.get("clients", {}).items()]
+    said += strata_words(result.get("strata"))
     return {"context": name, "sha": commit, "state": "success" if result["outcome"] == "passed" else "failure",
             "description": "; ".join(said)}
+
+
+def strata_words(strata) -> list:
+    """For each stratum, in a short form: whether its task was delivered (yes or no), the median time to the first
+    token in whole seconds, and the reused prompt tokens in thousands. "?" marks an unknown value."""
+    if not isinstance(strata, dict):
+        return []
+    said = []
+    for name in STRATA:
+        facts = strata.get(name) if isinstance(strata.get(name), dict) else {}
+        delivered = "yes" if facts.get("delivered") is True else "no"
+        seconds = whole(facts.get("first_token_ms"), 1000, 99, "s")
+        thousands = whole(facts.get("reused_prompt_tokens"), 1000, 9999, "k")
+        said.append(f"{name} {delivered} {seconds} {thousands}")
+    return said
+
+
+def whole(value, unit: int, cap: int, mark: str) -> str:
+    """A measure in whole units with its mark: "?" when it is not a number from 0, and ">cap" above the cap."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= 0:  # NaN is not >= 0
+        return f"?{mark}"
+    if value >= (cap + 0.5) * unit:
+        return f">{cap}{mark}"
+    return f"{round(value / unit)}{mark}"
