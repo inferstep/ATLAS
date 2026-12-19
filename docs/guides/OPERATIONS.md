@@ -9,24 +9,21 @@ upgrades, rollback, and backup. Companion to TROUBLESHOOTING.md
 ```bash
 atlas doctor                         # the production contract: services,
                                      # artifacts, identity, calibration, disk
-curl -s localhost:8090/health        # proxy liveness (+ upstream summary)
-curl -s localhost:8090/ready         # readiness: 200 only when llama, lens,
-                                     # sandbox, v3 are all healthy
+curl -s localhost:8090/health        # endpoint liveness and session store state
+curl -s localhost:8090/ready         # readiness: 200 only when the engine is healthy
 docker compose ps                    # container states + restarts
 ```
 
 Per-service health: llama `:8080/health`, lens `:8099/health` (rich
-degraded-state JSON incl. lens self-test), v3 `:8070/health`, sandbox
-`:30820/health`.
+degraded-state JSON incl. lens self-test), v3 `:8070/health`.
 
 ## Logs
 
 ```bash
 docker compose logs -f llama-server  # the model server
-docker compose logs -f atlas-proxy   # agent loop, tool calls, gates
+docker compose logs -f atlas-endpoint  # the endpoint: requests and replies
 docker compose logs -f v3-service    # pipeline phases
 docker compose logs -f geometric-lens
-docker compose logs -f sandbox       # command execution
 docker compose logs --tail 100      # everything recent
 ```
 
@@ -139,18 +136,16 @@ analysed. In particular:
 | Model load failure | llama logs name the reason (VRAM, arch, quant); `atlas tier fit --write` re-sizes; `atlas model verify` checks file integrity against the pinned hash |
 | Lens degraded (`self_test_error`) | `atlas lens check` prints the exact missing artifact + fix command (`atlas lens build`); identity mismatch means the bundle belongs to another model |
 | ASA inactive | llama startup log prints why (missing vector / marker mismatch); `atlas asa check`, then `atlas asa build` |
-| Sandbox failures | `docker compose logs sandbox`; egress-cut mode (`ATLAS_SANDBOX_NET_INTERNAL=true`) intentionally breaks dependency installs; resource kills show in tool results as their outcome (`memory_exhausted`, `process_limit_exceeded`, `output_limit_exceeded`, `timed_out`); see [How a command ends](../reference/API.md#how-a-command-ends) |
 | GPU OOM | reduce `ATLAS_CTX_SIZE`/slots via `atlas tier fit --write`; check nothing else holds VRAM (`nvidia-smi`) |
 | Disk full | models dir is the usual consumer; `atlas model remove <name> --yes` |
-| Failed upgrade | § Rolling back (pin the previous tag, restore `.env.bak`) |
+| Failed upgrade | § Rolling back (pin the previous tag, restore `.env.bak`); from 3.1.x, § What an upgrade can and cannot touch |
 | Bad/revoked artifact | [SECURITY.md](../../.github/SECURITY.md) § artifact revocation; `atlas model verify` + `--force-artifacts` reinstall pins |
 | Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`v3-telemetry`), keeps models/config. Last resort |
 
 ## Resource tuning
 
 All knobs in CONFIGURATION.md; the load-bearing ones: `ATLAS_CTX_SIZE`
-+ `ATLAS_PARALLEL_SLOTS` (VRAM), `ATLAS_SANDBOX_MEM/CPUS/PIDS`
-(runaway-build protection), `ATLAS_V3_TIMEOUT` (interactive cap).
++ `ATLAS_PARALLEL_SLOTS` (VRAM), `ATLAS_V3_TIMEOUT` (interactive cap).
 
 ## The memory envelope
 
@@ -159,81 +154,28 @@ while their sum exceeds the machine, and the kernel then kills the largest
 resident process, usually the model. The limits need a total that fits the
 machine.
 
-Two layers, and both are needed.
-
-**Per command.** The executor bounds every untrusted command: wall clock,
-memory, process count and output bytes, installed before the command starts and
-applied to everything it spawns, however it spawns it. A command stopped at a
-ceiling is reported as stopped, never as failed — see [How a command ends](../reference/API.md#how-a-command-ends).
-
-| Variable | Default | What it bounds |
-| --- | --- | --- |
-| `MAX_EXECUTION_TIME` (in `.env`: `ATLAS_SANDBOX_MAX_EXECUTION_TIME`) | 300 (compose) / 60 (executor) | wall clock per command |
-| `ATLAS_EXEC_MEMORY_BYTES` | 1 GiB (compose) / 2 GiB (executor) | resident memory of the command and its descendants |
-| `ATLAS_EXEC_MAX_PROCESSES` | 256 | processes in the command's tree |
-| `ATLAS_EXEC_OUTPUT_BYTES` | 32 MiB | stdout + stderr the executor will buffer |
-
-Malformed, zero, negative or internally inconsistent values stop the executor
-at startup rather than being clamped into something plausible at the moment a
-command runs. An output cap at or above the memory ceiling is one of the
-inconsistent ones: the executor holds that buffer.
-
-**Per deployment.** Every container's hard maximum, plus a host reserve, has to
-fit the host. The shipped defaults assume a 16 GiB machine running a 12B Q4
-model:
+Every container's hard maximum has to fit the host, with room left for the
+kernel and the container daemon. The shipped defaults assume a 16 GiB machine running a 12B Q4 model:
 
 | Component | Variable | Default | Basis |
 | --- | --- | --- | --- |
 | inference | `ATLAS_LLAMA_MEM` | **unset** | see below — a limit below its peak is a certain kill |
 | geometric lens | `ATLAS_LENS_MEM` | 1.75 GiB | — |
-| sandbox | `ATLAS_SANDBOX_MEM` | 1.5 GiB | one 1 GiB command + the executor and its buffers |
 | v3-service | `ATLAS_V3_MEM` | 0.5 GiB | — |
-| proxy | `ATLAS_PROXY_MEM` | 0.25 GiB | — |
-| host reserve | `ATLAS_HOST_RESERVE_BYTES` | 1.5 GiB | kernel, container daemon, logging, shutdown |
-| **total (enforced)** | | **5.5 GiB** | on a 15.36 GiB host: 9.86 GiB left for the unbounded model |
+| endpoint | `ATLAS_PROXY_MEM` | 0.25 GiB | — |
 
 **Why the inference service has no limit.** A hard limit under its peak
-resident set yields a kill, not reclaim, so `ATLAS_LLAMA_MEM` ships unset and
-`ATLAS_LLAMA_BUDGET_BYTES` (default 11 GiB) carries its expected use for
-accounting. Setting `ATLAS_LLAMA_MEM` enforces whatever you put in it: never set
+resident set yields a kill, not reclaim, so `ATLAS_LLAMA_MEM` ships unset.
+Setting `ATLAS_LLAMA_MEM` enforces whatever you put in it: never set
 it below the observed peak.
 
-The enforced-maxima check alone does not cover the unbounded model: with no
-inference maximum to add, a large sandbox plus the small services plus the
-reserve can fit the host and still leave the model too little. The number that
-shows it is the **remainder**: what the enforced budgets leave for the one
-component nothing holds. With the compose defaults that is 9.86 GiB against an
-expectation of 11 GiB.
-
-An overrun of the remainder is never refused. When `ATLAS_HOST_MEMORY_BYTES` is set, the proxy
-log reports it once at start. The refusal is for
-enforced maxima that over-commit — a number an operator can edit. An unbounded component that
-outgrows the remainder needs a different fix (a validated limit, or a smaller
-model), and disabling execution would not make the machine safer.
-
-Set `ATLAS_HOST_MEMORY_BYTES` to your machine's RAM to turn that arithmetic
-into a check. When it is declared and the sum does not fit, the `run_command`
-tool **refuses to run commands** and the proxy log says by how much the sum is
-over (`run_background` and staged verification commands are not checked); reading files and answering
-questions still work, because the diagnosis has to be readable. Left unset,
-nothing is declared and nothing is checked — the per-command contract still
-applies, and it carries the safety on its own.
-
-Raising `ATLAS_EXEC_CONCURRENCY` is checked the same way: two commands at the
-per-command ceiling must still fit inside the sandbox's own budget.
-
-`ATLAS_SANDBOX_MEM` is what `atlas init` sizes from host RAM: 75% of it (2 GiB
-floor), without subtracting the model, which is about 11 GiB on a 16 GiB host.
-With a 12B model resident on such a host, set it to about 1.5 GiB (the compose
-default).
-
-Swap is disabled for the sandbox (`memswap_limit` tracks `mem_limit`): a
-swapping test is a hung one, and swap hides an over-commit rather than
-absorbing it.
+Release 3.x also had a per-command executor and a host memory check in the
+3.x services. Release 4.0 does not run them (#1146): the client runs the
+commands of a task.
 
 ## Building for verification without claiming the deployable tag
 
-`docker compose build atlas-proxy` writes
+`docker compose build atlas-endpoint` writes
 `ghcr.io/inferstep/atlas-proxy:<ATLAS_IMAGE_TAG>` (`:latest` unless `.env` sets
 another tag) —
 the same tag the running stack was started from. Nothing restarts, so the
@@ -247,7 +189,7 @@ For a build you only want to test, use a throwaway tag and leave the deployable
 name alone:
 
 ```bash
-docker build -t ghcr.io/inferstep/atlas-proxy:my-slice-check ./proxy   # never :dev
+docker build -t ghcr.io/inferstep/atlas-proxy:my-slice-check ./services/proxy   # never :dev
 ATLAS_IMAGE_TAG=my-slice-check docker compose config    # check it resolves
 ```
 
@@ -259,8 +201,8 @@ and nothing about inspecting the tag reveals it.
 Before any build, record what is actually running, so the tag can be restored:
 
 ```bash
-docker inspect -f '{{.Image}}' atlas-atlas-proxy-1
-docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' atlas-atlas-proxy-1
+docker inspect -f '{{.Image}}' atlas-atlas-endpoint-1
+docker inspect -f '{{index .Config.Labels "com.docker.compose.image"}}' atlas-atlas-endpoint-1
 ```
 
 ## Deploying a checkout, gated
@@ -273,15 +215,14 @@ stack and records what "deployed" means. In order, it:
   and stops on a failure;
 - tags each image it replaces as `atlas-prev:<service>-<stamp>`, the rollback
   target;
-- rebuilds geometric-lens, v3-service, sandbox and atlas-proxy, and
+- rebuilds geometric-lens, v3-service and atlas-endpoint, and
   llama-server when `services/inference/` changed since the last deploy or the running
   model server was not put there by the script (a recreate reloads the model);
 - recreates them one at a time, each healthy before the next;
 - checks that every container runs the image its tag names, and pins it as
   `atlas-built:<service>-<sha>`;
-- checks the running stack: the proxy sees every upstream, v3-service is
-  healthy, the lens serves no pattern-cache routes, the sandbox's Jinja and
-  subdirectory checks work, and v3-service can syntax-check an absolute path;
+- checks the running stack: the endpoint is healthy, v3-service is healthy,
+  and the lens serves no pattern-cache routes;
 - writes `DEPLOYED_SHA` only when all of that passed.
 
 Records go to `ATLAS_DEPLOY_DIR` (default `~/atlas-ralph`). To roll one
@@ -313,9 +254,7 @@ signed; `sha-*` tags never move.
 ## What an upgrade can and cannot touch
 
 - **Config:** an upgrade changes `ATLAS_IMAGE_TAG` in `.env`. `atlas upgrade`
-  also moves a legacy `ATLAS_GHCR_OWNER=itigges22` to `inferstep`, and it adds
-  `COMPOSE_PROFILES=reference-client` when `.env` has no value for it. Such an
-  `.env` is from 3.1.x, and that install ran the 3.x services. New keys are
+  also moves a legacy `ATLAS_GHCR_OWNER=itigges22` to `inferstep`. New keys are
   additive with safe defaults; removed keys are ignored (see
   CONFIGURATION.md § removed variables). Run `atlas init --reconfigure` when you
   want re-detected hardware sizing, and on ROCm or Vulkan after an upgrade from
@@ -332,6 +271,36 @@ signed; `sha-*` tags never move.
   exact rebuild command, not a silent break.
 - **Telemetry:** the `v3-telemetry` volume persists across upgrades.
 
+### An upgrade from 3.1.x
+
+Release 4.0 does not run the 3.x services (#1146). An `.env` is the `.env` of a
+3.1.x install when it selects no Compose profile, or when it selects the profile
+of the 3.x services. `COMPOSE_PROFILES` in the shell comes first, as in Compose.
+
+On such an `.env`, `atlas upgrade` prints this text before the plan and before
+the prompt, also with `--yes` and `--dry-run`:
+
+> Release 4.0 cannot start a 3.1.x release. If the upgrade fails, atlas upgrade puts .env
+> back and starts no service. To go back to 3.1.x, run `git checkout v<tag>` in this folder.
+> For <tag>, use the ATLAS_IMAGE_TAG value of .env when it is a 3.x release tag. Otherwise,
+> use a 3.1.x release tag, for example 3.1.8. Then run `docker compose up -d --remove-orphans`.
+
+Then `atlas upgrade` writes the restore point, so the `.env` backup keeps the
+3.1.x content. It sets `COMPOSE_PROFILES=endpoint` in `.env` and continues.
+
+If a step fails, `atlas upgrade` copies the `.env` backup back and starts no
+service. The error gives the cause and the same text. `atlas rollback` with no
+argument does the same for such a restore point. `atlas rollback --to` a tag
+that starts with `3.` changes nothing and prints the text.
+
+To go back to 3.1.x by hand, in the ATLAS folder:
+
+```bash
+grep ^ATLAS_IMAGE_TAG= .env      # for example ATLAS_IMAGE_TAG=3.1.8
+git checkout v3.1.8              # the tag of .env, or a 3.1.x release tag
+docker compose up -d --remove-orphans
+```
+
 ## Version compatibility
 
 N-1 configs are supported: a `.env` written by the previous release
@@ -347,7 +316,10 @@ atlas upgrade --to 3.1.3       # or --to latest (default); a leading v is accept
 
 This records a restore point (current tag + image digests + a `.env`
 backup) before staging the target images, starts them, waits for
-readiness, runs a quick-doctor smoke check, and finalizes. **If any step
+readiness, runs a quick-doctor smoke check, and finalizes. On the `.env`
+of a 3.1.x install, it first prints the text of
+§ [An upgrade from 3.1.x](#an-upgrade-from-31x), and a failure starts no
+service. **If any step
 fails — a bad pull, a service that never becomes ready, or a failed
 smoke check — it automatically restores the previous release** (your
 `.env`, including `ATLAS_IMAGE_TAG`, and brings the old images back up on
@@ -391,7 +363,7 @@ anything.
 
 ```bash
 atlas rollback              # restore the last upgrade's previous release
-atlas rollback --to 3.1.2   # or target a specific immutable tag; a leading v is accepted and stripped
+atlas rollback --to sha-abc1234   # or target a specific immutable tag; a leading v is accepted and stripped
 ```
 
 With no argument it reads the restore point written by `atlas upgrade`
@@ -403,18 +375,26 @@ attempt. Either way it first verifies the target images' signatures, as
 anything changes. The manual procedures below are the equivalent by hand
 and the fallback when no restore point exists.
 
+Release 4.0 cannot start a 3.1.x release. When the restore point holds the
+`.env` of a 3.1.x install, `atlas rollback` puts that `.env` back, starts no
+service and prints the text of § [An upgrade from 3.1.x](#an-upgrade-from-31x).
+`atlas rollback --to 3.1.8` (any tag that starts with `3.`) refuses before any
+change and prints the same text. Then go back with `git checkout v<tag>` and
+`docker compose up -d --remove-orphans`, as that section shows.
+
 ## Images
 
 Every push publishes immutable `sha-<commit>` tags and releases publish
 `X.Y.Z` tags, which the build never moves. The moving tags are `:latest` (each
 push to main), `:dev` (each push to dev) and `:X.Y` (each stable release); the
-maintainer-approved alias job can also point a tag at other images. To roll back:
+maintainer-approved alias job can also point a tag at other images. To roll back
+to an earlier 4.x image (for 3.1.x, see § [An upgrade from 3.1.x](#an-upgrade-from-31x)):
 
 ```bash
 # 1. Find the last-good tag (release tag, or a sha-* from
 #    `docker compose images` / the GHCR package page)
 # 2. Pin it:
-sed -i 's/^ATLAS_IMAGE_TAG=.*/ATLAS_IMAGE_TAG=3.1.2/' .env   # or sha-abc1234 — a release publishes both 3.1.2 and v3.1.2
+sed -i 's/^ATLAS_IMAGE_TAG=.*/ATLAS_IMAGE_TAG=4.0.0/' .env   # or sha-abc1234 — a release publishes both 4.0.0 and v4.0.0
 docker compose pull
 docker compose up -d
 atlas doctor

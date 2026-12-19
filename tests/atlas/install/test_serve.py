@@ -15,23 +15,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from atlas import compose, token
+from atlas import token
 from atlas.commands import connect, serve
 
 KEY = "test-endpoint-key-0123456789"
 SERVICE_TOKEN = "test-service-token"
-START = "compose --profile endpoint up -d llama-server atlas-endpoint"
+START = "compose --profile endpoint up -d --remove-orphans llama-server atlas-endpoint"
 STOP = "compose --profile endpoint stop llama-server atlas-endpoint"
-START_WITH_V3 = "compose --profile endpoint up -d llama-server atlas-endpoint v3-service"
+START_WITH_V3 = "compose --profile endpoint up -d --remove-orphans llama-server atlas-endpoint v3-service"
 STOP_WITH_V3 = "compose --profile endpoint stop llama-server atlas-endpoint v3-service"
 
-# The files beside the program set its answers: the ID of a running atlas-proxy,
-# the exit code of "up" and the log of the endpoint.
+# The files beside the program set its answers: the exit code of "up" and the log of the endpoint.
 DOCKER = """#!/bin/sh
 cd "$(dirname "$0")"
 echo "$*" >> calls
 case "$*" in
-  *" ps -q atlas-proxy"*) cat old-proxy ;;
   *" up "*) echo "output of compose"; exit "$(cat up-exit)" ;;
   *" logs "*) cat endpoint.log ;;
 esac
@@ -73,7 +71,6 @@ def docker(tmp_path, monkeypatch):
     (folder / "docker").write_text(DOCKER)
     (folder / "docker").chmod(0o755)
     (folder / "calls").touch()
-    (folder / "old-proxy").touch()
     (folder / "up-exit").write_text("0")
     (folder / "endpoint.log").touch()
     monkeypatch.setenv("PATH", str(folder), prepend=":")
@@ -87,7 +84,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     root.mkdir()
     (root / "docker-compose.yml").touch()
     (root / ".env").write_text(
-        f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\nCOMPOSE_PROFILES=reference-client\n")
+        f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\nCOMPOSE_PROFILES=lens\n")
     (root / "secrets").mkdir(mode=0o700)
     (root / "secrets" / "endpoint-key").write_text(KEY)
     (root / "secrets" / "endpoint-key").chmod(0o600)
@@ -118,7 +115,7 @@ def test_detach_starts_only_the_two_services_and_prints_the_connection_data(inst
     assert serve.main(["--detach"]) == 0
 
     out, err = capfd.readouterr()
-    assert [call for call in calls(docker) if " ps " not in call] == [START]
+    assert calls(docker) == [START]
     assert (install / ".env").read_bytes() == env_before
     assert "ATLAS is ready." in out
     assert f"http://127.0.0.1:{endpoint.server_port}/v1" in out
@@ -227,7 +224,7 @@ def test_the_log_starts_before_the_connection_data_is_printed(install, docker, m
     assert since <= round(printed_at[0], 6)  # --since has six decimals
 
 
-@pytest.mark.parametrize("module, check", [(connect, "connection_values"), (compose, "container_id")])
+@pytest.mark.parametrize("module, check", [(serve, "services_for"), (connect, "connection_values")])
 def test_ctrl_c_in_the_first_checks_starts_and_stops_nothing(install, docker, monkeypatch, capfd, module, check):
     def interrupt(*args):
         raise KeyboardInterrupt
@@ -301,15 +298,6 @@ def test_without_docker_nothing_starts(install, tmp_path, monkeypatch, capfd):
     check_error(capfd, "docker is not installed")
 
 
-def test_with_the_old_proxy_running_nothing_starts(install, docker, capfd):
-    (docker / "old-proxy").write_text("0123456789ab\n")
-
-    assert serve.main([]) == 1
-
-    check_error(capfd, "atlas compose --profile reference-client stop atlas-proxy")
-    assert not any(" up " in call for call in calls(docker))
-
-
 # ---------------------------------------------------------------------------
 # Errors after the start
 # ---------------------------------------------------------------------------
@@ -370,7 +358,7 @@ def test_explicit_false_in_env_starts_only_the_two_services(install, docker):
 
     assert serve.main(["--detach"]) == 0
 
-    assert [call for call in calls(docker) if " ps " not in call] == [START]
+    assert calls(docker) == [START]
 
 
 def test_candidates_on_in_env_starts_v3_service_and_names_it_in_stop_hint(install, docker, capfd):

@@ -392,8 +392,7 @@ def test_the_medium_and_large_tiers_give_two_slots_of_32k(tier_name):
 
 
 def test_each_gpu_tier_has_a_model_that_maps_back_to_it():
-    """doctor.check_tier_match needs the forward and reverse lookups to
-    agree. The cpu tier has no model: ATLAS needs a GPU (PC-056)."""
+    """The forward and reverse lookups agree. The cpu tier has no model: ATLAS needs a GPU (PC-056)."""
     for t in tier.TIERS:
         rec = model_registry.for_tier(t.tier)
         if t.tier == "cpu":

@@ -160,7 +160,10 @@ def test_rollback_puts_the_legacy_owner_back(tmp_path):
     _env(tmp_path, tag="3.1.3")
     steps = _Steps(str(tmp_path))
     eng.run_upgrade(str(tmp_path), "4.0.0", steps.build(), "s3")
-    eng.run_rollback(str(tmp_path), steps.build())
+    # The .env of 3.1.3 is the .env of a 3.x install: the rollback puts it back and starts nothing.
+    rollback_steps = steps.build()
+    with pytest.raises(eng.UpgradeError, match="git checkout"):
+        eng.run_rollback(str(tmp_path), rollback_steps)
     assert _owner_in(tmp_path / ".env") == "itigges22"
     assert eng.read_env_tag(str(tmp_path)) == "3.1.3"
 

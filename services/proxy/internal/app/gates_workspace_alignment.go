@@ -68,8 +68,8 @@ func verifyWorkspaceAlignment(ctx *AgentContext) string {
 		problem = "The file tools and the shell are looking at different directories: " +
 			"this proxy writes to one host directory and the sandbox that runs your " +
 			"commands is bound to another, so files written here are invisible to " +
-			"`run_command` and it will report them missing. Run `atlas workspace align` " +
-			"to point both at the same directory, then retry."
+			"`run_command` and it will report them missing. Bind both to the same " +
+			"project directory, then retry."
 	}
 	wsAlignMu.Lock()
 	wsAlignChecked, wsAlignProblem = time.Now(), problem

@@ -30,21 +30,15 @@ and falls through. The CLI applies this order
 |----------|---------|-------------|
 | `ATLAS_MODELS_DIR` | `./models` | Host path to directory containing GGUF model weights. `~/` at the start is your home folder. When you run Docker with `sudo`, write the full path: Compose then uses the home folder of root. |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename (must exist in ATLAS_MODELS_DIR) |
-| `ATLAS_MODEL_NAME` | **required** | Selected model identifier; normally the filename without `.gguf`. `.env` must set it; the proxy, the V3 service and the CLI fall back to `local-model` if unset; the lens does not. |
+| `ATLAS_MODEL_NAME` | **required** | Selected model identifier; normally the filename without `.gguf`. `.env` must set it; the V3 service and the CLI fall back to `local-model` if unset; the lens does not. |
 | `ATLAS_CTX_SIZE` | `65536` | Context window size in tokens, TOTAL across all parallel slots (mapped to `CONTEXT_LENGTH` inside the llama container). Sized per model + GPU by `atlas tier fit --write`. |
 | `ATLAS_PARALLEL_SLOTS` | `2` | Concurrent request slots. llama-server divides `ATLAS_CTX_SIZE` by this for per-slot context. |
-| `ATLAS_MAX_TOKENS` | `8192` | Per-turn generation ceiling (`max_tokens`). An agent turn is a tool call or a whole-file `write_file` (a few thousand tokens); 8192 covers a ~600-line generation and bounds a content runaway to a couple minutes. Raise only for genuinely large single-file writes. |
-| `ATLAS_MAX_COMPLETION_TOKENS` | `8192` | Ceiling the proxy forces onto **passthrough** generation requests (`/v1/chat/completions`, `/v1/completions`, `/completion`, `/completions`, `/infill`) that carry no completion bound, a non-positive one (`-1` means "unlimited" to llama-server), or one above the ceiling. Without it, a client that disconnects mid-stream leaves an unbounded zombie generation holding a llama slot until the context fills. The agent loop's own calls are governed by `ATLAS_MAX_TOKENS`, which they always send. |
-| `ATLAS_AGENT_HISTORY_BUDGET` | (unset) | Optional hard ceiling (tokens) on the kept conversation window. **Unset by default**: the window is sized to the slot — `per-slot context − ATLAS_MAX_TOKENS − 2048 − slot/8` (the `slot/8` term is tokenizer slack: the chars/4 estimate under-counts dense code and JSON-escaped tool results) — so it uses the whole slot rather than an artificial cap. Set this only to bound per-turn re-encode cost below slot capacity on SWA models (trades retained context for faster turns). The active file under edit is pinned in the trim regardless, so it never falls out of the window — and its size is counted against the budget. If llama-server still rejects a prompt as over-context, the loop force-trims to the minimum window and retries once instead of failing the session. |
-| `ATLAS_DEDUP_READS` | `1` | When `1`, a whole-file re-read of an unchanged file returns a compact pointer **only if the content is still in the live context**; if the content was trimmed out, the full file is re-served (so the model never edits blind). Set `0` to always serve the full re-read. |
 | `ATLAS_KV_TYPE_K` | `f16` | KV-cache K quantization (`f16`, `q8_0`, `q4_0`). Set by `atlas tier fit --write`. |
 | `ATLAS_KV_TYPE_V` | `f16` | KV-cache V quantization. Set by `atlas tier fit --write`. |
 | `ATLAS_UBATCH` | `1024` | llama-server micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes) — the term that OOMs first on tight cards. Set by `atlas tier fit --write`. |
 | `ATLAS_BATCH` | `1024` | llama-server logical batch size (`-b`). Must be no larger than `ATLAS_UBATCH` because self-embeddings are always enabled. Set by `atlas tier fit --write`. |
 | `ATLAS_EMBED_POOLING` | `none` | Pooling mode for the self-embedding `/embedding` endpoint (`--pooling`). `--pooling` is server-global in llama.cpp, and two consumers read the endpoint: whole-text `C(x)` and the per-step PRM path, which needs per-token vectors. Only `none` serves both — per-token vectors pool down to the whole-text vector, while a pooled response cannot be unpooled. The lens pools client-side and requests `embd_normalize: -1`, so it reads the same vector under either mode. Do not let the server normalize: `C(x)` is fitted on unnormalized vectors (‖v‖≈137) and reads a flat ~0.8 for every input once they are scaled to unit norm. |
-| `COMPOSE_PROFILES` | `endpoint` in `.env.example` and from `atlas init` | Select `endpoint` or `reference-client`. `reference-client` selects the 3.x agent loop. With no value, neither the proxy nor the endpoint starts. Run one profile at a time because both use the same host port. |
-| `ATLAS_PROJECT_DIR` | `.` (the folder holding `docker-compose.yml`) | Host directory bind-mounted to `/workspace` inside the atlas-proxy container. Switch projects by re-creating the proxy container with this var set. |
-| `ATLAS_DIAGNOSTIC_HOST_DIR` | `./diagnostics` | Host path bind-mounted into atlas-proxy at `/data/diagnostics`, the containment root for private diagnostic captures (`ATLAS_SHADOW_CAPTURE`, default off — see [OPERATIONS.md](OPERATIONS.md#private-diagnostics-task-contract-shadow-capture)). Bind-mounted rather than a named volume so the directory carries the invoking user's ownership, which is the identity the proxy runs as. Deliberately separate from the V3 telemetry volume. Nothing is written here unless a capture is named. |
+| `COMPOSE_PROFILES` | `endpoint` in `.env.example` and from `atlas init` | The Compose profiles to start. `endpoint` starts atlas-endpoint. Add `lens` for geometric-lens, for example `endpoint,lens`. With no value, atlas-endpoint does not start, and `atlas upgrade` takes the `.env` as the `.env` of a 3.1.x install ([OPERATIONS.md](OPERATIONS.md#an-upgrade-from-31x)). |
 | `ATLAS_GHCR_OWNER` | `inferstep` | GHCR namespace to pull images from. Set to your own GitHub username if you've published forked images. |
 | `ATLAS_IMAGE_TAG` | `latest` | Image tag to pull (`latest` for main, `dev` for the dev branch, `3.1.3` or `sha-...` for pinned releases). Registry semver tags carry no leading `v`; `atlas upgrade`/`atlas rollback` strip one if given. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
@@ -54,27 +48,11 @@ and falls through. The CLI applies this order
 | `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of model calls that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_V3_CANDIDATES` | `6` | Maximum number of candidates that `atlas-endpoint` requests from `v3-service` (`1` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_V3_REPAIRS` | `2` | Maximum number of repair passes that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
-| `ATLAS_SANDBOX_PORT` | `30820` | Sandbox host port (container listens on 8020) |
-| `ATLAS_SANDBOX_MEM` | `1536m` (compose fallback); `atlas init` writes ~75% of host RAM (floor `2g`) | Memory cap on the sandbox container (`docker` `mem_limit`, with `memswap_limit` tracking it so the sandbox cannot swap). It is one term of the **memory envelope**, not an independent knob: size it from host RAM minus the resident model and the other budgets. Accepts `docker` size strings (`8g`, `512m`) or bytes; `0` removes the cap (unlimited). See "The memory envelope" in OPERATIONS.md. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |
-| `ATLAS_LLAMA_BUDGET_BYTES` | `11811160064` (11 GiB) | The inference service's **expectation**, used for the envelope arithmetic only — it enforces nothing. Because the service is unbounded it contributes no maximum to the fit check. |
 | `ATLAS_LENS_MEM` | `1792m` | Memory cap on the geometric-lens container. |
-| `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container (it orchestrates, the executor runs). |
-| `ATLAS_PROXY_MEM` | `256m` | Memory cap on the proxy container. |
-| `ATLAS_HOST_MEMORY_BYTES` | (unset) | Your machine's RAM, in bytes. Setting it turns the envelope from a comment into a check: before each `run_command` the proxy adds every container maximum plus `ATLAS_HOST_RESERVE_BYTES` and, if the sum exceeds this, **refuses `run_command`** (the proxy log says by how much the sum is over). Reading files and answering questions still work — the diagnosis has to be readable. Unset means nothing is declared and nothing is checked; the per-command contract still applies. |
-| `ATLAS_HOST_RESERVE_BYTES` | `1610612736` (1.5 GiB) | What must remain for the kernel, the container daemon, logging, monitoring and an orderly shutdown. A budget like any other, never the leftover. |
-| `ATLAS_EXEC_MEMORY_BYTES` | `1073741824` (1 GiB) | Resident-memory ceiling for one untrusted command **and every process it spawns**, however it spawns them. Below `ATLAS_SANDBOX_MEM` on purpose: the executor process and the output it buffers share that container with the command. Enforced by a sampler that reads `VmHWM` across the tree and stops it deliberately, so the reason is reportable rather than an exit code that reads like a failing test. |
-| `ATLAS_EXEC_ADDRESS_SPACE_MULTIPLE` | `0` (off) | Optional kernel `RLIMIT_AS` backstop at `ATLAS_EXEC_MEMORY_BYTES` × this value. Off by default because address space is not memory: a JVM reserves far more virtual space than it uses, so a limit sized as memory breaks `javac` and `kotlinc`. Set it only for a deployment that wants a second wall and runs no managed runtime. `0` or at least `1.0`; anything between is refused at startup. Not forwarded by `docker-compose.yml`; set it in the sandbox container's environment. |
-| `ATLAS_EXEC_MAX_PROCESSES` | `256` | How many processes one command's tree may contain before it is stopped. |
-| `ATLAS_EXEC_OUTPUT_BYTES` | `33554432` (32 MiB) | How much stdout + stderr the executor will buffer for one command. Must be below `ATLAS_EXEC_MEMORY_BYTES`: the executor holds this buffer, so a cap at or above the per-command ceiling means the server dies before the command does. Validated at startup. |
-| `ATLAS_EXEC_CONCURRENCY` | `1` | How many untrusted commands the operator declares may run at once; it limits nothing itself. When `ATLAS_HOST_MEMORY_BYTES` is set, the envelope check requires N × `ATLAS_EXEC_MEMORY_BYTES` < `ATLAS_SANDBOX_MEM`. |
-| `ATLAS_SANDBOX_PIDS` | `1024` | PID cap on the sandbox container (`docker` `pids_limit`) — a kernel-level fork-bomb stop, far above any normal build and far below a bomb. Constant across hosts, so it defaults inline in compose; override only if a legitimate build needs more concurrent processes. |
-| `ATLAS_SANDBOX_MAX_EXECUTION_TIME` | `300` | Per-call execution ceiling (seconds) inside the sandbox executor. Compose maps this onto the executor's `MAX_EXECUTION_TIME`; the 300s default matches the proxy's `run_command` cap so long builds/tests aren't cut off by the executor's internal 60s default. |
-| `ATLAS_SHELL_OBSERVE_MAX_FILES` | `5000` | Ceiling on how many files `/shell` will hash when a caller asks for an observation. Above it the executor reports `digest_truncated: true` rather than passing off a partial digest as a complete one. Only paid by callers that send `observe_paths`. Not forwarded by `docker-compose.yml`; the executor reads it from its own environment. |
-| `ATLAS_SANDBOX_TMP_SIZE` | `2G` | Size ceiling for the sandbox's `/tmp` tmpfs (pip download/build dir, mktemp targets). tmpfs sizes are ceilings, not reservations — raising them costs nothing until bytes are written, and written bytes count against `ATLAS_SANDBOX_MEM`, which stays the real backstop. |
-| `ATLAS_SANDBOX_PIP_SIZE` | `1G` | Size ceiling for the sandbox's `~/.local` tmpfs (`pip install --user` target). Heavy scientific installs need room: pandas+pyarrow+numpy alone unpack ~400 MB. |
-| `ATLAS_SANDBOX_CACHE_SIZE` | `512M` | Size ceiling for the sandbox's `~/.cache` tmpfs (pip wheel cache, ruff, mypy). |
-| `ATLAS_PROXY_PORT` | `8090` | atlas-proxy host port (TUI and OpenAI-compat clients connect here) |
+| `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container. |
+| `ATLAS_PROXY_MEM` | `256m` | Memory cap on the atlas-endpoint container. |
+| `ATLAS_PROXY_PORT` | `8090` | atlas-endpoint host port (coding clients and the TUI connect here) |
 | `ATLAS_BACKEND` | `cuda` | Inference backend. `cuda` (NVIDIA, V3.1.0+), `rocm` (AMD, V3.1.1, x86_64 only), `vulkan` (universal fallback), `metal` (Apple Silicon hybrid: native llama-server + Docker for the rest — see [SETUP_MACOS.md](SETUP_MACOS.md)), `sycl` (Intel Arc, roadmap). Set by `atlas init`; the entrypoint scripts read this to pick per-vendor env vars. ROCm + Vulkan + Metal also require bringing up the stack with `-f deploy/compose/docker-compose.rocm.yml`, `-f deploy/compose/docker-compose.vulkan.yml`, or `-f deploy/compose/docker-compose.macos.yml` respectively (`atlas serve` selects these files from `ATLAS_BACKEND`; `atlas init` prints `atlas serve` and writes a start note into `.env`). On aarch64 hosts (DGX Spark, Snapdragon X Elite, Jetson, Pi 5) `atlas init` filters out `rocm` since AMD has no arm64 release — see [SETUP.md § arm64](SETUP.md#arm64). |
 | `ATLAS_MACOS_PREFIX` | `~/.atlas/macos` | macOS Metal only. Native llama.cpp install root shared by setup, launcher, and doctor. Set this when setup used `--prefix`. |
 | `ATLAS_LLAMA_HOST` | `127.0.0.1` | macOS Metal only. Bind address for the native llama-server launched by `scripts/install/atlas-llama-macos.sh`. Loopback by default; override only when access from another host is intentionally required. |
@@ -87,11 +65,11 @@ and falls through. The CLI applies this order
 
 Docker Compose also sets inter-service URLs using Docker networking (e.g., `http://llama-server:8080`). These are fixed inside the Docker network and usually do not need to be configured by users. On macOS Metal, `deploy/compose/docker-compose.macos.yml` keeps the container-side URL at `llama-server:8080` but forwards it to the native host-side `${ATLAS_LLAMA_PORT:-8080}`, so the port can move when 8080 is already occupied.
 
-**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container (empty default, except `ATLAS_SANDBOX_MAX_EXECUTION_TIME`, default `300`, and `ATLAS_GRAMMAR_MODE`, default `strict`) — so setting any of `ATLAS_V3_TIMEOUT`, `ATLAS_MAX_TOKENS`, `ATLAS_MAX_COMPLETION_TOKENS`, `ATLAS_AGENT_HISTORY_BUDGET`, `ATLAS_KEEP_LLAMA_WARM`, `ATLAS_FRESH_SLOT_PER_SESSION`, the repetition-sampling keys (`ATLAS_DRY_MULTIPLIER`, `ATLAS_DRY_BASE`, `ATLAS_DRY_ALLOWED_LENGTH`, `ATLAS_DRY_PENALTY_LAST_N`, `ATLAS_REPEAT_PENALTY`, `ATLAS_REPEAT_LAST_N`, `ATLAS_TRANSCRIPTION_SAMPLER`, `ATLAS_RESTATE_LAST_READ`) (proxy, § 2), `ATLAS_SANDBOX_MAX_EXECUTION_TIME` (sandbox, § 5), or `ATLAS_GPU_INDEX` / `ATLAS_GRAMMAR_MODE` in `.env` reaches the container without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
+**Runtime-tuning passthrough.** `.env.example` carries a commented "Runtime tuning" section, and compose passes each key through to the owning container with an empty default. So `ATLAS_V3_TIMEOUT` (v3-service, § 3), the candidate keys `ATLAS_CANDIDATES`, `ATLAS_V3_MODEL_CALLS`, `ATLAS_V3_CANDIDATES` and `ATLAS_V3_REPAIRS` (atlas-endpoint), and `ATLAS_GPU_INDEX` (llama-server) reach the container from `.env` without a compose edit. (`ATLAS_BACKEND` is not in the passthrough: it drives the host-side overlay choice, and the ROCm/Vulkan overlays set their own container-side value.) An empty/unset key means the in-code default applies.
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
-**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (one rule decides which V3 candidate lands, and nothing selects another — [CANDIDATE_POLICY.md](../reference/CANDIDATE_POLICY.md)), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), and `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only). K3s-side removals are listed in § 8.9.
+**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (one rule decides which V3 candidate lands, and nothing selects another — [CANDIDATE_POLICY.md](../reference/CANDIDATE_POLICY.md)), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), and `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only). The keys of the 3.x services and the K3s-side removals are listed in § 8.9.
 
 `PARALLEL_SLOTS` and `KV_CACHE_TYPE_K/V` are accepted as fallbacks, but the
 canonical `ATLAS_*` names take precedence and are what `atlas init` and
@@ -107,7 +85,7 @@ canonical `ATLAS_*` names take precedence and are what `atlas init` and
 | `metal` (hybrid) | `./scripts/install/atlas-llama-macos.sh` + `docker compose -f docker-compose.yml -f deploy/compose/docker-compose.macos.yml up -d` |
 | `sycl` | Not yet packaged — Intel Arc users should use `vulkan` for now |
 
-`atlas serve` starts the endpoint for a coding client with the same command for each backend, because it selects these files from `ATLAS_BACKEND` (see [Use ATLAS with a client](USE_WITH_A_CLIENT.md)). On `metal`, start the native engine first. The lines of this table start the 3.x reference client. CLI-managed Compose operations also resolve the overlay from `ATLAS_BACKEND`; `atlas-bootstrap.sh` picks the Linux override automatically from its hardware probe.
+`atlas serve` starts the endpoint for a coding client with the same command for each backend, because it selects these files from `ATLAS_BACKEND` (see [Use ATLAS with a client](USE_WITH_A_CLIENT.md)). On `metal`, start the native engine first. The lines of this table start the services that `COMPOSE_PROFILES` in `.env` selects. `atlas init` writes `endpoint`. CLI-managed Compose operations also resolve the overlay from `ATLAS_BACKEND`; `atlas-bootstrap.sh` picks the Linux override automatically from its hardware probe.
 
 ### Adding your own model (drop-in / unregistered)
 
@@ -234,145 +212,25 @@ stops at the one step only you can do (the rebuild); the manual flow is:
 
 ---
 
-## 2. atlas-proxy
+## 2. atlas-endpoint
 
-The Go proxy that runs the agent loop, routes tool calls, and orchestrates the ATLAS pipeline (llama-server + Lens + V3 + sandbox).
+The endpoint serves the OpenAI Chat Completions interface to a coding client.
+The program is `services/proxy/cmd/atlas-endpoint`, and it runs in the
+`atlas-proxy` image. Release 3.x ran the 3.x agent loop (atlas-proxy) in this
+place. #1146 removed it from the stack. Its settings are in § 8.9.
 
 ### Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `ATLAS_PROXY_HOST` | `127.0.0.1` (compose sets `0.0.0.0`) | Address to listen on |
 | `ATLAS_PROXY_PORT` | `8090` | Port to listen on |
-| `ATLAS_INFERENCE_URL` | `http://localhost:8080` | llama-server endpoint for generation |
-| `ATLAS_LLAMA_URL` | (falls back to ATLAS_INFERENCE_URL) | llama-server endpoint for grammar-constrained calls |
-| `ATLAS_LENS_URL` | `http://localhost:8099` | Geometric Lens scoring endpoint |
-| `ATLAS_SANDBOX_URL` | `http://localhost:30820` | Sandbox code execution endpoint |
-| `ATLAS_V3_URL` | `http://localhost:8070` | V3 Pipeline service endpoint |
-| `ATLAS_V3_TIMEOUT` | `300` | Interactive wall-clock cap (seconds) on a single V3 pipeline call from the agent path (`write_file` / `edit_file`). A call also never takes more than half of the session's remaining time. On timeout the proxy falls back to the model's own content (still syntax- and structural-gated) instead of hanging the session, and the run's final summary names each such file. The proxy sends the cap it applies to each call as `budget_ms`, and the v3-service plans every phase against it: when the remaining budget cannot afford one refinement iteration it skips straight to the fallback (`refinement_skip` event) instead of starting work the bridge would abandon. A caller that sends no cap gets the service's own reading of this value. Set `0` to disable the cap (uncapped behavior for offline bench runs). A call that reaches the cap discards its plan, its candidates and their sandbox verification; raise it (or set `0`) when measuring what the pipeline produces. |
-| `ATLAS_MAX_READ_BYTES` | (derived) | Byte cap on a single `read_file` result (`readFileByteCap` in `services/proxy/internal/app/tool_read.go`). Unset, the cap is half the per-slot context budget treated as a worst-case 1-token/char (dense content: G-code, minified JS, base64), clamped to [2 KB, 200 KB] — one read can never overflow the slot. Any positive integer overrides the derived value. A capped read reports the real `EndLine` of the shown range and records only the shown bytes for dedup. |
-| `ATLAS_MODEL_NAME` | `local-model` | Neutral fallback request identifier; `/v1/models` reports llama-server's loaded model when available |
-| `ATLAS_KEEP_LLAMA_WARM` | `1` | Set to `0` to disable the keep-warm goroutine that pings llama-server every 45s with a 1-token completion. Keeping warm avoids the cold-start path. Disable for CPU-only or tightly power-budgeted setups. |
-| `ATLAS_FRESH_SLOT_PER_SESSION` | `1` | Set to `0` to disable per-session llama.cpp KV-slot erase. With it enabled (default), the proxy POSTs `/slots/<n>?action=erase` for every slot at the start of each agent loop invocation, giving each turn a clean cache. Retries are decided by what the status means: 408, 409, 425, 429 and 5xx other than 501 name a passing state (busy, loading, rate-limited, timed out) and are retried with a bounded pause; 400, 401, 403, 404, 501 and any other 4xx are the server's answer (no such slot or action, no slots endpoint or `--slot-save-path`, a refused key) and are not retried. It prevents cross-session token-state leakage (e.g. filenames hallucinated from prior sessions). |
-| `ATLAS_CANDIDATE_CAPTURE_ONLY` | `off` | Research tool for an outcome-blind experiment on a **private** proxy process, not a product setting. When on, the delivery rule, the declared verification and the hard vetoes all run and are recorded, and the candidate grant is suppressed: nothing is minted, nothing is consumed, and no candidate byte reaches the task workspace. The recorded decision keeps its own answer (`candidate_authorized_strict` is not rewritten). Off by default; only `1`, `true`, `yes` or `on` enable it, and any other value fails closed to ordinary behaviour. Never set this on a deployed service, and never use it to measure the product. See [CANDIDATE_POLICY.md](../reference/CANDIDATE_POLICY.md). |
-| `ATLAS_MAX_TURNS` | (unset) | Operator override for the agent-loop turn cap. Any positive int caps all tiers; unset / `0` / invalid falls through to tier defaults (T0=12, T1/T2/T3=uncapped). |
-| `ATLAS_REASONING_BUDGET` | `6144` | Per-turn reasoning-token budget (estimated at 4 chars/token). When a generation accumulates this much `reasoning_content` without emitting any content tokens, the proxy cuts the stream and re-prompts. Bounds reasoning spirals. `0` disables. Forwarded to the proxy container by `docker-compose.yml`, so a `.env` setting takes effect on the Docker deployment. |
-| `ATLAS_DRY_MULTIPLIER` | `0` (off) | DRY sampling strength. Off because every edit tool asks the model to *copy* text it can see in context, and DRY penalizes exactly that: the penalty is `multiplier × base^(matched − allowed_length)`, so at the default `0.8`/`1.75`/`6` a 12-token verbatim run carries a −23.0 logit penalty on the correct next token. `ATLAS_DRY_PENALTY_LAST_N` does not protect the copy, because llama-server's `init_sampler()` seeds the DRY ring buffer with the *prompt* tokens — the file the model is copying from is itself in the repetition window. Setting a non-zero value re-enables it; do that only for a model that degenerates into repetition loops and does not need to copy. |
-| `ATLAS_DRY_BASE` | `1.75` | DRY penalty base (llama.cpp default). Only used when `ATLAS_DRY_MULTIPLIER` is non-zero. |
-| `ATLAS_DRY_ALLOWED_LENGTH` | `6` | Longest sequence that may repeat unpenalized. Raised above llama.cpp's default of `2` because 3-token runs are ordinary in source. Only used when `ATLAS_DRY_MULTIPLIER` is non-zero. |
-| `ATLAS_DRY_PENALTY_LAST_N` | `2048` | DRY lookback window (tokens). Note this does *not* exclude the prompt — see `ATLAS_DRY_MULTIPLIER`. Only used when `ATLAS_DRY_MULTIPLIER` is non-zero. |
-| `ATLAS_TRANSCRIPTION_SAMPLER` | `1` | Greedy decoding for the agent loop: sends `samplers: ["top_k"]`, `top_k: 1`, which drops every other sampler from the chain. Agent turns are transcription, not prose — the tool call names a path and repeats a span of the file verbatim, and there is exactly one right answer for each token. Sampling from a distribution over near-identical tokens is what produces `scoreElement` for `scorerElement` and `hood.y` for `food.y`. This is sent instead of `temperature: 0` because temperature sits *last* in llama.cpp's sampler chain, so it would pick greedily from an already penalty-distorted distribution rather than from the raw one. Set `0` to restore the server's configured sampler chain. |
-| `ATLAS_RESTATE_LAST_READ` | `1` | Appends the most recently read file, line-numbered, as a final user message immediately before the generation point. The `read_file` result the model copies from otherwise sits thousands of tokens back, behind the system prompt and every tool description, while the model's own emitted copy sits adjacent to the cursor — so its own drifting output is the closest match for what it is writing. Restating puts the source at the same distance. Skipped when the content is already in the window, when nothing has been read yet, for files over 24 KB, and when the slot has no room left for it. Set `0` to disable. |
-| `ATLAS_REPEAT_PENALTY` | `1.0` (off) | Classic repetition penalty. Off by default: it scores individual tokens and degrades code generation. Available for the pure repeated-whitespace degeneration that DRY's newline sequence-breaker cannot see. Setting any value other than `1.0` also sends `ATLAS_REPEAT_LAST_N`. |
-| `ATLAS_REPEAT_LAST_N` | `64` | Lookback for `ATLAS_REPEAT_PENALTY`. Only sent when that penalty is enabled. |
-| `ATLAS_PERMISSION_TIMEOUT_SEC` | `600` | Fail-safe timeout (seconds) on interactive permission requests (`services/proxy/internal/app/guardrails_permissions.go`). If no decision arrives at `POST /v1/permission` and the client neither disconnects nor cancels, the tool call is denied rather than hanging the turn. Compose forwards it from `.env` to the proxy container. |
-| `ATLAS_AGENT_SESSION_TIMEOUT_SEC` | `600` | Total wall-clock budget for one agent request, in seconds, of which the last 30s are reserved for finalisation (`services/proxy/internal/app/loop_end.go`, `sessionBudget`). Accepted between 120 and 3600; anything malformed, zero, negative or out of range falls back to the default and logs that it did. Raising it also raises the shutdown budget below, which is validated at startup. |
-| `ATLAS_SHUTDOWN_GRACE_SEC` | `650` | How much grace the operator declares the environment will give the proxy after SIGTERM, in seconds (`services/proxy/internal/app/server.go`, `shutdownBudget`). The proxy cannot read an orchestrator's real termination budget, so this is a declaration that is checked against the session configuration instead. It must be **strictly greater** than `ATLAS_AGENT_SESSION_TIMEOUT_SEC` + 10s of close-hook margin — at the defaults, 600 + 10 = 610 < 650. A configuration that does not fit refuses to serve at startup rather than running with a shutdown that cannot complete, and rather than quietly shortening the session the operator asked for. This value and the container's `stop_grace_period` (and any orchestrator termination grace) must be raised **together**: raising only this one leaves the process still draining when the runtime kills it, and raising only the runtime's grace leaves the proxy refusing to start. |
-| `ATLAS_FENCED_FIRST_CONTENT_SEC` | `60` | Fenced file-content sub-call: seconds allowed before the first content token arrives (`services/proxy/internal/app/model_fenced_channel.go`, `fencedFirstContentTimeout`). This budget also covers prompt evaluation, so a large context or a reasoning preamble on a slow or contended GPU may need more. When it expires the sub-call is cancelled. Accepted between 1 and 600; any other value falls back to the default and is logged. |
-| `ATLAS_FENCED_IDLE_SEC` | `30` | Fenced file-content sub-call: seconds of complete silence allowed after content has started (`fencedIdleTimeout`). Same bounds and fallback as above. |
-| `ATLAS_FENCED_STALL_SEC` | `25` | Fenced file-content sub-call: seconds allowed between the server opening the stream and the first content frame (`fencedStalledTimeout`). Same bounds and fallback as above. |
-| `ATLAS_ALLOW_CREDENTIAL_READS` | unset | By default the agent's file tools keep known sensitive configuration files out of model context: `read_file` and `outline_file` refuse them, `search_files` skips them, `move_file` refuses to move them. Shell commands are not covered (they run in the sandbox, which mounts the workspace) and ask for approval instead in `default` and `accept-edits` modes (in `yolo` a command is not asked about). The files are (`.env`, `.env.*` except `.env.example`, `.netrc`, `_netrc`, `.npmrc`, `.pypirc`, `*.pem`, `*.key`, SSH private keys, `.aws/credentials`, `.aws/config`, `.kube/config`, `.docker/config.json`, `secrets/service-token`, `secrets/endpoint-key`, `secrets/api-keys.json`, and any file whose name contains `credentials`) — their contents would otherwise flow into prompts, logs, and session files. Set `1` to explicitly include them when you know a file is non-sensitive; the refusal message names this override. Compose forwards it from `.env` to the proxy container. |
-| `ATLAS_GRAMMAR_MODE` | `strict` | Schema-constrained JSON sampling. Default `strict` ships the full tool-call schema in `response_format` so llama-server's C-side sampler converts it to internal GBNF and the token decoder can ONLY emit our `tool_call/text/done` union. Set to `loose` to send a `{"type":"json_object"}` payload instead (valid JSON, no shape enforcement). **`loose` is REQUIRED for Gemma-family models** — strict schema-GBNF makes them spam `done` instead of calling tools. The mode is a property of the model: the registry records it (`grammar_mode`; gemma is `loose`, the Qwen entries `strict`), `atlas init` writes it, and `atlas doctor` warns when `.env` disagrees with the registry for the configured model. |
-| `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | Path to the ASA control-vector GGUF (the filename is intentionally stable — the registry SHA-pins it and the `.model` marker sits beside it — even though the tool it steers is now called `structural_edit`). The proxy reads this only for the `/v1/calibration/status` presence/marker probe; the vector itself is loaded by the llama-server entrypoint (see § 6 for `ATLAS_CONTROL_VECTOR_SCALE`, `_LAYER_RANGE`, `_ALLOW_UNVERIFIED` — those are entrypoint-consumed, not proxy). Compose forwards all four `ATLAS_CONTROL_VECTOR*` keys from `.env` to the llama-server container, which is what loads the vector; the proxy container keeps its in-code default path for the probe. |
-| `ATLAS_WORKSPACE_DIR` | (unset: the client's `working_dir`; compose sets `/workspace`) | Working-dir override that the proxy substitutes for the client-supplied `working_dir` field. Set inside the container so file tools always resolve under `/workspace` regardless of what the client sends. |
-| `ATLAS_VERIFY_IN` | `sandbox` | Where `run_command` and the V3 verify path execute: `sandbox` (default) routes through the sandbox container; `host` runs commands directly on the proxy host (only safe when the proxy itself is local, not containerized). `host` takes effect only with `ATLAS_TRUST_MODE=fully-trusted`. In `host` mode, the proxy finds `bash` on `PATH` once at start, logs its absolute path as `Host shell:`, and runs every command with it. When the proxy finds no `bash` at an absolute path, it stops at start with a message. A workspace's `.atlas/config.toml` may choose `target = "sandbox"` under `[execution]`, but not the host: a file that names `host` is ignored, with a log line. |
-| `ATLAS_CONTENT_LOOP_RECOVERIES` | `2` | For experiments. How many repetition cuts a run answers with a corrective before it ends. A whole number, `0` or more; anything else keeps the default. |
-| `ATLAS_CONTENT_LOOP_COUNT` | `all` | For experiments. Which recoveries use up that allowance: `all` counts every one, `unproductive` counts only consecutive recoveries after which nothing landed on disk. |
-| `ATLAS_DIAGNOSTIC_DIR` | `/data/diagnostics` | The only directory a shadow capture may live in. To move that folder under compose, set `ATLAS_DIAGNOSTIC_HOST_DIR`, which compose does read. See [OPERATIONS.md](OPERATIONS.md). |
+| `ATLAS_INFERENCE_URL` | `http://localhost:8080` (compose sets `http://llama-server:8080`) | llama-server address |
+| `ATLAS_ENDPOINT_KEY_FILE` | `/run/atlas-secrets/endpoint-key` | File that holds the API key of the clients. `atlas serve` prints the key. |
+| `ATLAS_V3_URL` | `http://localhost:8070` (compose sets `http://v3-service:8070`) | v3-service address, used only when `ATLAS_CANDIDATES` is on |
 
-Compose does not pass these last three to the proxy, so a value in `.env` does not reach it. They apply to a proxy run by hand, or through a compose override.
-
-### Internal Settings (not configurable via env)
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| Max turns (T0 Conversational) | 12 | Text-only chat — shape constraint, not runaway protection |
-| Max turns (T1 / T2 / T3) | `0` (uncapped) | The stuck-pattern detectors (parse-error, tool-repeat, reasoning-repeat, lens-regression, exploration-budget, path-aware error-loop, action-gate, verification-gate) and the claim-check gate are the safety net. Operator can re-cap any tier with `ATLAS_MAX_TURNS=<n>`. |
-| Exploration budget warning | 4 consecutive reads | Injects a nudge toward a write (toward the answer when the request asks only for an answer) |
-| Exploration budget escalation | 5+ consecutive reads | Injects a stronger note; the read still runs |
-| Error loop breaker | 3 consecutive failures of the same kind on the **same path** | Path-aware — the same path 3× in a row breaks the loop; rotating failure paths do not trip it |
-| T2 trigger (V3 activation) | `lines ≥ 10` AND (`hasLogicIndicators` ≥ 2 family matches OR known code/markup extension) | `ClassifyFileTier` in `services/proxy/internal/turnpolicy/file_tier.go`. Config files / data exts / styles / prose / shell scripts always T1; under 10 lines always T1; recognized code/markup extensions auto-T2 even without logic-indicator matches. |
-| write_file rejection | Existing files > 5 lines | Forces `structural_edit` (whole node: Python, HTML, Go, JavaScript and TypeScript) or `edit_file` (surgical). Skipped when the existing file looks corrupted on disk (self-heal) or was created by this session. |
-| Session file manifest | Fires on the write that takes the session's created-file set to ≥ 2, once per new file | `[system note]` listing every file the session created, so later files reference earlier ones (`render_template`, `<script src>`) instead of re-creating or inlining them. The same set is merged into V3's `project_context`, which otherwise only carries files the model has *read*. `services/proxy/internal/app/loop_project.go`. |
-| Asset-graph lint | After each successful write/edit/move/delete; advisory, deduped, skipped for projects > 400 files | Cross-file coherence findings as `[system note]`s + an `asset_lint` SSE event: templates no `render_template` names, orphaned `.js`/`.css` in `static/` OR flat layouts, `src`/`href`/`url_for` targets that don't exist, `render_template`/`{% extends %}` names with no template file, and `fetch()`/form-action URLs no Flask route matches. Never blocks a write or a `done`. `services/proxy/internal/assetlint/`. |
-| Fallback syntax gate | `edit_file`; the `write_file` iteration fast-path, V3-error fallback, and V3-winner baseline check (NOT the T0/T1 direct path — see the structural gate row) | Routes the would-be content through the sandbox `/syntax-check`; confirmed-unparsable content is rejected instead of landing on disk with `success=true` (truncated tool calls). Fail-open when the sandbox is unreachable or the type unsupported. `edit_file` and the iteration fast-path block only healthy→broken transitions (repairs of already-broken files, and content the strict checker rejects both before and after such as multi-doc YAML or JSONC, proceed). `services/proxy/internal/app/gates.go`. |
-| Structural gate (#147) | Every `.py` write path: `edit_file`, `structural_edit`, and all `write_file` branches (V3 winner, V3-error fallback, iteration fast-path, T0/T1 direct) | Resolves the composed post-edit file through v3-service `POST /internal/structural_check` and refuses a write that INTRODUCES an unresolved direct-identifier call — a call the file neither imports, defines, binds, nor gets from builtins would raise `NameError` at runtime while parsing fine. Same healthy→broken rule as the syntax gate (a pre-existing unresolved name mid-repair is allowed; an uncheckable original — transient service failure, unreadable file — fails open). A vetoed V3 winner falls back to the model's own gate-passing baseline instead of rejecting (the offending call is V3-authored). Python-only; fail-open when v3-service is unreachable or tree-sitter unavailable. `project_context` is the session's read and written `.py` files (truncated to 4 KB each) minus the edited file's own pre-edit body. It runs on every request. `services/proxy/internal/app/gates.go`. |
-| Honesty gates & permission modes | verification / action / claim-check gates run in **every** mode including `yolo` | Yolo skips permission prompts, not completion checks; bounces stay capped by `maxGateBounces` so unattended runs can't loop. |
-| Suspicious-shrinkage guard | `oldSize ≥ 100B` AND `newSize < 64B` | Rejects writes that replace a non-trivial file with a stub (doctype-only / mid-output cut). See `validateNotSuspiciouslyShrunk`. |
-| Per-step grammar gate | Trigger: write_file rejection on existing .py/.html/.htm > 5 lines | Bans `edit_file` and `write_file` from GBNF tool-name production for next decision |
-| ASA control vector | Model-gated `/models/ast_edit_steering.gguf` | Activates `--control-vector-scaled` only when the adjacent `.model` marker matches `ATLAS_MODEL_NAME`; a stale vector from another model stays disabled. |
-| Conversation trim | Trigger: conversation exceeds the token budget | Keeps `system + most-recent user message (pinned) + a token-budgeted tail` (`budgetedKeepLast` / `trimMessages` in `services/proxy/internal/app/model_prompt.go`). The tail is sized to the per-slot budget (see `ATLAS_AGENT_HISTORY_BUDGET`, § 1), floored at 8 kept messages. The pin is the most-recent `role=="user"` message so long tool-call chains don't push the user's task off the tail. |
-| Command stdout limit | 8,000 chars | Prevents context flooding |
-| Command stderr limit | 4,000 chars | Prevents context flooding |
-| Search results limit | 200 matches | Prevents context flooding |
-| File search skip | Files > 1 MB | Performance |
-| max_tokens | 8,192 (override via `ATLAS_MAX_TOKENS`) | Per-turn generation ceiling sent to llama-server |
-| temperature (agent loop) | 0.3 default; 0.7 on the one retry after an empty response | Sent to llama-server. Per-service — V3 (§ 3) uses its own default. |
-
-### Stuck-pattern detectors
-
-These safety detectors run in place of a per-tier turn cap. Each fires independently — first match breaks the loop or injects a corrective.
-
-| Detector | Threshold | Source |
-|----------|-----------|--------|
-| Tool-call repetition | Same `(tool, args)` signature `3×` within the last `8` calls. `write_file` signatures key on the target path plus a whitespace-stripped content fingerprint — rewriting a path with the same content counts as repetition, materially different content does not; `structural_edit` keys on (path, selector) and ignores the body; `edit_file` keeps full-args signatures. | `services/proxy/internal/app/loop_detectors.go` (`toolRepeatThreshold=3`, `toolRepeatWindow=8`) |
-| Reasoning repetition | Same reasoning snippet on 3 consecutive turns (2 repeats) | `services/proxy/internal/app/loop_detectors.go` (`reasoningRepeatThreshold=2`) |
-| Lens regression | `gx_score_min` runs `2` consecutive turns below the selected artifact's `low` threshold, OR one turn below its `severe` threshold; disabled if uncalibrated | `services/proxy/internal/app/lens.go`, `gx_thresholds.json` |
-| Exploration-budget | 4 consecutive read-only calls → nudge; 5+ → stronger nudge; the read always runs | `services/proxy/internal/app/loop_turn.go` |
-| Path-aware error-loop | 3 consecutive failures of the same kind on the **same** path (rotating paths don't trip) | `services/proxy/internal/app/loop_results.go` (`consecutiveErrors >= 3` + path match) |
-| Action gate | Turn emits `done` but the user prompt has action-intent and no successful write/edit/structural_edit fired this loop | `services/proxy/internal/app/gates_exit.go` (action_gate) |
-| Verification gate | Turn emits `done` after a fix-intent prompt, or after a failed run, with no passing verification run since; or a work request's code has no current run showing it works. A parse, lint, build or a run whose exit status the command hides does not count | `services/proxy/internal/app/gates_exit.go` (verification_gate), `services/proxy/internal/shellcmd/command_evidence.go` |
-| Claim-check gate | `done` summary makes universal claims (`works perfectly`, `tested all routes`) without backing evidence, OR the prompt asks for multi-issue work | `services/proxy/internal/app/gates_exit.go` + `services/proxy/internal/app/gates_completion.go` |
-
-### Plan-mode auto-revision (plan_adherence)
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| `planAutoReviseThreshold` | `5` | Consecutive off-plan tool calls before the proxy regenerates the plan |
-| `planMaxRevisions` | `2` | Hard cap on auto-revisions per loop (prevents revision oscillation) |
-
-### Hard-blocked patterns (`services/proxy/internal/app/guardrails_permissions.go`)
-
-These checks (`denyCommandReason` / `denyWritePathReason`, dispatched from `shouldDenyToolCall` in `services/proxy/internal/app/guardrails_permissions.go`) run BEFORE the per-tool permission gate, so `yolo` mode does not bypass them.
-
-| Tool | Pattern | Behavior |
-|------|---------|----------|
-| `run_command` / `run_background` | the catastrophic commands of the shell-mutation gate below | Reject — host-destroying commands |
-| `write_file` / `edit_file` / `structural_edit` / `insert_after` / `replace_lines` / `move_file` (source and destination) | `.env`, `*.pem`, `*.key`, `*credentials*` | Reject — model can't accidentally clobber secret files |
-
-Command patterns are anchored to the command position of each shell segment (prefixes like `sudo`/`env` are skipped), so only the destructive form is blocked — `grep mkfs notes.txt` or `dd of=out.bin` pass. Write-path patterns match on the base name: `.env` requires the file to be named exactly `.env` (`app/.env` is caught; `.env.local` and `.env.example` are not), `*credentials*` matches any base name containing `credentials`.
-
-### Shell-mutation gate
-
-In container setups, `run_command` runs a real shell inside the sandbox container, which is the actual safety boundary: read-only rootfs, `no-new-privileges`, and only the project dir bind-mounted writable at `/workspace` (cwd is forced under `/workspace`), so the model cannot touch the host — the blast radius of any command is the project folder (on bare metal, services run as local processes and there is no container boundary). Given that, `validateShellCommand` blocks **only catastrophic commands**: whole-project/root wipes (`rm -rf /`, `rm -rf .`, `rm -rf *`, `rm -rf /workspace`), `find -delete` / `-exec rm` (recursive from the search root), fork bombs, and device/filesystem destruction (`dd of=/dev/…`, `mkfs`, `wipefs`, redirect onto a block device). `bash -c "…"` / `eval "…"` are unwrapped, up to 16 layers, so a wrapped catastrophic command can't slip through; a wrapper that cannot be checked is refused. Ordinary file management — `mv`, `cp`, `mkdir`, `rm <file>`, `rm -rf <named-subdir>`, `chmod`, `sed -i`, `>` redirects — runs freely. Content edits are still *nudged* toward `write_file`/`edit_file`/`structural_edit` (where V3 + the lens add value) via the system prompt, but are no longer hard-refused at the shell. `move_file` remains available as a structured move/rename with clobber-protection.
-
-| Pattern | Reaction |
-|---------|----------|
-| Recursive `rm` of a root / glob-everything target (`/`, `.`, `*`, `~`, `..`, `$HOME`, `/workspace`, or their `/*` variants) | Reject — targeted recursive deletes (`rm -rf build`, `rm -rf node_modules`) run freely |
-| `find … -delete` or `find … -exec rm` | Reject — deletes recursively from the search root |
-| Fork bomb (function whose body pipes to itself and backgrounds, then self-invokes) | Reject |
-| `mkfs*` / `wipefs`, `dd … of=/dev/…`, or a `>` redirect onto a block device (`/dev/sd*`, `/dev/nvme*`, …) | Reject — device/filesystem destruction |
-| `bash -c "…"` / `sh -c "…"` / `zsh -c "…"` / `dash -c "…"` / `ksh -c "…"` / `eval …` | Unwrapped layer by layer, up to 16 layers; each inner command is re-checked against the rules above. A deeper command, an incomplete wrapper, or one whose quoting cannot be checked is refused |
-
-These checks are enforced regardless of permission mode — `yolo` does NOT bypass them.
-
-### Symbol indexing (per-session startup)
-
-`services/proxy/internal/app/loop_project.go` scans the project once per `/v1/agent` session to seed a symbol → file map so the planner can resolve names like `dashboard` to `app/dashboard.py` without re-reading the tree on every turn.
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| `projectScanMaxFiles` | `50` | Max `.py` files read during the scan |
-| `projectScanMaxBytes` | `500 KB` | Total source-byte budget across all scanned files |
-| `projectScanTimeout` | `5 s` | Round-trip cap on the v3-service call; falls back to "no injection" on timeout |
-| `symbolMaxCandidates` | `10` | Max symbols extracted from a user message before regex-order truncation |
-
-### Event broker (`/events` SSE)
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| `subscriberBuffer` | `256` | Per-subscriber channel buffer. Slow consumers start dropping events once the buffer fills. |
-
----
+`ATLAS_SERVICE_TOKEN_FILE`, `ATLAS_PARALLEL_SLOTS` and the candidate keys of § 1
+also apply. [services/proxy/README.md](../../services/proxy/README.md) lists each setting.
 
 ## 3. V3 Pipeline Service
 
@@ -380,13 +238,14 @@ Python HTTP service that orchestrates the V3 code generation pipeline (PlanSearc
 
 ### Environment Variables
 
-Inter-service URLs (`ATLAS_INFERENCE_URL`, `ATLAS_LENS_URL`,
-`ATLAS_SANDBOX_URL`) resolve as in § 2. This table lists only vars unique to
-the V3 service.
+Compose sets the inter-service URLs `ATLAS_INFERENCE_URL` and `ATLAS_LENS_URL`.
+It also still sets `ATLAS_SANDBOX_URL`, but no sandbox service runs (#1146).
+This table lists only vars unique to the V3 service.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ATLAS_V3_PORT` | `8070` | Port to listen on |
+| `ATLAS_V3_TIMEOUT` | `300` | Wall-clock cap (seconds) of one V3 call; `0` disables the cap. The service reads it for the refinement budget gate. |
 | `ATLAS_MODEL_NAME` | `local-model` | Neutral fallback request identifier; deployments pass the selected model explicitly |
 | `ATLAS_PLAN_THINKING` | `0` | Enable template-level reasoning during V3 plan generation for models that support it. `0` keeps planner `max_tokens=2048`; `1` raises it to `8192` so reasoning does not consume the plan JSON budget. |
 | `ATLAS_V3_TELEMETRY_DIR` | `/data/telemetry` | Container-side directory for live-pipeline stage telemetry: the same per-stage `*.jsonl` files the bench runner writes (`plan_search_events.jsonl`, `pr_cot_events.jsonl`, …) plus one `pipeline_summary.jsonl` line per task (task id, phases run with outcome and duration, stage records, veto events, final `phase_solved`). Compose mounts the `v3-telemetry` named volume at the default path so lines survive container restarts. Set `0`/`off`/`none` to disable. Fail-soft: an unwritable directory disables telemetry and never affects generation. |
@@ -401,7 +260,7 @@ Compose does not pass these four to V3, so a value in `.env` does not reach it. 
 
 | Setting | Value | Description |
 |---------|-------|-------------|
-| BASE_TEMPERATURE | 0.6 | Default V3 generation temperature (per-service; the agent loop in § 2 uses 0.3) |
+| BASE_TEMPERATURE | 0.6 | Default V3 generation temperature (per-service) |
 | DIVERSITY_TEMPERATURE | 0.8 | Temperature for diverse candidate sampling |
 | MAX_TOKENS | 8,192 | Max output tokens per generation call |
 | PlanSearch plans | 3 (max 7) | Number of structural plans generated |
@@ -443,61 +302,23 @@ threshold-based intervention remains disabled while raw telemetry stays visible.
 
 ---
 
-## 5. Sandbox
+## 5. Shared settings
 
-Python FastAPI service for isolated code execution with compilation, linting, and testing.
+These settings apply to more than one service. Release 3.x also ran a sandbox
+service for code execution. #1146 removed it from the stack, and its settings
+are in § 8.9. The program `services/sandbox` stays for its own tests.
 
 ### Environment Variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `MAX_EXECUTION_TIME` | `60` (in-code); `300` in the Compose stack | Maximum execution time in seconds. Compose sets it from `ATLAS_SANDBOX_MAX_EXECUTION_TIME` (default 300) so per-call limits match the proxy's `run_command` cap. |
-| `WORKSPACE_BASE` | `/tmp/sandbox` | Base directory for execution workspaces. The executor makes it 0700 at start, and does not start when it is a symbolic link or a folder another user owns. |
-| `ATLAS_SANDBOX_HOST` | `127.0.0.1` (in-code); `0.0.0.0` in the image | The address the executor listens on: loopback only when it runs on the host itself (bare metal), every interface in the container, where the other services reach it over the stack's network. |
-| `ATLAS_SANDBOX_WORKSPACE_ROOT` | `/workspace` | The bind-mounted project root the executor confines `cwd` to. Container deployments keep the default; the E2E acceptance test overrides it to run the executor on the host under a temp dir. |
-| `ATLAS_SANDBOX_UID` / `ATLAS_SANDBOX_GID` | `1000` | Runtime uid/gid of the sandbox container, non-root unless the install ran from a root login: the bootstrap then writes `0`, warns, and the sandbox runs as root. `atlas init` and the bootstrap write the invoking user's ids so `/workspace` writes keep the right owner — the container drops all capabilities, so ownership must match. |
-| `ATLAS_PROXY_UID` / `ATLAS_PROXY_GID` | `1000` | Runtime uid/gid of the llama-server, atlas-proxy, V3 and lens containers (root after a bootstrap from a root login, as for the sandbox) — same rationale as the sandbox ids: the proxy writes the `/workspace` host bind mount for file tools, and the image's baked-in non-root user (uid 1001) can't write operator-owned dirs. All four read the service token, which `atlas init` and the bootstrap make readable for the invoking user only. `atlas init` and the bootstrap write the invoking user's ids. |
+| `ATLAS_PROXY_UID` / `ATLAS_PROXY_GID` | `1000` | Runtime uid/gid of the llama-server, atlas-endpoint, V3 and lens containers (root after a bootstrap from a root login). All four read the service token, which `atlas init` and the bootstrap make readable for the invoking user only. `atlas init` and the bootstrap write the invoking user's ids. |
 | `ATLAS_VIDEO_GID` / `ATLAS_RENDER_GID` | `video` / `render` | The host's group numbers for the ROCm and Vulkan overlays' `group_add`. A name resolves in the image, whose numbers need not match the host's device nodes. `atlas init` and the bootstrap write the numbers; an install made before them gets them from `atlas init --reconfigure`. |
 | `ATLAS_LLAMA_USER` | `0:0` | uid:gid of llama-server in the ROCm and Vulkan overlays. `atlas init` and a first bootstrap write the installing user's. A `.env` from before 4.0.0 has none, so llama-server stays root there and keeps the GPU until `atlas init --reconfigure`. |
-| `ATLAS_SANDBOX_CPUS` | `2` (compose fallback); `atlas init` writes ~75% of host cores | CPU quota for the sandbox container so a runaway build can't starve llama-server. The compose fallback is a conservative `2` so a raw `docker compose up` is never unlimited; `atlas init` writes ~75% of host cores (floor 1) — the recommended setting. `0` removes the cap (unlimited — not recommended). |
-| `ATLAS_SERVICE_TOKEN_FILE` | `/run/atlas-secrets/service-token` (containers) / `service-token` in the folder of `ATLAS_SECRETS_DIR` (host) | Path to the per-installation internal-auth token. Generated by `atlas init` (0600); mounted read-only into every Docker Compose service. Present => the services require `Authorization: Bearer <token>` on every route except their probes (`/health`; also `/ready` and `/version` on the proxy, `/ready` on the lens, `/languages` on the sandbox) and clients inject it automatically. Absent => auth disabled (pre-token behavior; doctor warns). The K3s templates do not mount the token, so internal auth is disabled on K3s (doctor warns there too). Rotate with `atlas init --rotate-token`, then restart with `atlas compose --profile endpoint restart`. If you use the 3.x reference client, also run `atlas compose --profile reference-client restart`. On macOS with the native engine, also stop it with Ctrl-C and start it again with `./scripts/install/atlas-llama-macos.sh`. A shell value of `ATLAS_SERVICE_TOKEN_FILE` must name this file, or be unset. The token value itself never goes in `.env`, argv, or logs. |
+| `ATLAS_SERVICE_TOKEN_FILE` | `/run/atlas-secrets/service-token` (containers) / `service-token` in the folder of `ATLAS_SECRETS_DIR` (host) | Path to the per-installation internal-auth token. Generated by `atlas init` (0600); mounted read-only into every Docker Compose service. Present => the services require `Authorization: Bearer <token>` on every route except their probes (`/health`; also `/ready` on the lens) and clients inject it automatically. Absent => auth disabled (pre-token behavior; doctor warns). The K3s templates do not mount the token, so internal auth is disabled on K3s (doctor warns there too). Rotate with `atlas init --rotate-token`, then restart with `atlas compose --profile endpoint restart`. On macOS with the native engine, also stop it with Ctrl-C and start it again with `./scripts/install/atlas-llama-macos.sh`. A shell value of `ATLAS_SERVICE_TOKEN_FILE` must name this file, or be unset. The token value itself never goes in `.env`, argv, or logs. |
 | `ATLAS_SECRETS_DIR` | `./secrets` | Host dir mounted read-only at `/run/atlas-secrets` in every service (holds `service-token` and the client key `endpoint-key`). The `atlas` commands and the macOS engine launcher use the same folder. A value in the shell wins over `.env`. When you run `sudo docker compose` yourself, set the full path in `.env`: `sudo` uses the home folder of root and drops the value of the shell. Start the path with `/`, `./`, `../`, `~/` or `$HOME/`. A relative path starts at the installation directory. The `atlas` commands and the macOS launcher expand a variable of the shell in a `.env` value, as Compose does. An unset variable, `${VAR:-default}` and a name that only `.env` sets stay as written. `atlas init --reconfigure` keeps the value of `.env`. |
-| `ATLAS_LOG_FORMAT` | `line` | `json` emits one structured JSON object per log line (ts, level, service, request_id, invocation_id, msg) across proxy/v3/lens/sandbox. On v3-service `invocation_id` names the single `/v3/generate` or `/v3/plan` call the record belongs to: one request id can cover several invocations (the planner and the generation pipeline share it, and a plan revision adds another), so joining a log line to a specific pipeline run needs both. PlanSearch's worker threads carry both identities explicitly, since a thread inherits neither; `line` is the human-readable default. Both pass through the private-value filter. Compose forwards it from `.env` to all four service containers; `atlas config validate` recognizes the key. |
-| `ATLAS_TRUST_MODE` | `trusted` | `untrusted` refuses command execution (`run_command` and `run_background`); `trusted` = sandbox execution; `fully-trusted` permits host execution. Unrecognized → `trusted`. Read by the proxy; compose forwards it from `.env` to the proxy container. |
-| `ATLAS_ALLOWED_ORIGINS` | empty | Comma-separated origins (such as `http://localhost:3000`) whose requests the proxy takes. The proxy refuses a request that carries an `Origin` header, as a web page in a browser sends it, unless its origin is on this list. The TUI, the CLI and the editor plugins send no `Origin` header. |
-| `ATLAS_SANDBOX_NET_INTERNAL` | `false` | Set `true` to make the sandbox's network internal: executed code loses all egress while proxy/v3/lens still reach the executor. Caveats: the `127.0.0.1:30820` host publish goes dead (doctor's direct probe fails; use `docker compose exec sandbox curl localhost:8020/health`), and dependency-installing verification (`pip install`, `npm install`) fails by design. |
-| `ATLAS_SHELL_SNAPSHOT_MAX_FILES` | `20000` | File-count cap when `/shell` copies a bounded workspace snapshot into tmpfs for overlay-file runs (V3 candidate testing without touching real files). Exceeding the cap fails the snapshot with a structured error. |
-| `ATLAS_SHELL_SNAPSHOT_MAX_BYTES` | `268435456` (256 MB) | Total-bytes cap on the same workspace snapshot. |
-| `ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES` | `16777216` (16 MB) | Per-file size cap — larger files are skipped (logged), not fatal. |
-
-### Internal Limits
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| Default timeout per request | 30s | Can be overridden per request up to `MAX_EXECUTION_TIME` |
-| `/shell` stdout truncation | 4,000 chars | Last N chars kept |
-| `/shell` stderr truncation | 2,000 chars | Last N chars kept |
-| `error_message` truncation | 500 chars | First N chars kept on `/execute` failures |
-| Timeout response | `Execution timed out after Ns` | `/execute` timeout returns `success: false`, `timed_out: true`, `outcome: "timed_out"`, `error_type: "Timeout"`, and this message as the first line of `error_message`. `stdout` and `stderr` hold what the program wrote before it was stopped. The memory, process and output limits answer the same way, with their own `outcome`, `error_type` and first line |
-| Supported languages | 12 to run, 4 more to syntax-check | python, javascript, typescript, go, java, kotlin, rust, c, cpp, ruby, php, bash; syntax checks also html/htm, xml, json, yaml/yml |
-
-### Background process tools
-
-`run_background` / `tail_background` / `stop_background` are sandbox-only — they require `ATLAS_VERIFY_IN=sandbox` (the default).
-
-| Setting | Value | Description |
-|---------|-------|-------------|
-| `BG_MAX_LINES` | `500` | Ring-buffer size per stream (stdout / stderr) per job |
-| `BG_MAX_JOBS` | `32` | Hard cap on concurrent background jobs |
-| `BG_RETENTION_SEC` | `600` | How long finished jobs stay queryable via `tail_background` before reaping (10 min) |
-| `BG_MAX_AGE_SEC` | `7200` | Still-running jobs abandoned this long (2 h) are killed (whole process group) so leaked servers can't exhaust the container's PID limit |
-
-### Workspace paths
-
-| Mount | Path | Source | Purpose |
-|-------|------|--------|---------|
-| Workspace bind-mount | `/workspace` | Host `${ATLAS_PROJECT_DIR}` (or `${ATLAS_PROJECTS_DIR}` under K3s) | Persistent, user-visible. `run_background`, `/shell`, and project-context file lookups all see this. |
-| Execute tmpfs | `WORKSPACE_BASE` (default `/tmp/sandbox`) | Per-request `tempfile.mkdtemp` | Ephemeral, per-`/execute` call. The universal tmpfs sandboxes language toolchains run here. |
+| `ATLAS_LOG_FORMAT` | `line` | `json` emits one structured JSON object per log line (ts, level, service, request_id, invocation_id, msg) across v3/lens. On v3-service `invocation_id` names the single `/v3/generate` or `/v3/plan` call the record belongs to: one request id can cover several invocations (the planner and the generation pipeline share it, and a plan revision adds another), so joining a log line to a specific pipeline run needs both. PlanSearch's worker threads carry both identities explicitly, since a thread inherits neither; `line` is the human-readable default. Both pass through the private-value filter. Compose forwards it from `.env` to v3-service and geometric-lens; `atlas config validate` recognizes the key. |
+| `ATLAS_SANDBOX_NET_INTERNAL` | `false` | Set `true` to make the network `sandbox-net` internal. v3-service and geometric-lens are on it, and they lose all egress. Another item removes the network with the V3 sandbox calls (#1146). |
 
 ---
 
@@ -568,7 +389,7 @@ With the engine default of 8192 MiB, the engine held 9,673 MiB and did not fit i
 With the cache off, a session that returns to a slot after another session processes its prompt again: 17.5 seconds at the median for about 26,000 tokens, beside 1.8 seconds from the cache.
 Four slots and a Mac are not measured.
 
-Prompt caching stays enabled so each agent-loop turn reuses its encoded prefix; cross-session isolation comes from the proxy erasing the KV slot at session start (`ATLAS_FRESH_SLOT_PER_SESSION`, § 2), not from disabling the cache.
+Prompt caching stays enabled so each turn of a session reuses its encoded prefix.
 An erase of a slot does not remove a copy in the host prompt cache. With the shipped value of `0`, no such copy exists.
 
 > **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`), `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that each of two sessions has its own slot and keeps its cache ([measurement](../reports/4.0/session-slots.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`) and `ATLAS_EMBED_POOLING` (Docker `none`; the K3s template pins `mean`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
@@ -580,8 +401,7 @@ An erase of a slot does not remove a copy in the host prompt cache. With the shi
 The standalone Python CLI (`pip install -e . && atlas`) reads these variables. Service URLs resolve in order: explicit URL env var → the corresponding `ATLAS_*_PORT` key (shell env, then the checkout's Docker `.env`) → built-in default — so on a Docker install with non-default ports, bare `atlas` commands work without any `ATLAS_*_URL` exports.
 
 The inter-service URLs (`ATLAS_INFERENCE_URL`, `ATLAS_LENS_URL`,
-`ATLAS_SANDBOX_URL`, `ATLAS_V3_URL`) resolve as in § 2, with the
-port-fallback chain described above. This table lists only vars unique to the
+`ATLAS_V3_URL`) use the port-fallback chain described above. This table lists only vars unique to the
 CLI. TUI-only variables (`ATLAS_TUI_LOG`, `ATLAS_TUI_MOUSE`,
 `ATLAS_TUI_STARTUP_NOTE`) are documented in [CLI.md](../reference/CLI.md)'s environment
 table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
@@ -589,7 +409,7 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ATLAS_PROXY_URL` | `http://localhost:${ATLAS_PROXY_PORT:-8090}` | atlas-proxy endpoint (used by `atlas doctor` and honored by the TUI as its `--proxy` default) |
+| `ATLAS_PROXY_URL` | `http://localhost:${ATLAS_PROXY_PORT:-8090}` | atlas-endpoint address (used by `atlas doctor` and honored by the TUI as its `--proxy` default) |
 | `ATLAS_RAG_URL` | (unset) | Deprecated spelling of `ATLAS_LENS_URL`, still honoured by `atlas/client.py` so an existing `.env` keeps working. `ATLAS_LENS_URL` takes precedence. Prefer `ATLAS_LENS_URL`. |
 | `ATLAS_MODELS_DIR` | `./models` | Host directory holding GGUF model files (used by `atlas doctor` and `atlas model`). |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename inside `ATLAS_MODELS_DIR`. |
@@ -606,7 +426,7 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 | `ATLAS_UPGRADE_PULL_TIMEOUT` | `3600` | Timeout (seconds) `atlas upgrade` allows for pulling the target images before the staged upgrade aborts and restores the previous release. |
 | `ATLAS_UPGRADE_SKIP_VERIFY` | (unset) | Set `1` to skip the keyless cosign signature verification `atlas upgrade` and `atlas rollback` run on each target image before applying (skipped, with a note, when `cosign` is not installed). |
 
-The CLI sends no generation parameters of its own; interactive generation runs through the proxy's agent loop (§ 2). The CLI and the proxy send no stop sequences (the V3 service stops on four newlines) — llama-server applies the GGUF's own chat template (`--jinja`).
+The CLI sends no generation parameters of its own; interactive generation runs through the endpoint (§ 2). The CLI and the endpoint send no stop sequences (the V3 service stops on four newlines) — llama-server applies the GGUF's own chat template (`--jinja`).
 
 ---
 
@@ -625,23 +445,19 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_NAMESPACE` | `atlas` | Kubernetes namespace for every ATLAS pod / service / PVC |
 | `ATLAS_NODE_IP` | `auto` | Node IP for NodePort URL output. `auto` runs `ip` then `hostname -I` then `hostname -i`. |
 | `ATLAS_KUBECONFIG` | `/etc/rancher/k3s/k3s.yaml` | Path to kubeconfig the install scripts use. Leave `auto` to inherit from environment. |
-| `ATLAS_PROXY_NODEPORT` | `30080` | atlas-proxy external port |
 | `ATLAS_LENS_NODEPORT` | `31144` | geometric-lens external port |
 | `ATLAS_LLAMA_NODEPORT` | `32735` | llama-server external port |
-| `ATLAS_SANDBOX_NODEPORT` | `30820` | sandbox external port |
 | `ATLAS_V3_NODEPORT` | `30070` | v3-service external port. The template exposes it on NodePort `30070` by default (debug access to `/v3/*`); delete the `type: NodePort` / `nodePort:` lines in `deploy/k3s/v3-service-deployment.yaml.tmpl` to make the service cluster-internal. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server internal port (matches Dockerfile EXPOSE) |
 | `ATLAS_LENS_PORT` | `8099` | geometric-lens internal port |
-| `ATLAS_PROXY_PORT` | `8090` | atlas-proxy internal port |
 | `ATLAS_V3_PORT` | `8070` | v3-service internal port |
-| `ATLAS_SANDBOX_PORT` | `8020` | sandbox internal port |
 
 ### 8.2 Storage paths
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ATLAS_MODELS_DIR` | `/opt/atlas/models` | GGUF model files. Mounted into llama-server at `/models` (read-only) via `hostPath` in `deploy/k3s/llama-deployment.yaml.tmpl`. |
-| `ATLAS_PROJECTS_DIR` | `/opt/atlas/data/projects` | User project workspace. Bind-mounted at `/workspace` in BOTH atlas-proxy and sandbox pods (`hostPath` with `DirectoryOrCreate`) so the agent sees the same files in both. `uninstall.sh --data` removes this folder too, also when it is not inside `ATLAS_DATA_DIR`; the script lists it with its path before it asks. |
+| `ATLAS_PROJECTS_DIR` | `/opt/atlas/data/projects` | The project folder of the 3.x services. No K3s template mounts it since #1146. `uninstall.sh --data` removes this folder too, also when it is not inside `ATLAS_DATA_DIR`; the script lists it with its path before it asks. |
 | `ATLAS_DATA_DIR` | `/opt/atlas/data` | Parent of `ATLAS_PROJECTS_DIR`. Printed at install time; `uninstall.sh` removes it when `--data` is set, and refuses to run with `--data` when this setting or `ATLAS_PROJECTS_DIR` is empty, is not a full path, or names the root folder, your home folder or a folder that holds this repository. Not mounted as a volume itself. |
 
 ### 8.3 Model & Inference
@@ -661,7 +477,7 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_LLAMA_CPU_LIMIT` | `4` | CPU limit for llama-server |
 | `ATLAS_LLAMA_MEMORY_REQUEST` | `8Gi` | Memory request for llama-server |
 | `ATLAS_LLAMA_MEMORY_LIMIT` | `16Gi` | Memory limit for llama-server |
-| `ATLAS_SERVICE_CPU_REQUEST` | `0.5` | CPU request for non-llama services (proxy, lens, v3-service, sandbox) |
+| `ATLAS_SERVICE_CPU_REQUEST` | `0.5` | CPU request for non-llama services (lens, v3-service) |
 | `ATLAS_SERVICE_CPU_LIMIT` | `2` | CPU limit for non-llama services |
 | `ATLAS_SERVICE_MEMORY_REQUEST` | `512Mi` | Memory request for non-llama services |
 | `ATLAS_SERVICE_MEMORY_LIMIT` | `2Gi` | Memory limit for non-llama services |
@@ -708,3 +524,13 @@ The install scripts also honor three runtime-only env vars (not in `atlas.conf` 
 ### 8.9 Removed variables
 
 These variables are ignored if left in an `atlas.conf` (see CHANGELOG): `ATLAS_PVC_PROJECTS_SIZE`, `ATLAS_V3_EWC_LAMBDA`, `ATLAS_V3_REPLAY_BUFFER_MAX_SIZE`, `ATLAS_V3_REPLAY_BUFFER_REPLAY_RATIO`, `ATLAS_V3_LENS_FEEDBACK_ENABLED`, `ATLAS_V3_LENS_FEEDBACK_RETRAIN_INTERVAL`, `ATLAS_LENS_TRAINING_DIR`, `ATLAS_PVC_LENS_STATE_SIZE`, `ATLAS_JWT_SECRET`, `ATLAS_LORA_DIR`, `ATLAS_TRAINING_DIR`, `ATLAS_ENABLE_TRAINING`. Lens retraining is host-side `atlas lens build`.
+
+These `atlas.conf` variables were removed with the 3.x services atlas-proxy and
+sandbox (#1146): `ATLAS_PROXY_NODEPORT`, `ATLAS_SANDBOX_NODEPORT`,
+`ATLAS_PROXY_PORT` and `ATLAS_SANDBOX_PORT`. The K3s installer ignores them.
+
+**Removed with the 3.x services (`.env`).** Release 4.0 does not run the 3.x
+services atlas-proxy and sandbox (#1146). These `.env` keys were settings of
+those services only, and no service reads them now. `atlas config validate`
+gives a deprecated warning for each of them. Remove them from `.env`:
+`ATLAS_GRAMMAR_MODE`, `ATLAS_TRUST_MODE`, `ATLAS_VERIFY_IN`, `ATLAS_ALLOWED_ORIGINS`, `ATLAS_KEEP_LLAMA_WARM`, `ATLAS_FRESH_SLOT_PER_SESSION`, `ATLAS_DEDUP_READS`, `ATLAS_MAX_TOKENS`, `ATLAS_MAX_COMPLETION_TOKENS`, `ATLAS_DRY_MULTIPLIER`, `ATLAS_DRY_BASE`, `ATLAS_DRY_ALLOWED_LENGTH`, `ATLAS_DRY_PENALTY_LAST_N`, `ATLAS_REPEAT_PENALTY`, `ATLAS_REPEAT_LAST_N`, `ATLAS_TRANSCRIPTION_SAMPLER`, `ATLAS_RESTATE_LAST_READ`, `ATLAS_MAX_TURNS`, `ATLAS_SANDBOX_PIDS`, `ATLAS_SANDBOX_UID`, `ATLAS_SANDBOX_GID`, `ATLAS_SANDBOX_MAX_EXECUTION_TIME`, `ATLAS_SANDBOX_PORT`, `ATLAS_SHELL_SNAPSHOT_MAX_FILES`, `ATLAS_SHELL_SNAPSHOT_MAX_BYTES`, `ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES`, `ATLAS_REASONING_BUDGET`, `ATLAS_PERMISSION_TIMEOUT_SEC`, `ATLAS_FENCED_FIRST_CONTENT_SEC`, `ATLAS_FENCED_IDLE_SEC`, `ATLAS_FENCED_STALL_SEC`, `ATLAS_ALLOW_CREDENTIAL_READS`, `ATLAS_PROJECT_DIR`, `ATLAS_DIAGNOSTIC_HOST_DIR`, `ATLAS_MAX_READ_BYTES`, `ATLAS_AGENT_HISTORY_BUDGET`, `ATLAS_SANDBOX_MEM`, `ATLAS_SANDBOX_CPUS`, `ATLAS_SANDBOX_TMP_SIZE`, `ATLAS_SANDBOX_PIP_SIZE`, `ATLAS_SANDBOX_CACHE_SIZE`, `ATLAS_EXEC_MEMORY_BYTES`, `ATLAS_EXEC_MAX_PROCESSES`, `ATLAS_EXEC_OUTPUT_BYTES`, `ATLAS_EXEC_CONCURRENCY`, `ATLAS_HOST_MEMORY_BYTES`, `ATLAS_HOST_RESERVE_BYTES`, `ATLAS_LLAMA_BUDGET_BYTES`.

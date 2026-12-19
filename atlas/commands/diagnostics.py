@@ -58,7 +58,6 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
         "llama": compose_config.service_url("llama"),
         "lens": compose_config.service_url("lens"),
         "v3": compose_config.service_url("v3"),
-        "sandbox": compose_config.service_url("sandbox"),
     }
     out: Dict[str, object] = {}
     for name, base in services.items():
@@ -69,25 +68,19 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
         except Exception as e:
             entry["health"] = f"unreachable ({type(e).__name__})"
         out[name] = entry
-    # readiness + the seven status dimensions from the proxy
+    # The key "proxy" is the endpoint: it uses the port of the 3.x proxy.
     try:
         with urllib.request.urlopen(
                 services["proxy"] + "/ready", timeout=5) as r:
             out["proxy_ready"] = r.status
     except Exception as e:
         out["proxy_ready"] = f"unreachable ({type(e).__name__})"
-    # Calibration status is a bonus dimension — omit the key when the
-    # endpoint is unreachable or returns non-JSON.
-    with contextlib.suppress(Exception):
-        with urllib.request.urlopen(
-                services["proxy"] + "/v1/calibration/status", timeout=5) as r:
-            out["calibration"] = json.loads(r.read().decode())
     return out
 
 
 def _recent_logs(atlas_root: str, lines: int) -> Dict[str, str]:
     out: Dict[str, str] = {}
-    for svc in ("atlas-proxy", "v3-service", "geometric-lens", "sandbox"):
+    for svc in ("atlas-endpoint", "v3-service", "geometric-lens"):
         cmd = compose_config.command(
             atlas_root, ["logs", "--tail", str(lines), svc])
         raw = _run(cmd, cwd=atlas_root, timeout=30)

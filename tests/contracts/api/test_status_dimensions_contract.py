@@ -53,11 +53,3 @@ def test_intervention_neutrality_is_documented():
                      text, re.I), (
         "SUPPORT_MATRIX must state the intervention-neutral-when-"
         "uncalibrated guarantee")
-
-
-def test_doctor_reads_the_endpoint_not_a_private_copy():
-    # doctor must render dimensions from the shared endpoint (so it
-    # agrees with the TUI) rather than recomputing them.
-    src = (REPO / "atlas" / "commands" / "doctor.py").read_text()
-    assert "/v1/calibration/status" in src
-    assert "check_status_dimensions" in src

@@ -218,9 +218,7 @@ check_images_exist() {
     local required_images=(
         "llama-server"
         "geometric-lens"
-        "atlas-proxy"
         "v3-service"
-        "sandbox"
     )
 
     # Get list of images once (requires root for k3s ctr)
@@ -526,8 +524,6 @@ deploy_manifests() {
     local required_manifests=(
         "llama-deployment.yaml"
         "geometric-lens-deployment.yaml"
-        "atlas-proxy-deployment.yaml"
-        "sandbox-deployment.yaml"
     )
     local missing=()
     for m in "${required_manifests[@]}"; do
@@ -551,16 +547,14 @@ deploy_manifests() {
     log_info "Deploying main services..."
     kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/llama-deployment.yaml"
     kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/geometric-lens-deployment.yaml"
-    kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/atlas-proxy-deployment.yaml"
 
     # Optional: v3-service is rendered if its template is present.
     if [[ -f "$K8S_DIR/manifests/v3-service-deployment.yaml" ]]; then
         kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/v3-service-deployment.yaml"
     fi
 
-    # Deploy Atlas services
-    log_info "Deploying Atlas services..."
-    kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/sandbox-deployment.yaml"
+    # An earlier install deployed the 3.x services atlas-proxy and sandbox (#1146).
+    kubectl delete -n "$ATLAS_NAMESPACE" deployment,service atlas-proxy sandbox --ignore-not-found
 
     log_info "Manifests deployed"
 }
@@ -570,7 +564,7 @@ wait_for_services() {
     log_info "Waiting for all services to be ready..."
 
     # Service names as defined in the deployment templates' app= labels.
-    SERVICES="llama-server geometric-lens atlas-proxy v3-service sandbox"
+    SERVICES="llama-server geometric-lens v3-service"
 
     for svc in $SERVICES; do
         log_info "Waiting for $svc..."
@@ -644,10 +638,8 @@ main() {
     echo "  2. Verify installation: ./scripts/install/verify-install.sh"
     echo ""
     echo "Service endpoints:"
-    echo "  atlas-proxy:    http://${ATLAS_NODE_IP}:${ATLAS_PROXY_NODEPORT}"
     echo "  llama-server:   http://${ATLAS_NODE_IP}:${ATLAS_LLAMA_NODEPORT}"
     echo "  geometric-lens: http://${ATLAS_NODE_IP}:${ATLAS_LENS_NODEPORT}"
-    echo "  sandbox:        http://${ATLAS_NODE_IP}:${ATLAS_SANDBOX_NODEPORT}"
     echo ""
 }
 

@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml up -d
 #
 # Only llama-server differs between backends (it's the only GPU-using
-# service). geometric-lens, v3-service, sandbox, and atlas-proxy are
+# service). geometric-lens, v3-service and atlas-endpoint are
 # CPU-only and unchanged.
 #
 # Vulkan is the safety-net backend — slower than native CUDA/ROCm/Metal
@@ -93,5 +93,5 @@ services:
       # under `graphics`, not `compute`):
       #   NVIDIA_DRIVER_CAPABILITIES: graphics,compute,utility
 
-  # geometric-lens, v3-service, sandbox, atlas-proxy: no override
+  # geometric-lens, v3-service, atlas-endpoint: no override
   # needed — all CPU-only services. The override merge leaves them alone.

@@ -165,6 +165,7 @@ remove_atlas_services() {
 
     # Delete any remaining deployments by label. One entry per app label in
     # deploy/k3s/*.yaml.tmpl — keep this list in step with that directory.
+    # atlas-proxy and sandbox are the 3.x services of an earlier install (#1146).
     for app in llama-server geometric-lens atlas-proxy v3-service sandbox; do
         kubectl delete deployment -n "$ATLAS_NAMESPACE" -l "app=$app" \
             2>/dev/null || true

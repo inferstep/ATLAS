@@ -519,8 +519,8 @@ class TierProfile:
     The min_* fields are constraint floors used by `evaluate_constraints`.
     They reflect "what you actually need to run ATLAS at this tier without
     host-side OOMs," not just the GPU dimension. ATLAS is heavy on CPU
-    (V3 pipeline PR-CoT repair, sandbox compiles, lens scoring) and RAM
-    (5 containers each with their own RSS, plus sandbox tmpfs), so a
+    (V3 pipeline PR-CoT repair, lens scoring) and RAM
+    (each container has its own RSS), so a
     16 GB GPU paired with 8 GB host RAM is a real OOM risk.
     """
     tier: str            # cpu | small | medium | large | xlarge
@@ -589,11 +589,11 @@ TIERS: List[TierProfile] = [
         context_length=8192,
         parallel_slots=1,
         kv_cache_k="q4_0", kv_cache_v="q4_0",
-        # 5 containers (~7 GB combined RSS) + host OS + sandbox tmpfs
+        # The containers (~7 GB combined RSS) + host OS
         # + V3 pipeline burst memory ~= 12 GB minimum.
         min_system_ram_gb=12.0,
-        # 4 cores: 1 for proxy/lens idle, 1 for sandbox compiles,
-        # 1 for v3 PR-CoT repair, 1 for llama prompt processing.
+        # 4 cores: 1 for the endpoint and the lens, 2 for the V3 service
+        # and its PR-CoT repair, 1 for llama prompt processing.
         min_cpu_cores=4,
         # Model (4.4 GB) + container images (8 GB) + ~7 GB working space.
         min_disk_gb=20.0,
@@ -642,7 +642,7 @@ TIERS: List[TierProfile] = [
         min_system_ram_gb=24.0,
         min_cpu_cores=8,
         # Model (10.5 GB) + images (8 GB) + ~16 GB working / scratch
-        # for sandbox compiles + V3 ablation results during dev.
+        # for V3 ablation results during dev.
         min_disk_gb=35.0,
         notes="2 parallel slots lets ATLAS handle a coding session + "
               "background V3 verification without queueing.",
@@ -732,9 +732,9 @@ def evaluate_constraints(p: Probe, t: TierProfile) -> List[ConstraintCheck]:
         checks.append(ConstraintCheck(
             "system_ram", p.system_ram_gb, t.min_system_ram_gb, "GB", "fail",
             f"{p.system_ram_gb:.1f} GB / {t.min_system_ram_gb:.0f} GB minimum "
-            f"({shortfall:.1f} GB short — host will OOM during V3 + sandbox compiles)"))
+            f"({shortfall:.1f} GB short — host will OOM during V3 calls)"))
 
-    # CPU cores — affects throughput (prompt processing, V3 PR-CoT, sandbox)
+    # CPU cores — affects throughput (prompt processing, V3 PR-CoT)
     if p.cpu_cores >= t.min_cpu_cores:
         checks.append(ConstraintCheck(
             "cpu_cores", float(p.cpu_cores), float(t.min_cpu_cores), "cores", "pass",

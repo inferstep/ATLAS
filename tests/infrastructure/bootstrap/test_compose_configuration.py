@@ -55,7 +55,7 @@ def render_services(files, profile, project):
         ATLAS_MODEL_NAME="placeholder",
         ATLAS_PROJECT_DIR=str(project),
         # The profile that an install's .env selects. --profile must replace it, not add to it.
-        COMPOSE_PROFILES="reference-client",
+        COMPOSE_PROFILES="lens",
     )
     completed = subprocess.run(
         command, cwd=ROOT, env=env, capture_output=True, text=True, check=False
@@ -69,7 +69,7 @@ def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_pat
     project = tmp_path.resolve()
     services = render_services(files, "endpoint", project)
     # The exact set: the profile has llama-server, v3-service and atlas-endpoint,
-    # and excludes geometric-lens, atlas-proxy and sandbox.
+    # and excludes geometric-lens.
     assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
     for name, service in services.items():
         for mount in service.get("volumes", []):
@@ -78,19 +78,6 @@ def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_pat
                 assert not source.is_relative_to(project), (name, mount)
                 assert not project.is_relative_to(source), (name, mount)
     assert list(services["atlas-endpoint"]["networks"]) == ["atlas"]
-
-
-@pytest.mark.parametrize("files", COMPOSE_COMBINATIONS, ids=lambda files: "+".join(files))
-def test_reference_profile_keeps_both_workspace_mounts(files, tmp_path):
-    project = tmp_path.resolve()
-    services = render_services(files, "reference-client", project)
-    assert {"llama-server", "geometric-lens", "v3-service", "atlas-proxy", "sandbox"} <= services.keys()
-    assert "atlas-endpoint" not in services
-    assert services["atlas-proxy"].get("command") is None
-    for name in ("atlas-proxy", "sandbox"):
-        [workspace] = [mount for mount in services[name]["volumes"] if mount["target"] == "/workspace"]
-        assert workspace["type"] == "bind", (name, workspace)
-        assert Path(workspace["source"]) == project, (name, workspace)
 
 
 def test_all_services_declare_restart_policy():
@@ -107,16 +94,14 @@ def test_all_services_declare_restart_policy():
         )
 
 
-@pytest.mark.parametrize("service", ["geometric-lens", "v3-service", "sandbox", "atlas-endpoint"])
+@pytest.mark.parametrize("service", ["geometric-lens", "v3-service", "atlas-endpoint"])
 def test_the_services_that_read_the_token_run_as_the_installing_user(service):
     # `atlas init` makes the token file 0600 for the installing user and
-    # writes that user's ids for the proxy and the sandbox. A service that
-    # runs as its image's own user cannot read the file, and stops.
+    # writes that user's ids as ATLAS_PROXY_UID and ATLAS_PROXY_GID. A service
+    # that runs as its image's own user cannot read the file, and stops.
     yaml = pytest.importorskip("yaml")
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
-    proxy = services["atlas-proxy"]["user"]
-    assert proxy == "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"
-    assert services[service]["user"] == (proxy if service != "sandbox" else proxy.replace("PROXY", "SANDBOX"))
+    assert services[service]["user"] == "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"
 
 
 def test_the_endpoint_mounts_the_folder_of_the_client_key_and_not_the_key_file():
@@ -140,15 +125,9 @@ def test_endpoint_profile_and_v3_dependencies_exclude_lens():
         if not cfg.get("profiles") or "endpoint" in cfg["profiles"]
     }
     assert endpoint_profile_services == {"llama-server", "v3-service", "atlas-endpoint"}
-    assert services["geometric-lens"]["profiles"] == ["reference-client"]
+    assert services["geometric-lens"]["profiles"] == ["lens"]
     assert services["v3-service"]["depends_on"] == {
         "llama-server": {"condition": "service_healthy"},
-    }
-    assert services["atlas-proxy"]["depends_on"] == {
-        "llama-server": {"condition": "service_healthy"},
-        "geometric-lens": {"condition": "service_healthy"},
-        "v3-service": {"condition": "service_healthy"},
-        "sandbox": {"condition": "service_healthy"},
     }
 
 
@@ -315,6 +294,10 @@ def _sandbox(compose):
     return compose["services"]["sandbox"]
 
 
+# The sandbox left the stack with the 3.x services (#1146). Its block lives on for the sandbox tests.
+SANDBOX_COMPOSE = ROOT / "tests" / "infrastructure" / "sandbox" / "compose.yml"
+
+
 def test_go_run_has_an_exec_permitted_link_directory():
     """`go run` links the program into GOTMPDIR and then executes it.
 
@@ -328,7 +311,7 @@ def test_go_run_has_an_exec_permitted_link_directory():
     So GOTMPDIR must point at a tmpfs that actually permits exec.
     """
     yaml = pytest.importorskip("yaml")
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    compose = yaml.safe_load(SANDBOX_COMPOSE.read_text())
     sandbox = _sandbox(compose)
 
     env = dict(
@@ -354,7 +337,7 @@ def test_tmp_stays_noexec():
     land, must not pick up exec along the way.
     """
     yaml = pytest.importorskip("yaml")
-    compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+    compose = yaml.safe_load(SANDBOX_COMPOSE.read_text())
     for entry in _sandbox(compose)["tmpfs"]:
         path, _, opts = entry.partition(":")
         if path == "/tmp":

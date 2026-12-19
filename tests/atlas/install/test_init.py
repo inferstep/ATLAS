@@ -16,7 +16,7 @@ import stat
 import pytest
 
 from atlas import compose, endpoint_key
-from atlas.commands import init, model_registry, tier
+from atlas.commands import init, tier
 from atlas.commands import key as key_command
 
 # The end of the output for each backend that runs the engine in Docker.
@@ -75,16 +75,13 @@ def test_yes_writes_every_env_key_the_stack_reads(atlas_root):
                 "ATLAS_LLAMA_PORT", "ATLAS_PARALLEL_SLOTS",
                 "ATLAS_KV_TYPE_K", "ATLAS_KV_TYPE_V",
                 "ATLAS_BACKEND", "ATLAS_GPU_VENDOR", "ATLAS_GPU_INDEX",
-                "ATLAS_PROXY_UID", "ATLAS_PROXY_GID", "ATLAS_GRAMMAR_MODE"):
+                "ATLAS_PROXY_UID", "ATLAS_PROXY_GID"):
         assert f"{key}=" in body, f"missing {key} in .env"
-    # The grammar mode is the chosen model's, from the registry.
-    model_file = next(line.split("=", 1)[1] for line in body.splitlines()
-                      if line.startswith("ATLAS_MODEL_FILE="))
-    chosen = model_registry.by_model_file(model_file)
-    assert chosen is not None
-    assert f"ATLAS_GRAMMAR_MODE={chosen.grammar_mode}" in body
-    # The proxy runs as the invoking user so it can write the /workspace
-    # bind mount (the image's baked-in uid 1001 can't).
+    # No key of the removed 3.x services, such as the sandbox limits, is written.
+    assert "SANDBOX" not in body
+    assert "GRAMMAR" not in body
+    # The services run as the invoking user, so they can write host folders
+    # (the image's baked-in uid 1001 can't).
     assert f"ATLAS_PROXY_UID={os.getuid()}" in body
     assert f"ATLAS_PROXY_GID={os.getgid()}" in body
     # A new install starts the endpoint, not the 3.x agent loop.
@@ -573,7 +570,6 @@ def test_rotate_token_writes_a_new_token_and_changes_no_other_file(atlas_root, c
     assert stat.S_IMODE(token.stat().st_mode) == 0o600
     assert token.read_text().strip() not in out
     assert "      atlas compose --profile endpoint restart" in lines
-    assert "      atlas compose --profile reference-client restart" in lines
     assert "      ./scripts/install/atlas-llama-macos.sh" in lines
     assert env.read_bytes() == b"ATLAS_MODEL_FILE=custom.gguf\n"
     assert endpoint.read_bytes() == b"endpoint-fixture\n"

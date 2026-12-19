@@ -34,7 +34,7 @@ func TestWorkspaceAlignmentProbeIsFunctionalNotConfigural(t *testing.T) {
 	ctx.SandboxURL = otherDisk.URL
 	resetWorkspaceAlignmentCache()
 	problem := verifyWorkspaceAlignment(ctx)
-	for _, want := range []string{"different directories", "atlas workspace align"} {
+	for _, want := range []string{"different directories", "same project directory"} {
 		if !strings.Contains(problem, want) {
 			t.Errorf("a split: message missing %q: %q", want, problem)
 		}

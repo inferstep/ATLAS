@@ -43,44 +43,11 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_KV_TYPE_V": Field("enum", enum=("f16", "q8_0", "q4_0")),
     "ATLAS_BACKEND": Field("enum", enum=("cuda", "rocm", "vulkan", "metal")),
     "ATLAS_GPU_INDEX": Field("int", min=0, max=64),
-    "ATLAS_GRAMMAR_MODE": Field("enum", enum=("strict", "loose")),
     "ATLAS_LOG_FORMAT": Field("enum", enum=("line", "json")),
-    "ATLAS_TRUST_MODE": Field("enum",
-                              enum=("untrusted", "trusted", "fully-trusted")),
-    "ATLAS_VERIFY_IN": Field("enum", enum=("sandbox", "host")),
-    "ATLAS_ALLOWED_ORIGINS": Field("str"),
-    "ATLAS_KEEP_LLAMA_WARM": Field("bool"),
-    "ATLAS_FRESH_SLOT_PER_SESSION": Field("bool"),
-    "ATLAS_DEDUP_READS": Field("bool"),
     "ATLAS_SANDBOX_NET_INTERNAL": Field("bool"),
-    "ATLAS_MAX_TOKENS": Field("int", min=0, max=1_000_000),
-    # Ceiling forced onto passthrough generation requests that carry no
-    # (or an unbounded) max_tokens/n_predict — see proxy clampGenerationBody.
-    "ATLAS_MAX_COMPLETION_TOKENS": Field("int", min=1, max=1_000_000),
-    # Repetition-control sampling forwarded to llama-server. DRY scores
-    # repeated sequences; repeat_penalty scores individual tokens and is off
-    # by default because it degrades code, where indentation and keywords
-    # repeat legitimately. 1.0 means "no penalty" for repeat_penalty.
-    "ATLAS_DRY_MULTIPLIER": Field("float", min=0, max=10),
-    "ATLAS_DRY_BASE": Field("float", min=1, max=10),
-    "ATLAS_DRY_ALLOWED_LENGTH": Field("int", min=1, max=1000),
-    "ATLAS_DRY_PENALTY_LAST_N": Field("int", min=-1, max=2_000_000),
-    "ATLAS_REPEAT_PENALTY": Field("float", min=0.5, max=2),
-    "ATLAS_REPEAT_LAST_N": Field("int", min=0, max=100_000),
-    # Greedy decoding for agent turns, and restating the last-read file at
-    # the generation point. Both exist because an agent turn is transcription
-    # of text already in context, not free generation.
-    "ATLAS_TRANSCRIPTION_SAMPLER": Field("bool"),
-    "ATLAS_RESTATE_LAST_READ": Field("bool"),
-    "ATLAS_MAX_TURNS": Field("int", min=0, max=1000),
-    "ATLAS_SANDBOX_PIDS": Field("int", min=1, max=1_000_000),
-    "ATLAS_SANDBOX_UID": Field("int", min=0, max=2_000_000),
-    "ATLAS_SANDBOX_GID": Field("int", min=0, max=2_000_000),
-    "ATLAS_SANDBOX_MAX_EXECUTION_TIME": Field("int", min=1, max=86_400),
     "ATLAS_LLAMA_PORT": Field("port"),
     "ATLAS_LENS_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
-    "ATLAS_SANDBOX_PORT": Field("port"),
     "ATLAS_V3_PORT": Field("port"),
     "ATLAS_V3_TIMEOUT": Field("int", min=0, max=86_400),
     "ATLAS_V3_URL": Field("str"),
@@ -94,9 +61,6 @@ SCHEMA: Dict[str, Field] = {
     # (telemetry/*.jsonl + per-task pipeline summary); 0/off disables.
     "ATLAS_V3_TELEMETRY_DIR": Field("str"),
     "ATLAS_PLAN_THINKING": Field("str"),
-    "ATLAS_SHELL_SNAPSHOT_MAX_FILES": Field("int", min=0, max=100_000_000),
-    "ATLAS_SHELL_SNAPSHOT_MAX_BYTES": Field("int", min=0),
-    "ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES": Field("int", min=0),
     "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": Field("bool"),
     "ATLAS_CONTROL_VECTOR_LAYER_RANGE": Field("str"),
     "ATLAS_CONTROL_VECTOR_SCALE": Field("float"),
@@ -104,13 +68,6 @@ SCHEMA: Dict[str, Field] = {
     # forwards it to the llama-server entrypoint, which always passes
     # --pooling); mean is the convention model_identity.json enforces.
     "ATLAS_EMBED_POOLING": Field("enum", enum=("none", "mean", "cls", "last", "rank")),
-    "ATLAS_REASONING_BUDGET": Field("int", min=0),
-    "ATLAS_PERMISSION_TIMEOUT_SEC": Field("int", min=0),
-    # Fenced file-content sub-call watchdogs (services/proxy/internal/app/model_fenced_channel.go). The proxy
-    # accepts 1..600 seconds and falls back to its default otherwise.
-    "ATLAS_FENCED_FIRST_CONTENT_SEC": Field("int", min=1, max=600),
-    "ATLAS_FENCED_IDLE_SEC": Field("int", min=1, max=600),
-    "ATLAS_FENCED_STALL_SEC": Field("int", min=1, max=600),
     # GPU-vendor overlay knobs. Read by the rocm/vulkan compose files
     # rather than the base one, so they are only set on those installs —
     # but they are still ordinary .env keys and must not be called typos.
@@ -120,19 +77,16 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_UBUNTU_TAG": Field("str"),
     "ATLAS_VK_DEVICE_SELECT": Field("str"),
     "ATLAS_SERVICE_TOKEN_FILE": Field("str"),
-    "ATLAS_ALLOW_CREDENTIAL_READS": Field("bool"),
     "ATLAS_CONFIG_SCHEMA_VERSION": Field("int", min=1),
     # str/path knobs (presence-only)
     "ATLAS_IMAGE_TAG": Field("str"),
     "ATLAS_GHCR_OWNER": Field("str"),
-    "ATLAS_PROJECT_DIR": Field("str"),
     "ATLAS_LENS_MODELS": Field("str"),
-    "ATLAS_DIAGNOSTIC_HOST_DIR": Field("str"),
     "ATLAS_SECRETS_DIR": Field("str"),
     "ATLAS_MACOS_PREFIX": Field("str"),
     "ATLAS_LLAMA_HOST": Field("str"),
     # Written by `atlas init` (wizard-detected GPU vendor + host UID/GID
-    # for the proxy container); validate() must not flag its own output.
+    # for the endpoint container); validate() must not flag its own output.
     "ATLAS_GPU_VENDOR": Field("str"),
     "ATLAS_PROXY_UID": Field("int", min=0),
     "ATLAS_PROXY_GID": Field("int", min=0),
@@ -142,19 +96,10 @@ SCHEMA: Dict[str, Field] = {
     # ASA control-vector path (entrypoint-v3.1.sh + `atlas asa`); the
     # _SCALE/_LAYER_RANGE/_ALLOW_UNVERIFIED tuning knobs are above.
     "ATLAS_CONTROL_VECTOR": Field("str"),
-    # read_file byte cap.
-    "ATLAS_MAX_READ_BYTES": Field("int", min=0),
     # TUI: proxy base URL, debug log path, mouse capture (on/off).
     "ATLAS_PROXY_URL": Field("str"),
     "ATLAS_TUI_LOG": Field("str"),
     "ATLAS_TUI_MOUSE": Field("str"),
-    "ATLAS_AGENT_HISTORY_BUDGET": Field("int", min=0, max=10_000_000),
-    "ATLAS_SANDBOX_MEM": Field("str"),   # "4g"/"0"/bytes — freeform
-    "ATLAS_SANDBOX_CPUS": Field("str"),  # "2"/"0.5"/"0" — freeform
-    # Sandbox tmpfs size ceilings (docker tmpfs size strings: "2G"/"512M")
-    "ATLAS_SANDBOX_TMP_SIZE": Field("str"),
-    "ATLAS_SANDBOX_PIP_SIZE": Field("str"),
-    "ATLAS_SANDBOX_CACHE_SIZE": Field("str"),
     # Removed keys: ignored on read, flagged as deprecated on validate.
     "ATLAS_ENABLE_TRAINING": Field("bool",
         deprecated="removed; training is always available"),
@@ -183,6 +128,61 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_ALLOW_PICKLE_GX": Field("bool",
         deprecated="removed; the lens loads G(x) from gx_xgboost.json only"),
 }
+
+# Removed with the 3.x services (#1146): only the 3.x proxy and the sandbox read them.
+_REMOVED_WITH_3X_SERVICES = (
+    "ATLAS_GRAMMAR_MODE",
+    "ATLAS_TRUST_MODE",
+    "ATLAS_VERIFY_IN",
+    "ATLAS_ALLOWED_ORIGINS",
+    "ATLAS_KEEP_LLAMA_WARM",
+    "ATLAS_FRESH_SLOT_PER_SESSION",
+    "ATLAS_DEDUP_READS",
+    "ATLAS_MAX_TOKENS",
+    "ATLAS_MAX_COMPLETION_TOKENS",
+    "ATLAS_DRY_MULTIPLIER",
+    "ATLAS_DRY_BASE",
+    "ATLAS_DRY_ALLOWED_LENGTH",
+    "ATLAS_DRY_PENALTY_LAST_N",
+    "ATLAS_REPEAT_PENALTY",
+    "ATLAS_REPEAT_LAST_N",
+    "ATLAS_TRANSCRIPTION_SAMPLER",
+    "ATLAS_RESTATE_LAST_READ",
+    "ATLAS_MAX_TURNS",
+    "ATLAS_SANDBOX_PIDS",
+    "ATLAS_SANDBOX_UID",
+    "ATLAS_SANDBOX_GID",
+    "ATLAS_SANDBOX_MAX_EXECUTION_TIME",
+    "ATLAS_SANDBOX_PORT",
+    "ATLAS_SHELL_SNAPSHOT_MAX_FILES",
+    "ATLAS_SHELL_SNAPSHOT_MAX_BYTES",
+    "ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES",
+    "ATLAS_REASONING_BUDGET",
+    "ATLAS_PERMISSION_TIMEOUT_SEC",
+    "ATLAS_FENCED_FIRST_CONTENT_SEC",
+    "ATLAS_FENCED_IDLE_SEC",
+    "ATLAS_FENCED_STALL_SEC",
+    "ATLAS_ALLOW_CREDENTIAL_READS",
+    "ATLAS_PROJECT_DIR",
+    "ATLAS_DIAGNOSTIC_HOST_DIR",
+    "ATLAS_MAX_READ_BYTES",
+    "ATLAS_AGENT_HISTORY_BUDGET",
+    "ATLAS_SANDBOX_MEM",
+    "ATLAS_SANDBOX_CPUS",
+    "ATLAS_SANDBOX_TMP_SIZE",
+    "ATLAS_SANDBOX_PIP_SIZE",
+    "ATLAS_SANDBOX_CACHE_SIZE",
+    # Compose gave these only to the 3.x services; the schema did not have them.
+    "ATLAS_EXEC_MEMORY_BYTES",
+    "ATLAS_EXEC_MAX_PROCESSES",
+    "ATLAS_EXEC_OUTPUT_BYTES",
+    "ATLAS_EXEC_CONCURRENCY",
+    "ATLAS_HOST_MEMORY_BYTES",
+    "ATLAS_HOST_RESERVE_BYTES",
+    "ATLAS_LLAMA_BUDGET_BYTES",
+)
+SCHEMA.update({key: Field("str", deprecated="removed with the 3.x services (#1146)")
+               for key in _REMOVED_WITH_3X_SERVICES})
 
 
 def _check_value(key: str, val: str, spec: Field) -> Optional[str]:

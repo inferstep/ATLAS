@@ -33,7 +33,6 @@ _SUBCOMMAND_HELP = [
     ("diagnostics", "collect a filtered diagnostic bundle"),
     ("artifact", "verify / snapshot / roll back artifact bundles"),
     ("config",  "validate / migrate the .env configuration"),
-    ("workspace", "show or move the directory ATLAS operates on"),
 ]
 
 # Bare `atlas` only reports, so an endpoint that does not answer delays it by this much at most.
@@ -112,7 +111,7 @@ def main():
     4. Bare `atlas` → the endpoint state and the usage, exit 0
     """
     # Internal service auth: one global opener covers every urllib
-    # call the CLI makes (proxy, llama, lens, v3, sandbox). No-op when
+    # call the CLI makes (proxy, llama, lens, v3). No-op when
     # secrets/service-token doesn't exist.
     try:
         from atlas.token import install_urllib_opener

@@ -21,7 +21,7 @@ marks *audience* rather than maturity and composes with a level:
 | TUI chat, file view, pipeline view, and cancellation | Supported | Hermetic Go race tests and local integration |
 | Proxy `/v1/agent`, `/events`, `/cancel`, health, readiness, and model listing | Supported | Hermetic Go race tests and local integration |
 | Proxy OpenAI chat-completions passthrough | Supported | Local integration |
-| Workspace file tools and sandboxed command verification | Supported | Hermetic policy tests and container integration |
+| Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
 | V3 candidate generation and selection for Python | Supported — release-blocked (see below) | Hermetic unit tests and hardware integration |
 | V3 verification for non-Python syntax/toolchain checks | Supported | Hermetic unit tests and sandbox integration |
 | V3 project build-command verification | Experimental | Hermetic overlay tests plus container integration |

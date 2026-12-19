@@ -13,10 +13,12 @@ issue.
 
 ## 1. How ATLAS is organized
 
-ATLAS is a local coding agent made of a few services: the Go agent loop
-(`services/proxy/`), the terminal client (`clients/tui/`), the Python CLI (`atlas/`), the V3
-candidate pipeline (`services/v3-service/`), the Geometric Lens (`services/geometric-lens/`),
-the sandbox (`services/sandbox/`) and the llama.cpp images (`services/inference/`).
+ATLAS is a local endpoint for coding clients, made of a few services: the Go endpoint
+`atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
+the Python CLI (`atlas/`), the V3 candidate pipeline (`services/v3-service/`), the Geometric
+Lens (`services/geometric-lens/`) and the llama.cpp images (`services/inference/`).
+`services/proxy/` also holds the Go agent loop of release 3.x, and `services/sandbox/` holds
+the 3.x sandbox. No install runs them.
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
 [ARCHITECTURE.md](../docs/reference/ARCHITECTURE.md) explains how the pieces work
 together.
@@ -526,37 +528,30 @@ docker compose restart v3-service
 
 Restart is ~1 second vs ~30 seconds for a rebuild.
 
-### atlas-proxy (Go)
+### atlas-endpoint (Go)
 
-The proxy is **not** in the compose override. Its runtime image is
+The endpoint is **not** in the compose override. Its runtime image is
 alpine-based with no Go toolchain, so bind-mounting source would not
 recompile inside the container. Two viable options for iteration:
 
 #### Option A — run on host against the compose stack (recommended)
 
-Bring up the dependencies in compose, then stop only the proxy:
+Bring up the dependencies in compose, then stop only the endpoint:
 
 ```bash
 docker compose up -d
-docker compose stop atlas-proxy
+docker compose stop atlas-endpoint
 ```
 
-Then run the proxy on the host, pointing it at the compose-exposed
-ports (the defaults work because each upstream service publishes its
-port to localhost):
+Then run the endpoint on the host. Its default URLs for the engine
+(`http://localhost:8080`) and the V3 service (`http://localhost:8070`)
+work, because Compose publishes each port on localhost:
 
 ```bash
 cd services/proxy
 ATLAS_SERVICE_TOKEN_FILE=$(pwd)/../../secrets/service-token \
-  ATLAS_PROXY_PORT=8090 \
-ATLAS_INFERENCE_URL=http://localhost:8080 \
-ATLAS_LLAMA_URL=http://localhost:8080 \
-ATLAS_LENS_URL=http://localhost:8099 \
-ATLAS_SANDBOX_URL=http://localhost:30820 \
-ATLAS_V3_URL=http://localhost:8070 \
-ATLAS_MODEL_NAME=local-model \
-ATLAS_WORKSPACE_DIR=$(pwd)/.. \
-go run .
+ATLAS_ENDPOINT_KEY_FILE=$(pwd)/../../secrets/endpoint-key \
+go run ./cmd/atlas-endpoint
 ```
 
 The TUI (and any OpenAI-compat client) pointed at
@@ -568,7 +563,7 @@ same directory.
 When done, restart the container version:
 
 ```bash
-docker compose up -d atlas-proxy
+docker compose up -d atlas-endpoint
 ```
 
 #### Option B — full container rebuild on each change
@@ -577,20 +572,16 @@ If you only have a handful of Go edits, the targeted rebuild is
 fine:
 
 ```bash
-docker compose up -d --build atlas-proxy
+docker compose up -d --build atlas-endpoint
 ```
 
 This is what users on `main` get, ~30-60s per cycle.
 
 ### Other services
 
-`llama-server` and `sandbox` are not bind-mounted.
-
-- llama-server is a third-party binary — changes there are
-  Dockerfile / model-config changes, which need a rebuild anyway.
-- sandbox runs read-only on purpose; the override should not
-  weaken that. If you're editing the sandbox harness itself, do a
-  targeted rebuild: `docker compose up -d --build sandbox`.
+`llama-server` is not bind-mounted. It is a third-party binary, so a
+change there is a Dockerfile or model-config change. Such a change
+needs a rebuild.
 
 ### Targeted rebuilds (no override needed)
 
@@ -600,7 +591,7 @@ the full stack:
 ```bash
 docker compose up -d --build geometric-lens
 docker compose up -d --build v3-service
-docker compose up -d --build atlas-proxy
+docker compose up -d --build atlas-endpoint
 ```
 
 This is the fallback whenever dev mode is off or doesn't apply

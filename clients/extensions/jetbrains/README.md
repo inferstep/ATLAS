@@ -114,10 +114,10 @@ is inconclusive rather than a mismatch, because a coarse-mtime filesystem can
 stamp a real change with the same time. One contradiction is enough to warn once
 for the session.
 
-`atlas workspace align` — the CLI that moves the containers' binds — is
-deliberately **not** wired up. v1 is parity with the VS Code client's protocol,
-session and permission behaviour, and the answer on #35 was to leave align for a
-later stage, so the plugin can say the folder is wrong but not fix it.
+The plugin deliberately does **not** move the containers' binds. v1 is parity
+with the VS Code client's protocol, session and permission behaviour, and the
+answer on #35 was to leave that for a later stage, so the plugin can say the
+folder is wrong but not fix it.
 
 **Not seen on screen.** The session suites cover the predictions, the
 snapshots and the workspace check, and `AtlasWorkspaceRefreshTest` covers
