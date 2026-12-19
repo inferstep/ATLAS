@@ -86,12 +86,12 @@ def test_every_form_of_the_on_block_is_read(ran, change, on):
     pytest.param({"pull_request": {"branches": ["release/**"]}}, ["a.py"], False, id="a pattern dev does not fit"),
     pytest.param({"pull_request": {"branches-ignore": ["dev"]}}, ["a.py"], False, id="dev ignored"),
     pytest.param({"pull_request": {"paths": ["clients/extensions/vscode/**", ".github/workflows/ui.yml"]}},
-                 ["services/proxy/internal/app/loop.go"], False, id="no changed file in its paths"),
+                 ["services/proxy/internal/turnpolicy/loop.go"], False, id="no changed file in its paths"),
     pytest.param({"pull_request": {"paths": ["clients/extensions/vscode/**", ".github/workflows/ui.yml"]}},
-                 ["services/proxy/internal/app/loop.go", "clients/extensions/vscode/src/a/b.ts"], True, id="one changed file in its paths"),
+                 ["services/proxy/internal/turnpolicy/loop.go", "clients/extensions/vscode/src/a/b.ts"], True, id="one changed file in its paths"),
     pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a/b.md", "README.md"], False,
                  id="every changed file ignored"),
-    pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a.md", "services/proxy/internal/app/loop.go"], True,
+    pytest.param({"pull_request": {"paths-ignore": ["docs/**", "*.md"]}}, ["docs/a.md", "services/proxy/internal/turnpolicy/loop.go"], True,
                  id="one changed file not ignored"),
     # One star stays inside a folder; two stars cross folders.
     pytest.param({"pull_request": {"paths": ["*.md"]}}, ["docs/a.md"], False, id="one star in another folder"),
@@ -123,15 +123,6 @@ def test_every_workflow_of_this_repository_can_be_judged(ran, change):
 
 
 # --- which run and which jobs --------------------------------------------------
-
-def test_the_replay_workflow_is_expected_for_each_change(ran, change):
-    # Its first step decides whether the replay tests run (scripts/ci/reference_client.py).
-    workflows = ran.read_workflows(ROOT)
-    replay = ".github/workflows/replay.yml"
-    assert replay in ran.expected_workflows(workflows, change, ["docs/README.md"], "")[0]
-    in_the_queue = change._replace(event="merge_group", action="checks_requested")
-    assert replay in ran.expected_workflows(workflows, in_the_queue, ["docs/README.md"], "")[0]
-
 
 def test_the_newest_run_of_a_workflow_for_the_event_counts(ran):
     runs = [run(TESTS, "cancelled", created="2000-01-01T00:00:00Z", run_id=1),

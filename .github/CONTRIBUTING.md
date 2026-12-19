@@ -17,8 +17,7 @@ ATLAS is a local endpoint for coding clients, made of a few services: the Go end
 `atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
 the Python CLI (`atlas/`), the V3 candidate pipeline (`services/v3-service/`), the Geometric
 Lens (`services/geometric-lens/`) and the llama.cpp images (`services/inference/`).
-`services/proxy/` also holds the Go agent loop of release 3.x, and `services/sandbox/` holds
-the 3.x sandbox. No install runs them.
+`services/sandbox/` holds the sandbox of release 3.x. No install runs it.
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
 [ARCHITECTURE.md](../docs/reference/ARCHITECTURE.md) explains how the pieces work
 together.
@@ -36,19 +35,7 @@ candidate, and `staging` to `main` as a release. See
 - **Hardware reports.** Run ATLAS on your GPU and report what happened,
   with your `atlas doctor` output. AMD (ROCm), Apple Silicon (Metal) and
   Vulkan reports help most; see [SUPPORT_MATRIX](../docs/guides/SUPPORT_MATRIX.md).
-- **Trained artifacts** for a new model (see below).
 - **Questions** go to [Discussions Q&A](https://github.com/inferstep/ATLAS/discussions/categories/q-a).
-
-### Contributing trained artifacts (Lens / ASA)
-
-ATLAS needs a Geometric Lens (`cost_field.pt`) and an ASA control vector
-(`*.gguf`) for each base model, because both are coupled to the model they
-were trained against. If you've trained them with `atlas lens build` /
-`atlas asa build`, publish them with `atlas lens publish` /
-`atlas asa publish`. That uploads to a Hugging Face repo you own and opens
-a registry pull request. You don't need write access here, just a Hugging
-Face account and write token. The walkthrough is in
-[PUBLISHING.md](../docs/project/PUBLISHING.md).
 
 ## 3. Set up
 
@@ -274,7 +261,7 @@ back.
 | Label | When |
 |---|---|
 | `size/S`, `size/M`, `size/L`, `size/XL` | By the lines the pull request adds and removes: under 100, from 100, from 400, from 1,000. The lines of lock files, tests and documents do not count |
-| `risk:high` | The pull request changes a core path (the agent loop, the tool handlers, the guards); or it changes a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
+| `risk:high` | The pull request changes a core path (the agent loop, the guards); or it changes a file of v3-service that holds a prompt or shapes the request to the model; or it has 400 counted lines or more; or it is the author's first pull request here |
 
 `risk:high` says where a mistake would cost most, so that review time goes
 there first. It is not a mark against you or your change. A change to a
@@ -426,11 +413,9 @@ python scripts/ci/production-readiness.py
 # One file
 pytest tests/v3-service/stages/test_plan_search.py -v
 
-# End-to-end acceptance: real proxy + sandbox executor + fake
-# llama-server. No GPU or model needed. Build the proxy first. The tests
-# build atlas-endpoint themselves, so Go must be installed.
-cd services/proxy && go build -o /tmp/test-atlas-proxy . && cd ../..
-pip install -r services/sandbox/requirements-runtime.txt
+# End-to-end acceptance: atlas-endpoint + fake llama-server. No GPU or
+# model needed. The tests build atlas-endpoint themselves, so Go must be
+# installed.
 pytest tests/e2e -v
 ```
 

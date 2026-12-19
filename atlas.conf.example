@@ -22,8 +22,8 @@
 # up (RAG knob injection, Ralph training loop, LoRA model retraining,
 # cache manager daemon, JWT auth scheme, V3 phase-component toggles,
 # log-level/external-URL placeholders, etc.). Every variable below
-# is consumed by at least one of: the install/uninstall scripts, the
-# K3s manifest templates, or the benchmark/v3 ablation runner. See
+# is consumed by at least one of: the install/uninstall scripts or the
+# K3s manifest templates. See
 # docs/guides/CONFIGURATION.md §8 for what each one actually controls.
 #===========================================
 
@@ -115,20 +115,6 @@ ATLAS_LLM_TIMEOUT=120
 
 # Per-service /health curl timeout (scripts/install/verify-install.sh)
 ATLAS_HEALTH_CHECK_TIMEOUT=10
-
-#-------------------------------------------
-# V3 Ablation Knobs (benchmark/v3_runner.py only)
-#-------------------------------------------
-# These are consumed by benchmark/v3_runner.py for ablation runs.
-# The production v3-service reads its own constants from
-# benchmark/v3/*.py config dataclasses and does NOT pick these up
-# at runtime — they affect ablation behavior only.
-
-# Budget Forcing (1C)
-ATLAS_V3_BUDGET_FORCING_DEFAULT_TIER="standard"
-
-# PlanSearch (1A) — number of plans generated per problem
-ATLAS_V3_PLAN_SEARCH_NUM_PLANS=3
 
 #-------------------------------------------
 # Advanced (usually don't change)

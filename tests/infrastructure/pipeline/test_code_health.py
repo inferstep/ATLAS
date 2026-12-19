@@ -101,8 +101,7 @@ def test_a_folder_over_the_soft_limit_counts_files_and_sub_folders():
 def test_a_crowded_folder_is_a_note_and_never_a_failure(monkeypatch, capsys):
     monkeypatch.setattr(ch, "tracked_paths", lambda: [f"crowded/file{i}" for i in range(26)])
     monkeypatch.setattr(ch, "measure", lambda: ({}, {}, {"files": 0, "functions": 0, "lines": 0}))
-    monkeypatch.setattr(ch, "main_package_size", lambda: {"files": 1, "lines": 10})
-    monkeypatch.setattr(ch, "load_baseline", lambda: {"functions": {}, "files": {}, "proxy_main": {"files": 1}})
+    monkeypatch.setattr(ch, "load_baseline", lambda: {"functions": {}, "files": {}})
     monkeypatch.setattr(ch, "measure_complexity", lambda base, update: {"cognitive": {}, "cyclomatic": {}})
     monkeypatch.setattr(sys, "argv", ["code_health.py"])
     assert ch.main() == 0
@@ -121,39 +120,6 @@ def test_the_committed_baseline_matches_the_code():
     funcs, files, _ = ch.measure()
     assert ch.check(funcs, files, ch.load_baseline()) == [], (
         "a function or file is new over the limit or grew: split it (docs/project/CODE_STYLE.md)")
-
-
-def test_the_main_package_may_lose_files_but_not_gain_one():
-    base = {"proxy_main": {"files": 90}}
-    assert ch.main_package_problems({"files": 90, "lines": 40000}, base) == []
-    assert ch.main_package_problems({"files": 89, "lines": 39000}, base) == []
-    grew = ch.main_package_problems({"files": 91, "lines": 40000}, base)
-    assert any("files 90 -> 91" in p for p in grew)
-
-
-def test_a_baseline_without_the_pin_fails():
-    for base in ({"proxy_main": {}}, {"functions": {}, "files": {}}):
-        problems = ch.main_package_problems({"files": 90, "lines": 40000}, base)
-        assert any("no pinned file count" in p for p in problems), base
-
-
-def test_more_lines_in_the_main_package_are_no_failure():
-    base = {"proxy_main": {"files": 90}}
-    assert ch.main_package_problems({"files": 90, "lines": 50000}, base) == []
-
-
-def test_the_main_package_counts_only_its_own_code_files(tmp_path, monkeypatch):
-    (tmp_path / "services" / "proxy" / "internal" / "app" / "x").mkdir(parents=True)
-    (tmp_path / "services" / "proxy" / "internal" / "app" / "a.go").write_text("package main\n\nfunc a() {}\n")
-    (tmp_path / "services" / "proxy" / "internal" / "app" / "a_test.go").write_text("package main\n")
-    (tmp_path / "services" / "proxy" / "internal" / "app" / "x" / "x.go").write_text("package x\n")
-    monkeypatch.setattr(ch, "ROOT", str(tmp_path))
-    assert ch.main_package_size() == {"files": 1, "lines": 3}
-
-
-def test_the_main_package_is_within_its_pin():
-    assert ch.main_package_problems(ch.main_package_size(), ch.load_baseline()) == [], (
-        "the proxy's package app grew past its pin: put the new subject in its own package")
 
 
 # Two functions whose cognitive complexity SonarQube's rule S3776 counts by hand:
@@ -199,9 +165,9 @@ def test_a_go_tool_line_names_the_function_as_the_size_check_does(monkeypatch):
 def test_a_go_tool_that_did_not_run_fails_rather_than_listing_nothing(monkeypatch):
     monkeypatch.setattr(ch, "installed_go_tool", lambda tool: "/home/runner/go/bin/gocognit")
     monkeypatch.setattr(ch.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(
-        args, 1, "", "gocognit: open services/proxy/internal/app/server.go: no such file or directory\n"))
+        args, 1, "", "gocognit: open services/proxy/internal/endpoint/server.go: no such file or directory\n"))
     with pytest.raises(ch.CannotMeasure, match="did not run"):
-        ch.go_scores(ch.GOCOGNIT, ["services/proxy/internal/app/server.go"])
+        ch.go_scores(ch.GOCOGNIT, ["services/proxy/internal/endpoint/server.go"])
 
 
 def test_in_ci_a_machine_without_go_fails_and_names_the_install(monkeypatch, capsys):
@@ -216,13 +182,11 @@ def test_a_local_run_without_go_skips_go_says_so_and_still_checks_python(monkeyp
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(ch.shutil, "which", lambda name: None)
     monkeypatch.setattr(ch, "measure", lambda: ({}, {}, {"files": 0, "functions": 0, "lines": 0}))
-    monkeypatch.setattr(ch, "main_package_size", lambda: {"files": 1, "lines": 10})
     monkeypatch.setattr(ch, "load_baseline", lambda: {
         "functions": {},
         "files": {},
-        "proxy_main": {"files": 1},
-        "cognitive": {"services/proxy/internal/app/a.go:f": 20},
-        "cyclomatic": {"services/proxy/internal/app/a.go:f": 18},
+        "cognitive": {"services/proxy/internal/endpoint/a.go:f": 20},
+        "cyclomatic": {"services/proxy/internal/endpoint/a.go:f": 18},
     })
     monkeypatch.setattr(ch, "python_cognitive", lambda paths: {"scripts/new.py:tangled": 16})
     monkeypatch.setattr(sys, "argv", ["code_health.py"])
@@ -251,7 +215,7 @@ def test_ci_installs_the_go_tools_at_the_versions_the_check_pins():
         assert ch.install_command(tool) in workflow
 
 
-def test_tests_are_measured_for_complexity_in_go_and_python_and_the_two_held_files_are_not(monkeypatch):
+def test_tests_are_measured_for_complexity_in_go_and_python(monkeypatch):
     measured = []
 
     def record(tool, paths):
@@ -266,12 +230,10 @@ def test_tests_are_measured_for_complexity_in_go_and_python_and_the_two_held_fil
     monkeypatch.setattr(ch, "missing_go_tools", lambda: [])
     monkeypatch.setattr(ch, "python_cognitive", record_python)
     ch.measure_complexity({}, update=False)
-    assert "services/proxy/internal/app/server_test.go" in measured
+    assert "services/proxy/internal/endpoint/candidates_test.go" in measured
     assert "tests/infrastructure/pipeline/test_code_health.py" in measured
-    assert "tests/replay/recording.py" in measured  # a helper in the test folder
+    assert "tests/e2e/conftest.py" in measured  # a helper in the test folder
     assert "services/geometric-lens/tests/test_asa_prompt_templates.py" in measured
-    assert "services/proxy/internal/app/tool_args.go" not in measured
-    assert "services/proxy/internal/app/tool_args_test.go" not in measured
 
 
 def test_sizes_leave_test_files_and_test_folders_out(tmp_path, monkeypatch):
@@ -295,20 +257,17 @@ def test_stale_baseline_entries_fail_and_matching_ones_pass():
     base = {
         "functions": {"a.go:shrunk": 120, "a.go:same": 110},
         "files": {},
-        "proxy_main": {"files": 82},
         "cognitive": {"atlas/none.py:gone": 20},
         "cyclomatic": {"b.go:same": 18},
     }
     measured = (
         ("functions", {"a.go:shrunk": 105, "a.go:same": 110}),
         ("files", {}),
-        ("proxy_main", {"files": 81, "lines": 40000}),
         ("cognitive", {}),
         ("cyclomatic", {"b.go:same": 18}),
     )
     fix = "run scripts/ci/code_health.py --update, or lower or delete the entry by hand"
     assert ch.stale_problems(measured, base) == [
         f"stale baseline entry: functions a.go:shrunk (120 -> 105); {fix}",
-        f"stale baseline entry: proxy_main files (82 -> 81); {fix}",
         f"stale baseline entry: cognitive atlas/none.py:gone (20 -> gone); {fix}",
     ]

@@ -113,7 +113,7 @@ export class TurnManager {
 					}
 				} else if (event.type === 'done') {
 					// On a tool-shaped turn the model's final answer arrives ONLY
-					// here (services/proxy/internal/app/loop_turn.go) — no text event precedes it.
+					// here (loop_turn.go of the 3.x proxy) — no text event precedes it.
 					const data = event.data as { summary?: unknown };
 					if (typeof data?.summary === 'string') {
 						doneSummary = data.summary;

@@ -1,5 +1,5 @@
 """The benchmark-only candidate-pool capture. When ATLAS_V3_CAPTURE_POOL
-names a file, _PoolCapture writes the candidate pool, the observed cases and
+names a file, _PoolCapture writes the candidate pool and
 the selection to it. When it is not set, the capture opens no file and
 decides nothing. pipeline.py opens the capture for each run, and the run
 steps write to it."""
@@ -9,7 +9,6 @@ import fcntl
 import hashlib
 import json
 import os
-import re
 import stat
 import threading
 from pathlib import Path
@@ -27,7 +26,7 @@ from candidate_records import _candidate_lens_payload
 # "every suite scored 0/N" pattern unattributable — nothing retained could
 # separate a wrong candidate from a wrong answer key.
 #
-# This writes the pool, the per-case expected/actual pairs and the selection
+# This writes the pool and the selection
 # identities to one append-only file so the question can be settled offline.
 # It is a measurement instrument, not a feature: unset means no file is
 # opened, capture decides nothing, and every failure mode disables capture
@@ -39,59 +38,13 @@ CAPTURE_SCHEMA = "atlas.v3_candidate_capture/1"
 
 # Sizing: candidates average about 1.9 KB (p95 4.1 KB, max 13 KB), at most 3
 # per generation call and roughly 2 calls per task. A candidate_evaluation is
-# the base64 of that plus ≤5 cases and the contract record — ~10 KB typical,
+# the base64 of that plus the contract record — ~10 KB typical,
 # ~25 KB worst — so a 12-task diagnostic is a few megabytes. 64 MiB is ~25x that headroom and
 # still bounds a runaway loop to something the telemetry volume absorbs.
 CAPTURE_DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 # One pathological candidate must not consume the whole budget. Its identity
 # is still recorded; only the bytes are dropped, and the record says so.
 CAPTURE_MAX_RECORD_BYTES = 2 * 1024 * 1024
-# Execution output is diagnostic context, not evidence: tails are enough.
-CAPTURE_MAX_FIELD_BYTES = 4096
-
-_CAPTURE_GOT = re.compile(r"got\s+(.*)", re.DOTALL)
-_CAPTURE_TIMEOUT = re.compile(r"tim(?:ed?\s*)?out", re.IGNORECASE)
-
-
-def _capture_clip(text: str) -> str:
-    text = text or ""
-    if len(text) <= CAPTURE_MAX_FIELD_BYTES:
-        return text
-    return text[:CAPTURE_MAX_FIELD_BYTES] + "…[clipped]"
-
-
-def _capture_case(index, tc, ran_ok, out, err, harness_error=""):
-    """One generated case as observed, with the failure kinds kept apart.
-
-    A wrong answer, a crash, a timeout and a case the harness could not even
-    build are four different findings about a run that all reduce to "not
-    passed" in production. Classification is read off what the sandbox
-    already returned; nothing extra is executed.
-    """
-    inp = (getattr(tc, "input_str", "") or "").strip()
-    exp = (getattr(tc, "expected_output", "") or "").strip()
-    out, err = out or "", err or ""
-    passed = bool(ran_ok) and "SELF_TEST_PASS" in out
-    # The generated assertion reports the value it saw as `got <actual>`, so
-    # the candidate's real output survives in the failure text.
-    match = None if passed else _CAPTURE_GOT.search(err)
-    actual = match.group(1).strip() if match else None
-    if harness_error:
-        outcome = "harness_error"
-    elif passed:
-        outcome = "pass"
-    elif not inp or not exp:
-        outcome = "generated_test_malformed"
-    elif _CAPTURE_TIMEOUT.search(err):
-        outcome = "timeout"
-    elif actual is not None or "AssertionError" in err:
-        outcome = "wrong_answer"
-    else:
-        outcome = "execution_error"
-    return {"index": index, "input": inp, "expected": exp, "actual": actual,
-            "passed": passed, "outcome": outcome,
-            "stdout": _capture_clip(out), "stderr": _capture_clip(err),
-            "harness_error": harness_error}
 
 
 class _PoolCapture:
@@ -115,7 +68,6 @@ class _PoolCapture:
         self.limit_reached = False
         self._lock = threading.Lock()
         self._seen = set()
-        self._oracle: Dict[str, Dict[str, Any]] = {}
         self._selection: Optional[Dict[str, Any]] = None
         self._next_index = 0
         self._session_id = ""
@@ -219,15 +171,6 @@ class _PoolCapture:
     def bind(self, session_id: str) -> None:
         self._session_id = session_id or ""
 
-    def note_oracle(self, code: str, cases, passed: int, total: int) -> None:
-        """Keep a verification run's per-case detail, keyed by the bytes it
-        judged. Production keeps only the boolean this discards."""
-        if not self.enabled:
-            return
-        self._oracle[contract.content_hash(code)] = {
-            "suite_available": True, "cases": list(cases),
-            "cases_passed": passed, "cases_total": total}
-
     def note_candidate(self, *, role: str, index, code: str, accepted: bool,
                        record, phase: str, lens=None) -> None:
         """One candidate_evaluation record.
@@ -248,9 +191,9 @@ class _PoolCapture:
         if index is None:
             index = self._next_index
         self._next_index = max(self._next_index, int(index) + 1)
-        oracle = self._oracle.get(digest) or {
-            "suite_available": False, "cases": [],
-            "cases_passed": 0, "cases_total": 0}
+        # V3 runs no case. The field stays for the readers of the record.
+        oracle = {"suite_available": False, "cases": [],
+                  "cases_passed": 0, "cases_total": 0}
         instance = self.instance_id(role, index)
         parent_instance = self._instances.get(
             self._parent.get(self.candidate_id(code), ""), "")
@@ -517,9 +460,7 @@ def _capture_pool_member(capture: "_PoolCapture", candidate, probe_code: str) ->
     diagnostic exists to make.
     """
     capture.note_candidate(
-        role=("incumbent" if candidate.get("incumbent")
-              else "candidate_zero" if probe_code and candidate.get("index") == 0
-              else "generated"),
+        role="candidate_zero" if probe_code and candidate.get("index") == 0 else "generated",
         index=candidate.get("index"), code=candidate.get("code") or "",
         accepted=bool(candidate.get("passed")),
         record=candidate.get("contract_record"), phase="sandbox",

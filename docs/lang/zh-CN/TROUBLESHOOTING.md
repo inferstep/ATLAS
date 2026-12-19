@@ -543,7 +543,7 @@ except curses.error:
 
 **影响：** 请求可以运行。lens 打的是原始 C(x) 能量与 G(x) 概率；校准后的用途（归一化路由、否决与纠正阈值）在该模型的校准文件存在之前保持关闭。
 
-**解决方法：** `atlas lens build` 校准阈值并把 `cx_normalization.json` 与 `gx_thresholds.json` 写入 bundle。见 [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)。
+**解决方法：** `atlas lens build` 校准阈值并把 `cx_normalization.json` 与 `gx_thresholds.json` 写入 bundle。见 [CLI.md § atlas lens](../../reference/CLI.md)。
 
 ### 分数看着合理但量级严重偏离（嵌入约定漂移）
 

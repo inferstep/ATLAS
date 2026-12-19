@@ -1,9 +1,8 @@
-# python:3.13-slim, the same digest-pinned base the sandbox runs (Dependabot
-# maintains). Every compile() and ast.parse verdict this service gives --
-# structural_edit's post-splice check, the call graph, the lints -- is about
-# code the sandbox then executes, so it has to use that interpreter's grammar.
+# python:3.13-slim, digest-pinned (Dependabot maintains). Every compile() and
+# ast.parse verdict this service gives -- structural_edit's post-splice
+# check, the call graph, the lints -- uses this interpreter's grammar.
 # On 3.11 it rejected valid 3.12+ code (PEP 701 f"{d["k"]}", PEP 695 type
-# parameters) that the sandbox runs fine.
+# parameters).
 FROM docker.io/python:3.13-slim@sha256:ae14d4ce8771606477a81446e7ef429edd6762305fc50c84507c1041fa8285d1
 WORKDIR /app
 
@@ -42,7 +41,6 @@ COPY services/v3-service/run_steps.py /app/run_steps.py
 COPY services/v3-service/stage_telemetry.py /app/stage_telemetry.py
 COPY services/v3-service/candidate_records.py /app/candidate_records.py
 COPY services/v3-service/vetoes.py /app/vetoes.py
-COPY services/v3-service/runtime_verification.py /app/runtime_verification.py
 # contract.py was added and the image kept building without it: this COPY
 # list enumerates modules, so a new one is silently excluded and the service
 # dies at import with the whole suite green. A DELETED one breaks the build
@@ -62,7 +60,7 @@ RUN cd /app && python -c "import main, adapters, pipeline, contract"
 # Non-root application account created inside this image. The V3 service
 # writes only to /data/telemetry (stage telemetry, fail-soft) and HOME
 # (library caches) — everything else it does is proxied to
-# llama/lens/sandbox — so /app stays root-owned + world-readable and the
+# llama/lens — so /app stays root-owned + world-readable and the
 # app user needs no writable app directory. Bytecode caching is disabled
 # so Python never tries to write .pyc into the read-only /app.
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -825,14 +825,3 @@ def test_no_generated_case_observation_reaches_the_wire_or_authorization():
     assert set(envelope) == {"wire_version", "record_schema_version", "identity",
                              "evaluation", "coverage", "selection", "delivery"}
     assert "consensus" not in json.dumps(envelope)
-
-
-def test_consensus_defines_no_second_strength_scale():
-    """One strength vocabulary, in the contract. A ranking signal that grew
-    its own scale is how correlated agreement becomes 'behavioural'."""
-    cases_src = (V3DIR / "candidate_cases.py").read_text()
-    consensus_block = cases_src.split("def _consensus_winners(", 1)[1]
-    consensus_block = consensus_block.split("\nclass ", 1)[0].split("\ndef ", 1)[0]
-    for forbidden in ("STRENGTH_", "closure_eligible", "verified_winner",
-                      "requirements_complete", "evidence_strength"):
-        assert forbidden not in consensus_block, forbidden

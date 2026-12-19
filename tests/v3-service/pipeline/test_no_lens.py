@@ -1,7 +1,7 @@
 """A request with first_reply or turn does not call the Geometric Lens.
 
 The real V3 service and the fake engine of test_stage_switches.py. The lens
-functions and the sandbox adapter are the real ones. The address of the lens
+functions are the real ones. The address of the lens
 is a local HTTP server that counts each request and answers HTTP 500, so a
 test sees each call that V3 sends to the lens, and a call that arrives
 cannot give a score.
@@ -53,7 +53,6 @@ def service(monkeypatch):
     """The real V3 service, the fake engine and the counting lens, on local ports."""
     FakeEngine.requests = []
     FakeEngine.code = FIXED_PY
-    FakeEngine.test_cases = test_stage_switches.TEST_CASES
     FakeEngine.delay = 0.0
     FakeEngine.refuse_first = False
     FakeEngine.reasoning = ""
@@ -131,13 +130,3 @@ def test_a_repair_turn_with_pool_capture_gets_a_replacement_with_no_lens_call(
     assert response["phase_solved"] == start_stage
     assert capture_file.read_text().strip()
     assert service.lens.paths == []
-
-
-def test_a_request_with_no_first_reply_and_no_turn_still_needs_the_lens(service):
-    kind, response = post_generate(service.url, TASK)[-1]
-
-    assert kind == "result"
-    assert len(service.lens.paths) >= 1
-    assert response["phase_solved"] == "lens_unavailable"
-    assert response["passed"] is False
-    assert response["code"] == ""

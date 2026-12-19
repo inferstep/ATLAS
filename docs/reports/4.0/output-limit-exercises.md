@@ -5,6 +5,7 @@ This round does not change the default output limit. If the result is Harm, a ne
 Changed on 2026-12-18, before the first run: the count before the round is added, and [start condition 1](#start-conditions) names the commit of the round. No threshold, seed, exercise, setting, run order or outcome changed.
 Changed on 2026-12-18, before the first run: the two programs of the endpoint listen on other ports, see [commands](#commands). A service of the development server uses the port 8090. The listen port has no effect on the measure.
 The round ran on 2026-12-18. The outcome is No result. The [result](#result) is at the end of this page. No registered rule changed after the first scored run.
+Added on 2026-12-19: the [second round](output-limit-exercises-second-round.md) of this test has a registration page of its own. No rule of this page changes.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 

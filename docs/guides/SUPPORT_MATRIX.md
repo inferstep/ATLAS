@@ -4,6 +4,8 @@ Applies to: **V3.1.8 and the current `dev` branch.** This document is
 versioned with the repo — the matrix for a release is the file at that
 release's tag.
 
+On `dev`, the rows describe release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model. For release 3.1.8, read the file at the tag `v3.1.8`.
+
 Support levels used throughout:
 
 | Level | Meaning |
@@ -31,7 +33,7 @@ Supported row cites its validation.
 | Debian 12 | amd64 | Supported | CI install matrix |
 | Rocky Linux 9 (RHEL-like) | amd64 | Supported | CI install matrix; maintainer dev box is EL9 |
 | Linux Mint / Pop!_OS (ID_LIKE ubuntu) | amd64 | Preview | Accepted by bootstrap with a warning; not separately tested |
-| macOS 14+ (Apple Silicon) | arm64 | Supported | 3.x services maintainer-verified on M2 Pro 32GB (hybrid Metal deployment). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0. The proof is the endpoint log: `POST /v1/chat/completions` with status 200 |
+| macOS 14+ (Apple Silicon) | arm64 | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5, Docker engine of OrbStack: the setup script, the native engine, `atlas serve`, `atlas connect opencode` and `atlas doctor` (12 passed, 1 warning: the endpoint container was still starting) passed. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0. The proof is the endpoint log: `POST /v1/chat/completions` with status 200 |
 | Linux | arm64 | Preview | llama-vulkan image is built multi-arch on releases; no end-to-end arm64 device validation yet (see [SETUP.md, arm64 hosts](SETUP.md#arm64-hosts-115)) |
 | Arch / openSUSE / Alpine / NixOS | any | Unsupported | Bootstrap refuses with a clear message |
 | Windows (incl. WSL) | any | Unsupported | Untested; no claims made |
@@ -43,7 +45,7 @@ Supported row cites its validation.
 | CUDA (NVIDIA, Blackwell — RTX 50xx / B100 / GB10) | Supported | RTX 5060 Ti 16GB | Primary dev hardware; release smoke tests. Published image is compiled for compute capability 12.0/12.1 only |
 | CUDA (NVIDIA, pre-Blackwell — RTX 20xx–40xx, GTX 10xx, T4/L4/V100/A100/H100) | Preview (local rebuild required) | — | Published image fails with `no kernel image`; rebuild with `--build-arg CUDA_ARCH=<cc>` per SETUP.md. Upstream llama.cpp supports these; no maintainer validation on ATLAS |
 | ROCm (AMD, x86_64) | Community-tested | RX 7900 XTX | [GH #26](https://github.com/inferstep/ATLAS/issues/26) |
-| Metal (Apple Silicon hybrid) | Supported | M2 Pro 32GB; MacBook Air M2 16GB | 3.x services maintainer-verified on M2 Pro. Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
+| Metal (Apple Silicon hybrid) | Supported | MacBook Air M2 16GB | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: the setup script built the native Metal llama-server, which loaded Qwen3.5-9B-Q6_K with a 32768-token context; `atlas doctor` passed metal-native and health/llama. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | Vulkan (universal) | Preview | lavapipe (CPU ICD) boot path | Smoke-tested; the designated fallback for Intel/others |
 | CPU (lavapipe via Vulkan image) | Preview | CI-adjacent smoke | Functional but slow by design |
 | Intel SYCL | Roadmap | — | Vulkan is the Intel path today |
@@ -53,69 +55,17 @@ The published model-server images for amd64 need a processor with AVX2 (and with
 
 ## Models (registry)
 
-`lens=supported` means published weights exist; **calibrated** requires
-per-model `cx_normalization.json` + `gx_thresholds.json` (see
-`atlas lens check`). Quality-validation status is what `atlas lens check`
-reports against the installed bundle.
+The registry holds the model files only. It has no record of lens or steering
+artifacts, and ATLAS has no command that downloads or builds them.
 
-| Registry ID | Level | Lens | ASA | Notes |
-|---|---|---|---|---|
-| Qwen3.5-9B-Q6_K | Supported | supported (uncalibrated legacy bundle) | supported (A/B-validated May 2026) | Reference model; hash-pinned public download |
-| gemma-4-12b-it-Q4_K_M | Preview | supported, uncalibrated: the published bundle is the legacy uncalibrated one (`lens_status` and `lens_calibrated` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)); re-publishing a calibrated bundle is a maintainer decision | Unverified (`asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)) — vector built, published, hash-pinned, and **on**: steering is always on, so `atlas model install-artifacts` writes its `.model` marker. Built from prompts that named the tool `ast_edit` (now `structural_edit`; [build_cvector_prompts.py](../../services/geometric-lens/asa_calibration/build_cvector_prompts.py)). Not Supported: no benefit is measured (see § Feature paths — ASA steering) | Default of the medium tier (`atlas init` and the one-command install). Hash-pinned public download; artifacts hash-pinned |
-| Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | no-artifacts: the lens loads a bundle only for the exact model, so each quant needs its own (`atlas bench`, then `atlas lens build --from-results`) | unverified (the Q6_K vector) | Hash-pinned public downloads |
-| Qwen3.5-7B / 14B / 32B | Preview | no-artifacts | no-artifacts | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url`. The endpoint needs no lens bundle; the optional lens needs one (`atlas lens build`) |
-| Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build`, which needs the research build of llama-server (NVIDIA only; `--build-arg HIDDEN_STATES_PATCH=1`) | The endpoint needs no lens bundle. The optional lens needs one; `atlas bench` runs without one, to build it. See § Model contract |
-| Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | frozen reference | — | Historical benchmark reference only; not a runtime registry entry |
-
-### Reference-model status dimensions
-
-> **Release 3.x only.** This section describes atlas-proxy, the agent loop
-> of release 3.x. Release 4.0 does not run atlas-proxy, so it does not
-> report these dimensions. `atlas lens check` reports the state of the
-> installed lens bundle. The text below is a record of release 3.x.
-
-"The lens works" is ambiguous — it can mean the model is served, or raw
-scoring is available, or per-model calibration is loaded, or automatic
-interventions are firing. These are **separate** dimensions and every
-status surface (the proxy `/v1/calibration/status` endpoint, the TUI
-badge, `atlas doctor`, `atlas lens check`) reports the same seven so
-they cannot disagree — the CLI/TUI/doctor all read the endpoint, which
-computes them in one place (`services/proxy/internal/app/lens.go`).
-
-| Dimension | Meaning | Statuses |
+| Registry ID | Level | Notes |
 |---|---|---|
-| `model_runtime` | Is the model served and reachable, as the lens sees it | supported / unreachable / unknown (the lens is unreachable) |
-| `direct_agent` | The agent loop (tools, permissions, sandbox verify) | supported / **blocked** — blocked while the lens cannot score, because every request needs it (ADR 0011). An uncalibrated lens can score |
-| `lens_identity` | Cost field matches the served model (identity + dimension) | supported / no-artifacts / dim-mismatch |
-| `lens_scoring` | Raw C(x)+G(x) scoring available | supported / partial (G(x) missing, which blocks `direct_agent`; or the embed capacity is below the generation ceiling so the longest writes come back unscored) / disabled |
-| `lens_calibration` | Per-model normalization + thresholds loaded | calibrated / uncalibrated / disabled |
-| `lens_intervention` | Automatic corrective behavior | active *(only when calibrated)* / neutral / disabled |
-| `asa` | Activation-steering vector for the served model | active (marked for the served model; whether its effect was measured is the registry's `asa_status`) / unverified (no matching marker) / incompatible / missing |
-
-**Automatic intervention stays neutral or disabled whenever calibration
-is absent** — this is enforced in the runtime, not just displayed: the
-agent applies thresholds only when `calibratedThresholds()` succeeds
-(`services/proxy/internal/app/loop_results.go`), so an uncalibrated or mismatched lens produces
-telemetry but never steers with another model's cutoffs.
-
-Reference model (Qwen3.5-9B-Q6_K), current: `model_runtime` supported,
-`direct_agent` supported, `lens_identity` supported, `lens_scoring`
-supported, `lens_calibration` **uncalibrated** (legacy bundle predates
-the calibration files), `lens_intervention` **neutral**, `asa`
-active (A/B-validated in May 2026, before the `ast_edit` → `structural_edit`
-rename; not re-measured since). The gemma reference install additionally
-has `lens_calibration` calibrated (derived + verified locally) with
-`lens_intervention` active and `asa` active (registry status unverified:
-no benefit is measured).
-
-### Lens bundle provenance
-
-Every bundle activated by `atlas lens build` auto-writes `provenance.json`:
-backbone + dim + quant + layer, dataset, training commit,
-hyperparameters, seed, train/val split, validation metrics,
-normalization + thresholds, creation time, and SHA-256 of every artifact
-file. The gemma reference bundle
-carries a complete manifest (val AUC 0.73, all seven files hashed).
+| Qwen3.5-9B-Q6_K | Supported | Reference model; hash-pinned public download |
+| gemma-4-12b-it-Q4_K_M | Preview | Default of the medium tier (`atlas init` and the one-command install). Hash-pinned public download |
+| Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | Hash-pinned public downloads |
+| Qwen3.5-7B / 14B / 32B | Preview | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url` |
+| Bring-your-own GGUF | Preview | See § Model contract |
+| Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | Historical benchmark reference only; not a runtime registry entry |
 
 ### Model contract
 
@@ -125,9 +75,8 @@ rule for a model name. The endpoint needs no lens bundle
 ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The optional lens
 loads only the model's own bundle (identity-checked, dimension-checked
 at load; mismatched bundles are rejected and the lens reports itself
-disabled). The ASA vector is marker-gated at llama-server startup. The
-lens gets a bundle from a registry entry with published artifacts or
-from a local build (`atlas bench`, then `atlas lens build`). Release 3.x
+disabled). The ASA vector is marker-gated at llama-server startup.
+ATLAS has no command that downloads or builds a lens bundle. Release 3.x
 ran an agent loop that needed the lens bundle for each request
 ([ADR 0011](../adr/0011-the-lens-is-required.md)).
 
@@ -136,7 +85,7 @@ ran an agent loop that needed the lens bundle for each request
 | Mode | Level | Validation |
 |---|---|---|
 | Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
-| macOS hybrid (native llama + compose) | Supported | 3.x services maintainer-verified (M2 Pro). Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
+| macOS hybrid (native llama + compose) | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
 | K3s (generated manifests) | Preview | CI renders the templates and tests the K3s and Helm install. Deployment of the manifests to a live cluster remains untested in CI. Publishes the services on the node's network addresses with no token check: trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
 | Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
@@ -155,12 +104,12 @@ sandbox. For its languages, see the
 | Path | Level | Validation |
 |---|---|---|
 | Direct agent of release 3.x (tools, permissions, sandbox verify) | Removed | Release 4.0 does not install it. The coding client owns the tools ([ADR 0015](../adr/0015-the-agent-loop-is-deleted.md)) |
-| V3 pipeline (probe → candidates → selection) | Supported (control plane) / Preview (per-model quality) | Deterministic V3/Lens E2E in CI; real-model quality validated on the reference model only |
+| V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
 | Lens C(x)/G(x) scoring | Supported (contract) / per-model calibration required for interventions | Identity + dim checks enforced; calibration status surfaced everywhere |
-| ASA steering | Always on wherever a vector is installed for the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). Supported on Qwen3.5-9B-Q6_K; unverified on gemma | Each model's status is its `asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py). On gemma, no benefit is measured, and whole-task outcomes were not measured |
-| Call-graph reasoning (#39) | Preview | Always on, Python files only (the veto, repair context and read/outline edges); hermetic tests; effect on task outcomes not yet measured |
+| ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
+| Call-graph reasoning (#39) | Preview | A part of V3 candidate selection (`ATLAS_CANDIDATES`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
 | Benchmark/ablation stack (`ATLAS_V3_*`, lens feedback) | Research-only | Never read by the product runtime (contract-tested) |
-| IDE integration | Preview on `dev`, not in 3.1.7 (VS Code and JetBrains) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |
+| IDE integration (VS Code and JetBrains) | Preview. The builds have no chat until the harness of release 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |
 
 ## Context lengths
 

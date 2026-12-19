@@ -281,25 +281,13 @@ def test_tier_card_names_the_vram_range(capsys, tier_name, vram_range):
     assert f"  VRAM range:    {vram_range}" in capsys.readouterr().out.splitlines()
 
 
-NO_ARTIFACTS_MARKER = "[Lens NO-ARTIFACTS \u2014 G(x) will no-op]"
-
-
-@pytest.mark.parametrize("lens_status, color, marker", [
-    pytest.param("supported", False, "[Lens supported]", id="supported"),
-    pytest.param("supported", True, tier.GREEN + "[Lens supported]" + tier.RESET, id="supported-in-color"),
-    pytest.param("no-artifacts", False, NO_ARTIFACTS_MARKER, id="no-artifacts"),
-    pytest.param("no-artifacts", True, tier.YELL + NO_ARTIFACTS_MARKER + tier.RESET, id="no-artifacts-in-color"),
-    pytest.param("unverified", False, "", id="no-marker-for-another-status"),
-])
-def test_tier_card_marks_the_models_lens_status(monkeypatch, capsys, lens_status, color, marker):
-    monkeypatch.setattr(display, "UNICODE_OK", True)  # the marker's dash prints as it is
-    recommended = SimpleNamespace(model_display="Test Model", model_size_gb=9.6,
-                                  model_file="test-model.gguf", lens_status=lens_status)
+def test_tier_card_shows_the_default_model_of_the_tier(monkeypatch, capsys):
+    recommended = SimpleNamespace(model_display="Test Model", model_size_gb=9.6, model_file="test-model.gguf")
     monkeypatch.setattr(tier.model_registry, "for_tier", lambda tier_name: recommended)
 
-    tier._print_tier_card(tier.by_name("medium"), None, color=color)
+    tier._print_tier_card(tier.by_name("medium"), None, color=False)
 
-    assert f"    Model:           Test Model (9.6 GB on disk)  {marker}" in capsys.readouterr().out.splitlines()
+    assert "    Model:           Test Model (9.6 GB on disk)" in capsys.readouterr().out.splitlines()
 
 
 # --- probe() -----------------------------------------------------------------

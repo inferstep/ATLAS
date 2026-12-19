@@ -75,6 +75,15 @@ def test_retirement_applies_to_all_tracked_files_including_recordings(checkout):
     assert f"{recording}: retired name old-service" in result.stdout
 
 
+def test_history_files_may_name_a_retired_part(checkout):
+    for history in ("CHANGELOG.md", "docs/adr/0001-old.md", "docs/reports/4.0/old.md"):
+        (checkout / history).parent.mkdir(parents=True, exist_ok=True)
+        (checkout / history).write_text("Release 4.0 removed old-service.\n")
+    subprocess.run(["git", "add", "."], cwd=checkout, check=True)
+    result = run_guard(checkout)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_an_incomplete_dependency_scan_fails(checkout):
     (checkout / SHARED).write_text('package shared\nimport _ "example.org/proxy/missing"\n')
     result = run_guard(checkout)

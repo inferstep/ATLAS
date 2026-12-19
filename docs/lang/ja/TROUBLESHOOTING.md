@@ -540,7 +540,7 @@ except curses.error:
 
 **影響:** リクエストは実行されます。レンズは生の C(x) エネルギーと G(x) 確率を返します。キャリブレーション済みの用途（正規化ルーティング、拒否と是正のしきい値）は、そのモデルのキャリブレーションファイルが存在するまで無効のままです。
 
-**修正:** `atlas lens build` がしきい値をキャリブレーションし、`cx_normalization.json` と `gx_thresholds.json` をバンドルに書き出します。[CLI.md § atlas lens](../../reference/CLI.md#atlas-lens) を参照してください。
+**修正:** `atlas lens build` がしきい値をキャリブレーションし、`cx_normalization.json` と `gx_thresholds.json` をバンドルに書き出します。[CLI.md § atlas lens](../../reference/CLI.md) を参照してください。
 
 ### スコアはもっともらしいのにスケールが大きく外れている（エンベディング規約のドリフト）
 

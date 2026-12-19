@@ -21,7 +21,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import adapters
-import candidate_cases
 import pipeline as P
 import scoring
 import symbols
@@ -174,57 +173,34 @@ def test_unparseable_sides_and_other_languages_report_nothing():
 # The pipeline holds every candidate to it
 # ---------------------------------------------------------------------------
 
-class _LLM:
-    """The probe re-types the test file with the indentation slip the smoke
-    run recorded ("Line 5: unexpected indent")."""
+# The test file with an indentation slip, so the parse check fails it
+# ("unexpected indent"). It is the first reply of each request, and each
+# model reply.
+SLIPPED_FILE = TEST_FILE.replace("    test_median()", "     test_median()")
 
+
+class _LLM:
     def __init__(self, progress_callback=None, thinking=False):
         pass
 
     def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        slipped = TEST_FILE.replace("    assert mean", "     assert mean")
-        return f"```python\n{slipped}```", 3, 1.0
-
-
-class _Sandbox:
-    """Runs everything that parses; the slipped copy does not."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        if "     assert mean" in code:
-            return False, "", "Line 5: unexpected indent"
-        if candidate_cases._CONSENSUS_MARK in code:
-            return True, candidate_cases._CONSENSUS_MARK + repr("2") + "\n", ""
-        return True, "", ""
+        return f"```python\n{SLIPPED_FILE}```", 3, 1.0
 
 
 def _service(monkeypatch, plan_codes, repairs=()):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", _Sandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda text: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
-    monkeypatch.setattr(scoring, "score_candidate_combined",
-                        lambda code: dict(scoring.NEUTRAL_COMBINED))
-    monkeypatch.setattr(scoring, "score_candidate_per_step",
-                        lambda code: {"gx_score_min": 0.9, "gx_score_mean": 0.9,
-                                      "cx_norm_max": 0.1, "first_off_rails_idx": -1,
-                                      "n_tokens": 10, "thresholds": {"severe": 0.30}})
     monkeypatch.setattr(symbols, "structural_score",
                         lambda project_symbols, code: {"ok": False})
     service = P.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            (_ for _ in ()).throw(RuntimeError("unavailable")))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=list(plan_codes), total_tokens=0))
     calls = []
 
-    def _repair(problem, code, error, llm_call, task_id):
+    def _repair(problem, code, error, llm_call, task_id, max_repairs):
         calls.append(error)
         return SimpleNamespace(repairs=list(repairs), total_tokens=0)
     service.pr_cot = SimpleNamespace(repair=_repair)
@@ -235,22 +211,26 @@ def _service(monkeypatch, plan_codes, repairs=()):
 
 
 def _run(service):
+    """One round of candidates for the test file, after a first reply that
+    does not parse."""
     return service.run("In stats.py, add median(); then verify it works.",
                        task_id="gen-test_stats", files=dict(PROJECT),
-                       file_path="test_stats.py", baseline_code=TEST_FILE)
+                       file_path="test_stats.py", baseline_code=TEST_FILE,
+                       first_reply={"code": SLIPPED_FILE, "gates_passed": True},
+                       limits={"candidates": 3})
 
 
 def test_module_code_cannot_win_a_test_file(monkeypatch):
-    """The #259 pool: the probe's copy of the test file fails to parse and
-    every other candidate is module code that runs. None of them may win."""
+    """The #259 pool: the first reply's copy of the test file fails to parse
+    and every other candidate is module code that runs. None of them may win."""
     service, _ = _service(
         monkeypatch, [MODULE_CODE, MODULE_CODE.replace("s[len", "s[ len")])
     result = _run(service)
 
-    # Nothing that keeps the file's role passed except the file itself, so
-    # its exact bytes come back and the caller keeps them.
-    assert result["code"] == TEST_FILE
-    assert result["phase_solved"] == "incumbent"
+    # Nothing that keeps the file's role passed, so no code comes back and
+    # the caller keeps its file.
+    assert result["code"] == ""
+    assert result["phase_solved"] == "no_replacement"
     fails = [e for e in result["events"] if e["stage"] == "sandbox_fail"]
     role_fails = [e for e in fails if "role check" in (e["data"].get("stderr") or "")]
     assert len(role_fails) == 2, fails
@@ -263,18 +243,16 @@ def test_module_code_cannot_win_a_test_file(monkeypatch):
 
 def test_a_candidate_that_keeps_the_names_can_still_win(monkeypatch):
     """The check narrows the pool; it does not freeze the file. A candidate
-    that keeps every name and that the lens ranks above the file wins."""
+    that keeps every name wins."""
     kept = TEST_FILE.replace('print("ok")', 'print("all tests passed")')
     service, _ = _service(monkeypatch, [MODULE_CODE, kept])
-    monkeypatch.setattr(scoring, "score_candidate",
-                        lambda code: (0.5 if code == kept else 1.0, 0.1, False))
     result = _run(service)
     assert result["passed"] is True
     assert result["code"] == kept
 
 
 def test_a_repair_is_held_to_the_role_too(monkeypatch):
-    """PR-CoT hands back code directly when it passes the sandbox; module
+    """PR-CoT hands back code directly when it passes the parse check; module
     code must not reach the caller through that door either."""
     service, _ = _service(monkeypatch, [MODULE_CODE], repairs=[MODULE_CODE + "\n"])
     result = _run(service)
@@ -282,19 +260,11 @@ def test_a_repair_is_held_to_the_role_too(monkeypatch):
     assert (result["code"] or "") not in (MODULE_CODE, MODULE_CODE + "\n")
 
 
-def test_candidates_that_failed_the_role_are_left_out_of_consensus():
-    """Agreement among candidates does not outweigh a failed project check."""
-    role_failed = {"verification_evidence": [
-        {"verifier": "incumbent_role", "status": "failed", "dropped": ["test_mean"]}]}
-    assert candidate_cases._failed_a_project_check(role_failed) is True
-    assert candidate_cases._failed_a_project_check({"verification_evidence": [
-        {"verifier": "incumbent_role", "status": "passed"}]}) is False
-
-
 def test_without_a_submitted_file_there_is_no_role_to_keep(monkeypatch):
-    """A bench task names no incumbent; nothing is checked against one."""
+    """A request with no file text has no role; nothing is checked against one."""
     service, _ = _service(monkeypatch, [MODULE_CODE])
     result = service.run("write median()", task_id="bench", files={},
-                         file_path="stats_mod.py", baseline_code="")
+                         file_path="stats_mod.py", baseline_code="",
+                         first_reply={"code": "def broken(:\n", "gates_passed": True})
     assert not [e for e in result["events"] if e["stage"] == "role_check"]
     assert result["code"] == MODULE_CODE

@@ -37,7 +37,7 @@ export interface TaskContract {
 }
 
 /** POST /v1/agent request body. Field names MUST match the anonymous
- * struct in services/proxy/internal/app/server_agent.go's handleAgent. */
+ * struct in handleAgent in server_agent.go of the 3.x proxy. */
 export interface AgentRequest {
 	message: string;
 	working_dir: string;

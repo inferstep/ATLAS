@@ -44,7 +44,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_BACKEND": Field("enum", enum=("cuda", "rocm", "vulkan", "metal")),
     "ATLAS_GPU_INDEX": Field("int", min=0, max=64),
     "ATLAS_LOG_FORMAT": Field("enum", enum=("line", "json")),
-    "ATLAS_SANDBOX_NET_INTERNAL": Field("bool"),
     "ATLAS_LLAMA_PORT": Field("port"),
     "ATLAS_LENS_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
@@ -93,7 +92,7 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_VIDEO_GID": Field("str"),
     "ATLAS_RENDER_GID": Field("str"),
     "ATLAS_LLAMA_USER": Field("str"),
-    # ASA control-vector path (entrypoint-v3.1.sh + `atlas asa`); the
+    # ASA control-vector path (entrypoint-v3.1.sh); the
     # _SCALE/_LAYER_RANGE/_ALLOW_UNVERIFIED tuning knobs are above.
     "ATLAS_CONTROL_VECTOR": Field("str"),
     # TUI: proxy base URL, debug log path, mouse capture (on/off).
@@ -122,7 +121,7 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_RPG_PLANNING": Field("bool",
         deprecated="removed; RPG planning was cut — see issue #148"),
     "ATLAS_CANDIDATE_POLICY": Field("str",
-        deprecated="removed; one delivery rule, not selectable — see docs/reference/CANDIDATE_POLICY.md"),
+        deprecated="removed with the 3.x agent loop"),
     "ATLAS_CALL_GRAPH": Field("bool",
         deprecated="removed; the call graph always runs, for Python files"),
     "ATLAS_ALLOW_PICKLE_GX": Field("bool",
@@ -172,6 +171,8 @@ _REMOVED_WITH_3X_SERVICES = (
     "ATLAS_SANDBOX_TMP_SIZE",
     "ATLAS_SANDBOX_PIP_SIZE",
     "ATLAS_SANDBOX_CACHE_SIZE",
+    # The switch of the network sandbox-net, which left with the V3 sandbox calls.
+    "ATLAS_SANDBOX_NET_INTERNAL",
     # Compose gave these only to the 3.x services; the schema did not have them.
     "ATLAS_EXEC_MEMORY_BYTES",
     "ATLAS_EXEC_MAX_PROCESSES",

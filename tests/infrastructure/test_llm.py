@@ -39,13 +39,7 @@ class TestLlamaModels:
         """The served model should match the deployment's configured model
         (ATLAS_MODEL_NAME from .env), whatever that model is."""
         import os
-        expected = None
-        try:
-            from atlas.bench.config import config as _cfg
-            expected = (_cfg.model_name or "").lower()
-        except Exception:
-            expected = None
-        expected = (os.environ.get("ATLAS_MODEL_NAME") or expected or "").lower()
+        expected = (os.environ.get("ATLAS_MODEL_NAME") or "").lower()
         if not expected:
             pytest.skip("no configured model name to compare against")
         response = llama_client.get("/v1/models")

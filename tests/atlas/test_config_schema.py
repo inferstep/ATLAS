@@ -7,7 +7,7 @@ from atlas import config_schema as cs
 
 def test_valid_config_passes():
     env = {"ATLAS_CTX_SIZE": "131072", "ATLAS_BACKEND": "cuda",
-           "ATLAS_LOG_FORMAT": "json", "ATLAS_SANDBOX_NET_INTERNAL": "1",
+           "ATLAS_LOG_FORMAT": "json", "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": "1",
            "ATLAS_PROXY_PORT": "8090"}
     r = cs.validate(env)
     assert not r["errors"], r["errors"]
@@ -20,7 +20,7 @@ def test_type_range_enum_errors():
         "ATLAS_BACKEND": "quantum",         # enum
         "ATLAS_LOG_FORMAT": "sorta",        # enum
         "ATLAS_PROXY_PORT": "99999",        # port range
-        "ATLAS_SANDBOX_NET_INTERNAL": "maybe",  # bool
+        "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": "maybe",  # bool
     }
     errs = cs.validate(env)["errors"]
     assert len(errs) == 6, errs
@@ -36,6 +36,13 @@ def test_deprecated_key_warns_not_errors():
     r = cs.validate({"ATLAS_ENABLE_TRAINING": "1"})
     assert any("deprecated" in w for w in r["warnings"])
     assert not r["errors"]
+
+
+def test_the_removed_sandbox_network_key_gives_a_deprecation_message_and_no_error():
+    result = cs.validate({"ATLAS_SANDBOX_NET_INTERNAL": "true"})
+    assert result["warnings"] == [
+        "ATLAS_SANDBOX_NET_INTERNAL: deprecated — removed with the 3.x services (#1146)"]
+    assert result["errors"] == []
 
 
 def test_a_key_of_the_removed_3x_services_warns_deprecated_not_unknown():
@@ -143,7 +150,7 @@ def test_float_fields_validate_range_and_type(monkeypatch):
 
 
 @pytest.mark.parametrize("key, value, errors", [
-    pytest.param("ATLAS_SANDBOX_NET_INTERNAL", "TRUE", [], id="a-boolean-in-capitals"),
+    pytest.param("ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED", "TRUE", [], id="a-boolean-in-capitals"),
     pytest.param("ATLAS_PROXY_PORT", "65535", [], id="the-highest-port"),
     pytest.param("ATLAS_PROXY_PORT", "0", ["ATLAS_PROXY_PORT=0: below minimum 1"], id="port-0"),
     pytest.param("ATLAS_CTX_SIZE", "512", [], id="an-integer-at-its-minimum"),

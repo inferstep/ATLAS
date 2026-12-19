@@ -289,7 +289,7 @@ install_atlas_cli() {
 # ---------------------------------------------------------------------------
 
 download_models() {
-    log_step "Step 5: Selected model weights + compatible Lens artifacts"
+    log_step "Step 5: Selected model weights"
 
     if [[ "${ATLAS_BOOTSTRAP_SKIP_MODELS:-0}" == "1" ]]; then
         log_skip "Skipped (ATLAS_BOOTSTRAP_SKIP_MODELS=1)"
@@ -317,20 +317,6 @@ download_models() {
     else
         log_err "Model download failed (exit $rc)."
         die "Model download failed — check the live output above, $ATLAS_RUN_DIR/atlas-models.log, disk space, or network."
-    fi
-
-    # Lens/ASA artifacts are selected per model by the registry-aware
-    # --lens path. Without compatible artifacts, scoring degrades safely.
-    log_info "Fetching model-compatible Lens/ASA artifacts…"
-    set +e
-    run_as_target ./scripts/install/download-models.sh --lens 2>&1 | tee -a "$ATLAS_RUN_DIR/atlas-models.log"
-    rc=${PIPESTATUS[0]}
-    set -e
-    if [[ $rc -eq 0 ]]; then
-        log_ok "Model-compatible artifacts ready"
-    else
-        log_warn "Artifact fetch failed (exit $rc) — service will run with neutral scores."
-        log_warn "Recovery: ./scripts/install/download-models.sh --lens"
     fi
 }
 
@@ -517,202 +503,11 @@ wait_for_healthy() {
 }
 
 # ---------------------------------------------------------------------------
-# Step 8: ASA steering vector (BiasBusters #4)
-# ---------------------------------------------------------------------------
-# Builds /models/ast_edit_steering.gguf so llama-server's
-# entrypoint-v3.1.sh appends --control-vector-scaled on every start.
-# Pipeline (per services/geometric-lens/asa_calibration/README.md):
-#   1. build_cvector_prompts.py turns contrast_pairs.jsonl into
-#      positive/negative .txt files
-#   2. llama-cvector-generator (shipped in atlas-llama runtime image since
-#      May 2026) extracts the residual-stream difference and writes the gguf
-#   3. We stop llama-server briefly to free the GPU, run cvector-generator
-#      in a one-shot container with a rw models mount, then restart
-# No cross-model fallback is safe here. ASA vectors are residual-space
-# artifacts tied to one model. If a registry entry publishes a compatible
-# vector, `atlas model install-artifacts <name>` installs it earlier; otherwise
-# this step trains one locally and degrades to no steering on failure.
-
-load_atlas_keys_from_env_file() {
-    # This step reads these settings from its environment. A value that the
-    # shell already sets wins, and .env fills the gaps.
-    local key value
-    for key in ATLAS_IMAGE_TAG ATLAS_GHCR_OWNER ATLAS_MODELS_DIR \
-               ATLAS_MODEL_FILE ATLAS_MODEL_NAME ATLAS_LLAMA_PORT; do
-        if [[ -z "${!key:-}" ]]; then
-            value=$(env_file_value "$key")
-            export "$key=$value"
-        fi
-    done
-}
-
-make_asa_prompt_files() {
-    local asa_dir="$1" models_dir="$2"
-
-    # 1. Generate the ignored contrast-pair corpus on demand, then render it
-    # with the loaded model's own chat template.
-    if [[ ! -s "$asa_dir/contrast_pairs.jsonl" ]]; then
-        log_info "Generating model-neutral ASA contrast pairs…"
-        if ! run_as_target python3 "$asa_dir/generate_pairs.py" \
-             --out "$asa_dir/contrast_pairs.jsonl" --n 1000 --seed 42 \
-             >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1; then
-            log_warn "ASA contrast-pair generation failed — steering remains disabled"
-            return 1
-        fi
-    fi
-    log_info "Generating ASA prompt files from $asa_dir/contrast_pairs.jsonl…"
-    set +e
-    run_as_target env ATLAS_SERVICE_TOKEN_FILE="${SERVICE_TOKEN_FILE:-}" python3 "$asa_dir/build_cvector_prompts.py" \
-        --pairs "$asa_dir/contrast_pairs.jsonl" \
-        --positive "$models_dir/_asa_positive.txt" \
-        --negative "$models_dir/_asa_negative.txt" \
-        --llama-url "http://localhost:${ATLAS_LLAMA_PORT:-8080}" \
-        > "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1
-    local rc=$?
-    set -e
-    if [[ $rc -ne 0 ]] || [[ ! -s "$models_dir/_asa_positive.txt" ]]; then
-        log_warn "Prompt file generation failed (exit $rc) — steering remains disabled"
-        rm -f "$models_dir/_asa_positive.txt" "$models_dir/_asa_negative.txt"
-        return 1
-    fi
-}
-
-run_cvector_generator() {
-    local image="$1" models_dir="$2" model_file="$3"
-    local -a gpu_run_args=("${@:4}")
-    local DC
-    DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
-
-    # 2. Stop llama-server so the GPU is free for the cvector loader.
-    log_info "Pausing llama-server briefly to free the GPU…"
-    $DC stop llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || true
-
-    # 3. Run cvector-generator as a one-shot container with a rw models
-    #    mount (the compose mount is :ro on purpose), as the user who owns
-    #    that folder. The image's HOME belongs to its own account.
-    log_info "Running llama-cvector-generator — this is the slow part (~5 min)…"
-    echo
-    set +e
-    $DOCKER_PREFIX docker run --rm "${gpu_run_args[@]}" \
-        --user "$(id -u "$TARGET_USER"):$(id -g "$TARGET_USER")" \
-        --env HOME=/tmp \
-        -v "$models_dir:/models:rw" \
-        --entrypoint llama-cvector-generator \
-        "$image" \
-        -m "/models/$model_file" \
-        --positive-file /models/_asa_positive.txt \
-        --negative-file /models/_asa_negative.txt \
-        --method mean \
-        -o /models/_ast_edit_steering.new.gguf \
-        -ngl 99 2>&1 | tee -a "$ATLAS_RUN_DIR/atlas-asa-build.log"
-    local rc=${PIPESTATUS[0]}
-    set -e
-    echo
-
-    # 4. Always restart llama-server, regardless of build outcome.
-    log_info "Restarting llama-server…"
-    $DC start llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || \
-        log_warn "llama-server restart returned non-zero — check 'docker compose ps'"
-    return "$rc"
-}
-
-build_asa_steering_vector() {
-    log_step "Step 8: ASA steering vector (~5 min — BiasBusters #4)"
-
-    if [[ "${ATLAS_BOOTSTRAP_SKIP_ASA:-0}" == "1" ]]; then
-        log_skip "Skipped (ATLAS_BOOTSTRAP_SKIP_ASA=1)"
-        return
-    fi
-
-    load_atlas_keys_from_env_file
-
-    # ASA extraction runs the model through llama-cvector-generator — a
-    # GPU job. Dispatch per detected vendor; skip cleanly when there is
-    # no GPU to run it on (CPU-only Vulkan hosts).
-    local -a gpu_run_args=()
-    local image_tag="${ATLAS_IMAGE_TAG:-latest}"
-    local ghcr_owner="${ATLAS_GHCR_OWNER:-inferstep}"
-    local image=""
-    case "$GPU_VENDOR" in
-        nvidia)
-            image="ghcr.io/${ghcr_owner}/atlas-llama:${image_tag}"
-            gpu_run_args=(--gpus all)
-            ;;
-        amd)
-            image="ghcr.io/${ghcr_owner}/atlas-llama-rocm:${image_tag}"
-            gpu_run_args=(--device=/dev/kfd --device=/dev/dri
-                          --group-add "$(host_gid video)" --group-add "$(host_gid render)")
-            ;;
-        *)
-            log_skip "ASA build requires a GPU — skipping (build later with \`atlas asa build\`)"
-            return
-            ;;
-    esac
-
-    local models_dir_raw="${ATLAS_MODELS_DIR:-./models}"
-    local models_dir
-    if [[ "$models_dir_raw" = /* ]]; then
-        models_dir="$models_dir_raw"
-    else
-        models_dir="$ATLAS_INSTALL_DIR/$models_dir_raw"
-    fi
-    models_dir="$(realpath "$models_dir" 2>/dev/null || echo "$models_dir")"
-    local vector_path="$models_dir/ast_edit_steering.gguf"
-    local vector_build_path="$models_dir/_ast_edit_steering.new.gguf"
-    local quarantined_vector=""
-
-    local asa_dir="$ATLAS_INSTALL_DIR/services/geometric-lens/asa_calibration"
-    if [[ ! -f "$asa_dir/build_cvector_prompts.py" ]] || [[ ! -f "$asa_dir/generate_pairs.py" ]]; then
-        log_warn "ASA calibration scripts missing at $asa_dir — steering remains disabled"
-        return
-    fi
-
-    local DC
-    DC="$DOCKER_PREFIX docker compose $(compose_files_args)"
-    local model_file="${ATLAS_MODEL_FILE:-}"
-    if [[ -z "$model_file" ]]; then
-        log_warn "ATLAS_MODEL_FILE is unset — skipping ASA build until a model is selected"
-        return
-    fi
-    if [[ -f "$vector_path" ]] && [[ -s "$vector_path" ]]; then
-        if command -v atlas >/dev/null 2>&1 && \
-           ATLAS_CONTROL_VECTOR="$vector_path" atlas asa check --no-color \
-             >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1; then
-            log_ok "Compatible ASA steering vector already present ($(du -h "$vector_path" 2>/dev/null | cut -f1)) — skipping build"
-            return
-        fi
-        log_warn "Existing ASA vector is unverified or incompatible with the selected model; rebuilding it"
-        quarantined_vector="$vector_path.incompatible"
-        mv -f "$vector_path" "$quarantined_vector"
-        log_warn "Preserved the prior vector at $quarantined_vector (not auto-loaded)"
-    fi
-
-    make_asa_prompt_files "$asa_dir" "$models_dir" || return 0
-    local rc=0
-    run_cvector_generator "$image" "$models_dir" "$model_file" "${gpu_run_args[@]}" || rc=$?
-
-    # 5. Cleanup intermediate prompt files.
-    rm -f "$models_dir/_asa_positive.txt" "$models_dir/_asa_negative.txt"
-
-    if [[ $rc -eq 0 ]] && [[ -s "$vector_build_path" ]]; then
-        mv -f "$vector_build_path" "$vector_path"
-        printf '%s\n' "${ATLAS_MODEL_NAME:-${model_file%.gguf}}" > "$vector_path.model"
-        log_ok "ASA steering vector built ($(du -h "$vector_path" | cut -f1)): $vector_path"
-        log_info "  Auto-activates on the next llama-server start via the entrypoint check."
-        # Bounce llama-server one more time so it picks up the new vector.
-        $DC restart llama-server >> "$ATLAS_RUN_DIR/atlas-asa-build.log" 2>&1 || true
-    else
-        rm -f "$vector_build_path"
-        log_warn "Local ASA build failed (exit $rc). ATLAS will run without steering rather than applying a vector trained for another model. Recovery: services/geometric-lens/asa_calibration/README.md or rerun bootstrap. Log: $ATLAS_RUN_DIR/atlas-asa-build.log. Suppress with ATLAS_BOOTSTRAP_SKIP_ASA=1.${quarantined_vector:+ Prior vector preserved at $quarantined_vector.}"
-    fi
-}
-
-# ---------------------------------------------------------------------------
-# Step 9: doctor (sanity sweep)
+# Step 8: doctor (sanity sweep)
 # ---------------------------------------------------------------------------
 
 run_doctor() {
-    log_step "Step 9: atlas doctor (sanity sweep)"
+    log_step "Step 8: atlas doctor (sanity sweep)"
 
     if [[ "${ATLAS_BOOTSTRAP_SKIP_COMPOSE:-0}" == "1" ]]; then
         log_skip "Skipped (compose was skipped, no stack to check)"
@@ -755,7 +550,7 @@ run_doctor() {
 }
 
 # ---------------------------------------------------------------------------
-# Step 8: Ready banner
+# Step 9: Ready banner
 # ---------------------------------------------------------------------------
 
 print_ready_banner() {

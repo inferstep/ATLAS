@@ -22,11 +22,6 @@ for complexity too, in Go and in Python.
 Python's cyclomatic complexity is ruff's C901 (pyproject.toml), whose
 markers and RUF100 hold it the same way.
 
-The proxy's package app may not gain a file: its file count is pinned in
-the baseline as well, so a new subject goes into its own package under
-services/proxy/internal/ instead of the flat folder. Its line count is printed on
-every run, as a trend, and never fails.
-
 It also names the folders with more than FOLDER_SOFT_MAX entries. That is a
 note and never a failure: a sub-folder that makes a list harder to read is no
 gain, so a folder can stay flat with a reason.
@@ -74,8 +69,6 @@ FILE_LENGTH_ONLY = (("clients/extensions/jetbrains/src", ".kt"), ("clients/exten
 PY_TEST_DIR = "tests"
 TEST_DIRS = {"tests", "test"}
 SKIP_DIRS = {"node_modules", ".venv", "__pycache__", "vendor"}
-# The Go package that may only shrink: the files directly in this folder.
-MAIN_PACKAGE = "services/proxy/internal/app"
 GO_FUNC = re.compile(r"^func (?:\(\w+ \*?(\w+)(?:\[[^\]]*\])?\) )?(\w+)")
 SH_FUNC = re.compile(r"^([A-Za-z_][\w:.-]*)\s*\(\)\s*\{")
 
@@ -87,9 +80,6 @@ GOCYCLO = ("gocyclo", "github.com/fzipp/gocyclo", "v0.6.0")
 GO_SCORE = re.compile(r"^(\d+) \S+ (\S+) (.+):\d+:\d+$")
 # A method as both print it, "(*server).handle", named the way go_functions names it: "server.handle".
 GO_RECEIVER = re.compile(r"^\(\*?(\w+)(?:\[[^\]]*\])?\)\.")
-# Not measured for complexity. These two are not edited until their rework lands, so they
-# cannot rise, and the baseline names none of their functions.
-NOT_MEASURED = {"services/proxy/internal/app/tool_args.go", "services/proxy/internal/app/tool_args_test.go"}
 
 
 class CannotMeasure(Exception):
@@ -306,40 +296,10 @@ def measure_complexity(base: dict, update: bool) -> dict:
         for measure, listed in scores.items():
             listed.update({key: n for key, n in base.get(measure, {}).items() if key.split(":")[0].endswith(".go")})
         return scores
-    go = [p for p in source_files(tests=True) if p.endswith(".go") and p not in NOT_MEASURED]
+    go = [p for p in source_files(tests=True) if p.endswith(".go")]
     scores["cognitive"].update(go_scores(GOCOGNIT, go))
     scores["cyclomatic"].update(go_scores(GOCYCLO, go))
     return scores
-
-
-def main_package_size() -> dict:
-    """{"files": n, "lines": n} for the non-test Go files directly in MAIN_PACKAGE."""
-    size = {"files": 0, "lines": 0}
-    folder = os.path.join(ROOT, MAIN_PACKAGE)
-    for name in sorted(os.listdir(folder)):
-        if not name.endswith(".go") or name.endswith("_test.go"):
-            continue
-        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as fh:
-            text = fh.read()
-        size["files"] += 1
-        size["lines"] += text.count("\n") + (0 if text.endswith("\n") else 1)
-    return size
-
-
-def main_package_problems(size: dict, base: dict) -> list:
-    """A failure when the package app has more files than its pin, or no pin.
-
-    A missing pin fails rather than passes: the integrity check reads a removed
-    baseline entry as a tightening, and for this pin a removal loosens the check.
-    """
-    pinned = base.get("proxy_main", {}).get("files")
-    if pinned is None:
-        return [f"the package {MAIN_PACKAGE} has no pinned file count in the baseline; "
-                "run scripts/ci/code_health.py --update"]
-    if size["files"] <= pinned:
-        return []
-    return [f"the package {MAIN_PACKAGE} grew: files {pinned} -> {size['files']}; "
-            f"a new subject goes into its own package under services/proxy/internal/"]
 
 
 def tracked_paths() -> list:
@@ -417,7 +377,6 @@ def main() -> int:
     mode.add_argument("--report", action="store_true")
     a = ap.parse_args()
     funcs, files, totals = measure()
-    main_size = main_package_size()
     base = load_baseline()
     try:
         scores = measure_complexity(base, a.update)
@@ -429,7 +388,6 @@ def main() -> int:
         with open(BASELINE, "w", encoding="utf-8") as fh:
             json.dump({"limits": {"function_lines": FUNC_MAX, "file_lines": FILE_MAX, "complexity": COMPLEXITY_MAX},
                        "functions": dict(sorted(funcs.items())), "files": dict(sorted(files.items())),
-                       "proxy_main": {"files": main_size["files"]},
                        "cognitive": dict(sorted(scores["cognitive"].items())),
                        "cyclomatic": dict(sorted(scores["cyclomatic"].items()))},
                       fh, indent=1)
@@ -448,13 +406,9 @@ def main() -> int:
               f"cyclomatic complexity {COMPLEXITY_MAX}")
         return 0
 
-    measured = (("functions", funcs), ("files", files), ("proxy_main", main_size),
+    measured = (("functions", funcs), ("files", files),
                 ("cognitive", scores["cognitive"]), ("cyclomatic", scores["cyclomatic"]))
-    problems = (check(funcs, files, base) + complexity_problems(scores, base)
-                + main_package_problems(main_size, base) + stale_problems(measured, base))
-    pinned_files = base.get("proxy_main", {}).get("files", "none")
-    print(f"note: the package {MAIN_PACKAGE}: {main_size['files']} files (pinned: {pinned_files}), "
-          f"{main_size['lines']:,} lines")
+    problems = check(funcs, files, base) + complexity_problems(scores, base) + stale_problems(measured, base)
     for p in problems:
         print(f"FAIL {p}")
     crowded = crowded_folders(tracked_paths())

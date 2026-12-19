@@ -138,17 +138,21 @@ if [[ ! -f "$MODEL_FILE" ]]; then
   exit 1
 fi
 
-# ASA steering vector (#4 BiasBusters). Match the Docker entrypoint's path and
-# model-marker gate so a stale vector cannot steer another model.
+# ASA steering vector (#4 BiasBusters). Off unless ATLAS_CONTROL_VECTOR names
+# a vector file. Match the Docker entrypoint's model-marker gate so a stale
+# vector cannot steer another model.
 CVECTOR_FLAGS=()
-CVECTOR_PATH="${ATLAS_CONTROL_VECTOR:-$MODELS_DIR/ast_edit_steering.gguf}"
+CVECTOR_PATH="${ATLAS_CONTROL_VECTOR:-}"
 if [[ "$CVECTOR_PATH" == /models/* ]]; then
   CVECTOR_PATH="$MODELS_DIR/${CVECTOR_PATH#/models/}"
 fi
 MODEL_BASENAME="$(basename "$MODEL_FILE")"
 MODEL_STEM="${MODEL_BASENAME%.gguf}"
 MODEL_ID="${ATLAS_MODEL_NAME:-$MODEL_STEM}"
-CVECTOR_STATUS="disabled"
+CVECTOR_STATUS="off (ATLAS_CONTROL_VECTOR is not set)"
+if [[ -n "$CVECTOR_PATH" ]]; then
+  CVECTOR_STATUS="disabled"
+fi
 if [[ -f "$CVECTOR_PATH" ]]; then
   CVECTOR_MARKER="$CVECTOR_PATH.model"
   CVECTOR_MODEL=""
@@ -157,8 +161,7 @@ if [[ -f "$CVECTOR_PATH" ]]; then
   fi
   CVECTOR_MODEL_BASE="$(basename "$CVECTOR_MODEL")"
   CVECTOR_MODEL_STEM="${CVECTOR_MODEL_BASE%.gguf}"
-  # Case-insensitive marker match, mirroring entrypoint-v3.1.sh and
-  # `atlas asa check`'s casefolded canonicalization.
+  # Case-insensitive marker match, mirroring entrypoint-v3.1.sh.
   shopt -s nocasematch
   if [[ "$CVECTOR_MODEL" == "$MODEL_ID" ||
         "$CVECTOR_MODEL_BASE" == "$MODEL_BASENAME" ||

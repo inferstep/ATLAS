@@ -6,7 +6,6 @@ gate and the CI test step.
 """
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -15,7 +14,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "ci" / "production-readiness.py"
-TEST_GATES = ("go-proxy-test", "go-reference-client-test", "go-tui-test", "python-tests", "python-tests-lens")
+TEST_GATES = ("go-proxy-test", "go-tui-test", "python-tests", "python-tests-lens")
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +43,7 @@ def test_the_test_gates_write_reports_into_the_directory(gates_module, monkeypat
     gates = gates_module._with_coverage(dict(plain))
 
     assert out.is_dir()
-    for name in ("go-proxy-test", "go-reference-client-test", "go-tui-test"):
+    for name in ("go-proxy-test", "go-tui-test"):
         command = gates[name].command
         profile = out.resolve() / f"{name[:-len('-test')]}.out"
         assert f"-coverprofile={profile}" in command
@@ -63,20 +62,12 @@ def test_the_test_gates_write_reports_into_the_directory(gates_module, monkeypat
         assert gate.env["COVERAGE_FILE"] == str(out.resolve() / f".coverage.{label}")
 
 
-def test_the_two_proxy_gates_test_each_package_once_and_report_their_own_coverage(gates_module, monkeypatch, tmp_path):
+def test_the_proxy_gate_tests_and_covers_each_package_of_the_module(gates_module, monkeypatch, tmp_path):
     monkeypatch.setenv(gates_module.COVERAGE_DIR_ENV, str(tmp_path))
     plain = gates_module._gates(("tests/atlas",))
-    proxy = [part for part in plain["go-proxy-test"].command if part.startswith("./")]
-    assert plain["go-reference-client-test"].command[-2:] == (".", "./internal/app")
-
-    listed = subprocess.run(["go", "list", "./..."], cwd=ROOT / "services/proxy", capture_output=True, text=True, check=True)
-    module = "github.com/itigges22/atlas-proxy"
-    named = [module, module + "/internal/app"] + [module + package[1:] for package in proxy]
-    assert sorted(named) == sorted(listed.stdout.split())
-
+    assert plain["go-proxy-test"].command[-1] == "./..."
     gates = gates_module._with_coverage(dict(plain))
-    assert f"-coverpkg={','.join(proxy)}" in gates["go-proxy-test"].command
-    assert "-coverpkg=./..." in gates["go-reference-client-test"].command
+    assert "-coverpkg=./..." in gates["go-proxy-test"].command
 
 
 def test_only_the_test_gates_change(gates_module, monkeypatch, tmp_path):
