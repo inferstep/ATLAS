@@ -195,7 +195,7 @@ func TestCandidatesReplaceAWriteWithTheFileOfTheService(t *testing.T) {
 		wantFirst := &wire.V3FirstReply{Code: modelTotal, GatesPassed: true}
 		if sent.FilePath != "total.py" || !reflect.DeepEqual(sent.FirstReply, wantFirst) || sent.Turn != nil ||
 			!reflect.DeepEqual(sent.Limits, &limits) || !strings.HasPrefix(sent.UserMessage, "Write total.py") ||
-			sent.ProjectContext["numbers.txt"] != "4\n5\n6" || sent.BudgetMs != 0 { // no budget: the endpoint sets no deadline
+			sent.ProjectContext["numbers.txt"] != "4\n5\n6" {
 			t.Errorf("the service got %+v, first reply %+v", sent, sent.FirstReply)
 		}
 		if !strings.Contains(x.log.String(), `"stage":"candidates"`) || !strings.Contains(x.log.String(), `"outcome":"replaced"`) {

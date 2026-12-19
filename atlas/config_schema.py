@@ -48,7 +48,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_LENS_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
     "ATLAS_V3_PORT": Field("port"),
-    "ATLAS_V3_TIMEOUT": Field("int", min=0, max=86_400),
     "ATLAS_V3_URL": Field("str"),
     # Endpoint V3 candidate selection (services/proxy/cmd/atlas-endpoint/main.go).
     # ATLAS_CANDIDATES accepts only Go strconv.ParseBool forms, not yes/no.
@@ -126,6 +125,8 @@ SCHEMA: Dict[str, Field] = {
         deprecated="removed; the call graph always runs, for Python files"),
     "ATLAS_ALLOW_PICKLE_GX": Field("bool",
         deprecated="removed; the lens loads G(x) from gx_xgboost.json only"),
+    "ATLAS_V3_TIMEOUT": Field("int",
+        deprecated="removed; a V3 request is bound by counts, not by a clock"),
 }
 
 # Removed with the 3.x services (#1146): only the 3.x proxy and the sandbox read them.

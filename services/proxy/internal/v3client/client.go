@@ -1,6 +1,6 @@
 // Package v3client is the proxy's client for the V3 Python service: the
 // /v3/generate and /v3/plan event streams. It reads no setting: the caller
-// passes the request id and the cap of a call.
+// passes the request id.
 package v3client
 
 import (
@@ -10,10 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
@@ -74,12 +72,10 @@ func scrubToken(err error, token string) error {
 // service and streams progress events back via the callback. Returns the
 // final result when the pipeline completes.
 //
-// requestID travels as wire.RequestIDHeader when it is not empty. callCap is
-// the configured cap of one call (ATLAS_V3_TIMEOUT, read by the caller); 0
-// means no cap.
-func GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap time.Duration,
+// requestID travels as wire.RequestIDHeader when it is not empty.
+func GenerateStreaming(reqCtx context.Context, v3URL, requestID string,
 	req wire.V3GenerateRequest, onProgress ProgressFn) (*wire.V3GenerateResponse, error) {
-	return (Client{}).GenerateStreaming(reqCtx, v3URL, requestID, callCap, req, onProgress)
+	return (Client{}).GenerateStreaming(reqCtx, v3URL, requestID, req, onProgress)
 }
 
 // GenerateStreaming sends a file generation request to the V3 Python
@@ -88,7 +84,7 @@ func GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap 
 //
 // When c.Token is not empty, the request carries Authorization: Bearer <c.Token>.
 // Redirects are not followed, so the token cannot be sent to another host or port.
-func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID string, callCap time.Duration,
+func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID string,
 	req wire.V3GenerateRequest, onProgress ProgressFn) (res *wire.V3GenerateResponse, err error) {
 	defer func() { err = scrubToken(err, c.Token) }()
 	endpoint := v3URL + "/v3/generate"
@@ -102,25 +98,7 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 		reqCtx = context.Background()
 	}
 
-	// Interactive wall-clock cap. A >15-min Phase-3 repair can finish in an
-	// offline bench run, but not while a user waits. Cap the agent path so a runaway
-	// pipeline falls back to the model's own content (all three callers treat
-	// a V3 error as "write the baseline") instead of hanging the session. The
-	// model's content is already syntax-gated, so the fallback is safe.
-	// ATLAS_V3_TIMEOUT (seconds) overrides; 0 removes the cap for bench/offline
-	// use.
-	// The cap actually applied to this call, which is what a timeout must
-	// report: quoting the configured ceiling when the session's remaining
-	// time shortened it tells the operator to raise a setting that was not
-	// the limit they hit.
-	var effectiveCap time.Duration
-	if callCap > 0 {
-		effectiveCap = capAtHalfTheSessionLeft(reqCtx, callCap)
-		var cancel context.CancelFunc
-		reqCtx, cancel = context.WithTimeout(reqCtx, effectiveCap)
-		defer cancel()
-	}
-	httpReq, err := newV3GenerateRequest(reqCtx, endpoint, requestID, req, effectiveCap)
+	httpReq, err := newV3GenerateRequest(reqCtx, endpoint, requestID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -128,8 +106,7 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 		httpReq.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 
-	// Abort is user-driven via the bound request context, plus the
-	// interactive deadline applied above.
+	// Abort is user-driven via the bound request context.
 	client := &http.Client{
 		Transport:     c.Transport,
 		CheckRedirect: noRedirects,
@@ -152,24 +129,14 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 	if result == nil {
 		// "completed without result" was the message for every one of
 		// these, including the case where this side hung up: the context
-		// deadline cancels the request, Scan returns false, and V3 is
+		// ends, the request is cancelled, Scan returns false, and V3 is
 		// blamed for finishing empty while it was still working. Report
 		// which of them actually happened.
 		switch {
 		case resultErr != nil:
 			return nil, resultErr
 		case reqCtx.Err() != nil:
-			limit := effectiveCap
-			source := "ATLAS_V3_TIMEOUT"
-			if limit > 0 && limit < callCap {
-				source = "half the session's remaining time; ATLAS_V3_TIMEOUT is " +
-					callCap.String()
-			} else if limit == 0 {
-				limit = callCap
-			}
-			return nil, fmt.Errorf("V3 was still working when this proxy hung up at the "+
-				"%s cap (%s); its work is discarded and the write falls back "+
-				"to the model's own output: %w", limit, source, reqCtx.Err())
+			return nil, fmt.Errorf("V3 call ended before a result: %w", reqCtx.Err())
 		case scanner.Err() != nil:
 			return nil, fmt.Errorf("V3 stream ended early: %w", scanner.Err())
 		default:
@@ -186,39 +153,9 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 	return result, nil
 }
 
-// capAtHalfTheSessionLeft returns the call cap d, or half the time the
-// session has left when that is shorter.
-func capAtHalfTheSessionLeft(reqCtx context.Context, d time.Duration) time.Duration {
-	// The cap is a per-call ceiling, not a claim on the whole run. A
-	// pipeline that spends its full 300s on the FIRST of five files
-	// leaves the session unable to write the rest.
-	//
-	// Take at most half of what is left, so whatever V3 spends on this
-	// file, the run keeps as much again for the work still to do. When
-	// the pipeline is cut short the caller falls back to the model's own
-	// content, which is already syntax-gated, so a smaller window
-	// degrades instead of failing.
-	if deadline, ok := reqCtx.Deadline(); ok {
-		if half := time.Until(deadline) / 2; half > 0 && half < d {
-			log.Printf("[v3] capping this call at %s — half of the %s left in the session (configured %s)",
-				half.Round(time.Second), time.Until(deadline).Round(time.Second), d)
-			d = half
-		}
-	}
-	return d
-}
-
-// newV3GenerateRequest builds the POST of req to the V3 service, with the
-// budget set to the cap this call has.
-func newV3GenerateRequest(reqCtx context.Context, endpoint, requestID string, req wire.V3GenerateRequest,
-	effectiveCap time.Duration) (*http.Request, error) {
-	// The service plans against the cap this call actually has, not the
-	// configured ceiling: told nothing, it planned a 300s run inside a call
-	// capAtHalfTheSessionLeft may have cut to a fraction of that.
-	req.BudgetMs = 0
-	if effectiveCap > 0 {
-		req.BudgetMs = effectiveCap.Milliseconds()
-	}
+// newV3GenerateRequest builds the POST of req to the V3 service.
+func newV3GenerateRequest(reqCtx context.Context, endpoint, requestID string,
+	req wire.V3GenerateRequest) (*http.Request, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal V3 request: %w", err)
