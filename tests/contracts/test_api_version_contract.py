@@ -112,40 +112,11 @@ def test_owned_python_senders_finds_each_call_that_posts_to_the_agent(tmp_path, 
 
 def test_owned_python_senders_are_inventoried():
     """A new owned sender cannot appear without being classified here."""
-    senders = _owned_python_senders()
-    files = sorted({f for f, _, _ in senders})
-    # Classification, by file. Anything not listed fails.
-    declares_contract = {"scripts/eval/e2e-reliability.py"}
-    # Sends each held-out task's own mode, which the suite loader defaults to
-    # work and limits to work or question (scripts/eval/suite.py).
-    declares_task_mode = {"scripts/eval/atlas_arm.py"}
-    known = declares_contract | declares_task_mode
+    files = sorted({f for f, _, _ in _owned_python_senders()})
+    # No owned Python file sends to the agent now. A file that is not listed fails.
+    known = set()
     unknown = [f for f in files if f not in known]
     assert not unknown, (
         f"unclassified owned agent senders: {unknown}. Every owned sender must "
         f"send task_contract.task_mode, or be registered here with its reason."
     )
-    for f in sorted(declares_contract):
-        text = (REPO / f).read_text()
-        assert "task_contract" in text, f"{f} posts agent requests without a task contract"
-        assert '"task_mode": "work"' in text or "'task_mode': 'work'" in text, (
-            f"{f} does not default to work"
-        )
-    for f in sorted(declares_task_mode):
-        text = (REPO / f).read_text()
-        assert '"task_contract": {"task_mode": task.mode}' in text, (
-            f"{f} does not send the task's mode"
-        )
-
-
-def test_benchmark_harness_declares_work_without_evaluator_leakage():
-    """The benchmark sends work, and never turns its scorer into an obligation."""
-    text = (REPO / "scripts/eval/e2e-reliability.py").read_text()
-    assert '"task_contract"' in text, "the benchmark harness sends no task contract"
-    assert '"task_mode": "work"' in text
-    # The offline evaluator and holdout are scoring machinery, not agent-facing
-    # requirements, and must not appear as contract obligations.
-    start = text.index('"task_contract"')
-    window = text[start:start + 400]
-    for leak in ("expected_outputs", "verification", "holdout", "evaluator"):
-        assert leak not in window, f"the benchmark contract leaks {leak}"

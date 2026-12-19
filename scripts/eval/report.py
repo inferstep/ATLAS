@@ -5,7 +5,8 @@ import math
 from collections import Counter, defaultdict
 
 from grading import CONCLUSIVE, PASS, GraderState, final_workspace_state, read_grader_state
-from result import COMPLETED
+
+COMPLETED = "completed"
 
 Z95 = 1.959964
 
