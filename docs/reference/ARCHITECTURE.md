@@ -201,7 +201,7 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 ### Module Map
 
-The pipeline stages are 11 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates 10 of them (9 directly; `constraint_refinement` via the refinement loop). No program calls `embedding_store`: only the offline bench runner called it, and that runner was removed (#1146):
+The pipeline stages are 10 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (9 directly; `constraint_refinement` via the refinement loop):
 
 ```mermaid
 graph LR
@@ -214,7 +214,6 @@ graph LR
     Main --> PRCOT["PR-CoT 3C"]
     Main --> RL["RefinementLoop 3E"]
     Main --> LLM["LLMClient"]
-    ES["EmbeddingStore\n(no caller)"]
 
     RL --> FA
     RL --> CR["ConstraintRefiner 3B"]
@@ -232,7 +231,6 @@ graph LR
     style PRCOT fill:#5c3a1a,color:#fff
     style RL fill:#5c3a1a,color:#fff
     style LLM fill:#333,color:#fff
-    style ES fill:#333,color:#fff
 ```
 
 Legend: blue = Phase 1 (generation), green = Phase 2 (selection), brown = Phase 3 (repair), gray = utilities. The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.

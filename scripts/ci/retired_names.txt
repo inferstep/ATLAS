@@ -41,5 +41,6 @@ atlas/publishing.py
 atlas/artifact_manifest.py
 atlas/client.py
 stages/self_test_gen.py
+stages/embedding_store.py
 tests/atlas/bench
 docs/project/PUBLISHING.md
