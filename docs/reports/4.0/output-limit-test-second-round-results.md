@@ -209,7 +209,8 @@ The run of arm 12,288 in the 22nd pair of seed 62 started three times:
 
 The [pipeline inventory](pipeline-inventory.md) gives the state of each mechanism. At the commit of the round, it lists 16 mechanisms that are on, 18 that are off, 40 that are not built and 17 that are deleted.
 
-- On: the form checks with the private form repair, masking, the agent slot, one slot for each session and 11 mechanisms with no switch of their own, for example the pass-through at Level 0 and the token budget with the overflow cut.
+- On: the form checks with the private form repair, masking, the agent slot and one slot for each session.
+  11 mechanisms with no switch of their own are also on, for example the pass-through at Level 0 and the token budget with the overflow cut.
 - Off: the loop checks, the candidate step, the V3 stages, the save of the engine requests and other mechanisms, for example the steering vector.
 - Not built: for example the ledger, the obligations and the completion note.
 
