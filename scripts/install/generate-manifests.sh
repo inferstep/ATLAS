@@ -72,6 +72,8 @@ main() {
     echo "Generated manifests:"
     ls -la "$MANIFESTS_DIR"/*.yaml 2>/dev/null || echo "  (none)"
     echo ""
+    echo "Before you deploy, make the Secret atlas-secrets and the session folder of"
+    echo "atlas-endpoint. docs/guides/SETUP.md gives the steps (Method 3, Manual Deploy)."
     echo "To deploy: kubectl apply -f $MANIFESTS_DIR/"
 }
 

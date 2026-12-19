@@ -99,6 +99,7 @@ validate_config() {
         "$ATLAS_LENS_NODEPORT"
         "$ATLAS_LLAMA_NODEPORT"
         "$ATLAS_V3_NODEPORT"
+        "$ATLAS_PROXY_NODEPORT"
     )
 
     local seen=()

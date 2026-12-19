@@ -39,6 +39,7 @@ ATLAS_NAMESPACE="atlas"
 # External NodePorts (how you access services from outside the cluster)
 ATLAS_LENS_NODEPORT=31144          # geometric-lens
 ATLAS_LLAMA_NODEPORT=32735         # llama-server
+ATLAS_PROXY_NODEPORT=30080         # atlas-endpoint
 ATLAS_V3_NODEPORT=30070            # v3-service (exposed by default; delete the type/nodePort
                                    # lines in deploy/k3s/v3-service-deployment.yaml.tmpl to
                                    # keep it cluster-internal)
@@ -47,6 +48,7 @@ ATLAS_V3_NODEPORT=30070            # v3-service (exposed by default; delete the 
 ATLAS_LLAMA_PORT=8080              # llama-server internal (matches docker-compose)
 ATLAS_LENS_PORT=8099               # geometric-lens internal (matches Dockerfile EXPOSE)
 ATLAS_V3_PORT=8070                 # v3-service internal (matches docker-compose)
+ATLAS_PROXY_PORT=8090              # atlas-endpoint internal (matches docker-compose)
 
 #-------------------------------------------
 # Storage Paths
@@ -60,8 +62,9 @@ ATLAS_MODELS_DIR="/opt/atlas/models"
 # folder too when --data is set.
 ATLAS_PROJECTS_DIR="/opt/atlas/data/projects"
 
-# Parent of the data paths above; uninstall.sh removes it
-# when --data is set.
+# Parent of the data paths above. atlas-endpoint keeps its sessions in the
+# session folder $ATLAS_DATA_DIR/endpoint. uninstall.sh removes the parent
+# folder when --data is set.
 ATLAS_DATA_DIR="/opt/atlas/data"
 
 #-------------------------------------------
@@ -95,7 +98,7 @@ ATLAS_LLAMA_CPU_LIMIT="4"
 ATLAS_LLAMA_MEMORY_REQUEST="8Gi"
 ATLAS_LLAMA_MEMORY_LIMIT="16Gi"
 
-# Other services (lighter weight): geometric-lens, v3-service
+# Other services (lighter weight): geometric-lens, v3-service, atlas-endpoint
 ATLAS_SERVICE_CPU_REQUEST="0.5"
 ATLAS_SERVICE_CPU_LIMIT="2"
 ATLAS_SERVICE_MEMORY_REQUEST="512Mi"
