@@ -131,7 +131,7 @@ The service **proposes**; the proxy **authorizes**.
   different from the caller's own? It reads no verdict — a structural test
   asserts it touches neither `Passed`, `Evidence`, `ClosureEligible` nor
   `Selection`.
-- `closure_eligible`, selector score, consensus, Lens and ASA are V3's own
+- `closure_eligible`, selector score, Lens and ASA are V3's own
   **advisory metadata**. They do not authorize, and no field of them mints a
   grant. The selection itself is used only as an identity: which exact bytes
   V3 named.
@@ -293,7 +293,6 @@ normalisation carries its own calibration flag.
 | Lens `gx_score_mean` severe veto (0.52) | geometric-lens | **calibrated**, on 188 live scores — as a *degeneracy veto*, not a correctness predictor |
 | Lens `cx_normalized` / `energy_norm` | geometric-lens | carries a `calibrated` flag; uncalibrated when the normalisation artifact is absent. Ranking only |
 | `closure_quality_threshold` (1.0) | v3-service | means "every required criterion complete", not "likely correct" |
-| CodeT consensus / cluster agreement | v3-service | same model on both sides, so agreement is not independence |
 | Best-of-K margin | v3-service | never measured against outcomes |
 | proxy gate pass | proxy | trusted, and a syntax fact rather than a quality one |
 
@@ -610,7 +609,7 @@ replace (#259).
 - It is prose in the problem statement: the "Reference implementation" the
   generated candidates work from.
 - It is a candidate. Its exact bytes get the same adapter, contract record,
-  sandbox verification, vetoes and lens score as a generated one, and they
+  parse check, vetoes and lens score as a generated one, and they
   enter `passing` and the selection pool at index -1.
 
 The lens ranks the incumbent with the rest:
@@ -624,7 +623,7 @@ The lens ranks the incumbent with the rest:
 Every replacement must also keep the incumbent's role: each top-level def,
 class and assignment name it binds, and each name it imports from another
 project file. A candidate that drops one fails verification with evidence
-`verifier: incumbent_role`, and it is left out of consensus.
+`verifier: incumbent_role`.
 
 Three names, three different artifacts:
 

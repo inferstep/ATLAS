@@ -31,7 +31,7 @@ FIXED_PY = "import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n"
 # Python that does not parse: the parse check of V3 fails it.
 NO_PARSE_PY = "total = = 1\n"
 DIFFERENT_APPROACH = "Use a different approach than the failed attempts"
-NO_RUN = "no code runs for a request with first_reply or turn"
+NO_RUN = "V3 runs no code"
 
 
 def turn_request(start_stage, **fields):

@@ -43,12 +43,13 @@ def _record(adapter, accepted=True):
                              candidate_content_hash=C.content_hash("bytes"))
 
 
-def test_every_js_file_gets_the_javascript_compile_adapter():
-    """No verifier here runs browser code, so a canvas script is a compile
-    like any other script: it may parse, it may never claim behaviour."""
-    assert A.select_adapter("util.js", PLAIN_JS_HELPERS) == A.ADAPTER_JAVASCRIPT_COMPILE
-    assert A.select_adapter("build.js", NODE_SCRIPT) == A.ADAPTER_JAVASCRIPT_COMPILE
-    assert A.select_adapter("game.js", CANVAS_GAME) == A.ADAPTER_JAVASCRIPT_COMPILE
+def test_js_and_css_files_are_unsupported():
+    """V3 parses Python only, so it has no verifier for a script or a
+    stylesheet."""
+    assert A.select_adapter("util.js", PLAIN_JS_HELPERS) == A.ADAPTER_UNSUPPORTED
+    assert A.select_adapter("build.js", NODE_SCRIPT) == A.ADAPTER_UNSUPPORTED
+    assert A.select_adapter("game.js", CANVAS_GAME) == A.ADAPTER_UNSUPPORTED
+    assert A.select_adapter("style.css", "body { color: red; }") == A.ADAPTER_UNSUPPORTED
 
 
 def test_interactive_python_never_gets_complete_evidence_from_compile():
@@ -68,16 +69,6 @@ def test_algorithmic_python_is_only_syntax():
     rec = _record(adapter, True)
     assert rec["evidence_strength"] == C.SYNTAX
     assert rec["closure_eligible"] is False
-
-
-def test_css_is_never_sent_through_the_javascript_probe():
-    adapter = A.select_adapter("style.css", "body { color: red; }")
-    assert adapter == A.ADAPTER_CSS_SYNTAX
-    rec = _record(adapter, True)
-    assert rec["evidence_strength"] == C.SYNTAX
-    # A stylesheet's contract closes on syntax: there is no behaviour to demand.
-    assert A.closure_floor(adapter) == C.SYNTAX
-    assert rec["closure_eligible"] is True
 
 
 def test_jsx_and_tsx_are_unsupported_until_transpiled():
@@ -125,10 +116,6 @@ def _matrix():
 CHARACTERIZED = {
     "python_compile:smoke=True": ("syntax", "ok", True),
     "python_compile:smoke=False": ("syntax", "error", False),
-    "javascript_compile:smoke=True": ("syntax", "ok", True),
-    "javascript_compile:smoke=False": ("syntax", "error", False),
-    "css_syntax:smoke=True": ("syntax", "ok", True),
-    "css_syntax:smoke=False": ("syntax", "error", False),
     "interactive_python_unsupported:smoke=True": ("syntax", "skipped", False),
     "interactive_python_unsupported:smoke=False": ("syntax", "error", False),
     "unsupported:smoke=True": ("syntax", "skipped", False),
@@ -191,8 +178,6 @@ def test_direct_production_carries_identity_and_hashes():
 def test_adapter_ids_are_the_ones_records_carry():
     """The wire values are part of the contract identity, so they are pinned
     as literals rather than compared against another copy."""
-    assert A.ADAPTER_JAVASCRIPT_COMPILE == "javascript_compile"
-    assert A.ADAPTER_CSS_SYNTAX == "css_syntax"
     assert A.ADAPTER_PYTHON_COMPILE == "python_compile"
     assert A.ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED == "interactive_python_unsupported"
     assert A.ADAPTER_UNSUPPORTED == "unsupported"

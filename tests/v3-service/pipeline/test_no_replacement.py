@@ -6,7 +6,6 @@ file parses and the edit does not, so the parse check of V3 fails the edit
 with a known error text. The fake engine replies with the edit, so no
 generated candidate passes. PR-CoT, the repair stage, must get that error text.
 """
-import adapters
 import scoring
 import test_stage_switches
 
@@ -21,21 +20,6 @@ EDIT_PY = "import sys\ntotal = = sum(int(x) for x in sys.stdin.read().split())\n
 PARSE_ERROR = 'File "solution.py", line 2\nSyntaxError: invalid syntax'
 # The edit, below its deliver threshold: it does not leave at once.
 FIRST_REPLY_PY = {"code": EDIT_PY, "gates_passed": True, "score": -2.0, "deliver_threshold": -1.0}
-
-
-class SeededSandbox:
-    """Passes the old Python file and fails the edit with PARSE_ERROR. Only
-    a request with no first_reply and no turn uses a sandbox."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        if code == ORIGINAL_PY:
-            return True, "6\n", ""
-        if code == EDIT_PY:
-            return False, "", PARSE_ERROR
-        return False, "", "boom"
 
 
 def pr_cot_prompts():
@@ -80,8 +64,7 @@ def test_a_final_pick_of_the_old_file_becomes_no_replacement(flow):
     assert any(PARSE_ERROR in prompt for prompt in pr_cot_prompts())
 
 
-def test_a_caller_without_first_reply_still_gets_the_old_file(flow, monkeypatch):
-    monkeypatch.setattr(adapters, "SandboxAdapter", SeededSandbox)
+def test_a_caller_without_first_reply_still_gets_the_old_file(flow):
     FakeEngine.code = EDIT_PY
 
     frames = post_generate(flow.url, {"file_path": "solution.py", "baseline_code": ORIGINAL_PY,

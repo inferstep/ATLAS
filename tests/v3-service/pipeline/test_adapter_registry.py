@@ -40,9 +40,8 @@ V3DIR = Path(__file__).resolve().parents[3] / "services" / "v3-service"
 # pipeline.py and the modules that were split from it.
 PIPELINE_MODULES = ("pipeline.py", "run_steps.py", "candidate_cases.py", "pool_capture.py")
 
-ALL_FIVE = [
-    A.ADAPTER_CSS_SYNTAX,
-    A.ADAPTER_PYTHON_COMPILE, A.ADAPTER_JAVASCRIPT_COMPILE,
+ALL_THREE = [
+    A.ADAPTER_PYTHON_COMPILE,
     A.ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED, A.ADAPTER_UNSUPPORTED,
 ]
 
@@ -50,11 +49,11 @@ ALL_FIVE = [
 # --- every adapter is declared, for all three facts -------------------------
 
 def test_every_adapter_is_registered():
-    assert set(A.ALL_ADAPTERS) == set(ALL_FIVE), (
+    assert set(A.ALL_ADAPTERS) == set(ALL_THREE), (
         "the registry and the adapter identities disagree")
 
 
-@pytest.mark.parametrize("adapter", ALL_FIVE)
+@pytest.mark.parametrize("adapter", ALL_THREE)
 def test_every_adapter_declares_support_explicitly(adapter):
     assert adapter in A.SUPPORT_DECLARATION, (
         f"{adapter} does not declare whether it supports an artifact; "
@@ -62,7 +61,7 @@ def test_every_adapter_declares_support_explicitly(adapter):
     assert A.SUPPORT_DECLARATION[adapter] in A.SUPPORT_KINDS
 
 
-@pytest.mark.parametrize("adapter", ALL_FIVE)
+@pytest.mark.parametrize("adapter", ALL_THREE)
 def test_requirements_are_declared_not_derived_from_capability(adapter):
     """An obligation is the TASK's. An adapter that reads its own reach and
     calls the result a requirement has decided what the user needed."""

@@ -115,17 +115,17 @@ The service can return a new file. The endpoint puts that file in the tool call 
 
 The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write or edit of a code file of Tier 2 or above (section 3). The pipeline has four phases with early exits at every stage.
 
-> **No sandbox in release 4.0.** Each request from the endpoint carries `first_reply` or `turn`. For such a request, V3 calls no sandbox: it parses Python in its own process and checks no other language. The sandbox steps below apply only to a request without these fields, as the 3.x agent loop sent. No install runs a sandbox since #1146.
+> **No sandbox in release 4.0.** V3 calls no sandbox and runs no code. Its check of a candidate is the parse check: it parses Python in its own process and checks no other language. No install runs a sandbox since #1146.
 
 ### Pipeline Flow
 
 ```mermaid
 flowchart LR
-    Entry["T2 detected"] --> Probe["Probe"] --> Score1["C(x)/G(x)"] --> SB1["Sandbox"]
+    Entry["T2 detected"] --> Probe["Probe"] --> Score1["C(x)/G(x)"] --> SB1["Parse check"]
     SB1 --> Pass1{"Pass?"}
     Pass1 -->|"Yes"| Done["Done"]
 
-    Pass1 -->|"No"| Alloc["CxGx Gate\nk >= 3"] --> PS["PlanSearch"] --> DS["DivSampling"] --> BF["BudgetForcing"] --> Build["Build Check"] --> Score2["Score K"] --> SB2["Test K"]
+    Pass1 -->|"No"| Alloc["CxGx Gate\nk >= 3"] --> PS["PlanSearch"] --> DS["DivSampling"] --> BF["BudgetForcing"] --> Score2["Score K"] --> SB2["Parse check K"]
 
     SB2 --> AnyPass{"Passed?"}
     AnyPass -->|"1+"| Select["Lens Select"] --> Done
@@ -147,7 +147,6 @@ flowchart LR
     style Score2 fill:#2d5016,color:#fff
     style SB1 fill:#2d5016,color:#fff
     style SB2 fill:#2d5016,color:#fff
-    style Build fill:#2d5016,color:#fff
     style PRCOT fill:#5c3a1a,color:#fff
     style Refine fill:#5c3a1a,color:#fff
     style FA fill:#5c3a1a,color:#fff
@@ -157,10 +156,10 @@ Legend: blue = generation, green = verification/selection, brown = repair.
 
 ### Phase Details
 
-**Phase 0: Probe** generates a single baseline candidate with progressive budget retry (light → standard → nothink). It is scored with the selected model's C(x)/G(x) artifacts and tested in the sandbox. If it passes and its evidence record closes, the pipeline exits early; otherwise generation continues.
+**Phase 0: Probe** generates a single baseline candidate with progressive budget retry (light → standard → nothink). It is scored with the selected model's C(x)/G(x) artifacts and gets the parse check. A record of the parse check does not close, so generation continues.
 
 **The incumbent** (#259). The caller sends its own file as `baseline_code`. Its exact bytes are a candidate too:
-- It gets the same sandbox verification, contract record and vetoes, and a lens score. It is ranked with the generated candidates at pool index -1, and it takes no generation slot. If its own record closes, it is returned at once.
+- It gets the same parse check, contract record and vetoes, and a lens score. It is ranked with the generated candidates at pool index -1, and it takes no generation slot.
 - A generated candidate replaces it only by passing the same checks and ranking higher. The candidate must also keep the file's role: every top-level def, class and assignment name, and every name imported from another project file.
 - A copy that differs from it only in whitespace never replaces it.
 
@@ -192,9 +191,8 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 **Phase 2: Verification and Selection**
 
-- **Build Verification**: the pipeline sends each candidate to the `/execute` and `/syntax-check` routes of a sandbox. A request from the endpoint skips this step (see the note at the start of this section).
-- **Vetoes**: three checks can reject a sandbox-passing candidate — the lens veto (per-step `gx_min` below the model's calibrated severe threshold: the code executes but the generation pattern collapsed toward a stub), the structural veto (Python targets only: tree-sitter finds a direct-identifier call resolving to no local def, import, builtin, or project symbol — a `NameError` in waiting; the Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call), and the call-graph veto (Python targets only, for the same reason: cross-file calls with no in-scope definition). A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate; the final energy fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller substitutes its baseline
-- **Input-only consensus (CodeT)**: when 0/K passed and a generated suite exists, candidates run on the generated *inputs* and cluster by agreement on what they printed — the signal is convergence between independently generated programs, not the model's guessed answer key. Hard rules: a candidate joins clustering only with a real answer on *every* probe case (a crash prints a `CRASH` marker the clustering refuses, empty output clusters with nothing, and partial validity is not agreement material), and a cluster needs at least two members — one program agreeing with itself is not evidence
+- **Parse check**: the pipeline parses each Python candidate in its own process with the built-in `compile`, which runs nothing. It checks no other language.
+- **Vetoes**: three checks can reject a candidate that passed the parse check — the lens veto (per-step `gx_min` below the model's calibrated severe threshold: the code parses but the generation pattern collapsed toward a stub), the structural veto (Python targets only: tree-sitter finds a direct-identifier call resolving to no local def, import, builtin, or project symbol — a `NameError` in waiting; the Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call), and the call-graph veto (Python targets only, for the same reason: cross-file calls with no in-scope definition). A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate; the final energy fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller substitutes its baseline
 - **Lens Selection** (1+ passing): sort by C(x) energy, lowest wins
 
 **Phase 3: Repair** (if 0/K pass, or every passer was vetoed) — two strategies, sequential with early exit:

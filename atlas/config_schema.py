@@ -44,7 +44,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_BACKEND": Field("enum", enum=("cuda", "rocm", "vulkan", "metal")),
     "ATLAS_GPU_INDEX": Field("int", min=0, max=64),
     "ATLAS_LOG_FORMAT": Field("enum", enum=("line", "json")),
-    "ATLAS_SANDBOX_NET_INTERNAL": Field("bool"),
     "ATLAS_LLAMA_PORT": Field("port"),
     "ATLAS_LENS_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
@@ -172,6 +171,8 @@ _REMOVED_WITH_3X_SERVICES = (
     "ATLAS_SANDBOX_TMP_SIZE",
     "ATLAS_SANDBOX_PIP_SIZE",
     "ATLAS_SANDBOX_CACHE_SIZE",
+    # The switch of the network sandbox-net, which left with the V3 sandbox calls.
+    "ATLAS_SANDBOX_NET_INTERNAL",
     # Compose gave these only to the 3.x services; the schema did not have them.
     "ATLAS_EXEC_MEMORY_BYTES",
     "ATLAS_EXEC_MAX_PROCESSES",

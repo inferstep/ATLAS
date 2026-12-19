@@ -27,11 +27,13 @@ ESCALATING_SCORES = {
 }
 
 
-PROBE_RESPONSE = "```python\nprint(sum(map(int, input().split())))\n```"
+# Python that does not parse: the parse check of V3 fails it.
+NO_PARSE_PY = "def a(:\n    pass\n"
+PROBE_RESPONSE = f"```python\n{NO_PARSE_PY}```"
 
 
 class FakeLLM:
-    """Produces a probe the sandbox will fail; reports a per-call latency."""
+    """Produces a probe that the parse check fails; reports a per-call latency."""
 
     avg_call_ms = 1.0
 
@@ -44,14 +46,6 @@ class FakeLLM:
 
 class SlowLLM(FakeLLM):
     avg_call_ms = 20_000.0
-
-
-class FailingSandbox:
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        return False, "", "boom"
 
 
 class FakeEmbed:
@@ -70,14 +64,13 @@ class RecordingPlanSearch:
                  budget_tier="standard"):
         self.num_plans = num_plans
         self.budget_tier = budget_tier
-        return SimpleNamespace(candidates=["def a():\n    pass\n"],
+        return SimpleNamespace(candidates=[NO_PARSE_PY],
                                total_tokens=0)
 
 
 def _run(monkeypatch, scores, llm_cls=FakeLLM):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", llm_cls)
-    monkeypatch.setattr(adapters, "SandboxAdapter", FailingSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate_combined",
@@ -85,9 +78,6 @@ def _run(monkeypatch, scores, llm_cls=FakeLLM):
     monkeypatch.setattr(scoring, "score_candidate_per_step", lambda code: None)
 
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            SimpleNamespace(test_cases=[], generation_tokens=0))
     plan_search = RecordingPlanSearch()
     service.plan_search = plan_search
     service.pr_cot = SimpleNamespace(
