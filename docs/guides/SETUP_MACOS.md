@@ -138,7 +138,7 @@ ATLAS llama-server (native macOS Metal) — #32 hybrid path
   Port:                 8080
   Host:                 127.0.0.1
   Batch / micro-batch:  1024 / 1024
-  ASA steering:         disabled
+  ASA steering:         off (ATLAS_CONTROL_VECTOR is not set)
   Binary:               /Users/you/.atlas/macos/bin/llama-server-metal
 ```
 

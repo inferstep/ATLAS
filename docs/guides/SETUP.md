@@ -912,9 +912,11 @@ up. The pipeline is:
    -ngl 99`, writes `models/ast_edit_steering.gguf` plus a
    `models/ast_edit_steering.gguf.model` sidecar marker recording which
    model the vector was built against, then restarts `llama-server`.
-3. `services/inference/entrypoint-v3.1.sh` sees the file on the next start,
-   checks that the `.model` sidecar marker matches the selected model,
-   and appends `--control-vector-scaled
+3. Steering is off by default. To turn it on, set
+   `ATLAS_CONTROL_VECTOR=/models/ast_edit_steering.gguf` in `.env` and
+   start `llama-server` again. `services/inference/entrypoint-v3.1.sh`
+   then checks that the `.model` sidecar marker matches the selected
+   model, and appends `--control-vector-scaled
    /models/ast_edit_steering.gguf:0.5` to the `llama-server` command
    line. A vector whose marker is missing or names a different model
    stays **disabled** (the startup banner reports why) — vectors are
@@ -932,7 +934,7 @@ against one model's artifacts to a host running a different base model).
 
 | Env var | Default | Effect |
 |---|---|---|
-| `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | Override path |
+| `ATLAS_CONTROL_VECTOR` | (none: steering is off) | Path of the vector to apply, for example `/models/ast_edit_steering.gguf` |
 | `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | Conservative. Bump to 1.0–1.5 if the bias is too subtle, drop toward 0.2 if non-tool tasks degrade. |
 | `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (all layers) | Pass two integers, e.g. `"24 30"`, to scope to a layer band. Narrower = safer but weaker. |
 | `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | Set to `1` to apply a vector even when its `.model` sidecar marker is missing or doesn't match the selected model. Only for vectors you built yourself and know match. |
