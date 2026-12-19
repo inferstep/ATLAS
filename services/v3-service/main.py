@@ -471,8 +471,7 @@ class V3Handler(BaseHTTPRequestHandler):
                                       the task is done; the evidence envelope
                                       says what was shown.
             phase_solved: str       — how it was chosen: probe, phase1, pr_cot,
-                                      refinement or budget after a check it
-                                      passed,
+                                      refinement or budget after a check it passed,
                                       incumbent when the caller's own bytes
                                       held (code is then those bytes),
                                       first_reply when it left on the first-reply exit,

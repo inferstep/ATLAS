@@ -885,12 +885,12 @@ def _enter_repair(ctx, run_pool, task_type):
     if task_type == "interactive" and baseline_code and not ctx.counted:
         if parse_check.parse_check(file_path, baseline_code)[0] == parse_check.PASSED:
             emit("repair_skip_baseline_ok",
-                 "interactive task and the baseline compiles — no verified "
+                 "interactive task and the baseline parses — no verified "
                  "replacement; retaining the baseline under the existing "
                  "repair-budget rule",
                  strategy="repair", task_type=task_type)
             return _finish_with_best(
-                ctx, run_pool, "interactive task: baseline meets the compile bar, repair skipped")
+                ctx, run_pool, "interactive task: baseline passes the parse check, repair skipped")
     failing = len(_failing_candidates(ctx, run_pool))
     emit("phase3", f"{failing} checked candidate(s) failed — entering repair phase...",
          failing=failing)
