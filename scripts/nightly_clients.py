@@ -60,12 +60,28 @@ def run(args, out: Path, command, images: str, stopped: type[BaseException]) -> 
 
 
 def stop_stack(folder: Path, command) -> str:
-    """Stop the stack of a check that did not end. Compose finds it by the name of its project."""
+    """Stop the stack of a check that did not end. Compose finds it by the name of its project. The client containers
+    of the strata run are not in the project: they have its name as a label. The compose down always runs."""
+    failures = []
+    try:
+        listed = command(["docker", "ps", "--all", "--quiet", "--filter", f"label={PROJECT}"], 60, cwd=folder)
+        # nightly_run.command puts standard error into the same text, so only a whole line that is an id counts.
+        ids = [line for line in listed.stdout.splitlines() if re.fullmatch(r"[0-9a-f]{12}", line)]
+        if listed.returncode != 0:
+            failures.append(f"no: {listed.stdout[-300:]}")
+        elif ids:
+            removed = command(["docker", "rm", "--force", *ids], 60, cwd=folder)
+            if removed.returncode != 0:
+                failures.append(f"no: {removed.stdout[-300:]}")
+    except Exception as error:
+        failures.append(f"no: {error!r}")
     try:
         done = command(["docker", "compose", "-p", PROJECT, "down", "--volumes", "--remove-orphans"], 300, cwd=folder)
-        return "yes" if done.returncode == 0 else f"no: {done.stdout[-300:]}"
+        if done.returncode != 0:
+            failures.append(f"no: {done.stdout[-300:]}")
     except Exception as error:
-        return f"no: {error!r}"
+        failures.append(f"no: {error!r}")
+    return failures[0] if failures else "yes"
 
 
 def status_of(report: dict, result: dict, name: str) -> dict | None:

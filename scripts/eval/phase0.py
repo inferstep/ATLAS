@@ -3,7 +3,8 @@
 
   phase0.py SUITE --arm A|B|C --seeds 1,2,3 --out DIR \\
             --grader-image IMAGE --client-image IMAGE --engine-url URL \\
-            [--endpoint-url URL (--engine-door HOST:PORT | --no-engine-door)]
+            [--endpoint-url URL (--engine-door HOST:PORT | --no-engine-door)] \\
+            [--client-label LABEL]
 
 One run is one task with one seed: an engine with an empty cache, a new client
 container, a new work folder and the relay of phase0_relay.py between the client and the model. README.md
@@ -217,7 +218,8 @@ def run_one(task, seed: int, run_id: str, args, context: dict, out: Path, docker
             doors = open_doors(relay, Path(tmp) / "relay" / "sock", args)
             try:
                 error = run_client(messages, exits, container, workspace, Path(tmp), relay,
-                                   context["client_image"]["id"], out / "client" / f"{run_id}.log", docker)
+                                   context["client_image"]["id"], out / "client" / f"{run_id}.log", docker,
+                                   args.client_label)
                 # The doors stay open until each request has its reply: in arm B
                 # or C, the endpoint still makes calls at the engine door for it.
                 relay.close(client_broke=bool(error))
@@ -349,11 +351,11 @@ UNUSABLE_REPLY_ERRORS = (
 
 
 def run_client(messages: list, exits: list, container: str, workspace: Path, tmp: Path, relay: Relay,
-               image: str, log: Path, docker) -> str:
+               image: str, log: Path, docker, label: str | None = None) -> str:
     """Send the messages of the task into one client session, each one after the
     reply to the one before. Add the exit code of each message to `exits` when
     the message ends, so a later fault does not lose it. Give an error or ""."""
-    started = docker(client_argv(container, workspace, tmp, image), capture_output=True, text=True)
+    started = docker(client_argv(container, workspace, tmp, image, label), capture_output=True, text=True)
     if started.returncode != 0:
         return f"the client container did not start: {(started.stderr or '').strip()[:300]}"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -391,10 +393,11 @@ def limit_ended_client(result, relay: Relay) -> bool:
     return relay.stop == CALL_LIMIT and (last_work.get("refused") == CALL_LIMIT or bool(last_work.get("withheld")))
 
 
-def client_argv(container: str, workspace: Path, tmp: Path, image: str) -> list:
+def client_argv(container: str, workspace: Path, tmp: Path, image: str, label: str | None = None) -> list:
     """A new container for one run: no network, the caller's uid, and three
-    mounts only. Its main process is forward.js: the door to the relay's socket."""
-    return ["docker", "run", "-d", "--name", container, "--network", "none",
+    mounts only. Its main process is forward.js: the door to the relay's socket.
+    A caller that gives a label can find and remove the container after a stop."""
+    return ["docker", "run", "-d", "--name", container, *(["--label", label] if label else []), "--network", "none",
             "--user", f"{os.getuid()}:{os.getgid()}",
             "-v", f"{workspace}:/workspace", "-v", f"{tmp / 'relay'}:/relay",
             "-v", f"{tmp / 'config'}:/config:ro",
@@ -442,6 +445,9 @@ def parse_args(argv):
     ap.add_argument("--generated-token-budget", action="store_true",
                     help="limit only the generated tokens, with the limits of GENERATED_TOKEN_LIMITS "
                          "for the stratum of each task in place of the limits in its task.json")
+    ap.add_argument("--client-label", default=None,
+                    help="a Docker label for each client container, so that the caller can remove the containers "
+                         "that a stopped command leaves")
     ap.add_argument("--tasks", default="", help="comma-separated task ids; default all")
     ap.add_argument("--model", default="default", help="the model name that the client sends")
     ap.add_argument("--context-tokens", type=int, default=32768, help="the context limit in the client configuration")

@@ -252,6 +252,9 @@ have `engine_door` false. They count client requests, not engine calls, so
 they do not compare with the rows of a round. The command refuses the option
 in arm A and together with `--engine-door`.
 
+`--client-label LABEL` gives each client container the Docker label LABEL,
+so that the caller can remove the containers that a stopped command leaves.
+
 The same command again continues after the last row. To do a run again,
 remove its row from `runs.jsonl`. If a command stopped while it wrote a row,
 the last line is not complete: the next command removes that line, says so,

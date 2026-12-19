@@ -158,3 +158,30 @@ def test_the_longest_status_text_has_at_most_140_characters_and_the_status_check
     assert status["description"].endswith("short yes >99s >9999k; medium yes >99s >9999k; long yes >99s >9999k")
     assert len(status["description"]) <= 140
     assert nightly.statuses.is_ours(status)
+
+
+def test_a_stop_of_the_night_removes_the_labeled_client_containers_before_the_compose_down(tmp_path):
+    (tmp_path / "tree" / "scripts").mkdir(parents=True)
+    (tmp_path / "tree" / "scripts" / "client_smoke.py").write_text("# the check of dev\n")
+    (tmp_path / "strata.json").write_text("{}\n")
+    report = {"result": "passed", "stack_stopped": "yes", "commit": HEAD, "started": "2026-12-12T08:00:03Z"}
+    called = []
+
+    def command(argv, limit, cwd, env=None):
+        called.append(argv)
+        if "scripts/client_smoke.py" in argv:
+            raise nightly.Halted("the run was told to stop")
+        if argv[:2] == ["docker", "ps"]:
+            # nightly_run.command gives standard error in the same text.
+            return subprocess.CompletedProcess(argv, 0, "abc123def456\nWARNING: a\n", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    args = SimpleNamespace(dir=tmp_path, python="python3")
+    nightly.clients.check(args, report, tmp_path / "reports", command, "an-image/{}", "server/clients", nightly.Halted)
+
+    assert called[-3:] == [
+        ["docker", "ps", "--all", "--quiet", "--filter", "label=atlas-client-live"],
+        ["docker", "rm", "--force", "abc123def456"],
+        ["docker", "compose", "-p", "atlas-client-live", "down", "--volumes", "--remove-orphans"],
+    ]
+    assert report["clients"]["stack_stopped"] == "yes"
