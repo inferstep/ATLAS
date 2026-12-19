@@ -93,7 +93,9 @@ The checks of the registration ran on the graded records.
 | Registered settings of each row | Passed: the calculation block checked all 78 rows |
 | Home grading | Passed: each row has the limits of its stratum, its grade follows the rule of the first round's amendment, and its other fields equal the machine row |
 | The cap did not stop the round | Passed: 20,441 of 108,000 GPU seconds |
-| Checks after each booking | Passed after the smoke check and after bookings 1, 2 and 4. Booking 3 completed no run. Failed after booking 5: point 3 |
+| Checks after each booking | Passed after the smoke check and after bookings 1 and 4. After booking 2, the calculation block gave the expected stop text. The check of the rows stopped at its count of rows (`12288: 21 rows`). The [stopped attempt](#repeated-and-stopped-attempts) left 21 rows in arm 12,288 and 22 rows in arm 4,096. The check after booking 4 also checked the 7 rows of booking 2. Booking 3 completed no run. Failed after booking 5: point 3 |
+
+**Correction of 2026-12-19.** Before this date, the row "Checks after each booking" said that the checks passed after booking 2.
 
 ### GPU time and cost
 
