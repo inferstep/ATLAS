@@ -6,8 +6,8 @@ Exposes the full V3 pipeline (PlanSearch, DivSampling, BudgetForcing,
 PR-CoT, RefinementLoop, etc.) as an HTTP service that the Go proxy can
 call for T2/T3 tasks.
 
-Test cases are generated via SelfTestGen since we don't have benchmark
-ground truth. The sandbox runs syntax/runtime checks on all candidates.
+The service runs no code of a candidate: its one check of a candidate is
+the parse check of parse_check.py.
 
 Streams progress events back as SSE for real-time feedback.
 
@@ -80,18 +80,15 @@ from symbols import (structural_edit, structural_score, build_project_symbols,
 # __all__ below states that so linters stop reading them as dead imports —
 # deleting any of them breaks the suite, which is the failure this guards.
 from candidate_records import _candidate_by_index
-from candidate_cases import _make_self_test
 from planning import _score_plan, _known_files
-from scoring import (verify_build_command, smoke_compile_check,
-                     score_candidate_per_step, _project_relative_path)
+from scoring import score_candidate_per_step
 from symbols import _ast_selector_to_query
 
 __all__ = [
     # Re-exported for tests that reach them via `import main`.
-    "_candidate_by_index", "_make_self_test", "_score_plan",
+    "_candidate_by_index", "_score_plan",
     "_known_files",
-    "verify_build_command", "smoke_compile_check", "score_candidate_per_step",
-    "_project_relative_path", "_ast_selector_to_query",
+    "score_candidate_per_step", "_ast_selector_to_query",
     "_symbol_index_for_python_source", "_STRUCTURAL_EDIT_AVAILABLE",
     "_EMBEDDED_SCRIPT_AVAILABLE",
     # The service surface itself.
@@ -470,14 +467,12 @@ class V3Handler(BaseHTTPRequestHandler):
         Response format (V3GenerateResponse):
             code: str               — winning candidate
             passed: bool            — whether a candidate is returned: it passed
-                                      V3's own check (which may be a compile or
-                                      an input-less run), or, when none did, it
-                                      was picked by agreement; phase_solved says
-                                      which. Not proof the task is done; the
-                                      evidence envelope says what was shown.
+                                      V3's own check, the parse check. Not proof
+                                      the task is done; the evidence envelope
+                                      says what was shown.
             phase_solved: str       — how it was chosen: probe, phase1, pr_cot,
                                       refinement or budget after a check it
-                                      passed, consensus by agreement alone,
+                                      passed,
                                       incumbent when the caller's own bytes
                                       held (code is then those bytes),
                                       first_reply when it left on the first-reply exit,
@@ -971,7 +966,7 @@ class V3Handler(BaseHTTPRequestHandler):
         Response: {"ok": bool, "findings": [{line, column, kind, where,
                                             message, hint, text}]}
 
-        Covers what the sandbox's /syntax-check is
+        Covers what a parse of the file is
         blind to: a `<script>` block inside an .html/.jinja file, and — the
         2026-08-01 dogfooding case — inside a Python string literal handed to
         render_template_string. A stray `)` in that JavaScript leaves the
@@ -1234,7 +1229,6 @@ if __name__ == "__main__":
     print(f"ATLAS V3 Pipeline Service starting on :{PORT}")
     print(f"  Inference:     {adapters.INFERENCE_URL}")
     print(f"  Geometric Lens: {adapters.LENS_URL}")
-    print(f"  Sandbox: {adapters.SANDBOX_URL}")
 
     # ThreadingHTTPServer: a long pipeline call must not starve /health and
     # the /internal/* endpoints. Shared state is thread-safe by construction:

@@ -1,6 +1,6 @@
 """D1: a vetoed candidate is a failing candidate.
 
-The lens / structural / call-graph vetoes remove sandbox-passing candidates
+The lens / structural / call-graph vetoes remove candidates that passed the check
 from selection. Before the fix they left ``passed=True`` on the candidate
 dict, so the phase-3 pool (``not c.get("passed")``) excluded them, selection
 excluded them, and the final energy fallback could return the vetoed
@@ -37,7 +37,8 @@ STUB_CODES = [
     "def stub_b():\n    pass\n",
     "def stub_c():\n    pass\n",
 ]
-FAILING_CODE = "def broken():  # FAILS\n    pass\n"
+# Python that does not parse: the parse check of V3 fails it.
+FAILING_CODE = "def broken(:  # FAILS\n    pass\n"
 REPAIRED_CODE = "def repaired():\n    return 42\n"
 
 # Per-step lens stub: gx_min sits below the calibrated severe band, which
@@ -62,18 +63,6 @@ class FakeLLM:
         # An unclosed <think> block extracts to no code at all, so the
         # probe fails every budget tier and phase 1 must run.
         return "<think>still thinking", 3, 1.0
-
-
-class FakeSandbox:
-    """Everything executes fine except code carrying the FAILS marker."""
-
-    def __init__(self, project_files=None):
-        self.project_files = project_files or {}
-
-    def __call__(self, code, test_input="", **_):
-        if "FAILS" in code:
-            return False, "", "boom: genuine sandbox failure"
-        return True, "ok", ""
 
 
 class FakeEmbed:
@@ -102,19 +91,13 @@ class RecordingRefinement:
                                total_iterations=2, winning_code="")
 
 
-class FakeSelfTestGen:
-    def generate(self, problem, llm, task_id):
-        raise RuntimeError("self-test generation unavailable in this test")
-
-
 def _make_service(monkeypatch, plan_codes, pr_cot):
     # Keep the test hermetic: never probe the host's /data/telemetry.
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", FakeSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    # Sandbox-passing stubs get LOW energy, the honest failure HIGH energy —
+    # The stubs that parse get LOW energy, the honest failure HIGH energy —
     # so an energy-sorted fallback would prefer the vetoed stubs.
     monkeypatch.setattr(
         scoring, "score_candidate",
@@ -123,7 +106,6 @@ def _make_service(monkeypatch, plan_codes, pr_cot):
         scoring, "score_candidate_per_step", lambda code: dict(VETO_PER_STEP))
 
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = FakeSelfTestGen()
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=list(plan_codes), total_tokens=0))
@@ -271,20 +253,12 @@ HTML_TEMPLATE = (
 NO_VETO_PER_STEP = dict(VETO_PER_STEP, gx_score_min=0.9, gx_score_mean=0.9)
 
 
-class SyntaxOkSandbox(FakeSandbox):
-    """FakeSandbox plus the /syntax-check the non-Python smoke check needs."""
-
-    def syntax_check(self, code, language, filename=""):
-        return True, "", ""
-
-
 def test_structural_veto_is_skipped_for_non_python_targets(monkeypatch):
     """A sandbox-passing HTML template must not be vetoed for 'calls' the
     Python grammar reads out of its text (2026-09-14: `Time (mins)` and
     `rgba(...)` sent a valid template into five minutes of repair)."""
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, [HTML_TEMPLATE], pr_cot)
-    monkeypatch.setattr(adapters, "SandboxAdapter", SyntaxOkSandbox)
     monkeypatch.setattr(
         scoring, "score_candidate_per_step", lambda code: dict(NO_VETO_PER_STEP))
 
@@ -328,7 +302,6 @@ def test_call_graph_veto_is_skipped_for_non_python_targets(monkeypatch):
     one. Both must survive now, with no call_graph_veto."""
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, [PAGE_WITH_SCRIPT, STATIC_PAGE], pr_cot)
-    monkeypatch.setattr(adapters, "SandboxAdapter", SyntaxOkSandbox)
     monkeypatch.setattr(
         scoring, "score_candidate_per_step", lambda code: dict(NO_VETO_PER_STEP))
 

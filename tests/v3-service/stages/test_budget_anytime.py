@@ -92,13 +92,13 @@ def test_the_run_plans_against_the_callers_cap(monkeypatch):
     class Stop(Exception):
         pass
 
-    def no_sandbox(*args, **kwargs):
+    def stop_after_the_generation_adapter(*args, **kwargs):
         raise Stop()
 
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setenv("ATLAS_V3_TIMEOUT", "300")
     monkeypatch.setattr(adapters, "LLMAdapter", RecordingLLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", no_sandbox)
+    monkeypatch.setattr(adapters, "EmbedAdapter", stop_after_the_generation_adapter)
     service = pipeline.V3PipelineService()
     before = time.time()
     with pytest.raises(Stop):

@@ -1,4 +1,4 @@
-# v3-service — V3 pipeline (probe, PlanSearch, DivSampling, sandbox-verify,
+# v3-service — V3 pipeline (probe, PlanSearch, DivSampling, parse check,
 # PR-CoT/refinement/derivation repair, /v3/plan). Callers in the cluster
 # use `v3-service:${ATLAS_V3_PORT}`. The NodePort is
 # optional debug access — drop the type/nodePort lines below to make it
@@ -31,8 +31,6 @@ spec:
         - {name: ATLAS_V3_PORT,       value: "8070"}
         - {name: ATLAS_INFERENCE_URL, value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
         - {name: ATLAS_LENS_URL,      value: "http://geometric-lens:${ATLAS_LENS_PORT}"}
-        # The same fixed sandbox port as docker-compose.yml.
-        - {name: ATLAS_SANDBOX_URL,   value: "http://sandbox:8020"}
         - {name: ATLAS_MODEL_NAME,    value: "${ATLAS_MAIN_MODEL}"}
         # Same slot count llama-server gets: V3 keeps no more generations in
         # flight than it has slots.

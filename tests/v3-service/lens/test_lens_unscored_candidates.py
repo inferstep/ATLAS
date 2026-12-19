@@ -228,14 +228,6 @@ class ProbeLLM(FakeLLM):
         return f"```python\n{LONG}```", 3, 1.0
 
 
-class PassingSandbox:
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        return True, "ok", ""
-
-
 class FakeEmbed:
     def __call__(self, text):
         return []
@@ -245,13 +237,9 @@ def _service(monkeypatch, plan_codes, llm_cls=FakeLLM):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setenv("ATLAS_V3_TIMEOUT", "3600")
     monkeypatch.setattr(adapters, "LLMAdapter", llm_cls)
-    monkeypatch.setattr(adapters, "SandboxAdapter", PassingSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            SimpleNamespace(test_cases=[], generation_tokens=0))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=list(plan_codes), total_tokens=0))
@@ -269,7 +257,7 @@ def _events(result, stage):
 
 
 def test_an_unscored_candidate_never_beats_a_scored_one(monkeypatch):
-    """Two sandbox-passing candidates, one unscored: the scored one wins."""
+    """Two candidates that pass the parse check, one unscored: the scored one wins."""
     _install_fake_lens(monkeypatch)
     service = _service(monkeypatch, [LONG, SCORED_A])
     result = service.run("sum two ints", task_id="unscored-1")
@@ -327,10 +315,8 @@ def test_the_only_verified_candidate_is_delivered_and_says_it_is_unscored(monkey
 
 def test_an_unscored_probe_allocates_the_floor_and_says_why(monkeypatch):
     _install_fake_lens(monkeypatch)
-    # The probe is LONG (unscored) and passes; early return is off in this
-    # test because the sandbox suite is empty, so allocation must run.
-    monkeypatch.setattr(PassingSandbox, "__call__",
-                        lambda self, code, test_input="", **_: (False, "", "boom"))
+    # The probe is LONG (unscored). It passes the parse check, and no run
+    # closes on a parse check, so allocation must run.
     service = _service(monkeypatch, [SCORED_A], llm_cls=ProbeLLM)
     result = service.run("sum two ints", task_id="unscored-probe")
 
@@ -401,7 +387,5 @@ def test_a_lens_that_fails_mid_generation_is_not_swallowed(monkeypatch):
     handler catches Exception."""
     _lens_down_after(monkeypatch, 1)
     service = _service(monkeypatch, [SCORED_A, SCORED_B], llm_cls=ProbeLLM)
-    monkeypatch.setattr(PassingSandbox, "__call__",
-                        lambda self, code, test_input="", **_: (False, "", "boom"))
     with pytest.raises(scoring.LensUnavailable):
         service.run("sum two ints", task_id="lens-down-mid")

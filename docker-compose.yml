@@ -172,7 +172,6 @@ services:
       retries: 5
     networks:
       - atlas
-      - sandbox-net
 
   # --- V3 Pipeline Service ---
   v3-service:
@@ -197,7 +196,6 @@ services:
       - HOME=/tmp
       - ATLAS_INFERENCE_URL=http://llama-server:8080
       - ATLAS_LENS_URL=http://geometric-lens:8099
-      - ATLAS_SANDBOX_URL=http://sandbox:8020
       - ATLAS_MODEL_NAME=${ATLAS_MODEL_NAME:?Set ATLAS_MODEL_NAME in .env or run atlas init}
       - ATLAS_LOG_FORMAT=${ATLAS_LOG_FORMAT:-}
       # Same slot count llama-server gets: V3 keeps no more generations in
@@ -234,7 +232,6 @@ services:
       retries: 5
     networks:
       - atlas
-      - sandbox-net
 
   atlas-endpoint:
     profiles: [endpoint]
@@ -286,9 +283,3 @@ volumes:
 networks:
   atlas:
     driver: bridge
-  # The V3 service and the lens stay on this network until the V3 sandbox
-  # calls are removed (#1146). internal:true removes the default route, while
-  # service-to-service HTTP on this network keeps working.
-  sandbox-net:
-    driver: bridge
-    internal: ${ATLAS_SANDBOX_NET_INTERNAL:-false}
