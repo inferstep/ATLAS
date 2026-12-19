@@ -81,16 +81,6 @@ def test_the_reasoning_changes_no_token_and_no_code(flow):
     assert events_named(without_reasoning, "reasoning_token") == []
 
 
-def test_a_request_with_no_first_reply_and_no_turn_gets_no_reasoning_event(flow):
-    FakeEngine.reasoning = MARKER
-
-    frames = post_generate(flow.url, TASK)
-
-    assert FakeEngine.requests
-    assert events_named(frames, "token")
-    assert events_named(frames, "reasoning_token") == []
-
-
 def test_the_reasoning_stays_out_of_the_records(flow, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(main.pipeline, "telemetry_dir", tmp_path)
     write_summary = main.pipeline._write_pipeline_summary

@@ -35,7 +35,8 @@ def test_a_lens_that_cannot_score_is_answered_as_such(monkeypatch):
         req = urllib.request.Request(
             f"http://127.0.0.1:{srv.server_address[1]}/v3/generate",
             data=json.dumps({"file_path": "solve.py",
-                             "baseline_code": "print(1)\n"}).encode(),
+                             "baseline_code": "print(1)\n",
+                             "first_reply": {"code": "print(1)\n", "gates_passed": False}}).encode(),
             headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             body = resp.read().decode()

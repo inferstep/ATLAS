@@ -464,6 +464,9 @@ class V3Handler(BaseHTTPRequestHandler):
                                       gate result. See check_first_reply.
             turn, limits: dict      — optional; see check_turn and check_limits.
 
+        A request needs first_reply or turn. A request with neither gets
+        HTTP 400.
+
         Response format (V3GenerateResponse):
             code: str               — winning candidate
             passed: bool            — whether a candidate is returned: it passed
@@ -570,6 +573,9 @@ class V3Handler(BaseHTTPRequestHandler):
             check_limits(body)
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid limits: {e}"})
+            return None
+        if "first_reply" not in body and "turn" not in body:
+            self._json_response(400, {"error": "first_reply or turn required"})
             return None
         return body
 

@@ -196,19 +196,6 @@ def test_only_a_counted_call_has_no_read_timeout(calls_left, read_timeout):
     assert timeouts == [read_timeout]
 
 
-def test_a_request_with_no_first_reply_and_no_turn_still_has_a_clock(flow):
-    frames = post_generate(flow.url, TASK)
-    calls_with_the_default_clock = len(FakeEngine.requests)
-    FakeEngine.requests = []
-    # Too short for one model call.
-    post_generate(flow.url, {**TASK, "budget_ms": 10000})
-
-    assert calls_with_the_default_clock > 0
-    assert FakeEngine.requests == []
-    # One round, with no round number.
-    assert events_named(frames, "phase1") == [{"k": 3}]
-
-
 # --- the count of model calls -------------------------------------------------
 
 
