@@ -180,22 +180,6 @@ class TypesTest {
     }
 
     @Test
-    fun `ready carries the lens reason only when the lens cannot score`() {
-        val notReady =
-            AtlasJson.decodeFromString(
-                ReadyResponse.serializer(),
-                """{"ready":false,"inference":true,"lens_ready":false,"sandbox":true,"v3":true,"lens_reason":"no artifacts"}""",
-            )
-
-        assertFalse(notReady.ready)
-        assertEquals("no artifacts", notReady.lensReason)
-
-        val ready = AtlasJson.decodeFromString(ReadyResponse.serializer(), """{"ready":true}""")
-        assertTrue(ready.ready)
-        assertNull(ready.lensReason)
-    }
-
-    @Test
     fun `version keeps the additive measurement fields optional`() {
         val full =
             AtlasJson.decodeFromString(

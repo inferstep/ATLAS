@@ -89,21 +89,21 @@ func TestRecordShowsAnUnknownRecordTypeAndAnotherFormatVersion(t *testing.T) {
 	putFakeAtlas(t, `printf '%s' '[
  {"format_version": 1, "turn_id": "req-1", "task_id": "task-1", "level": 0, "span": {"started_at": 1, "ended_at": 2},
   "summary": {"outcome": "failed"},
-  "events": [{"type": "metric", "stage": "lens", "payload": {"record_type": "new_kind", "x": 1}}]},
- {"format_version": 2, "turn_id": "req-2", "events": [{"type": "metric", "stage": "lens", "payload": {"record_type": "stage"}}]}]'`)
+  "events": [{"type": "metric", "stage": "probe", "payload": {"record_type": "new_kind", "x": 1}}]},
+ {"format_version": 2, "turn_id": "req-2", "events": [{"type": "metric", "stage": "probe", "payload": {"record_type": "stage"}}]}]'`)
 
 	view := typeCommand(t, "/record")
 
 	for _, want := range []string{
 		"Turn req-1 (task-1, level 0): failed, 1.000 s",
-		"new_kind        lens",
+		"new_kind        probe",
 		"Turn req-2: format version 2, which this view cannot read.",
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the view has no line %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "stage           lens") {
+	if strings.Contains(view, "stage           probe") {
 		t.Errorf("the view shows an event of the format version 2 turn:\n%s", view)
 	}
 }

@@ -26,7 +26,6 @@ describe('renderError', () => {
 		['permission_denied', false],
 		['timeout', false],
 		['cancelled', false],
-		['incompatible_artifact', false],
 		['resource_limit', false],
 		['sandbox_policy_rejected', false],
 		['model_failure', false],

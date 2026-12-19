@@ -28,7 +28,7 @@ class MockProxy(
     data class Options(
         val readyStatus: Int = 200,
         val readyBody: String =
-            """{"ready":true,"inference":true,"lens_ready":true,"sandbox":true,"v3":true}""",
+            """{"ready":true,"inference":true,"sandbox":true,"v3":true}""",
     )
 
     val requests = CopyOnWriteArrayList<RecordedRequest>()

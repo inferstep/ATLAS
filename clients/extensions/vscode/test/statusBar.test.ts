@@ -35,7 +35,7 @@ describe('the polls of /ready', () => {
 		const client = {
 			getReady: () => {
 				polls++;
-				return Promise.resolve({ ready: true, inference: true, lens_ready: true, sandbox: true, v3: true });
+				return Promise.resolve({ ready: true, inference: true, sandbox: true, v3: true });
 			},
 		} as unknown as AtlasClient;
 		const bar = new StatusBar(() => Promise.resolve(client));

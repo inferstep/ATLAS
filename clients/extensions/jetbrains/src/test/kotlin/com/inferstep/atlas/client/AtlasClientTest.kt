@@ -63,16 +63,12 @@ class AtlasClientTest {
             MockProxy(
                 MockProxy.Options(
                     readyStatus = 503,
-                    readyBody =
-                        """{"ready":false,"inference":true,"lens_ready":false,""" +
-                            """"sandbox":true,"v3":true,"lens_reason":"no artifacts"}""",
+                    readyBody = """{"ready":false,"inference":true,"sandbox":true,"v3":true}""",
                 ),
             ).use { proxy ->
                 AtlasClient(proxy.url).use { client ->
                     val ready = client.getReady()
                     assertFalse(ready.ready)
-                    assertFalse(ready.lensReady)
-                    assertEquals("no artifacts", ready.lensReason)
                 }
             }
         }

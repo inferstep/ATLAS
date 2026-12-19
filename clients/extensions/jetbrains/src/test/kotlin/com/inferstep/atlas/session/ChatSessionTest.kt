@@ -629,10 +629,10 @@ class ChatSessionTest {
                 Arguments.of(
                     "an error event becomes an error notice",
                     "go",
-                    listOf(event("""{"type":"error","data":{"error":"lens down"}}""")),
+                    listOf(event("""{"type":"error","data":{"error":"engine down"}}""")),
                     listOf(
                         TranscriptEntry.User(1, "go"),
-                        TranscriptEntry.Notice(2, "lens down", isError = true),
+                        TranscriptEntry.Notice(2, "engine down", isError = true),
                     ),
                 ),
                 Arguments.of(

@@ -10,10 +10,10 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 class AtlasStatusBarTooltipTest : BasePlatformTestCase() {
     fun testTooltipEscapesProxyText() {
         assertEquals(
-            "<html>ATLAS proxy: waiting on: &lt;lens&gt; &amp; sandbox<br>" +
+            "<html>ATLAS proxy: waiting on: &lt;inference&gt; &amp; sandbox<br>" +
                 "Click for actions.</html>",
             statusTooltip(
-                detail = "waiting on: <lens> & sandbox",
+                detail = "waiting on: <inference> & sandbox",
                 running = false,
             ),
         )

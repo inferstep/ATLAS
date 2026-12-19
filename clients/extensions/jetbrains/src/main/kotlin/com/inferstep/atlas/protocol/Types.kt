@@ -239,11 +239,8 @@ enum class PermissionScope {
 data class ReadyResponse(
     val ready: Boolean = false,
     val inference: Boolean = false,
-    @SerialName("lens_ready") val lensReady: Boolean = false,
     val sandbox: Boolean = false,
     val v3: Boolean = false,
-    /** Present only when the lens cannot score: why `/v1/agent` would refuse. */
-    @SerialName("lens_reason") val lensReason: String? = null,
 )
 
 /** GET /version body. `grammar_mode` and `session_timeout_s` are additive:
@@ -531,28 +528,4 @@ data class PlanRevisePayload(
     val reason: String = "",
     /** 1-indexed. */
     val revision: Int = 0,
-)
-
-/** `agent_lens_score` — the lens scored a write/edit's content. */
-@Serializable
-data class AgentLensScorePayload(
-    /** `write_file` or `edit_file`. */
-    val tool: String = "",
-    val turn: Int = 0,
-    @SerialName("n_tokens") val nTokens: Int = 0,
-    /** -1 when no token went off-rails. */
-    @SerialName("first_off_rails_idx") val firstOffRailsIndex: Int = -1,
-    @SerialName("gx_score_min") val gxScoreMin: Double = 0.0,
-    @SerialName("gx_score_mean") val gxScoreMean: Double = 0.0,
-    @SerialName("latency_ms") val latencyMs: Double = 0.0,
-)
-
-/** `agent_lens_intervention` — a corrective was queued for the next LLM
- * call. Absent when calibration is missing. */
-@Serializable
-data class AgentLensInterventionPayload(
-    val turn: Int = 0,
-    val tool: String = "",
-    /** The corrective injected into the next call's messages. */
-    val reason: String = "",
 )
