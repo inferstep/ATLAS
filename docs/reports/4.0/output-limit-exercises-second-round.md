@@ -441,3 +441,252 @@ Before the commit of the round, the block ran on invented rows. The cases of the
 - The line `logs = ...` reads the endpoint logs from the third and the fourth argument. In the block of the third registration, they are the fourth and the fifth argument, because that block also reads a task list.
 
 Against the block of the third registration, all other differences are lines of the block of the first registration: the 12 exercise names, the replay exercises, the suite of the exercises, the stop for a row with another setting, the recovered and harmed pairs and the counts that the first registration added.
+
+## Result
+
+**The outcome is No difference.** Arm 12,288 delivered 8 of 36 runs, and arm 4,096 delivered 7 of 36 runs. The sign test gives p = 1/2.
+All validity checks passed, and the cap did not stop the round. The default output limit of the client stays 4,096 tokens.
+No difference does not prove that the two arms are equal. A round with 12 exercises and three seeds can miss a true gain or a true loss.
+
+| Point | Value |
+| --- | --- |
+| Outcome | No difference |
+| Row of the [results table](output-limit-exercises.md#results) | "Each other case". Harm needs p of 0.10 or less for arm 12,288 below, and p is 3/4. Not tested needs fewer than four exercises, and the count is 9. Gain needs p of 0.10 or less for arm 12,288 above, and p is 1/2 |
+| Effect | [After No difference or Not tested](output-limit-exercises.md#after-no-difference-or-not-tested): no new output limit is tested because of this round |
+| Return of the cut reasoning | The block printed 7 exercises with an undelivered run of arm 12,288 with a reply cut at 12,288. 7 is 4 or more, so a new item is made for the return of the cut reasoning |
+
+### Output of the calculation block
+
+The [calculation block](#calculation) ran one time, on 2026-12-19 at 14:30 UTC, after the development server had graded all 72 runs.
+It ran in a clean checkout of the commit of the round, with Python 3.9. Its exit status was 0. This is its unchanged output:
+
+```text
+Pairs: 36. Recovered pairs: 4. Harmed pairs: 3
+Arm 4096
+  Work requests that ask for a smaller output limit than the arm: 0
+  Mask lines after the first line of a request: 0
+  Runs with a final claim: 22
+  Delivered runs: 7
+  Delivered exercises: 5
+  Delivered exercises for each GPU hour: 2.184
+  Delivered runs of the 6 replay exercises: 4
+  Delivered runs of the 6 other exercises: 3
+  Replies cut at the output limit: 59
+  Generated tokens in these replies: 241664, share 0.633
+  Replies cut by the rest of the run budget: 0
+  Runs in which the client stopped after three cut replies: 14
+  Prompt tokens: 2693752
+  Generated tokens: 381795
+  Model calls: 344
+  GPU seconds: 8240.4
+  Wall-clock seconds: 8484.1
+  GPU seconds for each 1,000 generated tokens: 21.583
+Arm 12288
+  Work requests that ask for a smaller output limit than the arm: 1
+  Mask lines after the first line of a request: 6
+  Runs with a final claim: 36
+  Delivered runs: 8
+  Delivered exercises: 4
+  Delivered exercises for each GPU hour: 1.459
+  Delivered runs of the 6 replay exercises: 6
+  Delivered runs of the 6 other exercises: 2
+  Replies cut at the output limit: 11
+  Generated tokens in these replies: 135168, share 0.296
+  Replies cut by the rest of the run budget: 7
+  Runs in which the client stopped after three cut replies: 0
+  Prompt tokens: 2234917
+  Generated tokens: 456729
+  Model calls: 302
+  GPU seconds: 9868.9
+  Wall-clock seconds: 10096.2
+  GPU seconds for each 1,000 generated tokens: 21.608
+12,288 above 4,096: p = 1/2
+12,288 below 4,096: p = 3/4
+Exercises with a 4,096 run in which the part acts: 9
+Exercises with an undelivered one of these runs: 9
+Exercises with an undelivered 12,288 run with a reply cut at 12,288: 7
+Cost of 12,288 divided by cost of 4,096: 1.001. Guard met: True
+Outcome, if the checks by hand passed: No difference
+```
+
+The **count after the round** is 9 exercises with an undelivered run of arm 4,096 in which the part acts. The [count before the round](output-limit-exercises.md#count-before-the-round) was 11 exercises.
+
+### Checks before the calculation
+
+| Check | Output |
+| --- | --- |
+| Rows of each arm | 36 and 36 |
+| Order of the runs | The registered order, from 08:23 to 13:36 UTC, in 4 blocks |
+| Registered settings of each row, and points 2 and 3 | Passed: the calculation block checked all 72 rows and both endpoint logs |
+| Home grading | Passed: the development server graded the 72 rows, and each grade follows the rules of the grading at home |
+| The cap did not stop the round | Passed: 19,538 of 61,200 GPU seconds. This is the check by hand |
+| Checks after each block | Passed. After blocks 1, 2 and 3, the calculation block gave the expected stop text "No result: a run is missing, or the runs did not start in the registered order". After each block, the check of the rows passed |
+
+### The round
+
+| Input | Value |
+| --- | --- |
+| Harness commit and endpoint commit | `89122b11da159b9cb5abdbb5d8bd76576e0cfec3`, 2026-12-19 |
+| SHA-256 of the program `atlas-endpoint` | `b2bcc0c6437076560dd73b37a03aef3e787090d3488e84f773a9e86210d02b14`, built with Go 1.26.2 |
+| SHA-256 of the suite copy | `f6311496c8671b9002366f75ba7d32a1beaf8f3be75c5609d2c240e7c2138525` for the grading at home. The machine had the copy with no hidden test of the [amendment](#amendment-before-the-first-scored-run) |
+| Switches that are on | `FormChecks`, `Masking`, `AgentSlot`, `SessionSlots` |
+| Switches that are off | `LoopChecks`, `Candidates` (the start command does not set `ATLAS_CANDIDATES`) |
+| Machine | The rented machine of the [amendment](#amendment-before-the-first-scored-run), for all runs. The development server graded the runs |
+| First scored run | Started on 2026-12-19 at 08:23 UTC |
+| Last scored run | Started on 2026-12-19 at 13:36 UTC. Block 4 ended at 13:38 UTC |
+| Runs | 72 of 72, in the registered order |
+
+- The amendment was committed at 08:21 UTC and posted on issue #1152 at 08:22 UTC, before the first scored run.
+- The manifest of the private records has 2,103 files. SHA-256 of the manifest of the private records: `02a6a74d12d59dc48b2dcee1c5e454bbd3606f78e9a50047af7d12098e3c769f`.
+  The records stay private, because the suite is private.
+
+### GPU time and cost
+
+The booked seconds are the measured GPU time, from the start to the end of the script of each block. All times are on 2026-12-19 (UTC).
+
+| Booking | Start (UTC) | Booked seconds | Completed runs |
+| --- | --- | ---: | ---: |
+| Proof requests | 07:21 | 104 | 2 requests, with no score |
+| Smoke check | 08:04 | 687 | 4, with no score |
+| 1 | 08:23 | 5,708 | 22 |
+| 2 | 09:58 | 5,489 | 22 |
+| 3 | 11:31 | 5,624 | 20 |
+| 4 | 13:06 | 1,926 | 8 |
+| Total | | 19,538 | 72 scored |
+
+The total is 5.43 GPU hours. The cap of the round is 17 GPU hours.
+
+The rented machine ran from 06:56 to 13:42 UTC and cost about 1.16 dollars, at 0.1704 dollars for each hour.
+Its time contains the setup, the proof requests and the smoke check. After block 4, the watchdog of the rented machines copied the records and destroyed the machine.
+
+### The two arms side by side
+
+These values are lines of the [output of the calculation block](#output-of-the-calculation-block).
+
+| Measure | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| Delivered runs | 7 | 8 |
+| Delivered exercises | 5 | 4 |
+| GPU seconds | 8,240.4 | 9,868.9 |
+| Delivered exercises for each GPU hour | 2.184 | 1.459 |
+| Delivered runs of the 6 replay exercises | 4 | 6 |
+| Delivered runs of the 6 other exercises | 3 | 2 |
+| Runs with a final claim | 22 | 36 |
+| Runs in which the client stopped after three cut replies | 14 | 0 |
+| Replies cut at the output limit | 59 | 11 |
+| Generated tokens in these replies, and their share of all generated tokens | 241,664, 0.633 | 135,168, 0.296 |
+| Replies cut by the rest of the run budget | 0 | 7 |
+| Prompt tokens | 2,693,752 | 2,234,917 |
+| Generated tokens | 381,795 | 456,729 |
+| Model calls | 344 | 302 |
+| GPU seconds for each 1,000 generated tokens | 21.583 | 21.608 |
+| Wall-clock seconds | 8,484.1 | 10,096.2 |
+
+The round has 36 pairs: 4 recovered pairs and 3 harmed pairs. The cost of arm 12,288 divided by the cost of arm 4,096 is 1.001, so the guard is met.
+The values of the 6 replay exercises and of the 6 other exercises are descriptive. The [known risks](output-limit-exercises.md#known-risks-and-limits) say that the replay exercises can favor arm 12,288.
+
+### Gains, regressions and uncertainty
+
+- **Gains.** 4 pairs are recovered pairs. Arm 12,288 has a final claim in all 36 runs, and arm 4,096 in 22 runs.
+  In arm 4,096, the client stopped after three cut replies in 14 runs. Arm 12,288 has no such run.
+- **Regressions.** 3 pairs are harmed pairs. Arm 12,288 delivered 4 exercises, and arm 4,096 delivered 5.
+  Arm 12,288 used 1,628.5 more GPU seconds and delivered fewer exercises for each GPU hour: 1.459, against 2.184.
+  In arm 12,288, 7 runs stopped at the generated-token budget of the run. Arm 4,096 has no such run.
+- **Uncertainty.** p is 1/2 for arm 12,288 above, and 3/4 for arm 12,288 below. Both values are larger than 0.10.
+  The round has 12 exercises and three seeds, and each arm delivered only 7 or 8 of 36 runs. So the round can miss a true gain or a true loss.
+
+Observation: arm 12,288 has 14 more runs with a final claim, but only 1 more delivered run. The rows do not show why. This page does not name a cause.
+
+### The two counts of the causes after the round
+
+The block printed the [two counts of the causes](#counts-of-the-two-causes). They are descriptions. They are not outcome measures, and they decide nothing.
+
+| Count | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| Work requests that ask for a smaller output limit than the arm | 0 | 1 |
+| Mask lines after the first line of a request | 0 | 6 |
+
+- The one smaller limit asked for 7,992 tokens. It is a work request of the run of `go-change` with the seed 65 in arm 12,288. It was inside the bound of [point 2](#validity-checks).
+- This page did not trace the 6 later mask lines. Point 3 accepted each of them.
+
+### How the runs ended
+
+These counts come from the fields `status`, `stop`, `error` and `client_exits` of the rows. They hold no grade.
+
+| Status | Stop | Arm 4,096 | Arm 12,288 |
+| --- | --- | ---: | ---: |
+| `ok` | `client_ended`: the client program ended the run | 22 | 29 |
+| `ok` | `token_limit`: the generated-token budget of the exercise | 0 | 7 |
+| `infra_error` | `client_ended`, with the error "the client exited 1 on message" and a number | 14 | 0 |
+
+- The 14 rows with the error are the only rows with a last exit status of the client other than 0. So they are the 14 runs in which the client stopped after three cut replies.
+  By the [fault rules](output-limit-exercises.md#faults-gpu-cap-and-result), they count as not delivered, with no repeat.
+- No run stopped at the call limit.
+
+### Requests that the endpoint masked or cut
+
+These counts come from the `stage=mask` lines of the log of each endpoint.
+
+| Outcome in the log | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| `masked` | 3 | 1 |
+| `unchanged` | 305 | 272 |
+| All `stage=mask` lines | 308 | 273 |
+
+- No line has another outcome, for example `overflow_cut`.
+- Arm 4,096 has 263 lines with the budget 28,672 and 45 lines with the budget 0.
+- Arm 12,288 has 209 lines with the budget 20,480, 57 lines with the budget 0 and 7 lines with other budgets. [Point 3](#validity-checks) accepted all lines of both logs.
+
+### Repeated and stopped attempts
+
+| Arm | Repeated runs | Stopped attempts |
+| --- | ---: | ---: |
+| 4,096 | 0 | 0 |
+| 12,288 | 0 | 0 |
+
+Each of the 72 runs has one attempt. Each block ended with the exit status 0.
+
+### Items that the registration asks for
+
+The first registration lists [what the results page must publish](output-limit-exercises.md#what-the-results-page-must-publish). This registration adds the [two counts of the causes](#counts-of-the-two-causes).
+
+| Item | Where |
+| --- | --- |
+| The count after the round | 9 exercises, [output of the calculation block](#output-of-the-calculation-block) |
+| The output of the calculation block, the commit, the program hash, the GPU hours and the cost | [Output of the calculation block](#output-of-the-calculation-block), [the round](#the-round), [GPU time and cost](#gpu-time-and-cost) |
+| Delivered runs, delivered exercises, GPU seconds and delivered exercises for each GPU hour | [The two arms side by side](#the-two-arms-side-by-side) |
+| Recovered and harmed pairs | 4 and 3, [the two arms side by side](#the-two-arms-side-by-side) |
+| Replies cut at the output limit and replies cut by the rest of the run budget | [The two arms side by side](#the-two-arms-side-by-side) |
+| Client stops after three cut replies, and final claims | [The two arms side by side](#the-two-arms-side-by-side) |
+| Prompt tokens, generated tokens, model calls, GPU seconds for each 1,000 generated tokens and wall-clock time | [The two arms side by side](#the-two-arms-side-by-side) |
+| Delivered runs of the 6 replay exercises and of the 6 other exercises | [The two arms side by side](#the-two-arms-side-by-side) |
+| Gains, regressions and uncertainty | [Gains, regressions and uncertainty](#gains-regressions-and-uncertainty) |
+| The two counts of the causes for each arm | [The two counts of the causes after the round](#the-two-counts-of-the-causes-after-the-round) |
+| Requests that the endpoint masked or cut | [Requests that the endpoint masked or cut](#requests-that-the-endpoint-masked-or-cut) |
+| Repeated and stopped attempts | [Repeated and stopped attempts](#repeated-and-stopped-attempts) |
+| Parts on, off and not built | [Parts on, off and not built](#parts-on-off-and-not-built) |
+| The totals of the first test | No table. The [first round](output-limit-test-results.md) and the [second round](output-limit-test-second-round-results.md) of the first test gave No result and printed no totals. Its [third round](output-limit-test-third-round.md) has no result yet |
+| SHA-256 of the manifest of the private records | [The round](#the-round) |
+
+This page calculates no other value from the rows.
+
+### Parts on, off and not built
+
+The [pipeline inventory](pipeline-inventory.md) gives the state of each mechanism. At the commit of the round, it lists 16 mechanisms that are on, 18 that are off, 40 that are not built and 17 that are deleted.
+The switches of the endpoint are in [the round](#the-round).
+
+### Changes of the method
+
+| Time (UTC) | Change |
+| --- | --- |
+| 2026-12-19 08:21 | The amendment before the first scored run: the commit, the program, the rented machine and the hidden tests at home |
+| 2026-12-19 08:22 | The comment on issue #1152 gave the amendment. Its first text named an earlier commit of the amendment with the wrong time 08:25. The comment was corrected at 08:22, before the first scored run |
+
+No registered rule changed after the first scored run.
+
+### What follows
+
+- The default output limit of the client stays 4,096 tokens. This round gives no reason to test another limit.
+  Only the [first test](output-limit-test.md#part-3-only-after-gain) can change the default.
+- The block printed 7 for "Exercises with an undelivered 12,288 run with a reply cut at 12,288". This is 4 or more.
+  So, by the rule [after No difference or Not tested](output-limit-exercises.md#after-no-difference-or-not-tested), a new item is made for the return of the cut reasoning.
