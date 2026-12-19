@@ -69,8 +69,8 @@ func (p *Pipeline) Apply(ev proxyclient.Envelope) {
 	case proxyclient.EvtStageStart:
 		ts := envTime(ev)
 		if existing, ok := p.byName[ev.Stage]; ok {
-			// Re-entry into a logical stage (e.g. probe_retry). Reset
-			// timing — current run started now, prior result discarded
+			// Re-entry into a logical stage: the same stage starts again.
+			// Reset timing — current run started now, prior result discarded
 			// from the visible view.
 			existing.StartedAt = ts
 			existing.EndedAt = time.Time{}
