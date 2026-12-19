@@ -153,11 +153,6 @@ type TaskContract struct {
 	// exactly. A version this build does not read is refused rather than
 	// interpreted under today's rules.
 	VerificationRequirementsVersion int `json:"verification_requirements_version,omitempty"`
-
-	// CandidatePolicy is accepted and never read: there is one delivery rule
-	// (candidate_policy.go), and an older client that still sends the field
-	// keeps working.
-	CandidatePolicy string `json:"candidate_policy,omitempty"`
 }
 
 // typedVerificationRequirements is the declared typed set, or nil.
