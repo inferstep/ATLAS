@@ -18,7 +18,7 @@ RETIRED_NAMES = Path("scripts/ci/retired_names.txt")
 # These files record what the repository had, so they can name a retired part.
 HISTORY = (
     "CHANGELOG.md", "docs/adr/", "docs/reports/", "docs/project/baseline-4.0.md",
-    "docs/project/task-specification-4.0.md", "docs/reference/CANDIDATE_POLICY.md",
+    "docs/project/task-specification-4.0.md",
 )
 # Go lists source files by language. Profile data and test inputs have separate fields.
 SOURCE_FIELDS = (
