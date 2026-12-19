@@ -1,6 +1,7 @@
 # Registration of the second round of the output limit test on the 12 claim trial exercises
 
 Registered on 2026-12-19, before the first run. This page holds no result.
+The round ran on 2026-12-19. The outcome is No difference. The [result](#result) is at the end of this page. No registered rule changed after the first scored run.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -582,12 +583,14 @@ These values are lines of the [output of the calculation block](#output-of-the-c
 | GPU seconds for each 1,000 generated tokens | 21.583 | 21.608 |
 | Wall-clock seconds | 8,484.1 | 10,096.2 |
 
+The block counts the 7 empty replies at the run budget of arm 12,288 as final claims. [How the runs ended](#how-the-runs-ended) gives the count without them.
 The round has 36 pairs: 4 recovered pairs and 3 harmed pairs. The cost of arm 12,288 divided by the cost of arm 4,096 is 1.001, so the guard is met.
 The values of the 6 replay exercises and of the 6 other exercises are descriptive. The [known risks](output-limit-exercises.md#known-risks-and-limits) say that the replay exercises can favor arm 12,288.
 
 ### Gains, regressions and uncertainty
 
-- **Gains.** 4 pairs are recovered pairs. Arm 12,288 has a final claim in all 36 runs, and arm 4,096 in 22 runs.
+- **Gains.** 4 pairs are recovered pairs. The block counts a final claim in all 36 runs of arm 12,288 and in 22 runs of arm 4,096.
+  7 of the 36 are empty replies after the harness ended the run at its generated-token budget. So the last reply ended by itself in 29 runs of arm 12,288, against 22.
   In arm 4,096, the client stopped after three cut replies in 14 runs. Arm 12,288 has no such run.
 - **Regressions.** 3 pairs are harmed pairs. Arm 12,288 delivered 4 exercises, and arm 4,096 delivered 5.
   Arm 12,288 used 1,628.5 more GPU seconds and delivered fewer exercises for each GPU hour: 1.459, against 2.184.
@@ -595,7 +598,9 @@ The values of the 6 replay exercises and of the 6 other exercises are descriptiv
 - **Uncertainty.** p is 1/2 for arm 12,288 above, and 3/4 for arm 12,288 below. Both values are larger than 0.10.
   The round has 12 exercises and three seeds, and each arm delivered only 7 or 8 of 36 runs. So the round can miss a true gain or a true loss.
 
-Observation: arm 12,288 has 14 more runs with a final claim, but only 1 more delivered run. The rows do not show why. This page does not name a cause.
+Observation: by the count of the block, arm 12,288 has 14 more runs with a final claim, but only 1 more delivered run.
+7 of these 14 runs are the empty replies at the run budget. The other 7 are runs whose last reply ended by itself: 29 against 22.
+The rows do not show why these 7 runs gave only 1 more delivered run. This page does not name a cause.
 
 ### The two counts of the causes after the round
 
@@ -622,6 +627,12 @@ These counts come from the fields `status`, `stop`, `error` and `client_exits` o
 - The 14 rows with the error are the only rows with a last exit status of the client other than 0. So they are the 14 runs in which the client stopped after three cut replies.
   By the [fault rules](output-limit-exercises.md#faults-gpu-cap-and-result), they count as not delivered, with no repeat.
 - No run stopped at the call limit.
+- The block counts a final claim when the last reply that the client got ended by itself with no tool call (`final_claim` in the [calculation block](#calculation)).
+  The 7 `token_limit` rows of arm 12,288 meet this rule. In each, the harness cut the last engine call at the rest of the run budget.
+  The client then got a reply with the finish `stop`, no tool call and 0 generated tokens. These are the 7 replies cut by the rest of the run budget.
+  The rule is the registered rule, and this is a known limit of it. The block output stays as it is.
+- A count of the records with no grade gives the runs whose last reply ended by itself with generated tokens.
+  This count is 22 in arm 4,096 and 29 in arm 12,288: the `client_ended` rows with the status `ok`. No final claim of arm 4,096 has 0 generated tokens.
 
 ### Requests that the endpoint masked or cut
 
@@ -657,7 +668,7 @@ The first registration lists [what the results page must publish](output-limit-e
 | Delivered runs, delivered exercises, GPU seconds and delivered exercises for each GPU hour | [The two arms side by side](#the-two-arms-side-by-side) |
 | Recovered and harmed pairs | 4 and 3, [the two arms side by side](#the-two-arms-side-by-side) |
 | Replies cut at the output limit and replies cut by the rest of the run budget | [The two arms side by side](#the-two-arms-side-by-side) |
-| Client stops after three cut replies, and final claims | [The two arms side by side](#the-two-arms-side-by-side) |
+| Client stops after three cut replies, and final claims | [The two arms side by side](#the-two-arms-side-by-side), [how the runs ended](#how-the-runs-ended) |
 | Prompt tokens, generated tokens, model calls, GPU seconds for each 1,000 generated tokens and wall-clock time | [The two arms side by side](#the-two-arms-side-by-side) |
 | Delivered runs of the 6 replay exercises and of the 6 other exercises | [The two arms side by side](#the-two-arms-side-by-side) |
 | Gains, regressions and uncertainty | [Gains, regressions and uncertainty](#gains-regressions-and-uncertainty) |
@@ -668,7 +679,7 @@ The first registration lists [what the results page must publish](output-limit-e
 | The totals of the first test | No table. The [first round](output-limit-test-results.md) and the [second round](output-limit-test-second-round-results.md) of the first test gave No result and printed no totals. Its [third round](output-limit-test-third-round.md) has no result yet |
 | SHA-256 of the manifest of the private records | [The round](#the-round) |
 
-This page calculates no other value from the rows.
+Apart from the counts with no grade in [how the runs ended](#how-the-runs-ended), this page calculates no other value from the rows.
 
 ### Parts on, off and not built
 
