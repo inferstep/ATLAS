@@ -203,7 +203,7 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 ### Module Map
 
-The pipeline stages are 12 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates 11 of them (10 directly; `constraint_refinement` via the refinement loop); `embedding_store` runs only under the offline bench runner (`atlas/bench/v3_runner.py`, which puts the checkout's `services/v3-service/` on its path so both callers share one stage implementation):
+The pipeline stages are 12 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates 10 of them (9 directly; `constraint_refinement` via the refinement loop); `embedding_store` and `self_test_gen` run only under the offline bench runner (`atlas/bench/v3_runner.py`, which puts the checkout's `services/v3-service/` on its path so both callers share one stage implementation):
 
 ```mermaid
 graph LR
@@ -215,9 +215,9 @@ graph LR
     Main --> FA["FailureAnalysis 3A"]
     Main --> PRCOT["PR-CoT 3C"]
     Main --> RL["RefinementLoop 3E"]
-    Main --> STG["SelfTestGen"]
     Main --> LLM["LLMClient"]
     Bench["v3_runner.py\n(bench only)"] --> ES["EmbeddingStore"]
+    Bench --> STG["SelfTestGen"]
 
     RL --> FA
     RL --> CR["ConstraintRefiner 3B"]
