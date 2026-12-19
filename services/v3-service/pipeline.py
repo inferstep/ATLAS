@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from stages.llm_client import extract_code_for_problem
-from stages.budget_forcing import BudgetForcing, BudgetForcingConfig
+from stages.budget_forcing import BudgetForcing
 from stages.plan_search import (
     PlanSearch, PlanSearchConfig, PlanSearchInfrastructureError)
 from stages.div_sampling import DivSampling, DivSamplingConfig
@@ -98,7 +98,7 @@ class V3PipelineService:
         # into ATLAS_V3_TELEMETRY_DIR so live-orchestrator runs are measurable.
         self.telemetry_dir = _resolve_telemetry_dir()
         t = self.telemetry_dir
-        self.budget_forcing = BudgetForcing(BudgetForcingConfig(enabled=True))
+        self.budget_forcing = BudgetForcing()
         self.plan_search = PlanSearch(PlanSearchConfig(enabled=True),
                                       telemetry_dir=t)
         self.div_sampling = DivSampling(DivSamplingConfig(enabled=True),

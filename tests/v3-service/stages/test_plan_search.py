@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from stages.budget_forcing import BudgetForcing, BudgetForcingConfig
+from stages.budget_forcing import BudgetForcing
 from stages.plan_search import (
     CODE_GENERATION_PROMPT,
     CONSTRAINT_EXTRACTION_PROMPT,
@@ -97,7 +97,7 @@ def plan_search(tmp_path):
     """Enabled, 3 plans, with budget forcing; telemetry goes to tmp_path."""
     return PlanSearch(
         PlanSearchConfig(enabled=True, num_plans=3),
-        budget_forcing=BudgetForcing(BudgetForcingConfig(enabled=True)),
+        budget_forcing=BudgetForcing(),
         telemetry_dir=tmp_path,
     )
 

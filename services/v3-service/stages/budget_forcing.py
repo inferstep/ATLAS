@@ -4,7 +4,6 @@ Controls model thinking depth by tier: each tier maps to a system prompt
 (direct vs. think-step-by-step) and a max-token budget.
 
 Paper: Muennighoff et al., Stanford (arxiv:2501.19393)
-Config: [budget_forcing] in atlas.conf
 
 Budget Tiers:
   nothink  — 0 thinking tokens (thinking disabled via the shared client)
@@ -12,32 +11,9 @@ Budget Tiers:
   standard — up to 2048 thinking tokens
   hard     — up to 4096 thinking tokens
   extreme  — up to 8192 thinking tokens
-
-Energy-to-tier mapping uses normalized Lens energy (sigmoid scale 0-1):
-  energy < 0.10 → nothink  (easy, don't waste tokens)
-  energy < 0.20 → standard
-  energy < 0.30 → hard
-  energy >= 0.30 → extreme  (very hard, maximum reasoning)
-
-If no energy available (first generation, no Lens score), uses default_tier.
 """
 
-import math
-from dataclasses import dataclass
-from typing import Dict, Optional
-
-
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
-@dataclass
-class BudgetForcingConfig:
-    """Configuration for Budget Forcing."""
-    enabled: bool = False
-    default_tier: str = "standard"
-    energy_midpoint: float = 9.5
-    energy_steepness: float = 0.5
+from typing import Dict
 
 
 # ---------------------------------------------------------------------------
@@ -108,59 +84,6 @@ _SYSTEM_PROMPT_THINK = (
 # Core functions (stateless, usable without class)
 # ---------------------------------------------------------------------------
 
-def normalize_energy(raw_energy: float, midpoint: float = 9.5,
-                     steepness: float = 0.5) -> float:
-    """Normalize raw Lens energy to 0-1 scale via sigmoid.
-
-    V2 measured: PASS mean = 5.00, FAIL mean = 14.04.
-    Midpoint at (5.00 + 14.04) / 2 ≈ 9.5.
-
-    Args:
-        raw_energy: Raw C(x) energy from Geometric Lens.
-        midpoint: Center of sigmoid transition.
-        steepness: Controls transition sharpness.
-
-    Returns:
-        Normalized energy in [0, 1]. Low = easy, high = hard.
-    """
-    return 1.0 / (1.0 + math.exp(-steepness * (raw_energy - midpoint)))
-
-
-def select_tier(raw_energy: Optional[float] = None,
-                normalized_energy: Optional[float] = None,
-                default_tier: str = "standard",
-                midpoint: float = 9.5,
-                steepness: float = 0.5) -> str:
-    """Select budget tier based on Lens energy.
-
-    If no energy is provided, returns default_tier.
-
-    Args:
-        raw_energy: Raw C(x) energy (will be normalized).
-        normalized_energy: Pre-normalized energy in [0, 1].
-        default_tier: Fallback tier when no energy available.
-        midpoint: Normalization midpoint.
-        steepness: Normalization steepness.
-
-    Returns:
-        Tier name: one of "nothink", "light", "standard", "hard", "extreme".
-    """
-    if normalized_energy is None and raw_energy is None:
-        return default_tier
-
-    if normalized_energy is None:
-        normalized_energy = normalize_energy(raw_energy, midpoint, steepness)
-
-    if normalized_energy < 0.10:
-        return "nothink"
-    elif normalized_energy < 0.20:
-        return "standard"
-    elif normalized_energy < 0.30:
-        return "hard"
-    else:
-        return "extreme"
-
-
 def get_max_tokens(tier: str) -> int:
     """Return the max token budget for a tier (thinking + output).
 
@@ -186,29 +109,10 @@ def get_system_prompt(tier: str) -> str:
 class BudgetForcing:
     """Budget Forcing controller for V3 extended reasoning.
 
-    Manages thinking budget tier selection and prompt formatting.
-
-    Args:
-        config: BudgetForcingConfig instance.
+    Formats the prompt of each budget tier and gives its token budget.
     """
 
-    def __init__(self, config: BudgetForcingConfig):
-        self.config = config
-
     # -- Public API ---------------------------------------------------------
-
-    def select_tier(self, raw_energy: Optional[float] = None,
-                    normalized_energy: Optional[float] = None) -> str:
-        """Select budget tier. Delegates to module-level select_tier()."""
-        if not self.config.enabled:
-            return "nothink"
-        return select_tier(
-            raw_energy=raw_energy,
-            normalized_energy=normalized_energy,
-            default_tier=self.config.default_tier,
-            midpoint=self.config.energy_midpoint,
-            steepness=self.config.energy_steepness,
-        )
 
     def format_chatml(self, user_content: str, tier: str) -> str:
         """Format a ChatML prompt with the appropriate system prompt for the tier.
