@@ -6,7 +6,7 @@ shows syntax and nothing above it, and the floor of each adapter is
 behaviour, so no run of the service closes on its own record. The tests of
 the two closing exits lower the floor to syntax (syntax_closes).
 There is one mode: the record decides closure, `contract.select` fills the
-envelope's selection, and the lens chooses the delivered bytes.
+envelope's selection, and the order of creation chooses the delivered bytes.
 """
 
 import sys
@@ -74,16 +74,6 @@ def _service(monkeypatch, *, task_type="algorithmic",
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
     monkeypatch.setattr(adapters, "EmbedAdapter", _Embed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: task_type)
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
-    monkeypatch.setattr(scoring, "score_candidate_per_step",
-                        lambda code: {"gx_score_min": 0.9, "gx_score_mean": 0.9,
-                                      "cx_norm_max": 0.1, "first_off_rails_idx": -1,
-                                      "n_tokens": 10, "thresholds": {"severe": 0.30}})
-    # The probe scores through score_candidate_combined, which posts to the
-    # lens; unstubbed, every test here sent candidate code to whatever
-    # listened on the default lens port -- the live lens on the dev server.
-    monkeypatch.setattr(scoring, "score_candidate_combined",
-                        lambda code: dict(scoring.NEUTRAL_COMBINED))
     # The structural veto is a different subsystem with its own tests; it must
     # not decide which candidates reach the selection this slice is about.
     monkeypatch.setattr(symbols, "structural_score",
@@ -103,7 +93,7 @@ def _service(monkeypatch, *, task_type="algorithmic",
 
     service.plan_search = SimpleNamespace(generate=_generate)
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[], total_tokens=0))
     service.refinement_loop = SimpleNamespace(
         run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
@@ -118,7 +108,9 @@ def syntax_closes(monkeypatch):
 
 
 def _run(service, file_path, problem="build the thing"):
-    return service.run(problem, task_id="t", file_path=file_path)
+    """One run whose first reply is the code that _service got."""
+    return service.run(problem, task_id="t", file_path=file_path,
+                       first_reply={"code": _LLM.code, "gates_passed": True})
 
 
 # 1. The bytes that close the run are the bytes the model wrote. PROBE_CODE
@@ -164,7 +156,6 @@ def test_unsupported_adapter_never_closes_and_is_not_failed(monkeypatch):
     assert rec["execution_status"] == C.EXEC_SKIPPED, \
         "unsupported must not be reported as an execution failure"
     assert result["phase_solved"] != "probe"
-    assert len(calls) == 1
 
 
 # 7. Evidence about other bytes closes nothing.
@@ -183,7 +174,6 @@ def test_hash_mismatch_cannot_close(monkeypatch):
     assert rec["candidate_content_hash"] != C.content_hash(PROBE_CODE)
     assert result["phase_solved"] != "probe", \
         "a record about other bytes may not close the pipeline"
-    assert len(calls) == 1
 
 
 # 8. A foreign majority cannot outvote the one record measured under the
@@ -196,7 +186,9 @@ def test_foreign_records_cannot_outvote_the_matching_one(monkeypatch):
         return real(**kw)
 
     service, calls = _service(monkeypatch, record_hook=_foreign)
-    result = _run(service, "solve.py")
+    # The caller's gates refused the first reply, so 3 candidates join it.
+    result = service.run("build the thing", task_id="t", file_path="solve.py",
+                         first_reply={"code": PROBE_CODE, "gates_passed": False})
 
     selection = result.get("evidence_selection")
     assert selection, "selection telemetry must survive"
@@ -241,8 +233,8 @@ def test_selection_vocabulary_reaches_telemetry_and_the_envelope(monkeypatch):
         assert key in selection
 
     # The POOL telemetry keeps the vocabulary of the selection that ran; the
-    # ENVELOPE describes the bytes actually delivered, which is the lens
-    # choice rather than the contract's pick. Both are structured, and
+    # ENVELOPE describes the bytes actually delivered, which is the first
+    # passing candidate rather than the contract's pick. Both are structured, and
     # neither is allowed to speak for the other.
     envelope = adapters.evidence_envelope(result, delivered_code=result["code"])
     assert envelope["selection"]["status"] in C.SELECTION_STATUSES
@@ -262,8 +254,7 @@ def test_selection_vocabulary_reaches_telemetry_and_the_envelope(monkeypatch):
 # check the delivered bytes against. These drive each phase through the real
 # run() and assert the envelope describes the exact returned hash.
 
-SUCCESS_PHASES = ("probe", "budget", "phase1", "pr_cot", "refinement",
-                  "incumbent")
+SUCCESS_PHASES = ("probe", "budget", "phase1", "pr_cot", "refinement")
 # The exits that make no evidence record: they send no envelope at all.
 # test_first_reply.py runs the first-reply exit and asserts that.
 NO_RECORD_PHASES = ("first_reply",)
@@ -320,19 +311,21 @@ def test_probe_exit_describes_its_delivery(monkeypatch):
 
 
 def test_budget_exit_describes_its_delivery(monkeypatch):
-    # The budget path hands back the best PASSING candidate when the run's
-    # wall-clock cap expires mid-pipeline. Driven through the pipeline's own
-    # budget primitive: generous until generation has produced a pool, then
-    # spent.
-    # The lens declines to select, so phase one does not close the run, and
-    # the clock then expires before the repair phase -- which is exactly when
-    # an anytime algorithm has to hand back its best verified candidate.
-    monkeypatch.setattr(run_steps, "select_candidate", lambda cands, strategy="lens": None)
-    monkeypatch.setattr(run_steps, "_remaining_budget_ms", lambda start, cap_ms=None: -1.0)
+    # The budget path hands back the best PASSING candidate when the model
+    # calls of the run are spent mid-pipeline. The first reply passes the
+    # parse check. The caller's gates refused it, so candidates follow, and
+    # the check of the first one finds no model call left.
     service, calls = _service(monkeypatch)
-    result = _run(service, "solve.py")
-    if result["phase_solved"] != "budget":
-        pytest.skip(f"budget path not taken (got {result['phase_solved']})")
+    real_evidence = run_steps.parse_check.evidence
+
+    def no_call_left(file_path, code):
+        if code != PROBE_CODE:
+            raise adapters.BudgetExhausted("no model call left")
+        return real_evidence(file_path, code)
+
+    monkeypatch.setattr(run_steps.parse_check, "evidence", no_call_left)
+    result = service.run("build the thing", task_id="t", file_path="solve.py",
+                         first_reply={"code": PROBE_CODE, "gates_passed": False})
     _assert_envelope_describes_delivery(result, "budget")
 
 
@@ -348,11 +341,9 @@ def test_pr_cot_exit_describes_its_delivery(monkeypatch):
     service, calls = _service(monkeypatch, code=NO_PARSE_PY,
                               alternatives=NO_PARSE_ALTS)
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[repaired], total_tokens=0))
     result = _run(service, "solve.py")
-    if result["phase_solved"] != "pr_cot":
-        pytest.skip(f"repair path not taken (got {result['phase_solved']})")
     env = _assert_envelope_describes_delivery(result, "pr_cot")
     assert result["code"] == repaired
     assert env["identity"]["candidate_content_hash"] == C.content_hash(repaired)
@@ -364,33 +355,19 @@ def test_refinement_exit_describes_its_delivery(monkeypatch):
     service, calls = _service(monkeypatch, code=NO_PARSE_PY,
                               alternatives=NO_PARSE_ALTS)
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[], total_tokens=0))
     service.refinement_loop = SimpleNamespace(
         run=lambda **kw: SimpleNamespace(solved=True, total_tokens=0,
                                          total_iterations=2,
                                          winning_code=winning))
-    result = _run(service, "solve.py")
-    if result["phase_solved"] != "refinement":
-        pytest.skip(f"refinement path not taken (got {result['phase_solved']})")
+    # PR-CoT takes at most 4 repairs, so 6 leave repairs for the loop.
+    result = service.run("build the thing", task_id="t", file_path="solve.py",
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True},
+                         limits={"repairs": 6})
     env = _assert_envelope_describes_delivery(result, "refinement")
     assert result["code"] == winning
     assert env["identity"]["candidate_content_hash"] == C.content_hash(winning)
-
-
-def test_incumbent_exit_describes_its_delivery(monkeypatch):
-    """#259: the caller's own file parses, and with a floor of syntax its
-    record closes, so its exact bytes are the verified winner before anything
-    generated is ranked. They come back unchanged, with their own record."""
-    theirs = "def solve():\n    return 0\n"
-    syntax_closes(monkeypatch)
-    service, _ = _service(monkeypatch)
-    result = service.run("build the thing", task_id="t", file_path="solve.py",
-                         baseline_code=theirs)
-    env = _assert_envelope_describes_delivery(result, "incumbent")
-    assert result["code"] == theirs
-    assert env["identity"]["candidate_content_hash"] == C.content_hash(theirs)
-    assert env["evaluation"]["closure_eligible"] is True
 
 
 def test_every_successful_exit_is_covered():
@@ -430,17 +407,13 @@ def _run_with(monkeypatch, code=RING2_CANDIDATE, plan_candidates=None,
     monkeypatch.setattr(adapters, "LLMAdapter", _llm_returning(code))
     monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda t: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.5, False))
-    monkeypatch.setattr(scoring, "score_candidate_combined",
-                        lambda code: dict(scoring.NEUTRAL_COMBINED))
-    monkeypatch.setattr(scoring, "score_candidate_per_step", lambda code: None)
     service = P.V3PipelineService()
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None,
         budget_tier="standard": SimpleNamespace(
             candidates=list(plan_candidates or []), total_tokens=0))
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[], total_tokens=0))
     service.refinement_loop = SimpleNamespace(
         run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
@@ -450,7 +423,8 @@ def _run_with(monkeypatch, code=RING2_CANDIDATE, plan_candidates=None,
         kwargs["diagnostic_total_candidates"] = diagnostic_total
     return service.run("read input.txt", task_id="trust",
                        file_path="/workspace/e2e/solve.py",
-                       files={"input.txt": "1\n"}, **kwargs)
+                       files={"input.txt": "1\n"},
+                       first_reply={"code": code, "gates_passed": True}, **kwargs)
 
 
 def _llm_returning(code):
@@ -488,10 +462,9 @@ def test_the_parse_check_never_reaches_closure_or_a_verified_winner(monkeypatch)
 #
 # `k` is the TOTAL V3 pool: the phase-zero probe occupies one slot and
 # `remaining_k = k - len(candidates)` fills the rest with generated
-# alternatives. The incumbent is not in it at all -- it lives in the shadow
-# comparison pool. A measurement that needs consensus needs at least two
-# generated alternatives, and the budget cap can drive the allocator's k to
-# 1, so the diagnostic must be able to raise it. It may only raise, only in
+# alternatives. A measurement that needs consensus needs at least two
+# generated alternatives, and the allocator's k is 1 for a first reply that
+# is not hard, so the diagnostic must be able to raise it. It may only raise, only in
 # process, only up to a small hard cap, and never through /v3/generate.
 # =====================================================================
 
@@ -527,23 +500,25 @@ def test_the_cap_is_small_and_declared():
 
 
 def test_the_diagnostic_floor_raises_the_pool(monkeypatch):
-    """The allocator's own floor is 3; asking for more must raise it."""
+    """A first reply that is not hard gets 1 candidate; asking for more
+    must raise it. One round has at most 3 candidates."""
     alternatives = [RING2_CANDIDATE.replace("strip", "rstrip"),
                     RING2_CANDIDATE.replace("read()", "read(  )"),
                     RING2_CANDIDATE.replace("main()", "main( )")]
     result = _run_with(monkeypatch,
-                       plan_candidates=alternatives, diagnostic_total=4)
+                       plan_candidates=alternatives, diagnostic_total=3)
     diag = [e for e in result["events"] if e["stage"] == "diagnostic_allocation"]
     assert diag, "the raise must be visible in telemetry"
-    assert diag[0]["data"]["diagnostic_k"] == 4
-    assert diag[0]["data"]["allocated_k"] < 4, "it may only raise"
+    assert diag[0]["data"]["diagnostic_k"] == 3
+    assert diag[0]["data"]["allocated_k"] < 3, "it may only raise"
     phase1 = [e for e in result["events"] if e["stage"] == "phase1"][0]
-    assert "4 diverse candidates" in phase1["detail"]
+    assert "3 diverse candidates" in phase1["detail"]
 
 
 def test_the_diagnostic_floor_never_lowers_the_allocation(monkeypatch):
-    """Asking for fewer than the allocator chose changes nothing."""
-    result = _run_with(monkeypatch,
+    """Asking for fewer than the allocator chose changes nothing. The first
+    reply does not parse, so the allocator chooses 3."""
+    result = _run_with(monkeypatch, code=NO_PARSE_PY,
                        plan_candidates=[RING2_CANDIDATE.replace("strip", "rstrip")],
                        diagnostic_total=2)
     assert not [e for e in result["events"]
@@ -595,75 +570,3 @@ def test_capture_and_diagnostic_allocation_are_independent(monkeypatch, tmp_path
               diagnostic_total=3)
     assert list(empty.iterdir()) == []
 
-
-# --- interactive repair budget guard (scenarios C, E, 2026-09-15) -----------
-#
-# For an interactive task the only verification signal is "does it parse".
-# The repair phase is reached only when NO candidate passed, so the sole
-# code that parses is then the model's baseline. Repairing candidates that do
-# not parse back toward that same bar cannot prove an improvement and burned
-# ~50% of the session in two acceptance runs. Skip repair when the baseline
-# parses; keep it when it does not.
-
-def test_interactive_repair_is_skipped_when_the_baseline_compiles(monkeypatch):
-    BASELINE = "print('a flask app that compiles')\n"
-    # The candidates fail the parse check; the baseline passes it.
-    service, _calls = _service(monkeypatch, task_type="interactive",
-                               code=NO_PARSE_PY, alternatives=NO_PARSE_ALTS)
-    repaired = {"n": 0}
-
-    def _repair(*a, **k):
-        repaired["n"] += 1
-        return SimpleNamespace(repairs=[], total_tokens=0)
-    service.pr_cot = SimpleNamespace(repair=_repair)
-
-    result = service.run("build a flask web page for the office",
-                         task_id="t", file_path="app.py", baseline_code=BASELINE)
-
-    stages = [e["stage"] for e in result["events"]]
-    assert "phase3" not in stages, "the repair phase must be skipped"
-    assert repaired["n"] == 0, "PR-CoT repair must not run"
-    # #259: the baseline is a candidate, it passed, and nothing else did, so
-    # its exact bytes are the pick -- the proxy reads that as no proposal.
-    assert result["phase_solved"] == "incumbent"
-    assert result["code"] == BASELINE
-
-
-def test_interactive_repair_is_skipped_when_a_failing_baseline_compiles(monkeypatch):
-    """The baseline fails a check beyond the parse check (here the interactive
-    lint), so no candidate passed at all: the parse check still holds repair
-    back, and nothing is returned in place of the caller's bytes."""
-    BASELINE = "print('a flask app that compiles')\n"
-    service, _calls = _service(monkeypatch, task_type="interactive",
-                               code=NO_PARSE_PY, alternatives=NO_PARSE_ALTS)
-    monkeypatch.setattr(scoring, "interactive_lint",
-                        lambda code: (False, "reads stdin in a loop"))
-    repaired = {"n": 0}
-
-    def _repair(*a, **k):
-        repaired["n"] += 1
-        return SimpleNamespace(repairs=[], total_tokens=0)
-    service.pr_cot = SimpleNamespace(repair=_repair)
-
-    result = service.run("build a flask web page for the office",
-                         task_id="t", file_path="app.py", baseline_code=BASELINE)
-
-    stages = [e["stage"] for e in result["events"]]
-    assert "repair_skip_baseline_ok" in stages, stages
-    assert "phase3" not in stages, "the repair phase must be skipped"
-    assert repaired["n"] == 0, "PR-CoT repair must not run"
-    # No verified candidate is claimed; the proxy falls back to the baseline.
-    assert result["passed"] is False
-
-
-def test_interactive_repair_still_runs_when_the_baseline_does_not_compile(monkeypatch):
-    # No fallback that parses exists, so repair is the only hope and must run.
-    service, _calls = _service(monkeypatch, task_type="interactive",
-                               code=NO_PARSE_PY, alternatives=NO_PARSE_ALTS)
-    result = service.run("build a flask web page for the office",
-                         task_id="t", file_path="app.py",
-                         baseline_code="def broken(:\n")  # does not parse
-
-    stages = [e["stage"] for e in result["events"]]
-    assert "repair_skip_baseline_ok" not in stages, stages
-    assert "phase3" in stages, "repair must run when nothing compiles"

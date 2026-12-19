@@ -29,10 +29,7 @@ NO_PARSE_PY = "def a(:\n    pass\n"
 
 
 class NoCodeLLM:
-    """Answers with an unclosed think block, which extracts to no code: the
-    probe fails, so the run goes on to generate candidates."""
-
-    avg_call_ms = 0.0
+    """Answers with an unclosed think block, which extracts to no code."""
 
     def __init__(self, progress_callback=None, thinking=False):
         pass
@@ -52,22 +49,26 @@ def service(monkeypatch):
     candidate, the parse check fails it, PR-CoT repairs nothing and
     refinement solves nothing."""
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
-    monkeypatch.delenv("ATLAS_V3_TIMEOUT", raising=False)
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     monkeypatch.setattr(adapters, "LLMAdapter", NoCodeLLM)
     monkeypatch.setattr(adapters, "EmbedAdapter", NoEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (5.0, 0.5, False))
-    monkeypatch.setattr(scoring, "score_candidate_per_step", lambda code: None)
     fake = v3pipeline.V3PipelineService()
     fake.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=[NO_PARSE_PY], total_tokens=0))
     fake.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id: SimpleNamespace(repairs=[], total_tokens=0))
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs: SimpleNamespace(repairs=[], total_tokens=0))
     fake.refinement_loop = SimpleNamespace(
         run=lambda **kwargs: SimpleNamespace(solved=False, total_tokens=0, total_iterations=1, winning_code=""))
     return fake
+
+
+def test_a_run_with_no_first_reply_and_no_turn_is_refused(service):
+    """The endpoint refuses this request before the run. A direct caller of
+    run() gets the same text as an error, and no result of a failed run."""
+    with pytest.raises(ValueError, match="first_reply or turn required"):
+        service.run("sum two ints", task_id="no-first-reply-no-turn")
 
 
 def test_every_recorded_event_reaches_the_progress_callback(service):
@@ -76,7 +77,8 @@ def test_every_recorded_event_reaches_the_progress_callback(service):
     def progress(stage, detail, **data):
         streamed.append(stage)
 
-    result = service.run("sum two ints", task_id="progress", progress_callback=progress)
+    result = service.run("sum two ints", task_id="progress", progress_callback=progress,
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
 
     assert streamed == [event["stage"] for event in result["events"]]
 
@@ -87,7 +89,7 @@ def test_every_recorded_event_reaches_the_progress_callback(service):
 ])
 def test_a_gone_client_or_a_cancelled_request_stops_the_run_at_the_next_phase(
         service, client_gone, request_cancelled, error):
-    """The probe fails, so the next phase boundary is the allocation."""
+    """The first reply does not parse, so the next phase boundary is the allocation."""
     stages = []
 
     def progress(stage, detail, **data):
@@ -99,32 +101,30 @@ def test_a_gone_client_or_a_cancelled_request_stops_the_run_at_the_next_phase(
         scope.cancel()
 
     with pytest.raises(error):
-        service.run("sum two ints", task_id="stop", progress_callback=progress, cancel_scope=scope)
+        service.run("sum two ints", task_id="stop", progress_callback=progress, cancel_scope=scope,
+                    first_reply={"code": NO_PARSE_PY, "gates_passed": True})
 
     assert "phase2" not in stages
 
 
 def test_a_budget_spent_before_pr_cot_returns_the_best_so_far_without_repairing(service, monkeypatch):
-    """The repair phase starts with budget left. The step before PR-CoT, the
-    call-chain context, spends the rest of the clock."""
-    clock = {"spent": False}
-    monkeypatch.setattr(run_steps, "_remaining_budget_ms",
-                        lambda start, cap_ms=None: -1.0 if clock["spent"] else None)
-
-    def spend_the_clock(ctx, failing):
-        clock["spent"] = True
+    """The repair phase starts with model calls left. The step before PR-CoT,
+    the call-chain context, spends the last of them."""
+    def spend_the_calls(ctx, failing):
+        ctx.llm.calls_left = 0
         return ""
 
-    monkeypatch.setattr(v3pipeline, "_call_chain_context", spend_the_clock)
+    monkeypatch.setattr(v3pipeline, "_call_chain_context", spend_the_calls)
     repairs = []
 
-    def repair(problem, code, error, llm_call, task_id):
+    def repair(problem, code, error, llm_call, task_id, max_repairs):
         repairs.append(code)
         return SimpleNamespace(repairs=[], total_tokens=0)
 
     service.pr_cot = SimpleNamespace(repair=repair)
 
-    result = service.run("sum two ints", task_id="budget-pr-cot")
+    result = service.run("sum two ints", task_id="budget-pr-cot",
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
 
     assert repairs == []
     assert [e["detail"] for e in result["events"] if e["stage"] == "budget_exhausted"] == [
@@ -138,26 +138,30 @@ def test_a_budget_spent_before_pr_cot_returns_the_best_so_far_without_repairing(
 ])
 def test_a_lens_that_cannot_score_stops_the_run_from_any_phase(service, stage, call):
     """PlanSearch leaves two of the three slots to DivSampling, and its one
-    candidate fails, so both repair strategies run."""
+    candidate fails, so both repair strategies run: PR-CoT takes 4 of the
+    6 repairs."""
     def lens_down(*args, **kwargs):
         raise scoring.LensUnavailable("lens_unreachable: URLError")
 
     setattr(service, stage, SimpleNamespace(**{call: lens_down}))
 
     with pytest.raises(scoring.LensUnavailable):
-        service.run("sum two ints", task_id="lens-down")
+        service.run("sum two ints", task_id="lens-down",
+                    first_reply={"code": NO_PARSE_PY, "gates_passed": True}, limits={"repairs": 6})
 
 
 def test_a_budget_exhausted_mid_pipeline_returns_the_best_so_far(service, monkeypatch):
     """Every generation in phases 1 to 3 sits inside its phase's own except,
     so the stub raises BudgetExhausted from the check of a candidate: the
-    first call of phase one that nothing else catches."""
+    first call of phase one that nothing else catches. The turn starts at
+    the candidates stage, so no check runs before phase one."""
     def out_of_time(file_path, code):
         raise adapters.BudgetExhausted("2s left decodes ~0 tokens at 20 tok/s")
 
     monkeypatch.setattr(run_steps.parse_check, "evidence", out_of_time)
 
-    result = service.run("sum two ints", task_id="budget-mid-run")
+    result = service.run("sum two ints", task_id="budget-mid-run",
+                         turn={"start_stage": "candidates", "failures": [{"code": NO_PARSE_PY, "error": "SyntaxError"}]})
 
     assert [e["detail"] for e in result["events"] if e["stage"] == "budget_exhausted"] == [
         "budget exhausted mid-pipeline (2s left decodes ~0 tokens at 20 tok/s)"]
@@ -175,7 +179,8 @@ def test_the_call_graph_veto_takes_a_candidate_out_of_selection(service, monkeyp
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=[unimported, imported], total_tokens=0))
 
-    result = service.run("write solve()", task_id="call-graph", file_path="main.py", files=project)
+    result = service.run("write solve()", task_id="call-graph", file_path="main.py", files=project,
+                         turn={"start_stage": "candidates", "failures": [{"code": NO_PARSE_PY, "error": "SyntaxError"}]})
 
     assert [e["data"]["index"] for e in result["events"] if e["stage"] == "call_graph_veto"] == [0]
     assert [c["index"] for c in result["evidence_selection"]["candidates"]] == [1]

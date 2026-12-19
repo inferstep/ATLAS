@@ -442,22 +442,17 @@ class V3Handler(BaseHTTPRequestHandler):
 
         Request format (V3GenerateRequest):
             file_path: str          — target file path
-            baseline_code: str      — the incumbent: the caller's own content.
-                                      Prose in the problem statement, and also
-                                      a real candidate with its exact bytes:
-                                      checked, scored and ranked with the
-                                      generated ones, and every replacement
-                                      must keep its top-level names (#259)
+            baseline_code: str      — the caller's own content. Prose in
+                                      the problem statement, and no
+                                      candidate. Every replacement must keep
+                                      its top-level names (#259)
             project_context: dict   — other files in project {path: content}
             framework: str          — detected framework
             build_command: str      — build verification command
             constraints: list[str]  — extracted requirements
             tier: int               — 2 or 3
             working_dir: str        — project root
-            budget_ms: int          — optional; the wall-clock cap the
-                                      caller applies to this call. The run
-                                      plans against it instead of
-                                      ATLAS_V3_TIMEOUT when it is positive
+            budget_ms: int          — optional; the run does not use it
             stages: dict            — optional; stage name to true (on) or
                                       false (off). See stage_switches.
             first_reply: dict       — optional; the model's own reply and its
@@ -475,8 +470,6 @@ class V3Handler(BaseHTTPRequestHandler):
                                       says what was shown.
             phase_solved: str       — how it was chosen: probe, phase1, pr_cot,
                                       refinement or budget after a check it passed,
-                                      incumbent when the caller's own bytes
-                                      held (code is then those bytes),
                                       first_reply when it left on the first-reply exit,
                                       no_replacement when only the old file passed (code "")
             candidates_tested: int
@@ -520,9 +513,8 @@ class V3Handler(BaseHTTPRequestHandler):
                 file_path=file_path,  # PC-048: language-aware smoke check
                 build_command=build_command,
                 working_dir=working_dir or "/workspace",
-                # The incumbent's exact request bytes, before
-                # _build_problem_from_request wrapped them in prose: the
-                # pipeline checks and ranks these bytes as a candidate.
+                # The exact request bytes of the caller's file, before
+                # _build_problem_from_request wrapped them in prose.
                 baseline_code=baseline_code,
                 budget_ms=budget_ms,
                 stages=body.get("stages"),

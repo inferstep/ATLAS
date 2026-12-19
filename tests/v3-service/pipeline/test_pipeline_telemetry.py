@@ -23,21 +23,13 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import adapters
-import candidate_cases
 import pipeline as v3pipeline
 import pool_capture
-import run_steps
 import scoring
-from candidate_records import INCUMBENT_INDEX
 
-VETO_PER_STEP = {
-    "gx_score_min": 0.01,
-    "gx_score_mean": 0.02,
-    "cx_norm_max": 0.5,
-    "first_off_rails_idx": 0,
-    "n_tokens": 10,
-    "thresholds": {"severe": 0.30},
-}
+
+# Python that does not parse: the first reply of the telemetry runs.
+NO_PARSE_PY = "def broken(:\n    pass\n"
 
 
 class FakeLLM:
@@ -57,19 +49,16 @@ def _make_service(monkeypatch):
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
-    monkeypatch.setattr(
-        scoring, "score_candidate_per_step", lambda code: dict(VETO_PER_STEP))
 
     service = v3pipeline.V3PipelineService()
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=["def a():\n    pass\n",
-                                        "def b():\n    pass\n",
-                                        "def c():\n    pass\n"],
+            SimpleNamespace(candidates=["def a():\n    return render_a()\n",
+                                        "def b():\n    return render_b()\n",
+                                        "def c():\n    return render_c()\n"],
                             total_tokens=0))
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[], total_tokens=0))
     service.refinement_loop = SimpleNamespace(
         run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
@@ -89,7 +78,8 @@ def test_env_dir_reaches_stages_and_summary_is_written(monkeypatch, tmp_path):
     assert fresh.pr_cot.telemetry_dir == tdir
     assert fresh.refinement_loop.telemetry_dir == tdir
 
-    result = service.run("write a real dashboard", task_id="d8-summary")
+    result = service.run("write a real dashboard", task_id="d8-summary", file_path="app.py",
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
 
     summary_file = tdir / "pipeline_summary.jsonl"
     assert summary_file.exists()
@@ -99,25 +89,28 @@ def test_env_dir_reaches_stages_and_summary_is_written(monkeypatch, tmp_path):
     assert line["schema"] == "v3_pipeline_summary_v1"
     assert line["task_id"] == "d8-summary"
     assert line["passed"] is False
-    assert line["phase_solved"] == "none"
+    assert line["phase_solved"] == "no_replacement"
     # Fully mocked runs can complete inside a millisecond and round to 0.
     assert line["total_time_ms"] >= 0
 
     phases = {p["phase"]: p for p in line["phases"]}
-    # Probe ran, generation ran, all sandbox-passers were vetoed, repair
+    # The first reply was checked, generation ran, the structural veto took
+    # each candidate that parses (each calls a name nothing defines), repair
     # ran, and the fallback closed the run.
     for expected in ("probe", "generation", "sandbox", "veto",
                      "repair_pr_cot", "fallback"):
         assert expected in phases, f"missing phase {expected}: {line['phases']}"
-    assert phases["fallback"]["outcome"] == "fallback_all_vetoed"
+    # The first reply is not vetoed, and it failed the parse check.
+    assert phases["fallback"]["outcome"] == "fallback_unverified"
     for p in line["phases"]:
         assert p["duration_ms"] >= 0
 
-    assert len(line["veto_events"]) == 3
-    assert all(v["stage"] == "lens_veto" for v in line["veto_events"])
+    # The first reply is hard, so two rounds of 3 candidates ran.
+    assert len(line["veto_events"]) == 6
+    assert all(v["stage"] == "structural_veto" for v in line["veto_events"])
 
     # And the events in the result agree with what was summarized.
-    assert result["phase_solved"] == "none"
+    assert result["phase_solved"] == "no_replacement"
 
 
 def test_disable_value_turns_telemetry_off(monkeypatch, tmp_path):
@@ -125,8 +118,9 @@ def test_disable_value_turns_telemetry_off(monkeypatch, tmp_path):
     service = _make_service(monkeypatch)
     assert service.telemetry_dir is None
 
-    result = service.run("write a real dashboard", task_id="d8-off")
-    assert result["phase_solved"] == "none"
+    result = service.run("write a real dashboard", task_id="d8-off", file_path="app.py",
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+    assert result["phase_solved"] == "no_replacement"
     assert not list(tmp_path.iterdir())
 
 
@@ -140,8 +134,9 @@ def test_unwritable_dir_disables_without_breaking_generation(monkeypatch, tmp_pa
     assert (f"docker compose run --rm --no-deps --user root v3-service chown -R {os.getuid()}:{os.getgid()} "
             f"{blocker / 'telemetry'}") in capsys.readouterr().out
 
-    result = service.run("write a real dashboard", task_id="d8-unwritable")
-    assert result["phase_solved"] == "none"
+    result = service.run("write a real dashboard", task_id="d8-unwritable", file_path="app.py",
+                         first_reply={"code": NO_PARSE_PY, "gates_passed": True})
+    assert result["phase_solved"] == "no_replacement"
 
 
 # =====================================================================
@@ -166,16 +161,10 @@ CAP_ONE = "def solve(x):\n    return x + 2"
 CAP_TWO = "def solve(x):\n    return x + 3"
 
 
-# Well clear of the severe band: the lens veto is not what this measures,
-# and a vetoed pool leaves no selection to summarize.
-CAP_PER_STEP = {
-    "gx_score_min": 0.80,
-    "gx_score_mean": 0.90,
-    "cx_norm_max": 0.5,
-    "first_off_rails_idx": -1,
-    "n_tokens": 10,
-    "thresholds": {"severe": 0.30, "severe_mean": 0.40},
-}
+# The caller's gates refused the first reply, so 3 candidates are the pool:
+# candidate zero and the two rivals.
+REFUSED_FIRST_REPLY = {"code": CAP_ZERO, "gates_passed": False}
+
 
 class CaptureLLM:
     """Returns candidate zero's source for every probe attempt."""
@@ -194,11 +183,6 @@ def _capture_service(monkeypatch):
     monkeypatch.setattr(adapters, "LLMAdapter", CaptureLLM)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
-    monkeypatch.setattr(scoring, "score_candidate_combined",
-                        lambda code: dict(scoring.NEUTRAL_COMBINED))
-    monkeypatch.setattr(scoring, "score_candidate_per_step",
-                        lambda code: dict(CAP_PER_STEP))
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
 
     service = v3pipeline.V3PipelineService()
@@ -207,7 +191,7 @@ def _capture_service(monkeypatch):
         budget_tier="standard":
             SimpleNamespace(candidates=[CAP_ONE, CAP_TWO], total_tokens=0))
     service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
+        repair=lambda problem, code, error, llm_call, task_id, max_repairs:
             SimpleNamespace(repairs=[], total_tokens=0))
     service.refinement_loop = SimpleNamespace(
         run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
@@ -256,7 +240,8 @@ def _run_captured(monkeypatch, tmp_path, task_id="cap"):
     monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
     service = _capture_service(monkeypatch)
     result = service.run("add one to the number on stdin", task_id=task_id,
-                         file_path="/workspace/e2e/solve.py")
+                         file_path="/workspace/e2e/solve.py",
+                         first_reply=REFUSED_FIRST_REPLY)
     return result, sink
 
 
@@ -268,7 +253,8 @@ def test_capture_is_inert_without_the_environment_variable(monkeypatch, tmp_path
     assert capture.path is None
 
     service = _capture_service(monkeypatch)
-    service.run("add one", task_id="cap-off", file_path="/workspace/e2e/solve.py")
+    service.run("add one", task_id="cap-off", file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -333,10 +319,12 @@ def test_capture_changes_no_decision_and_no_public_surface(monkeypatch, tmp_path
     """Off versus on must be indistinguishable to every caller."""
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     off = _capture_service(monkeypatch).run(
-        "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py")
+        "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
     _, sink = _run_captured(monkeypatch, tmp_path, task_id="cap-cmp")
     on = _capture_service(monkeypatch).run(
-        "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py")
+        "add one", task_id="cap-cmp", file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
 
     def comparable(r):
         return {k: v for k, v in r.items()
@@ -361,11 +349,13 @@ def test_a_capture_failure_never_changes_the_result(monkeypatch, tmp_path):
     blocker.write_text("file, not a directory")
     monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(blocker / "pool.jsonl"))
     broken = _capture_service(monkeypatch).run(
-        "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py")
+        "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
 
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     clean = _capture_service(monkeypatch).run(
-        "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py")
+        "add one", task_id="cap-fail", file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
     assert broken["passed"] == clean["passed"]
     assert broken["code"] == clean["code"]
     assert broken["phase_solved"] == clean["phase_solved"]
@@ -403,7 +393,8 @@ def test_the_byte_cap_never_emits_a_partial_line(monkeypatch, tmp_path):
     monkeypatch.setattr(pool_capture, "CAPTURE_DEFAULT_MAX_BYTES", 900)
     service = _capture_service(monkeypatch)
     service.run("add one", task_id="cap-limit",
-                file_path="/workspace/e2e/solve.py")
+                file_path="/workspace/e2e/solve.py",
+        first_reply=REFUSED_FIRST_REPLY)
 
     text = sink.read_text()
     assert text.endswith("\n")
@@ -474,170 +465,6 @@ def test_candidate_bytes_reach_no_serialiser_or_emitter():
         text = (v3dir / module).read_text()
         assert "code_b64" not in text, module
         assert "ATLAS_V3_CAPTURE_POOL" not in text, module
-
-
-# =====================================================================
-# The incumbent is a real candidate (#259).
-#
-# `baseline_code` is the caller's own file. Until #259 it reached the service
-# as prose plus a shadow record that decided nothing, so selection ranked the
-# generated candidates against each other and never against the bytes the
-# winner would replace: across 112 recorded sessions V3 replaced the model's
-# file in all 33 of its deliveries. Now its exact bytes are checked like any
-# candidate's, recorded in the pool under their own role, and ranked by the
-# lens with the rest.
-# =====================================================================
-
-INCUMBENT = "def solve(x):\n    return x + 99"
-
-
-def _of(records, kind):
-    return [r for r in records if r.get("type") == kind]
-
-
-def _incumbent_records(records):
-    return [r for r in _of(records, "candidate_evaluation")
-            if r.get("role") == "incumbent"]
-
-
-def _run_with_incumbent(monkeypatch, tmp_path, *, capture=True,
-                        baseline=INCUMBENT, task_id="inc", energies=None):
-    sink = tmp_path / "pool.jsonl"
-    if capture:
-        monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
-    else:
-        monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
-    service = _capture_service(monkeypatch)
-    if energies is not None:
-        # One energy per artifact, 1.0 unless named, through both lens calls:
-        # the probe is scored by the combined call, everything else by C(x).
-        monkeypatch.setattr(scoring, "score_candidate",
-                            lambda code: (energies.get(code, 1.0), 0.1, False))
-        monkeypatch.setattr(scoring, "score_candidate_combined",
-                            lambda code: {**scoring.NEUTRAL_COMBINED,
-                                          "cx_energy": energies.get(code, 1.0)})
-    result = service.run("add one", task_id=task_id,
-                         file_path="/workspace/e2e/solve.py",
-                         baseline_code=baseline)
-    return result, sink
-
-
-def test_the_incumbent_is_evaluated_exactly_once(monkeypatch, tmp_path):
-    """One canonical evaluation of its exact bytes, not one per visit."""
-    calls = []
-    real = candidate_cases._evaluate_candidate
-
-    def evaluate(fp, code, *a, **k):
-        calls.append(code)
-        return real(fp, code, *a, **k)
-    monkeypatch.setattr(v3pipeline, "_evaluate_candidate", evaluate)
-    monkeypatch.setattr(run_steps, "_evaluate_candidate", evaluate)
-    _, sink = _run_with_incumbent(monkeypatch, tmp_path)
-    assert calls.count(INCUMBENT) == 1, calls.count(INCUMBENT)
-    assert len(_incumbent_records(_capture_records(sink))) == 1
-
-
-def test_the_incumbent_record_describes_the_exact_baseline_bytes(
-        monkeypatch, tmp_path):
-    _, sink = _run_with_incumbent(monkeypatch, tmp_path)
-    obs = _incumbent_records(_capture_records(sink))[0]
-    raw = base64.b64decode(obs["code_b64"])
-    assert raw.decode() == INCUMBENT
-    assert obs["code_sha256"] == hashlib.sha256(raw).hexdigest()
-    assert obs["code_bytes"] == len(raw)
-    assert obs["contract_record"]["candidate_content_hash"] == obs["code_sha256"]
-    assert obs["candidate_index"] == INCUMBENT_INDEX
-
-
-def test_the_incumbent_shares_the_task_identity_of_the_candidates(
-        monkeypatch, tmp_path):
-    """Same contract, artifact scope and evaluation context -- otherwise the
-    records are incomparable and ranking them means nothing."""
-    _, sink = _run_with_incumbent(monkeypatch, tmp_path)
-    records = _capture_records(sink)
-    obs = _incumbent_records(records)[0]["contract_record"]
-    cand = next(r["contract_record"] for r in _of(records, "candidate_evaluation")
-                if r.get("contract_record") and r["role"] != "incumbent")
-    for field in ("contract_id", "contract_version", "artifact_scope",
-                  "evaluation_context_hash"):
-        assert obs[field] == cand[field], field
-    assert obs["candidate_content_hash"] != cand["candidate_content_hash"]
-
-
-def test_the_incumbent_is_in_the_live_pool_and_holds_an_exact_tie(
-        monkeypatch, tmp_path):
-    """Every rival scores the same energy: the exact bytes stand."""
-    result, sink = _run_with_incumbent(monkeypatch, tmp_path, energies={})
-    records = _capture_records(sink)
-    obs = _incumbent_records(records)[0]
-    summary = _of(records, "selection_summary")[0]
-    assert obs["code_sha256"] in summary["pool"]
-    assert result["code"] == INCUMBENT
-    assert result["phase_solved"] == "incumbent"
-    assert result["passed"] is True
-    assert summary["service_returned_candidate_hash"] == obs["code_sha256"]
-    assert result["evidence_record"]["candidate_content_hash"] == obs["code_sha256"]
-
-
-def test_a_candidate_the_lens_ranks_higher_replaces_the_incumbent(
-        monkeypatch, tmp_path):
-    """Ranked like any candidate: lower energy wins, whoever wrote it."""
-    result, _ = _run_with_incumbent(monkeypatch, tmp_path,
-                                    energies={INCUMBENT: 5.0, CAP_ONE: 0.5})
-    assert result["code"] == CAP_ONE
-    assert result["phase_solved"] == "phase1"
-
-
-def test_the_incumbent_ranks_first_when_the_lens_prefers_it(
-        monkeypatch, tmp_path):
-    result, _ = _run_with_incumbent(monkeypatch, tmp_path,
-                                    energies={INCUMBENT: 0.2})
-    assert result["code"] == INCUMBENT
-    assert result["phase_solved"] == "incumbent"
-
-
-def test_capture_off_leaves_the_live_path_byte_identical(monkeypatch, tmp_path):
-    """Default behaviour must not depend on the diagnostic being on."""
-    off, _ = _run_with_incumbent(monkeypatch, tmp_path, capture=False,
-                                 task_id="inc-cmp")
-    on, sink = _run_with_incumbent(monkeypatch, tmp_path, task_id="inc-cmp")
-
-    def comparable(r):
-        return {k: v for k, v in r.items()
-                if k not in ("total_time_ms", "events", "consensus")}
-
-    assert comparable(off) == comparable(on)
-    assert [(e.get("stage"), e.get("detail")) for e in off["events"]] == \
-        [(e.get("stage"), e.get("detail")) for e in on["events"]]
-
-
-def test_capture_off_still_checks_the_incumbent(monkeypatch, tmp_path):
-    """The incumbent is live: the diagnostic being off changes nothing
-    about it, and still writes nothing."""
-    calls = []
-    real = candidate_cases._evaluate_candidate
-
-    def evaluate(fp, code, *a, **k):
-        calls.append(code)
-        return real(fp, code, *a, **k)
-    monkeypatch.setattr(v3pipeline, "_evaluate_candidate", evaluate)
-    monkeypatch.setattr(run_steps, "_evaluate_candidate", evaluate)
-    _run_with_incumbent(monkeypatch, tmp_path, capture=False)
-    assert INCUMBENT in calls
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_the_three_roles_stay_distinct(monkeypatch, tmp_path):
-    """Incumbent, phase-zero probe and generated alternatives are three
-    different artifacts and three different names."""
-    _, sink = _run_with_incumbent(monkeypatch, tmp_path)
-    records = _of(_capture_records(sink), "candidate_evaluation")
-    by_role = {role: {r["code_sha256"] for r in records if r["role"] == role}
-               for role in ("incumbent", "candidate_zero", "generated")}
-    assert all(by_role.values()), by_role
-    assert not (by_role["incumbent"] & by_role["candidate_zero"])
-    assert not (by_role["incumbent"] & by_role["generated"])
-    assert not (by_role["candidate_zero"] & by_role["generated"])
 
 
 def test_no_new_field_reaches_any_public_surface():

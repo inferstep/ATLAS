@@ -6,19 +6,15 @@ answered with its error defaults (energy 0.0, normalized 0.5, gx 0.5), and
 the candidate entered selection carrying the LOWEST energy in the pool: the
 min-energy selector reads 0.0 as the best code it has ever seen.
 
-The Lens now reports that as a typed failure. This file pins what V3 does
-with it: the candidate keeps its identity and its sandbox result, carries
-the failure on its record, is ranked after every scored candidate, and can
-only be delivered as the last verified candidate standing, saying so.
+The Lens now reports that as a typed failure. This file pins what the lens
+client of V3 does with it: the answer has no energy and carries the failure.
 """
 
-import base64
 import io
 import json
 import sys
 import urllib.error
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -26,15 +22,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
-import adapters
-import pipeline as v3pipeline
-import pool_capture
 import scoring
-from stages.cxgx_gate import FLOOR_TIER, K_FLOOR
 
 # Candidate bytes. The marker decides what the fake Lens answers.
 SCORED_A = "def a():  # ENERGY=3.0\n    return 1\n"
-SCORED_B = "def b():  # ENERGY=7.0\n    return 2\n"
 LONG = "def long_one():  # TOO-LONG\n    return 3\n"
 
 CAPACITY_FAILURE = {
@@ -210,182 +201,3 @@ def test_a_model_server_fault_is_the_lens_being_unavailable(monkeypatch, kind):
     with pytest.raises(scoring.LensUnavailable):
         scoring.score_candidate_per_step(SCORED_A)
 
-
-# --- the pipeline -------------------------------------------------------------------------
-
-class FakeLLM:
-    def __init__(self, progress_callback=None, thinking=False):
-        pass
-
-    def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        return "<think>still thinking", 3, 1.0
-
-
-class ProbeLLM(FakeLLM):
-    """The probe itself is the long candidate."""
-
-    def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        return f"```python\n{LONG}```", 3, 1.0
-
-
-class FakeEmbed:
-    def __call__(self, text):
-        return []
-
-
-def _service(monkeypatch, plan_codes, llm_cls=FakeLLM):
-    monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
-    monkeypatch.setenv("ATLAS_V3_TIMEOUT", "3600")
-    monkeypatch.setattr(adapters, "LLMAdapter", llm_cls)
-    monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
-    monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    service = v3pipeline.V3PipelineService()
-    service.plan_search = SimpleNamespace(
-        generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=list(plan_codes), total_tokens=0))
-    service.pr_cot = SimpleNamespace(
-        repair=lambda problem, code, error, llm_call, task_id:
-            SimpleNamespace(repairs=[], total_tokens=0))
-    service.refinement_loop = SimpleNamespace(
-        run=lambda **kw: SimpleNamespace(solved=False, total_tokens=0,
-                                         total_iterations=1, winning_code=""))
-    return service
-
-
-def _events(result, stage):
-    return [e for e in result["events"] if e["stage"] == stage]
-
-
-def test_an_unscored_candidate_never_beats_a_scored_one(monkeypatch):
-    """Two candidates that pass the parse check, one unscored: the scored one wins."""
-    _install_fake_lens(monkeypatch)
-    service = _service(monkeypatch, [LONG, SCORED_A])
-    result = service.run("sum two ints", task_id="unscored-1")
-
-    assert result["passed"] is True
-    assert result["code"] == SCORED_A
-    selected = _events(result, "selected")[0]["data"]
-    assert selected["energy"] == 3.0
-    assert selected["lens_scored"] is True
-    assert result["winning_score"] == 0.3
-
-    unscored = _events(result, "lens_unscored")
-    assert len(unscored) == 1
-    data = unscored[0]["data"]
-    assert data["kind"] == "embed_capacity"
-    assert data["input_tokens"] == 2055
-    assert data["capacity_tokens"] == 2048
-
-
-def test_the_r4_lens_answer_shape_no_longer_wins_selection(monkeypatch):
-    """The exact defaults the r4 Lens answered with, through the real client."""
-    _install_fake_lens(monkeypatch, shape="untyped")
-    service = _service(monkeypatch, [LONG, SCORED_A, SCORED_B])
-    result = service.run("sum two ints", task_id="unscored-r4")
-
-    assert result["code"] == SCORED_A
-    assert _events(result, "selected")[0]["data"]["energy"] == 3.0
-
-
-def test_unscored_candidates_rank_after_every_scored_candidate(monkeypatch):
-    _install_fake_lens(monkeypatch)
-    service = _service(monkeypatch, [LONG, SCORED_B, SCORED_A])
-    result = service.run("sum two ints", task_id="unscored-order")
-
-    order = [e["data"]["index"] for e in _events(result, "sandbox_pass")]
-    # Generated in order LONG=0, B=1, A=2; verified easiest-first with the
-    # unscored candidate last.
-    assert order == [2, 1, 0]
-    assert result["code"] == SCORED_A
-
-
-def test_the_only_verified_candidate_is_delivered_and_says_it_is_unscored(monkeypatch):
-    _install_fake_lens(monkeypatch)
-    service = _service(monkeypatch, [LONG])
-    result = service.run("sum two ints", task_id="unscored-only")
-
-    assert result["passed"] is True
-    assert result["code"] == LONG
-    selected = _events(result, "selected")[0]["data"]
-    assert selected["lens_scored"] is False
-    assert selected["energy"] is None
-    assert selected["lens_failure"]["kind"] == "embed_capacity"
-    assert result["winning_score"] is None
-
-
-def test_an_unscored_probe_allocates_the_floor_and_says_why(monkeypatch):
-    _install_fake_lens(monkeypatch)
-    # The probe is LONG (unscored). It passes the parse check, and no run
-    # closes on a parse check, so allocation must run.
-    service = _service(monkeypatch, [SCORED_A], llm_cls=ProbeLLM)
-    result = service.run("sum two ints", task_id="unscored-probe")
-
-    scored = _events(result, "probe_scored")[0]["data"]
-    assert scored["scored"] is False
-    assert scored["failure"]["kind"] == "embed_capacity"
-    assert scored["gx_available"] is False
-    alloc = _events(result, "phase2_allocated")[0]["data"]
-    assert alloc["reason"] == "unscored"
-    assert alloc["tier"] == FLOOR_TIER
-    assert alloc["k"] == K_FLOOR
-
-
-def test_the_pool_record_carries_the_failure(monkeypatch, tmp_path):
-    _install_fake_lens(monkeypatch)
-    sink = tmp_path / "pool.jsonl"
-    monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
-    service = _service(monkeypatch, [LONG, SCORED_A])
-    service.run("sum two ints", task_id="unscored-pool",
-                file_path="/workspace/e2e/solve.py")
-
-    by_code = {}
-    for line in sink.read_text().splitlines():
-        rec = json.loads(line)
-        if rec.get("type") == "candidate_evaluation" and rec.get("role") == "generated":
-            by_code[base64.b64decode(rec["code_b64"]).decode()] = rec
-    assert by_code[SCORED_A]["lens"]["energy"] == 3.0
-    assert by_code[SCORED_A]["lens"]["failure"] is None
-    long_lens = by_code[LONG]["lens"]
-    assert long_lens["energy"] is None
-    assert long_lens["energy_calibrated"] is False
-    assert long_lens["failure"]["kind"] == "embed_capacity"
-    assert long_lens["failure"]["input_tokens"] == 2055
-
-
-# --- the lens goes down during a run ------------------------------------------------------
-
-def _lens_down_after(monkeypatch, n_answers):
-    """A lens that answers `n_answers` calls, then stops answering."""
-    calls = {"n": 0}
-
-    def fake_urlopen(req, timeout=None):
-        calls["n"] += 1
-        if calls["n"] > n_answers:
-            raise urllib.error.URLError("connection refused")
-        text = json.loads(req.data.decode())["text"]
-        url = req.full_url
-        payload = (_gx_score_payload(text, "typed") if url.endswith("/gx-score")
-                   else _per_step_payload(text, "typed"))
-        return _Response(json.dumps(payload).encode())
-    monkeypatch.setattr(scoring.urllib.request, "urlopen", fake_urlopen)
-
-
-def test_a_lens_that_stops_answering_stops_the_run(monkeypatch):
-    """The generation stage catches its own failures broadly; a lens that
-    cannot score must not be swallowed there and ranked around. The run
-    stops, and the caller learns why."""
-    _lens_down_after(monkeypatch, 0)
-    service = _service(monkeypatch, [SCORED_A, SCORED_B])
-    with pytest.raises(scoring.LensUnavailable) as err:
-        service.run("sum two ints", task_id="lens-down-probe")
-    assert "lens_unreachable" in err.value.reason
-
-
-def test_a_lens_that_fails_mid_generation_is_not_swallowed(monkeypatch):
-    """The probe is scored (one gx-score call), then the lens goes down while
-    the generated candidates are scored inside the PlanSearch stage, whose
-    handler catches Exception."""
-    _lens_down_after(monkeypatch, 1)
-    service = _service(monkeypatch, [SCORED_A, SCORED_B], llm_cls=ProbeLLM)
-    with pytest.raises(scoring.LensUnavailable):
-        service.run("sum two ints", task_id="lens-down-mid")

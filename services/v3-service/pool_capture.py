@@ -460,9 +460,7 @@ def _capture_pool_member(capture: "_PoolCapture", candidate, probe_code: str) ->
     diagnostic exists to make.
     """
     capture.note_candidate(
-        role=("incumbent" if candidate.get("incumbent")
-              else "candidate_zero" if probe_code and candidate.get("index") == 0
-              else "generated"),
+        role="candidate_zero" if probe_code and candidate.get("index") == 0 else "generated",
         index=candidate.get("index"), code=candidate.get("code") or "",
         accepted=bool(candidate.get("passed")),
         record=candidate.get("contract_record"), phase="sandbox",
