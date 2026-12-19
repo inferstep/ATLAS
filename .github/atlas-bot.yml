@@ -79,7 +79,6 @@ pull_requests:
     services/v3-service/stages/plan_search.py: a prompt of v3-service
     services/v3-service/stages/pr_cot.py: a prompt of v3-service
     services/v3-service/stages/refinement_loop.py: a prompt of v3-service
-    services/v3-service/stages/self_test_gen.py: a prompt of v3-service
 
 # Path prefix -> area label, for pull requests. A file can match several.
 areas:

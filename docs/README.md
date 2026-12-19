@@ -39,8 +39,6 @@ Task-oriented index for everything under `docs/`. The
   [adding your own model](guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
 - [OPERATIONS.md](guides/OPERATIONS.md) — health, logs, runbooks, upgrade,
   rollback, backup/restore.
-- [PUBLISHING.md](project/PUBLISHING.md) — share trained Lens / ASA artifacts
-  (HuggingFace upload + registry PR).
 
 ### Integrate with ATLAS
 
@@ -130,7 +128,7 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 ## Core terms (one line each)
 
 - **Direct agent / outer loop** — the Go proxy's tool-calling loop. A model
-  needs a lens bundle first, which `atlas lens build` makes
+  needs a lens bundle first
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0011](adr/0011-the-lens-is-required.md)).
 - **V3 pipeline / inner layer** — multi-candidate generation, scoring,
   sandbox verification, and repair for non-trivial files
@@ -144,7 +142,7 @@ the [repository map](#repository-map) if you're looking for code rather than doc
   model's own embeddings; per-model trained bundle
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md)).
 - **ASA** — activation-steering control vector nudging tool selection;
-  per-model, always on wherever a vector is installed ([CLI.md](reference/CLI.md), [PUBLISHING.md](project/PUBLISHING.md)).
+  per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Sandbox** — isolated multi-language execution used for verification
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [API.md](reference/API.md)).
 - **GBNF grammar enforcement** — token-level constrained decoding that strongly
@@ -170,7 +168,7 @@ In order, each building on the last:
 11. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
 12. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
 13. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
-    [RELEASE.md](project/RELEASE.md), [PUBLISHING.md](project/PUBLISHING.md),
+    [RELEASE.md](project/RELEASE.md),
     [CONTAINER_PACKAGING.md](project/CONTAINER_PACKAGING.md) — working on it
 15. [../CHANGELOG.md](../CHANGELOG.md) — how it got here
 
@@ -185,8 +183,7 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 |---|---|---|
 | `services/` | The services of the stack, one folder each. `proxy/` is the Go agent loop: `/v1/agent`, grammar-constrained tool calls, gates, V3 routing, OpenAI passthrough; its files are named by subject (`loop_`, `model_`, `tool_`, `gates_`, `candidate_`, `delivery_`, `evidence_` and the like). `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `sandbox/` is isolated multi-language code execution and shell, with workspace containment. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling. `geometric-lens/` scores candidates (C(x)/G(x)) and builds the ASA control vector | [services/proxy/README.md](../services/proxy/README.md), [asa_calibration/README.md](../services/geometric-lens/asa_calibration/README.md) |
 | `clients/` | The clients of the stack, one folder each. `tui/` is the Bubbletea terminal client, the canonical chat front-end, which consumes the proxy's SSE streams. `extensions/` holds the IDE clients over the proxy HTTP API: `extensions/vscode/` is the VS Code extension (chat sidebar, permission flow, diff review) and `extensions/jetbrains/` the JetBrains plugin (chat and permission cards in the tool window, diff review for predicted and applied file changes, the workspace-mismatch checks, a proxy status bar, model/V3 progress, notifications, actions and settings with the token in the IDE credential store; verified by Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand) | [clients/extensions/vscode/README.md](../clients/extensions/vscode/README.md), [clients/extensions/jetbrains/README.md](../clients/extensions/jetbrains/README.md) |
-| `atlas/` | Python CLI package: `atlas` subcommand dispatch (init, doctor, tier, model, onboard, lens, asa, publish, bench, compose, upgrade, rollback, diagnostics, artifact, config). It is the product's own package and stays at the root, where `pyproject.toml` builds it. `atlas/bench/` is the user-facing `atlas bench` command | [atlas/bench/README.md](../atlas/bench/README.md) |
-| `benchmark/` | Created at runtime, not tracked — dataset caches and run results. The runner/harness code is `atlas/bench/` | — |
+| `atlas/` | Python CLI package: `atlas` subcommand dispatch (init, doctor, tier, model, onboard, compose, upgrade, rollback, diagnostics, config). It is the product's own package and stays at the root, where `pyproject.toml` builds it | — |
 | `deploy/` | How the stack is deployed: `compose/` holds the Docker Compose overlays (rocm, vulkan, cpu, macos) layered on the root `docker-compose.yml`, and the dev-mode override example; `k3s/` holds the K3s manifest templates rendered from `atlas.conf` via envsubst | — |
 | `scripts/` | Install, deploy, K3s, and CI/release automation; `scripts/eval/` is the maintainers' evaluation | [scripts/eval/README.md](../scripts/eval/README.md) |
 | `.github/` | CI workflows, `CODEOWNERS`, `dependabot.yml`, `allowed_signers` for signed release tags, issue templates, and the community files GitHub reads: the contributor guide (`CONTRIBUTING.md`), the governance page (`GOVERNANCE.md`), the code of conduct and the security policy (`SECURITY.md`) | — |

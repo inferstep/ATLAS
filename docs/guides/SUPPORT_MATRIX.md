@@ -55,28 +55,17 @@ The published model-server images for amd64 need a processor with AVX2 (and with
 
 ## Models (registry)
 
-`lens=supported` means published weights exist; **calibrated** requires
-per-model `cx_normalization.json` + `gx_thresholds.json` (see
-`atlas lens check`). Quality-validation status is what `atlas lens check`
-reports against the installed bundle.
+The registry holds the model files only. It has no record of lens or steering
+artifacts, and ATLAS has no command that downloads or builds them.
 
-| Registry ID | Level | Lens | ASA | Notes |
-|---|---|---|---|---|
-| Qwen3.5-9B-Q6_K | Supported | supported (uncalibrated legacy bundle) | supported (A/B-validated May 2026) | Reference model; hash-pinned public download |
-| gemma-4-12b-it-Q4_K_M | Preview | supported, uncalibrated: the published bundle is the legacy uncalibrated one (`lens_status` and `lens_calibrated` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)); re-publishing a calibrated bundle is a maintainer decision | Unverified (`asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py)) — vector built, published and hash-pinned; `atlas model install-artifacts` writes its `.model` marker. Steering is off unless `ATLAS_CONTROL_VECTOR` names the vector. Built from prompts that named the tool `ast_edit` (now `structural_edit`; [build_cvector_prompts.py](../../services/geometric-lens/asa_calibration/build_cvector_prompts.py)). Not Supported: no benefit is measured (see § Feature paths — ASA steering) | Default of the medium tier (`atlas init` and the one-command install). Hash-pinned public download; artifacts hash-pinned |
-| Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | no-artifacts: the lens loads a bundle only for the exact model, so each quant needs its own (`atlas bench`, then `atlas lens build --from-results`) | unverified (the Q6_K vector) | Hash-pinned public downloads |
-| Qwen3.5-7B / 14B / 32B | Preview | no-artifacts | no-artifacts | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url`. The endpoint needs no lens bundle; the optional lens needs one (`atlas lens build`) |
-| Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build`, which needs the research build of llama-server (NVIDIA only; `--build-arg HIDDEN_STATES_PATCH=1`) | The endpoint needs no lens bundle. The optional lens needs one; `atlas bench` runs without one, to build it. See § Model contract |
-| Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | frozen reference | — | Historical benchmark reference only; not a runtime registry entry |
-
-### Lens bundle provenance
-
-Every bundle activated by `atlas lens build` auto-writes `provenance.json`:
-backbone + dim + quant + layer, dataset, training commit,
-hyperparameters, seed, train/val split, validation metrics,
-normalization + thresholds, creation time, and SHA-256 of every artifact
-file. The gemma reference bundle
-carries a complete manifest (val AUC 0.73, all seven files hashed).
+| Registry ID | Level | Notes |
+|---|---|---|
+| Qwen3.5-9B-Q6_K | Supported | Reference model; hash-pinned public download |
+| gemma-4-12b-it-Q4_K_M | Preview | Default of the medium tier (`atlas init` and the one-command install). Hash-pinned public download |
+| Qwen3.5-9B-Q4_K_M / Q8_0 | Preview | Hash-pinned public downloads |
+| Qwen3.5-7B / 14B / 32B | Preview | No download source: unsloth has no public GGUF repo of these sizes; a file of your own installs with `atlas model install --url` |
+| Bring-your-own GGUF | Preview | See § Model contract |
+| Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | Historical benchmark reference only; not a runtime registry entry |
 
 ### Model contract
 
@@ -86,9 +75,8 @@ rule for a model name. The endpoint needs no lens bundle
 ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The optional lens
 loads only the model's own bundle (identity-checked, dimension-checked
 at load; mismatched bundles are rejected and the lens reports itself
-disabled). The ASA vector is marker-gated at llama-server startup. The
-lens gets a bundle from a registry entry with published artifacts or
-from a local build (`atlas bench`, then `atlas lens build`). Release 3.x
+disabled). The ASA vector is marker-gated at llama-server startup.
+ATLAS has no command that downloads or builds a lens bundle. Release 3.x
 ran an agent loop that needed the lens bundle for each request
 ([ADR 0011](../adr/0011-the-lens-is-required.md)).
 
@@ -118,7 +106,7 @@ sandbox. For its languages, see the
 | Direct agent of release 3.x (tools, permissions, sandbox verify) | Removed | Release 4.0 does not install it. The coding client owns the tools ([ADR 0015](../adr/0015-the-agent-loop-is-deleted.md)) |
 | V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
 | Lens C(x)/G(x) scoring | Supported (contract) / per-model calibration required for interventions | Identity + dim checks enforced; calibration status surfaced everywhere |
-| ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). Supported on Qwen3.5-9B-Q6_K; unverified on gemma | Each model's status is its `asa_status` in [atlas/commands/model_registry.py](../../atlas/commands/model_registry.py). On gemma, no benefit is measured, and whole-task outcomes were not measured |
+| ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
 | Call-graph reasoning (#39) | Preview | A part of V3 candidate selection (`ATLAS_CANDIDATES`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
 | Benchmark/ablation stack (`ATLAS_V3_*`, lens feedback) | Research-only | Never read by the product runtime (contract-tested) |
 | IDE integration (VS Code and JetBrains) | Preview. The builds have no chat until the harness of release 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |

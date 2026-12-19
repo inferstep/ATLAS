@@ -1,28 +1,8 @@
-"""atlas model registry — known models + their lens artifact status
-(PC-056, hardened in PC-056.1).
-
-Single source of truth for "which models can ATLAS run end-to-end?"
+"""atlas model registry — the known models (PC-056, hardened in PC-056.1).
 
 This module owns the model registry. It exposes the stable public API
 (`for_tier`, `tier_for_model`, the Model record's name-compat fields)
-that tier callers depend on, extending each entry with
-download metadata + the critical `lens_status` field that captures the
-key truth surfaced during PC-056 scoping:
-
-    Most "supported" tier presets in PC-055 are aspirational. Only the
-    9B Q6_K model has actual Lens artifacts (metric tensor + embeddings).
-    Other entries can be downloaded as raw GGUFs but G(x) silently
-    no-ops on them — half of what makes ATLAS *ATLAS* is missing.
-
-`lens_status` makes that visible. The CLI surfaces it; doctor warns on
-overshoot; users who want a no-artifacts model must pass `--no-lens`.
-
-Bringing more models to `lens_status: supported` is the work of
-PC-058 (`atlas lens build`). PC-057 (`atlas lens check`) is the cheap
-pre-flight that says "is this model Lens-compatible at all?" before
-you invest hours in PC-058's training pipeline. PC-059 / PC-060 are
-the contribution flow that takes locally-trained artifacts and
-publishes them back to the registry.
+that tier callers depend on, and each entry has its download metadata.
 
 Schema notes:
 - `download_url` is None for gated/missing upstreams. CLI must check
@@ -34,28 +14,7 @@ Schema notes:
 - `sha256` is the HuggingFace `x-linked-etag` value (the content-addressed
   storage hash) where available. **PC-056.1: actually verified during
   install** (was print-only in PC-056). Verifies download integrity,
-  not provenance. Stronger provenance verification is PC-060 territory.
-- `lens_status` values:
-    "supported"   — model-specific Lens weights are published and
-                    downloadable for this exact model
-    "no-artifacts" — model exists but Lens won't score it (no tensor
-                    trained at all)
-    "unverified"  — has artifacts that should structurally apply (e.g.,
-                    different quant of the same model family) but the
-                    exact combination hasn't been validated
-- `lens_artifact_dir` (PC-056.1): Optional override for where this
-  model's Lens artifacts live. None = use the global
-  ATLAS_LENS_MODELS dir (current single-model layout). When PC-058's
-  per-model training pipeline lands, each entry will populate this
-  with `services/geometric-lens/geometric_lens/models/<model_name>/` or similar.
-- `lens_artifact_files` (PC-056.1): list of files that must exist in
-  the artifact dir for `lens_status: supported` to be honest. Doctor's
-  tier_match cross-checks this — if a model claims supported but
-  artifacts are missing, that's a config drift that should warn.
-- `lens_calibrated`: distinguishes current bundles containing per-model
-  C(x) normalization and G(x) operating thresholds from legacy weight
-  bundles. A legacy supported bundle remains downloadable, but runtime
-  interventions stay disabled until it is rebuilt and republished.
+  not provenance.
 
 PC-056.1 install hardening (relative to PC-056):
 - SHA256 enforced at download time (delete file + exit 1 on mismatch)
@@ -66,10 +25,8 @@ PC-056.1 install hardening (relative to PC-056):
 
 import hashlib
 import os
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional
-
-from atlas import compose as compose_config
 
 
 @dataclass(frozen=True)
@@ -80,11 +37,6 @@ class Model:
     model_file: str                # gguf filename — matches ATLAS_MODEL_FILE
     model_display: str             # human-friendly UI name
     model_size_gb: float           # on-disk size — informs disk-space messaging
-    lens_status: str               # 'supported' | 'no-artifacts' | 'unverified'
-    # True only when the published bundle includes current per-model C(x)
-    # normalization and G(x) operating thresholds. `lens_status=supported`
-    # means weights are available; this flag distinguishes legacy bundles.
-    lens_calibrated: bool = False
     download_url: Optional[str] = None   # None = no known URL at all
     sha256: Optional[str] = None         # content hash (HF x-linked-etag) when known
     license: Optional[str] = None        # SPDX-ish identifier (Apache-2.0, etc.)
@@ -93,62 +45,6 @@ class Model:
     # so authenticated users can install; sha256 will typically be None
     # for these since we can't HEAD them anonymously to capture it.
     requires_hf_token: bool = False
-    # PC-056.1: where this model's Lens artifacts live. None = use the
-    # global ATLAS_LENS_MODELS dir (current single-model layout). PC-058
-    # per-model training will populate this with model-specific subdirs.
-    lens_artifact_dir: Optional[str] = None
-    # PC-056.1: files that must exist in the artifact dir for the
-    # `supported` claim to be honest.
-    lens_artifact_files: List[str] = field(default_factory=list)
-    # Per-file SHA-256 of the published lens artifacts, keyed by filename.
-    # Lens .pt files are torch checkpoints — a tampered download would be
-    # deserialized on the lens container, so the installer verifies any
-    # file that has an entry here and reports unverified ones. Populate
-    # from HF's x-linked-etag (LFS objects) or sha256sum of the upload.
-    lens_artifact_sha256: Dict[str, str] = field(default_factory=dict)
-    # PC-214: HuggingFace repo holding this model's published lens
-    # artifacts (`atlas lens publish` destination). None = unpublished;
-    # consumers download per the HF repo's model card.
-    lens_hf_repo: Optional[str] = None
-    # Base URL where the lens_artifact_files live for download. The
-    # installer appends each filename to this base. None = no auto-
-    # download path; user has to train locally via `atlas lens build`
-    # or fetch manually. Used by `atlas model install` to pull lens
-    # weights after the gguf so a fresh install gets a complete
-    # working stack without follow-up steps.
-    lens_artifact_url_base: Optional[str] = None
-    # PC-061: ASA control vector tracking. Mirrors the lens_* shape
-    # because the per-model coupling problem is identical (a vector
-    # trained on Qwen residuals won't steer Llama correctly).
-    #
-    # asa_status values:
-    #   "supported"    — vector exists + an A/B measurement on this base
-    #                    showed its effect
-    #   "no-artifacts" — no vector trained yet
-    #   "unverified"   — a vector exists for this base (or a quant of the
-    #                    same family) but its effect is not measured
-    #
-    # The status labels evidence; it does not switch steering. Steering is
-    # always on: install-artifacts writes the model marker for a
-    # "supported" or "unverified" vector, and the entrypoint loads any
-    # vector marked for the served model.
-    asa_status: str = "no-artifacts"
-    # Files that must exist for the asa_status claim to be honest. Today
-    # this is just `ast_edit_steering.gguf`; the list keeps the door
-    # open for multi-vector setups (per-layer banks) without a schema
-    # change.
-    asa_artifact_files: List[str] = field(default_factory=list)
-    # Per-file SHA-256 of the published ASA artifacts — same contract as
-    # lens_artifact_sha256.
-    asa_artifact_sha256: Dict[str, str] = field(default_factory=dict)
-    # PC-214: HuggingFace repo holding this model's published ASA vector.
-    asa_hf_repo: Optional[str] = None
-    # Base URL where the asa_artifact_files live for download. Same
-    # contract as lens_artifact_url_base — installer appends each
-    # filename and downloads to models_dir (NOT lens dir; ASA vectors
-    # are loaded by llama-server via --control-vector-scaled, paths
-    # are relative to the model gguf).
-    asa_artifact_url_base: Optional[str] = None
     notes: str = ""
 
     def env_vars(self) -> Dict[str, str]:
@@ -162,7 +58,7 @@ class Model:
     def can_install(self) -> bool:
         """True when we have *some* URL to attempt. Gated upstreams will
         still 401 without HF_TOKEN — that's a separate gate at runtime
-        (`requires_hf_token` + `_hf_token()` check), not a registry
+        (`requires_hf_token` + `hf_token()` check), not a registry
         property. Returns False only for entries with no URL at all
         (e.g., a model whose upstream has been deleted)."""
         return self.download_url is not None
@@ -179,30 +75,12 @@ def _unsloth_qwen35_9b_url(file: str) -> str:
             f"{_UNSLOTH_QWEN35_9B_COMMIT}/{file}")
 
 
-# Files that every published Lens bundle has.
-COST_FIELD_FILE = "cost_field.pt"
-MODEL_IDENTITY_FILE = "model_identity.json"
-
-
 # Single source of truth. The entries are in tier order (cpu → xlarge). In a
-# tier the default comes first, because for_tier() takes the first
-# Lens-supported entry of the tier.
+# tier the default comes first, because for_tier() takes the first entry of
+# the tier.
 #
-# Truthful state today:
-#   - gemma-4-12b-it-Q4_K_M: Lens supported with the uncalibrated legacy bundle; the default of the medium tier.
-#   - 9B Q6_K: SUPPORTED. Public unsloth/Qwen3.5-9B-GGUF, trained metric
-#     tensor + embeddings in services/geometric-lens/geometric_lens/models/.
-#   - 9B Q4_K_M / Q8_0: NO-ARTIFACTS. Same model family as Q6_K, but the
-#     lens loads a bundle only for the model it was built for (same model
-#     name and embedding size: identity_matches in
-#     geometric_lens/identity.py), so the Q6_K bundle does not load for
-#     them. Each quant needs its own bundle: `atlas bench`, then
-#     `atlas lens build --from-results`.
-#   - 7B / 14B / 32B: NO-ARTIFACTS, and no download source: unsloth has
-#     no public GGUF repo of these sizes. Listed so users know what's
-#     missing.
-#
-# Adding more models / variants = a PC-058 build run + PC-059 PR.
+# 7B / 14B / 32B have no download source: unsloth has no public GGUF repo of
+# these sizes. Listed so users know what's missing.
 REGISTRY: List[Model] = [
     Model(
         name="Qwen3.5-7B-Q4_K_M",
@@ -210,16 +88,11 @@ REGISTRY: List[Model] = [
         model_file="Qwen3.5-7B-Q4_K_M.gguf",
         model_display="Qwen3.5 7B (Q4_K_M)",
         model_size_gb=4.4,
-        lens_status="no-artifacts",
         download_url=None,
         sha256=None,
         license="Apache-2.0",
         notes="unsloth has no public repo unsloth/Qwen3.5-7B-GGUF, so "
-              "ATLAS has no download source for this model. There are no "
-              "Lens artifacts for this model: the lens cannot score it, "
-              "so ATLAS stops agent work on it until you build a bundle "
-              "(install with --no-lens, then `atlas bench` and "
-              "`atlas lens build --from-results`).",
+              "ATLAS has no download source for this model.",
     ),
     # The default of the medium tier, and the model file of the 4.0
     # measurements (docs/reports/4.0/model-file-selection.md).
@@ -229,11 +102,6 @@ REGISTRY: List[Model] = [
         model_file="gemma-4-12b-it-Q4_K_M.gguf",
         model_display="gemma-4-12b-it-Q4_K_M",
         model_size_gb=6.63,
-        # Published before cx_normalization.json/gx_thresholds.json became
-        # required. Keep the model-specific weights downloadable while the
-        # separate calibration flag prevents a production-ready claim.
-        lens_status="supported",
-        lens_calibrated=False,
         # Selected by docs/reports/4.0/model-file-selection.md; size and
         # etag checked 2026-12-13.
         download_url=(
@@ -244,43 +112,7 @@ REGISTRY: List[Model] = [
         sha256="0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42",
         # Gemma 4 is Apache-2.0: https://ai.google.dev/gemma/docs/gemma_4_license
         license="Apache-2.0",
-        lens_artifact_files=[COST_FIELD_FILE, "cost_field.safetensors", "gx_xgboost.json", "gx_weights.json", MODEL_IDENTITY_FILE],
-        lens_hf_repo="itigges22/atlas-lens-gemma4-12b",
-        lens_artifact_url_base=(
-            "https://huggingface.co/itigges22/atlas-lens-gemma4-12b/"
-            "resolve/main/"
-        ),
-        # x-linked-etag of the HF LFS objects; gx_xgboost.json is a small
-        # non-LFS file, so its hash is sha256sum of the published bytes.
-        # Captured 2026-07-02; update on re-publish.
-        lens_artifact_sha256={
-            COST_FIELD_FILE: "82b2d960b71b84a90ecc69189c67bc72a9b7cbc5c79b7b207dcaf2634b0af509",
-            "cost_field.safetensors": "d1ce645da3e3453505c6e31a5d055f5dd1d27da030a713fc79be6f148b3b4324",
-            "gx_weights.json": "343805ed5eec909fa21456f553382d7c5a7eeacd71cd99e7622d2db557770ed8",
-            "gx_xgboost.json": "5fc13d9054616e789244391df6f1264c7547bc330f938aaf9799c12263e77d8d",
-            MODEL_IDENTITY_FILE: "e08d6c596b3f8354e0c7ef5e5b8fe1d5b683f1fd367156ded68861b787737105",
-        },
-        notes="Added via `atlas lens publish` — legacy uncalibrated artifacts "
-              "(3840-dim) at https://huggingface.co/itigges22/atlas-lens-gemma4-12b. "
-              "The download is pinned to the selected upload.",
-        # Unverified: built from contrast prompts that named the tool
-        # ast_edit (now structural_edit) and never A/B measured on gemma.
-        # It is installed and active all the same (steering is always on);
-        # the label says only what has been shown. Rebuild with `atlas asa
-        # build`, measure, then promote.
-        asa_status="unverified",
-        asa_artifact_files=["ast_edit_steering.gguf"],
-        asa_hf_repo="itigges22/atlas-asa-gemma4-12b",
-        asa_artifact_url_base=(
-            "https://huggingface.co/itigges22/atlas-asa-gemma4-12b/"
-            "resolve/main/"
-        ),
-        # sha256sum of the published vector — verified byte-identical to
-        # the locally built models/ast_edit_steering.gguf (gemma4,
-        # layer 36). Captured 2026-07-02; update on re-publish.
-        asa_artifact_sha256={
-            "ast_edit_steering.gguf": "fbcfd8af85980c21fd0eb7d37c5627b027008934ad6c626b99eabf6e5587bb46",
-        },
+        notes="The download is pinned to the selected upload.",
     ),
     Model(
         name="Qwen3.5-9B-Q4_K_M",
@@ -289,23 +121,10 @@ REGISTRY: List[Model] = [
         model_display="Qwen3.5 9B (Q4_K_M)",
         # PC-056.1 verified 2026-05-01: Content-Length = 5680522464 bytes.
         model_size_gb=5.29,
-        lens_status="no-artifacts",
         download_url=_unsloth_qwen35_9b_url("Qwen3.5-9B-Q4_K_M.gguf"),
         sha256="03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
         license="Apache-2.0",
-        # PC-061: same-family ASA vector as Q6_K should structurally apply
-        # (residual basis preserved across quants of the same model), but
-        # not validated for this exact combo. Same logic as lens_status.
-        asa_status="unverified",
-        asa_artifact_files=["ast_edit_steering.gguf"],
-        notes="Smaller-than-Q6 9B variant. No Lens artifacts for this "
-              "exact quant: the lens loads a bundle only for the model "
-              "it was built for, so the Q6_K bundle does not load here. "
-              "Until this quant has its own bundle, the lens cannot score "
-              "it, and ATLAS stops agent work on it and says why. Build "
-              "one: install with --no-lens, then run `atlas bench` and "
-              "`atlas lens build --from-results`. The steering vector is "
-              "shared with Q6_K and marked unverified.",
+        notes="Smaller-than-Q6 9B variant.",
     ),
     Model(
         name="Qwen3.5-9B-Q6_K",
@@ -314,55 +133,12 @@ REGISTRY: List[Model] = [
         model_display="Qwen3.5 9B (Q6_K)",
         # PC-056 verified 2026-05-01: Content-Length = 7458301152 bytes.
         model_size_gb=6.94,
-        # Legacy C(x)+metric-tensor bundle predates per-model C(x)/G(x)
-        # calibration files. Downloadable for migration, but not production-
-        # calibrated until it is rebuilt and republished.
-        lens_status="supported",
-        lens_calibrated=False,
         # PC-056.1: pinned to commit hash (was resolve/main/...).
         download_url=_unsloth_qwen35_9b_url("Qwen3.5-9B-Q6_K.gguf"),
         # HuggingFace x-linked-etag (content-addressed storage SHA256).
         # Verifies download integrity, not provenance.
         sha256="91898433cf5ce0a8f45516a4cc3e9343b6e01d052d01f684309098c66a326c59",
         license="Apache-2.0",
-        # PC-056.1: declare the artifact files so doctor can cross-check.
-        # lens_artifact_dir=None means "use the global ATLAS_LENS_MODELS
-        # dir" — current single-model layout.
-        lens_artifact_files=[COST_FIELD_FILE, MODEL_IDENTITY_FILE],
-        # Lens artifacts live on the public itigges22/ATLAS dataset on
-        # HF (no token needed). Installer appends each filename in
-        # lens_artifact_files to this base. Note: *.pt is gitignored in
-        # this repo by design (they're MB-sized binary blobs) — HF is
-        # the canonical distribution path. Updates ship by re-uploading
-        # to this dataset; users pick them up on next `atlas model install`.
-        lens_artifact_url_base=(
-            "https://huggingface.co/datasets/itigges22/ATLAS/"
-            "resolve/main/models/"
-        ),
-        # x-linked-etag of the HF LFS objects (captured 2026-07-02).
-        # Update whenever the artifacts are re-published.
-        lens_artifact_sha256={
-            COST_FIELD_FILE: "79176de9746076ebbe9e9ea0e56207d04410b1f88e3dc255bcbc9fd1689164d9",
-            MODEL_IDENTITY_FILE: "d0c3039cb7ad62237152a09ca6e83683dd5e148f463eaa07eee8ba9056d18ced",
-        },
-        # PC-061: ASA control vector trained + published 2026-05-12.
-        asa_status="supported",
-        asa_artifact_files=["ast_edit_steering.gguf"],
-        asa_artifact_url_base=(
-            "https://huggingface.co/datasets/itigges22/ATLAS/"
-            "resolve/main/models/"
-        ),
-        # sha256sum of the published file (captured 2026-07-02; the HF
-        # etag is a git blob SHA-1 for this non-LFS file, so the hash
-        # was computed from the downloaded bytes). Update on re-publish.
-        asa_artifact_sha256={
-            "ast_edit_steering.gguf": "8b9a7d8ba617dc2b9d6c0f53b398314390ac3e3573748c71a2b3a2721bdeea70",
-        },
-        notes="Legacy Lens artifacts are "
-              "downloadable but require `atlas lens build` to add current "
-              "per-model calibration. "
-              "ASA control vector built + published to HF 2026-05-12. "
-              "End-to-end supported.",
     ),
     Model(
         name="Qwen3.5-9B-Q8_0",
@@ -371,23 +147,10 @@ REGISTRY: List[Model] = [
         model_display="Qwen3.5 9B (Q8_0)",
         # PC-056.1 verified 2026-05-01: Content-Length = 9527502048 bytes.
         model_size_gb=8.87,
-        lens_status="no-artifacts",
         download_url=_unsloth_qwen35_9b_url("Qwen3.5-9B-Q8_0.gguf"),
         sha256="809626574d0cb43d4becfa56169980da2bb448f2299270f7be443cb89d0a6ae4",
         license="Apache-2.0",
-        # PC-061: see Q4_K_M entry — same family, structurally applicable
-        # but not validated for this exact quant.
-        asa_status="unverified",
-        asa_artifact_files=["ast_edit_steering.gguf"],
-        notes="Higher-quality 9B variant for hosts with 24+ GB VRAM. No "
-              "Lens artifacts for this exact quant: the lens loads a "
-              "bundle only for the model it was built for, so the Q6_K "
-              "bundle does not load here. Until this quant has its own "
-              "bundle, the lens cannot score it, and ATLAS stops agent "
-              "work on it and says why. Build one: install with "
-              "--no-lens, then run `atlas bench` and "
-              "`atlas lens build --from-results`. The steering vector is "
-              "shared with Q6_K and marked unverified.",
+        notes="Higher-quality 9B variant for hosts with 24+ GB VRAM.",
     ),
     Model(
         name="Qwen3.5-14B-Q5_K_M",
@@ -395,17 +158,11 @@ REGISTRY: List[Model] = [
         model_file="Qwen3.5-14B-Q5_K_M.gguf",
         model_display="Qwen3.5 14B (Q5_K_M)",
         model_size_gb=10.5,
-        lens_status="no-artifacts",
         download_url=None,
         sha256=None,
         license="Apache-2.0",
         notes="unsloth has no public repo unsloth/Qwen3.5-14B-GGUF, so "
-              "ATLAS has no download source for this model. Tested in past "
-              "ATLAS work, but its Lens artifacts were removed from the "
-              "repo, so it has no Lens artifacts now: the lens cannot score "
-              "it, and ATLAS stops agent work on it until you build a "
-              "bundle (install with --no-lens, then `atlas bench` and "
-              "`atlas lens build --from-results`).",
+              "ATLAS has no download source for this model.",
     ),
     Model(
         name="Qwen3.5-32B-Q5_K_M",
@@ -413,16 +170,11 @@ REGISTRY: List[Model] = [
         model_file="Qwen3.5-32B-Q5_K_M.gguf",
         model_display="Qwen3.5 32B (Q5_K_M)",
         model_size_gb=23.0,
-        lens_status="no-artifacts",
         download_url=None,
         sha256=None,
         license="Apache-2.0",
         notes="unsloth has no public repo unsloth/Qwen3.5-32B-GGUF, so "
-              "ATLAS has no download source for this model. No Lens "
-              "artifacts for this model: the lens cannot score it, so "
-              "ATLAS stops agent work on it until you build a bundle "
-              "(install with --no-lens, then `atlas bench` and "
-              "`atlas lens build --from-results`).",
+              "ATLAS has no download source for this model.",
     ),
 ]
 
@@ -432,22 +184,24 @@ REGISTRY: List[Model] = [
 # ---------------------------------------------------------------------------
 
 def for_tier(tier_name: str) -> Optional[Model]:
-    """Return the default model recommendation for a tier name.
-
-    "Default" = a calibrated supported model when available, otherwise a
-    supported legacy bundle, otherwise the first tier-matched entry. Callers
-    inspect `lens_status` and `lens_calibrated` to render any warning.
+    """Return the default model of a tier: the first registry entry of the tier.
 
     Returns None for tier names not in the registry (e.g., 'cpu',
     or unknown tiers). Caller decides how to render that.
     """
-    matches = [m for m in REGISTRY if m.tier == tier_name]
-    if not matches:
-        return None
-    supported = [m for m in matches if m.lens_status == "supported"]
-    calibrated = [m for m in supported if m.lens_calibrated]
-    return calibrated[0] if calibrated else (supported[0] if supported
-                                              else matches[0])
+    for m in REGISTRY:
+        if m.tier == tier_name:
+            return m
+    return None
+
+
+def first_installable() -> Optional[Model]:
+    """The first registry model that has a download source. `atlas model
+    recommend` and `atlas init` offer it when the tier default has none."""
+    for m in REGISTRY:
+        if m.can_install:
+            return m
+    return None
 
 
 def tier_for_model(model_file: str) -> Optional[str]:
@@ -483,35 +237,6 @@ def by_model_file(model_file: str) -> Optional[Model]:
         if m.model_file.casefold() == base:
             return m
     return None
-
-
-def artifact_download_hint(model_name: str, kind: str) -> str:
-    """One-sentence pointer at `atlas model install-artifacts` when the
-    registry carries downloadable artifacts of `kind` ("lens" | "asa")
-    for the loaded model; empty string when there is nothing to download.
-    The check commands append this to needs-build reasons so users reach
-    the published artifact before a local retrain."""
-    m = by_model_file(model_name)
-    if m is None:
-        return ""
-    status = getattr(m, f"{kind}_status", "")
-    # The same set install-artifacts downloads: an unverified vector or
-    # bundle is still published and hash-pinned.
-    if (status in ("supported", "unverified")
-            and getattr(m, f"{kind}_artifact_url_base", None)
-            and getattr(m, f"{kind}_artifact_files", None)):
-        return (f" Published artifacts for this model exist: "
-                f"`atlas model install-artifacts {m.name}` downloads and "
-                f"hash-verifies them — no local retrain needed.")
-    return ""
-
-
-def supported_models() -> List[Model]:
-    """Models with downloadable model-specific Lens weights.
-
-    `lens_calibrated` separately identifies current production bundles.
-    """
-    return [m for m in REGISTRY if m.lens_status == "supported"]
 
 
 # ---------------------------------------------------------------------------
@@ -606,66 +331,4 @@ def verify_installed(model: Model, models_dir: str) -> Dict:
         return out
     out["actual_sha256"] = compute_sha256(path)
     out["match"] = "ok" if out["actual_sha256"] == model.sha256 else "mismatch"
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Lens artifact path resolution (PC-056.1)
-# ---------------------------------------------------------------------------
-
-def lens_artifact_dir_for(model: Model, atlas_root: str) -> Optional[str]:
-    """Resolve where this model's Lens artifacts should live.
-
-    Resolution:
-      1. model.lens_artifact_dir if set (PC-058 future per-model layout)
-      2. else: ATLAS_LENS_MODELS env var if set
-      3. else: <atlas_root>/services/geometric-lens/geometric_lens/models/
-
-    Returns the resolved absolute path, or None for models that don't
-    claim Lens support (lens_status != "supported"). Callers should
-    treat None as "no expectation, don't check."
-    """
-    if model.lens_status != "supported":
-        return None
-    if model.lens_artifact_dir:
-        if os.path.isabs(model.lens_artifact_dir):
-            return model.lens_artifact_dir
-        return os.path.normpath(os.path.join(atlas_root,
-                                              model.lens_artifact_dir))
-    env = (os.environ.get("ATLAS_LENS_MODELS")
-           or compose_config.read_env_file(atlas_root).get(
-               "ATLAS_LENS_MODELS"))
-    if env:
-        return env if os.path.isabs(env) else \
-            os.path.normpath(os.path.join(atlas_root, env))
-    return os.path.normpath(os.path.join(
-        atlas_root, "services", "geometric-lens", "geometric_lens", "models"))
-
-
-def lens_artifacts_present(model: Model, atlas_root: str) -> Dict:
-    """Check whether the Lens artifact files claimed by `model` actually
-    exist in the resolved artifact dir. Returns:
-
-        {
-          "expected_dir": str | None,       # None for non-supported models
-          "expected_files": List[str],
-          "missing_files": List[str],       # subset of expected_files
-          "ok": bool,                       # True iff all expected exist
-        }
-
-    For models where lens_status != "supported" (or no expected files),
-    returns ok=True with an empty missing_files (nothing was claimed).
-    """
-    out: Dict = {"expected_dir": None, "expected_files": [],
-                 "missing_files": [], "ok": True}
-    if model.lens_status != "supported" or not model.lens_artifact_files:
-        return out
-    out["expected_dir"] = lens_artifact_dir_for(model, atlas_root)
-    out["expected_files"] = list(model.lens_artifact_files)
-    if out["expected_dir"] is None:
-        return out
-    out["missing_files"] = [f for f in out["expected_files"]
-                             if not os.path.exists(
-                                 os.path.join(out["expected_dir"], f))]
-    out["ok"] = len(out["missing_files"]) == 0
     return out

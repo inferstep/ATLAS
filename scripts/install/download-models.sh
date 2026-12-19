@@ -4,8 +4,8 @@ set -euo pipefail
 # ATLAS Model Downloader — the shell entry point the bootstrap installer
 # calls before the `atlas` console script is guaranteed to be on PATH.
 #
-# Model URLs, SHA-256 pins, resume, the HF_TOKEN path, and the Lens/ASA
-# artifact bundles all live in `atlas model install` (registry:
+# Model URLs, SHA-256 pins, resume and the HF_TOKEN path all live in
+# `atlas model install` (registry:
 # atlas/commands/model_registry.py). This script resolves configuration,
 # delegates, and maintains the `default.gguf` symlink — nothing else. It
 # used to carry its own four-entry URL table, which had drifted to the
@@ -18,8 +18,7 @@ set -euo pipefail
 #   3. .env.example (the shipped defaults)
 #
 # Usage:
-#   ./scripts/install/download-models.sh          # model + compatible artifacts
-#   ./scripts/install/download-models.sh --lens   # artifacts only
+#   ./scripts/install/download-models.sh
 #
 # We deliberately do NOT source scripts/lib/config.sh here. That library
 # is K3s-oriented (requires atlas.conf, validates NodePorts) and explodes
@@ -89,18 +88,6 @@ for m in json.load(sys.stdin)["models"]:
 ' "$registry_name"
 }
 
-download_lens_weights() {
-    # Artifacts are coupled to the selected model. Delegate to the registry
-    # installer rather than downloading one architecture's bundle globally.
-    local selected="${ATLAS_MODEL_NAME:-${ATLAS_MODEL_FILE%.gguf}}"
-    if [[ -z "$selected" ]]; then
-        log_error "No model selected. Set ATLAS_MODEL_NAME or run atlas init."
-        return 1
-    fi
-    log_info "Installing compatible Lens/ASA artifacts for $selected"
-    atlas_cli model install-artifacts "$selected" --no-color
-}
-
 main() {
     load_config
 
@@ -108,12 +95,6 @@ main() {
     echo "  ATLAS Model Downloader"
     echo "=========================================="
     echo ""
-
-    # Subcommand: --lens fetches lens weights only and exits.
-    if [[ "${1:-}" == "--lens" ]]; then
-        download_lens_weights
-        exit 0
-    fi
 
     if [[ -z "${ATLAS_MODEL_FILE:-}" && -z "${ATLAS_MODEL_NAME:-}" ]]; then
         log_error "No model selected."
@@ -141,12 +122,9 @@ main() {
     else
         local selected="${ATLAS_MODEL_NAME:-${model_file%.gguf}}"
         log_info "Installing registry model $selected"
-        # --no-lens: the artifact bundle is fetched by the --lens pass the
-        # installer runs next, so a model without one must not block the
-        # gguf download here.
         # --require-fit: stop before the download of a model that most likely
         # does not fit the graphics memory.
-        if ! atlas_cli model install "$selected" --no-lens --require-fit --yes --no-color; then
+        if ! atlas_cli model install "$selected" --require-fit --yes --no-color; then
             log_error "Could not install '$selected'."
             log_error ""
             log_error "Options:"
@@ -155,7 +133,7 @@ main() {
             log_error "     and ATLAS_MODEL_NAME in .env and run the install again"
             log_error "  3. Place the file manually in $models_path"
             log_error "  4. Download the selected model anyway, then run the install again:"
-            log_error "     atlas model install $selected --no-lens"
+            log_error "     atlas model install $selected"
             return 1
         fi
     fi

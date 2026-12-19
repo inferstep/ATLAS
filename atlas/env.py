@@ -3,7 +3,7 @@
 Parses the compose .env (the Docker deployment's source of truth) and
 resolves the service URLs and model settings the CLI commands share.
 Shell environment wins over .env values. Lives outside the command
-modules so doctor, fit, lens, and publish read one source without
+modules so doctor and fit read one source without
 importing each other.
 """
 

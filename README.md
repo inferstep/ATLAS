@@ -37,7 +37,7 @@
 * **Get more from smaller models.** ATLAS adds planning, candidate selection, verification, and repair around the model instead of depending on a single generation.
 * **Verify before accepting.** The endpoint checks each tool call of the model against the tool of the client, and it repairs an invalid call. The coding client runs the code and the tests.
 * **Spend compute where it matters.** Straightforward edits take a shorter path, while harder tasks receive more candidates, reasoning, and validation.
-* **Run your own model.** Use a compatible GGUF model on NVIDIA, AMD, Apple Silicon, Vulkan, or CPU-supported hardware. The optional Geometric Lens needs a lens bundle for the model; `atlas lens build` makes one for a model that has none.
+* **Run your own model.** Use a compatible GGUF model on NVIDIA, AMD, Apple Silicon, Vulkan, or CPU-supported hardware.
 * **Keep control local.** ATLAS does not intentionally upload your repository or prompts to a hosted model or ATLAS-operated service. ATLAS runs no code of the model: the coding client runs the commands, with the network access that the client gives.
 * **Own the full stack.** ATLAS is open source and self-hosted. It requires no hosted model or third-party model-provider API key; a local per-installation service token authenticates ATLAS services.
 

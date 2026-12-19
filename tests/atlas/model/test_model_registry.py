@@ -1,11 +1,9 @@
 """Tests for atlas.commands.model_registry (PC-056).
 
 Covers:
-  - REGISTRY contents and lens/ASA status truth
+  - REGISTRY contents
   - for_tier / tier_for_model / by_name / by_model_file lookups
   - is_installed / installed_size_gb / verify_installed file probes
-  - lens artifact location and presence
-  - artifact_download_hint
 """
 
 import re
@@ -30,38 +28,6 @@ def test_registry_has_known_qwen_entries():
                      "Qwen3.5-9B-Q4_K_M", "Qwen3.5-9B-Q6_K", "Qwen3.5-9B-Q8_0",
                      "Qwen3.5-14B-Q5_K_M", "Qwen3.5-32B-Q5_K_M",
                      "gemma-4-12b-it-Q4_K_M"}
-
-
-def test_only_published_lens_weight_bundles_are_supported_today():
-    """Supported means downloadable weights; calibration is tracked separately."""
-    names = {m.name for m in model_registry.supported_models()}
-    assert names == {"Qwen3.5-9B-Q6_K", "gemma-4-12b-it-Q4_K_M"}
-
-
-def test_only_q6k_has_a_lens_bundle_among_the_9b_quants():
-    """The lens loads a bundle only for the model it was built for (same
-    model name and embedding size: identity_matches in
-    geometric_lens/identity.py). The 9B bundle was built for Q6_K, so the
-    other quants have no Lens artifacts until they get their own. The
-    registry used to call them `unverified` and say they reuse the Q6_K
-    files, which the lens rejects (#247)."""
-    assert model_registry.by_name("Qwen3.5-9B-Q6_K").lens_status == "supported"
-    for name in ("Qwen3.5-9B-Q4_K_M", "Qwen3.5-9B-Q8_0"):
-        assert model_registry.by_name(name).lens_status == "no-artifacts", name
-
-
-def test_a_model_without_a_bundle_says_why_and_how_to_build_one():
-    """With the lens required, a model with no bundle stops agent work.
-    Its notes must say why, say so, and name the way out, not promise a
-    silent no-op."""
-    for m in model_registry.REGISTRY:
-        if m.lens_status != "no-artifacts":
-            continue
-        notes = m.notes.lower()
-        assert "no lens artifacts" in notes, f"{m.name}: notes do not say why"
-        assert "atlas lens build" in notes, f"{m.name}: no build path in notes"
-        assert "stops agent work" in notes, f"{m.name}: notes hide the stop"
-        assert "silently no-op" not in notes, f"{m.name}: stale no-op claim"
 
 
 def test_installable_models():
@@ -92,57 +58,9 @@ def test_download_urls_are_pinned_to_a_commit():
         assert re.search(r"/resolve/[0-9a-f]{40}/", m.download_url), m.name
 
 
-def test_supported_9b_needs_no_hf_token():
+def test_9b_needs_no_hf_token():
     m = model_registry.by_name("Qwen3.5-9B-Q6_K")
     assert m.requires_hf_token is False
-
-
-def test_supported_9b_lists_its_lens_artifact_files():
-    """doctor cross-checks the 'supported' claim against this list."""
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    assert "cost_field.pt" in m.lens_artifact_files
-
-
-@pytest.mark.parametrize(
-    "name, asa_status",
-    [
-        # Both lens and ASA artifacts are published to HF.
-        ("Qwen3.5-9B-Q6_K", "supported"),
-        # Built from prompts that named the tool ast_edit (now
-        # structural_edit) and never A/B measured on gemma. The label says
-        # only that; it does not switch steering off.
-        ("gemma-4-12b-it-Q4_K_M", "unverified"),
-    ],
-)
-def test_asa_status_of_models_with_a_steering_vector(name, asa_status):
-    m = model_registry.by_name(name)
-    assert m.asa_status == asa_status
-    assert "ast_edit_steering.gguf" in m.asa_artifact_files
-
-
-@pytest.mark.parametrize(
-    "asa_fields, expected_status, expected_files",
-    [
-        # The fields that `atlas asa publish` puts in its suggested registry
-        # diff: a maintainer pasting that diff must not get a TypeError.
-        ({"asa_status": "supported",
-          "asa_artifact_files": ["ast_edit_steering.gguf"]},
-         "supported", ["ast_edit_steering.gguf"]),
-        # Entries older than PC-061 must not silently claim ASA support.
-        ({}, "no-artifacts", []),
-    ],
-    ids=["asa-fields-given", "asa-fields-left-out"],
-)
-def test_model_takes_asa_fields_and_defaults_to_no_artifacts(
-        asa_fields, expected_status, expected_files):
-    # The other keywords are the stable public field names callers use.
-    m = model_registry.Model(
-        name="Test-9B", tier="medium", model_file="Test-9B.gguf",
-        model_display="Test 9B", model_size_gb=6.0, lens_status="supported",
-        **asa_fields,
-    )
-    assert m.asa_status == expected_status
-    assert m.asa_artifact_files == expected_files
 
 
 # ---------------------------------------------------------------------------
@@ -150,19 +68,21 @@ def test_model_takes_asa_fields_and_defaults_to_no_artifacts(
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
-    "tier, expected_name, expected_lens_status",
+    "tier, default_name, default_has_download_source",
     [
-        # The first Lens-supported entry of the tier is the default.
-        ("medium", "gemma-4-12b-it-Q4_K_M", "supported"),
-        # No supported entry: the first match (the caller shows a warning).
-        ("xlarge", "Qwen3.5-32B-Q5_K_M", "no-artifacts"),
+        ("medium", "gemma-4-12b-it-Q4_K_M", True),
+        ("xlarge", "Qwen3.5-32B-Q5_K_M", False),
     ],
 )
-def test_for_tier_prefers_a_supported_model(tier, expected_name,
-                                            expected_lens_status):
-    m = model_registry.for_tier(tier)
-    assert m.name == expected_name
-    assert m.lens_status == expected_lens_status
+def test_the_offered_model_is_the_tier_default_or_the_first_with_a_download_source(
+        tier, default_name, default_has_download_source):
+    """`atlas model recommend` and `atlas init` offer the tier default when
+    ATLAS can download it. If not, they offer first_installable()."""
+    default = model_registry.for_tier(tier)
+
+    assert default.name == default_name
+    assert default.can_install is default_has_download_source
+    assert model_registry.first_installable().name == "gemma-4-12b-it-Q4_K_M"
 
 
 def test_every_model_is_found_by_its_name_and_its_file():
@@ -253,83 +173,3 @@ def test_verify_installed_detects_a_corrupt_file(tmp_path):
     assert r["match"] == "mismatch"
     assert r["actual_sha256"] is not None
     assert r["actual_sha256"] != r["expected_sha256"]
-
-
-# ---------------------------------------------------------------------------
-# Lens artifact location and presence
-# ---------------------------------------------------------------------------
-
-def test_lens_artifact_dir_defaults_to_the_checkout(tmp_path, monkeypatch):
-    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    assert model_registry.lens_artifact_dir_for(m, str(tmp_path)) == str(
-        tmp_path / "services" / "geometric-lens" / "geometric_lens" / "models")
-
-
-def test_lens_artifact_dir_honors_atlas_lens_models_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path))
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    assert model_registry.lens_artifact_dir_for(m, "/unused") == str(tmp_path)
-
-
-def test_lens_artifact_dir_reads_compose_dotenv(monkeypatch, tmp_path):
-    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
-    lens_dir = tmp_path / "external-lens"
-    (tmp_path / ".env").write_text(f"ATLAS_LENS_MODELS={lens_dir}\n")
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    assert model_registry.lens_artifact_dir_for(m, str(tmp_path)) == str(lens_dir)
-
-
-def test_a_model_without_lens_support_expects_no_lens_files(tmp_path):
-    """Nothing was claimed, so there is nothing to check."""
-    m = model_registry.by_name("Qwen3.5-14B-Q5_K_M")  # no-artifacts
-    assert model_registry.lens_artifact_dir_for(m, str(tmp_path)) is None
-    state = model_registry.lens_artifacts_present(m, str(tmp_path))
-    assert state["ok"] is True
-    assert state["expected_files"] == []
-
-
-@pytest.mark.parametrize(
-    "files_on_disk, ok, missing",
-    [
-        (["cost_field.pt", "model_identity.json"], True, []),
-        ([], False, ["cost_field.pt", "model_identity.json"]),
-    ],
-    ids=["all-files-present", "no-files"],
-)
-def test_lens_artifacts_present_lists_missing_files(
-        tmp_path, monkeypatch, files_on_disk, ok, missing):
-    lens_dir = tmp_path / "lens-models"
-    lens_dir.mkdir()
-    for name in files_on_disk:
-        (lens_dir / name).write_bytes(b"x")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-
-    state = model_registry.lens_artifacts_present(m, str(tmp_path))
-
-    assert state["ok"] is ok
-    assert state["missing_files"] == missing
-
-
-# ---------------------------------------------------------------------------
-# Download hint
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("kind", ["lens", "asa"])
-def test_artifact_download_hint_names_the_install_command(kind):
-    hint = model_registry.artifact_download_hint(
-        "/models/gemma-4-12b-it-Q4_K_M.gguf", kind)
-    assert "atlas model install-artifacts gemma-4-12b-it-Q4_K_M" in hint
-
-
-@pytest.mark.parametrize(
-    "model_file",
-    [
-        "unknown.gguf",
-        "Qwen3.5-7B-Q4_K_M.gguf",  # no steering vector and no URL to fetch one
-    ],
-    ids=["unregistered-model", "nothing-published"],
-)
-def test_artifact_download_hint_is_empty_when_nothing_is_published(model_file):
-    assert model_registry.artifact_download_hint(model_file, "asa") == ""

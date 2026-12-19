@@ -131,7 +131,7 @@ def test_the_token_goes_only_to_an_address_of_the_stack_and_not_on_to_another(tm
     # A call to the proxy that sets the header itself, as the call sites with auth_headers() do.
     own_header = urllib.request.Request(f"{proxy_address}/moved-with-its-own-header", headers=token_mod.auth_headers())
     urllib.request.urlopen(own_header, timeout=10).close()
-    # An address set after the opener is installed counts: `atlas lens` sets LLAMA_EMBED_URL while it runs.
+    # An address set after the opener is installed counts.
     monkeypatch.setenv("LLAMA_EMBED_URL", other_address)
     urllib.request.urlopen(f"{other_address}/once-it-is-an-address-of-the-stack", timeout=10).close()
     proxy.shutdown()
@@ -146,20 +146,3 @@ def test_the_token_goes_only_to_an_address_of_the_stack_and_not_on_to_another(tm
         "other/after/moved-with-its-own-header": "",
         "other/once-it-is-an-address-of-the-stack": "Bearer atlas-st-unitfixture",
     }
-
-
-def test_the_bench_started_as_a_module_installs_the_cli_opener(tmp_path):
-    """`python -m atlas.bench.v3_runner` does not start through `atlas`, so it installs the CLI's opener itself."""
-    tok = tmp_path / "service-token"
-    tok.write_text("atlas-st-unitfixture\n")
-    start_the_bench_with_help = (
-        "import runpy, sys, urllib.request\n"
-        "sys.argv = ['v3_runner', '--help']\n"
-        "try:\n"
-        "    runpy.run_module('atlas.bench.v3_runner', run_name='__main__')\n"
-        "except SystemExit:\n"
-        "    pass\n"
-        "print('handlers:', [type(handler).__name__ for handler in urllib.request._opener.handlers])\n")
-    done = subprocess.run([sys.executable, "-c", start_the_bench_with_help], cwd=Path(__file__).resolve().parents[3],
-                          env={**os.environ, "ATLAS_SERVICE_TOKEN_FILE": str(tok)}, capture_output=True, text=True, timeout=120)
-    assert "_TokenForTheStackOnly" in done.stdout, done.stdout[-2000:] + done.stderr[-2000:]

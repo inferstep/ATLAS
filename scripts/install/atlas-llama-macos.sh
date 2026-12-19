@@ -161,8 +161,7 @@ if [[ -f "$CVECTOR_PATH" ]]; then
   fi
   CVECTOR_MODEL_BASE="$(basename "$CVECTOR_MODEL")"
   CVECTOR_MODEL_STEM="${CVECTOR_MODEL_BASE%.gguf}"
-  # Case-insensitive marker match, mirroring entrypoint-v3.1.sh and
-  # `atlas asa check`'s casefolded canonicalization.
+  # Case-insensitive marker match, mirroring entrypoint-v3.1.sh.
   shopt -s nocasematch
   if [[ "$CVECTOR_MODEL" == "$MODEL_ID" ||
         "$CVECTOR_MODEL_BASE" == "$MODEL_BASENAME" ||

@@ -29,3 +29,17 @@ atlas/runtime.py
 atlas/commands/workspace.py
 deploy/k3s/atlas-proxy-deployment.yaml.tmpl
 deploy/k3s/sandbox-deployment.yaml.tmpl
+# The lens and steering tools of the atlas command (#1146, part 2).
+atlas/bench
+atlas.bench
+atlas/commands/lens
+atlas/commands/asa.py
+atlas/commands/publish.py
+atlas/commands/artifact.py
+atlas/commands/bench.py
+atlas/publishing.py
+atlas/artifact_manifest.py
+atlas/client.py
+stages/self_test_gen.py
+tests/atlas/bench
+docs/project/PUBLISHING.md

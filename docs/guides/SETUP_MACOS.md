@@ -256,10 +256,6 @@ Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the me
 
 The engine needs more memory than the size of the file. On a 16 GB Mac, the budget is 10.67 GiB. `atlas tier fit` estimates 10.1 GiB for Gemma 4 and 10.6 GiB for Qwen3.5, with two slots of 32,768 tokens.
 
-The endpoint needs no Lens bundle. Only the optional lens needs one;
-`atlas model list` shows which models have one. For any other model, build
-a bundle first: `atlas bench`, then `atlas lens build --from-results`.
-
 Run `atlas tier fit` to see the context that fits your model and hardware.
 
 ### Setup script fails at step 7 with `error: externally-managed-environment`

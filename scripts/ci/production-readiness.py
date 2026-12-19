@@ -327,7 +327,6 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
                 "--follow-imports=skip",
                 "atlas/config_schema.py",
                 "atlas/upgrade_engine.py",
-                "atlas/artifact_manifest.py",
                 "tests/perf/harness.py",
                 "services/geometric-lens/geometric_lens/provenance.py",
             ),

@@ -789,7 +789,7 @@ atlas bench --run-id mymodel_lens --tasks 200    # 候補の生成とセルフ�
 atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
 ```
 
-`atlas lens build` はレンズの両半分をトレーニングし、しきい値をキャリブレーションして、有効化されたバンドルに `provenance.json` マニフェストを書き出します。[CLI.md § atlas lens](../../reference/CLI.md#atlas-lens) を参照してください。
+`atlas lens build` はレンズの両半分をトレーニングし、しきい値をキャリブレーションして、有効化されたバンドルに `provenance.json` マニフェストを書き出します。[CLI.md § atlas lens](../../reference/CLI.md) を参照してください。
 
 ### llama-server の持ち込み
 
@@ -828,7 +828,7 @@ mkdir -p secrets     # or set ATLAS_SECRETS_DIR
 
 ### モデルの持ち込み
 
-デフォルト以外の GGUF に差し替えるには、[CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) と [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens) をご覧ください。
+デフォルト以外の GGUF に差し替えるには、[CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) と [CLI.md § atlas lens](../../reference/CLI.md) をご覧ください。
 
 ---
 

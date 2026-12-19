@@ -81,7 +81,7 @@ set `ATLAS_BOOTSTRAP_SKIP_DOCKER=1` before running the bootstrap.
 The install stops before the download when the selected registry model does not fit the graphics memory by estimate. The default model needs about 9.6 GiB by estimate, so the install stops on an 8 GB card. This figure is an estimate, not a measurement. You can then do one of these steps and run the install again:
 
 - For a smaller model of your own, set `ATLAS_MODEL_URL`, `ATLAS_MODEL_FILE` and `ATLAS_MODEL_NAME` in `.env`.
-- To use the selected model anyway, download its file by hand: `atlas model install <name> --no-lens`.
+- To use the selected model anyway, download its file by hand: `atlas model install <name>`.
 
 <a id="cpu-only"></a>
 **Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID` and `ATLAS_PROXY_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` sends it for the installing user. Another user on the box cannot read the token, so their calls are refused.
@@ -94,7 +94,7 @@ slow; use this to verify the stack works, not for real coding sessions.
    `ATLAS_BOOTSTRAP_SKIP_GPU=1 ./scripts/atlas-bootstrap.sh`
    It layers `deploy/compose/docker-compose.vulkan.yml` (+ `deploy/compose/docker-compose.cpu.yml` when
    `/dev/dri` is absent), writes the model selection and
-   `ATLAS_BACKEND=vulkan|cpu` into `.env` itself, and skips the ASA build.
+   `ATLAS_BACKEND=vulkan|cpu` into `.env` itself.
 2. **Do not run `atlas init` on a GPU-less host** — the wizard intentionally
    refuses (exit 1) rather than write a `.env` it can't size. The bootstrap
    handles model selection; change models later via `atlas model install`.
@@ -151,7 +151,6 @@ bash atlas-bootstrap.sh
 | `ATLAS_BOOTSTRAP_SKIP_GPU=1` | Skip the GPU runtime install (NVIDIA toolkit or ROCm setup). |
 | `ATLAS_BOOTSTRAP_SKIP_MODELS=1` | Don't download model weights |
 | `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1` | Don't run `docker compose up` |
-| `ATLAS_BOOTSTRAP_SKIP_ASA=1` | Skip the ASA steering-vector build (default: built after the services come up; skipped automatically when no GPU is available) |
 | `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` | Open the service ports in firewalld (default: off — services bind loopback) |
 | `ATLAS_BOOTSTRAP_NO_SUDO=1` | Fail instead of attempting sudo |
 | `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | Pin the install to a git tag/sha instead of tracking `main`; a `vX.Y.Z` value also pins `ATLAS_IMAGE_TAG` to the matching images |
@@ -188,7 +187,7 @@ If you'd rather do each step manually, use Method 1 below.
 
 | Requirement | Details |
 |-------------|---------|
-| **GPU** | 10 GB+ VRAM for the models with a lens bundle (by estimate; an 8 GB card needs a smaller model of your own; 16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
+| **GPU** | 10 GB+ VRAM for the models with a download source (by estimate; an 8 GB card needs a smaller model of your own; 16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
 | **GPU drivers** | NVIDIA: proprietary drivers (`nvidia-smi` should show your GPU). AMD: `amdgpu-dkms` kernel driver (`/dev/kfd` must exist; `rocm-smi` should show your GPU). |
 | **Python 3.9+** | With pip, for the CLI. Method 2 runs the services on the host: Python 3.12+ |
 | **curl** | For downloading model weights |
@@ -698,9 +697,9 @@ which tier your hardware lands in and the exact `.env` values to use.
 
 The context is the total of all slots: 64K with 2 slots gives each slot 32K.
 
-The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
+The small, large and xlarge models have no download source, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`).
 
-The models with a lens bundle, Gemma 4 12B Q4_K_M and Qwen3.5-9B-Q6_K, need about 10 GB of graphics memory by estimate. An 8 GB card needs a smaller model of your own. When the model that `atlas init` offers does not fit by the estimate, `atlas init` prints a warning before the download and asks you to confirm. The default answer is No. `atlas init --yes` stops with exit code 1 and downloads nothing. `atlas init --skip-download` defaults to Yes, and it writes the settings for a model file of your own.
+The models with a download source, Gemma 4 12B Q4_K_M and the Qwen3.5-9B files, need about 10 GB of graphics memory by estimate. An 8 GB card needs a smaller model of your own. When the model that `atlas init` offers does not fit by the estimate, `atlas init` prints a warning before the download and asks you to confirm. The default answer is No. `atlas init --yes` stops with exit code 1 and downloads nothing. `atlas init --skip-download` defaults to Yes, and it writes the settings for a model file of your own.
 
 ```bash
 atlas tier              # classify this host + show recommendations
@@ -734,7 +733,7 @@ again from the defaults. The old file stays in `.env.bak`.
 
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|
-| GPU VRAM | 10 GB by estimate for the models with a lens bundle (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
+| GPU VRAM | 10 GB by estimate for the models with a download source (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
 | System RAM | 12 GB | 16 GB+ | PyTorch runtime + container overhead |
 | Disk | 20 GB | 25 GB | Model (4.4–23 GB depending on tier) + container images (5–8 GB) + working space |
 | CPU | 4 cores | 8+ cores | V3 pipeline is CPU-intensive during repair phases |
@@ -828,20 +827,11 @@ Your GPU's gfx target: `rocminfo | grep -i gfx | head -1` (or look it up in the 
 
 The endpoint does not use the Geometric Lens ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The lens service starts only with the profile `lens`: set `COMPOSE_PROFILES=endpoint,lens` in `.env`. Release 3.x needed the lens for each request ([ADR 0011](../adr/0011-the-lens-is-required.md)). The lens needs C(x) and G(x) weights for the served model. A lens that has weights but no calibration yet is accepted: it scores, and its threshold interventions wait for calibration.
 
-Models listed with lens artifacts in [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md) get them from `atlas model install-artifacts`. Pre-trained weights and training data are also available on HuggingFace:
+ATLAS has no command that downloads or builds lens weights. Pre-trained weights and training data are available on HuggingFace:
 
 **[ATLAS Dataset on HuggingFace](https://huggingface.co/datasets/itigges22/ATLAS)** — includes embeddings, training data, and weight files.
 
 Place weight files in `services/geometric-lens/geometric_lens/models/` (or mount via `ATLAS_LENS_MODELS` in Docker Compose). The service loads them automatically on startup.
-
-For a model with no weights, build them from your own benchmark data. `atlas bench` runs the model on the benchmark tasks directly (baseline mode: V3 stages off, one candidate per task), so it works before the lens has weights. The whole loop is CLI-driven:
-
-```bash
-atlas bench --run-id mymodel_lens --tasks 200    # generate + self-label one candidate per task
-atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
-```
-
-`atlas lens build` trains both lens halves, calibrates the thresholds, and writes a `provenance.json` manifest into the activated bundle. See [CLI.md § atlas lens](../reference/CLI.md#atlas-lens).
 
 ### Bringing your own llama-server
 
@@ -888,46 +878,32 @@ it and the token.
 
 ### Bringing your own model
 
-To swap in a non-default GGUF, see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) and [CLI.md § atlas lens](../reference/CLI.md#atlas-lens).
+To swap in a non-default GGUF, see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
 
 ---
 
-## ASA Steering Vector (Auto-Built)
+## ASA Steering Vector (Optional)
 
 A residual-stream steering vector that biases the model toward
 `structural_edit` over `edit_file` for whole-function / class / element
-rewrites, applied **before** the grammar gate has a chance to reject
-anything. Strictly optional — ATLAS continues to work
+rewrites. Strictly optional — ATLAS continues to work
 without it, just with an unsteered tool-selection bias.
 
-`atlas-bootstrap.sh` builds it automatically after the services come
-up. The pipeline is:
+The installer builds no steering vector, and ATLAS has no command that builds one.
+Steering is off by default. To apply a vector of your own, set
+`ATLAS_CONTROL_VECTOR=/models/ast_edit_steering.gguf` in `.env` and
+start `llama-server` again. `services/inference/entrypoint-v3.1.sh`
+then checks that the `.model` sidecar marker matches the selected
+model, and appends `--control-vector-scaled
+/models/ast_edit_steering.gguf:0.5` to the `llama-server` command
+line. A vector whose marker is missing or names a different model
+stays **disabled** (the startup banner reports why) — vectors are
+residual-space artifacts tied to one model
+(do not move an `ast_edit_steering.gguf` built
+against one model to a host running a different base model).
 
-1. `build_cvector_prompts.py` turns
-   `services/geometric-lens/asa_calibration/contrast_pairs.jsonl` (1000 pairs,
-   generated on demand by `generate_pairs.py`) into positive / negative
-   prompt files.
-2. The bootstrap stops `llama-server` briefly, runs
-   `llama-cvector-generator` as a one-shot container with `--method mean
-   -ngl 99`, writes `models/ast_edit_steering.gguf` plus a
-   `models/ast_edit_steering.gguf.model` sidecar marker recording which
-   model the vector was built against, then restarts `llama-server`.
-3. Steering is off by default. To turn it on, set
-   `ATLAS_CONTROL_VECTOR=/models/ast_edit_steering.gguf` in `.env` and
-   start `llama-server` again. `services/inference/entrypoint-v3.1.sh`
-   then checks that the `.model` sidecar marker matches the selected
-   model, and appends `--control-vector-scaled
-   /models/ast_edit_steering.gguf:0.5` to the `llama-server` command
-   line. A vector whose marker is missing or names a different model
-   stays **disabled** (the startup banner reports why) — vectors are
-   residual-space artifacts tied to one model.
-
-The build runs on the same hardware the model lives on; the resulting
-vector is model-specific (do not move an `ast_edit_steering.gguf` built
-against one model's artifacts to a host running a different base model).
-
-> The `ast_edit_steering` filename is intentional and stable: the registry
-> SHA-pins it and the `.model` marker sits beside it, so it keeps the name
+> The `ast_edit_steering` filename is intentional and stable: the `.model`
+> marker sits beside it, so it keeps the name
 > even though the tool it steers is now called `structural_edit`.
 
 **Override behavior** (set in `.env` if you want to tune):
@@ -939,16 +915,7 @@ against one model's artifacts to a host running a different base model).
 | `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (all layers) | Pass two integers, e.g. `"24 30"`, to scope to a layer band. Narrower = safer but weaker. |
 | `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | Set to `1` to apply a vector even when its `.model` sidecar marker is missing or doesn't match the selected model. Only for vectors you built yourself and know match. |
 
-**If the local build fails** (e.g. cvector-generator missing in an
-older `atlas-llama` image, GPU OOM, network hiccup pulling the
-runtime), the install completes with a warning and ATLAS runs without
-steering; it does not apply a vector built for another model.
-
-To skip the build entirely, set `ATLAS_BOOTSTRAP_SKIP_ASA=1` before
-running the installer.
-
-To rebuild manually (re-curated pairs, different `--method`, different
-base model), see
+For the scripts that make the contrast pairs and the prompt files, see
 [`services/geometric-lens/asa_calibration/README.md`](../../services/geometric-lens/asa_calibration/README.md).
 
 ---

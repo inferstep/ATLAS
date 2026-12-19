@@ -23,9 +23,6 @@ marks *audience* rather than maturity and composes with a level:
 | Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
 | V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
-| Lens compatibility check and build (rebuild with `atlas lens build --force`) | Supported for registry entries with compatible artifacts | Hermetic tests and hardware integration |
-| Lens and ASA artifact publishing | Experimental | Hermetic CLI tests plus maintainer review workflow |
-| ASA compatibility check and build | Experimental | Hermetic tests and hardware integration |
 | CUDA backend | Supported | Hardware integration (maintainer hardware) |
 | ROCm backend | Community-tested | Community hardware validation (SUPPORT_MATRIX § inference backends) |
 | Apple Metal backend | Supported | Maintainer hardware (macOS hybrid) |

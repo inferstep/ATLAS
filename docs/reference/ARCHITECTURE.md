@@ -47,8 +47,6 @@ llama-server is the only GPU-using service; every other ATLAS service runs on CP
 
 **Backend selection happens at install time, not runtime.** `atlas init` runs `tier.detect_gpu()` (see `atlas/commands/tier.py`), picks the largest-VRAM GPU across all detected vendors (override with `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`), and writes `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` into `.env`. Detection resolves to the packaged native backend when one exists: CUDA for NVIDIA, ROCm for AMD on x86_64, the hybrid Metal path on macOS. When no native backend is packaged for the host (Intel Arc, AMD on arm64, unrecognized vendors), the wizard offers the Vulkan universal fallback (default-yes): one image covers AMD, Intel, Adreno, and the lavapipe CPU rasterizer, at roughly 20–40% below a tuned native backend. It refuses — rather than writing a `.env` that won't boot — only when nothing usable exists. Each backend has its own image — CUDA and Vulkan prebuilt on GHCR, ROCm compiled on the AMD host at first `up` — so users don't run a fat image that ships every backend's libraries.
 
-**Bring-your-own-model surface (V3.1.1).** `atlas lens check` is a cheap pre-flight against a running llama-server that reports whether the loaded model is Lens-compatible. `atlas lens build --samples <path>` wraps `services/geometric-lens/geometric_lens/training.py` to train fresh C(x) (`cost_field.pt`) **and** G(x) (XGBoost) artifacts at the model's native embedding dim. Together they let users swap in non-default GGUFs without forking the lens code — the C(x) constructor accepts arbitrary `input_dim`, so the only thing that changes per-model is the trained weights. See [CLI.md § atlas lens](CLI.md#atlas-lens) for the user-facing flow; `atlas lens publish` (or the combined `atlas publish`) uploads the artifacts to HuggingFace and opens the registry PR that pins their hashes.
-
 **What's vendor-agnostic** (works on every backend): grammar-constrained JSON, self-embeddings (`/embedding`), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint, the V3 pipeline and the Geometric Lens.
 
 **What differs per backend:**
@@ -203,7 +201,7 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 ### Module Map
 
-The pipeline stages are 12 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates 10 of them (9 directly; `constraint_refinement` via the refinement loop); `embedding_store` and `self_test_gen` run only under the offline bench runner (`atlas/bench/v3_runner.py`, which puts the checkout's `services/v3-service/` on its path so both callers share one stage implementation):
+The pipeline stages are 11 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates 10 of them (9 directly; `constraint_refinement` via the refinement loop). No program calls `embedding_store`: only the offline bench runner called it, and that runner was removed (#1146):
 
 ```mermaid
 graph LR
@@ -216,8 +214,7 @@ graph LR
     Main --> PRCOT["PR-CoT 3C"]
     Main --> RL["RefinementLoop 3E"]
     Main --> LLM["LLMClient"]
-    Bench["v3_runner.py\n(bench only)"] --> ES["EmbeddingStore"]
-    Bench --> STG["SelfTestGen"]
+    ES["EmbeddingStore\n(no caller)"]
 
     RL --> FA
     RL --> CR["ConstraintRefiner 3B"]
@@ -225,7 +222,6 @@ graph LR
     CG -->|"budget helpers"| RL
 
     style Main fill:#333,color:#fff
-    style Bench fill:#333,color:#fff
     style CG fill:#1a3a5c,color:#fff
     style PS fill:#1a3a5c,color:#fff
     style DS fill:#1a3a5c,color:#fff
@@ -235,12 +231,11 @@ graph LR
     style CR fill:#5c3a1a,color:#fff
     style PRCOT fill:#5c3a1a,color:#fff
     style RL fill:#5c3a1a,color:#fff
-    style STG fill:#333,color:#fff
     style LLM fill:#333,color:#fff
     style ES fill:#333,color:#fff
 ```
 
-Legend: blue = Phase 1 (generation), green = Phase 2 (selection), brown = Phase 3 (repair), gray = utilities. Modules fed by `v3_runner.py` are bench-runner-only; the service does not call them. The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.
+Legend: blue = Phase 1 (generation), green = Phase 2 (selection), brown = Phase 3 (repair), gray = utilities. The service itself is `main.py` (HTTP handler) → `pipeline.py` (orchestrator) → `planning.py` / `scoring.py` / `symbols.py` / `adapters.py` flat siblings.
 
 ---
 
@@ -289,8 +284,7 @@ published V3 study; they are provenance, not runtime dimensions or defaults:
 | **G(x)** | PCA(4096→128) + XGBoost | 13,398 embeddings (4,835 PASS, 8,563 FAIL) | PCA 80.8% variance |
 
 C(x) normalization is `sigmoid(steepness × (energy - midpoint))`. The
-selected model's `cx_normalization.json` supplies both values; `atlas lens
-build` derives them from that model's labeled PASS/FAIL candidates. G(x)
+selected model's `cx_normalization.json` supplies both values. G(x)
 verdict thresholds likewise come from `gx_thresholds.json`. Without either
 calibration, normalized decisions stay neutral/uncalibrated rather than
 borrowing the reference artifact's scale.
