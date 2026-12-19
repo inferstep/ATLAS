@@ -12,7 +12,6 @@
 // IDE's diff viewer.
 package com.inferstep.atlas.session
 
-import com.inferstep.atlas.protocol.AgentLensInterventionPayload
 import com.inferstep.atlas.protocol.ChatEvent
 import com.inferstep.atlas.protocol.DonePayload
 import com.inferstep.atlas.protocol.ErrorPayload
@@ -54,9 +53,7 @@ private const val LLM_PROMPT_PROGRESS_EVENT = "llm_prompt_progress"
 private const val LLM_FIRST_TOKEN_EVENT = "llm_first_token"
 private const val LLM_CALL_END_EVENT = "llm_call_end"
 private const val V3_PROGRESS_EVENT = "v3_progress"
-private const val V3_LENS_VETO_EVENT = "v3_lens_veto"
 private const val V3_STRUCTURAL_VETO_EVENT = "v3_structural_veto"
-private const val AGENT_LENS_INTERVENTION_EVENT = "agent_lens_intervention"
 private const val PLAN_LOADED_EVENT = "plan_loaded"
 private const val PLAN_ADHERENCE_EVENT = "plan_adherence"
 private const val PLAN_REVISE_EVENT = "plan_revise"
@@ -307,8 +304,8 @@ class ChatSession(
             throw e
         } catch (e: Throwable) {
             // The turn failed before or during the stream: a 401 when the
-            // proxy has a token and this client does not, a 503 while the lens
-            // cannot score, a connection that never opened. The panel has to
+            // proxy has a token and this client does not, a 503 while a
+            // dependency is down, a connection that never opened. The panel has to
             // say so — an escaping failure here would leave the user's message
             // on screen with nothing after it, which reads as a hang.
             //
@@ -504,7 +501,7 @@ class ChatSession(
         }
     }
 
-    /** The liveness line: model, V3 and lens events, and the event that clears
+    /** The liveness line: model and V3 events, and the event that clears
      * it. */
     private fun applyProgress(event: ChatEvent) {
         when (event.type) {
@@ -544,25 +541,10 @@ class ChatSession(
                 )
             }
 
-            V3_LENS_VETO_EVENT, V3_STRUCTURAL_VETO_EVENT -> {
-                val stage = event.payloadOrNull<V3StagePayload>()
-                val why =
-                    if (event.type ==
-                        V3_LENS_VETO_EVENT
-                    ) {
-                        "lens quality"
-                    } else {
-                        "unresolved calls"
-                    }
-                val detail = stage?.detail.orEmpty()
-                setProgress(
-                    "V3: candidate rejected ($why)${if (detail.isEmpty()) "" else " — $detail"}",
-                )
-            }
-
-            AGENT_LENS_INTERVENTION_EVENT -> {
-                val reason = event.payloadOrNull<AgentLensInterventionPayload>()?.reason.orEmpty()
-                setProgress("Lens intervention: ${reason.ifEmpty { "corrective queued" }}")
+            V3_STRUCTURAL_VETO_EVENT -> {
+                val detail = event.payloadOrNull<V3StagePayload>()?.detail.orEmpty()
+                val suffix = if (detail.isEmpty()) "" else " — $detail"
+                setProgress("V3: candidate rejected (unresolved calls)$suffix")
             }
 
             else -> {

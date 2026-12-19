@@ -205,15 +205,6 @@ export interface V3StageEventData {
 	detail: string;
 }
 
-export interface V3LensVetoEventData {
-	stage: string;
-	detail: string;
-	/** Candidate index. */
-	index: number;
-	gx_score_min: number;
-	first_off_rails_idx: number;
-}
-
 export interface V3StructuralVetoEventData {
 	stage: string;
 	detail: string;
@@ -224,30 +215,12 @@ export interface V3StructuralVetoEventData {
 	n_calls_total: number;
 }
 
-export interface AgentLensScoreEventData {
-	tool: 'write_file' | 'edit_file';
-	turn: number;
-	n_tokens: number;
-	first_off_rails_idx: number;
-	gx_score_min: number;
-	gx_score_mean: number;
-	latency_ms: number;
-}
-
-export interface AgentLensInterventionEventData {
-	turn: number;
-	tool: string;
-	/** The corrective injected into the next LLM call. */
-	reason: string;
-}
-
 // --- Non-stream endpoint payloads. ---
 
 /** GET /ready body — 200 when all gates pass, 503 (same shape) otherwise. */
 export interface ReadyResponse {
 	ready: boolean;
 	inference: boolean;
-	lens_ready: boolean;
 	sandbox: boolean;
 	v3: boolean;
 }
@@ -269,7 +242,6 @@ export type ErrorCode =
 	| 'timeout'
 	| 'cancelled'
 	| 'dependency_unavailable'
-	| 'incompatible_artifact'
 	| 'resource_limit'
 	| 'sandbox_policy_rejected'
 	| 'model_failure'

@@ -1,6 +1,6 @@
 // Status bar item fed by a GET /ready poll. Polling pauses while a turn is
 // streaming (the SSE connection is proof of connectivity, and /ready hits
-// four downstream health checks).
+// three downstream health checks).
 
 import * as vscode from 'vscode';
 import { AtlasApiError, AtlasClient } from '../client/atlasClient';
@@ -16,7 +16,6 @@ const TOKEN_REJECTED = 'the proxy rejected the token (401)';
 /** Human labels for the /ready gates, in display order. */
 const GATE_LABELS: [keyof ReadyResponse, string][] = [
 	['inference', 'inference'],
-	['lens_ready', 'lens'],
 	['sandbox', 'sandbox'],
 	['v3', 'v3 service'],
 ];
