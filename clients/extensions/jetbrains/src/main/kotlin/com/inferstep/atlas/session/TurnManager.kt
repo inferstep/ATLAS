@@ -142,7 +142,7 @@ class TurnManager(
 
                                 DONE_EVENT -> {
                                     // On a tool-shaped turn the model's final
-                                    // answer arrives only here (services/proxy/internal/app/loop_turn.go):
+                                    // answer arrives only here (loop_turn.go of the 3.x proxy):
                                     // no text event precedes it.
                                     doneSummary =
                                         event.payloadOrNull<DonePayload>()?.summary.orEmpty()

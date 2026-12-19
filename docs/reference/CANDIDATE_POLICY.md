@@ -1,5 +1,9 @@
 # Candidate delivery: one rule
 
+This page is a record of release 3.x. It describes the candidate delivery rule of the 3.x agent
+loop. Release 4.0 deleted that loop: see [ADR 0015](../adr/0015-the-agent-loop-is-deleted.md).
+The Go files that this page names are not in the repository.
+
 **ATLAS is an interactive coding agent, not a formal verifier.** For an ordinary
 coding task there is no oracle to consult and no proof to be had. What can be
 decided honestly is narrower and still useful: whether the candidate V3

@@ -175,7 +175,7 @@ data class TaskContract(
 
 /**
  * POST /v1/agent request body. Field names match the anonymous struct in
- * services/proxy/internal/app/server_agent.go's handleAgent.
+ * handleAgent in server_agent.go of the 3.x proxy.
  */
 @Serializable
 data class AgentRequest(
@@ -264,7 +264,7 @@ data class VersionResponse(
 /**
  * The closed error-code set (`docs/reference/API.md` § Versioning and error codes).
  *
- * Exactly the six codes `AllErrorCodes` in services/proxy/internal/app/server.go emits, which a
+ * Exactly the six codes `AllErrorCodes` in server.go of the 3.x proxy emits, which a
  * contract test asserts. Switch on these, never on `detail`: the human
  * message may change between versions.
  *
@@ -282,7 +282,7 @@ object AtlasErrorCodes {
     const val RESOURCE_LIMIT = "resource_limit"
     const val INTERNAL_ERROR = "internal_error"
 
-    /** Every code, in the order services/proxy/internal/app/server.go declares them. */
+    /** Every code, in the order server.go of the 3.x proxy declares them. */
     val ALL =
         listOf(
             UNAUTHORIZED,
