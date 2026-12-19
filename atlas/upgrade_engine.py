@@ -4,7 +4,9 @@ The design goal is that a *failed* upgrade always leaves a working
 install: every upgrade first records a restore point (the current image
 tag, the resolved image digests, and a copy of .env), then runs the
 staged steps, and on ANY failure automatically restores the prior
-release. `atlas rollback` re-applies a restore point on demand.
+release. `atlas rollback` re-applies a restore point on demand. A 3.x
+install is the exception: release 4.0 cannot start it, so a failure puts
+.env back and gives CHECKOUT_TEXT.
 
 The Docker/health steps are injected as callables so the orchestration
 (backup → stage → start → readiness → smoke → finalize, with
@@ -30,6 +32,14 @@ RESTORE_POINT = "restore-point.json"
 # to write the old owner into .env, where it outranks the compose default.
 GHCR_OWNER = "inferstep"
 LEGACY_GHCR_OWNER = "itigges22"
+
+
+# The way back to a 3.1.x release. The documents and the issue comments use the same words.
+CHECKOUT_TEXT = (
+    "Release 4.0 cannot start a 3.1.x release. If the upgrade fails, atlas upgrade puts .env "
+    "back and starts no service. To go back to 3.1.x, run `git checkout v<tag>` in this folder. "
+    "For <tag>, use the ATLAS_IMAGE_TAG value of .env when it is a 3.x release tag. Otherwise, "
+    "use a 3.1.x release tag, for example 3.1.8. Then run `docker compose up -d --remove-orphans`.")
 
 
 class UpgradeError(Exception):
@@ -157,6 +167,10 @@ def _restore_or_flag(atlas_root: str, steps: Steps, cause: str,
             f"{cause}. No restore point found — the install was left on "
             f"the target tag; run `atlas rollback --to {previous_tag}` "
             "to return manually.")
+    backup = env_backup_of_3x_install(atlas_root, point)
+    if backup:
+        _put_env_back(atlas_root, backup)
+        return UpgradeError(f"{cause}. {CHECKOUT_TEXT}")
     try:
         _restore(atlas_root, point, steps)
     except Exception as restore_err:
@@ -240,26 +254,57 @@ def migrate_legacy_ghcr_owner(env_path: str,
             f"(ATLAS moved to {GHCR_OWNER}/ATLAS)")
 
 
-def select_compose_profile(atlas_root: str) -> Optional[str]:
-    """Add COMPOSE_PROFILES=reference-client to an .env that selects no
-    profile. Returns a note when it added the line, None when nothing applied.
-
-    An .env with no profile is from before the compose profiles (3.1.x or
-    older), and that install ran the 3.x services. The line is fixed, not the
-    shipped default: a failed upgrade from 3.1.x restores the 3.1.x images,
-    and they have no endpoint program."""
-    env_path = _env_path(atlas_root)
+def is_3x_env(env_path: str) -> bool:
+    """Whether env_path is the .env of a 3.x install. Such an .env selects no compose
+    profile (3.1.x had none), or it selects reference-client. A value in the shell
+    comes first, as in compose."""
     if not os.path.isfile(env_path):
-        return None
-    if (os.environ.get("COMPOSE_PROFILES")
-            or compose_config.read_env_path(env_path).get("COMPOSE_PROFILES")):
-        return None
+        return False
+    profiles = (os.environ.get("COMPOSE_PROFILES")
+                or compose_config.read_env_path(env_path).get("COMPOSE_PROFILES", ""))
+    return not profiles or "reference-client" in profiles.split(",")
+
+
+def select_endpoint_profile(env_path: str) -> str:
+    """Set COMPOSE_PROFILES=endpoint in .env: replace the line, or add it. Returns a note."""
+    lines, found = [], False
     with open(env_path, encoding="utf-8") as fh:
-        text = fh.read()
-    # A last line without a newline must stay whole, so end it first.
-    sep = "\n" if text and not text.endswith("\n") else ""
-    _replace_env(env_path, f"{text}{sep}COMPOSE_PROFILES=reference-client\n")
-    return "added COMPOSE_PROFILES=reference-client to .env"
+        for line in fh:
+            if re.match(r"\s*(export\s+)?COMPOSE_PROFILES=", line):
+                line, found = "COMPOSE_PROFILES=endpoint\n", True
+            lines.append(line)
+    if not found:
+        # A last line without a newline must stay whole, so end it first.
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append("COMPOSE_PROFILES=endpoint\n")
+    _replace_env(env_path, "".join(lines))
+    return "set COMPOSE_PROFILES=endpoint in .env"
+
+
+def env_backup_of_3x_install(atlas_root: str, point: dict) -> Optional[str]:
+    """The .env backup of the restore point when it is the .env of a 3.x install."""
+    if not point.get("env_backup"):
+        return None
+    folder = os.path.abspath(restore_dir(atlas_root))
+    backup = os.path.normpath(os.path.join(os.path.abspath(atlas_root), point["env_backup"]))
+    # The restore point is data, so a ".." in it must not name a file outside the restore folder.
+    if not backup.startswith(folder + os.sep):
+        return None
+    return backup if is_3x_env(backup) else None
+
+
+def _put_env_back(atlas_root: str, backup: str) -> None:
+    """Copy the backup to .env byte for byte, through a temp file in the folder. Like
+    _replace_env, this needs write access to the folder only."""
+    fd, tmp = tempfile.mkstemp(dir=atlas_root, prefix=".env-", suffix=".tmp")
+    os.close(fd)
+    try:
+        shutil.copy2(backup, tmp)
+        os.replace(tmp, _env_path(atlas_root))
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def run_upgrade(atlas_root: str, target_tag: str, steps: Steps,
@@ -284,16 +329,14 @@ def run_upgrade(atlas_root: str, target_tag: str, steps: Steps,
                   "(mutable tags can move)")
 
     steps.log(f"upgrade {previous_tag} → {target_tag}")
-    # Before the restore point: a restore without this line would leave the
-    # new proxy and sandbox running.
-    note = select_compose_profile(atlas_root)
-    if note:
-        steps.log(note)
     digests = steps.snapshot_digests(atlas_root)
     write_restore_point(atlas_root, previous_tag, target_tag, digests, stamp)
     steps.log("restore point recorded")
 
     try:
+        # After the restore point, so that the .env backup keeps the 3.x content.
+        if is_3x_env(_env_path(atlas_root)):
+            steps.log(select_endpoint_profile(_env_path(atlas_root)))
         # After the restore point, so a failed upgrade puts the old owner
         # back along with the rest of .env. The target is a new release,
         # so a release pin in the current .env does not hold the owner.
@@ -336,11 +379,10 @@ def run_rollback(atlas_root: str, steps: Steps,
     --to TAG, points the deployment at that immutable tag directly.
     """
     if target_tag:
+        if normalize_image_tag(target_tag).startswith("3."):
+            raise UpgradeError(f"cannot roll back to {target_tag}. {CHECKOUT_TEXT}")
         previous = read_env_tag(atlas_root)
         steps.log(f"rolling back to {target_tag}…")
-        note = select_compose_profile(atlas_root)
-        if note:
-            steps.log(note)
         # As `atlas upgrade` does: the images are checked before the image
         # tag in .env changes or anything is pulled or started. A bad signature ends
         # the rollback here with its error.
@@ -369,6 +411,10 @@ def run_rollback(atlas_root: str, steps: Steps,
         raise UpgradeError(
             "no restore point found — nothing to roll back to. Use "
             "`atlas rollback --to <tag>` to target a specific release.")
+    backup = env_backup_of_3x_install(atlas_root, point)
+    if backup:
+        _put_env_back(atlas_root, backup)
+        raise UpgradeError(f"put .env back from the restore point of the 3.x install. {CHECKOUT_TEXT}")
     _restore(atlas_root, point, steps)
     if not steps.readiness(atlas_root):
         raise UpgradeError(

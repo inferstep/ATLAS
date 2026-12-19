@@ -129,7 +129,7 @@ def test_read_env_file_expands_the_home_folder(tmp_path, monkeypatch):
          "http://inference.test:9000"),
         ("proxy", None, {"ATLAS_PROXY_PORT": "7777"},
          {"ATLAS_PROXY_PORT": "8888"}, "http://localhost:8888"),
-        ("sandbox", "ATLAS_SANDBOX_PORT=31111\n", None, {},
+        ("v3", "ATLAS_V3_PORT=31111\n", None, {},
          "http://localhost:31111"),
         ("lens", None, None, {}, "http://localhost:8099"),
         ("v3", None, None, {}, "http://localhost:8070"),
@@ -182,9 +182,9 @@ def test_container_id_falls_back_when_service_down(tmp_path, monkeypatch):
         compose.subprocess, "run",
         lambda cmd, **kwargs: SimpleNamespace(returncode=0, stdout="\n",
                                               stderr=""))
-    cid = compose.container_id(str(tmp_path), "sandbox", environ={},
-                               fallback="atlas-sandbox-1")
-    assert cid == "atlas-sandbox-1"
+    cid = compose.container_id(str(tmp_path), "atlas-endpoint", environ={},
+                               fallback="atlas-atlas-endpoint-1")
+    assert cid == "atlas-atlas-endpoint-1"
 
 
 @pytest.mark.parametrize(

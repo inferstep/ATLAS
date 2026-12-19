@@ -12,10 +12,17 @@ import pytest
 from atlas import upgrade_engine as eng
 
 
+@pytest.fixture(autouse=True)
+def _no_shell_profile(monkeypatch):
+    # A COMPOSE_PROFILES value in the shell decides whether .env is the .env of a 3.x install.
+    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
+
+
 def _root(tmp_path, tag="v1.0.0"):
+    """A root with the .env of a 4.x install."""
     (tmp_path / "docker-compose.yml").write_text("services: {}\n")
     (tmp_path / ".env").write_text(
-        f"ATLAS_MODEL_FILE=m.gguf\nATLAS_IMAGE_TAG={tag}\nOTHER=keep\n")
+        f"ATLAS_MODEL_FILE=m.gguf\nATLAS_IMAGE_TAG={tag}\nCOMPOSE_PROFILES=endpoint\nOTHER=keep\n")
     return str(tmp_path)
 
 
@@ -51,12 +58,16 @@ class FakeSteps:
             if self.fail_on == "verify":
                 raise eng.UpgradeError("bad signature (simulated)")
 
+        def readiness(root):
+            self.calls.append(("readiness", eng.read_env_tag(root)))
+            return self._ready
+
         return eng.Steps(
             snapshot_digests=lambda root: {"atlas-proxy": "sha256:old"},
             set_env_tag=set_tag,
             pull=pull,
             up=up,
-            readiness=lambda root: self._ready,
+            readiness=readiness,
             smoke=lambda root: self._smoke,
             verify_signatures=verify,
             log=lambda m: self.calls.append(("log", m)),
@@ -167,7 +178,7 @@ def test_rollback_to_explicit_tag(tmp_path):
     # The signatures of the target tag are verified before anything is
     # pulled or started.
     assert [c for c in fake.calls if c[0] != "log"] == [
-        ("verify", "v1.5.0"), ("set_env_tag", "v1.5.0"), ("pull", "v1.5.0"), ("up", "v1.5.0")]
+        ("verify", "v1.5.0"), ("set_env_tag", "v1.5.0"), ("pull", "v1.5.0"), ("up", "v1.5.0"), ("readiness", "v1.5.0")]
 
 
 def test_rollback_with_a_bad_signature_changes_nothing(tmp_path):
@@ -399,8 +410,8 @@ def test_the_upgrade_says_what_it_did(tmp_path, monkeypatch, capsys, result, las
     assert capsys.readouterr().out.splitlines()[-1] == last_line
 
 
-ALL_SERVICES = "llama-server\nsandbox\natlas-proxy\natlas-endpoint\n"
-ENDPOINT_SERVICES = "llama-server\natlas-endpoint\n"
+ALL_SERVICES = "llama-server\ngeometric-lens\nv3-service\natlas-endpoint\n"
+ENDPOINT_SERVICES = "llama-server\nv3-service\natlas-endpoint\n"
 
 
 def _record_compose(monkeypatch, upgrade, selected_services, rm_exit=0):
@@ -430,7 +441,7 @@ def test_the_up_step_first_removes_the_containers_of_the_profile_that_is_not_sel
     assert commands == [
         ["docker", "compose", "--profile", "*", "config", "--services"],
         ["docker", "compose", "config", "--services"],
-        ["docker", "compose", "rm", "--stop", "--force", "atlas-proxy", "sandbox"],
+        ["docker", "compose", "rm", "--stop", "--force", "geometric-lens"],
         ["docker", "compose", "up", "-d", "--remove-orphans"],
     ]
 
@@ -455,97 +466,139 @@ def test_a_failed_removal_stops_the_up_step_before_the_start(tmp_path, monkeypat
     with pytest.raises(eng.UpgradeError):
         upgrade._default_steps().up(str(tmp_path))
 
-    assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "atlas-proxy", "sandbox"]
+    assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "geometric-lens"]
 
 
-PROFILE_NOTE = "added COMPOSE_PROFILES=reference-client to .env"
+# The .env that `atlas init` of 3.1.8 writes: no COMPOSE_PROFILES line.
+ENV_OF_3_1_8 = "ATLAS_MODEL_FILE=m.gguf\nATLAS_IMAGE_TAG=3.1.8\nOTHER=keep\n"
 
 
-def _profile_root(tmp_path, env_text):
-    """A root whose .env has env_text and whose .env.example has the shipped default."""
-    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=endpoint\n")
-    root = _root(tmp_path, "v1.0.0")
+@pytest.mark.parametrize("env_text, shell_profiles, is_3x", [
+    pytest.param("ATLAS_IMAGE_TAG=3.1.8\n", None, True, id="no-line"),
+    pytest.param("COMPOSE_PROFILES=\n", None, True, id="empty-value"),
+    pytest.param("COMPOSE_PROFILES=reference-client\n", None, True, id="reference-client"),
+    pytest.param("COMPOSE_PROFILES=endpoint\n", None, False, id="endpoint"),
+    pytest.param("ATLAS_IMAGE_TAG=3.1.8\n", "endpoint", False, id="endpoint-in-the-shell"),
+])
+def test_which_env_is_the_env_of_a_3x_install(tmp_path, monkeypatch, env_text, shell_profiles, is_3x):
+    if shell_profiles:
+        monkeypatch.setenv("COMPOSE_PROFILES", shell_profiles)
     (tmp_path / ".env").write_text(env_text)
-    return root
+    assert eng.is_3x_env(str(tmp_path / ".env")) is is_3x
 
 
 @pytest.mark.parametrize("env_text, expected", [
-    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n",
-                 "ATLAS_IMAGE_TAG=v3.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
-                 id="no-line"),
-    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=\nOTHER=keep\n",
-                 "ATLAS_IMAGE_TAG=v3.0.0\nCOMPOSE_PROFILES=\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
-                 id="empty-value"),
-    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep",
-                 "ATLAS_IMAGE_TAG=v3.0.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n",
-                 id="last-line-without-newline"),
+    pytest.param("ATLAS_IMAGE_TAG=3.1.8\nOTHER=keep",
+                 "ATLAS_IMAGE_TAG=4.0.0\nOTHER=keep\nCOMPOSE_PROFILES=endpoint\n", id="no-line-and-no-last-newline"),
+    pytest.param("ATLAS_IMAGE_TAG=3.1.8\nCOMPOSE_PROFILES=\nOTHER=keep\n",
+                 "ATLAS_IMAGE_TAG=4.0.0\nCOMPOSE_PROFILES=endpoint\nOTHER=keep\n", id="empty-value"),
+    pytest.param("ATLAS_IMAGE_TAG=3.1.8\nCOMPOSE_PROFILES=reference-client\nOTHER=keep\n",
+                 "ATLAS_IMAGE_TAG=4.0.0\nCOMPOSE_PROFILES=endpoint\nOTHER=keep\n", id="reference-client"),
 ])
-def test_an_upgrade_selects_the_profile_once(tmp_path, monkeypatch, env_text, expected):
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    root = _profile_root(tmp_path, env_text)
-    first = FakeSteps()
-    eng.run_upgrade(root, "v2.0.0", first.as_steps(root), "stampA1")
-    second = FakeSteps()
-    eng.run_upgrade(root, "v3.0.0", second.as_steps(root), "stampA2")
+def test_an_upgrade_of_a_3x_install_selects_the_endpoint_after_the_restore_point(tmp_path, env_text, expected):
+    root = _root(tmp_path)
+    (tmp_path / ".env").write_text(env_text)
+    fake = FakeSteps()
+    eng.run_upgrade(root, "4.0.0", fake.as_steps(root), "stamp3x")
     assert (tmp_path / ".env").read_text() == expected
-    logged = [c[1] for c in first.calls + second.calls if c[0] == "log"]
-    assert logged.count(PROFILE_NOTE) == 1
+    assert ("log", "set COMPOSE_PROFILES=endpoint in .env") in fake.calls
+    backup = tmp_path / eng.read_restore_point(root)["env_backup"]
+    assert backup.read_text() == env_text
 
 
-@pytest.mark.parametrize("old_tag", ["3.1.8", "latest"])
-def test_a_failed_upgrade_from_3_1_8_restores_the_3_x_services(tmp_path, monkeypatch, old_tag):
-    # A 3.1.8 .env has no COMPOSE_PROFILES line: no 3.1.x tag has compose
-    # profiles. The 3.1.8 images have no endpoint program, so the restore
-    # must select reference-client and not the endpoint of .env.example.
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    old_env = f"ATLAS_MODEL_FILE=m.gguf\nATLAS_IMAGE_TAG={old_tag}\nOTHER=keep\n"
-    root = _profile_root(tmp_path, old_env)
-    fake = FakeSteps(fail_on="pull")
+def test_a_failed_upgrade_of_a_3x_install_puts_env_back_and_starts_nothing(tmp_path):
+    root = _root(tmp_path)
+    (tmp_path / ".env").write_text(ENV_OF_3_1_8)
+    fake = FakeSteps(ready=False)
+    steps = fake.as_steps(root)
     with pytest.raises(eng.UpgradeError) as ei:
-        eng.run_upgrade(root, "v4.0.0", fake.as_steps(root), "stampB")
-    assert "Automatically restored the previous release" in str(ei.value)
-    assert (tmp_path / ".env").read_text() == old_env + "COMPOSE_PROFILES=reference-client\n"
-    # The pull failed, so the only up is the one of the restore.
-    assert [c for c in fake.calls if c[0] == "up"] == [("up", old_tag)]
+        eng.run_upgrade(root, "4.0.0", steps, "stampF3x")
+    assert str(ei.value) == f"services did not become ready. {eng.CHECKOUT_TEXT}"
+    # The only up is the one of the upgrade; no up and no tag write come after the failure.
+    assert [c for c in fake.calls if c[0] != "log"] == [
+        ("verify", "4.0.0"), ("set_env_tag", "4.0.0"), ("pull", "4.0.0"), ("up", "4.0.0"), ("readiness", "4.0.0")]
+    backup = tmp_path / eng.read_restore_point(root)["env_backup"]
+    assert (tmp_path / ".env").read_bytes() == backup.read_bytes() == ENV_OF_3_1_8.encode()
 
 
-def test_a_rollback_to_a_tag_adds_the_profile_line(tmp_path, monkeypatch):
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    root = _profile_root(tmp_path, "ATLAS_IMAGE_TAG=v2.0.0\nOTHER=keep\n")
-    fake = FakeSteps()
-    eng.run_rollback(root, fake.as_steps(root), target_tag="v1.5.0")
-    assert (tmp_path / ".env").read_text() == (
-        "ATLAS_IMAGE_TAG=v1.5.0\nOTHER=keep\nCOMPOSE_PROFILES=reference-client\n")
-
-
-@pytest.mark.parametrize("env_text, shell_profile", [
-    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=endpoint\n", None, id="in-env-file"),
-    pytest.param("ATLAS_IMAGE_TAG=v1.0.0\nOTHER=keep\n", "endpoint", id="in-shell"),
-])
-def test_a_chosen_profile_stays(tmp_path, monkeypatch, env_text, shell_profile):
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    if shell_profile:
-        monkeypatch.setenv("COMPOSE_PROFILES", shell_profile)
-    root = _profile_root(tmp_path, env_text)
-    fake = FakeSteps()
-    eng.run_upgrade(root, "v2.0.0", fake.as_steps(root), "stampD")
-    expected = env_text.replace("v1.0.0", "v2.0.0").encode()
-    assert (tmp_path / ".env").read_bytes() == expected
-
-
-def test_no_env_file_means_no_profile_line(tmp_path, monkeypatch):
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    assert eng.select_compose_profile(str(tmp_path)) is None
-    assert not (tmp_path / ".env").exists()
-
-
-def test_a_read_only_env_gets_the_profile_line(tmp_path, monkeypatch):
-    # A .env that root wrote (the bootstrap does this) can be read but not
-    # written by the user. The line must still go in.
-    monkeypatch.delenv("COMPOSE_PROFILES", raising=False)
-    (tmp_path / ".env.example").write_text("COMPOSE_PROFILES=endpoint\n")
+def test_a_read_only_env_of_a_3x_install_is_put_back(tmp_path):
+    # A .env that root wrote (the bootstrap does this) can be read but not written by the user.
+    # The upgrade replaces it through a temp file, and so does the put-back.
+    root = _root(tmp_path)
     env = tmp_path / ".env"
-    env.write_text("ATLAS_IMAGE_TAG=v1.0.0\n")
+    env.write_text(ENV_OF_3_1_8)
     env.chmod(0o444)
-    assert eng.select_compose_profile(str(tmp_path)) == PROFILE_NOTE
-    assert env.read_text() == "ATLAS_IMAGE_TAG=v1.0.0\nCOMPOSE_PROFILES=reference-client\n"
+    steps = FakeSteps(fail_on="verify").as_steps(root)
+    with pytest.raises(eng.UpgradeError):
+        eng.run_upgrade(root, "4.0.0", steps, "stampR3x")
+    assert env.read_text() == ENV_OF_3_1_8
+
+
+def test_a_rollback_to_the_restore_point_of_a_3x_install_puts_env_back_and_starts_nothing(tmp_path):
+    root = _root(tmp_path)
+    (tmp_path / ".env").write_text(ENV_OF_3_1_8)
+    eng.run_upgrade(root, "4.0.0", FakeSteps().as_steps(root), "stampB3x")
+    fake = FakeSteps()
+    steps = fake.as_steps(root)
+    with pytest.raises(eng.UpgradeError) as ei:
+        eng.run_rollback(root, steps)
+    assert eng.CHECKOUT_TEXT in str(ei.value)
+    assert [c for c in fake.calls if c[0] != "log"] == []
+    assert (tmp_path / ".env").read_text() == ENV_OF_3_1_8
+
+
+def test_a_restore_point_that_names_a_file_outside_its_folder_gives_no_3x_backup(tmp_path):
+    (tmp_path / ".env.old").write_text(ENV_OF_3_1_8)
+    assert eng.env_backup_of_3x_install(str(tmp_path), {"env_backup": ".env.old"}) is None
+
+
+def test_the_rollback_command_puts_back_the_env_of_a_3x_install(tmp_path, monkeypatch, capsys):
+    from atlas.commands import rollback
+    root = _root(tmp_path)
+    (tmp_path / ".env").write_text(ENV_OF_3_1_8)
+    eng.run_upgrade(root, "4.0.0", FakeSteps().as_steps(root), "stampC3x")
+    fake = FakeSteps()
+    monkeypatch.setattr(rollback.cli_env, "atlas_root", lambda: root)
+    monkeypatch.setattr(rollback, "_default_steps", lambda: fake.as_steps(root))
+    assert rollback.main(["--yes"]) == 1
+    assert eng.CHECKOUT_TEXT in capsys.readouterr().err
+    # No signature check, no pull, no up and no readiness.
+    assert [c for c in fake.calls if c[0] != "log"] == []
+    backup = tmp_path / eng.read_restore_point(root)["env_backup"]
+    assert (tmp_path / ".env").read_bytes() == backup.read_bytes() == ENV_OF_3_1_8.encode()
+
+
+def test_a_rollback_to_a_3x_tag_refuses_before_any_change(tmp_path, monkeypatch, capsys):
+    from atlas.commands import rollback
+    root = _root(tmp_path, "4.0.0")
+    env_before = (tmp_path / ".env").read_bytes()
+    monkeypatch.setattr(rollback.cli_env, "atlas_root", lambda: root)
+    monkeypatch.setattr(rollback, "_default_steps", lambda: FakeSteps().as_steps(root))
+    assert rollback.main(["--to", "v3.1.8", "--yes"]) == 1
+    assert capsys.readouterr().err.splitlines()[-1] == f"atlas rollback: cannot roll back to 3.1.8. {eng.CHECKOUT_TEXT}"
+    assert (tmp_path / ".env").read_bytes() == env_before
+
+
+@pytest.mark.parametrize("args", [
+    pytest.param(["--dry-run"], id="dry-run"),
+    pytest.param(["--yes"], id="yes"),
+    pytest.param([], id="before-the-prompt"),
+])
+def test_on_a_3x_install_the_upgrade_first_prints_the_checkout_text(tmp_path, monkeypatch, capsys, args):
+    from atlas.commands import upgrade
+    root = _root(tmp_path)
+    (tmp_path / ".env").write_text(ENV_OF_3_1_8)
+    monkeypatch.setattr(upgrade.cli_env, "atlas_root", lambda: root)
+    monkeypatch.setattr(upgrade, "_snapshot_digests", lambda atlas_root: {})
+    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+
+    def run_upgrade(*args, **kwargs):
+        print("the engine runs")
+        return {"status": "upgraded", "target_tag": "4.0.0"}
+
+    monkeypatch.setattr(upgrade.eng, "run_upgrade", run_upgrade)
+    upgrade.main(["--to", "4.0.0", *args])
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == eng.CHECKOUT_TEXT
+    assert len(out) > 1
+    assert not [line for line in out if "auto-restore" in line]

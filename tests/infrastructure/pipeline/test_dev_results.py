@@ -251,7 +251,6 @@ def test_the_cache_holds_the_build_of_each_go_test_gate():
 
 @pytest.mark.parametrize("name, report", [
     ("go-proxy-test", "go-proxy.out"),
-    ("go-reference-client-test", "go-reference-client.out"),
     ("go-tui-test", "go-tui.out"),
 ])
 def test_the_build_for_the_cache_is_the_test_gates_own_command_with_no_test_to_run(tmp_path, name, report):
@@ -284,8 +283,8 @@ def test_both_workflows_send_through_the_same_two_actions(name, folder):
 
 
 @pytest.mark.parametrize("action, flags, kind", [
-    ("upload-coverage", ["go-proxy", "go-reference-client", "go-tui", "python"], None),
-    ("upload-test-results", ["go-proxy", "go-reference-client", "go-tui", "python"], "test_results"),
+    ("upload-coverage", ["go-proxy", "go-tui", "python"], None),
+    ("upload-test-results", ["go-proxy", "go-tui", "python"], "test_results"),
 ], ids=["upload-coverage", "upload-test-results"])
 def test_an_upload_action_sends_each_report_with_its_flag_and_fails_when_an_upload_is_refused(action, flags, kind):
     steps = yaml.safe_load((ACTIONS / action / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]

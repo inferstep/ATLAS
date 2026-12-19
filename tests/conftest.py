@@ -293,7 +293,6 @@ def pytest_collection_modifyitems(config, items):
             "/tests/infrastructure/sandbox/test_sandbox_ruby_php.py",
             "/tests/infrastructure/test_tui_render.py",
             "/tests/infrastructure/test_tui_commands.py",
-            "/tests/infrastructure/test_control_plane.py",
             "/tests/infrastructure/test_nightly_images_docker.py",
             "/tests/infrastructure/test_pipeline_connections.py",
             "/tests/infrastructure/test_v3_connections.py",

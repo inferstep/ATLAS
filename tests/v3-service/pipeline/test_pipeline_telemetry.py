@@ -48,14 +48,6 @@ class FakeLLM:
         return "<think>still thinking", 3, 1.0
 
 
-class PassingSandbox:
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        return True, "ok", ""
-
-
 class FakeEmbed:
     def __call__(self, text):
         return []
@@ -63,7 +55,6 @@ class FakeEmbed:
 
 def _make_service(monkeypatch):
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", PassingSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
@@ -71,9 +62,6 @@ def _make_service(monkeypatch):
         scoring, "score_candidate_per_step", lambda code: dict(VETO_PER_STEP))
 
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            (_ for _ in ()).throw(RuntimeError("unavailable")))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=["def a():\n    pass\n",
@@ -177,8 +165,6 @@ CAP_ZERO = "def solve(x):\n    return x + 1\n"
 CAP_ONE = "def solve(x):\n    return x + 2"
 CAP_TWO = "def solve(x):\n    return x + 3"
 
-CAP_PASS = (True, "SELF_TEST_PASS\n", "")
-CAP_INPUTS = ("0", "1", "2", "3", "4")
 
 # Well clear of the severe band: the lens veto is not what this measures,
 # and a vetoed pool leaves no selection to summarize.
@@ -190,52 +176,6 @@ CAP_PER_STEP = {
     "n_tokens": 10,
     "thresholds": {"severe": 0.30, "severe_mean": 0.40},
 }
-
-# Per candidate, per case input: what the sandbox reports back. The three
-# scores differ so capture has something to tell apart. None of them decides
-# anything: the cases are model-generated and carry no rejection authority.
-CAP_SANDBOX_TABLE = {
-    # 1/5, and each failure a different kind.
-    (CAP_ZERO, "0"): CAP_PASS,
-    (CAP_ZERO, "1"): (False, "", "AssertionError: got 2"),
-    (CAP_ZERO, "2"): (False, "", "Traceback (most recent call last):\n"
-                                 "NameError: name 'q' is not defined"),
-    (CAP_ZERO, "3"): (False, "", "execution timed out after 15s"),
-    (CAP_ZERO, "4"): (False, "", "AssertionError: got 5"),
-    # 3/5.
-    (CAP_ONE, "0"): CAP_PASS,
-    (CAP_ONE, "1"): CAP_PASS,
-    (CAP_ONE, "2"): CAP_PASS,
-    (CAP_ONE, "3"): (False, "", "AssertionError: got 5"),
-    (CAP_ONE, "4"): (False, "", "AssertionError: got 6"),
-    # 2/5: distinguishable from 1/5 only because capture kept the score.
-    (CAP_TWO, "0"): CAP_PASS,
-    (CAP_TWO, "1"): CAP_PASS,
-    (CAP_TWO, "2"): (False, "", "AssertionError: got 5"),
-    (CAP_TWO, "3"): (False, "", "AssertionError: got 6"),
-    (CAP_TWO, "4"): (False, "", "AssertionError: got 7"),
-}
-
-
-class CaptureSandbox:
-    """Runs candidates and their generated cases from a fixed table."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", language="python", timeout=15, **_):
-        if "SELF_TEST_PASS" not in code:
-            return True, "ok", ""
-        candidate = next((c for c in (CAP_ZERO, CAP_ONE, CAP_TWO)
-                          if code.startswith(c)), None)
-        case = next((i for i in CAP_INPUTS if f"_i='{i}'" in code), None)
-        if candidate is None or case is None:
-            return False, "", "unmatched self-test"
-        return CAP_SANDBOX_TABLE[(candidate, case)]
-
-    def syntax_check(self, code, language, filename=""):
-        return True, "", ""
-
 
 class CaptureLLM:
     """Returns candidate zero's source for every probe attempt."""
@@ -249,15 +189,9 @@ class CaptureLLM:
         return f"```python\n{CAP_ZERO}```", 5, 1.0
 
 
-def _capture_cases():
-    return [SimpleNamespace(input_str=i, expected_output=str(int(i) + 1))
-            for i in CAP_INPUTS]
-
-
 def _capture_service(monkeypatch):
     """A service whose pool is candidate zero plus two generated rivals."""
     monkeypatch.setattr(adapters, "LLMAdapter", CaptureLLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", CaptureSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
@@ -268,9 +202,6 @@ def _capture_service(monkeypatch):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
 
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            SimpleNamespace(test_cases=_capture_cases(), generation_tokens=0))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None,
         budget_tier="standard":
@@ -355,47 +286,6 @@ def test_exact_candidate_bytes_round_trip_with_hash_and_length(monkeypatch, tmp_
         assert rec["code_bytes"] == len(raw)
         seen.add(raw.decode("utf-8"))
     assert seen == {CAP_ZERO, CAP_ONE, CAP_TWO}
-
-
-def test_per_case_expected_and_actual_outcomes_are_retained(monkeypatch, tmp_path):
-    """Input, generated expected, observed actual and a classified outcome --
-    the four fields that decide whether the answer key or the code was wrong."""
-    _, sink = _run_captured(monkeypatch, tmp_path)
-    evaluations = _of_type(_capture_records(sink), "candidate_evaluation")
-    by_code = {base64.b64decode(r["code_b64"]).decode(): r for r in evaluations}
-
-    zero = by_code[CAP_ZERO]["oracle"]
-    assert zero["cases_total"] == 5
-    assert zero["cases_passed"] == 1
-    outcomes = {c["input"]: c["outcome"] for c in zero["cases"]}
-    assert outcomes == {"0": "pass", "1": "wrong_answer",
-                        "2": "execution_error", "3": "timeout",
-                        "4": "wrong_answer"}
-    wrong = next(c for c in zero["cases"] if c["input"] == "1")
-    assert wrong["expected"] == "2"
-    assert wrong["actual"] == "2"
-    assert wrong["passed"] is False
-
-    one = by_code[CAP_ONE]["oracle"]
-    assert (one["cases_passed"], one["cases_total"]) == (3, 5)
-    two = by_code[CAP_TWO]["oracle"]
-    assert (two["cases_passed"], two["cases_total"]) == (2, 5)
-
-
-def test_passed_and_total_survive_the_boolean_the_pipeline_still_uses(
-        monkeypatch, tmp_path):
-    """Production keeps its accept/reject boolean; capture keeps the score
-    that boolean discards."""
-    _, sink = _run_captured(monkeypatch, tmp_path)
-    evaluations = _of_type(_capture_records(sink), "candidate_evaluation")
-    by_code = {base64.b64decode(r["code_b64"]).decode(): r for r in evaluations}
-    # Model-generated cases no longer reject, so `accepted` is the trusted
-    # part — the candidate executed. The scores behind it are still kept,
-    # and still tell 2/5 from 1/5, which is the point: production uses one
-    # boolean, capture keeps the number that boolean cannot carry.
-    assert by_code[CAP_TWO]["oracle"]["cases_passed"] == 2
-    assert by_code[CAP_ZERO]["oracle"]["cases_passed"] == 1
-    assert by_code[CAP_TWO]["oracle"]["cases_total"] == 5
 
 
 def test_candidate_zero_is_identified_as_such(monkeypatch, tmp_path):
@@ -766,6 +656,6 @@ def test_no_new_field_reaches_any_public_surface():
     assert wire_files, "services/proxy/internal/wire holds no Go file"
     contract_files = list((proxy / "internal" / "taskcontract").glob("*.go"))
     assert contract_files, "services/proxy/internal/taskcontract holds no Go file"
-    go = "".join(path.read_text() for path in [proxy / "internal" / "app" / "loop_state.go", *wire_files, *contract_files])
+    go = "".join(path.read_text() for path in [proxy / "internal" / "v3client" / "client.go", *wire_files, *contract_files])
     for leaked in ("incumbent", "Incumbent", "shadow_comparison"):
         assert leaked not in go, leaked

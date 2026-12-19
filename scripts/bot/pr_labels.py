@@ -12,7 +12,7 @@ largest size whose first number of lines is not above that sum.
 
 High risk, when one of these holds:
   - the pull request changes a core path (`core_paths`: the agent loop, the
-    tool handlers, the guards);
+    guards);
   - it changes a file of v3-service that holds a prompt, or that shapes the
     request to the model (`model_text_paths`). No recorded request shows a
     change of that text, so no other check names it;

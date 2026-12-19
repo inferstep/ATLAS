@@ -7,9 +7,8 @@ compares each record with the work the stage did: engine requests, or
 calls to the allocation gate and to the sandbox selection. A stage that
 reports "ran" but did no work fails the test.
 
-The sandbox always fails, so no candidate can pass in a Python task and
-the delivery checks decide each result. The stylesheet task is the one
-task whose probe passes and closes, so it is the early-exit case.
+The code of the engine does not parse, so each candidate fails the parse
+check of V3 and the repair stages run.
 """
 import json
 import re
@@ -37,7 +36,11 @@ from stages import cxgx_gate
 REQUEST_ID = "stage-switch-flow"
 # Only the system prompt of Budget Forcing holds this sentence.
 THINK = "Think step by step about the problem before writing code."
-PLAIN_CSS = "body { color: red; }\n"
+# Python that does not parse, and the first line of the error that the parse check gives for it.
+NO_PARSE_PY = "total = = 1\n"
+PARSE_ERROR_LINE = 'File "solution.py", line 1'
+# V3 runs no code. It makes no self-tests, and a parse check does not close a run at the probe.
+NO_WORK = {"self_tests": "V3 runs no code", "early_exit": "the probe did not pass and close"}
 CONSTRAINTS = (
     "CONSTRAINT SET 1:\n- Constraint: read every line\n- Implies: scan\n"
     "CONSTRAINT SET 2:\n- Constraint: keep a running total\n- Implies: fold\n"
@@ -46,7 +49,6 @@ CONSTRAINTS = (
 PLAN = "Algorithm: linear scan\nData structures: list\n1. read\n2. total\n3. print\n"
 HYPOTHESIS = ("HYPOTHESIS 1:\nAPPROACH: count again\nRATIONALE: the total is wrong\n"
               "CONSTRAINTS:\n- read every line\n- NEW: print the total\n")
-TEST_CASES = "TEST CASE 1:\nDESCRIPTION: one line\nINPUT: 1\nOUTPUT: 1\n"
 
 
 def stage_of(user, temperature):
@@ -74,12 +76,12 @@ class FakeEngine(BaseHTTPRequestHandler):
     request gets HTTP 503. A `reasoning` text goes out as one reasoning delta
     before each reply. With a threading.Event in `hold`, the engine waits for
     it after the reasoning delta. `code_for` maps a text of the request to the
-    code of the reply; a code request that holds none of its texts gets `code`."""
+    code of the reply; a code request that holds none of its texts gets `code`.
+    A request for self-tests gets no fixed reply: the test fails on it."""
     protocol_version = "HTTP/1.1"
     requests = []
     code = ""
     code_for = {}
-    test_cases = ""
     delay = 0.0
     refuse_first = False
     reasoning = ""
@@ -110,9 +112,7 @@ class FakeEngine(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        if stage == "self_tests":
-            reply = FakeEngine.test_cases
-        elif "distinct CONSTRAINTS" in user:
+        if "distinct CONSTRAINTS" in user:
             reply = CONSTRAINTS
         elif "Based on these constraints" in user:
             reply = PLAN
@@ -140,25 +140,14 @@ class FakeEngine(BaseHTTPRequestHandler):
         self.wfile.write(stream)
 
 
-class FailingSandbox:
-    """Every run fails, so only a delivery check can pass a Python candidate."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        return False, "", "boom"
-
-
 @pytest.fixture
 def flow(monkeypatch):
     """The real V3 service and the fake engine, on local ports. The
-    lens, structural and smoke checks give fixed answers. Spies count
+    lens and structural checks give fixed answers. Spies count
     the calls of the allocation gate and of the sandbox selection."""
     FakeEngine.requests = []
-    FakeEngine.code = 'print("total")\n'
+    FakeEngine.code = NO_PARSE_PY
     FakeEngine.code_for = {}
-    FakeEngine.test_cases = TEST_CASES
     FakeEngine.delay = 0.0
     FakeEngine.refuse_first = False
     FakeEngine.reasoning = ""
@@ -167,7 +156,6 @@ def flow(monkeypatch):
     threading.Thread(target=engine.serve_forever, daemon=True).start()
     monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{engine.server_address[1]}")
     monkeypatch.setattr(adapters, "SERVICE_TOKEN", "")
-    monkeypatch.setattr(adapters, "SandboxAdapter", FailingSandbox)
     monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
     monkeypatch.setattr(scoring, "score_candidate_combined",
@@ -176,8 +164,6 @@ def flow(monkeypatch):
                         lambda code: {"gx_score_min": 0.9, "gx_score_mean": 0.9,
                                       "cx_norm_max": 0.1, "first_off_rails_idx": -1,
                                       "n_tokens": 10, "thresholds": {"severe": 0.30}})
-    monkeypatch.setattr(scoring, "smoke_compile_check",
-                        lambda code, sandbox, language=None, filename="": (True, "ok", ""))
     monkeypatch.setattr(symbols, "structural_score", lambda project_symbols, code: {"ok": False})
 
     spied = {"allocation": 0, "sandbox_selection": 0}
@@ -242,16 +228,11 @@ def stage_work(flow, response):
 
 @pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
 @pytest.mark.parametrize("stage", STAGES)
-def test_stage_switch(flow, monkeypatch, stage, on):
-    # The early exit needs a probe that passes and closes: a stylesheet.
-    stylesheet = stage == "early_exit"
-    if stylesheet:
-        monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "interactive")
-        FakeEngine.code = PLAIN_CSS
+def test_stage_switch(flow, stage, on):
     switches = {stage: on}
     if stage == "divsampling":
         switches["plansearch"] = False  # else PlanSearch fills every open slot
-    body = {"file_path": "theme.css" if stylesheet else "solution.py",
+    body = {"file_path": "solution.py",
             "user_message": "Print the total of the numbers on stdin.",
             "stages": switches}
 
@@ -267,12 +248,15 @@ def test_stage_switch(flow, monkeypatch, stage, on):
     work = stage_work(flow, response)
     print(f"{stage} {'on' if on else 'off'}: work={work} records={outcome}")
 
-    if on:
-        assert outcome[stage] == "ran"
-        assert work[stage] > 0
-    else:
+    if not on:
         assert outcome[stage] == "switched off"
         assert work[stage] == 0
+    elif stage in NO_WORK:
+        assert outcome[stage] == NO_WORK[stage]
+        assert work[stage] == 0
+    else:
+        assert outcome[stage] == "ran"
+        assert work[stage] > 0
     # One record for each stage, and "ran" exactly when the stage did work.
     assert sorted(event["data"]["name"] for event in records) == sorted(STAGES)
     for name in STAGES:
@@ -284,9 +268,8 @@ def test_stage_switch(flow, monkeypatch, stage, on):
     invocations = {r["invocation_id"] for r in FakeEngine.requests}
     assert len(invocations) == 1
     assert "" not in invocations
-    # The delivery checks stay in force: no Python candidate passed its check.
-    if not stylesheet:
-        assert response["passed"] is False
+    # No candidate passed its parse check.
+    assert response["passed"] is False
 
 
 def test_all_stages_on_run_in_order(flow):
@@ -298,11 +281,9 @@ def test_all_stages_on_run_in_order(flow):
                if kind == "progress" and event["stage"] in ("stage_ran", "stage_skipped")]
     print(f"all on: work={stage_work(flow, frames[-1][1])} records={records}")
     assert [name for name, _ in records] == list(STAGES)
-    assert [name for name, kind in records if kind == "stage_skipped"] == ["early_exit", "divsampling"]
+    assert [name for name, kind in records if kind == "stage_skipped"] == [
+        "self_tests", "early_exit", "divsampling"]
     assert frames[-1][0] == "result"
-    # The repair makes self-tests too, so only the order shows the first call.
-    engine_stages = [r["stage"] for r in FakeEngine.requests]
-    assert engine_stages.index("self_tests") < engine_stages.index("plansearch")
 
 
 def test_caller_without_switches_gets_the_old_stream(flow, monkeypatch, tmp_path):
@@ -350,7 +331,7 @@ def test_repair_prompts_carry_the_check_error(flow, stages):
     repair_prompts = [r["user"] for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")]
     errors = [text for prompt in repair_prompts
               for text in re.findall(r"^Error(?: output)?: (.*)$", prompt, re.MULTILINE)]
-    assert all(text == "boom" for text in errors)
+    assert all(text == PARSE_ERROR_LINE for text in errors)
 
 
 def test_sandbox_selection_off_without_probe_repairs_nothing(flow):
@@ -369,25 +350,8 @@ def test_sandbox_selection_off_without_probe_repairs_nothing(flow):
     assert phase3 == [{"failing": 0}]
 
 
-@pytest.mark.parametrize("stages, self_test_requests", [
-    ({}, 2),
-    ({"sandbox_selection": False, "probe": False}, 1),
-], ids=["a-candidate-failed", "no-failing-candidate"])
-def test_repair_makes_new_self_tests_only_for_a_failing_candidate(flow, stages, self_test_requests):
-    # Phase 0 gets no test cases, so repair may ask again,
-    # but only when it has a failing candidate to repair.
-    FakeEngine.test_cases = "No test cases."
-    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
-            "stages": stages}
-
-    post_generate(flow.url, body)
-
-    assert [r["stage"] for r in FakeEngine.requests].count("self_tests") == self_test_requests
-
-
 def test_sandbox_selection_on_does_not_deliver_a_candidate_that_does_not_parse(flow):
     # A request with a turn: the check of the stage is the parse check of V3.
-    FakeEngine.code = "total = = 1\n"
     body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
             "turn": {"start_stage": "candidates", "failures": [{"code": "print(totl)\n", "error": "NameError"}]},
             "stages": {"sandbox_selection": True, "pr_cot": False, "refinement": False}}
@@ -404,7 +368,6 @@ def test_sandbox_selection_on_does_not_deliver_a_candidate_that_does_not_parse(f
 
 
 def test_sandbox_selection_off_makes_no_parse_check(flow):
-    FakeEngine.code = "total = = 1\n"
     body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
             "turn": {"start_stage": "candidates", "failures": [{"code": "print(totl)\n", "error": "NameError"}]},
             "stages": {"sandbox_selection": False, "pr_cot": False, "refinement": False}}

@@ -1,0 +1,167 @@
+# The sandbox service for the job `sandbox tests (containerized)`.
+# The block is the sandbox service of docker-compose.yml at 8c373d81, before the
+# 3.x services left the stack (#1146). The paths changed, because Compose reads
+# them from this folder. The profile line is gone, because the job names the
+# service.
+services:
+  # --- Sandbox (isolated code execution) ---
+  sandbox:
+    # host.docker.internal is a Docker Desktop convenience and does NOT
+    # resolve on stock Linux Docker, so the documented "point ATLAS at a
+    # host-native llama-server" recipe silently failed there and users had to
+    # reverse-engineer the docker0 gateway (172.17.0.1). host-gateway makes
+    # the same hostname work on Linux, so one override serves every platform
+    # (GH #146). Harmless when the bundled llama-server is in use.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-sandbox:${ATLAS_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    build:
+      context: ../../../services/sandbox
+    environment:
+      # Per-call execution ceiling inside the executor (executor_server.py
+      # clamps request timeouts to MAX_EXECUTION_TIME). Default matches the
+      # proxy's 300s run_command cap so long builds/tests aren't cut off
+      # by the executor's internal 60s default.
+      - MAX_EXECUTION_TIME=${ATLAS_SANDBOX_MAX_EXECUTION_TIME:-300}
+      # The rest of the per-command contract, validated by the executor at
+      # startup. Each is a hard maximum a request may narrow and never raise.
+      # The memory ceiling sits BELOW the container's mem_limit because the
+      # executor process and the output it buffers share that container with
+      # the command: one command may not consume the whole allocation.
+      - ATLAS_EXEC_MEMORY_BYTES=${ATLAS_EXEC_MEMORY_BYTES:-1073741824}
+      - ATLAS_EXEC_MAX_PROCESSES=${ATLAS_EXEC_MAX_PROCESSES:-256}
+      - ATLAS_EXEC_OUTPUT_BYTES=${ATLAS_EXEC_OUTPUT_BYTES:-33554432}
+      - ATLAS_LOG_FORMAT=${ATLAS_LOG_FORMAT:-}
+      # Workspace-snapshot caps for overlay-file runs (executor_server.py
+      # reads these; without the passthrough the documented .env knobs
+      # would be silently ignored in container deployments).
+      - ATLAS_SHELL_SNAPSHOT_MAX_FILES=${ATLAS_SHELL_SNAPSHOT_MAX_FILES:-20000}
+      - ATLAS_SHELL_SNAPSHOT_MAX_BYTES=${ATLAS_SHELL_SNAPSHOT_MAX_BYTES:-268435456}
+      - ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES=${ATLAS_SHELL_SNAPSHOT_MAX_FILE_BYTES:-16777216}
+      # Non-root runtime: the uid may be overridden below to match the
+      # host user, and an overridden uid has no passwd entry — HOME and
+      # the toolchain write-roots must come from the environment.
+      - HOME=/home/sandbox
+      - CARGO_HOME=/home/sandbox/.cargo
+      - GOPATH=/home/sandbox/go
+      # `go run` links the program into GOTMPDIR and then executes it,
+      # and every tmpfs below is noexec, so the default (/tmp) makes
+      # `go run x.go` fail with "fork/exec ...: permission denied" on
+      # every invocation. Measured across four benchmark runs: 22
+      # permission-denied results, all of them Go. Points at the one
+      # tmpfs that allows exec.
+      - GOTMPDIR=/home/sandbox/gobuild
+      - ATLAS_SERVICE_TOKEN_FILE=/run/atlas-secrets/service-token
+    # Writable mounts for language toolchains. The container fs is
+    # read_only=true for hardening, so every install/cache target a
+    # toolchain wants to write to needs an explicit tmpfs. One per
+    # language ecosystem; sized for "ephemeral, not a cache" — wiped
+    # on every container restart. The pattern is *universal* (PC-191):
+    # adding support for a new language is one line here, not a code
+    # change. /workspace is bind-mounted writable, so per-project
+    # install targets like node_modules/, target/, vendor/ work
+    # against the user's lockfile without any of these tmpfs at all.
+    # The Python trio (/tmp, .local, .cache) is env-tunable: a single
+    # `pip install pandas pyarrow` unpacks >256M into .local and builds
+    # in /tmp, so the old fixed 256M/1G caps died with "No space left on
+    # device" (TB2 bench 2026-07-18). tmpfs size is a ceiling, not a
+    # reservation — raising it costs nothing until bytes are written,
+    # and written bytes count against mem_limit, which stays the real
+    # backstop.
+    tmpfs:
+      - /tmp:size=${ATLAS_SANDBOX_TMP_SIZE:-2G}    # /tmp itself (pip download/build dir, mktemp targets, /tmp/sandbox lives inside)
+      - /home/sandbox:size=128M      # dotfiles + misc config the toolchains scatter
+      - /home/sandbox/.local:size=${ATLAS_SANDBOX_PIP_SIZE:-1G}   # Python: pip install --user (pandas+pyarrow+numpy alone ~400M)
+      - /home/sandbox/.cache:size=${ATLAS_SANDBOX_CACHE_SIZE:-512M}   # generic cache root (pip wheel cache, ruff, mypy)
+      - /home/sandbox/.npm:size=256M     # Node: npm cache
+      - /home/sandbox/.cargo:size=512M   # Rust: crate downloads (CARGO_HOME; toolchain stays read-only in /opt)
+      - /home/sandbox/go:size=512M       # Go: module cache + bin (GOPATH)
+      # The one writable path that permits exec, for compiled languages
+      # that link a binary outside the project and run it. Scoped
+      # deliberately: /tmp stays noexec. This grants no capability the
+      # sandbox lacked, since the bind-mounted /workspace already
+      # permits exec, so `go build -o ./prog && ./prog` always worked;
+      # it makes the toolchain's own default path work too.
+      - /home/sandbox/gobuild:size=512M,exec  # Go: `go run` link+exec dir (GOTMPDIR)
+      - /home/sandbox/.m2:size=512M      # Java: Maven local repo
+      - /home/sandbox/.gradle:size=512M  # Java/Kotlin: Gradle caches
+      - /home/sandbox/.bundle:size=256M  # Ruby: bundler --path
+      - /home/sandbox/.gem:size=256M     # Ruby: gem install --user-install
+      - /home/sandbox/.composer:size=256M # PHP: composer global
+      - /home/sandbox/.nuget:size=256M   # .NET: NuGet packages
+      - /home/sandbox/.pub-cache:size=256M # Dart: pub packages
+    # The container fs stays read-only (hardening). The user's project
+    # is bind-mounted at /workspace — same path the proxy sees — so the
+    # /shell endpoint can run pip install, python app.py, etc. against
+    # the actual files the agent edited. Without this, run_command
+    # hits "command not found" in the proxy container (proxy has no
+    # python) and verify-step plans never complete. See PC-188.
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    # Non-root + zero capabilities. The uid/gid default to 1000 and are
+    # overridden by `atlas init` to match the host user, so /workspace
+    # writes keep the right owner without CAP_DAC_OVERRIDE (which is why
+    # cap_drop ALL is safe — nothing in the executor needs a capability).
+    user: "${ATLAS_SANDBOX_UID:-1000}:${ATLAS_SANDBOX_GID:-1000}"
+    cap_drop:
+      - ALL
+    # Resource caps. run_command runs untrusted model-authored shell in
+    # here, so the container — not a regex — is the real backstop against
+    # resource exhaustion. pids_limit is a hard fork-bomb stop at the
+    # kernel level (1024 is far above any normal build, far below a bomb).
+    # mem_limit and cpus have CONSERVATIVE non-zero defaults so a raw
+    # `docker compose up` (no wizard) is never unlimited — a runaway can't
+    # OOM or peg the host out of the box. `atlas init` detects host RAM/
+    # cores and writes host-appropriate ATLAS_SANDBOX_MEM (~75% RAM) /
+    # ATLAS_SANDBOX_CPUS (~75% cores) to .env, which override these floors.
+    #
+    # THE MEMORY ENVELOPE.
+    #
+    # These numbers are not independent. A staged verification command reached
+    # 5.9 GB in seconds on a 16 GB host where the inference server held 9 GB
+    # with no limit of its own; every process was inside its own bounds and the
+    # kernel still had to pick something to kill, so it took the model. What
+    # was missing was not one limit, it was a SUM that fits the machine.
+    #
+    # The default below assumes a 16 GiB host running a 12B Q4 model. On that
+    # machine the model's steady resident set is the dominant term and the
+    # sandbox gets what is left, which is not much: 1.5 GiB, holding one
+    # command at 1 GiB plus the executor and the output it buffers. `atlas
+    # init` sizes these from the real host; ATLAS_HOST_MEMORY_BYTES turns the
+    # arithmetic into a startup check rather than a comment, and the proxy
+    # refuses to run commands when the declared sum does not fit.
+    pids_limit: ${ATLAS_SANDBOX_PIDS:-1024}
+    mem_limit: ${ATLAS_SANDBOX_MEM:-1536m}
+    memswap_limit: ${ATLAS_SANDBOX_MEM:-1536m}   # no swap: a swapping test is a hung one
+    cpus: ${ATLAS_SANDBOX_CPUS:-2}
+    # Don't override working_dir — the image uses WORKDIR=/app for
+    # executor_server.py. The /shell endpoint defaults its cwd to
+    # /workspace at request time, which is the bind-mounted user
+    # project — that's where commands actually run.
+    volumes:
+      - ${ATLAS_PROJECT_DIR:-../../..}:/workspace
+      - ${ATLAS_SECRETS_DIR:-../../../secrets}:/run/atlas-secrets:ro
+    ports:
+      - "127.0.0.1:${ATLAS_SANDBOX_PORT:-30820}:8020"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8020/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    # The sandbox lives on its own network so egress can be cut without
+    # touching the rest of the stack: ATLAS_SANDBOX_NET_INTERNAL=true
+    # makes sandbox-net internal (no default route — executed code loses
+    # all egress; service-to-service HTTP from proxy/v3/lens still
+    # works). Caveats of internal mode: the 127.0.0.1:30820 host publish
+    # above goes dead (atlas doctor probes the sandbox via docker exec
+    # fallback), and pip/npm installs inside verification runs will fail
+    # by design. Default false = unrestricted egress (documented).
+    networks:
+      - sandbox-net
+
+networks:
+  sandbox-net:
+    driver: bridge
+    internal: ${ATLAS_SANDBOX_NET_INTERNAL:-false}

@@ -44,15 +44,8 @@ Task-oriented index for everything under `docs/`. The
 
 ### Integrate with ATLAS
 
-- [API.md](reference/API.md) — HTTP reference for all five services (proxy,
-  v3-service, geometric-lens, sandbox, llama-server), and the typed SSE
-  event envelope shared by proxy, v3-service, and clients.
-- [CANDIDATE_POLICY.md](reference/CANDIDATE_POLICY.md) — the one delivery rule for
-  V3 candidates: what can honestly be decided without an oracle. Also typed
-  obligations, evidence provenance, the evidence wire between v3-service and
-  the proxy, candidate staging, and the authorization decision.
+- [API.md](reference/API.md) — HTTP reference for atlas-endpoint, v3-service, geometric-lens and llama-server, and the typed SSE event envelope.
 - [schemas/](reference/schemas/) — machine-readable contracts:
-  [proxy_openapi.yaml](reference/schemas/proxy_openapi.yaml),
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
   [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
 
@@ -71,10 +64,9 @@ Task-oriented index for everything under `docs/`. The
 
 ### Understand how it works
 
-- [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the two-layer design: outer agent
-  loop, inner V3 pipeline, Geometric Lens, sandbox.
+- [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the services of release 4.0: the
+  endpoint, the engine, the V3 pipeline and the Geometric Lens.
 - [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
-- [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — per-turn pre-flight planning.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
@@ -172,16 +164,15 @@ In order, each building on the last:
 5. [TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) — failure modes and diagnosis
 6. [CONFIGURATION.md](guides/CONFIGURATION.md) — every knob, per service
 7. [ARCHITECTURE.md](reference/ARCHITECTURE.md) — how the pieces fit
-8. [ARCHITECTURE.md § Plan Mode](reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) — pre-flight planning
-9. [API.md](reference/API.md) — the full HTTP surface
-10. [SOURCES.md](reference/SOURCES.md) — the research it stands on
-11. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
-12. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
-13. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
-14. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
+8. [API.md](reference/API.md) — the full HTTP surface
+9. [SOURCES.md](reference/SOURCES.md) — the research it stands on
+10. [adr/](adr/README.md) — decisions 0001 through 0024, in order (0007 retired)
+11. [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md) — claims and their evidence
+12. [OPERATIONS.md](guides/OPERATIONS.md) — running it long-term
+13. [../.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md) (its Development workflow),
     [RELEASE.md](project/RELEASE.md), [PUBLISHING.md](project/PUBLISHING.md),
     [CONTAINER_PACKAGING.md](project/CONTAINER_PACKAGING.md) — working on it
-16. [../CHANGELOG.md](../CHANGELOG.md) — how it got here
+15. [../CHANGELOG.md](../CHANGELOG.md) — how it got here
 
 ---
 
@@ -200,8 +191,7 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 | `scripts/` | Install, deploy, K3s, and CI/release automation; `scripts/eval/` is the maintainers' evaluation | [scripts/eval/README.md](../scripts/eval/README.md) |
 | `.github/` | CI workflows, `CODEOWNERS`, `dependabot.yml`, `allowed_signers` for signed release tags, issue templates, and the community files GitHub reads: the contributor guide (`CONTRIBUTING.md`), the governance page (`GOVERNANCE.md`), the code of conduct and the security policy (`SECURITY.md`) | — |
 | `tests/` | The Python tests, by the code they test: `atlas/` (the CLI), `v3-service/`, and by subject: `concurrency/`, `contracts/` (doc-link, version and config gates), `e2e/` (the acceptance suite CI runs), `infrastructure/`, `perf/`. Go tests sit beside their code (`*_test.go` in `services/proxy/` and `clients/tui/`), the extensions' tests in `clients/extensions/vscode/test/` and `clients/extensions/jetbrains/src/test/`, and `services/geometric-lens/tests/` beside its service, which has its own lock file | — |
-| `docs/` | The pages, listed above by what you are trying to do. `guides/` holds installing, configuring, running and fixing ATLAS, and the support matrix; `reference/` holds the API, the CLI, the architecture, the candidate policy and the sources, with the API's machine-readable schemas in `reference/schemas/`; `project/` holds how the project is run, checked and shipped (`gates.md` lists the checks on a pull request), `adr/` the decision records, and `lang/` the ja, ko and zh-CN copies. `reports/` is data: the raw traces of the withdrawn V3.0 ablation result, kept so the withdrawal can be checked. `assets/` holds files the README and the TUI demo read | [adr/README.md](adr/README.md) |
-| `diagnostics/` | Where diagnostic captures are written at run time; git holds only a placeholder | [OPERATIONS.md](guides/OPERATIONS.md) |
+| `docs/` | The pages, listed above by what you are trying to do. `guides/` holds installing, configuring, running and fixing ATLAS, and the support matrix; `reference/` holds the API, the CLI, the architecture and the sources, with the API's machine-readable schemas in `reference/schemas/`; `project/` holds how the project is run, checked and shipped (`gates.md` lists the checks on a pull request), `adr/` the decision records, and `lang/` the ja, ko and zh-CN copies. `reports/` is data: the raw traces of the withdrawn V3.0 ablation result, kept so the withdrawal can be checked. `assets/` holds files the README and the TUI demo read | [adr/README.md](adr/README.md) |
 
 Root also holds the base Compose file `docker-compose.yml`, `atlas.conf.example` (K3s), `pyproject.toml`
 (the `atlas` CLI entry point), and the standard `.env.example`. Dependencies are declared in `pyproject.toml` (the `atlas`

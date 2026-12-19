@@ -966,12 +966,12 @@ configure_rhel_extras() {
     if [[ "${ATLAS_BOOTSTRAP_OPEN_FIREWALL:-0}" != "1" ]]; then
         log_skip "firewall unchanged (services bind 127.0.0.1; set ATLAS_BOOTSTRAP_OPEN_FIREWALL=1 to open ports)"
     elif systemctl is-active --quiet firewalld 2>/dev/null; then
-        log_info "firewalld is active — opening ATLAS ports (8090, 8099, 8070, 30820)…"
-        for port in 8090 8099 8070 30820; do
+        log_info "firewalld is active — opening ATLAS ports (8090, 8099, 8070)…"
+        for port in 8090 8099 8070; do
             $SUDO firewall-cmd --permanent --add-port=${port}/tcp >/dev/null 2>&1 || true
         done
         $SUDO firewall-cmd --reload >/dev/null 2>&1 || true
-        log_ok "firewalld ports opened (atlas-proxy/lens/v3/sandbox)"
+        log_ok "firewalld ports opened (atlas-endpoint/lens/v3)"
     else
         log_skip "firewalld not active — no ports to open"
     fi

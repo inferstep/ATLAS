@@ -23,7 +23,7 @@ ENDPOINT = "atlas-endpoint"
 V3 = "v3-service"
 SERVICES = ("llama-server", ENDPOINT)
 SERVICES_WITH_V3 = ("llama-server", ENDPOINT, V3)
-# .env can select the reference client, so each Compose command names the profile of the endpoint.
+# .env can select no profile, or only the lens, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
 # Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint/main.go).
 _TRUE_VALUES = frozenset({"1", "t", "T", "true", "TRUE", "True"})
@@ -76,7 +76,7 @@ def main(argv=None) -> int:
     try:
         services = services_for(root)
         values = connect.connection_values(root)
-        _check_docker(root)
+        _check_docker()
     except KeyboardInterrupt:  # nothing is started, so there is nothing to stop
         return 130
     except (connect.Stop, OSError, ValueError) as error:
@@ -102,13 +102,9 @@ def main(argv=None) -> int:
         return 1
 
 
-def _check_docker(root):
+def _check_docker():
     if shutil.which("docker") is None:
         raise connect.Stop("docker is not installed or not on PATH. Install Docker with Compose, "
-                           "then run `atlas serve` again.")
-    if compose.container_id(root, "atlas-proxy"):
-        raise connect.Stop("The 3.x atlas-proxy container runs and uses the port of the endpoint. Stop it with "
-                           "`atlas compose --profile reference-client stop atlas-proxy`, "
                            "then run `atlas serve` again.")
 
 
@@ -124,7 +120,8 @@ def _run_compose(root, *args):
 
 
 def _start(root, services=SERVICES):
-    if _run_compose(root, "up", "-d", *services) != 0:
+    # --remove-orphans removes a container of a 3.x service, which can hold the port of the endpoint.
+    if _run_compose(root, "up", "-d", "--remove-orphans", *services) != 0:
         raise connect.Stop("Docker Compose could not start the endpoint. Correct the cause that it shows above, "
                            "then run `atlas serve` again.")
 

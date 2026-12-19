@@ -129,7 +129,9 @@ func Serve(w http.ResponseWriter, r *http.Request) bool {
 	// Send a one-shot SSE comment so the client also gets a body byte
 	// immediately — some HTTP middlewares only consider the response
 	// "started" after the first body chunk, not after headers alone.
-	fmt.Fprint(w, ": connected\n\n")
+	if _, err := fmt.Fprint(w, ": connected\n\n"); err != nil {
+		return true
+	}
 	flusher.Flush()
 
 	ch := Default.Subscribe()

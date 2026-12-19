@@ -15,6 +15,11 @@ CLIENT = re.compile(
     rf"(?:(?![a-zA-Z])|{CAMEL_EDGE})"
 )
 RETIRED_NAMES = Path("scripts/ci/retired_names.txt")
+# These files record what the repository had, so they can name a retired part.
+HISTORY = (
+    "CHANGELOG.md", "docs/adr/", "docs/reports/", "docs/project/baseline-4.0.md",
+    "docs/project/task-specification-4.0.md",
+)
 # Go lists source files by language. Profile data and test inputs have separate fields.
 SOURCE_FIELDS = (
     "GoFiles", "CgoFiles", "IgnoredGoFiles", "CFiles", "CXXFiles", "MFiles",
@@ -55,7 +60,7 @@ def client_matches() -> Iterator[str]:
 
 
 def retired_matches() -> Iterator[str]:
-    """Search every tracked file except the list that defines the retired names."""
+    """Search every tracked file except the history files and the list of the retired names."""
     names = [line for line in RETIRED_NAMES.read_bytes().splitlines()
              if line and not line.startswith(b"#")]
     if not names:
@@ -63,7 +68,7 @@ def retired_matches() -> Iterator[str]:
     tracked = subprocess.check_output(["git", "ls-files", "-z"])
     for filename in tracked.split(b"\0")[:-1]:
         path = Path(os.fsdecode(filename))
-        if path == RETIRED_NAMES:
+        if path == RETIRED_NAMES or path.as_posix().startswith(HISTORY):
             continue
         contents = os.readlink(filename) if path.is_symlink() else path.read_bytes()
         for name in names:

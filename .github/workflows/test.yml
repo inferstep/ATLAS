@@ -111,16 +111,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # Two commits: the commit under test and its parents. The step
-          # below compares the commit with its base.
-          fetch-depth: 2
-
-      - name: Does the change touch the reference client?
-        # The list of its files is in scripts/ci/reference_client.py. A run
-        # that is not for one change always counts as a change.
-        id: reference
-        if: matrix.module == 'proxy'
-        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         id: go
@@ -161,38 +151,6 @@ jobs:
           # Makes the test gate write a cover profile and the test results there.
           ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
         run: python scripts/ci/production-readiness.py --only go-${{ matrix.module }}-test
-
-      - name: go test -race, the reference client
-        # Also after a failed step above, so that one run names the failed
-        # tests of both gates.
-        if: ${{ !cancelled() && steps.reference.outputs.changed == 'true' }}
-        env:
-          ATLAS_COVERAGE_DIR: ${{ runner.temp }}/coverage
-        run: python scripts/ci/production-readiness.py --only go-reference-client-test
-
-      - name: the list of the reference client is complete
-        if: matrix.module == 'proxy'
-        run: python3 scripts/ci/reference_client.py --check
-
-      - name: leaf packages do not import the loop
-        # internal/app is the agent loop, which release 4.0 deletes. The other
-        # packages under internal/ are used again, so none of them may need it.
-        if: matrix.module == 'proxy'
-        working-directory: ${{ matrix.dir }}
-        run: |
-          loop=github.com/itigges22/atlas-proxy/internal/app
-          failed=0
-          # Each go list result is taken alone, so that a go list that fails
-          # stops the step. In a pipe, its failure would read as "no import".
-          packages=$(go list ./internal/...)
-          for package in $(grep -vx "$loop" <<<"$packages"); do
-            deps=$(go list -deps "$package")
-            if grep -qx "$loop" <<<"$deps"; then
-              echo "::error::$package imports $loop. A package under services/proxy/internal/ must not depend on the agent loop."
-              failed=1
-            fi
-          done
-          exit "$failed"
 
       - name: coverage total
         if: ${{ !cancelled() }}
@@ -298,9 +256,7 @@ jobs:
           # Everything else comes from the one hashed lock (ci.in lists it;
           # scripts/ci/ci-lock.sh makes ci.txt again), and pip checks each file
           # it downloads against the lock's hashes:
-          # - pytest and pyyaml. pyyaml:
-          #   tests/contracts/test_openapi_contract.py importorskips yaml —
-          #   without it the whole route-parity contract silently skips.
+          # - pytest and pyyaml.
           # - tree-sitter and its grammars for the call-graph and
           #   structural_edit tests under tests/v3-service/, at the pins the
           #   image ships: an unpinned install once pulled a newer
@@ -376,14 +332,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: '1.26.12'
-          # No cache: this job builds the proxy once, in about ten seconds,
+          # No cache: this job builds the endpoint once, in about ten seconds,
           # and restoring a cache takes as long.
           cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.11'
-      - name: Build proxy (for binary-size metric)
-        run: cd services/proxy && go build -o /tmp/test-atlas-proxy .
+      - name: Build the endpoint (for binary-size metric)
+        run: cd services/proxy && go build -o /tmp/test-atlas-proxy ./cmd/atlas-endpoint
       - name: Measure + gate against budgets
         run: |
           ATLAS_PROXY_BINARY=/tmp/test-atlas-proxy \
@@ -523,37 +479,20 @@ jobs:
         run: python3 scripts/ci/code_health.py
 
   e2e-acceptance:
-    # Deterministic end-to-end acceptance tests (tests/e2e/): real proxy
-    # binary + real sandbox executor + scripted fake llama-server.
-    # test_acceptance.py drives the direct agent path (read -> edit ->
-    # sandbox verification -> interactive permission -> done);
-    # test_v3_lens_acceptance.py boots the REAL v3-service and drives
-    # the differentiated pipeline (probe -> lens-calibrated k ->
-    # PlanSearch candidates -> per-candidate lens scoring -> sandbox
-    # verification -> lens winner selection), asserting V3 was not
-    # bypassed, lens scoring was called, and the lens-preferred
-    # candidate landed on disk — plus V3-unreachable/malformed/timeout
-    # and lens-unreachable failure modes. No GPU, no model download.
+    # The end-to-end tests of the endpoint (tests/e2e/): each test builds
+    # atlas-endpoint from this checkout and starts it against a local fake
+    # engine. No GPU, no model download.
     name: e2e acceptance (proxy + sandbox + fake llama)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # Two commits: the commit under test and its parents. The step
-          # below compares the commit with its base.
-          fetch-depth: 2
-
-      - name: Does the change touch the reference client?
-        # The list of its files is in scripts/ci/reference_client.py. A run
-        # that is not for one change always counts as a change.
-        id: reference
-        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: '1.26.12'
-          # No cache: this job builds the proxy once, in about ten seconds,
+          # No cache: the tests build the endpoint once, in about ten seconds,
           # and restoring a cache takes as long.
           cache: false
 
@@ -566,21 +505,10 @@ jobs:
             **/requirements*.txt
             .github/requirements/ci.txt
 
-      - name: build proxy
-        run: |
-          cd services/proxy
-          go build -o /tmp/test-atlas-proxy .
-
       - name: install
-        run: |
-          # The sandbox's runtime packages are in the hashed lock.
-          pip install --require-hashes -r .github/requirements/ci.txt
+        run: pip install --require-hashes -r .github/requirements/ci.txt
 
       - name: e2e acceptance test
-        env:
-          ATLAS_PROXY_BINARY: /tmp/test-atlas-proxy
-          # Empty, or an --ignore option for each file of the reference client.
-          E2E_IGNORE: ${{ steps.reference.outputs.e2e_ignore }}
         # -rs surfaces any skip loudly; the grep turns an all-skipped run
         # into a hard failure so the acceptance test can't silently stop
         # gating (skipif is for local dev boxes, never for this job).
@@ -591,8 +519,7 @@ jobs:
           # the job concluded success (run 33548739140 on 365a0c9). pipefail
           # makes pytest's own status the step's.
           set -o pipefail
-          # shellcheck disable=SC2086  # each option is a word of its own
-          python -m pytest tests/e2e $E2E_IGNORE -v -rs --no-header | tee /tmp/e2e.out
+          python -m pytest tests/e2e -v -rs --no-header | tee /tmp/e2e.out
           if grep -q "SKIPPED" /tmp/e2e.out; then
             echo "::error::e2e acceptance test skipped in CI — its preconditions are this job's responsibility"
             exit 1
@@ -667,11 +594,11 @@ jobs:
   sandbox-tests:
     # The tests that need a running sandbox service: the group `sandbox` of
     # scripts/tests_counted.py. The image is built from this commit, so the
-    # code of the change runs. The service is started as the stack starts it:
-    # by the `sandbox` service of docker-compose.yml, with its read-only
-    # base, its tmpfs mounts, its dropped capabilities and its limits. The
-    # job gives none of these itself, so a change of the stack's settings is
-    # under test by itself. The languages are in the image; no test asks the
+    # code of the change runs. The service is started from
+    # tests/infrastructure/sandbox/compose.yml, the sandbox service that
+    # docker-compose.yml had before the 3.x services left the stack, with its
+    # read-only base, its tmpfs mounts, its dropped capabilities and its
+    # limits. The job gives none of these itself. The languages are in the image; no test asks the
     # runner for a tool. Among the tests, a program of each of Java, Kotlin,
     # Ruby and PHP is run and is checked for its syntax: what four jobs of
     # their own did before, each with a build of the same image.
@@ -707,19 +634,15 @@ jobs:
 
       - name: the settings that an install gives the compose file
         run: |
-          # What an install has in its `.env`: the caller's user, a workspace,
-          # and the folder of the service token (here with no token in it, so
-          # the service asks for none). The compose file asks for the two
-          # names of the model for its other services; the sandbox does not
-          # read them. No limit and no mount of the sandbox is set here.
+          # The caller's user, a workspace, and the folder of the service
+          # token (here with no token in it, so the service asks for none).
+          # No limit and no mount of the sandbox is set here.
           mkdir -p "$RUNNER_TEMP/workspace" "$RUNNER_TEMP/no-secrets"
           {
             echo "ATLAS_SANDBOX_UID=$(id -u)"
             echo "ATLAS_SANDBOX_GID=$(id -g)"
             echo "ATLAS_PROJECT_DIR=$RUNNER_TEMP/workspace"
             echo "ATLAS_SECRETS_DIR=$RUNNER_TEMP/no-secrets"
-            echo "ATLAS_MODEL_FILE=not-read-by-the-sandbox"
-            echo "ATLAS_MODEL_NAME=not-read-by-the-sandbox"
           } > "$RUNNER_TEMP/sandbox.env"
 
       - name: build sandbox image
@@ -728,14 +651,14 @@ jobs:
           # them), and a download can break off in its middle. A build that
           # fails is tried once more; a second failure fails the step with
           # docker's own words.
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" build sandbox || {
+          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml build sandbox || {
             echo "The build of the sandbox image failed. It is tried once more."
-            docker compose --env-file "$RUNNER_TEMP/sandbox.env" build sandbox
+            docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml build sandbox
           }
 
       - name: start the sandbox as the stack starts it, and wait for its health answer
         run: |
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" up -d --no-deps --no-build --pull never sandbox
+          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml up -d --no-deps --no-build --pull never sandbox
           # The service says itself when it serves. No fixed wait: a slow
           # start would read as 80 failed tests.
           for _ in $(seq 1 60); do
@@ -745,8 +668,8 @@ jobs:
             fi
             sleep 2
           done
-          echo "::error::The sandbox gave no health answer in 120 seconds, so no test was run. Fix: read its log below for why the service did not start; it is the sandbox service of docker-compose.yml, with the image built from ./services/sandbox of this commit."
-          docker compose --env-file "$RUNNER_TEMP/sandbox.env" logs --tail 80 sandbox
+          echo "::error::The sandbox gave no health answer in 120 seconds, so no test was run. Fix: read its log below for why the service did not start; it is the sandbox service of tests/infrastructure/sandbox/compose.yml, with the image built from ./services/sandbox of this commit."
+          docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml logs --tail 80 sandbox
           exit 1
 
       - name: the sandbox tests
@@ -779,11 +702,11 @@ jobs:
 
       - name: the log of the sandbox, when a step failed
         if: failure()
-        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" logs --tail 120 sandbox
+        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml logs --tail 120 sandbox
 
       - name: cleanup
         if: always()
-        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" down --volumes || true
+        run: docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f tests/infrastructure/sandbox/compose.yml down --volumes || true
 
   pipeline-connections:
     # An install of the endpoint profile, built from the change and started by
@@ -842,9 +765,9 @@ jobs:
           python -m atlas key --new > /dev/null
           (umask 077; openssl rand -hex 32 > secrets/service-token)
 
-      - name: build the images of the endpoint, the V3 service and the sandbox
+      - name: build the images of the endpoint and the V3 service
         # A download of the build can break off, so a failed build is tried once more.
-        run: docker compose build atlas-endpoint v3-service sandbox || docker compose build atlas-endpoint v3-service sandbox
+        run: docker compose build atlas-endpoint v3-service || docker compose build atlas-endpoint v3-service
 
       - name: start the install
         run: python -m atlas serve --detach --json
@@ -864,12 +787,9 @@ jobs:
         run: docker compose logs --tail 120
 
   proxy-tui-tests:
-    # Two groups of scripts/tests_counted.py. The group `tui` runs on each
-    # change: the built TUI in a pseudo-terminal, against the endpoint that
-    # the tests build from this checkout, with a fake engine. The group
-    # `proxy` asks the 3.x proxy for its own answers, and runs only when the
-    # change touches the reference client. None needs a model, so the proxy
-    # runs here with no service behind it.
+    # The group `tui` of scripts/tests_counted.py: the built TUI in a
+    # pseudo-terminal, against the endpoint that the tests build from this
+    # checkout, with a fake engine. No test needs a model.
     name: proxy and TUI tests (no model)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -877,15 +797,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # Two commits: the commit under test and its parents. The step
-          # below compares the commit with its base.
-          fetch-depth: 2
-
-      - name: Does the change touch the reference client?
-        # The list of its files is in scripts/ci/reference_client.py. A run
-        # that is not for one change always counts as a change.
-        id: reference
-        run: python3 scripts/ci/reference_client.py
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
@@ -927,56 +838,6 @@ jobs:
 
       - name: every TUI test ran and passed
         run: python scripts/tests_counted.py tui "$RUNNER_TEMP/tui-tests.xml"
-
-      - name: build the proxy
-        if: steps.reference.outputs.changed == 'true'
-        run: |
-          (cd services/proxy && go build -o "$RUNNER_TEMP/atlas-proxy" .)
-
-      - name: start the proxy and wait for its answer
-        if: steps.reference.outputs.changed == 'true'
-        env:
-          ATLAS_PROXY_PORT: "18090"
-          ATLAS_KEEP_LLAMA_WARM: "0"
-          ATLAS_SERVICE_TOKEN_FILE: /nonexistent
-          # No service is behind the proxy: nothing listens on port 9.
-          ATLAS_INFERENCE_URL: http://127.0.0.1:9
-          ATLAS_SANDBOX_URL: http://127.0.0.1:9
-          ATLAS_LENS_URL: http://127.0.0.1:9
-          ATLAS_V3_URL: http://127.0.0.1:9
-        run: |
-          nohup "$RUNNER_TEMP/atlas-proxy" > "$RUNNER_TEMP/proxy.log" 2>&1 &
-          # Any answer shows that the proxy serves. With no service behind it
-          # the answer is "not ready", which is what these tests need.
-          for _ in $(seq 1 30); do
-            if curl -s -m 5 -o /dev/null http://127.0.0.1:18090/ready; then
-              echo "The proxy answers."
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "::error::The proxy gave no answer in 30 seconds, so no test was run. Fix: read its log below for why it did not start; it is built from ./proxy of this commit."
-          tail -n 80 "$RUNNER_TEMP/proxy.log"
-          exit 1
-
-      - name: the proxy tests
-        if: steps.reference.outputs.changed == 'true'
-        env:
-          ATLAS_PROXY_URL: http://127.0.0.1:18090
-        # The status of pytest is not the verdict; the next step reads the
-        # result file.
-        run: |
-          # shellcheck disable=SC2046  # the files of the group, each a word of its own
-          python -m pytest -m integration $(python scripts/tests_counted.py --files proxy) -q -rs -p no:cacheprovider \
-            --junitxml="$RUNNER_TEMP/proxy-tests.xml" || echo "pytest ended with status $?. The next step judges the result file."
-
-      - name: every proxy test ran and passed
-        if: steps.reference.outputs.changed == 'true'
-        run: python scripts/tests_counted.py proxy "$RUNNER_TEMP/proxy-tests.xml"
-
-      - name: the log of the proxy, when a step failed
-        if: failure()
-        run: tail -n 120 "$RUNNER_TEMP/proxy.log" || echo "The proxy was not started in this run."
 
   coverage-upload:
     name: coverage upload

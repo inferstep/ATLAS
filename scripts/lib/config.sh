@@ -96,10 +96,8 @@ validate_config() {
 
     # Check port conflicts (NodePorts must be unique)
     local ports=(
-        "$ATLAS_PROXY_NODEPORT"
         "$ATLAS_LENS_NODEPORT"
         "$ATLAS_LLAMA_NODEPORT"
-        "$ATLAS_SANDBOX_NODEPORT"
         "$ATLAS_V3_NODEPORT"
     )
 
@@ -145,11 +143,3 @@ load_config
 # ghcr.io/${ATLAS_GHCR_OWNER}/...). Default: upstream-published images.
 ATLAS_GHCR_OWNER="${ATLAS_GHCR_OWNER:-inferstep}"
 export ATLAS_GHCR_OWNER
-
-# Proxy runtime uid/gid (atlas-proxy template securityContext). The proxy
-# writes the /workspace hostPath; it must run as the owner of that dir.
-# Default: the invoking user, matching `atlas init`'s ATLAS_PROXY_UID
-# behavior on the compose path.
-ATLAS_PROXY_UID="${ATLAS_PROXY_UID:-$(id -u 2>/dev/null || echo 1000)}"
-ATLAS_PROXY_GID="${ATLAS_PROXY_GID:-$(id -g 2>/dev/null || echo 1000)}"
-export ATLAS_PROXY_UID ATLAS_PROXY_GID

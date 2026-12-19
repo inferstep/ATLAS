@@ -1,1 +1,31 @@
 # Add one literal name per line when the component leaves the repository.
+# The 3.x proxy program and its checks (#1718).
+atlas-proxy-v2
+services/proxy/main.go
+services/proxy/internal/app
+services/proxy/internal/assetlint
+services/proxy/internal/fencing
+services/proxy/internal/memoryenvelope
+services/proxy/internal/projectcontext
+services/proxy/internal/shadowcapture
+services/proxy/internal/workspacefs
+tests/replay
+scripts/ci/reference_client.py
+scripts/ci/smoke_result.py
+scripts/ci/staging-integration.py
+docs/reference/schemas/proxy_openapi.yaml
+# The 3.x evaluation runners (#1719). scripts/eval/reliability_ is the prefix of five modules.
+scripts/eval/atlas_arm.py
+scripts/eval/baseline_arm.py
+scripts/eval/baseline-vs-atlas.py
+scripts/eval/e2e-reliability.py
+scripts/eval/novel-atlas.py
+scripts/eval/reliability_
+scripts/eval/result.py
+# The sandbox calls of V3 (#1720).
+services/v3-service/runtime_verification.py
+# The 3.x services atlas-proxy and sandbox (#1715).
+atlas/runtime.py
+atlas/commands/workspace.py
+deploy/k3s/atlas-proxy-deployment.yaml.tmpl
+deploy/k3s/sandbox-deployment.yaml.tmpl

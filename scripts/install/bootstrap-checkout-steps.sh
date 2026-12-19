@@ -109,8 +109,6 @@ ensure_default_model_selected() {
         log_info "No model selected — defaulting to ${default_model_display}; edit .env or run \`atlas init\` to change"
         set_env_file_value ATLAS_MODEL_FILE "$default_model_file"
         set_env_file_value ATLAS_MODEL_NAME "$default_model_name"
-        # The registry's grammar_mode of this model; `atlas doctor` warns when .env says strict.
-        set_env_file_value ATLAS_GRAMMAR_MODE loose
         model_file="$default_model_file"
         model_name="$default_model_name"
     elif [[ -z "$model_name" ]]; then
@@ -179,10 +177,8 @@ persist_backend_selection() {
 ensure_service_token() {
     keep_or_set_env_file_value ATLAS_PROXY_UID "$TARGET_UID"
     keep_or_set_env_file_value ATLAS_PROXY_GID "$TARGET_GID"
-    keep_or_set_env_file_value ATLAS_SANDBOX_UID "$TARGET_UID"
-    keep_or_set_env_file_value ATLAS_SANDBOX_GID "$TARGET_GID"
     if [[ "$TARGET_UID" == "0" ]]; then
-        log_warn "Installing from a root login: the services, the sandbox among them, run as root. Run as a normal user to avoid this."
+        log_warn "Installing from a root login: the services run as root. Run as a normal user to avoid this."
     fi
     # A stack started before there was a token left Docker's ./secrets, owned by root.
     if [[ -d secrets && "$(stat -c '%u' secrets)" != "$TARGET_UID" ]]; then

@@ -119,7 +119,7 @@ job on this list that does not start gives no red:
 | `golangci-lint (proxy)`, `golangci-lint (tui)` | Go lint on the code a change adds (`dev` only) |
 | `hadolint (dockerfiles)` | Lint of every Dockerfile. A finding does not fail it; it fails when it could not lint (`dev` only) |
 | `pytest (tests/perf)`, `pytest (tests/concurrency)`, `perf budget gate` | Performance and concurrency suites (`dev` only) |
-| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, 12 against the TUI and the endpoint built from the change, and 5 against the 3.x proxy built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
+| `sandbox tests (containerized)`, `proxy and TUI tests (no model)` | The tests that need a running service and no model: 83 against the sandbox image of the change, and 12 against the TUI and the endpoint built from the change. A job fails when one of its tests fails, is skipped or is not collected. See [below](#tests-that-the-plain-jobs-leave-out) (`dev` only) |
 | `dependency review` | No new dependency with a known advisory |
 | `pr title` | The title is a conventional commit; it becomes the commit on `dev` |
 
@@ -136,8 +136,6 @@ job on this list that does not start gives no red:
 | `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
 | `checks ran` | Fails when a workflow did not start, a job with no condition was skipped or cancelled, or a required check was skipped | It waits for every other job, so as a required check it would be the last job of every merge, and a fault in GitHub's own answers would hold a merge (seen on 2026-10-13). |
-| `replay (proxy)` | The proxy, built from the change, does on each recorded session what the recording says. The test step runs only when the change touches the reference client. See "The reference-client suites" | The branch rules do not require this job. |
-| `smoke result` | For a pull request that changes text that every request to the model carries: red until the development server wrote the green status `server/smoke` on the head commit. The server makes no smoke run now, so such a pull request gives the line for a server that is not available. See [below](#a-change-to-text-that-the-model-reads) | It reads a status that the development server writes, and that server is best effort: a merge must not wait on it. |
 | `fix tests (fail without the fix)` | For a pull request with the type `fix`: runs the tests it adds or changes on the base's code and on the pull request, and names each test that passes without the fix | It runs only on a pull request of the type `fix`, and does not start in the merge queue. |
 | `integrity check` | Reads the change for weakened checks: removed or skipped tests, new suppressions, changes to the files that configure checks, new documents | What it finds are things for a maintainer to confirm, not faults; a form that fails only on "needs action" is not built. |
 | `sonar scan`, `SonarCloud Code Analysis` | The SonarQube Cloud analysis, and Sonar's verdict on the new code | Report only, by the maintainers' decision of 2026-10-06. |
@@ -212,13 +210,13 @@ It cannot judge these, and says so when it meets one:
 
 | Tool | Where the setting is | Setting |
 |---|---|---|
-| Size check | `scripts/ci/code_health.py`, `.github/code-health-baseline.json` | 100 lines per function in Go, Python and shell. 1,500 lines per file in those, in Kotlin (`clients/extensions/jetbrains/src`), and in the VS Code extension's TypeScript (`src`) and JavaScript (`media`). Test files and test folders are not measured for size. A shell function runs from `name() {` at column 0 to the `}` at column 0. Shell has no complexity limit. Kotlin function length and complexity are not measured yet (#981). Complexity 15 per function: cognitive for Go (gocognit v1.2.1) and Python (cognitive_complexity 1.3.0, a copy in `scripts/ci/cognitive_complexity/`), and cyclomatic for Go (gocyclo v0.6.0), the Go tools at the versions golangci-lint v2.14.0 bundles, which the job installs in a step of its own, tried three times; tests are measured for complexity too, in Go and in Python. The Python copy and SonarQube Cloud (Sonar below) do not always give a function the same score. Sonar's rule S3776 measures cognitive complexity. On 2026-12-01, Sonar showed 33 open S3776 findings for Python on `dev`. The copy gave the same score for 16 of them. It gave a lower score for 10 and a higher score for 7. Three of the 10 lower scores pass the check. Sonar does not count test code. Outside test code, one function that the check scores over 15 has no open Sonar finding. Two causes are known. First, an `else:` block holds only one `if`. Python's syntax tree shows this as an `elif`. The copy then counts the pair as one `elif`. Sonar counts the `else` as 1, and it counts the `if` as a nested `if`. Second, an `if` has an `elif`. The copy keeps the nesting level of the code around that `if`. It adds no nesting level for the body of the `if`. Sonar counts the `if` as 1 plus the nesting level, and it adds one more nesting level for its body. Sonar counts the `elif` as 1. Inside two loops, the copy counts the `if` as 2, and Sonar counts it as 3. For example, `run_go` in `scripts/fix_tests.py` has an `if` with two `elif` clauses inside two loops. The copy counts the `if` and the two `elif` keywords as 2, 2 and 3. Sonar counts them as 3, 1 and 1. The check's score is the one that counts. Issue #978 tracks the open Sonar findings. A machine without Go or the two tools skips Go's measure and says what to install; CI never skips it. Entries on the baseline may shrink and may not grow, and the proxy's package `app` (`services/proxy/internal/app`) may not gain a file (`proxy_main`); its line count is printed as a trend. A folder over 25 entries gets a note and never a failure |
+| Size check | `scripts/ci/code_health.py`, `.github/code-health-baseline.json` | 100 lines per function in Go, Python and shell. 1,500 lines per file in those, in Kotlin (`clients/extensions/jetbrains/src`), and in the VS Code extension's TypeScript (`src`) and JavaScript (`media`). Test files and test folders are not measured for size. A shell function runs from `name() {` at column 0 to the `}` at column 0. Shell has no complexity limit. Kotlin function length and complexity are not measured yet (#981). Complexity 15 per function: cognitive for Go (gocognit v1.2.1) and Python (cognitive_complexity 1.3.0, a copy in `scripts/ci/cognitive_complexity/`), and cyclomatic for Go (gocyclo v0.6.0), the Go tools at the versions golangci-lint v2.14.0 bundles, which the job installs in a step of its own, tried three times; tests are measured for complexity too, in Go and in Python. The Python copy and SonarQube Cloud (Sonar below) do not always give a function the same score. Sonar's rule S3776 measures cognitive complexity. On 2026-12-01, Sonar showed 33 open S3776 findings for Python on `dev`. The copy gave the same score for 16 of them. It gave a lower score for 10 and a higher score for 7. Three of the 10 lower scores pass the check. Sonar does not count test code. Outside test code, one function that the check scores over 15 has no open Sonar finding. Two causes are known. First, an `else:` block holds only one `if`. Python's syntax tree shows this as an `elif`. The copy then counts the pair as one `elif`. Sonar counts the `else` as 1, and it counts the `if` as a nested `if`. Second, an `if` has an `elif`. The copy keeps the nesting level of the code around that `if`. It adds no nesting level for the body of the `if`. Sonar counts the `if` as 1 plus the nesting level, and it adds one more nesting level for its body. Sonar counts the `elif` as 1. Inside two loops, the copy counts the `if` as 2, and Sonar counts it as 3. For example, `run_go` in `scripts/fix_tests.py` has an `if` with two `elif` clauses inside two loops. The copy counts the `if` and the two `elif` keywords as 2, 2 and 3. Sonar counts them as 3, 1 and 1. The check's score is the one that counts. Issue #978 tracks the open Sonar findings. A machine without Go or the two tools skips Go's measure and says what to install; CI never skips it. Entries on the baseline may shrink and may not grow. A folder over 25 entries gets a note and never a failure |
 | Workflow lint | `.github/workflows/workflow-lint.yml` | zizmor v1.30.1 at its default level, with lookups on GitHub by the job's read-only token; actionlint 1.7.12 without its shellcheck and pyflakes passes, which would use whatever version the runner has. Both are release binaries held against the checksums the workflow records. A step that must stay as it is carries `# zizmor: ignore[<rule>]` with its reason. Five lines carry one today: the checkout of `star-chart.yml`, whose job pushes with the token; and the four lines of `test.yml` and `dev-results.yml` that use the two upload actions of this repository (`ignore[self-repository]`). zizmor asks for the form `$/...` on those four, and actionlint 1.7.12, its newest release, does not read that form yet (its issues 711 and 732). When actionlint reads it, the four lines take the new form and their marks go |
 | Go vulnerabilities | `.github/workflows/govulncheck.yml` | govulncheck v1.9.0, built with `go install` at that version, on the Go of the test jobs (a test holds the two the same). A finding the code calls fails the job |
 | Go lint | `.golangci.yml` | errcheck, nilerr, unused, gocognit (15), forbidigo for `os.Getenv`, nolintlint. Judges new code only; the size check holds the complexity of the old functions |
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
 | Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `geometric-lens`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
-| Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-reference-client`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same five flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
+| Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same four flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
 | SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `pythonsecurity:S6350` and `pythonsecurity:S6549` are ignored on `services/sandbox/executor_server.py`, in the same file: the sandbox runs the caller's command by design, and a caller that can run any command can also read any path that the cwd check could reveal. `python:S1192` is ignored on `scripts/research/client_fact_rules.py`, because the script is frozen: an edit would change its published checksum (see the [Freeze section](../reports/4.0/client-fact-rules.md#freeze)). `python:S1192` and `python:S5754` are ignored on `scripts/research/reasoning_loop_fit.py` for the same reason (see the [Fit run section](../reports/4.0/reasoning-loop-check-fit.md#fit-run)). |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
@@ -262,8 +260,8 @@ How to read the coverage rows:
 ## Keeping the baselines honest
 
 - The size and lint counts may go down and may not go up. The code-health
-  check fails on a stale baseline entry whose size, complexity score or
-  `proxy_main` file count is larger than the code or gone. Run
+  check fails on a stale baseline entry whose size or complexity score is
+  larger than the code or gone. Run
   `python scripts/ci/code_health.py --update` and commit the baseline with the
   change, or lower or delete the entry by hand if you do not have the Go
   tools.
@@ -366,8 +364,6 @@ The counts are of the week, whatever a check's state was then.
 | Check | Runs | Right | False alarm | Outside | False alarms per 100 runs |
 |---|---|---|---|---|---|
 | `checks ran` | 176 | 0 | 2 | 14 | 1.1 |
-| `replay (proxy)` | 75 | 1 | 0 | 0 | 0.0 |
-| `smoke result` | 126 | 0 | 1 | 0 | 0.8 |
 | `fix tests (fail without the fix)` | 108 | 0 | 0 | 2 | 0.0 |
 | `integrity check` | 190 | 0 | 0 | 0 | 0.0 |
 | `sonar scan` | 144 | 0 | 0 | 7 | 0.0 |
@@ -453,7 +449,6 @@ made twice.
 | A check that stops checking must be seen ([The canary](#the-canary)) | #350, #396 | `scripts/canary.py check` |
 | A change whose checks did not run fails. A job that was skipped behind a failed job is not counted twice | #303, #403 | `checks ran` |
 | The script that judges a change is the base branch's copy, so a change cannot rewrite its own judge | #390 | review |
-| The evaluation task names that judge reads come from the base branch's runner, run in a child process in a copy of the base's tree, so nothing in a change runs while it is judged, except while the base has no runner. The runner is a file that configures the checks | #864 | `tests/infrastructure/pipeline/test_integrity_check.py` |
 | A check that compares with the base uses the base branch as it is now, and stops when the base is not in the checkout | #390, #392 | `scripts/ci/change_base.py`, `tests/infrastructure/pipeline/test_change_base.py` |
 | Every job names its runner image, so the image changes in a pull request and not on the day the label moves | #299 | review |
 | The guide's rule for a checkout step and for a value from the event ([Code style](../../.github/CONTRIBUTING.md#code-style), Workflows). The one exception has its reason on its line | #377 | `workflow lint` (zizmor), `tests/infrastructure/pipeline/test_workflow_lint.py` |
@@ -489,217 +484,18 @@ made twice.
 | Content goes into the document that owns the topic, so that nobody misses a rule because it stands elsewhere. A new documentation file needs a maintainer's approval | #300, #362 | `integrity check` |
 | A number on a quality page is measured, and the page says on what and when | #311, #347 | review |
 
-## The reference-client suites
-
-The 3.x agent loop and its terminal client are the reference client of the
-4.0 endpoint. Their tests take the most time of a change to the proxy, so
-they run only when a change touches them. `scripts/ci/reference_client.py`
-holds the one list of their files. When no changed file is on the list:
-
-- `go test (proxy)` does not run the gate `go-reference-client-test`.
-- `e2e acceptance (proxy + sandbox + fake llama)` leaves out the files that
-  start the 3.x proxy.
-- `proxy and TUI tests (no model)` runs only the TUI tests, and `replay (proxy)`
-  runs no test.
-
-Each of these jobs still starts and reports, so a required check never waits.
-A push to `main` and a run started by hand always run all of them.
-
-`go test (proxy)` also runs `scripts/ci/reference_client.py --check`. It fails
-when a Go file that the 3.x proxy is built from is not on the list.
-
-## The replay tests
-
-The proxy is tested from outside on recorded sessions (`tests/replay`). It
-runs as a binary built from the change. Its four services (the model, the
-sandbox, V3 and the lens) are stand-ins that play a recording. Each request
-the proxy sends to one of them is compared, whole, with the next recorded
-request. The events the proxy sends to the client and the files it leaves are
-compared too.
-
-- A recording is one JSON file in `tests/replay/recordings/`. It says where
-  it came from: the task, the set the task belongs to (e2e, smoke or
-  development, and no other), the commit, whether the model replies were
-  written by hand or captured from a model, and what the case is for.
-- The proxy makes its calls one after another, so the order is held across
-  all four services: a call to the sandbox where the recording has a call to
-  V3 fails the case. A recording of a session in which the proxy calls two
-  services at the same time says `"order": "per service"`.
-- Left out of the comparison, by name, are the fields of an event that
-  differ from run to run: six times and one estimate that depends on how
-  long the path of the workspace is (`VARIES_IN_EVENTS` in
-  `tests/replay/recording.py`). A field that is added later is compared.
-- One event is left out whole: `llm_prompt_progress`. The proxy sends it on
-  a clock of its own, every 100 ms while the model has given no first piece
-  of its reply, so how many there are follows the speed of the model. No
-  replay holds how many of them come, or when. It is the same rule as for
-  the requests that the proxy sends on its own clock.
-- A test here does not know how the proxy is built inside, so a change that
-  only moves code does not touch it. A change in what the proxy sends, says
-  or writes on a recorded session fails it, at the first place the run
-  differs.
-- A green replay means the same behaviour on these recorded sessions. It
-  does not mean correct. It cannot show how a real model reacts to a changed
-  message, because the replies are fixed.
-
-The cases: a normal session; a tool call that is not well formed; a reply
-that is cut off; the same call again and again until the proxy stops the
-session; an edit that would leave the file unparseable; a write of a whole
-existing file, which is refused and redirected; and a `done` before anything
-was run. In these seven the replies of the model are written by hand.
-
-The recording tool can also take the replies from a real model server
-(`--model-at`). A session that is recorded so holds the proxy to the real
-form of a reply: a stream in many small pieces, with the mistakes that this
-model makes. It is one sample. The model answers in another way the next
-time, and the replay says nothing about that. The tasks for it are the e2e
-task of the seven cases and the three tasks of the nightly's smoke run, and
-no other.
-
-- The reply is given on to the proxy piece by piece, as the model server
-  sends it. So the proxy waits as in a live session.
-- With a real model the commands of a session are the model's own choice,
-  and each prompt is answered with yes. Record such a session in a
-  container, not as a plain process of a person's machine.
-- No recording holds a path of the machine that it was made on. The sandbox
-  of a recording gets a small fixed environment. And the tool does not
-  write a recording whose text holds the home folder of the user who
-  records, or the folder of the model's file. The bare name of that user
-  is not looked for: it can be an ordinary word, and the text of every
-  session holds ordinary words. A bare name that a command prints is kept
-  out by the container: the user of the recording has no name there.
-
-| Command | What it does |
-|---|---|
-| `python -m pytest tests/replay` | Replays every recording. The tests build the proxy themselves and need Go. `make verify` runs them when a file of the proxy changed |
-| `python -m tests.replay.record <case>` | Makes a recording from a scripted case, with the real sandbox executor of the checkout. Needs the packages of `services/sandbox/requirements-runtime.txt` |
-| `python -m tests.replay.record <case> --model-at <port>` | Records a session that a real model answers, for a case named `real_model_...`. The model server answers at that port of the machine that records (127.0.0.1). The recording keeps what the model said, the name of the model's file and the build of its server. Needs the same packages |
-| `python -m tests.replay.rewrite <case>` | Writes the expected side of a recording again from the proxy of the checkout: the text of each request, the events, the end files. The recorded answers stay |
-| `python -m tests.replay.reach [--checks]` | Says how much of the proxy the recordings run through, by file, and which check functions no case reaches |
-
-A recording is an expected value. When a change is meant to alter what the
-proxy does on a recorded session (a text the model reads, a field of a
-request), the expected side is written again in the same pull request with
-the rewrite command, so the diff of the recording shows exactly what changed.
-The pull request says which behaviour changed and why, and a maintainer
-approves it. When the change alters which calls the proxy makes or their
-order, the recorded answers no longer fit and the session is recorded again.
-
-How far the cases reach today: they run the handlers of 4 of the 16 tools
-(read_file, edit_file, structural_edit, run_command). The other 12 are
-registered at start and never run; their code is not covered by a replay.
-The reach command counts a function as reached when one statement of it ran,
-and a tool's handler sits inside the function that registers the tool, so a
-tool that no case uses still shows 1 to 8%.
-
-What a replay cannot reach today: at a replay no command really runs, so a
-file that a command would make does not exist. Every check that reads such a
-file (a deliverable written by a script, the output of a build) is outside
-the replays, and a session whose command changes a file that the proxy reads
-later cannot be recorded; the recording step refuses it. The way to lift
-this: the recording keeps, for each call to the sandbox, the files that call
-changed, and the stand-in puts them into the workspace at a replay.
-
-## A change to text that the model reads
-
-The replay job compares each request that the proxy sends with a recorded
-one, in full. So a change to a prompt, a tool description, the grammar or
-the schema turns `replay (proxy)` red until the recordings are made again,
-and a changed recording marks such a pull request. Two things follow:
-
-- **Text that every request carries** (the system prompt with the tool
-  descriptions, the grammar, the schema of the reply): the job
-  `smoke result` is red until the development server wrote the green
-  status `server/smoke` on the head commit. The job sees such a
-  change from the recordings themselves: the part has other values than
-  on the base, and none that the base's recordings had. A part that no
-  request carries any more counts, and so does a part that is new in every
-  request. The recordings it reads are those of what would land, the
-  merge of the pull request into its base, against those of the base as
-  GitHub made that merge on it: a branch made on an older base (or on
-  `main`, which has no recordings) is judged by its own change only. The
-  status is read on the pull request's head commit, where the server
-  writes it.
-- **Any other text** (a note, a refusal or a steer that the proxy writes in
-  one situation): the pull request adds or changes a recording that shows
-  the text in its situation. The recording is the proof, and no smoke run is
-  asked for.
-
-The smoke run was three fixed tasks of the driver, once each, with a real
-model, on the development server. The server makes no smoke run now, and it
-writes no status `server/smoke`. So such a pull request gives the line for a
-server that is not available (below), and a maintainer reads the whole
-change before the merge. No night tries the changed text: the nightly run
-starts only the model server. The rules of the job below stay until the job
-is deleted.
-
-- The job is green when the newest `server/smoke` status of the server on
-  the head commit is green.
-- It counts only a status that the server's own account wrote, and it
-  compares the id of that account, not a name. A status of that name by
-  another account counts for nothing, and the output of the job names it.
-- A red status of the server is red. The line for a server that is not
-  available does not set it aside: the change was tried.
-- A line in the text of the pull request that says a smoke run passed is
-  not read.
-- The status is for one commit. A new commit of the pull request needs a
-  new smoke run.
-- A status that comes later does not start the job again. To read it,
-  start the job again by hand ("Re-run jobs"), or edit the text of the
-  pull request.
-- The job has a token that can read the statuses of a commit, and nothing
-  more than it had before.
-
-What the result says, and what it does not say:
-
-- The smoke result says that a session still runs with the new text: it
-  starts, the model's replies are read, the tool calls run, it ends. It is a
-  yes or a no, with the seconds. It is not a score.
-- A pass does not show that the model behaves as well as before. A claim
-  about behaviour needs a measurement of its own: two builds, enough
-  sessions, the affected sessions shown from the diff, and the rule written
-  down before the run.
-- The three tasks are fixed and are the driver's own. They are never taken
-  from held-out data, and no product text names them.
-- No text is changed to make the smoke pass. After two red smoke runs the
-  change stops and is thought over.
-- When the server is not available, the pull request says so in one line.
-  The change is then not tried with a real model before it merges. The
-  line says that the first nightly run covers it, but no night tries the
-  changed text now. The replay tests
-  are no check of such a change: its recordings are written again from the
-  new text, so they pass. The line, with the mark of the text:
-  `No smoke run: the server is not available. Not tried with a real model; the first nightly run after the server is back covers this text (text <mark>).`
-  The mark is made from the text that every request carries
-  (`scripts/ci/smoke_result.py --mark <commit>` prints it). The line counts
-  only while the server wrote no status for the head commit.
-
-The limits of the job:
-
-- It holds that the server's own account wrote a green status on the head
-  commit. What the run did is in the report on the server.
-- It is not a required check. A red `smoke result` is for the maintainer
-  who merges.
-- Anybody who can edit the text of the pull request can write the line for
-  a server that is not available. A maintainer reads the text before the
-  merge. If the job is ever made a required check, that line needs a sign
-  that only a maintainer can give.
-- v3-service builds prompts of its own, and no recording looks inside it.
-  For a change to one of them no smoke run is asked for: nothing can show
-  today that the three tasks send the changed text.
-
 ## Tests that the plain jobs leave out
 
 The pytest jobs run with `-m 'not integration'` (`addopts` in
 `pyproject.toml`). A test that carries the `integration` mark is not run by
 them. Such a test needs a running stack: the model server, the sandbox
-service, the built TUI, or a running 3.x proxy.
+service, the built TUI, or the endpoint profile with a fake engine.
 
 A test gets the mark in two ways: from a mark in its own file, or from the
 hook `pytest_collection_modifyitems` in `tests/conftest.py`. The hook gives
 the mark to every test of the files it lists.
 
-The marked files are in six groups, by what they need. Each group is run
+The marked files are in five groups, by what they need. Each group is run
 in one place.
 
 | File | Tests | What it needs | The job that runs it |
@@ -709,7 +505,6 @@ in one place.
 | `tests/infrastructure/sandbox/test_sandbox_ruby_php.py` | 18 | a running sandbox service | the job `sandbox tests (containerized)` |
 | `tests/infrastructure/test_tui_render.py` | 8 | the built TUI | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_tui_commands.py` | 4 | the built TUI | the job `proxy and TUI tests (no model)` |
-| `tests/infrastructure/test_control_plane.py` | 5 | a running 3.x proxy | the job `proxy and TUI tests (no model)` |
 | `tests/infrastructure/test_llm.py` | 30 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_engine_conformance.py` | 7 | a running model server | the nightly run, on the development server |
 | `tests/infrastructure/test_nightly_images_docker.py` | 1 | a Docker engine and the network | the job `sandbox tests (containerized)` |
@@ -717,8 +512,8 @@ in one place.
 | `tests/infrastructure/test_v3_connections.py` | 10 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 | `tests/infrastructure/test_guide_with_a_client.py` | 3 | the endpoint profile with a fake engine | the job `Pipeline connections` |
 
-- That is 156 tests in 12 files: 83 for the sandbox, 12 for the TUI, 5 for
-  the 3.x proxy, 37 for the model, 18 for the connections of the endpoint profile,
+- That is 151 tests in 11 files: 83 for the sandbox, 12 for the TUI, 37 for
+  the model, 18 for the connections of the endpoint profile,
   and 1 that asks a real Docker engine
   what it removes with an image's name by digest.
 - GitHub's runner has Docker 28.0.4 with the storage driver overlay2, not
@@ -740,10 +535,11 @@ in one place.
   `scripts/tests_counted.py` reads the result file that pytest writes, and
   the nightly run uses the same judge.
 - `sandbox tests (containerized)` builds the sandbox image from the change
-  and starts it as the stack starts it: by the `sandbox` service of the
-  compose file, with its read-only base, its tmpfs mounts, its dropped
-  capabilities and its limits. The job gives none of these itself, so a
-  change of the stack's settings is under test by itself. The build
+  and starts it with `tests/infrastructure/sandbox/compose.yml`. That file
+  holds the `sandbox` service that the 3.x stack ran, with its read-only
+  base, its tmpfs mounts, its dropped capabilities and its limits. The stack
+  does not run the sandbox since #1146. The job gives none of these settings
+  itself, so a change of the test file is under test by itself. The build
   downloads tools from servers outside GitHub, so a build that fails is
   tried once more. It waits for the service's own health answer, and runs
   the 83 against it. The languages are in the image. No test asks the
@@ -754,10 +550,7 @@ in one place.
   and the test of `/record` start no endpoint. The other TUI tests build the
   endpoint from the change and start it with a fake engine. The test of
   `/record` runs the real `atlas record` of the change on one saved turn. The test of `/chat` runs the
-  real `atlas chat` and `atlas record` of the change against the endpoint. When the change touches the
-  reference client, the job also builds the 3.x proxy, starts it with no
-  service behind it and runs the 5 that ask its own answers. None needs a
-  model.
+  real `atlas chat` and `atlas record` of the change against the endpoint. None needs a model.
 - The nightly run supplies a real model server for the 37 model tests.
   Two conformance cases check tool calls and token counts on the chat interface.
   The five cases in `TestStockLlamaCpp` check stock llama.cpp features,
@@ -771,8 +564,7 @@ in one place.
 - To run a group by hand:
   `pytest -m integration $(python scripts/tests_counted.py --files sandbox)`
   with `SANDBOX_URL` set to a running sandbox; `tui` after
-  `cd clients/tui && go build -o atlas-tui .`; `proxy` with
-  `ATLAS_PROXY_URL`; `model` on a host with the stack up.
+  `cd clients/tui && go build -o atlas-tui .`; `model` on a host with the stack up.
   For the model group, set `LLAMA_URL` and `ATLAS_MODEL_NAME` to the server address and model name.
   Set `ATLAS_CTX_SIZE` to the total context size and `ATLAS_PARALLEL_SLOTS` to the slot count used at launch.
   The nightly run reads both sizes from the running container.
@@ -1313,7 +1105,6 @@ Checks with no violation, and why:
 | Check | Why it has none |
 |---|---|
 | the four `codeql` jobs, `CodeQL`, `sonar scan`, `SonarCloud`, `SonarCloud Code Analysis` | They report findings. A finding in the planted files does not turn them red |
-| `smoke result` | It turns red only for a pull request that changes text which every request to the model carries. No planted file is such text |
 | `.github/dependabot.yml` | GitHub's own check of the Dependabot settings file. No planted file changes that file |
 | `codecov/patch` | The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary |
 | `dependency review` | It turns red only for a dependency with a published advisory, and none is planted |

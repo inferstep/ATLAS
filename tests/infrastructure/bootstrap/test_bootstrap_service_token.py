@@ -67,8 +67,7 @@ def test_the_services_run_as_the_user_who_owns_the_token(tmp_path):
     body = (tmp_path / ".env").read_text()
     assert "ATLAS_PROXY_UID=1500\n" in body
     assert "ATLAS_PROXY_GID=1600\n" in body
-    assert "ATLAS_SANDBOX_UID=1500\n" in body
-    assert "ATLAS_SANDBOX_GID=1600\n" in body
+    assert "ATLAS_SANDBOX_" not in body  # the sandbox left with the 3.x services (#1146)
 
 
 def test_ids_already_in_env_stay(tmp_path):

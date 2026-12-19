@@ -1,5 +1,5 @@
 """Outbound service adapters for the V3 service: llama-server chat/embedding
-clients, the sandbox client, and internal-auth plumbing."""
+clients and internal-auth plumbing."""
 
 import json
 import os
@@ -13,7 +13,7 @@ import http.client
 import urllib.request
 import urllib.error
 import urllib.parse
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 
@@ -21,10 +21,6 @@ from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 
 INFERENCE_URL = os.environ.get("ATLAS_INFERENCE_URL", "http://localhost:8080")
 LENS_URL = os.environ.get("ATLAS_LENS_URL", "http://localhost:8099")
-SANDBOX_URL = os.environ.get("ATLAS_SANDBOX_URL", "http://localhost:30820")
-# Where the sandbox mounts the workspace. A caller's absolute path is made
-# relative to this before it is sent; see _sandbox_safe_filename.
-SANDBOX_WORKSPACE_ROOT = os.environ.get("ATLAS_SANDBOX_WORKSPACE", "/workspace")
 
 
 def _max_inflight() -> int:
@@ -71,7 +67,7 @@ def _origin(url: str) -> tuple:
 
 
 class _TokenForTheStackOnly(urllib.request.HTTPRedirectHandler):
-    """The token goes to the stack's own addresses (llama, lens, sandbox) and to no other.
+    """The token goes to the stack's own addresses (llama, lens) and to no other.
 
     urllib runs http_request for each request, also for each step of a
     redirect, so a redirect to another address gets no token from here.
@@ -81,7 +77,7 @@ class _TokenForTheStackOnly(urllib.request.HTTPRedirectHandler):
     """
 
     def http_request(self, request):
-        stack = {_origin(INFERENCE_URL), _origin(LENS_URL), _origin(SANDBOX_URL)}
+        stack = {_origin(INFERENCE_URL), _origin(LENS_URL)}
         if _origin(request.full_url) in stack and not request.has_header("Authorization"):
             request.add_unredirected_header("Authorization", f"Bearer {SERVICE_TOKEN}")
         return request
@@ -143,7 +139,7 @@ class RequestIdentityMissing(Exception):
 
 def _service_headers(rid: str = "", invocation_id: str = "") -> dict:
     """Headers for outbound service-to-service calls: forwards the
-    current request's correlation ID and V3 invocation ID so lens/sandbox/
+    current request's correlation ID and V3 invocation ID so lens/
     llama records join the same trace, and so a service that calls the
     model on this request's behalf (the Lens embedding a candidate) can
     forward the same pair. Both fall back to the request's ContextVars
@@ -721,201 +717,6 @@ class ClientDisconnected(Exception):
     the HTTP handlers catch it and stop without writing a response."""
 
 
-# --- Sandbox Adapter (calls sandbox /execute) ---------------------------------
-
-def _sandbox_safe_filename(filename: str) -> Optional[str]:
-    """The relative name the sandbox will accept, or None when none exists.
-
-    The sandbox refuses an absolute path, a backslash-rooted one, or one
-    containing ".." (_safe_overlay_path raises HTTP 400), and the proxy sends
-    V3 a RESOLVED absolute file_path. Forwarded unchanged, every candidate
-    would come back "syntax verification unavailable: HTTP Error 400", a
-    verification that never ran reported as a candidate that failed. The
-    proxy relativises at its own sandbox boundary for the same reason
-    (services/proxy/internal/app/gates.go, workspaceRelativeName).
-
-    Relativised here, at the one boundary that talks to the sandbox, so every
-    caller is covered at once. When no safe relative form exists the filename
-    is omitted and the check still runs: that only forgoes the path-scoped
-    checks (the Jinja-template scoping, which keys off a "templates/"
-    segment), as for a caller that supplies no filename.
-
-    This never decides anything about the code. It decides whether the sandbox
-    is asked at all, and the sandbox still returns the verdict.
-    """
-    name = (filename or "").strip().replace("\\", "/")
-    if not name:
-        return None
-    root = (SANDBOX_WORKSPACE_ROOT or "").rstrip("/")
-    if name.startswith("/"):
-        # Only a path under the workspace has a relative form that means the
-        # same thing there. Anything else absolute is refused rather than
-        # rebased, which is what the proxy's workspaceRelativeName does when
-        # filepath.Rel escapes the working directory.
-        if not root or not name.startswith(root + "/"):
-            return None
-        name = name[len(root) + 1:]
-    parts = [p for p in name.split("/") if p and p != "."]
-    if not parts or any(p == ".." for p in parts):
-        return None
-    return "/".join(parts)
-
-
-# The sandbox's run cap for one execution, sent with every request.
-_EXECUTE_TIMEOUT_S = 15
-
-# The outcomes of an /execute answer under which the sandbox stopped the run at
-# a limit, and the line for each when the answer brings no message of its own.
-_STOPPED_AT_A_LIMIT = {
-    "timed_out": "Execution timed out",
-    "memory_exhausted": "Execution stopped at the memory limit",
-    "process_limit_exceeded": "Execution stopped at the limit of processes",
-    "output_limit_exceeded": "Execution stopped at the output limit",
-}
-
-
-def _error_text(answer: dict) -> str:
-    """The error text of an /execute answer, for the repair step and for the record of a run.
-
-    A program that the sandbox stops at a limit writes nothing about it, so its
-    error stream alone reads as a failure with no cause. The limit is taken
-    from the answer's `outcome` field, never from words in `stderr`, and is
-    the first line of the text: the first line of the answer's message, which
-    names the limit with its size.
-    """
-    stderr = answer.get("stderr", "") or ""
-    outcome = answer.get("outcome")
-    if outcome not in _STOPPED_AT_A_LIMIT:
-        return stderr
-    said = (answer.get("error_message") or "").split("\n", 1)[0] or _STOPPED_AT_A_LIMIT[outcome]
-    return "\n".join(part for part in (said, stderr) if part)
-
-
-class SandboxAdapter:
-    """Calls the sandbox service for code execution.
-
-    Optional `project_files` dict ships supporting files (other
-    modules from the user's project) into the sandbox workspace so
-    multi-file imports resolve. Without this, a candidate that does
-    `from utils import helper` fails ImportError in the sandbox even
-    though it would work on the user's machine.
-
-    `test_input` is piped to the run as standard input (the /execute
-    `stdin` field) — the same stdin contract the bench sandbox adapters
-    implement, so per-candidate test inputs reach the candidate under
-    test.
-    """
-
-    def __init__(self, project_files: Optional[Dict[str, str]] = None):
-        self.project_files = project_files or {}
-
-    def __call__(self, code: str, test_input: str = "",
-                 files: Optional[Dict[str, str]] = None) -> Tuple[bool, str, str]:
-        """Execute Python `code` in the sandbox."""
-        body = {
-            "code": code,
-            "language": "python",
-            "timeout": _EXECUTE_TIMEOUT_S,
-        }
-        if test_input:
-            # Empty string keeps the executor default (inherit server
-            # stdin) — every no-input call site passes "" positionally.
-            body["stdin"] = test_input
-        # Per-call staging on top of project context: a self-test case's own
-        # input file is this request's, and where the two name the same file
-        # the case wins. Without `files`, only the project context is staged.
-        staged = dict(self.project_files or {})
-        if files:
-            staged.update(files)
-        if staged:
-            body["files"] = staged
-        try:
-            req = urllib.request.Request(
-                f"{SANDBOX_URL}/execute",
-                data=json.dumps(body).encode(),
-                headers=_service_headers(),
-            )
-            # 45s client timeout: the sandbox's server-side budgets (syntax
-            # check + optional pip install + lint + the 15s run cap) can sum
-            # past 30s, and a shorter timeout gives up on executions the
-            # sandbox would still complete.
-            # Client read timeout is derived from the execution budget plus
-            # bounded overhead, never a fixed value below it.
-            _client_timeout = max(45, _EXECUTE_TIMEOUT_S + 30)
-            with urllib.request.urlopen(req, timeout=_client_timeout) as resp:
-                data = json.loads(resp.read())
-                return data.get("success", False), data.get("stdout", ""), _error_text(data)
-        except Exception as e:
-            return False, "", str(e)
-
-    def syntax_check(self, code: str, language: str, filename: str = "") -> Tuple[bool, str, str]:
-        """Ask the sandbox to parse or compile source without executing it."""
-        body = {
-            "code": code,
-            "language": language,
-            "filename": _sandbox_safe_filename(filename),
-        }
-        try:
-            req = urllib.request.Request(
-                f"{SANDBOX_URL}/syntax-check",
-                data=json.dumps(body).encode(),
-                headers=_service_headers(),
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read())
-            if data.get("status") == "not_run":
-                # The checker was stopped before a verdict: not a pass, and
-                # not a syntax error in the candidate either.
-                return False, "", ("syntax verification unavailable: the checker ended "
-                                   f"{data.get('outcome', 'early')}")
-            errors = data.get("errors", [])
-            error_text = "\n".join(str(error) for error in errors)
-            return bool(data.get("valid", False)), "", error_text
-        except Exception as e:
-            return False, "", f"syntax verification unavailable: {e}"
-
-    def run_command(
-        self,
-        command: str,
-        files: Optional[Dict[str, str]] = None,
-        cwd: str = "/workspace",
-        timeout: int = 60,
-    ) -> Tuple[bool, str, str, Dict[str, Any]]:
-        """Run a project command through the sandbox /shell endpoint.
-
-        `files` is an ephemeral overlay: the sandbox snapshots /workspace,
-        applies these relative paths in the temp copy, runs the command there,
-        then deletes the temp copy. It lets V3 verify a candidate without
-        writing it to the user's real workspace.
-        """
-        body = {
-            "command": command,
-            "cwd": cwd or "/workspace",
-            "timeout": timeout,
-        }
-        if files:
-            body["files"] = files
-        try:
-            req = urllib.request.Request(
-                f"{SANDBOX_URL}/shell",
-                data=json.dumps(body).encode(),
-                headers=_service_headers(),
-            )
-            with urllib.request.urlopen(req, timeout=timeout + 10) as resp:
-                data = json.loads(resp.read())
-            return (
-                bool(data.get("success", False)),
-                data.get("stdout", ""),
-                data.get("stderr", ""),
-                data,
-            )
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")
-            return False, "", detail, {"exit_code": None, "elapsed_ms": 0}
-        except Exception as e:
-            return False, "", f"build verification unavailable: {e}", {"exit_code": None, "elapsed_ms": 0}
-
-
 # --- Embedding Adapter --------------------------------------------------------
 
 class EmbedAdapter:
@@ -953,8 +754,6 @@ import contract
 
 # Adapter identities. These are the ids the pipeline records carry, declared
 # here because they name THIS layer's verifiers.
-ADAPTER_JAVASCRIPT_COMPILE = "javascript_compile"
-ADAPTER_CSS_SYNTAX = "css_syntax"
 ADAPTER_PYTHON_COMPILE = "python_compile"
 ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED = "interactive_python_unsupported"
 ADAPTER_UNSUPPORTED = "unsupported"
@@ -1037,11 +836,9 @@ def _measurable_entry(support, criteria):
 
 
 REGISTRY = {
-    ADAPTER_CSS_SYNTAX: _measurable_entry(SUPPORT_ALWAYS, [CRITERION_PARSES]),
     # Compiles the artifact in its own language and reports whether it parsed.
     # It requires nothing of the task and claims nothing above syntax.
     ADAPTER_PYTHON_COMPILE: _measurable_entry(SUPPORT_ALWAYS, [CRITERION_PARSES]),
-    ADAPTER_JAVASCRIPT_COMPILE: _measurable_entry(SUPPORT_ALWAYS, [CRITERION_PARSES]),
     ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED: _unsupported_entry(SUPPORT_NEVER),
     ADAPTER_UNSUPPORTED: _unsupported_entry(SUPPORT_NEVER),
 }
@@ -1105,17 +902,10 @@ def _requirement_id(adapter, item):
 
 check_registry(REGISTRY)
 
-# The strength a TASK on this artifact class must reach before it may close.
-# Declared per adapter, never a universal floor: a stylesheet has no runtime
-# behaviour to demand, and code whose behaviour matters but cannot be observed
-# here stays open rather than closing on a compile.
-_CLOSURE_FLOOR = {
-    ADAPTER_CSS_SYNTAX: contract.SYNTAX,
-}
-
-
 def closure_floor(adapter):
-    return _CLOSURE_FLOOR.get(adapter, contract.BEHAVIORAL)
+    """The strength a task must reach before it may close. No adapter here
+    observes behaviour, so no record closes on a parse check."""
+    return contract.BEHAVIORAL
 
 
 def _capabilities(adapter):
@@ -1261,27 +1051,14 @@ _INTERACTIVE_PY_RE = re.compile(
 
 
 
-def select_adapter(file_path: str, code: str, parse_only: bool = False) -> str:
+def select_adapter(file_path: str, code: str) -> str:
     """Which verifier can speak for this artifact. Capability, not keywords.
 
-    `parse_only` is True for a request with first_reply or turn: V3 then
-    parses Python in its own process and checks no other language."""
+    V3 parses Python in its own process and checks no other language."""
     ext = (file_path or "").lower().rsplit(".", 1)
     ext = ("." + ext[-1]) if len(ext) == 2 else ""
-    code = code or ""
-
-    if ext in (".py",):
-        if _INTERACTIVE_PY_RE.search(code):
-            return ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED
-        return ADAPTER_PYTHON_COMPILE
-    if parse_only:
+    if ext != ".py":
         return ADAPTER_UNSUPPORTED
-    if ext in (".js", ".mjs"):
-        return ADAPTER_JAVASCRIPT_COMPILE
-    if ext in (".jsx", ".tsx", ".ts"):
-        return ADAPTER_UNSUPPORTED          # needs transpilation first
-    if ext in (".html", ".htm"):
-        return ADAPTER_UNSUPPORTED          # nothing here runs a page
-    if ext == ".css":
-        return ADAPTER_CSS_SYNTAX
-    return ADAPTER_UNSUPPORTED
+    if _INTERACTIVE_PY_RE.search(code or ""):
+        return ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED
+    return ADAPTER_PYTHON_COMPILE

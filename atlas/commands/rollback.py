@@ -1,8 +1,10 @@
 """atlas rollback — return the deployment to a working release.
 
 With no argument, restores the last upgrade's previous release from the
-recorded restore point (.atlas-upgrade/restore-point.json). With
-`--to <tag>`, points the deployment at a specific immutable tag.
+recorded restore point (.atlas-upgrade/restore-point.json). A restore
+point of a 3.x install puts .env back and starts nothing, because release
+4.0 cannot start a 3.x release. With `--to <tag>`, points the deployment at
+a specific immutable tag.
 """
 
 import argparse
@@ -30,6 +32,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("atlas rollback: run from an ATLAS checkout.", file=sys.stderr)
         return 1
 
+    restore_3x_env = False
     if not args.to:
         point = eng.read_restore_point(atlas_root)
         if not point:
@@ -38,6 +41,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                   file=sys.stderr)
             return 1
         target = point["previous_tag"]
+        restore_3x_env = eng.env_backup_of_3x_install(atlas_root, point) is not None
     else:
         target = eng.normalize_image_tag(args.to)
         if target != args.to:
@@ -55,8 +59,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
 
     try:
+        # With no tag, the engine takes the restore point, and puts the .env of a 3.x install back.
         result = eng.run_rollback(atlas_root, _default_steps(),
-                                  target_tag=target)
+                                  target_tag=None if restore_3x_env else target)
     except eng.UpgradeError as e:
         print(f"atlas rollback: {e}", file=sys.stderr)
         return 1

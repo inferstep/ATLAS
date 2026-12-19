@@ -506,66 +506,6 @@ def _step_download(m: model_registry.Model, models_dir: str,
 # Step 4 — write .env
 # ---------------------------------------------------------------------------
 
-def _detect_total_ram_gib() -> float:
-    """Best-effort total physical RAM in GiB, portable across the platforms
-    ATLAS installs on. Returns 0.0 when it can't tell (caller treats that as
-    "leave the sandbox memory uncapped")."""
-    # Linux — authoritative and dependency-free.
-    try:
-        with open("/proc/meminfo") as fh:
-            for line in fh:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) / (1024 ** 2)  # kB → GiB
-    except OSError:
-        # /proc is Linux-specific; continue to macOS and psutil probes.
-        pass
-    # macOS / BSD.
-    try:
-        import subprocess
-        out = subprocess.run(["sysctl", "-n", "hw.memsize"],
-                             capture_output=True, text=True, timeout=3)
-        if out.returncode == 0 and out.stdout.strip():
-            return int(out.stdout.strip()) / (1024 ** 3)
-    except Exception:  # noqa: S110
-        # sysctl is a best-effort platform probe; psutil remains available as
-        # the portable fallback.
-        pass
-    # Portable fallback if psutil happens to be installed.
-    try:
-        import psutil
-        return psutil.virtual_memory().total / (1024 ** 3)
-    except Exception:
-        return 0.0
-
-
-def _sandbox_limits() -> Tuple[str, str, str, str, str]:
-    """Compute (MEM, PIDS, CPUS, UID, GID) sandbox settings for THIS host.
-
-    The sandbox runs untrusted model-authored shell, so the container is the
-    real backstop against resource exhaustion. Memory caps at ~75% of host
-    RAM (a ceiling, not a reservation) with a 2 GiB floor; CPUs cap at ~75%
-    of cores (1-core floor) so a runaway build can't starve the
-    latency-sensitive llama-server; pids_limit is a constant fork-bomb stop.
-    UID/GID are the invoking user's, so the non-root sandbox writes
-    /workspace files with the right owner (no CAP_DAC_OVERRIDE needed —
-    the container drops all capabilities). "0" for mem/cpus means Docker
-    leaves them uncapped, so detection failure degrades to the prior
-    behavior rather than a bad cap.
-    """
-    ram = _detect_total_ram_gib()
-    if ram <= 0:
-        mem = "0"  # undetectable → no cap (no regression vs. before)
-    else:
-        mem = f"{max(2, int(ram * 0.75))}g"
-    cores = os.cpu_count() or 0
-    cpus = str(max(1, int(cores * 0.75))) if cores else "0"
-    try:
-        uid, gid = str(os.getuid()), str(os.getgid())
-    except AttributeError:  # non-POSIX host
-        uid, gid = "1000", "1000"
-    return mem, "1024", cpus, uid, gid
-
-
 def _host_group_ids() -> dict:
     """The host's video and render group numbers, for the ROCm and Vulkan overlays.
 
@@ -619,16 +559,17 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         backend_id, backend_name, _ = _backend_for(vendor)
     gpu_index = str(selected_gpu.index) if selected_gpu else "0"
 
-    sandbox_mem, sandbox_pids, sandbox_cpus, sandbox_uid, sandbox_gid = _sandbox_limits()
+    # The endpoint writes its session store, and the engine reads the model folder, as the caller.
+    try:
+        uid, gid = str(os.getuid()), str(os.getgid())
+    except AttributeError:  # non-POSIX host
+        uid, gid = "1000", "1000"
 
     keys = {
         "COMPOSE_PROFILES": "endpoint",
         "ATLAS_MODELS_DIR": models_value,
         "ATLAS_MODEL_FILE": m.model_file,
         "ATLAS_MODEL_NAME": m.model_file.rsplit(".", 1)[0],
-        # The model's grammar mode from the registry: an install runs the
-        # configuration the model was measured with.
-        "ATLAS_GRAMMAR_MODE": m.grammar_mode,
         "ATLAS_CTX_SIZE": str(profile.context_length),
         "ATLAS_PARALLEL_SLOTS": str(profile.parallel_slots),
         "ATLAS_KV_TYPE_K": profile.kv_cache_k,
@@ -642,24 +583,13 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         "ATLAS_LLAMA_PORT": "8080",
         "ATLAS_LENS_PORT": "8099",
         "ATLAS_V3_PORT": "8070",
-        "ATLAS_SANDBOX_PORT": "30820",
         "ATLAS_PROXY_PORT": "8090",
-        # Sandbox resource caps, sized to this host (see _sandbox_limits).
-        # mem ~75% of detected RAM; pids a constant fork-bomb stop.
-        "ATLAS_SANDBOX_MEM": sandbox_mem,
-        "ATLAS_SANDBOX_PIDS": sandbox_pids,
-        "ATLAS_SANDBOX_CPUS": sandbox_cpus,
-        "ATLAS_SANDBOX_UID": sandbox_uid,
-        "ATLAS_SANDBOX_GID": sandbox_gid,
-        # The proxy writes the /workspace host bind mount; run it as the
-        # invoking user for the same reason as the sandbox — the image's
-        # baked-in uid 1001 can't write operator-owned host dirs.
-        "ATLAS_PROXY_UID": sandbox_uid,
-        "ATLAS_PROXY_GID": sandbox_gid,
+        "ATLAS_PROXY_UID": uid,
+        "ATLAS_PROXY_GID": gid,
     }
     if backend_id in ("rocm", "vulkan"):
         keys.update(_host_group_ids())
-        keys["ATLAS_LLAMA_USER"] = f"{sandbox_uid}:{sandbox_gid}"
+        keys["ATLAS_LLAMA_USER"] = f"{uid}:{gid}"
     # --reconfigure replaces .env: keep the folder that holds the keys of this install.
     key_folder = compose.read_env_file(atlas_root).get(compose.KEY_FOLDER_SETTING)
     if key_folder:
@@ -887,8 +817,6 @@ def _print_restart_advice() -> None:
     """The commands that reload the token. Each command line is complete; the labels stand outside it."""
     _safe_print("    Restart the services so they reload it:")
     _safe_print("      atlas compose --profile endpoint restart")
-    _safe_print("    If you use the 3.x reference client, also run:")
-    _safe_print("      atlas compose --profile reference-client restart")
     _safe_print("    On macOS with the native engine, stop it with Ctrl-C, then start it again:")
     _safe_print("      ./scripts/install/atlas-llama-macos.sh")
 

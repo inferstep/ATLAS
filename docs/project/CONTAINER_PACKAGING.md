@@ -6,21 +6,20 @@ versions are recorded for reproducible builds.
 
 ## Application accounts
 
-The five service images each create a **named non-root account inside
+The five images each create a **named non-root account inside
 their own image** (table below); `docker-compose.yml` runs them with the
 installing user's uid:gid instead (see below).
 
 | Service | Image account | uid:gid | Port (non-privileged) |
 |---|---|---|---|
-| atlas-proxy | `atlas` | 1001:1001 | 8090 |
+| atlas-endpoint (image `atlas-proxy`) | `atlas` | 1001:1001 | 8090 |
 | v3-service | `appuser` | 1001:1001 | 8070 |
 | geometric-lens | `lens` | 1001:1001 | 8099 |
-| sandbox | `sandbox` | 1000:1000 (overridable via `ATLAS_SANDBOX_UID/GID`) | 8020 |
+| sandbox (only for its tests since #1146) | `sandbox` | 1000:1000 | 8020 |
 | llama-server (`atlas-llama`, `services/inference/Dockerfile*`) | `atlas`, not the image's default | 1001:1001 | 8080 (`EXPOSE`) |
 
-`docker-compose.yml` runs llama-server, the proxy, the V3 service and the lens
-as `ATLAS_PROXY_UID:ATLAS_PROXY_GID`, and the sandbox as
-`ATLAS_SANDBOX_UID:ATLAS_SANDBOX_GID`: the installing user's ids, which
+`docker-compose.yml` runs llama-server, the endpoint, the V3 service and the lens
+as `ATLAS_PROXY_UID:ATLAS_PROXY_GID`: the installing user's ids, which
 `atlas init` and the bootstrap write. So each of them can read the service
 token, which they make readable for that user only (0600).
 
@@ -48,10 +47,10 @@ Each account can write only where the service actually needs to.
 
 | Service | Writable at runtime | Why |
 |---|---|---|
-| atlas-proxy | *(none in the container fs)*; the `/workspace` mount (file tools) and the `/data/diagnostics` mount (only when `ATLAS_SHADOW_CAPTURE` is set) | Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. Bytecode caching is irrelevant (Go binary). |
+| atlas-endpoint | `/data/endpoint` (the `endpoint-data` volume, also `$HOME`) | The saved sessions of the endpoint. Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. |
 | v3-service | `/data/telemetry` (the `v3-telemetry` volume; mode 770 and group 1001 in the image, a group compose adds to the service), `$HOME` (`/tmp` under compose) | Stage telemetry JSONL (fail-soft when the path is unwritable, with one line at start that names the repair) plus library caches; everything else the pipeline does is proxied to llama/lens/sandbox. `PYTHONDONTWRITEBYTECODE=1` avoids `.pyc` writes into read-only `/app`. |
 | geometric-lens | `$HOME` (`/tmp` under compose) | Library caches. The models dir, config, and secrets are read-only mounts. `PYTHONDONTWRITEBYTECODE=1` set. |
-| sandbox | `/workspace` (mount), the per-language tmpfs set (`/home/sandbox/*`, `/tmp`) | Executes untrusted build/test commands; the tmpfs set is where toolchains install per the universal-tmpfs pattern (see docker-compose.yml). |
+| sandbox | `/workspace` (mount), the per-language tmpfs set (`/home/sandbox/*`, `/tmp`) | Executes untrusted build/test commands; the tmpfs set is where toolchains install per the universal-tmpfs pattern (see tests/infrastructure/sandbox/compose.yml). |
 
 ## Dependency version recording
 
@@ -67,8 +66,8 @@ hashed lock beside them (`requirements-lock.txt`, made by
 | `services/sandbox/requirements-runtime.txt` | Sandbox executor API |
 | `services/sandbox/requirements-verify.txt` | In-sandbox verify/lint tools (pytest, ruff, mypy, requests) and the executor's YAML and Jinja checkers (pyyaml, jinja2) |
 
-The proxy's two Alpine packages are pinned in `services/proxy/Dockerfile`
-(`curl=8.23.0-r0`, `bash=5.3.9-r1`).
+The proxy image's one Alpine package is pinned in `services/proxy/Dockerfile`
+(`curl=8.23.0-r0`).
 
 `tests/infrastructure/supply/test_dependency_pinning.py` asserts the pinning
 policy: requirements files carry `==` pins on every entry, inline

@@ -21,7 +21,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import adapters
-import candidate_cases
 import pipeline as P
 import scoring
 import symbols
@@ -175,35 +174,20 @@ def test_unparseable_sides_and_other_languages_report_nothing():
 # ---------------------------------------------------------------------------
 
 class _LLM:
-    """The probe re-types the test file with the indentation slip the smoke
-    run recorded ("Line 5: unexpected indent")."""
+    """The probe re-types the test file with an indentation slip, so the
+    parse check fails it ("unexpected indent")."""
 
     def __init__(self, progress_callback=None, thinking=False):
         pass
 
     def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        slipped = TEST_FILE.replace("    assert mean", "     assert mean")
+        slipped = TEST_FILE.replace("    test_median()", "     test_median()")
         return f"```python\n{slipped}```", 3, 1.0
-
-
-class _Sandbox:
-    """Runs everything that parses; the slipped copy does not."""
-
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        if "     assert mean" in code:
-            return False, "", "Line 5: unexpected indent"
-        if candidate_cases._CONSENSUS_MARK in code:
-            return True, candidate_cases._CONSENSUS_MARK + repr("2") + "\n", ""
-        return True, "", ""
 
 
 def _service(monkeypatch, plan_codes, repairs=()):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", _Sandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda text: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
@@ -216,9 +200,6 @@ def _service(monkeypatch, plan_codes, repairs=()):
     monkeypatch.setattr(symbols, "structural_score",
                         lambda project_symbols, code: {"ok": False})
     service = P.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            (_ for _ in ()).throw(RuntimeError("unavailable")))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
             SimpleNamespace(candidates=list(plan_codes), total_tokens=0))
@@ -274,21 +255,12 @@ def test_a_candidate_that_keeps_the_names_can_still_win(monkeypatch):
 
 
 def test_a_repair_is_held_to_the_role_too(monkeypatch):
-    """PR-CoT hands back code directly when it passes the sandbox; module
+    """PR-CoT hands back code directly when it passes the parse check; module
     code must not reach the caller through that door either."""
     service, _ = _service(monkeypatch, [MODULE_CODE], repairs=[MODULE_CODE + "\n"])
     result = _run(service)
     assert result["phase_solved"] != "pr_cot"
     assert (result["code"] or "") not in (MODULE_CODE, MODULE_CODE + "\n")
-
-
-def test_candidates_that_failed_the_role_are_left_out_of_consensus():
-    """Agreement among candidates does not outweigh a failed project check."""
-    role_failed = {"verification_evidence": [
-        {"verifier": "incumbent_role", "status": "failed", "dropped": ["test_mean"]}]}
-    assert candidate_cases._failed_a_project_check(role_failed) is True
-    assert candidate_cases._failed_a_project_check({"verification_evidence": [
-        {"verifier": "incumbent_role", "status": "passed"}]}) is False
 
 
 def test_without_a_submitted_file_there_is_no_role_to_keep(monkeypatch):

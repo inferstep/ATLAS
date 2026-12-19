@@ -30,21 +30,12 @@ docker compose logs --tail 50
 | Vulkan | `/dev/dri`가 존재하는지 확인한 다음 `docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml exec llama-server vulkaninfo --summary`를 실행합니다. |
 | CPU 전용 | `deploy/compose/docker-compose.vulkan.yml`과 `deploy/compose/docker-compose.cpu.yml` 오버레이가 활성화되어 있는지 확인합니다. GPU가 없다는 이유만으로 `atlas doctor`가 실패하지 않고 경고 후 정상 종료해야 합니다. |
 
-서비스별 헬스 체크 curl은 [SETUP.md § 설치 확인](SETUP.md#설치-확인)을 참고하세요. 분류(triage)에 가장 유용한 것은 atlas-proxy 헬스 엔드포인트입니다 — 모든 업스트림 서비스의 상태를 보고합니다:
-```json
-{
-  "status": "ok",
-  "inference": true,
-  "lens": true,
-  "lens_ready": true,
-  "sandbox": true,
-  "port": "8090",
-  "capabilities": ["demo_raw_completion_v1"],
-  "stats": { "requests": 0, "repairs": 0, "sandbox_passes": 0, "sandbox_fails": 0 }
-}
+서비스별 헬스 체크 curl은 [SETUP.md § 설치 확인](SETUP.md#설치-확인)을 참고하세요. 엔드포인트(atlas-endpoint)의 상태는 `atlas doctor`로 확인합니다. 직접 확인하려면 다음 명령을 실행하세요:
+```bash
+curl -s http://localhost:8090/health
 ```
 
-어떤 필드라도 `false`이면 해당 서비스가 문제입니다. `inference`, `lens`, `lens_ready`, `sandbox` 중 하나라도 false이면 `status`가 `"degraded"`로 바뀝니다. `lens`는 렌즈가 응답을 하기는 하는지를 나타냅니다. `lens_ready`는 프록시가 모든 요청에 적용하는 것과 동일한 검사로, 렌즈가 점수를 산출할 수 있는지를 나타냅니다: `false`이면 `lens_reason`이 그 이유를 알려주며, `true`가 될 때까지 모든 요청이 거부됩니다([요청 거부: 렌즈가 점수를 산출할 수 없음](#요청-거부-렌즈가-점수를-산출할-수-없음) 참고).
+응답은 `{"status":"ok","session_store":"ok"}` 또는 `{"status":"degraded","session_store":"store_off"}`입니다. `degraded`는 세션 저장소가 꺼져 있다는 뜻입니다. 이때도 엔드포인트는 응답합니다. 엔진이 정상이 아닌 동안 `GET /ready`(`http://localhost:8090/ready`)는 503을 반환합니다.
 
 ---
 
@@ -68,36 +59,16 @@ docker compose logs --tail 50
 | `error loading model: unknown (model) architecture '…'` | [llama.cpp 재빌드](#llamacpp-재빌드-새-모델-아키텍처-또는-패치-드리프트) |
 | `error: patch failed:` / `patch does not apply` | [llama.cpp 재빌드](#llamacpp-재빌드-새-모델-아키텍처-또는-패치-드리프트) |
 | 마운트된 볼륨 / 모델 파일에 대한 권한 거부 (Fedora/RHEL) | [SELinux가 컨테이너 접근을 차단함](#selinux가-컨테이너-접근을-차단함-fedorarhel) |
-| 프록시 헬스에 `"sandbox": false` (수동 컨테이너 설정) | [Sandbox에 연결할 수 없음](#sandbox에-연결할-수-없음) |
-| 프록시 헬스에 `"sandbox": false` (Compose 스택) | [Sandbox에 연결할 수 없음](#sandbox에-연결할-수-없음) |
 | 시작 시 `address already in use` | [포트 충돌](#포트-충돌) |
 | "fitting params to device memory" 이후 CUDA 할당 오류 | [모델 + KV 캐시가 GPU에 들어가지 않음](#모델--kv-캐시가-gpu에-들어가지-않음-시작-실패-또는-생성이-5배-느림) |
 | 생성이 ~2 tok/s, llama-server가 CPU 코어를 소모 | [모델 + KV 캐시가 GPU에 들어가지 않음](#모델--kv-캐시가-gpu에-들어가지-않음-시작-실패-또는-생성이-5배-느림) / [모델이 GPU 대신 CPU에서 로드됨](#모델이-gpu-대신-cpu에서-로드됨) |
 | 다운로드 전 모델 사이징 | [내 GPU에는 무엇이 들어가는가?](#내-gpu에는-무엇이-들어가는가) |
 | 시작 시 `failed to load model` | [모델 파일을 찾을 수 없음](#모델-파일을-찾을-수-없음) |
 | llama-server 크래시 / OOMKilled, VRAM이 거의 100% | [VRAM 부족](#vram-부족) |
-| 모델이 JSON 도구 호출 대신 `<think>` 태그나 산문을 출력 | [문법이 강제되지 않음](#문법이-강제되지-않음-모델이-사고-블록을-출력함) |
-| Gemma가 아무것도 하지 않고 `done`만 반복 방출 | [문법이 강제되지 않음](#문법이-강제되지-않음-모델이-사고-블록을-출력함) |
-| 도구 호출에서 `unexpected end of JSON` | [컨텍스트 윈도우가 너무 작음](#컨텍스트-윈도우가-너무-작음) / [잘림 오류](#잘림-오류-write_file이-반복적으로-실패) |
-| 도구 호출도 V3도 없음 — 요청이 그대로 통과 | [에이전트 루프가 활성화되지 않음](#에이전트-루프가-활성화되지-않음) |
-| 쓰기/편집이 V3 단계를 전혀 유발하지 않음 | [V3 파이프라인이 기능 파일에서 실행되지 않음](#v3-파이프라인이-기능-파일에서-실행되지-않음) |
-| `Your output was truncated — the content is too long for a single tool call` | [잘림 오류](#잘림-오류-write_file이-반복적으로-실패) |
-| `Tool call was truncated (output too long for context window)` | [잘림 오류](#잘림-오류-write_file이-반복적으로-실패) |
-| 도구 결과와 다음 동작 사이 ~30초의 공백 | [도구 결과와 다음 동작 사이의 긴 정지](#도구-결과와-다음-동작-사이의-긴-정지) |
-| 수정이 검증된 후에도 에이전트가 계속 편집함 | [V3가 이미 수정을 확인했는데 모델이 계속 편집함](#v3가-이미-수정을-확인했는데-모델이-계속-편집함) |
-| 첫 도구 호출이 여기 존재하지 않는 파일을 읽음 | [모델이 이전 세션의 파일명을 환각함](#모델이-이전-세션의-파일명을-환각함) |
-| V3 검증 중에만 `ModuleNotFoundError` | [다중 파일 프로젝트: 샌드박스 `ModuleNotFoundError`](#다중-파일-프로젝트-샌드박스-modulenotfounderror) |
+| 도구 호출에서 `unexpected end of JSON` | [컨텍스트 윈도우가 너무 작음](#컨텍스트-윈도우가-너무-작음) |
 | `_curses.error: addwstr() returned ERR` | [Curses 하단 행 `addwstr() returned ERR`](#curses-하단-행-addwstr-returned-err) |
-| HTML/CSS/JSON 파일 작성 시 ~5분의 정지 | [비 Python 파일에서 V3가 수 분간 멈춤](#비-python-파일에서-v3가-수-분간-멈춤) |
-| 짧은 후속 요청("ok", "yes")이 동작 대신 채팅을 받음 | ["다시 고쳐줘" 프롬프트에서 V3 파이프라인이 실행되지 않음](#다시-고쳐줘-프롬프트에서-v3-파이프라인이-실행되지-않음) |
-| `file not read yet — use read_file first before editing` | [편집 전에 파일을 읽지 않음](#편집-전에-파일을-읽지-않음) |
-| `file modified since last read — read it again before editing` | [외부에서 파일이 수정됨](#외부에서-파일이-수정됨) |
-| `You have full project context in the system prompt. Do not read more files.` | [탐색 예산 경고](#탐색-예산-경고) |
-| "ATLAS needs the geometric lens for every request" / 실행이 `lens_unavailable`로 끝남 / `"lens_ready": false` | [요청 거부: 렌즈가 점수를 산출할 수 없음](#요청-거부-렌즈가-점수를-산출할-수-없음) |
 | "No gx_thresholds.json — Lens scores are uncalibrated" | [렌즈 미보정](#렌즈-미보정) |
 | lens 로그에 "embedding extraction failed" | [임베딩 추출 실패](#임베딩-추출-실패) |
-| 샌드박스가 `"error_type": "Timeout"`을 반환 | [코드 실행 타임아웃](#코드-실행-타임아웃) |
-| 특정 언어에서 샌드박스 오류 | [지원되지 않는 언어](#지원되지-않는-언어) |
 | `--tasks`보다 작은 `LIMITED MODE: running N tasks` | [bench가 요청보다 적은 태스크만 실행함](#bench가-요청보다-적은-태스크만-실행함-limited-mode-running-n-tasks의-n이---tasks보다-작음) |
 | 시스템이 느려지고 서비스가 OOMKilled됨 | [높은 RAM 사용량](#높은-ram-사용량) |
 
@@ -381,43 +352,6 @@ fatal: fetch-pack: invalid index-pack output
 
 재빌드로 모델이 로드된 뒤에도 Geometric Lens는 새 모델을 위한 재학습이 필요합니다 — [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)을 참고하세요.
 
-### 프록시가 워크스페이스에 쓰지 못함 (`.atlas.tmp: permission denied`)
-
-**증상:** 모든 `write_file`/`edit_file`이 `cannot write /workspace/...: open /workspace/....atlas.tmp: permission denied`로 실패합니다(이후 에이전트는 "쓰기 가능한 하위 디렉터리"를 찾아 헤맵니다).
-
-**원인:** atlas-proxy 이미지는 이미지에 구워진 비루트 사용자(uid 1001, `atlas`)로 실행되지만, `/workspace`(`ATLAS_PROJECT_DIR`)에 바인드 마운트된 호스트 디렉터리는 운영자의 uid가 소유합니다. 읽기는 되지만(모드 755) 쓰기는 모두 거부됩니다. `.env`가 `ATLAS_PROXY_UID`보다 오래된 설치는 하드닝된 프록시 이미지를 받은 뒤 이 문제를 겪습니다.
-
-**해결:** 샌드박스가 이미 하는 것과 동일하게, 프록시를 호출한 사용자로 실행하세요:
-
-```bash
-# 자신의 id를 .env에 추가(atlas init --reconfigure도 이제 이 값들을 씁니다)
-echo "ATLAS_PROXY_UID=$(id -u)" >> .env
-echo "ATLAS_PROXY_GID=$(id -g)" >> .env
-docker compose up -d --no-deps --force-recreate atlas-proxy
-```
-
-확인: `docker exec atlas-atlas-proxy-1 touch /workspace/.write_test`가 성공해야 합니다(확인 후 파일은 삭제하세요). K3s 배포에서는 `scripts/install/generate-manifests.sh`가 동일한 id를 프록시 Pod의 `securityContext`에 렌더링합니다.
-
-### 바로 거기 있는 파일을 에이전트가 "없다"고 말함 (워크스페이스 마운트 분리)
-
-**증상:** 프로젝트 디렉터리에 분명히 있는데도 에이전트 세션이 파일이 "존재하지 않는다"고 주장합니다 — `read_file`은 실패하는데 `run_command`(`ls`, `cat`)는 파일을 잘 보거나, 그 반대입니다. 세션은 일찍 포기하고("파일 X가 존재하지 않는 것 같습니다"), 쓰기는 프로젝트에 반영되지 않으며, 그런데도 모든 `/health` 엔드포인트는 초록색입니다.
-
-**원인:** 프록시와 샌드박스가 **서로 다른 호스트 디렉터리**를 `/workspace`로 바인드 마운트하고 있습니다. 파일 도구(`read_file`/`write_file`/`edit_file`)는 프록시가 *자신의* 마운트에 대해 처리하고, `run_command`는 *샌드박스의* 마운트에서 실행됩니다. Compose는 마운트 소스를 `ATLAS_PROJECT_DIR`(기본값: compose 작업 디렉터리)에서 **컨테이너별로 생성 시점에** 결정합니다 — 따라서 한쪽 컨테이너를 다른 디렉터리에서, 또는 다른 `.env`로 재생성하면 둘은 조용히 갈라집니다. 시작 시에는 아무것도 실패하지 않고, 에이전트만 분리된 상태로 동작합니다.
-
-**진단:** `atlas doctor` — `workspace_mounts` 체크가 두 마운트를 비교해 다르면 두 호스트 경로를 보여주며 실패합니다. 수동으로 하려면:
-
-```bash
-docker inspect atlas-atlas-proxy-1 --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-docker inspect atlas-sandbox-1     --format '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
-```
-
-**해결:** `.env`의 `ATLAS_PROJECT_DIR`를 프로젝트 디렉터리로 고정한 뒤, 두 컨테이너를 함께 재생성하세요:
-
-```bash
-echo "ATLAS_PROJECT_DIR=/path/to/your/project" >> .env
-docker compose up -d --force-recreate atlas-proxy sandbox
-```
-
 ### SELinux가 컨테이너 접근을 차단함 (Fedora/RHEL)
 
 **증상:** 컨테이너가 마운트된 볼륨을 읽을 수 없고, 모델 파일에 대해 권한 거부가 발생합니다.
@@ -582,30 +516,11 @@ ls -la "$ATLAS_MODELS_DIR/$ATLAS_MODEL_FILE"
 nvidia-smi --query-compute-apps=pid --format=csv,noheader | xargs -I{} kill {}
 ```
 
-### 문법이 강제되지 않음 (모델이 사고 블록을 출력함)
-
-**증상:** 모델이 JSON 도구 호출 대신 `<think>` 태그나 일반 텍스트를 출력합니다.
-
-**해결:** 프록시는 `/v1/agent` 에이전트 루프 핸들러 안에서 자동으로 `response_format`을 설정합니다. 그 형태는 `ATLAS_GRAMMAR_MODE`가 결정합니다: 기본값 `strict`는 `{"type":"json_object","schema":<full tool-call schema>}`를 전송해 llama-server의 GBNF 샘플러가 tool_call/text/done 유니언만 방출할 수 있게 하고, `ATLAS_GRAMMAR_MODE=loose`는 `{"type":"json_object"}`만 전송합니다(유효한 JSON이되 형태는 강제하지 않음) — 스키마→GBNF 변환을 잘 다루지 못하는 모델을 위한 탈출구입니다(Gemma 계열 모델은 `loose`가 필요합니다 — strict 모드에서는 done만 반복 방출합니다). llama-server를 `/v1/chat/completions`나 `/v1/completions`로 직접 호출하는 경우에는 파라미터를 직접 포함해야 합니다:
-```bash
-curl http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "local-model",
-    "messages": [{"role":"user","content":"Say hi"}],
-    "max_tokens": 50,
-    "response_format": {"type": "json_object"}
-  }'
-```
-
-JSON 대신 일반 텍스트가 반환되면 llama.cpp 빌드가 `response_format`을 지원하지 않는 것입니다. 최신 소스에서 다시 빌드하세요.
-
 ### 컨텍스트 윈도우가 너무 작음
 
-**증상:** 도구 호출 인자가 잘립니다. 도구 결과에 "Tool call was truncated (output too long for context window)" / "Your output was truncated — the content is too long for a single tool call"이 실리거나, 프록시 로그에 `truncated args detected for <tool> at turn N`이 표시됩니다.
+**증상:** 도구 호출 인자가 잘립니다.
 
-**해결:** 슬롯당 컨텍스트(`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`; compose 기본값 131072 ÷ 4 = 슬롯당 32k)가 작업에 비해 너무 작을 수 있습니다. `atlas tier fit`이 GPU가 지원하는 최대 예산을 보여줍니다. 확인:
+**해결:** 슬롯당 컨텍스트(`ATLAS_CTX_SIZE` ÷ `ATLAS_PARALLEL_SLOTS`; compose 기본값 65536 ÷ 2 = 슬롯당 32k)가 작업에 비해 너무 작을 수 있습니다. `atlas tier fit`이 GPU가 지원하는 최대 예산을 보여줍니다. 확인:
 ```bash
 # Docker Compose
 grep CTX_SIZE .env
@@ -616,105 +531,13 @@ ps aux | grep llama-server | grep ctx-size
 
 ---
 
-## 프록시 문제
+**릴리스 3.x 참고:** 릴리스 3.x는 atlas-proxy(에이전트 루프)와 sandbox(코드 실행 서비스)도 실행했습니다. 릴리스 4.0은 이 두 서비스를 제거했습니다. 3.1.x로 돌아가려면 [OPERATIONS.md § An upgrade from 3.1.x](../../guides/OPERATIONS.md#an-upgrade-from-31x)를 참고하세요.
 
-### 에이전트 루프가 활성화되지 않음
+---
 
-**증상:** 요청이 llama-server로 직접 전달됩니다. 도구 호출, 스트리밍 상태 아이콘, V3 파이프라인이 없습니다.
+## V3 파이프라인 문제
 
-**원인:** 잘못된 엔드포인트를 호출하고 있습니다. 에이전트 루프는 `POST /v1/agent`에서만 실행됩니다. `POST /v1/chat/completions`(및 `/v1/` 하위의 다른 모든 경로)는 llama-server로의 투명한 패스스루입니다 — 도구도, V3도, 스트리밍 채팅 이벤트도 없습니다.
-
-**해결:** 클라이언트가 `POST http://localhost:8090/v1/agent`를 가리키게 하세요. Bubbletea TUI(`atlas-tui`)는 이를 자동으로 수행합니다. 서드파티 클라이언트를 작성하는 경우 `/v1/agent` SSE 이벤트 프로토콜은 [docs/reference/API.md](../../reference/API.md)를 참고하세요. `ATLAS_AGENT_LOOP` 환경 변수 토글은 더 이상 없습니다 — 분기는 설정이 아니라 엔드포인트 기반입니다.
-
-### V3 파이프라인이 기능 파일에서 실행되지 않음
-
-**증상:** 모든 `write_file` *또는* `edit_file` 호출이 T1(직접 쓰기)입니다. 출력에 V3 파이프라인 단계가 없습니다.
-
-V3는 **모든 조건**이 충족될 때 실행됩니다:
-1. 파일에 **10줄 이상**의 콘텐츠가 있을 것 (10줄 미만은 항상 T1)
-2. 파일에 **2개 이상의 로직 지표**(함수 정의, 제어 흐름, API 패턴)가 있을 것 — **또는** 인식되는 코드/마크업 확장자(`.py`, `.go`, `.js`, `.html`, …)를 가질 것 (이 경우 지표가 0개여도 10줄 이상이면 T2)
-3. V3 서비스가 `ATLAS_V3_URL`에서 접근 가능할 것
-4. `edit_file`에 한해: 결과 파일이 파일 전체 재실행을 정당화할 것 — 순환 복잡도 ≥ 8, 또는 복잡도를 측정할 수 없을 때 ≥ 80줄
-
-설정, 데이터, 스타일, 마크다운, 셸 파일(`package.json`, `.yaml`, `.css`, `.md`, `.sh`, …)은 크기와 관계없이 항상 T1입니다. 요청 등급은 V3로 전달되지만 활성화를 게이트하지 않습니다 — 게이트하는 것은 파일 자체의 등급입니다.
-
-`write_file`과 `edit_file` 모두 V3를 경유합니다.
-
-**진단:**
-```bash
-# Check V3 service health
-curl -s http://localhost:8070/health
-
-# Check proxy logs for tier classification + V3 activation
-docker compose logs atlas-proxy | grep -E "write_file|edit_file|tier="
-# Look for:
-#   "tier=T2:medium" or higher in classifier output
-#   "[edit_file] V3 pipeline activating for X (file_tier=2, req_tier=2)"
-#   "[write_file] V3 pipeline activating for X"
-# T1 means direct write — no V3.
-```
-
-V3에 접근할 수 없으면 프록시는 `V3 failed: ...`를 로그로 남기고 편집을 깨지 않은 채 직접 쓰기로 폴백합니다.
-
-### 잘림 오류 (write_file이 반복적으로 실패)
-
-**증상:** "Your output was truncated — the content is too long for a single tool call." 같은 오류가 반복됩니다.
-
-**원인:** 모델이 한 번의 호출에 너무 많은 콘텐츠를 쓰려고 합니다. 프록시가 잘린 JSON을 감지하고 도구 호출을 거부합니다.
-
-프록시는 기존 경로에 대한 모든 `write_file`을 거부하고 — `write_file`은 파일 생성용입니다 — 모델에게 대신 `edit_file`을 쓰라고 알립니다. 유일한 예외: 5줄 이하의 파일, 디스크에서 손상된 것으로 보이는 파일(산문 서문, 떠도는 마크다운 펜스), 이 세션이 직접 쓴 파일. 3회 연속 실패 후에는 오류 루프 브레이커가 에이전트를 중지하고 요약을 반환합니다.
-
-**해결:** 파일 전체 재작성 대신 대상을 지정한 변경을 요청하도록 문구를 바꾸세요 — "auth.py를 다시 작성해줘" 대신 "로그인 함수에 입력 유효성 검사를 추가해줘".
-
-프록시는 실제 잘림(args 페이로드가 200바이트 초과)과 `args`가 비었거나 누락된 채 전송된 도구 호출을 구별합니다 — 후자는 잘림 리매핑 대신 `read_file: no arguments provided. Call with {"path":"<file>"}` 같은 도구별 힌트를 받습니다. 또한 OpenAI 스타일(`arguments`), Anthropic 스타일(`parameters`), 최상위 인라인 인자 형태를 정식 `args` 봉투로 정규화합니다. 정규화 후에도 도구 호출이 비어서 도착하면 프록시가 `[agent] turn=N EMPTY ARGS — raw model output: "..."`를 로그로 남기므로, 정확한 형태를 보고 요청을 바꿔 말할 수 있습니다.
-
-### 도구 결과와 다음 동작 사이의 긴 정지
-
-**증상:** 도구는 성공했는데 에이전트 루프가 다음 턴이 시작되기 전 ~30초간 멈춰 있습니다. 오류도 출력도 없다가 결국 다음 도구 호출이 나타납니다.
-
-**무슨 일인가:** 제약된 JSON 문법 아래에서 일부 로컬 모델은 도구 결과 다음의 첫 토큰으로 EOS를 내보내며 빈 내용을 반환하고, 파스 오류 재시도 경로가 이를 복구해야 합니다 — 그것이 사라진 ~30초입니다.
-
-**할 일:** 프록시는 `callLLMConstrained` 안에서 빈 턴을 잡아 `temperature=0.7`과 계속하라는 넛지로 한 번 인라인 재시도합니다. 지속적으로 재발하면 프록시를 재시작해 llama.cpp의 슬롯 캐시를 비우세요:
-```bash
-docker compose restart atlas-proxy llama-server
-```
-`docker compose logs atlas-proxy | grep -E "empty LLM|raw_len=0"`을 확인하세요 — 최초 호출과 재시도 모두에서 `raw_len=0`이면 모델이 재시도로 감당되는 것보다 나쁜 상태입니다.
-
-### V3가 이미 수정을 확인했는데 모델이 계속 편집함
-
-**증상:** 에이전트가 V3로 검증된 편집을 성공시킨 뒤(TUI에 `Probe passed`로 끝나는 V3 진행 이벤트가 표시됨), 같은 파일을 다시 읽고 무관한 함수들을 편집하기 시작합니다. 후속 편집 하나하나가 또 다른 전체 V3 사이클(~110초)을 유발합니다.
-
-**무슨 일인가:** 콤팩트 로컬 모델은 "사용자의 원래 문제가 해결되었는가?"를 자체 평가하는 데 어려움을 겪을 수 있으며, 검증된 편집 후에도 계속 작업을 계획합니다.
-
-**할 일:** 에이전트 루프는 V3로 검증된 쓰기 후에 `{"type":"done"}` 방출을 향한 강한 사용자 역할 넛지를 덧붙입니다. 모델이 이를 무시하면, 그 한 가지 변경이 원하는 전부임을 프롬프트에서 더 명시적으로 말하세요. 더 강한 중단 장치(파일별 편집 상한, 자동 done)는 후속 옵션으로 추적 중입니다.
-
-### 모델이 이전 세션의 파일명을 환각함
-
-**증상:** 완전히 새로운 세션, 새 프롬프트인데 모델의 첫 도구 호출이 이 워크스페이스에 존재하지 않는 파일명에 대한 `read_file`입니다 — 보통 최근 작업했던 다른 곳에 존재하는 파일명입니다.
-
-**무슨 일인가:** llama.cpp의 KV 슬롯은 캐시를 따뜻하게 유지하기 위해 챗 컴플리션 사이에 유지됩니다. 세션을 넘어, 이전 세션 토큰의 잔여 어텐션 편향이 조작된 파일명 같은 저엔트로피 출력으로 샐 수 있습니다.
-
-**할 일:** 모든 사용자 턴은 llama KV 슬롯 **전체**를 지우는 것으로 시작해(`--parallel` > 1이면 세션이 어느 슬롯에나 배정될 수 있으므로), 다음 컴플리션이 시스템 프롬프트를 새로 인코딩하게 합니다(따뜻한 GPU에서 ~1-2초). 캐시를 완전히 따뜻하게 유지하고 싶어 세션별 삭제를 끄려면:
-```bash
-# .env
-ATLAS_FRESH_SLOT_PER_SESSION=0
-```
-변경 후 프록시를 재시작하세요. 삭제를 끈 상태에서 환각이 보이면 `llama-server`를 재시작해 모든 슬롯을 비우세요.
-
-### 다중 파일 프로젝트: 샌드박스 `ModuleNotFoundError`
-
-**증상:** 같은 프로젝트의 다른 모듈을 임포트하는 파일을 편집합니다. 본인 머신에서는 임포트가 동작하는데도 V3가 `ModuleNotFoundError: No module named 'utils'`로 검증 실패를 보고합니다.
-
-**무슨 일인가:** V3의 `SandboxAdapter`는 에이전트가 읽은 모든 파일을 `solution.py`와 함께 샌드박스 워크스페이스로 실어 보냅니다. 읽기 집합(`ctx.FilesRead`)에 없는 파일은 거기 없으므로 그 임포트가 실패합니다.
-
-**할 일:** 누락된 파일을 `read_file`로 읽어 프로젝트 컨텍스트에 올리세요. 샌드박스 `/execute` API를 직접 호출하는 경우 요청 본문에 지원 파일을 전달하세요:
-```bash
-curl -X POST http://localhost:30820/execute -H "Authorization: Bearer $(cat secrets/service-token)" -d '{
-  "code": "from utils import greet\nprint(greet(\"x\"))",
-  "language": "python",
-  "files": {"utils.py": "def greet(n): return f\"hi {n}\""}
-}'
-```
+이 절은 `ATLAS_CANDIDATES=true`일 때만 해당합니다. 이때 엔드포인트가 V3 서비스를 호출합니다.
 
 ### Curses 하단 행 `addwstr() returned ERR`
 
@@ -730,79 +553,13 @@ except curses.error:
 
 **할 일:** V3가 스스로 래핑을 합성하지 못하면 모델에게 명시적으로 말하세요: *"N번째 줄의 addstr 호출을 `try: ... except curses.error: pass`로 감싸라."* `docker compose logs v3-service | grep interactive_lint`로 lint 게이트가 발동했는지 확인하세요.
 
-### 비 Python 파일에서 V3가 수 분간 멈춤
-
-**증상:** ATLAS에 HTML/CSS/JSON 파일 작성을 요청하면 PR-CoT 수리 시도와 LLM 타임아웃을 동반한 ~5분의 정지가 발생합니다. 파일은 결국 직접 쓰기 폴백으로 저장됩니다.
-
-**무슨 일인가:** V3 스모크 체크는 언어 인식입니다 — 대상 파일의 확장자에서 언어를 도출해 알맞은 검사기로 라우팅합니다(`.py` → Python compile, `.js` → `node --check`, `.ts` → `tsc --noEmit`, `.go` → `gofmt -e`, `.rs` → `rustc`, `.sh` → `bash -n`, `.html` → `html.parser`, `.xml` → `ElementTree`, `.json` → `json.loads`, `.yaml` → `yaml.safe_load`). 인식되지 않는 확장자는 Python으로 폴백해 실패하고, 이것이 수리로 연쇄됩니다. `.c`/`.cpp`/`.h`는 확장자 맵(`services/v3-service/run_steps.py`의 `_ext_to_lang`)에 없으므로, 샌드박스 자체에는 C/C++ 검사기가 있음에도 C/C++ 파일은 Python 폴백을 탑니다.
-
-`/v3/generate`가 승인된 프로젝트 빌드 명령을 받으면, V3는 구문/셀프 테스트 검증 후에 `build_verify` 이벤트를 내보냅니다. 명령은 후보를 프로젝트에 겹쳐 얹은 일시적 샌드박스 워크스페이스에서 실행되므로, 실패한 빌드 증거가 실제 체크아웃에 후보를 쓰지 않은 채 `passed=true`를 차단합니다. 오버레이 스냅샷은 의존성 캐시, 시크릿, 모델/데이터 아티팩트, 심링크, 대용량 파일을 건너뛰며 파일 수와 바이트 제한을 강제합니다. 프로젝트 빌드에 무거운 의존성이 필요하면, 명시적 검증 워크플로의 일부로 샌드박스 워크스페이스 안에 설치하세요.
-
-**할 일:** 인식되지 않는 확장자는 `services/v3-service/run_steps.py`의 `_ext_to_lang`에 추가하고 `v3-service` 이미지를 재빌드하세요. V3가 오류로 끝나면 프록시가 직접 쓰기로 폴백하므로 파일은 어쨌든 저장됩니다 — 느릴 뿐입니다. `docker compose logs v3-service | grep smoke_check`로 올바른 언어가 라우팅되었는지 확인하세요.
-
-### "다시 고쳐줘" 프롬프트에서 V3 파이프라인이 실행되지 않음
-
-**증상:** 첫 요청은 파일을 생성하고 V3가 실행됩니다. "ok"나 "yes" 같은 짧은 후속 요청은 대화형 응답만 받습니다 — 도구 호출도 V3 이벤트도 없습니다.
-
-**무슨 일인가:** 에이전트 루프의 등급 분류기(`services/proxy/internal/turnpolicy/task_tier.go:ClassifyAgentTier`)는 하나의 질문에 답합니다: 이것은 대화인가, 작업인가? 기본값은 작업이며 T0에는 적극적인 근거가 필요합니다. 두 종류의 실수가 치르는 대가가 매우 다르기 때문입니다. 대화를 작업으로 잘못 읽으면 모델이 한 턴에 끝낼 메시지에 플래너 호출 한 번을 낭비하는 데 그치지만, 작업을 대화로 잘못 읽으면 턴이 12로 제한되고 플래닝도 건너뛰어 요청 자체가 실패합니다.
-
-메시지가 대화형으로 판정되는 경우는 12자 미만(`hi`, `thanks`, `ok`)이거나 질문 형태일 때뿐입니다 — 절을 끝내는 `?`가 있거나, 의문사(`why`, `what`, `how`, `is`, `can`, …)가 단어 단위로 문두에 오는 경우. 다만 작업을 뜻하는 표현이 둘 모두를 앞서므로, `can you fix the login bug?`는 물음표가 있어도 작업입니다. `task_mode: work`를 선언하는 클라이언트(TUI가 그렇습니다)는 결코 대화형으로 분류되지 않습니다. 그 외에는 전부 작업입니다: `still doesn't work, try again`과 `the snake is moving way too fast, slow it down`은 파일명을 대지도, 작업 동사 목록에 맞지도 않지만 둘 다 파이프라인을 받습니다.
-
-**할 일:** 짧게라도 원하는 것을 말하세요 — "yes, fix it"은 T0 게이트를 통과합니다. 후속 요청이 에이전트 루프는 돌리는데 V3가 조용하다면 요청 등급이 게이트가 아닙니다 — 파일 자체의 등급이 게이트입니다. [V3 파이프라인이 기능 파일에서 실행되지 않음](#v3-파이프라인이-기능-파일에서-실행되지-않음)을 참고하고, `docker compose logs atlas-proxy | grep -E "write_file|edit_file"`에서 파일 등급 줄(예: `[write_file] app.py → T1:simple (8 lines)`)을 확인하세요.
-
-### 편집 전에 파일을 읽지 않음
-
-**증상:** `edit_file`이 "file not read yet — use read_file first before editing."으로 실패합니다.
-
-**원인:** 프록시는 에이전트가 읽은 파일을 추적합니다. 모델이 이 세션에서 읽지 않은 파일을 편집하려 하면 최신성 보호로 편집이 거부됩니다.
-
-**해결:** 모델이 먼저 파일을 읽어야 합니다. 계속 실패하면 TUI에서 `/clear`를 입력해 채팅 이력을 초기화하고 바꿔 말해 보세요.
-
-### 외부에서 파일이 수정됨
-
-**증상:** `edit_file`이 "file modified since last read — read it again before editing."으로 실패합니다.
-
-**원인:** 모델이 파일을 읽은 후 디스크에서 파일이 변경되었습니다(사용자 또는 다른 프로세스에 의해). 프록시가 수정 타임스탬프를 비교합니다.
-
-**해결:** 모델이 파일을 다시 읽어야 합니다. 보통 다음 턴에서 자동으로 해결됩니다.
-
-### 탐색 예산 경고
-
-**증상:** 출력에 "You have full project context in the system prompt. Do not read more files."가 표시됩니다.
-
-**원인:** 모델이 아무것도 쓰지 않고 4회 이상 연속으로 읽기 전용 호출(read_file, search_files, list_directory)을 했습니다. 4회 읽기 시점에 프록시가 쓰기를 유도하는 넛지를 주입하고, 5회 이상이면 강화된 넛지를 주입합니다. 읽기는 항상 실행됩니다 — 넛지는 다음 턴을 유도할 뿐, 읽기를 건너뛰지 않습니다.
-
-**해결:** 모델이 정말로 탐색에 갇혀 있다면, 무엇을 바꾸고 싶은지 더 구체적으로 요청하세요.
-
 ---
 
 ## Geometric Lens 문제
 
-### 요청 거부: 렌즈가 점수를 산출할 수 없음
-
-**증상:** 요청이 즉시 HTTP 503 `dependency_unavailable`으로 실패합니다: "ATLAS needs the geometric lens for every request, and it ... Run `atlas doctor`." 또는 실행이 `lens_unavailable`로 멈춥니다: "Stopped: ATLAS needs the geometric lens for every request, and it stopped answering (...)". 프록시 `/ready`에는 `"lens_ready": false`와 `lens_reason`이 표시되고, `atlas doctor`는 `status_dimensions`에서 `direct_agent: blocked`로 실패합니다.
-
-**영향:** 렌즈가 점수를 산출할 수 있을 때까지 어떤 요청도 실행되지 않습니다. 이는 의도된 동작입니다 — 렌즈는 필수입니다([ADR 0011](../../adr/0011-the-lens-is-required.md)). 멈춘 실행은 멈추기 전에 파일을 변경했는지 여부를 함께 알려줍니다.
-
-**해결:** 메시지가 원인을 지목합니다. 렌즈 헬스와 로그를 확인하세요:
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool
-docker compose logs geometric-lens
-```
-
-| 메시지에 나오는 이유 | 해결 |
-|---|---|
-| unreachable | 렌즈 컨테이너가 떠 있지 않거나 `ATLAS_LENS_URL`이 잘못되었습니다. `docker compose ps geometric-lens`. |
-| no C(x) / no G(x) model loaded | 서빙 중인 모델에 렌즈 가중치가 없습니다. 레지스트리 모델이라면 `atlas model install-artifacts <name>`을, 아니면 `atlas lens build`를 실행하세요([SETUP.md](SETUP.md#geometric-lens-가중치-필수)). |
-| cannot reach llama-server | 렌즈가 모델 서버에 접근할 수 없습니다. `LLAMA_URL` / `LLAMA_EMBED_URL`과 llama-server 헬스를 확인하세요. |
-| self-test failed | `/health`의 `self_test_error`를 확인하세요. |
-| drifted from the served model | [임베딩 규약 드리프트](#점수는-그럴듯한데-스케일이-크게-어긋남-임베딩-규약-드리프트)를 참고하세요. |
-
-프록시는 렌즈의 응답을 5초간 캐시하므로, 고쳐진 렌즈는 5초 안에 수용됩니다.
-
 ### 렌즈 미보정
 
-**증상:** 시작 시 렌즈 로그에 `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled`가 찍히고, 상태에 `lens_calibration: uncalibrated`가 표시됩니다.
+**증상:** 시작 시 렌즈 로그에 `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled`가 찍힙니다.
 
 **영향:** 요청은 실행됩니다. 렌즈는 원시 C(x) 에너지와 G(x) 확률을 산출하며, 보정이 필요한 용도(정규화된 라우팅, 거부 및 교정 임계값)는 해당 모델의 보정 파일이 생길 때까지 꺼져 있습니다.
 
@@ -818,7 +575,7 @@ docker compose logs geometric-lens
 ```bash
 curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
 ```
-`fingerprint_ok: false`와 함께 기대값 대 관측값 에너지를 알려주는 `fingerprint_error`가 나오면 드리프트 신호입니다 — `/ready`는 503을 반환하고, 프록시는 요청을 거부하면서 드리프트를 명시하며, 채점된 응답에는 `"drifted": true`가 실리고 `calibrated` 플래그가 모두 false로 강제되며 임계값도 실리지 않으므로, 하류에서 이를 신뢰할 수 있는 값으로 오인하거나 그에 따라 동작할 수 없습니다.
+`fingerprint_ok: false`와 함께 기대값 대 관측값 에너지를 알려주는 `fingerprint_error`가 나오면 드리프트 신호입니다 — `/ready`는 503을 반환하고, 채점된 응답에는 `"drifted": true`가 실리고 `calibrated` 플래그가 모두 false로 강제되며 임계값도 실리지 않으므로, 하류에서 이를 신뢰할 수 있는 값으로 오인하거나 그에 따라 동작할 수 없습니다.
 
 **해결:**
 1. 임베딩 서버의 규약을 확인하세요. 풀링 + 정규화된 서버는 ‖v‖≈1인 평탄한 벡터를 반환합니다:
@@ -849,11 +606,11 @@ curl -s http://localhost:8080/embedding \
 
 ### 후보가 `unscored`로 보고됨 (입력이 물리 배치를 초과)
 
-**증상:** 렌즈 로그에 `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`가 찍히거나, v3-service가 어떤 후보에 대해 `lens_unscored`를 방출하거나(`kind: embed_capacity`, `input_tokens`, `capacity_tokens`), `atlas doctor`가 `ATLAS_MAX_TOKENS`보다 낮은 임베딩 용량을 지목하며 `lens_scoring: partial`을 표시합니다.
+**증상:** 렌즈 로그에 `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`가 찍히거나, v3-service가 어떤 후보에 대해 `lens_unscored`를 방출합니다(`kind: embed_capacity`, `input_tokens`, `capacity_tokens`).
 
-**원인:** llama-server는 하나의 임베딩 요청을 단일 물리 배치(`-ub`, `ATLAS_UBATCH`)로 처리하며, 그보다 긴 입력은 HTTP 500으로 거부합니다. 렌즈 점수는 전체 시퀀스에 대한 한 번의 순전파이므로, 렌즈는 입력을 자르거나 쪼개는 대신 해당 후보를 점수 없음으로 보고합니다: 쪼갠 입력은 뒤쪽 조각을 앞쪽 맥락 없이 임베딩하게 되어, 아티팩트가 보정된 그 벡터가 아니게 됩니다. 후보를 만들어내는 생성 예산(PlanSearch 코드 4,096 토큰, 쓰기 작업의 `ATLAS_MAX_TOKENS` 8,192)이 `atlas tier fit`이 고르는 가장 큰 마이크로 배치(2,048)보다 크므로, 기본 배포에서 긴 후보에 대해서는 예상되는 동작입니다.
+**원인:** llama-server는 하나의 임베딩 요청을 단일 물리 배치(`-ub`, `ATLAS_UBATCH`)로 처리하며, 그보다 긴 입력은 HTTP 500으로 거부합니다. 렌즈 점수는 전체 시퀀스에 대한 한 번의 순전파이므로, 렌즈는 입력을 자르거나 쪼개는 대신 해당 후보를 점수 없음으로 보고합니다: 쪼갠 입력은 뒤쪽 조각을 앞쪽 맥락 없이 임베딩하게 되어, 아티팩트가 보정된 그 벡터가 아니게 됩니다. 후보를 만들어내는 생성 예산(PlanSearch 코드 4,096 토큰)이 `atlas tier fit`이 고르는 가장 큰 마이크로 배치(2,048)보다 크므로, 기본 배포에서 긴 후보에 대해서는 예상되는 동작입니다.
 
-**영향:** 해당 후보는 자신의 샌드박스 결과를 유지한 채 점수가 매겨진 모든 후보 뒤로 순위가 밀리며, 통과한 점수 후보가 하나도 없을 때만 전달되고 `selected` 이벤트가 그 사실을 알려줍니다. 그 자리에 0.0이나 0.5가 채점되는 일은 없습니다.
+**영향:** 해당 후보는 점수가 매겨진 모든 후보 뒤로 순위가 밀리며, 통과한 점수 후보가 하나도 없을 때만 전달되고 `selected` 이벤트가 그 사실을 알려줍니다. 그 자리에 0.0이나 0.5가 채점되는 일은 없습니다.
 
 **확인:**
 ```bash
@@ -861,55 +618,7 @@ curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(
 ```
 `embed_capacity_tokens`는 렌즈가 채점할 수 있는 가장 긴 입력이고, `embed_capacity_source`는 `declared`(`ATLAS_UBATCH`에서) 또는 `observed`(거부에서 관측, 이쪽이 우선)입니다.
 
-**해결:** `ATLAS_UBATCH`를 올리면 용량이 늘어나지만, 계산 버퍼에 대략 `ubatch × n_embd × 280` 바이트의 VRAM 비용이 듭니다(3,840차원 모델에서 4,096일 때 약 4.4 GB). `atlas tier fit`으로 크기를 정하고 llama-server를 재생성한 뒤 `--fit off`로 기동되는지 확인하세요. `ATLAS_MAX_TOKENS`를 낮추면 프록시가 렌즈에 채점을 요청하는 쓰기 크기가 제한됩니다. 둘 중 무엇도 쪼갠 입력을 채점 가능하게 만들지는 않습니다. 물리 배치를 넘어서는 채점에는 [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md)이 설명하는 보정 작업이 필요합니다.
-
----
-
-## Sandbox 문제
-
-### Sandbox에 연결할 수 없음
-
-**증상:** 코드가 전혀 테스트되지 않습니다. V3 빌드 검증이 실패합니다. 프록시 헬스에 `"sandbox": false`가 표시됩니다.
-
-**해결:** 샌드박스 헬스를 확인하세요:
-```bash
-# Docker Compose (host port 30820 maps to container port 8020)
-curl -s http://localhost:30820/health
-
-# Bare metal (direct port 8020)
-curl -s http://localhost:8020/health
-```
-
-샌드박스 컨테이너가 실행 중인데 unhealthy라면 로그를 확인하세요:
-```bash
-docker compose logs sandbox
-```
-
-샌드박스는 `atlas`가 아니라 `sandbox-net`을 통해 접근합니다 — 실행된 코드가 나머지 스택에 닿을 수 없도록, 샌드박스는 의도적으로 `atlas` 네트워크에 속하지 않는 유일한 서비스입니다. 프록시, 렌즈, v3-service는 두 네트워크에 모두 연결됩니다. 컨테이너를 수동으로 실행하는 경우:
-```bash
-docker network create sandbox-net
-# sandbox joins ONLY sandbox-net; proxy / lens / v3-service join it too,
-# in addition to the atlas network.
-```
-
-### 코드 실행 타임아웃
-
-**증상:** 샌드박스가 `"error_type": "Timeout"`을 반환합니다. 코드 실행에 너무 오래 걸립니다.
-
-**기본 타임아웃:** 요청당 30초, `MAX_EXECUTION_TIME`으로 상한. Compose 스택은 긴 빌드와 테스트 스위트가 완료되도록 프록시의 `run_command` 상한에 맞춰 이 상한을 300초로 설정합니다(`.env`의 `ATLAS_SANDBOX_MAX_EXECUTION_TIME` 경유). compose 밖에서는 실행기의 코드 내 상한이 60초입니다.
-
-**해결:** 코드가 정당하게 더 많은 시간이 필요하다면, 요청에서 더 높은 타임아웃을 설정하거나(상한까지) `ATLAS_SANDBOX_MAX_EXECUTION_TIME`을 올리세요. 코드에 무한 루프가 있는 경우라면 예상된 동작입니다. 타임아웃 시 프로세스 그룹 전체가 종료되므로, 명령이 낳은 자식 프로세스가 남지 않습니다.
-
-### 지원되지 않는 언어
-
-**증상:** 특정 언어에 대해 샌드박스가 오류를 반환합니다.
-
-**지원 언어(실행):** Python, JavaScript, TypeScript, Go, Rust, C, C++, Bash. 구문 전용 검사(`/syntax-check`, V3 스모크 체크)는 HTML, XML, JSON, YAML도 추가로 커버합니다.
-
-사용 가능한 런타임 확인:
-```bash
-curl -s http://localhost:30820/languages | python3 -m json.tool
-```
+**해결:** `ATLAS_UBATCH`를 올리면 용량이 늘어나지만, 계산 버퍼에 대략 `ubatch × n_embd × 280` 바이트의 VRAM 비용이 듭니다(3,840차원 모델에서 4,096일 때 약 4.4 GB). `atlas tier fit`으로 크기를 정하고 llama-server를 재생성한 뒤 `--fit off`로 기동되는지 확인하세요. 이 방법으로 쪼갠 입력을 채점할 수 있게 되지는 않습니다. 물리 배치를 넘어서는 채점에는 [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md)이 설명하는 보정 작업이 필요합니다.
 
 ---
 
@@ -950,8 +659,7 @@ T2 파일에 대해서는 정상입니다. V3 파이프라인은 여러 번의 L
 - llama-server: 약 8 GB (모델은 VRAM에, RAM은 최소)
 - geometric-lens: 약 200 MB (PyTorch 런타임 + 모델)
 - v3-service: 약 150 MB (PyTorch 없음: 파싱과 오케스트레이션만)
-- sandbox: 약 100 MB (기본, 컴파일 중 급증)
-- atlas-proxy: 약 30 MB (Go 바이너리)
+- atlas-endpoint: 상한 256 MiB (`ATLAS_PROXY_MEM`으로 설정)
 
 **합계:** 약 500 MB RAM + 8.2 GB VRAM. 시스템 RAM이 14 GB 미만이면 다른 서비스와 메모리를 경합할 수 있습니다.
 
@@ -961,6 +669,6 @@ T2 파일에 대해서는 정상입니다. V3 파이프라인은 여러 번의 L
 
 여기에 없는 문제라면:
 1. 서비스 로그 확인: `docker compose logs <service-name>`
-2. 프록시 헬스 엔드포인트 확인: `curl http://localhost:8090/health`
+2. 엔드포인트 헬스 확인: `curl http://localhost:8090/health`
 3. 모든 환경 변수는 [CONFIGURATION.md](../../guides/CONFIGURATION.md) 참고
 4. [GitHub](https://github.com/inferstep/ATLAS/issues)에 이슈 등록

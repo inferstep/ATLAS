@@ -35,30 +35,25 @@ BETTER = THEIRS.replace("sum(int(x)", "sum(int(x.strip())")
 PROBE = THEIRS.replace("solve()", "solve( )")
 
 
+def slip(code):
+    """The same program with an indentation slip in its last line: the parse check of V3 fails it."""
+    return code.replace("    solve", "solve")
+
+
 class _LLM:
+    probe = PROBE
+
     def __init__(self, progress_callback=None, thinking=False):
         pass
 
     def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        return f"```python\n{PROBE}```", 3, 1.0
+        return f"```python\n{self.probe}```", 3, 1.0
 
 
-def _sandbox(failing=()):
-    class _Sandbox:
-        def __init__(self, project_files=None):
-            pass
-
-        def __call__(self, code, test_input="", **_):
-            if code in failing:
-                return False, "", "Traceback: boom"
-            return True, "", ""
-    return _Sandbox
-
-
-def _service(monkeypatch, plan_codes, energies, failing=(), repairs=()):
+def _service(monkeypatch, plan_codes, energies, probe=PROBE, repairs=()):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", _sandbox(failing))
+    monkeypatch.setattr(_LLM, "probe", probe)
     monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda text: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate",
@@ -73,9 +68,6 @@ def _service(monkeypatch, plan_codes, energies, failing=(), repairs=()):
     monkeypatch.setattr(symbols, "structural_score",
                         lambda project_symbols, code: {"ok": False})
     service = P.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            (_ for _ in ()).throw(RuntimeError("unavailable")))
     asked = []
 
     def _generate(problem, task_id, llm, num_plans=None, budget_tier="standard"):
@@ -139,8 +131,8 @@ def test_a_retyped_copy_can_repair_a_file_that_failed(monkeypatch):
     bytes failed, a whitespace-only copy that passes is a real repair."""
     service, _, _ = _service(monkeypatch, [RETYPED],
                              energies={RETYPED: 0.1, PROBE: 5.0},
-                             failing=(THEIRS, PROBE))
-    result = _run(service)
+                             probe=slip(PROBE))
+    result = _run(service, baseline=slip(THEIRS))
     assert result["code"] == RETYPED
     assert result["phase_solved"] == "phase1"
 
@@ -161,13 +153,13 @@ def test_the_incumbent_takes_no_generation_slot(monkeypatch):
 
 
 def test_a_failing_incumbent_is_repaired_like_any_candidate(monkeypatch):
-    """Nothing passed. The submitted file failed its run, and it is the
-    lowest-energy failing candidate, so it is the one repair works on."""
+    """Nothing passed. The submitted file failed its parse check, and it is
+    the lowest-energy failing candidate, so it is the one repair works on."""
     service, _, repaired = _service(
-        monkeypatch, [BETTER], energies={THEIRS: 0.1},
-        failing=(THEIRS, BETTER, PROBE))
-    result = _run(service)
-    assert repaired == [THEIRS]
+        monkeypatch, [slip(BETTER)], energies={slip(THEIRS): 0.1},
+        probe=slip(PROBE))
+    result = _run(service, baseline=slip(THEIRS))
+    assert repaired == [slip(THEIRS)]
     assert result["passed"] is False
     assert result["code"] == ""
 

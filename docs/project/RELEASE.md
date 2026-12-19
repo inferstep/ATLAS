@@ -18,13 +18,10 @@ marks *audience* rather than maturity and composes with a level:
 | Capability | Status | Minimum verification level |
 |---|---|---|
 | Python CLI installation and command dispatch | Supported | Hermetic and install matrix |
-| TUI chat, file view, pipeline view, and cancellation | Supported | Hermetic Go race tests and local integration |
-| Proxy `/v1/agent`, `/events`, `/cancel`, health, readiness, and model listing | Supported | Hermetic Go race tests and local integration |
-| Proxy OpenAI chat-completions passthrough | Supported | Local integration |
-| Workspace file tools and sandboxed command verification | Supported | Hermetic policy tests and container integration |
-| V3 candidate generation and selection for Python | Supported — release-blocked (see below) | Hermetic unit tests and hardware integration |
-| V3 verification for non-Python syntax/toolchain checks | Supported | Hermetic unit tests and sandbox integration |
-| V3 project build-command verification | Experimental | Hermetic overlay tests plus container integration |
+| Endpoint `atlas-endpoint`: `/v1/chat/completions`, `/v1/models`, `/events`, health, readiness and version | Supported | Hermetic Go race tests and the endpoint e2e tests |
+| Terminal interface `atlas-tui`, an optional debug tool for the endpoint | Experimental | Hermetic Go race tests |
+| Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
+| V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
 | Lens compatibility check and build (rebuild with `atlas lens build --force`) | Supported for registry entries with compatible artifacts | Hermetic tests and hardware integration |
 | Lens and ASA artifact publishing | Experimental | Hermetic CLI tests plus maintainer review workflow |
@@ -36,18 +33,13 @@ marks *audience* rather than maturity and composes with a level:
 | Intel SYCL and multi-GPU backends | Roadmap | None until implemented |
 | Browser or visual verification | Roadmap | None until implemented |
 
-**Release-blocked:** V3 candidate generation and selection. Its automated
-check is the V3-selection assertions of `tests/e2e`, and no release is
-qualified against this row until that check passes. V3 runs for every work
-request whose file clears the cost rules
-([CANDIDATE_POLICY.md](../reference/CANDIDATE_POLICY.md#when-the-producer-is-not-consulted-at-all)).
+**Off by default:** V3 candidate selection. `ATLAS_CANDIDATES` turns it on in `atlas-endpoint` ([CONFIGURATION.md](../guides/CONFIGURATION.md)). It stays Experimental until a measurement shows a gain ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)).
 
 ## Service contracts
 
 | Service surface | Status | Notes |
 |---|---|---|
-| Sandbox health, languages, execute, syntax-check, shell, and background jobs | Internal | Called by proxy and V3; direct host use is a developer workflow |
-| V3 generate, plan, and health | Internal | `/v3/generate` is the proxy integration path |
+| V3 generate, plan, and health | Internal | `atlas-endpoint` calls `/v3/generate` when `ATLAS_CANDIDATES` is on |
 | V3 structural edit, symbol index, and complexity endpoints | Experimental (Internal) | Tree-sitter availability determines capability |
 | Geometric Lens `/health`, `/ready` and `/internal/*` endpoints | Internal | Every lens route is internal to the stack; the proxy and v3-service are the only callers |
 | llama-server inference, completion, embedding, and health | Internal (upstream llama.cpp contract, qualified against the pinned revision) | — |
@@ -86,23 +78,6 @@ tests for V3 language-aware syntax verification and sandbox overlay behavior.
 Full project build-command qualification still belongs to the container and
 release levels because it depends on the selected project's dependencies and
 toolchain state.
-
-Candidate staging is verified against a **real executor process**, not a stub,
-by the optional `staging-executor` gate. Isolation, `finally` teardown, and the
-before/after workspace observation are properties of the running executor, and
-a stub can only assert the contract was honoured rather than that it is:
-
-```bash
-python scripts/ci/production-readiness.py --only staging-executor
-python scripts/ci/staging-integration.py          # the same thing, directly
-python scripts/ci/staging-integration.py --keep   # leave the executor running
-```
-
-The runner starts `services/sandbox/executor_server.py` on a free port against a
-throwaway workspace, points the proxy at the same directory (the alignment
-production requires), runs `services/proxy/internal/app/evidence_staging_integration_test.go`, and tears it
-down. Without `ATLAS_STAGING_SANDBOX_URL` and `ATLAS_STAGING_SANDBOX_WORKSPACE`
-those Go tests skip with a reason naming what to set — they never pass silently.
 
 Optional checks run when their tools are installed. Missing optional tools are
 reported as `unavailable`, not as successful checks. A missing tool becomes a
@@ -163,17 +138,25 @@ AMD or a Vulkan GPU or on K3s. Before 4.0.0, on a host of each kind:
 `atlas upgrade`. It has not run on a real install since the images moved to
 `ghcr.io/inferstep` in 3.1.4. Its tests mock every Docker step.
 
-The restore point keeps a copy of `.env`, but `atlas rollback` does not use
-it. The command reads `previous_tag` from the restore point and then does what
-`atlas rollback --to <tag>` does (`run_rollback` in `atlas/upgrade_engine.py`):
+The restore point keeps a copy of `.env`. In the 3.1.7 command line (run 1),
+and in the 4.0 command line for a restore point of a 4.x install, `atlas
+rollback` with no argument does not use it. The command reads `previous_tag`
+from the restore point and then does what `atlas rollback --to <tag>` does
+(`run_rollback` in `atlas/upgrade_engine.py`):
 
 1. It checks the image signatures for the owner that `.env` names.
-2. It changes `ATLAS_IMAGE_TAG` in `.env`, and it adds `COMPOSE_PROFILES`
-   when `.env` has no value for it.
+2. It changes `ATLAS_IMAGE_TAG` in `.env`.
 3. It runs `docker compose pull`, with a timeout of 3600 s
    (`ATLAS_UPGRADE_PULL_TIMEOUT`). Then it runs `docker compose up -d`, with
    a timeout of 600 s.
 4. It waits for the proxy's `/ready`.
+
+For a restore point of a 3.x install, the 4.0 command line does not do these
+steps. It copies the `.env` backup back byte for byte, starts and stops no
+service, prints the checkout text and exits 1 (`env_backup_of_3x_install` and
+`run_rollback` in `atlas/upgrade_engine.py`). `atlas rollback --to` a tag that
+starts with `3.` changes nothing. The way back is then the checkout of
+[OPERATIONS.md](../guides/OPERATIONS.md#an-upgrade-from-31x).
 
 The code leaves these questions, which only a real run answers:
 
@@ -182,12 +165,17 @@ The code leaves these questions, which only a real run answers:
   Run 1 shows what the pull does then.
 - Every service has a `build:` section. When the pull fails, Compose may build
   the images from the checkout under the previous release's tag.
-- The rollback moves neither the checkout nor the CLI, so the previous images
-  run under the new compose file. The 4.0.0 one changes the embedding pooling
-  default and the users the services run as.
+- The rollback moves neither the checkout nor the CLI, so in run 1 the 3.1.3
+  images run under the 3.1.7 compose file.
 
 The pass conditions below describe a correct rollback. Do not change them to
 fit the current code: the run records each difference as a failure.
+
+The conditions of run 2 differ for another reason: release 4.0 cannot start a
+3.1.x release ([#1146](https://github.com/inferstep/ATLAS/issues/1146)). So the
+correct way back from 4.0 to 3.1.x is the checkout of
+[OPERATIONS.md](../guides/OPERATIONS.md#an-upgrade-from-31x), section "An
+upgrade from 3.1.x". Run 2 checks that way back. Run 1 keeps its conditions.
 
 Run the check twice, on a Linux CUDA host. Start run 1 only after the
 code-health work ([#262](https://github.com/inferstep/ATLAS/issues/262)) and
@@ -241,18 +229,24 @@ The `grep` shows `ATLAS_GHCR_OWNER=$PREV_OWNER` and `ATLAS_IMAGE_TAG=$PREV`.
 **2. Start each case on the previous release**, case A first. The CLI comes
 from the checkout, so `pip install -e .` follows every `git checkout`. If case
 A failed, copy `$CHECK/case-A/env-before` back to `.env` before case B.
+`--remove-orphans` removes the containers that the compose file of `v$PREV`
+does not name: a failed case A of run 2 can leave 4.0 containers that hold the
+port 8090. The list of image IDs is for step 4 and for case A of run 2. Run 2
+takes the doctor baseline here, from the `v$PREV` command line (see step 3).
 
 ```bash
 CASE=A   # then CASE=B
 OUT=$CHECK/case-$CASE && mkdir -p "$OUT"
 git checkout "v$PREV" && pip install -e .
-docker compose pull && docker compose up -d && echo "started"
+docker compose pull && docker compose up -d --remove-orphans && echo "started"
 deadline=$((SECONDS + 600))
 until curl -fsS -m 5 -o /dev/null http://localhost:${ATLAS_PROXY_PORT:-8090}/ready; do
   if [ "$SECONDS" -ge "$deadline" ]; then echo "not ready after 600 s"; break; fi
   sleep 5
 done
 docker compose images | tee "$OUT/images-before.txt"
+docker compose images --format json | jq -r '.[].ID' | sort -u > "$OUT/prev-image-ids.txt"
+atlas doctor --json > "$OUT/doctor-before.json"   # run 2 only
 ```
 
 If `started` does not appear, or the wait prints `not ready after 600 s`, the
@@ -267,20 +261,25 @@ docker compose logs --no-color > "$OUT/start-logs.txt"
 **3. Move the checkout to the new release and take the baseline.** An
 operator updates the checkout before `atlas upgrade`
 ([OPERATIONS.md](../guides/OPERATIONS.md#what-an-upgrade-can-and-cannot-touch)). The baseline runs
-`atlas doctor` from the same checkout as the check after the rollback:
+`atlas doctor` from the same command line as the check after the rollback: in
+run 1 the `v$NEXT` command line, in run 2 the `v$PREV` one. So run 1 takes it
+here, and run 2 took it in step 2:
 
 ```bash
 git checkout "v$NEXT" && pip install -e .
-atlas doctor --json > "$OUT/doctor-before.json"
+atlas doctor --json > "$OUT/doctor-before.json"   # run 1 only
 cp .env "$OUT/env-before"
 ```
 
 **4. Case B only: remove the previous images.** Removing them by ID removes
-every tag they have, so the rollback has to download them again:
+every tag they have, so the rollback or the way back has to download them
+again. No `atlas` command runs between the two checkouts, so they need no
+`pip install -e .`:
 
 ```bash
-docker compose images --format json | jq -r '.[].ID' | sort -u > "$OUT/prev-image-ids.txt"
+git checkout "v$PREV"   # the compose file of v$PREV names each service that runs
 docker compose down
+git checkout "v$NEXT"
 xargs docker image rm -f < "$OUT/prev-image-ids.txt"
 ```
 
@@ -292,11 +291,17 @@ cp .atlas-upgrade/restore-point.json "$OUT/"
 jq '{previous_tag, target_tag, previous_digests, env_backup}' "$OUT/restore-point.json"
 ```
 
-The upgrade ends with `Upgraded to $NEXT.` In the restore point,
+Run 1: the upgrade ends with `Upgraded to $NEXT.` In the restore point,
 `previous_tag` is `$PREV`, `target_tag` is `$NEXT`, `env_backup` names a file
 in `.atlas-upgrade/`, and `previous_digests` holds the five image IDs in case
 A and `{}` in case B. An upgrade that fails restores the previous release by
 itself; that is a failure of the run, and the rollback was not tested.
+
+Run 2: `upgrade.txt` holds `Release 4.0 cannot start a 3.1.x release.` and ends
+with `Upgraded to $NEXT.` `previous_tag`, `target_tag` and `env_backup` are as
+in run 1. Run 2 sets no condition on `previous_digests`, because the rollback
+of a 3.x restore point does not read it. An upgrade that fails puts `.env`
+back and starts no service; that is a failure of the run.
 
 **6. Roll back:**
 
@@ -309,11 +314,36 @@ echo "exit ${PIPESTATUS[0]}"
 `git describe` prints `v$NEXT`: the rollback runs from the new release's
 checkout and does not move it.
 
-**7. Check:**
+Run 1: the command prints `Rolled back to $PREV.` and `exit 0`. Run 2: it
+prints `exit 1`. `rollback.txt` holds `put .env back from the restore point of
+the 3.x install` and `Release 4.0 cannot start a 3.1.x release.`, and it does
+not hold `Rolled back to`.
+
+**7. Run 2 only: go back by the checkout.** These are the commands of
+[OPERATIONS.md](../guides/OPERATIONS.md#an-upgrade-from-31x), section "An
+upgrade from 3.1.x", with the variables of the check. The `grep` prints
+`ATLAS_IMAGE_TAG=$PREV`. The last line, `pip install -e .`, is for the check
+only, so that step 8 runs the `v$PREV` command line. It is not part of the way
+back:
+
+```bash
+grep ^ATLAS_IMAGE_TAG= .env
+git checkout "v$PREV"
+{ time docker compose up -d --remove-orphans; } 2>&1 | tee "$OUT/way-back.txt"
+deadline=$((SECONDS + 600))
+until curl -fsS -m 5 -o /dev/null http://localhost:${ATLAS_PROXY_PORT:-8090}/ready; do
+  if [ "$SECONDS" -ge "$deadline" ]; then echo "not ready after 600 s"; break; fi
+  sleep 5
+done
+pip install -e .
+```
+
+**8. Check.** `docker ps` lists each container of the project, also a
+container that the current compose file does not name:
 
 ```bash
 cmp "$OUT/env-before" .env && echo ".env is as before the upgrade"
-docker compose ps --format '{{.Service}} {{.Image}}'
+docker ps --filter label=com.docker.compose.project=atlas-rollback --format '{{.Names}} {{.Image}}'
 curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://localhost:${ATLAS_PROXY_PORT:-8090}/ready
 docker compose images | tee "$OUT/images-after.txt"
 atlas doctor --json > "$OUT/doctor-after.json"
@@ -321,10 +351,12 @@ diff <(jq -r '.checks[] | "\(.name): \(.status)"' "$OUT/doctor-before.json") \
      <(jq -r '.checks[] | "\(.name): \(.status)"' "$OUT/doctor-after.json")
 ```
 
-Case A, the images are the ones the restore point recorded:
+Case A, the images are the ones that ran before the upgrade. Run 1 compares
+them with the restore point's `previous_digests`. Run 2 compares them with
+`prev-image-ids.txt` of step 2:
 
 ```bash
-jq -r '.previous_digests[]' "$OUT/restore-point.json" | sort -u > "$OUT/ids-before.txt"
+jq -r '.previous_digests[]' "$OUT/restore-point.json" | sort -u > "$OUT/ids-before.txt"   # run 2: cp "$OUT/prev-image-ids.txt" "$OUT/ids-before.txt"
 docker compose images --format json | jq -r '.[].ID' | sort -u > "$OUT/ids-after.txt"
 diff "$OUT/ids-before.txt" "$OUT/ids-after.txt" && echo "same images as before the upgrade"
 ```
@@ -341,7 +373,7 @@ while read -r repo tag; do
 done
 ```
 
-The case passes when all of these hold:
+Run 1: the case passes when all of these hold:
 
 - `atlas rollback --yes` prints `Rolled back to $PREV.` and `exit 0`.
 - `cmp` finds no difference: `.env` is byte-identical to the copy taken before
@@ -355,11 +387,33 @@ The case passes when all of these hold:
   to warn or pass, from warn to pass). A check that got worse, or that skips,
   appears or is missing only after the rollback, fails the case.
 
+Run 2: the case passes when all of these hold:
+
+- `upgrade.txt` holds `Release 4.0 cannot start a 3.1.x release.` and
+  `Upgraded to $NEXT.`
+- `atlas rollback --yes` gives `exit 1`. It prints `put .env back from the
+  restore point of the 3.x install` and `Release 4.0 cannot start a 3.1.x
+  release.`, and it does not print `Rolled back to`.
+- Step 7 does not print `not ready after 600 s`.
+- `cmp` finds no difference: `.env` is byte-identical to the copy taken before
+  the upgrade, so the owner and the tag are back.
+- Each container of the project runs `ghcr.io/$PREV_OWNER/atlas-<name>:$PREV`.
+  There are five containers, and no container runs a `$NEXT` image.
+- Case A: the image IDs are the IDs in `prev-image-ids.txt`.
+- Case B: every image prints `pulled:`, so it has a `RepoDigests` entry equal
+  to the registry's digest for the tag. An image built on the host has none.
+- `/ready` returns `200`.
+- The doctor `diff` prints nothing, or only checks that got better (from fail
+  to warn or pass, from warn to pass). A check that got worse, or that skips,
+  appears or is missing only after the rollback, fails the case. Both sides
+  come from the `v$PREV` command line.
+
 Record for each case, besides pass or fail:
 
 - The rollback's wall time, the `real` line of `time`.
+- Run 2: the wall time of the way back, the `real` line in `way-back.txt`.
 - Case B: the size of the pulled images, the `SIZE` column of
-  `images-after.txt`. The rollback's pull has a timeout of 3600 s.
+  `images-after.txt`. In run 1, the rollback's pull has a timeout of 3600 s.
 - `git describe` of the checkout during the rollback.
 - The GPU, the model (`ATLAS_MODEL_FILE` in `.env`), `docker compose version`,
   and whether the signatures were checked or skipped.

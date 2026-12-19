@@ -128,16 +128,15 @@ The `atlas` subcommands:
 | `atlas tier` | Hardware probe + tier classification (NVIDIA / AMD / Apple Silicon detection). `atlas tier list` shows the full tier table; `atlas tier fit` sizes the runtime (context / KV type / ubatch) for the configured model + GPU (see below). |
 | `atlas chat [--json] [message]` | Send a test message. The client runs three file tools in a temporary directory. |
 | `atlas record [SESSION] [--turn TURN_ID] [--json]` | Show the saved turns of an endpoint session (see [Read the saved turns](#read-the-saved-turns)). |
-| `atlas doctor` | Install diagnostic. The checks depend on the install (see [Check the install](#check-the-install)). For the 3.x reference client: GPU runtime, container health, endpoint reachability, workspace-mount alignment (proxy and sandbox must bind the same host dir as `/workspace` — a silent split sends file tools and `run_command` to different filesystems). Prints each result as it completes; `--json` buffers into one machine-readable document. `--live` does only one test chat against the endpoint (see [Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)). |
+| `atlas doctor` | Install diagnostic. The checks depend on the install (see [Check the install](#check-the-install)). Prints each result as it completes; `--json` buffers into one machine-readable document. `--live` does only one test chat against the endpoint (see [Test the Chat Completions endpoint](#test-the-chat-completions-endpoint)). |
 | `atlas model list \| recommend \| install \| install-artifacts \| verify \| remove` | Model registry operations. `recommend` names the best registry model for this hardware; `install --url <hf>` fetches an **unregistered** model (drop-in / BYO); `install-artifacts <name>` fetches a registered model's published lens + ASA artifacts. |
-| `atlas workspace [show \| align] [--dir DIR]` | Show the proxy and sandbox `/workspace` binds against this directory, or move them here (see [`atlas workspace`](#atlas-workspace)). |
 | `atlas onboard` | Guided drop-in for a new model: arch check, rebuild gate, lens-retrain guidance (see below). |
 | `atlas bench` | Generate + self-label candidates for the loaded model (baseline benchmark). Feeds `atlas lens build --from-results` (see below). |
 | `atlas lens check \| build \| publish` | Geometric Lens compat probe + per-model training (see below). |
 | `atlas asa check \| build \| publish` | ASA control-vector compat probe + per-model training + publish (see below). |
 | `atlas publish` | One-step publish: lens artifacts + ASA vector to HF, one registry PR covering both. `--lens-only` / `--asa-only` delegate to the per-component flows. |
-| `atlas compose <args...>` | `docker compose` passthrough with ATLAS's compose file set (base file + the backend overlay resolved from `ATLAS_BACKEND`). E.g. `atlas compose ps`, `atlas compose logs -f atlas-proxy`. |
-| `atlas upgrade [--to TAG] [--dry-run] [--skip-smoke] [--yes]` | Staged upgrade: records a restore point (current tag + image digests + `.env` backup), stages the target images, starts them, waits for readiness, runs a quick-doctor smoke check, and finalizes. **Any failure automatically restores the previous release.** Default target is `latest`. `--dry-run` previews the plan without applying. Cosign signature verification of the target images is best-effort: it is skipped when `cosign` isn't installed or `ATLAS_UPGRADE_SKIP_VERIFY=1` is set, and a signature that fails verification aborts the upgrade and restores the previous release. |
+| `atlas compose <args...>` | `docker compose` passthrough with ATLAS's compose file set (base file + the backend overlay resolved from `ATLAS_BACKEND`). E.g. `atlas compose ps`, `atlas compose logs -f atlas-endpoint`. |
+| `atlas upgrade [--to TAG] [--dry-run] [--skip-smoke] [--yes]` | Staged upgrade: records a restore point (current tag + image digests + `.env` backup), stages the target images, starts them, waits for readiness, runs a quick-doctor smoke check, and finalizes. **Any failure automatically restores the previous release.** An upgrade from 3.1.x is different: a failure puts `.env` back and starts no service (see OPERATIONS.md § An upgrade from 3.1.x). Default target is `latest`. `--dry-run` previews the plan without applying. Cosign signature verification of the target images is best-effort: it is skipped when `cosign` isn't installed or `ATLAS_UPGRADE_SKIP_VERIFY=1` is set, and a signature that fails verification aborts the upgrade and restores the previous release. |
 | `atlas diagnostics collect [--output FILE] [--log-lines N]` | Write a shareable JSON diagnostic bundle: versions, platform, filtered config (secret-ish values masked, service token dropped), per-service health plus proxy readiness and calibration status, `docker compose images` output, recent logs (private-value-filtered), and the doctor report. Source code is excluded; safe to attach to an issue after review. |
 | `atlas config validate \| migrate [.env] [--dry-run]` | Typed `.env` validation (type/range/enum checks, unknown-key + deprecated-key warnings) so misconfiguration fails before startup; `migrate` forward-migrates to the current config schema version (drops deprecated keys, stamps `ATLAS_CONFIG_SCHEMA_VERSION`, backs up `.env.bak`). `migrate --dry-run` previews the changes without writing. |
 | `atlas artifact verify \| snapshot \| rollback [DIR]` | Verify a lens/ASA bundle's per-file SHA-256 and, when the bundle is signed, its manifest signature (an unsigned bundle passes with a note), keep a previous-bundle snapshot before activating a new one, or restore it. Default DIR is the lens models dir. |
@@ -344,55 +343,6 @@ turns the log off.
 
 ---
 
-## Workspace alignment
-
-The proxy executes file operations against `/workspace` inside its
-container, which is bind-mounted to a directory on host disk (set in
-`docker-compose.yml`). For tool calls to land in your project, that
-mount has to point at the directory you're working in.
-
-Run `atlas workspace align` in your project folder before you start
-a client of the 3.x agent loop there:
-
-1. It checks whether the proxy's and the sandbox's existing `/workspace`
-   mounts cover the folder.
-2. If not, it recreates the `atlas-proxy` and `sandbox` containers with
-   `ATLAS_PROJECT_DIR` set to the folder, so the bind mount points at it.
-3. The proxy itself overrides any `working_dir` field in `/v1/agent`
-   requests with the container-internal `/workspace` path, so the
-   agent's `read_file`/`write_file` calls always resolve correctly.
-
-If you start the client in another folder, run `atlas workspace align`
-there first.
-
-### `atlas workspace`
-
-Each client uses this command to move the workspace: the
-VS Code extension or a script. It also shows where ATLAS points.
-
-```bash
-atlas workspace              # report the binds vs this directory
-atlas workspace align        # move them here (recreates the containers)
-atlas workspace align --dir /path/to/project
-```
-
-`show` prints the proxy and sandbox binds and says whether this directory
-is covered. A directory *inside* the bind counts as aligned, so one broad
-mount can serve many projects without a recreate.
-
-`align` recreates **both** `atlas-proxy` and `sandbox` together. They must share a
-host path: the agent reads files through the proxy and runs commands
-through the sandbox, so if the two binds drift it can read `app.py` while
-`python app.py` reports it missing, with every health check still green.
-`atlas doctor`'s `workspace_mounts` check reports that split; this command
-fixes it.
-
-Aligning restarts containers, so it drops an in-flight turn. It is a no-op
-when the directory is already covered, and when the proxy is running
-locally rather than in Docker (there is no bind to move).
-
----
-
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -414,7 +364,7 @@ affects the proxy and inference stack is in [CONFIGURATION.md](../guides/CONFIGU
 Run `atlas serve` from the installation directory. By default, it starts two services with Docker Compose:
 the engine (`llama-server`) and the endpoint (`atlas-endpoint`).
 When `ATLAS_CANDIDATES=true` is set in `.env` or the shell environment, `atlas serve` also starts and stops `v3-service`.
-It does not change `.env`. When the 3.x `atlas-proxy` container runs, the command starts nothing and gives the command that stops it.
+It does not change `.env`. It also removes a container of a 3.x service, because such a container can hold the port of the endpoint.
 
 When the endpoint is ready, the command prints the base URL, the client key, the model name and the context limit.
 The context limit is the value that the endpoint serves in `GET /v1/models`.
@@ -469,7 +419,7 @@ Then read `secrets/` in this section and the next one as that folder. [Configura
 Run `atlas key` from the installation directory to read the key.
 Run `atlas key --new` to replace it. Update clients that store a copy of the old key.
 A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`.
-`atlas init --rotate-token` replaces the service token and keeps the other settings. Then restart the endpoint with `atlas compose --profile endpoint restart`. If you use the 3.x reference client, also run `atlas compose --profile reference-client restart`. On macOS with the native engine, stop it with Ctrl-C, then start it again with `./scripts/install/atlas-llama-macos.sh`.
+`atlas init --rotate-token` replaces the service token and keeps the other settings. Then restart the endpoint with `atlas compose --profile endpoint restart`. On macOS with the native engine, stop it with Ctrl-C, then start it again with `./scripts/install/atlas-llama-macos.sh`.
 
 ## Connect a coding client
 
@@ -534,16 +484,10 @@ The command refuses to edit a file, writes nothing and prints the entry for a ch
 
 ## Check the install
 
-`atlas doctor` reads the list of containers from Docker Compose and selects the checks from it.
+`atlas doctor` reads the list of containers from Docker Compose.
 `--quick`, `--json` and `-v` work for each install.
 
-| The list of containers has | The doctor does |
-|---|---|
-| an `atlas-endpoint` container and no `atlas-proxy` container | the endpoint checks. This is an install that `atlas serve` started. |
-| an `atlas-endpoint` container that runs and an `atlas-proxy` container that does not run | the endpoint checks. This is an install that changed from the 3.x reference client: `atlas serve` tells you to stop `atlas-proxy`, and a stopped container stays in the list. |
-| an `atlas-proxy` container that runs, two stopped containers, or no container | the checks of the 3.x reference client, as before. |
-
-The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU) and then these checks, in this order:
+The checks are the host checks (Docker, Compose, CPU architecture, GPU) and then these checks, in this order:
 
 | Check | It passes when |
 |---|---|
@@ -559,7 +503,7 @@ The endpoint checks are the host checks (Docker, Compose, CPU architecture, GPU)
 
 If `ATLAS_CANDIDATES` has an invalid value, the doctor records a failing `candidates_config` check and checks only the base containers.
 
-The endpoint checks do not include the checks of parts that the endpoint does not use, such as the Lens weights and the workspace mounts.
+The checks do not include the checks of parts that the endpoint does not use, such as the Lens weights.
 They send no chat request. To test a chat, run `atlas doctor --live`.
 
 When `endpoint_key` fails, the message gives the fix:

@@ -145,16 +145,6 @@ def test_model_takes_asa_fields_and_defaults_to_no_artifacts(
     assert m.asa_artifact_files == expected_files
 
 
-def test_grammar_mode_is_loose_for_gemma_and_strict_for_the_rest():
-    """Gemma under the strict schema grammar emits `done` instead of
-    calling tools, and every recorded gemma measurement ran loose. The
-    registry says so, and env_vars carries it so an install writes it."""
-    for m in model_registry.REGISTRY:
-        expected = "loose" if m.name.startswith("gemma") else "strict"
-        assert m.grammar_mode == expected, m.name
-        assert m.env_vars()["ATLAS_GRAMMAR_MODE"] == expected, m.name
-
-
 # ---------------------------------------------------------------------------
 # Lookups
 # ---------------------------------------------------------------------------

@@ -101,7 +101,7 @@ def _candidate_by_index(candidates: List[Dict[str, Any]], index: int) -> Optiona
     return next((c for c in candidates if c.get("index") == index), None)
 
 
-def _ensure_delivered_evidence(result, *, file_path, problem, parse_only=False):
+def _ensure_delivered_evidence(result, *, file_path, problem):
     """Every successful exit describes THE BYTES IT RETURNS.
 
     Not every exit runs the structured evaluation on the artifact it hands
@@ -130,7 +130,7 @@ def _ensure_delivered_evidence(result, *, file_path, problem, parse_only=False):
     record = result.get("evidence_record")
     if not record or record.get("candidate_content_hash") != contract.content_hash(code):
         record = adapters.contract_record(
-            adapter=adapters.select_adapter(file_path, code, parse_only),
+            adapter=adapters.select_adapter(file_path, code),
             accepted=bool(result.get("passed")),
             contract_id=task["contract_id"],
             contract_version=task["contract_version"],
@@ -307,17 +307,14 @@ def _announce_selection(emit, passing, selected):
     lens_failure = (winner or {}).get("lens_failure")
     named = ("the submitted file" if (winner or {}).get("incumbent")
              else f"candidate {selected.index}")
-    if (winner or {}).get("consensus"):
-        detail = (f"Lens selected {named} from candidates "
-                  f"that agree — no candidate passed verification")
-    elif lens_scored:
+    if lens_scored:
         detail = f"Lens selected {named}"
     elif lens_failure is None:
         # A request with first_reply or turn: V3 did not call the Lens.
         detail = f"Selected {named}: verified, unscored (lens skipped)"
     else:
         # The only verified candidate carries no score. It
-        # is delivered on its sandbox evidence and says so;
+        # is delivered on its parse check and says so;
         # a scored candidate would have outranked it.
         detail = (f"Selected {named}: verified, "
                   f"unscored by the lens "

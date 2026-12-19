@@ -51,6 +51,10 @@ def test_afford_boundary():
 
 # --- Live orchestrator decision -----------------------------------------------
 
+# Python that does not parse: the parse check of V3 fails it.
+NO_PARSE_PY = "def a(:\n    pass\n"
+
+
 class FakeLLM:
     """Never produces code, and reports a slow observed call latency."""
 
@@ -61,14 +65,6 @@ class FakeLLM:
 
     def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
         return "<think>still thinking", 3, 1.0
-
-
-class FailingSandbox:
-    def __init__(self, project_files=None):
-        pass
-
-    def __call__(self, code, test_input="", **_):
-        return False, "", "boom"
 
 
 class FakeEmbed:
@@ -89,19 +85,15 @@ class RecordingRefinement:
 def _run_pipeline(monkeypatch):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
-    monkeypatch.setattr(adapters, "SandboxAdapter", FailingSandbox)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(scoring, "score_candidate", lambda code: (5.0, 0.5, False))
     monkeypatch.setattr(scoring, "score_candidate_per_step", lambda code: None)
 
     service = v3pipeline.V3PipelineService()
-    service.self_test_gen = SimpleNamespace(
-        generate=lambda problem, llm, task_id:
-            SimpleNamespace(test_cases=[], generation_tokens=0))
     service.plan_search = SimpleNamespace(
         generate=lambda problem, task_id, llm, num_plans=None, budget_tier="standard":
-            SimpleNamespace(candidates=["def a():\n    pass\n"],
+            SimpleNamespace(candidates=[NO_PARSE_PY],
                             total_tokens=0))
     service.pr_cot = SimpleNamespace(
         repair=lambda problem, code, error, llm_call, task_id:
