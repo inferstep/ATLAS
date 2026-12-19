@@ -64,20 +64,6 @@ def test_a_final_pick_of_the_old_file_becomes_no_replacement(flow):
     assert any(PARSE_ERROR in prompt for prompt in pr_cot_prompts())
 
 
-def test_a_caller_without_first_reply_still_gets_the_old_file(flow):
-    FakeEngine.code = EDIT_PY
-
-    frames = post_generate(flow.url, {"file_path": "solution.py", "baseline_code": ORIGINAL_PY,
-                                      "user_message": TASK})
-
-    kind, response = frames[-1]
-    assert kind == "result"
-    # The values of the same request at the dev commit before this change.
-    assert response["phase_solved"] == "incumbent"
-    assert response["passed"] is True
-    assert response["code"] == ORIGINAL_PY
-
-
 def test_a_repair_that_restores_the_old_file_becomes_no_replacement(flow):
     # Only the first reply is a candidate before repair, and each repair gives the old bytes.
     FakeEngine.code = ORIGINAL_PY

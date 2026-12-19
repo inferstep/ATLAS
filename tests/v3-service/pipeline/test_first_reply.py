@@ -224,6 +224,20 @@ def test_a_bad_first_reply_is_refused(recorded, first_reply):
     assert recorded.lens_calls == []
 
 
+def test_a_request_with_no_first_reply_and_no_turn_is_refused(recorded):
+    body = {"file_path": "solution.py", "user_message": TASK}
+    request = urllib.request.Request(recorded.url, data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=30)
+
+    assert refused.value.code == 400
+    assert json.loads(refused.value.read()) == {"error": "first_reply or turn required"}
+    assert FakeEngine.requests == []
+    assert recorded.lens_calls == []
+
+
 def allocated_k(frames):
     """The k of the phase2_allocated event of the stream."""
     [allocated] = [event for kind, event in frames if kind == "progress" and event["stage"] == "phase2_allocated"]

@@ -130,13 +130,3 @@ def test_a_repair_turn_with_pool_capture_gets_a_replacement_with_no_lens_call(
     assert response["phase_solved"] == start_stage
     assert capture_file.read_text().strip()
     assert service.lens.paths == []
-
-
-def test_a_request_with_no_first_reply_and_no_turn_still_needs_the_lens(service):
-    kind, response = post_generate(service.url, TASK)[-1]
-
-    assert kind == "result"
-    assert len(service.lens.paths) >= 1
-    assert response["phase_solved"] == "lens_unavailable"
-    assert response["passed"] is False
-    assert response["code"] == ""

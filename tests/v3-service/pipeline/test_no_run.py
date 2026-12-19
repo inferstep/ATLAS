@@ -83,18 +83,6 @@ def test_a_refinement_turn_gets_a_replacement_with_no_other_connection(flow, con
     assert set(connections) == service_and_engine(flow)
 
 
-def test_a_request_with_no_first_reply_and_no_turn_gets_the_parse_check_and_no_other_connection(flow, connections):
-    FakeEngine.code = FIXED_PY
-
-    kind, response = post_generate(flow.url, TASK)[-1]
-
-    assert kind == "result"
-    assert (response["passed"], response["code"]) == (True, FIXED_PY)
-    assert response["verification_evidence"] == [
-        {"verifier": "parse_check", "status": "passed", "executed": False, "stderr": ""}]
-    assert set(connections) == service_and_engine(flow)
-
-
 def test_a_candidate_that_does_not_parse_is_not_delivered_and_repair_gets_the_error(flow, connections):
     FakeEngine.code = FIXED_PY
     # No new candidates, so the first reply is the one candidate that goes to the repair.
@@ -170,8 +158,7 @@ def test_the_evidence_of_python_that_parses_says_parsed_and_not_run(flow, connec
     assert response["evidence"]["coverage"]["demonstrated"] == ["parses"]
 
 
-@pytest.mark.parametrize("body", [FIRST_REPLY, REFINEMENT_TURN, TASK],
-                         ids=["first_reply", "turn", "no first_reply and no turn"])
+@pytest.mark.parametrize("body", [FIRST_REPLY, REFINEMENT_TURN], ids=["first_reply", "turn"])
 def test_no_self_tests_are_made(flow, connections, body):
     # Code that does not parse, so the repair stages run. They also make no self-tests.
     FakeEngine.code = NO_PARSE_PY
