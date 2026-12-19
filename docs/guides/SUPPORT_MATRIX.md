@@ -67,47 +67,6 @@ reports against the installed bundle.
 | Bring-your-own GGUF | Preview | Requires `atlas lens build` (per-model bundle) | Requires `atlas asa build`, which needs the research build of llama-server (NVIDIA only; `--build-arg HIDDEN_STATES_PATCH=1`) | The endpoint needs no lens bundle. The optional lens needs one; `atlas bench` runs without one, to build it. See § Model contract |
 | Frozen Qwen3-14B (V3.0 benchmark model; its 74.6% LCB result is withdrawn) | Research-only | frozen reference | — | Historical benchmark reference only; not a runtime registry entry |
 
-### Reference-model status dimensions
-
-> **Release 3.x only.** This section describes atlas-proxy, the agent loop
-> of release 3.x. Release 4.0 does not run atlas-proxy, so it does not
-> report these dimensions. `atlas lens check` reports the state of the
-> installed lens bundle. The text below is a record of release 3.x.
-
-"The lens works" is ambiguous — it can mean the model is served, or raw
-scoring is available, or per-model calibration is loaded, or automatic
-interventions are firing. These are **separate** dimensions and every
-status surface (the proxy `/v1/calibration/status` endpoint, the TUI
-badge, `atlas doctor`, `atlas lens check`) reports the same seven so
-they cannot disagree — the CLI/TUI/doctor all read the endpoint, which
-computes them in one place (`services/proxy/internal/app/lens.go`).
-
-| Dimension | Meaning | Statuses |
-|---|---|---|
-| `model_runtime` | Is the model served and reachable, as the lens sees it | supported / unreachable / unknown (the lens is unreachable) |
-| `direct_agent` | The agent loop (tools, permissions, sandbox verify) | supported / **blocked** — blocked while the lens cannot score, because every request needs it (ADR 0011). An uncalibrated lens can score |
-| `lens_identity` | Cost field matches the served model (identity + dimension) | supported / no-artifacts / dim-mismatch |
-| `lens_scoring` | Raw C(x)+G(x) scoring available | supported / partial (G(x) missing, which blocks `direct_agent`; or the embed capacity is below the generation ceiling so the longest writes come back unscored) / disabled |
-| `lens_calibration` | Per-model normalization + thresholds loaded | calibrated / uncalibrated / disabled |
-| `lens_intervention` | Automatic corrective behavior | active *(only when calibrated)* / neutral / disabled |
-| `asa` | Activation-steering vector for the served model | active (marked for the served model; whether its effect was measured is the registry's `asa_status`) / unverified (no matching marker) / incompatible / missing |
-
-**Automatic intervention stays neutral or disabled whenever calibration
-is absent** — this is enforced in the runtime, not just displayed: the
-agent applies thresholds only when `calibratedThresholds()` succeeds
-(`services/proxy/internal/app/loop_results.go`), so an uncalibrated or mismatched lens produces
-telemetry but never steers with another model's cutoffs.
-
-Reference model (Qwen3.5-9B-Q6_K), current: `model_runtime` supported,
-`direct_agent` supported, `lens_identity` supported, `lens_scoring`
-supported, `lens_calibration` **uncalibrated** (legacy bundle predates
-the calibration files), `lens_intervention` **neutral**, `asa`
-active (A/B-validated in May 2026, before the `ast_edit` → `structural_edit`
-rename; not re-measured since). The gemma reference install additionally
-has `lens_calibration` calibrated (derived + verified locally) with
-`lens_intervention` active and `asa` active (registry status unverified:
-no benefit is measured).
-
 ### Lens bundle provenance
 
 Every bundle activated by `atlas lens build` auto-writes `provenance.json`:

@@ -36,14 +36,14 @@ GATES_BY_PATH = (
     (lambda p: p.startswith(".github/workflows/"), ("workflow-yaml",)),
     (lambda p: "docker-compose" in p, COMPOSE_GATES),
 )
-SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test", "go-reference-client-test")),)
+SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test",)),)
 # The pytest suites that cover a source folder. Slow suites run with --full.
 SUITES_BY_PATH = (
     ("atlas/", ("tests/atlas", "tests/contracts")),
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
-    (PROXY, ("tests/replay", "tests/e2e")),
+    (PROXY, ("tests/e2e",)),
 )
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
 # A file that sends a request to the agent must be on this test's list of
@@ -60,7 +60,6 @@ FIXES = {
     "go-proxy-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
     "go-tui-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
     "go-proxy-test": "Run `go test -run '<TestName>' ./...` in services/proxy/ for a test that failed, then fix the code or the test.",
-    "go-reference-client-test": "Run `go test -run '<TestName>' . ./internal/app` in services/proxy/ for a test that failed, then fix the code or the test.",
     "go-tui-test": "Run `go test -run '<TestName>' ./...` in clients/tui/ for a test that failed, then fix the code or the test.",
     "go-proxy-changed-tests": "Run `go test -run '<TestName>' ./...` in services/proxy/ for a test that failed, then fix the code or the test.",
     "python-compile": "A file does not compile. Fix the syntax error at the line shown.",

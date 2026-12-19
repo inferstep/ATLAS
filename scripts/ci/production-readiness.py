@@ -34,7 +34,7 @@ PYTHON_TARGETS = (
 )
 # Mirrors the CI python-tests matrix (.github/workflows/test.yml) plus the
 # e2e-acceptance suite, so the documented local gate runs what CI gates on.
-# tests/e2e skips cleanly when the proxy binary isn't built;
+# tests/e2e builds atlas-endpoint itself, so it needs Go;
 # tests/infrastructure's integration-marked tests are excluded by the
 # repo-wide `-m 'not integration'` addopts.
 PYTEST_PATHS = ("tests/v3-service", "tests/atlas",
@@ -91,12 +91,9 @@ def _with_coverage(gates: dict[str, Gate]) -> dict[str, Gate]:
         return gates
     out = Path(out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    # The tests of internal/app also cover the packages it uses. The report of go-proxy-test names only its own packages,
-    # so that it never shows the reference client as code without tests.
-    for name, covered in (("go-proxy-test", ",".join(_proxy_packages())), ("go-reference-client-test", ALL_GO_PACKAGES),
-                          ("go-tui-test", ALL_GO_PACKAGES)):
+    for name in ("go-proxy-test", "go-tui-test"):
         gate, label = gates[name], name[: -len("-test")]
-        flags = ("-json", f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", f"-coverpkg={covered}")
+        flags = ("-json", f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", f"-coverpkg={ALL_GO_PACKAGES}")
         gates[name] = replace(gate, command=gate.command[:2] + flags + gate.command[2:], junit=out / (label + ".junit.xml"))
     for name, label in (("python-tests", "python"), ("python-tests-lens", "python-lens")):
         gate = gates[name]
@@ -248,9 +245,8 @@ def _tree_gates(python: str) -> dict[str, Gate]:
     }
 
 
-def _python_test_gates(python: str, pytest_paths: Sequence[str], go_env: dict[str, str]) -> dict[str, Gate]:
-    """The Python test gates: the suites, the lens suite in its own process, and candidate staging
-    against a real executor."""
+def _python_test_gates(python: str, pytest_paths: Sequence[str]) -> dict[str, Gate]:
+    """The Python test gates: the suites, and the lens suite in its own process."""
     return {
         "python-tests": Gate(
             "python-tests",
@@ -269,36 +265,7 @@ def _python_test_gates(python: str, pytest_paths: Sequence[str], go_env: dict[st
                                "on a system other than x86-64 Linux: "
                                "pip install -r services/geometric-lens/requirements.txt)",
         ),
-        # Candidate staging against a REAL executor process, not a stub.
-        # Isolation, `finally` teardown and the before/after observation are
-        # properties of the running executor, and a stub can only assert that
-        # the contract was honoured, never that it is. Optional because it
-        # needs uvicorn/fastapi and a free port; when those are missing it
-        # reports `unavailable`, which the skip policy does not count as a
-        # pass. `--only staging-executor` makes a missing dependency a failure.
-        "staging-executor": Gate(
-            "staging-executor",
-            (python, "scripts/ci/staging-integration.py"),
-            required=False,
-            available=lambda: (_command_available("go")
-                               and _module_available("uvicorn")
-                               and _module_available("fastapi")),
-            unavailable_reason="Go, uvicorn or fastapi is not installed "
-                               "(pip install -r services/sandbox/requirements-runtime.txt)",
-            env=go_env,
-        ),
     }
-
-
-def _proxy_packages() -> tuple[str, ...]:
-    """Each package of services/proxy except those of the reference client.
-
-    Go has no pattern for "all packages but these", so the folders are read.
-    """
-    proxy = ROOT / "services" / "proxy"
-    files = [path.relative_to(proxy) for path in proxy.rglob("*.go")]
-    packages = {f"./{file.parent.as_posix()}" for file in files if "testdata" not in file.parts}
-    return tuple(sorted(packages - {"./.", "./internal/app"}))
 
 
 def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
@@ -306,26 +273,7 @@ def _go_gates(go_env: dict[str, str]) -> dict[str, Gate]:
     return {
         "go-proxy-test": Gate(
             "go-proxy-test",
-            (*GO_TEST, "-timeout", "20m", *_proxy_packages()),
-            cwd=ROOT / "services" / "proxy",
-            available=lambda: _command_available("go"),
-            unavailable_reason=NO_GO,
-            env=go_env,
-        ),
-        # The 3.x reference client. CI runs it only when scripts/ci/reference_client.py says that the change touches it.
-        "go-reference-client-test": Gate(
-            "go-reference-client-test",
-            # An explicit budget, because Go's implicit 10m default is not one
-            # this suite ever chose. internal/app is a single package of ~1470 tests
-            # that run serially under -race. It measured 1473s before the
-            # slot-erase retry stopped waiting on a refused erase (every fake
-            # llama-server here answers /slots with 404, and each agent loop
-            # paid 1.5s per slot for four slots), and 279s after. 20m is over
-            # four times that measurement, room for a runner slower than this
-            # machine, and it still bounds a real hang inside one job. A CI
-            # panic here should be read from its goroutine dump: one young
-            # running test means budget, a test stuck for minutes means hang.
-            (*GO_TEST, "-timeout", "20m", ".", "./internal/app"),
+            (*GO_TEST, "-timeout", "20m", ALL_GO_PACKAGES),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
             unavailable_reason=NO_GO,
@@ -429,7 +377,7 @@ def _gates(pytest_paths: Sequence[str]) -> dict[str, Gate]:
     go_env = {"GOCACHE": os.environ.get("GOCACHE", "")}  # empty: Go's own folder for this user
     return {
         **_tree_gates(python),
-        **_python_test_gates(python, pytest_paths, go_env),
+        **_python_test_gates(python, pytest_paths),
         **_go_gates(go_env),
         **_static_check_gates(python, go_env),
         **_compose_gates(),

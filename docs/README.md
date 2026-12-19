@@ -52,7 +52,6 @@ Task-oriented index for everything under `docs/`. The
   obligations, evidence provenance, the evidence wire between v3-service and
   the proxy, candidate staging, and the authorization decision.
 - [schemas/](reference/schemas/) — machine-readable contracts:
-  [proxy_openapi.yaml](reference/schemas/proxy_openapi.yaml),
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
   [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
 

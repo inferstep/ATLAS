@@ -202,7 +202,7 @@ def test_a_result_file_that_cannot_be_read_is_not_a_pass(counted, tmp_path, caps
 def test_a_call_that_names_no_group_is_refused(counted, capsys, arguments):
     assert counted.main(arguments) == 2
     said = capsys.readouterr().err
-    assert "give one of the groups sandbox, proxy, model" in said
+    assert "give one of the groups sandbox, model" in said
     assert "Fix: " in said
 
 
@@ -271,7 +271,7 @@ def job_of(name):
     return found[0]
 
 
-@pytest.mark.parametrize("name", ["sandbox", "proxy", "docker", "connections", "tui"])
+@pytest.mark.parametrize("name", ["sandbox", "docker", "connections", "tui"])
 def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judge(counted, name):
     group = counted.GROUPS[name]
     job = job_of(re.fullmatch(r"the job `(.+)`", group.runs_in).group(1))
@@ -284,11 +284,9 @@ def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judg
     written = re.search(r'--junitxml="(\$RUNNER_TEMP/[\w-]+\.xml)"', command).group(1)
     judges = [step for step in runs if step["run"].strip() == f'python scripts/tests_counted.py {name} "{written}"']
     assert len(judges) == 1, "the judge reads the file that pytest wrote, in a step of its own"
-    # The judge runs whenever the tests ran: both have the same condition, and nothing lets the job go on after its red.
-    # The one condition allowed is that the change touches the reference client.
-    condition = tests[0].get("if")
-    assert condition in (None, "steps.reference.outputs.changed == 'true'")
-    assert judges[0].get("if") == condition
+    # The judge runs whenever the tests ran: neither has a condition, and nothing lets the job go on after its red.
+    assert tests[0].get("if") is None
+    assert judges[0].get("if") is None
     assert "continue-on-error" not in judges[0]
     assert job["steps"].index(judges[0]) == job["steps"].index(tests[0]) + 1
 

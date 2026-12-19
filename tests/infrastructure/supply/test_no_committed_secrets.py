@@ -37,8 +37,6 @@ ALLOWLIST = {
     "tests/infrastructure/release/test_release_signing.py",
     "tests/atlas/install/test_service_token.py",
     "tests/atlas/doctor/test_diagnostics.py",
-    "services/proxy/internal/app/server_test.go",
-    "services/proxy/internal/app/tools_test.go",
     ".github/allowed_signers",     # public keys only, no private material
 }
 

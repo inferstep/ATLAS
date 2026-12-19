@@ -44,10 +44,6 @@ change one thing without reading everything else.
   than the check does. So a function can pass the check and still have an
   open S3776 finding. [gates.md](gates.md) lists the known causes of the
   difference.
-- **The proxy's package `app` gains no file.** Its file count is pinned on the
-  baseline (`proxy_main`), so a new subject goes into its own package under
-  `services/proxy/internal/`. Its line count is printed on every run as a trend. If
-  your change takes a file out, lower the number in the same pull request.
 - **A folder stays short enough to read.** Over 25 entries, files and
   sub-folders together, the check prints a note and passes. Split a folder
   by subject when that helps a reader, and leave it flat when a sub-folder
