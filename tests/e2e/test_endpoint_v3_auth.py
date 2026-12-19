@@ -2,7 +2,7 @@
 
 Boots the compiled atlas-endpoint binary and the real services/v3-service/main.py
 with ATLAS_SERVICE_TOKEN_FILE enabled (mode 0600), against a local fake engine.
-There is no lens: V3 does not call it for a request of the endpoint. The code
+The code
 of the model does not parse, so V3 must replace it. Verifies:
 - matching service token: v3-service accepts /v3/generate, calls the fake engine
   with Authorization: Bearer <service-token>, and atlas-endpoint delivers the V3
@@ -156,8 +156,6 @@ def _running_v3_service(log_path, engine_port: int, token_file):
         **os.environ,
         "ATLAS_V3_PORT": str(port),
         "ATLAS_INFERENCE_URL": f"http://127.0.0.1:{engine_port}",
-        # No server listens here: a call to the lens would fail the request.
-        "ATLAS_LENS_URL": f"http://127.0.0.1:{free_port()}",
         "ATLAS_SERVICE_TOKEN_FILE": str(token_file),
         "ATLAS_V3_TELEMETRY_DIR": "0",
     }

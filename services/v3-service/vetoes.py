@@ -44,8 +44,7 @@ def _structural_veto(passing, files, smoke_language, emit):
     # against (local defs, imports, builtins, project symbols). Sandbox
     # can pass for code where the unresolved call is in a try/except
     # ImportError fallback or a dead branch that doesn't execute under
-    # the tests; tree-sitter sees the surface bug regardless. Same
-    # architecture as lens veto.
+    # the tests; tree-sitter sees the surface bug regardless.
     #
     # Python only, enforced. structural_score parses with the Python
     # grammar, and tree-sitter parses anything tolerantly: an HTML
@@ -81,7 +80,7 @@ def _keep_structurally_resolved(passing, files, emit):
     for c in passing:
         struct = symbols.structural_score(project_symbols, c.get("code", ""))
         if _has_unresolved_call(struct):
-            # Same contract as the lens veto: vetoed = failing.
+            # Vetoed = failing.
             c["passed"] = False
             c["vetoed_by"] = "structural"
             c["stderr"] = (

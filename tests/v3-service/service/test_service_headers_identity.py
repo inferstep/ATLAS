@@ -1,7 +1,8 @@
 """V3 forwards its bound request and invocation identity on service calls.
 
-The Lens forwards whatever pair it receives to the model server, so V3 must
-hand it the invocation id it already binds per /v3/generate. Attribution only.
+The records of the model server join the trace of the request by this pair,
+so V3 must hand on the invocation id it already binds per /v3/generate.
+Attribution only.
 """
 import os
 import sys

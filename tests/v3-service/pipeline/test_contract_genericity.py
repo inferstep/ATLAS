@@ -236,7 +236,7 @@ def test_exact_evidence_ties_reach_the_supplied_tie_break():
     res = C.select([a, b], _expected(),
                    tie_break=lambda r: -{"a": 1, "b": 0}[r["candidate_content_hash"]])
     assert len(res["tied"]) == 2, "the pipeline must see the tie"
-    assert res["best_record"] is b, "the supplied lens tie-break decides, not list order"
+    assert res["best_record"] is b, "the supplied tie-break decides, not list order"
 
 
 def test_without_a_tie_break_selection_is_stable():

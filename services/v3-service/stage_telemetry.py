@@ -37,7 +37,7 @@ def stage_switches(value) -> Dict[str, bool]:
 _STAGE_PHASE = {}
 for _phase, _stages in {
     "probe": ("probe", "probe_light", "probe_retry", "probe_failed",
-              "probe_error", "probe_scored", "probe_sandbox", "probe_pass"),
+              "probe_error", "probe_sandbox", "probe_pass"),
     "allocation": ("phase2", "phase2_allocated", "diagnostic_allocation"),
     "generation": ("phase1", "plansearch", "plansearch_done",
                    "plansearch_error", "divsampling", "divsampling_done",

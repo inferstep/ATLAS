@@ -20,7 +20,6 @@ from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 # --- Configuration -----------------------------------------------------------
 
 INFERENCE_URL = os.environ.get("ATLAS_INFERENCE_URL", "http://localhost:8080")
-LENS_URL = os.environ.get("ATLAS_LENS_URL", "http://localhost:8099")
 
 
 def _max_inflight() -> int:
@@ -67,7 +66,7 @@ def _origin(url: str) -> tuple:
 
 
 class _TokenForTheStackOnly(urllib.request.HTTPRedirectHandler):
-    """The token goes to the stack's own addresses (llama, lens) and to no other.
+    """The token goes to the address of the engine (llama) and to no other.
 
     urllib runs http_request for each request, also for each step of a
     redirect, so a redirect to another address gets no token from here.
@@ -77,8 +76,7 @@ class _TokenForTheStackOnly(urllib.request.HTTPRedirectHandler):
     """
 
     def http_request(self, request):
-        stack = {_origin(INFERENCE_URL), _origin(LENS_URL)}
-        if _origin(request.full_url) in stack and not request.has_header("Authorization"):
+        if _origin(request.full_url) == _origin(INFERENCE_URL) and not request.has_header("Authorization"):
             request.add_unredirected_header("Authorization", f"Bearer {SERVICE_TOKEN}")
         return request
 
@@ -139,10 +137,8 @@ class RequestIdentityMissing(Exception):
 
 def _service_headers(rid: str = "", invocation_id: str = "") -> dict:
     """Headers for outbound service-to-service calls: forwards the
-    current request's correlation ID and V3 invocation ID so lens/
-    llama records join the same trace, and so a service that calls the
-    model on this request's behalf (the Lens embedding a candidate) can
-    forward the same pair. Both fall back to the request's ContextVars
+    current request's correlation ID and V3 invocation ID so llama
+    records join the same trace. Both fall back to the request's ContextVars
     (structured_log), which the handler binds; pass them explicitly from
     background threads, which inherit neither. Attribution only: nothing
     downstream decides on these headers."""

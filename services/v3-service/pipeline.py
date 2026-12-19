@@ -27,8 +27,7 @@ import adapters
 import parse_check
 import scoring
 from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
-from candidate_records import (_candidate_lens_payload, _ensure_delivered_evidence,
-                               _task_identity, _unscored_lens_fields)
+from candidate_records import _ensure_delivered_evidence, _task_identity
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate
 from run_steps import (DEFAULT_WORKING_DIR, ROUND_CANDIDATES, START_LIMITS, TURN_SKIPS, _CandidateVerifier, _RunContext,
@@ -428,7 +427,7 @@ class V3PipelineService:
 
     def _generate_from_plans(self, ctx, candidates, k, budget_tier):
         """Step 1A: PlanSearch writes a candidate for each open slot; each is
-        Lens-scored as it arrives and appended to `candidates`."""
+        appended to `candidates` as it arrives."""
         problem, task_id, llm, capture, emit, result = (
             _generation_problem(ctx), ctx.task_id, ctx.llm, ctx.capture, ctx.emit, ctx.result)
         remaining_k = max(0, k - len(candidates))
@@ -457,12 +456,10 @@ class V3PipelineService:
                         candidates.append({
                             "index": len(candidates), "code": code,
                             "passed": False, "stdout": "", "stderr": "",
-                            **_unscored_lens_fields(),
                         })
-                        capture.note_lens_candidate(
+                        capture.note_pending_candidate(
                             role="generated", index=candidates[-1]["index"],
-                            code=code, phase="plansearch_scored",
-                            lens=_candidate_lens_payload(candidates[-1]))
+                            code=code, phase="plansearch_scored")
                 result["total_tokens"] += ps_result.total_tokens
                 emit("plansearch_done",
                      f"{len(ps_result.candidates)} candidates from PlanSearch",
@@ -508,7 +505,7 @@ class V3PipelineService:
 
     def _div_sample(self, ctx, candidates, idx, bf_tier):
         """One DivSampling call: a perturbed problem, one generation, and the
-        candidate it yields, Lens-scored and appended to `candidates`."""
+        candidate it yields, appended to `candidates`."""
         problem, task_id, llm, capture, emit, result = (
             ctx.problem, ctx.task_id, ctx.llm, ctx.capture, ctx.emit, ctx.result)
         try:
@@ -531,12 +528,10 @@ class V3PipelineService:
                 candidates.append({
                     "index": len(candidates), "code": code,
                     "passed": False, "stdout": "", "stderr": "",
-                    **_unscored_lens_fields(),
                 })
-                capture.note_lens_candidate(
+                capture.note_pending_candidate(
                     role="generated", index=candidates[-1]["index"],
-                    code=code, phase="divsampling_scored",
-                    lens=_candidate_lens_payload(candidates[-1]))
+                    code=code, phase="divsampling_scored")
             result["total_tokens"] += tokens
         except Exception as e:
             emit("divsampling_error", str(e)[:200])
@@ -652,10 +647,6 @@ class V3PipelineService:
             result["total_tokens"] += ref_result.total_tokens
             if ref_result.solved:
                 passed, _, stderr, refinement_evidence = check_candidate(ref_result.winning_code)
-                # Refinement winners are late-generated candidates too;
-                # apply the same capture-only Lens observation as the
-                # PR-CoT repair path above.
-                refinement_lens = _unscored_lens_fields() if capture.enabled else None
                 # A refinement winner is a candidate too, and a candidate
                 # with no record is one nothing can say anything about.
                 capture.note_candidate(
@@ -664,7 +655,7 @@ class V3PipelineService:
                     record=_evaluate_candidate(
                         file_path, ref_result.winning_code, passed,
                         emit, task=_task),
-                    phase="refinement", lens=refinement_lens)
+                    phase="refinement")
                 if passed:
                     emit("refinement_pass",
                          f"Refinement solved in {ref_result.total_iterations} iterations!",

@@ -1,30 +1,8 @@
-"""Candidate verification for the V3 pipeline: the lens score constants,
-task-type classification and the interactive-task lint."""
+"""Candidate verification for the V3 pipeline: task-type classification
+and the interactive-task lint."""
 
 import ast as _ast
 from typing import Any, Dict, List, Tuple
-
-
-def describe_lens_failure(failure: Dict[str, Any]) -> str:
-    """One line naming why a candidate is unscored, for logs and events."""
-    if failure.get("kind") == "embed_capacity":
-        return (f"embed_capacity: input {failure.get('input_tokens')} tokens, "
-                f"physical batch {failure.get('capacity_tokens')} tokens")
-    return f"{failure.get('kind')}: {failure.get('detail') or ''}".rstrip(": ")
-
-
-# The probe's scores before it is scored: a run with no probe code has no
-# signal, and the allocator keeps its floor.
-NEUTRAL_COMBINED = {
-    "cx_energy": 0.0, "cx_normalized": 0.5, "cx_calibrated": False,
-    "gx_score": 0.5, "gx_available": False, "verdict": "unavailable",
-}
-
-# The answer for a candidate the Lens did not score: no number anywhere.
-UNSCORED_COMBINED = {
-    "cx_energy": None, "cx_normalized": None, "cx_calibrated": False,
-    "gx_score": None, "gx_available": False, "verdict": "unscored",
-}
 
 
 # --- Task-type classifier (PC-022) -------------------------------------------
