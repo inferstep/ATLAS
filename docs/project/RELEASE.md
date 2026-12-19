@@ -22,7 +22,7 @@ marks *audience* rather than maturity and composes with a level:
 | Proxy `/v1/agent`, `/events`, `/cancel`, health, readiness, and model listing | Supported | Hermetic Go race tests and local integration |
 | Proxy OpenAI chat-completions passthrough | Supported | Local integration |
 | Workspace file tools and sandboxed command verification | Removed (#1146): no install runs the 3.x services atlas-proxy and sandbox, and the client owns the tools | None |
-| V3 candidate generation and selection for Python | Supported — release-blocked (see below) | Hermetic unit tests and hardware integration |
+| V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests |
 | V3 verification for non-Python syntax/toolchain checks | Supported | Hermetic unit tests and sandbox integration |
 | V3 project build-command verification | Experimental | Hermetic overlay tests plus container integration |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
@@ -36,11 +36,7 @@ marks *audience* rather than maturity and composes with a level:
 | Intel SYCL and multi-GPU backends | Roadmap | None until implemented |
 | Browser or visual verification | Roadmap | None until implemented |
 
-**Release-blocked:** V3 candidate generation and selection. Its automated
-check is the V3-selection assertions of `tests/e2e`, and no release is
-qualified against this row until that check passes. V3 runs for every work
-request whose file clears the cost rules
-([CANDIDATE_POLICY.md](../reference/CANDIDATE_POLICY.md#when-the-producer-is-not-consulted-at-all)).
+**Off by default:** V3 candidate selection. `ATLAS_CANDIDATES` turns it on in `atlas-endpoint` ([CONFIGURATION.md](../guides/CONFIGURATION.md)). It stays Experimental until a measurement shows a gain ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)).
 
 ## Service contracts
 

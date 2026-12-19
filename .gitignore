@@ -186,12 +186,6 @@ _agenttest/
 # Lens training corpus left by versions that collected one from agent use;
 # nothing writes it any more
 lens_training/
-
-# Private diagnostic captures (local, per-machine). The directory itself is
-# tracked so the bind mount has the invoking user's ownership on a fresh
-# checkout; its contents never are.
-diagnostics/*
-!diagnostics/.gitkeep
 .atlas-upgrade/
 services/geometric-lens/geometric_lens/models/provenance.json
 services/geometric-lens/geometric_lens/models/provenance.json.sig

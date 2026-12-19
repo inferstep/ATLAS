@@ -47,10 +47,6 @@ Task-oriented index for everything under `docs/`. The
 - [API.md](reference/API.md) — HTTP reference for all five services (proxy,
   v3-service, geometric-lens, sandbox, llama-server), and the typed SSE
   event envelope shared by proxy, v3-service, and clients.
-- [CANDIDATE_POLICY.md](reference/CANDIDATE_POLICY.md) — the one delivery rule for
-  V3 candidates: what can honestly be decided without an oracle. Also typed
-  obligations, evidence provenance, the evidence wire between v3-service and
-  the proxy, candidate staging, and the authorization decision.
 - [schemas/](reference/schemas/) — machine-readable contracts:
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
   [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
@@ -198,7 +194,6 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 | `.github/` | CI workflows, `CODEOWNERS`, `dependabot.yml`, `allowed_signers` for signed release tags, issue templates, and the community files GitHub reads: the contributor guide (`CONTRIBUTING.md`), the governance page (`GOVERNANCE.md`), the code of conduct and the security policy (`SECURITY.md`) | — |
 | `tests/` | The Python tests, by the code they test: `atlas/` (the CLI), `v3-service/`, and by subject: `concurrency/`, `contracts/` (doc-link, version and config gates), `e2e/` (the acceptance suite CI runs), `infrastructure/`, `perf/`. Go tests sit beside their code (`*_test.go` in `services/proxy/` and `clients/tui/`), the extensions' tests in `clients/extensions/vscode/test/` and `clients/extensions/jetbrains/src/test/`, and `services/geometric-lens/tests/` beside its service, which has its own lock file | — |
 | `docs/` | The pages, listed above by what you are trying to do. `guides/` holds installing, configuring, running and fixing ATLAS, and the support matrix; `reference/` holds the API, the CLI, the architecture, the candidate policy and the sources, with the API's machine-readable schemas in `reference/schemas/`; `project/` holds how the project is run, checked and shipped (`gates.md` lists the checks on a pull request), `adr/` the decision records, and `lang/` the ja, ko and zh-CN copies. `reports/` is data: the raw traces of the withdrawn V3.0 ablation result, kept so the withdrawal can be checked. `assets/` holds files the README and the TUI demo read | [adr/README.md](adr/README.md) |
-| `diagnostics/` | Where diagnostic captures are written at run time; git holds only a placeholder | [OPERATIONS.md](guides/OPERATIONS.md) |
 
 Root also holds the base Compose file `docker-compose.yml`, `atlas.conf.example` (K3s), `pyproject.toml`
 (the `atlas` CLI entry point), and the standard `.env.example`. Dependencies are declared in `pyproject.toml` (the `atlas`
