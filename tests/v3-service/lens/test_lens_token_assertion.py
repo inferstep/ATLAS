@@ -10,7 +10,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import scoring
-import pipeline
+import candidate_records
 
 
 class Response(io.BytesIO):
@@ -78,7 +78,7 @@ def test_candidate_evidence_preserves_both_pre_score_assertions(monkeypatch):
         raise AssertionError(req.full_url)
 
     monkeypatch.setattr(scoring.urllib.request, "urlopen", fake)
-    view = pipeline._lens_view("candidate")
+    view = candidate_records._lens_view("candidate")
     assert view["token_assertion"]["input_tokens"] == 3
     assert view["per_step_token_assertion"]["input_tokens"] == 3
     assert view["lens_failure"] is None

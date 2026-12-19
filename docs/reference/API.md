@@ -276,7 +276,7 @@ curl http://localhost:8090/version
 
 ## V3 Pipeline Service (Port 8070)
 
-Runs the full V3 code generation pipeline: probe, PlanSearch, DivSampling, Budget Forcing, Lens scoring, the parse check, and Phase 3 repair. Normally invoked indirectly through the proxy's `edit_file`/`write_file` tools, but the HTTP surface is stable for direct use.
+Runs the full V3 code generation pipeline: the first reply, PlanSearch, DivSampling, Budget Forcing, the parse check, and Phase 3 repair. Normally invoked indirectly through the proxy's `edit_file`/`write_file` tools, but the HTTP surface is stable for direct use.
 
 ### POST /v3/generate
 
@@ -298,7 +298,7 @@ Run the V3 pipeline for a file generation task. Streams progress events as SSE.
 }
 ```
 
-A request without `file_path` and `baseline_code` gets HTTP 400. A request needs `first_reply` or `turn`: a request with no `first_reply` and no `turn` gets HTTP 400 with the error `first_reply or turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` is the wall-clock cap the caller applies to this call; when it is a positive number the pipeline plans every phase against it, and otherwise it reads `ATLAS_V3_TIMEOUT`. The proxy always sends the cap it applies. Neither one applies to a request with `first_reply` or `turn`: see `limits`.
+A request without `file_path` and `baseline_code` gets HTTP 400. A request needs `first_reply` or `turn`: a request with no `first_reply` and no `turn` gets HTTP 400 with the error `first_reply or turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` and `ATLAS_V3_TIMEOUT` have no effect on a run: see `limits`.
 
 `stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. With `sandbox_selection` off, the generated candidates are not checked, so the pipeline does not repair or deliver them. Repair uses only the probe or the submitted file, and only when its check failed. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
 
@@ -308,7 +308,7 @@ A request with `first_reply` never gets the old file back. `baseline_code` is th
 
 `turn` is an optional object for a later request of the same client turn, after one or more failed check runs. For example: `{"start_stage": "refinement", "failures": [{"code": "print(totl)\n", "error": "NameError: name 'totl' is not defined"}]}`. `failures` lists the failed attempts of the turn, oldest first. Each failure has the `code` of the attempt and the exact `error` of its check run. V3 keeps no state between requests, so the caller sends all failures each time. The request gets HTTP 400 with a message that starts with `invalid turn: ` in these cases: `turn` is not an object; `turn` or a failure has an unknown key; `start_stage` is missing or is not `pr_cot`, `refinement` or `candidates`; `failures` is missing, empty or not a list; a failure is not an object; `code` or `error` is missing, empty or not a string; or the request also has `first_reply`.
 
-A `turn` request runs no probe, no first-reply exit, no incumbent check, no probe evaluation and no allocation. The task classification runs as usual. `start_stage` selects the stages that run:
+A `turn` request runs no probe, no first-reply exit, no probe evaluation and no allocation. The task classification runs as usual. `start_stage` selects the stages that run:
 
 - `pr_cot`: PR-CoT repairs the `code` of the last failure with its `error`. No other stage makes candidates.
 - `refinement`: the Refinement Loop gets one failing candidate for each failure, oldest first. No other stage makes candidates.
@@ -323,9 +323,9 @@ V3 runs no code, and it sends no request to a sandbox. Its check of a candidate 
 
 V3 makes no self-tests: the `self_tests` stage sends no model call, and its record says `V3 runs no code`. V3 does not compare imports, does not run the agreement check and does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The role check, the structural check and the check of interactive Python still apply, because they run no code. With `sandbox_selection` off, V3 makes no parse check of the generated candidates. The Refinement Loop uses the parse check as its check of each iteration.
 
-V3 does not call the Geometric Lens for a request with `first_reply` or `turn` ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a lens score: the `probe_scored` event has `scored: false` and the verdict `unscored`, the `selected` event has `lens_scored: false`, `energy: null` and `lens_failure: null`, and the lens rejects no candidate. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection. Such a request never returns `lens_unavailable`. A request with no `first_reply` and no `turn` keeps lens scoring as before, and returns `lens_unavailable` when the lens cannot score.
+V3 does not call the Geometric Lens for a request with `first_reply` or `turn` ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a lens score: the `probe_scored` event has `scored: false` and the verdict `unscored`, the `selected` event has `lens_scored: false`, `energy: null` and `lens_failure: null`, and the lens rejects no candidate. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection. Such a request never returns `lens_unavailable`.
 
-A request with `first_reply` or `turn` is a counted request. Three counts bound it in place of a clock, so a slow engine gets the same model calls as a fast engine. `budget_ms` and `ATLAS_V3_TIMEOUT` do not apply to it. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
+A request with `first_reply` or `turn` is a counted request. Three counts bound it, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
 
 - `model_calls`, 0 or more: the model calls that V3 can send. One HTTP request to the chat route of the engine is one model call. Each retry also counts. An embeddings request does not count. Thus a counted request sends at most `model_calls` model calls, 40 by default. The caller's own call for the first reply is not in this number.
 - `candidates`, 1 or more: the candidates of all rounds. With `first_reply`, the supplied reply is candidate 1.
@@ -339,9 +339,8 @@ When no model call is left, the run ends with the best result that it has, and n
 
 **Response (SSE stream):**
 ```
-data: {"stage": "probe", "detail": "Generating probe candidate..."}
-data: {"stage": "probe_scored", "detail": "C(x)=0.72 norm=0.68 G(x)=0.81 (likely_correct)", "data": {"gx_score": 0.81, "gx_available": true, "verdict": "likely_correct"}}
-data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "base_tier": "standard", "gx_escalation": 0, "capped_from": "", "reason": "gated"}}
+data: {"stage": "probe_scored", "detail": "unscored (lens skipped)", "data": {"scored": false, "gx_score": null, "gx_available": false, "verdict": "unscored", "failure": null}}
+data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "base_tier": "standard", "gx_escalation": 0, "capped_from": "", "reason": "the first reply is hard"}}
 data: {"stage": "plansearch", "detail": "Generating 2 plans...", "data": {"plans": 2}}
 data: {"stage": "sandbox_test", "detail": "Testing 3 candidates...", "data": {"candidates": 3}}
 data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420, "energy": 0.34}}
@@ -357,7 +356,7 @@ data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_test
 data: [DONE]
 ```
 
-`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `first_reply` when the caller's `first_reply` left on the first-reply exit (V3 only parses a Python reply first); `no_replacement` when a request with `first_reply` or `turn` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
+`phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `first_reply` when the caller's `first_reply` left on the first-reply exit (V3 only parses a Python reply first); `no_replacement` when a request with `first_reply` or `turn` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
 
 Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels).
 
@@ -371,10 +370,10 @@ The pipeline emits stages as it progresses. Not all stages appear in every run �
 | Phase | Stages |
 |-------|--------|
 | **Setup / classification** | `task_type` (interactive/batch classification of the request) |
-| **Probe (Phase 0)** | `probe`, `probe_light`, `probe_error`, `probe_retry`, `probe_failed`, `smoke_check` (the parse check of a candidate), `interactive_lint`, `probe_scored`, `probe_sandbox`, `probe_pass`, `incumbent` (the caller's `baseline_code` checked as a candidate), `incumbent_holds` (it passed and its record closes, so it is returned unchanged), `probe_evidence` (what the probe's own check showed) |
+| **Probe (Phase 0)** | `smoke_check` (the parse check of a candidate), `interactive_lint`, `probe_scored`, `probe_sandbox`, `probe_pass`, `probe_evidence` (what the probe's own check showed) |
 | **Generation (Phase 1)** | `phase1` (for a counted request, `data.round` is 1 or 2), `phase2` (allocation), `phase2_allocated`, `plansearch`, `plansearch_done`, `plansearch_error`, `divsampling`, `divsampling_done`, `divsampling_error`, `diagnostic_allocation` (k raised for a measurement), `divsampling_stop` (budget spent) |
-| **Testing / selection (Phase 2)** | `sandbox_test`, `sandbox_pass`, `sandbox_fail`, `sandbox_done`, `role_check` (a candidate dropped a top-level name of the caller's file; it fails), `lens_per_step`, `lens_veto`, `structural_veto`, `call_graph_veto`, `retyping_dropped` (candidates that only re-typed the caller's file leave the pool), `selected`, `lens_unscored` (the lens did not score a candidate) |
-| **Repair (Phase 3)** | `phase3`, `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed`, `refinement_skip` (remaining `ATLAS_V3_TIMEOUT` budget cannot afford one iteration — straight to fallback), `call_chain_context`, `fallback_unverified` (no candidate passed; the caller's baseline is kept), `fallback_all_vetoed` (every candidate was vetoed — no code returned), `budget_exhausted`, `budget_no_verified_candidate`, `repair_skip_baseline_ok` |
+| **Testing / selection (Phase 2)** | `sandbox_test`, `sandbox_pass`, `sandbox_fail`, `sandbox_done`, `role_check` (a candidate dropped a top-level name of the caller's file; it fails), `lens_per_step`, `lens_veto`, `structural_veto`, `call_graph_veto`, `selected`, `lens_unscored` (the lens did not score a candidate) |
+| **Repair (Phase 3)** | `phase3`, `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed`, `call_chain_context`, `fallback_unverified` (no candidate passed; the caller's baseline is kept), `fallback_all_vetoed` (every candidate was vetoed — no code returned), `budget_exhausted`, `budget_no_verified_candidate` |
 | **LLM streaming** | `llm_start`, `token`, `reasoning_token`, `llm_end` (one bracketed group per internal LLM call — planner, candidate generation, repair, etc.). `reasoning_token` carries one reasoning delta of the model as `detail`. Only a request with `first_reply` or `turn` gets it. |
 
 </details>

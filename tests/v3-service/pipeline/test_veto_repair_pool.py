@@ -1,14 +1,14 @@
 """D1: a vetoed candidate is a failing candidate.
 
-The lens / structural / call-graph vetoes remove candidates that passed the check
+The structural and call-graph vetoes remove candidates that passed the check
 from selection. Before the fix they left ``passed=True`` on the candidate
 dict, so the phase-3 pool (``not c.get("passed")``) excluded them, selection
 excluded them, and the final energy fallback could return the vetoed
 candidate itself — the exact stub the veto existed to block.
 
 These tests drive the full ``V3PipelineService.run`` orchestration with all
-service adapters faked, reproduce the all-passing-candidates-vetoed scenario,
-and assert:
+service adapters faked, reproduce the all-passing-candidates-vetoed scenario
+with a turn request that starts at the candidates stage, and assert:
   * vetoed candidates are marked (``passed=False`` + ``vetoed_by``) and enter
     phase-3 repair like any failing candidate (PR-CoT sees the veto reason);
   * the energy fallback never returns a vetoed candidate — a non-vetoed
@@ -16,7 +16,6 @@ and assert:
     set returns no code at all.
 """
 
-import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,40 +27,28 @@ sys.path.insert(0, str(PROJECT_ROOT / "services" / "v3-service"))
 
 import adapters
 import pipeline as v3pipeline
-import pool_capture
-import run_steps
 import scoring
 
+# Each stub parses and calls a name that nothing defines: the structural
+# veto removes it.
 STUB_CODES = [
-    "def stub_a():\n    pass\n",
-    "def stub_b():\n    pass\n",
-    "def stub_c():\n    pass\n",
+    "def stub_a():\n    return render_a()\n",
+    "def stub_b():\n    return render_b()\n",
+    "def stub_c():\n    return render_c()\n",
 ]
 # Python that does not parse: the parse check of V3 fails it.
 FAILING_CODE = "def broken(:  # FAILS\n    pass\n"
 REPAIRED_CODE = "def repaired():\n    return 42\n"
 
-# Per-step lens stub: gx_min sits below the calibrated severe band, which
-# must veto any sandbox-passing candidate carrying it.
-VETO_PER_STEP = {
-    "gx_score_min": 0.01,
-    "gx_score_mean": 0.02,
-    "cx_norm_max": 0.5,
-    "first_off_rails_idx": 0,
-    "n_tokens": 10,
-    "thresholds": {"severe": 0.30},
-}
-
 
 class FakeLLM:
-    """Never produces code — forces the probe to fail so phase 1 runs."""
+    """Never produces code, so only PlanSearch adds candidates."""
 
     def __init__(self, progress_callback=None, thinking=False):
         pass
 
     def __call__(self, prompt, temperature, max_tokens, seed, thinking=None):
-        # An unclosed <think> block extracts to no code at all, so the
-        # probe fails every budget tier and phase 1 must run.
+        # An unclosed <think> block extracts to no code at all.
         return "<think>still thinking", 3, 1.0
 
 
@@ -75,7 +62,7 @@ class RecordingPRCoT:
         self.repairs = repairs
         self.calls = []
 
-    def repair(self, problem, code, error, llm_call, task_id):
+    def repair(self, problem, code, error, llm_call, task_id, max_repairs):
         self.calls.append({"code": code, "error": error})
         return SimpleNamespace(repairs=list(self.repairs), total_tokens=7)
 
@@ -85,7 +72,7 @@ class RecordingRefinement:
         self.calls = []
 
     def run(self, problem, failing_candidates, original_constraints,
-            llm_call, sandbox_run, embed_call, task_id):
+            llm_call, sandbox_run, embed_call, task_id, max_iterations):
         self.calls.append(list(failing_candidates))
         return SimpleNamespace(solved=False, total_tokens=0,
                                total_iterations=2, winning_code="")
@@ -97,13 +84,6 @@ def _make_service(monkeypatch, plan_codes, pr_cot):
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
     monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
-    # The stubs that parse get LOW energy, the honest failure HIGH energy —
-    # so an energy-sorted fallback would prefer the vetoed stubs.
-    monkeypatch.setattr(
-        scoring, "score_candidate",
-        lambda code: (9.0, 0.9, False) if "FAILS" in code else (1.0, 0.1, False))
-    monkeypatch.setattr(
-        scoring, "score_candidate_per_step", lambda code: dict(VETO_PER_STEP))
 
     service = v3pipeline.V3PipelineService()
     service.plan_search = SimpleNamespace(
@@ -115,16 +95,18 @@ def _make_service(monkeypatch, plan_codes, pr_cot):
 
 
 def test_all_passing_candidates_vetoed_enters_repair_and_repair_wins(monkeypatch):
-    """Every sandbox-passing candidate is lens-vetoed → phase-3 repair must
+    """Every sandbox-passing candidate is vetoed → phase-3 repair must
     run over the vetoed pool and its verified repair must win."""
     pr_cot = RecordingPRCoT(repairs=[REPAIRED_CODE])
     service = _make_service(monkeypatch, STUB_CODES, pr_cot)
 
-    result = service.run("write a real dashboard", task_id="d1-repair")
+    result = service.run(
+        "write a real dashboard", task_id="d1-repair", file_path="app.py",
+        turn={"start_stage": "candidates", "failures": [{"code": FAILING_CODE, "error": "SyntaxError"}]})
 
     stages = [e["stage"] for e in result["events"]]
     # All three candidates were vetoed...
-    assert stages.count("lens_veto") == 3
+    assert stages.count("structural_veto") == 3
     # ...and the pipeline entered phase-3 repair with all of them in the pool
     # (the veto log's "falling through to phase-3 repair" is now true).
     phase3 = next(e for e in result["events"] if e["stage"] == "phase3")
@@ -132,74 +114,17 @@ def test_all_passing_candidates_vetoed_enters_repair_and_repair_wins(monkeypatch
     # PR-CoT ran against a vetoed candidate and saw the veto reason as error.
     assert pr_cot.calls, "PR-CoT repair never ran on the vetoed pool"
     assert pr_cot.calls[0]["code"] in STUB_CODES
-    assert "lens veto" in pr_cot.calls[0]["error"]
+    assert "structural veto" in pr_cot.calls[0]["error"]
     # The verified repair — not any vetoed stub — is the returned solution.
     assert result["passed"] is True
     assert result["phase_solved"] == "pr_cot"
     assert result["code"] == REPAIRED_CODE
 
 
-def test_repair_capture_carries_observational_lens_evidence(monkeypatch, tmp_path):
-    sink = tmp_path / "pool.jsonl"
-    monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
-    lens = {
-        "energy": 4.0, "energy_norm": 0.4, "energy_calibrated": True,
-        "token_assertion": {"input_tokens": 91, "capacity_tokens": 2112,
-                            "margin_tokens": 312, "max_input_tokens": 1800},
-        "per_step_token_assertion": {
-            "input_tokens": 91, "capacity_tokens": 2112,
-            "margin_tokens": 312, "max_input_tokens": 1800},
-        "per_step": {"n_tokens": 91}, "lens_failure": None,
-    }
-    observed = []
-    real_lens_view = v3pipeline._lens_view
-
-    def observe(code):
-        if code == REPAIRED_CODE:
-            observed.append(code)
-            return dict(lens)
-        return real_lens_view(code)
-
-    monkeypatch.setattr(v3pipeline, "_lens_view", observe)
-    monkeypatch.setattr(run_steps, "_lens_view", observe)
-    service = _make_service(
-        monkeypatch, STUB_CODES, RecordingPRCoT(repairs=[REPAIRED_CODE]))
-
-    result = service.run("write a real dashboard", task_id="d1-repair-capture")
-
-    assert result["phase_solved"] == "pr_cot"
-    assert observed.count(REPAIRED_CODE) == 1
-    records = [json.loads(line) for line in sink.read_text().splitlines()]
-    repair = next(r for r in records
-                  if r.get("type") == "candidate_evaluation"
-                  and r.get("role") == "repair")
-    assert repair["lens"] == lens
-
-
-def test_repair_lens_observation_is_dormant_without_capture(monkeypatch):
-    observed = []
-    real_lens_view = v3pipeline._lens_view
-
-    def observe(code):
-        if code == REPAIRED_CODE:
-            observed.append(code)
-        return real_lens_view(code)
-
-    monkeypatch.setattr(v3pipeline, "_lens_view", observe)
-    monkeypatch.setattr(run_steps, "_lens_view", observe)
-    service = _make_service(
-        monkeypatch, STUB_CODES, RecordingPRCoT(repairs=[REPAIRED_CODE]))
-
-    result = service.run("write a real dashboard", task_id="d1-repair-no-capture")
-
-    assert result["phase_solved"] == "pr_cot"
-    assert REPAIRED_CODE not in observed
-
-
 def test_energy_fallback_returns_no_unverified_candidate(monkeypatch):
     """Repair exhausted and nothing passed: no code is returned at all.
 
-    This used to hand back the honest sandbox failure — the highest-energy
+    This used to hand back the honest sandbox failure — a
     non-vetoed candidate — on the reasoning that it beat a vetoed stub. It
     does not beat the caller's baseline, which is the model's own
     syntax-gated write. Measured across one 28-session run: 0 of 44
@@ -213,10 +138,14 @@ def test_energy_fallback_returns_no_unverified_candidate(monkeypatch):
     service = _make_service(
         monkeypatch, [STUB_CODES[0], STUB_CODES[1], FAILING_CODE], pr_cot)
 
-    result = service.run("write a real dashboard", task_id="d1-fallback-mixed")
+    # 6 repairs: PR-CoT takes 4, so the refinement loop also runs.
+    result = service.run(
+        "write a real dashboard", task_id="d1-fallback-mixed", file_path="app.py",
+        turn={"start_stage": "candidates", "failures": [{"code": FAILING_CODE, "error": "SyntaxError"}]},
+        limits={"repairs": 6})
 
     stages = [e["stage"] for e in result["events"]]
-    assert stages.count("lens_veto") == 2
+    assert stages.count("structural_veto") == 2
     assert result["passed"] is False
     assert not result.get("code"), "an unverified candidate must not be returned"
     assert "fallback_unverified" in stages
@@ -233,10 +162,12 @@ def test_energy_fallback_returns_nothing_when_all_candidates_vetoed(monkeypatch)
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, STUB_CODES, pr_cot)
 
-    result = service.run("write a real dashboard", task_id="d1-fallback-all")
+    result = service.run(
+        "write a real dashboard", task_id="d1-fallback-all", file_path="app.py",
+        turn={"start_stage": "candidates", "failures": [{"code": FAILING_CODE, "error": "SyntaxError"}]})
 
     stages = [e["stage"] for e in result["events"]]
-    assert stages.count("lens_veto") == 3
+    assert stages.count("structural_veto") == 3
     assert "fallback_all_vetoed" in stages
     assert result["passed"] is False
     assert result["code"] == ""
@@ -250,8 +181,6 @@ HTML_TEMPLATE = (
     "</body></html>\n"
 )
 
-NO_VETO_PER_STEP = dict(VETO_PER_STEP, gx_score_min=0.9, gx_score_mean=0.9)
-
 
 def test_structural_veto_is_skipped_for_non_python_targets(monkeypatch):
     """A sandbox-passing HTML template must not be vetoed for 'calls' the
@@ -259,11 +188,10 @@ def test_structural_veto_is_skipped_for_non_python_targets(monkeypatch):
     `rgba(...)` sent a valid template into five minutes of repair)."""
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, [HTML_TEMPLATE], pr_cot)
-    monkeypatch.setattr(
-        scoring, "score_candidate_per_step", lambda code: dict(NO_VETO_PER_STEP))
 
-    result = service.run("write the leaderboard page", task_id="html-veto",
-                         file_path="templates/index.html")
+    result = service.run(
+        "write the leaderboard page", task_id="html-veto", file_path="templates/index.html",
+        turn={"start_stage": "candidates", "failures": [{"code": "<html>", "error": "no table"}]})
 
     stages = [e["stage"] for e in result["events"]]
     assert "structural_veto" not in stages, stages
@@ -278,10 +206,10 @@ def test_structural_veto_still_applies_to_python_targets(monkeypatch):
     unresolved = "def index():\n    return render_template('index.html')\n"
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, [unresolved], pr_cot)
-    monkeypatch.setattr(
-        scoring, "score_candidate_per_step", lambda code: dict(NO_VETO_PER_STEP))
 
-    result = service.run("write the index view", task_id="py-veto", file_path="app.py")
+    result = service.run(
+        "write the index view", task_id="py-veto", file_path="app.py",
+        turn={"start_stage": "candidates", "failures": [{"code": FAILING_CODE, "error": "SyntaxError"}]})
 
     stages = [e["stage"] for e in result["events"]]
     assert "structural_veto" in stages, stages
@@ -302,12 +230,11 @@ def test_call_graph_veto_is_skipped_for_non_python_targets(monkeypatch):
     one. Both must survive now, with no call_graph_veto."""
     pr_cot = RecordingPRCoT(repairs=[])
     service = _make_service(monkeypatch, [PAGE_WITH_SCRIPT, STATIC_PAGE], pr_cot)
-    monkeypatch.setattr(
-        scoring, "score_candidate_per_step", lambda code: dict(NO_VETO_PER_STEP))
 
-    result = service.run("draw on the canvas", task_id="html-cg",
-                         files={"app.py": "def index():\n    return 'ok'\n"},
-                         file_path="templates/index.html")
+    result = service.run(
+        "draw on the canvas", task_id="html-cg",
+        files={"app.py": "def index():\n    return 'ok'\n"}, file_path="templates/index.html",
+        turn={"start_stage": "candidates", "failures": [{"code": "<html>", "error": "no canvas"}]})
 
     stages = [e["stage"] for e in result["events"]]
     assert "call_graph_veto" not in stages, stages
