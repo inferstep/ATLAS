@@ -21,7 +21,7 @@ import symbols
 from candidate_records import (_announce_selection, _record_closes, _select_by_contract,
                                _unscored_lens_fields)
 from stage_telemetry import STAGES
-from vetoes import _call_graph_veto, _fails_a_name_check, _lens_veto, _structural_veto
+from vetoes import _call_graph_veto, _fails_a_name_check, _structural_veto
 from pool_capture import _capture_pool_member
 from candidate_cases import _evaluate_candidate
 
@@ -644,12 +644,11 @@ def _deliver_selected(ctx, selected, winner):
 
 
 def _test_and_select(ctx, run_pool, check_candidate, _task):
-    """Phase one after generation: check the pool, apply the three vetoes
+    """Phase one after generation: check the pool, apply the two vetoes
     and select. Returns the finished run,
     or None when nothing is selectable."""
     emit, files, file_path, smoke_language = ctx.emit, ctx.files, ctx.file_path, ctx.smoke_language
     _, passing = _test_pool(ctx, run_pool, check_candidate, _task)
-    passing = _lens_veto(passing, emit)
     passing = _structural_veto(passing, files, smoke_language, emit)
     passing = _call_graph_veto(passing, files, file_path, smoke_language, emit)
     return _select(ctx, passing)

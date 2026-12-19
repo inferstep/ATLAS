@@ -195,11 +195,9 @@ class LLMAdapter:
     # Counter updates are read-modify-write and run under concurrency.
     _counter_lock = threading.Lock()
 
-    def __init__(self, progress_callback=None, thinking: bool = False,
-                 deadline: Optional[float] = None):
+    def __init__(self, progress_callback=None, thinking: bool = False):
         self.call_count = 0
         self.total_tokens = 0
-        self.total_time_ms = 0.0
         self._progress = progress_callback
         # Request-scoped cancellation. None for callers with no request
         # (bench, CLI): they are never cancelled and must not be affected.
@@ -211,57 +209,8 @@ class LLMAdapter:
         # same meaning as a None cancel_scope: no request (bench, CLI).
         self.request_identity: Optional[RequestIdentity] = None
         self.thinking = thinking
-        # Monotonic wall-clock (time.time()) after which no new generation
-        # may start. None leaves the adapter unbounded, which is what the
-        # bench and any caller without a cap want.
-        self.deadline = deadline
         # HTTP attempts this run may still start. None counts nothing.
         self.calls_left: Optional[int] = None
-
-    # Fallback decode rate (tokens/sec) for sizing the first call, before
-    # this run has observed one. Set below the ~25 tok/s single-stream rate of
-    # a 12B Q4 model at 4 slots on purpose: overestimating the rate asks for
-    # more tokens than the clock can deliver, which is the failure this exists
-    # to prevent.
-    _ASSUMED_TOK_PER_SEC = 20.0
-
-    # Below this many tokens a generation cannot produce anything useful,
-    # so the budget is spent rather than nearly spent.
-    _MIN_USEFUL_TOKENS = 128
-
-    def _observed_tok_per_sec(self) -> float:
-        if self.total_time_ms <= 0 or self.total_tokens <= 0:
-            return self._ASSUMED_TOK_PER_SEC
-        return max(1.0, self.total_tokens / (self.total_time_ms / 1000.0))
-
-    def _budget_max_tokens(self, max_tokens: int) -> int:
-        """Shrink max_tokens to what the remaining clock can actually decode.
-
-        A generation runs until it stops or hits max_tokens, so an 8192-token
-        ceiling at ~25 tok/s is a 327-second call, longer than the whole
-        default 300s budget. Refusing the call is not the answer either: that
-        produces nothing at all. Asking for a length the clock can deliver is.
-
-        Raises BudgetExhausted when even a minimal generation will not fit.
-        """
-        if self.deadline is None:
-            return max_tokens
-        left_s = self.deadline - time.time()
-        # Leave room to read the response and hand back a result.
-        affordable = int((left_s - 5.0) * self._observed_tok_per_sec() * 0.8)
-        if affordable < self._MIN_USEFUL_TOKENS:
-            raise BudgetExhausted(
-                f"{left_s:.0f}s left decodes ~{max(affordable, 0)} tokens at "
-                f"{self._observed_tok_per_sec():.0f} tok/s")
-        return min(max_tokens, affordable)
-
-    @property
-    def avg_call_ms(self) -> float:
-        """Average observed per-call latency (0.0 before the first call).
-        Feeds the refinement loop's one-iteration cost estimate."""
-        if not self.call_count:
-            return 0.0
-        return self.total_time_ms / self.call_count
 
     def _emit(self, stage: str, detail: str = "", **data):
         if self._progress:
@@ -288,7 +237,6 @@ class LLMAdapter:
         # output socket: the handler cancels it the moment the parent goes.
         if self.cancel_scope is not None and self.cancel_scope.cancelled:
             raise Cancelled("request cancelled; refusing to start another generation")
-        max_tokens = self._budget_max_tokens(max_tokens)
         with LLMAdapter._counter_lock:
             self.call_count += 1
             call_no = self.call_count
@@ -324,8 +272,6 @@ class LLMAdapter:
         elapsed_ms = (time.time() - start) * 1000
         completion_tokens = data.get("usage", {}).get("completion_tokens", 0) \
             or data.get("usage", {}).get("total_tokens", 0)
-        with LLMAdapter._counter_lock:
-            self.total_time_ms += elapsed_ms
         self._emit("llm_end", f"{completion_tokens} tok · {elapsed_ms:.0f}ms",
                    call=call_no, tokens=completion_tokens,
                    elapsed_ms=int(elapsed_ms))

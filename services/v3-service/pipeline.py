@@ -28,7 +28,7 @@ import parse_check
 import scoring
 from stage_telemetry import _progress_emitter, _resolve_telemetry_dir, _summarize_phases, stage_switches
 from candidate_records import (_candidate_lens_payload, _ensure_delivered_evidence,
-                               _note_lens, _task_identity, _unscored_lens_fields)
+                               _task_identity, _unscored_lens_fields)
 from pool_capture import _PoolCapture
 from candidate_cases import _evaluate_candidate
 from run_steps import (DEFAULT_WORKING_DIR, ROUND_CANDIDATES, START_LIMITS, TURN_SKIPS, _CandidateVerifier, _RunContext,
@@ -46,7 +46,7 @@ from run_steps import (DEFAULT_WORKING_DIR, ROUND_CANDIDATES, START_LIMITS, TURN
 # small O_APPEND write.
 _SUMMARY_LOCK = threading.Lock()
 
-_VETO_STAGES = frozenset(("lens_veto", "structural_veto", "call_graph_veto"))
+_VETO_STAGES = frozenset(("structural_veto", "call_graph_veto"))
 
 DIVERSITY_TEMPERATURE = 0.8
 
@@ -116,7 +116,6 @@ class V3PipelineService:
             cancel_scope=None,
             trace_request_id: str = "",
             v3_invocation_id: str = "",
-            budget_ms: Optional[float] = None,
             stages: Optional[Dict[str, bool]] = None,
             first_reply: Optional[Dict[str, Any]] = None,
             turn: Optional[Dict[str, Any]] = None, limits: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
@@ -138,7 +137,6 @@ class V3PipelineService:
                 candidate: every replacement must keep its top-level names,
                 and a run that ends on no code or on these bytes returns
                 phase_solved "no_replacement".
-            budget_ms: Not used.
             stages: The stage switches: stage name to True (on) or False
                 (off), as stage_telemetry.stage_switches reads them. A
                 stage not named is on. With switches, the run also streams
@@ -465,7 +463,6 @@ class V3PipelineService:
                             role="generated", index=candidates[-1]["index"],
                             code=code, phase="plansearch_scored",
                             lens=_candidate_lens_payload(candidates[-1]))
-                        _note_lens(emit, candidates[-1], "plansearch")
                 result["total_tokens"] += ps_result.total_tokens
                 emit("plansearch_done",
                      f"{len(ps_result.candidates)} candidates from PlanSearch",
@@ -487,8 +484,6 @@ class V3PipelineService:
                 emit("plansearch_error", str(e)[:200],
                      kind="infrastructure",
                      infrastructure_failures=len(getattr(e, "failures", ())))
-            except scoring.LensUnavailable:
-                raise
             except Exception as e:
                 emit("plansearch_error", str(e)[:200], kind="stage")
 
@@ -542,10 +537,7 @@ class V3PipelineService:
                     role="generated", index=candidates[-1]["index"],
                     code=code, phase="divsampling_scored",
                     lens=_candidate_lens_payload(candidates[-1]))
-                _note_lens(emit, candidates[-1], "divsampling")
             result["total_tokens"] += tokens
-        except scoring.LensUnavailable:
-            raise
         except Exception as e:
             emit("divsampling_error", str(e)[:200])
 
@@ -603,8 +595,6 @@ class V3PipelineService:
                         result["events"] = events
                         return result
                 emit("pr_cot_failed", "PR-CoT repair did not produce passing code")
-            except scoring.LensUnavailable:
-                raise
             except Exception as e:
                 emit("pr_cot_error", str(e)[:200])
         return None
@@ -690,8 +680,6 @@ class V3PipelineService:
                     return result
                 emit("refinement_verify_failed", (stderr or "")[:200])
             emit("refinement_failed", f"Exhausted {ref_result.total_iterations} iterations")
-        except scoring.LensUnavailable:
-            raise
         except Exception as e:
             emit("refinement_error", str(e)[:200])
         return None

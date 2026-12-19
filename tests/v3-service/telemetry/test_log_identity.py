@@ -188,9 +188,9 @@ def test_identity_binding_does_not_touch_generation_inputs():
     import adapters
     llm = adapters.LLMAdapter()
     llm.request_identity = adapters.RequestIdentity("req-A", "inv-A")
-    before = (llm.thinking, llm.deadline, llm.call_count, llm.total_tokens)
+    before = (llm.thinking, llm.call_count, llm.total_tokens)
     SL.bind_identity("req-A", "inv-A")
-    after = (llm.thinking, llm.deadline, llm.call_count, llm.total_tokens)
+    after = (llm.thinking, llm.call_count, llm.total_tokens)
     assert before == after
     # And the wire identity is the adapter's, never the ContextVar's.
     SL.bind_identity("req-DIFFERENT", "inv-DIFFERENT")

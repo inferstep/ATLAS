@@ -184,10 +184,8 @@ This table lists only vars unique to the V3 service.
 | `ATLAS_V3_TELEMETRY_DIR` | `/data/telemetry` | Container-side directory for live-pipeline stage telemetry: the same per-stage `*.jsonl` files the bench runner writes (`plan_search_events.jsonl`, `pr_cot_events.jsonl`, …) plus one `pipeline_summary.jsonl` line per task (task id, phases run with outcome and duration, stage records, veto events, final `phase_solved`). Compose mounts the `v3-telemetry` named volume at the default path so lines survive container restarts. Set `0`/`off`/`none` to disable. Fail-soft: an unwritable directory disables telemetry and never affects generation. |
 | `ATLAS_V3_MAX_INFLIGHT` | `ATLAS_PARALLEL_SLOTS`, else `PARALLEL_SLOTS`, else `4` | How many generations may be in flight against llama-server at once. `1` runs them one at a time. Compose and the K3s template give V3 the same slot count as llama-server. `docker-compose.yml` does not forward this setting itself, so setting it in `.env` does nothing. |
 | `ATLAS_V3_CAPTURE_POOL` | unset (off) | For benchmarks. Absolute path of an append-only JSONL file that records each candidate and its evaluation. `services/v3-service/pool_capture.py` describes the records. |
-| `ATLAS_LENS_SCORING_CAPACITY_TOKENS` | unset (off) | For a frozen diagnostic. The qualified embedding capacity, in tokens. With this and the margin set, V3 counts each candidate's tokens before the lens scores it, and a candidate over capacity minus margin stays unscored. Set both or neither: one alone, or a bad value, leaves every candidate unscored. |
-| `ATLAS_LENS_SCORING_MARGIN_TOKENS` | unset (off) | The safety margin taken off that capacity. It must be smaller than the capacity. |
 
-Compose does not pass these four to V3, so a value in `.env` does not reach it. They apply to a service run by hand, or through a compose override.
+Compose does not pass these two to V3, so a value in `.env` does not reach it. They apply to a service run by hand, or through a compose override.
 
 ### Internal Constants
 

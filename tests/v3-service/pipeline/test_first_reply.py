@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 import adapters
-import scoring
 import symbols
 from stage_telemetry import STAGES
 import test_stage_switches
@@ -36,7 +35,7 @@ REAL_STRUCTURAL_SCORE = symbols.structural_score
 @pytest.fixture
 def recorded(flow, monkeypatch):
     """The flow fixture, with each engine request recorded, the embeddings
-    route included, and each lens call counted as (function, code)."""
+    route included."""
     chat = FakeEngine.do_POST
 
     def record_every_route(handler):
@@ -45,15 +44,6 @@ def recorded(flow, monkeypatch):
         chat(handler)
 
     monkeypatch.setattr(FakeEngine, "do_POST", record_every_route)
-    flow.lens_calls = []
-    for name in ("score_candidate", "score_candidate_combined", "score_candidate_per_step"):
-        fake = getattr(scoring, name)
-
-        def counted(code, name=name, fake=fake):
-            flow.lens_calls.append((name, code))
-            return fake(code)
-
-        monkeypatch.setattr(scoring, name, counted)
     return flow
 
 
@@ -91,7 +81,6 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
     assert reply == f"```\n{first_reply['code']}```"
     assert caller_requests == 2
     assert FakeEngine.requests[caller_requests:] == []
-    assert recorded.lens_calls == []
     assert response["code"] == first_reply["code"]
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
@@ -179,7 +168,6 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
     assert "self_tests" not in engine_stages
     assert response["passed"] is True
     # V3 does not call the lens for a request with first_reply.
-    assert recorded.lens_calls == []
     # The supplied code is candidate 1: index 0 of the pool. No candidate has a score,
     # so the lowest index is selected, and the response gives the supplied code.
     [selected] = [event for kind, event in frames if kind == "progress" and event["stage"] == "selected"]
@@ -221,7 +209,6 @@ def test_a_bad_first_reply_is_refused(recorded, first_reply):
     assert refused.value.code == 400
     assert "invalid first_reply" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
-    assert recorded.lens_calls == []
 
 
 def test_a_request_with_no_first_reply_and_no_turn_is_refused(recorded):
@@ -235,7 +222,6 @@ def test_a_request_with_no_first_reply_and_no_turn_is_refused(recorded):
     assert refused.value.code == 400
     assert json.loads(refused.value.read()) == {"error": "first_reply or turn required"}
     assert FakeEngine.requests == []
-    assert recorded.lens_calls == []
 
 
 def allocated_k(frames):

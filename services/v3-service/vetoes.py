@@ -1,96 +1,11 @@
-"""The three vetoes that can reject a candidate the sandbox passed: the Lens
-veto (a generation pattern collapsed toward a stub), the structural veto (a
-direct call that resolves to nothing) and the call-graph veto (a cross-file
-call that resolves to no in-scope definition). Each takes the passing
-candidates and returns the ones it keeps; a vetoed one is marked failing."""
+"""The two vetoes that can reject a candidate the sandbox passed: the
+structural veto (a direct call that resolves to nothing) and the call-graph
+veto (a cross-file call that resolves to no in-scope definition). Each takes
+the passing candidates and returns the ones it keeps; a vetoed one is marked
+failing."""
 
 import symbols
 from candidate_records import _who
-
-def _lens_verdict(per_step):
-    """Whether one candidate's per-step Lens scores fall below the model's
-    severe band. Returns (vetoed, the score read, the band it is read
-    against)."""
-    # Vetoes read the MEAN, not the MIN.
-    #
-    # gx_score_min is a minimum over every token, so it falls with
-    # length whatever the content (one repeated function: 0.468 at 20
-    # tokens, 0.305 at 305), and it cannot separate: real code 0.325, a
-    # repetition loop 0.320 and stub spam 0.286 sit together.
-    #
-    # gx_score_mean holds across the same 15x length change (0.577 to
-    # 0.517) and does separate: real code 0.594, repetition 0.485, stub
-    # spam 0.467. Clean live scores range 0.547-0.651, so severe_mean at
-    # 0.52 sits below every clean sample and above both pathologies.
-    gx_mean = per_step.get("gx_score_mean")
-    gx_min = per_step.get("gx_score_min")
-    thresholds = per_step.get("thresholds") or {}
-    severe_mean = thresholds.get("severe_mean")
-    severe = thresholds.get("severe")
-    if (gx_mean is not None
-            and isinstance(severe_mean, (int, float))):
-        vetoed_now = gx_mean < severe_mean
-        gx_min, severe = gx_mean, severe_mean
-    else:
-        # Artifacts predating severe_mean keep the old check.
-        vetoed_now = (gx_min is not None
-                      and isinstance(severe, (int, float))
-                      and gx_min < severe)
-    return vetoed_now, gx_min, severe
-
-
-def _lens_veto(passing, emit):
-    """PC-207: a sandbox-passing candidate whose generation pattern the Lens
-    reads as collapsed toward a stub is vetoed: marked failing, with the
-    reason as its stderr. Returns the candidates it keeps."""
-    # ===== LENS VETO =====
-    # Hard-reject sandbox-passing candidates whose lens score sits below
-    # THIS model's calibrated severe band (the per-step mean when the
-    # artifact declares severe_mean, else the min). Sandbox is an ORM
-    # (does it execute?), lens is a PRM (is the generation pattern
-    # collapsing into a stub?): they answer different questions, and a
-    # stub page can pass the sandbox. Without this filter, V3 returns
-    # passed=True for it and the proxy nudges the agent to done.
-    #
-    # Language-agnostic by construction: the lens runs on the model's
-    # residual stream; gx values don't depend on whether the file
-    # being scored is HTML, Python, Rust, or Java.
-    if passing:
-        kept, vetoed = [], []
-        for c in passing:
-            per_step = c.get("per_step") or {}
-            vetoed_now, gx_min, severe = _lens_verdict(per_step)
-            if vetoed_now:
-                # A vetoed candidate is a failing candidate: mark it so
-                # the phase-3 pool (`not c.get("passed")`) picks it up
-                # and the energy fallback can never return it. The veto
-                # reason replaces the (empty) passing-run stderr so
-                # repair sees WHY it was rejected.
-                c["passed"] = False
-                c["vetoed_by"] = "lens"
-                c["stderr"] = (
-                    f"lens veto: gx_min={gx_min:.3f} below the severe "
-                    f"threshold {severe:.3f} — generation pattern "
-                    f"collapsed toward a stub; the code executes but "
-                    f"likely does not implement the task")
-                vetoed.append(c)
-                emit("lens_veto",
-                     f"{_who(c)} sandbox-passed but lens-vetoed "
-                     f"(gx_min={gx_min:.3f} < {severe:.3f}) — likely a stub",
-                     index=c["index"], gx_score_min=gx_min,
-                     first_off_rails_idx=per_step.get("first_off_rails_idx", -1))
-            else:
-                kept.append(c)
-        if vetoed:
-            print(
-                f"  [lens] vetoed {len(vetoed)}/{len(passing)} sandbox-passing "
-                f"candidates using per-model severe thresholds — falling "
-                f"{'through to phase-3 repair' if not kept else 'back to remaining %d' % len(kept)}",
-                flush=True,
-            )
-        passing = kept
-    return passing
-
 
 def _fails_a_name_check(code, files, file_path, smoke_language):
     """True when the structural veto or the call-graph veto would refuse this
