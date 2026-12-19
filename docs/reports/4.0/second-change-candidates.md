@@ -266,3 +266,55 @@ python3 -B $P choose --folder "$PRIVATE"      # in the V3 image
 python3 -B $P grade --folder "$PRIVATE" --suite "$SUITE"
 python3 -B $P score --folder "$PRIVATE" $INPUTS
 ```
+
+## Counts before the first scored call
+
+Added on 2026-12-19 (UTC), before the first scored call. The program is the program of the first commit of this test, with the SHA-256 `2ebc7db6d541eb54fb9cfc30d70dee39c074d758df5cf5bec55f603030822aac`.
+All six input hashes agreed. `select`, `rebuild` and `control` ran on the development server. They sent no engine request. No rule changed.
+
+### Requests that `select` found
+
+| Stored test | Kind of task | Arm | Runs | First change | Not good after it | Requests | Tasks |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check | 24 first tasks | a | 72 | 70 | 47 | 22 | 15 |
+| Level 1 check | 24 first tasks | b | 72 | 70 | 47 | 18 | 12 |
+| Masking test | 24 first tasks | a | 72 | 72 | 63 | 27 | 7 |
+| Masking test | 24 first tasks | b | 72 | 72 | 63 | 29 | 7 |
+| Masking test | 24 first tasks | c | 72 | 71 | 62 | 25 | 6 |
+| Count on the 12 new tasks | 12 new tasks | b | 36 | 36 | 36 | 32 | 12 |
+
+- 24 first tasks: 121 requests on 16 tasks. 105 of them come after the first message only.
+- 12 new tasks: 32 requests on 12 tasks. 13 of them come after the first message only.
+- All 153 requests are different. These are the counts that the page expected, so no difference needs an explanation.
+- The SHA-256 of the manifest is `1379af933fad8d73bae8a79e0afff4a4286a399ee1fd2a1865d6533a560edbdd`.
+
+### What `rebuild` did
+
+| Kind of task | Change made | Edit does not fit | Refused path | Shell command | Shell command at the time limit | Other tool |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 first tasks | 121 | 0 | 0 | 537 | 0 | 603 |
+| 12 new tasks | 32 | 0 | 0 | 126 | 0 | 196 |
+
+Each rebuilt folder has exactly one change before the second change: the first change. No rebuilt folder holds a link.
+
+### Result of `control`
+
+| Kind of task | Arm | Requests | Agrees | Check differs | Met differs | Grader error | Edit does not fit |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 first tasks | a | 49 | 47 | 0 | 0 | 0 | 2 |
+| 24 first tasks | b | 47 | 45 | 0 | 0 | 0 | 2 |
+| 24 first tasks | c | 25 | 24 | 0 | 0 | 0 | 1 |
+| 12 new tasks | b | 32 | 30 | 0 | 0 | 0 | 2 |
+
+- No request had no change, a refused path or a reply at the output limit.
+- 24 first tasks: 5 of 121 requests are not decided. 12 new tasks: 2 of 32. Both are fewer than 1 in 10, so both kinds get scored calls.
+- The scored calls are for 116 requests on the first tasks and 30 on the new tasks: 438 calls, and the 2 proof calls.
+- In each of the 7 requests that are not decided, the stored edit of the second change does not fit the rebuilt folder.
+  The cause is not known. The edit possibly did not fit in the stored run either, or the rebuilt folder differs from the stored folder.
+  The rule puts these requests apart, so this page makes no correction of the rebuild.
+- The SHA-256 of the control file is `45c067c3b03d3f8591399fb0e4b6c160f4ae30367db1c0f8d73b21251c4fbc84`.
+
+### Seed scan
+
+On 2026-12-19 at 09:29:56 UTC, a scan of the development server read 297 `runs.jsonl` files.
+None of them holds a run with one of the seeds 1273001, 1273002, 1273003 or 1273999.
