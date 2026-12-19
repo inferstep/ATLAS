@@ -569,9 +569,9 @@ atlas    # prints the endpoint state and the command list
 
 ## 方式 3：K3s
 
-支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。此方式处于预览阶段。CI 渲染模板，安装 K3s 和 Helm，并检查节点是否处于 Ready 状态。测试不涵盖 GPU Operator 或 ATLAS 在集群上的部署。
+支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。此方式处于预览阶段。K3s 预览版部署引擎、lens、V3 服务和端点。CI 渲染模板，安装 K3s 和 Helm，并检查节点是否处于 Ready 状态。然后 CI 用一个假引擎部署端点，并通过端点的 NodePort 测试客户端密钥检查。测试不涵盖 GPU Operator 或在 GPU 上部署引擎。
 
-> **网络暴露。** 此方式将三个服务以 NodePort 发布（默认 `32735`、`31144`、`30070`）。K3s 还没有端点。NodePort 会在节点的每个网络地址上应答，而不仅是 `127.0.0.1`，因此同一网络上的其他机器可以访问这些服务。K3s 模板不挂载服务令牌，因此在此方式下没有任何服务检查令牌。请仅在可信网络上使用此方式，或用主机防火墙对其他机器关闭这些端口。Docker Compose 方式会把每个发布的端口绑定到 `127.0.0.1`。
+> **网络暴露。** 此方式将三个服务和端点以 NodePort 发布（默认 `32735`、`31144`、`30070`，端点为 `30080`）。NodePort 会在节点的每个网络地址上应答，而不仅是 `127.0.0.1`，因此同一网络上的其他机器可以访问这些服务。端点检查客户端密钥，服务检查服务令牌。请仅在可信网络上使用此方式，或用主机防火墙对其他机器关闭这些端口。Docker Compose 方式会把每个发布的端口绑定到 `127.0.0.1`。
 
 ### 额外前置要求
 
@@ -599,10 +599,19 @@ sudo scripts/install/install.sh
 1. 检查前置要求（NVIDIA 驱动、GPU 显存、系统内存）
 2. 如果 K3s 尚未运行则安装
 3. 通过 Helm 安装 NVIDIA GPU Operator（如果 GPU 对集群不可见）
-4. 构建容器镜像并导入 K3s containerd
-5. 通过 envsubst 从 `atlas.conf` 生成清单文件
-6. 部署到 `atlas` 命名空间，并删除 3.x 的 atlas-proxy 和 sandbox 的旧 Deployment 与 Service
-7. 等待所有服务变为健康状态
+4. 创建含有客户端密钥（`endpoint-key`）和服务令牌（`service-token`）的 Secret `atlas-secrets`。已有的 Secret 只添加缺少的密钥
+5. 构建容器镜像并导入 K3s containerd
+6. 创建端点的会话文件夹 `$ATLAS_DATA_DIR/endpoint`
+7. 通过 envsubst 从 `atlas.conf` 生成清单文件
+8. 删除 3.x 的 atlas-proxy 和 sandbox 的旧 Deployment 与 Service，然后部署到 `atlas` 命名空间。端点使用它们的节点端口 `30080`
+9. 等待所有服务变为健康状态
+
+最后，安装程序会打印端点的基础 URL，以及打印客户端密钥的命令。请把两者都填入你的编码客户端：
+
+```bash
+# Base URL: http://<node address>:30080/v1
+kubectl get secret atlas-secrets -n atlas -o jsonpath='{.data.endpoint-key}' | base64 -d
+```
 
 ### 手动部署
 
@@ -619,26 +628,38 @@ scripts/install/build-containers.sh
 # 3. Generate manifests from atlas.conf
 scripts/install/generate-manifests.sh
 
-# 4. Deploy
-kubectl apply -n atlas -f manifests/
+# 4. On a new install, make the namespace, the Secret with the client key and the service token,
+#    and the session folder of the endpoint ($ATLAS_DATA_DIR/endpoint)
+kubectl create namespace atlas
+( umask 077; keys=$(mktemp -d)
+  openssl rand -hex 32 > "$keys/endpoint-key"
+  openssl rand -hex 32 > "$keys/service-token"
+  kubectl create secret generic atlas-secrets -n atlas \
+    --from-file="$keys/endpoint-key" --from-file="$keys/service-token"
+  rm -rf "$keys" )
+sudo install -d -o 1001 -g 1001 -m 0700 /opt/atlas/data/endpoint
 
-# 5. Remove the 3.x services of an earlier install, if any
+# 5. Remove the 3.x services of an earlier install, if any. The endpoint takes their node port 30080.
 kubectl delete -n atlas deployment,service atlas-proxy sandbox --ignore-not-found
 
-# 6. Verify
+# 6. Deploy
+kubectl apply -n atlas -f manifests/
+
+# 7. Verify
 scripts/install/verify-install.sh
 ```
 
 ### K3s 专属配置
 
-K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、lens 和 V3 的 HTTP 契约与流水线行为和 Docker Compose 完全一致，仅部署接线不同：
+K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、lens、V3 和端点的 HTTP 契约与流水线行为和 Docker Compose 完全一致，仅部署接线不同。每个 Pod 从 Secret `atlas-secrets` 读取密钥：
 
 | 配置项 | Docker Compose | K3s |
 |---------|---------------|-----|
 | 配置文件 | `.env` | `atlas.conf` |
-| 服务暴露方式 | 主机端口（`8090`、`8080`、`8099`、`8070`） | NodePort（`32735`、`31144`、`30070`）。还没有端点 |
+| 服务暴露方式 | 主机端口（`8090`、`8080`、`8099`、`8070`） | NodePort（`32735`、`31144`、`30070`，端点为 `30080`） |
 | 模型文件 | 绑定挂载（`ATLAS_MODELS_DIR` → `/models:ro`） | GPU 节点上的 `hostPath`（`ATLAS_MODELS_DIR`，`Directory`，只读） |
-| 有状态存储 | 命名卷（`v3-telemetry`、`endpoint-data`） | 无 |
+| 有状态存储 | 命名卷（`v3-telemetry`、`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
+| 密钥 | `secrets/` 中的文件 | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 分配 | `deploy.resources.reservations.devices`（nvidia） | `resources.limits.nvidia.com/gpu: 1`（需要 GPU Operator 或设备插件） |
 
 模型与运行时参数（`ATLAS_MAIN_MODEL`、`ATLAS_CONTEXT_LENGTH`、`ATLAS_PARALLEL_SLOTS`、`ATLAS_FLASH_ATTENTION`、KV 缓存量化、用于 lens 评分路径的 `--embeddings`）在两种模式下读取相同的环境变量 —— 参见 `atlas.conf.example` 与 `.env.example`。

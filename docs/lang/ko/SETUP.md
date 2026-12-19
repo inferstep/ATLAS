@@ -570,9 +570,9 @@ atlas    # prints the endpoint state and the command list
 
 ## 방법 3: K3s
 
-GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 이 방법은 프리뷰 단계입니다. CI에서 템플릿을 렌더링하고 K3s와 Helm을 설치한 다음 노드가 Ready 상태인지 확인합니다. GPU Operator와 클러스터에 ATLAS를 배포하는 과정은 테스트 범위에서 제외됩니다.
+GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 이 방법은 프리뷰 단계입니다. K3s 프리뷰는 엔진, 렌즈, V3 서비스, 엔드포인트를 배포합니다. CI에서 템플릿을 렌더링하고 K3s와 Helm을 설치한 다음 노드가 Ready 상태인지 확인합니다. 그다음 CI는 가짜 엔진으로 엔드포인트를 배포하고, 엔드포인트 NodePort를 통해 클라이언트 키 확인을 테스트합니다. GPU Operator와 GPU에서 엔진을 배포하는 과정은 테스트 범위에서 제외됩니다.
 
-> **네트워크 노출.** 이 방법은 세 서비스를 NodePort로 게시합니다(기본값 `32735`, `31144`, `30070`). K3s에는 아직 엔드포인트가 없습니다. NodePort는 `127.0.0.1`뿐 아니라 노드의 모든 네트워크 주소에서 응답하므로, 같은 네트워크의 다른 머신이 서비스에 접근할 수 있습니다. K3s 템플릿은 서비스 토큰을 마운트하지 않으므로, 이 방법에서는 어떤 서비스도 토큰을 확인하지 않습니다. 이 방법은 신뢰할 수 있는 네트워크에서만 사용하거나, 호스트 방화벽으로 이 포트들을 다른 머신에 대해 닫으세요. Docker Compose 방법은 게시하는 모든 포트를 `127.0.0.1`에 바인딩합니다.
+> **네트워크 노출.** 이 방법은 세 서비스와 엔드포인트를 NodePort로 게시합니다(기본값 `32735`, `31144`, `30070`, 엔드포인트는 `30080`). NodePort는 `127.0.0.1`뿐 아니라 노드의 모든 네트워크 주소에서 응답하므로, 같은 네트워크의 다른 머신이 서비스에 접근할 수 있습니다. 엔드포인트는 클라이언트 키를 확인하고, 서비스는 서비스 토큰을 확인합니다. 이 방법은 신뢰할 수 있는 네트워크에서만 사용하거나, 호스트 방화벽으로 이 포트들을 다른 머신에 대해 닫으세요. Docker Compose 방법은 게시하는 모든 포트를 `127.0.0.1`에 바인딩합니다.
 
 ### 추가 사전 요구 사항
 
@@ -600,10 +600,19 @@ sudo scripts/install/install.sh
 1. 사전 요구 사항 확인 (NVIDIA 드라이버, GPU VRAM, 시스템 RAM)
 2. K3s가 실행 중이 아니면 설치
 3. GPU가 클러스터에 보이지 않으면 Helm을 통해 NVIDIA GPU Operator 설치
-4. 컨테이너 이미지를 빌드하고 K3s containerd로 가져오기
-5. `atlas.conf`에서 envsubst를 통해 매니페스트 생성
-6. `atlas` 네임스페이스에 배포하고, 3.x의 atlas-proxy와 sandbox의 이전 Deployment와 Service를 삭제
-7. 모든 서비스가 healthy가 될 때까지 대기
+4. 클라이언트 키(`endpoint-key`)와 서비스 토큰(`service-token`)을 가진 Secret `atlas-secrets` 만들기. 기존 Secret에는 없는 키만 추가
+5. 컨테이너 이미지를 빌드하고 K3s containerd로 가져오기
+6. 엔드포인트의 세션 폴더 `$ATLAS_DATA_DIR/endpoint` 만들기
+7. `atlas.conf`에서 envsubst를 통해 매니페스트 생성
+8. 3.x의 atlas-proxy와 sandbox의 이전 Deployment와 Service를 삭제하고 `atlas` 네임스페이스에 배포. 엔드포인트는 그 노드 포트 `30080`을 사용합니다
+9. 모든 서비스가 healthy가 될 때까지 대기
+
+마지막에 설치 프로그램은 엔드포인트의 기본 URL과 클라이언트 키를 출력하는 명령을 보여 줍니다. 둘 다 코딩 클라이언트에 설정하세요:
+
+```bash
+# Base URL: http://<node address>:30080/v1
+kubectl get secret atlas-secrets -n atlas -o jsonpath='{.data.endpoint-key}' | base64 -d
+```
 
 ### 수동 배포
 
@@ -620,26 +629,38 @@ scripts/install/build-containers.sh
 # 3. Generate manifests from atlas.conf
 scripts/install/generate-manifests.sh
 
-# 4. Deploy
-kubectl apply -n atlas -f manifests/
+# 4. On a new install, make the namespace, the Secret with the client key and the service token,
+#    and the session folder of the endpoint ($ATLAS_DATA_DIR/endpoint)
+kubectl create namespace atlas
+( umask 077; keys=$(mktemp -d)
+  openssl rand -hex 32 > "$keys/endpoint-key"
+  openssl rand -hex 32 > "$keys/service-token"
+  kubectl create secret generic atlas-secrets -n atlas \
+    --from-file="$keys/endpoint-key" --from-file="$keys/service-token"
+  rm -rf "$keys" )
+sudo install -d -o 1001 -g 1001 -m 0700 /opt/atlas/data/endpoint
 
-# 5. Remove the 3.x services of an earlier install, if any
+# 5. Remove the 3.x services of an earlier install, if any. The endpoint takes their node port 30080.
 kubectl delete -n atlas deployment,service atlas-proxy sandbox --ignore-not-found
 
-# 6. Verify
+# 6. Deploy
+kubectl apply -n atlas -f manifests/
+
+# 7. Verify
 scripts/install/verify-install.sh
 ```
 
 ### K3s 전용 설정
 
-K3s는 설정에 `.env`가 아닌 `atlas.conf`를 사용합니다. 엔진, 렌즈, V3의 HTTP 계약과 파이프라인 동작은 Docker Compose와 동일하며, 배포 배관만 다릅니다:
+K3s는 설정에 `.env`가 아닌 `atlas.conf`를 사용합니다. 엔진, 렌즈, V3, 엔드포인트의 HTTP 계약과 파이프라인 동작은 Docker Compose와 동일하며, 배포 배관만 다릅니다. 각 파드는 Secret `atlas-secrets`에서 키를 읽습니다:
 
 | 설정 항목 | Docker Compose | K3s |
 |---------|---------------|-----|
 | 설정 파일 | `.env` | `atlas.conf` |
-| 서비스 노출 | 호스트 포트 (`8090`, `8080`, `8099`, `8070`) | NodePorts (`32735`, `31144`, `30070`). 엔드포인트는 아직 없습니다 |
+| 서비스 노출 | 호스트 포트 (`8090`, `8080`, `8099`, `8070`) | NodePorts (`32735`, `31144`, `30070`, 엔드포인트는 `30080`) |
 | 모델 파일 | 바인드 마운트 (`ATLAS_MODELS_DIR` → `/models:ro`) | GPU 노드의 `hostPath` (`ATLAS_MODELS_DIR`, `Directory`, 읽기 전용) |
-| 상태 저장 스토리지 | 명명된 볼륨 (`v3-telemetry`, `endpoint-data`) | 없음 |
+| 상태 저장 스토리지 | 명명된 볼륨 (`v3-telemetry`, `endpoint-data`) | 엔드포인트의 세션 폴더 (`hostPath`, `ATLAS_DATA_DIR/endpoint`) |
+| 키 | `secrets/`의 파일 | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU 할당 | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (GPU Operator 또는 디바이스 플러그인 필요) |
 
 모델·런타임 파라미터(`ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_FLASH_ATTENTION`, KV 캐시 양자화, 렌즈 스코어링 경로용 `--embeddings`)는 두 모드 모두 동일한 환경 변수에서 읽습니다 — `atlas.conf.example`과 `.env.example`을 참고하세요.

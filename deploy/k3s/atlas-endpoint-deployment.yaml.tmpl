@@ -1,0 +1,96 @@
+# atlas-endpoint: the OpenAI Chat Completions endpoint between a coding
+# client and the model. It checks the client key (the item endpoint-key of
+# the Secret atlas-secrets) and sends the service token to llama-server.
+# It keeps its sessions in ${ATLAS_DATA_DIR}/endpoint on the node.
+# install.sh makes the Secret and that folder before it applies this file.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atlas-endpoint
+  namespace: ${ATLAS_NAMESPACE}
+  labels: {app: atlas-endpoint}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: atlas-endpoint}
+  template:
+    metadata:
+      labels: {app: atlas-endpoint}
+    spec:
+      # The user of the image. install.sh gives the session folder to this user.
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1001
+        runAsNonRoot: true
+      containers:
+      - name: endpoint
+        image: ghcr.io/${ATLAS_GHCR_OWNER}/atlas-proxy:${ATLAS_IMAGE_TAG}
+        imagePullPolicy: IfNotPresent
+        command: ["atlas-endpoint"]
+        ports:
+        - containerPort: ${ATLAS_PROXY_PORT}
+          name: http
+        env:
+        # The endpoint keeps its sessions in $HOME/.local/share/atlas/sessions.
+        - {name: HOME,                    value: "/data/endpoint"}
+        - {name: ATLAS_PROXY_HOST,        value: "0.0.0.0"}
+        - {name: ATLAS_PROXY_PORT,        value: "${ATLAS_PROXY_PORT}"}
+        - {name: ATLAS_INFERENCE_URL,     value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
+        - {name: ATLAS_ENDPOINT_KEY_FILE, value: "/run/atlas-secrets/endpoint-key"}
+        - {name: ATLAS_PARALLEL_SLOTS,    value: "${ATLAS_PARALLEL_SLOTS}"}
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/atlas-secrets
+          readOnly: true
+        - name: data
+          mountPath: /data/endpoint
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: ${ATLAS_PROXY_PORT}
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: ${ATLAS_PROXY_PORT}
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        resources:
+          requests:
+            cpu: ${ATLAS_SERVICE_CPU_REQUEST}
+            memory: ${ATLAS_SERVICE_MEMORY_REQUEST}
+          limits:
+            cpu: ${ATLAS_SERVICE_CPU_LIMIT}
+            memory: ${ATLAS_SERVICE_MEMORY_LIMIT}
+      volumes:
+      # The endpoint reads the service token from the default path of
+      # ATLAS_SERVICE_TOKEN_FILE and sends it to llama-server.
+      - name: secrets
+        secret:
+          secretName: atlas-secrets
+          items:
+          - {key: endpoint-key,  path: endpoint-key}
+          - {key: service-token, path: service-token}
+      - name: data
+        hostPath:
+          path: ${ATLAS_DATA_DIR}/endpoint
+          type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: atlas-endpoint
+  namespace: ${ATLAS_NAMESPACE}
+  labels: {app: atlas-endpoint}
+spec:
+  type: NodePort
+  selector: {app: atlas-endpoint}
+  ports:
+  - port: ${ATLAS_PROXY_PORT}
+    targetPort: ${ATLAS_PROXY_PORT}
+    nodePort: ${ATLAS_PROXY_NODEPORT}
+    name: http

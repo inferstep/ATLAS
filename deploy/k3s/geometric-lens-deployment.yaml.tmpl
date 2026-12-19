@@ -17,6 +17,7 @@ spec:
       containers:
       - name: lens
         image: ghcr.io/${ATLAS_GHCR_OWNER}/atlas-lens:${ATLAS_IMAGE_TAG}
+        imagePullPolicy: IfNotPresent
         ports:
         # The lens image's CMD pins uvicorn to 8099; ATLAS_LENS_PORT only
         # moves the Service port. Pinning the container-side ports means
@@ -27,6 +28,10 @@ spec:
         - {name: LLAMA_URL,              value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
         - {name: LLAMA_EMBED_URL,        value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
         - {name: ATLAS_MODEL_NAME,       value: "${ATLAS_MAIN_MODEL}"}
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/atlas-secrets
+          readOnly: true
         readinessProbe:
           httpGet:
             path: /ready          # /ready is strict (PC-019); /health is informational.
@@ -48,6 +53,13 @@ spec:
           limits:
             cpu: ${ATLAS_SERVICE_CPU_LIMIT}
             memory: ${ATLAS_SERVICE_MEMORY_LIMIT}
+      volumes:
+      # The service token, at the default path of ATLAS_SERVICE_TOKEN_FILE.
+      - name: secrets
+        secret:
+          secretName: atlas-secrets
+          items:
+          - {key: service-token, path: service-token}
 ---
 apiVersion: v1
 kind: Service

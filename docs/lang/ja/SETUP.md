@@ -563,9 +563,9 @@ atlas    # prints the endpoint state and the command list
 
 ## 方法 3: K3s
 
-GPU スケジューリング、ヘルスプローブ、リソース制限を備えた Kubernetes デプロイです。この方法はプレビュー段階です。CI はテンプレートをレンダリングし、K3s と Helm をインストールして、ノードが Ready 状態になることを確認します。GPU Operator と ATLAS のクラスターへのデプロイはテストの対象外です。
+GPU スケジューリング、ヘルスプローブ、リソース制限を備えた Kubernetes デプロイです。この方法はプレビュー段階です。K3s のプレビューは、エンジン、レンズ、V3 サービス、エンドポイントをデプロイします。CI はテンプレートをレンダリングし、K3s と Helm をインストールして、ノードが Ready 状態になることを確認します。次に CI は偽のエンジンでエンドポイントをデプロイし、エンドポイントの NodePort を通してクライアントキーの確認をテストします。GPU Operator と GPU 上のエンジンのデプロイはテストの対象外です。
 
-> **ネットワークへの公開。** この方法では 3 つのサービスを NodePort として公開します（デフォルトは `32735`、`31144`、`30070`）。K3s にはまだエンドポイントがありません。NodePort は `127.0.0.1` だけでなくノードのすべてのネットワークアドレスで応答するため、同じネットワーク上の他のマシンからサービスに到達できます。K3s テンプレートはサービストークンをマウントしないため、この方法ではどのサービスもトークンを確認しません。この方法は信頼できるネットワーク上でのみ使うか、ホストのファイアウォールでこれらのポートを他のマシンに対して閉じてください。Docker Compose の方法では、公開するすべてのポートを `127.0.0.1` にバインドします。
+> **ネットワークへの公開。** この方法では 3 つのサービスとエンドポイントを NodePort として公開します（デフォルトは `32735`、`31144`、`30070`、エンドポイントは `30080`）。NodePort は `127.0.0.1` だけでなくノードのすべてのネットワークアドレスで応答するため、同じネットワーク上の他のマシンからサービスに到達できます。エンドポイントはクライアントキーを確認し、サービスはサービストークンを確認します。この方法は信頼できるネットワーク上でのみ使うか、ホストのファイアウォールでこれらのポートを他のマシンに対して閉じてください。Docker Compose の方法では、公開するすべてのポートを `127.0.0.1` にバインドします。
 
 ### 追加の前提条件
 
@@ -593,10 +593,19 @@ sudo scripts/install/install.sh
 1. 前提条件の確認（NVIDIA ドライバ、GPU VRAM、システム RAM）
 2. K3s が未実行の場合はインストール
 3. GPU がクラスターに認識されていない場合、Helm 経由で NVIDIA GPU Operator をインストール
-4. コンテナイメージをビルドし、K3s containerd にインポート
-5. `atlas.conf` から envsubst 経由でマニフェストを生成
-6. `atlas` 名前空間にデプロイし、3.x の atlas-proxy と sandbox の古い Deployment と Service を削除
-7. すべてのサービスが正常になるまで待機
+4. クライアントキー（`endpoint-key`）とサービストークン（`service-token`）を持つ Secret `atlas-secrets` を作成。既存の Secret には、足りないキーだけを追加
+5. コンテナイメージをビルドし、K3s containerd にインポート
+6. エンドポイントのセッションフォルダー `$ATLAS_DATA_DIR/endpoint` を作成
+7. `atlas.conf` から envsubst 経由でマニフェストを生成
+8. 3.x の atlas-proxy と sandbox の古い Deployment と Service を削除し、`atlas` 名前空間にデプロイ。エンドポイントはそのノードポート `30080` を使います
+9. すべてのサービスが正常になるまで待機
+
+最後に、インストーラーはエンドポイントのベース URL と、クライアントキーを表示するコマンドを表示します。両方をコーディングクライアントに設定してください:
+
+```bash
+# Base URL: http://<node address>:30080/v1
+kubectl get secret atlas-secrets -n atlas -o jsonpath='{.data.endpoint-key}' | base64 -d
+```
 
 ### 手動デプロイ
 
@@ -613,26 +622,38 @@ scripts/install/build-containers.sh
 # 3. Generate manifests from atlas.conf
 scripts/install/generate-manifests.sh
 
-# 4. Deploy
-kubectl apply -n atlas -f manifests/
+# 4. On a new install, make the namespace, the Secret with the client key and the service token,
+#    and the session folder of the endpoint ($ATLAS_DATA_DIR/endpoint)
+kubectl create namespace atlas
+( umask 077; keys=$(mktemp -d)
+  openssl rand -hex 32 > "$keys/endpoint-key"
+  openssl rand -hex 32 > "$keys/service-token"
+  kubectl create secret generic atlas-secrets -n atlas \
+    --from-file="$keys/endpoint-key" --from-file="$keys/service-token"
+  rm -rf "$keys" )
+sudo install -d -o 1001 -g 1001 -m 0700 /opt/atlas/data/endpoint
 
-# 5. Remove the 3.x services of an earlier install, if any
+# 5. Remove the 3.x services of an earlier install, if any. The endpoint takes their node port 30080.
 kubectl delete -n atlas deployment,service atlas-proxy sandbox --ignore-not-found
 
-# 6. Verify
+# 6. Deploy
+kubectl apply -n atlas -f manifests/
+
+# 7. Verify
 scripts/install/verify-install.sh
 ```
 
 ### K3s 固有の設定
 
-K3s は設定に `.env` ではなく `atlas.conf` を使用します。エンジン、レンズ、V3 の HTTP コントラクトとパイプラインの動作は Docker Compose と同一で、異なるのはデプロイの配管だけです:
+K3s は設定に `.env` ではなく `atlas.conf` を使用します。エンジン、レンズ、V3、エンドポイントの HTTP コントラクトとパイプラインの動作は Docker Compose と同一で、異なるのはデプロイの配管だけです。各ポッドは Secret `atlas-secrets` からキーを読み込みます:
 
 | 設定項目 | Docker Compose | K3s |
 |---------|---------------|-----|
 | 設定ファイル | `.env` | `atlas.conf` |
-| サービス公開 | ホストポート (`8090`, `8080`, `8099`, `8070`) | NodePorts (`32735`, `31144`, `30070`)。エンドポイントはまだありません |
+| サービス公開 | ホストポート (`8090`, `8080`, `8099`, `8070`) | NodePorts (`32735`, `31144`, `30070`、エンドポイントは `30080`) |
 | モデルファイル | バインドマウント (`ATLAS_MODELS_DIR` → `/models:ro`) | GPU ノード上の `hostPath`（`ATLAS_MODELS_DIR`、`Directory`、読み取り専用） |
-| ステートフルストレージ | 名前付きボリューム (`v3-telemetry`, `endpoint-data`) | なし |
+| ステートフルストレージ | 名前付きボリューム (`v3-telemetry`, `endpoint-data`) | エンドポイントのセッションフォルダー（`hostPath`、`ATLAS_DATA_DIR/endpoint`） |
+| キー | `secrets/` 内のファイル | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 割り当て | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1`（GPU Operator またはデバイスプラグインが必要） |
 
 モデル・ランタイムパラメータ（`ATLAS_MAIN_MODEL`、`ATLAS_CONTEXT_LENGTH`、`ATLAS_PARALLEL_SLOTS`、`ATLAS_FLASH_ATTENTION`、KV キャッシュ量子化、レンズスコアリング用の `--embeddings`）は、どちらのモードでも同じ環境変数から読み込まれます — `atlas.conf.example` と `.env.example` を参照してください。

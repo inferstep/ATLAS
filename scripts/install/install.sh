@@ -448,23 +448,47 @@ install_gpu_operator() {
 }
 
 # Create namespaces and secrets
-setup_namespace() {
+# The Secret atlas-secrets holds endpoint-key (the client key of atlas-endpoint)
+# and service-token (the key that llama-server checks). An existing Secret gets
+# only the keys that it does not have, and keeps its other entries and values.
+# A key value goes only through files of mode 0600, never through an argument.
+# The body is a subshell, so the umask and the trap stay in this function.
+setup_namespace() (
+    umask 077
     log_info "Setting up namespace and secrets..."
 
-    # Create namespace if not default
-    if [[ "$ATLAS_NAMESPACE" != "default" ]]; then
-        kubectl create namespace "$ATLAS_NAMESPACE" || true
+    if [[ "$ATLAS_NAMESPACE" != "default" ]] && ! kubectl get namespace "$ATLAS_NAMESPACE" &> /dev/null; then
+        kubectl create namespace "$ATLAS_NAMESPACE"
     fi
 
-    # Create secrets if they don't exist
-    if ! kubectl get secret atlas-secrets -n "$ATLAS_NAMESPACE" &> /dev/null; then
-        API_SECRET=$(openssl rand -hex 32)
-
-        kubectl create secret generic atlas-secrets -n "$ATLAS_NAMESPACE" \
-            --from-literal=api-secret="$API_SECRET" || true
+    local found present keys_dir key
+    found=$(kubectl get secret atlas-secrets -n "$ATLAS_NAMESPACE" --ignore-not-found -o name)
+    if [[ -z "$found" ]]; then
+        kubectl create secret generic atlas-secrets -n "$ATLAS_NAMESPACE"
     fi
+    present=$(kubectl get secret atlas-secrets -n "$ATLAS_NAMESPACE" \
+        -o go-template='{{range $name, $value := .data}}{{$name}} {{end}}')
+
+    keys_dir=$(mktemp -d)
+    trap 'rm -rf "$keys_dir"' EXIT
+    for key in endpoint-key service-token; do
+        if [[ " $present " == *" $key "* ]]; then
+            continue
+        fi
+        openssl rand -hex 32 > "$keys_dir/$key"
+        kubectl create secret generic atlas-secrets -n "$ATLAS_NAMESPACE" --from-file="$key=$keys_dir/$key" \
+            --dry-run=client -o json > "$keys_dir/patch.json"
+        kubectl patch secret atlas-secrets -n "$ATLAS_NAMESPACE" --type merge --patch-file "$keys_dir/patch.json" > /dev/null
+        log_info "  Added $key to the Secret atlas-secrets"
+    done
 
     log_info "Namespace and secrets ready"
+)
+
+# The session folder of atlas-endpoint, for the user of its image (uid 1001).
+# An existing folder keeps its content.
+setup_session_folder() {
+    install -d -o 1001 -g 1001 -m 0700 "$ATLAS_DATA_DIR/endpoint"
 }
 
 # Build container images
@@ -524,6 +548,7 @@ deploy_manifests() {
     local required_manifests=(
         "llama-deployment.yaml"
         "geometric-lens-deployment.yaml"
+        "atlas-endpoint-deployment.yaml"
     )
     local missing=()
     for m in "${required_manifests[@]}"; do
@@ -543,6 +568,10 @@ deploy_manifests() {
         exit 1
     fi
 
+    # An earlier install deployed the 3.x services atlas-proxy and sandbox (#1146).
+    # atlas-endpoint takes the node port of atlas-proxy, so they go first.
+    kubectl delete -n "$ATLAS_NAMESPACE" deployment,service atlas-proxy sandbox --ignore-not-found
+
     # Deploy main services
     log_info "Deploying main services..."
     kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/llama-deployment.yaml"
@@ -552,9 +581,7 @@ deploy_manifests() {
     if [[ -f "$K8S_DIR/manifests/v3-service-deployment.yaml" ]]; then
         kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/v3-service-deployment.yaml"
     fi
-
-    # An earlier install deployed the 3.x services atlas-proxy and sandbox (#1146).
-    kubectl delete -n "$ATLAS_NAMESPACE" deployment,service atlas-proxy sandbox --ignore-not-found
+    kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/atlas-endpoint-deployment.yaml"
 
     log_info "Manifests deployed"
 }
@@ -564,7 +591,7 @@ wait_for_services() {
     log_info "Waiting for all services to be ready..."
 
     # Service names as defined in the deployment templates' app= labels.
-    SERVICES="llama-server geometric-lens v3-service"
+    SERVICES="llama-server geometric-lens v3-service atlas-endpoint"
 
     for svc in $SERVICES; do
         log_info "Waiting for $svc..."
@@ -625,6 +652,7 @@ main() {
     install_gpu_operator
     setup_namespace
     build_images
+    setup_session_folder
     deploy_manifests
     wait_for_services
 
@@ -640,6 +668,10 @@ main() {
     echo "Service endpoints:"
     echo "  llama-server:   http://${ATLAS_NODE_IP}:${ATLAS_LLAMA_NODEPORT}"
     echo "  geometric-lens: http://${ATLAS_NODE_IP}:${ATLAS_LENS_NODEPORT}"
+    echo ""
+    echo "Connect a coding client to atlas-endpoint:"
+    echo "  Base URL: http://${ATLAS_NODE_IP}:${ATLAS_PROXY_NODEPORT}/v1"
+    echo "  API key:  kubectl get secret atlas-secrets -n ${ATLAS_NAMESPACE} -o jsonpath='{.data.endpoint-key}' | base64 -d"
     echo ""
 }
 
