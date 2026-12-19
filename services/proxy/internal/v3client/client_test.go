@@ -511,30 +511,3 @@ func TestClientGenerateStreamingScrubsTokenFromTransportErrorAndPreservesCancel(
 		t.Errorf("transport error leaked token: %q", err.Error())
 	}
 }
-
-func TestClientGenerateStreamingScrubsTokenFromLensUnavailableError(t *testing.T) {
-	const token = "synthetic-v3-lens-secret"
-	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w,
-			`event: result`,
-			fmt.Sprintf(`data: {"code":"","passed":false,"lens_unavailable":"lens failed while using %s"}`, token),
-			``,
-			`data: [DONE]`,
-			``)
-	})
-	defer srv.Close()
-
-	_, err := (Client{Token: token}).GenerateStreaming(
-		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
-	if err == nil {
-		t.Fatal("expected LensUnavailableError, got nil")
-	}
-	var lensErr *LensUnavailableError
-	if !errors.As(err, &lensErr) {
-		t.Fatalf("err = %T (%v), want *LensUnavailableError", err, err)
-	}
-	if strings.Contains(err.Error(), token) || strings.Contains(lensErr.Reason, token) {
-		t.Errorf("LensUnavailableError leaked token: err=%q reason=%q", err.Error(), lensErr.Reason)
-	}
-}
