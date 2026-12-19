@@ -23,6 +23,7 @@ spec:
       containers:
       - name: llama
         image: ghcr.io/${ATLAS_GHCR_OWNER}/atlas-llama:${ATLAS_IMAGE_TAG}
+        imagePullPolicy: IfNotPresent
         # The image's own account: the image declares no USER.
         securityContext:
           runAsUser: 1001
@@ -54,6 +55,9 @@ spec:
         - name: models
           mountPath: /models
           readOnly: true
+        - name: secrets
+          mountPath: /run/atlas-secrets
+          readOnly: true
         readinessProbe:
           httpGet:
             path: /health
@@ -84,8 +88,15 @@ spec:
         hostPath:
           path: ${ATLAS_MODELS_DIR}
           type: Directory
+      # The service token, at the default path of ATLAS_SERVICE_TOKEN_FILE.
+      # llama-server then checks it on each route but /health.
+      - name: secrets
+        secret:
+          secretName: atlas-secrets
+          items:
+          - {key: service-token, path: service-token}
 ---
-# In-cluster service: callers (geometric-lens, v3-service)
+# In-cluster service: callers (geometric-lens, v3-service, atlas-endpoint)
 # resolve `llama-server:${ATLAS_LLAMA_PORT}` via this. External access
 # via NodePort for debug + bare-llama testing.
 apiVersion: v1

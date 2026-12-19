@@ -6,7 +6,7 @@ API endpoints for each ATLAS service. All services communicate over HTTP/JSON. S
 >
 > | Service | Docker Compose (host=container) | Bare metal | K3s NodePort (`atlas.conf.example`) |
 > |---|---|---|---|
-> | atlas-endpoint | `8090` | `ATLAS_PROXY_PORT` (default 8090) | not deployed yet |
+> | atlas-endpoint | `8090` | `ATLAS_PROXY_PORT` (default 8090) | `ATLAS_PROXY_NODEPORT` (default 30080) |
 > | v3-service | `8070` | `ATLAS_V3_PORT` (default 8070) | `ATLAS_V3_NODEPORT` (default 30070) |
 > | geometric-lens | `8099` | uvicorn `--port` (default 8099) | `ATLAS_LENS_NODEPORT` (default 31144) |
 > | llama-server | `8080` | `ATLAS_LLAMA_PORT` (default 8080) | `ATLAS_LLAMA_NODEPORT` (default 32735) |

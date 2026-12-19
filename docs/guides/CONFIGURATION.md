@@ -445,12 +445,14 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_NAMESPACE` | `atlas` | Kubernetes namespace for every ATLAS pod / service / PVC |
 | `ATLAS_NODE_IP` | `auto` | Node IP for NodePort URL output. `auto` runs `ip` then `hostname -I` then `hostname -i`. |
 | `ATLAS_KUBECONFIG` | `/etc/rancher/k3s/k3s.yaml` | Path to kubeconfig the install scripts use. Leave `auto` to inherit from environment. |
+| `ATLAS_PROXY_NODEPORT` | `30080` | atlas-endpoint external port. Give this port to a coding client: the base URL is `http://<node address>:30080/v1`. |
 | `ATLAS_LENS_NODEPORT` | `31144` | geometric-lens external port |
 | `ATLAS_LLAMA_NODEPORT` | `32735` | llama-server external port |
 | `ATLAS_V3_NODEPORT` | `30070` | v3-service external port. The template exposes it on NodePort `30070` by default (debug access to `/v3/*`); delete the `type: NodePort` / `nodePort:` lines in `deploy/k3s/v3-service-deployment.yaml.tmpl` to make the service cluster-internal. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server internal port (matches Dockerfile EXPOSE) |
 | `ATLAS_LENS_PORT` | `8099` | geometric-lens internal port |
 | `ATLAS_V3_PORT` | `8070` | v3-service internal port |
+| `ATLAS_PROXY_PORT` | `8090` | atlas-endpoint internal port |
 
 ### 8.2 Storage paths
 
@@ -458,7 +460,7 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 |----------|---------|-------------|
 | `ATLAS_MODELS_DIR` | `/opt/atlas/models` | GGUF model files. Mounted into llama-server at `/models` (read-only) via `hostPath` in `deploy/k3s/llama-deployment.yaml.tmpl`. |
 | `ATLAS_PROJECTS_DIR` | `/opt/atlas/data/projects` | The project folder of the 3.x services. No K3s template mounts it since #1146. `uninstall.sh --data` removes this folder too, also when it is not inside `ATLAS_DATA_DIR`; the script lists it with its path before it asks. |
-| `ATLAS_DATA_DIR` | `/opt/atlas/data` | Parent of `ATLAS_PROJECTS_DIR`. Printed at install time; `uninstall.sh` removes it when `--data` is set, and refuses to run with `--data` when this setting or `ATLAS_PROJECTS_DIR` is empty, is not a full path, or names the root folder, your home folder or a folder that holds this repository. Not mounted as a volume itself. |
+| `ATLAS_DATA_DIR` | `/opt/atlas/data` | Parent of `ATLAS_PROJECTS_DIR`. atlas-endpoint keeps its sessions in the session folder `$ATLAS_DATA_DIR/endpoint`, which the installer makes for the user 1001 with mode 0700. Printed at install time; `uninstall.sh` removes it when `--data` is set, and refuses to run with `--data` when this setting or `ATLAS_PROJECTS_DIR` is empty, is not a full path, or names the root folder, your home folder or a folder that holds this repository. Only its session folder is mounted, in atlas-endpoint. |
 
 ### 8.3 Model & Inference
 
@@ -525,9 +527,9 @@ The install scripts also honor three runtime-only env vars (not in `atlas.conf` 
 
 These variables are ignored if left in an `atlas.conf` (see CHANGELOG): `ATLAS_PVC_PROJECTS_SIZE`, `ATLAS_V3_EWC_LAMBDA`, `ATLAS_V3_REPLAY_BUFFER_MAX_SIZE`, `ATLAS_V3_REPLAY_BUFFER_REPLAY_RATIO`, `ATLAS_V3_LENS_FEEDBACK_ENABLED`, `ATLAS_V3_LENS_FEEDBACK_RETRAIN_INTERVAL`, `ATLAS_LENS_TRAINING_DIR`, `ATLAS_PVC_LENS_STATE_SIZE`, `ATLAS_JWT_SECRET`, `ATLAS_LORA_DIR`, `ATLAS_TRAINING_DIR`, `ATLAS_ENABLE_TRAINING`. Lens retraining is host-side `atlas lens build`.
 
-These `atlas.conf` variables were removed with the 3.x services atlas-proxy and
-sandbox (#1146): `ATLAS_PROXY_NODEPORT`, `ATLAS_SANDBOX_NODEPORT`,
-`ATLAS_PROXY_PORT` and `ATLAS_SANDBOX_PORT`. The K3s installer ignores them.
+These `atlas.conf` variables were removed with the 3.x sandbox service (#1146):
+`ATLAS_SANDBOX_NODEPORT` and `ATLAS_SANDBOX_PORT`. The K3s installer ignores them.
+`ATLAS_PROXY_NODEPORT` and `ATLAS_PROXY_PORT` now set the ports of atlas-endpoint.
 
 **Removed with the 3.x services (`.env`).** Release 4.0 does not run the 3.x
 services atlas-proxy and sandbox (#1146). These `.env` keys were settings of

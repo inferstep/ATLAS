@@ -297,3 +297,115 @@ jobs:
           fi
           kubectl get nodes --no-headers | awk '{print $2}' | grep -Fx Ready
           ROOT
+
+      # The deploy test below builds an image and pulls one of Docker Hub. The
+      # Docker service asks a mirror first, so a limit or a fault of Docker Hub
+      # does not turn the job red (docs/project/gates.md, "Docker Hub and the
+      # checks"). zizmor asks for the `$/` form here. actionlint, in its newest
+      # version, does not read that form yet, so the form both read is kept.
+      - uses: ./.github/actions/docker-hub-mirror  # zizmor: ignore[self-repository]
+
+      - name: Build the endpoint image and import the images into K3s
+        run: |
+          # A tag that the registry does not have, so K3s can run only the local build.
+          docker build -t ghcr.io/inferstep/atlas-proxy:k3s-deploy-test services/proxy
+          docker save ghcr.io/inferstep/atlas-proxy:k3s-deploy-test | sudo k3s ctr images import -
+
+          # The fake engine runs in the Python image of the V3 service, by the digest of its Dockerfile.
+          python_image=$(sed -n '7s/^FROM //p' services/v3-service/Dockerfile)
+          case "$python_image" in
+            docker.io/python:*@sha256:*) ;;
+            *) echo "::error::Line 7 of services/v3-service/Dockerfile is not the Python image"; exit 1 ;;
+          esac
+          docker pull "$python_image"
+          docker tag "$python_image" atlas-fake-engine:k3s-deploy-test
+          docker save atlas-fake-engine:k3s-deploy-test | sudo k3s ctr images import -
+
+      - name: Deploy the endpoint with a fake engine
+        working-directory: scripts/install
+        run: |
+          sudo KUBECONFIG=/etc/rancher/k3s/k3s.yaml bash -e <<'ROOT'
+          source ./install-functions.sh
+          # The key values stay in the files of this folder and in variables. The log shows none.
+          umask 077
+          work=$(mktemp -d)
+          secret_data() {
+            kubectl get secret atlas-secrets -n "$ATLAS_NAMESPACE" \
+              -o go-template='{{range $name, $value := .data}}{{$name}} {{$value}}{{"\n"}}{{end}}'
+          }
+
+          # A new install: setup_namespace makes the namespace and the Secret with the two keys.
+          ATLAS_NAMESPACE=atlas-new setup_namespace
+          names=$(ATLAS_NAMESPACE=atlas-new secret_data | cut -d ' ' -f 1 | paste -sd ' ')
+          if [[ "$names" != "endpoint-key service-token" ]]; then
+            echo "::error::On a new install, setup_namespace made the keys $names"
+            exit 1
+          fi
+
+          # An earlier install made the Secret with api-secret only. setup_namespace adds
+          # endpoint-key and service-token, and its second run changes nothing.
+          kubectl create namespace "$ATLAS_NAMESPACE"
+          openssl rand -hex 32 > "$work/api-secret"
+          kubectl create secret generic atlas-secrets -n "$ATLAS_NAMESPACE" --from-file="api-secret=$work/api-secret"
+          secret_data > "$work/before"
+          setup_namespace
+          secret_data > "$work/first"
+          setup_namespace
+          secret_data > "$work/second"
+          if ! cmp -s "$work/first" "$work/second"; then
+            echo "::error::The second run of setup_namespace changed the Secret atlas-secrets"
+            exit 1
+          fi
+          if [[ "$(grep '^api-secret ' "$work/before")" != "$(grep '^api-secret ' "$work/second")" ]]; then
+            echo "::error::setup_namespace changed api-secret"
+            exit 1
+          fi
+          names=$(cut -d ' ' -f 1 "$work/second" | paste -sd ' ')
+          endpoint_key=$(sed -n 's/^endpoint-key //p' "$work/second" | base64 -d)
+          service_token=$(sed -n 's/^service-token //p' "$work/second" | base64 -d)
+          if [[ "$names" != "api-secret endpoint-key service-token" || -z "$endpoint_key" || -z "$service_token" \
+                || "$endpoint_key" == "$service_token" ]]; then
+            echo "::error::The Secret has the keys $names. endpoint-key and service-token must be there, not empty and different."
+            exit 1
+          fi
+
+          # The fake engine takes the place of llama-server and checks the service token.
+          kubectl create configmap fake-engine -n "$ATLAS_NAMESPACE" \
+            --from-file=fake_engine.py=../../tests/infrastructure/connections/fake_engine.py
+          kubectl apply -n "$ATLAS_NAMESPACE" -f ../../tests/infrastructure/connections/k3s-fake-engine.yaml
+
+          # The code of the installer renders the endpoint and makes its session folder.
+          ATLAS_IMAGE_TAG=k3s-deploy-test
+          process_templates
+          setup_session_folder
+          kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/atlas-endpoint-deployment.yaml"
+          kubectl rollout status -n "$ATLAS_NAMESPACE" deployment/llama-server --timeout=180s
+          kubectl rollout status -n "$ATLAS_NAMESPACE" deployment/atlas-endpoint --timeout=180s
+
+          # Through the node port. A key goes to curl in a config on standard input.
+          base="http://${ATLAS_NODE_IP}:${ATLAS_PROXY_NODEPORT}"
+          curl -sf --retry 10 --retry-connrefused --retry-delay 2 "$base/health" > "$work/health"
+          if ! jq -e '.session_store == "ok"' "$work/health" > /dev/null; then
+            echo "::error::/health of atlas-endpoint does not give session_store ok"
+            cat "$work/health"
+            exit 1
+          fi
+          models_status() { curl -s -o "$work/models" -w '%{http_code}' -K - "$base/v1/models"; }
+          no_key=$(models_status < /dev/null)
+          token_as_key=$(models_status <<< "header = \"Authorization: Bearer $service_token\"")
+          with_key=$(models_status <<< "header = \"Authorization: Bearer $endpoint_key\"")
+          echo "GET /v1/models: $no_key with no key, $token_as_key with the service token, $with_key with the endpoint key"
+          if [[ "$no_key $token_as_key $with_key" != "401 401 200" ]] || ! jq -e '.data[0].id == "toy"' "$work/models" > /dev/null; then
+            echo "::error::Expected 401 with no key, 401 with the service token, and 200 and the model toy with the endpoint key"
+            exit 1
+          fi
+          ROOT
+
+      - name: Show the pods of the deploy test
+        if: failure()
+        run: |
+          # atlas is the namespace of atlas.conf.example. kubectl describe shows the
+          # names of the Secret and its items, never their values.
+          sudo k3s kubectl describe pods -n atlas || true
+          sudo k3s kubectl logs -n atlas deployment/llama-server --tail=200 || true
+          sudo k3s kubectl logs -n atlas deployment/atlas-endpoint --tail=200 || true

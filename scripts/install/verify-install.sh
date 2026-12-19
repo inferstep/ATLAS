@@ -119,19 +119,47 @@ check_models() {
     fi
 }
 
-# LLM inference test
-check_llm_inference() {
-    local response
-    response=$(curl -sf --max-time "$ATLAS_LLM_TIMEOUT" \
-        -X POST "http://localhost:${ATLAS_LLAMA_NODEPORT}/v1/chat/completions" \
-        -H "Content-Type: application/json" \
-        -d '{"messages":[{"role":"user","content":"Say hello"}],"max_tokens":10}' 2>/dev/null) || true
-
-    if echo "$response" | grep -q "choices"; then
-        check_pass "LLM inference working"
-    else
-        check_fail "LLM inference failed"
+# Passes when a request gets the expected HTTP status. key_name names a key of
+# the Secret atlas-secrets, or is "" for no key. The key goes to curl in a config
+# on standard input, so it is never in an argument or in the output.
+check_status() {
+    local name="$1" expected="$2" key_name="$3"
+    shift 3
+    local config="" status key
+    if [[ -n "$key_name" ]]; then
+        key=$(kubectl get secret atlas-secrets -n "$ATLAS_NAMESPACE" -o jsonpath="{.data.$key_name}" 2>/dev/null \
+            | base64 -d) || true
+        config="header = \"Authorization: Bearer $key\""
     fi
+    status=$(curl -s -o /dev/null -w '%{http_code}' -K - "$@" <<< "$config" || true)
+    if [[ "$status" == "$expected" ]]; then
+        check_pass "$name: HTTP $status"
+    else
+        check_fail "$name: HTTP $status, expected $expected"
+    fi
+}
+
+# LLM inference test. llama-server checks the service token on each route but /health.
+check_llm_inference() {
+    local url="http://localhost:${ATLAS_LLAMA_NODEPORT}/v1/chat/completions"
+    local body='{"messages":[{"role":"user","content":"Say hello"}],"max_tokens":10}'
+    check_status "LLM inference with the service token" 200 service-token \
+        --max-time "$ATLAS_LLM_TIMEOUT" -H "Content-Type: application/json" -d "$body" "$url"
+    check_status "LLM inference with no token" 401 "" \
+        --max-time "$ATLAS_HEALTH_CHECK_TIMEOUT" -H "Content-Type: application/json" -d "$body" "$url"
+}
+
+# atlas-endpoint: its pod, its health and its check of the client key.
+check_endpoint() {
+    local base="http://localhost:${ATLAS_PROXY_NODEPORT}"
+    echo ""
+    echo "Endpoint:"
+    check_pod "atlas-endpoint"
+    check_service "atlas-endpoint" "$base/health" "$ATLAS_HEALTH_CHECK_TIMEOUT"
+    check_status "atlas-endpoint /v1/models with the key" 200 endpoint-key \
+        --max-time "$ATLAS_HEALTH_CHECK_TIMEOUT" "$base/v1/models"
+    check_status "atlas-endpoint /v1/models with no key" 401 "" \
+        --max-time "$ATLAS_HEALTH_CHECK_TIMEOUT" "$base/v1/models"
 }
 
 main() {
@@ -167,7 +195,6 @@ main() {
         exit 1
     fi
 
-    # Show which kubeconfig we're using
     check_pass "Using kubeconfig: $KUBECONFIG"
 
     # Try to connect
@@ -219,6 +246,7 @@ main() {
     echo ""
     echo "Functional Tests:"
     check_llm_inference
+    check_endpoint
 
     # Summary
     echo ""

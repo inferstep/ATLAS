@@ -122,6 +122,18 @@ def test_the_k3s_templates_are_in_the_folder_each_script_reads(script, setting):
     assert sorted((ROOT / folder).glob("*.yaml.tmpl")), f"scripts/{script} reads K3s templates from {folder}/, which holds none"
 
 
+# build-containers.sh checks only that the Dockerfile exists, so a wrong build folder fails only in the build.
+def test_each_image_of_the_build_script_has_its_build_folder_and_dockerfile():
+    text = (INSTALL / "build-containers.sh").read_text(encoding="utf-8")
+    block = text.split("declare -a IMAGES=(", 1)[1].split(")", 1)[0]
+    entries = [line.strip().strip('"').split("|") for line in block.strip().splitlines()]
+
+    assert [name for name, _, _ in entries] == ["atlas-llama", "atlas-lens", "atlas-proxy", "atlas-v3"]
+    for name, folder, dockerfile in entries:
+        assert (ROOT / folder).is_dir(), f"{name}: no build folder {folder}"
+        assert (ROOT / dockerfile).is_file(), f"{name}: no Dockerfile {dockerfile}"
+
+
 @pytest.mark.parametrize("installed_marker, need_build", [
     pytest.param("abc123\n", "1", id="patched build of an older script: the SHA alone"),
     pytest.param("abc123 stock\n", "0", id="stock build"),
