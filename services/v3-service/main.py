@@ -70,7 +70,6 @@ from pipeline import V3PipelineService, _build_problem_from_request
 from run_steps import START_LIMITS
 from stage_telemetry import stage_switches
 from planning import generate_plan
-from scoring import LensUnavailable
 from symbols import (structural_edit, structural_score, build_project_symbols,
                      symbol_index, cyclomatic_complexity, embedded_script_check,
                      embedded_region_outline, orphaned_new_symbols,
@@ -81,14 +80,13 @@ from symbols import (structural_edit, structural_score, build_project_symbols,
 # deleting any of them breaks the suite, which is the failure this guards.
 from candidate_records import _candidate_by_index
 from planning import _score_plan, _known_files
-from scoring import score_candidate_per_step
 from symbols import _ast_selector_to_query
 
 __all__ = [
     # Re-exported for tests that reach them via `import main`.
     "_candidate_by_index", "_score_plan",
     "_known_files",
-    "score_candidate_per_step", "_ast_selector_to_query",
+    "_ast_selector_to_query",
     "_symbol_index_for_python_source", "_STRUCTURAL_EDIT_AVAILABLE",
     "_EMBEDDED_SCRIPT_AVAILABLE",
     # The service surface itself.
@@ -238,24 +236,6 @@ def json_object(raw: bytes) -> dict:
     if not isinstance(body, dict):
         raise ValueError("the body is not a JSON object")
     return body
-
-
-def _positive_budget_ms(value):
-    """The caller's cap in ms, or None when absent or unusable.
-
-    A bool is not a number here, and a non-positive or non-finite value is
-    not a cap: the run then keeps its ATLAS_V3_TIMEOUT behaviour.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if isinstance(value, float) and math.isnan(value):
-        return None
-    if value in (float("inf"), float("-inf")) or value <= 0:
-        return None
-    try:
-        return float(value)
-    except OverflowError:  # a JSON whole number beyond the float range is not a cap
-        return None
 
 
 FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
@@ -452,7 +432,6 @@ class V3Handler(BaseHTTPRequestHandler):
             constraints: list[str]  — extracted requirements
             tier: int               — 2 or 3
             working_dir: str        — project root
-            budget_ms: int          — optional; the run does not use it
             stages: dict            — optional; stage name to true (on) or
                                       false (off). See stage_switches.
             first_reply: dict       — optional; the model's own reply and its
@@ -490,7 +469,6 @@ class V3Handler(BaseHTTPRequestHandler):
         user_message = body.get("user_message", "")
         tier = body.get("tier", 2)
         working_dir = body.get("working_dir", "")
-        budget_ms = _positive_budget_ms(body.get("budget_ms"))
 
         problem, files = self._pipeline_inputs(file_path, baseline_code, project_context, framework,
                                                build_command, constraints, user_message, tier)
@@ -516,15 +494,11 @@ class V3Handler(BaseHTTPRequestHandler):
                 # The exact request bytes of the caller's file, before
                 # _build_problem_from_request wrapped them in prose.
                 baseline_code=baseline_code,
-                budget_ms=budget_ms,
                 stages=body.get("stages"),
                 first_reply=body.get("first_reply"), turn=body.get("turn"), limits=body.get("limits"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
-            return
-        except LensUnavailable as e:
-            self._write_lens_unavailable(e)
             return
         finally:
             _release_scope(scope, stop_watch, watcher, "generate")
@@ -620,18 +594,6 @@ class V3Handler(BaseHTTPRequestHandler):
                 print(f"  [SSE ERROR] {e}", flush=True)
 
         return emit_progress
-
-    def _write_lens_unavailable(self, e):
-        """The result when the lens cannot score: no code, and the reason."""
-        # The lens is required: the run stops, and the caller is told why
-        # in the result it is waiting for. No code is sent, not even the
-        # baseline, so nothing can read this as a finished generation.
-        print(f"[generate] stopped: the lens cannot score ({e.reason})", flush=True)
-        self._write_result({
-            "code": "", "passed": False, "phase_solved": "lens_unavailable",
-            "candidates_tested": 0, "winning_score": 0.0,
-            "lens_unavailable": e.reason,
-        })
 
     def _write_generate_result(self, result, baseline_code):
         """The final result of /v3/generate: the baseline when the run gave no
@@ -837,8 +799,7 @@ class V3Handler(BaseHTTPRequestHandler):
             return
 
         result = structural_edit(path, source_text, selector, content)
-        # Log per-call signal — matches the verbose-logging pattern we added
-        # to score_candidate_per_step. Lets `docker logs atlas-v3-service-1`
+        # Log per-call signal. Lets `docker logs atlas-v3-service-1`
         # answer "what did the model ask structural_edit to do" without SSE capture.
         if result.get("success"):
             print(

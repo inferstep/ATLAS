@@ -161,13 +161,6 @@ def flow(monkeypatch):
     monkeypatch.setattr(adapters, "INFERENCE_URL", f"http://127.0.0.1:{engine.server_address[1]}")
     monkeypatch.setattr(adapters, "SERVICE_TOKEN", "")
     monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "algorithmic")
-    monkeypatch.setattr(scoring, "score_candidate", lambda code: (1.0, 0.1, False))
-    monkeypatch.setattr(scoring, "score_candidate_combined",
-                        lambda code: dict(scoring.NEUTRAL_COMBINED))
-    monkeypatch.setattr(scoring, "score_candidate_per_step",
-                        lambda code: {"gx_score_min": 0.9, "gx_score_mean": 0.9,
-                                      "cx_norm_max": 0.1, "first_off_rails_idx": -1,
-                                      "n_tokens": 10, "thresholds": {"severe": 0.30}})
     monkeypatch.setattr(symbols, "structural_score", lambda project_symbols, code: {"ok": False})
 
     spied = {"sandbox_selection": 0}

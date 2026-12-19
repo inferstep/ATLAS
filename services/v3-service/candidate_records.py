@@ -11,39 +11,6 @@ import adapters
 import contract
 import scoring
 
-def _lens_view(code: str) -> Dict[str, Any]:
-    """Both Lens views of one candidate, as its record carries them.
-
-    `energy` and `energy_norm` are None and `lens_failure` is set when the
-    Lens did not score the candidate (its input exceeded the embedding
-    server's physical batch, the Lens answered an error or was unreachable).
-    `per_step` is empty when the per-step call did not score; that failure
-    is recorded under `lens_failure` with `path: per_step` when C(x) did.
-    Nothing here substitutes a number for a score that did not happen.
-    """
-    scored = scoring.score_candidate(code)
-    energy, energy_norm, energy_calibrated = scored
-    failure = getattr(scored, "failure", None)
-    token_assertion = getattr(scored, "token_assertion", None)
-    per_step = scoring.score_candidate_per_step(code)  # PC-207
-    per_step = dict(per_step) if isinstance(per_step, dict) else {}
-    per_step_failure = per_step.pop("failure", None)
-    per_step_token_assertion = per_step.pop("token_assertion", None)
-    if per_step_failure:
-        per_step = {}
-    if energy is None:
-        failure = failure or per_step_failure or {
-            "kind": scoring.LENS_ERROR, "detail": "no C(x) energy returned"}
-        energy_norm, energy_calibrated = None, False
-    elif per_step_failure and failure is None:
-        failure = {**per_step_failure, "path": "per_step"}
-    return {"energy": energy, "energy_norm": energy_norm,
-            "energy_calibrated": bool(energy_calibrated),
-            "token_assertion": token_assertion,
-            "per_step_token_assertion": per_step_token_assertion,
-            "per_step": per_step, "lens_failure": failure}
-
-
 def _unscored_lens_fields() -> Dict[str, Any]:
     """The Lens fields of a candidate of a request with first_reply or turn.
     V3 does not call the Lens for such a request (ADR 0014), so there is no
@@ -51,32 +18,6 @@ def _unscored_lens_fields() -> Dict[str, Any]:
     return {"energy": None, "energy_norm": None, "energy_calibrated": False,
             "token_assertion": None, "per_step_token_assertion": None,
             "per_step": {}, "lens_failure": None}
-
-
-def _note_lens(emit, candidate: Dict[str, Any], source: str) -> None:
-    """Emit what the Lens said about a freshly generated candidate."""
-    index = candidate["index"]
-    per_step = candidate.get("per_step") or {}
-    if per_step:
-        emit("lens_per_step",
-             f"cand {index}: gx_min={per_step['gx_score_min']:.2f} "
-             f"first_off_rails={per_step['first_off_rails_idx']}",
-             index=index,
-             source=source,
-             first_off_rails_idx=per_step["first_off_rails_idx"],
-             gx_score_min=per_step["gx_score_min"],
-             gx_score_mean=per_step["gx_score_mean"],
-             cx_norm_max=per_step["cx_norm_max"],
-             n_tokens=per_step["n_tokens"])
-    failure = candidate.get("lens_failure")
-    if candidate.get("energy") is None and failure:
-        emit("lens_unscored",
-             f"cand {index}: unscored ({scoring.describe_lens_failure(failure)})",
-             index=index, source=source,
-             kind=failure.get("kind"),
-             input_tokens=failure.get("input_tokens"),
-             capacity_tokens=failure.get("capacity_tokens"),
-             failure_detail=failure.get("detail"))
 
 
 def _candidate_lens_payload(candidate: Dict[str, Any]) -> Dict[str, Any]:

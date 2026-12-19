@@ -131,25 +131,6 @@ def test_a_budget_spent_before_pr_cot_returns_the_best_so_far_without_repairing(
         "budget spent before PR-CoT repair"]
 
 
-@pytest.mark.parametrize("stage, call", [
-    pytest.param("div_sampling", "apply", id="divsampling"),
-    pytest.param("pr_cot", "repair", id="pr-cot"),
-    pytest.param("refinement_loop", "run", id="refinement"),
-])
-def test_a_lens_that_cannot_score_stops_the_run_from_any_phase(service, stage, call):
-    """PlanSearch leaves two of the three slots to DivSampling, and its one
-    candidate fails, so both repair strategies run: PR-CoT takes 4 of the
-    6 repairs."""
-    def lens_down(*args, **kwargs):
-        raise scoring.LensUnavailable("lens_unreachable: URLError")
-
-    setattr(service, stage, SimpleNamespace(**{call: lens_down}))
-
-    with pytest.raises(scoring.LensUnavailable):
-        service.run("sum two ints", task_id="lens-down",
-                    first_reply={"code": NO_PARSE_PY, "gates_passed": True}, limits={"repairs": 6})
-
-
 def test_a_budget_exhausted_mid_pipeline_returns_the_best_so_far(service, monkeypatch):
     """Every generation in phases 1 to 3 sits inside its phase's own except,
     so the stub raises BudgetExhausted from the check of a candidate: the
