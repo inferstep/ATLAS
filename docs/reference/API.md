@@ -298,7 +298,7 @@ Run the V3 pipeline for a file generation task. Streams progress events as SSE.
 }
 ```
 
-A request without `file_path` and `baseline_code` gets HTTP 400. A request needs `first_reply` or `turn`: a request with no `first_reply` and no `turn` gets HTTP 400 with the error `first_reply or turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` and `ATLAS_V3_TIMEOUT` have no effect on a run: see `limits`.
+A request without `file_path` and `baseline_code` gets HTTP 400. A request needs `first_reply` or `turn`: a request with no `first_reply` and no `turn` gets HTTP 400 with the error `first_reply or turn required`. All other fields are optional. `tier` defaults to 2. `budget_ms` has no effect on a run: see `limits`.
 
 `stages` is an optional object that turns pipeline stages on (`true`) or off (`false`), for example `{"plansearch": false}`. The stage names are `probe`, `budget_forcing`, `self_tests`, `early_exit`, `allocation`, `plansearch`, `divsampling`, `sandbox_selection`, `pr_cot` and `refinement`. A stage that the object does not name stays on. With `sandbox_selection` off, the generated candidates are not checked, so the pipeline does not repair or deliver them. Repair uses only the probe or the submitted file, and only when its check failed. An unknown name or a value that is not `true` or `false` gets HTTP 400. When the request has `stages`, the stream also has one `stage_ran` or `stage_skipped` event for each stage. A `stage_skipped` event gives the reason in `data.reason`, for example `switched off` or `no open slots`. The `pipeline_summary.jsonl` line of each run has the same records under `stages`, also when the request has no `stages`.
 
