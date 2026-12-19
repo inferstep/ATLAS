@@ -44,9 +44,7 @@ Task-oriented index for everything under `docs/`. The
 
 ### Integrate with ATLAS
 
-- [API.md](reference/API.md) — HTTP reference for all five services (proxy,
-  v3-service, geometric-lens, sandbox, llama-server), and the typed SSE
-  event envelope shared by proxy, v3-service, and clients.
+- [API.md](reference/API.md) — HTTP reference for atlas-endpoint, v3-service, geometric-lens and llama-server, and the typed SSE event envelope.
 - [schemas/](reference/schemas/) — machine-readable contracts:
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
   [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
