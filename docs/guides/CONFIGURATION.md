@@ -191,9 +191,7 @@ Compose does not pass these two to V3, so a value in `.env` does not reach it. T
 
 | Setting | Value | Description |
 |---------|-------|-------------|
-| BASE_TEMPERATURE | 0.6 | Default V3 generation temperature (per-service) |
 | DIVERSITY_TEMPERATURE | 0.8 | Temperature for diverse candidate sampling |
-| MAX_TOKENS | 8,192 | Max output tokens per generation call |
 | PlanSearch plans | 3 (max 7) | Number of structural plans generated |
 | DivSampling perturbations | 12 | 4 roles + 4 instructions + 4 styles |
 | Budget Forcing tiers | 5 | nothink (0), light (1024), standard (2048), hard (4096), extreme (8192) |
