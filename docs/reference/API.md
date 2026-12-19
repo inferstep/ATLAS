@@ -15,234 +15,63 @@ API endpoints for each ATLAS service. All services communicate over HTTP/JSON. S
 
 ---
 
-## atlas-proxy (Port 8090)
+## atlas-endpoint (Port 8090)
 
-The main entry point. Wraps llama-server with an agent loop, grammar-constrained tool calls, Lens scoring, and sandbox verification.
+The endpoint of release 4.0. It serves the OpenAI Chat Completions interface between a coding client and llama-server.
+The client owns the tools and the workspace.
+[services/proxy/README.md](../../services/proxy/README.md) gives the settings of the endpoint and how it changes a request.
 
-**This is the public client surface.** The contract below is stable, and front-ends (web UIs, editor plugins, CI bots, custom CLIs) can use it directly.
+| Endpoint | Method | Key | Purpose |
+|----------|--------|-----|---------|
+| `/v1/chat/completions` | POST | Yes | A chat completion with tool calls, streamed or not |
+| `/v1/models` | GET | Yes | The model of llama-server, with the slot size |
+| `/events` | GET | Yes | The live stage events |
+| `/health` | GET | No | 200 while the process runs, with the state of the session store |
+| `/ready` | GET | No | 200 when llama-server answers its health check, otherwise 503 |
+| `/version` | GET | No | The format version of the events and the saved turns |
 
-**Public client API** — the endpoints a front-end drives. The three a minimal client must implement are `/v1/agent`, `/cancel`, and `/v1/permission`; the rest are optional enrichments.
+Send the key that `atlas serve` prints as `Authorization: Bearer <key>`. A route that needs the key gets 401 without it.
+An error reply uses the OpenAI error object, for example `{"error": {"message": "The engine is unavailable.", "type": "server_error"}}`.
+The `type` is `authentication_error`, `invalid_request_error` or `server_error`.
 
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/v1/agent` | POST | Send a user message, stream back a turn (tool calls, results, tokens, completion) as SSE |
-| `/cancel` | POST | Abort an in-flight `/v1/agent` turn by `session_id` |
-| `/v1/permission` | POST | Answer a `permission_request` (approve/deny a destructive tool call mid-turn) |
-| `/events` | GET | Subscribe to a global typed-envelope event broker |
-| `/v1/calibration/status` | GET | Lens + ASA compat verdict for the loaded model |
-
-**OpenAI compatibility:**
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/v1/chat/completions` | POST | OpenAI-compatible chat completions — a direct passthrough to llama-server for SDK compatibility |
-| `/v1/models` | GET | List available models (OpenAI-compatible). `/models` (no `/v1/` prefix) is an alias. |
-
-**Diagnostics:**
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `/health` | GET | Liveness — always 200, `status` reports `"ok"` or `"degraded"` |
-| `/ready` | GET | Readiness probe — 200 only when inference, lens scoring (the lens can score: the check `/v1/agent` applies), the sandbox, and v3-service are all healthy; 503 otherwise. Use this for load-balancer / orchestrator health checks; use `/health` for informational status. |
-| `/version` | GET | API version, SSE protocol version, and the full error-code set — see [Versioning and error codes](#versioning-and-error-codes) |
-| `/workspace` | GET | Host and container workspace paths for the connected proxy — see [GET /workspace](#workspace-path) |
-
-**Catch-all:** any unmatched path is proxied directly to llama-server.
-
-**Requests:** send each POST body with `Content-Type: application/json`; a POST of another type gets 415. A request that carries an `Origin` header gets 403 unless its origin is on `ATLAS_ALLOWED_ORIGINS` (see [Configuration](../guides/CONFIGURATION.md)).
+Release 3.x served more routes on this port: `/v1/agent`, `/cancel`, `/v1/permission`, `/v1/calibration/status` and `/workspace`.
+[#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them.
 
 ---
 
-### POST /v1/agent
+### POST /v1/chat/completions
 
-Tool-based agent endpoint. Sends a user message, runs the agent loop (LLM → tool call → tool result → repeat) until the model emits `done` or hits the turn cap, and streams every step back as SSE.
+The OpenAI Chat Completions request. The client sends its messages and its tools. The endpoint sends the request to llama-server.
+It checks the form of the reply before the reply goes to the client. The client runs each tool call and sends the result in its next request.
 
-**Request:**
-```json
-{
-  "message": "Add a snake game in Python and verify it runs",
-  "working_dir": "/home/me/projects/snake",
-  "mode": "default",
-  "session_id": "tui-7f3a2c1b"
-}
+```bash
+curl -H "Authorization: Bearer <key>" -H "Content-Type: application/json" \
+  -d '{"model": "local-model", "messages": [{"role": "user", "content": "Say hello."}], "stream": true}' \
+  http://localhost:8090/v1/chat/completions
 ```
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `message` | string | (required) | The user's request |
-| `working_dir` | string | `"."` | Host-side working directory. Inside the proxy container this is overridden to `ATLAS_WORKSPACE_DIR` (the bind-mount target — `/workspace` by default). |
-| `mode` | string | `"default"` | Permission mode: `"default"` (asks before `write_file`, `delete_file` and every command: `run_command`, `run_background`, `stop_background`; in-place edits and `move_file` run without asking), `"accept-edits"` (also runs `write_file` without asking; still asks before deletes and commands), `"yolo"` (asks for nothing except `delete_file`, which is always asked about per file) |
-| `session_id` | string | `""` | Required for `/cancel` and for the interactive permission prompt (`/v1/permission`). The proxy keys the cancel handle and pending permission requests by this id while the turn is running. **Without a session_id, destructive tool calls in `default`/`accept-edits` mode are denied** (there is no channel to answer the prompt) — unattended clients use `mode:"yolo"` or pre-approve tools via `session_allowed_tools`. |
-| `history` | array | `[]` | Optional. Prior-turn `{role, content}` messages (`"user"` / `"assistant"`) the client wants replayed into the conversation before the new message. Capped at the most recent 40 entries. Omit for a single-turn request. |
-| `session_allowed_tools` | array | `[]` | Optional. Tool names the user has approved for the whole session (e.g. from an "allow for session" choice). The proxy skips the interactive permission prompt for these. The client re-sends the current list on each turn. `delete_file` is never covered: each deletion is its own `permission_request` with `one_time_only: true`, and a client must not answer one on its own or offer a session-wide answer for it. |
-| `task_contract` | object | absent | Optional. What the client knows about the request. `task_mode` (required when the object is sent): `"work"` (the workspace should change) or `"question"` (nothing should change). `expected_outputs`: exact workspace paths the request must produce. `verification`: exact commands that must be run and pass. `candidate_policy`: accepted and ignored, so older clients keep working; one rule decides whether a V3 candidate replaces the model's own write ([CANDIDATE_POLICY.md](CANDIDATE_POLICY.md)). A contract that does not validate (an unknown mode, a path outside the workspace, a `question` that declares outputs or commands) is refused with HTTP 400 rather than dropped. Without a contract, the proxy decides from the message whether a change is required, and no V3 candidate is generated, because no target is grounded. See [ARCHITECTURE.md § Client task mode of release 3.x](https://github.com/inferstep/ATLAS/blob/8c373d81416d8ac8f4f968f21427f9ee92496eb4/docs/reference/ARCHITECTURE.md#client-task-mode). |
-| `bypass_v3`, `v3_mode`, `feasibility_mode` | — | — | Removed. A request cannot switch V3 off. A request that asks for V3 off (`bypass_v3: true`, `v3_mode` other than `full`) or `feasibility_mode: enforce` is refused with 400; `false`, `full` and `observe` are accepted and change nothing. |
-| `disable_fresh_slot` | bool | `false` | Optional. Keeps the pre-warmed KV-cache prefix instead of requesting a fresh slot. Used by `/demo`. |
-| `sandbox_subdir` | string | `""` | Optional. An omitted value uses the whole workspace. A bare directory name of at most 64 characters (ASCII letters, digits, `.`, `_`, and `-`, and neither `.` nor `..`) confines the turn to that subdirectory; `/demo` uses one per pane so concurrent sessions don't clobber each other's files. Any other value is HTTP 400 `invalid_input` with no turn. |
-
-**Response:** `text/event-stream` of `data: {...}\n\n` lines. The proxy flushes a `: connected\n\n` SSE comment on connect so clients see HTTP/200 immediately, then emits typed events for the duration of the turn, terminated by `data: [DONE]\n\n`.
-
-**The lens is required** ([ADR 0011](../adr/0011-the-lens-is-required.md)). Before any work, the proxy checks that the Geometric Lens can score (the same check as `/ready`; the answer is cached for 5 s). If it cannot, the request gets a plain HTTP 503 error envelope, not a stream: `error` is `dependency_unavailable`, and `detail` says why and to run `atlas doctor`. If the lens stops scoring during the run, the run ends with `done` `status: "failed"`, `reason: "lens_unavailable"`; the tool call that needed the score is answered with `success: false`, and the summary says whether earlier changes are on disk.
-
-#### Event types on `/v1/agent`
-
-Every event has the shape `{"type":"<name>","data":{...}}`. Types in emission order for a typical turn:
-
-| Type | When | Payload |
-|------|------|---------|
-| `turn_start` | At the start of every agent loop iteration | `turn` (int), `messages` (int), `trimmed` (bool, true if conversation history was trimmed for context window) |
-| `llm_call_start` | Before each LLM round-trip | `turn`, `messages`, `prompt_tokens` (estimated, chars/4) |
-| `llm_prompt_progress` | Every ~100 ms while llama-server is in prompt-eval (before any decoded token). Real prompt-eval counters come from llama-server's `/slots` endpoint; when `/slots` returns 404/501 the poller keeps emitting with `processed=0` and the chars/4 estimate as `total` — the elapsed timer is still the useful signal. | `processed` (int), `total` (int), `pct` (0–1 float), `elapsed_ms` (int). Stops as soon as `llm_first_token` fires. |
-| `llm_first_token` | First streamed delta from llama-server | `prompt_ms` (time-to-first-token in milliseconds) |
-| `llm_token` | Each streamed delta | `text` (the delta string — typically a token or two) |
-| `llm_call_end` | LLM call finished | `turn`, `tokens` (this call), `total_tokens` (cumulative for the turn), `ms`, `chars`. On error: `error` is added, `chars` is absent, and `tokens` is `0`. |
-| `tool_call` | Model emitted a `{"type":"tool_call",...}` JSON | `name` (string), `args` (raw JSON), `turn` |
-| `permission_request` | A destructive tool call is awaiting approval in `default`/`accept-edits` mode. The turn pauses until the client answers via `POST /v1/permission` (or the client disconnects/cancels, or the fail-safe timeout denies). | `tool_name` (string), `args` (raw JSON), `message` (human-readable description), `tool_call_id` (string — echo back on `/v1/permission`) |
-| `permission_denied` | The pending tool call was not allowed: denied by the client, ended by a disconnect or cancel, timed out, not askable (no `session_id`), or refused by the proxy before it asked | `tool` (the tool name); `reason` whenever no user denied the call: why the proxy refused a `delete_file` before asking, that nobody could be asked, that the request ended, or that nobody answered in time. A denial by the user has no `reason` |
-| `tool_result` | Tool finished executing | `tool`, `success` (bool), `data` (raw JSON), `error` (string), `elapsed` (Go duration string, e.g. `"245ms"`) |
-| `text` | Model emitted a `{"type":"text","content":"..."}` JSON (conversational reply) | `content` (string) |
-| `v3_progress` | V3 pipeline stage that doesn't have a dedicated typed event yet (fallback) | `message` (string) — humanized stage label |
-| `v3_llm_start` / `v3_llm_end` | V3's internal LLMAdapter started / finished a call (planner, candidate generation, repair, etc.) | `detail` (string), `call` (int), `tokens` (int, on `llm_end`), `elapsed_ms` (int, on `llm_end`), `max_tokens`, `temperature` (on `llm_start`) |
-| `v3_token` | V3's internal LLM streamed a token | `text` (delta string) |
-| `v3_reasoning_token` | Reserved: forwarded when V3 sends a `reasoning_token` stage. A 3.x request does not get this stage, because it has no `first_reply` and no `turn`. Separate from `reasoning_token` so it would target the V3 streaming row rather than the agent's LLM row. | `text` (delta string) |
-| `v3_phase` | V3 phase transition (`phase1`, `phase2`, `phase2_allocated`) | `stage`, `detail`, plus the CxGx allocation on `phase2_allocated`: `k` (candidate count; at least 3 unless the wall-clock cap lowered the tier, then as few as 1), `tier`, `base_tier` (the tier C(x) picked before escalation), `gx_escalation` (int, 0/1/2 tiers added by G(x)), `capped_from` (string, the tier before the wall-clock cap lowered it; empty when uncapped), `reason` (`gated`\|`budget_capped`\|`uncalibrated`\|`unscored`) |
-| `v3_plansearch` | PlanSearch step (`plansearch`, `plansearch_done`, `plansearch_error`) | `stage`, `detail`, `plans` (int), `candidates` (int, on `_done`), `tokens` (int, on `_done`) |
-| `v3_divsampling` | DivSampling step (`divsampling`, `divsampling_done`, `divsampling_error`, `divsampling_stop`) | `stage`, `detail`, `slots` (int), `total` (int, on `_done`) |
-| `v3_sandbox` | Per-candidate sandbox test (`sandbox_test`, `sandbox_pass`, `sandbox_fail`, `sandbox_done`) | `stage`, `detail`, `index` (int), `elapsed_ms` (int), `energy` (float, on `_pass`), `stderr` (string, first 120 chars on `_fail`), `passed` / `total` (on `_done`) |
-| `v3_select` | Candidate selection (`selected`) | `stage`, `detail`, `index` (int), `energy` (float) |
-| `v3_lens_per_step` | Per-token lens scoring of a generated candidate. Fires once per candidate. | `stage`, `detail`, `index` (int, candidate index), `source` (`plansearch`\|`divsampling`), `first_off_rails_idx` (int, -1 if none), `gx_score_min` (float), `gx_score_mean` (float), `cx_norm_max` (float), `n_tokens` (int) |
-| `v3_lens_veto` | A sandbox-passing candidate was rejected because its `gx_score_mean` fell below the model's `severe_mean` threshold (artifacts without `severe_mean`: `gx_min` below `severe`). The candidate is marked failed and re-enters the Phase-3 repair pool; the energy fallback never returns it. Absent when the Lens is uncalibrated. | `stage`, `detail`, `index` (int, candidate index), `gx_score_min` (float, the value compared: the mean when `severe_mean` is used), `first_off_rails_idx` (int, -1 if none) |
-| `v3_structural_veto` | A sandbox-passing candidate was rejected because tree-sitter found direct-identifier calls resolving to no local def, import, builtin, or project symbol. The candidate is marked failed and re-enters the Phase-3 repair pool; the energy fallback never returns it. | `stage`, `detail`, `index` (int, candidate index), `n_unresolved` (int), `unresolved_calls` (string[], up to 5), `n_calls_total` (int) |
-| `v3_call_chain_context` | Phase-3 repair injected a call-chain context block for the failing function. Informational. | `stage`, `detail`, `function` (string — the failing function name) |
-| `symbol_index_injected` | Turn-zero auto-injection of function/class snippets for symbols named in the user message. | `matched` (string[] — matched symbol names), `n_files` (int — project files scanned), `skipped` (int — symbols that didn't resolve) |
-| `agent_lens_score` | Lens scored a `write_file` or `edit_file` tool call's content. Fires per write/edit before tool execution. | `tool` (`write_file`\|`edit_file`), `turn` (int), `n_tokens` (int), `first_off_rails_idx` (int, -1 if none), `gx_score_min` (float), `gx_score_mean` (float), `latency_ms` (float) |
-| `agent_lens_intervention` | Lens detected consecutive low-quality writes against the model's `low`/`severe` thresholds and queued a corrective for the next LLM call. Absent when calibration is missing. | `turn` (int), `tool` (string), `reason` (string — the corrective injected into ctx.Messages) |
-| `agent_repeat_intervention` | Proxy saw the same `(tool_name, args)` signature ≥3× in the last 8 turns and queued a corrective. | `turn` (int), `tool` (string), `reason` (string — the corrective injected into ctx.Messages) |
-| `agent_reasoning_intervention` | Proxy saw the model's `reasoning_content` open with the same prefix for ≥3 consecutive turns and queued a corrective. | `turn` (int), `consecutive` (int — how many turns the snippet repeated), `snippet` (string — the normalized opening that triggered), `reason` (string — corrective injected into ctx.Messages) |
-| `reasoning_token` | One delta from a model's optional `reasoning_content` stream during SSE chat completion. These tokens are forwarded to the client for live display. Distinct from `llm_token` (which carries the JSON tool-call content destined for parse). | `text` (string — single delta of reasoning prose) |
-| `reasoning_budget_cut` | The `reasoning_content` stream exceeded the reasoning budget with no content emitted — the proxy cuts the stream and re-prompts. | `reasoning_chars` (int — reasoning chars accumulated when cut) |
-| `content_loop_cut` | The proxy detected a verbatim repeating tail in the content stream (the model restating itself in a loop) and cut the stream. | `chars` (int — content chars accumulated when cut) |
-| `old_str_cut` | An `edit_file` old_str had stopped matching its target file and kept arriving, so the proxy cut the stream: the call could not succeed. The model is told the file and the line where old_str left it. | `path` (string), `chars` (int — content chars when cut), `old_str_chars` (int), `matched_lines` (int — old_str lines that still matched) |
-| `v3_repair` | Phase 3 repair strategy (`phase3`, `pr_cot*`, `refinement*`, `fallback_unverified`, `fallback_all_vetoed`, `budget_exhausted`, `budget_no_verified_candidate`) | `stage`, `detail`, `strategy` (string: `pr_cot` / `refinement`), `failing` (int), `iterations` (int, on `refinement_pass`), `tokens` (int, on `_pass`) |
-| `v3_probe` | Probe phase events (`probe`, `probe_light`, `probe_error`, `probe_retry`, `probe_failed`, `probe_scored`, `probe_sandbox`, `probe_pass`) | `stage`, `detail` |
-| `v3_self_test` | Self-test generation/verify events (`self_test_gen`, `self_test_done`, `self_test_error`, `self_test_skip`, `self_test_verify`) | `stage`, `detail` |
-| `v3_plan` | Plan-pipeline progress (`plan_start`, `plan_candidate`, `plan_candidate_scored`, `plan_candidate_unparseable`, `plan_candidate_error`, `plan_verify_stripped`, `plan_selected`, `plan_failed`). Per-token `token`/`llm_start`/`llm_end` events are filtered out at the proxy. | `stage`, `detail`, `index` (int, per-candidate), `score` (float, on `_scored`/`_selected`), `revision` (int, set when fired during a revise) |
-| `plan_loaded` | A winning plan has been generated. Fires once after initial generation and again after each revision. Carries the full step list. | `steps` (array of `{id, action, target, why}`), `verify_step` (string id), `rationale` (string), `winning_score` (float), `revision` (int — 0 for initial plan, 1+ for revisions) |
-| `plan_adherence` | Emitted after each tool call, indicating whether the call satisfied an outstanding plan step. Off-plan calls (`matched=false`, no `neutral`) accumulate into the off-streak counter that drives auto-revise. | On match: `matched=true`, `step_index`, `step_id`, `step_action`, `satisfied` (steps satisfied so far), `total`. On miss: `matched=false`, `tool`, `off_streak` (consecutive off-plan calls), `satisfied`, `total`. Recon tools (`read_file`, `list_directory`, `find_file`, `search_files`) emit the miss shape plus `neutral=true` — they don't satisfy steps but leave `off_streak` unchanged. |
-| `plan_revise` | The off-streak crossed `planAutoReviseThreshold` (5) — a fresh plan is being generated. The next `plan_loaded` (with `revision>0`) supersedes the prior plan; `Satisfied` flags reset. | `reason` (string), `revision` (int, 1-indexed) |
-| `done` | The session ended, once per request, whatever the outcome. Only `status: "completed"` means the work was finished. Never read an absent or unknown `status` as finished: an absent one is `incomplete`, and an unknown one may be shown as the word it came as, marked as not finished. The VS Code extension shows it that way; the JetBrains plugin and `atlas.events.terminal_status` read it as `incomplete`. See [ARCHITECTURE.md § Terminal contract of release 3.x](https://github.com/inferstep/ATLAS/blob/8c373d81416d8ac8f4f968f21427f9ee92496eb4/docs/reference/ARCHITECTURE.md#terminal-contract-and-the-session-budget) | `summary` (string — the server's account; for a `text`-shaped turn it may be empty), `status` (`completed`, `incomplete`, `stopped`, `failed` or `timed_out`; the summary ends with "V3 did not check these files: …" when a file's bytes on disk were written after V3 ran out of time or was unavailable), `reason` (string — why, for example `deliverables_demonstrated` (the deliverables that can run were run), `deliverables_parse_only` (some were only checked to parse), `verification_demanded_unmet`, `claim_check_unresolved`, `lens_unavailable` (the lens stopped scoring; the run stopped)), `unresolved` (comma-separated exit gates whose bounces were spent with their finding still true; present only when there are some — a `completed` run with `unresolved` completed with the caveats its summary names) |
-| `error` | LLM/parse/turn-cap error | `error` (string) |
-
-After the final event the server writes the SSE sentinel `data: [DONE]\n\n` and closes the response.
-
-> A minimal chat client needs only `text`, `tool_call`, `tool_result`, `done`, `error`. The `llm_*` and `v3_*` events report model activity during the turn; ignore them if your UI doesn't render progress.
-
-#### Stream parsing example (Python)
-
-```python
-import json, requests
-
-with requests.post(
-    "http://localhost:8090/v1/agent",
-    json={"message": "fix the bug in app.py", "session_id": "client-1"},
-    stream=True,
-    timeout=(10, None),  # connect timeout 10s, no read timeout — turns can be long
-) as r:
-    r.raise_for_status()
-    for line in r.iter_lines(decode_unicode=True):
-        if not line or not line.startswith("data: "):
-            continue
-        body = line[6:]
-        if body == "[DONE]":
-            break
-        evt = json.loads(body)
-        t, d = evt["type"], evt["data"]
-        if t == "tool_call":
-            print(f"→ {d['name']}({d.get('args', {})})")
-        elif t == "tool_result":
-            print(f"  {'OK' if d['success'] else 'FAIL'} {d.get('elapsed', '')}")
-        elif t == "text":
-            print(d["content"])
-        elif t == "done":
-            # Only "completed" is a finished task; absent or unknown is not.
-            if d.get("status") == "completed":
-                print(f"✓ {d.get('summary', '')}")
-            else:
-                print(f"not complete ({d.get('status', 'incomplete')}: "
-                      f"{d.get('reason', '')}) {d.get('summary', '')}")
-        elif t == "error":
-            print(f"✗ {d['error']}")
-```
-
-Full streaming chat with token-level rendering is roughly +20 lines (buffer `llm_token` deltas, flush on `llm_call_end`).
-
----
-
-### POST /cancel
-
-Abort an in-flight `/v1/agent` turn. Idempotent — repeated calls for the same session return 404.
-
-**Request:**
-```json
-{"session_id": "tui-7f3a2c1b"}
-```
-
-**Response (200):**
-```json
-{"cancelled": true}
-```
-
-**Response (404):**
-```json
-{"cancelled": false}
-```
-
-When cancelled, the agent loop exits via `context.Canceled`, the SSE stream emits its trailing `[DONE]`, and the connection closes cleanly. Any in-flight LLM call to llama-server is also aborted via the cascading request context.
-
----
-
-### POST /v1/permission
-
-Answer a `permission_request` event. In `default` and `accept-edits` mode the agent loop pauses on a destructive tool call and emits `permission_request`; the turn stays blocked until this endpoint delivers a decision, the client disconnects/cancels, or a fail-safe timeout denies (`ATLAS_PERMISSION_TIMEOUT_SEC`, default 600s). Idempotent — a decision for an unknown or already-resolved request returns 404.
-
-**Request:**
-```json
-{"session_id": "tui-7f3a2c1b", "tool_call_id": "call_3", "decision": "allow", "scope": "once"}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `session_id` | string | The `session_id` of the paused `/v1/agent` turn |
-| `tool_call_id` | string | The `tool_call_id` from the `permission_request` event |
-| `decision` | string | `"allow"` or `"deny"` (anything other than `"allow"` denies) |
-| `scope` | string | `"once"` (this call only) or `"session"`. `"session"` additionally skips re-prompting for the same tool for the rest of the turn; the client typically also adds the tool to `session_allowed_tools` on subsequent turns. |
-
-**Deletions are approved once, against the object inspected.** For `delete_file` the prompt describes the exact target (canonical path, type, and for a regular file its content hash), `scope: "session"` is downgraded to this one call, and the approval is spent by the next attempt whatever its outcome. While the prompt is open the proxy holds a kernel reference to the inspected object (Linux `O_PATH`, following nothing, so a symlink is held as the link), and just before removal it checks that the object it holds still has a name and is what the path now refers to, then that the bytes, type, link text and size are unchanged. A file removed and recreated with identical bytes, a link recreated with the same text, an empty directory replaced by another, an in-place edit, a retarget, a type change or a directory that gained a child all make the approval stale: nothing is deleted and the model is told to ask again. On a platform without a held reference the proxy refuses to ask at all. What remains is the window between that final check and the `unlink`: Linux offers no unlink conditional on the object behind the name, so a replacement landing inside that window is not ruled out.
-
-**Response (200):** `{"delivered": true}` — the blocked turn was signaled.
-**Response (404):** `{"delivered": false}` — no matching pending request (already resolved, cancelled, or timed out).
-
-The correlation key is `session_id` + `tool_call_id`, so multiple destructive calls within one turn (`call_0`, `call_1`, …) are answered independently.
+**Response:** the OpenAI shape: `chat.completion.chunk` SSE deltas when `stream: true`, otherwise one `chat.completion` object.
+A request that the endpoint cannot read gets 400. When llama-server is unavailable, the request gets 502.
 
 ---
 
 ### GET /events
 
-Subscribe to the **global typed-envelope broker**. Unlike `/v1/agent` (per-request stream of one turn), `/events` is a long-lived pub/sub feed of structured envelopes from across the proxy: agent loop boundaries, tool calls, V3 stage transitions, metrics. Multiple clients can subscribe simultaneously; slow consumers drop events rather than blocking producers.
+Subscribe to the **global typed-envelope broker**. `/events` is a long-lived pub/sub feed of structured envelopes: the stages of each chat request and the records of its checks. Multiple clients can subscribe simultaneously; slow consumers drop events rather than blocking producers.
 
 **Example:**
 ```bash
-curl -N -H "Authorization: Bearer $(cat secrets/service-token)" http://localhost:8090/events
+curl -N -H "Authorization: Bearer <key>" http://localhost:8090/events
 ```
 
-Use `/events` when you want a global observability feed (a TUI pipeline pane, a metrics scraper, a debug log viewer). Use `/v1/agent` when you want to drive a specific user turn.
+Use `/events` when you want a global observability feed (a TUI pipeline pane, a metrics scraper, a debug log viewer).
 
 One file defines the event envelope and the saved turn. See the [debug format](../../services/proxy/internal/events/debug_format.schema.json).
 The Python package includes the same file as `atlas/debug_format.schema.json`.
 
 #### Transport
 
-**Server-Sent Events (SSE)** — `text/event-stream`, server-push only. Cancellation is out of scope for this protocol; clients cancel via [`POST /cancel`](#post-cancel).
+**Server-Sent Events (SSE)** — `text/event-stream`, server-push only. A client stops a chat request when it closes the connection of that request.
 
 Each event arrives as one SSE frame:
 
@@ -259,15 +88,15 @@ The protocol uses three SSE comment / control patterns. None are envelope events
 
 | Frame | When | Why |
 |---|---|---|
-| `: connected\n\n` | First body byte after a successful `/events` connection (atlas-proxy only) | Forces the response headers + first body chunk to leave the server immediately. Without it, Go buffers the response until the first envelope or 15s heartbeat fires, and clients with short connect timeouts see "no response received". |
-| `: heartbeat\n\n` | Every 15s during quiet stretches (atlas-proxy only) | Keeps proxies / load balancers from idling out the connection. |
-| `event: result\ndata: {...}\n\n` | Right before stream end on v3-service's `/v3/generate` and `/v3/plan` | Carries the final `result` dict (pipeline result or plan). The proxy bridge consumes it to build the tool result / plan; envelope subscribers on `/events` never see it. |
+| `: connected\n\n` | First body byte after a successful `/events` connection (atlas-endpoint only) | Forces the response headers + first body chunk to leave the server immediately. Without it, Go buffers the response until the first envelope or 15s heartbeat fires, and clients with short connect timeouts see "no response received". |
+| `: heartbeat\n\n` | Every 15s during quiet stretches (atlas-endpoint only) | Keeps proxies / load balancers from idling out the connection. |
+| `event: result\ndata: {...}\n\n` | Right before stream end on v3-service's `/v3/generate` and `/v3/plan` | Carries the final `result` dict (pipeline result or plan). The endpoint reads it; envelope subscribers on `/events` never see it. |
 
 The Python `iter_sse_lines` helper already filters comment lines (any line starting with `:`) automatically. Named-event lines (`event: result`) come through prefixed (`result: <data>`) so the caller can distinguish them.
 
 #### Single-session broadcast model (current limitation)
 
-atlas-proxy's `/events` endpoint broadcasts every envelope from every concurrent agent session to every connected subscriber — there is no `session_id` field in the envelope and no `?session_id=X` filter on the endpoint. With one ATLAS running at a time, a subscriber sees only its own session. v3-service's SSE endpoints are per-request streaming, so no interleaving occurs there.
+atlas-endpoint's `/events` route broadcasts every envelope from every concurrent session to every connected subscriber — there is no `session_id` field in the envelope and no `?session_id=X` filter on the endpoint. With one ATLAS running at a time, a subscriber sees only its own session. v3-service's SSE endpoints are per-request streaming, so no interleaving occurs there.
 
 #### Saved turns
 
@@ -334,37 +163,11 @@ Use [`atlas record`](CLI.md#read-the-saved-turns) to read the saved turns.
 
 #### Event types
 
-##### `stage_start`
-
-A logical stage has begun. Pairs with a later `stage_end` event (typically — long-running stages that crash without an end event are valid; consumers must handle missing `stage_end`).
-
-```json
-{
-  "type": "stage_start",
-  "stage": "v3:phase2",
-  "payload": {
-    "detail": "allocating candidates"   // optional human-readable
-  }
-}
-```
-
-The agent loop's `llm` stage carries the turn and the message count instead:
-
-```json
-{
-  "event_id": "evt_a1b2c3d4",
-  "timestamp": 1714617823.412,
-  "type": "stage_start",
-  "stage": "llm",
-  "payload": {"turn": 1, "messages": 3}
-}
-```
+The endpoint sends two event types: `stage_end` and `metric`. Release 3.x also sent `stage_start`, `tool_call`, `tool_result`, `error` and `done`.
 
 ##### `stage_end`
 
-A logical stage finished. A `stage_end` has one of two formats. The `record_type` key in the payload tells a reader which format it has.
-
-The 4.0 endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check or loop check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
+A logical stage finished. The endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check or loop check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
 
 Three stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. It also has this outcome when a failure of the candidate service moves the request from Level 2 to Level 1; the stage `candidates` then has the outcome `service_failed`. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage.
 
@@ -382,122 +185,20 @@ Three stages of the endpoint report a fallback. By the rule above, a reader read
 }
 ```
 
-The 3.x agent loop sends the older format. The payload has no `record_type`, and the boolean `success` is required. A missing or non-boolean `success` means that the stage did not succeed. Some of these events also have an `outcome` of their own, for example `fenced_fetch`; a reader of this format uses only `success`.
-
-```json
-{
-  "type": "stage_end",
-  "stage": "v3:phase2",
-  "duration_ms": 4523,
-  "payload": {
-    "success": true,
-    "detail": "selected candidate #3",   // optional
-    "summary": "..."                     // optional
-  }
-}
-```
-
-##### `tool_call`
-
-The agent is invoking a tool. Every `tool_call` the proxy emits is answered by
-a `tool_result` for the same tool name within the same stage (typically a few
-hundred ms later), and a refused call is answered too: a permission denial, a
-truncated argument, or a path outside the workspace arrives as a `tool_result`
-with `success: false` and the refusal in `error`. A call still outstanding when
-the session ends is answered the same way, so the calls and the results of a
-run balance at every exit. A proxy that predates this rule emits a `tool_call`
-with no result for a refused call; a client that supports one should treat an
-unpaired call as one that did not run.
-
-```json
-{
-  "type": "tool_call",
-  "stage": "tool",
-  "payload": {
-    "name": "edit_file",
-    "args_summary": "src/snake.py: replace render() body",   // truncated to 80 chars
-    "turn": 3
-  }
-}
-```
-
-##### `tool_result`
-
-```json
-{
-  "type": "tool_result",
-  "stage": "tool",
-  "duration_ms": 487,
-  "payload": {
-    "name": "edit_file",
-    "success": true,
-    "error": ""   // failure detail, truncated to 120 chars; empty on success
-  }
-}
-```
-
 ##### `metric`
 
-A measured value worth surfacing. `value` is loosely typed — a number (e.g. `{"name": "total_tokens", "value": 12500}` on the `llm` stage) or a string. The v3 bridge emits repeated frames within one v3 stage as progress metrics whose `value` is the human-readable detail line:
-
-```json
-{
-  "type": "metric",
-  "stage": "v3:sandbox_test",
-  "payload": {
-    "name": "progress",
-    "value": "Testing 3 candidates..."
-  }
-}
-```
-
-`unit` (string) is an optional third payload field.
-
-The 4.0 endpoint also sends records of the debug format, version 1, as `metric` events. Such a payload has `record_type` (`candidate`, `verifier_score`, `gate`, `repair` or `checked_fact`) and the fields of that record, and no `name` or `value`. A reader checks `record_type` first.
-
-##### `error`
-
-Something went wrong. The payload carries `message` only; the envelope's top-level `stage` says where.
-
-```json
-{
-  "type": "error",
-  "stage": "llm",
-  "payload": {
-    "message": "model output was empty"
-  }
-}
-```
-
-##### `done`
-
-Closes one agent pass. The `/events` broker is a persistent stream — it keeps heartbeating after a `done`, emitting one per pass — so EOF-without-`done` indicates truncation (network drop, server crash) only for consumers reading a single pass.
-
-```json
-{
-  "type": "done",
-  "stage": "agent",
-  "duration_ms": 12453,
-  "payload": {
-    "success": true,
-    "total_duration_ms": 12453,
-    "summary": "..."   // optional
-  }
-}
-```
-
-The payload also carries the run's outcome, from the same fields as the SSE terminal: `status` (`completed`, `incomplete`, `stopped`, `failed` or `timed_out`; `success` is `status == "completed"`), `reason`, and `unresolved` — the exit gates that spent their bounces with their finding still true, comma-separated, present only when there are some. It also carries the run's token accounting: `total_tokens`, plus `fenced_calls` / `fenced_tokens` — how many `@fenced` sub-call generations the pass made and what they cost, already folded into `total_tokens`. Each individual sub-call attempt also emits a `stage_end` on stage `fenced_fetch` with `path`, `attempt`, `generated_tokens`, `content_bytes`, and `success` in the payload, so a retried fetch is visible as two attempts.
+A measured value. The endpoint sends records of the debug format, version 1, as `metric` events. Such a payload has `record_type` (`candidate`, `verifier_score`, `gate`, `repair` or `checked_fact`) and the fields of that record, and no `name` or `value`. A reader checks `record_type` first.
 
 #### Producer endpoints
 
 | Service | Endpoint | Notes |
 |---|---|---|
-| atlas-proxy | `GET /events` | Broadcasts all envelope events from any active session to every connected subscriber. Heartbeat every 15s to defeat proxy idle timeouts. |
+| atlas-endpoint | `GET /events` | Broadcasts all envelope events from any active session to every connected subscriber. Heartbeat every 15s to defeat proxy idle timeouts. |
 | v3-service | `POST /v3/generate`, `POST /v3/plan` | Emit legacy `{stage, detail}` frames plus a terminal `event: result` control frame — no envelopes (see below). |
 
 #### v3-service streams and typed events
 
-v3-service's endpoints emit the legacy `{stage, detail}` shape (with an optional `data` key when structured data rides along). Envelope consumers subscribe to atlas-proxy's `GET /events` instead — the proxy's v3 bridge translates the `{stage, detail}` frames it receives from v3-service into envelopes.
+v3-service's endpoints emit the legacy `{stage, detail}` shape (with an optional `data` key when structured data rides along). The endpoint reads these frames itself and sends no envelope for them to `GET /events`.
 
 Consumers reading a mixed stream must filter the non-envelope frames — the Python test helper `iter_events()` (`tests/atlas/event_harness.py`) does this automatically: `{stage, detail}` frames (with or without `data`) raise `LegacyEventError` and are skipped, and `result:`/`done:` control frames are skipped as stream control rather than parsed as envelopes.
 
@@ -516,17 +217,6 @@ print(ev.type, ev.stage, ev.payload)
 
 The streaming consumer helpers (`iter_sse_lines`, `iter_events`) live in the test harness, `tests/atlas/event_harness.py` — they are tooling for the suite, not part of the shipped package.
 
-#### Stage names from v3-service
-
-The proxy's v3 bridge emits `v3:` + the v3-service stage name verbatim, suffixes included (`v3:sandbox_pass`). A stage-name change closes the previous stage (`stage_end`, `success: true`) and opens the new one (`stage_start`); a repeated stage name emits a `metric` (`name: "progress"`).
-
-#### Release 3.x stream versioning
-
-This describes **v1** of the protocol. Future schema changes:
-
-- **Backward-compatible additions** (new event types, new optional payload fields): bump the `Accept` header version (`application/json+envelope; v=2`). Consumers that don't recognize the version still work — they just ignore unknown event types.
-- **Breaking changes** (renamed fields, type changes): require a new endpoint path (`/events/v2`). The old endpoint stays for one release window.
-
 #### Contract test
 
 From `services/proxy`, run `go test ./internal/events ./internal/endpoint -run TestDebugFormat`.
@@ -535,142 +225,19 @@ Run `python -m pytest tests/atlas/test_events.py` from the repository root to ch
 
 ---
 
-### GET /v1/calibration/status
-
-Returns the proxy's view of whether the loaded model has compatible Geometric Lens artifacts (the verdict distilled from the lens service's `/health` payload) and whether an ASA control vector is in play.
-
-**Response shape:**
-
-```json
-{
-  "lens": {
-    "verdict": "supported",
-    "can_score": true,
-    "model_server_reachable": true,
-    "cost_field_loaded": true,
-    "cost_field_dim": 4096,
-    "embed_dim": 4096,
-    "gx_loaded": true,
-    "cx_calibrated": true,
-    "gx_calibrated": true,
-    "embed_capacity_tokens": 2048,
-    "embed_capacity_source": "declared",
-    "hint": "ready"
-  },
-  "asa": {
-    "verdict": "missing",
-    "vector_path": "/models/ast_edit_steering.gguf",
-    "vector_present": false,
-    "hint": "no control vector at /models/ast_edit_steering.gguf — build one via `atlas asa build`"
-  }
-}
-```
-
-`cost_field_dim` / `embed_dim` reflect the loaded model's hidden dimension — the values differ per model. `embed_capacity_tokens` is the longest input the lens can score (llama-server's physical batch, `ATLAS_UBATCH`) as the lens reports it, `0` when unknown; `embed_capacity_source` is `declared` or `observed`. When it is below the proxy's per-turn generation ceiling (`ATLAS_MAX_TOKENS`), the `lens_scoring` dimension reads `partial` and its detail names both numbers: writes longer than the capacity come back unscored.
-
-The payload also carries a `dimensions` array — the seven status dimensions that `atlas doctor` renders, each `{name, status, detail}`:
-
-```json
-{
-  "dimensions": [
-    {"name": "model_runtime", "status": "supported", "detail": "model served and reachable"},
-    {"name": "direct_agent", "status": "supported", "detail": "tools, permissions and sandbox verify; the lens can score"},
-    {"name": "lens_identity", "status": "supported", "detail": "cost field matches the served model's dimension"},
-    {"name": "lens_scoring", "status": "supported", "detail": "C(x) + G(x) scoring available"},
-    {"name": "lens_calibration", "status": "calibrated", "detail": "per-model normalization + thresholds loaded"},
-    {"name": "lens_intervention", "status": "active", "detail": "threshold interventions enabled"},
-    {"name": "asa", "status": "unverified", "detail": "control vector present without a matching model marker; run `atlas asa build`"}
-  ]
-}
-```
-
-**Verdict values:**
-
-- **Lens:** `supported` | `uncalibrated` | `no-artifacts` | `incomplete-artifacts` | `dim-mismatch` | `drifted` | `self-test-failed` | `model-server-unreachable` | `unreachable`. `incomplete-artifacts` means C(x) loaded but G(x) artifacts are missing; `uncalibrated` means weights loaded without the model's calibration files (`cx_normalization.json` / `gx_thresholds.json`) — both point at `atlas lens build`. `can_score` is `true` only for `supported` and `uncalibrated`; for every other verdict the `direct_agent` dimension is `blocked` and requests are refused ([ADR 0011](../adr/0011-the-lens-is-required.md)). `model_server_reachable` is llama-server's reachability as the lens reports it.
-- **ASA:** `active` | `missing` | `unverified` | `incompatible`. `active` means the control vector is marked for the served model; whether its effect was measured is the registry's `asa_status`. `incompatible` means the control vector on disk is marked for a different model than the one selected.
-
-**Use:**
-
-```bash
-curl -H "Authorization: Bearer $(cat secrets/service-token)" http://localhost:8090/v1/calibration/status | jq .
-```
-
-**Cache:** none — every call re-probes the lens service. Cost is one HTTP round-trip to `lens/health`. CI / monitoring should poll no faster than every few seconds.
-
----
-
-### POST /v1/chat/completions (passthrough)
-
-OpenAI-compatible chat completions, kept for SDK compatibility. The proxy forwards these requests to llama-server otherwise unmodified, but guarantees an explicit completion bound: `max_tokens` (or `n_predict` on `/completion`, `/completions`, `/infill`) is clamped to `ATLAS_MAX_COMPLETION_TOKENS` (default 8192) when missing, non-positive, or above that ceiling. A client that omits `max_tokens` therefore gets 8192, not the server default — **no agent loop, no tool calls, no V3 pipeline runs on this endpoint**. The response shape and streaming format is whatever llama-server returns natively.
-
-**For agent turns and tool calls, use `/v1/agent`.** It carries the full structured event stream (tool calls, V3 progress, permission requests).
-
-**Request:**
-```json
-{
-  "model": "local-model",
-  "messages": [
-    {"role": "user", "content": "Create a Python hello world script"}
-  ],
-  "max_tokens": 4096,
-  "temperature": 0.3,
-  "stream": true
-}
-```
-
-**Response:** llama-server's native OpenAI-compatible shape — `chat.completion.chunk` SSE deltas when `stream: true`, a single `chat.completion` object otherwise. The proxy adds nothing else to the payload.
-
-> **Note:** `/models` (no `/v1/` prefix) is an alias for `/v1/models`. Any unmatched path is proxied directly to llama-server.
-
----
-
-### Tools available to the agent loop
-
-Defined in `services/proxy/internal/app/tools.go` and the `services/proxy/internal/app/tool_*.go` files beside it. Used by the model when responding `{"type":"tool_call","name":"<tool>","args":{...}}`.
-
-| Tool | Purpose |
-|------|---------|
-| `read_file` | Read a file and return its contents with line numbers |
-| `outline_file` | Symbol outline of a file (functions/classes with line ranges and call edges, via tree-sitter). Orients inside a file too large to read whole; returns no bodies, so it locates code without showing it. |
-| `write_file` | Create a new file. **Rejected for any existing file >5 lines** (`services/proxy/internal/app/loop_checks.go`) — use `structural_edit` (whole function/class/element rewrite) or `edit_file` (≤10-line surgical change). Two exemptions: corrupted-looking files (prose preamble, stray markdown fences), so a self-heal full-replace is allowed there; and files the session itself created, so the agent can rewrite its own drafts. |
-| `edit_file` | Apply targeted `old_str`/`new_str` edits to an existing file. `old_str` and `new_str` are applied exactly as sent. A match that needed quote-style or per-line whitespace tolerance is applied and reported in the result (`content_note`). An `old_str` that matches only once `read_file`'s `N<tab>` display prefixes are removed is refused, with the matched line range and a `replace_lines` call that makes the change. Routes through V3 verification at tier 2+. A `.py` edit that introduces an unresolved direct call (would-be `NameError`) is refused by the structural gate — the error names the call and the file is not modified. The wrong tool for >10 lines of change — switch to `structural_edit`. |
-| `insert_after` | Insert lines into a file after line `line` (1-based, as printed by `read_file`; `0` inserts at the top). Only the new text is supplied — there is no anchor to reproduce, which is what makes it the right tool for ADDING code rather than changing it. Requires the file to have been read, so the line numbers are current. Same syntax, structural and embedded-script gates as `edit_file`. |
-| `replace_lines` | Replace lines `start_line`..`end_line` (1-based, inclusive, as printed by `read_file`) with new content. Instead of reproducing the whole span as an anchor, the model asserts only `expected_first_line` and `expected_last_line` — two lines, compared ignoring leading/trailing whitespace, so a stale range is caught before anything is written: a block that only moved is applied where its two lines now are, and any other mismatch returns the actual lines with a ±3-line numbered window. Capped at `replaceLinesMaxSpan` (60) lines and one hunk per call; requires the file to have been read. Same structural and embedded-script gates as `edit_file`. |
-| `structural_edit` | Surgical replacement of one whole named block (function, class, or HTML element). Selectors: Python `function:NAME` / `class:NAME` (decorator-aware), Go `function:NAME` / `type:NAME`, JavaScript/TypeScript `function:NAME` / `class:NAME`, HTML `<tag>` (any depth, `<script>` and `<style>` included; the selector must match exactly one node). REQUIRED for whole-function / whole-class / whole-element rewrites in existing files. Same structural gate as `edit_file` on the composed post-edit `.py` file. |
-| `delete_file` | Remove a file (or an empty directory) from the workspace |
-| `move_file` | Rename/move a file within the workspace (`source` → `destination`) |
-| `search_files` | Regex search inside file **contents**. Returns matching lines with file paths and line numbers |
-| `find_file` | Regex search by file **name** or relative path. Use to check whether a file exists. |
-| `list_directory` | List files and subdirectories at a given path |
-| `run_command` | Execute a shell command via bash inside the **sandbox container**. Sees `/workspace` (your project, bind-mounted rw, same path as the proxy). Has python3 + pip, node + npm, go, rust, gcc/g++, bash, pytest, tsx pre-installed. When the sandbox is unreachable the tool fails with `sandbox unavailable: ...` (exit code 1) — it never falls back to executing on the proxy host. Host execution happens only when the operator explicitly selects it via `ATLAS_VERIFY_IN=host` **and** `ATLAS_TRUST_MODE=fully-trusted`; a workspace's `.atlas/config.toml` may choose the sandbox, but not the host. The default `trusted` silently downgrades a host request back to the sandbox, and `untrusted` refuses `run_command`/`run_background` outright. The proxy still runs `validateShellCommand` upstream as the destructive-verb gate — this entry just picks the executor. |
-| `run_background` | Start a long-running process (e.g. `python app.py`, `npm run dev`) in the sandbox and return immediately with a `job_id`. The proxy refuses a `run_command` that would start a server in the foreground and points the model here; a command that already ends in `&` runs as sent. |
-| `tail_background` | Fetch new stdout/stderr lines from a backgrounded job by `job_id`. |
-| `stop_background` | Terminate a backgrounded job by `job_id`. |
-
-**Read-only tools.** `read_file`, `outline_file`, `find_file`, `search_files`, `list_directory` and `tail_background` have no side effects, so they never prompt for permission.
-
-**Limits the table leaves out.**
-- `read_file` takes an optional `offset` and `limit`.
-- `outline_file` uses tree-sitter for `.py` and a language-agnostic scan otherwise. It returns no code, so it cannot ground a diagnosis: `read_file` is the default entry point.
-- `search_files` returns at most 200 matches. `search_files` and `find_file` never enter `.git`, `node_modules`, `__pycache__`, `.next` or `target`.
-- `list_directory` returns each entry's type and size.
-- `move_file` is a pure relocation: it bypasses the V3 and surgical-edit gates and refuses to overwrite an existing destination. Shell `mv` and `cp` through `run_command` also work.
-- `run_command` is capped at 5 minutes. A command the shell cannot parse returns why it could not run: when the cause is a program quoted inline after `-c` or `-e`, the message points to writing it to a file, because a raw `syntax error near unexpected token` gives the model nothing to change.
-- `stop_background` sends SIGTERM, then SIGKILL if the job is still alive.
-
-**Workspace containment.** Before any tool handler touches the filesystem, the proxy validates every path-taking argument (`path`, `source`, `destination`, `cwd`) against the workspace root (`services/proxy/internal/app/loop_project.go`). Paths that resolve outside the workspace — via `..`, absolute paths, or symlink components — are rejected with an error before execution, in every permission mode.
-
-**Write deny-list.** A safety deny-list applies in every permission mode, including `yolo` (`services/proxy/internal/app/guardrails_permissions.go`): `write_file`/`edit_file` targets matching `.env`, `*.pem`, `*.key`, or `*credentials*` are refused, as are `run_command` invocations matching destructive patterns (`rm -rf /`, `mkfs*`, `dd if=... of=/dev/...`).
-
----
-
 ### GET /v1/models
 
-OpenAI-compatible model list.
+The model that llama-server serves, in the OpenAI list shape. `meta.n_ctx` is the token count of one engine slot.
 
 ```bash
-curl -H "Authorization: Bearer $(cat secrets/service-token)" http://localhost:8090/v1/models
+curl -H "Authorization: Bearer <key>" http://localhost:8090/v1/models
 ```
+
+```json
+{"object": "list", "data": [{"id": "local-model", "object": "model", "owned_by": "atlas", "meta": {"n_ctx": 32768}}]}
+```
+
+When llama-server does not answer, the request gets 502.
 
 ### GET /health
 
@@ -679,36 +246,31 @@ curl http://localhost:8090/health
 ```
 
 ```json
-{
-  "status": "ok",
-  "inference": true,
-  "lens": true,
-  "lens_ready": true,
-  "sandbox": true,
-  "port": "8090",
-  "capabilities": ["demo_raw_completion_v1"]
-}
+{"status": "ok", "session_store": "ok"}
 ```
 
-Always returns 200. `status` is `"ok"` when inference, the lens, and the sandbox all respond healthy and the lens can score, `"degraded"` otherwise. `lens` reflects the lens service's informational `/health`; `lens_ready` says whether the lens can score, by the check `/v1/agent` applies to every request (lens `/ready`, then its `/health`: C(x) and G(x) loaded, self-test passed, not drifted, llama-server reachable). When `lens_ready` is `false`, `lens_reason` says why, and every request is refused. `capabilities` advertises optional proxy features clients can probe for.
+Always returns 200 while the process runs. When the session store cannot save, `status` is `degraded` and `session_store` is `store_off`.
+The endpoint then serves requests without saved turns.
 
 ### GET /ready
 
 ```bash
-curl http://localhost:8090/ready
+curl -i http://localhost:8090/ready
+```
+
+Returns 200 with no body when llama-server answers its own health check with 200. Otherwise it returns 503.
+
+### GET /version
+
+```bash
+curl http://localhost:8090/version
 ```
 
 ```json
-{
-  "ready": true,
-  "inference": true,
-  "lens_ready": true,
-  "sandbox": true,
-  "v3": true
-}
+{"format_version": 1}
 ```
 
-Returns 200 only when **all** gates pass: llama-server `/health`, the lens can score (the check `/v1/agent` applies; `lens_reason` says why when it cannot), sandbox `/health`, and v3-service `/health` (checked whenever a V3 URL is configured). 503 with the same body otherwise.
+`format_version` is the version of the debug format: the events on `GET /events` and the saved turns.
 
 ---
 
@@ -796,9 +358,9 @@ data: [DONE]
 
 `phase_solved` says how `code` was chosen: `probe`, `phase1`, `pr_cot`, `refinement` or `budget` after a check it passed; `consensus` by agreement alone; `incumbent` when the caller's own `baseline_code` held (`code` is then those exact bytes); `first_reply` when the caller's `first_reply` left on the first-reply exit (V3 only parses a Python reply first); `no_replacement` when a request with `first_reply` or `turn` found no candidate other than the old file (`code` is then empty); `baseline` when nothing was chosen and the caller's bytes are sent back; `lens_unavailable` when the lens could not score (`code` is empty and `lens_unavailable` gives the reason); `none` otherwise.
 
-Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels) — the proxy bridge fans these out into the dedicated `v3_*` events on `/v1/agent`. Stages the bridge has no dedicated event for flow through `v3_progress` as one `message` line.
+Each progress event has the shape `{"stage": "<name>", "detail": "<human-readable>", "data": {...}}`. The `data` object carries structured fields specific to that stage (counts, indices, timings, strategy labels).
 
-The proxy reads this stream in `internal/v3client/client.go`, and `tools.go` translates the stages into `v3_progress` / `v3_token` / `v3_llm_start` / `v3_llm_end` events on the `/v1/agent` stream — direct callers see the raw V3 stages.
+The endpoint reads this stream in `services/proxy/internal/v3client/client.go`. On a streamed chat request, it shows the reasoning of V3 and one `ATLAS:` line for each new stage ([services/proxy/README.md](../../services/proxy/README.md)). Direct callers see the raw V3 stages.
 
 <details>
 <summary><b>All SSE stage values</b></summary>
@@ -843,7 +405,7 @@ Generates a step-by-step plan for a coding task using diverse LLM sampling and h
 
 **Response:** SSE stream of `{stage, detail, data}` events ending with `event: result\ndata: <plan-json>` and `data: [DONE]`.
 
-Plan-pipeline stages: `plan_start`, `plan_candidate`, `plan_candidate_unparseable`, `plan_candidate_error`, `plan_candidate_scored`, `plan_verify_stripped`, `plan_selected`, `plan_failed`. Per-candidate token streaming flows under `token` / `llm_start` / `llm_end` (filtered out by the proxy bridge before reaching `/v1/agent`).
+Plan-pipeline stages: `plan_start`, `plan_candidate`, `plan_candidate_unparseable`, `plan_candidate_error`, `plan_candidate_scored`, `plan_verify_stripped`, `plan_selected`, `plan_failed`. Per-candidate token streaming flows under `token` / `llm_start` / `llm_end`.
 
 The final `event: result` payload has the shape:
 
@@ -1543,95 +1105,14 @@ curl http://localhost:8080/health
 
 ---
 
-## Versioning and error codes
-
-`GET /version` returns the API version, the SSE protocol version, the
-full error-code set, the tool-call grammar mode this proxy applies
-(`strict` or `loose`, from `ATLAS_GRAMMAR_MODE`), and the session limit in
-seconds (`ATLAS_AGENT_SESSION_TIMEOUT_SEC`, default 600), so a measurement can
-record the configuration it ran against:
-
-```json
-{"api_version": "1.0.0", "protocol_version": 1, "error_codes": [...], "grammar_mode": "strict", "session_timeout_s": 600}
-```
-
-`api_version` follows semver (minor = additive, major = breaking).
-Error responses use a stable envelope — **switch on `error` (a closed
-code set), never on `detail`** (the human message may change):
-
-```json
-{"error": "unauthorized", "detail": "...", "api_version": "1.0.0"}
-```
-
-Codes: `unauthorized`, `invalid_input`, `unsupported_operation`,
-`dependency_unavailable`, `resource_limit`, `internal_error` — the
-closed set is exactly what live `writeError` calls emit
-(`AllErrorCodes` in `services/proxy/internal/app/server.go`). Machine-readable schemas live in `docs/reference/schemas/`: the full
-OpenAPI 3.1 spec for this surface (`proxy_openapi.yaml`, parity-checked
-against the registered routes in CI) plus JSON Schemas for the error and
-SSE envelopes.
-
----
-
-## Workspace path
-
-`GET /workspace` returns the host and container paths the connected
-proxy has mounted, so a client can detect whether its own workspace
-folder matches what the proxy is actually editing:
-
-```json
-{"project_dir": "/home/anuj/atlas-proxy", "working_dir": "/workspace", "containerized": true}
-```
-
-`project_dir` is the **host** path (from `ATLAS_PROJECT_DIR`) — empty
-string when the proxy can't report an absolute path (unset, or a
-relative default like `.`), never a raw relative value. `working_dir` is the path the proxy writes to inside its own process
-(from `ATLAS_WORKSPACE_DIR` — `/workspace` under Compose, the launch
-cwd for a locally-spawned proxy). `containerized` is `true` when
-a container runtime's marker file exists (`/.dockerenv` for Docker,
-`/run/.containerenv` for Podman) or `KUBERNETES_SERVICE_HOST` is set (a
-Kubernetes or K3s pod); `working_dir` is not a container signal, since
-a proxy outside a container can set it too.
-
-This endpoint requires the service token like any other route — it
-discloses a host filesystem path, so it is deliberately **not** in the
-open-path exemption list (`/health`, `/ready`, `/version`).
-
 ## Building a client
 
-A minimal client needs four things (plus one header), and two more are optional:
+A client of the endpoint is an OpenAI Chat Completions client:
 
-0. **Send the service token** on every request when the installation
-   has one (`secrets/service-token`, generated by `atlas init` or the bootstrap):
-   `Authorization: Bearer <token>`. Without it, all proxy routes except
-   `/health`, `/ready`, and `/version` return 401 on token-bearing
-   installs. Reading the file at startup is enough — rotation restarts
-   the stack.
+1. Read the address and the key that `atlas serve` prints.
+2. Send `Authorization: Bearer <key>` on each request to `/v1/chat/completions`, `/v1/models` and `/events`.
+3. Send `POST /v1/chat/completions` with the messages and the tools of the client.
+4. Run each tool call in the workspace of the client, and send the result in the next request.
+5. *(Optional)* Read `GET /events` for a live view of the stages.
 
-1. **POST `/v1/agent`** with `{message, working_dir, mode, session_id}` and parse the SSE stream. See the Python example above.
-2. **Send a `task_contract` with every request**:
-   `"task_contract": {"task_mode": "work"}`, or `"question"` when the
-   user asked about the workspace rather than for a change to it. `task_mode`
-   is the one thing only the client knows, and it is a control the user
-   operates — never infer it from the message, so the same sentence can go
-   either way. Leave `expected_outputs` and `verification` out unless the
-   client genuinely knows them; a chat box does not, and the proxy grounds a
-   `work` request in the model's own tool call instead. Sending nothing is
-   not an equivalent choice: without a contract the proxy decides from the
-   message and produces no V3 candidate, because nothing grounds a target, so
-   an owned client always declares a mode and absence stays reserved for
-   external and legacy callers. An unknown mode, or a `question` that
-   declares outputs or commands, is refused with HTTP 400 rather than
-   dropped.
-3. **Answer `permission_request` events.** In `default`/`accept-edits` mode the turn pauses on destructive tools until you **POST `/v1/permission`** with `{session_id, tool_call_id, decision:"allow"|"deny", scope:"once"|"session"}` (echo `tool_call_id` from the event). Unanswered requests deny after `ATLAS_PERMISSION_TIMEOUT_SEC` (default 600s). Unattended clients skip this by using `mode:"yolo"` or pre-approving tools via `session_allowed_tools`.
-4. **POST `/cancel`** with `{session_id}` when the user wants to abort.
-5. *(Optional)* **GET `/events`** in a background goroutine/thread for the global typed-envelope feed if you want a pipeline-progress sidebar.
-6. *(Optional)* **GET `/workspace`** to compare the proxy's mounted
-   host path against your own workspace root, and warn the user if
-   they differ (a "wrong folder open" check). Treat a missing or
-   unreachable response as "can't tell" — older proxies won't have
-   this route yet.
-
-The VS Code extension (`clients/extensions/vscode/`) is a TypeScript client built exactly to this section's surface, with unit-tested SSE parsing and permission handling.
-
-This document and the source of the VS Code extension are the canonical reference for building a client.
+[USE_WITH_A_CLIENT.md](../guides/USE_WITH_A_CLIENT.md) tells how to connect a coding client.

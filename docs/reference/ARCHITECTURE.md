@@ -107,7 +107,7 @@ The service can return a new file. The endpoint puts that file in the tool call 
 [The architecture of release 4.0](../architecture/README.md) gives the design of the endpoint. [API.md](API.md) gives the contract of each route.
 
 > **Release 3.x.** Release 3.x ran an agent loop in the service `atlas-proxy`. That service ran the tools itself and served `/v1/agent`.
-> [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed it from the stack. Its code is still in `services/proxy/internal/app/`, but no service of the stack runs it.
+> [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed it from the stack and deleted its code.
 
 ---
 

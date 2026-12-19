@@ -219,8 +219,3 @@ skills-lock.json
 # External-eval / red-teaming workbench: measurement tooling only,
 # never part of shipped ATLAS. Promote pieces deliberately or not at all.
 redteam/
-
-# Exploratory fuzz targets (red-team hunt, not shipped test surface).
-services/proxy/internal/app/fuzz_redteam_test.go
-services/proxy/internal/app/fuzz_redteam2_test.go
-services/proxy/internal/app/testdata/fuzz/

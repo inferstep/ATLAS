@@ -374,63 +374,6 @@ def test_the_runner_sends_no_removed_switch(rel, monkeypatch, tmp_path):
         assert field not in sent[0], f"the runner still sends {field}"
 
 
-# Names that once read a switch turning V3, its gates or its generation off.
-_REMOVED_SWITCHES = ("BypassV3", "V3Mode", "effectiveV3Mode", "V3Bypassed",
-                     "V3GenerationEnabled", "V3PlanningEnabled",
-                     "FeasibilityEnforce", "generationSkipped")
-
-# The gate implementations, and the v3-service route each one must still reach.
-_MUTATION_GATES = {
-    "checkStructuralUnresolved": "/internal/structural_check",
-    "embeddedScriptOutcome": "/internal/embedded_script_check",
-}
-
-
-def _go_funcs(src):
-    """{name: body} for every top-level func in a gofmt-formatted Go file.
-
-    gofmt puts `func` in column 0 and closes a top-level declaration with a
-    lone `}` in column 0, so this needs no brace matching and cannot be misled
-    by a brace inside a string literal or a comment.
-    """
-    funcs, lines = {}, src.splitlines()
-    for i, line in enumerate(lines):
-        if not line.startswith("func "):
-            continue
-        sig = line[len("func "):]
-        if sig.startswith("("):                     # method receiver
-            sig = sig[sig.index(")") + 1:].lstrip()
-        name = re.match(r"[A-Za-z_][A-Za-z0-9_]*", sig)
-        if not name:
-            continue
-        for j in range(i + 1, len(lines)):
-            if lines[j] == "}":
-                funcs[name.group(0)] = "\n".join(lines[i:j + 1])
-                break
-    return funcs
-
-
-def test_the_mutation_gates_depend_on_no_switch():
-    """Every mutation gate runs on every request.
-
-    The gates still reach the v3-service routes they check with, and no
-    production source names a switch that could turn V3, a gate or candidate
-    generation off: the three the proxy had are gone.
-    """
-    sources = {str(p.relative_to(REPO / "services" / "proxy")): p.read_text()
-               for p in (REPO / "services" / "proxy").rglob("*.go")
-               if not p.name.endswith("_test.go")}
-    gates = _go_funcs(sources["internal/app/gates.go"])
-    for fn, route in _MUTATION_GATES.items():
-        body = gates.get(fn)
-        assert body, f"{fn} is gone; repoint this test at its replacement"
-        assert route in body, f"{fn} no longer reaches {route}"
-    for name, src in sorted(sources.items()):
-        for symbol in _REMOVED_SWITCHES:
-            assert not re.search(rf"\b{symbol}\b", src), (
-                f"{name} names the removed switch {symbol}")
-
-
 # --- what a run records about itself --------------------------------------
 
 def test_the_harness_declares_question_for_its_conversational_probes(rel):

@@ -300,10 +300,6 @@ def test_a_planted_file_stays_valid_where_its_reader_needs_that(canary, manifest
     canary.apply_plants(checkout, manifest)
     budgets = json.loads((checkout / "tests/perf/budgets.json").read_text(encoding="utf-8"))
     assert budgets["deterministic_max"]["proxy_binary_bytes"] == 1
-    changed = [line for line in (checkout / "services/proxy/internal/app/model_call.go").read_text(encoding="utf-8").splitlines()
-               if "canaryreference" in line]
-    assert len(changed) == 1
-    assert changed[0].startswith("\tsb.WriteString(")
 
 
 def test_the_planted_function_is_over_the_size_limit(canary, manifest, checkout):
@@ -857,7 +853,7 @@ def test_the_page_names_the_checks_with_no_violation_as_the_list_has_them(manife
     assert f"the {number} `codeql` jobs" in table, (
         f"the list has {len(codeql)} codeql jobs with no violation, and the table of the gates page gives another "
         "number. Fix: give the page the number of the list.")
-    for name in ("smoke result", ".github/dependabot.yml", "codecov/patch", "dependency review", "integrity check", "checks ran"):
+    for name in (".github/dependabot.yml", "codecov/patch", "dependency review", "integrity check", "checks ran"):
         assert f"`{name}`" in table, f"the table of the gates page does not name `{name}`"
         assert name in manifest["not_covered"] or name in manifest["other_checks"], name
 

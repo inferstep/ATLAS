@@ -578,7 +578,6 @@ def test_a_size_baseline_that_cannot_be_read_needs_approval(ic):
     (".github/codecov.yml", CONFIGURES),
     ("codecov.yml", CONFIGURES),
     ("dev/.codecov.yaml", CONFIGURES),
-    ("tests/replay/recordings/normal_edit.json", CONFIGURES),
     ("tests/infrastructure/gradle_wrapper_jar_sums.txt", CONFIGURES),
     (".github/canary.json", CONFIGURES),
     ("scripts/ci/verify.py", CONFIGURES),
@@ -603,10 +602,10 @@ def test_a_listed_file_needs_approval_for_its_own_reason(ic, path, what):
 
 
 @pytest.mark.parametrize("path", [
-    "scripts/atlas-bootstrap.sh", "tests/replay/stage.py", "tests/replay/record.py",
+    "scripts/atlas-bootstrap.sh", "tests/e2e/conftest.py",
     pytest.param(".github/requirements/ci.txt", id="a lock file in a folder of files that configure the checks"),
 ])
-def test_a_script_under_test_the_replay_harness_and_a_lock_file_are_ordinary_files(ic, path):
+def test_a_script_under_test_a_test_helper_and_a_lock_file_are_ordinary_files(ic, path):
     assert whats(ic, diff(path, added=["x=1"])) == []
 
 

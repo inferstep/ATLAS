@@ -730,9 +730,7 @@ def _sandbox_safe_filename(filename: str) -> Optional[str]:
     containing ".." (_safe_overlay_path raises HTTP 400), and the proxy sends
     V3 a RESOLVED absolute file_path. Forwarded unchanged, every candidate
     would come back "syntax verification unavailable: HTTP Error 400", a
-    verification that never ran reported as a candidate that failed. The
-    proxy relativises at its own sandbox boundary for the same reason
-    (services/proxy/internal/app/gates.go, workspaceRelativeName).
+    verification that never ran reported as a candidate that failed.
 
     Relativised here, at the one boundary that talks to the sandbox, so every
     caller is covered at once. When no safe relative form exists the filename

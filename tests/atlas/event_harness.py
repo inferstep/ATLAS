@@ -1,8 +1,7 @@
 """A small SSE consumer of the atlas event stream, used only by the tests.
 
 The wire format itself (EVENT_TYPES, Event, parse_envelope) lives in
-atlas.events; test_events.py checks this reader offline and
-tests/e2e/test_events_live.py runs it against a real proxy.
+atlas.events; test_events.py checks this reader offline.
 """
 
 import urllib.request

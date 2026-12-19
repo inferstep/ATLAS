@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # A pattern for `go test -run` that no test name fits.
 NO_TEST = "^$"
 # The test gates of each module.
-GATES = {"proxy": ("go-proxy-test", "go-reference-client-test"), "tui": ("go-tui-test",)}
+GATES = {"proxy": ("go-proxy-test",), "tui": ("go-tui-test",)}
 
 
 def gate_script():

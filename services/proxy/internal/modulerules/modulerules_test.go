@@ -68,22 +68,17 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	}
 	want := []string{
 		"cmd/atlas-endpoint/main.go: log.SetOutput(logsafe.Writer{W: os.Stderr})",
-		"internal/app/server.go: out := io.Writer(os.Stderr)",
-		"internal/app/server.go: out = jsonLineWriter{w: os.Stderr}",
-		"internal/app/server.go: log.SetOutput(logsafe.Writer{W: out})",
 	}
 	if !slices.Equal(found, want) {
 		t.Errorf("a log output beside logsafe.Writer:\n got %q\nwant %q", found, want)
 	}
 }
 
-// Every production process spawn is registered, and untrusted execution has
-// exactly one owner per world: the executor's bounded runner in the sandbox,
-// and the one host route the operator has to opt into.
+// Every production process spawn is registered. Untrusted execution belongs in
+// the executor's bounded runner in the sandbox, so no file of this module
+// starts a process now.
 func TestEveryProcessSpawnIsRegistered(t *testing.T) {
-	allowed := map[string]string{
-		"internal/app/tools.go:runLocally": "the opt-in host route, bounded by ulimit and its own process group",
-	}
+	allowed := map[string]string{}
 	found := processSpawnSites(t, productionFiles(t))
 	for site := range found {
 		if _, ok := allowed[site]; !ok {

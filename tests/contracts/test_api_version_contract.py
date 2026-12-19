@@ -1,16 +1,12 @@
-"""API-version + error-taxonomy contract.
+"""API error-taxonomy and owned-sender contract.
 
-The proxy's error-code set (Go) must match the documented/schema'd
-closed set, and the version constants must be present. Prevents a Go
-rename from silently desyncing the machine-readable schema clients rely
-on. Parsing only.
+The error envelope schema holds the closed set of error codes, and the SSE
+envelope schema names its required fields. Every owned Python sender of an
+agent request declares a task mode. Parsing only.
 """
 
 import json
-import re
 from pathlib import Path
-
-from tests.contracts import go_source
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -24,31 +20,12 @@ CANONICAL_CODES = [
 ]
 
 
-def test_go_error_codes_match_canonical_set():
-    src = go_source("services/proxy", 'ErrorCode = "')
-    codes = re.findall(r'ErrorCode = "([a-z_]+)"', src)
-    assert codes == CANONICAL_CODES, (
-        f"Go error codes {codes} != canonical {CANONICAL_CODES}")
-
-
 def test_error_schema_enum_matches():
     schema = json.loads(
         (REPO / "docs" / "reference" / "schemas" / "error_envelope.schema.json").read_text())
     enum = schema["properties"]["error"]["enum"]
     assert enum == CANONICAL_CODES, (
         "error_envelope schema enum drifted from the canonical set")
-
-
-def test_version_constants_present():
-    src = go_source("services/proxy", "const APIVersion")
-    assert re.search(r'const APIVersion = "\d+\.\d+\.\d+"', src)
-    assert re.search(r'const ProtocolVersion = \d+', src)
-
-
-def test_version_endpoint_registered():
-    src = (REPO / "services" / "proxy" / "internal" / "app" / "server.go").read_text()
-    assert '"/version"' in src
-    assert "handleVersion" in src
 
 
 def test_sse_envelope_schema_present():
@@ -138,21 +115,11 @@ def test_owned_python_senders_are_inventoried():
     senders = _owned_python_senders()
     files = sorted({f for f, _, _ in senders})
     # Classification, by file. Anything not listed fails.
-    declares_contract = {"tests/e2e/conftest.py", "scripts/eval/e2e-reliability.py",
-                         # Sends through agent_request_body, and reads the 503
-                         # a request gets while the lens cannot score, which
-                         # the streaming helper cannot return.
-                         "tests/e2e/test_v3_lens_acceptance.py",
-                         # Sends the request a recording holds, and work when
-                         # a recording holds no mode.
-                         "tests/replay/stage.py"}
-    # Auth probes: deliberately malformed bodies rejected at 401 before the
-    # handler ever decodes them. Adding a contract would change what they test.
-    auth_probes = {"tests/e2e/test_service_auth.py"}
+    declares_contract = {"scripts/eval/e2e-reliability.py"}
     # Sends each held-out task's own mode, which the suite loader defaults to
     # work and limits to work or question (scripts/eval/suite.py).
     declares_task_mode = {"scripts/eval/atlas_arm.py"}
-    known = declares_contract | auth_probes | declares_task_mode
+    known = declares_contract | declares_task_mode
     unknown = [f for f in files if f not in known]
     assert not unknown, (
         f"unclassified owned agent senders: {unknown}. Every owned sender must "
@@ -169,21 +136,6 @@ def test_owned_python_senders_are_inventoried():
         assert '"task_contract": {"task_mode": task.mode}' in text, (
             f"{f} does not send the task's mode"
         )
-
-
-def test_e2e_helper_defaults_to_work():
-    """drive_agent_turn is the e2e suite's only sender; it declares work."""
-    spec = REPO / "tests/e2e/conftest.py"
-    tree = ast.parse(spec.read_text(), filename=str(spec))
-    fn = next(n for n in ast.walk(tree)
-              if isinstance(n, ast.FunctionDef) and n.name == "agent_request_body")
-    src = ast.get_source_segment(spec.read_text(), fn)
-    assert "task_contract" in src
-    assert "work" in src
-    # It must not invent obligations the caller never stated. The JSON keys,
-    # not the words: the docstring explains why they are absent.
-    assert '"expected_outputs"' not in src, "the e2e helper fabricates expected outputs"
-    assert '"verification"' not in src, "the e2e helper fabricates verification"
 
 
 def test_benchmark_harness_declares_work_without_evaluator_leakage():
