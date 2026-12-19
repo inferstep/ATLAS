@@ -19,9 +19,6 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
-// defaultCallCap is the cap the proxy passes when ATLAS_V3_TIMEOUT is unset.
-const defaultCallCap = 300 * time.Second
-
 // fakePlanServer streams a canned SSE plan response that mirrors what
 // v3-service actually emits. Useful so the bridge test doesn't depend on
 // the live Python service.
@@ -168,7 +165,7 @@ func TestGenerateStreamingParsesResultAndProgress(t *testing.T) {
 
 	var stages []string
 	var gotData map[string]interface{}
-	result, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap,
+	result, err := GenerateStreaming(context.Background(), srv.URL, "",
 		wire.V3GenerateRequest{FilePath: "a.py"},
 		func(stage, detail string, data map[string]interface{}) {
 			stages = append(stages, stage)
@@ -194,7 +191,7 @@ func TestGenerateStreamingNon200IsAnError(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap,
+	_, err := GenerateStreaming(context.Background(), srv.URL, "",
 		wire.V3GenerateRequest{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "503") {
 		t.Errorf("err = %v, want the 503 surfaced", err)
@@ -214,7 +211,7 @@ func TestGenerateStreamingMissingResultIsAnError(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap,
+	_, err := GenerateStreaming(context.Background(), srv.URL, "",
 		wire.V3GenerateRequest{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "without sending a result event") {
 		t.Errorf("err = %v, want a stream that really ended empty", err)
@@ -230,7 +227,7 @@ func TestGenerateStreamingUndecodableResultNamesTheDecodeFailure(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap,
+	_, err := GenerateStreaming(context.Background(), srv.URL, "",
 		wire.V3GenerateRequest{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "could not decode") {
 		t.Errorf("err = %v, want the decode failure named", err)
@@ -258,59 +255,6 @@ func stalledGenerateServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// A stalled V3 stream must end with an error at the first of: the configured
-// cap, half of the session's remaining time, or the user's cancel
-// (TestCancelAbortsAStalledV3Stream).
-func TestGenerateStreamingEndsAStalledStream(t *testing.T) {
-	noDeadline := func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) }
-	timeLeft := func(d time.Duration) func() (context.Context, context.CancelFunc) {
-		return func() (context.Context, context.CancelFunc) { return context.WithTimeout(context.Background(), d) }
-	}
-	for _, tc := range []struct {
-		name    string
-		callCap time.Duration                                // the configured cap of one call
-		session func() (context.Context, context.CancelFunc) // the session and the time left in it
-		within  time.Duration                                // the call must return before this
-	}{
-		{name: "the configured cap fires",
-			callCap: time.Second, session: noDeadline, within: 5 * time.Second},
-		// Half of a long session is far above the cap, so the cap applies.
-		{name: "the cap bounds a long session",
-			callCap: time.Second, session: timeLeft(10 * time.Minute), within: 5 * time.Second},
-		// With 6s left, V3 may have 3s, not 300s, so the run keeps as much
-		// again for the work still to do.
-		{name: "half of a short session",
-			callCap: 300 * time.Second, session: timeLeft(6 * time.Second), within: 5 * time.Second},
-	} {
-		srv := stalledGenerateServer(t)
-		sessionCtx, cancel := tc.session()
-		defer cancel()
-
-		start := time.Now()
-		_, err := GenerateStreaming(sessionCtx, srv.URL, "", tc.callCap, wire.V3GenerateRequest{}, nil)
-		elapsed := time.Since(start)
-
-		if err == nil {
-			t.Errorf("%s: a stalled V3 run returned no error", tc.name)
-			continue
-		}
-		if elapsed > tc.within {
-			t.Errorf("%s: the call took %v, want under %v", tc.name, elapsed.Round(time.Millisecond), tc.within)
-		}
-		if sessionCtx.Err() != nil {
-			t.Errorf("%s: V3 used up the whole session: %v", tc.name, sessionCtx.Err())
-		}
-		// The cap firing and V3 finishing empty are different events with
-		// different fixes, so they must not share one message.
-		if strings.Contains(err.Error(), "without sending a result event") {
-			t.Errorf("%s: the cap firing is reported as V3 finishing empty:\n%s", tc.name, err)
-		}
-		if !strings.Contains(err.Error(), "ATLAS_V3_TIMEOUT") {
-			t.Errorf("%s: the error does not name the cap that fired:\n%s", tc.name, err)
-		}
-	}
-}
-
 // The user presses Ctrl-C during a long PlanSearch.
 func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	srv := stalledGenerateServer(t)
@@ -319,57 +263,17 @@ func TestCancelAbortsAStalledV3Stream(t *testing.T) {
 	time.AfterFunc(150*time.Millisecond, cancel)
 
 	start := time.Now()
-	_, err := GenerateStreaming(callCtx, srv.URL, "", defaultCallCap, wire.V3GenerateRequest{}, nil)
+	_, err := GenerateStreaming(callCtx, srv.URL, "", wire.V3GenerateRequest{}, nil)
 	elapsed := time.Since(start)
 
 	if err == nil {
 		t.Fatal("a stalled V3 run returned no error")
 	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the error does not wrap the cancel: %v", err)
+	}
 	if elapsed > 3*time.Second {
 		t.Errorf("the call took %v, want under %v", elapsed.Round(time.Millisecond), 3*time.Second)
-	}
-}
-
-// The service plans its phases against the cap this call actually has. Told
-// nothing, it plans a 300s run inside a call the bridge may cut to half of
-// the session's remaining time.
-func TestGenerateStreamingSendsTheCapItApplies(t *testing.T) {
-	var got []map[string]interface{}
-	srv := fakeGenerateServer(t, func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		got = append(got, body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		sseLines(w, `event: result`, `data: {"code":"x = 1\n","passed":true}`, ``, `data: [DONE]`, ``)
-	})
-	defer srv.Close()
-
-	// No session deadline: the configured ceiling.
-	if _, err := GenerateStreaming(context.Background(), srv.URL, "", 300*time.Second, wire.V3GenerateRequest{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	// 6s of session left: half of it, whatever a caller put in the field.
-	sessionCtx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-	defer cancel()
-	if _, err := GenerateStreaming(sessionCtx, srv.URL, "", 300*time.Second, wire.V3GenerateRequest{BudgetMs: 999999}, nil); err != nil {
-		t.Fatal(err)
-	}
-	// Uncapped: no cap is sent, and the service keeps its own reading.
-	if _, err := GenerateStreaming(context.Background(), srv.URL, "", 0, wire.V3GenerateRequest{BudgetMs: 5}, nil); err != nil {
-		t.Fatal(err)
-	}
-
-	if len(got) != 3 {
-		t.Fatalf("%d requests reached the service, want 3", len(got))
-	}
-	if v, _ := got[0]["budget_ms"].(float64); v != 300000 {
-		t.Errorf("an unshortened call sent budget_ms=%v, want 300000", got[0]["budget_ms"])
-	}
-	if v, _ := got[1]["budget_ms"].(float64); v <= 2500 || v > 3000 {
-		t.Errorf("a call with 6s of session left sent budget_ms=%v, want about 3000", got[1]["budget_ms"])
-	}
-	if v, ok := got[2]["budget_ms"]; ok {
-		t.Errorf("an uncapped call sent budget_ms=%v", v)
 	}
 }
 
@@ -398,7 +302,7 @@ func TestGenerateStreamingSendsTheFirstReply(t *testing.T) {
 	reply := &wire.V3FirstReply{Code: "print(\"total\")\n", GatesPassed: true, Score: &score, DeliverThreshold: &score}
 
 	for _, req := range []wire.V3GenerateRequest{{FirstReply: reply}, {}} {
-		if _, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap, req, nil); err != nil {
+		if _, err := GenerateStreaming(context.Background(), srv.URL, "", req, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -442,7 +346,7 @@ func TestGenerateStreamingSendsTheTurn(t *testing.T) {
 	}}
 	req := wire.V3GenerateRequest{FilePath: "solution.py", UserMessage: "Print the total of the numbers on stdin.", Turn: turn}
 
-	if _, err := GenerateStreaming(context.Background(), srv.URL, "", defaultCallCap, req, nil); err != nil {
+	if _, err := GenerateStreaming(context.Background(), srv.URL, "", req, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -468,10 +372,10 @@ func TestTheRequestIDTravelsAsAHeader(t *testing.T) {
 	defer srv.Close()
 
 	ctx := context.Background()
-	if _, err := GenerateStreaming(ctx, srv.URL, "req-generate", 0, wire.V3GenerateRequest{}, nil); err != nil {
+	if _, err := GenerateStreaming(ctx, srv.URL, "req-generate", wire.V3GenerateRequest{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := GenerateStreaming(ctx, srv.URL, "", 0, wire.V3GenerateRequest{}, nil); err != nil {
+	if _, err := GenerateStreaming(ctx, srv.URL, "", wire.V3GenerateRequest{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := PlanStreaming(ctx, srv.URL, "req-plan", wire.V3PlanRequest{}, nil); err != nil {
@@ -497,7 +401,7 @@ func TestClientGenerateStreamingSendsBearerToken(t *testing.T) {
 	defer srv.Close()
 
 	result, err := (Client{Token: "secret"}).GenerateStreaming(
-		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err != nil {
 		t.Fatalf("GenerateStreaming failed: %v", err)
 	}
@@ -520,7 +424,7 @@ func TestClientGenerateStreamingOmitsAuthWhenTokenEmpty(t *testing.T) {
 	defer srv.Close()
 
 	result, err := (Client{}).GenerateStreaming(
-		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err != nil {
 		t.Fatalf("GenerateStreaming failed: %v", err)
 	}
@@ -547,7 +451,7 @@ func TestClientGenerateStreamingBlocksRedirectWithoutLeakingToken(t *testing.T) 
 	defer srv.Close()
 
 	_, err := (Client{Token: token}).GenerateStreaming(
-		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err == nil {
 		t.Fatal("expected error on 302 redirect, got nil")
 	}
@@ -570,7 +474,7 @@ func TestClientGenerateStreamingSurfaces401WithoutToken(t *testing.T) {
 	defer srv.Close()
 
 	_, err := (Client{Token: token}).GenerateStreaming(
-		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err == nil {
 		t.Fatal("expected error on 401, got nil")
 	}
@@ -596,7 +500,7 @@ func TestClientGenerateStreamingScrubsTokenFromTransportErrorAndPreservesCancel(
 	}
 
 	_, err := client.GenerateStreaming(
-		context.Background(), "http://v3.invalid", "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), "http://v3.invalid", "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err == nil {
 		t.Fatal("expected transport error, got nil")
 	}
@@ -622,7 +526,7 @@ func TestClientGenerateStreamingScrubsTokenFromLensUnavailableError(t *testing.T
 	defer srv.Close()
 
 	_, err := (Client{Token: token}).GenerateStreaming(
-		context.Background(), srv.URL, "", defaultCallCap, wire.V3GenerateRequest{FilePath: "a.py"}, nil)
+		context.Background(), srv.URL, "", wire.V3GenerateRequest{FilePath: "a.py"}, nil)
 	if err == nil {
 		t.Fatal("expected LensUnavailableError, got nil")
 	}

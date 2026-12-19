@@ -82,7 +82,7 @@ func (run *formRun) askService(ctx context.Context, chosen formCandidate, i int,
 		}
 		relay(event, detail, data)
 	}
-	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, 0, request, countCalls)
+	result, err := (v3client.Client{Token: run.V3Key}).GenerateStreaming(ctx, run.V3URL, run.id, request, countCalls)
 	if err != nil {
 		// The client left: this is not a failure of the service, and no reply goes to Level 1.
 		if ctx.Err() != nil {

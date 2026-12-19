@@ -47,7 +47,7 @@ TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 ## Resource tuning
 
 All knobs in CONFIGURATION.md; the load-bearing ones: `ATLAS_CTX_SIZE`
-+ `ATLAS_PARALLEL_SLOTS` (VRAM), `ATLAS_V3_TIMEOUT` (interactive cap).
++ `ATLAS_PARALLEL_SLOTS` (VRAM).
 
 ## The memory envelope
 

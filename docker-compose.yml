@@ -209,9 +209,6 @@ services:
       # Container-side path; set 0/off in .env to disable. Fail-soft:
       # an unwritable dir disables telemetry, never generation.
       - ATLAS_V3_TELEMETRY_DIR=${ATLAS_V3_TELEMETRY_DIR:-/data/telemetry}
-      # Wall-clock cap of one V3 call (seconds, default 300, 0 disables).
-      # The service reads it for the refinement budget gate.
-      - ATLAS_V3_TIMEOUT=${ATLAS_V3_TIMEOUT:-}
       - ATLAS_SERVICE_TOKEN_FILE=/run/atlas-secrets/service-token
     # The image's telemetry folder belongs to group 1001 (mode 770), so the
     # installing user writes the v3-telemetry volume through that group.
