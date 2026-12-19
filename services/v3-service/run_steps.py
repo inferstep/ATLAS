@@ -18,8 +18,7 @@ import adapters
 import parse_check
 import scoring
 import symbols
-from candidate_records import (_announce_selection, _record_closes, _select_by_contract,
-                               _unscored_lens_fields)
+from candidate_records import _announce_selection, _record_closes, _select_by_contract
 from stage_telemetry import STAGES
 from vetoes import _call_graph_veto, _fails_a_name_check, _structural_veto
 from pool_capture import _capture_pool_member
@@ -85,14 +84,10 @@ class _RunContext:
 
 
 class _Probe(NamedTuple):
-    """The phase-zero probe as the later phases read it: its code, its
-    combined Lens scores and the verdict of its check. With no probe code it is
-    unscored and not passed, and `evidence` is None."""
+    """The phase-zero probe as the later phases read it: its code and
+    the verdict of its check. With no probe code it is not passed, and
+    `evidence` is None."""
     code: str
-    scores: Dict[str, Any]
-    energy_raw: Any
-    energy_norm: Any
-    cx_calibrated: bool
     passed: bool
     stdout: str
     stderr: str
@@ -100,34 +95,16 @@ class _Probe(NamedTuple):
 
 
 def _score_and_test_probe(ctx, probe_code, tokens, check_candidate):
-    """Check the probe, which has no score; its tokens count toward the run once it produced code."""
+    """Check the probe; its tokens count toward the run once it produced code."""
     emit, result = ctx.emit, ctx.result
-    probe_scores = dict(scoring.NEUTRAL_COMBINED)
-    probe_energy_raw, probe_energy_norm = 0.0, 0.5
-    probe_cx_calibrated = False
     probe_passed = False
     probe_stdout = probe_stderr = ""
     probe_evidence = None
     if probe_code:
-        # V3 does not call the Lens (ADR 0014).
-        probe_scores = dict(scoring.UNSCORED_COMBINED)
-        probe_energy_raw = probe_scores["cx_energy"]
-        probe_energy_norm = probe_scores["cx_normalized"]
-        probe_cx_calibrated = probe_scores["cx_calibrated"]
-        probe_failure = probe_scores.get("failure")
-        reason = scoring.describe_lens_failure(probe_failure) if probe_failure else "lens skipped"
-        emit("probe_scored", f"unscored ({reason})",
-             scored=False,
-             gx_score=probe_scores["gx_score"],
-             gx_available=probe_scores["gx_available"],
-             verdict=probe_scores["verdict"],
-             failure=probe_failure)
         probe_passed, probe_stdout, probe_stderr, probe_evidence = check_candidate(probe_code)
         emit("probe_sandbox", f"passed={probe_passed} stderr={probe_stderr[:80] if probe_stderr else ''}")
         result["total_tokens"] += tokens
-    return _Probe(probe_code, probe_scores, probe_energy_raw, probe_energy_norm,
-                  probe_cx_calibrated, probe_passed, probe_stdout, probe_stderr,
-                  probe_evidence)
+    return _Probe(probe_code, probe_passed, probe_stdout, probe_stderr, probe_evidence)
 def _smoke_language(file_path):
     """The language of the target file: from its extension, or Python when
     the task names no file. It keeps the Python-only vetoes off other files."""
@@ -220,6 +197,7 @@ def _new_result(task_id):
         "candidates_generated": 0,
         "total_tokens": 0,
         "total_time_ms": 0.0,
+        "winning_score": 0.0,
         "events": [],
         "verification_evidence": [],
         # Stage name -> "ran", or the reason the stage was skipped.
@@ -356,21 +334,13 @@ def _evaluate_probe(ctx, probe, _task):
     file_path, emit, capture, result, start, events = (
         ctx.file_path, ctx.emit, ctx.capture, ctx.result, ctx.start, ctx.events)
     probe_code, probe_passed, probe_evidence = probe.code, probe.passed, probe.evidence
-    probe_scores, probe_energy_raw, probe_energy_norm = probe.scores, probe.energy_raw, probe.energy_norm
-    probe_cx_calibrated = probe.cx_calibrated
     probe_result = _evaluate_candidate(
         file_path, probe_code, probe_passed, emit, task=_task)
     probe_adapter = probe_result["adapter_id"]
     result["evidence_record"] = probe_result
     capture.note_candidate(
         role="candidate_zero", index=0, code=probe_code,
-        accepted=probe_passed, record=probe_result, phase="probe",
-        lens={"energy": probe_energy_raw, "energy_norm": probe_energy_norm,
-              "energy_calibrated": probe_cx_calibrated,
-              "token_assertion": probe_scores.get("token_assertion"),
-              "gx_score": probe_scores.get("gx_score"),
-              "verdict": probe_scores.get("verdict"),
-              "failure": probe_scores.get("failure")})
+        accepted=probe_passed, record=probe_result, phase="probe")
     emit("probe_evidence",
          f"adapter={probe_adapter} strength={probe_result['evidence_strength']} "
          f"supported={probe_result['supported']}",
@@ -393,7 +363,6 @@ def _evaluate_probe(ctx, probe, _task):
         result["candidates_generated"] = 1
         result["total_time_ms"] = (time.time() - start) * 1000
         result["verification_evidence"] = probe_evidence
-        result["winning_score"] = probe_energy_norm
         result["events"] = events
         return probe_result, result
     _record_stage(ctx, "early_exit", "the probe did not pass and close")
@@ -494,8 +463,8 @@ def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
         # No code rather than an unverified candidate. The caller's
         # baseline is the model's own write, which is syntax- and
         # structure-gated; a candidate that failed its check is
-        # not better than that, and ranking the failures by energy
-        # picks among them without evidence.
+        # not better than that, and choosing among the failures
+        # has no evidence.
         #
         # Measured across a 28-session run: 7 of 8 returns took the
         # unverified path and task success fell 20/28 to 17/28 —
@@ -506,22 +475,21 @@ def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
         emit("budget_no_verified_candidate",
              f"{len(pool)} candidate(s), none verified — "
              f"leaving the caller's gated baseline in place")
-    # A budget boundary can land after Lens scoring but before the
-    # check of the pool.  Preserve those scored candidates as explicitly
+    # A budget boundary can land after generation but before the
+    # check of the pool.  Preserve those candidates as explicitly
     # unverified observations so diagnostic capture accounts for
-    # every pre-score tokenization/embedding without changing which
-    # candidate the live pipeline returns.
+    # each of them without changing which candidate the live
+    # pipeline returns.
     for candidate in pool:
         _capture_pool_member(capture, candidate, probe_code)
     capture.note_pool(
         phase="budget", pool=passing,
-        lens_index=(chosen or {}).get("index"),
+        selected_index=(chosen or {}).get("index"),
         status="budget_exhausted", reason=reason,
         ineligible=len(pool) - len(passing))
     if chosen is not None:
         result["code"] = chosen["code"]
         result["verification_evidence"] = chosen.get("verification_evidence", [])
-        result["winning_score"] = chosen.get("energy_norm", 0.0)
     result["total_time_ms"] = (time.time() - start) * 1000
     result["events"] = events
     return result
@@ -530,8 +498,7 @@ def _finish_with_best(ctx, run_pool, reason: str) -> Dict[str, Any]:
 def _seed_with_probe(candidates, probe, probe_result):
     """Phase one's first candidate: the probe, as candidate 0 with its
     phase-zero evidence, when it produced code."""
-    probe_code, probe_scores, probe_passed = probe.code, probe.scores, probe.passed
-    probe_energy_raw, probe_energy_norm, probe_cx_calibrated = probe.energy_raw, probe.energy_norm, probe.cx_calibrated
+    probe_code, probe_passed = probe.code, probe.passed
     probe_stdout, probe_stderr, probe_evidence = probe.stdout, probe.stderr, probe.evidence
     # Start with probe if it produced code
     if probe_code:
@@ -541,9 +508,6 @@ def _seed_with_probe(candidates, probe, probe_result):
             # One canonical record, no parallel copies of its fields.
             "contract_record": probe_result,
             "index": 0, "code": probe_code,
-            "energy": probe_energy_raw, "energy_norm": probe_energy_norm,
-            "energy_calibrated": probe_cx_calibrated,
-            "lens_failure": probe_scores.get("failure"),
             "passed": probe_passed, "stdout": probe_stdout, "stderr": probe_stderr,
             "verification_evidence": probe_evidence,
         })
@@ -593,8 +557,7 @@ def _test_pool(ctx, run_pool, check_candidate, _task):
         if passed:
             passing.append(c)
             emit("sandbox_pass", f"Candidate {c['index']} passed",
-                 index=c["index"], elapsed_ms=sb_ms,
-                 energy=c.get("energy_norm", 0.0))
+                 index=c["index"], elapsed_ms=sb_ms)
         else:
             emit("sandbox_fail", f"Candidate {c['index']} failed",
                  index=c["index"], elapsed_ms=sb_ms,
@@ -614,7 +577,7 @@ def _select(ctx, passing):
     # ===== CANDIDATE SELECTION =====
     if passing:
         ci_list = [
-            CandidateInfo(c["index"], c["code"], c["energy"], bool(c["passed"]))
+            CandidateInfo(c["index"], c["code"], bool(c["passed"]))
             for c in passing
         ]
         selected = min(ci_list, key=lambda c: c.index)
@@ -629,14 +592,13 @@ def _select(ctx, passing):
 
 def _deliver_selected(ctx, selected, winner):
     """The finished run of a selected candidate: its code, the phase it
-    solved in, its evidence and its score."""
+    solved in and its evidence."""
     result, start, events = ctx.result, ctx.start, ctx.events
     result["passed"] = True
     result["code"] = selected.code
     result["phase_solved"] = "phase1"
     result["total_time_ms"] = (time.time() - start) * 1000
     result["verification_evidence"] = (winner or {}).get("verification_evidence", [])
-    result["winning_score"] = (winner or {}).get("energy_norm", 0.0)
     result["evidence_record"] = ((winner or {}).get("contract_record")
                                  or result.get("evidence_record"))
     result["events"] = events
@@ -736,15 +698,6 @@ def _check_repair(ctx, failing, pr_result, repair_code, check_candidate, _task):
         latency_ms=getattr(pr_result, "total_time_ms", 0.0),
         parent_code=(failing[0].code if failing else None))
     passed, _, _, repair_evidence = check_candidate(repair_code)
-    # Repairs are late-generated candidates.  In evidence
-    # mode they need the same observational Lens record as
-    # phase-one candidates; otherwise a successful repair
-    # is captured with an empty Lens object and the frozen
-    # diagnostic cannot prove its pre-score token bound.
-    # Keep this capture-only so ordinary product behavior
-    # and live repair selection remain unchanged.
-    # V3 does not call the Lens (ADR 0014).
-    repair_lens = _unscored_lens_fields() if capture.enabled else None
     # A repair is a candidate, and a candidate with no record
     # is one nothing can say anything about. Same canonical
     # adapter->contract path as every other candidate; it adds
@@ -755,7 +708,7 @@ def _check_repair(ctx, failing, pr_result, repair_code, check_candidate, _task):
         record=_evaluate_candidate(
             file_path, repair_code, passed, emit,
             task=_task),
-        phase="repair_pr_cot", lens=repair_lens)
+        phase="repair_pr_cot")
     return passed, repair_evidence
 
 
@@ -766,8 +719,8 @@ def _leave_baseline(ctx, run_pool):
     # ===== FALLBACK: nothing passed, so no code is returned =====
     # The caller keeps its baseline, the model's own write, which is
     # syntax- and structure-gated; a candidate that failed its check is
-    # not better than that, and ranking failures by energy picks among
-    # them without evidence.
+    # not better than that, and choosing among failures has no
+    # evidence.
     #
     # Vetoed candidates are excluded outright: a veto means "executes but
     # is wrong" (stub, NameError-in-waiting), which is worse than an

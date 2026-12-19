@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import contract
-from candidate_records import _candidate_lens_payload
 
 # --- Benchmark-only candidate-pool capture -----------------------------------
 #
@@ -34,7 +33,7 @@ from candidate_records import _candidate_lens_payload
 # else — never in a response, an SSE frame, telemetry or a log line.
 
 CAPTURE_ENV = "ATLAS_V3_CAPTURE_POOL"
-CAPTURE_SCHEMA = "atlas.v3_candidate_capture/1"
+CAPTURE_SCHEMA = "atlas.v3_candidate_capture/2"
 
 # Sizing: candidates average about 1.9 KB (p95 4.1 KB, max 13 KB), at most 3
 # per generation call and roughly 2 calls per task. A candidate_evaluation is
@@ -88,11 +87,11 @@ class _PoolCapture:
         self._trace_request_id = ""
         self._v3_invocation_id = ""
         self._instances: Dict[str, str] = {}
-        # Lens scoring happens before sandbox evaluation.  Keep scored
+        # Generation happens before the check.  Keep generated
         # candidates pending until their full evaluation record is written;
         # if cancellation closes the run first, close() flushes an explicit
-        # unverified observation instead of losing the scoring evidence.
-        self._pending_lens: Dict[Any, Dict[str, Any]] = {}
+        # unverified observation instead of losing the candidate.
+        self._pending: Dict[Any, Dict[str, Any]] = {}
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -143,9 +142,9 @@ class _PoolCapture:
         if not self.enabled:
             return
         try:
-            for pending in list(self._pending_lens.values()):
+            for pending in list(self._pending.values()):
                 self.note_candidate(**pending)
-            self._pending_lens.clear()
+            self._pending.clear()
             if result:
                 code = result.get("code") or ""
                 if code:
@@ -172,7 +171,7 @@ class _PoolCapture:
         self._session_id = session_id or ""
 
     def note_candidate(self, *, role: str, index, code: str, accepted: bool,
-                       record, phase: str, lens=None) -> None:
+                       record, phase: str) -> None:
         """One candidate_evaluation record.
 
         Deduplicated on (role, bytes): candidate zero is evaluated twice by
@@ -186,7 +185,7 @@ class _PoolCapture:
         key = (role, digest)
         if key in self._seen:
             return
-        self._pending_lens.pop(key, None)
+        self._pending.pop(key, None)
         self._seen.add(key)
         if index is None:
             index = self._next_index
@@ -213,7 +212,6 @@ class _PoolCapture:
                 "production" if record else "not_built_in_production",
             "oracle": oracle,
             "accepted": bool(accepted),
-            "lens": lens or {},
             "candidate_id": self.candidate_id(code),
             "parent_id": self._parent.get(self.candidate_id(code), ""),
             "cost": self._cost.get(self.candidate_id(code),
@@ -221,9 +219,9 @@ class _PoolCapture:
         }
         self.write(payload)
 
-    def note_lens_candidate(self, *, role: str, index, code: str,
-                            phase: str, lens: Dict[str, Any]) -> None:
-        """Retain a scored candidate until its sandbox record is available.
+    def note_pending_candidate(self, *, role: str, index, code: str,
+                               phase: str) -> None:
+        """Retain a generated candidate until its check record is available.
 
         This is capture-only bookkeeping.  A normal run replaces the pending
         entry with its full candidate evaluation.  Cancellation or another
@@ -235,10 +233,9 @@ class _PoolCapture:
         key = (role, digest)
         if key in self._seen:
             return
-        self._pending_lens[key] = {
+        self._pending[key] = {
             "role": role, "index": index, "code": code,
-            "accepted": False, "record": None,
-            "phase": phase, "lens": dict(lens or {}),
+            "accepted": False, "record": None, "phase": phase,
         }
 
     def identify(self, trace_request_id: str, v3_invocation_id: str) -> None:
@@ -342,7 +339,7 @@ class _PoolCapture:
             "schema": CAPTURE_SCHEMA,
         })
 
-    def note_pool(self, *, phase: str, pool, lens_index=None,
+    def note_pool(self, *, phase: str, pool, selected_index=None,
                   evidence_index=None, verified_index=None,
                   status: str = "", reason: str = "", tied: int = 0,
                   incomparable: int = 0, ineligible: int = 0) -> None:
@@ -353,7 +350,7 @@ class _PoolCapture:
             "phase": phase,
             "pool": [contract.content_hash(c.get("code") or "") for c in pool],
             "pool_indices": [c.get("index") for c in pool],
-            "lens_index": lens_index, "evidence_index": evidence_index,
+            "selected_index": selected_index, "evidence_index": evidence_index,
             "verified_index": verified_index,
             "selection_status": status, "selection_reason": reason,
             "tied_count": tied, "incomparable_count": incomparable,
@@ -415,7 +412,7 @@ class _PoolCapture:
     def _write_selection(self, result: Optional[Dict[str, Any]]) -> None:
         summary = dict(self._selection or {
             "phase": (result or {}).get("phase_solved", "none"),
-            "pool": [], "pool_indices": [], "lens_index": None,
+            "pool": [], "pool_indices": [], "selected_index": None,
             "evidence_index": None, "verified_index": None,
             "selection_status": "not_run", "selection_reason": "",
             "tied_count": 0, "incomparable_count": 0, "ineligible_count": 0})
@@ -424,10 +421,10 @@ class _PoolCapture:
         summary["session_id"] = self._session_id
         # Name the instance that was selected, not only its bytes: two
         # instances can share content, and a summary that says only "this
-        # hash" cannot say which candidate the lens actually picked.
-        lens_index = summary.get("lens_index")
+        # hash" cannot say which candidate was actually picked.
+        selected_index = summary.get("selected_index")
         summary["selected_candidate_instance_id"] = (
-            self.instance_id("generated", lens_index) if lens_index is not None else "")
+            self.instance_id("generated", selected_index) if selected_index is not None else "")
         # The service does not know what Go finally wrote. This names the
         # bytes the service RETURNED; the delivered artifact is joined
         # offline from the runner's own authorization telemetry.
@@ -463,5 +460,4 @@ def _capture_pool_member(capture: "_PoolCapture", candidate, probe_code: str) ->
         role="candidate_zero" if probe_code and candidate.get("index") == 0 else "generated",
         index=candidate.get("index"), code=candidate.get("code") or "",
         accepted=bool(candidate.get("passed")),
-        record=candidate.get("contract_record"), phase="sandbox",
-        lens=_candidate_lens_payload(candidate))
+        record=candidate.get("contract_record"), phase="sandbox")

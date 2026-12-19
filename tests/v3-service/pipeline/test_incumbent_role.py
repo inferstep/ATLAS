@@ -2,7 +2,7 @@
 
 Measured on the fc8321d smoke runs: for `test_stats.py`, V3's winner was a
 module of median() implementations. It ran without error, so it passed; the
-lens preferred it; the proxy delivered it over the model's test file. The
+selection preferred it; the proxy delivered it over the model's test file. The
 file's `test_mean` and `test_median` were gone and running it tested nothing.
 Another winner renamed store.py's `FILE_PATH`, which the rest of the program
 imports.

@@ -147,7 +147,7 @@ class FakeEngine(BaseHTTPRequestHandler):
 @pytest.fixture
 def flow(monkeypatch):
     """The real V3 service and the fake engine, on local ports. The
-    lens and structural checks give fixed answers. A spy counts
+    structural check gives a fixed answer. A spy counts
     the calls of the sandbox selection."""
     FakeEngine.requests = []
     FakeEngine.code = NO_PARSE_PY
@@ -302,7 +302,7 @@ def test_caller_without_switches_gets_the_old_stream(flow, monkeypatch, tmp_path
     assert sorted(summaries[0]["stages"]) == sorted(STAGES)
 
 
-@pytest.mark.parametrize("stages", [{"lens": False}, {"probe": "no"}, ["probe"]])
+@pytest.mark.parametrize("stages", [{"no_such_stage": False}, {"probe": "no"}, ["probe"]])
 def test_bad_switches_are_refused(flow, stages):
     body = {"file_path": "solution.py", "user_message": "Print one.",
             "first_reply": FIRST_REPLY, "stages": stages}

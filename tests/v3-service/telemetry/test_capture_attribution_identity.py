@@ -156,8 +156,8 @@ def test_selection_summary_names_instance_and_hash(tmp_path, monkeypatch):
     c.note_candidate(role="generated", index=0, code="W\n", accepted=True,
                      record=None, phase="p")
     c._selection = {"phase": "phase1", "pool": [], "pool_indices": [0],
-                    "lens_index": 0, "evidence_index": None, "verified_index": 0,
-                    "selection_status": "ok", "selection_reason": "lens",
+                    "selected_index": 0, "evidence_index": None, "verified_index": 0,
+                    "selection_status": "ok", "selection_reason": "index",
                     "tied_count": 0, "incomparable_count": 0, "ineligible_count": 0}
     c.close({"total_tokens": 0, "code": "W\n"})
     sel = [r for r in recs(p) if r["type"] == "selection_summary"][0]

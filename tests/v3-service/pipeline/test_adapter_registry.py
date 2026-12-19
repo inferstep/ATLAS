@@ -191,24 +191,6 @@ def test_repair_candidates_carry_a_contract_record():
         f"pool members captured with no contract record: {offenders}")
 
 
-def test_late_generated_candidates_carry_lens_evidence_into_capture():
-    """Repair/refinement candidates must not bypass diagnostic Lens capture."""
-    import ast
-    nodes = [(module, node) for module in PIPELINE_MODULES
-             for node in ast.walk(ast.parse((V3DIR / module).read_text()))]
-    missing = []
-    for module, node in nodes:
-        if not isinstance(node, ast.Call):
-            continue
-        if getattr(node.func, "attr", None) != "note_candidate":
-            continue
-        kw = {k.arg: k.value for k in node.keywords}
-        role = getattr(kw.get("role"), "value", None)
-        if role in {"repair", "refinement"} and "lens" not in kw:
-            missing.append((module, role, node.lineno))
-    assert not missing, f"late candidates captured without Lens evidence: {missing}"
-
-
 @pytest.mark.parametrize("item", [None, ("bad",), ("too", "many", "fields")])
 def test_registry_reports_the_first_malformed_requirement_in_adapter_order(item):
     registry = {

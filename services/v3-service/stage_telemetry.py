@@ -36,7 +36,7 @@ def stage_switches(value) -> Dict[str, bool]:
 # don't contribute a phase row.
 _STAGE_PHASE = {}
 for _phase, _stages in {
-    "probe": ("probe_scored", "probe_sandbox", "probe_pass"),
+    "probe": ("probe_sandbox", "probe_pass"),
     "allocation": ("phase2", "phase2_allocated", "diagnostic_allocation"),
     "generation": ("phase1", "plansearch", "plansearch_done",
                    "plansearch_error", "divsampling", "divsampling_done",

@@ -1,7 +1,7 @@
 """Regression tests for v3-service candidate selection.
 
 Covers:
-  * _candidate_by_index — S*/lens winners are reported by the candidate's
+  * _candidate_by_index — winners are reported by the candidate's
     ORIGINAL index; the `passing` list is sorted and filtered, so positional
     indexing selected the wrong candidate (or raised IndexError).
 """

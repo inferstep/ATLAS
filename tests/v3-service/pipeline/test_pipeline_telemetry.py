@@ -208,21 +208,17 @@ def _of_type(records, kind):
     return [r for r in records if r.get("type") == kind]
 
 
-def test_interrupted_capture_flushes_pending_lens_candidate(
+def test_interrupted_capture_flushes_pending_candidate(
         monkeypatch, tmp_path):
-    """A scored candidate survives cancellation before sandbox evaluation."""
+    """A generated candidate survives cancellation before its check."""
     sink = tmp_path / "pending.jsonl"
     monkeypatch.setenv(pool_capture.CAPTURE_ENV, str(sink))
     capture = pool_capture._PoolCapture.from_env()
     capture.bind("pending-task")
     capture.identify("pending-request", "pending-invocation")
-    capture.note_lens_candidate(
+    capture.note_pending_candidate(
         role="generated", index=1, code=CAP_ONE,
-        phase="plansearch_scored",
-        lens={"energy": 1.25, "energy_norm": 0.4,
-              "energy_calibrated": True,
-              "token_assertion": {"input_tokens": 10},
-              "per_step_token_assertion": {"input_tokens": 10}})
+        phase="plansearch_scored")
     capture.close(None)
 
     evaluations = _of_type(_capture_records(sink), "candidate_evaluation")
@@ -232,7 +228,6 @@ def test_interrupted_capture_flushes_pending_lens_candidate(
     assert rec["phase"] == "plansearch_scored"
     assert rec["accepted"] is False
     assert rec["contract_record_source"] == "not_built_in_production"
-    assert rec["lens"]["energy"] == 1.25
 
 
 def _run_captured(monkeypatch, tmp_path, task_id="cap"):
@@ -297,7 +292,7 @@ def test_selection_summary_names_only_captured_identities(monkeypatch, tmp_path)
     assert summary["service_returned_candidate_hash"] in known
     assert summary["service_returned_candidate_hash"] == \
         hashlib.sha256(result["code"].encode()).hexdigest()
-    for key in ("lens_index", "evidence_index", "verified_index",
+    for key in ("selected_index", "evidence_index", "verified_index",
                 "selection_status", "selection_reason", "tied_count",
                 "incomparable_count", "ineligible_count", "session_id",
                 "phase"):

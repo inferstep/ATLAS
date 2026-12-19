@@ -780,7 +780,7 @@ class V3Handler(BaseHTTPRequestHandler):
 
         Stateless transform — caller (the proxy) reads the file, sends content
         in, gets new content out. v3-service does no file IO; proxy writes
-        after lens-scoring, matching write_file's flow so PC-207 lens-veto
+        after its own checks, matching write_file's flow, so the proxy
         can still reject stub-shaped replacements.
         """
         content_len = self.body_length
@@ -1186,7 +1186,6 @@ if __name__ == "__main__":
     _install_logging("v3-service")
     print(f"ATLAS V3 Pipeline Service starting on :{PORT}")
     print(f"  Inference:     {adapters.INFERENCE_URL}")
-    print(f"  Geometric Lens: {adapters.LENS_URL}")
 
     # ThreadingHTTPServer: a long pipeline call must not starve /health and
     # the /internal/* endpoints. Shared state is thread-safe by construction:

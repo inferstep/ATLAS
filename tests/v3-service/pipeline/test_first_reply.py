@@ -5,7 +5,7 @@ The real V3 service and the fake engine of test_stage_switches.py. Before
 the V3 call, the caller sends its own two requests to the fake engine: the
 first reply and one self-check. The test counts them apart from the
 requests that arrive during the V3 call. Here the fake engine also records
-the embeddings route, and spies count the lens calls.
+the embeddings route.
 """
 import json
 import urllib.error
@@ -167,7 +167,6 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
     # V3 runs no code of the request: it makes no self-tests, and the parse check passes the candidates.
     assert "self_tests" not in engine_stages
     assert response["passed"] is True
-    # V3 does not call the lens for a request with first_reply.
     # The supplied code is candidate 1: index 0 of the pool. No candidate has a score,
     # so the lowest index is selected, and the response gives the supplied code.
     [selected] = [event for kind, event in frames if kind == "progress" and event["stage"] == "selected"]

@@ -1,5 +1,5 @@
 """What the V3 pipeline records about a candidate, and how it names and ranks
-the pool: the Lens view of a candidate, the task identity every record is
+the pool: the task identity every record is
 measured under, the closure rule and the evidence delivered with a result,
 the name of a pool member, and contract selection
 over the passing candidates' records. The canonical record itself,
@@ -9,26 +9,6 @@ from typing import Any, Dict, List, Optional
 
 import adapters
 import contract
-import scoring
-
-def _unscored_lens_fields() -> Dict[str, Any]:
-    """The Lens fields of a candidate of a request with first_reply or turn.
-    V3 does not call the Lens for such a request (ADR 0014), so there is no
-    score and no failure."""
-    return {"energy": None, "energy_norm": None, "energy_calibrated": False,
-            "token_assertion": None, "per_step_token_assertion": None,
-            "per_step": {}, "lens_failure": None}
-
-
-def _candidate_lens_payload(candidate: Dict[str, Any]) -> Dict[str, Any]:
-    """The exact Lens fields carried by candidate capture records."""
-    return {"energy": candidate.get("energy"),
-            "energy_norm": candidate.get("energy_norm"),
-            "energy_calibrated": candidate.get("energy_calibrated"),
-            "token_assertion": candidate.get("token_assertion"),
-            "per_step_token_assertion": candidate.get("per_step_token_assertion"),
-            "per_step": candidate.get("per_step"),
-            "failure": candidate.get("lens_failure")}
 
 
 def _candidate_by_index(candidates: List[Dict[str, Any]], index: int) -> Optional[Dict[str, Any]]:
@@ -133,7 +113,7 @@ def _select_by_contract(passing, selected, result, capture):
     """Contract selection over the passing candidates' own records, kept in
     the result as the evidence selection and in the capture as the pool."""
     # Contract selection over the candidates' own records. It does
-    # not choose the delivered bytes -- the lens choice above stands
+    # not choose the delivered bytes -- the choice by index above stands
     # -- but it is the selection the evidence envelope reports, and
     # the proxy authorizes a candidate only on a verified winner
     # from it. The choice is contract.select over the candidates' own
@@ -150,7 +130,7 @@ def _select_by_contract(passing, selected, result, capture):
         status = contract.selection_status(picked)
         result["contract_selection"] = picked
         result["evidence_selection"] = {
-            "lens_index": getattr(selected, "index", None),
+            "selected_index": getattr(selected, "index", None),
             "evidence_index": (contract_pick or {}).get("index"),
             "verified_index": (verified or {}).get("index"),
             "agree": getattr(selected, "index", None)
@@ -167,13 +147,12 @@ def _select_by_contract(passing, selected, result, capture):
                  "supported": c["contract_record"]["supported"],
                  "closure_eligible": c["contract_record"]["closure_eligible"],
                  "quality": c["contract_record"]["overall_quality_score"],
-                 "missing_required": c["contract_record"]["missing_required"],
-                 "energy": c.get("energy")}
+                 "missing_required": c["contract_record"]["missing_required"]}
                 for c in pool],
         }
         capture.note_pool(
             phase="phase1", pool=pool,
-            lens_index=getattr(selected, "index", None),
+            selected_index=getattr(selected, "index", None),
             evidence_index=(contract_pick or {}).get("index"),
             verified_index=(verified or {}).get("index"),
             status=status, reason=picked.get("selection_reason", ""),
@@ -205,26 +184,8 @@ def _contract_pick(pool, expected):
 
 
 def _announce_selection(emit, passing, selected):
-    """Emit which candidate the Lens selected and on what grounds. Returns
-    the selected candidate's dict (None if no candidate has its index)."""
-    winner = _candidate_by_index(passing, selected.index)
-    lens_scored = getattr(selected, "energy", None) is not None
-    lens_failure = (winner or {}).get("lens_failure")
-    named = f"candidate {selected.index}"
-    if lens_scored:
-        detail = f"Lens selected {named}"
-    elif lens_failure is None:
-        # A request with first_reply or turn: V3 did not call the Lens.
-        detail = f"Selected {named}: verified, unscored (lens skipped)"
-    else:
-        # The only verified candidate carries no score. It
-        # is delivered on its parse check and says so;
-        # a scored candidate would have outranked it.
-        detail = (f"Selected {named}: verified, "
-                  f"unscored by the lens "
-                  f"({scoring.describe_lens_failure(lens_failure or {})})")
-    emit("selected", detail,
-         index=selected.index,
-         energy=getattr(selected, "energy", None),
-         lens_scored=lens_scored, lens_failure=lens_failure)
-    return winner
+    """Emit which candidate is selected. Returns the selected candidate's
+    dict (None if no candidate has its index)."""
+    emit("selected", f"Selected candidate {selected.index}: verified",
+         index=selected.index)
+    return _candidate_by_index(passing, selected.index)

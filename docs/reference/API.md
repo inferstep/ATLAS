@@ -323,7 +323,7 @@ V3 runs no code, and it sends no request to a sandbox. Its check of a candidate 
 
 V3 makes no self-tests: the `self_tests` stage sends no model call, and its record says `V3 runs no code`. V3 does not compare imports, does not run the agreement check and does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The role check, the structural check and the check of interactive Python still apply, because they run no code. With `sandbox_selection` off, V3 makes no parse check of the generated candidates. The Refinement Loop uses the parse check as its check of each iteration.
 
-V3 does not call the Geometric Lens for a request with `first_reply` or `turn` ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a lens score: the `probe_scored` event has `scored: false` and the verdict `unscored`, the `selected` event has `lens_scored: false`, `energy: null` and `lens_failure: null`, and the lens rejects no candidate. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection.
+V3 does not call the Geometric Lens for a request with `first_reply` or `turn` ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a score: the `data` of the `selected` event has `index` only, and `winning_score` of the result is 0.0. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection.
 
 A request with `first_reply` or `turn` is a counted request. Three counts bound it, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
 
@@ -339,11 +339,10 @@ When no model call is left, the run ends with the best result that it has, and n
 
 **Response (SSE stream):**
 ```
-data: {"stage": "probe_scored", "detail": "unscored (lens skipped)", "data": {"scored": false, "gx_score": null, "gx_available": false, "verdict": "unscored", "failure": null}}
 data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "base_tier": "standard", "gx_escalation": 0, "capped_from": "", "reason": "the first reply is hard"}}
 data: {"stage": "plansearch", "detail": "Generating 2 plans...", "data": {"plans": 2}}
 data: {"stage": "sandbox_test", "detail": "Testing 3 candidates...", "data": {"candidates": 3}}
-data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420, "energy": 0.34}}
+data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420}}
 data: {"stage": "sandbox_done", "detail": "1/3 passed", "data": {"passed": 1, "total": 3}}
 data: {"stage": "llm_start", "detail": "call #4", "data": {"call": 4, "max_tokens": 4096, "temperature": 0.7}}
 data: {"stage": "token", "detail": "def "}
@@ -351,7 +350,7 @@ data: {"stage": "token", "detail": "merge_sort("}
 data: {"stage": "llm_end", "detail": "245 tok · 1820ms", "data": {"call": 4, "tokens": 245, "elapsed_ms": 1820}}
 
 event: result
-data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_tested": 3, "winning_score": 0.85, "total_tokens": 12500, "total_time_ms": 4200.0, "verification_evidence": []}
+data: {"code": "...", "passed": true, "phase_solved": "phase1", "candidates_tested": 3, "winning_score": 0.0, "total_tokens": 12500, "total_time_ms": 4200.0, "verification_evidence": []}
 
 data: [DONE]
 ```
@@ -370,7 +369,7 @@ The pipeline emits stages as it progresses. Not all stages appear in every run �
 | Phase | Stages |
 |-------|--------|
 | **Setup / classification** | `task_type` (interactive/batch classification of the request) |
-| **Probe (Phase 0)** | `smoke_check` (the parse check of a candidate), `interactive_lint`, `probe_scored`, `probe_sandbox`, `probe_pass`, `probe_evidence` (what the probe's own check showed) |
+| **Probe (Phase 0)** | `smoke_check` (the parse check of a candidate), `interactive_lint`, `probe_sandbox`, `probe_pass`, `probe_evidence` (what the probe's own check showed) |
 | **Generation (Phase 1)** | `phase1` (for a counted request, `data.round` is 1 or 2), `phase2` (allocation), `phase2_allocated`, `plansearch`, `plansearch_done`, `plansearch_error`, `divsampling`, `divsampling_done`, `divsampling_error`, `diagnostic_allocation` (k raised for a measurement), `divsampling_stop` (budget spent) |
 | **Testing / selection (Phase 2)** | `sandbox_test`, `sandbox_pass`, `sandbox_fail`, `sandbox_done`, `role_check` (a candidate dropped a top-level name of the caller's file; it fails), `structural_veto`, `call_graph_veto`, `selected` |
 | **Repair (Phase 3)** | `phase3`, `pr_cot`, `pr_cot_pass`, `pr_cot_failed`, `pr_cot_error`, `refinement`, `refinement_pass`, `refinement_failed`, `refinement_error`, `refinement_verify_failed`, `call_chain_context`, `fallback_unverified` (no candidate passed; the caller's baseline is kept), `fallback_all_vetoed` (every candidate was vetoed — no code returned), `budget_exhausted`, `budget_no_verified_candidate` |

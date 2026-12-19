@@ -1,7 +1,7 @@
 """Per-candidate cost attribution, repair lineage and exact reconciliation.
 
-The V3 capture already retained candidate bytes, hashes, oracle results and
-lens energy, but cost was aggregated per run. A canary that has to separate
+The V3 capture already retained candidate bytes, hashes, oracle results,
+but cost was aggregated per run. A canary that has to separate
 "V3 generated a correct candidate" from "the selector chose it" cannot price
 either question without knowing what each candidate cost, and a repaired
 artifact that does not name its parent looks like a fresh generation.
