@@ -39,7 +39,7 @@ RUN_PERIODS = 3  # and this many periods or more
 THINKING_MARKERS = ("<|channel>", "<channel|>")
 # The reference setting of docs/reports/4.0/loop-text-check-replay.md: tail characters, ratio limit, repeat limit.
 TAIL_CHARS, RATIO_LIMIT, REPEAT_LIMIT = 250, 3.0, 6
-# The 3.x rule (recordReasoning in services/proxy/internal/app/loop_detectors.go).
+# The 3.x rule (recordReasoning in loop_detectors.go of the 3.x agent loop, which release 4.0 deleted).
 OPENING_BYTES = 80
 OPENING_REPEATS = 3
 TITLE_PROMPT_FILE = (
