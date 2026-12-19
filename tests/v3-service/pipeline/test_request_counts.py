@@ -169,7 +169,6 @@ def test_a_counted_request_has_no_clock(no_parse, monkeypatch, body):
 
     # Each clock of V3 is now too short for one more model call.
     monkeypatch.setenv("ATLAS_V3_TIMEOUT", "1")
-    monkeypatch.setattr(main.pipeline.refinement_loop.config, "max_time_ms", -1)
     post_generate(flow.url, {**body, "budget_ms": 10000})
 
     assert calls_by_stage() == calls_without_a_clock

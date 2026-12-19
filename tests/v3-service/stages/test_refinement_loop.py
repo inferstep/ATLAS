@@ -130,15 +130,6 @@ def test_each_failed_attempt_joins_the_failures_the_next_analysis_sees(tmp_path)
     assert analysed == [original, original + [LLM_CODE]]
 
 
-def test_the_loop_stops_when_its_time_budget_is_spent(tmp_path):
-    loop = RefinementLoop(RefinementLoopConfig(enabled=True, max_iterations=100, max_time_ms=1.0),
-                          telemetry_dir=tmp_path)
-    result = loop.run(problem="test", failing_candidates=FAILING_CANDIDATES,
-                      original_constraints=["c1"], llm_call=fake_llm, sandbox_run=sandbox_fails)
-    assert result.reason == "time_budget_exceeded"
-    assert result.total_iterations < 100
-
-
 def test_a_code_gen_callable_writes_the_code_in_place_of_the_llm(tmp_path):
     def code_gen(problem, constraints, seed):
         return "def solve(n): return n", 50, 25.0
@@ -235,7 +226,6 @@ def test_config_defaults():
     cfg = RefinementLoopConfig()
     assert cfg.enabled is False
     assert cfg.max_iterations == 2
-    assert cfg.max_time_ms == 120000.0  # 2 minutes
 
 
 def test_refinement_prompt_preserves_the_declared_interface_contract():

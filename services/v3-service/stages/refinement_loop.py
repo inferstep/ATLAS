@@ -60,7 +60,6 @@ class RefinementLoopConfig:
     """Configuration for the Refinement Loop."""
     enabled: bool = False
     max_iterations: int = 2
-    max_time_ms: float = 120000.0
 
 
 # ---------------------------------------------------------------------------
@@ -202,8 +201,7 @@ class RefinementLoop:
             code_gen: Code generation callable.
             task_id: Task identifier for telemetry.
             max_iterations: The iterations this call may start, in place of
-                config.max_iterations. With it, config.max_time_ms does not
-                apply.
+                config.max_iterations.
 
         Returns:
             RefinementResult with iteration details and outcome.
@@ -229,12 +227,6 @@ class RefinementLoop:
 
         for iteration in range(self.config.max_iterations if max_iterations is None else max_iterations):
             iter_start = time.time()
-
-            # Check time budget
-            elapsed_so_far = (time.time() - start_time) * 1000
-            if max_iterations is None and elapsed_so_far > self.config.max_time_ms:
-                result.reason = "time_budget_exceeded"
-                break
 
             # Step 1: Analyze failures
             analysis = self.failure_analyzer.analyze(
