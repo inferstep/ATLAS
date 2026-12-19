@@ -26,6 +26,7 @@ The **budget** of a `stage=mask` line of the endpoint log is the number of promp
 - The round stopped after 78 of the 216 registered runs, by the early-stop rule of the [first amendment](output-limit-test-second-round.md#amendment-before-the-first-scored-run).
   The failed log lines stay in the log, so the registered block gives No result at the end of the round too. More runs could not change the outcome.
 - This page names no cause for the equal budgets. The records show the budgets, not why they are equal.
+- Added on 2026-12-19: the [registration of the third round](output-limit-test-third-round.md#the-cause) gives the cause of the equal budgets, from the code and the records.
 
 ## Output of the calculation block
 
