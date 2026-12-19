@@ -859,12 +859,10 @@ func TestCandidatesSendNoAuthHeaderWhenV3KeyEmpty(t *testing.T) {
 }
 
 func TestCandidatesScrubV3KeyFromServiceDiagnosticInLogs(t *testing.T) {
-	const v3Token = "synthetic-v3-diagnostic-secret"
+	// The key has only digits: the decode error of the endpoint repeats a number that does not fit its field.
+	const v3Token = "730000000000000000000000000001"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sendResult(w, wire.V3GenerateResponse{
-			Passed:          false,
-			LensUnavailable: "lens diagnostic echoed " + v3Token,
-		})
+		fmt.Fprintf(w, "event: result\ndata: {\"candidates_tested\":%s}\n\ndata: [DONE]\n\n", v3Token)
 	}))
 	defer server.Close()
 

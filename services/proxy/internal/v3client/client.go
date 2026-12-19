@@ -8,7 +8,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -48,15 +47,11 @@ func (e *scrubbedError) Error() string { return e.msg }
 func (e *scrubbedError) Unwrap() error { return e.err }
 
 // scrubToken removes token from any error message leaving the client while
-// preserving typed LensUnavailableError and wrapped sentinel errors such as
-// context.Canceled and context.DeadlineExceeded.
+// preserving wrapped sentinel errors such as context.Canceled and
+// context.DeadlineExceeded.
 func scrubToken(err error, token string) error {
 	if err == nil || token == "" {
 		return err
-	}
-	var lensErr *LensUnavailableError
-	if errors.As(err, &lensErr) {
-		return &LensUnavailableError{Reason: strings.ReplaceAll(lensErr.Reason, token, "[REDACTED]")}
 	}
 	msg := err.Error()
 	if !strings.Contains(msg, token) {
@@ -143,13 +138,6 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 			return nil, fmt.Errorf("V3 stream closed without sending a result event")
 		}
 	}
-	// The lens could not score inside this call. That is not a V3 failure
-	// the route may answer with a fallback write: the run stops on it
-	// (lens_required.go).
-	if result.LensUnavailable != "" {
-		return nil, &LensUnavailableError{Reason: result.LensUnavailable}
-	}
-
 	return result, nil
 }
 
@@ -344,13 +332,4 @@ func decodePlanResult(dataLine string, plan *wire.Plan) *wire.Plan {
 		}
 	}
 	return plan
-}
-
-// LensUnavailableError is how a lens that cannot score reaches a route. V3
-// reports it in its result, and GenerateStreaming returns this instead of an
-// error the route would answer with a fallback write.
-type LensUnavailableError struct{ Reason string }
-
-func (e *LensUnavailableError) Error() string {
-	return "the geometric lens cannot score: " + e.Reason
 }
