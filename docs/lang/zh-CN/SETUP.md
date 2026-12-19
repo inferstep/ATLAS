@@ -795,7 +795,7 @@ atlas bench --run-id mymodel_lens --tasks 200    # 生成候选并自标注
 atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
 ```
 
-`atlas lens build` 会训练 lens 的两个部分、校准阈值，并在激活的 bundle 中写入 `provenance.json` 清单。参见 [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)。
+`atlas lens build` 会训练 lens 的两个部分、校准阈值，并在激活的 bundle 中写入 `provenance.json` 清单。参见 [CLI.md § atlas lens](../../reference/CLI.md)。
 
 ### 自带 llama-server
 
@@ -834,7 +834,7 @@ mkdir -p secrets     # or set ATLAS_SECRETS_DIR
 
 ### 自带模型
 
-要换用非默认的 GGUF，请参见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) 和 [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)。
+要换用非默认的 GGUF，请参见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) 和 [CLI.md § atlas lens](../../reference/CLI.md)。
 
 ---
 

@@ -36,12 +36,12 @@ TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 |---|---|
 | Service won't start | `docker compose logs <svc>`; port collision → change the `ATLAS_*_PORT` in `.env`; bad override → `docker compose config` names the offending key |
 | Model load failure | llama logs name the reason (VRAM, arch, quant); `atlas tier fit --write` re-sizes; `atlas model verify` checks file integrity against the pinned hash |
-| Lens degraded (`self_test_error`) | `atlas lens check` prints the exact missing artifact + fix command (`atlas lens build`); identity mismatch means the bundle belongs to another model |
-| ASA inactive | llama startup log prints why (missing vector / marker mismatch); `atlas asa check`, then `atlas asa build` |
+| Lens degraded (`self_test_error`) | The `/ready` reply of the lens service names the missing artifact; identity mismatch means the bundle belongs to another model |
+| ASA inactive | llama startup log prints why (`ATLAS_CONTROL_VECTOR` not set / missing vector / marker mismatch) |
 | GPU OOM | reduce `ATLAS_CTX_SIZE`/slots via `atlas tier fit --write`; check nothing else holds VRAM (`nvidia-smi`) |
 | Disk full | models dir is the usual consumer; `atlas model remove <name> --yes` |
 | Failed upgrade | § Rolling back (pin the previous tag, restore `.env.bak`); from 3.1.x, § What an upgrade can and cannot touch |
-| Bad/revoked artifact | [SECURITY.md](../../.github/SECURITY.md) § artifact revocation; `atlas model verify` + `--force-artifacts` reinstall pins |
+| Bad/revoked artifact | [SECURITY.md](../../.github/SECURITY.md) § artifact revocation; `atlas model verify` checks the model file against the pinned hash |
 | Full reset (keep models) | `docker compose down -v && docker compose up -d` — **destructive**: wipes the stack's named volumes (`v3-telemetry`), keeps models/config. Last resort |
 
 ## Resource tuning
@@ -320,13 +320,8 @@ pip install -e . --no-deps # refresh the CLI entry point
 
 ## Lens/ASA artifacts
 
-`atlas artifact snapshot` (run before activating a new bundle) keeps
-one previous-bundle copy; `atlas artifact rollback` restores it and
-`atlas artifact verify` checks signature + file hashes. Without a
-snapshot, re-download the pinned published bundle
-(`atlas model install-artifacts <model> --force-artifacts` — hashes are
-pinned in the registry, so you get exactly the published bytes) or
-restore your own backup of the lens models dir (§ Backup and restore).
+ATLAS has no command that keeps or restores a copy of a lens or ASA bundle.
+Restore your own backup of the lens models dir (§ Backup and restore).
 
 ---
 
@@ -338,8 +333,7 @@ What actually holds state, where it lives, and what losing it costs.
 |---|---|---|---|
 | Configuration | `.env` (+ `atlas.conf` for K3s) | Re-run `atlas init` | copy the file |
 | Models | `ATLAS_MODELS_DIR` (default `./models`) | Re-download (hash-verified) | optional — large, re-fetchable |
-| Lens/ASA bundles | `services/geometric-lens/geometric_lens/models/` + `models/*.gguf(.model)` | Published bundles re-download; **locally-trained calibration does not** | copy the dir after any `atlas lens build` |
-| Lens training data | `benchmark/results/` | Lose the ability to rebuild calibration from your own bench runs | copy before pruning |
+| Lens/ASA bundles | `services/geometric-lens/geometric_lens/models/` + `models/*.gguf(.model)` | No command downloads or builds a bundle again | copy the dir |
 | TUI sessions | `<user cache dir>/atlas-tui/sessions/` (`~/.cache/atlas-tui/sessions/` on Linux, `~/Library/Caches/atlas-tui/sessions/` on macOS) | Lose the chat sessions of an earlier `atlas-tui`; the present version does not read them | copy the dir |
 | Secrets | `secrets/` (`service-token`), and `secrets/endpoint-key` on installations with an endpoint client key. When `ATLAS_SECRETS_DIR` names another folder, the commands and the services use `service-token` and `endpoint-key` in that folder | Clients need new API keys. If you lose `secrets/endpoint-key` and cannot restore it, run `atlas key --new`. A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`. Give the new key to each client that stores a copy of the old key. | copy the dir, and the folder of `ATLAS_SECRETS_DIR` when you set it (`atlas init` makes new ones) |
 | V3 telemetry | the `v3-telemetry` volume | Lose the pipeline's stage records | copy the volume's contents |
@@ -348,9 +342,9 @@ What actually holds state, where it lives, and what losing it costs.
 
 ## Restore
 
-Config/models/bundles/bench results: copy back into place, `docker compose up
+Config/models/bundles: copy back into place, `docker compose up
 -d`, `atlas doctor` (it re-checks artifact presence and identity; `atlas model verify`
-and `atlas artifact verify` check hashes).
+checks the hash of the model file).
 
 ## Honest gaps
 

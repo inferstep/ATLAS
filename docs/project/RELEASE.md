@@ -26,9 +26,6 @@ marks *audience* rather than maturity and composes with a level:
 | V3 verification for non-Python syntax/toolchain checks | Supported | Hermetic unit tests and sandbox integration |
 | V3 project build-command verification | Experimental | Hermetic overlay tests plus container integration |
 | Model registry list, recommend, install, remove, and verify | Supported | Hermetic CLI tests and hardware integration for inference |
-| Lens compatibility check and build (rebuild with `atlas lens build --force`) | Supported for registry entries with compatible artifacts | Hermetic tests and hardware integration |
-| Lens and ASA artifact publishing | Experimental | Hermetic CLI tests plus maintainer review workflow |
-| ASA compatibility check and build | Experimental | Hermetic tests and hardware integration |
 | CUDA backend | Supported | Hardware integration (maintainer hardware) |
 | ROCm backend | Community-tested | Community hardware validation (SUPPORT_MATRIX § inference backends) |
 | Apple Metal backend | Supported | Maintainer hardware (macOS hybrid) |

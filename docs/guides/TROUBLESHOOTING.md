@@ -72,7 +72,6 @@ Exact error strings and symptoms, mapped to their entries.
 | "No gx_thresholds.json — Lens scores are uncalibrated" | [Lens Uncalibrated](#lens-uncalibrated) |
 | Scores plausible but off-scale; `fingerprint_ok: false` / `drifted: true` | [Embedding-convention drift](#scores-look-plausible-but-are-wildly-off-scale-embedding-convention-drift) |
 | "embedding extraction failed" in lens logs | [Embedding Extraction Fails](#embedding-extraction-fails) |
-| `LIMITED MODE: running N tasks` below `--tasks` | [Bench runs fewer tasks than requested](#bench-runs-fewer-tasks-than-requested-limited-mode-running-n-tasks-with-n-below---tasks) |
 | System sluggish, services OOMKilled | [High RAM Usage](#high-ram-usage) |
 
 ---
@@ -346,9 +345,7 @@ The prebuilt GHCR images need no local build. Build only when you need an archit
 
 To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree. Before the pull request merges, it must also pass the live client check with the real engine and model on the development server: see [gates.md § The live client check](../project/gates.md#the-live-client-check).
 
-After the rebuild loads the model, the Geometric Lens still needs retraining for the new model — see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
-
-**Research build (maintainers).** `services/inference/patches/expose-hidden-states.patch` adds per-layer hidden states to `/embedding`. Only `atlas asa build` and the `layer` option of `/internal/lens/score-per-step` need it. The default image does not have it. Build the research image for NVIDIA with:
+**Research build (maintainers).** `services/inference/patches/expose-hidden-states.patch` adds per-layer hidden states to `/embedding`. Only the `layer` option of `/internal/lens/score-per-step` needs it. The default image does not have it. Build the research image for NVIDIA with:
 
 ```bash
 docker build -f services/inference/Dockerfile.v31 --build-arg HIDDEN_STATES_PATCH=1 -t atlas-llama:research services/inference
@@ -602,7 +599,7 @@ except curses.error:
 
 **Impact:** Requests run. The lens scores raw C(x) energies and G(x) probabilities; the calibrated uses (normalized routing, veto and correction thresholds) stay off until the model's calibration files exist.
 
-**Fix:** `atlas lens build` calibrates the thresholds and writes `cx_normalization.json` and `gx_thresholds.json` into the bundle. See [CLI.md § atlas lens](../reference/CLI.md#atlas-lens).
+**Fix:** Put the `cx_normalization.json` and `gx_thresholds.json` of the model into the bundle. ATLAS has no command that makes them.
 
 ### Scores Look Plausible but Are Wildly Off-Scale (embedding-convention drift)
 
@@ -629,7 +626,7 @@ curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerpri
    nothing. Compare against `pass_energy_mean` in `cx_normalization.json`:
    served energies should span that band, not sit on one value.
 2. Set `ATLAS_EMBED_POOLING=none` (the default; see [CONFIGURATION.md](CONFIGURATION.md)) and recreate the llama-server container so the entrypoint pins the flags. `--pooling` is server-global, and only `none` serves both the whole-text and per-step paths; pooling and scale are handled client-side.
-3. After the server serves the correct convention, the boot self-test passes and `/ready` returns 200. A rebuild (`atlas lens build`) stamps the `embedding_contract` into `model_identity.json` and writes `drift_fingerprint.json` into the artifact dir, so the boot self-test re-checks the convention. When the reference texts cannot be scored, it skips the fingerprint with a warning, and the drift check then enforces nothing for that bundle.
+3. After the server serves the correct convention, the boot self-test passes and `/ready` returns 200. A bundle carries the `embedding_contract` in `model_identity.json` and a `drift_fingerprint.json` in the artifact dir, so the boot self-test re-checks the convention. When the reference texts cannot be scored, it skips the fingerprint with a warning, and the drift check then enforces nothing for that bundle.
 
 ### Embedding Extraction Fails
 
@@ -665,32 +662,6 @@ curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(
 **Fix:** Raising `ATLAS_UBATCH` raises the capacity, at a VRAM cost of roughly `ubatch × n_embd × 280` bytes for the compute buffer (about 4.4 GB at 4,096 on a 3,840-dim model): size it with `atlas tier fit`, recreate llama-server, and confirm it starts under `--fit off`. This does not make a split input scorable; scoring past the physical batch needs the calibration work described in [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md).
 
 ---
-
-## Benchmark Issues
-
-### Bench runs fewer tasks than requested (`LIMITED MODE: running N tasks` with N below `--tasks`)
-
-**Symptom:** `atlas bench --tasks 200` reports `LIMITED MODE: running 100
-tasks` (or any count below what you asked for), or a resumed run prints
-`Resuming: {done}/{total} complete, {n} remaining` and exits immediately.
-
-**Cause:** the LiveCodeBench dataset cache
-(`benchmark/datasets/.cache/livecodebench_v5.jsonl`) holds a partial
-download. The HuggingFace rows API can fail mid-pagination; older versions
-cached whatever they had and trusted the file forever. The full release_v5
-set is ~880 tasks.
-
-**Fix:** flag the cache as partial and re-run — the loader retries the full
-fetch (falling back to the existing copy only if every source fails):
-```bash
-touch benchmark/datasets/.cache/livecodebench_v5.jsonl.partial
-atlas bench --run-id <your-run-id> --tasks 200
-```
-Completed tasks are never lost: results live one-JSON-per-task under
-`benchmark/results/<run-id>/v3_lcb/per_task/` and the runner resumes by
-skipping any task whose result file exists. A run interrupted for any
-reason (OOM, reboot, closed session) resumes the same way — just re-run
-the identical `atlas bench` command.
 
 ## Performance
 

@@ -796,7 +796,7 @@ atlas bench --run-id mymodel_lens --tasks 200    # 후보 생성 및 셀프 라�
 atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
 ```
 
-`atlas lens build`는 렌즈의 두 절반을 모두 학습시키고 임계값을 보정한 뒤, 활성화된 번들에 `provenance.json` 매니페스트를 기록합니다. [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)를 참조하세요.
+`atlas lens build`는 렌즈의 두 절반을 모두 학습시키고 임계값을 보정한 뒤, 활성화된 번들에 `provenance.json` 매니페스트를 기록합니다. [CLI.md § atlas lens](../../reference/CLI.md)를 참조하세요.
 
 ### 자체 llama-server 반입하기
 
@@ -843,7 +843,7 @@ mkdir -p secrets     # or set ATLAS_SECRETS_DIR
 
 ### 자체 모델 반입하기
 
-기본이 아닌 GGUF로 바꾸려면 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)과 [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)를 참고하세요.
+기본이 아닌 GGUF로 바꾸려면 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)과 [CLI.md § atlas lens](../../reference/CLI.md)를 참고하세요.
 
 ---
 

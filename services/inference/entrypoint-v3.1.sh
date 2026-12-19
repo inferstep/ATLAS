@@ -144,8 +144,7 @@ if [ -f "$ATLAS_CONTROL_VECTOR" ]; then
   if [ -f "$CVECTOR_MARKER" ]; then
     CVECTOR_MODEL="$(tr -d '\r\n' < "$CVECTOR_MARKER")"
   fi
-  # Case-insensitive marker match — `atlas asa check` canonicalizes with
-  # casefold, so the boot gate must accept the same markers it does.
+  # Case-insensitive marker match.
   CVECTOR_MODEL_LC="$(printf '%s' "$CVECTOR_MODEL" | tr '[:upper:]' '[:lower:]')"
   if [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$ATLAS_MODEL_ID" | tr '[:upper:]' '[:lower:]')" ] || \
      [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_BASENAME" | tr '[:upper:]' '[:lower:]')" ] || \

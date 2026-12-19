@@ -136,73 +136,7 @@ stops at the one step only you can do (the rebuild); the manual flow is:
    The image builds stock llama.cpp, so the build applies no patch. See
    [TROUBLESHOOTING.md § Rebuilding llama.cpp](TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture).
 
-6. **Retrain the Geometric Lens for the new model.** The lens `C(x)` is
-   dimension-coupled to the model's hidden size, so artifacts trained for one
-   model won't load against another. `atlas lens check` reports the mismatch.
-   Build the new model's *own* candidates and retrain — all through the CLI.
-   Connectivity (ports, model file) resolves automatically from your
-   deployment's config (`.env` on Docker, `atlas.conf` on K3s):
-   ```bash
-   # 1. Generate + self-label this model's solutions (hours on a large model).
-   #    Results land in benchmark/results/<run-id>/v3_lcb/per_task/ (code + passed).
-   atlas bench --run-id mymodel_lens --tasks 200
-
-   # 2. Retrain C(x) on those candidates. --force overwrites existing
-   #    artifacts (writes services/geometric-lens/geometric_lens/models/cost_field.pt)
-   atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
-
-   # 3. ASA control vector; defaults to 75% of the loaded model's layer count
-   #    Needs the research build of llama-server (NVIDIA only): Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1.
-   atlas asa build
-   ```
-   (The candidate sandbox executes locally via a `python3` subprocess — only
-   llama-server + geometric-lens are network dependencies. `atlas lens build`
-   also writes a `provenance.json` manifest — dataset, sample counts, metrics,
-   hyperparameters, per-file hashes — into every activated bundle.)
-
-   **Per-model calibration.** The learned C(x) energy scale and G(x) score
-   distribution are model-specific. `atlas lens build` therefore writes
-   `model_identity.json` (the loaded model name and embedding dimension),
-   `cx_normalization.json` (sigmoid midpoint/steepness derived from this
-   model's PASS/FAIL energies) and `gx_thresholds.json` beside the weights.
-   One model's grounded G(x) writes may cluster at 0.05, another's
-   at 0.45, so a single hardcoded off-rails/regression cutoff fires for one
-   model and never for another. A threshold file looks like:
-   ```json
-   { "off_rails": 0.15, "low": 0.30, "severe": 0.05 }
-   ```
-   The lens service loads it per-model and returns the values in every score
-   response; the proxy uses them for its run-of-N / severe regression checks.
-   `off_rails` is the per-token "stop generating" cutoff; `low` is the
-   aggregate `gx_min` that counts as a low-quality write (run-of-2 → corrective);
-   `severe` is the single-write cutoff that intervenes immediately. **If the
-   file is absent or invalid, scores remain visible as uncalibrated telemetry
-   but threshold-based intervention is disabled.** ATLAS never borrows another
-   model's cutoffs. Calibrate them from the same labeled candidates used in
-   step 2. The build uses the 5th, 10th, and 20th percentiles of this model's
-   passing scores for `severe`, `off_rails`, and `low`, then writes
-   `gx_thresholds.json`
-   into `services/geometric-lens/geometric_lens/models/`. It publishes/downloads with the
-   rest of the lens artifacts. (`atlas lens build` emits this file
-   automatically, calibrated from the run's `pass` percentiles.)
-
-   The Lens service also requires `model_identity.json` to match the
-   model llama-server serves (its `/v1/models` id, or `ATLAS_MODEL_NAME` when
-   that probe fails). Matching embedding dimensions alone are not sufficient:
-   two different models can share a hidden width while having unrelated
-   representation geometry. Missing or mismatched identity keeps Lens scoring
-   unavailable and is surfaced by readiness and `atlas lens check`;
-   the proxy refuses requests until it matches, because the lens is required.
-
-   Do **not** reuse another model's solution set — both lens halves are
-   dimension-coupled to the model: `C(x)` must learn *this* model's cost
-   geometry, and `G(x)`'s PCA projection is shaped to the embedding width.
-   `atlas lens build` trains both from the same samples in one run.
-   After the build, restart the lens service so it loads the new artifacts:
-   `docker compose restart geometric-lens`.
-
-7. **Verify:** `atlas doctor` should come back green (lens dim now matches, model
-   loads, e2e smoke passes).
+6. **Verify:** `atlas doctor` should come back green (model loads, e2e smoke passes).
 
 > **Templating is not a per-model chore.** The chat template ships *inside* the
 > GGUF and is rendered via llama-server's `--jinja` — you never hand-write one.
@@ -275,7 +209,7 @@ Compose does not pass these four to V3, so a value in `.env` does not reach it. 
 
 ## 4. Geometric Lens
 
-Python FastAPI service for C(x)/G(x) scoring (`/internal/lens/*`). Every route it serves is internal to the stack; its callers are the proxy, v3-service, the benchmark runner (`atlas.bench`) and `atlas doctor`.
+Python FastAPI service for C(x)/G(x) scoring (`/internal/lens/*`). Every route it serves is internal to the stack; its callers are the proxy, v3-service and `atlas doctor`.
 
 ### Environment Variables
 
@@ -408,18 +342,15 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ATLAS_PROXY_URL` | `http://localhost:${ATLAS_PROXY_PORT:-8090}` | atlas-endpoint address (used by `atlas doctor` and honored by the TUI as its `--proxy` default) |
-| `ATLAS_RAG_URL` | (unset) | Deprecated spelling of `ATLAS_LENS_URL`, still honoured by `atlas/client.py` so an existing `.env` keeps working. `ATLAS_LENS_URL` takes precedence. Prefer `ATLAS_LENS_URL`. |
+| `ATLAS_RAG_URL` | (unset) | Deprecated spelling of `ATLAS_LENS_URL`. The CLI sends the service token to this address also. Prefer `ATLAS_LENS_URL`. |
 | `ATLAS_MODELS_DIR` | `./models` | Host directory holding GGUF model files (used by `atlas doctor` and `atlas model`). |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename inside `ATLAS_MODELS_DIR`. |
 | `ATLAS_LENS_MODELS` | `./services/geometric-lens/geometric_lens/models` | Host path that maps to the lens's weight directory. Used by `atlas doctor` so it checks the same directory Docker bind-mounts into the lens container. |
 | `ATLAS_MODEL_NAME` | `local-model` | Neutral fallback request identifier; normal installs set the selected model |
-| `HF_TOKEN` | (unset) | HuggingFace write token used by `atlas lens publish` / `atlas asa publish` for artifact upload. Get one at https://huggingface.co/settings/tokens (scope: write). `HUGGINGFACE_HUB_TOKEN` and `HUGGING_FACE_HUB_TOKEN` are also honored. Full walkthrough: [PUBLISHING.md](../project/PUBLISHING.md). |
+| `HF_TOKEN` | (unset) | HuggingFace token that `atlas model install` sends when it downloads a gated model from Hugging Face. Get one at https://huggingface.co/settings/tokens (scope: read). `HUGGINGFACE_HUB_TOKEN` and `HUGGING_FACE_HUB_TOKEN` are also honored. |
 | `ATLAS_BACKEND` | `cuda` (default) / `rocm` / `vulkan` / `metal` | Which llama-server build dispatch path is active. Written by `atlas init` based on GPU vendor (or `--backend vulkan` override). The entrypoint reads this to pick vendor-specific runtime flags. `vulkan` is the universal fallback: it covers AMD/Intel/Snapdragon/CPU with one image, but not a Mac. `metal` is the macOS hybrid (native llama-server + Docker for the rest, [SETUP_MACOS.md](SETUP_MACOS.md)). See [SETUP.md § Vulkan](SETUP.md). |
 | `ATLAS_VK_DEVICE_SELECT` | (unset → first Vulkan ICD enumerated) | Vulkan-only: forwarded to `MESA_VK_DEVICE_SELECT` to pin a specific physical device when multiple ICDs are visible (e.g., dGPU + iGPU, two Intel Arc cards). Format: `"vendorID:deviceID"` (hex) or a device-name substring. Use `GGML_VK_VISIBLE_DEVICES` (numeric index) instead when the Mesa selector isn't granular enough. |
 | `ATLAS_GPU_VENDOR` | (auto-detected) | Process-env override read by `atlas init` / `atlas tier` on multi-vendor hosts: `nvidia`, `amd`, `apple`, `intel`. Auto-detect picks the largest-VRAM GPU. Not read from `.env`. |
-| `ATLAS_UPSTREAM_REPO` | `inferstep/ATLAS` | GitHub repo that `atlas lens publish` / `atlas publish` open the registry PR against. Override to target a fork. |
-| `ATLAS_PARALLEL_TASKS` | `4` (worker count) | Benchmark runner: number of tasks `atlas.bench.v3_runner` processes concurrently when `ATLAS_LLM_PARALLEL=1` (default `4`; otherwise tasks run one at a time; the runner's per-call timeout scaler reads the same var with default `1`). `atlas bench` pins it to `1` — the safe setting for any model; export a higher value only when driving `atlas.bench.v3_runner` directly on hardware that can take it. |
-| `ATLAS_LLM_PARALLEL` | `0` | Benchmark runner: set `1` to allow concurrent llama-server calls instead of serialized generation. |
 | `ATLAS_API_KEY` | (unset) | The client key of the endpoint, which `atlas key` prints. `atlas chat` reads it, and runs `atlas key` when it is not set. The TUI reads it and does not start without it. |
 | `ATLAS_UPGRADE_PULL_TIMEOUT` | `3600` | Timeout (seconds) `atlas upgrade` allows for pulling the target images before the staged upgrade aborts and restores the previous release. |
 | `ATLAS_UPGRADE_SKIP_VERIFY` | (unset) | Set `1` to skip the keyless cosign signature verification `atlas upgrade` and `atlas rollback` run on each target image before applying (skipped, with a note, when `cosign` is not installed). |
@@ -434,7 +365,7 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 
 > **Note:** `atlas.conf` is only used by K3s deployment scripts. Docker Compose uses `.env` instead. The two files configure different deployment targets and should not be mixed.
 
-> Every variable below is consumed by at least one of: the install/uninstall scripts, the K3s manifest templates, or the benchmark ablation runner (`atlas.bench.v3_runner`). Vars an older `atlas.conf` sets that aren't listed here are ignored (see § 8.9).
+> Every variable below is consumed by at least one of: the install/uninstall scripts or the K3s manifest templates. Vars an older `atlas.conf` sets that aren't listed here are ignored (see § 8.9).
 
 ### 8.1 Cluster & Network
 
@@ -495,14 +426,9 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_LLM_TIMEOUT` | `120` | `scripts/install/verify-install.sh` for the smoke-test `curl` against llama-server |
 | `ATLAS_HEALTH_CHECK_TIMEOUT` | `10` | `scripts/install/verify-install.sh` `--max-time` for `curl` against each `/health` endpoint during post-install verification. (The healthchecks defined inside the K3s templates use hardcoded timeouts, not this var.) |
 
-### 8.7 V3 ablation knobs (benchmark-only)
+### 8.7 V3 ablation knobs (removed)
 
-Consumed by `atlas/bench/v3_runner.py:_load_v3_config` for ablation studies. The production `v3-service` reads its own constants from the `services/v3-service/stages/*.py` config dataclasses and does NOT pick these up at runtime.
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ATLAS_V3_BUDGET_FORCING_DEFAULT_TIER` | `"standard"` | Default Budget Forcing tier when difficulty estimation is unavailable |
-| `ATLAS_V3_PLAN_SEARCH_NUM_PLANS` | `3` | Plans generated per problem (overrides `PlanSearchConfig.num_plans`) |
+The `atlas bench` command was the only reader of these variables. The command was removed (#1146). § 8.9 lists the variables.
 
 ### 8.8 Advanced
 
@@ -521,11 +447,15 @@ The install scripts also honor three runtime-only env vars (not in `atlas.conf` 
 
 ### 8.9 Removed variables
 
-These variables are ignored if left in an `atlas.conf` (see CHANGELOG): `ATLAS_PVC_PROJECTS_SIZE`, `ATLAS_V3_EWC_LAMBDA`, `ATLAS_V3_REPLAY_BUFFER_MAX_SIZE`, `ATLAS_V3_REPLAY_BUFFER_REPLAY_RATIO`, `ATLAS_V3_LENS_FEEDBACK_ENABLED`, `ATLAS_V3_LENS_FEEDBACK_RETRAIN_INTERVAL`, `ATLAS_LENS_TRAINING_DIR`, `ATLAS_PVC_LENS_STATE_SIZE`, `ATLAS_JWT_SECRET`, `ATLAS_LORA_DIR`, `ATLAS_TRAINING_DIR`, `ATLAS_ENABLE_TRAINING`. Lens retraining is host-side `atlas lens build`.
+These variables are ignored if left in an `atlas.conf` (see CHANGELOG): `ATLAS_PVC_PROJECTS_SIZE`, `ATLAS_V3_EWC_LAMBDA`, `ATLAS_V3_REPLAY_BUFFER_MAX_SIZE`, `ATLAS_V3_REPLAY_BUFFER_REPLAY_RATIO`, `ATLAS_V3_LENS_FEEDBACK_ENABLED`, `ATLAS_V3_LENS_FEEDBACK_RETRAIN_INTERVAL`, `ATLAS_LENS_TRAINING_DIR`, `ATLAS_PVC_LENS_STATE_SIZE`, `ATLAS_JWT_SECRET`, `ATLAS_LORA_DIR`, `ATLAS_TRAINING_DIR`, `ATLAS_ENABLE_TRAINING`.
 
 These `atlas.conf` variables were removed with the 3.x services atlas-proxy and
 sandbox (#1146): `ATLAS_PROXY_NODEPORT`, `ATLAS_SANDBOX_NODEPORT`,
 `ATLAS_PROXY_PORT` and `ATLAS_SANDBOX_PORT`. The K3s installer ignores them.
+
+These `atlas.conf` variables were removed with the `atlas bench` command (#1146):
+`ATLAS_V3_BUDGET_FORCING_DEFAULT_TIER` and `ATLAS_V3_PLAN_SEARCH_NUM_PLANS`.
+No program reads `ATLAS_UPSTREAM_REPO`, `ATLAS_PARALLEL_TASKS` and `ATLAS_LLM_PARALLEL` in `.env` now, for the same reason.
 
 **Removed with the 3.x services (`.env`).** Release 4.0 does not run the 3.x
 services atlas-proxy and sandbox (#1146). These `.env` keys were settings of

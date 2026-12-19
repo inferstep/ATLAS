@@ -28,7 +28,7 @@ atlas asa publish <registry-model-name>
 
 Without `--pairs`, `asa build` reads `contrast_pairs.jsonl` in this folder and
 generates it from `generate_pairs.py` (1,000 pairs, seed 42) only when the file
-does not exist (`atlas/commands/asa.py`); delete an old file to pick up changed
+does not exist; delete an old file to pick up changed
 templates. The pull request that `asa publish` opens names the vector's
 SHA256: set it as the entry's `asa_artifact_sha256` in `model_registry.py`.
 

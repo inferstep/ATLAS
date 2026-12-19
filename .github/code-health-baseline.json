@@ -11,9 +11,6 @@
  },
  "files": {},
  "cognitive": {
-  "atlas/commands/lens.py:_activate_lens_bundle": 16,
-  "atlas/commands/lens.py:_embed_text": 22,
-  "atlas/commands/lens.py:_extract_training_embeddings": 40,
   "clients/tui/internal/app/demo.go:formatDemoModelLabel": 27,
   "clients/tui/internal/app/model.go:extractPaneSelection": 18,
   "clients/tui/internal/app/panes.go:stripPaneANSI": 17,

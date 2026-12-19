@@ -15,7 +15,7 @@
 #   4. RHEL-family: enables EPEL, warns about nouveau. (Firewalld ports are
 #      opt-in via ATLAS_BOOTSTRAP_OPEN_FIREWALL=1 — services bind loopback.)
 #   5. Copies .env.example to .env if missing, and writes the service token.
-#   6. Downloads model GGUFs and Lens weights from HuggingFace.
+#   6. Downloads the model GGUF from HuggingFace.
 #   7. `docker compose up -d` and waits for all services healthy.
 #      (ROCm hosts: brings up with -f deploy/compose/docker-compose.rocm.yml override.)
 #   8. Prints a green "ATLAS ready" banner and the next-step command.
@@ -37,7 +37,6 @@
 #   ATLAS_BOOTSTRAP_SKIP_GPU=1        skip GPU runtime install (NVIDIA toolkit or ROCm setup)
 #   ATLAS_BOOTSTRAP_SKIP_MODELS=1     skip model download
 #   ATLAS_BOOTSTRAP_SKIP_COMPOSE=1    skip `docker compose up`
-#   ATLAS_BOOTSTRAP_SKIP_ASA=1        skip ASA steering-vector build (BiasBusters #4 — optional, ~5 min)
 #   ATLAS_BOOTSTRAP_OPEN_FIREWALL=1   open service ports in firewalld (default: off —
 #                                     compose publishes on 127.0.0.1 only, so no
 #                                     firewall change is needed for local use)
@@ -1186,8 +1185,6 @@ main() {
     start_compose
     echo
     wait_for_healthy || die "Service health check failed."
-    echo
-    build_asa_steering_vector
     echo
     run_doctor
 

@@ -563,7 +563,7 @@ except curses.error:
 
 **영향:** 요청은 실행됩니다. 렌즈는 원시 C(x) 에너지와 G(x) 확률을 산출하며, 보정이 필요한 용도(정규화된 라우팅, 거부 및 교정 임계값)는 해당 모델의 보정 파일이 생길 때까지 꺼져 있습니다.
 
-**해결:** `atlas lens build`가 임계값을 보정하고 `cx_normalization.json`과 `gx_thresholds.json`을 번들에 기록합니다. [CLI.md § atlas lens](../../reference/CLI.md#atlas-lens)를 참고하세요.
+**해결:** `atlas lens build`가 임계값을 보정하고 `cx_normalization.json`과 `gx_thresholds.json`을 번들에 기록합니다. [CLI.md § atlas lens](../../reference/CLI.md)를 참고하세요.
 
 ### 점수는 그럴듯한데 스케일이 크게 어긋남 (임베딩 규약 드리프트)
 

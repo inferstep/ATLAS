@@ -33,11 +33,11 @@ from atlas.display import (
     UNICODE_OK, DASH, safe_print as _safe_print,
 )
 
-# Env-derived defaults live in atlas.env (shared with fit, lens,
-# publish); re-imported here so doctor.MODEL_FILE-style access keeps
+# Env-derived defaults live in atlas.env (shared with fit);
+# re-imported here so doctor.MODEL_FILE-style access keeps
 # working. Monkeypatching doctor.<NAME> steers doctor's own checks only —
-# fit/lens/publish read atlas.env directly, so patch that module to
-# steer them. doctor_endpoint reads LLAMA_URL from here.
+# fit reads atlas.env directly, so patch that module to
+# steer it. doctor_endpoint reads LLAMA_URL from here.
 from atlas.env import (
     _ENV, LLAMA_URL, MODEL_DIR, MODEL_FILE, LLAMA_PORT,
     atlas_root as _find_atlas_root,
