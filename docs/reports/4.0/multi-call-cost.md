@@ -20,7 +20,8 @@ It does not change the endpoint, and it makes no statement about the correctness
 
 ## The method
 
-This section was committed before the first measured row. Each measured row has a save time after that commit.
+This section was committed before the first measured row, in the commit `97ab332ab25ba21fd6fdf62ecebe0ee73d1add34` of 2026-12-20, 09:31:21 UTC.
+Each measured row has a time after that commit (`saved_utc`).
 A change of the method after the first row is in [the changes of the method](#the-changes-of-the-method), with its date and its cause.
 
 Before the commit, a pilot ran each command for a short time in a separate folder. The pilot proved that the script reads the replies of the engine and of the client.
@@ -208,3 +209,244 @@ python3 repo/scripts/research/multi_call_cost.py silence --folder "$PWD"   # no 
 ## The changes of the method
 
 None.
+
+## The results
+
+All rows are of 2026-12-20. The numeric rows are in [`data/multi-call-cost`](data/multi-call-cost).
+Each table gives the lowest, the median and the highest value as `lowest / median / highest`, if it does not say a different thing.
+
+### The runs
+
+| Run | Booking | Minutes booked | Rows (UTC) |
+|---|---|---:|---|
+| `silence` | None | - | 09:31:41 (the start of the 9 runs; the last run ended at 09:36:49) |
+| Engine with 4 slots: `memory`, `speed`, `shared`, `fields` | `gpu-X543S8` | 40 | 09:36:01 to 09:57 |
+| Engine with 2 slots: `memory`, `speed`, `shared`, `latency` | `gpu-UCK57B` | 75 | 10:01:33 to 10:37:52 |
+| Pilot, 4 slots (no row used) | `gpu-UZG7TT` | 25 | Before the commit |
+| Pilot, 2 slots (no row used) | `gpu-QEKM98` | 18 | Before the commit |
+
+The commands that ran, from the agent host and on the development server. The folder `gf1318-multi-call` held the driver and the files of the commit:
+
+```bash
+python3 repo/scripts/research/multi_call_cost.py silence --folder "$PWD"
+gemba-gpu-run --minutes 40 --on-vm -- gf1318-multi-call/engine.sh 4 memory speed shared fields
+gemba-gpu-run --minutes 75 --on-vm -- gf1318-multi-call/engine.sh 2 memory speed shared latency
+python3 scripts/research/multi_call_cost.py tables docs/reports/4.0/data/multi-call-cost
+```
+
+The engine, read from the container of each run:
+
+- The build line of `/props` (`build_info`): `b1-1579b02`, on the two engines.
+- The model check gave `OK` before each engine start.
+- `/proc/1/environ` gave `LLAMA_ARG_CACHE_RAM=0` on the two engines.
+- The command line of the engine with 4 slots, from `/proc/1/cmdline`:
+  `/usr/local/bin/llama-server -m /models/gemma-4-12b-it-Q4_K_M.gguf -c 131072 -ctk f16 -ctv f16 --parallel 4 --cont-batching -ngl 99 --fit off --host 0.0.0.0 --port 8080 --flash-attn on --load-mode mmap+mlock -b 1024 -ub 1024 --slot-save-path /slots --ctx-checkpoints 8 --embeddings --pooling none --jinja`
+- The command line of the engine with 2 slots is the same, but with `-c 65536` and `--parallel 2`.
+
+### The card memory
+
+The prompt of each slot had 19,745 tokens.
+
+| Engine | After the engine start | After a prompt in each slot |
+|---|---:|---:|
+| 2 slots | 10,393 MiB | 10,411 MiB |
+| 4 slots | 12,697 MiB | 12,715 MiB |
+
+The engine with 4 slots uses 2,304 MiB more than the engine with 2 slots. That is 1,152 MiB for each slot of 32,768 tokens.
+The prompts added 18 MiB on each engine. The value was the same after the first prompt and after the last prompt.
+
+### The parallel speed
+
+The prompt had about 4,330 tokens. Each stream generated 1,024 tokens.
+
+The engine with 4 slots:
+
+| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total | Streams below 1,024 tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 45.5 / 45.5 / 45.5 | 45.6 / 45.6 / 45.7 | 1.00 / 1.00 / 1.00 | 1522 / 1543 / 1550 | 1475 / 1499 / 1499 | 0 |
+| 2 | 3 | 37.7 / 38.8 / 40.0 | 78.7 / 79.2 / 79.4 | 1.72 / 1.74 / 1.74 | 941 / 967 / 988 | 1465 / 1473 / 1483 | 0 |
+| 3 | 3 | 29.5 / 32.2 / 34.0 | 93.7 / 94.0 / 94.8 | 2.05 / 2.06 / 2.08 | 715 / 981 / 991 | 1454 / 1457 / 1464 | 0 |
+| 4 | 3 | 23.1 / 25.6 / 27.8 | 96.5 / 96.6 / 97.1 | 2.12 / 2.12 / 2.13 | 709 / 837 / 980 | 1425 / 1429 / 1439 | 0 |
+
+The engine with 2 slots:
+
+| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total | Streams below 1,024 tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 3 | 44.5 / 45.2 / 45.5 | 44.6 / 45.3 / 45.6 | 0.98 / 1.00 / 1.01 | 1508 / 1535 / 1545 | 1460 / 1491 / 1501 | 0 |
+| 2 | 3 | 36.4 / 38.2 / 40.0 | 75.9 / 79.1 / 79.5 | 1.68 / 1.75 / 1.75 | 913 / 962 / 987 | 1424 / 1481 / 1487 | 0 |
+
+### The shared prompt
+
+The prompt had 9,905 or 9,906 tokens. Each reply generated 256 tokens, which is the output limit. Each request got the HTTP status 200. No function failed or was absent.
+"Equal" is the count of replies that are byte-equal to the single reply. The wall time of separate calls is the end of the last call.
+
+| Engine | Scenario | `stream` | Choices | Slots that worked | Prompt tokens of each slot in the engine log | Wall time, s | Equal | Different replies |
+|---|---|---|---:|---|---:|---:|---|---:|
+| 4 slots | 1 separate call | yes | 1 | 0 | 9,906 | 11.9 | the single reply | 1 |
+| 4 slots | 2 separate calls | yes | 1 each | 0, 1 | 9,906 | 19.2 | 0 of 2 | 1 |
+| 4 slots | 3 separate calls | yes | 1 each | 0, 1, 2 | 9,906 | 27.0 | 0 of 3 | 2 |
+| 4 slots | 4 separate calls | yes | 1 each | 0, 1, 2, 3 | 9,906 | 35.1 | 0 of 4 | 3 |
+| 4 slots | `n_cmpl` 2 | yes | 2 | 0, 1 | 9,906 | 12.7 | 0 of 2 | 1 |
+| 4 slots | `n_cmpl` 2 | no | 2 | 2, 3 | 9,906 | 12.7 | 0 of 2 | 1 |
+| 4 slots | `n_cmpl` 3 | yes | 3 | 0, 1, 2 | 9,906 | 14.0 | 0 of 3 | 1 |
+| 4 slots | `n_cmpl` 3 | no | 3 | 3, 0, 1 | 9,906 | 18.9 | 1 of 3 | 2 |
+| 4 slots | `n_cmpl` 4 | yes | 4 | 2, 0, 1, 3 | 9,906 | 20.0 | 0 of 4 | 1 |
+| 4 slots | `n_cmpl` 4 | no | 4 | 2, 0, 1, 3 | 9,906 | 19.8 | 0 of 4 | 1 |
+| 4 slots | `n` 2 | no | 2 | 2, 0 | 9,906 | 18.1 | 2 of 2 | 1 |
+| 4 slots | `n_cmpl` 2, temperature 0.8, one seed | yes | 2 | 1, 3 | 9,906 | 18.2 | - | 2 |
+| 4 slots | `n_cmpl` 2, temperature 0.8, no seed | yes | 2 | 2, 0 | 9,906 | 18.1 | - | 2 |
+| 2 slots | 1 separate call | yes | 1 | 0 | 9,905 | 12.1 | the single reply | 1 |
+| 2 slots | 2 separate calls | yes | 1 each | 0, 1 | 9,905 | 19.8 | 0 of 2 | 2 |
+| 2 slots | `n_cmpl` 2 | yes | 2 | 0, 1 | 9,905 | 13.0 | 0 of 2 | 1 |
+| 2 slots | `n_cmpl` 2 | no | 2 | 0, 1 | 9,905 | 13.0 | 0 of 2 | 1 |
+| 2 slots | `n` 2 | no | 2 | 0, 1 | 9,905 | 13.1 | 0 of 2 | 1 |
+| 2 slots | `n_cmpl` 2, temperature 0.8, one seed | yes | 2 | 0, 1 | 9,905 | 13.1 | - | 2 |
+| 2 slots | `n_cmpl` 2, temperature 0.8, no seed | yes | 2 | 0, 1 | 9,905 | 13.2 | - | 2 |
+
+The reply of an `n_cmpl` request gives one prompt time: 6.12 to 6.27 seconds, which is the time of the single call (6.14 and 6.24 seconds).
+With separate calls, each call gave a prompt time of 7.5 to 10.1 seconds.
+
+**The reuse of a stored prompt.** Request A read 9,909 to 9,911 prompt tokens in 6.13 to 6.23 seconds. The values of request B, four runs for each case (two on each engine):
+
+| Case | `cache_n` | `prompt_n` | `prompt_ms` | Lines `restored context checkpoint` | Lines `forcing full prompt re-processing` |
+|---|---:|---:|---:|---:|---:|
+| Same slot | 9,904 to 9,906 | 17 | 326 to 419 | 0 | 0 |
+| Other slot | 0 | 9,921 to 9,922 | 6,140 to 6,190 | 0 | 0 |
+| Same slot after an erase | 0 | 9,922 | 6,134 to 6,178 | 0 | 0 |
+
+### The request fields
+
+The prompt had 4,328 tokens. Each request got the HTTP status 200.
+
+| Request | Prompt tokens | Reasoning tokens | Generated tokens | Seconds to the first visible token |
+|---|---:|---:|---:|---:|
+| Control | 4,328 | 1,048 | 1,461 | 26.0 |
+| `reasoning` `{"effort": "low"}` | 4,328 | 1,048 | 1,461 | 26.0 |
+| `reasoning` `{"effort": "high"}` | 4,328 | 1,048 | 1,461 | 25.9 |
+| `reasoning_effort` `none` | 4,330 | 0 | 308 | 2.8 |
+| `reasoning_effort` `low` | 4,328 | 1,048 | 1,461 | 26.0 |
+| `reasoning_effort` `high` | 4,328 | 1,048 | 1,461 | 26.0 |
+| `reasoning_budget_tokens` 0 | 4,328 | 0 | 431 | 2.9 |
+| `reasoning_budget_tokens` 256 | 4,328 | 255 | 675 | 8.5 |
+| `reasoning_budget_tokens` 1,024 | 4,328 | 1,023 | 1,426 | 25.5 |
+
+`/props` showed the two lists of the chat template. `reasoning_effort_levels` is empty and `reasoning_effort_rejected` is empty.
+
+**Two temperatures.** `GET /slots` gave temperature 0.0 for slot 0 and 1.5 for slot 1 during the calls.
+The temperature 0 reply was not byte-equal to the reply of the control: it had 1,439 generated tokens, and the control had 1,461.
+The two replies were different.
+
+### The latency
+
+The selection gave 4 requests of the kind "12 new tasks" and 4 requests of the kind "24 first tasks".
+Each of the 64 calls got the HTTP status 200. Three calls ended at the output limit of 4,096 tokens: two of b2 and one of b1.
+Three calls gave no visible token: one of a2, one of b2 and one of b1. The seconds to the first visible token are of the other calls.
+"Seconds of the group" is the time from the send to the end of the last call of the group.
+
+| Group | Kind of task | Calls | Status 200 | Prompt tokens read | Reused | Generated tokens | Reasoning tokens | Seconds of the group | To the first reasoning token | To the first visible token |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| a1 | 12 new tasks | 4 | 4 | 7768 / 10694 / 12056 | 0 / 0 / 0 | 62 / 600 / 865 | 43 / 350 / 602 | 6.3 / 20.6 / 25.9 | 5.0 / 6.8 / 7.8 | 6.0 / 15.2 / 20.0 |
+| a1 | 24 first tasks | 4 | 4 | 5955 / 9804 / 12215 | 0 / 0 / 0 | 97 / 388 / 888 | 63 / 294 / 386 | 9.8 / 14.1 / 24.8 | 3.9 / 6.2 / 7.7 | 9.2 / 12.5 / 13.2 |
+| a1 | all | 8 | 8 | 5955 / 10694 / 12215 | 0 / 0 / 0 | 62 / 506 / 888 | 43 / 310 / 602 | 6.3 / 17.8 / 25.9 | 3.9 / 6.8 / 7.8 | 6.0 / 12.9 / 20.0 |
+| a2 | 12 new tasks | 8 | 8 | 7768 / 10694 / 12056 | 0 / 0 / 0 | 79 / 480 / 1271 | 27 / 190 / 1250 | 13.3 / 31.2 / 42.9 | 5.7 / 9.6 / 16.0 | 11.0 / 18.2 / 26.1 |
+| a2 | 24 first tasks | 8 | 8 | 5955 / 9804 / 12215 | 0 / 0 / 0 | 57 / 380 / 1692 | 29 / 154 / 1669 | 11.8 / 26.6 / 57.1 | 5.7 / 8.9 / 15.6 | 10.3 / 16.4 / 56.8 |
+| a2 | all | 16 | 16 | 5955 / 10694 / 12215 | 0 / 0 / 0 | 57 / 480 / 1692 | 27 / 154 / 1669 | 11.8 / 29.4 / 57.1 | 5.7 / 9.3 / 16.0 | 10.3 / 18.2 / 56.8 |
+| b1 | 12 new tasks | 4 | 4 | 7921 / 11010 / 12488 | 0 / 0 / 0 | 389 / 1144 / 2056 | 0 / 808 / 1927 | 16.6 / 31.4 / 52.7 | 5.2 / 6.1 / 7.0 | 7.2 / 24.5 / 50.0 |
+| b1 | 24 first tasks | 4 | 4 | 6016 / 10476 / 12792 | 0 / 0 / 0 | 746 / 1968 / 4096 | 0 / 866 / 4093 | 22.1 / 49.5 / 99.7 | 4.0 / 6.1 / 8.2 | 5.7 / 7.9 / 42.2 |
+| b1 | all | 8 | 8 | 6016 / 11010 / 12792 | 0 / 0 / 0 | 389 / 1836 / 4096 | 0 / 808 / 4093 | 16.6 / 45.0 / 99.7 | 4.0 / 6.1 / 8.2 | 5.7 / 8.1 / 50.0 |
+| b2 | 12 new tasks | 8 | 8 | 54 / 250 / 435 | 7765 / 10690 / 12053 | 196 / 748 / 4096 | 0 / 226 / 4093 | 26.0 / 54.4 / 94.3 | 1.2 / 1.6 / 1.6 | 1.4 / 5.2 / 38.6 |
+| b2 | 24 first tasks | 8 | 8 | 61 / 278 / 849 | 5952 / 9802 / 12210 | 446 / 1326 / 4096 | 0 / 659 / 2217 | 16.8 / 51.1 / 99.0 | 1.0 / 1.5 / 1.6 | 1.6 / 18.0 / 53.9 |
+| b2 | all | 16 | 16 | 54 / 250 / 849 | 5952 / 10690 / 12210 | 196 / 952 / 4096 | 0 / 447 / 4093 | 16.8 / 51.1 / 99.0 | 1.0 / 1.5 / 1.6 | 1.4 / 9.1 / 53.9 |
+| c1 | 12 new tasks | 4 | 4 | 8024 / 11113 / 12835 | 0 / 0 / 0 | 253 / 744 / 1911 | 196 / 383 / 1723 | 10.8 / 24.1 / 49.8 | 5.2 / 7.2 / 8.3 | 10.1 / 16.0 / 45.8 |
+| c1 | 24 first tasks | 4 | 4 | 6027 / 10699 / 12799 | 0 / 0 / 0 | 137 / 1256 / 2434 | 107 / 386 / 1651 | 7.0 / 35.0 / 62.0 | 4.0 / 6.9 / 8.3 | 6.5 / 15.8 / 44.8 |
+| c1 | all | 8 | 8 | 6027 / 11113 / 12835 | 0 / 0 / 0 | 137 / 744 / 2434 | 107 / 386 / 1723 | 7.0 / 24.1 / 62.0 | 4.0 / 7.2 / 8.3 | 6.5 / 15.8 / 45.8 |
+| c2 | 12 new tasks | 4 | 4 | 258 / 422 / 777 | 7766 / 10692 / 12058 | 584 / 1036 / 2280 | 476 / 664 / 2092 | 13.4 / 23.9 / 51.6 | 0.7 / 0.9 / 1.0 | 11.2 / 15.8 / 47.6 |
+| c2 | 24 first tasks | 4 | 4 | 70 / 721 / 933 | 5957 / 9804 / 12213 | 153 / 1282 / 1935 | 123 / 978 / 1666 | 3.7 / 29.5 / 43.8 | 0.4 / 1.0 / 1.1 | 3.2 / 22.9 / 38.2 |
+| c2 | all | 8 | 8 | 70 / 516 / 933 | 5957 / 10692 / 12213 | 153 / 1036 / 2280 | 123 / 664 / 2092 | 3.7 / 23.9 / 51.6 | 0.4 / 1.0 / 1.1 | 3.2 / 15.8 / 47.6 |
+
+Derived, not measured as one reply: the median seconds of a2, plus the median seconds of b2, plus the median seconds to the first visible token of c2:
+29.4 + 51.1 + 15.8 = 96.4 seconds. The median to the first visible token of one candidate call (a1) is 12.9 seconds.
+
+### The silence
+
+| Form of the silence | Silent minutes | Did the client wait to the end | Second of the close | New requests | Exit status | Second of the exit |
+|---|---:|---|---|---:|---:|---:|
+| No bytes | 1 | yes | no close | 0 | 0 | 69.3 |
+| No bytes | 3 | yes | no close | 0 | 0 | 185.6 |
+| No bytes | 5 | yes | no close | 0 | 0 | 306.0 |
+| Comment line | 1 | yes | no close | 0 | 0 | 69.5 |
+| Comment line | 3 | yes | no close | 0 | 0 | 185.7 |
+| Comment line | 5 | yes | no close | 0 | 0 | 305.8 |
+| Status line as reasoning | 1 | yes | no close | 0 | 0 | 69.2 |
+| Status line as reasoning | 3 | yes | no close | 0 | 0 | 186.0 |
+| Status line as reasoning | 5 | yes | no close | 0 | 0 | 305.4 |
+
+Each run had 2 requests: the title request and the request with tools. Only OpenCode 2.2.7 was measured.
+
+## The values for a cost model
+
+| Value | Meaning | Measured |
+|---|---|---|
+| `p`, read | Prompt tokens per second that one stream reads | 1,543 (median, about 4,330 tokens); 1,613 (9,906 tokens in 6.14 s) |
+| `p`, from cache | Time of a prompt that is in the cache of the same slot | 0.33 to 0.42 s for 9,905 reused tokens and 17 new tokens |
+| `r` | Generated tokens per second of one stream | 45.5 (4 slots), 45.2 (2 slots) |
+| `s` for 2 streams | Total rate by the rate of one stream | 1.74 (4 slots), 1.75 (2 slots) |
+| `s` for 3 streams | The same | 2.06 |
+| `s` for 4 streams | The same | 2.12 |
+| Card memory for each slot | A slot of 32,768 tokens with f16 caches | 1,152 MiB |
+| Time to the first visible token, one candidate call | Group a1, median of 8 requests | 12.9 s (6.0 to 20.0) |
+| Time to the first visible token, two candidates, two criticism calls, one synthesis call | Derived from medians | 96.4 s |
+
+## Observed
+
+- The total rate of generation grew with each stream, but less each time: the gain was 1.74, 2.06 and 2.12 for 2, 3 and 4 streams. The rate of each stream fell from 45.5 to 25.6 tokens per second.
+- The total rate of prompt reading stayed between 1,425 and 1,501 tokens per second for 1 to 4 streams.
+- `n_cmpl` and its alias `n` gave the asked count of choices, with and without `stream`, with tools, on the two engines.
+- An `n_cmpl` 2 request on neighbour slots took 12.7 to 13.2 seconds. Two separate calls took 19.2 and 19.8 seconds. The single call took 11.9 and 12.1 seconds.
+- On the engine with 4 slots, `n_cmpl` requests of 2 children took 12.7 seconds on the slot pairs 0, 1 and 2, 3. They took 18.1 to 18.2 seconds on the pairs 2, 0 and 1, 3.
+  The request did not name the slots: the engine selected them.
+- At temperature 0 with one seed, a parallel reply was byte-equal to the single reply in 3 of 37 replies of the scenarios with 2 or more replies. The children of one `n_cmpl` request were equal to each other in 9 of 10 requests (`n_cmpl` and `n`).
+- At temperature 0.8, the two children of an `n_cmpl` request were different, with one seed and with no seed.
+- A request with an added end reused the prompt only on the same slot with no erase between. On a different slot, the engine read the full prompt again.
+- The `reasoning` object and `reasoning_effort` `low` and `high` gave the same token counts as the control. `reasoning_effort` `none` and `reasoning_budget_tokens` 0 gave 0 reasoning tokens.
+  The budgets 256 and 1,024 gave 255 and 1,023 reasoning tokens.
+- Each slot kept its own temperature when two requests ran at the same time.
+- In groups b2 and c2, the calls reused 5,952 to 12,213 prompt tokens of the call before them on the same slot. The first reasoning token came after 0.4 to 1.6 seconds, against 3.9 to 8.3 seconds in the groups after an erase.
+- The OpenCode client 2.2.7 waited to the end in 9 of 9 runs, also with no bytes for 5 minutes.
+
+## Established
+
+- The engine at this pin has the function `n_cmpl`: one request gives N completions and reads the prompt one time. The evidence is the one prompt time in the reply and the wall time near the time of the single call.
+- A slot of 32,768 tokens costs 1,152 MiB of card memory with these settings. The memory is reserved at the engine start: a prompt of 19,745 tokens in each slot added 18 MiB in total.
+- The chat template of this model file gives no effort levels: `/props` shows empty lists, and the effort fields changed no token count. The field `reasoning_budget_tokens` limits the reasoning tokens.
+- Parallel work on the engine changes the bytes of a temperature 0 reply. Thus a byte comparison of a parallel reply with a single reply is not a valid check on this engine.
+- The prompt cache is for each slot. An erase removes it.
+
+## Not established
+
+- The cause of the smaller gain for 3 and 4 streams. This report measured the rate, not the cause.
+- The cause of the longer `n_cmpl` time on the slot pairs 2, 0 and 1, 3. It agrees with the earlier measurement of non-neighbour slots, but this report has only four such requests and did not control the slot pair.
+- Why 3 of 37 parallel replies were byte-equal to the single reply and the others were not.
+- The cost of a full reply with several calls as one run. The 96.4 seconds are a sum of medians of groups.
+- If a different client, or a different version of OpenCode, waits during a silence.
+- If the engine log lines of context checkpoints occur with other prompts. They did not occur in these 12 reuse runs.
+
+## The limits
+
+- One card, one engine build, one model file, one day. Three runs for each speed value, 8 stored requests for the latency.
+- The latency calls have stand-in instructions. They measure the size of a call only. A later stage fixes its own wording.
+- No output was graded, and no person read a reply text. This report makes no statement about the correctness of a reply.
+- The times of generation depend on how many tokens the model generates. The generated tokens of a group went from 57 to 4,096.
+- The reasoning tokens are of the first choice of a reply.
+- The private reply texts and the engine logs stay in the folder `gf1318-multi-call` on the development server.
+- This report gives no verdict on a method or a mechanism, and it starts no later stage.
+
+## What was not measured
+
+| Thing | Cause |
+|---|---|
+| Non-neighbour slots in the `speed` command | [The measurement of two sessions](agent-slot-two-sessions.md) measured them before. |
+| The newest llama.cpp | The item measures only the registered engine. |
+| A client other than OpenCode 2.2.7 | The item measures only this client. |
+| `reasoning_effort_levels` with values | The lists of `/props` are empty for this template. |
+| The quality of a candidate, a criticism or a synthesis | The item measures the cost only. |
