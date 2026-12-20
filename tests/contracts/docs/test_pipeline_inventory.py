@@ -9,13 +9,13 @@ COMMAND = "services/proxy/cmd/atlas-endpoint/main.go"
 
 
 def rows():
-    """Each row of the table: (mechanism, switch, state, measured alone, in the combined configuration)."""
+    """Each row of the table: (mechanism, switch, state, state by ADR 0027, measured alone, in the combined configuration)."""
     table = (ROOT / PAGE).read_text(encoding="utf-8").split("\n## The table\n", 1)[-1]
     lines = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("|")][2:]
     assert lines, f"no row was read from {PAGE}. Fix: keep the table under the heading `## The table`."
     for cells in lines:
-        assert len(cells) == 8, f"the row `{cells[0]}` of {PAGE} has {len(cells)} cells and not 8. Fix: write the missing cell."
-    return [(cells[0], cells[2].strip("`"), cells[3], cells[6], cells[7]) for cells in lines]
+        assert len(cells) == 9, f"the row `{cells[0]}` of {PAGE} has {len(cells)} cells and not 9. Fix: write the missing cell."
+    return [(cells[0], cells[2].strip("`"), cells[3], cells[4], cells[7], cells[8]) for cells in lines]
 
 
 def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
@@ -36,7 +36,7 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
             assert value in ("true", "false"), f"{COMMAND} sets {name} to `{value}`. Fix: teach this test to read that position."
             position[name] = "on" if value == "true" else "off"
 
-    named = [(mechanism, switch, state) for mechanism, switch, state, _alone, _combined in rows() if switch != "none"]
+    named = [(mechanism, switch, state) for mechanism, switch, state, _by_adr_0027, _alone, _combined in rows() if switch != "none"]
     missing = sorted(set(switches) - {switch for _mechanism, switch, _state in named})
     assert not missing, f"the switches {missing} of {STRUCT} have no row. Fix: add a row for each one to {PAGE}."
     for mechanism, switch, state in named:
@@ -46,8 +46,11 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
 
 
 def test_each_row_has_a_known_state_and_is_in_the_combined_configuration_only_when_it_is_on():
-    for mechanism, _switch, state, alone, combined in rows():
+    for mechanism, _switch, state, by_adr_0027, alone, combined in rows():
         assert state in ("on", "off", "deleted", "not built"), f"the row `{mechanism}` has the unknown state `{state}`. Fix: correct it in {PAGE}."
+        eligible = "no change" if state == "on" else f"{state}, eligible for an integrated test"
+        assert by_adr_0027 in ("no change", eligible), (
+            f"the row `{mechanism}` has `{by_adr_0027}` for the state by ADR 0027. Fix: write `no change` or `{eligible}` in {PAGE}.")
         assert alone in ("yes", "no"), f"the row `{mechanism}` has `{alone}` for measured alone. Fix: write yes or no in {PAGE}."
         assert combined == ("yes" if state == "on" else "no"), (
             f"the row `{mechanism}` has the state `{state}` and `{combined}` in the last column. Fix: write yes only for the state on in {PAGE}.")
