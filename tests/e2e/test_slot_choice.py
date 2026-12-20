@@ -15,10 +15,16 @@ class FakeEngine(BaseHTTPRequestHandler):
     """Answers as an engine. It runs a call on the slot that the request asks for, or on slot 0."""
 
     def do_GET(self):
-        self.reply({"total_slots": 2})
+        self.reply({"total_slots": 2, "default_generation_settings": {"n_ctx": 32768}})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.path == "/apply-template":
+            self.reply({"prompt": "prompt"})
+            return
+        if self.path == "/tokenize":
+            self.reply({"tokens": [1, 2, 3]})
+            return
         if self.path != "/v1/chat/completions":
             self.server.erased.append(self.path)
             self.reply({})

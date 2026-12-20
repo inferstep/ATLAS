@@ -110,7 +110,8 @@ type chatFields struct {
 	Stream        bool                  `json:"stream"`
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
-	slot          int // The engine slot of an agent turn or summary request, also for its repair calls.
+	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
+	passThrough   bool // Skip engineBody rewrites on Level 0 paths (plain chat and fallbacks).
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +132,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	// A summary request without tools is the recovery after a context error. It opens a turn, so that its reply is recorded.
 	if len(fields.Tools) == 0 && !h.Sessions.IsSummaryRequest(fields.Messages) {
+		fields.passThrough = !h.compaction(fields.Messages)
 		h.forward(ctx, w, id, &fields, body, nil)
 		return
 	}
