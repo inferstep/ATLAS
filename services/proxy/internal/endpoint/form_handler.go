@@ -18,7 +18,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	form, err := parseFormRequest(cleaned, h.FormChecks)
 	if err != nil {
 		h.levelDown(id, "form", 1)
-		h.Masking = false
+		fields.passThrough = true
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
@@ -26,7 +26,7 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	// so a masking fault after the wait could not give the client the engine reply unchanged at Level 0.
 	sent, ok := h.engineBody(ctx, id, fields, form.initial(cleaned, fields.Stream))
 	if !ok {
-		h.Masking = false
+		fields.passThrough = true
 		h.forwardSession(ctx, w, id, key, request, fields, body, started)
 		return
 	}
