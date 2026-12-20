@@ -196,7 +196,7 @@ jobs:
         run: go test -race -count=1 -v ./internal/transcript
 
   python-tests:
-    name: pytest (${{ matrix.label || matrix.subset }})
+    name: pytest (${{ matrix.subset }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
