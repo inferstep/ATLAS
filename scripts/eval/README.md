@@ -578,6 +578,8 @@ Experiments that were registered before keep their rules, their thresholds and t
 - **Measures.** Each result page gives the delivered tasks and the delivered tasks for each GPU hour, side by side, for each arm.
 - **Guard.** Each result page gives the GPU seconds for each 1,000 generated tokens of both arms. When the two values differ by more than 5 %, the page says that the compute was not equal and gives the cause. The outcome Gain then also needs that the new arm has at least as many delivered tasks for each GPU hour as the other arm.
 
+For rounds registered after [ADR 0027](../../docs/adr/0027-prospective-mechanism-elimination-rules.md) merges on `dev`, ADR 0027 adds prospective elimination, proxy-number and integrated-testing rules. Each such round reports 95 % two-sided task-level bootstrap intervals for both mean task delivery rate difference (ON minus OFF) and relative change in `delivered runs / total GPU hours` (counting all scheduled runs, ON compared with OFF), using a draw count and fixed seed registered before the first scored run. Earlier rounds keep their registered rules, thresholds and consequences.
+
 This paragraph is for the rounds that were registered with the private suite tag `phase0-development-split-v1`. It is not a rule for a new round.
 The registration of a new round names the suite tag of that round. The option of the harness, in the rules above, gives its limits.
 The prototype commit and the table of seeds below are only for the comparison of the three Phase 0 arms ([#1092](https://github.com/inferstep/ATLAS/issues/1092)).
