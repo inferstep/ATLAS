@@ -2,7 +2,7 @@
 
 ## Scope and threat model
 
-ATLAS is a local, single-user endpoint between a coding client and a local model. All services (`atlas-endpoint`, `v3-service`, `geometric-lens`, `llama-server`) run as containers or processes on the operator's own machine. With Docker Compose, each published port binds `127.0.0.1`. There is no hosted component and no multi-tenant deployment target. The endpoint (`atlas-endpoint`) checks a per-installation client key (`secrets/endpoint-key`, read from `ATLAS_ENDPOINT_KEY_FILE`) on each API request. `atlas init` generates this key, `atlas serve` prints it, and the client sends it as `Authorization: Bearer`. Internal services check a per-installation service token (`secrets/service-token`, read from `ATLAS_SERVICE_TOKEN_FILE`) sent as `Authorization: Bearer`. `atlas init` or the bootstrap generates this token. Without a service token, such as in a hand-made `.env`, internal services run unauthenticated on localhost and `atlas doctor` warns.
+ATLAS is a local, single-user endpoint between a coding client and a local model. All services (`atlas-endpoint`, `v3-service`, `geometric-lens`, `llama-server`) run as containers or processes on the operator's own machine. With Docker Compose, each published port binds `127.0.0.1`. There is no hosted component and no multi-tenant deployment target. The endpoint (`atlas-endpoint`) checks a per-installation client key (`secrets/endpoint-key`, read from `ATLAS_ENDPOINT_KEY_FILE`) on `POST /v1/chat/completions`, `GET /v1/models`, and `GET /events`. The state routes (`GET /health`, `GET /ready`, and `GET /version`) accept requests without a key. `atlas init` generates this key, and the client sends it as `Authorization: Bearer`. `atlas serve` prints the key in terminal text only; redirected output and JSON output show the key file path. Internal services check a per-installation service token (`secrets/service-token`, read from `ATLAS_SERVICE_TOKEN_FILE`) sent as `Authorization: Bearer`. `atlas init` or the bootstrap generates this token. Without a service token, such as in a hand-made `.env`, internal services run unauthenticated on localhost.
 
 In release 4.0, ATLAS runs no code of the model ([ADR 0026](../docs/adr/0026-atlas-runs-no-code-of-the-model.md)). Release 4.0 has no sandbox. The coding client owns the tools and the workspace, and it runs each tool call and command ([ADR 0013](../docs/adr/0013-atlas-is-an-endpoint.md)). ATLAS sees only the request and reply transcript and cannot make the client safe.
 
@@ -23,7 +23,7 @@ One install method is outside the localhost model today. The K3s method (Preview
 
 ## Private-value filtering
 
-Log output across all services passes through a shared filter that masks credential-shaped values (assignments with secret-like key names, bearer headers, URL passwords, private-key blocks) with `[FILTERED]` before serialization.
+The listed private-value filters mask credential-shaped values (assignments with secret-like key names, bearer headers, URL passwords, private-key blocks) with `[FILTERED]` before log serialization.
 The pattern spec is pinned by a synthetic fixture corpus (`tests/fixtures/private_value_fixtures.json`) that every implementation must pass:
 
 - Go: `filterPrivateValues` in `services/proxy/internal/logsafe/filter.go`.
