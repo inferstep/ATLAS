@@ -48,7 +48,7 @@ The code lives in `services/proxy/internal/endpoint/cut_reasoning.go` and runs i
   When the user row's content is a list of parts, the endpoint appends the text to the last text part.
 - **Engine body only.** Only the request body for the engine changes. The client history, session store, request record, and transcript keep the client row unchanged.
 - **Mask budget fallback.** Masking counts the tokens of the request with the added text. If the request with the added text does not fit the mask budget after masking, the endpoint drops the added text and sends the request without it.
-- **Log line.** For each request on which the mechanism keeps the added text, the endpoint writes one log line with `stage=cut_reasoning`, `request_id`, `pairs`, and `added_chars`. The line holds no text of the reasoning. With the switch off, no such line is written and `engineBody` returns the same bytes as before.
+- **Log line.** For each engine body on which the mechanism keeps the added text, the endpoint writes one log line with `stage=cut_reasoning`, `request_id`, `pairs`, and `added_chars`. The line holds no text of the reasoning. With the switch off, no such line is written and `engineBody` returns the same bytes as before.
 
 ## Arms
 
@@ -678,6 +678,17 @@ print(f"Undelivered runs in which the part acts: {acting_undelivered_runs}, in {
 - The repeated and stopped attempts of each arm with their causes.
 - The parts that were on, off, and not built, with a link to the [pipeline inventory](pipeline-inventory.md).
 - The SHA-256 of the manifest of the private records. The records stay private because the suite is private.
+
+## Amendment of 2026-12-20: one log line for each engine body
+
+The first text of this page said: "For each request on which the mechanism keeps the added text, the endpoint writes one log line".
+That sentence was not exact. `engineBody` runs one time for each engine body, and a form repair sends a second engine body for the same request.
+The test `TestCutReasoningLogLineForEachEngineBody` shows it: one request with one trailing pair and one form repair writes two `stage=cut_reasoning` lines with the same `request_id`.
+The page now says one line for each engine body. This agrees with the `stage=mask` line, which is also written for each engine body.
+The endpoint program does not change. This amendment changes no limit, seed, exercise, run order, setting, validity check or line of the calculation block.
+Point 4 of the validity checks only tests whether the count of lines is zero.
+The count of `stage=cut_reasoning` log lines in the second measures is a count of engine bodies, not of requests.
+No scored run of this round exists at this time.
 
 ## Known risks and limits
 
