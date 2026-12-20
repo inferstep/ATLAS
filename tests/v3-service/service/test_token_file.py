@@ -1,5 +1,5 @@
-"""A service token file that is there but cannot be read stops the service, with words that name the cause. A file
-that is not there is no token, as before: the check is off, and `atlas doctor` warns."""
+"""A service token file that exists but cannot be read stops the service and names the cause.
+When the file is absent, the loader returns an empty string and disables the service token check."""
 import importlib.util
 import os
 import sys

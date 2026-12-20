@@ -38,9 +38,11 @@ def _max_inflight() -> int:
 
 
 def _load_service_token() -> str:
-    """Internal-auth token (Authorization: Bearer). Empty = auth
-    disabled — an install without `atlas init` keeps the open-localhost
-    behavior and `atlas doctor` warns. The value is never logged."""
+    """Read the internal-auth token (Authorization: Bearer) from the service token file.
+
+    When the file is absent, return an empty string and disable internal-auth checks.
+    When the file exists but cannot be read, stop the service. Never log the value.
+    """
     path = os.environ.get("ATLAS_SERVICE_TOKEN_FILE",
                           "/run/atlas-secrets/service-token")
     try:
