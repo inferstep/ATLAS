@@ -690,6 +690,53 @@ Point 4 of the validity checks only tests whether the count of lines is zero.
 The count of `stage=cut_reasoning` log lines in the second measures is a count of engine bodies, not of requests.
 No scored run of this round exists at this time.
 
+## Amendment before the first scored run
+
+Added on 2026-12-20 at 08:41 UTC. No scored run of this round exists at this time.
+It changes no limit, seed, exercise, run order, setting, result row, validity check, fault rule, GPU cap or line of the calculation block.
+
+**Commit.** The harness and both programs use the commit `5c2effaaf188319e3e0fbac4817f61082904a7d6` of `dev`. This commit contains the registration.
+The commit does not change after this amendment, also when newer code merges.
+Both programs were built from this commit with Go 1.26.2.
+
+| Program | Switch `ReturnCutReasoning` | SHA-256 |
+| --- | --- | --- |
+| `atlas-endpoint-off` | `false` | `5baad8b9ce26bdd118f4a708e3ca1533b27a8dad4e6c3489a10f96c8e56246e5` |
+| `atlas-endpoint-on` | `true` | `6be6e72e8175c18218a49c43eca1f08cf39d4b737dba11d54ad8c107fedf9135` |
+
+The source of `atlas-endpoint-on` differs from the commit in one line. `git diff --numstat` printed exactly `1	1	services/proxy/cmd/atlas-endpoint/main.go`.
+
+**Machine.** Both arms run on one rented machine, because the nightly test uses the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66916994, host id 838611, machine id 156805 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.1704 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 08:11 and 08:12 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The [smoke check](#start-conditions) passed on this machine at 08:34 UTC. Both programs stopped after it.
+  Each log has `stage=mask` lines. No log has a `stage=cut_reasoning` line.
+  The private smoke record states that no reply was cut in arm ON: the requests of each arm hold 0 trailing pairs.
+- The new seed scan at 08:39 UTC read 231 `runs.jsonl` files on the development server. No file had a run with the seed 71, 72 or 73.
+  No file was unreadable.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 19.76 dollars before this rental.
+
+**The hidden tests stay on the development server.** The rules of the [amendment of the first round of the first test](output-limit-test.md#amendment-before-the-first-scored-run)
+for the hidden tests and for the grading at home apply:
+
+- The machine has no hidden test, no reference solution and no key, token or secret of the project.
+- The SHA-256 of `suite.json` on the machine is `0a8bdffef3d4716d064cad7cfa240d31870186b403e020201ce75e32035f87f8`.
+- The smoke check and the checks after each block use the [calculation block](#calculation) with only this value changed in `registered`.
+- The calculation reads the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+- Before this amendment, the grading at home graded the 4 rows of the smoke check again. Each grade agreed with the rules of the grade.
+  The check printed no grade.
+
 ## Known risks and limits
 
 - **Longer prompts.** Adding the cut reasoning makes the next prompt longer by up to 4,096 tokens per trailing pair.
