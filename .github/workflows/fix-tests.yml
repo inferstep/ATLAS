@@ -66,8 +66,7 @@ jobs:
           python-version: '3.12'
 
       - name: install what the tests need
-        # The same packages as the pytest jobs, from the same hashed lock,
-        # without the lens: its tests are named as not judged.
+        # The same packages as the pytest jobs, from the same hashed lock.
         run: |
           pip install --require-hashes -r .github/requirements/ci.txt
 
