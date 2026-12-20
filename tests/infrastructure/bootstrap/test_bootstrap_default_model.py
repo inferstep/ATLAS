@@ -39,7 +39,6 @@ def test_an_empty_env_gets_the_registry_default_of_the_medium_tier(tmp_path):
     lines = env_file.read_text().splitlines()
     assert f"ATLAS_MODEL_FILE={default.model_file}" in lines
     assert f"ATLAS_MODEL_NAME={default.name}" in lines
-    assert f"ATLAS_GRAMMAR_MODE={default.grammar_mode}" in lines
 
 
 def test_a_model_below_the_empty_line_of_the_example_stays(tmp_path):

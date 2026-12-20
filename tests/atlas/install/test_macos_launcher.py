@@ -54,6 +54,70 @@ def test_launcher_accepts_disabled_asa_on_macos_bash(tmp_path):
     assert "--control-vector-scaled" not in result.stdout
 
 
+def test_launcher_leaves_steering_off_when_no_vector_is_set(tmp_path):
+    prefix = tmp_path / "native"
+    bin_dir = prefix / "bin"
+    bin_dir.mkdir(parents=True)
+    binary = bin_dir / "llama-server-metal"
+    binary.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n")
+    binary.chmod(0o755)
+    (tmp_path / "fixture.gguf").write_bytes(b"GGUF")
+    # A vector with a matching marker at the old default place.
+    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"GGUF")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("fixture-model\n")
+
+    env = os.environ.copy()
+    env.pop("ATLAS_CONTROL_VECTOR", None)
+    env.update({
+        "ATLAS_MACOS_PREFIX": str(prefix),
+        "ATLAS_MODELS_DIR": str(tmp_path),
+        "ATLAS_MODEL_FILE": "fixture.gguf",
+        "ATLAS_MODEL_NAME": "fixture-model",
+        "TMPDIR": str(tmp_path),
+    })
+    result = subprocess.run(
+        ["/bin/bash", str(LAUNCHER)],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=10,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "ASA steering:         off" in result.stdout
+    assert "--control-vector-scaled" not in result.stdout
+    assert "--control-vector-layer-range" not in result.stdout
+
+
+def test_launcher_applies_a_set_vector_with_a_matching_marker(tmp_path):
+    prefix = tmp_path / "native"
+    bin_dir = prefix / "bin"
+    bin_dir.mkdir(parents=True)
+    binary = bin_dir / "llama-server-metal"
+    binary.write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n")
+    binary.chmod(0o755)
+    (tmp_path / "fixture.gguf").write_bytes(b"GGUF")
+    vector = tmp_path / "ast_edit_steering.gguf"
+    vector.write_bytes(b"GGUF")
+    (tmp_path / "ast_edit_steering.gguf.model").write_text("fixture-model\n")
+
+    env = os.environ.copy()
+    env.update({
+        "ATLAS_MACOS_PREFIX": str(prefix),
+        "ATLAS_MODELS_DIR": str(tmp_path),
+        "ATLAS_MODEL_FILE": "fixture.gguf",
+        "ATLAS_MODEL_NAME": "fixture-model",
+        # The container path: the launcher maps /models/ to ATLAS_MODELS_DIR.
+        "ATLAS_CONTROL_VECTOR": "/models/ast_edit_steering.gguf",
+        "TMPDIR": str(tmp_path),
+    })
+    result = subprocess.run(
+        ["/bin/bash", str(LAUNCHER)],
+        cwd=ROOT, env=env, capture_output=True, text=True, timeout=10,
+    )
+
+    assert result.returncode == 0, result.stderr
+    # The stand-in server prints one argument on each line.
+    assert f"--control-vector-scaled\n{vector}:0.5\n" in result.stdout
+
+
 @pytest.mark.parametrize(
     ("setting", "folder"),
     [

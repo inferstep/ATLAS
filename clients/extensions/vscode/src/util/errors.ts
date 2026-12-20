@@ -30,11 +30,10 @@ const CODE_MESSAGES: Record<string, { prefix: string; action: ErrorAction; promi
 	timeout: { prefix: 'The operation timed out on the proxy', action: 'none', prominent: false },
 	cancelled: { prefix: 'The operation was cancelled', action: 'none', prominent: false },
 	dependency_unavailable: {
-		prefix: 'A proxy dependency is unavailable (model, lens, sandbox, or v3 service)',
+		prefix: 'A proxy dependency is unavailable (model, sandbox, or v3 service)',
 		action: 'none',
 		prominent: true,
 	},
-	incompatible_artifact: { prefix: 'Lens/ASA artifacts do not match the loaded model', action: 'none', prominent: false },
 	resource_limit: { prefix: 'The proxy hit a resource limit', action: 'none', prominent: false },
 	sandbox_policy_rejected: { prefix: 'The sandbox policy rejected the operation', action: 'none', prominent: false },
 	model_failure: { prefix: 'The model failed to produce a usable response', action: 'none', prominent: false },

@@ -121,30 +121,30 @@ case "$ATLAS_BACKEND" in
     ;;
 esac
 
-# BiasBusters #4 (ASA steering vectors). Vectors are model-specific, so a
-# sidecar `<vector>.model` must identify the selected model before the
-# entrypoint activates one. The default path lives next to the
-# model file on the persistent /models volume so it survives container
-# rebuilds. Operator drops the vector once (workflow:
-# ATLAS/services/geometric-lens/asa_calibration/README.md), and every llama-server
-# start picks it up automatically. To override the path or scale, set
-# ATLAS_CONTROL_VECTOR / ATLAS_CONTROL_VECTOR_SCALE / _LAYER_RANGE.
+# BiasBusters #4 (ASA steering vectors). Steering is off unless
+# ATLAS_CONTROL_VECTOR names a vector file: no file is picked up by itself.
+# Vectors are model-specific, so a sidecar `<vector>.model` must identify
+# the selected model before the entrypoint activates one (workflow:
+# ATLAS/services/geometric-lens/asa_calibration/README.md). To change the
+# scale or the layers, set ATLAS_CONTROL_VECTOR_SCALE / _LAYER_RANGE.
 # Default scale is conservative (0.5) — bump if behavior change is too
 # subtle, drop if non-tool tasks degrade.
-ATLAS_CONTROL_VECTOR="${ATLAS_CONTROL_VECTOR:-/models/ast_edit_steering.gguf}"
+ATLAS_CONTROL_VECTOR="${ATLAS_CONTROL_VECTOR:-}"
 MODEL_BASENAME="$(basename "$MODEL_FILE")"
 MODEL_STEM="${MODEL_BASENAME%.gguf}"
 ATLAS_MODEL_ID="${ATLAS_MODEL_NAME:-$MODEL_STEM}"
 CVECTOR_FLAGS=()
-CVECTOR_STATUS="not present at $ATLAS_CONTROL_VECTOR — build it via services/geometric-lens/asa_calibration/README.md"
+CVECTOR_STATUS="off (ATLAS_CONTROL_VECTOR is not set)"
+if [ -n "$ATLAS_CONTROL_VECTOR" ]; then
+  CVECTOR_STATUS="not present at $ATLAS_CONTROL_VECTOR — build it via services/geometric-lens/asa_calibration/README.md"
+fi
 if [ -f "$ATLAS_CONTROL_VECTOR" ]; then
   CVECTOR_MARKER="$ATLAS_CONTROL_VECTOR.model"
   CVECTOR_MODEL=""
   if [ -f "$CVECTOR_MARKER" ]; then
     CVECTOR_MODEL="$(tr -d '\r\n' < "$CVECTOR_MARKER")"
   fi
-  # Case-insensitive marker match — `atlas asa check` canonicalizes with
-  # casefold, so the boot gate must accept the same markers it does.
+  # Case-insensitive marker match.
   CVECTOR_MODEL_LC="$(printf '%s' "$CVECTOR_MODEL" | tr '[:upper:]' '[:lower:]')"
   if [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$ATLAS_MODEL_ID" | tr '[:upper:]' '[:lower:]')" ] || \
      [ "$CVECTOR_MODEL_LC" = "$(printf '%s' "$MODEL_BASENAME" | tr '[:upper:]' '[:lower:]')" ] || \

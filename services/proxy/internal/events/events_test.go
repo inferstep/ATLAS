@@ -105,13 +105,13 @@ func TestBrokerFanOutToMultipleSubscribers(t *testing.T) {
 		}
 	}()
 
-	b.Emit(wire.NewEnvelope(wire.EvtMetric, "lens", nil))
+	b.Emit(wire.NewEnvelope(wire.EvtMetric, "probe", nil))
 
 	for i, ch := range subs {
 		select {
 		case ev := <-ch:
-			if ev.Type != wire.EvtMetric || ev.Stage != "lens" {
-				t.Errorf("subscriber %d: got %q/%q, want %q/lens", i, ev.Type, ev.Stage, wire.EvtMetric)
+			if ev.Type != wire.EvtMetric || ev.Stage != "probe" {
+				t.Errorf("subscriber %d: got %q/%q, want %q/probe", i, ev.Type, ev.Stage, wire.EvtMetric)
 			}
 		case <-time.After(time.Second):
 			t.Errorf("subscriber %d didn't receive event", i)
@@ -264,8 +264,8 @@ func TestHandleEventsStreamsEmittedEnvelopeToConnectedClient(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		// An envelope that does not marshal is skipped, and the stream goes
 		// on: the next one is the first data line the client reads.
-		Emit(wire.NewEnvelope(wire.EvtMetric, "lens", map[string]interface{}{"value": func() {}}))
-		Emit(wire.NewEnvelope(wire.EvtMetric, "lens", map[string]interface{}{
+		Emit(wire.NewEnvelope(wire.EvtMetric, "probe", map[string]interface{}{"value": func() {}}))
+		Emit(wire.NewEnvelope(wire.EvtMetric, "probe", map[string]interface{}{
 			"name": "gx_score", "value": 0.83,
 		}))
 	}()
@@ -284,7 +284,7 @@ func TestHandleEventsStreamsEmittedEnvelopeToConnectedClient(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			t.Fatalf("data line not valid envelope JSON: %v\n%s", err, line)
 		}
-		if ev.Type != wire.EvtMetric || ev.Stage != "lens" {
+		if ev.Type != wire.EvtMetric || ev.Stage != "probe" {
 			t.Errorf("got %+v", ev)
 		}
 		if ev.Payload["name"] != "gx_score" {
@@ -336,7 +336,7 @@ func TestHandleEventsReturnsWhenAWriteFails(t *testing.T) {
 	}()
 
 	time.Sleep(50 * time.Millisecond)
-	Emit(wire.NewEnvelope(wire.EvtMetric, "lens", map[string]interface{}{"name": "unread"}))
+	Emit(wire.NewEnvelope(wire.EvtMetric, "probe", map[string]interface{}{"name": "unread"}))
 
 	select {
 	case <-done:

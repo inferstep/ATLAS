@@ -1,8 +1,7 @@
 """atlas onboard — guided drop-in for a new (often unregistered) model.
 
-The north-star UX is "drop in a model → run the lens training → it auto-works".
-This command automates the *safe* parts of that and stops at the one step only
-the operator can sign off on: rebuilding the inference image. It never rebuilds
+This command automates the *safe* parts of a model drop-in and stops at the one
+step only the operator can sign off on: rebuilding the inference image. It never rebuilds
 llama.cpp itself: the operator selects the llama.cpp commit (see
 docs/guides/TROUBLESHOOTING.md "Rebuilding llama.cpp (new model architecture)").
 
@@ -14,8 +13,7 @@ Flow:
        loaded it. If the bundled llama.cpp doesn't know the arch, print rebuild
        instructions (with the "preserve custom patches" warning) and STOP — the
        operator rebuilds, then re-runs onboard.
-    4. Lens check: report whether C(x) needs retraining at the model's dim.
-    5. Print the remaining (operator-driven) training steps + a doctor baseline.
+    4. Name `atlas doctor` as the baseline check.
 
 Usage:
     atlas onboard                       # onboard the model already in .env
@@ -297,7 +295,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                                                                      models_dir)
     model_path = os.path.normpath(os.path.join(base, model_file))
 
-    _safe_print(f"[1/5] Model: {_c(model_file, BOLD, color)}")
+    _safe_print(f"[1/3] Model: {_c(model_file, BOLD, color)}")
     if not os.path.exists(model_path):
         _safe_print(_c(f"  {NO} not found at {model_path}", RED, color))
         _safe_print("  Place the .gguf there, or `atlas model install --url "
@@ -315,7 +313,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     _print_runtime_fit(model_path, env, color)
 
     # Step 2/3 — preflight + arch gate.
-    _safe_print("[2/5] Checking the inference engine can load it…")
+    _safe_print("[2/3] Checking the inference engine can load it…")
     loaded, excerpt = _arch_supported(atlas_root, env, model_file,
                                       start=not args.no_start, color=color)
     if not loaded:
@@ -331,18 +329,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2  # action required: operator must rebuild
     _safe_print(f"  {OK} llama-server is serving the model (arch supported).")
 
-    # Step 4 — lens check.
-    _safe_print("[3/5] Geometric Lens dimension check…")
-    _run_lens_check(args, color)
-
-    # Step 5 — remaining operator-driven steps (concrete for THIS model).
-    _print_remaining_steps(atlas_root, model_file, color)
-
-    _safe_print("[5/5] Baseline: run `atlas doctor` to confirm health "
-                "(lens dim-mismatch is expected until you retrain).")
+    # Step 4 — baseline.
+    _safe_print("[3/3] Baseline: run `atlas doctor` to confirm health.")
     _safe_print()
-    _safe_print(_c(f"{OK} Engine ready for {model_file}. Lens retrain is the "
-                   f"last mile.", GREEN, color))
+    _safe_print(_c(f"{OK} Engine ready for {model_file}.", GREEN, color))
     return 0
 
 
@@ -350,8 +340,7 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     """The `atlas onboard` command line."""
     parser = argparse.ArgumentParser(
         prog="atlas onboard",
-        description="Guided drop-in for a new model: arch check, rebuild gate, "
-                    "lens-retrain guidance.")
+        description="Guided drop-in for a new model: arch check and rebuild gate.")
     parser.add_argument("model", nargs="?", default=None,
         help="optional: a GGUF download URL to fetch first (shorthand for "
              "--url). Omit to onboard the model already configured in .env.")
@@ -389,7 +378,7 @@ def _url_from_positional(args: argparse.Namespace) -> Optional[int]:
 def _fetch_unregistered_model(args: argparse.Namespace, color: bool) -> int:
     """Download the model at --url through `atlas model install --url`, then
     write it into .env (--apply or a yes at the prompt) or say how to."""
-    _safe_print("[1/5] Fetching unregistered model via `atlas model install "
+    _safe_print("[1/3] Fetching unregistered model via `atlas model install "
                 "--url`…")
     from atlas.commands import model as model_cmd
     inst_args = ["install", "--url", args.url]
@@ -420,8 +409,7 @@ def _fetch_unregistered_model(args: argparse.Namespace, color: bool) -> int:
         })
         _safe_print(_c(f"  {OK} wrote ATLAS_MODEL_FILE + ATLAS_MODEL_NAME "
                        f"to {env_path}.", GREEN, color))
-        _safe_print("  Re-run `atlas onboard` to continue with the arch "
-                    "and lens checks.")
+        _safe_print("  Re-run `atlas onboard` to continue with the arch check.")
         return 0
     _safe_print(_c("  Now set ATLAS_MODEL_FILE + ATLAS_MODEL_NAME in .env to "
                    "this file, then re-run `atlas onboard`.", YELL, color))
@@ -478,43 +466,6 @@ def _env_slots(env: Dict[str, str]) -> int:
     except ValueError:
         slots = fit_mod.DEFAULT_SLOTS
     return slots
-
-
-def _run_lens_check(args: argparse.Namespace, color: bool) -> None:
-    """Run `atlas lens check`, which prints its own verdict."""
-    try:
-        from atlas.commands import lens as lens_cmd
-        lens_cmd.main(["check"] + (["--no-color"] if args.no_color else []))
-    except SystemExit:
-        # lens check is invoked as a nested CLI and reports its own verdict;
-        # onboarding continues to print the remaining operator steps.
-        pass
-    except Exception as e:
-        _safe_print(_c(f"  (lens check unavailable: {e})", DIM, color))
-
-
-def _print_remaining_steps(atlas_root: str, model_file: str, color: bool) -> None:
-    """Print the operator-driven steps left for this model: candidates, lens
-    retrain, ASA vector."""
-    run_id = os.path.splitext(os.path.basename(model_file))[0] + "_lens"
-    _safe_print("[4/5] Remaining steps (operator-driven — candidate gen is hours "
-                "on a large model):")
-    _safe_print("  1) Generate this model's own candidates:")
-    _safe_print(_c(f"     atlas bench --run-id {run_id} --tasks 200", BOLD, color))
-    results_path = os.path.join(atlas_root, "benchmark", "results", run_id,
-                                "v3_lcb", "per_task")
-    _safe_print("  2) Retrain the lens — C(x) and G(x) — on those candidates "
-                "(--force: replace the previous model's artifacts), then "
-                "restart the service to load them:")
-    _safe_print(_c(f"     atlas lens build --force --from-results "
-                   f"{results_path}", BOLD, color))
-    _safe_print(_c("     docker compose restart geometric-lens", BOLD, color))
-    _safe_print("  3) ASA control vector (N ~= 75% of the model's layer count):")
-    _safe_print(_c("     atlas asa build --layer N", BOLD, color))
-    _safe_print("     (needs the research build of llama-server, NVIDIA only: "
-                "Dockerfile.v31 with --build-arg HIDDEN_STATES_PATCH=1)")
-    _safe_print("  Do not reuse another model's solutions — C(x) must learn THIS "
-                "model's geometry.")
 
 
 if __name__ == "__main__":

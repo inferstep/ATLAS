@@ -5,7 +5,7 @@
 # A container started before that build keeps running the old code, and every
 # subsequent measurement describes a build that is no longer the source tree.
 # That has happened twice: a YAML-checker fix sat built-but-not-running for a
-# full cycle, and earlier a proxy/sandbox mount split invalidated a day of
+# full cycle, and earlier a mount split between two services invalidated a day of
 # results. Both were invisible because the containers were healthy — they were
 # just healthy copies of the wrong thing.
 #
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/../.." || exit 2
 
 SERVICES=("$@")
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
-    SERVICES=(atlas-proxy v3-service geometric-lens sandbox)
+    SERVICES=(atlas-endpoint v3-service geometric-lens)
 fi
 
 stale=()
@@ -48,10 +48,9 @@ for svc in "${SERVICES[@]}"; do
         # healthy from the outside.
         src_dir=""
         case "$svc" in
-            atlas-proxy)     src_dir="services/proxy" ;;
+            atlas-endpoint)  src_dir="services/proxy" ;;
             v3-service)      src_dir="services/v3-service" ;;
             geometric-lens)  src_dir="services/geometric-lens" ;;
-            sandbox)         src_dir="services/sandbox" ;;
             *) ;;
         esac
         built_at=$(docker inspect "$newest_image" --format '{{.Created}}' 2>/dev/null)

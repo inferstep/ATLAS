@@ -1,4 +1,4 @@
-"""The V3 service sends its service token only to the stack's addresses (llama, lens, sandbox), also after a redirect."""
+"""The V3 service sends its service token only to the address of the engine (llama), also after a redirect."""
 import http.server
 import threading
 import urllib.request

@@ -34,9 +34,6 @@ fun statusFromReady(response: ReadyResponse): AtlasStatus {
             if (!response.inference) {
                 add("inference")
             }
-            if (!response.lensReady) {
-                add("lens")
-            }
             if (!response.sandbox) {
                 add("sandbox")
             }

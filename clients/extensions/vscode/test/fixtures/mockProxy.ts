@@ -76,7 +76,7 @@ export class MockProxy {
 			case 'GET /ready': {
 				const ready = this.options.ready ?? {
 					status: 200,
-					body: { ready: true, inference: true, lens_ready: true, sandbox: true, v3: true },
+					body: { ready: true, inference: true, sandbox: true, v3: true },
 				};
 				return json(response, ready.status, ready.body);
 			}

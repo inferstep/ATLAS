@@ -81,10 +81,10 @@ set `ATLAS_BOOTSTRAP_SKIP_DOCKER=1` before running the bootstrap.
 The install stops before the download when the selected registry model does not fit the graphics memory by estimate. The default model needs about 9.6 GiB by estimate, so the install stops on an 8 GB card. This figure is an estimate, not a measurement. You can then do one of these steps and run the install again:
 
 - For a smaller model of your own, set `ATLAS_MODEL_URL`, `ATLAS_MODEL_FILE` and `ATLAS_MODEL_NAME` in `.env`.
-- To use the selected model anyway, download its file by hand: `atlas model install <name> --no-lens`.
+- To use the selected model anyway, download its file by hand: `atlas model install <name>`.
 
 <a id="cpu-only"></a>
-**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID`, `ATLAS_PROXY_GID`, `ATLAS_SANDBOX_UID` and `ATLAS_SANDBOX_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` sends it for the installing user. Another user on the box cannot read the token, so their calls are refused.
+**Internal auth:** the bootstrap writes `secrets/service-token`, readable by the installing user only, and records that user's ids in `.env` as `ATLAS_PROXY_UID` and `ATLAS_PROXY_GID`, unless they are already set. When `ATLAS_SECRETS_DIR` names another folder, the bootstrap writes `service-token` in that folder instead, and it does not change the owner or the mode of that folder. If it cannot write the token there, it stops before the services start. A re-run keeps an existing token. On an older install it adds one, takes over a `secrets/` that Docker made as root, and recreates the services so they read it. Direct calls to a service then need the header `Authorization: Bearer <token>`; a call without it gets 401. `atlas` sends it for the installing user. Another user on the box cannot read the token, so their calls are refused.
 
 **CPU-only / no-GPU hosts (Preview — smoke-test only).** ATLAS boots without a
 GPU via the Vulkan image's lavapipe CPU rasterizer, but inference is very
@@ -94,7 +94,7 @@ slow; use this to verify the stack works, not for real coding sessions.
    `ATLAS_BOOTSTRAP_SKIP_GPU=1 ./scripts/atlas-bootstrap.sh`
    It layers `deploy/compose/docker-compose.vulkan.yml` (+ `deploy/compose/docker-compose.cpu.yml` when
    `/dev/dri` is absent), writes the model selection and
-   `ATLAS_BACKEND=vulkan|cpu` into `.env` itself, and skips the ASA build.
+   `ATLAS_BACKEND=vulkan|cpu` into `.env` itself.
 2. **Do not run `atlas init` on a GPU-less host** — the wizard intentionally
    refuses (exit 1) rather than write a `.env` it can't size. The bootstrap
    handles model selection; change models later via `atlas model install`.
@@ -102,7 +102,7 @@ slow; use this to verify the stack works, not for real coding sessions.
 Manual equivalent:
 
 ```bash
-cp .env.example .env    # set ATLAS_MODEL_FILE, ATLAS_MODEL_NAME and ATLAS_GRAMMAR_MODE=loose
+cp .env.example .env    # set ATLAS_MODEL_FILE and ATLAS_MODEL_NAME
 atlas model install gemma-4-12b-it-Q4_K_M
 docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml -f deploy/compose/docker-compose.cpu.yml up -d
 atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns exit 0
@@ -111,7 +111,7 @@ atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns
 A `.env` made by hand gets no service token, so internal auth stays off there.
 The bootstrap and `atlas init` write one.
 
-**Firewall:** the Compose stack publishes every service on `127.0.0.1` only, so local use needs no firewall change and the bootstrap leaves firewalld alone by default. Set `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` to open the service ports (8090, 8099, 8070, 30820) for deployments that rebind services to a routable interface.
+**Firewall:** the Compose stack publishes every service on `127.0.0.1` only, so local use needs no firewall change and the bootstrap leaves firewalld alone by default. Set `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` to open the service ports (8090, 8099, 8070) for deployments that rebind services to a routable interface.
 
 **Run modes — both work:**
 
@@ -151,7 +151,6 @@ bash atlas-bootstrap.sh
 | `ATLAS_BOOTSTRAP_SKIP_GPU=1` | Skip the GPU runtime install (NVIDIA toolkit or ROCm setup). |
 | `ATLAS_BOOTSTRAP_SKIP_MODELS=1` | Don't download model weights |
 | `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1` | Don't run `docker compose up` |
-| `ATLAS_BOOTSTRAP_SKIP_ASA=1` | Skip the ASA steering-vector build (default: built after the services come up; skipped automatically when no GPU is available) |
 | `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` | Open the service ports in firewalld (default: off — services bind loopback) |
 | `ATLAS_BOOTSTRAP_NO_SUDO=1` | Fail instead of attempting sudo |
 | `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | Pin the install to a git tag/sha instead of tracking `main`; a `vX.Y.Z` value also pins `ATLAS_IMAGE_TAG` to the matching images |
@@ -188,7 +187,7 @@ If you'd rather do each step manually, use Method 1 below.
 
 | Requirement | Details |
 |-------------|---------|
-| **GPU** | 10 GB+ VRAM for the models with a lens bundle (by estimate; an 8 GB card needs a smaller model of your own; 16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
+| **GPU** | 10 GB+ VRAM for the models with a download source (by estimate; an 8 GB card needs a smaller model of your own; 16 GB recommended). NVIDIA (CUDA, Supported — the published image targets Blackwell; older cards need a one-time [local rebuild](#cuda-compute-capability-dockerfilev31)); AMD (ROCm, Community-tested); Apple Silicon (Metal, macOS hybrid, Supported — see [SETUP_MACOS.md](SETUP_MACOS.md)); Vulkan (Preview) is the cross-vendor fallback; Intel Arc (SYCL) is Roadmap. See [§ Supported GPUs](#supported-gpus). |
 | **GPU drivers** | NVIDIA: proprietary drivers (`nvidia-smi` should show your GPU). AMD: `amdgpu-dkms` kernel driver (`/dev/kfd` must exist; `rocm-smi` should show your GPU). |
 | **Python 3.9+** | With pip, for the CLI. Method 2 runs the services on the host: Python 3.12+ |
 | **curl** | For downloading model weights |
@@ -261,30 +260,24 @@ case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *)
 atlas init
 
 # 4. Optional: build the terminal interface, atlas-tui, by hand. See
-#    docs/reference/CLI.md, "The terminal interface". With this method the
-#    proxy runs in Docker, with file access limited to ATLAS_PROJECT_DIR.
+#    docs/reference/CLI.md, "The terminal interface".
 
 # 5. Review the environment generated by `atlas init`
 #    ATLAS_MODEL_FILE and ATLAS_MODEL_NAME identify this installation's
 #    selected model; they are intentionally not project-wide defaults.
 ${EDITOR:-vi} .env
 
-# 6. Start all services (the first run pulls the container images — this takes a few minutes; on ROCm it builds llama-server)
-#    NVIDIA hosts (default):
-docker compose up -d                                                  # or: podman-compose up -d
-#    AMD ROCm hosts:
-docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml up -d
-#    `atlas init` writes a marker comment into .env telling you which to use.
+# 6. Start the engine and the endpoint. The first run pulls the container
+#    images, and this takes a few minutes. On ROCm, it builds llama-server.
+#    When the endpoint is ready, the command prints the base URL, the API key
+#    and the model name. It then stays in the foreground.
+atlas serve
 
-# 7. Verify everything is healthy (wait for all services to show "healthy")
-docker compose ps
-
-# 8. Start coding (from your project directory)
-cd /path/to/your/project
-atlas
+# 7. In a second terminal, connect a coding client, for example OpenCode
+atlas connect opencode --write
 ```
 
-> **Coding client.** Steps 6 to 8 start the 3.x reference client. To use ATLAS from a coding client such as OpenCode, run `atlas serve` in place of steps 6 to 8. `atlas serve` selects the Compose files of your backend, so the command is the same on NVIDIA, AMD ROCm and Vulkan hosts. See [Use ATLAS with a client](USE_WITH_A_CLIENT.md).
+`atlas serve` selects the Compose files of your backend, so the command is the same on NVIDIA, AMD ROCm and Vulkan hosts. To get the prompt back, run `atlas serve --detach`. For the other clients, see [Use ATLAS with a client](USE_WITH_A_CLIENT.md).
 
 #### AMD ROCm — what's different
 
@@ -393,20 +386,21 @@ For Jetson, swap to `nvcr.io/nvidia/l4t-jetpack:r36.3.0` in both build args (l4t
 
 **Known gaps (#115 tracks these):**
 
-- Only `atlas-llama-vulkan` is published for arm64 (on release tags); the CUDA llama image and the proxy, V3, lens and sandbox images are amd64 only, so arm64 users build those locally with the recipes above.
+- Only `atlas-llama-vulkan` is published for arm64 (on release tags); the CUDA llama image and the proxy, V3 and lens images are amd64 only, so arm64 users build those locally with the recipes above.
 - The bootstrap installer is not tested on arm64 (its CI test runs on amd64 only).
 - Reports from any of these devices are welcome: drop your `atlas doctor` output and `vulkaninfo --summary` on [#115](https://github.com/inferstep/ATLAS/issues/115).
 
 ### What Happens on First Run
 
-1. Docker pulls 5 prebuilt container images from
-   `ghcr.io/inferstep/atlas-{proxy,v3,lens,llama,sandbox}`. To build from
+1. Docker pulls the prebuilt container images from
+   `ghcr.io/inferstep/atlas-{proxy,v3,lens,llama}`. The `atlas-proxy` image
+   holds the endpoint program, `atlas-endpoint`. To build from
    source instead (the dev path), run
    `docker compose build` before the `up` step — see "Image source"
    below.
 2. llama-server loads the 7GB model into GPU VRAM
 3. All services start health checks
-4. Once all 5 services (llama-server, geometric-lens, v3-service, sandbox, atlas-proxy) report healthy, `atlas` reports the endpoint as `ready`
+4. When llama-server and atlas-endpoint report healthy, `atlas serve` prints the connection data. With `ATLAS_CANDIDATES=true`, it also starts v3-service. The geometric-lens service starts only with the profile `lens`.
 
 Subsequent `docker compose up -d` starts are fast (seconds) since images are cached.
 
@@ -432,8 +426,8 @@ ATLAS_IMAGE_TAG=dev          # bleeding edge from dev branch
 ```
 
 Available tags are listed at <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>
-(swap `atlas-proxy` for the other service names: `atlas-v3`,
-`atlas-lens`, `atlas-llama`, `atlas-sandbox`).
+(swap `atlas-proxy` for the other image names: `atlas-v3`,
+`atlas-lens`, `atlas-llama`).
 
 Edge cases: `compose pull` fails with `unauthorized` on a package still
 private to GHCR — authenticate with a `read:packages` token or build from
@@ -445,62 +439,39 @@ in `.env`.
 
 ### Verify Installation
 
-The fastest way is **`atlas doctor`** — checks the host environment (GPU
-runtime, model and lens artifacts), the docker stack (containers, health
-endpoints, auth, state), and a live model inference, printing each
-result as it completes and returning exit 0 (healthy) / 1 (failures).
-The exact number of checks varies with backend, stack state, and flags.
-This is also what `atlas-bootstrap.sh` runs at the end of install.
+The fastest way is **`atlas doctor`**. It checks the host (Docker, Compose,
+CPU architecture, GPU) and then the services that `atlas serve` starts: the
+containers, the engine, the endpoint, the endpoint key, the session store,
+the model file and the image tags. It prints each result when the check is
+complete. The exit code is 0 when no check fails, and 1 when a check fails.
+`atlas-bootstrap.sh` runs it at the end of the install.
 
 ```bash
-atlas doctor              # full check
-atlas doctor --quick      # skip the e2e model inference
+atlas doctor              # all checks; sends no chat request
+atlas doctor --live       # only send one test chat to the endpoint and check its saved turn
 atlas doctor --json       # machine output, for scripts/CI (buffered, one JSON document)
 atlas doctor -v           # verbose: show detail for each check
 ```
 
-The checks:
-
-| Group | Check | What it confirms |
-|---|---|---|
-| Host | docker | daemon reachable |
-| Host | compose | docker compose v2 installed |
-| Host | arch | CPU architecture (`x86_64` / `aarch64`) and which backends are available on it (#115) — always runs, before the GPU check |
-| Host | gpu | vendor-aware GPU runtime: NVIDIA (nvidia-container-toolkit runs nvidia-smi inside Docker) or AMD (`/dev/kfd` passthrough); warns when no GPU is detected |
-| Host | vulkan | Vulkan ICDs visible inside Docker — only when `ATLAS_BACKEND=vulkan` |
-| Host | metal-native | native llama-server binary present and executable — only when `ATLAS_BACKEND=metal` (macOS hybrid) |
-| Host | model_file | The `ATLAS_MODEL_FILE` selected in `.env` exists and is > 100 MB |
-| Host | lens_weights | `cost_field.pt` + G(x) artifacts present |
-| Host | asa_steering | `ast_edit_steering.gguf` present (warn-not-fail; ATLAS works without it, just unsteered structural_edit-vs-edit_file bias) |
-| Host | tier_match | `.env` model selection matches host hardware (warn on overshoot — OOM risk — pass on match or undershoot) |
-| Host | grammar_mode | `ATLAS_GRAMMAR_MODE` matches the registry's profile for the selected model (warns on a mismatch) |
-| Host | tier_constraints | host CPU/RAM/disk meets the recommended tier minimums (catches "16 GB GPU but 8 GB RAM" mismatches) |
-| Stack | container/llama-server, geometric-lens, v3-service, sandbox, atlas-proxy | all 5 running and healthy |
-| Stack | health/llama, lens, v3, sandbox, proxy | the `/health` endpoints return ok; for the lens, the strict `/ready` (scoring works), and when not, the reason it gives |
-| Stack | internal_auth | internal service auth: token file present with tight permissions and readable by the user the services run as, and live enforcement probed both ways at each of the proxy, the lens, the V3 service and the sandbox (wrong token → 401, valid token accepted); warns when auth is disabled (no `secrets/service-token`) |
-| Stack | status_dimensions | the seven lens/ASA status dimensions from the proxy `/v1/calibration/status`; fails when a dimension is `blocked` (the proxy then refuses every request), otherwise informational |
-| Stack | image_skew | all 5 `atlas-*` images on the same tag |
-| Stack | workspace_mounts | proxy and sandbox bind the same host dir as `/workspace` |
-| End-to-end | e2e_smoke | live `/v1/chat/completions` round-trip through the proxy to llama-server (`--quick` to skip) |
-| End-to-end | inference_contract | llama-server serves the `/embedding` vectors the lens can use (warns if not; skipped by `--quick`) |
-
-The `vulkan` and `metal-native` rows are conditional on the configured backend; the health, `internal_auth`, and `status_dimensions` rows run only when at least one container is up; `e2e_smoke` and `inference_contract` are skipped by `--quick`. The remaining checks always run, unless the `docker` check fails: then doctor stops there.
+`atlas doctor --quick` does the same checks as `atlas doctor`. It stays for
+older scripts. For each check and its fix, see
+[CLI.md § Check the install](../reference/CLI.md#check-the-install).
 
 If you'd rather check by hand:
 
 ```bash
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
-curl -s http://localhost:8099/health | python3 -m json.tool   # geometric-lens
+curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
+# Only when ATLAS_CANDIDATES=true:
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
-curl -s http://localhost:30820/health | python3 -m json.tool  # sandbox
-curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-proxy
-
-# Functional test: full install diagnostic (services, artifacts, e2e smoke)
-atlas doctor
+# Only with the profile lens:
+curl -s http://localhost:8099/health | python3 -m json.tool   # geometric-lens
 ```
 
-All health endpoints should return `{"status": "ok"}` or `{"status": "healthy"}`.
+Each health endpoint returns `"status": "ok"` or `"status": "healthy"`.
+The endpoint also gives `"session_store": "ok"`. When it cannot save
+conversations, it gives `"status": "degraded"` and `"session_store": "store_off"`.
 
 > **Note:** Bare `atlas` prints the endpoint state and the command list. It needs no terminal. To use the terminal interface, build and start `atlas-tui` by hand ([CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface)).
 
@@ -544,19 +515,16 @@ that it will remove, with its path.
 
 ## Method 2: Bare Metal
 
-Run all services as local processes without containers. Useful for development or systems where Docker isn't available.
+Run the engine and the endpoint as local processes without containers. Useful for development or systems where Docker isn't available.
 
-Unlike container-based setups (Methods 0, 1, and 3), this method has no container boundary: the sandbox service is a local process, so shell commands execute directly on your machine as your local user. Pre-execution safeguards still stand—the command safety rule (blocking catastrophic commands) and interactive permission prompts in `default` and `accept-edits` modes (in `yolo` mode commands run without asking)—but container protections do not: there is no read-only root filesystem, writes are not restricted to the project folder, and container resource limits are absent. See the [security page](../../.github/SECURITY.md) for the full threat model and sandbox boundary details.
+This walk-through starts only llama-server and atlas-endpoint. The candidates of the V3 service are off by default, and the endpoint does not use the Geometric Lens, so the walk-through does not start them. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
 
 ### Additional Prerequisites
 
 | Requirement | Details |
 |-------------|---------|
-| **Go 1.26.12+** | For building atlas-proxy and the atlas-tui client (older Go toolchains auto-fetch it) |
+| **Go 1.26.12+** | For building atlas-endpoint and the atlas-tui client (older Go toolchains auto-fetch it) |
 | **llama.cpp** | Built from source with CUDA (see [llama.cpp build instructions](https://github.com/ggml-org/llama.cpp?tab=readme-ov-file#build)) |
-| **Node.js 20+** | Required by sandbox for JavaScript/TypeScript execution |
-| **Rust** | Required by sandbox for Rust execution |
-| **Linux with /proc** | Required for the sandbox's group memory limit, process-count limit and cleanup of escaped processes (`/proc/<pid>/stat`, `status`, `environ`). Without `/proc`, the output cap still applies, and the time limit still ends the command's process group, with SIGKILL after the grace. A process that left the group is not ended. The address-space ceiling does not need `/proc`, but it is off by default (`ATLAS_EXEC_ADDRESS_SPACE_MULTIPLE`). |
 
 ### Build
 
@@ -570,19 +538,13 @@ pip install -e .
 atlas model recommend
 atlas model install <registry-name>
 
-# 3. Build the proxy
+# 3. Build the endpoint
 cd services/proxy
-go build -o ~/.local/bin/atlas-proxy-v2 .
+go build -o ~/.local/bin/atlas-endpoint ./cmd/atlas-endpoint
 cd ../..
 
-# 4. Install geometric-lens Python dependencies
-pip install -r services/geometric-lens/requirements.txt
-
-# 5. Install V3 service dependencies
-pip install -r services/v3-service/requirements.txt
-
-# 6. Install sandbox dependencies
-pip install -r services/sandbox/requirements-runtime.txt -r services/sandbox/requirements-verify.txt
+# 4. Make the client key in secrets/endpoint-key
+atlas key --new
 ```
 
 ### Start Services
@@ -593,68 +555,38 @@ Start each service in a separate terminal (or use `&` and redirect to log files)
 # Terminal 1: llama-server (GPU)
 llama-server \
   --model "models/$ATLAS_MODEL_FILE" \
-  --host 0.0.0.0 --port 8080 \
+  --host 127.0.0.1 --port 8080 \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
-  --embeddings --pooling none --flash-attn on --fit off
-# --pooling none: the lens's per-step path needs per-token vectors, and it
-# pools and normalizes them itself for the whole-text path (the compose
-# default, ATLAS_EMBED_POOLING=none).
+  --flash-attn on --fit off --jinja
 
-# Terminal 2: Geometric Lens (required: the proxy refuses requests while it
-# cannot score)
-cd services/geometric-lens
-LLAMA_URL=http://localhost:8080 \
-LLAMA_EMBED_URL=http://localhost:8080 \
-python -m uvicorn main:app --host 0.0.0.0 --port 8099
-
-# Terminal 3: V3 Pipeline
-cd services/v3-service
-ATLAS_INFERENCE_URL=http://localhost:8080 \
-ATLAS_LENS_URL=http://localhost:8099 \
-ATLAS_SANDBOX_URL=http://localhost:8020 \
-python main.py
-
-# Terminal 4: Sandbox
-cd services/sandbox
-python executor_server.py
-# The sandbox checks on startup whether it can govern child processes via /proc.
-# On hosts without a readable /proc (e.g. macOS), it starts with degraded limits
-# and reports "resource limits not enforced" in /health and execution results.
-# It listens on 127.0.0.1:8020 only (ATLAS_SANDBOX_HOST sets the address), and it
-# does not start when its workspace base (/tmp/sandbox) is a link or another user's.
-
-# Terminal 5: atlas-proxy
-ATLAS_PROXY_PORT=8090 \
-ATLAS_INFERENCE_URL=http://localhost:8080 \
-ATLAS_LLAMA_URL=http://localhost:8080 \
-ATLAS_LENS_URL=http://localhost:8099 \
-ATLAS_SANDBOX_URL=http://localhost:8020 \
-ATLAS_V3_URL=http://localhost:8070 \
-ATLAS_MODEL_NAME="${ATLAS_MODEL_NAME:-local-model}" \
-atlas-proxy-v2
+# Terminal 2: atlas-endpoint (from the ATLAS folder)
+ATLAS_ENDPOINT_KEY_FILE="$PWD/secrets/endpoint-key" \
+atlas-endpoint
 ```
 
-> **Note:** The sandbox listens on port **8020** in bare-metal mode (no Docker port remapping). The proxy's `ATLAS_SANDBOX_URL` must use port 8020, not 30820.
+The endpoint listens on `127.0.0.1:8090` and sends its requests to the engine at `http://localhost:8080`.
+To change these values, set `ATLAS_PROXY_HOST`, `ATLAS_PROXY_PORT` and `ATLAS_INFERENCE_URL`.
 
 ### Check the endpoint
 
-The `atlas` command is the Python package's console entrypoint, installed by `pip install -e .` in the Build step. With the services above running:
-
 ```bash
-atlas    # prints the endpoint state and the command list
+curl -s http://localhost:8090/health    # gives "status": "ok"
+atlas key                               # prints the client key for your coding client
 ```
 
-To use the terminal interface, build and start `atlas-tui` by hand ([CLI.md § The terminal interface](../reference/CLI.md#the-terminal-interface)).
+The base URL for a coding client is `http://127.0.0.1:8090/v1`. See [Use ATLAS with a client](USE_WITH_A_CLIENT.md).
+`atlas serve` and `atlas doctor` read the Docker Compose stack, so they do not apply to this method.
 
 ---
 
 ## Method 3: K3s
 
 Kubernetes deployment with GPU scheduling, health probes, and resource limits. This method is in preview.
+The K3s preview deploys the engine, the lens and the V3 service, and no endpoint yet.
 CI renders the templates, installs K3s and Helm, and checks that a node is Ready.
 The GPU Operator and the deployment of ATLAS on the cluster remain outside this test.
 
-> **Network exposure.** This method publishes all five services as NodePorts (defaults `30080`, `32735`, `31144`, `30070`, `30820`). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The K3s templates do not mount the service token, so no service checks a token on this method. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
+> **Network exposure.** This method publishes the three services as NodePorts (defaults `32735`, `31144`, `30070`). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The K3s templates do not mount the service token, so no service checks a token on this method. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
 
 ### Additional Prerequisites
 
@@ -686,6 +618,8 @@ The installer will:
 5. Generate manifests from `atlas.conf` via envsubst
 6. Deploy to the `atlas` namespace
 7. Wait for all services to be healthy
+
+The installer also deletes the Deployments and Services of the 3.x services that an earlier install made.
 
 The installer checks the SHA-256 checksum of the chart before it calls Helm.
 If the chart check fails again after you retry, report `GPU_OPERATOR_CHART_SHA256` in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
@@ -720,12 +654,10 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Setting | Docker Compose | K3s |
 |---------|---------------|-----|
 | Config file | `.env` | `atlas.conf` |
-| Service exposure | Host ports (`8090`, `8080`, `8099`, `8070`, `30820`) | NodePorts (`30080`, `32735`, `31144`, `30070`, `30820`) |
-| Project workspace | Bind mount (`ATLAS_PROJECT_DIR` → `/workspace`) | `hostPath` (`ATLAS_PROJECTS_DIR` → `/workspace` on every Pod that needs it) |
+| Service exposure | Host ports (`8080`, `8099`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `31144`, `30070`) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
 | Stateful storage | Named volume (`v3-telemetry`) | None |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
-| Sandbox toolchain caches | `tmpfs` mounts per language | `emptyDir` with `sizeLimit` per language (universal pattern, same set) |
 
 Model + runtime parameters use different keys in the two modes: Compose reads `ATLAS_MODEL_FILE`, `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_KV_TYPE_K`/`_V` from `.env`; K3s reads `ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH` and `ATLAS_PARALLEL_SLOTS` from `atlas.conf`. Flash attention and `--embeddings` are always on (set by the llama-server entrypoint) — see `atlas.conf.example` and `.env.example`.
 
@@ -765,9 +697,9 @@ which tier your hardware lands in and the exact `.env` values to use.
 
 The context is the total of all slots: 64K with 2 slots gives each slot 32K.
 
-The small, large and xlarge models have no download source and no lens bundle yet, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`) and build its bundle (`atlas bench`, then `atlas lens build --from-results`): requests are refused until it has one.
+The small, large and xlarge models have no download source, so `atlas init` picks Gemma 4 12B Q4_K_M instead. To run one of them, install your own GGUF (`atlas model install --url`).
 
-The models with a lens bundle, Gemma 4 12B Q4_K_M and Qwen3.5-9B-Q6_K, need about 10 GB of graphics memory by estimate. An 8 GB card needs a smaller model of your own. When the model that `atlas init` offers does not fit by the estimate, `atlas init` prints a warning before the download and asks you to confirm. The default answer is No. `atlas init --yes` stops with exit code 1 and downloads nothing. `atlas init --skip-download` defaults to Yes, and it writes the settings for a model file of your own.
+The models with a download source, Gemma 4 12B Q4_K_M and the Qwen3.5-9B files, need about 10 GB of graphics memory by estimate. An 8 GB card needs a smaller model of your own. When the model that `atlas init` offers does not fit by the estimate, `atlas init` prints a warning before the download and asks you to confirm. The default answer is No. `atlas init --yes` stops with exit code 1 and downloads nothing. `atlas init --skip-download` defaults to Yes, and it writes the settings for a model file of your own.
 
 ```bash
 atlas tier              # classify this host + show recommendations
@@ -801,7 +733,7 @@ again from the defaults. The old file stays in `.env.bak`.
 
 | Resource | Minimum | Recommended | Notes |
 |----------|---------|-------------|-------|
-| GPU VRAM | 10 GB by estimate for the models with a lens bundle (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
+| GPU VRAM | 10 GB by estimate for the models with a download source (8 GB needs a smaller model of your own) | 16 GB | See tier table above |
 | System RAM | 12 GB | 16 GB+ | PyTorch runtime + container overhead |
 | Disk | 20 GB | 25 GB | Model (4.4–23 GB depending on tier) + container images (5–8 GB) + working space |
 | CPU | 4 cores | 8+ cores | V3 pipeline is CPU-intensive during repair phases |
@@ -891,24 +823,15 @@ Your GPU's gfx target: `rocminfo | grep -i gfx | head -1` (or look it up in the 
 
 ---
 
-## Geometric Lens Weights (Required)
+## Geometric Lens Weights (Optional)
 
-ATLAS needs the Geometric Lens for every request ([ADR 0011](../adr/0011-the-lens-is-required.md)). The lens needs C(x) and G(x) weights for the served model. Without them, the proxy refuses each request with HTTP 503 `dependency_unavailable` and says why, and `atlas doctor` fails. A lens that has weights but no calibration yet is accepted: it scores, and its threshold interventions wait for calibration.
+The endpoint does not use the Geometric Lens ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The lens service starts only with the profile `lens`: set `COMPOSE_PROFILES=endpoint,lens` in `.env`. Release 3.x needed the lens for each request ([ADR 0011](../adr/0011-the-lens-is-required.md)). The lens needs C(x) and G(x) weights for the served model. A lens that has weights but no calibration yet is accepted: it scores, and its threshold interventions wait for calibration.
 
-Models listed with lens artifacts in [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md) get them from `atlas model install-artifacts`. Pre-trained weights and training data are also available on HuggingFace:
+ATLAS has no command that downloads or builds lens weights. Pre-trained weights and training data are available on HuggingFace:
 
 **[ATLAS Dataset on HuggingFace](https://huggingface.co/datasets/itigges22/ATLAS)** — includes embeddings, training data, and weight files.
 
 Place weight files in `services/geometric-lens/geometric_lens/models/` (or mount via `ATLAS_LENS_MODELS` in Docker Compose). The service loads them automatically on startup.
-
-For a model with no weights, build them from your own benchmark data. `atlas bench` runs the model on the benchmark tasks directly (baseline mode: V3 stages off, one candidate per task), not through the proxy, so it works before the lens has weights. The whole loop is CLI-driven:
-
-```bash
-atlas bench --run-id mymodel_lens --tasks 200    # generate + self-label one candidate per task
-atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
-```
-
-`atlas lens build` trains both lens halves, calibrates the thresholds, and writes a `provenance.json` manifest into the activated bundle. See [CLI.md § atlas lens](../reference/CLI.md#atlas-lens).
 
 ### Bringing your own llama-server
 
@@ -934,10 +857,9 @@ services:
   v3-service:
     environment:
       ATLAS_INFERENCE_URL: http://host.docker.internal:8080
-  atlas-proxy:
+  atlas-endpoint:
     environment:
       ATLAS_INFERENCE_URL: http://host.docker.internal:8080
-      ATLAS_LLAMA_URL: http://host.docker.internal:8080
 ```
 
 `host.docker.internal` resolves on Linux as well as macOS: the compose file
@@ -947,74 +869,53 @@ directly, though it is what that mapping resolves to.
 
 **Router mode.** `llama-server --models-preset` rejects any request without a
 `model` field (`model name is missing from the request`). Set `ATLAS_MODEL_NAME`
-in `.env` to the served model's name — `atlas doctor`'s smoke test sends it, and
-single-model servers ignore it.
+in `.env` to the served model's name. `atlas connect` writes this name into the
+client configuration, and the endpoint sends the model name of the client to the
+engine. Single-model servers ignore it.
 
 Without a secrets directory, internal service auth is off. `atlas init` creates
 it and the token.
 
 ### Bringing your own model
 
-To swap in a non-default GGUF, see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) and [CLI.md § atlas lens](../reference/CLI.md#atlas-lens).
+To swap in a non-default GGUF, see [CONFIGURATION.md § Adding your own model](CONFIGURATION.md#adding-your-own-model-drop-in--unregistered).
 
 ---
 
-## ASA Steering Vector (Auto-Built)
+## ASA Steering Vector (Optional)
 
 A residual-stream steering vector that biases the model toward
 `structural_edit` over `edit_file` for whole-function / class / element
-rewrites, applied **before** the grammar gate has a chance to reject
-anything. Strictly optional — ATLAS continues to work
+rewrites. Strictly optional — ATLAS continues to work
 without it, just with an unsteered tool-selection bias.
 
-`atlas-bootstrap.sh` builds it automatically after the services come
-up. The pipeline is:
+The installer builds no steering vector, and ATLAS has no command that builds one.
+Steering is off by default. To apply a vector of your own, set
+`ATLAS_CONTROL_VECTOR=/models/ast_edit_steering.gguf` in `.env` and
+start `llama-server` again. `services/inference/entrypoint-v3.1.sh`
+then checks that the `.model` sidecar marker matches the selected
+model, and appends `--control-vector-scaled
+/models/ast_edit_steering.gguf:0.5` to the `llama-server` command
+line. A vector whose marker is missing or names a different model
+stays **disabled** (the startup banner reports why) — vectors are
+residual-space artifacts tied to one model
+(do not move an `ast_edit_steering.gguf` built
+against one model to a host running a different base model).
 
-1. `build_cvector_prompts.py` turns
-   `services/geometric-lens/asa_calibration/contrast_pairs.jsonl` (1000 pairs,
-   generated on demand by `generate_pairs.py`) into positive / negative
-   prompt files.
-2. The bootstrap stops `llama-server` briefly, runs
-   `llama-cvector-generator` as a one-shot container with `--method mean
-   -ngl 99`, writes `models/ast_edit_steering.gguf` plus a
-   `models/ast_edit_steering.gguf.model` sidecar marker recording which
-   model the vector was built against, then restarts `llama-server`.
-3. `services/inference/entrypoint-v3.1.sh` sees the file on the next start,
-   checks that the `.model` sidecar marker matches the selected model,
-   and appends `--control-vector-scaled
-   /models/ast_edit_steering.gguf:0.5` to the `llama-server` command
-   line. A vector whose marker is missing or names a different model
-   stays **disabled** (the startup banner reports why) — vectors are
-   residual-space artifacts tied to one model.
-
-The build runs on the same hardware the model lives on; the resulting
-vector is model-specific (do not move an `ast_edit_steering.gguf` built
-against one model's artifacts to a host running a different base model).
-
-> The `ast_edit_steering` filename is intentional and stable: the registry
-> SHA-pins it and the `.model` marker sits beside it, so it keeps the name
+> The `ast_edit_steering` filename is intentional and stable: the `.model`
+> marker sits beside it, so it keeps the name
 > even though the tool it steers is now called `structural_edit`.
 
 **Override behavior** (set in `.env` if you want to tune):
 
 | Env var | Default | Effect |
 |---|---|---|
-| `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | Override path |
+| `ATLAS_CONTROL_VECTOR` | (none: steering is off) | Path of the vector to apply, for example `/models/ast_edit_steering.gguf` |
 | `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | Conservative. Bump to 1.0–1.5 if the bias is too subtle, drop toward 0.2 if non-tool tasks degrade. |
 | `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (all layers) | Pass two integers, e.g. `"24 30"`, to scope to a layer band. Narrower = safer but weaker. |
 | `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | Set to `1` to apply a vector even when its `.model` sidecar marker is missing or doesn't match the selected model. Only for vectors you built yourself and know match. |
 
-**If the local build fails** (e.g. cvector-generator missing in an
-older `atlas-llama` image, GPU OOM, network hiccup pulling the
-runtime), the install completes with a warning and ATLAS runs without
-steering; it does not apply a vector built for another model. `atlas
-doctor` flags the gap as `warn`, not `fail`.
-
-To skip the build entirely, set `ATLAS_BOOTSTRAP_SKIP_ASA=1` before
-running the installer.
-
-To rebuild manually (re-curated pairs, different `--method`, different
-base model), see
+For the scripts that make the contrast pairs and the prompt files, see
 [`services/geometric-lens/asa_calibration/README.md`](../../services/geometric-lens/asa_calibration/README.md).
 
 ---

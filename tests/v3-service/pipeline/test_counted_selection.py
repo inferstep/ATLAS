@@ -1,7 +1,7 @@
 """Which candidate a counted request delivers when its candidates differ.
 
 A counted request is a V3 request with first_reply or turn. V3 counts its
-model calls and does not call the lens. A hard first reply and a candidates
+model calls. A hard first reply and a candidates
 turn get 3 candidates. The selection removes each candidate that fails the
 parse check ("not checked" is no failure) and takes the lowest index, the
 order of creation.

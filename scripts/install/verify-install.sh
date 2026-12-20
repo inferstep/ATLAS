@@ -134,23 +134,6 @@ check_llm_inference() {
     fi
 }
 
-# Full E2E test — drive an actual agent turn through atlas-proxy.
-# Replaces the legacy api-portal user-registration probe (api-portal was
-# removed; no auth surface anymore — the proxy is the entry point).
-check_e2e() {
-    local response
-    response=$(curl -sf --max-time 30 \
-        -X POST "http://localhost:${ATLAS_PROXY_NODEPORT}/v1/agent" \
-        -H "Content-Type: application/json" \
-        -d '{"message":"echo hello","mode":"yolo","session_id":"verify-install"}' 2>/dev/null || echo "")
-
-    if [[ -n "$response" ]] && echo "$response" | grep -q "data:"; then
-        check_pass "atlas-proxy /v1/agent reachable + streaming SSE"
-    else
-        check_warn "atlas-proxy /v1/agent did not return an SSE stream (may need manual test)"
-    fi
-}
-
 main() {
     echo "=========================================="
     echo "  ATLAS Installation Verifier"
@@ -223,24 +206,19 @@ main() {
     echo "Pod Status:"
     check_pod "llama-server"
     check_pod "geometric-lens"
-    check_pod "atlas-proxy"
     check_pod "v3-service"
-    check_pod "sandbox"
 
     # Service health endpoints - using NodePort values from config
     echo ""
     echo "Service Health:"
     check_service "llama-server"   "http://localhost:${ATLAS_LLAMA_NODEPORT}/health"  "$ATLAS_HEALTH_CHECK_TIMEOUT"
     check_service "geometric-lens" "http://localhost:${ATLAS_LENS_NODEPORT}/health"   "$ATLAS_HEALTH_CHECK_TIMEOUT"
-    check_service "atlas-proxy"    "http://localhost:${ATLAS_PROXY_NODEPORT}/health"  "$ATLAS_HEALTH_CHECK_TIMEOUT"
     check_service "v3-service"     "http://localhost:${ATLAS_V3_NODEPORT}/health"     "$ATLAS_HEALTH_CHECK_TIMEOUT"
-    check_service "sandbox"        "http://localhost:${ATLAS_SANDBOX_NODEPORT}/health" "$ATLAS_HEALTH_CHECK_TIMEOUT"
 
     # Functional checks
     echo ""
     echo "Functional Tests:"
     check_llm_inference
-    check_e2e
 
     # Summary
     echo ""

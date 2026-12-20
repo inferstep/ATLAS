@@ -7,7 +7,7 @@ from atlas import config_schema as cs
 
 def test_valid_config_passes():
     env = {"ATLAS_CTX_SIZE": "131072", "ATLAS_BACKEND": "cuda",
-           "ATLAS_TRUST_MODE": "trusted", "ATLAS_KEEP_LLAMA_WARM": "1",
+           "ATLAS_LOG_FORMAT": "json", "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": "1",
            "ATLAS_PROXY_PORT": "8090"}
     r = cs.validate(env)
     assert not r["errors"], r["errors"]
@@ -18,9 +18,9 @@ def test_type_range_enum_errors():
         "ATLAS_CTX_SIZE": "notanint",       # type
         "ATLAS_PARALLEL_SLOTS": "999",      # range (max 64)
         "ATLAS_BACKEND": "quantum",         # enum
-        "ATLAS_TRUST_MODE": "sorta",        # enum
+        "ATLAS_LOG_FORMAT": "sorta",        # enum
         "ATLAS_PROXY_PORT": "99999",        # port range
-        "ATLAS_KEEP_LLAMA_WARM": "maybe",   # bool
+        "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": "maybe",  # bool
     }
     errs = cs.validate(env)["errors"]
     assert len(errs) == 6, errs
@@ -35,6 +35,19 @@ def test_unknown_key_warns():
 def test_deprecated_key_warns_not_errors():
     r = cs.validate({"ATLAS_ENABLE_TRAINING": "1"})
     assert any("deprecated" in w for w in r["warnings"])
+    assert not r["errors"]
+
+
+def test_the_removed_sandbox_network_key_gives_a_deprecation_message_and_no_error():
+    result = cs.validate({"ATLAS_SANDBOX_NET_INTERNAL": "true"})
+    assert result["warnings"] == [
+        "ATLAS_SANDBOX_NET_INTERNAL: deprecated — removed with the 3.x services (#1146)"]
+    assert result["errors"] == []
+
+
+def test_a_key_of_the_removed_3x_services_warns_deprecated_not_unknown():
+    r = cs.validate({"ATLAS_SANDBOX_PORT": "30820"})
+    assert r["warnings"] == ["ATLAS_SANDBOX_PORT: deprecated — removed with the 3.x services (#1146)"]
     assert not r["errors"]
 
 
@@ -56,14 +69,14 @@ def test_migrate_drops_deprecated_and_stamps_version():
 
 
 def test_env_example_keys_are_in_schema():
-    """Every ATLAS_* key documented in .env.example must be known to the
-    schema (else it'd falsely warn 'unknown')."""
+    """Every ATLAS_* key documented in .env.example must be a live key of the
+    schema (else it'd warn 'unknown' or 'deprecated')."""
     import re
     from pathlib import Path
     repo = Path(__file__).resolve().parents[2]
     text = (repo / ".env.example").read_text()
     keys = set(re.findall(r"ATLAS_[A-Z0-9_]+", text))
-    unknown = sorted(k for k in keys if k not in cs.SCHEMA)
+    unknown = sorted(k for k in keys if k not in cs.SCHEMA or cs.SCHEMA[k].deprecated)
     assert not unknown, f"keys in .env.example missing from schema: {unknown}"
 
 
@@ -125,46 +138,27 @@ def test_migrate_rewrites_a_stale_stamp_and_ends_every_line(tmp_path):
     assert p.read_text() == "# c\nATLAS_CONFIG_SCHEMA_VERSION=1\nATLAS_CTX_SIZE=131072\n"
 
 
-def test_float_fields_validate_range_and_type():
-    """Repetition-sampling knobs are floats; the schema gained a float kind
-    for them rather than demoting them to unvalidated strings."""
-    ok = cs.validate({"ATLAS_DRY_MULTIPLIER": "0.8", "ATLAS_REPEAT_PENALTY": "1.15"})
-    assert ok["errors"] == [], ok["errors"]
-
-    bad_type = cs.validate({"ATLAS_DRY_MULTIPLIER": "aggressive"})
-    assert any("expected a number" in e for e in bad_type["errors"])
-
-    # repeat_penalty below 0.5 would boost repetition instead of damping it.
-    out_of_range = cs.validate({"ATLAS_REPEAT_PENALTY": "0.1"})
-    assert any("below minimum" in e for e in out_of_range["errors"])
-
+def test_float_fields_validate_range_and_type(monkeypatch):
+    """No live float field has a range now, so the test adds one."""
+    monkeypatch.setitem(cs.SCHEMA, "ATLAS_TEST_FLOAT", cs.Field("float", min=0.5, max=2))
+    assert cs.validate({"ATLAS_TEST_FLOAT": "1.15"})["errors"] == []
     # Integers are valid floats — 1 must be accepted for a float field.
-    assert cs.validate({"ATLAS_DRY_BASE": "2"})["errors"] == []
+    assert cs.validate({"ATLAS_TEST_FLOAT": "2"})["errors"] == []
+    assert cs.validate({"ATLAS_TEST_FLOAT": "aggressive"})["errors"] == ["ATLAS_TEST_FLOAT='aggressive': expected a number"]
+    assert cs.validate({"ATLAS_TEST_FLOAT": "0.1"})["errors"] == ["ATLAS_TEST_FLOAT=0.1: below minimum 0.5"]
+    assert cs.validate({"ATLAS_TEST_FLOAT": "2.5"})["errors"] == ["ATLAS_TEST_FLOAT=2.5: above maximum 2"]
 
 
 @pytest.mark.parametrize("key, value, errors", [
-    pytest.param("ATLAS_KEEP_LLAMA_WARM", "TRUE", [], id="a-boolean-in-capitals"),
+    pytest.param("ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED", "TRUE", [], id="a-boolean-in-capitals"),
     pytest.param("ATLAS_PROXY_PORT", "65535", [], id="the-highest-port"),
     pytest.param("ATLAS_PROXY_PORT", "0", ["ATLAS_PROXY_PORT=0: below minimum 1"], id="port-0"),
     pytest.param("ATLAS_CTX_SIZE", "512", [], id="an-integer-at-its-minimum"),
     pytest.param("ATLAS_CTX_SIZE", "511", ["ATLAS_CTX_SIZE=511: below minimum 512"], id="an-integer-below-its-minimum"),
-    pytest.param("ATLAS_REPEAT_PENALTY", "0.5", [], id="a-number-at-its-minimum"),
-    pytest.param("ATLAS_REPEAT_PENALTY", "2", [], id="a-number-at-its-maximum"),
-    pytest.param("ATLAS_REPEAT_PENALTY", "2.5", ["ATLAS_REPEAT_PENALTY=2.5: above maximum 2"],
-                 id="a-number-above-its-maximum"),
+    pytest.param("ATLAS_CONTROL_VECTOR_SCALE", "0.5", [], id="a-number"),
 ])
 def test_each_kind_takes_its_values_and_refuses_the_rest(key, value, errors):
     assert cs.validate({key: value})["errors"] == errors
-
-
-def test_repetition_sampling_keys_are_known():
-    """These reach llama-server through docker-compose; an unknown-key
-    warning here would mean the .env passthrough is unvalidated."""
-    for key in (
-        "ATLAS_DRY_MULTIPLIER", "ATLAS_DRY_BASE", "ATLAS_DRY_ALLOWED_LENGTH",
-        "ATLAS_DRY_PENALTY_LAST_N", "ATLAS_REPEAT_PENALTY", "ATLAS_REPEAT_LAST_N",
-    ):
-        assert key in cs.SCHEMA, f"{key} missing from SCHEMA"
 
 
 @pytest.mark.parametrize("value", ["1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", ""])

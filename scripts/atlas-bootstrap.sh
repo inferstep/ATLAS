@@ -15,7 +15,7 @@
 #   4. RHEL-family: enables EPEL, warns about nouveau. (Firewalld ports are
 #      opt-in via ATLAS_BOOTSTRAP_OPEN_FIREWALL=1 — services bind loopback.)
 #   5. Copies .env.example to .env if missing, and writes the service token.
-#   6. Downloads model GGUFs and Lens weights from HuggingFace.
+#   6. Downloads the model GGUF from HuggingFace.
 #   7. `docker compose up -d` and waits for all services healthy.
 #      (ROCm hosts: brings up with -f deploy/compose/docker-compose.rocm.yml override.)
 #   8. Prints a green "ATLAS ready" banner and the next-step command.
@@ -37,7 +37,6 @@
 #   ATLAS_BOOTSTRAP_SKIP_GPU=1        skip GPU runtime install (NVIDIA toolkit or ROCm setup)
 #   ATLAS_BOOTSTRAP_SKIP_MODELS=1     skip model download
 #   ATLAS_BOOTSTRAP_SKIP_COMPOSE=1    skip `docker compose up`
-#   ATLAS_BOOTSTRAP_SKIP_ASA=1        skip ASA steering-vector build (BiasBusters #4 — optional, ~5 min)
 #   ATLAS_BOOTSTRAP_OPEN_FIREWALL=1   open service ports in firewalld (default: off —
 #                                     compose publishes on 127.0.0.1 only, so no
 #                                     firewall change is needed for local use)
@@ -966,12 +965,12 @@ configure_rhel_extras() {
     if [[ "${ATLAS_BOOTSTRAP_OPEN_FIREWALL:-0}" != "1" ]]; then
         log_skip "firewall unchanged (services bind 127.0.0.1; set ATLAS_BOOTSTRAP_OPEN_FIREWALL=1 to open ports)"
     elif systemctl is-active --quiet firewalld 2>/dev/null; then
-        log_info "firewalld is active — opening ATLAS ports (8090, 8099, 8070, 30820)…"
-        for port in 8090 8099 8070 30820; do
+        log_info "firewalld is active — opening ATLAS ports (8090, 8099, 8070)…"
+        for port in 8090 8099 8070; do
             $SUDO firewall-cmd --permanent --add-port=${port}/tcp >/dev/null 2>&1 || true
         done
         $SUDO firewall-cmd --reload >/dev/null 2>&1 || true
-        log_ok "firewalld ports opened (atlas-proxy/lens/v3/sandbox)"
+        log_ok "firewalld ports opened (atlas-endpoint/lens/v3)"
     else
         log_skip "firewalld not active — no ports to open"
     fi
@@ -1186,8 +1185,6 @@ main() {
     start_compose
     echo
     wait_for_healthy || die "Service health check failed."
-    echo
-    build_asa_steering_vector
     echo
     run_doctor
 

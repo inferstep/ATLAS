@@ -86,7 +86,7 @@ func TestClassifyAgentTierGreetingsAndQuestionsAreConversational(t *testing.T) {
 	}
 	for _, msg := range []string{
 		"why does the game store direction as a string",
-		"what does the lens actually score here",
+		"what does the verifier actually score here",
 		"is the sandbox mounted read-only?",
 	} {
 		if got := ClassifyAgentTier(msg); got != Tier0Conversational {
@@ -230,7 +230,7 @@ func TestAQuestionMarkEndsAClauseOnlyWhereItCan(t *testing.T) {
 func TestQuestionsStillClassifyAsQuestions(t *testing.T) {
 	for _, msg := range []string{
 		"why does the game store direction as a string",
-		"what does the lens actually score here",
+		"what does the verifier actually score here",
 		"what's the difference between run_command and run_background",
 		"is the sandbox mounted read-only?",
 		"When does the cache expire",

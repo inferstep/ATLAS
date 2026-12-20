@@ -30,15 +30,15 @@
 
 ## 🌎 What is ATLAS?
 
-**ATLAS is a local coding agent that brings frontier-style reasoning and verification to compact open models.** It puts more intelligence in the system around the model (planning, candidate generation, quality scoring, sandboxed testing, and repair) so smaller models can tackle real software work entirely on your own hardware, without a hosted API or per-token fees.
+**ATLAS is a local endpoint for coding clients that brings frontier-style reasoning and verification to compact open models.** It puts more intelligence in the system around the model (planning, candidate generation, quality scoring, and repair) so smaller models can tackle real software work entirely on your own hardware, without a hosted API or per-token fees.
 
 ## 💡 Why ATLAS?
 
 * **Get more from smaller models.** ATLAS adds planning, candidate selection, verification, and repair around the model instead of depending on a single generation.
-* **Verify before accepting.** Generated code can be compiled, tested, and corrected inside an isolated execution environment.
+* **Verify before accepting.** The endpoint checks each tool call of the model against the tool of the client, and it repairs an invalid call. The coding client runs the code and the tests.
 * **Spend compute where it matters.** Straightforward edits take a shorter path, while harder tasks receive more candidates, reasoning, and validation.
-* **Run your own model.** Use a compatible GGUF model on NVIDIA, AMD, Apple Silicon, Vulkan, or CPU-supported hardware. A model needs a lens bundle; `atlas lens build` makes one for a model that has none.
-* **Keep control local.** ATLAS does not intentionally upload your repository or prompts to a hosted model or ATLAS-operated service. Sandbox commands have outbound network access by default; set `ATLAS_SANDBOX_NET_INTERNAL=true` to disable it.
+* **Run your own model.** Use a compatible GGUF model on NVIDIA, AMD, Apple Silicon, Vulkan, or CPU-supported hardware.
+* **Keep control local.** ATLAS does not intentionally upload your repository or prompts to a hosted model or ATLAS-operated service. ATLAS runs no code of the model: the coding client runs the commands, with the network access that the client gives.
 * **Own the full stack.** ATLAS is open source and self-hosted. It requires no hosted model or third-party model-provider API key; a local per-installation service token authenticates ATLAS services.
 
 ---
@@ -71,30 +71,25 @@
    - [Live pipeline view](docs/reference/CLI.md#panes) - watch the stages of the endpoint stream in a pane
    - [Slash commands](docs/reference/CLI.md#slash-commands) - `/hide`, `/show`, `/copy`, and `/demo` for one raw model request
 
-2. **[atlas-proxy](docs/reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - Go agent loop that orchestrates the system.
-   - [Tool-call routing](docs/reference/ARCHITECTURE.md#tools) - classifies file operations by complexity tier
-   - [Grammar enforcement](docs/reference/ARCHITECTURE.md#grammar-enforcement) - GBNF schemas strongly steer output toward the expected JSON shapes, with proxy-side recovery for malformed or truncated output
-   - [BiasBusters](docs/reference/ARCHITECTURE.md#tool-selection-bias-mitigations) - four composed mitigations (descriptions, grammar bans, system notes, ASA steering) that push the model toward `structural_edit` for structural code edits
-   - [Safety limits](docs/reference/ARCHITECTURE.md#safety-limits) - turn caps, token budgets, timeouts
+2. **[atlas-endpoint](docs/guides/USE_WITH_A_CLIENT.md)** - Go server with the OpenAI Chat Completions interface between a coding client and the local model. The client owns the tools and the workspace. `atlas serve` starts it and prints the connection data.
+   - [Tool-call checks](docs/adr/0025-the-proxy-checks-tool-arguments-with-jsonschema.md) - checks the arguments of each tool call against the schema of the client's tool, and repairs an invalid call
+   - Context masking - fits a request that is too long into the context window of the engine
+   - Session slots - each session keeps an engine slot of its own
+   - Release 3.x also ran atlas-proxy, a Go agent loop, and a sandbox that ran the code of the model. Release 4.0 removes them ([ADR 0015](docs/adr/0015-the-agent-loop-is-deleted.md), [ADR 0026](docs/adr/0026-atlas-runs-no-code-of-the-model.md)).
 
-3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - multi-phase code generation; turns a single prompt into a verified candidate.
+3. **[V3 Pipeline](docs/reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - multi-phase code generation; turns a single prompt into a verified candidate. The endpoint uses it only when `ATLAS_CANDIDATES=true`.
    - [PlanSearch](docs/reference/ARCHITECTURE.md#pipeline-flow) - constraint-driven structured planning
    - [DivSampling](docs/reference/ARCHITECTURE.md#pipeline-flow) - diverse candidates across temperature and strategy
    - [Budget tiers](docs/reference/ARCHITECTURE.md#pipeline-flow) - the allocator picks a compute tier per task; the tier sets how many candidates are generated, and the prompt and token budget for each
-   - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs failing candidates from the sandbox's error output
-   - [Refinement Loops](docs/reference/ARCHITECTURE.md#pipeline-flow) - sandbox verify and correct, then repeat
+   - [PR-CoT Repair](docs/reference/ARCHITECTURE.md#pipeline-flow) - repairs failing candidates from the error output of a check
+   - [Refinement Loops](docs/reference/ARCHITECTURE.md#pipeline-flow) - check and correct, then repeat
 
-4. **[Geometric Lens](docs/reference/ARCHITECTURE.md#5-geometric-lens)** - energy-based scoring over the model's own embeddings, no external oracle. ([What is a "Geometric Lens"?](docs/reference/ARCHITECTURE.md#why-geometric-lens))
+4. **[Geometric Lens](docs/reference/ARCHITECTURE.md#5-geometric-lens)** - energy-based scoring over the model's own embeddings, no external oracle. ([What is a "Geometric Lens"?](docs/reference/ARCHITECTURE.md#why-geometric-lens)) Optional: it starts only with the Compose profile `lens`, and the endpoint does not use it.
    - [C(x) Cost Field](docs/reference/ARCHITECTURE.md#scoring-models) - model-hidden-dim→512→128→1 MLP that scores candidate quality
    - [G(x) Quality Prediction](docs/reference/ARCHITECTURE.md#scoring-models) - XGBoost ensemble whose score helps set how many candidates are generated; selection itself takes the lowest C(x)
    - [Per-step scoring](docs/reference/API.md#geometric-lens-port-8099) - per-token C(x)/G(x) scoring of writes; per-model thresholds drive interventions only when the model's bundle is calibrated
 
-5. **[Sandbox](docs/reference/ARCHITECTURE.md#6-sandbox)** - isolated execution for build verification.
-   - Multi-language execution: Python, Rust, Go, C, Shell, others. Rust, Go and C run as commands in the project; V3 checks their syntax, and the sandbox's `/execute` route compiles them but cannot run them yet ([#163](https://github.com/inferstep/ATLAS/issues/163))
-   - Compilation and linting before scoring
-   - Runs both generated and existing test suites
-
-6. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
+5. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
    - GPU-accelerated quantized inference (Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal (macOS hybrid), and Vulkan; Intel SYCL on the roadmap
    - Grammar-constrained decoding at the token level
    - Self-embeddings, so the lens doesn't need a second model

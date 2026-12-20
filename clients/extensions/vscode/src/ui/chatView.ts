@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { AtlasClient } from '../client/atlasClient';
 import type {
-	AgentLensInterventionEventData,
 	DoneEventData,
 	ErrorEventData,
 	LlmPromptProgressEventData,
@@ -348,7 +347,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			case 'v3_phase':
 			case 'v3_sandbox':
 			case 'v3_repair':
-			// The long V3 stages (services/proxy/internal/app/tools.go v3StageToEvent) share the same
+			// The long V3 stages (v3StageToEvent in tools.go of the 3.x proxy) share the same
 			// {stage, detail} shape — without these the progress line goes
 			// stale exactly where V3 is slowest.
 			case 'v3_plansearch':
@@ -359,12 +358,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			case 'v3_plan':
 				this.onV3Stage(data as V3StageEventData);
 				break;
-			case 'v3_lens_veto':
 			case 'v3_structural_veto':
-				this.onV3Veto(type, data as V3StageEventData);
-				break;
-			case 'agent_lens_intervention':
-				this.onLensIntervention(data as AgentLensInterventionEventData);
+				this.onV3Veto(data as V3StageEventData);
 				break;
 			case 'error':
 				this.onStreamError(data as ErrorEventData);
@@ -372,21 +367,19 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			case 'done':
 				// The run's outcome (status and reason) and, on a tool-shaped
 				// turn, the model's final answer, which arrives ONLY in this
-				// summary (services/proxy/internal/app/loop_turn.go). Posted even with no summary: whether
+				// summary (loop_turn.go of the 3.x proxy). Posted even with no summary: whether
 				// the run completed, stopped or failed is the point (#236).
 				this.post({ type: 'doneSummary', ...doneOutcome(data as DoneEventData) });
 				break;
 			// High-volume / TUI-internal streams the panel deliberately drops:
 			// llm_token duplicates the JSON tool-call content, v3 token streams
-			// churn the DOM for no user signal, agent_lens_score fires per write,
-			// turn_start is loop bookkeeping.
+			// churn the DOM for no user signal, turn_start is loop bookkeeping.
 			case 'turn_start':
 			case 'llm_token':
 			case 'v3_token':
 			case 'v3_llm_start':
 			case 'v3_llm_end':
 			case 'v3_reasoning_token':
-			case 'agent_lens_score':
 				break;
 			default:
 				// Forward compatibility: unknown event types are logged, never fatal.
@@ -462,7 +455,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		// path renders NO row to avoid duplicating this event).
 		this.permissions.handleDenied(payload.tool);
 		// The proxy answers a denial with permission_denied and then a
-		// tool_result whose success is false (services/proxy/internal/app/loop_checks.go), so that
+		// tool_result whose success is false (loop_checks.go of the 3.x proxy), so that
 		// result consumes the snapshot, the pre-op state and the chip,
 		// as for any failed call. A stream that ends before it leaves
 		// nothing behind: the turn's end clears all three.
@@ -506,13 +499,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private onV3Veto(type: string, payload: V3StageEventData): void {
-		const why = type === 'v3_lens_veto' ? 'lens quality veto' : 'unresolved-call veto';
-		this.post({ type: 'badge', text: `Candidate rejected (${why})${payload?.detail ? `: ${payload.detail}` : ''}` });
-	}
-
-	private onLensIntervention(payload: AgentLensInterventionEventData): void {
-		this.post({ type: 'badge', text: `Lens intervention: ${payload?.reason || 'corrective queued'}` });
+	private onV3Veto(payload: V3StageEventData): void {
+		this.post({ type: 'badge', text: `Candidate rejected (unresolved-call veto)${payload?.detail ? `: ${payload.detail}` : ''}` });
 	}
 
 	private onStreamError(payload: ErrorEventData): void {

@@ -86,7 +86,7 @@ earning maintainer trust, so every rung also has hard technical limits.
   `staging` or `main` needs. The security- and
   release-critical paths stay with the lead even when subsystems gain
   owners: `.github/workflows/`, `scripts/`, `services/sandbox/`, `.github/SECURITY.md`,
-  `docs/project/RELEASE.md`, `docs/project/PUBLISHING.md` and
+  `docs/project/RELEASE.md` and
   `atlas/commands/model_registry.py` (see
   [CODEOWNERS](CODEOWNERS)).
 - Only keys in `.github/allowed_signers` make valid release tags. The

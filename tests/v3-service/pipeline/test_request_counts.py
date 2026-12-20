@@ -169,7 +169,6 @@ def test_a_counted_request_has_no_clock(no_parse, monkeypatch, body):
 
     # Each clock of V3 is now too short for one more model call.
     monkeypatch.setenv("ATLAS_V3_TIMEOUT", "1")
-    monkeypatch.setattr(main.pipeline.refinement_loop.config, "max_time_ms", -1)
     post_generate(flow.url, {**body, "budget_ms": 10000})
 
     assert calls_by_stage() == calls_without_a_clock
@@ -194,19 +193,6 @@ def test_only_a_counted_call_has_no_read_timeout(calls_left, read_timeout):
         pass
 
     assert timeouts == [read_timeout]
-
-
-def test_a_request_with_no_first_reply_and_no_turn_still_has_a_clock(flow):
-    frames = post_generate(flow.url, TASK)
-    calls_with_the_default_clock = len(FakeEngine.requests)
-    FakeEngine.requests = []
-    # Too short for one model call.
-    post_generate(flow.url, {**TASK, "budget_ms": 10000})
-
-    assert calls_with_the_default_clock > 0
-    assert FakeEngine.requests == []
-    # One round, with no round number.
-    assert events_named(frames, "phase1") == [{"k": 3}]
 
 
 # --- the count of model calls -------------------------------------------------

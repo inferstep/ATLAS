@@ -6,8 +6,8 @@ Exposes the full V3 pipeline (PlanSearch, DivSampling, BudgetForcing,
 PR-CoT, RefinementLoop, etc.) as an HTTP service that the Go proxy can
 call for T2/T3 tasks.
 
-Test cases are generated via SelfTestGen since we don't have benchmark
-ground truth. The sandbox runs syntax/runtime checks on all candidates.
+The service runs no code of a candidate: its one check of a candidate is
+the parse check of parse_check.py.
 
 Streams progress events back as SSE for real-time feedback.
 
@@ -70,7 +70,6 @@ from pipeline import V3PipelineService, _build_problem_from_request
 from run_steps import START_LIMITS
 from stage_telemetry import stage_switches
 from planning import generate_plan
-from scoring import LensUnavailable
 from symbols import (structural_edit, structural_score, build_project_symbols,
                      symbol_index, cyclomatic_complexity, embedded_script_check,
                      embedded_region_outline, orphaned_new_symbols,
@@ -80,18 +79,14 @@ from symbols import (structural_edit, structural_score, build_project_symbols,
 # __all__ below states that so linters stop reading them as dead imports —
 # deleting any of them breaks the suite, which is the failure this guards.
 from candidate_records import _candidate_by_index
-from candidate_cases import _make_self_test
 from planning import _score_plan, _known_files
-from scoring import (verify_build_command, smoke_compile_check,
-                     score_candidate_per_step, _project_relative_path)
 from symbols import _ast_selector_to_query
 
 __all__ = [
     # Re-exported for tests that reach them via `import main`.
-    "_candidate_by_index", "_make_self_test", "_score_plan",
+    "_candidate_by_index", "_score_plan",
     "_known_files",
-    "verify_build_command", "smoke_compile_check", "score_candidate_per_step",
-    "_project_relative_path", "_ast_selector_to_query",
+    "_ast_selector_to_query",
     "_symbol_index_for_python_source", "_STRUCTURAL_EDIT_AVAILABLE",
     "_EMBEDDED_SCRIPT_AVAILABLE",
     # The service surface itself.
@@ -241,24 +236,6 @@ def json_object(raw: bytes) -> dict:
     if not isinstance(body, dict):
         raise ValueError("the body is not a JSON object")
     return body
-
-
-def _positive_budget_ms(value):
-    """The caller's cap in ms, or None when absent or unusable.
-
-    A bool is not a number here, and a non-positive or non-finite value is
-    not a cap: the run then keeps its ATLAS_V3_TIMEOUT behaviour.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if isinstance(value, float) and math.isnan(value):
-        return None
-    if value in (float("inf"), float("-inf")) or value <= 0:
-        return None
-    try:
-        return float(value)
-    except OverflowError:  # a JSON whole number beyond the float range is not a cap
-        return None
 
 
 FIRST_REPLY_KEYS = ("code", "gates_passed", "score", "deliver_threshold")
@@ -445,41 +422,33 @@ class V3Handler(BaseHTTPRequestHandler):
 
         Request format (V3GenerateRequest):
             file_path: str          — target file path
-            baseline_code: str      — the incumbent: the caller's own content.
-                                      Prose in the problem statement, and also
-                                      a real candidate with its exact bytes:
-                                      checked, scored and ranked with the
-                                      generated ones, and every replacement
-                                      must keep its top-level names (#259)
+            baseline_code: str      — the caller's own content. Prose in
+                                      the problem statement, and no
+                                      candidate. Every replacement must keep
+                                      its top-level names (#259)
             project_context: dict   — other files in project {path: content}
             framework: str          — detected framework
             build_command: str      — build verification command
             constraints: list[str]  — extracted requirements
             tier: int               — 2 or 3
             working_dir: str        — project root
-            budget_ms: int          — optional; the wall-clock cap the
-                                      caller applies to this call. The run
-                                      plans against it instead of
-                                      ATLAS_V3_TIMEOUT when it is positive
             stages: dict            — optional; stage name to true (on) or
                                       false (off). See stage_switches.
             first_reply: dict       — optional; the model's own reply and its
                                       gate result. See check_first_reply.
             turn, limits: dict      — optional; see check_turn and check_limits.
 
+        A request needs first_reply or turn. A request with neither gets
+        HTTP 400.
+
         Response format (V3GenerateResponse):
             code: str               — winning candidate
             passed: bool            — whether a candidate is returned: it passed
-                                      V3's own check (which may be a compile or
-                                      an input-less run), or, when none did, it
-                                      was picked by agreement; phase_solved says
-                                      which. Not proof the task is done; the
-                                      evidence envelope says what was shown.
+                                      V3's own check, the parse check. Not proof
+                                      the task is done; the evidence envelope
+                                      says what was shown.
             phase_solved: str       — how it was chosen: probe, phase1, pr_cot,
-                                      refinement or budget after a check it
-                                      passed, consensus by agreement alone,
-                                      incumbent when the caller's own bytes
-                                      held (code is then those bytes),
+                                      refinement or budget after a check it passed,
                                       first_reply when it left on the first-reply exit,
                                       no_replacement when only the old file passed (code "")
             candidates_tested: int
@@ -500,7 +469,6 @@ class V3Handler(BaseHTTPRequestHandler):
         user_message = body.get("user_message", "")
         tier = body.get("tier", 2)
         working_dir = body.get("working_dir", "")
-        budget_ms = _positive_budget_ms(body.get("budget_ms"))
 
         problem, files = self._pipeline_inputs(file_path, baseline_code, project_context, framework,
                                                build_command, constraints, user_message, tier)
@@ -523,19 +491,14 @@ class V3Handler(BaseHTTPRequestHandler):
                 file_path=file_path,  # PC-048: language-aware smoke check
                 build_command=build_command,
                 working_dir=working_dir or "/workspace",
-                # The incumbent's exact request bytes, before
-                # _build_problem_from_request wrapped them in prose: the
-                # pipeline checks and ranks these bytes as a candidate.
+                # The exact request bytes of the caller's file, before
+                # _build_problem_from_request wrapped them in prose.
                 baseline_code=baseline_code,
-                budget_ms=budget_ms,
                 stages=body.get("stages"),
                 first_reply=body.get("first_reply"), turn=body.get("turn"), limits=body.get("limits"),
             )
         except (adapters.ClientDisconnected, adapters.Cancelled) as e:
             print(f"[generate] pipeline aborted: {e}", flush=True)
-            return
-        except LensUnavailable as e:
-            self._write_lens_unavailable(e)
             return
         finally:
             _release_scope(scope, stop_watch, watcher, "generate")
@@ -576,6 +539,9 @@ class V3Handler(BaseHTTPRequestHandler):
             check_limits(body)
         except (TypeError, ValueError) as e:
             self._json_response(400, {"error": f"invalid limits: {e}"})
+            return None
+        if "first_reply" not in body and "turn" not in body:
+            self._json_response(400, {"error": "first_reply or turn required"})
             return None
         return body
 
@@ -628,18 +594,6 @@ class V3Handler(BaseHTTPRequestHandler):
                 print(f"  [SSE ERROR] {e}", flush=True)
 
         return emit_progress
-
-    def _write_lens_unavailable(self, e):
-        """The result when the lens cannot score: no code, and the reason."""
-        # The lens is required: the run stops, and the caller is told why
-        # in the result it is waiting for. No code is sent, not even the
-        # baseline, so nothing can read this as a finished generation.
-        print(f"[generate] stopped: the lens cannot score ({e.reason})", flush=True)
-        self._write_result({
-            "code": "", "passed": False, "phase_solved": "lens_unavailable",
-            "candidates_tested": 0, "winning_score": 0.0,
-            "lens_unavailable": e.reason,
-        })
 
     def _write_generate_result(self, result, baseline_code):
         """The final result of /v3/generate: the baseline when the run gave no
@@ -826,7 +780,7 @@ class V3Handler(BaseHTTPRequestHandler):
 
         Stateless transform — caller (the proxy) reads the file, sends content
         in, gets new content out. v3-service does no file IO; proxy writes
-        after lens-scoring, matching write_file's flow so PC-207 lens-veto
+        after its own checks, matching write_file's flow, so the proxy
         can still reject stub-shaped replacements.
         """
         content_len = self.body_length
@@ -845,8 +799,7 @@ class V3Handler(BaseHTTPRequestHandler):
             return
 
         result = structural_edit(path, source_text, selector, content)
-        # Log per-call signal — matches the verbose-logging pattern we added
-        # to score_candidate_per_step. Lets `docker logs atlas-v3-service-1`
+        # Log per-call signal. Lets `docker logs atlas-v3-service-1`
         # answer "what did the model ask structural_edit to do" without SSE capture.
         if result.get("success"):
             print(
@@ -971,7 +924,7 @@ class V3Handler(BaseHTTPRequestHandler):
         Response: {"ok": bool, "findings": [{line, column, kind, where,
                                             message, hint, text}]}
 
-        Covers what the sandbox's /syntax-check is
+        Covers what a parse of the file is
         blind to: a `<script>` block inside an .html/.jinja file, and — the
         2026-08-01 dogfooding case — inside a Python string literal handed to
         render_template_string. A stray `)` in that JavaScript leaves the
@@ -1233,8 +1186,6 @@ if __name__ == "__main__":
     _install_logging("v3-service")
     print(f"ATLAS V3 Pipeline Service starting on :{PORT}")
     print(f"  Inference:     {adapters.INFERENCE_URL}")
-    print(f"  Geometric Lens: {adapters.LENS_URL}")
-    print(f"  Sandbox: {adapters.SANDBOX_URL}")
 
     # ThreadingHTTPServer: a long pipeline call must not starve /health and
     # the /internal/* endpoints. Shared state is thread-safe by construction:

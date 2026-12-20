@@ -202,7 +202,7 @@ def test_a_result_file_that_cannot_be_read_is_not_a_pass(counted, tmp_path, caps
 def test_a_call_that_names_no_group_is_refused(counted, capsys, arguments):
     assert counted.main(arguments) == 2
     said = capsys.readouterr().err
-    assert "give one of the groups sandbox, proxy, model" in said
+    assert "give one of the groups sandbox, model" in said
     assert "Fix: " in said
 
 
@@ -271,7 +271,7 @@ def job_of(name):
     return found[0]
 
 
-@pytest.mark.parametrize("name", ["sandbox", "proxy", "docker", "connections", "tui"])
+@pytest.mark.parametrize("name", ["sandbox", "docker", "connections", "tui"])
 def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judge(counted, name):
     group = counted.GROUPS[name]
     job = job_of(re.fullmatch(r"the job `(.+)`", group.runs_in).group(1))
@@ -284,11 +284,9 @@ def test_the_job_of_a_group_runs_its_files_and_gives_the_result_file_to_the_judg
     written = re.search(r'--junitxml="(\$RUNNER_TEMP/[\w-]+\.xml)"', command).group(1)
     judges = [step for step in runs if step["run"].strip() == f'python scripts/tests_counted.py {name} "{written}"']
     assert len(judges) == 1, "the judge reads the file that pytest wrote, in a step of its own"
-    # The judge runs whenever the tests ran: both have the same condition, and nothing lets the job go on after its red.
-    # The one condition allowed is that the change touches the reference client.
-    condition = tests[0].get("if")
-    assert condition in (None, "steps.reference.outputs.changed == 'true'")
-    assert judges[0].get("if") == condition
+    # The judge runs whenever the tests ran: neither has a condition, and nothing lets the job go on after its red.
+    assert tests[0].get("if") is None
+    assert judges[0].get("if") is None
     assert "continue-on-error" not in judges[0]
     assert job["steps"].index(judges[0]) == job["steps"].index(tests[0]) + 1
 
@@ -303,11 +301,12 @@ def test_no_file_of_the_sandbox_group_asks_the_machine_that_runs_pytest_for_a_to
                 "cannot run a language fails the test.")
 
 
-COMPOSE = 'docker compose --env-file "$RUNNER_TEMP/sandbox.env" '
+SANDBOX_COMPOSE = "tests/infrastructure/sandbox/compose.yml"
+COMPOSE = f'docker compose --env-file "$RUNNER_TEMP/sandbox.env" -f {SANDBOX_COMPOSE} '
 
 
 def sandbox_service():
-    return yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]["sandbox"]
+    return yaml.safe_load((ROOT / SANDBOX_COMPOSE).read_text(encoding="utf-8"))["services"]["sandbox"]
 
 
 def port_of_the_sandbox():
@@ -317,9 +316,9 @@ def port_of_the_sandbox():
 
 
 def test_the_sandbox_job_starts_the_service_through_the_compose_file_and_gives_none_of_its_settings_itself():
-    # The stack starts the sandbox with a read-only base, tmpfs mounts that do not allow exec, no capability and
-    # limits. A fault that shows only under those settings has to turn this job red, so the job starts the service
-    # of the compose file and sets nothing of that itself: a change of the stack's settings is then under test too.
+    # The test compose file starts the sandbox with a read-only base, tmpfs mounts that do not allow exec, no
+    # capability and limits. A fault that shows only under those settings has to turn this job red, so the job starts
+    # the service of that file and sets nothing of that itself: a change of the file's settings is then under test too.
     job = job_of("sandbox tests (containerized)")
     commands = "\n".join(step.get("run", "") for step in job["steps"])
     docker = [line.strip() for line in commands.splitlines() if line.strip().startswith("docker ")]
@@ -329,13 +328,14 @@ def test_the_sandbox_job_starts_the_service_through_the_compose_file_and_gives_n
     assert COMPOSE + "build sandbox" in docker
     assert COMPOSE + "up -d --no-deps --no-build --pull never sandbox" in docker
     # No other compose file, and no setting of the stack as a flag of the job's own.
-    for word in ("docker run", "docker build", " -f ", " --file ", "--cap-", "--read-only", "--tmpfs", "--memory", "--cpus", "--pids-limit",
+    for word in ("docker run", "docker build", " --file ", "--cap-", "--read-only", "--tmpfs", "--memory", "--cpus", "--pids-limit",
                  "--user", "--security-opt", "--publish", "--privileged", "--project-directory"):
         assert word not in commands, f"the job gives `{word}` itself"
     assert "env" not in job, "a setting of the stack that is given to the whole job"
     page = " ".join((ROOT / "docs" / "project" / "gates.md").read_text(encoding="utf-8").split())
-    assert ("starts it as the stack starts it: by the `sandbox` service of the compose file, with its read-only base, its tmpfs "
-            "mounts, its dropped capabilities and its limits. The job gives none of these itself") in page
+    assert ("holds the `sandbox` service that the 3.x stack ran, with its read-only base, its tmpfs mounts, its dropped "
+            "capabilities and its limits. The stack does not run the sandbox since #1146. The job gives none of these "
+            "settings itself") in page
 
 
 # A stand-in for `docker`. It writes each call down. A build fails as many times as the file `breaks` says, with the words
@@ -372,7 +372,7 @@ def test_a_build_of_the_sandbox_image_that_fails_is_tried_once_more(tmp_path, br
                                "CALLS": str(tmp_path / "calls"), "BREAKS": str(tmp_path / "breaks")})
     assert done.returncode == ends, done.stdout + done.stderr
     calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
-    assert calls == [f"compose --env-file {tmp_path}/sandbox.env build sandbox"] * builds
+    assert calls == [f"compose --env-file {tmp_path}/sandbox.env -f {SANDBOX_COMPOSE} build sandbox"] * builds
     assert ("The build of the sandbox image failed. It is tried once more." in done.stdout) == said
     assert done.stderr.count("tar: Unexpected EOF in archive") == breaks
 
@@ -381,14 +381,11 @@ def test_the_settings_file_of_the_sandbox_job_holds_what_an_install_gives_and_no
     job = job_of("sandbox tests (containerized)")
     commands = "\n".join(step.get("run", "") for step in job["steps"])
     names = re.findall(r'echo "(\w+)=', commands)
-    assert names == ["ATLAS_SANDBOX_UID", "ATLAS_SANDBOX_GID", "ATLAS_PROJECT_DIR", "ATLAS_SECRETS_DIR", "ATLAS_MODEL_FILE", "ATLAS_MODEL_NAME"]
-    compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert names == ["ATLAS_SANDBOX_UID", "ATLAS_SANDBOX_GID", "ATLAS_PROJECT_DIR", "ATLAS_SECRETS_DIR"]
+    # The test compose file needs no other setting: it has no `${NAME:?...}` that stops a load without one.
+    assert ":?" not in (ROOT / SANDBOX_COMPOSE).read_text(encoding="utf-8")
     service = json.dumps(sandbox_service())
-    # The two names of the model: the compose file does not load without them, and the sandbox does not read them.
-    assert set(re.findall(r"\$\{(\w+):\?", compose)) == {"ATLAS_MODEL_FILE", "ATLAS_MODEL_NAME"}
-    for name in ("ATLAS_MODEL_FILE", "ATLAS_MODEL_NAME"):
-        assert name not in service
-    # The other four are settings of the sandbox service itself: who runs it, its workspace, and where a token would lie.
+    # The four are settings of the sandbox service itself: who runs it, its workspace, and where a token would lie.
     for name in ("ATLAS_SANDBOX_UID", "ATLAS_SANDBOX_GID", "ATLAS_PROJECT_DIR", "ATLAS_SECRETS_DIR"):
         assert "${" + name + ":-" in service, name
     assert 'echo "ATLAS_SANDBOX_UID=$(id -u)"' in commands
@@ -398,7 +395,7 @@ def test_the_settings_file_of_the_sandbox_job_holds_what_an_install_gives_and_no
 def test_the_service_that_the_sandbox_job_starts_is_built_from_the_change_and_has_no_dependency():
     service = sandbox_service()
     # The compose file builds the image from the folder of the change, so the job's build is a build of this commit.
-    assert service["build"] == {"context": "./services/sandbox"}
+    assert service["build"] == {"context": "../../../services/sandbox"}
     # With a dependency the job would have to start more than the sandbox, or `--no-deps` would hide a part of the stack.
     assert "depends_on" not in service
 

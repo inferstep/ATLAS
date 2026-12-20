@@ -1,10 +1,9 @@
 """The held-out evaluation driver (scripts/eval/), on a synthetic toy suite.
 
 Nothing here comes from the held-out suite: the tasks are made up in each
-test, the model and the sandbox are fakes, and docker is never called.
+test, and docker is never called.
 """
 import json
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -14,14 +13,10 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "eval"))
 
-import atlas_arm
-import baseline_arm as B
 import driver
 import grading as G
 import report as R
 import suite as S
-from result import ArmResult
-from run_context import run_context, sandbox_network
 
 
 # --- a toy suite -----------------------------------------------------------------
@@ -234,138 +229,6 @@ def test_a_grader_that_passes_the_untouched_seed_is_named(tmp_path):
         "t01: the untouched seed graded pass (found 42)"]
 
 
-# --- the ATLAS arm ---------------------------------------------------------------
-
-@pytest.mark.parametrize("events, status, reason, turns, tokens", [
-    pytest.param([{"type": "turn_start"}, {"type": "llm_call_end", "data": {"total_tokens": 900}},
-                  {"type": "turn_start"},
-                  {"type": "done", "data": {"status": "stopped", "reason": "repeat_detector"}}],
-                 "stopped", "repeat_detector", 2, 900, id="the-sessions-own-done"),
-    pytest.param([{"type": "done", "data": {}}],
-                 "incomplete", "", 0, 0, id="a-done-without-status-is-incomplete"),
-    pytest.param([{"type": "error", "data": {"error": "stream failed: reset"}}],
-                 "no_terminal", "stream failed: reset", 0, 0, id="no-done-is-its-own-outcome"),
-])
-def test_the_atlas_arm_reports_how_the_session_ended(events, status, reason, turns, tokens):
-    r = atlas_arm.result_of(events, 12.3)
-    assert (r.status, r.reason, r.turns, r.tokens) == (status, reason, turns, tokens)
-
-
-def test_the_atlas_arm_sends_what_the_tui_sends(tmp_path):
-    task = S.load_suite(make_suite(tmp_path))[0]
-    sent = {}
-
-    class Resp:
-        def __enter__(self):
-            return iter([b'data: {"type":"done","data":{"status":"completed","reason":"x"}}\n',
-                         b"data: [DONE]\n"])
-
-        def __exit__(self, *a):
-            return False
-
-    def urlopen(req, timeout):
-        sent.update(json.loads(req.data))
-        return Resp()
-    r = atlas_arm.run_atlas(task, "http://proxy", "sub1", "sess1", 60, urlopen=urlopen)
-    assert r.status == "completed"
-    assert sent == {"message": task.prompt, "mode": "yolo", "sandbox_subdir": "sub1",
-                    "session_id": "sess1", "task_contract": {"task_mode": "work"}}
-
-
-# --- the baseline arm ------------------------------------------------------------
-
-def test_the_first_tool_object_is_found_among_prose():
-    reply = 'Sure. {"note": 1} then {"tool": "write_file", "path": "a", "content": "{x}"} done'
-    assert B.first_json_object(reply) == {"tool": "write_file", "path": "a", "content": "{x}"}
-    assert B.first_json_object("no json here") is None
-
-
-def test_paths_stay_inside_the_workspace(tmp_path):
-    ws = B.Workspace(tmp_path, "/workspace/run1")
-    assert ws.resolve("a/b.py") == (tmp_path / "a" / "b.py").resolve()
-    assert ws.resolve("/workspace/run1/c.py") == (tmp_path / "c.py").resolve()
-    assert ws.resolve("../escape.py") is None
-    assert ws.resolve("/etc/passwd") is None
-
-
-class FakeServers:
-    """The model replies from a script; the sandbox records each command."""
-
-    def __init__(self, replies):
-        self.replies, self.bodies, self.commands = list(replies), [], []
-
-    def __call__(self, url, body, timeout):
-        if url.endswith("/shell"):
-            self.commands.append(body)
-            return {"exit_code": 0, "stdout": "ok\n", "stderr": ""}
-        self.bodies.append(body)
-        reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
-            raise reply
-        return {"choices": [{"message": {"content": reply}}], "usage": {"total_tokens": 100}}
-
-
-def _run_baseline(tmp_path, replies, budget=600):
-    task = S.load_suite(make_suite(tmp_path / "s"))[0]
-    ws_dir = tmp_path / "ws"
-    ws_dir.mkdir()
-    fake = FakeServers(replies)
-    r = B.run_baseline(task, B.Workspace(ws_dir, "/workspace/run1"), "http://llama",
-                       "http://sandbox", budget, 32768, post=fake)
-    return r, fake, ws_dir
-
-
-def test_the_baseline_writes_runs_and_finishes(tmp_path):
-    r, fake, ws = _run_baseline(tmp_path, [
-        '{"tool": "write_file", "path": "answer.txt", "content": "42\\n"}',
-        '{"tool": "run_command", "command": "cat answer.txt"}',
-        '{"tool": "done", "summary": "wrote it"}'])
-    assert (r.status, r.turns, r.tokens) == ("completed", 3, 300)
-    assert (ws / "answer.txt").read_text() == "42\n"
-    assert fake.commands == [{"command": "cat answer.txt", "cwd": "/workspace/run1", "timeout": 30}]
-
-
-def test_the_baseline_samples_as_atlas_does_with_no_grammar(tmp_path):
-    _, fake, _ = _run_baseline(tmp_path, ['{"tool": "done", "summary": "."}'])
-    body = fake.bodies[0]
-    assert body["samplers"] == ["top_k"]
-    assert body["top_k"] == 1
-    assert body["max_tokens"] == 8192
-    assert body["chat_template_kwargs"] == {"enable_thinking": False}
-    assert "grammar" not in body
-    assert "response_format" not in body
-    assert body["messages"][0]["content"] == B.SYSTEM_PROMPT
-
-
-def test_a_reply_without_a_tool_object_is_answered_and_costs_a_turn(tmp_path):
-    r, fake, _ = _run_baseline(tmp_path, ["I will now think about it.", '{"tool": "done", "summary": "."}'])
-    assert r.turns == 2
-    assert fake.bodies[1]["messages"][-1]["content"] == B.NO_JSON_REPLY
-
-
-def test_the_budget_ends_the_run(tmp_path):
-    r, _, _ = _run_baseline(tmp_path, [socket.timeout("slow")])
-    assert (r.status, r.turns) == ("timed_out", 0)
-    r, _, _ = _run_baseline(tmp_path / "b", ['{"tool": "done", "summary": "."}'], budget=0)
-    assert r.status == "timed_out"
-
-
-def test_a_command_timeout_is_capped_as_atlas_caps_it(tmp_path):
-    _, fake, _ = _run_baseline(tmp_path, ['{"tool": "run_command", "command": "sleep 1", "timeout": 900}',
-                                          '{"tool": "done", "summary": "."}'])
-    assert fake.commands[0]["timeout"] == 300
-
-
-def test_the_oldest_results_give_way_when_the_context_is_full():
-    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "task"},
-            {"role": "assistant", "content": "a1"}, {"role": "user", "content": "x" * 90000},
-            {"role": "assistant", "content": "a2"}, {"role": "user", "content": "recent"}]
-    fitted = B.fit_context(msgs, 8192 + 20000)
-    assert fitted[3]["content"] == "[result omitted: 90000 characters]"
-    assert fitted[:2] == msgs[:2]
-    assert fitted[5]["content"] == "recent"
-
-
 # --- the report ------------------------------------------------------------------
 
 def test_wilson_matches_a_known_interval():
@@ -449,121 +312,6 @@ def test_the_arms_are_compared_with_an_interval():
 
 
 # --- the driver ------------------------------------------------------------------
-
-def test_the_reliability_runner_loads():
-    """stack_identity reaches the #241 checks through this loader; the other
-    driver tests replace stack_identity, so none of them load the module."""
-    rel = driver._reliability_runner()
-    assert callable(rel.deployed_identity)
-    assert callable(rel.stack_identity)
-
-
-def test_the_development_stack_is_never_measured(tmp_path):
-    args = driver.parse_args(["run", str(tmp_path), "--arm", "atlas", "--out", "o",
-                              "--image", "i", "--compose-project", "atlas",
-                              "--workspace-root", str(tmp_path), "--commit", "b0e6013"])
-    _, problems = driver.stack_identity(args)
-    assert problems
-    assert "development stack" in problems[0]
-
-
-class FakeHost:
-    """docker, git and HTTP answers for a stack that is up: the grader image
-    resolves, the sandbox is on one network, and the proxy and model server
-    answer. Nothing here starts a container or reaches a network."""
-
-    def __init__(self, internal="false", timeout=600):
-        self.internal, self.timeout = internal, timeout
-
-    def run(self, argv, **kw):
-        joined = " ".join(argv)
-        out = {"docker image inspect": "sha256:" + "ab" * 32,
-               "rev-parse HEAD": "0123456789abcdef0123456789abcdef01234567",
-               "status --porcelain": "",
-               "docker ps": "cid1",
-               "docker inspect": "atlaseval_sandbox-net",
-               "docker network inspect": self.internal}
-        text = next((v for k, v in out.items() if k in joined), "")
-        return subprocess.CompletedProcess(argv, 0, text + "\n", "")
-
-    def get(self, url, timeout):
-        if url.endswith("/version"):
-            return {"api_version": "1.0.0", "session_timeout_s": self.timeout}
-        return {"default_generation_settings": {"n_ctx": 32768, "model": "gemma"},
-                "model_path": "/models/gemma.gguf", "build_info": "b6000"}
-
-
-def _run_driver(monkeypatch, tmp_path, host, arm="baseline"):
-    suite = make_suite(tmp_path / "s")
-    out = tmp_path / "records.jsonl"
-    monkeypatch.setattr(driver, "stack_identity", lambda args: ({"commit": "b0e6013"}, []))
-    monkeypatch.setattr(driver, "run_context",
-                        lambda args, root: run_context(args, root, run=host.run, get=host.get))
-    monkeypatch.setattr(driver, "run_baseline",
-                        lambda *a, **k: ArmResult("completed", "done", 9.0, 3, 500))
-    monkeypatch.setattr(driver, "run_atlas",
-                        lambda *a, **k: ArmResult("completed", "deliverables_demonstrated", 9.0, 3, 500))
-    monkeypatch.setattr(driver, "grade",
-                        lambda task, ws, image: G.Grade(G.PASS, "ok", f"ok\ngraded with {image}\n"))
-    code = driver.main(["run", str(suite), "--arm", arm, "--out", str(out), "--image", "sandbox:eval",
-                        "--compose-project", "atlaseval", "--workspace-root", str(tmp_path / "w"),
-                        "--repeats", "2", "--commit", "b0e6013"])
-    recs = [json.loads(line) for line in out.read_text().splitlines()] if out.exists() else []
-    return code, recs, suite
-
-
-def test_a_record_ties_its_result_to_suite_image_session_and_model(tmp_path, monkeypatch):
-    """#275: every field that ties a result to the frozen suite, the grader
-    image, the session, the driver and the model."""
-    code, recs, suite = _run_driver(monkeypatch, tmp_path, FakeHost())
-    assert code == 0
-    assert len(recs) == 2
-    r = recs[0]
-    assert r["suite_sha256"] == S.sha256_file(suite / "suite.json")
-    assert (r["kind"], r["lang"], r["task_network"]) == ("cli", "python", False)
-    assert r["grader_image"] == {"ref": "sandbox:eval", "id": "sha256:" + "ab" * 32}
-    assert r["grader_state"] == "PASS"
-    assert "graded with sha256:" in r["grade_output"]     # graded by ID, whole output kept
-    assert r["subdir"].startswith("eval-baseline-")
-    assert r["subdir"] != recs[1]["subdir"]
-    assert r["started_utc"].endswith("Z")
-    assert "T" in r["started_utc"]
-    assert r["sandbox_network"] == {"egress": True, "networks": {"atlaseval_sandbox-net": False}}
-    assert r["driver"] == {"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": False}
-    assert r["context_tokens"] == 32768
-    assert r["model"] == {"n_ctx": 32768, "model": "gemma",
-                          "model_path": "/models/gemma.gguf", "build_info": "b6000"}
-    assert r["session_timeout_s"] == 600
-    assert r["stack"] == {"commit": "b0e6013"}
-    assert (tmp_path / "w").is_dir()
-    assert len(list((tmp_path / "w").iterdir())) == 2
-
-
-def test_a_budget_that_is_not_the_stacks_is_refused(tmp_path, monkeypatch):
-    code, recs, _ = _run_driver(monkeypatch, tmp_path, FakeHost(timeout=900))
-    assert code == 2
-    assert recs == []
-
-
-def test_an_older_proxy_that_reports_no_timeout_is_recorded_as_such(tmp_path, monkeypatch):
-    code, recs, _ = _run_driver(monkeypatch, tmp_path, FakeHost(timeout=None), arm="atlas")
-    assert code == 0
-    assert recs[0]["session_timeout_s"] is None
-    assert "model" not in recs[0]
-
-
-def test_an_internal_sandbox_network_has_no_egress():
-    # A sandbox on a network that is not internal has egress: the record test
-    # above checks that case.
-    host = FakeHost(internal="true")
-    assert sandbox_network("atlaseval", run=host.run) == {
-        "egress": False, "networks": {"atlaseval_sandbox-net": True}}
-
-    def network_mode_none(argv, **kw):
-        return subprocess.CompletedProcess(argv, 0, "cid1\n" if argv[1] == "ps" else "none\n", "")
-    assert sandbox_network("atlaseval", run=network_mode_none) == {
-        "egress": False, "networks": {"none": True}}
-
 
 def test_a_grader_image_docker_does_not_know_is_refused_before_any_check(tmp_path, monkeypatch):
     def unknown(argv, **kw):

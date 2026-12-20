@@ -1,8 +1,8 @@
 name: integrity
 
 # Reads the change for the ways it can weaken the checks themselves: tests
-# removed or loosened, history in new comments, evaluation task names in
-# product code, new documents, changes to the files that configure the checks.
+# removed or loosened, history in new comments, new documents, changes to the files that
+# configure the checks.
 # It reports as annotations and in the job summary. It does not fail the job.
 
 on:

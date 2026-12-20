@@ -255,10 +255,8 @@ def test_the_unit_starts_the_script_of_the_look_from_the_tree_of_the_run_and_sta
     assert "That holds for a restart of the server too: the file that names what was stopped lies in the folder of the run, on disk." in page
     assert start[5:7] == ["%h/atlas-nightly/venv/bin/python", "%h/atlas-nightly/tree/scripts/nightly_run.py"]
     assert (ROOT / "scripts" / "server" / "nightly_look.sh").is_file()
-    # `atlas` is the compose project of the usual stack, as the driver of the sessions names it. The stack of the
-    # nightly run is another project, so a look never stops the stack of a run.
-    driver = (ROOT / "scripts" / "eval" / "e2e-reliability.py").read_text(encoding="utf-8")
-    assert 'ap.add_argument("--compose-project", default="atlas",' in driver
+    # `atlas` is the compose project of the usual stack. The stack of the nightly run is another project, so a
+    # look never stops the stack of a run.
     assert nightly.PROJECT == "atlas-nightly"
 
 

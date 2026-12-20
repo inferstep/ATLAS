@@ -2,18 +2,13 @@
 (PC-056, hardened in PC-056.1).
 
 Subcommands:
-    atlas model list       — table of known models with install + lens columns
+    atlas model list       — table of known models with the install state
     atlas model recommend  — best model for this hardware (composes tier.classify
-                              + registry, honors lens_status)
+                              + registry)
     atlas model install    — download from registry's download_url with progress,
                               SHA verify, resume support, HF_TOKEN auth
     atlas model verify     — recompute SHA of installed file vs. registry
     atlas model remove     — delete a model file from ATLAS_MODELS_DIR
-
-The lens_status field is the central truth this command surfaces. A
-user installing a registry model on a compatible hardware tier gets a working
-llama.cpp model but no G(x) verification — half of what makes ATLAS
-*ATLAS*. Doctor warns at runtime; this command warns at install time.
 
 Implementation notes:
 - urllib (stdlib) for downloads, no third-party deps. Streams in chunks
@@ -55,9 +50,6 @@ from atlas import compose as compose_config
 from atlas.env import atlas_root as _find_atlas_root
 from atlas.commands import fit, model_registry, tier
 from atlas.commands.model_registry import Model
-# HF token resolution is shared publish machinery; the canonical resolver
-# (which also reads HUGGINGFACE_HUB_TOKEN) lives in atlas.publishing.
-from atlas.publishing import hf_token as _hf_token
 # The download's request and the checks around its GET are in model_download.py,
 # beside this module; imported back under their names.
 from atlas.commands.model_download import (
@@ -67,12 +59,19 @@ from atlas.commands.model_download import (
 )
 
 
+def hf_token() -> Optional[str]:
+    """Resolve the HF token from the standard places huggingface_hub looks."""
+    return (os.environ.get("HF_TOKEN")
+            or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+            or os.environ.get("HUGGING_FACE_HUB_TOKEN"))
+
+
 def _hf_token_for(url: str) -> Optional[str]:
     """The Hugging Face token for a download from Hugging Face itself, and
     None for any other address, such as a --url download from another host."""
     parts = urllib.parse.urlsplit(url)
     if parts.scheme == "https" and (parts.hostname or "").lower() == "huggingface.co" and parts.port in (None, 443):
-        return _hf_token()
+        return hf_token()
     return None
 
 
@@ -100,29 +99,6 @@ def _resolve_models_dir(arg_models_dir: Optional[str], atlas_root: Optional[str]
 
 
 # ---------------------------------------------------------------------------
-# Lens-status rendering
-# ---------------------------------------------------------------------------
-
-# How a user makes a Lens bundle for a model that has none.
-BUILD = "`atlas bench`, then `atlas lens build --from-results`"
-
-
-def _lens_icon(status: str, color: bool) -> str:
-    if not color or not UNICODE_OK:
-        return {"supported": "[OK]  ", "no-artifacts": "[WARN]",
-                "unverified": "[????]"}.get(status, "[????]")
-    return {"supported":   f"{GREEN}✓{RESET}",
-            "no-artifacts": f"{YELL}⚠{RESET}",
-            "unverified":   f"{YELL}?{RESET}"}.get(status, "?")
-
-
-def _lens_label(status: str) -> str:
-    return {"supported": "Lens supported",
-            "no-artifacts": "Lens no-artifacts",
-            "unverified": "Lens unverified"}.get(status, status)
-
-
-# ---------------------------------------------------------------------------
 # `atlas model list`
 # ---------------------------------------------------------------------------
 
@@ -133,8 +109,6 @@ def _filter_models(models: List[Model], args: argparse.Namespace,
         out = [m for m in out if m.tier == args.tier]
     if args.installed:
         out = [m for m in out if model_registry.is_installed(m, models_dir)]
-    if args.lens_supported:
-        out = [m for m in out if m.lens_status == "supported"]
     return out
 
 
@@ -167,27 +141,20 @@ def _emit_list_table(models: List[Model], models_dir: str, color: bool) -> None:
         _safe_print("  (no models match these filters)")
         return
 
-    have_token = bool(_hf_token())
+    have_token = bool(hf_token())
     for m in models:
         _emit_list_model(m, models_dir, have_token, color)
     _safe_print(f"  {DIM if color else ''}Run `atlas model install <name>` "
-                f"to download. A model marked Lens no-artifacts installs only "
-                f"with --no-lens, and ATLAS stops agent work on it until it "
-                f"has its own Lens bundle ({BUILD}).{RESET if color else ''}")
+                f"to download.{RESET if color else ''}")
 
 
 def _emit_list_model(m: Model, models_dir: str, have_token: bool, color: bool) -> None:
     installed = model_registry.is_installed(m, models_dir)
     inst_marker = _list_install_marker(m, installed, have_token, color)
-    icon = _lens_icon(m.lens_status, color)
     name_col = f"{BOLD}{m.name}{RESET}" if color else m.name
-    _safe_print(f"  {icon}  {name_col}")
+    _safe_print(f"  {name_col}")
     _safe_print(f"      tier: {m.tier:6s}  size: {m.model_size_gb:5.1f} GB  "
-                f"{_lens_label(m.lens_status)}  {DASH}  {inst_marker}")
-    if m.lens_status == "supported" and not m.lens_calibrated:
-        _safe_print(f"      {YELL if color else ''}Lens calibration: "
-                    f"legacy bundle; run `atlas lens build` before "
-                    f"production use{RESET if color else ''}")
+                f"{DASH}  {inst_marker}")
     if installed:
         _emit_list_size_warning(m, models_dir, color)
     _safe_print()
@@ -239,8 +206,7 @@ def _emit_recommend(args: argparse.Namespace, color: bool) -> int:
         _safe_print(f"  {yell}No registered model for tier `{t.tier}`.{reset}")
         return 1
     _print_tier_default(rec, color)
-    if rec.lens_status != "supported":
-        # Tier-default has no Lens artifacts. Surface a published bundle.
+    if not rec.can_install:
         _print_recommend_fallback(t.tier, p, color)
     return 0
 
@@ -251,51 +217,33 @@ def _print_recommend_json(host_tier: str, rec: Optional[Model]) -> None:
         "recommendation": (model_registry.as_dict(rec) if rec else None),
         "fallback": None,
     }
-    # If the tier recommendation has no published weights, surface the
-    # best available Lens bundle as a fallback.
-    if rec is None or rec.lens_status != "supported":
-        supported = sorted(model_registry.supported_models(),
-                           key=lambda item: not item.lens_calibrated)
-        if supported:
-            out["fallback"] = model_registry.as_dict(supported[0])
+    # When the tier default has no download source, give the first model that has one.
+    if rec is None or not rec.can_install:
+        fallback = model_registry.first_installable()
+        if fallback:
+            out["fallback"] = model_registry.as_dict(fallback)
     print(json.dumps(out, indent=2, ensure_ascii=not UNICODE_OK))
 
 
 def _print_tier_default(rec: Model, color: bool) -> None:
     green, yell, bold, reset = ((GREEN, YELL, BOLD, RESET) if color
                                 else ("", "", "", ""))
-    icon = _lens_icon(rec.lens_status, color)
-    _safe_print(f"  {icon}  Tier-default: {bold}{rec.name}{reset} "
+    _safe_print(f"  Tier-default: {bold}{rec.name}{reset} "
                 f"({rec.model_display}, {rec.model_size_gb:.1f} GB)")
-    _safe_print(f"      Lens status: {_lens_label(rec.lens_status)}")
-    if rec.lens_status != "supported":
-        return
-    if not rec.lens_calibrated:
-        _safe_print(f"      {yell}Calibration required: "
-                    f"published weights predate per-model C(x)/G(x) "
-                    f"calibration. Run `atlas lens build` before "
-                    f"production use.{reset}")
     if rec.can_install:
         _safe_print(f"      {green}Ready to install:{reset} "
                     f"`atlas model install {rec.name}`")
     else:
-        _safe_print(f"      {yell}Upstream is gated; "
-                    f"see SETUP.md for manual download.{reset}")
+        _safe_print(f"      {yell}ATLAS has no download source for this model.{reset}")
 
 
 def _print_recommend_fallback(host_tier: str, p: tier.Probe, color: bool) -> None:
+    """Offer the first model that has a download source."""
     green, yell, bold, reset = ((GREEN, YELL, BOLD, RESET) if color
                                 else ("", "", "", ""))
-    _safe_print()
-    _safe_print(f"  {yell}This tier's recommended model has "
-                f"no Lens artifacts.{reset} The lens could not "
-                f"score it, so ATLAS would stop agent work on it until you "
-                f"build a bundle for it.")
-    supported = sorted(model_registry.supported_models(),
-                       key=lambda item: not item.lens_calibrated)
-    if not supported:
+    f = model_registry.first_installable()
+    if f is None:
         return
-    f = supported[0]
     _safe_print()
     misfit = _misfit_sentence(f, p)
     if misfit:
@@ -303,13 +251,10 @@ def _print_recommend_fallback(host_tier: str, p: tier.Probe, color: bool) -> Non
         _safe_print("  Install a smaller model of your own: "
                     "`atlas model install --url <link>`")
         return
-    fallback_label = ("calibrated end-to-end" if f.lens_calibrated
-                      else "published Lens weights; calibration required")
     fit_note = ("over-provisioned, fine" if host_tier in ("large", "xlarge")
                 else "fits by the estimate; run `atlas tier fit --write` "
                      "after the download")
-    _safe_print(f"  {green}Recommended fallback ({fallback_label}):{reset} "
-                f"{bold}{f.name}{reset}")
+    _safe_print(f"  {green}Recommended fallback:{reset} {bold}{f.name}{reset}")
     _safe_print(f"      tier: {f.tier} (your hardware: {host_tier} {DASH} {fit_note})")
     _safe_print(f"      `atlas model install {f.name}`")
 
@@ -347,8 +292,8 @@ def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Mod
     """--url: an UNREGISTERED model, as a registry entry of its own. Returns
     (model, models_dir); None after printing that the URL names no .gguf file."""
     # --url: install an UNREGISTERED model (drop-in / BYO). Synthesize a
-    # registry entry with no SHA pin and no lens artifacts; the lens-status
-    # gate and registry lookup below are bypassed. The download path handles
+    # registry entry with no SHA pin; the registry lookup below is
+    # bypassed. The download path handles
     # sha256=None (skips verification) and model_size_gb=0.0 (uses the
     # Content-Length header for progress). See docs/guides/CONFIGURATION.md
     # "Adding your own model".
@@ -361,45 +306,16 @@ def _model_from_url(args: argparse.Namespace, color: bool) -> Optional[Tuple[Mod
         return None
     m = Model(name=fname.rsplit(".", 1)[0], tier="unknown", model_file=fname,
               model_display=fname, model_size_gb=0.0,
-              lens_status="no-artifacts", download_url=args.url, sha256=None,
+              download_url=args.url, sha256=None,
               notes="unregistered (installed via --url)")
     models_dir = _resolve_models_dir(args.models_dir)
     _safe_print(f"  {YELL if color else ''}Unregistered model (--url): no "
-                f"SHA pin, no bundled Lens artifacts.{RESET if color else ''}")
+                f"SHA pin.{RESET if color else ''}")
     _safe_print("  After download: set ATLAS_MODEL_FILE + ATLAS_MODEL_NAME "
-                "in .env, then run `atlas onboard` to finish (rebuild check "
-                "+ Lens retrain). See docs/guides/CONFIGURATION.md \"Adding your "
-                "own model\".")
+                "in .env, then run `atlas onboard` to finish (rebuild check). "
+                "See docs/guides/CONFIGURATION.md \"Adding your own model\".")
     _safe_print()
     return m, models_dir
-
-
-def _passes_lens_gate(m: Model, args: argparse.Namespace, color: bool) -> bool:
-    """The Lens-status gate: False after printing why a model with no Lens
-    bundle is refused (unless --no-lens); True otherwise, after a note for a
-    bundle without current calibration."""
-    # Lens-status gate: refuse no-artifacts unless --no-lens.
-    if m.lens_status != "supported" and not args.no_lens:
-        _safe_print(f"  {YELL if color else ''}Refusing to install `{m.name}`: "
-                    f"Lens status `{m.lens_status}`.{RESET if color else ''}")
-        _safe_print()
-        _safe_print("  This model has no Lens bundle of its own. The lens is "
-                    "required: it cannot score this model, so ATLAS stops "
-                    "agent work on it and says why. The lens loads a bundle "
-                    "only for the model it was built for, so a bundle for "
-                    "another quant of the same model does not load.")
-        _safe_print()
-        _safe_print("  To build one: install with `--no-lens`, then run "
-                    f"{BUILD}.")
-        return False
-    if m.lens_status == "supported" and not m.lens_calibrated:
-        _safe_print(f"  {YELL if color else ''}Note: `{m.name}` has a "
-                    f"legacy Lens weight bundle without current per-model "
-                    f"C(x)/G(x) calibration. Installation may continue, "
-                    f"but Lens interventions remain disabled until you run "
-                    f"`atlas lens build`.{RESET if color else ''}")
-        _safe_print()
-    return True
 
 
 def _misfit_sentence(m: Model, p: tier.Probe) -> Optional[str]:
@@ -429,8 +345,8 @@ def _passes_fit_gate(m: Model, color: bool) -> bool:
 
 
 def _model_from_registry(args: argparse.Namespace, color: bool) -> Optional[Tuple[Model, str]]:
-    """A registry model by name, past the Lens-status gate. Returns (model,
-    models_dir); None after printing why it cannot be installed."""
+    """A registry model by name. Returns (model, models_dir); None after
+    printing why it cannot be installed."""
     if not args.name:
         _safe_print(f"  {RED if color else ''}Provide a registry model name "
                     f"or --url.{RESET if color else ''}")
@@ -444,10 +360,7 @@ def _model_from_registry(args: argparse.Namespace, color: bool) -> Optional[Tupl
         _safe_print("  Run `atlas model list` to see available names.")
         return None
 
-    models_dir = _resolve_models_dir(args.models_dir)
-    if not _passes_lens_gate(m, args, color):
-        return None
-    return m, models_dir
+    return m, _resolve_models_dir(args.models_dir)
 
 
 def _print_hf_token_needed(m: Model, color: bool) -> None:
@@ -461,11 +374,6 @@ def _print_hf_token_needed(m: Model, color: bool) -> None:
     _safe_print("    export HF_TOKEN='hf_xxxxxxxxxxxxxxxx'")
     _safe_print(f"    atlas model install {m.name}")
     _safe_print("  Get one at https://huggingface.co/settings/tokens")
-    _safe_print()
-    if m.lens_status != "supported":
-        _safe_print(f"  Note: even with auth, this model has Lens "
-                    f"status `{m.lens_status}`: ATLAS stops agent work on "
-                    f"it until it has its own Lens bundle.")
 
 
 def _print_dry_run(m: Model, target: str) -> None:
@@ -532,20 +440,6 @@ def _target_ready(args: argparse.Namespace, m: Model, models_dir: str, target: s
     return _enough_free_disk(m, models_dir, color)
 
 
-def _fetch_artifacts_or_warn(m: Model, models_dir: str, color: bool,
-                             args: argparse.Namespace) -> None:
-    """Fetch the model's Lens and ASA artifacts; warn, without failing the
-    install, when a download fails."""
-    artifact_rc = _install_artifacts(m, models_dir, color, args)
-    if artifact_rc != 0:
-        # Non-fatal: gguf is installed, just artifacts failed. Warn
-        # and continue so the user can still run the model (G(x) will
-        # no-op, ASA steering disabled, both surfaced by atlas doctor).
-        _safe_print(f"  {YELL if color else ''}Warning: artifact "
-                    f"download had failures. Run `atlas model "
-                    f"install-artifacts {m.name}` to retry.{RESET if color else ''}")
-
-
 def _emit_install(args: argparse.Namespace, color: bool) -> int:
     if getattr(args, "url", None):
         chosen = _model_from_url(args, color)
@@ -560,7 +454,7 @@ def _emit_install(args: argparse.Namespace, color: bool) -> int:
 
     # PC-056.1: HF_TOKEN gate for known-gated repos. Refuse early with
     # a helpful message rather than letting the download path 401.
-    if m.requires_hf_token and not _hf_token():
+    if m.requires_hf_token and not hf_token():
         _print_hf_token_needed(m, color)
         return 1
 
@@ -583,267 +477,8 @@ def _emit_install(args: argparse.Namespace, color: bool) -> int:
         _safe_print("    Auth: HF_TOKEN present (will send Authorization header)")
     _safe_print()
 
-    rc = _stream_download(m, target, color, resume=not args.no_resume)
-    if rc != 0:
-        return rc
+    return _stream_download(m, target, color, resume=not args.no_resume)
 
-    # After the gguf lands, fetch lens + asa artifacts if their URL bases
-    # are populated and the corresponding *_status is supported. Without
-    # this the user has a model that loads but with G(x) scoring no-op'd
-    # and ASA steering disabled — the doctor flags both as failures and
-    # the user has to know to download them by hand. This closes that gap.
-    if not args.no_artifacts:
-        _fetch_artifacts_or_warn(m, models_dir, color, args)
-    return 0
-
-
-def _emit_install_artifacts(args: argparse.Namespace, color: bool) -> int:
-    """`atlas model install-artifacts <name>` — fetch lens + asa artifacts
-    without re-downloading the gguf. Recovery path for users who got the
-    model before auto-artifact-download landed.
-    """
-    green, red, reset = (GREEN, RED, RESET) if color else ("", "", "")
-    m = model_registry.by_name(args.name)
-    if m is None:
-        _safe_print(f"  {red}Unknown model: `{args.name}`{reset}")
-        return 1
-    # Distinguish "nothing registered for direct download" from a real
-    # install: without a URL base there is nothing this command can fetch,
-    # and reporting success would be misleading.
-    has_lens_urls = (m.lens_status in ("supported", "unverified")
-                     and m.lens_artifact_url_base and m.lens_artifact_files)
-    has_asa_urls = (m.asa_status in ("supported", "unverified")
-                    and m.asa_artifact_url_base and m.asa_artifact_files)
-    if not has_lens_urls and not has_asa_urls:
-        _print_no_direct_artifacts(m, color)
-        return 3
-    models_dir = _resolve_models_dir(args.models_dir)
-    try:
-        os.makedirs(models_dir, exist_ok=True)
-    except OSError as e:
-        _safe_print(f"  {red}Cannot create models dir `{models_dir}`: {e}{reset}")
-        return 1
-    # Reuse the same _install_artifacts helper used by the gguf-install
-    # path. Need to inject the flags the helper expects.
-    args.force_artifacts = getattr(args, "force_artifacts", False)
-    rc = _install_artifacts(m, models_dir, color, args)
-    if rc == 0:
-        _safe_print(f"  {green}Artifacts for {m.name} installed.{reset}")
-    return rc
-
-
-def _print_no_direct_artifacts(m: model_registry.Model, color: bool) -> None:
-    yell, reset = (YELL, RESET) if color else ("", "")
-    _safe_print(f"  {yell}No artifacts are registered "
-                f"for direct download for `{m.name}`.{reset}")
-    if m.lens_hf_repo:
-        _safe_print(f"  Lens artifacts are published at "
-                    f"https://huggingface.co/{m.lens_hf_repo} "
-                    f"(fetch manually or via ATLAS_LENS_MODELS).")
-    if m.asa_hf_repo:
-        _safe_print(f"  ASA vector is published at "
-                    f"https://huggingface.co/{m.asa_hf_repo}.")
-    if not m.lens_hf_repo and not m.asa_hf_repo:
-        _safe_print("  Train locally with `atlas lens build` / "
-                    "`atlas asa build`.")
-
-
-def _install_artifacts(m: model_registry.Model, models_dir: str,
-                        color: bool, args: argparse.Namespace) -> int:
-    """Download lens + asa artifacts for the given model. Returns 0 if
-    everything either succeeded or had no URL to attempt, non-zero if
-    any download we DID attempt failed.
-
-    Skip rules:
-      - lens_status != 'supported' AND lens_status != 'unverified': skip
-        lens. The 'no-artifacts' case has nothing to download.
-      - lens_artifact_url_base is None: skip lens (e.g. for models where
-        artifacts must be trained locally — `atlas lens build`).
-      - Same logic for ASA via asa_*.
-    """
-    green, reset = (GREEN, RESET) if color else ("", "")
-    failures = 0
-    attempted = 0
-
-    if (m.lens_status in ("supported", "unverified")
-            and m.lens_artifact_url_base
-            and m.lens_artifact_files):
-        lens_dir = _lens_download_dir(m)
-        try:
-            os.makedirs(lens_dir, exist_ok=True)
-        except OSError as e:
-            _safe_print(f"  Lens dir {lens_dir} not writable: {e}")
-            return 1
-        lens_attempted, lens_failures = _fetch_lens_artifacts(
-            m, lens_dir, color, args)
-        attempted += lens_attempted
-        failures += lens_failures
-
-    if (m.asa_status in ("supported", "unverified")
-            and m.asa_artifact_url_base
-            and m.asa_artifact_files):
-        asa_attempted, asa_failures = _fetch_asa_artifacts(
-            m, models_dir, color, args)
-        attempted += asa_attempted
-        failures += asa_failures
-
-    if attempted == 0:
-        return 0  # nothing to do or everything already present
-    if failures:
-        return 1
-    _safe_print(f"  {green}All artifacts present.{reset}")
-    return 0
-
-
-def _lens_download_dir(m: model_registry.Model) -> str:
-    # Target dir: the registry's per-model resolution (model override
-    # > ATLAS_LENS_MODELS > <atlas_root>/services/geometric-lens/geometric_lens/
-    # models/) so downloads land where the lens service reads them.
-    atlas_root = _find_atlas_root()
-    lens_dir = model_registry.lens_artifact_dir_for(m, atlas_root)
-    if lens_dir:
-        return lens_dir
-    # `unverified` entries with a URL base resolve like the
-    # global default lens_artifact_dir_for uses.
-    env_dir = (os.environ.get("ATLAS_LENS_MODELS")
-               or compose_config.read_env_file(atlas_root).get(
-                   "ATLAS_LENS_MODELS"))
-    if not env_dir:
-        return os.path.normpath(os.path.join(
-            atlas_root, "services", "geometric-lens", "geometric_lens", "models"))
-    if os.path.isabs(env_dir):
-        return env_dir
-    return os.path.normpath(os.path.join(atlas_root, env_dir))
-
-
-def _fetch_lens_artifacts(m: model_registry.Model, lens_dir: str, color: bool,
-                          args: argparse.Namespace) -> Tuple[int, int]:
-    """Download the Lens files that are not there yet. Returns
-    (downloads attempted, downloads failed)."""
-    attempted = 0
-    failures = 0
-    _safe_print(f"  Fetching {len(m.lens_artifact_files)} Lens artifact(s) "
-                f"→ {lens_dir}")
-    for fname in m.lens_artifact_files:
-        target_path = os.path.join(lens_dir, fname)
-        if os.path.isfile(target_path) and not args.force_artifacts:
-            _safe_print(f"    [skip] {fname} already present")
-            continue
-        attempted += 1
-        url = m.lens_artifact_url_base + fname
-        if _download_artifact(url, target_path, color,
-                              expected_sha256=m.lens_artifact_sha256.get(fname)) != 0:
-            failures += 1
-    return attempted, failures
-
-
-def _fetch_asa_artifacts(m: model_registry.Model, models_dir: str, color: bool,
-                         args: argparse.Namespace) -> Tuple[int, int]:
-    """Download the ASA files that are not there yet or belong to another
-    model. Returns (downloads attempted, downloads failed)."""
-    attempted = 0
-    failures = 0
-    # ASA vectors live alongside the gguf in models_dir — llama-server's
-    # --control-vector-scaled takes a path relative to its model dir.
-    _safe_print(f"  Fetching {len(m.asa_artifact_files)} ASA artifact(s) "
-                f"→ {models_dir}")
-    for fname in m.asa_artifact_files:
-        target_path = os.path.join(models_dir, fname)
-        marker_path = target_path + ".model"
-        marker = _read_asa_marker(marker_path)
-        if (os.path.isfile(target_path) and not args.force_artifacts
-                and marker in (m.name, m.model_file)):
-            _safe_print(f"    [skip] {fname} already present")
-            continue
-        if os.path.isfile(target_path) and not args.force_artifacts:
-            _safe_print(f"    [replace] {fname} is unmarked or belongs "
-                        f"to {marker or 'another model'}")
-        attempted += 1
-        url = m.asa_artifact_url_base + fname
-        if _download_artifact(url, target_path, color,
-                              expected_sha256=m.asa_artifact_sha256.get(fname)) != 0:
-            failures += 1
-        elif not _write_asa_marker(marker_path, m.name):
-            failures += 1
-    return attempted, failures
-
-
-def _read_asa_marker(marker_path: str) -> str:
-    try:
-        with open(marker_path) as marker_file:
-            return marker_file.read().strip()
-    except OSError:
-        # Missing/unreadable marker means the artifact is unverified
-        # and must be replaced; the marker is empty intentionally.
-        return ""
-
-
-def _write_asa_marker(marker_path: str, model_name: str) -> bool:
-    try:
-        with open(marker_path, "w") as marker_file:
-            marker_file.write(model_name + "\n")
-    except OSError as e:
-        _safe_print(f"    could not write ASA model marker: {e}")
-        return False
-    return True
-
-
-def _download_artifact(url: str, target_path: str, color: bool,
-                       expected_sha256: Optional[str] = None) -> int:
-    """Download a single artifact file (lens .pt or asa .gguf). These
-    are small (KB to a few MB) compared to the model gguf, so no
-    progress bar or resume — just a one-shot urlretrieve-style fetch
-    with the HF token header if available.
-
-    Lens .pt files are torch checkpoints and ASA vectors are fed to
-    llama-server, so when the registry carries a hash the bytes are
-    verified before the file is moved into place; a mismatch is a hard
-    failure. Files without a registry hash download with an explicit
-    "unverified" note rather than a silent [ok].
-    """
-    token = _hf_token_for(url)
-    req = _build_request(url, range_start=0, token=token)
-    fname = os.path.basename(target_path)
-    tmp_path = target_path + ".part"
-    try:
-        hasher = hashlib.sha256()
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            with open(tmp_path, "wb") as out:
-                while True:
-                    chunk = resp.read(64 * 1024)
-                    if not chunk:
-                        break
-                    hasher.update(chunk)
-                    out.write(chunk)
-        if expected_sha256:
-            actual = hasher.hexdigest()
-            if actual != expected_sha256.lower():
-                _safe_print(f"    [fail] {fname}: SHA-256 mismatch — "
-                            f"expected {expected_sha256[:16]}…, got {actual[:16]}…. "
-                            f"Refusing to install; the artifact may have been "
-                            f"re-published (update the registry hash) or tampered with.")
-                with contextlib.suppress(OSError):
-                    os.remove(tmp_path)
-                return 1
-        os.replace(tmp_path, target_path)
-        size_kb = os.path.getsize(target_path) / 1024
-        if expected_sha256:
-            _safe_print(f"    [ok] {fname} ({size_kb:.1f} KB, sha256 verified)")
-        else:
-            _safe_print(f"    [ok] {fname} ({size_kb:.1f} KB, unverified — "
-                        f"no registry hash for this file)")
-        return 0
-    except (urllib.error.URLError, urllib.error.HTTPError, OSError) as e:
-        _safe_print(f"    [fail] {fname}: {e}")
-        if os.path.exists(tmp_path):
-            with contextlib.suppress(OSError):
-                os.remove(tmp_path)
-        return 1
-
-
-# ---------------------------------------------------------------------------
-# Concurrent-install protection (PC-056.2 item A)
-# ---------------------------------------------------------------------------
 
 def _pid_alive(pid: int) -> bool:
     """POSIX trick: kill(pid, 0) raises ProcessLookupError if no such PID,
@@ -1347,8 +982,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help="filter to a specific tier")
     p_list.add_argument("--installed", action="store_true",
         help="show only models already on disk")
-    p_list.add_argument("--lens-supported", action="store_true",
-        help="show only models with trained Lens artifacts")
     p_list.add_argument("--models-dir", default=None,
         help=_MODELS_DIR_HELP)
     p_list.add_argument("--json", action="store_true",
@@ -1374,9 +1007,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help="on-disk filename for --url installs (default: basename of the URL)")
     p_inst.add_argument("--dry-run", action="store_true",
         help="print what would happen, no network or disk writes")
-    p_inst.add_argument("--no-lens", action="store_true",
-        help="install a model that has no Lens bundle yet, to build one "
-             "(ATLAS stops agent work on it until the bundle exists)")
     p_inst.add_argument("--require-fit", action="store_true",
         help="stop with exit code 1 before the download when the registry "
              "model does not fit the graphics memory by estimate")
@@ -1387,28 +1017,7 @@ def _build_parser() -> argparse.ArgumentParser:
              "from byte 0 (default: resume from .part if present)")
     p_inst.add_argument("--models-dir", default=None,
         help=_MODELS_DIR_HELP)
-    p_inst.add_argument("--no-artifacts", action="store_true",
-        help="skip auto-download of Lens + ASA artifacts after the "
-             "gguf lands. Useful for air-gapped installs or when you "
-             "want to train Lens locally via `atlas lens build`.")
-    p_inst.add_argument("--force-artifacts", action="store_true",
-        help="re-download artifacts even when they're already present "
-             "on disk (default: skip already-present files)")
     p_inst.add_argument("--no-color", action="store_true")
-
-    # `atlas model install-artifacts <name>` — fetch lens + asa artifacts
-    # without re-downloading the gguf. The recovery path for users who
-    # installed the model before auto-artifact-download landed (or who
-    # used --no-artifacts and now want them).
-    p_artifacts = sub.add_parser("install-artifacts",
-        help="download Lens + ASA artifacts for a model without "
-             "re-downloading the gguf")
-    p_artifacts.add_argument("name", help="model name (see `atlas model list`)")
-    p_artifacts.add_argument("--models-dir", default=None,
-        help=_MODELS_DIR_HELP)
-    p_artifacts.add_argument("--force-artifacts", action="store_true",
-        help="re-download even when files are already present")
-    p_artifacts.add_argument("--no-color", action="store_true")
 
     p_ver = sub.add_parser("verify",
         help="recompute SHA256 of installed file(s) vs the registry "
@@ -1447,8 +1056,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _emit_recommend(args, color)
     if args.subcommand == "install":
         return _emit_install(args, color)
-    if args.subcommand == "install-artifacts":
-        return _emit_install_artifacts(args, color)
     if args.subcommand == "verify":
         return _emit_verify(args, color)
     if args.subcommand == "remove":

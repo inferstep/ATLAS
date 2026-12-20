@@ -5,11 +5,10 @@ out of scope here — those are integration tests run against a fresh
 VM. This file covers everything that runs without a network or with
 mocked filesystem state:
 
-  - list filters (--tier, --installed, --lens-supported)
+  - list filters (--tier, --installed)
   - list JSON shape
   - recommend on a host classified to a supported tier
   - install --dry-run renders correct preview
-  - install refuses no-artifacts without --no-lens (the safety gate)
   - install refuses gated upstream (download_url is None)
   - install on unknown name returns 1
   - install refuses overwrite without --yes
@@ -46,14 +45,6 @@ def test_list_tier_filter(capsys):
     assert "Qwen3.5-9B-Q6_K" in out
     assert "Qwen3.5-7B-Q4_K_M" not in out
     assert "Qwen3.5-32B-Q5_K_M" not in out
-
-
-def test_list_lens_supported_filter_returns_only_9b(capsys):
-    rc = model.main(["list", "--lens-supported", "--no-color"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "Qwen3.5-9B-Q6_K" in out
-    assert "Qwen3.5-14B-Q5_K_M" not in out
 
 
 def test_list_installed_filter_returns_empty_on_missing_dir(tmp_path, capsys):
@@ -93,8 +84,6 @@ def test_list_json_structure(tmp_path, capsys):
     # PC-056.1: three 9B quants; PC-215 added gemma-4-12b.
     assert len(payload["models"]) == 7
     nine = next(m for m in payload["models"] if m["name"] == "Qwen3.5-9B-Q6_K")
-    assert nine["lens_status"] == "supported"
-    assert nine["lens_calibrated"] is False
     assert nine["installed"] is False
     assert nine["installed_size_gb"] is None
     assert nine["download_url"].startswith("https://huggingface.co/")
@@ -131,20 +120,19 @@ def test_list_combines_filters_without_reordering(tmp_path, monkeypatch, capsys,
         dataclasses.replace(base, name="Zulu"),
         dataclasses.replace(base, name="Alpha"),
         dataclasses.replace(base, name="Other tier", tier="small"),
-        dataclasses.replace(base, name="No lens", lens_status="no-artifacts"),
         dataclasses.replace(base, name="Missing", model_file="missing.gguf"),
     ]
     monkeypatch.setattr(model_registry, "REGISTRY", entries)
     with (tmp_path / base.model_file).open("wb") as stream:
         stream.truncate(1024 ** 3)
 
-    rc = model.main(["list", "--tier", "medium", "--installed", "--lens-supported",
+    rc = model.main(["list", "--tier", "medium", "--installed",
                      "--models-dir", str(tmp_path), *flags])
 
     assert rc == 0
     out = capsys.readouterr().out
     assert out.index("Zulu") < out.index("Alpha")
-    for excluded in ("Other tier", "No lens", "Missing"):
+    for excluded in ("Other tier", "Missing"):
         assert excluded not in out
 
 
@@ -175,11 +163,11 @@ def test_list_status_precedence_and_table_output(
         tmp_path, monkeypatch, capsys, installed, url, gated, token, label, tone, tty, flags, colors):
     entry = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
                                 download_url=url, requires_hf_token=gated,
-                                model_size_gb=1.0, lens_calibrated=True)
+                                model_size_gb=1.0)
     monkeypatch.setattr(model_registry, "REGISTRY", [entry])
     monkeypatch.setattr(model_registry, "is_installed", lambda m, directory: installed)
     monkeypatch.setattr(model_registry, "installed_size_gb", lambda m, directory: 1.0)
-    monkeypatch.setattr(model, "_hf_token", lambda: token)
+    monkeypatch.setattr(model, "hf_token", lambda: token)
     monkeypatch.setattr(model, "UNICODE_OK", False)
     monkeypatch.setattr(model.sys.stdout, "isatty", lambda: tty)
 
@@ -189,38 +177,28 @@ def test_list_status_precedence_and_table_output(
     bold, reset, dim = colors["bold"], colors["reset"], colors["dim"]
     assert capsys.readouterr().out == (
         f"{bold}ATLAS model registry{reset} {model.DASH} models dir: {tmp_path}\n\n"
-        f"  [OK]    {bold}Qwen3.5-9B-Q6_K{reset}\n"
-        f"      tier: medium  size:   1.0 GB  Lens supported  {model.DASH}  "
+        f"  {bold}Qwen3.5-9B-Q6_K{reset}\n"
+        f"      tier: medium  size:   1.0 GB  {model.DASH}  "
         f"{colors[tone]}{label}{reset}\n\n"
-        f"  {dim}Run `atlas model install <name>` to download. A model marked "
-        "Lens no-artifacts installs only with --no-lens, and ATLAS stops agent work "
-        "on it until it has its own Lens bundle (`atlas bench`, then "
-        f"`atlas lens build --from-results`).{reset}\n")
+        f"  {dim}Run `atlas model install <name>` to download.{reset}\n")
 
 
-@pytest.mark.parametrize("lens,calibrated,installed,size,calibration_note,size_note", [
-    pytest.param("supported", False, True, 1.0, True, False, id="legacy-bundle"),
-    pytest.param("supported", False, False, None, True, False, id="legacy-uninstalled"),
-    pytest.param("supported", True, True, 1.0, False, False, id="calibrated"),
-    pytest.param("no-artifacts", False, True, 1.0, False, False, id="no-artifacts"),
-    pytest.param("unverified", False, True, 1.0, False, False, id="unverified"),
-    pytest.param("supported", True, False, 0.1, False, False, id="incomplete-file"),
-    pytest.param("supported", True, True, None, False, False, id="file-disappeared"),
-    pytest.param("supported", True, True, 0.5, False, False, id="lower-boundary"),
-    pytest.param("supported", True, True, 1.5, False, False, id="upper-boundary"),
-    pytest.param("supported", True, True, 0.49, False, True, id="too-small"),
-    pytest.param("supported", True, True, 1.51, False, True, id="too-large"),
-    pytest.param("supported", False, True, 2.0, True, True, id="both-warnings"),
+@pytest.mark.parametrize("installed,size,size_note", [
+    pytest.param(True, 1.0, False, id="same-size"),
+    pytest.param(False, 0.1, False, id="incomplete-file"),
+    pytest.param(True, None, False, id="file-disappeared"),
+    pytest.param(True, 0.5, False, id="lower-boundary"),
+    pytest.param(True, 1.5, False, id="upper-boundary"),
+    pytest.param(True, 0.49, True, id="too-small"),
+    pytest.param(True, 1.51, True, id="too-large"),
 ])
 @pytest.mark.parametrize("flags,yellow,reset", [
     pytest.param(["--no-color"], "", "", id="plain"),
     pytest.param([], "\033[33m", "\033[0m", id="color"),
 ])
-def test_list_calibration_and_size_warnings(
-        tmp_path, monkeypatch, capsys, lens, calibrated, installed, size,
-        calibration_note, size_note, flags, yellow, reset):
-    entry = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"),
-                                lens_status=lens, lens_calibrated=calibrated, model_size_gb=1.0)
+def test_list_size_warning(
+        tmp_path, monkeypatch, capsys, installed, size, size_note, flags, yellow, reset):
+    entry = dataclasses.replace(model_registry.by_name("Qwen3.5-9B-Q6_K"), model_size_gb=1.0)
     monkeypatch.setattr(model_registry, "REGISTRY", [entry])
     monkeypatch.setattr(model_registry, "is_installed", lambda m, directory: installed)
     monkeypatch.setattr(model_registry, "installed_size_gb", lambda m, directory: size)
@@ -229,26 +207,20 @@ def test_list_calibration_and_size_warnings(
     rc = model.main(["list", "--models-dir", str(tmp_path), *flags])
 
     assert rc == 0
-    lines = capsys.readouterr().out.splitlines()
-    assert any(f"Lens {lens}  {model.DASH}" in line for line in lines)
-    warnings = [line for line in lines if "Lens calibration:" in line or "note:" in line]
-    calibration = (f"      {yellow}Lens calibration: legacy bundle; run `atlas lens build` "
-                   f"before production use{reset}")
+    warnings = [line for line in capsys.readouterr().out.splitlines() if "note:" in line]
     size_warning = (f"      {yellow}note: on-disk size {size or 0:.1f} GB differs "
                     f"from registered 1.0 GB{reset}")
-    assert (calibration in warnings) == calibration_note
-    assert (size_warning in warnings) == size_note
-    assert len(warnings) == calibration_note + size_note
+    assert warnings == ([size_warning] if size_note else [])
 
 
 # ---------------------------------------------------------------------------
 # `atlas model recommend`
 # ---------------------------------------------------------------------------
 
-def test_recommend_on_medium_tier_returns_supported(monkeypatch, capsys):
+def test_recommend_on_medium_tier_returns_the_tier_default(monkeypatch, capsys):
     """Mock the tier classifier so the test doesn't depend on the host's
     actual GPU. Classify as medium → recommend should print the
-    gemma model as the Lens-supported tier-default."""
+    gemma model as the tier-default."""
     fake = tier.Probe(has_gpu=True, gpu_name="Test GPU", vram_gb=16.0,
                       gpu_count=1, system_ram_gb=32.0, cpu_cores=8,
                       disk_free_gb=100.0, platform="linux")
@@ -259,13 +231,12 @@ def test_recommend_on_medium_tier_returns_supported(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Detected tier: medium" in out
     assert "gemma-4-12b-it-Q4_K_M" in out
-    assert "Lens supported" in out
-    assert "Calibration required" in out
+    assert "Ready to install" in out
 
 
-def test_recommend_on_xlarge_surfaces_the_supported_fallback(monkeypatch, capsys):
-    """On xlarge hardware, the tier-default (32B) is no-artifacts, so
-    recommend should surface the Lens-supported model as the fallback."""
+def test_recommend_on_xlarge_surfaces_the_fallback(monkeypatch, capsys):
+    """On xlarge hardware, the tier-default (32B) has no download source, so
+    recommend should surface the first model that has one as the fallback."""
     fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0,
                       gpu_count=1, system_ram_gb=128.0, cpu_cores=32,
                       disk_free_gb=500.0, platform="linux")
@@ -276,12 +247,12 @@ def test_recommend_on_xlarge_surfaces_the_supported_fallback(monkeypatch, capsys
     out = capsys.readouterr().out
     assert "Detected tier: xlarge" in out
     assert "Qwen3.5-32B-Q5_K_M" in out
-    assert "no Lens artifacts" in out
+    assert "ATLAS has no download source for this model." in out
     assert "Recommended fallback" in out
     assert "gemma-4-12b-it-Q4_K_M" in out
 
 
-def test_recommend_json_includes_fallback_when_default_unsupported(monkeypatch, capsys):
+def test_recommend_json_includes_fallback_when_default_has_no_download_source(monkeypatch, capsys):
     fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0,
                       gpu_count=1, system_ram_gb=128.0, cpu_cores=32,
                       disk_free_gb=500.0, platform="linux")
@@ -296,7 +267,7 @@ def test_recommend_json_includes_fallback_when_default_unsupported(monkeypatch, 
     assert payload["fallback"]["name"] == "gemma-4-12b-it-Q4_K_M"
 
 
-def test_recommend_json_no_fallback_when_default_supported(monkeypatch, capsys):
+def test_recommend_json_no_fallback_when_default_has_a_download_source(monkeypatch, capsys):
     fake = tier.Probe(has_gpu=True, gpu_name="Test", vram_gb=16.0,
                       gpu_count=1, system_ram_gb=32.0, cpu_cores=8,
                       disk_free_gb=100.0, platform="linux")
@@ -319,19 +290,6 @@ def test_install_unknown_name_returns_1(capsys):
     assert rc == 1
     out = capsys.readouterr().out
     assert "Unknown model" in out
-
-
-def test_install_no_artifacts_refused_without_no_lens_flag(tmp_path, capsys):
-    """Safety gate: refuse to install a model with no Lens artifacts
-    unless the user passes --no-lens: ATLAS stops agent work on such a
-    model until it has its own Lens bundle."""
-    rc = model.main(["install", "Qwen3.5-14B-Q5_K_M", "--dry-run",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 1
-    out = capsys.readouterr().out
-    assert "Refusing" in out
-    assert "no-artifacts" in out
-    assert "--no-lens" in out
 
 
 def test_install_dry_run_for_supported_model_prints_url(tmp_path, capsys):
@@ -395,7 +353,7 @@ def test_install_require_fit_stops_before_the_download_of_a_misfit(
         return 0
     monkeypatch.setattr(model, "_stream_download", record_download)
 
-    rc = model.main(["install", "gemma-4-12b-it-Q4_K_M", "--require-fit", "--no-artifacts",
+    rc = model.main(["install", "gemma-4-12b-it-Q4_K_M", "--require-fit",
                      "--models-dir", str(tmp_path), "--no-color"])
 
     out = capsys.readouterr().out
@@ -502,7 +460,7 @@ def _use_a_registry_of_one_gated_entry(monkeypatch):
 
 def test_install_without_a_download_source_says_so_and_names_url(tmp_path,
                                                                   capsys):
-    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M", "--no-lens",
+    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M",
                      "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 1
     out = capsys.readouterr().out
@@ -518,7 +476,7 @@ def test_install_gated_without_hf_token_refuses_with_helpful_msg(tmp_path,
     _use_a_registry_of_one_gated_entry(monkeypatch)
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
-    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M", "--no-lens",
+    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M",
                      "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 1
     out = capsys.readouterr().out
@@ -533,7 +491,7 @@ def test_install_gated_with_hf_token_proceeds_to_dry_run(tmp_path,
     """With HF_TOKEN set, the gated check passes — dry-run prints the URL."""
     entry = _use_a_registry_of_one_gated_entry(monkeypatch)
     monkeypatch.setenv("HF_TOKEN", "hf_dummy_test_token")
-    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M", "--no-lens",
+    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M",
                      "--dry-run", "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0
     out = capsys.readouterr().out
@@ -546,7 +504,7 @@ def test_install_alt_token_env_var_also_honored(tmp_path, monkeypatch, capsys):
     _use_a_registry_of_one_gated_entry(monkeypatch)
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setenv("HUGGING_FACE_HUB_TOKEN", "hf_dummy_alt")
-    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M", "--no-lens",
+    rc = model.main(["install", "Qwen3.5-7B-Q4_K_M",
                      "--dry-run", "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0
 
@@ -847,11 +805,8 @@ def test_download_fresh_install_succeeds_with_correct_sha(tmp_path, monkeypatch,
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,  # 101 MB — keeps the disk-space check happy
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=expected_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -880,11 +835,8 @@ def test_download_sha_mismatch_deletes_part(tmp_path, monkeypatch, capsys):
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=wrong_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -913,7 +865,7 @@ def test_gemma_install_uses_the_pin_and_refuses_another_file(
     _install_with_fake_urlopen(monkeypatch,
                                body=b"\0" * (101 * 1024 * 1024),
                                captured=requests)
-    rc = model.main(["install", gemma.name, "--no-artifacts",
+    rc = model.main(["install", gemma.name,
                      "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 1, capsys.readouterr().out
     out = capsys.readouterr().out
@@ -941,11 +893,8 @@ def test_download_resume_continues_hash_correctly(tmp_path, monkeypatch, capsys)
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=expected_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -986,11 +935,8 @@ def test_download_server_ignores_range_restarts_cleanly(tmp_path,
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=expected_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -1029,11 +975,8 @@ def test_download_sends_the_hf_token_only_to_hugging_face(tmp_path, monkeypatch,
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=download_url or original.download_url, sha256=expected_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -1078,180 +1021,10 @@ import urllib.request
 
 
 # ---------------------------------------------------------------------------
-# Artifact auto-download (#32 follow-up: lens + ASA fetched after gguf)
+# The install downloads one file
 # ---------------------------------------------------------------------------
 
-def test_registry_has_lens_and_asa_urls_for_qwen_9b_q6k():
-    """The Q6_K record is the lead's reference setup — Lens + ASA both
-    'supported' status MUST have download URLs populated, otherwise
-    `atlas model install` can't fetch them and the user ends up with
-    cost_field.pt + ast_edit_steering.gguf missing."""
-    m = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    assert m.lens_status == "supported"
-    assert m.lens_artifact_url_base is not None
-    assert "huggingface.co" in m.lens_artifact_url_base
-    assert m.asa_status == "supported"
-    assert m.asa_artifact_url_base is not None
-
-
-def _patch_registry_artifact_hashes(monkeypatch, name: str, body: bytes):
-    """Point the registry entry's per-artifact hashes at the fake body the
-    test serves, so download verification passes on fixture bytes."""
-    import dataclasses
-    import atlas.commands.model_registry as reg
-
-    digest = hashlib.sha256(body).hexdigest()
-    original_by_name = reg.by_name
-    entry = original_by_name(name)
-    patched = dataclasses.replace(
-        entry,
-        lens_artifact_sha256={f: digest for f in entry.lens_artifact_files},
-        asa_artifact_sha256={f: digest for f in entry.asa_artifact_files},
-    )
-
-    def fake_by_name(query):
-        if query == name:
-            return patched
-        return original_by_name(query)
-
-    monkeypatch.setattr(reg, "by_name", fake_by_name)
-
-
-def test_install_artifacts_uses_url_base_plus_filename(tmp_path, monkeypatch):
-    """`atlas model install-artifacts <name>` should hit
-    lens_artifact_url_base + each filename for the lens files, and
-    asa_artifact_url_base + filename for the ASA file. Cheap to verify
-    by capturing the URL of each Request that hits urlopen."""
-    captured: list = []
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200,
-                                captured=captured)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K",
-                                    b"FAKE_BLOB")
-
-    # Force lens dir into tmp_path so we don't pollute the repo.
-    lens_dir = tmp_path / "lens"
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 0
-    # Should have fetched 1 lens file + 1 asa file = 2 requests.
-    urls = [r.full_url for r in captured]
-    assert any("cost_field.pt" in u for u in urls)
-    assert any("ast_edit_steering.gguf" in u for u in urls)
-    # All URLs should be rooted at the registered base, not random.
-    for u in urls:
-        assert u.startswith("https://huggingface.co/datasets/itigges22/ATLAS/")
-    # Files should land in the right dirs.
-    assert (lens_dir / "cost_field.pt").is_file()
-    assert (tmp_path / "ast_edit_steering.gguf").is_file()
-    assert (tmp_path / "ast_edit_steering.gguf.model").read_text().strip() == \
-        "Qwen3.5-9B-Q6_K"
-
-
-def test_install_artifacts_skips_already_present_files(tmp_path, monkeypatch,
-                                                         capsys):
-    """If lens / asa files already exist on disk, the default behavior
-    is skip them (don't re-download). --force-artifacts overrides."""
-    lens_dir = tmp_path / "lens"
-    lens_dir.mkdir()
-    (lens_dir / "cost_field.pt").write_bytes(b"already here")
-    (lens_dir / "model_identity.json").write_text('{"model": "Qwen3.5-9B-Q6_K", "embedding_dim": 4096}')
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text(
-        "Qwen3.5-9B-Q6_K\n"
-    )
-
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-    captured: list = []
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200,
-                                captured=captured)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 0
-    # Default behavior: no urlopen calls because all files were present.
-    assert len(captured) == 0
-    # Existing content untouched.
-    assert (lens_dir / "cost_field.pt").read_bytes() == b"already here"
-
-    # --force-artifacts: re-download even though files exist.
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path),
-                     "--force-artifacts", "--no-color"])
-    assert rc == 0
-    assert len(captured) == 3  # all three re-fetched
-    assert (lens_dir / "cost_field.pt").read_bytes() == b"NEW"
-
-
-def test_install_artifacts_replaces_cross_model_asa_vector(tmp_path,
-                                                            monkeypatch):
-    vector = tmp_path / "ast_edit_steering.gguf"
-    vector.write_bytes(b"wrong vector")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text("other-model\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    captured = []
-    _install_with_fake_urlopen(monkeypatch, body=b"selected vector", status=200,
-                                captured=captured)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K",
-                                    b"selected vector")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 0
-    assert vector.read_bytes() == b"selected vector"
-    assert (tmp_path / "ast_edit_steering.gguf.model").read_text().strip() == \
-        "Qwen3.5-9B-Q6_K"
-
-
-def test_install_artifacts_activates_an_unverified_vector(tmp_path, monkeypatch):
-    """Steering is always on. An unverified vector (gemma: never A/B
-    measured) is installed and marked for its model like a supported one;
-    the registry status labels the evidence and switches nothing."""
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"gemma vector", status=200,
-                                captured=[])
-    _patch_registry_artifact_hashes(monkeypatch, "gemma-4-12b-it-Q4_K_M",
-                                    b"gemma vector")
-
-    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 0
-    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"gemma vector"
-    assert (tmp_path / "ast_edit_steering.gguf.model").read_text().strip() == \
-        "gemma-4-12b-it-Q4_K_M"
-
-
-def test_install_artifacts_rejects_hash_mismatch(tmp_path, monkeypatch, capsys):
-    """A downloaded artifact whose bytes don't match the registry hash
-    must fail the install and leave nothing at the target path — lens
-    .pt files are deserialized by the lens service, so a tampered or
-    silently re-published file must not land on disk as trusted."""
-    captured: list = []
-    _install_with_fake_urlopen(monkeypatch, body=b"TAMPERED", status=200,
-                                captured=captured)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K",
-                                    b"what was published")
-
-    lens_dir = tmp_path / "lens"
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 1
-    out = capsys.readouterr().out
-    assert "SHA-256 mismatch" in out
-    # Neither the artifact nor its .part temp file may remain.
-    assert not (lens_dir / "cost_field.pt").exists()
-    assert not (lens_dir / "cost_field.pt.part").exists()
-    assert not (tmp_path / "ast_edit_steering.gguf").exists()
-
-
-def test_install_no_artifacts_flag_skips_artifact_download(tmp_path, monkeypatch,
-                                                              capsys):
-    """`--no-artifacts` on the main `install` command skips lens + ASA
-    fetch. Useful for air-gapped installs or when training Lens locally."""
+def test_install_downloads_the_model_file_only(tmp_path, monkeypatch, capsys):
     body = b"\0" * (101 * 1024 * 1024)
     expected_sha = hashlib.sha256(body).hexdigest()
     import atlas.commands.model_registry as reg
@@ -1260,15 +1033,8 @@ def test_install_no_artifacts_flag_skips_artifact_download(tmp_path, monkeypatch
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=expected_sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
-        lens_artifact_url_base=original.lens_artifact_url_base,
-        asa_status=original.asa_status,
-        asa_artifact_files=original.asa_artifact_files,
-        asa_artifact_url_base=original.asa_artifact_url_base,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -1280,50 +1046,10 @@ def test_install_no_artifacts_flag_skips_artifact_download(tmp_path, monkeypatch
     _install_with_fake_urlopen(monkeypatch, body=body, status=200,
                                 captured=captured)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color",
-                     "--no-artifacts"])
+                     "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0
-    # Only the gguf was downloaded — no artifact requests.
     assert len(captured) == 1
     assert "Qwen3.5-9B-Q6_K.gguf" in captured[0].full_url
-
-
-def test_install_artifacts_unknown_model_returns_error(tmp_path, capsys):
-    """Pass-through error path: install-artifacts NoSuchModel -> 1."""
-    rc = model.main(["install-artifacts", "NoSuchModelHere",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 1
-    assert "Unknown model" in capsys.readouterr().out
-
-
-def test_install_artifacts_nothing_registered_is_distinct_failure(
-        tmp_path, monkeypatch, capsys):
-    """A model with no artifact URL bases has nothing to download —
-    install-artifacts must say so and exit with a distinct nonzero code,
-    not report success. Every published entry now carries url bases, so
-    the fixture strips them from a real entry."""
-    import dataclasses
-
-    real = model_registry.by_name("gemma-4-12b-it-Q4_K_M")
-    assert real is not None
-    stripped = dataclasses.replace(
-        real,
-        lens_artifact_url_base=None, lens_artifact_sha256={},
-        asa_artifact_url_base=None, asa_artifact_sha256={},
-    )
-    monkeypatch.setattr(
-        model_registry, "by_name",
-        lambda name: stripped if name == real.name else None)
-
-    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
-                     "--models-dir", str(tmp_path), "--no-color"])
-    assert rc == 3
-    out = capsys.readouterr().out
-    assert "No artifacts are registered for direct download" in out
-    # The published HF repos are surfaced as the manual path.
-    assert stripped.lens_hf_repo in out
-    assert stripped.asa_hf_repo in out
-    assert "installed" not in out.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -1337,11 +1063,8 @@ def _patched_9b(monkeypatch, sha):
         name=original.name, tier=original.tier,
         model_file=original.model_file, model_display=original.model_display,
         model_size_gb=0.11,
-        lens_status=original.lens_status,
         download_url=original.download_url, sha256=sha,
         license=original.license, requires_hf_token=False,
-        lens_artifact_dir=original.lens_artifact_dir,
-        lens_artifact_files=original.lens_artifact_files,
         notes=original.notes,
     )
     monkeypatch.setattr(reg, "by_name",
@@ -1367,8 +1090,7 @@ def test_resume_416_with_verified_part_finalizes(tmp_path, monkeypatch,
         hdrs={"Content-Range": f"bytes */{len(body)}"}, fp=None)
     _install_with_fake_urlopen(monkeypatch, body=b"", raise_for=err)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color",
-                     "--no-artifacts"])
+                     "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0, capsys.readouterr().out
     out = capsys.readouterr().out
     assert "already complete" in out
@@ -1393,8 +1115,7 @@ def test_resume_416_with_corrupt_part_deletes_and_reports(tmp_path,
         hdrs={"Content-Range": f"bytes */{len(body)}"}, fp=None)
     _install_with_fake_urlopen(monkeypatch, body=b"", raise_for=err)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color",
-                     "--no-artifacts"])
+                     "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 1
     out = capsys.readouterr().out
     assert "could not be verified" in out
@@ -1423,8 +1144,7 @@ def test_resume_416_no_sha_no_content_range_deletes(tmp_path, monkeypatch,
         hdrs={}, fp=None)
     _install_with_fake_urlopen(monkeypatch, body=b"", raise_for=err)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color",
-                     "--no-artifacts"])
+                     "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 1
     out = capsys.readouterr().out
     assert "could not be verified" in out
@@ -1450,8 +1170,7 @@ def test_resume_416_verified_small_part_finalizes(tmp_path, monkeypatch,
         hdrs={"Content-Range": f"bytes */{len(body)}"}, fp=None)
     _install_with_fake_urlopen(monkeypatch, body=b"", raise_for=err)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color",
-                     "--no-artifacts"])
+                     "--models-dir", str(tmp_path), "--no-color"])
     assert rc == 0, capsys.readouterr().out
     out = capsys.readouterr().out
     assert "already complete" in out
@@ -1490,7 +1209,7 @@ def test_resume_answered_with_neither_200_nor_206_keeps_the_part(tmp_path, monke
     part.write_bytes(b"x" * 1024)
     _install_with_fake_urlopen(monkeypatch, body=b"y" * 2048, status=302)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path),
-                     "--no-color", "--no-artifacts"])
+                     "--no-color"])
     out = capsys.readouterr().out
     assert rc == 1
     assert "Unexpected response to Range request: HTTP 302. Aborting." in out
@@ -1503,7 +1222,7 @@ def test_download_too_small_to_be_a_model_is_removed(tmp_path, monkeypatch, caps
     _stub_ample_disk(monkeypatch)
     _install_with_fake_urlopen(monkeypatch, body=body, status=200)
     rc = model.main(["install", "Qwen3.5-9B-Q6_K", "--models-dir", str(tmp_path),
-                     "--no-color", "--no-artifacts"])
+                     "--no-color"])
     out = capsys.readouterr().out
     assert rc == 1
     assert "Downloaded file is too small (1.0 KB)" in out
@@ -1578,8 +1297,6 @@ def test_recommend_colours_the_tier_default_on_a_colour_terminal(monkeypatch,
         f"{model.BOLD}ATLAS model recommend{model.RESET} {model.DASH} ")
     assert (f"Tier-default: {model.BOLD}gemma-4-12b-it-Q4_K_M{model.RESET} ("
             in out)
-    assert f"      {model.YELL}Calibration required: " in out
-    assert f"before production use.{model.RESET}\n" in out
     assert out.endswith(
         f"      {model.GREEN}Ready to install:{model.RESET} "
         f"`atlas model install gemma-4-12b-it-Q4_K_M`\n")
@@ -1598,9 +1315,8 @@ def test_recommend_says_when_the_tier_default_has_no_download_source(
 
     out = capsys.readouterr().out
     assert rc == 0
-    assert out.endswith(
-        f"      {model.YELL}Upstream is gated; see SETUP.md for manual "
-        f"download.{model.RESET}\n")
+    assert (f"      {model.YELL}ATLAS has no download source for this model."
+            f"{model.RESET}\n") in out
     assert "Ready to install" not in out
 
 
@@ -1660,8 +1376,7 @@ def test_recommend_fallback_tells_how_the_fallback_fits_the_host(
     out = capsys.readouterr().out
     assert rc == 0
     assert out.endswith(
-        "  Recommended fallback (published Lens weights; calibration "
-        "required): gemma-4-12b-it-Q4_K_M\n"
+        "  Recommended fallback: gemma-4-12b-it-Q4_K_M\n"
         f"      tier: medium (your hardware: {host_tier} {model.DASH} {fit})\n"
         "      `atlas model install gemma-4-12b-it-Q4_K_M`\n")
 
@@ -1695,391 +1410,8 @@ def test_recommend_colours_the_fallback_on_a_colour_terminal(monkeypatch,
 
     out = capsys.readouterr().out
     assert rc == 0
-    assert (f"  {model.YELL}This tier's recommended model has no Lens "
-            f"artifacts.{model.RESET} The lens could not score it") in out
-    assert (f"  {model.GREEN}Recommended fallback (published Lens weights; "
-            f"calibration required):{model.RESET} "
+    assert (f"  {model.GREEN}Recommended fallback:{model.RESET} "
             f"{model.BOLD}gemma-4-12b-it-Q4_K_M{model.RESET}\n") in out
-
-
-def test_recommend_prefers_a_calibrated_fallback(monkeypatch, capsys):
-    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
-    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
-    legacy = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    calibrated = dataclasses.replace(
-        model_registry.by_name("gemma-4-12b-it-Q4_K_M"), lens_calibrated=True)
-    monkeypatch.setattr(model_registry, "supported_models",
-                        lambda: [legacy, calibrated])
-
-    rc = model.main(["recommend", "--no-color"])
-
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert ("  Recommended fallback (calibrated end-to-end): "
-            "gemma-4-12b-it-Q4_K_M\n") in out
-
-
-def test_recommend_json_prefers_a_calibrated_fallback(monkeypatch, capsys):
-    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
-    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
-    legacy = model_registry.by_name("Qwen3.5-9B-Q6_K")
-    calibrated = dataclasses.replace(
-        model_registry.by_name("gemma-4-12b-it-Q4_K_M"), lens_calibrated=True)
-    monkeypatch.setattr(model_registry, "supported_models",
-                        lambda: [legacy, calibrated])
-
-    rc = model.main(["recommend", "--json"])
-
-    payload = json.loads(capsys.readouterr().out)
-    assert rc == 0
-    assert payload["fallback"]["name"] == "gemma-4-12b-it-Q4_K_M"
-
-
-def test_recommend_names_no_fallback_when_no_lens_bundle_is_published(
-        monkeypatch, capsys):
-    fake = tier.Probe(has_gpu=True, gpu_name="A100", vram_gb=80.0)
-    monkeypatch.setattr(tier, "probe", lambda install_dir=None: fake)
-    monkeypatch.setattr(model_registry, "supported_models", lambda: [])
-
-    rc = model.main(["recommend", "--no-color"])
-
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert out.endswith("until you build a bundle for it.\n")
-
-
-# ---------------------------------------------------------------------------
-# `atlas model install-artifacts`: the printed reports
-# ---------------------------------------------------------------------------
-
-def test_install_artifacts_colours_an_unknown_model_red(tmp_path, monkeypatch,
-                                                         capsys):
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-
-    rc = model.main(["install-artifacts", "NoSuchModelHere",
-                     "--models-dir", str(tmp_path)])
-
-    assert rc == 1
-    assert capsys.readouterr().out == (
-        f"  {model.RED}Unknown model: `NoSuchModelHere`{model.RESET}\n")
-
-
-def test_install_artifacts_with_no_published_source_says_train_locally(
-        tmp_path, monkeypatch, capsys):
-    nothing_published = dataclasses.replace(
-        model_registry.by_name("gemma-4-12b-it-Q4_K_M"),
-        lens_artifact_url_base=None, lens_hf_repo=None,
-        asa_artifact_url_base=None, asa_hf_repo=None)
-    monkeypatch.setattr(model_registry, "by_name",
-                        lambda name: nothing_published)
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-
-    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
-                     "--models-dir", str(tmp_path)])
-
-    assert rc == 3
-    assert capsys.readouterr().out == (
-        f"  {model.YELL}No artifacts are registered for direct download "
-        f"for `gemma-4-12b-it-Q4_K_M`.{model.RESET}\n"
-        "  Train locally with `atlas lens build` / `atlas asa build`.\n")
-
-
-def test_install_artifacts_with_only_a_lens_repo_names_only_that_repo(
-        tmp_path, monkeypatch, capsys):
-    only_lens_repo = dataclasses.replace(
-        model_registry.by_name("gemma-4-12b-it-Q4_K_M"),
-        lens_artifact_url_base=None,
-        asa_artifact_url_base=None, asa_hf_repo=None)
-    monkeypatch.setattr(model_registry, "by_name", lambda name: only_lens_repo)
-
-    rc = model.main(["install-artifacts", "gemma-4-12b-it-Q4_K_M",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 3
-    assert capsys.readouterr().out == (
-        "  No artifacts are registered for direct download for "
-        "`gemma-4-12b-it-Q4_K_M`.\n"
-        "  Lens artifacts are published at "
-        "https://huggingface.co/itigges22/atlas-lens-gemma4-12b "
-        "(fetch manually or via ATLAS_LENS_MODELS).\n")
-
-
-def test_install_artifacts_refuses_a_models_dir_it_cannot_create(
-        tmp_path, monkeypatch, capsys):
-    (tmp_path / "a-file").write_text("not a folder")
-    models_dir = tmp_path / "a-file" / "models"
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(models_dir)])
-
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert out.startswith(
-        f"  {model.RED}Cannot create models dir `{models_dir}`: ")
-    assert out.endswith(f"{model.RESET}\n")
-
-
-def test_install_artifacts_reports_the_downloads_and_the_result_in_green(
-        tmp_path, monkeypatch, capsys):
-    lens_dir = tmp_path / "lens"
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K",
-                                    b"FAKE_BLOB")
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path)])
-
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert f"  Fetching 2 Lens artifact(s) → {lens_dir}\n" in out
-    assert f"  Fetching 1 ASA artifact(s) → {tmp_path}\n" in out
-    assert "[replace]" not in out
-    assert out.endswith(
-        f"  {model.GREEN}All artifacts present.{model.RESET}\n"
-        f"  {model.GREEN}Artifacts for Qwen3.5-9B-Q6_K installed."
-        f"{model.RESET}\n")
-
-
-def test_install_artifacts_with_all_files_present_reports_each_skip(
-        tmp_path, monkeypatch, capsys):
-    lens_dir = tmp_path / "lens"
-    lens_dir.mkdir()
-    (lens_dir / "cost_field.pt").write_bytes(b"already here")
-    (lens_dir / "model_identity.json").write_text("{}")
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(lens_dir))
-
-    def no_download(*args, **kwargs):
-        pytest.fail("a file that is present must not be downloaded")
-    monkeypatch.setattr(urllib.request, "urlopen", no_download)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 0
-    assert capsys.readouterr().out == (
-        f"  Fetching 2 Lens artifact(s) → {lens_dir}\n"
-        "    [skip] cost_field.pt already present\n"
-        "    [skip] model_identity.json already present\n"
-        f"  Fetching 1 ASA artifact(s) → {tmp_path}\n"
-        "    [skip] ast_edit_steering.gguf already present\n"
-        "  Artifacts for Qwen3.5-9B-Q6_K installed.\n")
-
-
-def test_install_artifacts_keeps_a_vector_marked_with_the_model_file_name(
-        tmp_path, monkeypatch):
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text(
-        "Qwen3.5-9B-Q6_K.gguf\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"already here"
-
-
-def test_install_artifacts_downloads_a_vector_that_has_only_its_marker(
-        tmp_path, monkeypatch):
-    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
-
-
-def test_install_artifacts_says_whose_vector_it_replaces(tmp_path, monkeypatch,
-                                                          capsys):
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"wrong vector")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text("other-model\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 0
-    assert ("    [replace] ast_edit_steering.gguf is unmarked or belongs to "
-            "other-model\n") in capsys.readouterr().out
-
-
-def test_install_artifacts_replaces_a_vector_that_has_no_marker(
-        tmp_path, monkeypatch, capsys):
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"unmarked vector")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 0
-    assert ("    [replace] ast_edit_steering.gguf is unmarked or belongs to "
-            "another model\n") in capsys.readouterr().out
-    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
-
-
-def test_install_artifacts_force_downloads_again_without_a_replace_note(
-        tmp_path, monkeypatch, capsys):
-    (tmp_path / "ast_edit_steering.gguf").write_bytes(b"already here")
-    (tmp_path / "ast_edit_steering.gguf.model").write_text("Qwen3.5-9B-Q6_K\n")
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--force-artifacts",
-                     "--no-color"])
-
-    assert rc == 0
-    assert "[replace]" not in capsys.readouterr().out
-    assert (tmp_path / "ast_edit_steering.gguf").read_bytes() == b"NEW"
-
-
-def test_install_artifacts_fails_when_the_vector_marker_cannot_be_written(
-        tmp_path, monkeypatch, capsys):
-    # A folder in the marker's place: the marker can be neither read nor written.
-    (tmp_path / "ast_edit_steering.gguf.model").mkdir()
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"NEW", status=200)
-    _patch_registry_artifact_hashes(monkeypatch, "Qwen3.5-9B-Q6_K", b"NEW")
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "    could not write ASA model marker: " in out
-    assert "Artifacts for Qwen3.5-9B-Q6_K installed." not in out
-
-
-def test_install_artifacts_fails_when_only_a_lens_file_fails(tmp_path,
-                                                              monkeypatch,
-                                                              capsys):
-    served = hashlib.sha256(b"FAKE_BLOB").hexdigest()
-    one_bad_lens_hash = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"),
-        lens_artifact_sha256={"cost_field.pt": "0" * 64,
-                              "model_identity.json": served},
-        asa_artifact_sha256={"ast_edit_steering.gguf": served})
-    monkeypatch.setattr(model_registry, "by_name",
-                        lambda name: one_bad_lens_hash)
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert "All artifacts present." not in out
-    assert (tmp_path / "ast_edit_steering.gguf").is_file()
-
-
-def test_install_artifacts_fails_when_only_the_vector_fails(tmp_path,
-                                                             monkeypatch):
-    served = hashlib.sha256(b"FAKE_BLOB").hexdigest()
-    bad_vector_hash = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"),
-        lens_artifact_sha256={"cost_field.pt": served,
-                              "model_identity.json": served},
-        asa_artifact_sha256={"ast_edit_steering.gguf": "0" * 64})
-    monkeypatch.setattr(model_registry, "by_name", lambda name: bad_vector_hash)
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path), "--no-color"])
-
-    assert rc == 1
-    assert not (tmp_path / "ast_edit_steering.gguf.model").exists()
-
-
-# Where the Lens files of an entry with lens_status "unverified" go. No
-# published entry is in that state, so each test makes one.
-
-def test_install_artifacts_puts_unverified_lens_files_in_the_default_folder(
-        tmp_path, monkeypatch):
-    unverified_lens = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
-        lens_artifact_sha256={}, asa_artifact_sha256={})
-    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
-    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
-    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path / "models"), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "services" / "geometric-lens" / "geometric_lens"
-            / "models" / "cost_field.pt").is_file()
-
-
-def test_install_artifacts_puts_lens_files_in_the_folder_of_the_entry(
-        tmp_path, monkeypatch):
-    own_folder = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"),
-        lens_artifact_dir=str(tmp_path / "own-lens"),
-        lens_artifact_sha256={}, asa_artifact_sha256={})
-    monkeypatch.setattr(model_registry, "by_name", lambda name: own_folder)
-    monkeypatch.setenv("ATLAS_LENS_MODELS", str(tmp_path / "env-lens"))
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path / "models"), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "own-lens" / "cost_field.pt").is_file()
-    assert not (tmp_path / "env-lens").exists()
-
-
-def test_install_artifacts_puts_unverified_lens_files_in_the_env_folder(
-        tmp_path, monkeypatch):
-    unverified_lens = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
-        lens_artifact_sha256={}, asa_artifact_sha256={})
-    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
-    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
-    monkeypatch.setenv("ATLAS_LENS_MODELS", "my-lens")
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path / "models"), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "my-lens" / "cost_field.pt").is_file()
-
-
-def test_install_artifacts_reads_the_unverified_lens_folder_from_the_env_file(
-        tmp_path, monkeypatch):
-    unverified_lens = dataclasses.replace(
-        model_registry.by_name("Qwen3.5-9B-Q6_K"), lens_status="unverified",
-        lens_artifact_sha256={}, asa_artifact_sha256={})
-    monkeypatch.setattr(model_registry, "by_name", lambda name: unverified_lens)
-    monkeypatch.setattr(model, "_find_atlas_root", lambda: str(tmp_path))
-    monkeypatch.delenv("ATLAS_LENS_MODELS", raising=False)
-    (tmp_path / ".env").write_text("ATLAS_LENS_MODELS=env-file-lens\n")
-    _install_with_fake_urlopen(monkeypatch, body=b"FAKE_BLOB", status=200)
-
-    rc = model.main(["install-artifacts", "Qwen3.5-9B-Q6_K",
-                     "--models-dir", str(tmp_path / "models"), "--no-color"])
-
-    assert rc == 0
-    assert (tmp_path / "env-file-lens" / "cost_field.pt").is_file()
 
 
 # ---------------------------------------------------------------------------

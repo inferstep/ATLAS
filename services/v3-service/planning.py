@@ -13,8 +13,8 @@ import adapters
 #
 # Generates a structured plan for an agent task. Reuses the same LLMAdapter
 # the code-generation pipeline uses, but with a planning prompt template and
-# a heuristic scorer (V3's lens-based scorer is for code embeddings, not prose
-# plans, so it doesn't apply here).
+# a heuristic scorer (the parse check of V3 is for code, not prose plans, so
+# it doesn't apply here).
 #
 # Why bother: when a compact coding model gets a multi-step task without a plan, it
 # wanders through 12+ turns of recon before any real work. Forcing the
@@ -356,7 +356,7 @@ def _score_plan(plan: dict, user_message: str,
                 existing_files: set = frozenset()) -> Tuple[float, List[str]]:
     """Heuristic plan scorer. Returns (score in [0,1], reasons[]).
 
-    Plans aren't sandbox-buildable so the lens doesn't help us pick a
+    Plans aren't sandbox-buildable, so no check of code helps us pick a
     winner. Instead we check structural properties that correlate with
     "this plan will actually solve the user's problem":
       - has a verify_step

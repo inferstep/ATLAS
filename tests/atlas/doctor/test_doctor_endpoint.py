@@ -116,48 +116,24 @@ def run_doctor(capfd, *flags):
 
 
 # ---------------------------------------------------------------------------
-# Which install gets which checks
+# Each install gets the endpoint checks
 # ---------------------------------------------------------------------------
 
-def test_an_endpoint_container_and_no_proxy_container_gives_the_endpoint_checks(install, docker, capfd):
-    (docker / "ps.json").write_text(containers("atlas-endpoint", state="exited"))
-
-    _, checks, _ = run_doctor(capfd, "--quick")
-
-    assert "endpoint_key" in checks
-    assert "container/atlas-proxy" not in checks
-
-
-def test_a_stopped_proxy_container_left_after_atlas_serve_gives_the_endpoint_checks(install, docker, capfd):
-    (docker / "ps.json").write_text(
-        containers("llama-server", "atlas-endpoint", "scratch-sandbox", "geometric-lens", "v3-service", "sandbox")
-        + "\n" + containers("atlas-proxy", state="exited", health=""))
-
-    code, checks, _ = run_doctor(capfd, "--quick")
-
-    assert code == 0
-    assert list(checks) == [
-        "docker", "compose", "arch", "gpu", "container/llama-server", "container/atlas-endpoint",
-        "health/llama", "endpoint_ready", "endpoint_key", "session_store", "model_file", "image_skew"]
-    assert "container/atlas-proxy" not in checks
-
-
-@pytest.mark.parametrize("listed, present_check", [
-    (containers("atlas-endpoint", "atlas-proxy", state="exited"), "container/atlas-proxy"),
-    (containers("atlas-endpoint", state="exited") + "\n" + containers("atlas-proxy", state="running"),
-     "container/atlas-proxy"),
-    ("", "containers"),
+@pytest.mark.parametrize("listed", [
+    pytest.param(containers("atlas-endpoint", state="exited"), id="a stopped endpoint"),
+    pytest.param(containers("llama-server", "atlas-proxy", "sandbox"), id="the containers of a 3.x install"),
+    pytest.param("", id="no container"),
 ])
-def test_a_proxy_container_or_no_container_gives_the_present_checks(install, docker, capfd, listed, present_check):
+def test_each_install_gets_the_endpoint_checks(install, docker, capfd, listed):
     (docker / "ps.json").write_text(listed)
 
-    _, checks, _ = run_doctor(capfd, "--quick")
+    code, checks, _ = run_doctor(capfd)
 
-    assert present_check in checks
-    assert "lens_weights" in checks
-    assert "endpoint_ready" not in checks
-    assert "endpoint_key" not in checks
-    assert "session_store" not in checks
+    assert code == 1
+    assert "endpoint_ready" in checks
+    assert "endpoint_key" in checks
+    assert "container/atlas-proxy" not in checks
+    assert "container/sandbox" not in checks
 
 
 # ---------------------------------------------------------------------------

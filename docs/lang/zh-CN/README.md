@@ -27,15 +27,15 @@
 
 ## 🌎 什么是 ATLAS？
 
-**ATLAS 是一个本地编程 agent，把前沿模型式的推理与验证能力带给紧凑的开源模型。** 它把更多的智能放进模型周围的系统里（规划、候选生成、质量评分、沙箱测试与修复），让较小的模型也能完全在你自己的硬件上完成真实的软件工作，既不需要托管 API，也没有按 token 计费。
+**ATLAS 是一个本地编程 agent，把前沿模型式的推理与验证能力带给紧凑的开源模型。** 它把更多的智能放进模型周围的系统里（规划、候选生成、质量评分与修复），让较小的模型也能完全在你自己的硬件上完成真实的软件工作，既不需要托管 API，也没有按 token 计费。
 
 ## 💡 为什么选择 ATLAS？
 
 * **让更小的模型发挥更大价值。** ATLAS 在模型周围加入规划、候选选择、验证与修复，而不是押注于单次生成。
-* **先验证，再接受。** 生成的代码可以在隔离的执行环境中编译、测试并修正。
+* **先验证，再接受。** 端点在把每个工具调用交给客户端之前检查其格式，并尝试修复无效的调用。
 * **把算力花在刀刃上。** 简单的编辑走更短的路径，更难的任务则获得更多候选、推理与验证。
 * **运行你自己的模型。** 在 NVIDIA、AMD、Apple Silicon、Vulkan 或支持 CPU 的硬件上使用兼容的 GGUF 模型。模型需要 lens 包；没有的模型可用 `atlas lens build` 生成。
-* **在本地掌控数据。** ATLAS 不会有意把你的仓库或提示上传到托管模型或 ATLAS 运营的服务。沙箱命令默认可以访问外部网络；设置 `ATLAS_SANDBOX_NET_INTERNAL=true` 可禁用该访问。
+* **在本地掌控数据。** ATLAS 不会有意把你的仓库或提示上传到托管模型或 ATLAS 运营的服务。端点不运行任何命令。工具由编程客户端在你的机器上运行。
 * **掌控完整技术栈。** ATLAS 开源且自托管，不需要托管模型或第三方模型提供商 API 密钥；ATLAS 服务之间使用本地的逐安装服务令牌进行认证。
 
 ---
@@ -68,29 +68,25 @@
    - [实时 Pipeline 视图](../../reference/CLI.md#panes) - 在窗格中观看端点的各阶段
    - [斜杠命令](../../reference/CLI.md#slash-commands) - `/hide`、`/show`、`/copy`，以及向模型发送一次原始请求的 `/demo`
 
-2. **[atlas-proxy](../../reference/ARCHITECTURE.md#3-atlas-proxy-outer-layer)** - 基于 Go 的 agent 循环，负责编排整个系统。
-   - [工具调用路由](../../reference/ARCHITECTURE.md#tools) - 按复杂度层级分类文件操作
-   - [语法强制执行](../../reference/ARCHITECTURE.md#grammar-enforcement) - GBNF 模式强力引导输出符合预期 JSON 结构，并由代理恢复格式错误或截断的输出
-   - [BiasBusters](../../reference/ARCHITECTURE.md#tool-selection-bias-mitigations) - 四道组合的缓解措施（描述、语法禁用、系统提示、ASA 操控），把模型推向用 `structural_edit` 做结构性代码编辑
-   - [安全限制](../../reference/ARCHITECTURE.md#safety-limits) - 轮次上限、token 预算、超时
+2. **[atlas-endpoint](../../guides/USE_WITH_A_CLIENT.md)** - 位于编程客户端与本地模型之间的 Go 服务器，提供 OpenAI Chat Completions 接口。工具与工作区归客户端所有。3.x 版本在这里运行 agent 循环（atlas-proxy）和代码执行环境（sandbox）。4.0 版本已移除这两项。
+   - [启动](../../reference/CLI.md#start-the-endpoint) - `atlas serve` 启动服务，并显示 Base URL 和 API 密钥
+   - [连接](../../reference/CLI.md#connect-a-coding-client) - `atlas connect <client>` 显示客户端的提供方条目
+   - [客户端密钥](../../reference/CLI.md#endpoint-client-key) - `atlas key` 显示密钥，`atlas key --new` 生成新密钥
+   - 格式检查 - 检查模型工具调用的格式，并尝试修复无效的调用
+   - 掩码 - 把旧工具结果的正文替换为一行，再把请求发给引擎。客户端和会话存储保留完整历史
 
-3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 多阶段代码生成；把单个提示词转化为经过验证的候选。
+3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 多阶段代码生成；把单个提示词转化为经过验证的候选。端点只在 `ATLAS_CANDIDATES=true` 时调用 V3。此时 V3 不运行代码，只用语法解析检查来检查候选。
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 约束驱动的结构化规划
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 跨温度和策略的多样化候选生成
    - [预算层级](../../reference/ARCHITECTURE.md#pipeline-flow) - 分配器为每个任务选择计算层级；层级决定生成多少候选，以及每个候选的提示和 token 预算
-   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据沙箱的错误输出修复失败的候选
-   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 沙箱验证与修正，然后重复
+   - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据检查的错误输出修复失败的候选
+   - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
 
 4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - 基于模型自身嵌入的能量打分，无需外部预言机。（[什么是 "Geometric Lens"？](../../reference/ARCHITECTURE.md#why-geometric-lens)）
    - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 模型隐藏维度→512→128→1 的 MLP，用于评估候选质量
    - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 其评分有助于决定生成多少候选的 XGBoost 集成；候选选择本身取最低的 C(x)
 
-5. **[Sandbox](../../reference/ARCHITECTURE.md#6-sandbox)** - 用于构建验证的隔离执行环境。
-   - 多语言执行：Python、Rust、Go、C、Shell 等。Rust、Go、C 可在项目中作为命令运行；V3 检查其语法，沙箱的 `/execute` 只能编译，暂时无法运行 ([#163](https://github.com/inferstep/ATLAS/issues/163))
-   - 评分前先做编译与检查
-   - 同时运行自生成测试和已有测试套件
-
-6. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
+5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
    - GPU 加速的量化推理 (Q6_K / Q4_K_M) - NVIDIA CUDA、AMD ROCm、Apple Metal（macOS 混合方案）和 Vulkan；Intel SYCL 在路线图上
    - token 级的语法约束解码
    - 自嵌入，因此 lens 不需要第二个模型

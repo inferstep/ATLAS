@@ -40,9 +40,8 @@ V3DIR = Path(__file__).resolve().parents[3] / "services" / "v3-service"
 # pipeline.py and the modules that were split from it.
 PIPELINE_MODULES = ("pipeline.py", "run_steps.py", "candidate_cases.py", "pool_capture.py")
 
-ALL_FIVE = [
-    A.ADAPTER_CSS_SYNTAX,
-    A.ADAPTER_PYTHON_COMPILE, A.ADAPTER_JAVASCRIPT_COMPILE,
+ALL_THREE = [
+    A.ADAPTER_PYTHON_COMPILE,
     A.ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED, A.ADAPTER_UNSUPPORTED,
 ]
 
@@ -50,11 +49,11 @@ ALL_FIVE = [
 # --- every adapter is declared, for all three facts -------------------------
 
 def test_every_adapter_is_registered():
-    assert set(A.ALL_ADAPTERS) == set(ALL_FIVE), (
+    assert set(A.ALL_ADAPTERS) == set(ALL_THREE), (
         "the registry and the adapter identities disagree")
 
 
-@pytest.mark.parametrize("adapter", ALL_FIVE)
+@pytest.mark.parametrize("adapter", ALL_THREE)
 def test_every_adapter_declares_support_explicitly(adapter):
     assert adapter in A.SUPPORT_DECLARATION, (
         f"{adapter} does not declare whether it supports an artifact; "
@@ -62,7 +61,7 @@ def test_every_adapter_declares_support_explicitly(adapter):
     assert A.SUPPORT_DECLARATION[adapter] in A.SUPPORT_KINDS
 
 
-@pytest.mark.parametrize("adapter", ALL_FIVE)
+@pytest.mark.parametrize("adapter", ALL_THREE)
 def test_requirements_are_declared_not_derived_from_capability(adapter):
     """An obligation is the TASK's. An adapter that reads its own reach and
     calls the result a requirement has decided what the user needed."""
@@ -190,24 +189,6 @@ def test_repair_candidates_carry_a_contract_record():
             offenders.append((module, role_v, node.lineno))
     assert not offenders, (
         f"pool members captured with no contract record: {offenders}")
-
-
-def test_late_generated_candidates_carry_lens_evidence_into_capture():
-    """Repair/refinement candidates must not bypass diagnostic Lens capture."""
-    import ast
-    nodes = [(module, node) for module in PIPELINE_MODULES
-             for node in ast.walk(ast.parse((V3DIR / module).read_text()))]
-    missing = []
-    for module, node in nodes:
-        if not isinstance(node, ast.Call):
-            continue
-        if getattr(node.func, "attr", None) != "note_candidate":
-            continue
-        kw = {k.arg: k.value for k in node.keywords}
-        role = getattr(kw.get("role"), "value", None)
-        if role in {"repair", "refinement"} and "lens" not in kw:
-            missing.append((module, role, node.lineno))
-    assert not missing, f"late candidates captured without Lens evidence: {missing}"
 
 
 @pytest.mark.parametrize("item", [None, ("bad",), ("too", "many", "fields")])

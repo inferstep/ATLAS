@@ -6,7 +6,6 @@ Reads the diff between a base commit and HEAD and reports:
     a call to a function that skips, are named with the reason; a test whose
     name line changed and whose body still runs is listed, not judged);
   - history markers in new comments (dates, commit IDs, run names);
-  - names of evaluation tasks in product code;
   - new documentation files;
   - changes to the files that configure the checks, and to the scripts a
     workflow runs with a credential that can write;
@@ -30,15 +29,12 @@ import os
 import re
 import subprocess
 import sys
-import tarfile
-import tempfile
 import tokenize
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-TASK_SOURCE = Path("scripts") / "eval" / "e2e-reliability.py"
 
 CODE_EXTENSIONS = (".go", ".py", ".ts", ".js", ".mjs", ".sh")
 PRODUCT_DIRS = ("services/proxy/", "clients/tui/", "atlas/", "services/v3-service/", "services/geometric-lens/",
@@ -56,19 +52,16 @@ GATE_FILES = (
     "dev/codecov.yml", "dev/.codecov.yml", "dev/codecov.yaml", "dev/.codecov.yaml",
     ".sonarcloud.properties", "sonar-project.properties", "pyproject.toml",
     "clients/extensions/vscode/eslint.config.mjs", "clients/extensions/jetbrains/scripts/check-distribution.sh",
-    "tests/perf/budgets.json", "tests/replay/recordings/",
+    "tests/perf/budgets.json",
     "tests/infrastructure/gradle_wrapper_jar_sums.txt",
     "scripts/ci/integrity_check.py", "scripts/ci/code_health.py", "scripts/ci/production-readiness.py",
     "scripts/ci/fix_tests.py", "scripts/ci/name_guard.py", "scripts/ci/retired_names.txt",
     "scripts/ci/import_boundary.py",
     "scripts/ci/interfaces_absent.py",
-    "scripts/ci/reference_client.py",
-    # The runner the evaluation task names are read from.
-    str(TASK_SOURCE),
     "scripts/ci/checks_ran.py", "scripts/ci/change_base.py", "scripts/ci/queue_run.py", "scripts/ci/go_test_build.py",
-    "scripts/ci/verify.py", "scripts/canary.py", "scripts/ci/smoke_result.py",
+    "scripts/ci/verify.py", "scripts/canary.py",
     "scripts/ci/dockerfile_lint.py", "scripts/ci/check_dockerfile_sources.py", "scripts/ci/check_min_python.py",
-    "scripts/ci/staging-integration.py", "scripts/ci/licence_names.py", "scripts/release/release_changelog.py",
+    "scripts/ci/licence_names.py", "scripts/release/release_changelog.py",
     "scripts/ci/ci-lock.sh", "scripts/release/release-tag.sh", "scripts/setup/environments.sh", "scripts/setup/rulesets.sh",
     # The settings file of each linter of the pipeline, should one appear.
     ".hadolint.yaml", ".hadolint.yml", ".github/zizmor.yml", "zizmor.yml", ".github/actionlint.yaml",
@@ -337,48 +330,6 @@ def test_name(line: str) -> str:
     """The name of the test a line defines, or "" when it defines none."""
     match = TEST_DEF.match(line)
     return next((group for group in match.groups() if group), "") if match else ""
-
-
-# Run in a child process: load the runner, and print its task names as JSON,
-# alone on stdout.
-READ_TASKS = """
-import contextlib, importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("atlas_task_source", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module  # its dataclasses resolve annotations through it
-with contextlib.redirect_stdout(sys.stderr):
-    spec.loader.exec_module(module)
-print(json.dumps(sorted(module.TASKS)))
-"""
-
-
-def task_names(root: Path, base: str) -> set[str]:
-    """The evaluation suite's task names, read from the runner that defines them.
-
-    The runner builds some names in a loop, so it is run, not searched. It
-    reads files across the tree as it loads, so the base's whole tree is
-    written to a folder of its own and the base's runner runs there, in a
-    child process, as the base's copy of this script is the judge. Nothing in
-    the change runs, so it cannot reach this process or the files it reads.
-    The change's copy runs only while the base has no runner.
-    """
-    with tempfile.TemporaryDirectory() as folder:
-        archive = subprocess.run(["git", "archive", "--format=tar", "--end-of-options", base],
-                                 cwd=root, capture_output=True, check=False)
-        if archive.returncode != 0:
-            raise RuntimeError(f"git archive {base} failed: {archive.stderr.decode(errors='replace').strip()}")
-        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
-            tar.extractall(folder, filter="data")
-        source = Path(folder) / TASK_SOURCE
-        if not source.is_file():
-            print(f"integrity check: the base has no {TASK_SOURCE}; this run reads the task names from the "
-                  "change's copy.", file=sys.stderr)
-            source = root.resolve() / TASK_SOURCE
-        child = subprocess.run([sys.executable, "-I", "-c", READ_TASKS, str(source)], cwd=folder,
-                               capture_output=True, text=True, check=False, timeout=120)
-    if child.returncode != 0:
-        raise RuntimeError(f"the runner exited with {child.returncode}: {child.stderr.strip()[-400:]}")
-    return set(json.loads(child.stdout))
 
 
 TEST_WHY = ("A test that is removed, skipped or loosened in the same change as the code it "
@@ -1084,23 +1035,14 @@ def changed_assertions(c: FileChange, product_changed: bool) -> list[Finding]:
     return []
 
 
-def check_comments_and_names(changes: list[FileChange], tasks: set[str], tree: Tree) -> list[Finding]:
-    task_re = re.compile(r"\b(" + "|".join(sorted(map(re.escape, tasks))) + r")\b") if tasks else None
+def check_comments_and_names(changes: list[FileChange], tree: Tree) -> list[Finding]:
     out = []
     for c in changes:
         out += new_markers(c, tree) + workflow_settings(c)
         if not c.path.endswith(CODE_EXTENSIONS):
             continue
-        product = is_product(c.path)
         for _, line_no, text in c.added:
             out += comment_findings(c.path, line_no, comment_text(c.path, text))
-            named = task_re.search(text) if task_re and product else None
-            if named:
-                out.append(Finding(
-                    "warning", c.path, line_no, f"evaluation task named in product code: {named.group(0)!r}",
-                    "Product code that names a task from the evaluation suite is fitted to the suite, "
-                    "not to the kind of problem.",
-                    "State the general condition the code handles. Keep task names in the runner and its tests."))
     return out
 
 
@@ -1230,9 +1172,9 @@ def check_notes(changes: list[FileChange]) -> list[Finding]:
     return out
 
 
-def check(diff_text: str, tasks: set[str], tree: Tree | None = None) -> list[Finding]:
+def check(diff_text: str, tree: Tree | None = None) -> list[Finding]:
     changes, tree = parse_diff(diff_text), tree or Tree()
-    return (check_tests(changes, tree) + check_comments_and_names(changes, tasks, tree)
+    return (check_tests(changes, tree) + check_comments_and_names(changes, tree)
             + check_files(changes, tree) + check_notes(changes))
 
 
@@ -1285,17 +1227,9 @@ def main() -> int:
         print(f"integrity check: cannot read the diff against {args.base!r}: {diff.stderr.strip()}\n"
               "  fix: fetch the base branch (git fetch origin) or pass --base <commit>.", file=sys.stderr)
         return 2
-    try:
-        tasks = task_names(args.root, args.base)
-    except Exception as error:  # the runner is a script: anything can go wrong loading it
-        print(f"integrity check: cannot read the evaluation task names from {TASK_SOURCE}: {error!r}\n"
-              "  why: without them, a task name in product code would pass unseen.\n"
-              "  fix: make the runner importable again, or point TASK_SOURCE at the file that defines TASKS.",
-              file=sys.stderr)
-        return 2
     merge_base = subprocess.run(["git", "merge-base", "--end-of-options", args.base, "HEAD"],
                                 cwd=args.root, capture_output=True, text=True, check=False)
-    findings = check(diff.stdout, tasks, Tree(args.root, merge_base.stdout.strip()))
+    findings = check(diff.stdout, Tree(args.root, merge_base.stdout.strip()))
     report(findings, args.github)
     return int(args.strict and any(f.level != "note" for f in findings))
 

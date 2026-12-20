@@ -37,13 +37,6 @@ type V3GenerateRequest struct {
 	UserMessage string `json:"user_message,omitempty"`
 	Tier        int    `json:"tier"`
 	WorkingDir  string `json:"working_dir,omitempty"`
-	// BudgetMs is the wall-clock cap the bridge applies to this call, set by
-	// v3client.GenerateStreaming and never by a caller. The service plans its
-	// phases against it: planning against ATLAS_V3_TIMEOUT instead, while the
-	// bridge may cut the call at half of the session's remaining time, makes
-	// late phases start work the bridge then abandons. Omitted when the call
-	// is uncapped.
-	BudgetMs int64 `json:"budget_ms,omitempty"`
 	// FirstReply is the model's own reply with its gate result. A reply that
 	// passed its gates with a score at or above the deliver threshold, and
 	// parses if it is Python, comes back with phase_solved "first_reply"; any
@@ -118,10 +111,6 @@ type V3GenerateResponse struct {
 	// Why the producer sent no envelope, when it knows. Travels beside the
 	// absence so a gap is visible rather than silent.
 	EvidenceUnavailableReason string `json:"evidence_unavailable_reason,omitempty"`
-	// LensUnavailable is set, with the reason, when the lens could not score
-	// during this call. The run stops on it (lens_required.go); the result
-	// carries no candidate.
-	LensUnavailable string `json:"lens_unavailable,omitempty"`
 }
 
 // V3VerificationEvidence describes the concrete verifier that accepted or

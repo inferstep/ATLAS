@@ -1,8 +1,7 @@
 """The checks of `atlas doctor` for an install that `atlas serve` started.
 
 Such an install runs the engine and the endpoint, and a
-coding client connects with the client key of the install. The checks for the
-3.x reference client are in atlas/commands/doctor.py. No result holds the key.
+coding client connects with the client key of the install. No result holds the key.
 """
 
 import errno
@@ -23,20 +22,6 @@ V3_HEALTH_CHECK = "health/v3"
 V3_LOGS_COMMAND = "atlas compose --profile endpoint logs v3-service"
 SEE_V3_LOGS = f"To see the cause, run `{V3_LOGS_COMMAND}`."
 READY_TIMEOUT_S = 5
-
-
-def is_endpoint_install(services: List[Dict]) -> bool:
-    """True for an install that `atlas serve` started.
-
-    Docker Compose lists the endpoint container and no container of the 3.x proxy. Or the endpoint
-    container runs and a container of the 3.x proxy is left, but does not run: `atlas serve` tells a
-    3.x user to stop that container, and a stop keeps it in the list.
-    """
-    names = {service.get("Service") for service in services}
-    running = {service.get("Service") for service in services if service.get("State") == "running"}
-    if "atlas-proxy" not in names:
-        return serve.ENDPOINT in names
-    return serve.ENDPOINT in running and "atlas-proxy" not in running
 
 
 def check_containers(services: List[Dict], expected=serve.SERVICES) -> List[CheckResult]:

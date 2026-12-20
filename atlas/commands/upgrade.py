@@ -35,8 +35,7 @@ def _compose(atlas_root: str, args: List[str], timeout: int = 600) -> None:
 
 # Fallback when the compose config can't be queried; must cover every
 # GHCR image the base compose file deploys.
-_IMAGES = ["atlas-proxy", "atlas-v3", "atlas-lens", "atlas-sandbox",
-           "atlas-llama"]
+_IMAGES = ["atlas-proxy", "atlas-v3", "atlas-lens", "atlas-llama"]
 _COSIGN_ISSUER = "https://token.actions.githubusercontent.com"
 
 
@@ -281,7 +280,7 @@ def _stamp() -> str:
     return time.strftime("%Y%m%d-%H%M%S", time.localtime())
 
 
-def _print_plan(atlas_root: str, previous: str, target: str) -> None:
+def _print_plan(atlas_root: str, previous: str, target: str, on_failure: str) -> None:
     """The dry run's plan: the current tag and digests, the target and the steps."""
     digests = _snapshot_digests(atlas_root)
     print(f"upgrade plan: {previous} → {target}")
@@ -293,7 +292,7 @@ def _print_plan(atlas_root: str, previous: str, target: str) -> None:
         print("  (no running images to diff against)")
     print("  target digests resolve on `docker compose pull` at apply.")
     print("  steps: verify signatures → record restore point → pull → "
-          "up → readiness → smoke → finalize (auto-restore on failure).")
+          f"up → readiness → smoke → finalize ({on_failure}).")
     print("  (dry run — nothing changed)")
 
 
@@ -323,9 +322,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     previous = eng.read_env_tag(atlas_root)
+    on_failure = "auto-restore on failure"
+    if eng.is_3x_env(os.path.join(atlas_root, ".env")):
+        print(eng.CHECKOUT_TEXT)
+        on_failure = "on failure, .env goes back and no service starts"
 
     if args.dry_run:
-        _print_plan(atlas_root, previous, args.to)
+        _print_plan(atlas_root, previous, args.to, on_failure)
         return 0
 
     same_tag = previous == args.to
@@ -337,8 +340,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                   "first.")
         else:
             print(f"Upgrade {previous} → {args.to}. A restore point is "
-                  "recorded first; a failed upgrade auto-restores the "
-                  "previous release.")
+                  f"recorded first ({on_failure}).")
         try:
             if input("Continue? [y/N] ").strip().lower() != "y":
                 print("aborted.")

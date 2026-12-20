@@ -39,9 +39,9 @@ spec:
         - {name: CONTEXT_LENGTH,  value: "${ATLAS_CONTEXT_LENGTH}"}
         - {name: PARALLEL_SLOTS,  value: "${ATLAS_PARALLEL_SLOTS}"}
         # Lens scoring needs --embeddings; the
-        # entrypoint already adds it. ASA control vector at
-        # /models/ast_edit_steering.gguf is picked up automatically by
-        # the entrypoint when present.
+        # entrypoint already adds it. ASA steering is off: the
+        # entrypoint applies a control vector only when
+        # ATLAS_CONTROL_VECTOR names it.
         # Embedding pooling for the Geometric Lens — the convention the
         # shipped C(x)/G(x) artifacts are trained on, and what the lens
         # enforces via model_identity.json's embedding_contract. Pinned
@@ -85,7 +85,7 @@ spec:
           path: ${ATLAS_MODELS_DIR}
           type: Directory
 ---
-# In-cluster service: callers (geometric-lens, v3-service, atlas-proxy)
+# In-cluster service: callers (geometric-lens, v3-service)
 # resolve `llama-server:${ATLAS_LLAMA_PORT}` via this. External access
 # via NodePort for debug + bare-llama testing.
 apiVersion: v1

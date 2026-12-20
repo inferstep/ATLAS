@@ -112,7 +112,7 @@ describe('a turn with the production client', () => {
 const V3_STAGES = ['v3_phase', 'v3_sandbox', 'v3_repair', 'v3_plansearch', 'v3_divsampling', 'v3_select', 'v3_probe',
 	'v3_self_test', 'v3_plan'];
 // Streams the panel drops without a word: they would only churn the DOM.
-const DROPPED = ['turn_start', 'llm_token', 'v3_token', 'v3_llm_start', 'v3_llm_end', 'v3_reasoning_token', 'agent_lens_score'];
+const DROPPED = ['turn_start', 'llm_token', 'v3_token', 'v3_llm_start', 'v3_llm_end', 'v3_reasoning_token'];
 
 /** An event's type and data, and the messages the view posts for it. */
 type EventRow = [type: string, data: unknown, messages: unknown[]];
@@ -140,10 +140,7 @@ describe('what the chat view posts for each event of the stream', () => {
 		...V3_STAGES.map((type): EventRow => [type, { stage: 'plan', detail: '3 of 5' }, [{ type: 'progress', text: 'V3: plan — 3 of 5' }]]),
 		['v3_plan', { stage: 'plan' }, [{ type: 'progress', text: 'V3: plan' }]],
 		['v3_plan', {}, []],
-		['v3_lens_veto', { detail: 'low score' }, [{ type: 'badge', text: 'Candidate rejected (lens quality veto): low score' }]],
 		['v3_structural_veto', {}, [{ type: 'badge', text: 'Candidate rejected (unresolved-call veto)' }]],
-		['agent_lens_intervention', { reason: 'loop' }, [{ type: 'badge', text: 'Lens intervention: loop' }]],
-		['agent_lens_intervention', {}, [{ type: 'badge', text: 'Lens intervention: corrective queued' }]],
 		['error', { error: 'boom' }, [{ type: 'turnError', message: 'boom' }]],
 		['error', {}, [{ type: 'turnError', message: 'unknown stream error' }]],
 		['done', { status: 'completed' }, [{ type: 'doneSummary', ...doneOutcome({ status: 'completed' }) }]],

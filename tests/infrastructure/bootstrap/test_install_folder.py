@@ -91,7 +91,7 @@ def test_a_container_on_an_older_build_fails_the_check(tmp_path):
     stand_ins.mkdir()
     (stand_ins / "docker").write_text("""#!/bin/bash
 case "$*" in
-  "compose ps -q atlas-proxy") echo a-container ;;
+  "compose ps -q atlas-endpoint") echo a-container ;;
   *"{{.Config.Image}}"*) echo atlas-proxy:dev ;;
   *"{{.Image}}"*) echo sha256:0000000000000000 ;;
   "images -q atlas-proxy:dev") echo 1111111111111111 ;;
@@ -101,12 +101,12 @@ esac
     for stand_in in stand_ins.iterdir():
         stand_in.chmod(0o755)
 
-    done = subprocess.run(["bash", str(script), "atlas-proxy"], capture_output=True, text=True, timeout=30,
+    done = subprocess.run(["bash", str(script), "atlas-endpoint"], capture_output=True, text=True, timeout=30,
                           env={**os.environ, "PATH": f"{stand_ins}:{os.environ['PATH']}"})
 
     assert done.returncode == 1, done.stdout + done.stderr
-    assert "[STALE] atlas-proxy" in done.stdout
-    assert "Fix:   docker compose up -d --force-recreate atlas-proxy --no-deps" in done.stdout
+    assert "[STALE] atlas-endpoint" in done.stdout
+    assert "Fix:   docker compose up -d --force-recreate atlas-endpoint --no-deps" in done.stdout
 
 
 # Both scripts render the K3s manifests from one folder of templates. With a

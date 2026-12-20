@@ -26,7 +26,7 @@ class AtlasStatusTest {
         )
         assertEquals(
             AtlasStatus.Unreachable,
-            statusFromFailure(AtlasApiError(503, "dependency_unavailable", "lens down")),
+            statusFromFailure(AtlasApiError(503, "dependency_unavailable", "engine down")),
         )
         assertEquals(
             AtlasStatus.Unreachable,
@@ -39,13 +39,9 @@ class AtlasStatusTest {
             ReadyResponse(
                 ready = true,
                 inference = true,
-                lensReady = true,
                 sandbox = true,
                 v3 = true,
             )
-
-        private val lensAndV3Waiting =
-            ReadyResponse(ready = false, inference = true, sandbox = true)
 
         @JvmStatic
         fun gates(): List<Arguments> =
@@ -53,25 +49,24 @@ class AtlasStatusTest {
                 Arguments.of("all gates passing", readyEveryGate, AtlasStatus.Ready),
                 Arguments.of(
                     "inference alone",
-                    ReadyResponse(ready = false, lensReady = true, sandbox = true, v3 = true),
+                    ReadyResponse(ready = false, sandbox = true, v3 = true),
                     AtlasStatus.Starting(listOf("inference")),
                 ),
                 Arguments.of(
-                    "lens and v3",
-                    lensAndV3Waiting,
-                    AtlasStatus.Starting(listOf("lens", "v3 service")),
+                    "sandbox and v3",
+                    ReadyResponse(ready = false, inference = true),
+                    AtlasStatus.Starting(listOf("sandbox", "v3 service")),
                 ),
                 Arguments.of(
-                    "all four, in display order",
+                    "all three, in display order",
                     ReadyResponse(ready = false),
-                    AtlasStatus.Starting(listOf("inference", "lens", "sandbox", "v3 service")),
+                    AtlasStatus.Starting(listOf("inference", "sandbox", "v3 service")),
                 ),
                 Arguments.of(
                     "a ready flag that disagrees with the gates",
                     ReadyResponse(
                         ready = false,
                         inference = true,
-                        lensReady = true,
                         sandbox = true,
                         v3 = true,
                     ),

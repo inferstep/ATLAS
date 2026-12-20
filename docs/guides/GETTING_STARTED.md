@@ -9,9 +9,10 @@ depth, follow the link.
 
 ### What ATLAS is (and is not)
 
-ATLAS is a local coding agent: a model running on your own GPU, wrapped in
-machinery that plans changes, verifies generated code in an isolated sandbox,
-and repairs what fails. ATLAS runs locally and does not require a hosted model
+ATLAS is a local endpoint for coding clients: a model running on your own GPU,
+wrapped in machinery that checks the replies of the model and repairs what
+fails. A coding client, such as OpenCode, sends its requests to ATLAS. The
+client owns the tools and the workspace. ATLAS runs locally and does not require a hosted model
 or third-party model-provider API key. It creates a local per-installation
 service token for communication between ATLAS services, and nothing is billed
 per token.
@@ -43,7 +44,8 @@ Do this before downloading anything:
 The one-shot bootstrap installs Docker and your GPU runtime (via your distro
 package manager, with sudo), clones the repo to `/opt/atlas`, downloads model
 weights (~7 GB, hash-verified — this is the slow part), writes a `.env`, and
-starts five containers bound to localhost only. Expect 10-30 minutes and
+starts the containers of the engine, the V3 service and the endpoint, bound
+to localhost only. Expect 10-30 minutes and
 roughly 20 GB of disk. Everything it changes is listed in
 [SETUP.md § Method 0](SETUP.md#method-0-one-shot-bootstrap), including the
 pinned-release and review-before-running variants if you'd rather not pipe a
@@ -51,11 +53,10 @@ script into bash.
 
 One security fact worth knowing before your first task: ATLAS does not
 intentionally upload your repository or prompts to a hosted model or
-ATLAS-operated service. Model-authored shell commands run inside a locked-down
-sandbox container rather than on your host, but sandbox commands have outbound
-network access by default so toolchains can fetch dependencies. Set
-`ATLAS_SANDBOX_NET_INTERNAL=true` to disable sandbox egress. Review generated
-code, commands, and diffs before you commit them.
+ATLAS-operated service. ATLAS runs no code of the model. The coding client
+runs the commands of the model on your machine, with the permissions and the
+network access that the client gives. Review generated code, commands, and
+diffs before you commit them.
 
 ## Install
 
@@ -74,8 +75,8 @@ curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-
 atlas doctor
 ```
 
-Green checks mean the containers, model, artifacts, and configuration all
-agree. Warnings are explained inline; failures print the exact fix. Don't
+Green checks mean the containers, the engine, the endpoint, the endpoint key
+and the model file are ready. Warnings are explained inline; failures print the exact fix. Don't
 proceed on failures — the error index in
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) covers every common one.
 

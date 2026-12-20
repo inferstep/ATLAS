@@ -99,7 +99,6 @@ For each check that fails, it gives the fix.
 | The endpoint refuses the correct key. `atlas serve` says "The endpoint does not accept the key". | Set `ATLAS_PROXY_UID` in `.env` to the owner of the key file, then run `atlas serve` again. |
 | `atlas serve` does not become ready. It says "The endpoint was not ready after 60 s." | Run `atlas compose --profile endpoint logs atlas-endpoint llama-server` to see the cause. |
 | `atlas serve` says "Docker Compose could not start the endpoint". The lines above it say `exec: "atlas-endpoint": executable file not found`. | The images are older than release 4.0.0. Set `ATLAS_IMAGE_TAG=dev` in `.env`, then run `atlas serve` again. |
-| The 3.x atlas-proxy container runs. `atlas serve` starts nothing. | Run `atlas compose --profile reference-client stop atlas-proxy`, then run `atlas serve` again. |
 | The context limit of the engine changed, for example after a change of the model. | Run `atlas connect opencode --write` again. The client file then has the new limit. Crush reads the context limit from the endpoint automatically, so it needs no command. |
 
 ## Stop

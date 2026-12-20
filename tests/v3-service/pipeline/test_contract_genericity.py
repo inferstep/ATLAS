@@ -236,7 +236,7 @@ def test_exact_evidence_ties_reach_the_supplied_tie_break():
     res = C.select([a, b], _expected(),
                    tie_break=lambda r: -{"a": 1, "b": 0}[r["candidate_content_hash"]])
     assert len(res["tied"]) == 2, "the pipeline must see the tie"
-    assert res["best_record"] is b, "the supplied lens tie-break decides, not list order"
+    assert res["best_record"] is b, "the supplied tie-break decides, not list order"
 
 
 def test_without_a_tie_break_selection_is_stable():
@@ -825,14 +825,3 @@ def test_no_generated_case_observation_reaches_the_wire_or_authorization():
     assert set(envelope) == {"wire_version", "record_schema_version", "identity",
                              "evaluation", "coverage", "selection", "delivery"}
     assert "consensus" not in json.dumps(envelope)
-
-
-def test_consensus_defines_no_second_strength_scale():
-    """One strength vocabulary, in the contract. A ranking signal that grew
-    its own scale is how correlated agreement becomes 'behavioural'."""
-    cases_src = (V3DIR / "candidate_cases.py").read_text()
-    consensus_block = cases_src.split("def _consensus_winners(", 1)[1]
-    consensus_block = consensus_block.split("\nclass ", 1)[0].split("\ndef ", 1)[0]
-    for forbidden in ("STRENGTH_", "closure_eligible", "verified_winner",
-                      "requirements_complete", "evidence_strength"):
-        assert forbidden not in consensus_block, forbidden

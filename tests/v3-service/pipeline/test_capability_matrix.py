@@ -59,14 +59,14 @@ def _record(adapter, accepted=True):
 MATRIX = [
     ("algorithmic_io_python",   ALGO_PY,          "solve.py",    A.ADAPTER_PYTHON_COMPILE),
     ("cli_python",              CLI_PY,           "tool.py",     A.ADAPTER_PYTHON_COMPILE),
-    ("algorithmic_io_js",       ALGO_JS,          "solve.js",    A.ADAPTER_JAVASCRIPT_COMPILE),
-    ("node_module",             NODE_MODULE,      "util.js",     A.ADAPTER_JAVASCRIPT_COMPILE),
-    ("canvas_game",             CANVAS_GAME,      "game.js",     A.ADAPTER_JAVASCRIPT_COMPILE),
-    ("dom_app_no_canvas",       DOM_APP,          "app.js",      A.ADAPTER_JAVASCRIPT_COMPILE),
+    ("algorithmic_io_js",       ALGO_JS,          "solve.js",    A.ADAPTER_UNSUPPORTED),
+    ("node_module",             NODE_MODULE,      "util.js",     A.ADAPTER_UNSUPPORTED),
+    ("canvas_game",             CANVAS_GAME,      "game.js",     A.ADAPTER_UNSUPPORTED),
+    ("dom_app_no_canvas",       DOM_APP,          "app.js",      A.ADAPTER_UNSUPPORTED),
     ("static_html",             STATIC_HTML,      "index.html",  A.ADAPTER_UNSUPPORTED),
     ("html_inline_script",      HTML_INLINE,      "index.html",  A.ADAPTER_UNSUPPORTED),
     ("html_external_script",    HTML_EXTERNAL,    "index.html",  A.ADAPTER_UNSUPPORTED),
-    ("css",                     CSS,              "style.css",   A.ADAPTER_CSS_SYNTAX),
+    ("css",                     CSS,              "style.css",   A.ADAPTER_UNSUPPORTED),
     ("react_jsx",               JSX,              "App.jsx",     A.ADAPTER_UNSUPPORTED),
     ("backend_api",             FLASK_API,        "api.py",      A.ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED),
     ("pygame",                  PYGAME,           "game.py",     A.ADAPTER_INTERACTIVE_PYTHON_UNSUPPORTED),
@@ -94,8 +94,7 @@ def test_no_family_claims_behaviour_it_cannot_demonstrate(
     rec = _record(expected_adapter)
     # Nothing here may claim behavioural strength.
     assert rec["evidence_strength"] in (C.SYNTAX, C.RUNTIME), family
-    # It may still close if its own contract floor is that low -- a
-    # stylesheet has no behaviour to demand -- but never otherwise.
+    # It may close only if its own contract floor is that low.
     floor = A.closure_floor(expected_adapter)
     if rec["closure_eligible"]:
         assert floor == rec["evidence_strength"], \

@@ -22,8 +22,8 @@ async function startProxy(options: ConstructorParameters<typeof MockProxy>[0] = 
 
 describe('AtlasClient.getReady', () => {
 	it.each([
-		{ status: 200, body: { ready: true, inference: true, lens_ready: true, sandbox: true, v3: true } },
-		{ status: 503, body: { ready: false, inference: true, lens_ready: false, sandbox: true, v3: true } },
+		{ status: 200, body: { ready: true, inference: true, sandbox: true, v3: true } },
+		{ status: 503, body: { ready: false, inference: true, sandbox: true, v3: true } },
 	])('returns the gate body on $status', async (ready) => {
 		const mock = await startProxy({ ready });
 		const client = new AtlasClient({ baseUrl: mock.url });

@@ -77,12 +77,7 @@ func TestStageEndSuccessFalseMarksTheStageFailed(t *testing.T) {
 }
 
 func TestStageRetryResetsTimingNotIdentity(t *testing.T) {
-	// probe → probe_retry → probe_pass should pair the pass with the retry's
-	// timing, not the original probe's. (probe_retry strips to "probe" via
-	// suffix mapping; v3-service emits stage_start("probe_retry"), which
-	// at the proxy level looks like stage_start with stage="probe" after
-	// suffix stripping. Here in the TUI, we receive whatever stage name
-	// the server sent — the server already did the suffix stripping.)
+	// A second start of the same stage resets its timing and adds no row.
 	p := New()
 	p.Apply(envOf(proxyclient.EvtStageStart, "probe", nil, 1.0))
 	p.Apply(envOf(proxyclient.EvtStageStart, "probe", nil, 5.0)) // retry — same stage name

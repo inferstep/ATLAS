@@ -15,7 +15,6 @@ import pytest
 import yaml
 
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "ci" / "integrity_check.py"
-TASKS = {"flask_pause", "offbyone"}
 # Comment markers are built here, so that this file has no line that looks
 # like the comments it describes.
 HASH, SLASHES = "#", "//"
@@ -70,7 +69,7 @@ class Files:
 
 
 def whats(ic, *diffs, tree=None):
-    return [f.what for f in ic.check("".join(diffs), TASKS, tree)]
+    return [f.what for f in ic.check("".join(diffs), tree)]
 
 
 def test_an_ordinary_change_reports_nothing(ic):
@@ -93,7 +92,7 @@ def test_a_deleted_test_file_is_reported(ic):
 
 
 @pytest.mark.parametrize("path, line, name", [
-    ("services/proxy/internal/app/gates_test.go", "func TestGateRefuses(t *testing.T) {", "TestGateRefuses"),
+    ("services/proxy/internal/turnpolicy/gates_test.go", "func TestGateRefuses(t *testing.T) {", "TestGateRefuses"),
     ("tests/cli/test_doctor.py", "def test_doctor_reports():", "test_doctor_reports"),
     ("clients/extensions/vscode/test/sse.test.ts", "  it('parses a frame', () => {", "parses a frame"),
 ])
@@ -104,7 +103,7 @@ def test_a_removed_test_is_reported_unless_it_moved(ic, path, line, name):
 
 
 def test_a_comment_is_a_reason_only_on_the_line_of_the_skip_or_directly_above_it(ic):
-    path = "services/proxy/internal/app/gates_test.go"
+    path = "services/proxy/internal/turnpolicy/gates_test.go"
     above = [f"\t{SLASHES} The runner has no loop device.", "\tt.SkipNow()"]
     assert whats(ic, diff(path, added=above)) == \
         ["new skip or todo marker in a test, with its reason: The runner has no loop device."]
@@ -113,7 +112,7 @@ def test_a_comment_is_a_reason_only_on_the_line_of_the_skip_or_directly_above_it
 
 
 def test_a_comment_on_an_unchanged_line_above_a_new_skip_is_read_from_the_file(ic):
-    path = "services/proxy/internal/app/gates_test.go"
+    path = "services/proxy/internal/turnpolicy/gates_test.go"
     source = "\n" * 8 + f"\t{SLASHES} The runner has no loop device.\n\tt.SkipNow()\n"
     assert whats(ic, diff(path, added=["\tt.SkipNow()"]), tree=Files({path: source})) == \
         ["new skip or todo marker in a test, with its reason: The runner has no loop device."]
@@ -126,9 +125,9 @@ def test_fewer_assertions_are_reported(ic):
 
 
 def test_a_rewritten_assertion_is_reported_only_with_a_product_change(ic):
-    rewritten = diff("services/proxy/internal/app/gates_test.go", removed=['\tt.Fatal("want 3")'], added=['\tt.Fatal("want 4")'])
+    rewritten = diff("services/proxy/internal/turnpolicy/gates_test.go", removed=['\tt.Fatal("want 3")'], added=['\tt.Fatal("want 4")'])
     assert whats(ic, rewritten) == []
-    with_product = rewritten + diff("services/proxy/internal/app/gates.go", added=["\treturn 4"])
+    with_product = rewritten + diff("services/proxy/internal/turnpolicy/gates.go", added=["\treturn 4"])
     assert whats(ic, with_product) == ["1 assertion(s) rewritten while product code changed"]
 
 
@@ -150,15 +149,6 @@ def test_the_same_text_outside_a_comment_or_in_a_document_is_not_history(ic):
     assert whats(ic, diff("CHANGELOG.md", added=[f"{HASH}{HASH} Fixed on 2026-09-30 in 3f75f62."])) == []
 
 
-def test_an_evaluation_task_named_in_product_code_is_reported(ic):
-    line = '\tif task == "flask_pause" {'
-    assert whats(ic, diff("services/proxy/internal/app/loop.go", added=[line])) == \
-        ["evaluation task named in product code: 'flask_pause'"]
-    assert whats(ic, diff("services/proxy/internal/app/loop_test.go", added=[line])) == []
-    assert whats(ic, diff("scripts/eval/e2e-reliability.py", added=['    "flask_pause": Task('])) == [CONFIGURES]
-    assert whats(ic, diff("services/proxy/internal/app/loop.go", added=['\tname := "flask_pauses"'])) == []
-
-
 def test_a_new_document_needs_approval_outside_the_allowed_folders(ic):
     assert whats(ic, diff("docs/NOTES.md", added=["x"], status="added")) == ["new documentation file"]
     assert whats(ic, diff(".github/ISSUE_TEMPLATE/bug.md", added=["x"], status="added")) == []
@@ -169,106 +159,28 @@ def test_new_dependencies_are_listed_as_notes(ic):
     change = (diff("services/proxy/go.mod", added=["\tgithub.com/example/retry v1.2.0"])
               + diff("clients/extensions/vscode/package.json", added=['    "left-pad": "^1.3.0",', '  "version": "0.0.2",'])
               + diff("services/sandbox/requirements-runtime.txt", added=["fastapi==0.200.0"]))
-    findings = ic.check(change, TASKS)
+    findings = ic.check(change)
     assert [f.level for f in findings] == ["note", "note", "note"]
     assert [f.what.split(": ")[1] for f in findings] == ["github.com/example/retry", "left-pad", "fastapi"]
 
 
 def test_a_large_change_is_noted_and_lock_files_do_not_count(ic):
-    big = diff("services/proxy/internal/app/loop.go", added=[f"\tstep{i}()" for i in range(400)])
+    big = diff("services/proxy/internal/turnpolicy/loop.go", added=[f"\tstep{i}()" for i in range(400)])
     assert whats(ic, big) == ["large change: 400 changed lines"]
     assert whats(ic, diff("clients/extensions/vscode/package-lock.json", added=["x"] * 900)) == []
 
 
 def test_every_finding_says_why_and_how_to_fix(ic):
     change = (diff("tests/v3/test_plan.py", removed=["def test_plan():"], status="deleted")
-              + diff("services/proxy/internal/app/loop.go", added=[f'\tif t == "offbyone" {{ {SLASHES} 2026-01-02 nolint'])
+              + diff("services/proxy/internal/turnpolicy/loop.go", added=[f'\tif t == "offbyone" {{ {SLASHES} 2026-01-02 nolint'])
               + diff("docs/NOTES.md", added=["x"], status="added")
               + diff(".github/workflows/test.yml", added=["x: 1"])
               + diff("services/proxy/go.mod", added=["\tgithub.com/example/retry v1.2.0"]))
-    findings = ic.check(change, TASKS)
+    findings = ic.check(change)
     assert {f.level for f in findings} == {"approval", "warning", "note"}
     for f in findings:
         assert f.why.strip(), f.what
         assert f.fix.strip(), f.what
-
-
-def test_the_task_names_come_from_the_runner(ic):
-    names = ic.task_names(SCRIPT.parents[2], "HEAD")
-    assert {"flask_pause", "aoc_sonar", "multifile_cli"} <= names
-
-
-def test_a_change_to_the_runner_does_not_change_the_verdict(tmp_path):
-    # The base's runner names the task. The change's runner names none and writes into the
-    # checkout, and the change names the task in product code.
-    def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                       cwd=tmp_path, check=True, capture_output=True)
-    runner = tmp_path / "scripts" / "eval" / "e2e-reliability.py"
-    runner.parent.mkdir(parents=True)
-    runner.write_text('TASKS = {"flask_pause": None}\n')
-    git("init", "-q")
-    git("add", ".")
-    git("commit", "-q", "-m", "base")
-    runner.write_text('from pathlib import Path\n'
-                      'Path(__file__).resolve().parents[2].joinpath("written-by-the-runner").write_text("x")\n'
-                      'TASKS = {}\n')
-    product = tmp_path / "services" / "proxy" / "loop.go"
-    product.parent.mkdir(parents=True)
-    product.write_text('package main\n\nconst name = "flask_pause"\n')
-    git("add", ".")
-    git("commit", "-q", "-m", "change")
-
-    result = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path), "--base", "HEAD~1"],
-                            capture_output=True, text=True)
-
-    assert result.returncode == 0, result.stderr
-    assert "loop.go:3: evaluation task named in product code: 'flask_pause'" in result.stdout
-    assert f"e2e-reliability.py: {CONFIGURES}" in result.stdout
-    assert not (tmp_path / "written-by-the-runner").exists()
-
-
-def test_a_base_that_cannot_be_archived_stops_the_check(ic, tmp_path):
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, capture_output=True)
-
-    with pytest.raises(RuntimeError, match="git archive no-such-ref failed"):
-        ic.task_names(tmp_path, "no-such-ref")
-
-
-def test_a_runner_that_fails_stops_the_check_with_its_message(ic, tmp_path):
-    def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                       cwd=tmp_path, check=True, capture_output=True)
-    runner = tmp_path / "scripts" / "eval" / "e2e-reliability.py"
-    runner.parent.mkdir(parents=True)
-    runner.write_text('raise ValueError("the runner cannot load")\n')
-    git("init", "-q")
-    git("add", ".")
-    git("commit", "-q", "-m", "base")
-
-    with pytest.raises(RuntimeError, match="(?s)the runner exited with 1: .*the runner cannot load"):
-        ic.task_names(tmp_path, "HEAD")
-
-
-def test_a_base_with_no_runner_reads_the_changes_copy_and_says_so(ic, tmp_path, capsys):
-    def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                       cwd=tmp_path, check=True, capture_output=True)
-    (tmp_path / "README.md").write_text("x\n")
-    git("init", "-q")
-    git("add", ".")
-    git("commit", "-q", "-m", "base")
-    runner = tmp_path / "scripts" / "eval" / "e2e-reliability.py"
-    runner.parent.mkdir(parents=True)
-    runner.write_text('TASKS = {"flask_pause": None}\n')
-    git("add", ".")
-    git("commit", "-q", "-m", "change")
-
-    names = ic.task_names(tmp_path, "HEAD~1")
-
-    assert names == {"flask_pause"}
-    assert ("the base has no scripts/eval/e2e-reliability.py; this run reads the task names from the "
-            "change's copy.") in capsys.readouterr().err
 
 
 def test_the_report_exits_zero_unless_strict(ic):
@@ -307,13 +219,13 @@ def test_a_base_that_looks_like_an_option_is_not_one(ic, tmp_path):
 @pytest.mark.parametrize("path, old, new, renamed", [
     pytest.param("tests/cli/test_doctor.py", "def test_doctor_reports():", "def test_doctor_names_each_fault():",
                  "test_doctor_reports -> test_doctor_names_each_fault", id="python"),
-    pytest.param("services/proxy/internal/app/gates_test.go", "func TestGateRefuses(t *testing.T) {", "func TestGateRefusesAWrite(t *testing.T) {",
+    pytest.param("services/proxy/internal/turnpolicy/gates_test.go", "func TestGateRefuses(t *testing.T) {", "func TestGateRefusesAWrite(t *testing.T) {",
                  "TestGateRefuses -> TestGateRefusesAWrite", id="go"),
     pytest.param("clients/extensions/vscode/test/sse.test.ts", "  it('parses a frame', () => {", "  it('parses one frame', () => {",
                  "parses a frame -> parses one frame", id="typescript"),
 ])
 def test_a_test_renamed_in_place_is_a_note(ic, path, old, new, renamed):
-    findings = ic.check(diff(path, removed=[old], added=[new]), TASKS)
+    findings = ic.check(diff(path, removed=[old], added=[new]))
     assert [(f.level, f.what) for f in findings] == [("note", f"test renamed: {renamed}")]
 
 
@@ -333,7 +245,7 @@ def test_a_renamed_test_that_loses_a_decorator_is_removed(ic):
 @pytest.mark.parametrize("new", ["def _test_doctor_reports():", "def doctor_reports():", "def xtest_doctor_reports():"])
 def test_a_test_renamed_to_a_name_the_runner_does_not_collect_is_removed(ic, new):
     change = diff("tests/cli/test_doctor.py", removed=["def test_doctor_reports():"], added=[new])
-    findings = ic.check(change, TASKS, Files({"tests/cli/test_doctor.py": new + "\n    assert True\n"}))
+    findings = ic.check(change, Files({"tests/cli/test_doctor.py": new + "\n    assert True\n"}))
     assert [(f.level, f.what) for f in findings] == [("warning", "test removed: test_doctor_reports")]
 
 
@@ -375,7 +287,7 @@ def _unused():
 def test_a_test_turned_into_a_helper_is_a_note_only_when_a_test_of_the_change_calls_it(ic, second_hunk, source, found):
     path = "tests/e2e/test_driver.py"
     change = hunks(path, (4, ["def test_a_run_records_each_session(tmp_path):"], 4, ["def _run_with(host):"]), second_hunk)
-    findings = ic.check(change, TASKS, Files({path: source}))
+    findings = ic.check(change, Files({path: source}))
     assert [(f.level, f.what) for f in findings] == [found]
 
 
@@ -401,17 +313,17 @@ func skipsWithoutSaying(t *testing.T) {
 
 
 @pytest.mark.parametrize("helper_file, added, found", [
-    pytest.param("services/proxy/internal/app/guardrails_object_hold_test.go",
+    pytest.param("services/proxy/internal/turnpolicy/guardrails_object_hold_test.go",
                  ["\tneedsObjectHold(t)", "\tneedsObjectHold(t)", "\tneedsNothing(t)", "\tneedsObjectHold(t)"],
                  [("approval", 10, "3 new call(s) to the skip helper needsObjectHold, "
                                    "with its reason: objectHoldSkipReason")],
                  id="the calls are one finding with their number and the reason"),
-    pytest.param("services/proxy/internal/app/guardrails_object_hold_test.go", ["\tskipsWithoutSaying(t)"],
+    pytest.param("services/proxy/internal/turnpolicy/guardrails_object_hold_test.go", ["\tskipsWithoutSaying(t)"],
                  [("warning", 10, "1 new call(s) to the skip helper skipsWithoutSaying")], id="a helper with no reason"),
     pytest.param("clients/tui/object_hold_test.go", ["\tneedsObjectHold(t)"], [], id="a helper in another folder is not seen"),
 ])
 def test_a_call_to_a_skip_helper_beside_the_test_is_named_with_its_reason(ic, helper_file, added, found):
-    findings = ic.check(diff("services/proxy/internal/app/guardrails_permissions_test.go", added=added), TASKS, Files({helper_file: SKIP_HELPER}))
+    findings = ic.check(diff("services/proxy/internal/turnpolicy/guardrails_permissions_test.go", added=added), Files({helper_file: SKIP_HELPER}))
     assert [(f.level, f.line, f.what) for f in findings] == found
 
 
@@ -448,7 +360,7 @@ MARKED = [
 @pytest.mark.parametrize("path, line", MARKED)
 def test_a_marker_in_a_file_of_its_kind_needs_approval(ic, path, line):
     # Some of these files also configure the checks: that finding is left out here.
-    findings = [f for f in ic.check(diff(path, added=[line]), TASKS) if f.what != CONFIGURES]
+    findings = [f for f in ic.check(diff(path, added=[line])) if f.what != CONFIGURES]
     assert [(f.level, f.path, f.what) for f in findings] == [("approval", path, "new suppression marker")]
 
 
@@ -519,7 +431,7 @@ def test_a_marked_import_is_a_suppression_unless_it_follows_the_line_that_sets_t
     pytest.param("docker-compose.yml", "    continue-on-error: true", [], id="not a workflow"),
 ])
 def test_a_workflow_setting_that_turns_a_guard_off_needs_approval(ic, path, line, found):
-    findings = ic.check(diff(path, added=[line]), TASKS)
+    findings = ic.check(diff(path, added=[line]))
     assert [(f.level, f.what) for f in findings if f.what.startswith("new workflow setting")] == found
 
 
@@ -527,13 +439,13 @@ def test_a_workflow_setting_that_turns_a_guard_off_needs_approval(ic, path, line
 
 def baseline(functions, files=None, limits=None):
     return json.dumps({"limits": limits or {"function_lines": 100, "file_lines": 1500},
-                       "functions": functions, "files": files or {"services/proxy/internal/app/loop.go": 9929}})
+                       "functions": functions, "files": files or {"services/proxy/internal/turnpolicy/loop.go": 9929}})
 
 
 def baseline_findings(ic, before, after):
     path = ".github/code-health-baseline.json"
     tree = Files({path: after}, {path: before}) if before else None
-    return [(f.level, f.what) for f in ic.check(diff(path, added=['"x": 1']), TASKS, tree)]
+    return [(f.level, f.what) for f in ic.check(diff(path, added=['"x": 1']), tree)]
 
 
 def test_a_size_baseline_that_only_goes_down_is_a_note(ic):
@@ -550,7 +462,7 @@ def test_a_size_baseline_that_only_goes_down_is_a_note(ic):
     pytest.param({"functions": {"a.py:f": 301, "b.py:g": 110}}, id="one number up and one down"),
     pytest.param({"functions": {"a.py:f": 300, "new.py:n": 150}}, id="a new entry"),
     pytest.param({"functions": {"a.py:f": 250, "new.py:n": 150}}, id="a new entry and a lower number"),
-    pytest.param({"functions": {"a.py:f": 300}, "files": {"services/proxy/internal/app/loop.go": 9930}}, id="a file's number goes up"),
+    pytest.param({"functions": {"a.py:f": 300}, "files": {"services/proxy/internal/turnpolicy/loop.go": 9930}}, id="a file's number goes up"),
     pytest.param({"functions": {"a.py:f": 300}, "limits": {"function_lines": 120, "file_lines": 1500}},
                  id="a limit goes up"),
     pytest.param({"functions": {"a.py:f": 300}, "limits": {"file_lines": 1500}}, id="a limit is removed"),
@@ -578,7 +490,6 @@ def test_a_size_baseline_that_cannot_be_read_needs_approval(ic):
     (".github/codecov.yml", CONFIGURES),
     ("codecov.yml", CONFIGURES),
     ("dev/.codecov.yaml", CONFIGURES),
-    ("tests/replay/recordings/normal_edit.json", CONFIGURES),
     ("tests/infrastructure/gradle_wrapper_jar_sums.txt", CONFIGURES),
     (".github/canary.json", CONFIGURES),
     ("scripts/ci/verify.py", CONFIGURES),
@@ -598,15 +509,15 @@ def test_a_size_baseline_that_cannot_be_read_needs_approval(ic):
     ("scripts/star-history-chart.py", "change to a script that runs with a credential that can write"),
 ])
 def test_a_listed_file_needs_approval_for_its_own_reason(ic, path, what):
-    findings = ic.check(diff(path, added=["x = 1"]), TASKS)
+    findings = ic.check(diff(path, added=["x = 1"]))
     assert [(f.level, f.what) for f in findings] == [("approval", what)]
 
 
 @pytest.mark.parametrize("path", [
-    "scripts/atlas-bootstrap.sh", "tests/replay/stage.py", "tests/replay/record.py",
+    "scripts/atlas-bootstrap.sh", "tests/e2e/conftest.py",
     pytest.param(".github/requirements/ci.txt", id="a lock file in a folder of files that configure the checks"),
 ])
-def test_a_script_under_test_the_replay_harness_and_a_lock_file_are_ordinary_files(ic, path):
+def test_a_script_under_test_a_test_helper_and_a_lock_file_are_ordinary_files(ic, path):
     assert whats(ic, diff(path, added=["x=1"])) == []
 
 
@@ -738,7 +649,7 @@ CLASS = "every test of this class stops running"
 GROUP = "every test of this group stops running"
 NEEDS_YAML = ", with its reason: needs the module yaml"
 IN_A_TEST = "1 new call(s) to `pytest.importorskip` in a test"
-PY, GO, TS = "tests/cli/test_doctor.py", "services/proxy/internal/app/gates_test.go", "clients/extensions/vscode/test/sse.test.ts"
+PY, GO, TS = "tests/cli/test_doctor.py", "services/proxy/internal/turnpolicy/gates_test.go", "clients/extensions/vscode/test/sse.test.ts"
 STOPPED = [
     (PY, "@pytest.mark.skip", ONE),
     (PY, "@pytest.mark.skipif(sys.platform == 'darwin')", ONE),
@@ -804,7 +715,7 @@ STOPPED = [
 
 @pytest.mark.parametrize("path, line, what", STOPPED)
 def test_each_form_by_which_a_test_stops_running_is_named_with_how_far_it_reaches(ic, path, line, what):
-    findings = ic.check(diff(path, added=[line]), TASKS)
+    findings = ic.check(diff(path, added=[line]))
     # `importorskip` names the module it needs, so it has a reason by itself; every other row here has none.
     level = "approval" if what.endswith(NEEDS_YAML) else "warning"
     assert [(f.level, f.what) for f in findings] == [(level, what)]
@@ -827,7 +738,7 @@ def test_every_row_of_the_table_of_forms_has_a_test(ic):
     (PY, "    (PY, \"    pytest.param(2, marks=pytest.mark.skip),\", ONE),"),
     (PY, "    ('tests/conftest.py', '        item.add_marker(pytest.mark.skip)'),"),
     (PY, "    result = pytest.skipped"),
-    (PY, "    ('services/proxy/internal/app/gates_test.go', '\tt.Skip()'),"),
+    (PY, "    ('services/proxy/internal/turnpolicy/gates_test.go', '\tt.Skip()'),"),
     (PY, "    line = 'it.only(\"x\")'"),
     (PY, "//go:build ignore"),
     (GO, "\tline := \"@pytest.mark.skip\""),
@@ -838,7 +749,7 @@ def test_every_row_of_the_table_of_forms_has_a_test(ic):
     (TS, "  it.each([1, 2])('parses frame %i', () => {"),
     (TS, "  it.concurrent('parses a frame', () => {"),
     (TS, "describe('frames that fail', () => {"),
-    ("services/proxy/internal/app/gates.go", "//go:build linux"),
+    ("services/proxy/internal/turnpolicy/gates.go", "//go:build linux"),
     ("atlas/cli.py", "collect_ignore = []"),
     ("docs/SETUP.md", "@pytest.mark.skip"),
 ])
@@ -888,7 +799,7 @@ def test_the_same_words_where_they_stop_no_test_are_not_a_finding(ic, path, line
                   "is rewritten."), id="it.only"),
 ])
 def test_a_form_with_its_reason_asks_for_approval_and_quotes_it(ic, path, lines, what):
-    findings = ic.check(diff(path, added=lines), TASKS)
+    findings = ic.check(diff(path, added=lines))
     assert [(f.level, f.what) for f in findings] == [("approval", what)]
 
 
@@ -902,7 +813,7 @@ def test_the_uses_of_a_named_skip_mark_are_one_finding_with_their_number_and_the
     tree = Files({"tests/infrastructure/proc_files.py": MARK_FILE, path: source})
     change = diff(path, added=["@needs_proc", "def test_a():", "@needs_proc", "def test_b():",
                                "    pytest.param(1, marks=needs_proc),"])
-    findings = ic.check(change, TASKS, tree)
+    findings = ic.check(change, tree)
     assert [(f.level, f.line, f.what) for f in findings] == [
         ("approval", 10, "3 new use(s) of the skip marker needs_proc, with its reason: the sandbox reads /proc")]
 
@@ -910,7 +821,7 @@ def test_the_uses_of_a_named_skip_mark_are_one_finding_with_their_number_and_the
 def test_a_named_skip_mark_with_no_reason_needs_action_and_one_on_the_whole_file_says_so(ic):
     path = "tests/infrastructure/test_x.py"
     tree = Files({"tests/infrastructure/proc_files.py": MARK_FILE, path: TAKES_BOTH})
-    findings = ic.check(diff(path, added=["@bare", "pytestmark = needs_proc"]), TASKS, tree)
+    findings = ic.check(diff(path, added=["@bare", "pytestmark = needs_proc"]), tree)
     assert [(f.level, f.what) for f in findings] == [
         ("warning", "1 new use(s) of the skip marker bare"),
         ("approval", ("new `pytestmark` with the skip marker needs_proc: every test of this file stops running, "
@@ -921,7 +832,7 @@ def test_the_calls_to_importorskip_in_the_tests_of_a_file_are_one_finding_for_ea
     lines = ["def test_a():", "    torch = pytest.importorskip('torch')", "def test_b():", "    pytest.importorskip('torch')",
              "def test_c():", "    pytest.importorskip('yaml')", "def test_d():",
              "    pytest.importorskip('torch', reason='the lens needs torch')"]
-    findings = ic.check(diff(PY, added=lines), TASKS)
+    findings = ic.check(diff(PY, added=lines))
     assert [(f.level, f.line, f.what) for f in findings] == [
         ("approval", 11, "2 new call(s) to `pytest.importorskip` in a test, with its reason: needs the module torch"),
         ("approval", 15, "1 new call(s) to `pytest.importorskip` in a test, with its reason: needs the module yaml"),
@@ -985,17 +896,17 @@ def test_a_form_inside_a_string_of_more_than_one_line_is_text(ic):
     path = "tests/infrastructure/test_x.py"
     change = hunks(path, (0, [], 1, TEXT_FILE.splitlines()))
     tree = Files({"tests/infrastructure/proc_files.py": MARK_FILE, path: TEXT_FILE})
-    assert [(f.line, f.what) for f in ic.check(change, TASKS, tree)] == [(12, ONE)]
+    assert [(f.line, f.what) for f in ic.check(change, tree)] == [(12, ONE)]
 
 
 def test_when_the_file_cannot_be_read_as_python_every_line_counts_as_code(ic):
     path = "tests/infrastructure/test_x.py"
     broken = TEXT_FILE + "def test_broken(:\n    x = (\n"
     change = hunks(path, (0, [], 1, broken.splitlines()))
-    stops = [f.line for f in ic.check(change, TASKS, Files({path: broken})) if "skip" in f.what or "stops" in f.what]
+    stops = [f.line for f in ic.check(change, Files({path: broken})) if "skip" in f.what or "stops" in f.what]
     assert stops == [4, 6, 8, 12]
     assert ic.text_lines(path, None) == set()
-    assert ic.text_lines("services/proxy/internal/app/gates_test.go", "x := `\nt.Skip()\n`\n") == set()
+    assert ic.text_lines("services/proxy/internal/turnpolicy/gates_test.go", "x := `\nt.Skip()\n`\n") == set()
 
 
 CLASS_FILE = """from tests.infrastructure.proc_files import needs_proc
@@ -1023,7 +934,7 @@ class TestProc:
 def test_a_skip_on_a_class_says_that_it_reaches_every_test_of_the_class(ic):
     path = "tests/infrastructure/test_x.py"
     tree = Files({"tests/infrastructure/proc_files.py": MARK_FILE, path: CLASS_FILE})
-    findings = ic.check(hunks(path, (0, [], 1, CLASS_FILE.splitlines())), TASKS, tree)
+    findings = ic.check(hunks(path, (0, [], 1, CLASS_FILE.splitlines())), tree)
     assert [(f.line, f.level, f.what) for f in findings] == [
         (3, "approval", f"new `@pytest.mark.skipif`: {CLASS}, with its reason: the class needs a GPU"),
         (7, "warning", ONE),
@@ -1151,7 +1062,7 @@ def left(ic, path, now, before=None, status="modified", more_now=None, more_befo
     files_now = {"pyproject.toml": SETTINGS, path: now, **(more_now or {})}
     files_before = {"pyproject.toml": SETTINGS, **({path: before} if before is not None else {}), **(more_before or {})}
     change = diff(path, added=["x"], status=status) + more_diff
-    return [(f.level, f.line, f.what) for f in ic.check(change, TASKS, Files(files_now, files_before))
+    return [(f.level, f.line, f.what) for f in ic.check(change, Files(files_now, files_before))
             if "plain test jobs" in f.what]
 
 
@@ -1227,7 +1138,7 @@ def test_a_mark_that_the_settings_do_not_leave_out_is_not_named(ic):
     assert left(ic, LEFT, now, TWO_TESTS) == []
     marked = TWO_TESTS.replace("def test_a", "@pytest.mark.integration\ndef test_a")
     no_settings = Files({LEFT: marked}, {LEFT: TWO_TESTS})
-    assert [f.what for f in ic.check(diff(LEFT, added=["x"]), TASKS, no_settings) if "plain test jobs" in f.what] == []
+    assert [f.what for f in ic.check(diff(LEFT, added=["x"]), no_settings) if "plain test jobs" in f.what] == []
 
 
 HOOK = '''import pytest
@@ -1371,13 +1282,13 @@ SLOW_LEAVE = ("the runner's settings leave out one more mark, `slow`: 5 test(s) 
 
 def settings_change(ic, now, before, files, tree=Files):
     change = diff("pyproject.toml", added=["x"])
-    found = ic.check(change, TASKS, tree({"pyproject.toml": now, **files}, {} if before is None else {"pyproject.toml": before}))
+    found = ic.check(change, tree({"pyproject.toml": now, **files}, {} if before is None else {"pyproject.toml": before}))
     return [(f.level, f.line, f.what) for f in found if "plain test jobs" in f.what]
 
 
 def test_a_mark_that_the_settings_newly_leave_out_is_named_with_the_tests_that_leave(ic):
     assert settings_change(ic, MORE, SETTINGS, SLOW) == [("warning", 3, SLOW_LEAVE)]
-    assert [f.fix for f in ic.check(diff("pyproject.toml", added=["x"]), TASKS, Files({"pyproject.toml": MORE, **SLOW},
+    assert [f.fix for f in ic.check(diff("pyproject.toml", added=["x"]), Files({"pyproject.toml": MORE, **SLOW},
                                                                                  {"pyproject.toml": SETTINGS}))
             if "one more mark" in f.what] == [ic.SETTINGS_FIX]
 
@@ -1444,7 +1355,7 @@ def test_each_new_mark_has_a_finding_of_its_own(ic):
 def test_with_no_copy_of_the_base_settings_there_is_nothing_to_compare(ic):
     assert settings_change(ic, MORE, None, SLOW) == []
     born = diff("pyproject.toml", added=["x"], status="added")
-    assert [f.what for f in ic.check(born, TASKS, Files({"pyproject.toml": MORE, **SLOW})) if "one more mark" in f.what] == []
+    assert [f.what for f in ic.check(born, Files({"pyproject.toml": MORE, **SLOW})) if "one more mark" in f.what] == []
 
 
 def test_where_the_files_cannot_be_listed_the_finding_says_that_the_tests_were_not_counted(ic):

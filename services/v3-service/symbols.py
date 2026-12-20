@@ -582,13 +582,13 @@ def cyclomatic_complexity(path: str, source_text: str) -> dict:
 #   - HTML:   <tag>
 # Single-match enforcement: ambiguous selectors fail with a clear error so
 # the model knows to be more specific. Returns new content for the proxy to
-# write, preserving the lens-score-before-write pattern that write_file uses.
+# write, preserving the check-before-write pattern that write_file uses.
 
 def structural_edit(path: str, source_text: str, selector: str, content: str) -> dict:
     """Apply a friendly-selector structural edit. Stateless transform — caller provides
     the source bytes (read from their own filesystem) and gets back new content.
     v3-service does no file IO; the proxy reads + writes via its existing
-    workspace mount, which keeps lens-score-before-write intact."""
+    workspace mount, which keeps check-before-write intact."""
     if not _STRUCTURAL_EDIT_AVAILABLE:
         return {"success": False, "error": "structural_edit unavailable: tree-sitter not installed in this v3-service build"}
 
@@ -714,8 +714,8 @@ def _defined_selectors_note(source_text: str, language: str) -> str:
     # Ground the retry in the file's REAL symbols. A weak model
     # hallucinates selectors for functions that don't exist
     # (observed: function:get_inventory_count, function:calculate_inventory
-    # against a file that defines item_subtotal / total_value). The lens
-    # can't catch this — the replacement text is plausible code; the
+    # against a file that defines item_subtotal / total_value). A check of
+    # the code can't catch this — the replacement text is plausible code; the
     # TARGET is the problem. Listing what's actually defined turns a
     # dead-end "verify the symbol exists" into an actionable retry.
     available = ""

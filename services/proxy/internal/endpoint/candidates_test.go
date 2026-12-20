@@ -195,7 +195,7 @@ func TestCandidatesReplaceAWriteWithTheFileOfTheService(t *testing.T) {
 		wantFirst := &wire.V3FirstReply{Code: modelTotal, GatesPassed: true}
 		if sent.FilePath != "total.py" || !reflect.DeepEqual(sent.FirstReply, wantFirst) || sent.Turn != nil ||
 			!reflect.DeepEqual(sent.Limits, &limits) || !strings.HasPrefix(sent.UserMessage, "Write total.py") ||
-			sent.ProjectContext["numbers.txt"] != "4\n5\n6" || sent.BudgetMs != 0 { // no budget: the endpoint sets no deadline
+			sent.ProjectContext["numbers.txt"] != "4\n5\n6" {
 			t.Errorf("the service got %+v, first reply %+v", sent, sent.FirstReply)
 		}
 		if !strings.Contains(x.log.String(), `"stage":"candidates"`) || !strings.Contains(x.log.String(), `"outcome":"replaced"`) {
@@ -859,12 +859,10 @@ func TestCandidatesSendNoAuthHeaderWhenV3KeyEmpty(t *testing.T) {
 }
 
 func TestCandidatesScrubV3KeyFromServiceDiagnosticInLogs(t *testing.T) {
-	const v3Token = "synthetic-v3-diagnostic-secret"
+	// The key has only digits: the decode error of the endpoint repeats a number that does not fit its field.
+	const v3Token = "730000000000000000000000000001"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		sendResult(w, wire.V3GenerateResponse{
-			Passed:          false,
-			LensUnavailable: "lens diagnostic echoed " + v3Token,
-		})
+		fmt.Fprintf(w, "event: result\ndata: {\"candidates_tested\":%s}\n\ndata: [DONE]\n\n", v3Token)
 	}))
 	defer server.Close()
 

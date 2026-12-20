@@ -1,14 +1,15 @@
-"""A request with first_reply or turn runs no code and calls no sandbox.
+"""V3 runs no code and connects to no sandbox.
 
 The real V3 service and the fake engine of test_stage_switches.py. The
-sandbox adapter is the real class. Its address is a local HTTP server that
-counts each request, so a test sees each call that V3 sends to the sandbox.
+service runs in the process of the test. The fixture `connections` keeps the
+address of each connection that this process opens, so a test sees a
+connection to each address that is not the service or the engine.
 
-For such a request the check of V3 is the parse check: a Python candidate
-must parse, and a candidate in another language is not checked.
+The check of V3 is the parse check: a Python candidate must parse, and a
+candidate in another language is not checked.
 """
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socket
+from urllib.parse import urlsplit
 
 import adapters
 import pytest
@@ -19,8 +20,6 @@ post_generate = test_stage_switches.post_generate
 # The flow fixture of test_stage_switches.py. Pytest finds a fixture by its name in this module.
 flow = test_stage_switches.flow
 
-# The class of the service. The flow fixture puts a fake in its place.
-REAL_SANDBOX_ADAPTER = adapters.SandboxAdapter
 TASK = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin."}
 FIXED_PY = "import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n"
 # Python that does not parse, and the error text that the parse check gives for it.
@@ -31,39 +30,26 @@ FIRST_REPLY = {**TASK, "first_reply": {"code": NO_PARSE_PY, "gates_passed": Fals
 FAILURE = {"code": "import sys\nprint(totl)\n", "error": "NameError: name 'totl' is not defined\n"}
 REFINEMENT_TURN = {**TASK, "turn": {"start_stage": "refinement", "failures": [FAILURE]}}
 JS = "console.log(6);\n"
-NO_RUN = "no code runs for a request with first_reply or turn"
-
-
-class CountingSandbox(BaseHTTPRequestHandler):
-    """Stands at the address of the sandbox. It keeps the path of each request."""
-    paths = []
-
-    def log_message(self, *args):
-        pass
-
-    def do_POST(self):
-        CountingSandbox.paths.append(self.path)
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", "2")
-        self.end_headers()
-        self.wfile.write(b"{}")
-
-    do_GET = do_POST
+NO_RUN = "V3 runs no code"
 
 
 @pytest.fixture
-def sandbox(flow, monkeypatch):
-    """The real sandbox adapter, with the counting server at the address of the sandbox."""
-    CountingSandbox.paths = []
-    server = ThreadingHTTPServer(("127.0.0.1", 0), CountingSandbox)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr(adapters, "SandboxAdapter", REAL_SANDBOX_ADAPTER)
-    monkeypatch.setattr(adapters, "SANDBOX_URL", f"http://127.0.0.1:{server.server_address[1]}")
-    yield CountingSandbox
-    server.shutdown()
-    server.server_close()
+def connections(flow, monkeypatch):
+    """The "host:port" of each connection that this process opens in the test."""
+    opened = []
+    connect = socket.socket.connect
+
+    def keep_and_connect(sock, address):
+        opened.append(f"{address[0]}:{address[1]}")
+        return connect(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", keep_and_connect)
+    return opened
+
+
+def service_and_engine(flow):
+    """The two addresses of a request: the test calls the service, and the service calls the engine."""
+    return {urlsplit(flow.url).netloc, urlsplit(adapters.INFERENCE_URL).netloc}
 
 
 def assert_is_a_replacement(response, old_codes):
@@ -75,7 +61,7 @@ def assert_is_a_replacement(response, old_codes):
     assert response["phase_solved"] not in ("first_reply", "no_replacement")
 
 
-def test_a_first_reply_request_gets_a_replacement_with_no_sandbox_call(flow, sandbox):
+def test_a_first_reply_request_gets_a_replacement_with_no_other_connection(flow, connections):
     FakeEngine.code = FIXED_PY
 
     kind, response = post_generate(flow.url, FIRST_REPLY)[-1]
@@ -83,10 +69,10 @@ def test_a_first_reply_request_gets_a_replacement_with_no_sandbox_call(flow, san
     assert kind == "result"
     assert_is_a_replacement(response, old_codes=[NO_PARSE_PY, ""])
     assert response["code"] == FIXED_PY
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_a_refinement_turn_gets_a_replacement_with_no_sandbox_call(flow, sandbox):
+def test_a_refinement_turn_gets_a_replacement_with_no_other_connection(flow, connections):
     FakeEngine.code = FIXED_PY
 
     kind, response = post_generate(flow.url, REFINEMENT_TURN)[-1]
@@ -94,20 +80,10 @@ def test_a_refinement_turn_gets_a_replacement_with_no_sandbox_call(flow, sandbox
     assert kind == "result"
     assert_is_a_replacement(response, old_codes=[FAILURE["code"], ""])
     assert response["phase_solved"] == "refinement"
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_the_same_request_with_no_first_reply_and_no_turn_calls_the_sandbox(flow, sandbox):
-    FakeEngine.code = FIXED_PY
-
-    kind, _ = post_generate(flow.url, TASK)[-1]
-
-    assert kind == "result"
-    assert len(sandbox.paths) >= 1
-    assert set(sandbox.paths) <= {"/execute", "/syntax-check"}
-
-
-def test_a_candidate_that_does_not_parse_is_not_delivered_and_repair_gets_the_error(flow, sandbox):
+def test_a_candidate_that_does_not_parse_is_not_delivered_and_repair_gets_the_error(flow, connections):
     FakeEngine.code = FIXED_PY
     # No new candidates, so the first reply is the one candidate that goes to the repair.
     body = {**FIRST_REPLY, "stages": {"plansearch": False, "divsampling": False}}
@@ -120,20 +96,20 @@ def test_a_candidate_that_does_not_parse_is_not_delivered_and_repair_gets_the_er
     repair_prompts = [r["user"] for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")]
     assert repair_prompts
     assert PARSE_ERROR in repair_prompts[0]
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_no_candidate_that_parses_ends_with_no_replacement(flow, sandbox):
+def test_no_candidate_that_parses_ends_with_no_replacement(flow, connections):
     FakeEngine.code = NO_PARSE_PY
 
     kind, response = post_generate(flow.url, FIRST_REPLY)[-1]
 
     assert kind == "result"
     assert (response["phase_solved"], response["passed"], response["code"]) == ("no_replacement", False, "")
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_a_file_in_another_language_is_delivered_as_not_checked(flow, sandbox):
+def test_a_file_in_another_language_is_delivered_as_not_checked(flow, connections):
     FakeEngine.code = JS
     body = {"file_path": "app.js", "user_message": "Print 6.",
             "turn": {"start_stage": "candidates", "failures": [{"code": "console.log(5);\n", "error": "wrong"}]}}
@@ -151,10 +127,10 @@ def test_a_file_in_another_language_is_delivered_as_not_checked(flow, sandbox):
     assert (evaluation["supported"], evaluation["execution_status"]) == (False, "skipped")
     assert evaluation["closure_eligible"] is False
     assert response["evidence"]["coverage"]["demonstrated"] == []
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_a_build_command_is_not_run(flow, sandbox):
+def test_a_build_command_is_not_run(flow, connections):
     FakeEngine.code = FIXED_PY
 
     kind, response = post_generate(flow.url, {**FIRST_REPLY, "build_command": "make test"})[-1]
@@ -164,10 +140,10 @@ def test_a_build_command_is_not_run(flow, sandbox):
     assert_is_a_replacement(response, old_codes=[NO_PARSE_PY, ""])
     assert {"verifier": "build_command", "command": "make test",
             "status": "not_run"} in response["verification_evidence"]
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)
 
 
-def test_the_evidence_of_python_that_parses_says_parsed_and_not_run(flow, sandbox):
+def test_the_evidence_of_python_that_parses_says_parsed_and_not_run(flow, connections):
     FakeEngine.code = FIXED_PY
 
     kind, response = post_generate(flow.url, FIRST_REPLY)[-1]
@@ -183,7 +159,7 @@ def test_the_evidence_of_python_that_parses_says_parsed_and_not_run(flow, sandbo
 
 
 @pytest.mark.parametrize("body", [FIRST_REPLY, REFINEMENT_TURN], ids=["first_reply", "turn"])
-def test_no_self_tests_are_made(flow, sandbox, body):
+def test_no_self_tests_are_made(flow, connections, body):
     # Code that does not parse, so the repair stages run. They also make no self-tests.
     FakeEngine.code = NO_PARSE_PY
 
@@ -194,4 +170,4 @@ def test_no_self_tests_are_made(flow, sandbox, body):
     skipped = {event["data"]["name"]: event["data"]["reason"] for kind, event in frames
                if kind == "progress" and event["stage"] == "stage_skipped"}
     assert skipped["self_tests"] == NO_RUN
-    assert sandbox.paths == []
+    assert set(connections) == service_and_engine(flow)

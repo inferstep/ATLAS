@@ -138,7 +138,7 @@ ATLAS llama-server (native macOS Metal) — #32 hybrid path
   Port:                 8080
   Host:                 127.0.0.1
   Batch / micro-batch:  1024 / 1024
-  ASA steering:         disabled
+  ASA steering:         off (ATLAS_CONTROL_VECTOR is not set)
   Binary:               /Users/you/.atlas/macos/bin/llama-server-metal
 ```
 
@@ -255,10 +255,6 @@ Unified memory is shared with the OS. `atlas tier fit` uses two thirds of the me
 - 24 GB Mac or larger: the same two models, with more headroom and a larger batch
 
 The engine needs more memory than the size of the file. On a 16 GB Mac, the budget is 10.67 GiB. `atlas tier fit` estimates 10.1 GiB for Gemma 4 and 10.6 GiB for Qwen3.5, with two slots of 32,768 tokens.
-
-Only a model with its own Lens bundle runs agent work out of the box;
-`atlas model list` shows which ones have one. For any other model, build
-a bundle first: `atlas bench`, then `atlas lens build --from-results`.
 
 Run `atlas tier fit` to see the context that fits your model and hardware.
 

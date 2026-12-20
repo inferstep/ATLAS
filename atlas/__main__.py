@@ -23,17 +23,11 @@ _SUBCOMMAND_HELP = [
     ("tier",    "hardware tier probe + runtime fit"),
     ("model",   "model registry: list/install/verify/remove"),
     ("onboard", "guided drop-in for a new model"),
-    ("lens",    "Geometric Lens check/build/publish"),
-    ("asa",     "ASA control-vector check/build/publish"),
-    ("publish", "publish lens + ASA artifacts in one step"),
-    ("bench",   "run benchmarks with live progress"),
     ("compose", "docker compose with ATLAS's compose files"),
     ("upgrade", "staged upgrade with auto-restore on failure"),
     ("rollback","return the deployment to a previous release"),
     ("diagnostics", "collect a filtered diagnostic bundle"),
-    ("artifact", "verify / snapshot / roll back artifact bundles"),
     ("config",  "validate / migrate the .env configuration"),
-    ("workspace", "show or move the directory ATLAS operates on"),
 ]
 
 # Bare `atlas` only reports, so an endpoint that does not answer delays it by this much at most.
@@ -112,7 +106,7 @@ def main():
     4. Bare `atlas` → the endpoint state and the usage, exit 0
     """
     # Internal service auth: one global opener covers every urllib
-    # call the CLI makes (proxy, llama, lens, v3, sandbox). No-op when
+    # call the CLI makes (proxy, llama, lens, v3). No-op when
     # secrets/service-token doesn't exist.
     try:
         from atlas.token import install_urllib_opener

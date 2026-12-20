@@ -18,7 +18,7 @@
 #
 # llama-server is rebuilt and recreated when services/inference/ changed since the last
 # deploy, or when the model server running now was not put there by this
-# script: a recreate reloads the model. The other four are rebuilt every time.
+# script: a recreate reloads the model. The other three are rebuilt every time.
 set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$0")/../.." || exit 2
@@ -28,7 +28,7 @@ mkdir -p "$RECORD/deployed"
 SHA=$(git rev-parse --short HEAD)
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 PREV_SHA=$(cat "$RECORD/DEPLOYED_SHA" 2>/dev/null || true)
-ALL="llama-server geometric-lens v3-service sandbox atlas-proxy"
+ALL="llama-server geometric-lens v3-service atlas-endpoint"
 
 fail() { echo "NOT DEPLOYED: $*"; exit 1; }
 cid() { local service=$1; docker compose ps -a -q "$service" 2>/dev/null | head -1; }
@@ -41,7 +41,7 @@ git log --oneline -1
 # (.env, local fuzz tests) are not seen here.
 [[ -z "$(git status --porcelain)" ]] || fail "the checkout has uncommitted changes"
 
-SERVICES="geometric-lens v3-service sandbox atlas-proxy"
+SERVICES="geometric-lens v3-service atlas-endpoint"
 llama_pin=""
 [[ -n "$PREV_SHA" ]] &&
   llama_pin=$(docker image inspect -f '{{.Id}}' "atlas-built:llama-server-$PREV_SHA" 2>/dev/null || true)
@@ -157,14 +157,8 @@ def get(service, path):
     with urllib.request.urlopen(f"http://127.0.0.1:{service_port(service, '.')}{path}", timeout=20) as r:
         return r.status, json.loads(r.read() or b"null")
 
-def syntax(code, language, filename):
-    body = json.dumps({"code": code, "language": language, "filename": filename}).encode()
-    req = urllib.request.Request(f"http://127.0.0.1:{service_port('sandbox', '.')}/syntax-check",
-                                 data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read())
-
-def proxy_upstreams():
+def endpoint_health():
+    # The port key "proxy" is the port of atlas-endpoint.
     _, d = get("proxy", "/health")
     return d.get("status") == "ok", d
 
@@ -178,18 +172,9 @@ def lens_is_this_commit():
     paths = sorted(spec.get("paths", {}))
     return not any("/patterns" in p for p in paths), paths
 
-def jinja_gate():
-    d = syntax("<html>{% for x in y %)Z{% endfor %}</html>", "html", "templates/index.html")
-    return (not d.get("valid")) and bool(d.get("errors")), d
-
-def subdir_check():
-    d = syntax("x = 1\n", "python", "src/pkg/app.py")
-    return bool(d.get("valid")), d
-
 failed = False
-for name, check in [("proxy sees every upstream", proxy_upstreams), ("v3-service health", v3_health),
-                    ("lens runs this commit", lens_is_this_commit), ("sandbox Jinja gate", jinja_gate),
-                    ("sandbox subdir syntax check", subdir_check)]:
+for name, check in [("atlas-endpoint health", endpoint_health), ("v3-service health", v3_health),
+                    ("lens runs this commit", lens_is_this_commit)]:
     try:
         ok, detail = check()
     except Exception as e:
@@ -198,18 +183,6 @@ for name, check in [("proxy sees every upstream", proxy_upstreams), ("v3-service
     failed |= not ok
 sys.exit(1 if failed else 0)
 PY
-
-# v3-service calls the sandbox with the caller's filename; the proxy sends a
-# resolved absolute path. Checked through the running v3-service, because a
-# unit test cannot see a container that runs an older image.
-V3PATH=$(docker exec "$(cid v3-service)" python -c "
-import sys; sys.path.insert(0, '/app')
-import adapters as A
-ok, _, err = A.SandboxAdapter().syntax_check('x = 1\n', 'python', '/workspace/sub/app.py')
-print('OK' if ok else 'BROKEN:' + err[:120])
-" 2>&1 | tail -1)
-echo "v3 absolute-path syntax check: $V3PATH"
-[[ "$V3PATH" = OK ]] || fail "v3-service cannot syntax-check an absolute path"
 
 echo "$SHA" > "$RECORD/DEPLOYED_SHA"
 echo "DEPLOYED $SHA  (identities in $RUNNING, rollback targets in $PREV)"

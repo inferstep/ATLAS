@@ -40,12 +40,12 @@ if IN_CLUSTER:
     DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "http://atlas-dashboard:3001")
 else:
     # Running locally — resolve from the deployment's config the same way
-    # the benchmark suite does (.env on Docker, K3s NodePorts as fallback),
-    # so the live-stack tests hit whichever deploy is actually running.
+    # the CLI does (.env on Docker), so the live-stack tests hit the deploy
+    # that is actually running.
     try:
-        from atlas.bench.config import config as _atlas_config
-        _llama_default = _atlas_config.llama_url
-        _lens_default = _atlas_config.rag_url
+        from atlas import compose as _atlas_compose
+        _llama_default = _atlas_compose.service_url("llama")
+        _lens_default = _atlas_compose.service_url("lens")
     except Exception:
         _llama_default = "http://localhost:32735"
         _lens_default = "http://localhost:31144"
@@ -293,7 +293,6 @@ def pytest_collection_modifyitems(config, items):
             "/tests/infrastructure/sandbox/test_sandbox_ruby_php.py",
             "/tests/infrastructure/test_tui_render.py",
             "/tests/infrastructure/test_tui_commands.py",
-            "/tests/infrastructure/test_control_plane.py",
             "/tests/infrastructure/test_nightly_images_docker.py",
             "/tests/infrastructure/test_pipeline_connections.py",
             "/tests/infrastructure/test_v3_connections.py",

@@ -1,7 +1,7 @@
 # ASA steering vectors — structural_edit vs edit_file bias
 
-The vector complements the grammar-level enforcement (the per-step tool
-restriction in `services/proxy/internal/app/model_call.go`) by shifting the proposal distribution
+The vector complemented the grammar-level enforcement of the 3.x agent loop
+(its per-step tool restriction) by shifting the proposal distribution
 upstream: even before grammar can ban `edit_file`, the residual stream
 is already biased toward `structural_edit` for whole-function/class/element
 swaps.
@@ -28,7 +28,7 @@ atlas asa publish <registry-model-name>
 
 Without `--pairs`, `asa build` reads `contrast_pairs.jsonl` in this folder and
 generates it from `generate_pairs.py` (1,000 pairs, seed 42) only when the file
-does not exist (`atlas/commands/asa.py`); delete an old file to pick up changed
+does not exist; delete an old file to pick up changed
 templates. The pull request that `asa publish` opens names the vector's
 SHA256: set it as the entry's `asa_artifact_sha256` in `model_registry.py`.
 

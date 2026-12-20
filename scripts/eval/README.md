@@ -66,46 +66,17 @@ tasks/<id>/
 
 ## The runs
 
-- **The arms.**
-  - `atlas`: a session through `POST /v1/agent`, as the TUI sends it.
-  - `baseline`: the same model and steering through a minimal read, write and
-    run loop, with ATLAS's sampling, per-turn ceiling and command limits, and
-    no V3, lens, gates or grammar. The baseline's full specification is on #242.
-- **The budget.** The budget is one per suite: the eval stack's session
-  timeout (600 s by default). ATLAS takes no per-request budget, so a per-task
-  budget could not apply to both arms. `--budget-s` must equal the stack's
-  setting, and the baseline gets the same. A run refuses a budget that
-  differs from the `session_timeout_s` the proxy reports on `/version`.
-- **The sandbox network.** With `ATLAS_SANDBOX_NET_INTERNAL=true` the sandbox
-  has no route out, and its host port closes too. The baseline arm reaches
-  the sandbox through that port (`--sandbox-url`), so it cannot run commands
-  in that mode.
-- **A stack of its own.** A run refuses the development project (`atlas`),
-  and a stack whose v3-service writes V3 pool captures. Session files, event
-  logs and V3 telemetry stay in the eval stack's own volumes.
-- **One commit.** A run refuses a stack whose five images are not the ones
-  its gated deploy recorded for the stated commit (#241). The commit, the
-  images, the grammar mode and the lens and steering state go into every
-  record.
-- **Who runs it.** The evaluation side runs the driver and keeps the
+- **The command.** `phase0.py` makes the runs: see [Phase 0 runs](#phase-0-runs).
+  `driver.py` makes no run. It checks the suite before the runs and reports
+  on their records.
+- **Who runs it.** The evaluation side runs the commands and keeps the
   records, outside anything the development side reads. The maintainer
   schedules GPU time, so the two sides never share the GPU.
 
 ## The records
 
-`run` appends one JSON line per session. Each line holds:
-- the task's id, kind, lang and declared network; the repeat; the
-  session's workspace subdirectory and start time (UTC);
-- the arm's status, reason, turns, tokens and wall time, and the budget;
-- the grade, the grader's first line, and its whole output (up to
-  1,000,000 characters);
-- the SHA-256 of `suite.json`; the grader image as given and its ID; the
-  driver's commit and whether `scripts/eval` differs from it; whether the
-  sandbox could reach the network, per network it is on; the session
-  timeout the proxy reported; and the stack (commit, images, grammar mode,
-  lens and steering state);
-- on the baseline arm, the context window it used and the model server's
-  `/props` identity (model, model path, build).
+Each run gives one JSON line. [The records](#the-records-1) of the Phase 0
+runs lists its fields.
 
 Records name tasks and keep grader output, so they stay with the
 evaluation side.
@@ -114,25 +85,27 @@ evaluation side.
 
 ```
 scripts/eval/driver.py check SUITE --image SANDBOX_IMAGE
-scripts/eval/driver.py run SUITE --arm atlas --out atlas.jsonl --image SANDBOX_IMAGE \
-    --compose-project atlaseval --workspace-root /path/the/stack/mounts --tasks t01,t02,...
-scripts/eval/driver.py run SUITE --arm baseline --out baseline.jsonl ...same options...
-scripts/eval/driver.py report atlas.jsonl --against baseline.jsonl
+scripts/eval/driver.py report RESULTS.jsonl
+scripts/eval/driver.py report RESULTS.jsonl --against OTHER.jsonl
 ```
 
-`report` prints aggregates only, per arm:
+`report --against` compares two files of records that have no Phase 0 rows.
+It refuses rows of `phase0.py`: report each arm of Phase 0 alone.
+
+`report` prints aggregates only, for each file of records:
 - the pass rate with a Wilson 95% interval, overall and by kind;
 - confirmed failures among completed sessions with conclusive grades (false completion rate);
 - passed-but-not-completed;
 - failure endings by session status (free-text reasons stay in private records);
 - the number of attempts, conclusive grades, passes, failures and each non-verdict;
 - the number of tasks whose repeats disagree;
-- ATLAS's pass rate minus the baseline's, with Newcombe's interval.
+- with `--against`, the pass rate of the first file minus the pass rate of the
+  second, with Newcombe's interval.
 
 The measured pass rate is `passed / graded`, where `graded` counts only `PASS` and `FAIL`.
 Only conclusive grades enter the intervals, per-kind rates, repeat comparisons and false-completion rate.
 With zero conclusive grades, the rate and interval are both null.
-An arm comparison needs a conclusive grade in each arm.
+A comparison needs a conclusive grade in each file.
 
 It names no task and quotes no task text, so only this output goes back to
 development.

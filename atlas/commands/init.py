@@ -4,7 +4,7 @@ Composes existing primitives (no new install/probe/registry logic):
 
   * tier.classify(probe())                  → TierProfile
   * model_registry.for_tier()               → suggested Model
-  * model_registry.supported_models()[0]    → fallback when tier default is no-artifacts
+  * model_registry.first_installable()      → fallback when the tier default has no download source
   * model.main(["install", ...])            → download + SHA verify (inherits PC-056.1/.2 gates)
 
 Then writes:
@@ -229,9 +229,8 @@ def _step_select_model(profile: tier.TierProfile,
                         probe: tier.Probe,
                         args: argparse.Namespace,
                         color: bool) -> Optional[model_registry.Model]:
-    """Pick a model for the user. Tier default if `supported`, otherwise
-    surface the supported-fallback so wizard never recommends a model
-    that the lens cannot score (ATLAS stops agent work on such a model).
+    """Pick a model for the user. The tier default if it has a download
+    source, otherwise the first registry model that has one.
 
     PC-054 audit fix: refuse on cpu tier — the user has no GPU and
     `docker compose up -d` would fail at llama-server load. Better to
@@ -399,15 +398,14 @@ def _pick_model(profile: tier.TierProfile,
                 selected_gpu: Optional[tier.GPUInfo],
                 args: argparse.Namespace,
                 color: bool) -> Optional[model_registry.Model]:
-    """The tier's default model when the lens supports it, else the first
-    Lens-supported model; None when the user declines or none exists."""
+    """The tier's default model when it has a download source, else the first
+    registry model that has one; None when the user declines or none exists."""
     tier_default = model_registry.for_tier(profile.tier)
-    supported = model_registry.supported_models()
-    fallback = supported[0] if supported else None
+    fallback = model_registry.first_installable()
 
-    if tier_default and tier_default.lens_status == "supported":
+    if tier_default and tier_default.can_install:
         _safe_print(f"  Recommended: {BOLD if color else ''}{tier_default.name}{RESET if color else ''} "
-                    f"({tier_default.model_size_gb:.1f} GB, Lens supported)")
+                    f"({tier_default.model_size_gb:.1f} GB)")
         if not _confirm(f"Use {tier_default.name}?", default_yes=True, args=args):
             _safe_print("  User declined — re-run with `atlas model list` to pick "
                         "a different model, then `atlas init --reconfigure --skip-download` "
@@ -415,7 +413,7 @@ def _pick_model(profile: tier.TierProfile,
             return None
         return tier_default
 
-    # Tier default is missing or no-artifacts — fall back.
+    # Tier default is missing or has no download source — fall back.
     return _offer_fallback_model(tier_default, fallback, selected_gpu, args, color)
 
 
@@ -424,18 +422,16 @@ def _offer_fallback_model(tier_default: Optional[model_registry.Model],
                           selected_gpu: Optional[tier.GPUInfo],
                           args: argparse.Namespace,
                           color: bool) -> Optional[model_registry.Model]:
-    """Offer the first Lens-supported model when the tier default cannot be
-    used; None when there is none or the user declines."""
-    if tier_default and tier_default.lens_status != "supported":
-        _safe_print(f"  Tier default ({tier_default.name}) has lens_status="
-                    f"{tier_default.lens_status}: the lens could not score it, and "
-                    f"ATLAS would stop agent work on it.")
+    """Offer the first model that has a download source when the tier default
+    cannot be used; None when there is none or the user declines."""
+    if tier_default:
+        _safe_print(f"  ATLAS has no download source for the tier default ({tier_default.name}).")
     if fallback is None:
-        _safe_print(f"  {RED if color else ''}No Lens-supported model in registry; "
+        _safe_print(f"  {RED if color else ''}No model with a download source in registry; "
                     f"cannot recommend.{RESET if color else ''}")
         return None
     _safe_print(f"  Falling back to: {BOLD if color else ''}{fallback.name}{RESET if color else ''} "
-                f"({fallback.model_size_gb:.1f} GB, Lens supported)")
+                f"({fallback.model_size_gb:.1f} GB)")
     fits = _fits_by_estimate(fallback, selected_gpu, color)
     # With --skip-download the user brings a model file of their own, so the
     # default answer is yes even when the estimate says the model does not fit.
@@ -506,66 +502,6 @@ def _step_download(m: model_registry.Model, models_dir: str,
 # Step 4 — write .env
 # ---------------------------------------------------------------------------
 
-def _detect_total_ram_gib() -> float:
-    """Best-effort total physical RAM in GiB, portable across the platforms
-    ATLAS installs on. Returns 0.0 when it can't tell (caller treats that as
-    "leave the sandbox memory uncapped")."""
-    # Linux — authoritative and dependency-free.
-    try:
-        with open("/proc/meminfo") as fh:
-            for line in fh:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) / (1024 ** 2)  # kB → GiB
-    except OSError:
-        # /proc is Linux-specific; continue to macOS and psutil probes.
-        pass
-    # macOS / BSD.
-    try:
-        import subprocess
-        out = subprocess.run(["sysctl", "-n", "hw.memsize"],
-                             capture_output=True, text=True, timeout=3)
-        if out.returncode == 0 and out.stdout.strip():
-            return int(out.stdout.strip()) / (1024 ** 3)
-    except Exception:  # noqa: S110
-        # sysctl is a best-effort platform probe; psutil remains available as
-        # the portable fallback.
-        pass
-    # Portable fallback if psutil happens to be installed.
-    try:
-        import psutil
-        return psutil.virtual_memory().total / (1024 ** 3)
-    except Exception:
-        return 0.0
-
-
-def _sandbox_limits() -> Tuple[str, str, str, str, str]:
-    """Compute (MEM, PIDS, CPUS, UID, GID) sandbox settings for THIS host.
-
-    The sandbox runs untrusted model-authored shell, so the container is the
-    real backstop against resource exhaustion. Memory caps at ~75% of host
-    RAM (a ceiling, not a reservation) with a 2 GiB floor; CPUs cap at ~75%
-    of cores (1-core floor) so a runaway build can't starve the
-    latency-sensitive llama-server; pids_limit is a constant fork-bomb stop.
-    UID/GID are the invoking user's, so the non-root sandbox writes
-    /workspace files with the right owner (no CAP_DAC_OVERRIDE needed —
-    the container drops all capabilities). "0" for mem/cpus means Docker
-    leaves them uncapped, so detection failure degrades to the prior
-    behavior rather than a bad cap.
-    """
-    ram = _detect_total_ram_gib()
-    if ram <= 0:
-        mem = "0"  # undetectable → no cap (no regression vs. before)
-    else:
-        mem = f"{max(2, int(ram * 0.75))}g"
-    cores = os.cpu_count() or 0
-    cpus = str(max(1, int(cores * 0.75))) if cores else "0"
-    try:
-        uid, gid = str(os.getuid()), str(os.getgid())
-    except AttributeError:  # non-POSIX host
-        uid, gid = "1000", "1000"
-    return mem, "1024", cpus, uid, gid
-
-
 def _host_group_ids() -> dict:
     """The host's video and render group numbers, for the ROCm and Vulkan overlays.
 
@@ -619,16 +555,17 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         backend_id, backend_name, _ = _backend_for(vendor)
     gpu_index = str(selected_gpu.index) if selected_gpu else "0"
 
-    sandbox_mem, sandbox_pids, sandbox_cpus, sandbox_uid, sandbox_gid = _sandbox_limits()
+    # The endpoint writes its session store, and the engine reads the model folder, as the caller.
+    try:
+        uid, gid = str(os.getuid()), str(os.getgid())
+    except AttributeError:  # non-POSIX host
+        uid, gid = "1000", "1000"
 
     keys = {
         "COMPOSE_PROFILES": "endpoint",
         "ATLAS_MODELS_DIR": models_value,
         "ATLAS_MODEL_FILE": m.model_file,
         "ATLAS_MODEL_NAME": m.model_file.rsplit(".", 1)[0],
-        # The model's grammar mode from the registry: an install runs the
-        # configuration the model was measured with.
-        "ATLAS_GRAMMAR_MODE": m.grammar_mode,
         "ATLAS_CTX_SIZE": str(profile.context_length),
         "ATLAS_PARALLEL_SLOTS": str(profile.parallel_slots),
         "ATLAS_KV_TYPE_K": profile.kv_cache_k,
@@ -642,24 +579,13 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
         "ATLAS_LLAMA_PORT": "8080",
         "ATLAS_LENS_PORT": "8099",
         "ATLAS_V3_PORT": "8070",
-        "ATLAS_SANDBOX_PORT": "30820",
         "ATLAS_PROXY_PORT": "8090",
-        # Sandbox resource caps, sized to this host (see _sandbox_limits).
-        # mem ~75% of detected RAM; pids a constant fork-bomb stop.
-        "ATLAS_SANDBOX_MEM": sandbox_mem,
-        "ATLAS_SANDBOX_PIDS": sandbox_pids,
-        "ATLAS_SANDBOX_CPUS": sandbox_cpus,
-        "ATLAS_SANDBOX_UID": sandbox_uid,
-        "ATLAS_SANDBOX_GID": sandbox_gid,
-        # The proxy writes the /workspace host bind mount; run it as the
-        # invoking user for the same reason as the sandbox — the image's
-        # baked-in uid 1001 can't write operator-owned host dirs.
-        "ATLAS_PROXY_UID": sandbox_uid,
-        "ATLAS_PROXY_GID": sandbox_gid,
+        "ATLAS_PROXY_UID": uid,
+        "ATLAS_PROXY_GID": gid,
     }
     if backend_id in ("rocm", "vulkan"):
         keys.update(_host_group_ids())
-        keys["ATLAS_LLAMA_USER"] = f"{sandbox_uid}:{sandbox_gid}"
+        keys["ATLAS_LLAMA_USER"] = f"{uid}:{gid}"
     # --reconfigure replaces .env: keep the folder that holds the keys of this install.
     key_folder = compose.read_env_file(atlas_root).get(compose.KEY_FOLDER_SETTING)
     if key_folder:
@@ -670,7 +596,7 @@ def _render_env(m: model_registry.Model, profile: tier.TierProfile,
     lines = [
         "# ATLAS Compose configuration — generated by `atlas init` (PC-054).",
         f"# Tier: {profile.tier} ({profile.label})",
-        f"# Model: {m.name} (lens_status={m.lens_status})",
+        f"# Model: {m.name}",
         f"# Backend: {backend_name} ({backend_id})  |  GPU: {gpu_descr}",
         "# Re-run `atlas init --reconfigure` to regenerate from new defaults.",
         "",
@@ -887,8 +813,6 @@ def _print_restart_advice() -> None:
     """The commands that reload the token. Each command line is complete; the labels stand outside it."""
     _safe_print("    Restart the services so they reload it:")
     _safe_print("      atlas compose --profile endpoint restart")
-    _safe_print("    If you use the 3.x reference client, also run:")
-    _safe_print("      atlas compose --profile reference-client restart")
     _safe_print("    On macOS with the native engine, stop it with Ctrl-C, then start it again:")
     _safe_print("      ./scripts/install/atlas-llama-macos.sh")
 

@@ -10,10 +10,11 @@ the service. The service checks the file with its parse check, makes a new
 file and the endpoint puts it in the same tool call. With the switch off,
 the client gets the write of the model and the service gets no request.
 
-ATLAS 4.0 runs no code of the model (ADR 0026). The counting server of
-test_no_run.py stands at the address of the sandbox, so the test sees that
-the service sends the sandbox no request. The test also runs no code: it
-applies the write to a dict and parses the file with `compile`.
+ATLAS 4.0 runs no code of the model (ADR 0026). The fixture `connections`
+of test_no_run.py keeps each connection that the process of the test and of
+the service opens, so the test sees that the service connects to its engine
+only. The test also runs no code: it applies the write to a dict and parses
+the file with `compile`.
 """
 import json
 import socket
@@ -21,9 +22,11 @@ import subprocess
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import adapters
 import main
 import pytest
 import stage_telemetry
@@ -33,7 +36,7 @@ import test_stage_switches
 V3Engine = test_stage_switches.FakeEngine
 # The fixtures of the two modules. Pytest finds a fixture by its name in this module.
 flow = test_stage_switches.flow
-sandbox = test_no_run.sandbox
+connections = test_no_run.connections
 
 REPO = Path(__file__).resolve().parents[3]
 # A recorded request of OpenCode 2.2.7. Its last message is a new question of the user,
@@ -193,7 +196,7 @@ def delta_text(reply_text, field):
 @pytest.mark.parametrize("stream", [True, False], ids=["stream", "complete"])
 @pytest.mark.parametrize("switch", ["true", "false", None], ids=["on", "off", "not-set"])
 def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
-        flow, sandbox, service_requests, model_engine, endpoint_binary, tmp_path, switch, stream):
+        flow, connections, service_requests, model_engine, endpoint_binary, tmp_path, switch, stream):
     V3Engine.code = FIXED_TOTAL
     V3Engine.reasoning = SERVICE_REASONING
     service_address = flow.url.removesuffix("/v3/generate")
@@ -217,7 +220,7 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
 
     print(f"switch={switch} stream={stream}: model calls of the endpoint={ModelEngine.chat_requests} "
           f"service requests={len(service_requests)} model calls of the service={len(V3Engine.requests)} "
-          f"sandbox requests={len(sandbox.paths)}")
+          f"connections={sorted(set(connections))}")
     # The client gets one call, at the place of the call of the model, with its ID, name and path.
     assert len(calls) == 1
     assert (calls[0]["id"], calls[0]["function"]["name"]) == ("call_model", "write")
@@ -228,7 +231,9 @@ def test_the_switch_decides_if_the_client_gets_the_file_of_the_service(
     workspace = {"total.py": 'print(sum(map(int, open("number.txt"))))\n'}
     workspace[arguments["path"]] = arguments["content"]
     assert ModelEngine.chat_requests == 1
-    assert sandbox.paths == []
+    # This process connects to the endpoint, and its service connects to the engine of the service.
+    engine_of_the_service = urlsplit(adapters.INFERENCE_URL).netloc
+    assert set(connections) <= {urlsplit(address).netloc, engine_of_the_service}
 
     # While the service works, a stream gets its reasoning and one ATLAS line for each stage, as thinking only.
     # A complete reply, and each reply with the switch off, gets neither.

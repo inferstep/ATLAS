@@ -114,10 +114,10 @@ is inconclusive rather than a mismatch, because a coarse-mtime filesystem can
 stamp a real change with the same time. One contradiction is enough to warn once
 for the session.
 
-`atlas workspace align` — the CLI that moves the containers' binds — is
-deliberately **not** wired up. v1 is parity with the VS Code client's protocol,
-session and permission behaviour, and the answer on #35 was to leave align for a
-later stage, so the plugin can say the folder is wrong but not fix it.
+The plugin deliberately does **not** move the containers' binds. v1 is parity
+with the VS Code client's protocol, session and permission behaviour, and the
+answer on #35 was to leave that for a later stage, so the plugin can say the
+folder is wrong but not fix it.
 
 **Not seen on screen.** The session suites cover the predictions, the
 snapshots and the workspace check, and `AtlasWorkspaceRefreshTest` covers
@@ -145,7 +145,7 @@ src/main/kotlin/com/inferstep/atlas/ui/AtlasActions.kt             # commands re
 
 **The status bar polls `/ready`.** The item shows `ATLAS` when every gate passes, `ATLAS · starting` with the failing gates in its tooltip, and `ATLAS · offline` when the proxy cannot be reached. The plugin still has an `ATLAS · token` state for a 401 answer, but neither the 3.x proxy nor the 4.0 endpoint asks for the token on `/ready`, so the status bar shows no token state until step 1 of the extensions ([#1179](https://github.com/inferstep/ATLAS/issues/1179)). Polling pauses while a turn streams and refreshes when it ends; the interval is settable from 5 to 3600 seconds. **ATLAS: Refresh Status** polls at once. A 5-second timeout keeps a blackholed host from leaving the item on "starting" forever. Clicking the item opens the common actions in a popup.
 
-**Progress and the plan are state, not a second transcript.** `ChatSession` reads the `llm_*`, `v3_*` and `plan_*` events: a transient line under the mode controls shows thinking, prompt-evaluation percentage, the current V3 stage, a veto or a lens intervention, and the panel draws the generated plan with the steps `plan_adherence` marked satisfied. The line is cleared at the end of the turn, so a replay never shows a stale spinner; the plan is cleared when the next turn starts or the conversation is reset.
+**Progress and the plan are state, not a second transcript.** `ChatSession` reads the `llm_*`, `v3_*` and `plan_*` events: a transient line under the mode controls shows thinking, prompt-evaluation percentage, the current V3 stage, or a veto, and the panel draws the generated plan with the steps `plan_adherence` marked satisfied. The line is cleared at the end of the turn, so a replay never shows a stale spinner; the plan is cleared when the next turn starts or the conversation is reset.
 
 **Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card and a native notification with **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**, and the workspace-mismatch notice opens a warning notification. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
 

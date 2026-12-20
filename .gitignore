@@ -186,12 +186,6 @@ _agenttest/
 # Lens training corpus left by versions that collected one from agent use;
 # nothing writes it any more
 lens_training/
-
-# Private diagnostic captures (local, per-machine). The directory itself is
-# tracked so the bind mount has the invoking user's ownership on a fresh
-# checkout; its contents never are.
-diagnostics/*
-!diagnostics/.gitkeep
 .atlas-upgrade/
 services/geometric-lens/geometric_lens/models/provenance.json
 services/geometric-lens/geometric_lens/models/provenance.json.sig
@@ -219,8 +213,3 @@ skills-lock.json
 # External-eval / red-teaming workbench: measurement tooling only,
 # never part of shipped ATLAS. Promote pieces deliberately or not at all.
 redteam/
-
-# Exploratory fuzz targets (red-team hunt, not shipped test surface).
-services/proxy/internal/app/fuzz_redteam_test.go
-services/proxy/internal/app/fuzz_redteam2_test.go
-services/proxy/internal/app/testdata/fuzz/
