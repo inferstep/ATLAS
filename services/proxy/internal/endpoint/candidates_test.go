@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -1075,5 +1077,152 @@ func TestNoCandidateRequestLineWithTheSwitchOff(t *testing.T) {
 	}
 	if lines := serviceRequestLines(t, x.log.String()); len(lines) != 0 {
 		t.Errorf("got the lines %+v, want none", lines)
+	}
+}
+
+// mutateRecordedTools edits the tools field of recordedRequest(t, 4, stream) for profile drift tests.
+func mutateRecordedTools(t *testing.T, stream bool, edit func(raw string) string) []byte {
+	t.Helper()
+	var req map[string]json.RawMessage
+	if err := json.Unmarshal(recordedRequest(t, 4, stream), &req); err != nil {
+		t.Fatal(err)
+	}
+	if edit == nil {
+		delete(req, "tools")
+	} else {
+		req["tools"] = json.RawMessage(edit(string(req["tools"])))
+	}
+	return wireJSON(t, req)
+}
+
+func profileDriftLogLines(log, requestID string) []string {
+	var out []string
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, `"msg":"profile_drift"`) && strings.Contains(line, `"request_id":"`+requestID+`"`) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func checkNoDriftLeak(t *testing.T, name, text string) {
+	t.Helper()
+	for _, secret := range []string{"total.py", "Write total", "numbers", "save_file", "file_path"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("%s: drift output leaked %q:\n%s", name, secret, text)
+		}
+	}
+}
+
+func savedOpenRequest(t *testing.T, dataDir string) session.SavedRequest {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "open-turn"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("open-turn files %v, %v; want one", paths, err)
+	}
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved session.SavedRequest
+	if err := json.Unmarshal(bytes.TrimSpace(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+func checkProfileDriftArtifacts(t *testing.T, name string, sub chan wire.Envelope, log, requestID, dataDir string, wantDrifts int, hasRecord bool) {
+	t.Helper()
+	all := drainEvents(t, sub)
+	drifts := stageEvents(all, "profile", "profile_drift")
+	downs := stageEvents(all, "level", "level_down")
+	if len(drifts) != wantDrifts || len(downs) != 0 {
+		t.Errorf("%s: /events got %d profile_drift and %d level_down, want %d and 0", name, len(drifts), len(downs), wantDrifts)
+	}
+	rawDrifts, _ := json.Marshal(drifts)
+	checkNoDriftLeak(t, name, string(rawDrifts))
+
+	logLines := profileDriftLogLines(log, requestID)
+	if len(logLines) != wantDrifts {
+		t.Errorf("%s: got %d profile_drift log lines, want %d:\n%s", name, len(logLines), wantDrifts, log)
+	}
+	checkNoDriftLeak(t, name, strings.Join(logLines, ""))
+
+	if !hasRecord {
+		return
+	}
+	rec := savedOpenRequest(t, dataDir)
+	recDrifts := stageEvents(rec.Events, "profile", "profile_drift")
+	recDowns := stageEvents(rec.Events, "level", "level_down")
+	if rec.Level != 1 || len(recDrifts) != wantDrifts || len(recDowns) != 0 {
+		t.Errorf("%s: record got level %d, %d profile_drift, %d level_down, want 1, %d, 0",
+			name, rec.Level, len(recDrifts), len(recDowns), wantDrifts)
+	}
+}
+
+func TestProfileDriftRunsTheRequestAtLevelOne(t *testing.T) {
+	saveWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_1", "save_file", map[string]string{"path": "total.py", "content": modelTotal})}}
+	badCall := saveWrite.ToolCalls[0]
+	badCall.Function.Arguments = strings.TrimSuffix(badCall.Function.Arguments, "}")
+	badSaveWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{badCall}}
+	filePathWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_1", "write", map[string]string{"file_path": "total.py", "content": modelTotal})}}
+	serviceWrite := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+
+	renameWrite := func(raw string) string { return strings.Replace(raw, `"name":"write"`, `"name":"save_file"`, 1) }
+	dropWritePath := func(raw string) string {
+		// Replace the path property inside the write tool schema only.
+		idx := strings.Index(raw, `"name":"write"`)
+		return raw[:idx] + strings.ReplaceAll(raw[idx:], `"path"`, `"file_path"`)
+	}
+	keepTools := func(raw string) string { return raw }
+
+	cases := map[string]struct {
+		candidates      bool
+		editTools       func(string) string
+		replies         []openai.AssistantReply
+		finish          string
+		wantCalls       []openai.ToolCall
+		wantServiceReqs int
+		wantDrifts      int
+		hasRecord       bool
+	}{
+		"renamed write tool":                 {true, renameWrite, []openai.AssistantReply{saveWrite}, "tool_calls", saveWrite.ToolCalls, 0, 1, true},
+		"write tool without path":            {true, dropWritePath, []openai.AssistantReply{filePathWrite}, "tool_calls", filePathWrite.ToolCalls, 0, 1, true},
+		"repaired reply on mismatched tools": {true, renameWrite, []openai.AssistantReply{badSaveWrite, saveWrite}, "tool_calls", saveWrite.ToolCalls, 0, 1, true},
+		"matching recorded request":          {true, keepTools, []openai.AssistantReply{modelWrite}, "tool_calls", serviceWrite, 1, 0, true},
+		"request with no tools":              {true, nil, []openai.AssistantReply{finalAnswer}, "stop", nil, 0, 0, false},
+		"candidate switch off":               {false, renameWrite, []openai.AssistantReply{saveWrite}, "tool_calls", saveWrite.ToolCalls, 0, 0, true},
+	}
+
+	for name, tc := range cases {
+		eachWireFormat(t, func(t *testing.T, stream bool) {
+			service := newStandInService(t, newFile(serviceTotal))
+			dataDir := t.TempDir()
+			h := ChatCompletions{
+				FormChecks: true,
+				Candidates: tc.candidates,
+				V3URL:      service.url,
+				Sessions:   session.NewStore(session.Options{DataDir: dataDir}),
+			}
+			x := switchedRoute(t, h, func(n int, _ *http.Request) (*http.Response, error) {
+				reply := tc.replies[min(n-1, len(tc.replies)-1)]
+				return wireResponse(200, engineWire(t, reply, tc.finish, openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+			})
+			sub := events.Default.Subscribe()
+			defer events.Default.Unsubscribe(sub)
+
+			w := x.post(mutateRecordedTools(t, stream, tc.editTools))
+
+			got := readClient(t, w.Body.String(), stream)
+			if w.Code != 200 || got.failure != "" || !sameCalls(t, got.message.ToolCalls, tc.wantCalls) {
+				t.Errorf("%s: client got %d %q %+v, want 200 %+v", name, w.Code, got.failure, got.message.ToolCalls, tc.wantCalls)
+			}
+			if len(service.requests) != tc.wantServiceReqs {
+				t.Errorf("%s: V3 service got %d requests, want %d", name, len(service.requests), tc.wantServiceReqs)
+			}
+			checkProfileDriftArtifacts(t, name, sub, x.log.String(), w.Header().Get("X-Request-ID"), dataDir, tc.wantDrifts, tc.hasRecord)
+		})
 	}
 }
