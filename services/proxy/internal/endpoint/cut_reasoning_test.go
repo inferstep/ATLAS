@@ -565,3 +565,38 @@ func TestCutReasoningIncludedInMaskTokenCount(t *testing.T) {
 		t.Errorf("mask records = %+v, want outcome=overflow_masked with original > %d", records, len(body))
 	}
 }
+
+// One request with one form repair sends two engine bodies. Each body gets the cut reasoning and writes its own log line.
+func TestCutReasoningLogLineForEachEngineBody(t *testing.T) {
+	limitRow := profiles.Compaction.ClientRows[0] + " (stop reason: length)."
+	request := wireJSON(t, map[string]any{
+		"tools": json.RawMessage(repairTools), "max_completion_tokens": 50,
+		"messages": []any{
+			map[string]any{"role": "user", "content": "private task"},
+			map[string]any{"role": "assistant", "content": "", "reasoning_content": "cut reasoning"},
+			map[string]any{"role": "user", "content": limitRow},
+		},
+	})
+	// The first engine reply holds a cut tool call. The second reply is the repair that passes.
+	x := switchedRoute(t, ChatCompletions{FormChecks: true, ReturnCutReasoning: true}, func(call int, _ *http.Request) (*http.Response, error) {
+		msg, finish := repairMessage(cutArgs), "length"
+		if call == 2 {
+			msg, finish = repairMessage(fixedArgs), "tool_calls"
+		}
+		return wireResponse(200, engineWire(t, msg, finish, openai.Usage{CompletionTokens: 5}, false)), nil
+	})
+
+	response := x.post(request)
+
+	if response.Code != http.StatusOK || len(x.generations) != 2 {
+		t.Fatalf("status %d, engine bodies %d, want 200 and 2", response.Code, len(x.generations))
+	}
+	for i, body := range x.generations {
+		if got := strings.Count(string(body), cutReasoningLine); got != 1 {
+			t.Errorf("engine body %d holds the cut reasoning line %d times, want 1", i+1, got)
+		}
+	}
+	if lines := strings.Count(x.log.String(), `"stage":"cut_reasoning"`); lines != 2 {
+		t.Errorf("stage=cut_reasoning lines = %d, want 2: one for each engine body", lines)
+	}
+}
