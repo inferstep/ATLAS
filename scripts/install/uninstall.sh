@@ -37,7 +37,8 @@ usage() {
     echo "  --k3s          Also remove K3s"
     echo "  --models       Also remove the downloaded model files (*.gguf) in the models folder"
     echo "  --data         Also remove the persistent volume claims, the data folder and"
-    echo "                 the projects folder, each with everything in it. Your own"
+    echo "                 the projects folder, each with everything in it. The data"
+    echo "                 folder holds the sessions of atlas-endpoint. Your own"
     echo "                 projects are in the projects folder."
     echo "  -h, --help     Show this help"
     echo ""
@@ -163,11 +164,11 @@ remove_atlas_services() {
     # deploy/k3s/*.yaml.tmpl into this directory.
     kubectl delete -f "$K8S_DIR/manifests/" -n "$ATLAS_NAMESPACE" 2>/dev/null || true
 
-    # Delete any remaining deployments by label. One entry per app label in
-    # deploy/k3s/*.yaml.tmpl — keep this list in step with that directory.
+    # Delete any remaining deployments and services by label. One entry per app
+    # label in deploy/k3s/*.yaml.tmpl — keep this list in step with that directory.
     # atlas-proxy and sandbox are the 3.x services of an earlier install (#1146).
-    for app in llama-server geometric-lens atlas-proxy v3-service sandbox; do
-        kubectl delete deployment -n "$ATLAS_NAMESPACE" -l "app=$app" \
+    for app in llama-server geometric-lens atlas-endpoint atlas-proxy v3-service sandbox; do
+        kubectl delete deployment,service -n "$ATLAS_NAMESPACE" -l "app=$app" \
             2>/dev/null || true
     done
 

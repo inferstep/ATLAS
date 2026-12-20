@@ -11,7 +11,7 @@ Within that model:
 - **In scope:** authentication bypass on `atlas-endpoint` or internal services; unverified downloads of model artifacts; secrets written to disk or logs; vulnerabilities in the install scripts or the endpoint service.
 - **Out of scope:** attacks that require the ATLAS ports to be exposed to an untrusted network (the compose files bind to `127.0.0.1` by default); multi-tenant isolation between users on the same machine; prompt injection that makes the model output bad code or commands; vulnerabilities in the coding client's tool execution or workspace controls.
 
-One install method is outside the localhost model today. The K3s method (Preview) publishes the services as NodePorts on the node's network addresses, and its templates do not mount the service token, so the services check no token there. Run it only on a trusted network or behind a host firewall (see SETUP.md, Method 3). A report that needs network reach to a K3s install describes this known limit; the change is tracked for 4.0.0 in [#697](https://github.com/inferstep/ATLAS/issues/697).
+One install method is outside the localhost model. The K3s method (Preview) publishes the services and the endpoint as NodePorts on the node's network addresses. On K3s, the services check the service token, and the endpoint checks the client key. The NodePorts still answer on each address of the node, so run this method only on a trusted network or behind a host firewall (see SETUP.md, Method 3).
 
 ## Supported versions
 

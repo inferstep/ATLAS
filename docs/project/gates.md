@@ -133,7 +133,7 @@ job on this list that does not start gives no red:
 | `Interfaces absent` | Fails when a file in `clients/` imports core code. Also fails when the endpoint or the commands do not build, install, pass their tests or run from a tree without `clients/`. | The branch rules do not require this job. |
 | `Pipeline connections` | Builds the endpoint and the V3 service from the change, starts them with `atlas serve`, `ATLAS_CANDIDATES=true` and a fake engine, and runs [18 tests](#tests-that-the-plain-jobs-leave-out). They prove these connections: the client to the endpoint through the published port with the client key, the endpoint to the engine with the service token, the context limit of the engine to the client, the token count of masking at the engine, and the endpoint to the session record in its volume. They also prove the reply when the engine is down and when the session record cannot be written, that `atlas doctor` passes the endpoint checks of this install, and that `atlas record` shows the turns that the endpoint container saved. With a code write of the engine, they prove that the endpoint sends it to the V3 service, that each recorded number of failed runs starts its V3 stage, that the client sees the stage lines and the live reasoning, that the client gets the first reply when the V3 service is down, and that the speed of the engine does not change the number of V3 model calls. The pinned OpenCode client, connected with `atlas connect opencode --write`, runs one task and one run with a wrong key. | The branch rules do not require this job. |
 | `Transcript derivation` | Runs `go test -race` on `services/proxy/internal/transcript` and compares the derived facts with the reviewed tables under `tests/conformance`. | The branch rules do not require this job. |
-| `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. | The branch rules do not require this job. |
+| `K3s and Helm from the pins` | Checks that a wrong checksum stops the K3s install. Installs both pinned releases on Ubuntu 24.04 and checks both versions and the node's Ready status. Then it deploys the endpoint with a fake engine: it checks that the installer adds the two keys to the Secret and keeps the other entries, and that the endpoint checks the client key through its node port. | The branch rules do not require this job. |
 | `govulncheck (proxy)`, `govulncheck (tui)` | Known vulnerabilities that the module's code can reach, judged with the Go of the test jobs. One whose vulnerable function the code calls fails it; one only in a package the code imports is listed | It is new, and it reads the Go vulnerability database online: whether it blocks a merge is a maintainer's step on the branch rules. |
 | `checks ran` | Fails when a workflow did not start, a job with no condition was skipped or cancelled, or a required check was skipped | It waits for every other job, so as a required check it would be the last job of every merge, and a fault in GitHub's own answers would hold a merge (seen on 2026-10-13). |
 | `fix tests (fail without the fix)` | For a pull request with the type `fix`: runs the tests it adds or changes on the base's code and on the pull request, and names each test that passes without the fix | It runs only on a pull request of the type `fix`, and does not start in the merge queue. |
@@ -571,8 +571,8 @@ in one place.
 
 ## Docker Hub and the checks
 
-15 jobs build or run an image of Docker Hub.
-They are the five install jobs, `sandbox tests (containerized)`,
+16 jobs build or run an image of Docker Hub.
+They are the six install jobs, `sandbox tests (containerized)`,
 `Pipeline connections`, the seven
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at

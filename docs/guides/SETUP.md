@@ -582,11 +582,12 @@ The base URL for a coding client is `http://127.0.0.1:8090/v1`. See [Use ATLAS w
 ## Method 3: K3s
 
 Kubernetes deployment with GPU scheduling, health probes, and resource limits. This method is in preview.
-The K3s preview deploys the engine, the lens and the V3 service, and no endpoint yet.
+The K3s preview deploys the engine, the lens, the V3 service and the endpoint.
 CI renders the templates, installs K3s and Helm, and checks that a node is Ready.
-The GPU Operator and the deployment of ATLAS on the cluster remain outside this test.
+Then CI deploys the endpoint with a fake engine and checks the client key through the endpoint NodePort.
+The GPU Operator and the deployment of the engine on a GPU remain outside this test.
 
-> **Network exposure.** This method publishes the three services as NodePorts (defaults `32735`, `31144`, `30070`). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The K3s templates do not mount the service token, so no service checks a token on this method. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
+> **Network exposure.** This method publishes the three services and the endpoint as NodePorts (defaults `32735`, `31144`, `30070`, and `30080` for the endpoint). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The endpoint checks the client key, and the services check the service token. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
 
 ### Additional Prerequisites
 
@@ -614,12 +615,21 @@ The installer will:
 1. Check prerequisites (NVIDIA drivers, GPU VRAM, system RAM)
 2. Install K3s if not already running
 3. Install the checked NVIDIA GPU Operator chart with Helm if the cluster cannot see the GPU
-4. Build container images and import to K3s containerd
-5. Generate manifests from `atlas.conf` via envsubst
-6. Deploy to the `atlas` namespace
-7. Wait for all services to be healthy
+4. Make the Secret `atlas-secrets` with the client key (`endpoint-key`) and the service token (`service-token`). An existing Secret gets only the keys that it does not have.
+5. Build container images and import to K3s containerd
+6. Make the session folder of the endpoint, `$ATLAS_DATA_DIR/endpoint`
+7. Generate manifests from `atlas.conf` via envsubst
+8. Deploy to the `atlas` namespace
+9. Wait for all services to be healthy
 
-The installer also deletes the Deployments and Services of the 3.x services that an earlier install made.
+The installer also deletes the Deployments and Services of the 3.x services that an earlier install made, so that the endpoint can take the node port `30080`.
+
+At the end, the installer prints the base URL of the endpoint and the command that prints the client key. Give both to your coding client:
+
+```bash
+# Base URL: http://<node address>:30080/v1
+kubectl get secret atlas-secrets -n atlas -o jsonpath='{.data.endpoint-key}' | base64 -d
+```
 
 The installer checks the SHA-256 checksum of the chart before it calls Helm.
 If the chart check fails again after you retry, report `GPU_OPERATOR_CHART_SHA256` in an [ATLAS issue](https://github.com/inferstep/ATLAS/issues).
@@ -640,23 +650,38 @@ scripts/install/build-containers.sh
 # 3. Generate manifests from atlas.conf
 scripts/install/generate-manifests.sh
 
-# 4. Deploy
+# 4. On a new install, make the namespace, the Secret with the client key and the service token,
+#    and the session folder of the endpoint ($ATLAS_DATA_DIR/endpoint)
+kubectl create namespace atlas
+( umask 077; keys=$(mktemp -d)
+  openssl rand -hex 32 > "$keys/endpoint-key"
+  openssl rand -hex 32 > "$keys/service-token"
+  kubectl create secret generic atlas-secrets -n atlas \
+    --from-file="$keys/endpoint-key" --from-file="$keys/service-token"
+  rm -rf "$keys" )
+sudo install -d -o 1001 -g 1001 -m 0700 /opt/atlas/data/endpoint
+
+# 5. Remove the 3.x services of an earlier install, if any. The endpoint takes their node port 30080.
+kubectl delete -n atlas deployment,service atlas-proxy sandbox --ignore-not-found
+
+# 6. Deploy
 kubectl apply -n atlas -f manifests/
 
-# 5. Verify
+# 7. Verify
 scripts/install/verify-install.sh
 ```
 
 ### K3s-Specific Configuration
 
-K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the same as Docker Compose. Besides the deployment plumbing below, two runtime settings differ: K3s runs llama-server with `ATLAS_EMBED_POOLING=mean` (Compose: `none`), and it mounts no service token, so internal auth is off:
+K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the same as Docker Compose. Besides the deployment plumbing below, two runtime settings differ: K3s runs llama-server with `ATLAS_EMBED_POOLING=mean` (Compose: `none`), and each pod reads its keys from the Secret `atlas-secrets`:
 
 | Setting | Docker Compose | K3s |
 |---------|---------------|-----|
 | Config file | `.env` | `atlas.conf` |
-| Service exposure | Host ports (`8080`, `8099`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `31144`, `30070`) |
+| Service exposure | Host ports (`8080`, `8099`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `31144`, `30070`, and `30080` for the endpoint) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
-| Stateful storage | Named volume (`v3-telemetry`) | None |
+| Stateful storage | Named volume (`v3-telemetry`) | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
+| Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
 
 Model + runtime parameters use different keys in the two modes: Compose reads `ATLAS_MODEL_FILE`, `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_KV_TYPE_K`/`_V` from `.env`; K3s reads `ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH` and `ATLAS_PARALLEL_SLOTS` from `atlas.conf`. Flash attention and `--embeddings` are always on (set by the llama-server entrypoint) — see `atlas.conf.example` and `.env.example`.

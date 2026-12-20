@@ -1,0 +1,67 @@
+# A stand-in for llama-server in the K3s deploy test of the job "K3s and Helm
+# from the pins" (.github/workflows/install-test.yml). It runs fake_engine.py,
+# which checks the service token as llama-server does. The job makes the
+# ConfigMap fake-engine from fake_engine.py, and imports the Python image of
+# services/v3-service/Dockerfile under the local name below.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-server
+  labels:
+    app: llama-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama-server
+  template:
+    metadata:
+      labels:
+        app: llama-server
+    spec:
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1001
+        runAsNonRoot: true
+      containers:
+      - name: fake-engine
+        image: atlas-fake-engine:k3s-deploy-test
+        imagePullPolicy: Never
+        command: ["python", "/fake-engine/fake_engine.py"]
+        ports:
+        - containerPort: 8080
+        volumeMounts:
+        - name: fake-engine
+          mountPath: /fake-engine
+          readOnly: true
+        # As in deploy/k3s/llama-deployment.yaml.tmpl.
+        - name: secrets
+          mountPath: /run/atlas-secrets
+          readOnly: true
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          periodSeconds: 2
+      volumes:
+      - name: fake-engine
+        configMap:
+          name: fake-engine
+      - name: secrets
+        secret:
+          secretName: atlas-secrets
+          items:
+          - {key: service-token, path: service-token}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-server
+  labels:
+    app: llama-server
+spec:
+  selector:
+    app: llama-server
+  ports:
+  - port: 8080
+    targetPort: 8080
