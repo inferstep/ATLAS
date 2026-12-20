@@ -64,6 +64,17 @@ def test_a_dotenv_with_removed_lens_keys_validates_and_reports_them_deprecated(t
     ]
 
 
+def test_a_dotenv_with_the_removed_pooling_key_validates_and_reports_it_deprecated(tmp_path):
+    from atlas import compose
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ATLAS_EMBED_POOLING=mean\n")
+    result = cs.validate(compose.read_env_path(str(env_file)))
+    assert result["errors"] == []
+    assert result["warnings"] == [
+        "ATLAS_EMBED_POOLING: deprecated — removed; the engine serves no embeddings"]
+
+
 def test_empty_value_is_default_not_error():
     r = cs.validate({"ATLAS_CTX_SIZE": ""})
     assert not r["errors"]

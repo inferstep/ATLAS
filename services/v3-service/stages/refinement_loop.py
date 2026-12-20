@@ -43,9 +43,6 @@ LLMCallable = Callable[[str, float, int, Optional[int]], Tuple[str, int, float]]
 # Signature: (code, test_input) -> (passed, stdout, stderr)
 SandboxCallable = Callable[[str, str], Tuple[bool, str, str]]
 
-# Type alias for embedding callable
-EmbedCallable = Callable[[str], List[float]]
-
 # Type alias for code generation callable
 # Signature: (problem, constraints, seed) -> (code, tokens, time_ms)
 CodeGenCallable = Callable[[str, List[str], int], Tuple[str, int, float]]
@@ -185,7 +182,6 @@ class RefinementLoop:
             original_constraints: List[str],
             llm_call: Optional[LLMCallable] = None,
             sandbox_run: Optional[SandboxCallable] = None,
-            embed_call: Optional[EmbedCallable] = None,
             code_gen: Optional[CodeGenCallable] = None,
             task_id: str = "",
             max_iterations: Optional[int] = None) -> RefinementResult:
@@ -197,7 +193,6 @@ class RefinementLoop:
             original_constraints: Constraints from Phase 1.
             llm_call: LLM callable for analysis and refinement.
             sandbox_run: Sandbox callable for testing.
-            embed_call: Embedding callable for distance checking.
             code_gen: Code generation callable.
             task_id: Task identifier for telemetry.
             max_iterations: The iterations this call may start, in place of
@@ -219,9 +214,6 @@ class RefinementLoop:
         result = RefinementResult(task_id=task_id, triggered=True)
         total_tokens = 0
 
-        # Track all failed embeddings for distance checking
-        all_failed_embeddings = self._embed_failing_candidates(failing_candidates, embed_call)
-
         # Current failure set (mutable across iterations)
         current_failures = list(failing_candidates)
 
@@ -231,14 +223,13 @@ class RefinementLoop:
             # Step 1: Analyze failures
             analysis = self.failure_analyzer.analyze(
                 problem, current_failures, original_constraints,
-                llm_call, embed_call, task_id=task_id,
+                llm_call, task_id=task_id,
             )
 
             # Step 2: Refine constraints
             refinement = self.constraint_refiner.refine(
                 problem, analysis, original_constraints,
-                all_failed_embeddings,
-                llm_call, embed_call, task_id=task_id,
+                llm_call, task_id=task_id,
             )
 
             if not refinement.hypotheses:
@@ -269,25 +260,12 @@ class RefinementLoop:
                 break
             else:
                 # Add to failure set
-                self._add_failure(current_failures, all_failed_embeddings, code, error_output, embed_call)
+                current_failures.append(FailingCandidate(
+                    code=code, error_output=error_output,
+                    index=len(current_failures),
+                ))
 
         return self._finish_run(result, start_time, total_tokens, task_id)
-
-    @staticmethod
-    def _embed_failing_candidates(failing_candidates: List[FailingCandidate],
-                                  embed_call: Optional[EmbedCallable]) -> List[List[float]]:
-        """The embeddings of the failing candidates, for distance checking.
-        A candidate whose embedding fails is left out."""
-        all_failed_embeddings: List[List[float]] = []
-        if embed_call is not None:
-            for c in failing_candidates:
-                try:
-                    emb = embed_call(c.code)
-                    all_failed_embeddings.append(emb)
-                except Exception:  # noqa: S110
-                    # best-effort: swallow on failure (caller continues)
-                    pass
-        return all_failed_embeddings
 
     def _code_for_hypothesis(self, problem: str, best: RefinedHypothesis,
                              code_gen: Optional[CodeGenCallable],
@@ -336,24 +314,6 @@ class RefinementLoop:
         )
         result.iterations.append(iter_result)
         return passed, error_output
-
-    @staticmethod
-    def _add_failure(current_failures: List[FailingCandidate],
-                     all_failed_embeddings: List[List[float]], code: str,
-                     error_output: str, embed_call: Optional[EmbedCallable]) -> None:
-        """Add a failed attempt to the failure set, and its embedding to the
-        failed embeddings."""
-        current_failures.append(FailingCandidate(
-            code=code, error_output=error_output,
-            index=len(current_failures),
-        ))
-        if embed_call is not None:
-            try:
-                emb = embed_call(code)
-                all_failed_embeddings.append(emb)
-            except Exception:  # noqa: S110
-                # best-effort: swallow on failure (caller continues)
-                pass
 
     def _finish_run(self, result: RefinementResult, start_time: float,
                     total_tokens: int, task_id: str) -> RefinementResult:

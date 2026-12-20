@@ -39,18 +39,8 @@ spec:
         - {name: PORT,            value: "${ATLAS_LLAMA_PORT}"}
         - {name: CONTEXT_LENGTH,  value: "${ATLAS_CONTEXT_LENGTH}"}
         - {name: PARALLEL_SLOTS,  value: "${ATLAS_PARALLEL_SLOTS}"}
-        # Lens scoring needs --embeddings; the
-        # entrypoint already adds it. ASA steering is off: the
-        # entrypoint applies a control vector only when
-        # ATLAS_CONTROL_VECTOR names it.
-        # Embedding pooling for the Geometric Lens — the convention the
-        # shipped C(x)/G(x) artifacts are trained on, and what the lens
-        # enforces via model_identity.json's embedding_contract. Pinned
-        # here so a rebuilt serving stack can't silently switch pooling
-        # and invalidate every score (the 2026-07-15 bench incident).
-        # L2 normalization is requested per-call by the lens
-        # (`embd_normalize` in the /embedding body).
-        - {name: ATLAS_EMBED_POOLING, value: "mean"}
+        # ASA steering is off: the entrypoint applies a control vector
+        # only when ATLAS_CONTROL_VECTOR names it.
         volumeMounts:
         - name: models
           mountPath: /models

@@ -4,8 +4,7 @@ candidate 1.
 The real V3 service and the fake engine of test_stage_switches.py. Before
 the V3 call, the caller sends its own two requests to the fake engine: the
 first reply and one self-check. The test counts them apart from the
-requests that arrive during the V3 call. Here the fake engine also records
-the embeddings route.
+requests that arrive during the V3 call.
 """
 import json
 import urllib.error
@@ -32,21 +31,6 @@ NO_PARSE_PY = "total = = 1\n"
 REAL_STRUCTURAL_SCORE = symbols.structural_score
 
 
-@pytest.fixture
-def recorded(flow, monkeypatch):
-    """The flow fixture, with each engine request recorded, the embeddings
-    route included."""
-    chat = FakeEngine.do_POST
-
-    def record_every_route(handler):
-        if handler.path != "/v1/chat/completions":
-            FakeEngine.requests.append({"stage": "embeddings"})
-        chat(handler)
-
-    monkeypatch.setattr(FakeEngine, "do_POST", record_every_route)
-    return flow
-
-
 def ask_engine(user):
     """One request of the caller to the fake engine. Returns the reply text."""
     body = {"messages": [{"role": "user", "content": user}], "temperature": 0.0}
@@ -65,7 +49,7 @@ def stage_outcomes(frames):
             if kind == "progress" and event["stage"] in ("stage_ran", "stage_skipped")}
 
 
-def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
+def test_a_passing_first_reply_leaves_with_no_v3_model_call(flow):
     first_reply = json.loads(FIXTURE.read_text())
     assert first_reply["score"] == first_reply["deliver_threshold"] < 0
     FakeEngine.code = first_reply["code"]
@@ -73,7 +57,7 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
     ask_engine(f"Check this reply:\n{reply}")
     caller_requests = len(FakeEngine.requests)
 
-    frames = post_generate(recorded.url, {"file_path": "solution.py", "user_message": TASK,
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
                                           "stages": {}, "first_reply": first_reply})
 
     kind, response = frames[-1]
@@ -81,6 +65,7 @@ def test_a_passing_first_reply_leaves_with_no_v3_model_call(recorded):
     assert reply == f"```\n{first_reply['code']}```"
     assert caller_requests == 2
     assert FakeEngine.requests[caller_requests:] == []
+    assert len(FakeEngine.paths) == caller_requests
     assert response["code"] == first_reply["code"]
     assert response["passed"] is True
     assert response["phase_solved"] == "first_reply"
@@ -147,13 +132,13 @@ def test_the_same_text_in_a_javascript_file_leaves_as_the_first_reply(flow):
     # The failing control: the same code and score as the exit, but the gates failed.
     ({"gates_passed": False}, {}, "the first reply was supplied", "the probe did not pass and close"),
 ], ids=["score below the threshold", "no score", "early exit off", "probe off", "gates failed"])
-def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stages, probe_record,
+def test_a_first_reply_that_does_not_leave_is_candidate_1(flow, change, stages, probe_record,
                                                           early_exit_record):
     first_reply = {key: value for key, value in {**json.loads(FIXTURE.read_text()), **change}.items()
                    if value is not None}
     FakeEngine.code = 'print("generated")\n'
 
-    frames = post_generate(recorded.url, {"file_path": "solution.py", "user_message": TASK,
+    frames = post_generate(flow.url, {"file_path": "solution.py", "user_message": TASK,
                                           "stages": stages, "first_reply": first_reply})
 
     kind, response = frames[-1]
@@ -196,10 +181,10 @@ def test_a_first_reply_that_does_not_leave_is_candidate_1(recorded, change, stag
         "score string", "threshold boolean", "threshold NaN", "threshold -Infinity",
         "threshold string", "score without threshold", "unknown key",
         "score too large for a float"])
-def test_a_bad_first_reply_is_refused(recorded, first_reply):
+def test_a_bad_first_reply_is_refused(flow, first_reply):
     # json.dumps writes NaN and Infinity as bare words, which json.loads reads back.
     body = {"file_path": "solution.py", "user_message": TASK, "first_reply": first_reply}
-    request = urllib.request.Request(recorded.url, data=json.dumps(body).encode(),
+    request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
 
     with pytest.raises(urllib.error.HTTPError) as refused:
@@ -208,11 +193,12 @@ def test_a_bad_first_reply_is_refused(recorded, first_reply):
     assert refused.value.code == 400
     assert "invalid first_reply" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
+    assert FakeEngine.paths == []
 
 
-def test_a_request_with_no_first_reply_and_no_turn_is_refused(recorded):
+def test_a_request_with_no_first_reply_and_no_turn_is_refused(flow):
     body = {"file_path": "solution.py", "user_message": TASK}
-    request = urllib.request.Request(recorded.url, data=json.dumps(body).encode(),
+    request = urllib.request.Request(flow.url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
 
     with pytest.raises(urllib.error.HTTPError) as refused:
@@ -221,6 +207,7 @@ def test_a_request_with_no_first_reply_and_no_turn_is_refused(recorded):
     assert refused.value.code == 400
     assert json.loads(refused.value.read()) == {"error": "first_reply or turn required"}
     assert FakeEngine.requests == []
+    assert FakeEngine.paths == []
 
 
 def allocated_k(frames):

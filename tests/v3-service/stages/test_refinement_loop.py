@@ -143,19 +143,6 @@ def test_a_code_gen_callable_writes_the_code_in_place_of_the_llm(tmp_path):
     assert result.total_tokens == 50
 
 
-def test_a_hypothesis_embedded_on_top_of_a_failure_is_dropped(tmp_path):
-    # Every text embeds to the same point, so the refined hypothesis is at
-    # distance 0 from each failure: it is dropped and no code is written,
-    # though this sandbox would pass anything.
-    loop = RefinementLoop(RefinementLoopConfig(enabled=True, max_iterations=2),
-                          telemetry_dir=tmp_path)
-    result = loop.run(problem="test", failing_candidates=FAILING_CANDIDATES,
-                      original_constraints=["c1"], llm_call=fake_llm, sandbox_run=sandbox_passes,
-                      embed_call=lambda text: [1.0, 1.0])
-    assert result.solved is False
-    assert [it.error for it in result.iterations] == ["no_viable_hypotheses"] * 2
-
-
 def test_each_run_with_a_task_id_appends_one_event(tmp_path):
     loop = RefinementLoop(RefinementLoopConfig(enabled=True), telemetry_dir=tmp_path)
     for task_id in ("LCB_001", "LCB_002"):
