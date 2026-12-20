@@ -106,7 +106,7 @@ def main():
     4. Bare `atlas` → the endpoint state and the usage, exit 0
     """
     # Internal service auth: one global opener covers every urllib
-    # call the CLI makes (proxy, llama, lens, v3). No-op when
+    # call the CLI makes (proxy, llama, v3). No-op when
     # secrets/service-token doesn't exist.
     try:
         from atlas.token import install_urllib_opener

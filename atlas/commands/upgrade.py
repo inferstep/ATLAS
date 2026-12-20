@@ -35,7 +35,7 @@ def _compose(atlas_root: str, args: List[str], timeout: int = 600) -> None:
 
 # Fallback when the compose config can't be queried; must cover every
 # GHCR image the base compose file deploys.
-_IMAGES = ["atlas-proxy", "atlas-v3", "atlas-lens", "atlas-llama"]
+_IMAGES = ["atlas-proxy", "atlas-v3", "atlas-llama"]
 _COSIGN_ISSUER = "https://token.actions.githubusercontent.com"
 
 

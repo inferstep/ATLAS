@@ -18,7 +18,7 @@ cd "$(dirname "$0")/../.." || exit 2
 
 SERVICES=("$@")
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
-    SERVICES=(atlas-endpoint v3-service geometric-lens)
+    SERVICES=(atlas-endpoint v3-service)
 fi
 
 stale=()
@@ -50,7 +50,6 @@ for svc in "${SERVICES[@]}"; do
         case "$svc" in
             atlas-endpoint)  src_dir="services/proxy" ;;
             v3-service)      src_dir="services/v3-service" ;;
-            geometric-lens)  src_dir="services/geometric-lens" ;;
             *) ;;
         esac
         built_at=$(docker inspect "$newest_image" --format '{{.Created}}' 2>/dev/null)

@@ -1,5 +1,5 @@
-"""Outbound service adapters for the V3 service: llama-server chat/embedding
-clients and internal-auth plumbing."""
+"""Outbound service adapters for the V3 service: the llama-server chat
+client and internal-auth plumbing."""
 
 import json
 import os
@@ -659,26 +659,6 @@ class ClientDisconnected(Exception):
     """SSE client went away mid-pipeline. Raised at phase boundaries in
     V3PipelineService.run so a dead client doesn't keep burning GPU minutes;
     the HTTP handlers catch it and stop without writing a response."""
-
-
-# --- Embedding Adapter --------------------------------------------------------
-
-class EmbedAdapter:
-    """Calls llama-server /v1/embeddings for code embeddings."""
-
-    def __call__(self, text: str) -> List[float]:
-        body = {"model": "default", "input": text}
-        try:
-            req = urllib.request.Request(
-                f"{INFERENCE_URL}/v1/embeddings",
-                data=json.dumps(body).encode(),
-                headers=_service_headers(),
-            )
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read())
-                return data.get("data", [{}])[0].get("embedding", [])
-        except Exception:
-            return []
 
 
 # ---------------------------------------------------------------------------

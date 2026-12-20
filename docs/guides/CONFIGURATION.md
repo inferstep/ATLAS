@@ -30,26 +30,23 @@ and falls through. The CLI applies this order
 |----------|---------|-------------|
 | `ATLAS_MODELS_DIR` | `./models` | Host path to directory containing GGUF model weights. `~/` at the start is your home folder. When you run Docker with `sudo`, write the full path: Compose then uses the home folder of root. |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename (must exist in ATLAS_MODELS_DIR) |
-| `ATLAS_MODEL_NAME` | **required** | Selected model identifier; normally the filename without `.gguf`. `.env` must set it; the V3 service and the CLI fall back to `local-model` if unset; the lens does not. |
+| `ATLAS_MODEL_NAME` | **required** | Selected model identifier; normally the filename without `.gguf`. `.env` must set it; the V3 service and the CLI fall back to `local-model` if unset. |
 | `ATLAS_CTX_SIZE` | `65536` | Context window size in tokens, TOTAL across all parallel slots (mapped to `CONTEXT_LENGTH` inside the llama container). Sized per model + GPU by `atlas tier fit --write`. |
 | `ATLAS_PARALLEL_SLOTS` | `2` | Concurrent request slots. llama-server divides `ATLAS_CTX_SIZE` by this for per-slot context. |
 | `ATLAS_KV_TYPE_K` | `f16` | KV-cache K quantization (`f16`, `q8_0`, `q4_0`). Set by `atlas tier fit --write`. |
 | `ATLAS_KV_TYPE_V` | `f16` | KV-cache V quantization. Set by `atlas tier fit --write`. |
 | `ATLAS_UBATCH` | `1024` | llama-server micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes) — the term that OOMs first on tight cards. Set by `atlas tier fit --write`. |
-| `ATLAS_BATCH` | `1024` | llama-server logical batch size (`-b`). Must be no larger than `ATLAS_UBATCH` because self-embeddings are always enabled. Set by `atlas tier fit --write`. |
-| `ATLAS_EMBED_POOLING` | `none` | Pooling mode for the self-embedding `/embedding` endpoint (`--pooling`). `--pooling` is server-global in llama.cpp, and two consumers read the endpoint: whole-text `C(x)` and the per-step PRM path, which needs per-token vectors. Only `none` serves both — per-token vectors pool down to the whole-text vector, while a pooled response cannot be unpooled. The lens pools client-side and requests `embd_normalize: -1`, so it reads the same vector under either mode. Do not let the server normalize: `C(x)` is fitted on unnormalized vectors (‖v‖≈137) and reads a flat ~0.8 for every input once they are scaled to unit norm. |
-| `COMPOSE_PROFILES` | `endpoint` in `.env.example` and from `atlas init` | The Compose profiles to start. `endpoint` starts atlas-endpoint. Add `lens` for geometric-lens, for example `endpoint,lens`. With no value, atlas-endpoint does not start, and `atlas upgrade` takes the `.env` as the `.env` of a 3.1.x install ([OPERATIONS.md](OPERATIONS.md#an-upgrade-from-31x)). |
+| `ATLAS_BATCH` | `1024` | llama-server logical batch size (`-b`). Must be no larger than `ATLAS_UBATCH`: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
+| `COMPOSE_PROFILES` | `endpoint` in `.env.example` and from `atlas init` | The Compose profiles to start. `endpoint` starts `atlas-endpoint`, giving all three services (`llama-server`, `v3-service`, and `atlas-endpoint`). With no value, `atlas-endpoint` does not start, and `atlas upgrade` takes the `.env` as the `.env` of a 3.1.x install ([OPERATIONS.md](OPERATIONS.md#an-upgrade-from-31x)). |
 | `ATLAS_GHCR_OWNER` | `inferstep` | GHCR namespace to pull images from. Set to your own GitHub username if you've published forked images. |
 | `ATLAS_IMAGE_TAG` | `latest` | Image tag to pull (`latest` for main, `dev` for the dev branch, `3.1.3` or `sha-...` for pinned releases). Registry semver tags carry no leading `v`; `atlas upgrade`/`atlas rollback` strip one if given. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server host port |
-| `ATLAS_LENS_PORT` | `8099` | Geometric Lens host port |
 | `ATLAS_V3_PORT` | `8070` | V3 Pipeline service host port |
 | `ATLAS_CANDIDATES` | `false` | Enables V3 candidate selection in `atlas-endpoint` when set to a Go boolean true value (`true`, `1`, `t`, `T`, `TRUE`, `True`). When enabled, `atlas serve` starts and stops `v3-service` and `atlas doctor` checks `container/v3-service` and `health/v3`. |
 | `ATLAS_V3_MODEL_CALLS` | `40` | Maximum number of model calls that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_V3_CANDIDATES` | `6` | Maximum number of candidates that `atlas-endpoint` requests from `v3-service` (`1` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_V3_REPAIRS` | `2` | Maximum number of repair passes that `atlas-endpoint` allows per V3 candidate request (`0` or more). Forwarded to `atlas-endpoint` by `docker-compose.yml`. |
 | `ATLAS_LLAMA_MEM` | (unset — no limit) | Memory cap on the inference container. Unset: no limit. Set it only from a measured peak with headroom, never below the observed peak. |
-| `ATLAS_LENS_MEM` | `1792m` | Memory cap on the geometric-lens container. |
 | `ATLAS_V3_MEM` | `512m` | Memory cap on the v3-service container. |
 | `ATLAS_PROXY_MEM` | `256m` | Memory cap on the atlas-endpoint container. |
 | `ATLAS_PROXY_PORT` | `8090` | atlas-endpoint host port (coding clients and the TUI connect here) |
@@ -69,7 +66,7 @@ Docker Compose also sets inter-service URLs using Docker networking (e.g., `http
 
 **Restart policy.** Every service in `docker-compose.yml` runs with `restart: unless-stopped`, so the stack comes back up after a host reboot or a container crash without a manual `docker compose up`.
 
-**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (the 3.x candidate policy left with the 3.x agent loop), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), and `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only). The keys of the 3.x services and the K3s-side removals are listed in § 8.9.
+**Removed variables (`.env`).** These keys from older installs are ignored on read; `atlas config migrate` drops them, and `atlas config validate` flags each except `SQLITE_DB_PATH` (it checks only `ATLAS_` keys): `ATLAS_REGISTRY` (the model registry is in-package), `ATLAS_REDIS_MAXMEMORY` and `ATLAS_REDIS_MEM` (lens state moved from Redis to SQLite, [ADR 0007](../adr/0007-sqlite-state-store.md)), `SQLITE_DB_PATH` and `ATLAS_LENS_ONLINE_LEARNING` (the pattern cache and its SQLite store were removed; the lens keeps no state), `ATLAS_LENS_HOST_DIR`, `ATLAS_LENS_DATA_DIR` and `ATLAS_LENS_RETRAIN_MIN` (the proxy no longer collects a lens training corpus from agent use), `ATLAS_ENABLE_TRAINING` (training is always available), `ATLAS_RPG_PLANNING` (RPG planning was removed — [issue #148](https://github.com/inferstep/ATLAS/issues/148) is the record), `ATLAS_CANDIDATE_POLICY` (the 3.x candidate policy left with the 3.x agent loop), `ATLAS_CALL_GRAPH` (the call graph always runs, for Python files), `ATLAS_ALLOW_PICKLE_GX` (the lens loads G(x) from `gx_xgboost.json` only), and `ATLAS_LENS_PORT` and `ATLAS_LENS_MODELS` (removed with the lens service). The keys of the 3.x services, the removed lens keys, and the K3s-side removals are listed in § 8.9.
 
 `PARALLEL_SLOTS` and `KV_CACHE_TYPE_K/V` are accepted as fallbacks, but the
 canonical `ATLAS_*` names take precedence and are what `atlas init` and
@@ -172,7 +169,7 @@ Python HTTP service that orchestrates the V3 code generation pipeline (PlanSearc
 
 ### Environment Variables
 
-Compose sets the inter-service URLs `ATLAS_INFERENCE_URL` and `ATLAS_LENS_URL`.
+Compose sets the inter-service URL `ATLAS_INFERENCE_URL`.
 This table lists only vars unique to the V3 service.
 
 | Variable | Default | Description |
@@ -202,18 +199,11 @@ Compose does not pass these two to V3, so a value in `.env` does not reach it. T
 
 ---
 
-## 4. Geometric Lens
+## 4. Geometric Lens (removed from installs)
 
-Python FastAPI service for C(x)/G(x) scoring (`/internal/lens/*`). Every route it serves is internal to the stack; its callers are the proxy, v3-service and `atlas doctor`.
-
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `GEOMETRIC_LENS_ENABLED` | — | Removed. The lens has no off switch: ATLAS requires it ([ADR 0011](../adr/0011-the-lens-is-required.md)). The service ignores the variable. |
-| `LLAMA_URL` | `http://llama-server:8080` | llama-server endpoint. Read by `config.py:LlamaConfig` and also by `embedding_extractor.py` as the embedding source. |
-| `LLAMA_EMBED_URL` | (falls back to `LLAMA_URL`) | Dedicated embedding endpoint. Use this if you have a separate embedding server; otherwise embeddings reuse the LLAMA_URL host. |
-| `LLAMA_EMBED_CAPACITY_TOKENS` | (unset) | The embedding server's physical batch (`-ub`): the longest input one Lens score can be computed from. Docker Compose sets it from `ATLAS_UBATCH`, the value llama-server runs with, so `/health` reports the capacity before any request is refused; a refusal's own count replaces it. Information only. An input past the capacity is reported `unscored` (typed, with the server's counts), never truncated or split; see [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md). Values that are not positive integers are ignored. |
+An install has three services (`llama-server`, `v3-service`, and `atlas-endpoint`).
+The Compose and K3s installs do not deploy the lens service ([#1146](https://github.com/inferstep/ATLAS/issues/1146), [ADR 0014](../adr/0014-the-lens-is-removed.md)).
+The removed lens settings are listed in § 8.9.
 
 ### Scoring Model Parameters
 
@@ -240,12 +230,12 @@ are in § 8.9. The program `services/sandbox` stays for its own tests.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ATLAS_PROXY_UID` / `ATLAS_PROXY_GID` | `1000` | Runtime uid/gid of the llama-server, atlas-endpoint, V3 and lens containers (root after a bootstrap from a root login). All four read the service token, which `atlas init` and the bootstrap make readable for the invoking user only. `atlas init` and the bootstrap write the invoking user's ids. |
+| `ATLAS_PROXY_UID` / `ATLAS_PROXY_GID` | `1000` | Runtime uid/gid of the three containers (`llama-server`, `atlas-endpoint`, and `v3-service`, or root after a bootstrap from a root login). All three read the service token, which `atlas init` and the bootstrap make readable for the invoking user only. `atlas init` and the bootstrap write the invoking user's ids. |
 | `ATLAS_VIDEO_GID` / `ATLAS_RENDER_GID` | `video` / `render` | The host's group numbers for the ROCm and Vulkan overlays' `group_add`. A name resolves in the image, whose numbers need not match the host's device nodes. `atlas init` and the bootstrap write the numbers; an install made before them gets them from `atlas init --reconfigure`. |
 | `ATLAS_LLAMA_USER` | `0:0` | uid:gid of llama-server in the ROCm and Vulkan overlays. `atlas init` and a first bootstrap write the installing user's. A `.env` from before 4.0.0 has none, so llama-server stays root there and keeps the GPU until `atlas init --reconfigure`. |
-| `ATLAS_SERVICE_TOKEN_FILE` | `/run/atlas-secrets/service-token` (containers) / `service-token` in the folder of `ATLAS_SECRETS_DIR` (host) | Path to the per-installation internal-auth token. Generated by `atlas init` (0600); mounted read-only into every Docker Compose service. Present => the services require `Authorization: Bearer <token>` on every route except their probes (`/health`; also `/ready` on the lens) and clients inject it automatically. Absent => auth disabled (pre-token behavior; doctor warns). The K3s templates mount `service-token` from the Secret `atlas-secrets` at `/run/atlas-secrets/service-token`, so internal auth is enabled on K3s too. Rotate with `atlas init --rotate-token`, then restart with `atlas compose --profile endpoint restart`. On macOS with the native engine, also stop it with Ctrl-C and start it again with `./scripts/install/atlas-llama-macos.sh`. A shell value of `ATLAS_SERVICE_TOKEN_FILE` must name this file, or be unset. The token value itself never goes in `.env`, argv, or logs. |
+| `ATLAS_SERVICE_TOKEN_FILE` | `/run/atlas-secrets/service-token` (containers) / `service-token` in the folder of `ATLAS_SECRETS_DIR` (host) | Path to the per-installation internal-auth token. Generated by `atlas init` (0600); mounted read-only into every Docker Compose service. Present => the services require `Authorization: Bearer <token>` on every route except their `/health` probes and clients inject it automatically. Absent => internal auth is disabled (pre-token behavior); `atlas doctor` checks the client key and does not warn when the service token is absent. On K3s, the installer creates `service-token` in the `atlas-secrets` Secret and each pod template mounts it read-only at `/run/atlas-secrets/service-token`, so internal auth is enabled on K3s too. Rotate with `atlas init --rotate-token`, then restart with `atlas compose --profile endpoint restart`. On macOS with the native engine, also stop it with Ctrl-C and start it again with `./scripts/install/atlas-llama-macos.sh`. A shell value of `ATLAS_SERVICE_TOKEN_FILE` must name this file, or be unset. The token value itself never goes in `.env`, argv, or logs. |
 | `ATLAS_SECRETS_DIR` | `./secrets` | Host dir mounted read-only at `/run/atlas-secrets` in every service (holds `service-token` and the client key `endpoint-key`). The `atlas` commands and the macOS engine launcher use the same folder. A value in the shell wins over `.env`. When you run `sudo docker compose` yourself, set the full path in `.env`: `sudo` uses the home folder of root and drops the value of the shell. Start the path with `/`, `./`, `../`, `~/` or `$HOME/`. A relative path starts at the installation directory. The `atlas` commands and the macOS launcher expand a variable of the shell in a `.env` value, as Compose does. An unset variable, `${VAR:-default}` and a name that only `.env` sets stay as written. `atlas init --reconfigure` keeps the value of `.env`. |
-| `ATLAS_LOG_FORMAT` | `line` | `json` emits one structured JSON object per log line (ts, level, service, request_id, invocation_id, msg) across v3/lens. On v3-service `invocation_id` names the single `/v3/generate` or `/v3/plan` call the record belongs to: one request id can cover several invocations (the planner and the generation pipeline share it, and a plan revision adds another), so joining a log line to a specific pipeline run needs both. PlanSearch's worker threads carry both identities explicitly, since a thread inherits neither; `line` is the human-readable default. Both pass through the private-value filter. Compose forwards it from `.env` to v3-service and geometric-lens; `atlas config validate` recognizes the key. |
+| `ATLAS_LOG_FORMAT` | `line` | `json` emits one structured JSON object per log line (ts, level, service, request_id, invocation_id, msg) on v3-service. On v3-service `invocation_id` names the single `/v3/generate` or `/v3/plan` call the record belongs to: one request id can cover several invocations (the planner and the generation pipeline share it, and a plan revision adds another), so joining a log line to a specific pipeline run needs both. PlanSearch's worker threads carry both identities explicitly, since a thread inherits neither; `line` is the human-readable default. Both pass through the private-value filter. Compose forwards it from `.env` to v3-service; `atlas config validate` recognizes the key. |
 
 ---
 
@@ -266,7 +256,7 @@ Both Docker Compose and K3s use the same image with the same entrypoint (`servic
 | `KV_CACHE_TYPE_K` | `${ATLAS_KV_TYPE_K:-${KV_CACHE_TYPE_K:-f16}}` | `f16` (entrypoint default) | KV cache key quantization (`f16`, `q8_0`, `q4_0`). Set by `atlas tier fit --write`; the nested name is a fallback. |
 | `KV_CACHE_TYPE_V` | `${ATLAS_KV_TYPE_V:-${KV_CACHE_TYPE_V:-f16}}` | `f16` (entrypoint default) | KV cache value quantization. Set by `atlas tier fit --write`; the nested name is a fallback. |
 | `UBATCH_SIZE` | `${ATLAS_UBATCH:-1024}` | `1024` (entrypoint default) | Micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes). Set by `atlas tier fit --write`. |
-| `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Normalized to `UBATCH_SIZE` when larger because self-embeddings require `n_batch <= n_ubatch`. Set by `atlas tier fit --write`. |
+| `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Set to `UBATCH_SIZE` when larger: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
 | `SLOT_SAVE_PATH` | `/tmp/slots` | `/tmp/slots` | Slot-save directory used by `/slots/0?action=save` |
 | `LLAMA_ARG_CACHE_RAM` | `0` (entrypoint default) | `0` (entrypoint default) | Limit in MiB of the host prompt cache: copies of earlier prompts that the engine keeps in host memory. `0` turns the cache off. The engine default is `8192`. The entrypoint keeps a value that the container environment already has; Compose does not pass one from `.env`. See the memory note below the flag table before you set a limit. |
 | `ATLAS_CONTROL_VECTOR` | (none) | same | ASA control-vector path (requires matching `.model` marker), for example `/models/ast_edit_steering.gguf`. Steering is off unless this is set. Compose forwards it from `.env`, like the three knobs below; an empty value keeps steering off. |
@@ -292,13 +282,11 @@ The entrypoint always launches with this flag set (regardless of deployment mode
 | `--port` | `$PORT` | Listen port |
 | `--flash-attn` | `on` | Flash attention |
 | `--load-mode mmap+mlock` | — | Map the model file and lock it in RAM (prevents swapping). llama.cpp v1.1.1 removed `--mlock`; this is the same behavior |
-| `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; batch cannot exceed micro-batch while embeddings are enabled) |
+| `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; the entrypoint sets a batch larger than the micro-batch to the micro-batch, because `atlas tier fit` sizes the memory for this relation) |
 | `--slot-save-path` | `$SLOT_SAVE_PATH` | Where llama-server persists slot state |
 | `--ctx-checkpoints` | `8` | Keep at most eight context checkpoints for each slot, so the engine reuses a shared prompt start when only the end changes. Checkpoints use host memory, not VRAM: see the note below the table. |
-| `--embeddings` | — | Enable self-embedding endpoint (lens C(x)/G(x) needs this) |
 | `--jinja` | — | Jinja chat-template support |
 | `--control-vector-scaled` | `$ATLAS_CONTROL_VECTOR:$ATLAS_CONTROL_VECTOR_SCALE` | Added only when the vector exists and its `.model` marker matches the selected model |
-| `--pooling` | `$ATLAS_EMBED_POOLING` | Embedding pooling (Docker default `none`; the K3s template sets `mean`) |
 | `--api-key-file` | `$ATLAS_SERVICE_TOKEN_FILE` | Added only when the token file is present and not empty |
 
 Context checkpoints use host memory for each slot. Measured with two slots of 32,768 tokens: one checkpoint used at most 320 MiB,
@@ -319,7 +307,7 @@ Four slots and a Mac are not measured.
 Prompt caching stays enabled so each turn of a session reuses its encoded prefix.
 An erase of a slot does not remove a copy in the host prompt cache. With the shipped value of `0`, no such copy exists.
 
-> **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`), `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that each of two sessions has its own slot and keeps its cache ([measurement](../reports/4.0/session-slots.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`) and `ATLAS_EMBED_POOLING` (Docker `none`; the K3s template pins `mean`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
+> **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`) and `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that each of two sessions has its own slot and keeps its cache ([measurement](../reports/4.0/session-slots.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
 
 ---
 
@@ -327,7 +315,7 @@ An erase of a slot does not remove a copy in the host prompt cache. With the shi
 
 The standalone Python CLI (`pip install -e . && atlas`) reads these variables. Service URLs resolve in order: explicit URL env var → the corresponding `ATLAS_*_PORT` key (shell env, then the checkout's Docker `.env`) → built-in default — so on a Docker install with non-default ports, bare `atlas` commands work without any `ATLAS_*_URL` exports.
 
-The inter-service URLs (`ATLAS_INFERENCE_URL`, `ATLAS_LENS_URL`,
+The inter-service URLs (`ATLAS_INFERENCE_URL`,
 `ATLAS_V3_URL`) use the port-fallback chain described above. This table lists only vars unique to the
 CLI. TUI-only variables (`ATLAS_TUI_LOG`, `ATLAS_TUI_MOUSE`,
 `ATLAS_TUI_STARTUP_NOTE`) are documented in [CLI.md](../reference/CLI.md)'s environment
@@ -337,10 +325,8 @@ table; bootstrap-only knobs (`ATLAS_BOOTSTRAP_*` and friends) in
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `ATLAS_PROXY_URL` | `http://localhost:${ATLAS_PROXY_PORT:-8090}` | atlas-endpoint address (used by `atlas doctor` and honored by the TUI as its `--proxy` default) |
-| `ATLAS_RAG_URL` | (unset) | Deprecated spelling of `ATLAS_LENS_URL`. The CLI sends the service token to this address also. Prefer `ATLAS_LENS_URL`. |
 | `ATLAS_MODELS_DIR` | `./models` | Host directory holding GGUF model files (used by `atlas doctor` and `atlas model`). |
 | `ATLAS_MODEL_FILE` | **required** | Selected model filename inside `ATLAS_MODELS_DIR`. |
-| `ATLAS_LENS_MODELS` | `./services/geometric-lens/geometric_lens/models` | Host path that maps to the lens's weight directory. Used by `atlas doctor` so it checks the same directory Docker bind-mounts into the lens container. |
 | `ATLAS_MODEL_NAME` | `local-model` | Neutral fallback request identifier; normal installs set the selected model |
 | `HF_TOKEN` | (unset) | HuggingFace token that `atlas model install` sends when it downloads a gated model from Hugging Face. Get one at https://huggingface.co/settings/tokens (scope: read). `HUGGINGFACE_HUB_TOKEN` and `HUGGING_FACE_HUB_TOKEN` are also honored. |
 | `ATLAS_BACKEND` | `cuda` (default) / `rocm` / `vulkan` / `metal` | Which llama-server build dispatch path is active. Written by `atlas init` based on GPU vendor (or `--backend vulkan` override). The entrypoint reads this to pick vendor-specific runtime flags. `vulkan` is the universal fallback: it covers AMD/Intel/Snapdragon/CPU with one image, but not a Mac. `metal` is the macOS hybrid (native llama-server + Docker for the rest, [SETUP_MACOS.md](SETUP_MACOS.md)). See [SETUP.md § Vulkan](SETUP.md). |
@@ -370,11 +356,9 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_NODE_IP` | `auto` | Node IP for NodePort URL output. `auto` runs `ip` then `hostname -I` then `hostname -i`. |
 | `ATLAS_KUBECONFIG` | `/etc/rancher/k3s/k3s.yaml` | Path to kubeconfig the install scripts use. Leave `auto` to inherit from environment. |
 | `ATLAS_PROXY_NODEPORT` | `30080` | atlas-endpoint external port. Give this port to a coding client: the base URL is `http://<node address>:30080/v1`. |
-| `ATLAS_LENS_NODEPORT` | `31144` | geometric-lens external port |
 | `ATLAS_LLAMA_NODEPORT` | `32735` | llama-server external port |
 | `ATLAS_V3_NODEPORT` | `30070` | v3-service external port. The template exposes it on NodePort `30070` by default (debug access to `/v3/*`); delete the `type: NodePort` / `nodePort:` lines in `deploy/k3s/v3-service-deployment.yaml.tmpl` to make the service cluster-internal. |
 | `ATLAS_LLAMA_PORT` | `8080` | llama-server internal port (matches Dockerfile EXPOSE) |
-| `ATLAS_LENS_PORT` | `8099` | geometric-lens internal port |
 | `ATLAS_V3_PORT` | `8070` | v3-service internal port |
 | `ATLAS_PROXY_PORT` | `8090` | atlas-endpoint internal port |
 
@@ -403,7 +387,7 @@ For K3s deployment only. Copy `atlas.conf.example` to `atlas.conf` and edit. The
 | `ATLAS_LLAMA_CPU_LIMIT` | `4` | CPU limit for llama-server |
 | `ATLAS_LLAMA_MEMORY_REQUEST` | `8Gi` | Memory request for llama-server |
 | `ATLAS_LLAMA_MEMORY_LIMIT` | `16Gi` | Memory limit for llama-server |
-| `ATLAS_SERVICE_CPU_REQUEST` | `0.5` | CPU request for non-llama services (lens, v3-service) |
+| `ATLAS_SERVICE_CPU_REQUEST` | `0.5` | CPU request for non-llama services (`v3-service`, `atlas-endpoint`) |
 | `ATLAS_SERVICE_CPU_LIMIT` | `2` | CPU limit for non-llama services |
 | `ATLAS_SERVICE_MEMORY_REQUEST` | `512Mi` | Memory request for non-llama services |
 | `ATLAS_SERVICE_MEMORY_LIMIT` | `2Gi` | Memory limit for non-llama services |
@@ -449,6 +433,10 @@ These variables are ignored if left in an `atlas.conf` (see CHANGELOG): `ATLAS_P
 These `atlas.conf` variables were removed with the 3.x sandbox service (#1146):
 `ATLAS_SANDBOX_NODEPORT` and `ATLAS_SANDBOX_PORT`. The K3s installer ignores them.
 `ATLAS_PROXY_NODEPORT` and `ATLAS_PROXY_PORT` now set the ports of atlas-endpoint.
+
+These variables were removed with the lens service (#1146): in `atlas.conf`, `ATLAS_LENS_NODEPORT` and `ATLAS_LENS_PORT` (the K3s installer ignores them); in `.env`, `ATLAS_LENS_PORT` and `ATLAS_LENS_MODELS` (`atlas config validate` reports them as deprecated), `ATLAS_LENS_MEM`, and `ATLAS_RAG_URL`.
+
+The `.env` variable `ATLAS_EMBED_POOLING` was removed (#1146) and has no effect: the engine serves no embeddings. `atlas config validate` reports it as deprecated.
 
 These `atlas.conf` variables were removed with the `atlas bench` command (#1146):
 `ATLAS_V3_BUDGET_FORCING_DEFAULT_TIER` and `ATLAS_V3_PLAN_SEARCH_NUM_PLANS`.

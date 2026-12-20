@@ -50,7 +50,7 @@ def declared(compose_text):
 
 def test_every_service_declares_a_memory_budget(declared):
     # ATLAS_PROXY_MEM is the limit of atlas-endpoint, which runs the atlas-proxy image.
-    for var in ("ATLAS_LENS_MEM", "ATLAS_V3_MEM", "ATLAS_PROXY_MEM"):
+    for var in ("ATLAS_V3_MEM", "ATLAS_PROXY_MEM"):
         assert var in declared, f"{var} has no mem_limit default"
         assert declared[var] > 0
     # The inference service is the exception, deliberately: see below.
@@ -71,7 +71,7 @@ def test_the_inference_limit_ships_unset_pending_a_canary(compose_text, declared
     assert declared["ATLAS_LLAMA_MEM"] == 0, (
         "an inference limit is enforced without canary evidence")
     llama = compose_text[compose_text.index("  llama-server:"):
-                         compose_text.index("  geometric-lens:")]
+                         compose_text.index("  v3-service:")]
     assert "canary" in llama, "the compose file does not say why it is unset"
 
 

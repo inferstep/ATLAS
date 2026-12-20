@@ -16,15 +16,12 @@ graph LR
     Endpoint --> LLM["llama-server\n:8080"]
     Endpoint -.->|"ATLAS_CANDIDATES=true"| V3Service["v3-service\n:8070"]
     V3Service --> LLM
-    V3Service -.->|"profile lens"| Lens["geometric-lens\n:8099"]
-    Lens --> LLM
 
     style User fill:#333,color:#fff
     style Client fill:#1a3a5c,color:#fff
     style Endpoint fill:#1a3a5c,color:#fff
     style LLM fill:#5c1a1a,color:#fff
     style V3Service fill:#2d5016,color:#fff
-    style Lens fill:#2d5016,color:#fff
 ```
 
 Services run as containers via Docker Compose (recommended) or as local processes on bare metal. Only llama-server uses the GPU. Everything else runs on CPU.
@@ -35,7 +32,7 @@ A coding client sends `POST /v1/chat/completions` to the endpoint with the API k
 
 ### 1.1 Supported Accelerators
 
-llama-server is the only GPU-using service; every other ATLAS service runs on CPU (atlas-endpoint is Go, v3-service and geometric-lens are Python). That keeps the multi-backend surface small — adding a new accelerator means a new Dockerfile + an entrypoint env-var branch, not changes to the pipeline.
+An install has three services. llama-server is the only GPU-using service; the other two ATLAS services run on CPU (atlas-endpoint is Go, and v3-service is Python). That keeps the multi-backend surface small — adding a new accelerator means a new Dockerfile + an entrypoint env-var branch, not changes to the pipeline.
 
 | Backend | Status (V3.1.x) | Image / build path | Compose override | Tested cards |
 |---|---|---|---|---|
@@ -47,7 +44,7 @@ llama-server is the only GPU-using service; every other ATLAS service runs on CP
 
 **Backend selection happens at install time, not runtime.** `atlas init` runs `tier.detect_gpu()` (see `atlas/commands/tier.py`), picks the largest-VRAM GPU across all detected vendors (override with `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`), and writes `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` into `.env`. Detection resolves to the packaged native backend when one exists: CUDA for NVIDIA, ROCm for AMD on x86_64, the hybrid Metal path on macOS. When no native backend is packaged for the host (Intel Arc, AMD on arm64, unrecognized vendors), the wizard offers the Vulkan universal fallback (default-yes): one image covers AMD, Intel, Adreno, and the lavapipe CPU rasterizer, at roughly 20–40% below a tuned native backend. It refuses — rather than writing a `.env` that won't boot — only when nothing usable exists. Each backend has its own image — CUDA and Vulkan prebuilt on GHCR, ROCm compiled on the AMD host at first `up` — so users don't run a fat image that ships every backend's libraries.
 
-**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, self-embeddings (`/embedding`), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint, the V3 pipeline and the Geometric Lens.
+**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint, the V3 pipeline and the Geometric Lens.
 
 **What differs per backend:**
 - **Flash attention.** CUDA + ROCm: full support. Metal: limited (llama.cpp Metal backend supports flash-attn for some head sizes; defaults to off if unsupported). Vulkan: driver-dependent.
@@ -65,13 +62,12 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 
 | Service | Port | Language | Purpose |
 |---------|------|----------|---------|
-| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON, self-embeddings |
+| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
 | **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.). The endpoint calls it only when `ATLAS_CANDIDATES=true`. |
-| **geometric-lens** | 8099 | Python (FastAPI) | Internal `/internal/*` scoring service: C(x) energy scoring, G(x) XGBoost quality prediction, per-step scoring. Opt-in with the Compose profile `lens`, for example `COMPOSE_PROFILES=endpoint,lens`. |
 
-Release 3.x also ran two other services: `atlas-proxy`, the agent loop on `/v1/agent`, and `sandbox`, the code runner on host port 30820.
+Release 3.x also ran `atlas-proxy` (the agent loop on `/v1/agent`), `sandbox` (the code runner on host port 30820), and `geometric-lens`.
 [#1146](https://github.com/inferstep/ATLAS/issues/1146) removed them from the stack. To go back to release 3.1.x, see [OPERATIONS.md § An upgrade from 3.1.x](../guides/OPERATIONS.md#an-upgrade-from-31x).
 
 ---
@@ -350,7 +346,6 @@ One measured RTX 5060 Ti 16GB deployment using a 9B Q6 model and 32K context:
 | Qwen3.5-9B-Q6_K model weights | ~6.9 GB |
 | KV cache (32K context) | ~1.3 GB |
 | **Total llama-server** | **~8.2 GB** |
-| Geometric Lens (opt-in) | 0 (CPU-only, ~12 MB RAM for models, ~128 MB for PyTorch runtime) |
 | v3-service | 0 (CPU-only) |
 | atlas-endpoint | 0 (Go program) |
 | **Free VRAM** | **~7.8 GB** |
@@ -379,15 +374,13 @@ Service dependency graph of Docker Compose:
 graph LR
     LLM["llama-server"] -->|"healthy"| EP["atlas-endpoint"]
     LLM -->|"healthy"| V3["v3-service"]
-    LLM -->|"healthy"| GL["geometric-lens"]
 
     style LLM fill:#5c1a1a,color:#fff
-    style GL fill:#2d5016,color:#fff
     style V3 fill:#2d5016,color:#fff
     style EP fill:#1a3a5c,color:#fff
 ```
 
-`llama-server` starts first. `atlas-endpoint`, `v3-service` and `geometric-lens` each wait only for `llama-server` to be healthy. K3s (preview) deploys `llama-server`, `geometric-lens`, `v3-service` and `atlas-endpoint`. The same `services/inference/entrypoint-v3.1.sh` drives Docker Compose, bare metal, and K3s, so context size, KV cache quantization, flash attention, and mlock are env-var-controlled and behavior is identical across those modes; the macOS hybrid path launches native llama-server via `scripts/install/atlas-llama-macos.sh`, which mirrors the entrypoint's flags.
+`llama-server` starts first. `atlas-endpoint` and `v3-service` each wait only for `llama-server` to be healthy. Both Docker Compose and K3s (preview) deploy three services: `llama-server`, `v3-service`, and `atlas-endpoint`. The same `services/inference/entrypoint-v3.1.sh` drives Docker Compose, bare metal, and K3s, so context size, KV cache quantization, flash attention, and mlock are env-var-controlled and behavior is identical across those modes; the macOS hybrid path launches native llama-server via `scripts/install/atlas-llama-macos.sh`, which mirrors the entrypoint's flags.
 
 Install and per-mode bring-up steps (NVIDIA / ROCm overrides, bare metal, macOS hybrid Metal, K3s manifests) are in [SETUP.md](../guides/SETUP.md); the macOS native path is in [SETUP_MACOS.md](../guides/SETUP_MACOS.md).
 

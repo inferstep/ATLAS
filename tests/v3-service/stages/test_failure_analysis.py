@@ -55,14 +55,12 @@ NEW_CONSTRAINTS:
 def test_analyze_returns_an_empty_analysis_and_calls_nothing(tmp_path, enabled, candidates):
     analyzer = FailureAnalyzer(FailureAnalysisConfig(enabled=enabled), telemetry_dir=tmp_path)
     llm = Mock(return_value=("should not be called", 100, 50.0))
-    embed = Mock(return_value=[0.5])
 
     result = analyzer.analyze(problem="p", candidates=candidates, original_constraints=["must sort"],
-                              llm_call=llm, embed_call=embed, task_id="t1")
+                              llm_call=llm, task_id="t1")
 
     assert result == FailureAnalysis()  # every field empty
     llm.assert_not_called()
-    embed.assert_not_called()
     assert not (tmp_path / "failure_analysis_events.jsonl").exists()
 
 
@@ -100,19 +98,12 @@ def test_analyze_sends_at_most_max_candidates_to_the_llm():
     assert "code_2" not in prompt
 
 
-@pytest.mark.parametrize("embed_call, expected_embeddings", [
-    pytest.param(lambda code: [0.5] * 10, [[0.5] * 10, [0.5] * 10], id="one-vector-per-candidate"),
-    pytest.param(Mock(side_effect=RuntimeError("embedding service down")), [], id="embedder-fails"),
-])
-def test_analyze_embeds_each_candidate(embed_call, expected_embeddings):
+def test_analyze_with_no_llm_keeps_the_analysis_text_empty():
     analyzer = FailureAnalyzer(FailureAnalysisConfig(enabled=True))
 
-    # No LLM is given: the analysis still runs, and its text stays empty.
-    result = analyzer.analyze(problem="p", candidates=TWO_FAILING_CANDIDATES, original_constraints=[],
-                              embed_call=embed_call)
+    result = analyzer.analyze(problem="p", candidates=TWO_FAILING_CANDIDATES, original_constraints=[])
 
     assert result.raw_analysis == ""
-    assert result.failure_embeddings == expected_embeddings
 
 
 def test_each_analysis_with_a_task_id_appends_one_event(tmp_path):
@@ -252,13 +243,12 @@ def test_failing_candidate_to_dict(candidate, expected):
     assert candidate.to_dict() == expected
 
 
-def test_failure_analysis_to_dict_counts_the_embeddings():
+def test_failure_analysis_to_dict():
     analysis = FailureAnalysis(
         categories={0: "wrong_algorithm", 1: "edge_case_miss"},
         violated_constraints=["Must sort", "Must handle empty"],
         common_pattern="All assume sorted input",
         new_constraints=["Validate input order"],
-        failure_embeddings=[[1.0, 2.0], [3.0, 4.0]],
         analysis_time_ms=150.0,
     )
     assert analysis.to_dict() == {
@@ -266,7 +256,6 @@ def test_failure_analysis_to_dict_counts_the_embeddings():
         "violated_constraints": ["Must sort", "Must handle empty"],
         "common_pattern": "All assume sorted input",
         "new_constraints": ["Validate input order"],
-        "num_embeddings": 2,
         "analysis_time_ms": 150.0,
     }
 

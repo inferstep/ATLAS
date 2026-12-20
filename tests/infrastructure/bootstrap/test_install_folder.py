@@ -128,7 +128,7 @@ def test_each_image_of_the_build_script_has_its_build_folder_and_dockerfile():
     block = text.split("declare -a IMAGES=(", 1)[1].split(")", 1)[0]
     entries = [line.strip().strip('"').split("|") for line in block.strip().splitlines()]
 
-    assert [name for name, _, _ in entries] == ["atlas-llama", "atlas-lens", "atlas-proxy", "atlas-v3"]
+    assert [name for name, _, _ in entries] == ["atlas-llama", "atlas-proxy", "atlas-v3"]
     for name, folder, dockerfile in entries:
         assert (ROOT / folder).is_dir(), f"{name}: no build folder {folder}"
         assert (ROOT / dockerfile).is_file(), f"{name}: no Dockerfile {dockerfile}"

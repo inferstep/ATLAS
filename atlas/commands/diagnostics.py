@@ -56,7 +56,6 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
     services = {
         "proxy": compose_config.service_url("proxy"),
         "llama": compose_config.service_url("llama"),
-        "lens": compose_config.service_url("lens"),
         "v3": compose_config.service_url("v3"),
     }
     out: Dict[str, object] = {}
@@ -80,7 +79,7 @@ def _service_health(atlas_root: str) -> Dict[str, object]:
 
 def _recent_logs(atlas_root: str, lines: int) -> Dict[str, str]:
     out: Dict[str, str] = {}
-    for svc in ("atlas-endpoint", "v3-service", "geometric-lens"):
+    for svc in ("atlas-endpoint", "v3-service"):
         cmd = compose_config.command(
             atlas_root, ["logs", "--tail", str(lines), svc])
         raw = _run(cmd, cwd=atlas_root, timeout=30)

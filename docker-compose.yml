@@ -6,8 +6,6 @@ services:
   # variables the entrypoint actually reads:
   #   MODEL_PATH, PORT, CONTEXT_LENGTH, PARALLEL_SLOTS,
   #   KV_CACHE_TYPE_K, KV_CACHE_TYPE_V, SLOT_SAVE_PATH
-  # `--embeddings` is set by the entrypoint (geometric-lens C(x)/G(x)
-  # scoring depends on it). See ISSUES.md PC-017.
   llama-server:
     # Default behavior: pull prebuilt image from GHCR (PC-052). To rebuild
     # locally for dev, run: docker compose build llama-server
@@ -79,13 +77,6 @@ services:
       # 65536 / 2 slots gives 32,768 tokens for each slot, the release
       # configuration.
       - CONTEXT_LENGTH=${ATLAS_CTX_SIZE:-65536}
-      # Embedding pooling for the Geometric Lens (`--pooling`). `none`
-      # returns per-token vectors, which the per-step C(x)/G(x) path
-      # requires; the whole-text path mean-pools the raw vectors
-      # client-side, so it reads the same vector it would under `mean`.
-      # `--pooling` is server-global in llama.cpp, so one mode has to
-      # serve both consumers and only `none` carries enough information.
-      - ATLAS_EMBED_POOLING=${ATLAS_EMBED_POOLING:-none}
       # Canonical ATLAS_* names take precedence; the nested legacy fallback
       # keeps .env files generated before the rename working during upgrade.
       - PARALLEL_SLOTS=${ATLAS_PARALLEL_SLOTS:-${PARALLEL_SLOTS:-2}}
@@ -110,69 +101,6 @@ services:
       - ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED=${ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED:-}
       - ATLAS_SERVICE_TOKEN_FILE=/run/atlas-secrets/service-token
 
-  # --- Geometric Lens (C(x)/G(x) scoring) ---
-  # Opt-in: the profile lens starts it.
-  geometric-lens:
-    profiles: [lens]
-    # host.docker.internal is a Docker Desktop convenience and does NOT
-    # resolve on stock Linux Docker, so the documented "point ATLAS at a
-    # host-native llama-server" recipe silently failed there and users had to
-    # reverse-engineer the docker0 gateway (172.17.0.1). host-gateway makes
-    # the same hostname work on Linux, so one override serves every platform
-    # (GH #146). Harmless when the bundled llama-server is in use.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-lens:${ATLAS_IMAGE_TAG:-latest}
-    restart: unless-stopped
-    # Part of the memory envelope; measured peak 1.56 GiB.
-    mem_limit: ${ATLAS_LENS_MEM:-1792m}
-    build:
-      context: ./services/geometric-lens
-    # The installing user's ids, written by `atlas init`; each service runs as that user.
-    user: "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"
-    environment:
-      - HOME=/tmp
-      - LLAMA_URL=http://llama-server:8080
-      - LLAMA_EMBED_URL=http://llama-server:8080
-      # The /embedding physical batch llama-server runs with (its `-ub`,
-      # UBATCH_SIZE above): the longest input one Lens score can be computed
-      # from. Declared here so /health reports it before any request is
-      # refused; the lens replaces it with the value the server states on a
-      # refusal. Information only, scoring is never gated on it: a longer
-      # input is reported unscored, never truncated or split.
-      - LLAMA_EMBED_CAPACITY_TOKENS=${ATLAS_UBATCH:-1024}
-      - ATLAS_MODEL_NAME=${ATLAS_MODEL_NAME:?Set ATLAS_MODEL_NAME in .env or run atlas init}
-      - ATLAS_LOG_FORMAT=${ATLAS_LOG_FORMAT:-}
-      - ATLAS_SERVICE_TOKEN_FILE=/run/atlas-secrets/service-token
-    volumes:
-      - ${ATLAS_LENS_MODELS:-./services/geometric-lens/geometric_lens/models}:/app/geometric_lens/models:ro
-      - ${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro
-    ports:
-      - "127.0.0.1:${ATLAS_LENS_PORT:-8099}:8099"
-    depends_on:
-      llama-server:
-        condition: service_healthy
-    healthcheck:
-      # Deliberately /health, NOT /ready — do not "fix" this.
-      #
-      # /health is liveness: is the process up and serving? It returns 200
-      # whenever that is true (its own docstring says so). /ready is
-      # readiness: is C(x)/G(x) scoring actually functional? Those are
-      # different questions and Docker wants the first one.
-      #
-      # /ready returns 503 until the lens artifacts exist ("run atlas lens
-      # build"), so a check on /ready would mark a fresh install unhealthy.
-      # Docker also restarts unhealthy containers, and restarting cannot
-      # conjure missing weights; it would just restart-loop. With /health
-      # the lens stays up, so `atlas doctor` and `atlas lens build` can
-      # still run.
-      test: ["CMD", "curl", "-sf", "http://localhost:8099/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-    networks:
-      - atlas
-
   # --- V3 Pipeline Service ---
   v3-service:
     # host.docker.internal is a Docker Desktop convenience and does NOT
@@ -195,7 +123,6 @@ services:
     environment:
       - HOME=/tmp
       - ATLAS_INFERENCE_URL=http://llama-server:8080
-      - ATLAS_LENS_URL=http://geometric-lens:8099
       - ATLAS_MODEL_NAME=${ATLAS_MODEL_NAME:?Set ATLAS_MODEL_NAME in .env or run atlas init}
       - ATLAS_LOG_FORMAT=${ATLAS_LOG_FORMAT:-}
       # Same slot count llama-server gets: V3 keeps no more generations in

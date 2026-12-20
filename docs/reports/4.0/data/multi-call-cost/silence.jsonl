@@ -1,0 +1,9 @@
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "no bytes", "silent_minutes": 1, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 69.3}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "no bytes", "silent_minutes": 3, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 185.6}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "no bytes", "silent_minutes": 5, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 306.0}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "comment line", "silent_minutes": 1, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 69.5}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "comment line", "silent_minutes": 3, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 185.7}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "comment line", "silent_minutes": 5, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 305.8}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "status line as reasoning", "silent_minutes": 1, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 69.2}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "status line as reasoning", "silent_minutes": 3, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 186.0}
+{"saved_utc": "2026-12-20T09:31:41+00:00", "scenario": "status line as reasoning", "silent_minutes": 5, "requests": 2, "waited_to_the_end": true, "closed_s": null, "new_requests": [], "exit_status": 0, "exit_s": 305.4}

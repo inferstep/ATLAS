@@ -52,11 +52,6 @@ class FakeLLM:
         return "<think>still thinking", 3, 1.0
 
 
-class FakeEmbed:
-    def __call__(self, text):
-        return []
-
-
 class RecordingPRCoT:
     def __init__(self, repairs):
         self.repairs = repairs
@@ -72,7 +67,7 @@ class RecordingRefinement:
         self.calls = []
 
     def run(self, problem, failing_candidates, original_constraints,
-            llm_call, sandbox_run, embed_call, task_id, max_iterations):
+            llm_call, sandbox_run, task_id, max_iterations):
         self.calls.append(list(failing_candidates))
         return SimpleNamespace(solved=False, total_tokens=0,
                                total_iterations=2, winning_code="")
@@ -82,7 +77,6 @@ def _make_service(monkeypatch, plan_codes, pr_cot):
     # Keep the test hermetic: never probe the host's /data/telemetry.
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
 
     service = v3pipeline.V3PipelineService()

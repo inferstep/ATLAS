@@ -75,7 +75,8 @@ def stage_of(user, temperature):
 
 
 class FakeEngine(BaseHTTPRequestHandler):
-    """The engine's chat route with fixed replies. It keeps each request.
+    """The engine's chat route with fixed replies. It keeps each request,
+    and in `paths` the path of each request on any route.
     `delay` is the seconds before each reply. With `refuse_first`, the first
     request gets HTTP 503. A `reasoning` text goes out as one reasoning delta
     before each reply. With a threading.Event in `hold`, the engine waits for
@@ -84,6 +85,7 @@ class FakeEngine(BaseHTTPRequestHandler):
     A request for self-tests gets no fixed reply: the test fails on it."""
     protocol_version = "HTTP/1.1"
     requests = []
+    paths = []
     code = ""
     code_for = {}
     delay = 0.0
@@ -96,8 +98,9 @@ class FakeEngine(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        FakeEngine.paths.append(self.path)
         if self.path != "/v1/chat/completions":
-            # The embeddings route: the service works on without vectors.
+            # The fake engine serves the chat route only.
             self.send_response(404)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -150,6 +153,7 @@ def flow(monkeypatch):
     structural check gives a fixed answer. A spy counts
     the calls of the sandbox selection."""
     FakeEngine.requests = []
+    FakeEngine.paths = []
     FakeEngine.code = NO_PARSE_PY
     FakeEngine.code_for = {}
     FakeEngine.delay = 0.0
@@ -315,6 +319,17 @@ def test_bad_switches_are_refused(flow, stages):
     assert refused.value.code == 400
     assert "invalid stages" in json.loads(refused.value.read())["error"]
     assert FakeEngine.requests == []
+
+
+def test_a_turn_with_the_refinement_loop_sends_only_chat_requests(flow):
+    # PR-CoT is off, so the Refinement Loop gets the repairs.
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "first_reply": FIRST_REPLY, "stages": {"pr_cot": False}}
+
+    post_generate(flow.url, body)
+
+    assert "refinement" in [r["stage"] for r in FakeEngine.requests]
+    assert set(FakeEngine.paths) == {"/v1/chat/completions"}
 
 
 @pytest.mark.parametrize("stages", [{}, {"sandbox_selection": False},

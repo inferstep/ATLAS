@@ -84,7 +84,7 @@ def install(tmp_path, monkeypatch, endpoint, docker):
     root.mkdir()
     (root / "docker-compose.yml").touch()
     (root / ".env").write_text(
-        f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\nCOMPOSE_PROFILES=lens\n")
+        f"ATLAS_MODEL_NAME=test-model\nATLAS_PROXY_PORT={endpoint.server_port}\nCOMPOSE_PROFILES=\n")
     (root / "secrets").mkdir(mode=0o700)
     (root / "secrets" / "endpoint-key").write_text(KEY)
     (root / "secrets" / "endpoint-key").chmod(0o600)

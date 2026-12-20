@@ -2,15 +2,13 @@
 
 Given failure analysis results (3A), generates refined constraint sets that
 address the identified failure patterns. Each refined set includes ALL original
-constraints plus new ones derived from failures. Enforces geometric distance
-from prior failures to prevent hypothesis repetition.
+constraints plus new ones derived from failures.
 
 Config: [constraint_refinement] in atlas.conf
 Telemetry: telemetry/constraint_refinement_events.jsonl
 """
 
 import json
-import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -26,9 +24,6 @@ from .failure_analysis import FailureAnalysis
 # Type alias for LLM callable
 LLMCallable = Callable[[str, float, int, Optional[int]], Tuple[str, int, float]]
 
-# Type alias for embedding callable
-EmbedCallable = Callable[[str], List[float]]
-
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -39,7 +34,6 @@ class ConstraintRefinementConfig:
     """Configuration for Constraint Refinement."""
     enabled: bool = False
     num_hypotheses: int = 3
-    min_cosine_distance: float = 0.15
     refinement_temperature: float = 0.5
     refinement_max_tokens: int = 2048
 
@@ -55,7 +49,6 @@ class RefinedHypothesis:
     new_constraints: List[str] = field(default_factory=list)
     approach: str = ""
     rationale: str = ""
-    embedding: List[float] = field(default_factory=list)
 
     def to_dict(self) -> Dict:
         return {
@@ -63,7 +56,6 @@ class RefinedHypothesis:
             "num_new_constraints": len(self.new_constraints),
             "approach": self.approach[:200],
             "rationale": self.rationale[:200],
-            "has_embedding": bool(self.embedding),
         }
 
 
@@ -71,14 +63,12 @@ class RefinedHypothesis:
 class RefinementResult:
     """Result of constraint refinement."""
     hypotheses: List[RefinedHypothesis] = field(default_factory=list)
-    filtered_count: int = 0
     total_generated: int = 0
     refinement_time_ms: float = 0.0
 
     def to_dict(self) -> Dict:
         return {
             "num_hypotheses": len(self.hypotheses),
-            "filtered_count": self.filtered_count,
             "total_generated": self.total_generated,
             "refinement_time_ms": self.refinement_time_ms,
         }
@@ -94,7 +84,6 @@ class ConstraintRefinementEvent:
     task_id: str
     num_hypotheses_generated: int = 0
     num_hypotheses_viable: int = 0
-    num_filtered_by_distance: int = 0
     refinement_time_ms: float = 0.0
     timestamp: str = ""
 
@@ -103,7 +92,6 @@ class ConstraintRefinementEvent:
             "task_id": self.task_id,
             "num_hypotheses_generated": self.num_hypotheses_generated,
             "num_hypotheses_viable": self.num_hypotheses_viable,
-            "num_filtered_by_distance": self.num_filtered_by_distance,
             "refinement_time_ms": self.refinement_time_ms,
             "timestamp": self.timestamp or datetime.now(timezone.utc).isoformat(),
         }
@@ -143,27 +131,6 @@ CONSTRAINTS:
 # ---------------------------------------------------------------------------
 # Core functions
 # ---------------------------------------------------------------------------
-
-def cosine_distance(a: List[float], b: List[float]) -> float:
-    """Compute cosine distance (1 - cosine_similarity) between two vectors.
-
-    Returns value in [0, 2]. 0 = identical, 1 = orthogonal, 2 = opposite.
-    """
-    if not a or not b or len(a) != len(b):
-        return 1.0  # Default to orthogonal for invalid inputs
-
-    dot = sum(x * y for x, y in zip(a, b))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(x * x for x in b))
-
-    if norm_a == 0 or norm_b == 0:
-        return 1.0
-
-    similarity = dot / (norm_a * norm_b)
-    # Clamp to [-1, 1] for numerical stability
-    similarity = max(-1.0, min(1.0, similarity))
-    return 1.0 - similarity
-
 
 def parse_hypotheses(response: str,
                      original_constraints: List[str]) -> List[RefinedHypothesis]:
@@ -224,32 +191,6 @@ def _add_constraints(h: RefinedHypothesis, text: str) -> None:
             h.constraints.append(line)
 
 
-def filter_by_distance(hypotheses: List[RefinedHypothesis],
-                       failed_embeddings: List[List[float]],
-                       min_distance: float = 0.15) -> List[RefinedHypothesis]:
-    """Filter hypotheses by geometric distance from prior failures.
-
-    Removes hypotheses whose embeddings are too close to any failed solution.
-    """
-    if not failed_embeddings:
-        return hypotheses  # No failures to compare against
-
-    viable = []
-    for h in hypotheses:
-        if not h.embedding:
-            viable.append(h)  # No embedding, can't filter
-            continue
-
-        is_distant = all(
-            cosine_distance(h.embedding, fe) > min_distance
-            for fe in failed_embeddings
-        )
-        if is_distant:
-            viable.append(h)
-
-    return viable
-
-
 # ---------------------------------------------------------------------------
 # Main class
 # ---------------------------------------------------------------------------
@@ -279,9 +220,7 @@ class ConstraintRefiner:
     def refine(self, problem: str,
                failure_analysis: FailureAnalysis,
                original_constraints: List[str],
-               failed_embeddings: Optional[List[List[float]]] = None,
                llm_call: Optional[LLMCallable] = None,
-               embed_call: Optional[EmbedCallable] = None,
                task_id: str = "") -> RefinementResult:
         """Generate refined constraint sets from failure analysis.
 
@@ -289,13 +228,11 @@ class ConstraintRefiner:
             problem: Original problem description.
             failure_analysis: Analysis from 3A.
             original_constraints: Constraints from Phase 1.
-            failed_embeddings: Embeddings of failed solutions.
             llm_call: LLM callable for hypothesis generation.
-            embed_call: Embedding callable for distance checking.
             task_id: Task identifier for telemetry.
 
         Returns:
-            RefinementResult with viable hypotheses.
+            RefinementResult with the parsed hypotheses.
         """
         if not self.config.enabled:
             return RefinementResult()
@@ -321,28 +258,10 @@ class ConstraintRefiner:
         hypotheses = parse_hypotheses(response, original_constraints)
         total_generated = len(hypotheses)
 
-        # Compute embeddings for each hypothesis
-        if embed_call is not None:
-            for h in hypotheses:
-                try:
-                    h.embedding = embed_call(h.approach)
-                except Exception:  # noqa: S110
-                    # best-effort: swallow on failure (caller continues)
-                    pass
-
-        # Filter by distance from failures
-        viable = filter_by_distance(
-            hypotheses,
-            failed_embeddings or [],
-            self.config.min_cosine_distance,
-        )
-        filtered_count = total_generated - len(viable)
-
         elapsed = (time.time() - start_time) * 1000
 
         result = RefinementResult(
-            hypotheses=viable,
-            filtered_count=filtered_count,
+            hypotheses=hypotheses,
             total_generated=total_generated,
             refinement_time_ms=elapsed,
         )
@@ -352,8 +271,7 @@ class ConstraintRefiner:
             self._log_event(ConstraintRefinementEvent(
                 task_id=task_id,
                 num_hypotheses_generated=total_generated,
-                num_hypotheses_viable=len(viable),
-                num_filtered_by_distance=filtered_count,
+                num_hypotheses_viable=len(hypotheses),
                 refinement_time_ms=elapsed,
             ))
 
