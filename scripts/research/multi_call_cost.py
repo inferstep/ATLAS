@@ -21,6 +21,7 @@ import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from functools import partial
 from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
@@ -84,7 +85,8 @@ LOG_COUNTS = {"restored_checkpoint": "restored context checkpoint", "full_reproc
 
 SILENT_MINUTES = (1, 3, 5)
 KEEPALIVE_S = 15  # the endpoint writes its status line after each 15 s without engine output
-SILENCE_FORMS = ("no bytes", "comment line", "status line as reasoning")
+COMMENT_LINE = "comment line"
+SILENCE_FORMS = ("no bytes", COMMENT_LINE, "status line as reasoning")
 
 
 # --- One call -----------------------------------------------------------------
@@ -93,6 +95,16 @@ SILENCE_FORMS = ("no bytes", "comment line", "status line as reasoning")
 def get_json(url):
     with urlopen(url, timeout=60) as reply:
         return json.load(reply)
+
+
+def slot_count(engine):
+    """The count of slots of the engine, 1 to 8. The returned number comes from this loop and not from the reply,
+    so a wrong reply of the engine cannot set the length of a later loop."""
+    reported = get_json(f"{engine}/props")["total_slots"]
+    for count in range(1, 9):
+        if count == reported:
+            return count
+    raise SystemExit(f"the engine reports {reported!r} slots; this script accepts 1 to 8")
 
 
 def chat_body(run_id, chars, task, **fields):
@@ -180,7 +192,7 @@ def reasoning_tokens(engine, texts):
 
 def save(folder, engine, command, row, results):
     """Add one row of numbers to FOLDER/rows and the texts of its calls to FOLDER/private."""
-    slots = get_json(f"{engine}/props")["total_slots"]
+    slots = slot_count(engine)
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     calls = [dict(numbers, reasoning_tokens=reasoning_tokens(engine, texts)) for numbers, texts in results]
     for name, content in (("rows", calls), ("private", [texts for _, texts in results])):
@@ -206,7 +218,7 @@ def card_memory():
 def memory(engine, folder):
     """The card memory after the engine start, and after each slot got a prompt of 16,000 tokens or more.
     Run this command first after an engine start."""
-    slots = get_json(f"{engine}/props")["total_slots"]
+    slots = slot_count(engine)
     save(folder, engine, "memory", {"scenario": "after the engine start", "used_mib": card_memory()}, [])
     for slot in range(slots):
         body = chat_body(secrets.token_hex(4), MEMORY_CHARS, QUESTION_TASK, max_completion_tokens=1, id_slot=slot)
@@ -220,7 +232,7 @@ def memory(engine, folder):
 
 def speed(engine, folder):
     """1 to N streams at the same time on the slots 0 to N-1, three runs. Each stream generates 1,024 tokens."""
-    slots = get_json(f"{engine}/props")["total_slots"]
+    slots = slot_count(engine)
     for run in (1, 2, 3):
         for streams in range(1, slots + 1):
             clear_engine(engine, "")
@@ -248,7 +260,7 @@ def log_facts(log, offset):
 def shared(engine, folder, log):
     """Several completions of one request (`n_cmpl`), beside the same count of separate calls. Then the reuse of
     a stored prompt by a request with added text."""
-    slots = get_json(f"{engine}/props")["total_slots"]
+    slots = slot_count(engine)
     base = chat_body(secrets.token_hex(4), SHARED_CHARS, QUESTION_TASK, tools=[READ_TOOL], temperature=0,
                      seed=SEEDS[0], max_completion_tokens=256)
     single = []  # the text of the single call: each other reply at temperature 0 is compared with it
@@ -418,7 +430,7 @@ SHORT_REPLY = chunk({"role": "assistant", "content": "Done."}) + chunk({}, "stop
 
 def keepalive(form, waited_s):
     """What the stub sends after each 15 s of silence, in each form."""
-    if form == "comment line":
+    if form == COMMENT_LINE:
         return b": keepalive\n\n"
     if form == "status line as reasoning":
         return chunk({"reasoning_content": f"\nATLAS: waiting for engine, {waited_s} s\n"})
@@ -440,7 +452,7 @@ class SilentStub(BaseHTTPRequestHandler):
     Each other request, for example the title request, gets the short reply at once."""
 
     def log_message(self, format, *args):
-        pass
+        pass  # no request log: the rows hold all that the report needs
 
     def seconds(self):
         return round(time.monotonic() - self.server.started, 1)
@@ -636,7 +648,7 @@ def check_tables():
     assert prompt_rate({"calls": [call, call]}) == 500
     assert spread([3, None, 1, 2]) == "1.0 / 2.0 / 3.0"
     assert spread([None]) == "none"
-    assert find_key({"a": [{"b": {"temperature": 0.5}}]}, "temperature") == 0.5
+    assert find_key({"a": [{"b": {"temperature": 2}}]}, "temperature") == 2
     assert find_key({"a": 1}, "b") is None
 
 
@@ -670,14 +682,14 @@ def check_selection():
 def check_stub():
     """A client that waits gets one keepalive and the reply. A client that closes in the silence gives a closed time."""
     request = b'POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 14\r\n\r\n{"tools": [1]}'
-    for waits, form in ((True, "comment line"), (False, "no bytes")):
+    for waits, form in ((True, COMMENT_LINE), (False, "no bytes")):
         with tempfile.TemporaryDirectory() as tmp:
             server = StubServer(str(Path(tmp) / "sock"), form, silent_s=0.5, keepalive_s=0.2)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             with socket.socket(socket.AF_UNIX) as client:
                 client.connect(str(Path(tmp) / "sock"))
                 client.sendall(request)
-                received = b"".join(iter(lambda: client.recv(4096), b"")) if waits else b""
+                received = b"".join(iter(partial(client.recv, 4096), b"")) if waits else b""
             time.sleep(0.5)
             server.shutdown()
             server.server_close()

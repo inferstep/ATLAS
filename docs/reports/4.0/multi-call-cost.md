@@ -232,7 +232,10 @@ python3 repo/scripts/research/multi_call_cost.py silence --folder "$PWD"   # no 
 - The speed table now has one line for each slot, and the derived line gives four digits.
 - The latency values keep the arrival times at the client.
 
-The measuring commands of the script did not change. To run the measurement again, use the method commit: the guide texts of the prompts changed later.
+**2026-12-20, after the code scan of the pull request: no change of the method.**
+The script now refuses an engine that reports fewer than 1 or more than 8 slots. Four other edits changed the form of the code only.
+
+The measuring commands of the script did not change in another way. To run the measurement again, use the method commit: the guide texts of the prompts changed later.
 
 ## The results
 
