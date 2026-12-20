@@ -10,8 +10,6 @@ from stages.constraint_refinement import (
     ConstraintRefiner,
     RefinedHypothesis,
     RefinementResult,
-    cosine_distance,
-    filter_by_distance,
     parse_hypotheses,
 )
 from stages.failure_analysis import FailureAnalysis
@@ -54,44 +52,11 @@ TWO_HYPOTHESES = (
     "- NEW: Handle duplicate elements in the sorted array\n"
 )
 
-# An embedding for each approach in TWO_HYPOTHESES; the two are orthogonal.
-APPROACH_EMBEDDINGS = {
-    "Use dynamic programming with memoization": [1.0, 0.0],
-    "Sort first, then use two pointers": [0.0, 1.0],
-}
-
 
 @pytest.fixture
 def refiner(tmp_path):
     """An enabled refiner that writes its telemetry to tmp_path."""
     return ConstraintRefiner(ConstraintRefinementConfig(enabled=True), telemetry_dir=tmp_path)
-
-
-# ---------------------------------------------------------------------------
-# cosine_distance
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("a, b, expected", [
-    pytest.param([1.0, 2.0, 3.0], [1.0, 2.0, 3.0], 0.0, id="identical: 0"),
-    pytest.param([1.0, 0.0], [0.0, 1.0], 1.0, id="orthogonal: 1"),
-    pytest.param([1.0, 2.0, 3.0], [-1.0, -2.0, -3.0], 2.0, id="opposite: 2"),
-    # Input that cannot be compared gives the default 1.0, the distance of orthogonal vectors.
-    pytest.param([], [], 1.0, id="empty: default 1"),
-    pytest.param([1.0, 2.0], [1.0, 2.0, 3.0], 1.0, id="different lengths: default 1"),
-    pytest.param([0.0, 0.0, 0.0], [1.0, 2.0, 3.0], 1.0, id="zero vector: default 1"),
-])
-def test_cosine_distance(a, b, expected):
-    assert cosine_distance(a, b) == pytest.approx(expected, abs=1e-10)
-
-
-def test_cosine_distance_of_similar_vectors_is_small():
-    assert cosine_distance([1.0, 2.0, 3.0], [1.1, 2.1, 3.1]) < 0.01
-
-
-def test_cosine_distance_is_symmetric_and_between_0_and_2():
-    a, b = [1.0, 3.0, 5.0], [2.0, 4.0, 6.0]
-    assert 0.0 <= cosine_distance(a, b) <= 2.0
-    assert cosine_distance(a, b) == pytest.approx(cosine_distance(b, a), abs=1e-10)
 
 
 # ---------------------------------------------------------------------------
@@ -158,23 +123,6 @@ def test_parse_hypotheses_reads_each_constraint_line(lines, new, constraints):
 
 
 # ---------------------------------------------------------------------------
-# filter_by_distance
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("embedding, failed_embeddings, min_distance, kept", [
-    pytest.param([1.0, 0.001, 0.0], [[1.0, 0.0, 0.0]], 0.15, 0, id="close to a failure: dropped"),
-    pytest.param([0.0, 1.0, 0.0], [[1.0, 0.0, 0.0]], 0.15, 1, id="far from a failure: kept"),
-    pytest.param([0.9, 0.4], [[1.0, 0.0]], 0.01, 1, id="distance 0.086, low minimum: kept"),
-    pytest.param([0.9, 0.4], [[1.0, 0.0]], 0.99, 0, id="distance 0.086, high minimum: dropped"),
-    pytest.param([], [[1.0, 0.0]], 0.15, 1, id="no embedding: kept"),
-    pytest.param([1.0, 0.0], [], 0.15, 1, id="no failures to compare with: kept"),
-])
-def test_filter_by_distance(embedding, failed_embeddings, min_distance, kept):
-    hypothesis = RefinedHypothesis(approach="a", embedding=embedding)
-    assert len(filter_by_distance([hypothesis], failed_embeddings, min_distance)) == kept
-
-
-# ---------------------------------------------------------------------------
 # ConstraintRefiner.refine
 # ---------------------------------------------------------------------------
 
@@ -188,7 +136,6 @@ def test_disabled_refiner_does_nothing(tmp_path):
     )
 
     assert result.hypotheses == []
-    assert result.filtered_count == 0
     assert result.total_generated == 0
     assert llm.calls == []
     assert not (tmp_path / "constraint_refinement_events.jsonl").exists()
@@ -221,30 +168,6 @@ def test_refine_turns_the_model_answer_into_hypotheses(refiner):
         assert hypothesis.rationale
 
 
-def test_refine_embeds_the_approach_of_each_hypothesis(refiner):
-    result = refiner.refine(
-        problem="test", failure_analysis=FAILURE_ANALYSIS,
-        original_constraints=["c1"], llm_call=MockLLM(TWO_HYPOTHESES),
-        embed_call=lambda approach: APPROACH_EMBEDDINGS[approach],
-    )
-
-    assert [h.embedding for h in result.hypotheses] == [[1.0, 0.0], [0.0, 1.0]]
-
-
-def test_refine_drops_hypotheses_close_to_a_failed_solution(refiner):
-    result = refiner.refine(
-        problem="test", failure_analysis=FAILURE_ANALYSIS,
-        original_constraints=[], llm_call=MockLLM(TWO_HYPOTHESES),
-        embed_call=lambda approach: APPROACH_EMBEDDINGS[approach],
-        # A failed solution with the same embedding as the dynamic programming approach.
-        failed_embeddings=[[1.0, 0.0]],
-    )
-
-    assert [h.approach for h in result.hypotheses] == ["Sort first, then use two pointers"]
-    assert result.filtered_count == 1
-    assert result.total_generated == 2
-
-
 # ---------------------------------------------------------------------------
 # Telemetry
 # ---------------------------------------------------------------------------
@@ -261,7 +184,6 @@ def test_refine_with_a_task_id_appends_one_event_per_call(refiner, tmp_path):
     assert [event["task_id"] for event in events] == ["LCB_001", "LCB_002"]
     assert events[0]["num_hypotheses_generated"] == 2
     assert events[0]["num_hypotheses_viable"] == 2
-    assert events[0]["num_filtered_by_distance"] == 0
     assert "refinement_time_ms" in events[0]
     assert "timestamp" in events[0]
 
@@ -293,26 +215,22 @@ def test_refined_hypothesis_to_dict():
         new_constraints=["new_c"],
         approach="Dynamic programming",
         rationale="Avoids exponential blowup",
-        embedding=[1.0, 2.0, 3.0],
     )
     assert hypothesis.to_dict() == {
         "num_constraints": 3,
         "num_new_constraints": 1,
         "approach": "Dynamic programming",
         "rationale": "Avoids exponential blowup",
-        "has_embedding": True,
     }
-    assert RefinedHypothesis(approach="test").to_dict()["has_embedding"] is False
 
 
 def test_refinement_result_to_dict():
     result = RefinementResult(
         hypotheses=[RefinedHypothesis(approach="a")],
-        filtered_count=1, total_generated=2, refinement_time_ms=100.0,
+        total_generated=2, refinement_time_ms=100.0,
     )
     assert result.to_dict() == {
         "num_hypotheses": 1,
-        "filtered_count": 1,
         "total_generated": 2,
         "refinement_time_ms": 100.0,
     }
@@ -321,13 +239,13 @@ def test_refinement_result_to_dict():
 def test_event_to_dict():
     event = ConstraintRefinementEvent(
         task_id="t1", num_hypotheses_generated=3,
-        num_hypotheses_viable=2, num_filtered_by_distance=1,
+        num_hypotheses_viable=2,
         refinement_time_ms=200.0,
     )
     as_dict = event.to_dict()
     assert as_dict["task_id"] == "t1"
     assert as_dict["num_hypotheses_generated"] == 3
-    assert as_dict["num_filtered_by_distance"] == 1
+    assert as_dict["num_hypotheses_viable"] == 2
     assert "timestamp" in as_dict
 
 
@@ -335,6 +253,5 @@ def test_config_defaults():
     config = ConstraintRefinementConfig()
     assert config.enabled is False
     assert config.num_hypotheses == 3
-    assert config.min_cosine_distance == 0.15
     assert config.refinement_temperature == 0.5
     assert config.refinement_max_tokens == 2048

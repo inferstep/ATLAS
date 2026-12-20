@@ -276,12 +276,11 @@ class V3PipelineService:
         limits = {**START_LIMITS, **(limits or {})}
         llm = _new_llm(emit, cancel_scope, limits,
                        request_identity=request_identity)
-        embed = adapters.EmbedAdapter()
         result = _new_result(task_id)
         ctx = _RunContext(problem=problem, task_id=task_id, files=files, file_path=file_path,
                           build_command=build_command, working_dir=working_dir,
                           baseline_code=baseline_code, start=start, events=events,
-                          emit=emit, check_client=check_client, llm=llm, embed=embed,
+                          emit=emit, check_client=check_client, llm=llm,
                           smoke_language=smoke_language,
                           capture=capture, result=result,
                           stages=stage_switches(stages), stream_stages=stages is not None,
@@ -609,8 +608,8 @@ class V3PipelineService:
         """Strategy 2: the refinement loop over every failing candidate, each
         error given the call-chain context. A winner that verifies is the
         finished run, returned. Else None."""
-        problem, task_id, llm, embed, check_client = (
-            ctx.problem, ctx.task_id, ctx.llm, ctx.embed, ctx.check_client)
+        problem, task_id, llm, check_client = (
+            ctx.problem, ctx.task_id, ctx.llm, ctx.check_client)
         file_path, emit, capture, result, start, events = (
             ctx.file_path, ctx.emit, ctx.capture, ctx.result, ctx.start, ctx.events)
         check_client()
@@ -639,7 +638,6 @@ class V3PipelineService:
                 original_constraints=[],
                 llm_call=llm,
                 sandbox_run=parse_check.as_run(file_path),
-                embed_call=embed,
                 task_id=task_id,
                 max_iterations=max_iterations,
             )

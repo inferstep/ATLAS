@@ -40,14 +40,8 @@ class FakeLLM:
         return "<think>still thinking", 3, 1.0
 
 
-class FakeEmbed:
-    def __call__(self, text):
-        return []
-
-
 def _make_service(monkeypatch):
     monkeypatch.setattr(adapters, "LLMAdapter", FakeLLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
 
     service = v3pipeline.V3PipelineService()
@@ -181,7 +175,6 @@ class CaptureLLM:
 def _capture_service(monkeypatch):
     """A service whose pool is candidate zero plus two generated rivals."""
     monkeypatch.setattr(adapters, "LLMAdapter", CaptureLLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", FakeEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
 

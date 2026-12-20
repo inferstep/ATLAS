@@ -190,7 +190,6 @@ class _LLM:
 def _service(monkeypatch, plan_codes, repairs=()):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda text: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     monkeypatch.setattr(symbols, "structural_score",
                         lambda project_symbols, code: {"ok": False})

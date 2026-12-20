@@ -61,18 +61,12 @@ class _LLM:
         return f"```\n{type(self).code}```", 3, 1.0
 
 
-class _Embed:
-    def __call__(self, text):
-        return []
-
-
 def _service(monkeypatch, *, task_type="algorithmic",
              plan_calls=None, record_hook=None, code=PROBE_CODE,
              alternatives=ALT_CODES):
     """A V3PipelineService whose every outside dependency is controlled."""
     monkeypatch.setattr(_LLM, "code", code)
     monkeypatch.setattr(adapters, "LLMAdapter", _LLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", _Embed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: task_type)
     # The structural veto is a different subsystem with its own tests; it must
     # not decide which candidates reach the selection this slice is about.
@@ -405,7 +399,6 @@ def _run_with(monkeypatch, code=RING2_CANDIDATE, plan_candidates=None,
               diagnostic_total=0):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.setattr(adapters, "LLMAdapter", _llm_returning(code))
-    monkeypatch.setattr(adapters, "EmbedAdapter", lambda: (lambda t: []))
     monkeypatch.setattr(scoring, "classify_task_type", lambda p: "algorithmic")
     service = P.V3PipelineService()
     service.plan_search = SimpleNamespace(

@@ -67,7 +67,6 @@ class _RunContext:
     emit: Any
     check_client: Any
     llm: Any
-    embed: Any
     smoke_language: str
     capture: Any
     result: Dict[str, Any]
