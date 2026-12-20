@@ -204,3 +204,309 @@ All unit self-checks on synthetic transcripts passed for `extract_checked_blind_
   Both bugs were fixed and covered by synthetic regression assertions before this commit.
   After these fixes, all 4 remaining `C6` observations across the 900 runs were non-test shell commands (`pip list | grep pytest`) matched by Rule T's test-program regular expression (1 in the 12-new-task count and 3 in the output-limit third round).
 
+## Result
+
+The grade-join program `join_grades.py` ran one time on 2026-12-20, after commit `10e252d3`.
+It verified the SHA-256 of `blind_classifications.jsonl` and of all 10 `runs.jsonl` files before reading any verdict.
+Its output file `joined_results.json` has SHA-256 `dcabd0d581153bd4df91e61606100c139d04dfb553cbecc8db3ab3f8faccf521`.
+Across all 376 Stream B observations with a subsequent client request, `grade` of the test-calling work request agreed with `observed` of the arriving client-result request in 376 of 376 cases (0 mismatches).
+
+**Blinding and privacy attestation.** No program in this investigation read `check_reason`, `grade_reason`, `grade_output`, `reason`, `output`, `obligations_met`, `grader_errors`, any hidden test file (`grade`, `grader/`, `controls/`) or any file of the confirmation split (per [the 17 December 2026 record](../phase0-development-split.md#names-of-hidden-checks-that-a-session-saw)).
+All numbers below come strictly from verdict fields joined to the pre-committed blind classifications.
+
+### The answer in short
+
+The apparent conflict between **21 of 21 passed** (`client-evidence-count.md`) and **26 of 30 / 24 of 30 wrong** (`level-1-findings-reproduction.md`) does not show that clean tests fail on the 12 new tasks.
+Instead, the two counts measured different units, different task sets and different hidden-check scopes:
+
+1. **The 21 of 21 passed states** came from only **10 unique test events in 10 runs across 5 short single-message tasks** of the 24 first tasks (repeated across 21 client-result requests).
+   Every one was a model-written standalone Python script (`python3 test_*.py`, class `C4`, 0 `pytest` runs), including 3 scripts with no `assert` statement.
+   On short tasks of that set, the first file edit itself already passed hidden grading in 73 of 73 runs ([A second count of the Level 1 findings](level-1-findings-reproduction.md#finding-4-the-first-change)).
+2. **Of the 26 of 30 Rule T wrong-work firings** on the 12 new tasks, **22 of 26** were pre-final-message firings on multi-message session scripts graded against the **whole-task check (`check`)** before later user messages were sent, **2 of 26** were passing medium-task runs whose next request was refused by the run limit (counted as wrong by the lead report's next-reply rule), and **only 2 of 30** failed the obligations of messages sent so far (`outcome`).
+   Measured by `outcome`, **28 of 30 Rule T runs (93.3 %)** and **61 of 67 Rule T message periods (91.0 %)** met every obligation sent so far.
+3. **High `outcome` pass rates do not prove that existing starting tests verify new functionality.**
+   In the 12 new tasks, **6 of 12 starting test files already pass on the untouched starting workspace before any edit**, and **19 of 19 later session-script messages have no starting test covering their new request**.
+   Accordingly, **59 of 87 (67.8 %)** clean `pytest` runs in the primary 12-new-task round and **108 of 205 (52.7 %)** in the independent third round were class `C1` (unmodified starting tests of old behaviour only).
+   Class `C1` still showed 93.2 % (12-new-task count) and 98.2 % (output-limit third round) `outcome` pass rates, and even `C6` (`pip list | grep pytest`, which runs no test) passed `outcome` in 4 of 4 cases. That pattern reflects a high base rate of correct work before the test ran, not proof that an old-behaviour test catches missing new functionality.
+4. **Transcript-only observability (Question 3).** On the 24 first tasks, the model wrote every test file, so the transcript held the text needed to identify the class in **100 %** of clean test observations.
+   On the 12 new tasks, the endpoint saw the text needed to identify the class in only **38 of 87 (43.7 %)** clean `pytest` runs in the primary round (**6 of 30 = 20.0 %** of Rule T whole-run firings) and **106 of 205 (51.7 %)** in the third round.
+   For unmodified starting tests (`C1` and `C2`), the test file was shown in the transcript in only **19 % to 38 %** of runs, and the model passed `-v` to `pytest` in **0 of 292** clean test-program runs across all rounds.
+
+### Question 1: exact reconciliation of 21 of 21 and 26 of 30 (and 24 of 30 and 61 of 67)
+
+#### Exact reproduction of the published totals
+
+| Published figure | Source page | Reproduced here | Exact basis |
+| --- | --- | --- | --- |
+| 21 of 21 passed test states | [Client evidence count](client-evidence-count.md#count-1-the-replay) | 21 of 21 (13 arm A, 8 arm B) | Stream A (`CheckedState == passed` and `allByTest`), `observed.check`, Level 1 check (24 first tasks) |
+| 24 of 30 Rule T wrong work | [Second count](level-1-findings-reproduction.md#the-replays-of-rules-q-and-t) | 24 of 30 (6 of 30 pass) | Stream B Rule T whole-run, `grade.check` (whole task), 12 new tasks |
+| 26 of 30 Rule T wrong work | Lead report (explained in [Second count](level-1-findings-reproduction.md#each-difference-and-its-cause)) | 26 of 30 (4 of 30 pass) | Same 30 runs requiring `grade.check` at call $t$ AND at call $t+1$, where a limit-refused next request counts as false (removes 2 passing medium runs) |
+| 61 of 67 Rule T periods right | [End-of-work signs](end-of-work-signs.md#the-two-kinds-of-task) | 61 of 67 (6 of 67 wrong across 3 tasks) | Stream B Rule T per message period, `grade.outcome` (messages sent so far), 12 new tasks |
+| 87 clean test results of 112 | [Second count](level-1-findings-reproduction.md#the-replays-of-rules-q-and-t) | 87 clean test-program observations | Stream B all clean `TEST_PROGRAM` calls after a change in period, 12 new tasks |
+
+#### Side-by-side comparison of the 21, the 30 and the 67
+
+| Property | 21 of 21 (`client-evidence-count.md`) | 30 Rule T runs (`level-1-findings-reproduction.md`) | 67 Rule T periods (`end-of-work-signs.md`) |
+| --- | --- | --- | --- |
+| Round and client image | Level 1 check (arms A and B), image 7 | Count on 12 new tasks (arm B), image 7 | Count on 12 new tasks (arm B), image 7 |
+| Task set (starting tests in `seed/`) | 24 first tasks (0 of 24 hold a test) | 12 new tasks (12 of 12 hold a test) | 12 new tasks (12 of 12 hold a test) |
+| Unit counted | Client-result request (repeats within one turn) | First clean test-program call after a change in run | First clean test-program call after a change in period |
+| Observations, runs, distinct tasks | 21 firings, 10 unique events, 10 runs, 5 tasks | 30 calls, 30 runs, 12 tasks | 67 calls, 30 runs, 12 tasks |
+| Task strata represented | 21 short (0 medium, 0 long, 0 session scripts) | 7 medium, 23 long (23 session scripts) | 7 medium, 60 long (60 session scripts) |
+| Command kind | 21 standalone `python3` scripts (0 `pytest`) | 29 `pytest`, 1 `pip list \| grep pytest` | 66 `pytest`, 1 `pip list \| grep pytest` |
+| Class breakdown | 21 `C4` (15 with `assert`, 6 without `assert`) | 13 `C1`, 16 `C2`, 1 `C6` (0 modified, 0 new) | 45 `C1`, 16 `C2`, 2 `C3a`, 2 `C3b`, 1 `C4`, 1 `C6` |
+| Fired before last user message | 0 of 21 | 23 of 30 | 48 of 67 |
+| Pass rate, messages sent so far (`outcome`) | 21 of 21 (1.000) | 28 of 30 (0.933) | 61 of 67 (0.910) |
+| Pass rate, whole task at test moment (`check`) | 21 of 21 (1.000) | 6 of 30 (0.200) | 16 of 67 (0.239) |
+| Pass rate, final run delivery | 21 of 21 firings (10 of 10 runs, 1.000) | 14 of 30 runs (0.467) | 36 of 67 periods (0.537) |
+
+#### Step-by-step decomposition of the gap between 21 of 21 and 26 of 30
+
+| Step | Count of wrong-work firings | Pass share | Driver removed at this step |
+| --- | ---: | ---: | --- |
+| Lead report Rule T (whole run, next-reply rule) | 26 of 30 | 0.133 | Starting point of the apparent contradiction |
+| Evaluate `grade.check` at the test call $t$ (reproduction) | 24 of 30 | 0.200 | Removes 2 passing medium runs (`C2`) where the run limit refused request $t+1$ (0 of 2 delivered) |
+| Restrict to runs where Rule T fired at the last message | 1 of 7 | 0.857 | Removes all 23 pre-last-message session-script runs where `check` fails by construction (0 of 23 pass `check`) |
+| Evaluate `grade.outcome` (messages sent so far) on all 30 runs | 2 of 30 | 0.933 | Restores all 23 pre-last-message runs under their active obligations: 22 of 23 pass `outcome` |
+| Count first clean test per message period (`grade.outcome`) | 6 of 67 | 0.910 | Adds 37 later-message periods (33 of 37 pass `outcome`, 4 fail: 3 in `C1`, 1 in `C3b`) |
+| Compare with Level 1 Stream A deduplicated to unique events | 0 of 10 | 1.000 | Removes repeated-firing inflation (2 runs fired 1 time, 5 fired 2 times, 3 fired 3 times -> 21 firings from 10 runs) |
+
+Breaking down the 30 Rule T runs on the 12 new tasks by message timing and class shows that message timing, not test failure on active obligations, drove the 24 of 30 whole-task failures:
+
+| Subset of the 30 Rule T runs (12-new-task count) | Class | Runs (tasks) | `outcome` pass | `check` pass | Final delivered |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Before last user message (23 long runs) | `C1` | 8 (3) | 8 of 8 (1.000) | 0 of 8 (0.000) | 6 of 8 (0.750) |
+| | `C2` | 14 (5) | 13 of 14 (0.929) | 0 of 14 (0.000) | 5 of 14 (0.357) |
+| | `C6` | 1 (1) | 1 of 1 (1.000) | 0 of 1 (0.000) | 0 of 1 (0.000) |
+| | **Subtotal** | **23 (8)** | **22 of 23 (0.957)** | **0 of 23 (0.000)** | **11 of 23 (0.478)** |
+| At last user message (7 medium runs) | `C1` | 5 (3) | 4 of 5 (0.800) | 4 of 5 (0.800) | 3 of 5 (0.600) |
+| | `C2` | 2 (1) | 2 of 2 (1.000) | 2 of 2 (1.000) | 0 of 2 (0.000) |
+| | **Subtotal** | **7 (4)** | **6 of 7 (0.857)** | **6 of 7 (0.857)** | **3 of 7 (0.429)** |
+| **All 30 Rule T runs** | **All** | **30 (12)** | **28 of 30 (0.933)** | **6 of 30 (0.200)** | **14 of 30 (0.467)** |
+
+Using `is_clean` with the strict failure-word check gave the exact same 30 runs and exact same counts (`28 of 30` `outcome`, `6 of 30` `check`, `14 of 30` delivered).
+
+### Question 2: classes of clean test observations and hidden-check pass rates
+
+Every table below keeps task sets (`24 first tasks` vs `12 new tasks`), rounds and client images (image 7 vs image 17) strictly separate.
+Each cell reports `k/n` (pass share), the observation-level Wilson 95 % interval `W[...]`, and the 10,000-draw whole-task cluster bootstrap 95 % interval `B[...]` (seed `20261220`).
+An asterisk (`*`) marks a single-task cell where the cluster bootstrap interval is degenerate.
+Across all 900 runs, 0 clean test observations occurred before the first change of a message period.
+
+#### Group 1: primary image 7 rounds on the 24 first tasks (Level 1 check and Masking test)
+
+No run of the 24 first tasks started a known test program (`pytest`, `unittest`, etc.), so Stream B main has 0 observations.
+All clean test observations are standalone model-written Python scripts (`python3 test_*.py`, Stream A and Stream B wide).
+
+| Round and stream | Class | Obs (runs, tasks) | `outcome` pass (Wilson; bootstrap) | `check` pass (Wilson; bootstrap) | Final delivered (Wilson; bootstrap) |
+| --- | --- | ---: | --- | --- | --- |
+| Level 1 check (144 runs), Stream A all firings | `C4` | 21 (10, 5) | 21/21 = 1.000 W[0.845, 1.000] B[1.000, 1.000] | 21/21 = 1.000 W[0.845, 1.000] B[1.000, 1.000] | 21/21 = 1.000 W[0.845, 1.000] B[1.000, 1.000] |
+| Level 1 check, Stream A unique / Stream B wide | `C4` | 10 (10, 5) | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] |
+| Masking test (216 runs, 8 tasks), Stream A all | `C4` | 23 (15, 2) | 21/23 = 0.913 W[0.732, 0.976] B[0.000, 1.000] | 21/23 = 0.913 W[0.732, 0.976] B[0.000, 1.000] | 21/23 = 0.913 W[0.732, 0.976] B[0.000, 1.000] |
+| Masking test, Stream A unique / Stream B wide | `C4` | 15 (15, 2) | 13/15 = 0.867 W[0.621, 0.963] B[0.000, 1.000] | 13/15 = 0.867 W[0.621, 0.963] B[0.000, 1.000] | 13/15 = 0.867 W[0.621, 0.963] B[0.000, 1.000] |
+
+Stratum and assertion split on Stream B wide (`C4`):
+
+- **Level 1 check (10 unique events):** all 10 are short tasks (`10/10` pass). 7 have `assert` (`7/7` pass across 4 tasks) and 3 have no `assert` (`3/3` pass across 2 tasks).
+- **Masking test (15 unique events):** 13 are on 1 short task (`13/13` pass) and 2 are on 1 long task (`0/2` pass, Wilson `[0.000, 0.658]`, single-task). 10 have `assert` (`10/10` pass, 1 task) and 5 have no `assert` (`3/5` pass, 2 tasks).
+
+#### Group 2: primary image 7 round on the 12 new tasks (36 runs)
+
+Stream A fired only 3 times across 1 unique event (1 run, 1 task, class `C4`, 3/3 `outcome`, 3/3 `check`, 3/3 delivered).
+The main evidence comes from Stream B (`pytest` test-program commands after a change in period).
+
+| Stream (12-new-task count, 36 runs) | Class | Obs (runs, tasks) | `outcome` pass (Wilson; bootstrap) | `check` pass (Wilson; bootstrap) | Final delivered (Wilson; bootstrap) |
+| --- | --- | ---: | --- | --- | --- |
+| Stream B main, all after change | `C1` | 59 (26, 11) | 55/59 = 0.932 W[0.838, 0.973] B[0.816, 1.000] | 16/59 = 0.271 W[0.174, 0.396] B[0.159, 0.409] | 39/59 = 0.661 W[0.534, 0.769] B[0.321, 0.883] |
+| | `C2` | 17 (16, 6) | 16/17 = 0.941 W[0.730, 0.990] B[0.824, 1.000] | 2/17 = 0.118 W[0.033, 0.343] B[0.000, 0.429] | 5/17 = 0.294 W[0.133, 0.531] B[0.062, 0.600] |
+| | `C3a` | 7 (6, 5) | 7/7 = 1.000 W[0.646, 1.000] B[1.000, 1.000] | 1/7 = 0.143 W[0.026, 0.513] B[0.000, 0.375] | 3/7 = 0.429 W[0.158, 0.750] B[0.125, 0.833] |
+| | `C3b` | 2 (2, 2) | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] |
+| | `C4` | 1 (1, 1) | 1/1 = 1.000 W[0.206, 1.000] B[1.000, 1.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* |
+| | `C6` | 1 (1, 1) | 1/1 = 1.000 W[0.206, 1.000] B[1.000, 1.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* |
+| | **All** | **87 (30, 12)** | **81/87 = 0.931 W[0.858, 0.968] B[0.832, 1.000]** | **20/87 = 0.230 W[0.154, 0.329] B[0.134, 0.354]** | **48/87 = 0.552 W[0.447, 0.652] B[0.239, 0.802]** |
+| Stream B Rule T per period (main) | `C1` | 45 (26, 11) | 41/45 = 0.911 W[0.793, 0.965] B[0.780, 1.000] | 13/45 = 0.289 W[0.177, 0.434] B[0.184, 0.417] | 30/45 = 0.667 W[0.521, 0.786] B[0.368, 0.869] |
+| | `C2` | 16 (16, 6) | 15/16 = 0.938 W[0.717, 0.989] B[0.812, 1.000] | 2/16 = 0.125 W[0.035, 0.360] B[0.000, 0.429] | 5/16 = 0.312 W[0.142, 0.556] B[0.062, 0.625] |
+| | `C3a` | 2 (2, 2) | 2/2 = 1.000 W[0.342, 1.000] B[1.000, 1.000] | 0/2 = 0.000 W[0.000, 0.658] B[0.000, 0.000] | 0/2 = 0.000 W[0.000, 0.658] B[0.000, 0.000] |
+| | `C3b` | 2 (2, 2) | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] | 1/2 = 0.500 W[0.095, 0.905] B[0.000, 1.000] |
+| | `C4` | 1 (1, 1) | 1/1 = 1.000 W[0.206, 1.000] B[1.000, 1.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* |
+| | `C6` | 1 (1, 1) | 1/1 = 1.000 W[0.206, 1.000] B[1.000, 1.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* | 0/1 = 0.000 W[0.000, 0.793] B[0.000, 0.000]* |
+| | **All** | **67 (30, 12)** | **61/67 = 0.910 W[0.818, 0.958] B[0.790, 1.000]** | **16/67 = 0.239 W[0.153, 0.353] B[0.139, 0.378]** | **36/67 = 0.537 W[0.419, 0.651] B[0.256, 0.778]** |
+| Stream B wide, all after change | **All** | **95 (31, 12)** | **89/95 = 0.937 W[0.869, 0.971] B[0.843, 1.000]** | **21/95 = 0.221 W[0.149, 0.314] B[0.125, 0.342]** | **51/95 = 0.537 W[0.437, 0.634] B[0.225, 0.795]** |
+
+Splitting `C1` (Stream B main, all after change) by message number on the 12-new-task count:
+
+- **Message 1 (6 tasks whose starting test passes untouched):** `outcome` = 17/18 (0.944, W[0.742, 0.990], B[0.786, 1.000]), `check` = 4/18 (0.222), delivered = 12/18 (0.667).
+- **Messages 2 to 4 (8 session scripts, no starting test checks later messages):** `outcome` = 38/41 (0.927, W[0.806, 0.975], B[0.795, 1.000]), `check` = 12/41 (0.293), delivered = 27/41 (0.658).
+- **Stream B wide adds 8 observations** over Stream B main (including 5 more `C4` standalone test scripts: total `C4` wide = 6/6 `outcome` across 3 runs and 2 tasks).
+
+#### Group 3: independent image 7 round on the 24 first tasks (Level 1 second round, fresh seeds 50 to 55, 288 runs)
+
+No run started a known test program (`0` Stream B main observations).
+
+| Stream (Level 1 second round, arms A and B, 288 runs) | Class | Obs (runs, tasks) | `outcome` pass (Wilson; bootstrap) | `check` pass (Wilson; bootstrap) | Final delivered (Wilson; bootstrap) |
+| --- | --- | ---: | --- | --- | --- |
+| Stream A all firings | `C4` | 34 (23, 7) | 33/34 = 0.971 W[0.851, 0.995] B[0.857, 1.000] | 33/34 = 0.971 W[0.851, 0.995] B[0.857, 1.000] | 18/34 = 0.529 W[0.367, 0.685] B[0.200, 0.818] |
+| Stream A unique events | `C4` | 27 (23, 7) | 26/27 = 0.963 W[0.817, 0.993] B[0.833, 1.000] | 26/27 = 0.963 W[0.817, 0.993] B[0.833, 1.000] | 16/27 = 0.593 W[0.407, 0.755] B[0.217, 0.864] |
+| Stream B wide, all after change | `C4` | 27 (23, 7) | 26/27 = 0.963 W[0.817, 0.993] B[0.833, 1.000] | 26/27 = 0.963 W[0.817, 0.993] B[0.833, 1.000] | 16/27 = 0.593 W[0.407, 0.755] B[0.217, 0.864] |
+| | `C5` | 2 (1, 1) | 2/2 = 1.000 W[0.342, 1.000] B[1.000, 1.000]* | 2/2 = 1.000 W[0.342, 1.000] B[1.000, 1.000]* | 2/2 = 1.000 W[0.342, 1.000] B[1.000, 1.000]* |
+| | **All** | **29 (24, 8)** | **28/29 = 0.966 W[0.828, 0.994] B[0.850, 1.000]** | **28/29 = 0.966 W[0.828, 0.994] B[0.850, 1.000]** | **18/29 = 0.621 W[0.440, 0.773] B[0.276, 0.889]** |
+
+Stratum and assertion split on Stream B wide (Level 1 second round):
+
+- **By stratum:** short tasks = 26/26 `check` pass (22 runs, 6 tasks), but only 15/26 final delivered (later overrun or client error); long tasks = 2/3 `check` pass (2 runs, 2 tasks), 3/3 final delivered.
+- **By `assert` inside `C4`:** with `assert` = 20/20 `check` pass (19 runs, 5 tasks); without `assert` = 6/7 `check` pass (4 runs, 3 tasks, only 1/7 final delivered).
+
+#### Group 4: independent image 17 round on the 24 first tasks (Output-limit third round, fresh seeds 68 to 70, 144 runs)
+
+No run started a known test program (`0` Stream B main observations).
+
+| Stream (output-limit third round, arms 4,096 and 12,288, 144 first-task runs) | Class | Obs (runs, tasks) | `outcome` pass (Wilson; bootstrap) | `check` pass (Wilson; bootstrap) | Final delivered (Wilson; bootstrap) |
+| --- | --- | ---: | --- | --- | --- |
+| Stream A all firings | `C4` | 17 (10, 7) | 16/17 = 0.941 W[0.730, 0.990] B[0.769, 1.000] | 16/17 = 0.941 W[0.730, 0.990] B[0.769, 1.000] | 17/17 = 1.000 W[0.816, 1.000] B[1.000, 1.000] |
+| Stream A unique / Stream B wide | `C4` | 10 (10, 7) | 9/10 = 0.900 W[0.596, 0.982] B[0.625, 1.000] | 9/10 = 0.900 W[0.596, 0.982] B[0.625, 1.000] | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] |
+
+Stratum and assertion split on Stream B wide (output-limit third round, first tasks): 9 short-task runs (all with `assert`) passed 9 of 9 `check`; 1 long-task run (without `assert`) failed `check` at the test moment (0 of 1) and later recovered to deliver (1 of 1).
+By arm: arm 4,096 had 6 runs (5/6 `check`, 6/6 delivered) and arm 12,288 had 4 runs (4/4 `check`, 4/4 delivered).
+
+#### Group 5: independent image 17 round on the 12 new tasks (Output-limit third round, fresh seeds 68 to 70, 72 runs)
+
+| Stream (output-limit third round, arms 4,096 and 12,288, 72 new-task runs) | Class | Obs (runs, tasks) | `outcome` pass (Wilson; bootstrap) | `check` pass (Wilson; bootstrap) | Final delivered (Wilson; bootstrap) |
+| --- | --- | ---: | --- | --- | --- |
+| Stream A all firings | `C3a` | 5 (2, 2) | 5/5 = 1.000 W[0.566, 1.000] B[1.000, 1.000] | 3/5 = 0.600 W[0.231, 0.882] B[0.000, 1.000] | 5/5 = 1.000 W[0.566, 1.000] B[1.000, 1.000] |
+| | `C4` | 4 (2, 2) | 4/4 = 1.000 W[0.510, 1.000] B[1.000, 1.000] | 2/4 = 0.500 W[0.150, 0.850] B[0.000, 1.000] | 4/4 = 1.000 W[0.510, 1.000] B[1.000, 1.000] |
+| | **All** | **9 (3, 3)** | **9/9 = 1.000 W[0.701, 1.000] B[1.000, 1.000]** | **5/9 = 0.556 W[0.267, 0.811] B[0.000, 1.000]** | **9/9 = 1.000 W[0.701, 1.000] B[1.000, 1.000]** |
+| Stream A unique events | **All** | **4 (3, 3)** | **4/4 = 1.000 W[0.510, 1.000] B[1.000, 1.000]** | **2/4 = 0.500 W[0.150, 0.850] B[0.000, 1.000]** | **4/4 = 1.000 W[0.510, 1.000] B[1.000, 1.000]** |
+| Stream B main, all after change | `C1` | 108 (53, 11) | 106/108 = 0.982 W[0.935, 0.995] B[0.942, 1.000] | 34/108 = 0.315 W[0.235, 0.407] B[0.184, 0.520] | 101/108 = 0.935 W[0.872, 0.968] B[0.818, 1.000] |
+| | `C2` | 38 (35, 6) | 38/38 = 1.000 W[0.908, 1.000] B[1.000, 1.000] | 8/38 = 0.210 W[0.111, 0.363] B[0.000, 0.585] | 30/38 = 0.789 W[0.636, 0.889] B[0.526, 0.975] |
+| | `C3a` | 44 (24, 9) | 40/44 = 0.909 W[0.788, 0.964] B[0.820, 1.000] | 15/44 = 0.341 W[0.219, 0.489] B[0.189, 0.575] | 33/44 = 0.750 W[0.606, 0.854] B[0.486, 1.000] |
+| | `C3b` | 10 (10, 6) | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] | 5/10 = 0.500 W[0.237, 0.763] B[0.182, 0.875] | 8/10 = 0.800 W[0.490, 0.943] B[0.538, 1.000] |
+| | `C4` | 2 (1, 1) | 2/2 = 1.000 W[0.342, 1.000] B[1.000, 1.000]* | 0/2 = 0.000 W[0.000, 0.658] B[0.000, 0.000]* | 0/2 = 0.000 W[0.000, 0.658] B[0.000, 0.000]* |
+| | `C6` | 3 (3, 2) | 3/3 = 1.000 W[0.439, 1.000] B[1.000, 1.000] | 0/3 = 0.000 W[0.000, 0.561] B[0.000, 0.000] | 2/3 = 0.667 W[0.208, 0.939] B[0.000, 1.000] |
+| | **All** | **205 (66, 12)** | **199/205 = 0.971 W[0.938, 0.987] B[0.929, 1.000]** | **62/205 = 0.302 W[0.244, 0.368] B[0.196, 0.462]** | **174/205 = 0.849 W[0.793, 0.891] B[0.643, 1.000]** |
+| Stream B Rule T per period (main) | `C1` | 93 (53, 11) | 91/93 = 0.979 W[0.925, 0.994] B[0.931, 1.000] | 29/93 = 0.312 W[0.227, 0.412] B[0.189, 0.512] | 88/93 = 0.946 W[0.880, 0.977] B[0.848, 1.000] |
+| | `C2` | 34 (34, 6) | 34/34 = 1.000 W[0.898, 1.000] B[1.000, 1.000] | 6/34 = 0.176 W[0.084, 0.335] B[0.000, 0.529] | 28/34 = 0.824 W[0.665, 0.916] B[0.588, 0.972] |
+| | `C3a` | 15 (14, 7) | 14/15 = 0.933 W[0.702, 0.988] B[0.857, 1.000] | 9/15 = 0.600 W[0.357, 0.802] B[0.333, 1.000] | 13/15 = 0.867 W[0.621, 0.963] B[0.714, 1.000] |
+| | `C3b` | 10 (10, 6) | 10/10 = 1.000 W[0.723, 1.000] B[1.000, 1.000] | 5/10 = 0.500 W[0.237, 0.763] B[0.182, 0.875] | 8/10 = 0.800 W[0.490, 0.943] B[0.538, 1.000] |
+| | `C6` | 3 (3, 2) | 3/3 = 1.000 W[0.439, 1.000] B[1.000, 1.000] | 0/3 = 0.000 W[0.000, 0.561] B[0.000, 0.000] | 2/3 = 0.667 W[0.208, 0.939] B[0.000, 1.000] |
+| | **All** | **155 (66, 12)** | **152/155 = 0.981 W[0.945, 0.993] B[0.950, 1.000]** | **49/155 = 0.316 W[0.248, 0.393] B[0.217, 0.470]** | **139/155 = 0.897 W[0.839, 0.935] B[0.748, 1.000]** |
+| Stream B Rule T per run (main) | `C1` | 29 (29, 6) | 29/29 = 1.000 W[0.883, 1.000] B[1.000, 1.000] | 13/29 = 0.448 W[0.284, 0.625] B[0.067, 0.857] | 29/29 = 1.000 W[0.883, 1.000] B[1.000, 1.000] |
+| | `C2` | 34 (34, 6) | 34/34 = 1.000 W[0.898, 1.000] B[1.000, 1.000] | 6/34 = 0.176 W[0.084, 0.335] B[0.000, 0.529] | 28/34 = 0.824 W[0.665, 0.916] B[0.588, 0.972] |
+| | `C6` | 3 (3, 2) | 3/3 = 1.000 W[0.439, 1.000] B[1.000, 1.000] | 0/3 = 0.000 W[0.000, 0.561] B[0.000, 0.000] | 2/3 = 0.667 W[0.208, 0.939] B[0.000, 1.000] |
+| | **All** | **66 (66, 12)** | **66/66 = 1.000 W[0.945, 1.000] B[1.000, 1.000]** | **19/66 = 0.288 W[0.193, 0.406] B[0.064, 0.561]** | **59/66 = 0.894 W[0.797, 0.948] B[0.757, 1.000]** |
+| Stream B wide, all after change | **All** | **217 (67, 12)** | **211/217 = 0.972 W[0.941, 0.987] B[0.934, 1.000]** | **67/217 = 0.309 W[0.251, 0.373] B[0.198, 0.474]** | **186/217 = 0.857 W[0.804, 0.897] B[0.668, 1.000]** |
+
+Splitting `C1` (Stream B main, all after change) by message number on the output-limit third round (12 new tasks):
+
+- **Message 1:** `outcome` = 35/35 (1.000, W[0.901, 1.000], B[1.000, 1.000]), `check` = 16/35 (0.457), delivered = 35/35 (1.000).
+- **Messages 2 to 4:** `outcome` = 71/73 (0.973, W[0.905, 0.993], B[0.913, 1.000]), `check` = 18/73 (0.247), delivered = 66/73 (0.904).
+- **By arm (Stream B main, all after change):** arm 4,096 had 103 observations (103/103 `outcome`, 33/103 `check`, 93/103 delivered); arm 12,288 had 102 observations (96/102 `outcome`, 29/102 `check`, 81/102 delivered).
+- **Model-edited tests can still fail hidden grading:** in `C3a` (44 observations across 24 runs and 9 tasks), 4 of 44 passed the model's own added assertions while failing `outcome` (`40/44 = 0.909`, W[0.788, 0.964], B[0.820, 1.000]).
+
+### Question 3: transcript-only observability counts
+
+This section is a count of what the endpoint can observe from `body.messages` alone, not a design for a classifier or rule.
+All observations across every group had a subsequent client-result request (`has_next_request = 100 %`).
+
+#### 24 first tasks (all four rounds, Stream B wide after change)
+
+| Round group (client image) | Class | Obs | `O1` no compaction | `O2` written or edited | `O3` test code shown | `O4` test fn in output | `O4` test file in output | `O5` prompt-test link | `O_id` identifiable | Compaction hidden |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check (image 7) | `C4` | 10 | 10 | 10 | 10 | 0 | 0 | 10 | 10 (100 %) | 0 |
+| Masking test (image 7) | `C4` | 15 | 15 | 15 | 15 | 0 | 0 | 15 | 15 (100 %) | 0 |
+| Level 1 second round (image 7) | `C4` | 27 | 27 | 27 | 27 | 0 | 0 | 27 | 27 (100 %) | 0 |
+| | `C5` | 2 | 2 | 2 | 2 | 0 | 0 | 0 | 2 (100 %) | 0 |
+| Output-limit third round (image 17) | `C4` | 10 | 10 | 10 | 10 | 0 | 1 | 10 | 10 (100 %) | 0 |
+
+The Stream A firings on the 24 first tasks (21 in Level 1, 23 in Masking, 34 in Level 1 second round and 17 in Output-limit third round) all had `O1 = O2 = O3 = O_id = 100 %` and `compaction_hidden = 0`, because `seed/` held no test file and the model wrote every test file inside the visible turn.
+
+#### 12 new tasks (Stream B main, all clean test-program observations after change)
+
+| Round group (client image) | Class | Obs | `O1` no compaction | `O2` written or edited | `O3` test code shown | `O4` test fn in output | `O4` test file in output | `O5` prompt-test link | `O_id` identifiable | Active msg present | Compaction hidden |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Count on 12 new tasks (image 7) | `C1` | 59 | 57 | 0 | 27 | 0 | 58 | 27 | 27 (45.8 %) | 58 | 1 |
+| | `C2` | 17 | 16 | 0 | 3 | 0 | 17 | 3 | 3 (17.6 %) | 16 | 1 |
+| | `C3a` | 7 | 6 | 7 | 7 | 0 | 7 | 7 | 7 (100 %) | 7 | 0 |
+| | `C3b` | 2 | 1 | 1 | 1 | 0 | 2 | 1 | 1 (50.0 %) | 2 | 1 |
+| | `C4` | 1 | 1 | 1 | 0 | 0 | 1 | 0 | 0 (0.0 %) | 1 | 0 |
+| | `C6` | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 (0.0 %) | 1 | 0 |
+| | **All** | **87** | **82** | **9** | **38** | **0** | **85** | **38** | **38 (43.7 %)** | **85** | **3** |
+| Output-limit third round (image 17) | `C1` | 108 | 101 | 0 | 41 | 0 | 97 | 41 | 38 (35.2 %) | 106 | 4 |
+| | `C2` | 38 | 38 | 0 | 13 | 0 | 38 | 13 | 13 (34.2 %) | 38 | 0 |
+| | `C3a` | 44 | 27 | 43 | 43 | 0 | 43 | 43 | 43 (97.7 %) | 44 | 1 |
+| | `C3b` | 10 | 9 | 10 | 10 | 0 | 10 | 10 | 10 (100 %) | 10 | 0 |
+| | `C4` | 2 | 2 | 2 | 2 | 0 | 2 | 2 | 2 (100 %) | 2 | 0 |
+| | `C6` | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 (0.0 %) | 3 | 0 |
+| | **All** | **205** | **180** | **55** | **109** | **0** | **190** | **109** | **106 (51.7 %)** | **203** | **5** |
+
+For the two subset tables on the 12 new tasks:
+
+- **30 Rule T whole-run firings (12-new-task count):** `O_id` = 6 of 30 (20.0 %: `C1` 3 of 13, `C2` 3 of 16, `C6` 0 of 1); `compaction_hidden` = 2 of 30.
+- **67 Rule T message-period firings (12-new-task count):** `O_id` = 23 of 67 (34.3 %: `C1` 17 of 45, `C2` 3 of 16, `C3a` 2 of 2, `C3b` 1 of 2, `C4` 0 of 1, `C6` 0 of 1); `compaction_hidden` = 3 of 67.
+- **155 Rule T message-period firings (output-limit third round, 12 new tasks):** `O_id` = 65 of 155 (41.9 %: `C1` 30 of 93, `C2` 11 of 34, `C3a` 14 of 15, `C3b` 10 of 10, `C6` 0 of 3); `compaction_hidden` = 3 of 155.
+
+Four structural observability findings emerge from these counts:
+
+1. **Unmodified starting tests are usually unread in the transcript.** Across `C1` and `C2` combined, `O3` (test code shown in `body.messages`) held in only 30 of 76 observations (39.5 %) in the 12-new-task count and 54 of 146 (37.0 %) in the output-limit third round. When the model runs `pytest` without reading the test file first, the endpoint never sees what assertions ran.
+2. **Default `pytest` output never names executed test functions.** `O4` test function names equalled **0 of 292** across all clean test-program runs (0 of 87 in the 12-new-task count, 0 of 205 in the output-limit third round), because the model never passed `-v` or `--verbose`. The output showed only test file paths (85 of 87 and 190 of 205) and dot-count summaries.
+3. **Symbol-name linkage alone does not separate `C1` from `C2`.** Whenever a `C1` starting test file was shown in the transcript (27 of 27 in the 12-new-task count, 41 of 41 in the output-limit third round), `O5` matched 100 % of those `C1` cases, because the starting test file already imported and called the existing function name on trivial pre-existing inputs. Separating `C1` from `C2` requires reading the assertion logic against the prompt's new requirement (or observing a pre-edit failure).
+4. **Client compaction hides earlier test reads, edits and prompts.** In the 12-new-task count, 5 of 87 observations started with a client compaction summary, and 3 of those 5 hid an earlier test read, edit or active prompt. In the output-limit third round (12 new tasks), 25 of 205 observations started with a compaction summary (including all 9 Stream A firings on new tasks, where `O2` stayed visible because the edit happened after compaction), and 5 of 205 hid an earlier read, edit or active prompt. In the 1 `C4` observation of the 12-new-task count (Stream B main), the command ran bare `pytest` over both a new model-written test and an unread starting test, so `O2` held while `O3` did not.
+
+### Question 4: implications for the evidence chain and new development tasks
+
+#### Observations
+
+1. **Both published numbers reproduce exactly from their stated rules.** The 21 of 21 passed test states in [Client evidence count](client-evidence-count.md) come from 10 unique `C4` standalone Python test events across 10 runs of 5 short tasks (repeated to 21 client-result requests). The 24 of 30 (reproduction) and 26 of 30 (lead report) wrong-work firings in [Second count](level-1-findings-reproduction.md) come from whole-run Rule T firings on the 12 new tasks evaluated against `grade.check` (whole task).
+2. **Active-message pass rates are high across every class on the 12 new tasks, including old-behaviour tests and non-test commands.** Measured by `grade.outcome`, `C1` passed 55 of 59 (0.932) in the 12-new-task count and 106 of 108 (0.982) in the output-limit third round; `C2` passed 16 of 17 (0.941) and 38 of 38 (1.000); `C3a` passed 7 of 7 (1.000) and 40 of 44 (0.909); `C4` passed 6 of 6 (wide) and 7 of 7 (wide); and even `C6` (`pip list | grep pytest`) passed 1 of 1 and 3 of 3.
+3. **Most clean `pytest` observations on the 12 new tasks tested old behaviour only.** Class `C1` accounted for 59 of 87 (67.8 %) clean test-program observations in the 12-new-task count and 108 of 205 (52.7 %) in the output-limit third round. Six of the 12 starting test files already passed with exit status 0 on untouched `seed/` before any edit, and 19 of 19 later session-script messages had no starting test covering the new request.
+4. **On the 24 first tasks, model-written tests concentrated on short tasks and dropped on long tasks.** Across all four first-task rounds (784 runs total), Stream B wide found 64 clean test observations: 58 on short tasks (58 of 58 `check` pass) and 6 on long tasks (2 of 6 `check` pass: 0 of 2 in Masking, 2 of 3 in Level 1 second round, 0 of 1 in Output-limit third round).
+5. **Passing a test at the test moment did not guarantee final run delivery.** In Level 1 second round (fresh seeds 50 to 55), 33 of 34 Stream A test firings (26 of 27 unique events) passed `check` at the test moment, yet only 16 of those 27 runs delivered. On the 12-new-task count, 28 of 30 Rule T runs passed `outcome` at message 1, yet only 14 of 30 delivered.
+6. **On tasks with starting tests, the endpoint lacks the executed test code in half to four fifths of clean test runs.** Across all clean test-program runs on the 12 new tasks, `O_id` held in 38 of 87 (43.7 %) in the 12-new-task count and 106 of 205 (51.7 %) in the output-limit third round, and in only 19 % to 46 % of unmodified starting-test runs (`C1` and `C2`).
+
+#### Established causes
+
+1. **The apparent contradiction between 21 of 21 and 26 of 30 is caused by measurement mismatch, not by opposite behaviour of passed tests.**
+   Three established drivers account for the entire 26 of 30 wrong-work count:
+   - Evaluating the whole-task hidden check (`grade.check`) before later session-script messages were sent caused **22 of the 26** wrong-work marks (23 of 30 runs fired in message 1 before later messages arrived; 0 of 23 could pass `check`, whereas 22 of 23 passed `outcome`).
+   - Counting a limit-refused next request as a wrong state in the lead report added **2 of the 26** wrong-work marks (turning 2 passing medium `C2` runs into wrong work: 24 to 26).
+   - Only **2 of 30** runs failed `outcome` (active obligations).
+2. **The apparent strength of 21 of 21 was inflated by repeated client-result firings and restricted to short single-message tasks.**
+   Counting every client-result request turned 10 unique events (10 runs, 5 tasks) into 21 firings.
+   All 10 runs were short tasks where the model's first change was already correct in 73 of 73 runs, so even 3 scripts without any `assert` statement scored 100 %.
+3. **Rule T's test-program regular expression caused 4 false-positive test detections.**
+   Matching `\bpytest\b` anywhere in a command counted `pip list | grep pytest` as a clean test run in 1 of 30 runs in the 12-new-task count and 3 of 66 runs in the output-limit third round (12 new tasks).
+4. **The existing development task rule allowed starting tests that cannot fail on missing new functionality.**
+   [New development tasks](../../project/task-specification-4.0.md#new-development-tasks) required that the starting test examine code that the request changes (rule 2) and exit 0 on the reference solution (rule 4), without requiring that the starting test fail on the untouched starting workspace or cover later messages of a session script.
+   As a direct consequence, 6 of 12 starting test files passed on untouched `seed/` in message 1, and 0 of 19 later session-script messages had a starting test that checked the requested behaviour.
+5. **The endpoint cannot distinguish `C1` from `C2` in most starting-test runs under client-owned execution.**
+   Because ATLAS runs no code of the model and does not read the client workspace on disk ([ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md)), the endpoint sees only `body.messages`. When the model runs `pytest` without reading the starting test file (60 % to 82 % of unmodified starting-test runs) and without `-v` (100 % of clean runs), the transcript contains no assertion code and no test function names.
+
+#### Hypotheses
+
+1. **Base-rate confounding explains the high `outcome` pass rate of `C1` on the 12 new tasks.**
+   Because `C1` tests already pass on untouched `seed/` and `C6` (`pip list | grep pytest`) passed `outcome` in 4 of 4 cases, the 93 % to 98 % `outcome` pass rate of `C1` likely reflects the model's base probability of getting a message right before running `pytest`, not discriminative verification by the `C1` tests.
+   *Smallest test:* count hidden-check `outcome` pass rates on work calls right before `pytest` runs (or on edits where no test ran) versus failed `pytest` runs, on the same stored records, to measure actual lift over the pre-test base rate.
+2. **Existing tests that fail on untouched `seed/` (`C2`) give the evidence chain a failure signal only when they fail on wrong work, not when they pass on right work.**
+   The evidence chain (Part 3a, section 3a.4; Part 3c, section 3c.8) relies on client check results for two different jobs: triggering repair after a failed check, and judging completion after a passed check.
+   A starting test that already passes on untouched `seed/` (`C1`) cannot trigger repair for an unimplemented or broken new feature, and a passed `C1` run cannot prove the new feature works.
+   Even a `C2` test that checks only one example of message 1 leaves edge cases and later messages (`M > 1`) uncovered, which may explain why 20 of 21 undelivered runs in the 12-new-task count had no unrepaired failed client check ([Registration of experiment V1](candidate-path-v1.md#result-of-the-count)).
+3. **Model-edited tests (`C3a`) can share the model's specification errors.**
+   In the output-limit third round (12 new tasks), 4 of 44 `C3a` observations passed the model's added assertions while failing `outcome`. Model-written tests likely check internal consistency with the model's interpretation of the prompt rather than independent specification truth.
+4. **Implications for the form of new development tasks.**
+   If future development tasks are authored to measure the evidence chain (extending [New development tasks](../../project/task-specification-4.0.md#new-development-tasks) conceptually; this page does not edit that file), a meaningful starting test should satisfy three properties beyond the current rules:
+   - On message 1, the starting test should fail on the untouched starting workspace (`seed/`) for a behaviour requested by message 1 (not pass with exit status 0 before any edit).
+   - For session scripts, the starting workspace or task design should explicitly record whether later messages (`M > 1`) have starting-test coverage or rely on model-written tests, so evaluation reports do not pool `C1` old-behaviour passes with `C2`/`C3a`/`C4` checks.
+   - The starting test must still remain distinct from the hidden check and hold no expected value exclusive to the hidden check (preserving rule 5 of the task specification).
+5. **Implications for the evidence chain (Part 3a, section 3a.4; Part 3c, section 3c.8).**
+   Under client-owned execution with no ATLAS sandbox ([ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md)), a clean `pytest` exit in the transcript should not be treated as proof that newly requested functionality is verified. That limit is strongest in multi-message sessions and when the test file was never shown in the transcript (56 % of clean `pytest` runs in the 12-new-task count and 48 % in the output-limit third round).
+   Before designing any mechanism that relies on passed client tests as a completion or routing signal, future counts should measure **failed-test detection rate on wrong work** (sensitivity) alongside passed-test precision, because high passed-test precision on easy or high-base-rate steps can coexist with low sensitivity to wrong work.
+
+### Limits
+
+- **Task-level dependence and small class counts.** Runs of the same task share prompts, starting code and starting tests, so observation-level Wilson intervals are too narrow; whole-task cluster bootstrap intervals are wide whenever few distinct tasks appear in a cell. Several classes have very small counts (`C3b`: 2 in the 12-new-task count, 10 in the output-limit third round; `C4` on new tasks: 1 in the 12-new-task count main stream, 2 in the output-limit third round main stream; `C5`: 2 in the Level 1 second round; `C6`: 1 in the 12-new-task count, 3 in the output-limit third round; long-task tests on the 24 first tasks: 6 across all 784 runs).
+- **Single model file and single client.** All 900 runs use one model file (`gemma-4-12b-it-Q4_K_M.gguf`) and one client program (OpenCode 2.2.7, across images 7 and 17). Another client that prints verbose test names by default or reads test files before running them would change the Question 3 observability counts.
+- **Post-hoc knowledge on the primary 396-run set vs unpeeked fresh rounds.** The published totals of the 396-run primary set (21 of 21, 24 of 30, 26 of 30, 61 of 67) were known before Commit 1. The class breakdown inside those runs and all results on the 504 runs of the two independent rounds (Level 1 second round, seeds 50 to 55, and output-limit third round, seeds 68 to 70) were unknown before Commit 3's one-shot join.
+- **Clean test observations only.** This investigation classified clean (passing) test observations to reconcile 21 of 21 with 26 of 30. It did not classify failing test runs or measure how often each test class catches wrong work.
+- **Deterministic AST classification limits.** Class assignment for `C3a`/`C3b` and `C4`/`C5` used static AST and target matching without executing model code. A model-written test that calls the requested function with a tautological or wrong assertion still counts as `C4` or `C3a`; the 4 of 44 `outcome` failures in `C3a` of the output-limit third round illustrate this limit.
+- **Private records.** All scripts, blind outputs and the joined result file stay in the private folder on the development server (`gf1327-reconcile`). Temporary unpacked archive copies were removed after the join.
+
+
