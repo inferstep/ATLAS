@@ -11,8 +11,10 @@ Resolution order (first hit wins):
   2. service-token in the key folder of the host: ATLAS_SECRETS_DIR,
      or <repo root>/secrets (compose.key_folder)
 
-Absent/unreadable file => "" => auth disabled (services accept
-unauthenticated requests; `atlas doctor` warns). The token value is
+Absent/unreadable file => "" => no internal-auth header is sent
+(services accept unauthenticated internal requests when the file is
+absent; `atlas doctor` checks the client key and does not warn when
+the service token is absent). The token value is
 never logged, never placed in argv, never written to .env, and never
 included in diagnostics.
 """
