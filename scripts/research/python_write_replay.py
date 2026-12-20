@@ -49,7 +49,13 @@ INVALID_CALL = "invalid call"
 UNKNOWN_TOOL = "unknown tool"
 INVALID_FORM = "invalid form"
 REPLAY_ROWS = "replay rows"  # the name of the rows file in an error message
-ARMS = {CONTROL: {}, "replacement-file": {}, "newest-file": {}, "temperature-0": {"temperature": 0}}  # fields added to the request
+ARMS = {
+    CONTROL: {},
+    "replacement-file": {},
+    "newest-file": {},
+    "precision-file": {},
+    "temperature-0": {"temperature": 0},
+}  # fields added to the request
 
 
 def python_writes(reply):
