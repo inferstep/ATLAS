@@ -70,6 +70,7 @@ separately.
 | [0021](0021-a-client-is-a-data-file.md) | A client is a data file | Accepted |
 | [0022](0022-the-public-interface.md) | The public interface: the routes, the API key and the commands | Accepted |
 | [0023](0023-interfaces-are-optional-clients.md) | The interfaces are optional clients of the endpoint | Accepted |
-| [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted, revised 2026-12 |
+| [0024](0024-a-mechanism-needs-a-measured-gain.md) | A mechanism enters only with a measured gain | Accepted, revised 2026-12, narrowed by 0027 |
 | [0025](0025-the-proxy-checks-tool-arguments-with-jsonschema.md) | The proxy checks tool arguments with santhosh-tekuri/jsonschema | Accepted |
 | [0026](0026-atlas-runs-no-code-of-the-model.md) | ATLAS runs no code of the model | Accepted, revised 2026-12 |
+| [0027](0027-prospective-mechanism-elimination-rules.md) | Prospective mechanism elimination and integrated testing rules | Accepted |

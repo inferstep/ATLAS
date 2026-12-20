@@ -1,6 +1,6 @@
 # ADR 0024: A mechanism enters only with a measured gain
 
-Status: Accepted 2026-12, revised 2026-12. RFC: #1231
+Status: Accepted 2026-12, revised 2026-12, narrowed by 0027 (2026-12). RFC: #1231
 
 ## Context
 Release 3.x holds mechanisms that no run measured alone.
@@ -11,6 +11,13 @@ Release 3.x holds mechanisms that no run measured alone.
 - No measurement shows today that ATLAS improves a small model. The gain is a goal, not a result.
 
 ## Decision
+*Prospective note (2026-12):* For tests registered after
+[ADR 0027](0027-prospective-mechanism-elimination-rules.md) merges on `dev`, ADR 0027 narrows this
+record prospectively. Under ADR 0027, `No difference` keeps a mechanism off and eligible for an
+integrated test, removal requires measured Harm or exclusion of both smallest useful gains, a proxy
+number stops a mechanism only by a rule that could also admit it, and a separate work item measures
+the chance rate. Earlier registrations keep their registered rules and consequences.
+
 **The entry rule for research.** A research idea enters the endpoint only through these four steps:
 
 1. An experiment with a decision rule that was written before the run.
