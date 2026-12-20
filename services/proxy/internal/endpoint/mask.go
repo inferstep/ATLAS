@@ -30,17 +30,21 @@ type maskReport struct {
 	removed  int // Lines removed from the middle of one result.
 }
 
-// engineBody returns the body for the engine. It is the original body unless the agent slot rule or masking applies.
+// engineBody returns the body for the engine. It is the original body unless the agent slot rule,
+// cut reasoning return or masking applies.
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 // When the engine is unavailable during a count, engineBody returns the original body and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	body = h.agentSlot(fields, body)
+	base := body
+	body, cut := h.withCutReasoning(fields.Messages, body)
 	compaction := h.compaction(fields.Messages)
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
+		h.logCutReasoning(id, cut)
 		return body, true
 	}
 	started := time.Now()
-	sent, report := h.mask(ctx, fields.Messages, body)
+	sent, report := h.maskWithCutReasoning(ctx, id, fields.Messages, base, body, cut)
 	h.Logger.Info("chat request", "request_id", id, "stage", "mask", "duration_ms", time.Since(started).Milliseconds(),
 		"outcome", report.outcome, "compaction", compaction, "original", report.original,
 		"sent", report.sent, "budget", report.budget, "masked_results", report.masked, "removed_lines", report.removed)
@@ -51,10 +55,10 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 	}
 	if report.outcome == "count_failed" {
 		h.levelDown(id, "mask", 1)
-		return body, false
+		return base, false
 	}
 	if report.outcome == "engine_unavailable" {
-		return body, true // The fit is not complete, so the engine gets the body without masking.
+		return base, true // The fit is not complete, so the engine gets the body without masking.
 	}
 	return sent, true
 }

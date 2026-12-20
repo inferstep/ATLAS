@@ -43,10 +43,12 @@ type ChatCompletions struct {
 	AgentSlot         bool              // Ask for an engine slot for each engine call of an agent turn, when the engine has a second slot.
 	SessionSlots      bool              // With AgentSlot: give each session a slot of its own. Off, all agent turns ask for slot 0.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
-	Masking           bool
-	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
-	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
-	CompactionPrompts []string // Starts of the summary instructions from the active profile.
+	Masking bool
+	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
+	ReturnCutReasoning bool
+	ContextTokens      int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
+	OutputTokens       int      // Output allowance that masking reserves when a request names no limit.
+	CompactionPrompts  []string // Starts of the summary instructions from the active profile.
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool
