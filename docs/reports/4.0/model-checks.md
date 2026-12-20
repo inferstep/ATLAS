@@ -206,3 +206,26 @@ python3 scripts/research/model_checks.py live \
   --tasks-file "$WORK/tasks.txt" \
   --qwen-first-seeds 78
 ```
+
+## Amendment before the first scored run of Check 2
+
+Added on 2026-12-20 at 22:21 UTC, before the first scored run of Check 2.
+No question, seed, task, order, setting, measure, fault rule, cap or calculation line changed.
+
+**Machine.** All 144 scored runs of Check 2 (72 Gemma `Q4_K_M` controls and 72 `Qwen3.5-9B-Q6_K` runs) run on one rented RTX 5060 Ti 16 GB machine to free the development server card for Check 1 and GF-1325.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 67019588, host id 838611, machine id 156805 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3 (`overlayfs` containerd store), 6.8.0-87-generic, 3.10.12 |
+| Price | 0.1704 dollars for each hour |
+| Shared rental spend before this rental | 20.81 dollars of the 50.00-dollar shared cap (0 other live instances) |
+
+- **Rental proof.** On 2026-12-20 at 22:12 UTC, instance 67019588 passed the two-request proof of [rented-gpu-worker-check.md](rented-gpu-worker-check.md): 2 replies with 11,509 characters, 0 differences against the development server reference (`IDENTICAL`). SHA-256 of the private rows file `proof-rows-67019588.jsonl`: `6d0a7b6acb79c06931758bdaebfcf530b68c84a2cef69098d357875f0d3b219d`.
+- **Timings.** Times from Check 2 compare Gemma and Qwen on this single card only. They are descriptive and are not compared with wall or GPU times from the development server.
+- **Qwen readiness conformance.** On 2026-12-20 at 22:12 UTC, `Qwen3.5-9B-Q6_K.gguf` loaded on full card (`b1-1579b02`, 9,704 MiB VRAM, two 32,768-token slots, `f16` KV caches, `LLAMA_ARG_CACHE_RAM=0`, alias `default`) and passed `tests/infrastructure/test_engine_conformance.py -k 'chat_tool_call or prompt_reuse_on_one_slot'` with 3 passed and 0 skipped.
+- **Sanitized suite and home grading.** Hidden tests, reference solutions and answer fields stay on the development server. Instance 67019588 receives only the sanitized 24-task development bundle, whose check script packs workspaces into private records for home grading (following [output-limit-test.md](output-limit-test.md)). SHA-256 of the sanitized suite file `suite.json`: `2a8803d504493bd6d345ee985e350f17fb9c50cc4c919fc37f5a00cd1915e3ea`.
+- **Fresh seed recheck.** A recheck of unpacked `runs.jsonl` files on the development server before scoring found 0 rows with seeds 77, 78 or 79.
+- **Harness commit.** All 144 scored runs use the clean commit that adds this amendment.
