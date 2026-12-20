@@ -92,6 +92,51 @@ def test_a_finding_fails_each_job():
         assert "continue-on-error" not in jobs[name]["steps"][-1]
 
 
+def unescape_actionlint_format(template: str) -> str:
+    """The template after actionlint turns each backslash escape in -format into its character.
+
+    actionlint does this before it parses the template, so a backslash escape
+    inside a quoted string would put a real newline inside that string.
+    """
+    escapes = {
+        "\\": "\\",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "a": "\a",
+        "b": "\b",
+        "f": "\f",
+        "v": "\v",
+    }
+    result = []
+    index = 0
+    while index < len(template):
+        char = template[index]
+        if char == "\\" and index + 1 < len(template) and template[index + 1] in escapes:
+            result.append(escapes[template[index + 1]])
+            index += 2
+        else:
+            result.append(char)
+            index += 1
+    return "".join(result)
+
+
+def test_the_actionlint_annotation_format_ends_each_error_with_a_newline():
+    run = yaml.safe_load(LINT.read_text(encoding="utf-8"))["jobs"]["actionlint"]["steps"][-1]["run"]
+    match = re.search(r"-format '([^']*)'", run)
+    assert match is not None, "the actionlint job has no -format template"
+    template = unescape_actionlint_format(match.group(1))
+    assert template.endswith("\n{{end}}")
+    for action in re.findall(r"\{\{(.*?)\}\}", template, flags=re.DOTALL):
+        for quoted in re.findall(r'"([^"]*)"', action):
+            assert "\n" not in quoted, (
+                f"a quoted string in {{{{{action}}}}} holds a newline, "
+                "so actionlint cannot parse the template")
+            assert "\r" not in quoted, (
+                f"a quoted string in {{{{{action}}}}} holds a carriage return, "
+                "so actionlint cannot parse the template")
+
+
 def test_the_jobs_read_the_workflow_files_and_no_folder_below_them():
     text = LINT.read_text(encoding="utf-8")
     assert text.count("files=(.github/workflows/*.yml .github/workflows/*.yaml)") == 1
