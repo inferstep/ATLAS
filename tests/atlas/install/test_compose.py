@@ -131,11 +131,10 @@ def test_read_env_file_expands_the_home_folder(tmp_path, monkeypatch):
          {"ATLAS_PROXY_PORT": "8888"}, "http://localhost:8888"),
         ("v3", "ATLAS_V3_PORT=31111\n", None, {},
          "http://localhost:31111"),
-        ("lens", None, None, {}, "http://localhost:8099"),
         ("v3", None, None, {}, "http://localhost:8070"),
     ],
     ids=["explicit-url-wins", "port-variable-beats-dotenv",
-         "port-from-dotenv-file", "lens-default", "v3-default"],
+         "port-from-dotenv-file", "v3-default"],
 )
 def test_service_url_resolution_order(tmp_path, service, dotenv, values,
                                       environ, expected):
@@ -161,10 +160,10 @@ def test_container_id_uses_compose_ps_output(tmp_path, monkeypatch):
         return SimpleNamespace(returncode=0, stdout="abc123def\n", stderr="")
 
     monkeypatch.setattr(compose.subprocess, "run", fake_run)
-    cid = compose.container_id(str(tmp_path), "geometric-lens", environ={},
-                               fallback="atlas-geometric-lens-1")
+    cid = compose.container_id(str(tmp_path), "v3-service", environ={},
+                               fallback="atlas-v3-service-1")
     assert cid == "abc123def"
-    assert calls == [["docker", "compose", "ps", "-q", "geometric-lens"]]
+    assert calls == [["docker", "compose", "ps", "-q", "v3-service"]]
 
 
 def test_container_id_falls_back_when_compose_fails(tmp_path, monkeypatch):
@@ -172,9 +171,9 @@ def test_container_id_falls_back_when_compose_fails(tmp_path, monkeypatch):
         raise FileNotFoundError("docker not installed")
 
     monkeypatch.setattr(compose.subprocess, "run", docker_missing)
-    cid = compose.container_id(str(tmp_path), "geometric-lens", environ={},
-                               fallback="atlas-geometric-lens-1")
-    assert cid == "atlas-geometric-lens-1"
+    cid = compose.container_id(str(tmp_path), "v3-service", environ={},
+                               fallback="atlas-v3-service-1")
+    assert cid == "atlas-v3-service-1"
 
 
 def test_container_id_falls_back_when_service_down(tmp_path, monkeypatch):

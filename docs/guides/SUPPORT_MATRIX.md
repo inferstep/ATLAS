@@ -70,14 +70,13 @@ artifacts, and ATLAS has no command that downloads or builds them.
 ### Model contract
 
 ATLAS is **model-agnostic in its endpoint, per-model-bundle for
-Lens/ASA**: the endpoint makes no model-family assumptions and has no
-rule for a model name. The endpoint needs no lens bundle
-([ADR 0014](../adr/0014-the-lens-is-removed.md)). The optional lens
-loads only the model's own bundle (identity-checked, dimension-checked
-at load; mismatched bundles are rejected and the lens reports itself
-disabled). The ASA vector is marker-gated at llama-server startup.
-ATLAS has no command that downloads or builds a lens bundle. Release 3.x
-ran an agent loop that needed the lens bundle for each request
+ASA**: the endpoint makes no model-family assumptions and has no
+rule for a model name. An install has three services (`llama-server`,
+`v3-service`, and `atlas-endpoint`) and does not deploy the Geometric Lens
+([ADR 0014](../adr/0014-the-lens-is-removed.md)). The ASA vector is
+marker-gated at llama-server startup. ATLAS has no command that downloads
+or builds a lens bundle. Release 3.x ran an agent loop that needed the
+lens bundle for each request
 ([ADR 0011](../adr/0011-the-lens-is-required.md)).
 
 ## Deployment modes
@@ -139,7 +138,7 @@ fails fast at llama-server startup (fit is off).
 - **HTTP/SSE protocol:** additive event types are non-breaking (clients
   drop unknown types — the TUI does); field removals or renames require
   a major version and one release of deprecation notice.
-- **Python:** ≥3.9 (CLI), 3.13 (sandbox, V3 and lens containers). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
+- **Python:** ≥3.9 (CLI), 3.13 (V3 container; also the sandbox and lens containers in CI). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
   **Go:** proxy 1.24+, TUI 1.26+ (GOTOOLCHAIN auto-fetch).
 - **Docker:** Engine 24+ with Compose v2. **llama.cpp:** pinned by
   revision in all inference Dockerfiles; bumps go through the CI

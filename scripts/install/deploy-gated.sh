@@ -18,7 +18,7 @@
 #
 # llama-server is rebuilt and recreated when services/inference/ changed since the last
 # deploy, or when the model server running now was not put there by this
-# script: a recreate reloads the model. The other three are rebuilt every time.
+# script: a recreate reloads the model. The other two are rebuilt every time.
 set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$0")/../.." || exit 2
@@ -28,7 +28,7 @@ mkdir -p "$RECORD/deployed"
 SHA=$(git rev-parse --short HEAD)
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 PREV_SHA=$(cat "$RECORD/DEPLOYED_SHA" 2>/dev/null || true)
-ALL="llama-server geometric-lens v3-service atlas-endpoint"
+ALL="llama-server v3-service atlas-endpoint"
 
 fail() { echo "NOT DEPLOYED: $*"; exit 1; }
 cid() { local service=$1; docker compose ps -a -q "$service" 2>/dev/null | head -1; }
@@ -41,7 +41,7 @@ git log --oneline -1
 # (.env, local fuzz tests) are not seen here.
 [[ -z "$(git status --porcelain)" ]] || fail "the checkout has uncommitted changes"
 
-SERVICES="geometric-lens v3-service atlas-endpoint"
+SERVICES="v3-service atlas-endpoint"
 llama_pin=""
 [[ -n "$PREV_SHA" ]] &&
   llama_pin=$(docker image inspect -f '{{.Id}}' "atlas-built:llama-server-$PREV_SHA" 2>/dev/null || true)
@@ -166,15 +166,8 @@ def v3_health():
     code, d = get("v3", "/health")
     return code == 200, d
 
-def lens_is_this_commit():
-    # The pattern cache was removed; its routes must be gone from the lens.
-    _, spec = get("lens", "/openapi.json")
-    paths = sorted(spec.get("paths", {}))
-    return not any("/patterns" in p for p in paths), paths
-
 failed = False
-for name, check in [("atlas-endpoint health", endpoint_health), ("v3-service health", v3_health),
-                    ("lens runs this commit", lens_is_this_commit)]:
+for name, check in [("atlas-endpoint health", endpoint_health), ("v3-service health", v3_health)]:
     try:
         ok, detail = check()
     except Exception as e:

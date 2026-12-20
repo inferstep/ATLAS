@@ -31,7 +31,6 @@ spec:
         env:
         - {name: ATLAS_V3_PORT,       value: "8070"}
         - {name: ATLAS_INFERENCE_URL, value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
-        - {name: ATLAS_LENS_URL,      value: "http://geometric-lens:${ATLAS_LENS_PORT}"}
         - {name: ATLAS_MODEL_NAME,    value: "${ATLAS_MAIN_MODEL}"}
         # Same slot count llama-server gets: V3 keeps no more generations in
         # flight than it has slots.

@@ -4,7 +4,7 @@
 #   docker compose -f docker-compose.yml -f deploy/compose/docker-compose.rocm.yml up -d
 #
 # Only llama-server differs between backends (it's the only GPU-using
-# service). The geometric-lens, v3-service and atlas-endpoint
+# service). The v3-service and atlas-endpoint
 # containers are all CPU-only and unchanged.
 #
 # The ROCm llama-server image is built on the host, not pulled: nothing
@@ -87,6 +87,6 @@ services:
       - ATLAS_GPU_INDEX=${ATLAS_GPU_INDEX:-0}
       - ATLAS_HSA_OVERRIDE_GFX_VERSION=${ATLAS_HSA_OVERRIDE_GFX_VERSION:-}
 
-  # geometric-lens, v3-service, atlas-endpoint: no override
+  # v3-service, atlas-endpoint: no override
   # needed — all CPU-only services. They keep the base-file definition
   # unchanged. The override merge leaves them alone.

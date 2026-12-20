@@ -232,14 +232,12 @@ main() {
     echo ""
     echo "Pod Status:"
     check_pod "llama-server"
-    check_pod "geometric-lens"
     check_pod "v3-service"
 
     # Service health endpoints - using NodePort values from config
     echo ""
     echo "Service Health:"
     check_service "llama-server"   "http://localhost:${ATLAS_LLAMA_NODEPORT}/health"  "$ATLAS_HEALTH_CHECK_TIMEOUT"
-    check_service "geometric-lens" "http://localhost:${ATLAS_LENS_NODEPORT}/health"   "$ATLAS_HEALTH_CHECK_TIMEOUT"
     check_service "v3-service"     "http://localhost:${ATLAS_V3_NODEPORT}/health"     "$ATLAS_HEALTH_CHECK_TIMEOUT"
 
     # Functional checks

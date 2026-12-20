@@ -36,7 +36,6 @@ _OVERLAY_BY_BACKEND = {
 _SERVICES = {
     "proxy":   ("ATLAS_PROXY_URL",     "ATLAS_PROXY_PORT",   "8090"),
     "llama":   ("ATLAS_INFERENCE_URL", "ATLAS_LLAMA_PORT",   "8080"),
-    "lens":    ("ATLAS_LENS_URL",      "ATLAS_LENS_PORT",    "8099"),
     "v3":      ("ATLAS_V3_URL",        "ATLAS_V3_PORT",      "8070"),
 }
 
