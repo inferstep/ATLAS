@@ -1,11 +1,9 @@
 #!/bin/bash
-# ATLAS llama-server entrypoint — generation + self-embeddings.
+# ATLAS llama-server entrypoint.
 #
 # Model-agnostic: the model comes from MODEL_PATH and every memory-bound
 # runtime knob (context, KV cache types, batch sizes, parallel slots) is
 # env-driven, sized per model + GPU by `atlas tier fit --write` (PC-208).
-# Self-embeddings are always on — the Geometric Lens C(x)/G(x) scores
-# against the loaded model's own hidden-state dimension.
 #
 # Runs with --fit off: the model, KV cache, and compute buffers must fit
 # entirely in VRAM, or llama-server refuses to start. This is deliberate —
@@ -28,9 +26,9 @@ BATCH_SIZE="${BATCH_SIZE:-1024}"
 MODEL_FILE="${MODEL_PATH:?MODEL_PATH must point to the selected GGUF}"
 PORT="${PORT:-8080}"
 
-# Self-embeddings require n_batch <= n_ubatch in llama.cpp. A larger logical
-# batch is silently clamped upstream, so normalize it here and report the
-# value ATLAS actually runs.
+# `atlas tier fit` sizes the memory for a logical batch that is not larger
+# than the micro-batch. Set a larger logical batch to the micro-batch here,
+# and report the value ATLAS actually runs.
 case "$BATCH_SIZE:$UBATCH_SIZE" in
   *[!0-9:]*|:*|*:)
     echo "ERROR: BATCH_SIZE and UBATCH_SIZE must be positive integers" >&2
@@ -162,30 +160,10 @@ if [ -f "$ATLAS_CONTROL_VECTOR" ]; then
   fi
 fi
 
-# Embedding convention for the Geometric Lens. `--pooling` is
-# server-global in llama.cpp and two consumers read /embedding: the
-# whole-text C(x) path and the per-step PRM path (extract_per_token,
-# score-per-step with no explicit layer). Only `none` serves both —
-# per-token vectors pool down to the whole-text vector, while a pooled
-# response cannot be unpooled.
-#
-# Pooling and L2 normalization are therefore applied client-side, in
-# embedding_extractor.extract_embedding and the bench's
-# extract_embedding_urllib, which both request `embd_normalize: -1` and
-# normalize after pooling. Normalizing first does not commute: the mean
-# of per-token unit vectors points elsewhere than the normalized mean of
-# the raw vectors. That is what makes the calibrated artifacts reproduce
-# here (the 2026-07-15 bench incident: per-token output pooled without
-# normalizing served C(x) ~600 against a calibrated ~20-30, with every
-# health check green).
-ATLAS_EMBED_POOLING="${ATLAS_EMBED_POOLING:-none}"
-
 echo "=== ATLAS llama-server — $MODEL_BASENAME ==="
 echo "  Backend: $ATLAS_BACKEND${ATLAS_GPU_INDEX:+ (GPU index=$ATLAS_GPU_INDEX)}"
 echo "  Model: $MODEL_FILE"
 echo "  Context: $CTX_LENGTH | KV: K=$KV_CACHE_K V=$KV_CACHE_V | Parallel: $PARALLEL | Batch: $BATCH_SIZE/$UBATCH_SIZE"
-echo "  Embeddings: ENABLED (model self-embeddings for the Geometric Lens)"
-echo "  Embed convention: pooling=$ATLAS_EMBED_POOLING (normalization is per-request via embd_normalize)"
 echo "  Slot save path: $SLOT_SAVE_PATH"
 echo "  ASA steering: $CVECTOR_STATUS"
 echo "  GPU fit: --fit off — the model, KV cache, and compute buffers must"
@@ -240,8 +218,6 @@ exec /usr/local/bin/llama-server \
   -ub "$UBATCH_SIZE" \
   --slot-save-path "$SLOT_SAVE_PATH" \
   --ctx-checkpoints 8 \
-  --embeddings \
-  --pooling "$ATLAS_EMBED_POOLING" \
   --jinja \
   "${CVECTOR_FLAGS[@]}" \
   "${API_KEY_FLAGS[@]}"

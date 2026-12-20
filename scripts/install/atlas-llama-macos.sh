@@ -120,6 +120,8 @@ if [[ "$BATCH_SIZE" -eq 0 || "$UBATCH_SIZE" -eq 0 ]]; then
   echo "ATLAS_BATCH and ATLAS_UBATCH must be positive integers" >&2
   exit 1
 fi
+# `atlas tier fit` sizes the memory for a logical batch that is not larger
+# than the micro-batch. Set a larger logical batch to the micro-batch here.
 if [[ "$BATCH_SIZE" -gt "$UBATCH_SIZE" ]]; then
   BATCH_SIZE="$UBATCH_SIZE"
 fi
@@ -237,7 +239,6 @@ SERVER_ARGS=(
   -ub "$UBATCH_SIZE"
   --slot-save-path "$SLOT_SAVE_PATH"
   --ctx-checkpoints 8
-  --embeddings
   --jinja
 )
 # Bash 3.2 (the version shipped by macOS) errors under `set -u` when an empty

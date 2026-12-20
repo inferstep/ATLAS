@@ -933,7 +933,7 @@ needs no change.
    above. No key and no token goes into it. From the `.env` of the usual
    install, which takes the settings of the model by their names and
    nothing else:
-   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GRAMMAR_MODE|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_EMBED_POOLING|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
+   `grep -E '^(ATLAS_MODEL_FILE|ATLAS_MODEL_NAME|ATLAS_CTX_SIZE|ATLAS_PARALLEL_SLOTS|ATLAS_KV_TYPE_[KV]|ATLAS_UBATCH|ATLAS_BATCH|ATLAS_GRAMMAR_MODE|ATLAS_GPU_INDEX|ATLAS_LLAMA_MEM|ATLAS_CONTROL_VECTOR[A-Z_]*|PARALLEL_SLOTS|KV_CACHE_TYPE_[KV])=' <the usual install>/.env > ~/atlas-nightly/nightly.env`
    Then the folder of the model files, as a full path. With none, or with
    `./models`, the stack of the run looks inside its own copy of the
    repository, where no model is. Docker says where the usual model server

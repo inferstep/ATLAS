@@ -61,10 +61,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED": Field("bool"),
     "ATLAS_CONTROL_VECTOR_LAYER_RANGE": Field("str"),
     "ATLAS_CONTROL_VECTOR_SCALE": Field("float"),
-    # Embedding pooling the lens contract depends on (docker-compose.yml
-    # forwards it to the llama-server entrypoint, which always passes
-    # --pooling); mean is the convention model_identity.json enforces.
-    "ATLAS_EMBED_POOLING": Field("enum", enum=("none", "mean", "cls", "last", "rank")),
     # GPU-vendor overlay knobs. Read by the rocm/vulkan compose files
     # rather than the base one, so they are only set on those installs —
     # but they are still ordinary .env keys and must not be called typos.
@@ -129,6 +125,8 @@ SCHEMA: Dict[str, Field] = {
         deprecated="removed with the lens service"),
     "ATLAS_LENS_MODELS": Field("str",
         deprecated="removed with the lens service"),
+    "ATLAS_EMBED_POOLING": Field("enum", enum=("none", "mean", "cls", "last", "rank"),
+        deprecated="removed; the engine serves no embeddings"),
 }
 
 # Removed with the 3.x services (#1146): only the 3.x proxy and the sandbox read them.

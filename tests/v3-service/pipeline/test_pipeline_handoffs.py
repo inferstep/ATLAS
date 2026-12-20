@@ -38,11 +38,6 @@ class NoCodeLLM:
         return "<think>still thinking", 3, 1.0
 
 
-class NoEmbed:
-    def __call__(self, text):
-        return []
-
-
 @pytest.fixture
 def service(monkeypatch):
     """A service whose adapters and stages are fakes. PlanSearch writes one
@@ -51,7 +46,6 @@ def service(monkeypatch):
     monkeypatch.setenv("ATLAS_V3_TELEMETRY_DIR", "off")
     monkeypatch.delenv(pool_capture.CAPTURE_ENV, raising=False)
     monkeypatch.setattr(adapters, "LLMAdapter", NoCodeLLM)
-    monkeypatch.setattr(adapters, "EmbedAdapter", NoEmbed)
     monkeypatch.setattr(scoring, "classify_task_type", lambda problem: "algorithmic")
     fake = v3pipeline.V3PipelineService()
     fake.plan_search = SimpleNamespace(

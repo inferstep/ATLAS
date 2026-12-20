@@ -92,7 +92,6 @@
 5. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
    - GPU-accelerated quantized inference (Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal (macOS hybrid), and Vulkan; Intel SYCL on the roadmap
    - Grammar-constrained decoding at the token level
-   - Self-embeddings, so the lens doesn't need a second model
 
 Full documentation (setup, architecture, configuration, troubleshooting, and the [research behind each component](docs/reference/SOURCES.md)) lives in the [docs/](docs/) directory.
 

@@ -670,7 +670,7 @@ scripts/install/verify-install.sh
 
 ### K3s-Specific Configuration
 
-K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the same as Docker Compose. Besides the deployment plumbing below, two runtime settings differ: K3s runs llama-server with `ATLAS_EMBED_POOLING=mean` (Compose: `none`), and each pod reads its keys from the Secret `atlas-secrets`:
+K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the same as Docker Compose. Besides the deployment plumbing below, one runtime setting differs: each pod reads its keys from the Secret `atlas-secrets`:
 
 | Setting | Docker Compose | K3s |
 |---------|---------------|-----|
@@ -681,7 +681,7 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU allocation | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (requires GPU Operator or device plugin) |
 
-Model + runtime parameters use different keys in the two modes: Compose reads `ATLAS_MODEL_FILE`, `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_KV_TYPE_K`/`_V` from `.env`; K3s reads `ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH` and `ATLAS_PARALLEL_SLOTS` from `atlas.conf`. Flash attention and `--embeddings` are always on (set by the llama-server entrypoint) — see `atlas.conf.example` and `.env.example`.
+Model + runtime parameters use different keys in the two modes: Compose reads `ATLAS_MODEL_FILE`, `ATLAS_CTX_SIZE`, `ATLAS_PARALLEL_SLOTS` and `ATLAS_KV_TYPE_K`/`_V` from `.env`; K3s reads `ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH` and `ATLAS_PARALLEL_SLOTS` from `atlas.conf`. Flash attention is always on (set by the llama-server entrypoint) — see `atlas.conf.example` and `.env.example`.
 
 See [CONFIGURATION.md](CONFIGURATION.md) for the full `atlas.conf` reference.
 

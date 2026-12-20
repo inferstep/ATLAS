@@ -28,10 +28,6 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 # Type alias for LLM callable
 LLMCallable = Callable[[str, float, int, Optional[int]], Tuple[str, int, float]]
 
-# Type alias for embedding callable
-# Signature: (text) -> List[float]
-EmbedCallable = Callable[[str], List[float]]
-
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -86,7 +82,6 @@ class FailureAnalysis:
     violated_constraints: List[str] = field(default_factory=list)
     common_pattern: str = ""
     new_constraints: List[str] = field(default_factory=list)
-    failure_embeddings: List[List[float]] = field(default_factory=list)
     raw_analysis: str = ""
     analysis_time_ms: float = 0.0
 
@@ -96,7 +91,6 @@ class FailureAnalysis:
             "violated_constraints": self.violated_constraints,
             "common_pattern": self.common_pattern,
             "new_constraints": self.new_constraints,
-            "num_embeddings": len(self.failure_embeddings),
             "analysis_time_ms": self.analysis_time_ms,
         }
 
@@ -301,7 +295,6 @@ class FailureAnalyzer:
                 candidates: List[FailingCandidate],
                 original_constraints: List[str],
                 llm_call: Optional[LLMCallable] = None,
-                embed_call: Optional[EmbedCallable] = None,
                 task_id: str = "") -> FailureAnalysis:
         """Analyze why all candidates failed.
 
@@ -310,7 +303,6 @@ class FailureAnalyzer:
             candidates: List of failing candidates with errors.
             original_constraints: Constraints from Phase 1.
             llm_call: LLM callable for analysis generation.
-            embed_call: Embedding callable for failure embeddings.
             task_id: Task identifier for telemetry.
 
         Returns:
@@ -347,16 +339,6 @@ class FailureAnalyzer:
             analysis.violated_constraints = parse_violated_constraints(response)
             analysis.common_pattern = parse_common_pattern(response)
             analysis.new_constraints = parse_new_constraints(response)
-
-        # Compute failure embeddings if embed callable provided
-        if embed_call is not None:
-            for c in to_analyze:
-                try:
-                    emb = embed_call(c.code)
-                    analysis.failure_embeddings.append(emb)
-                except Exception:  # noqa: S110
-                    # best-effort: swallow on failure (caller continues)
-                    pass
 
         elapsed = (time.time() - start_time) * 1000
         analysis.analysis_time_ms = elapsed

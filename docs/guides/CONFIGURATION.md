@@ -36,8 +36,7 @@ and falls through. The CLI applies this order
 | `ATLAS_KV_TYPE_K` | `f16` | KV-cache K quantization (`f16`, `q8_0`, `q4_0`). Set by `atlas tier fit --write`. |
 | `ATLAS_KV_TYPE_V` | `f16` | KV-cache V quantization. Set by `atlas tier fit --write`. |
 | `ATLAS_UBATCH` | `1024` | llama-server micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes) — the term that OOMs first on tight cards. Set by `atlas tier fit --write`. |
-| `ATLAS_BATCH` | `1024` | llama-server logical batch size (`-b`). Must be no larger than `ATLAS_UBATCH` because self-embeddings are always enabled. Set by `atlas tier fit --write`. |
-| `ATLAS_EMBED_POOLING` | `none` | Pooling mode for the self-embedding `/embedding` endpoint (`--pooling`). `--pooling` is server-global in llama.cpp, and two consumers read the endpoint: whole-text `C(x)` and the per-step PRM path, which needs per-token vectors. Only `none` serves both — per-token vectors pool down to the whole-text vector, while a pooled response cannot be unpooled. The lens pools client-side and requests `embd_normalize: -1`, so it reads the same vector under either mode. Do not let the server normalize: `C(x)` is fitted on unnormalized vectors (‖v‖≈137) and reads a flat ~0.8 for every input once they are scaled to unit norm. |
+| `ATLAS_BATCH` | `1024` | llama-server logical batch size (`-b`). Must be no larger than `ATLAS_UBATCH`: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
 | `COMPOSE_PROFILES` | `endpoint` in `.env.example` and from `atlas init` | The Compose profiles to start. `endpoint` starts `atlas-endpoint`, giving all three services (`llama-server`, `v3-service`, and `atlas-endpoint`). With no value, `atlas-endpoint` does not start, and `atlas upgrade` takes the `.env` as the `.env` of a 3.1.x install ([OPERATIONS.md](OPERATIONS.md#an-upgrade-from-31x)). |
 | `ATLAS_GHCR_OWNER` | `inferstep` | GHCR namespace to pull images from. Set to your own GitHub username if you've published forked images. |
 | `ATLAS_IMAGE_TAG` | `latest` | Image tag to pull (`latest` for main, `dev` for the dev branch, `3.1.3` or `sha-...` for pinned releases). Registry semver tags carry no leading `v`; `atlas upgrade`/`atlas rollback` strip one if given. |
@@ -257,7 +256,7 @@ Both Docker Compose and K3s use the same image with the same entrypoint (`servic
 | `KV_CACHE_TYPE_K` | `${ATLAS_KV_TYPE_K:-${KV_CACHE_TYPE_K:-f16}}` | `f16` (entrypoint default) | KV cache key quantization (`f16`, `q8_0`, `q4_0`). Set by `atlas tier fit --write`; the nested name is a fallback. |
 | `KV_CACHE_TYPE_V` | `${ATLAS_KV_TYPE_V:-${KV_CACHE_TYPE_V:-f16}}` | `f16` (entrypoint default) | KV cache value quantization. Set by `atlas tier fit --write`; the nested name is a fallback. |
 | `UBATCH_SIZE` | `${ATLAS_UBATCH:-1024}` | `1024` (entrypoint default) | Micro-batch size (`-ub`). Drives the compute-buffer VRAM cost (~ubatch × n_embd × 280 bytes). Set by `atlas tier fit --write`. |
-| `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Normalized to `UBATCH_SIZE` when larger because self-embeddings require `n_batch <= n_ubatch`. Set by `atlas tier fit --write`. |
+| `BATCH_SIZE` | `${ATLAS_BATCH:-1024}` | `1024` (entrypoint default) | Logical batch size (`-b`). Set to `UBATCH_SIZE` when larger: `atlas tier fit` sizes the memory for this relation. Set by `atlas tier fit --write`. |
 | `SLOT_SAVE_PATH` | `/tmp/slots` | `/tmp/slots` | Slot-save directory used by `/slots/0?action=save` |
 | `LLAMA_ARG_CACHE_RAM` | `0` (entrypoint default) | `0` (entrypoint default) | Limit in MiB of the host prompt cache: copies of earlier prompts that the engine keeps in host memory. `0` turns the cache off. The engine default is `8192`. The entrypoint keeps a value that the container environment already has; Compose does not pass one from `.env`. See the memory note below the flag table before you set a limit. |
 | `ATLAS_CONTROL_VECTOR` | (none) | same | ASA control-vector path (requires matching `.model` marker), for example `/models/ast_edit_steering.gguf`. Steering is off unless this is set. Compose forwards it from `.env`, like the three knobs below; an empty value keeps steering off. |
@@ -283,13 +282,11 @@ The entrypoint always launches with this flag set (regardless of deployment mode
 | `--port` | `$PORT` | Listen port |
 | `--flash-attn` | `on` | Flash attention |
 | `--load-mode mmap+mlock` | — | Map the model file and lock it in RAM (prevents swapping). llama.cpp v1.1.1 removed `--mlock`; this is the same behavior |
-| `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; batch cannot exceed micro-batch while embeddings are enabled) |
+| `-b` / `-ub` | `$BATCH_SIZE` / `$UBATCH_SIZE` | Batch / micro-batch size (defaults `1024` / `1024`; the entrypoint sets a batch larger than the micro-batch to the micro-batch, because `atlas tier fit` sizes the memory for this relation) |
 | `--slot-save-path` | `$SLOT_SAVE_PATH` | Where llama-server persists slot state |
 | `--ctx-checkpoints` | `8` | Keep at most eight context checkpoints for each slot, so the engine reuses a shared prompt start when only the end changes. Checkpoints use host memory, not VRAM: see the note below the table. |
-| `--embeddings` | — | Enable self-embedding endpoint (lens C(x)/G(x) needs this) |
 | `--jinja` | — | Jinja chat-template support |
 | `--control-vector-scaled` | `$ATLAS_CONTROL_VECTOR:$ATLAS_CONTROL_VECTOR_SCALE` | Added only when the vector exists and its `.model` marker matches the selected model |
-| `--pooling` | `$ATLAS_EMBED_POOLING` | Embedding pooling (Docker default `none`; the K3s template sets `mean`) |
 | `--api-key-file` | `$ATLAS_SERVICE_TOKEN_FILE` | Added only when the token file is present and not empty |
 
 Context checkpoints use host memory for each slot. Measured with two slots of 32,768 tokens: one checkpoint used at most 320 MiB,
@@ -310,7 +307,7 @@ Four slots and a Mac are not measured.
 Prompt caching stays enabled so each turn of a session reuses its encoded prefix.
 An erase of a slot does not remove a copy in the host prompt cache. With the shipped value of `0`, no such copy exists.
 
-> **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`), `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that each of two sessions has its own slot and keeps its cache ([measurement](../reports/4.0/session-slots.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`) and `ATLAS_EMBED_POOLING` (Docker `none`; the K3s template pins `mean`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
+> **Note:** The Docker entrypoint and the K3s entrypoint are the same script. The practical knobs that diverge are `CONTEXT_LENGTH` (Docker defaults `65536` via `ATLAS_CTX_SIZE`; K3s defaults `16384` via `ATLAS_CONTEXT_LENGTH`) and `PARALLEL_SLOTS` (Docker compose defaults `2` via `ATLAS_PARALLEL_SLOTS`, so that each of two sessions has its own slot and keeps its cache ([measurement](../reports/4.0/session-slots.md)); `/demo` with V3 fan-out can use 4 slots with `atlas tier fit --slots 4 --write`; K3s defaults `1` via `atlas.conf`). The runtime-sizing keys (`ATLAS_KV_TYPE_K/V`, `ATLAS_UBATCH`, `ATLAS_BATCH`) are compose-only; on K3s the entrypoint defaults apply unless set in the deployment manifest.
 
 ---
 
@@ -438,6 +435,8 @@ These `atlas.conf` variables were removed with the 3.x sandbox service (#1146):
 `ATLAS_PROXY_NODEPORT` and `ATLAS_PROXY_PORT` now set the ports of atlas-endpoint.
 
 These variables were removed with the lens service (#1146): in `atlas.conf`, `ATLAS_LENS_NODEPORT` and `ATLAS_LENS_PORT` (the K3s installer ignores them); in `.env`, `ATLAS_LENS_PORT` and `ATLAS_LENS_MODELS` (`atlas config validate` reports them as deprecated), `ATLAS_LENS_MEM`, and `ATLAS_RAG_URL`.
+
+The `.env` variable `ATLAS_EMBED_POOLING` was removed (#1146) and has no effect: the engine serves no embeddings. `atlas config validate` reports it as deprecated.
 
 These `atlas.conf` variables were removed with the `atlas bench` command (#1146):
 `ATLAS_V3_BUDGET_FORCING_DEFAULT_TIER` and `ATLAS_V3_PLAN_SEARCH_NUM_PLANS`.
