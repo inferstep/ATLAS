@@ -566,6 +566,28 @@ Only a new test with full runs can show a gain. Two points are important for thi
 - **The value for users.** 4,096 is also the output limit that `atlas connect` gives to OpenCode. For these exercises, this value is too small for most of the replies that it cuts.
   The development tasks have [fewer cut replies](#observations-the-cut-replies), so the gain for other work can be smaller. This page does not alter the value.
 
+## Final claims at the run limit
+
+2026-12-20. The [definition of a final claim](output-limit-test.md#definitions) excludes refusals.
+The registered function checks the client request for a refusal. It misses a refusal of an engine call.
+
+In these runs, one engine call used the rest of the token budget for the run.
+The relay, which enforces the budget, refused the next engine call.
+The endpoint passed the refusal text to the client with the finish reason `stop`, no tool call and zero generated tokens.
+The client request record has no `refused` field and has `withheld` set to `false`.
+So the function counted the refusal as a final claim.
+
+| Refusals among the final claims that the function counted | Arm 4,096 | Arm 12,288 |
+| --- | ---: | ---: |
+| [Second round on the exercises](output-limit-exercises-second-round.md#how-the-runs-ended) | 0 of 22 | 7 of 36 |
+| [Third round on the development tasks](output-limit-test-third-round-results.md#delivery-and-cost) | 12 of 103 | 9 of 100 |
+
+**Rule for later registrations.** Count a final claim only if the last work reply to the client meets all three conditions.
+The finish reason is `stop`, the reply has no tool call and its `usage.completion_tokens` is above 0.
+
+The relay stays unchanged. It already records `refused` on the engine call and `token_limit` as the reason the run stopped.
+The client reply gives the token count, so the rule needs no new field.
+
 ## The limits of this page
 
 - The questions came after the results. The counts describe these runs, and they do not predict other runs.

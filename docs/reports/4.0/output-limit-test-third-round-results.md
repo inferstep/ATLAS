@@ -170,11 +170,16 @@ The first registration lists [what the results page must publish](output-limit-t
 
 ### Delivery and cost
 
-These values come from the output of the calculation block.
+The [registered calculation block](output-limit-test-third-round.md#calculation) and its [output](#output-of-the-calculation-block) are unchanged.
+The registered function can count a refusal from the relay as a final claim when the harness ends a run at its token limit.
+The two rows below “Runs with a final claim” show the effect of this [known limit](run-limit-causes.md#final-claims-at-the-run-limit).
+They use the number of generated tokens (`completion_tokens`) in the last work reply that the client received in each run.
 
 | Measure | Arm 4,096 | Arm 12,288 |
 | --- | ---: | ---: |
 | Runs with a final claim | 103 | 100 |
+| Of these, replies with the refusal text of the relay and 0 generated tokens | 12 | 9 |
+| Remaining claims with more than 0 generated tokens | 91 | 91 |
 | Delivered runs | 80 | 77 |
 | Delivered tasks | 33 | 30 |
 | Delivered tasks for each GPU hour | 4.393 | 3.992 |
@@ -219,6 +224,7 @@ Both endpoints started again with new logs after the smoke check, so the logs ho
 ### Short, medium and long tasks
 
 Each arm has 8 short, 12 medium and 16 long tasks, with 24, 36 and 48 runs. These numbers are descriptive.
+The final claim counts include the [refusals at the run limit](#delivery-and-cost).
 
 | Stratum | Delivered runs, arm 4,096 | Delivered runs, arm 12,288 | Final claims, arm 4,096 | Final claims, arm 12,288 |
 | --- | ---: | ---: | ---: | ---: |
