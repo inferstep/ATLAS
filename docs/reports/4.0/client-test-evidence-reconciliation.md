@@ -174,3 +174,33 @@ Also count **compaction-hidden cases**: observations where `O1` is false AND the
    - **Wilson 95 % interval** ($z = 1.96$) at the observation level (noting that observations within one run and runs of one task are not independent).
    - **Whole-task cluster bootstrap 95 % interval:** 10,000 draws with fixed random seed `20261220`, sampling whole tasks with replacement from the distinct tasks present in that table cell, summing passes and observations across the drawn tasks, and reporting the 2.5th and 97.5th percentiles.
    - When only one distinct task appears in a cell, the cluster bootstrap interval is degenerate; the report marks it as single-task.
+
+## Blind extraction and classification
+
+This section was committed before the grade-join program read any hidden-check verdict.
+The extraction and classification programs read no hidden-check grade field, no hidden-check text field, no hidden test file and no confirmation-split file.
+
+All 10 `runs.jsonl` files (900 runs total) and the stripped starting-workspace `suite.json` passed their SHA-256 checks before extraction.
+All unit self-checks on synthetic transcripts passed for `extract_checked_blind_test.go`, `classify_blind.py` and `join_grades.py` (with `join_grades.py` running its synthetic self-checks only).
+
+| Private file | Purpose | SHA-256 |
+| --- | --- | --- |
+| `extract_checked_blind_test.go` | Blind Stream A extractor using the repository verifier package | `d61b9f8bc9509b8cbe807bc8c5589909a531b6dc229ed84780317b8ab64e724c` |
+| `stream_a_blind.jsonl` | Extracted Stream A checked-state test firings (107 rows, no grades) | `408adf59e0c6d360e5474e8ef002cb1caa1cbb48c39c6dd73d85da74447e40ee` |
+| `classify_blind.py` | Blind Stream A and Stream B classifier and transcript-observability counter | `d0a4eab639ceb3dc9b8ee50cc57ea540e43937ef016ec3722e1254a10a6270a3` |
+| `blind_classifications.jsonl` | Blind class and transcript-observability file (483 rows: 107 Stream A, 376 Stream B, no grades) | `86f4a765ba21ca6cb1b50f8a856c7f1a556ee2ce796207fcdd65e29ec85b61a6` |
+| `blind_summary.json` | Blind aggregate counts by round, class and observability indicator (no grades) | `fe5a9a2229c81b8d2e70f34486222dd46cac956d9311616853b5e04d092e7610` |
+| `join_grades.py` | One-shot grade-join program (not yet run on stored records at this commit) | `238918a87e87cde691589764b4c5b4ed3f8da86dceaa5793628696872c5f068c` |
+
+### Blind extraction summary and blind audit fixes
+
+- **Untouched starting-workspace audit (12 new tasks).** Running `pytest` on the 12 untouched starting workspaces (`seed/` only, with no model code and no hidden checks) showed that 6 of the 12 starting test files already pass with exit status 0 before any edit (3 of 4 medium tasks and 3 of 8 long session scripts).
+  The other 6 starting test files fail on `seed/` for message 1 only (1 of 4 medium tasks and 5 of 8 long session scripts).
+  Across all 31 task-message pairs of the 12 new tasks, 6 starting tests check requested behaviour in message 1 (`C2` when run unmodified), and 25 task-message pairs have no starting test checking the active message's requested behaviour (`C1` when run unmodified: 6 message-1 pairs and all 19 later messages of the 8 session scripts).
+  None of the 24 first tasks contains a starting test file in `seed/`.
+- **Blind extraction totals.** Across all 900 runs, the blind extractors found 107 Stream A checked-state test firings (including all 21 in the Level 1 check: 13 in arm A and 8 in arm B) and 376 Stream B wide clean test-command observations (292 matching known test programs, including all 30 Rule T whole-run firings, 67 Rule T message-period firings and 87 clean test-program observations on the 12 new tasks).
+  Across all 900 runs, 0 clean test observations occurred before the first change of a message period.
+- **Blind parser audit before this commit.** Inspecting the blind edge-case list (`C3b`, `C5`, `C6`, with zero grade fields present) caught two parser bugs in the initial draft of `classify_blind.py`: a zero-test pattern matched `10 passed` and `Test 0 passed` as empty runs, and `python3 -m <pkg>.<test_mod>` was not mapped to a `.py` path.
+  Both bugs were fixed and covered by synthetic regression assertions before this commit.
+  After these fixes, all 4 remaining `C6` observations across the 900 runs were non-test shell commands (`pip list | grep pytest`) matched by Rule T's test-program regular expression (1 in the 12-new-task count and 3 in the output-limit third round).
+
