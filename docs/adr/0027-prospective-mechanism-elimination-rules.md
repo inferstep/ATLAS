@@ -2,6 +2,9 @@
 
 Status: Accepted 2026-12. RFC: #1758
 
+Amended 2026-12-20: rule 1 and the second consequence give the switch policy of the project owner.
+The amendment is inside the comment period of RFC #1758, which ends on 2026-12-27T19:54:31Z.
+
 ## Context
 [ADR 0024](0024-a-mechanism-needs-a-measured-gain.md) requires a measured gain before a mechanism
 enters release 4.0. Under ADR 0024, each GATED mechanism is tested alone, and the project deletes a
@@ -37,9 +40,17 @@ test registered after this record merges on `dev`.
    mechanism stays eligible for an integrated test. This rule broadens ADR 0024's single-mechanism
    test rule prospectively: the project may evaluate multiple mechanisms together and then run
    ablation or screening tests to isolate their effects. Gate G3's release rule stays intact: no
-   disabled mechanism ships in release 4.0.0. Before release 4.0.0, each mechanism is either on in
-   the release configuration or deleted from the codebase, while preserving ADR 0024's exception
-   for the flag of a V3 pipeline stage.
+   disabled mechanism ships in release 4.0.0, while preserving ADR 0024's exception for the flag
+   of a V3 pipeline stage. The switch policy of the project owner of 2026-12-20 applies:
+   "Inconclusive mechanisms may remain disabled during research and integrated evaluation.
+   Unvalidated mechanisms must be excluded from the production runtime at release, while
+   preserving worthwhile research implementations and reproducibility outside that runtime."
+   Before the code of such a mechanism leaves the release branch, the last commit of `dev` that
+   holds it gets the tag `research/4.0/<mechanism>`. The
+   [pipeline inventory](../reports/4.0/pipeline-inventory.md) names the tag and the result pages.
+   Each registered result stays reproducible by its registration: the commit, the SHA-256 of the
+   model file, the image digest and the seeds
+   ([registered artifacts](../reports/4.0/registered-artifacts.md)).
 2. **Removal requires measured Harm or exclusion of the smallest useful gain.** The project removes
    a mechanism only in two cases:
    - **Measured Harm:** delivery is below the baseline by the registered paired sign-change test
@@ -153,8 +164,10 @@ Part 8, sections 8.2 and 8.3, give the gate conditions and the rules for a faile
   intervals alongside the paired sign-change test. See
   [the registered run rules](../../scripts/eval/README.md#registered-run-rules).
 - Mechanisms with `No difference` remain in the repository behind switches, and CI tests both
-  positions. Integrated evaluation and ablation decide whether each mechanism enters release 4.0.0
-  or leaves before Gate G3.
+  positions. Integrated evaluation and ablation decide whether each mechanism enters release 4.0.0.
+  A mechanism that is not validated at the release is excluded from the production runtime. The
+  tag `research/4.0/<mechanism>` keeps its implementation, and its registration keeps its result
+  reproducible (rule 1).
 - Proxy replays inform debugging, harm checks and test ordering without removing mechanisms that
   require a live test to enter.
 - Earlier registrations, thresholds, result pages and historical conclusions stay unchanged.
