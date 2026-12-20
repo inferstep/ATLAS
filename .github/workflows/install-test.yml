@@ -312,10 +312,10 @@ jobs:
           docker save ghcr.io/inferstep/atlas-proxy:k3s-deploy-test | sudo k3s ctr images import -
 
           # The fake engine runs in the Python image of the V3 service, by the digest of its Dockerfile.
-          python_image=$(sed -n '7s/^FROM //p' services/v3-service/Dockerfile)
+          python_image=$(sed -n 's/^FROM //p' services/v3-service/Dockerfile | head -n 1)
           case "$python_image" in
             docker.io/python:*@sha256:*) ;;
-            *) echo "::error::Line 7 of services/v3-service/Dockerfile is not the Python image"; exit 1 ;;
+            *) echo "::error::The first FROM line of services/v3-service/Dockerfile is not the Python image"; exit 1 ;;
           esac
           docker pull "$python_image"
           docker tag "$python_image" atlas-fake-engine:k3s-deploy-test
