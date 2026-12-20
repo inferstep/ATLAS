@@ -35,6 +35,9 @@ type maskReport struct {
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 // When the engine is unavailable during a count, engineBody returns the original body and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	if fields.passThrough {
+		return body, true
+	}
 	body = h.agentSlot(fields, body)
 	base := body
 	body, cut := h.withCutReasoning(fields.Messages, body)

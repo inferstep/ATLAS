@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
@@ -138,6 +139,109 @@ func sentMessages(t *testing.T, body []byte) ([]map[string]any, int) {
 	return request.Messages, request.MaxTokens
 }
 
+// cutReasoningPair returns a trailing output-limit pair that triggers cut reasoning return when enabled.
+func cutReasoningPair() []any {
+	return []any{
+		map[string]any{"role": "assistant", "content": "", "reasoning_content": "unfinished thought"},
+		map[string]any{"role": "user", "content": profiles.Compaction.ClientRows[0] + " (stop reason: length)."},
+	}
+}
+
+type cutReasoningLevelZeroCase struct {
+	name           string
+	tools          string
+	withReadStep   bool
+	countFailsFrom int
+	engineSlots    int
+	wantCounts     int
+	wantCause      string
+}
+
+// Level 0 paths (invalid schema, failed token count, and plain chat without tools) must forward the client
+// request bytes unchanged, even when ReturnCutReasoning or multi-slot routing is enabled.
+func TestCutReasoningLevelZero(t *testing.T) {
+	uncompilable := strings.Replace(readTools, `"filePath":{"type":"string"}`, `"filePath":{"type":"string","pattern":"^(?!/etc)"}`, 1)
+	cases := []cutReasoningLevelZeroCase{
+		{"invalid schema", uncompilable, false, 0, 1, 0, "form"},
+		{"failed count", readTools, true, 1, 1, 1, "mask"},
+		{"plain chat", "", false, 0, 1, 0, ""},
+		{"invalid schema two slots", uncompilable, false, 0, 2, 0, "form"},
+		{"failed count two slots", readTools, true, 1, 2, 1, "mask"},
+	}
+	for _, tc := range cases {
+		for _, returnCut := range []bool{false, true} {
+			for _, stream := range []bool{false, true} {
+				name := fmt.Sprintf("%s/cut=%t/stream=%t", tc.name, returnCut, stream)
+				t.Run(name, func(t *testing.T) { checkCutReasoningLevelZero(t, tc, returnCut, stream) })
+			}
+		}
+	}
+}
+
+func checkCutReasoningLevelZero(t *testing.T, tc cutReasoningLevelZeroCase, returnCut, stream bool) {
+	var steps [][]any
+	if tc.withReadStep {
+		steps = append(steps, readStep("call_1", "a.go", "private request text"))
+	}
+	steps = append(steps, cutReasoningPair())
+	request := agentRequest(steps...)
+	if tc.tools == "" {
+		delete(request, "tools")
+	} else {
+		request["tools"] = json.RawMessage(tc.tools)
+	}
+	request["stream"] = stream
+	body := marshal(t, request)
+	reply := engineWire(t, finalAnswer, "stop", openai.Usage{CompletionTokens: 5}, stream)
+	engine := &recordingEngine{replies: []string{reply}, countFailsFrom: tc.countFailsFrom}
+	x := recordingRoute(ChatCompletions{
+		FormChecks:         true,
+		LoopChecks:         false,
+		Masking:            true,
+		ReturnCutReasoning: returnCut,
+		ContextTokens:      32768,
+		OutputTokens:       4096,
+		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
+		TitleSystemPrompt:  profiles.TitlePrompt,
+		EngineSlots:        tc.engineSlots,
+		AgentSlot:          true,
+		SessionSlots:       true,
+		Sessions:           session.NewStore(session.Options{Disabled: true, Compaction: profiles.Compaction}),
+	}, engine)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
+
+	w := x.post(body)
+
+	if w.Code != http.StatusOK || w.Body.String() != reply {
+		t.Errorf("client got %d %q, want 200 and the complete engine reply", w.Code, w.Body.String())
+	}
+	if len(engine.chats) != 1 || !bytes.Equal(engine.chats[0], body) {
+		t.Errorf("engine got %d chat requests, want the exact client body once", len(engine.chats))
+	}
+	if engine.counts != tc.wantCounts {
+		t.Errorf("counting requests = %d, want %d", engine.counts, tc.wantCounts)
+	}
+	checkLevelZeroLog(t, x.log.String(), levelDowns(t, sub), tc.wantCause)
+}
+
+func checkLevelZeroLog(t *testing.T, logText string, events int, wantCause string) {
+	t.Helper()
+	if strings.Contains(logText, `"stage":"cut_reasoning"`) {
+		t.Errorf("log holds stage=cut_reasoning:\n%s", logText)
+	}
+	if wantCause == "" {
+		if events != 0 || strings.Contains(logText, `"level_down"`) {
+			t.Errorf("level_down events = %d, want 0 and no level_down log:\n%s", events, logText)
+		}
+		return
+	}
+	wantLog := fmt.Sprintf(`"from":1,"to":0,"cause":%q`, wantCause)
+	if events != 1 || !strings.Contains(logText, wantLog) {
+		t.Errorf("level_down events = %d, want 1 and log %s:\n%s", events, wantLog, logText)
+	}
+}
+
 // An internal error before the engine call moves the request to Level 0. The engine gets the client body
 // byte for byte in one call, and the client gets the engine reply unchanged.
 func TestLevelDownBeforeTheEngineCall(t *testing.T) {
@@ -255,35 +359,65 @@ func TestLevelDownAfterARepair(t *testing.T) {
 // When masking cannot count the tokens of a repair request, the repair goes to Level 0. The last engine call
 // sends the client body byte for byte, and the client gets that reply.
 func TestLevelDownWhenTheRepairCannotBeCounted(t *testing.T) {
-	for _, stream := range []bool{false, true} {
-		t.Run(fmt.Sprintf("stream=%t", stream), func(t *testing.T) {
-			request := agentRequest(readStep("call_1", "a.go", "private request text"))
-			request["tools"] = json.RawMessage(readTools)
-			request["stream"] = stream
-			body := marshal(t, request)
-			usage := openai.Usage{CompletionTokens: 5}
-			engine := &recordingEngine{replies: []string{
-				engineWire(t, oneCall("read", `{"filePath":"e.go"`), "tool_calls", usage, stream), // Not JSON: the form check fails.
-				engineWire(t, finalAnswer, "stop", usage, stream),
-			}, countFailsFrom: 3} // The first request counts its tokens once. The count of the repair request fails.
-			// The fixed slot size keeps the count of counting requests: with none, masking also reads the slot size from the engine.
-			x := recordingRoute(ChatCompletions{FormChecks: true, Masking: true, ContextTokens: 32768}, engine)
-			sub := events.Default.Subscribe()
-			defer events.Default.Unsubscribe(sub)
+	for _, tc := range []struct {
+		name      string
+		returnCut bool
+	}{
+		{"control", false},
+		{"cut_reasoning", true},
+	} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", tc.name, stream), func(t *testing.T) {
+				checkLevelDownWhenTheRepairCannotBeCounted(t, tc.returnCut, stream)
+			})
+		}
+	}
+}
 
-			w := x.post(body)
+func checkLevelDownWhenTheRepairCannotBeCounted(t *testing.T, returnCut, stream bool) {
+	steps := [][]any{readStep("call_1", "a.go", "private request text")}
+	if returnCut {
+		steps = append(steps, cutReasoningPair())
+	}
+	request := agentRequest(steps...)
+	request["tools"] = json.RawMessage(readTools)
+	request["stream"] = stream
+	body := marshal(t, request)
+	usage := openai.Usage{CompletionTokens: 5}
+	engine := &recordingEngine{replies: []string{
+		engineWire(t, oneCall("read", `{"filePath":"e.go"`), "tool_calls", usage, stream), // Not JSON: the form check fails.
+		engineWire(t, finalAnswer, "stop", usage, stream),
+	}, countFailsFrom: 3} // The first request counts its tokens once. The count of the repair request fails.
+	// The fixed slot size keeps the count of counting requests: with none, masking also reads the slot size from the engine.
+	x := recordingRoute(ChatCompletions{
+		FormChecks:         true,
+		Masking:            true,
+		ReturnCutReasoning: returnCut,
+		ContextTokens:      32768,
+	}, engine)
+	sub := events.Default.Subscribe()
+	defer events.Default.Unsubscribe(sub)
 
-			got := readClient(t, w.Body.String(), stream)
-			if w.Code != http.StatusOK || got.message.Content == nil || *got.message.Content != answerText {
-				t.Errorf("client got %d %+v, want the last engine reply", w.Code, got)
-			}
-			if len(engine.chats) != 2 || !bytes.Equal(engine.chats[1], body) {
-				t.Errorf("engine got %d requests, want the client body in the last one", len(engine.chats))
-			}
-			if n := levelDowns(t, sub); n != 1 {
-				t.Errorf("level_down events = %d, want 1", n)
-			}
-		})
+	w := x.post(body)
+
+	got := readClient(t, w.Body.String(), stream)
+	if w.Code != http.StatusOK || got.message.Content == nil || *got.message.Content != answerText {
+		t.Errorf("client got %d %+v, want the last engine reply", w.Code, got)
+	}
+	if len(engine.chats) != 2 || !bytes.Equal(engine.chats[1], body) {
+		t.Errorf("engine got %d requests, want the client body in the last one", len(engine.chats))
+	}
+	if n := levelDowns(t, sub); n != 1 {
+		t.Errorf("level_down events = %d, want 1", n)
+	}
+	if !returnCut {
+		return
+	}
+	if len(engine.chats) >= 1 && !bytes.Contains(engine.chats[0], []byte(cutReasoningLine)) {
+		t.Errorf("first engine chat body missing %q", cutReasoningLine)
+	}
+	if lines := strings.Count(x.log.String(), `"stage":"cut_reasoning"`); lines != 1 {
+		t.Errorf("stage=cut_reasoning lines = %d, want 1 (for the first body only)", lines)
 	}
 }
 
