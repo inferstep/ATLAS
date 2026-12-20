@@ -535,21 +535,23 @@ def first_token_s(call):
 
 
 def total_rate(row):
-    """All generated tokens by the wall time of the generation phase: from the first token of the first stream
-    to the end of the last stream."""
+    """All generated tokens by the wall time of the generation phase: from the first generation start to the last end.
+    The generation start of a call is its end less the generation time of the engine. The first text that the client
+    gets comes later than that start, so it is not the start of the phase."""
     calls = row["calls"]
-    return sum(call["predicted_n"] for call in calls) / (max(call["end_s"] for call in calls) - min(map(first_token_s, calls)))
+    start = min(call["end_s"] - call["predicted_ms"] / 1000 for call in calls)
+    return sum(call["predicted_n"] for call in calls) / (max(call["end_s"] for call in calls) - start)
 
 
 def prompt_rate(row):
-    """All prompt tokens by the wall time of the prompt phase: from the send to the first token of the last stream."""
+    """All prompt tokens by the time from the send to the first text that the client gets of the last stream."""
     return sum(call["prompt_n"] for call in row["calls"]) / max(map(first_token_s, row["calls"]))
 
 
 def speed_table(rows):
     one_stream = median(total_rate(row) for row in rows if len(row["calls"]) == 1)
     print("| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second,"
-          " each stream | In total | Streams below 1,024 tokens |")
+          " each stream | In total, to the first received text | Streams below 1,024 tokens |")
     print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for streams in sorted({len(row["calls"]) for row in rows}):
         runs = [row for row in rows if len(row["calls"]) == streams]
@@ -558,6 +560,11 @@ def speed_table(rows):
               f" | {spread(map(total_rate, runs))} | {spread((total_rate(row) / one_stream for row in runs), 2)}"
               f" | {spread((call['prompt_n'] / call['prompt_ms'] * 1000 for call in calls), 0)}"
               f" | {spread(map(prompt_rate, runs), 0)} | {sum(call['predicted_n'] < 1024 for call in calls)} |")
+    print("\n| Streams | Slot | Generated tokens per second of the slot in the runs |\n| ---: | ---: | ---: |")
+    for streams in sorted({len(row["calls"]) for row in rows}):
+        for slot in range(streams):
+            calls = [call for row in rows if len(row["calls"]) == streams for call in row["calls"] if call["slot"] == slot]
+            print(f"| {streams} | {slot} | {spread(call['predicted_n'] / call['predicted_ms'] * 1000 for call in calls)} |")
 
 
 def latency_table(rows):
@@ -591,8 +598,8 @@ def tables(data):
         medians = latency_table(read_jsonl(path))
         if medians.get("c2", (0, None))[1] is not None:
             derived = medians["a2"][0] + medians["b2"][0] + medians["c2"][1]
-            print(f"\nderived: seconds to the first visible token of a2, then b2, then c2: {medians['a2'][0]:.1f}"
-                  f" + {medians['b2'][0]:.1f} + {medians['c2'][1]:.1f} = {derived:.1f}")
+            print(f"\nderived: seconds to the first visible token of a2, then b2, then c2: {medians['a2'][0]:.4f}"
+                  f" + {medians['b2'][0]:.4f} + {medians['c2'][1]:.4f} = {derived:.4f}")
 
 
 # --- The self-check, with invented data ---------------------------------------
@@ -620,12 +627,13 @@ def check_read_lines():
 
 
 def check_tables():
-    """Two streams of 100 tokens that generate from second 1 to second 5 give 50 tokens per second in total."""
-    call = {"first_reasoning_s": 1.0, "first_visible_s": 3.0, "end_s": 5.0, "predicted_n": 100, "predicted_ms": 4000.0,
+    """Two streams of 100 tokens that generate from second 1 to second 5 give 50 tokens per second in total.
+    The first text comes at second 2, later than the generation start: it does not change the rate."""
+    call = {"first_reasoning_s": 2.0, "first_visible_s": 3.0, "end_s": 5.0, "predicted_n": 100, "predicted_ms": 4000.0,
             "prompt_n": 500, "prompt_ms": 1000.0}
     assert total_rate({"calls": [call]}) == 25
     assert total_rate({"calls": [call, call]}) == 50
-    assert prompt_rate({"calls": [call, call]}) == 1000
+    assert prompt_rate({"calls": [call, call]}) == 500
     assert spread([3, None, 1, 2]) == "1.0 / 2.0 / 3.0"
     assert spread([None]) == "none"
     assert find_key({"a": [{"b": {"temperature": 0.5}}]}, "temperature") == 0.5

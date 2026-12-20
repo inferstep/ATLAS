@@ -49,18 +49,19 @@ one time after the engine start, and one time after each slot got a prompt of 16
 
 - The prompt is the start of tracked guide texts of this repository, about 4,000 tokens. A random run number at its start makes it new for the engine.
 - The task tells the model to write the guide again. Each stream generates 1,024 tokens (`max_completion_tokens`). The table gives the count of streams that ended earlier.
-- The engine with 4 slots: 1 stream on slot 0, 2 streams on slots 0 and 1, 3 streams on slots 0 to 2, 4 streams on slots 0 to 3. The engine with 2 slots: 1 stream and 2 streams.
+- N streams use the slots 0 to N-1. The engine with 4 slots has runs with 1, 2, 3 and 4 streams. The engine with 2 slots has runs with 1 and 2 streams.
 - There are three runs of each count of streams. An erase comes before each run of each count.
 
 The values:
 
 - Generated tokens per second of a stream: `predicted_n` by `predicted_ms` of the engine.
 - Generated tokens per second in total: all generated tokens by the wall time of the generation phase. This phase goes from the first token of the first stream to the end of the last stream.
+  This definition was wrong. [The changes of the method](#the-changes-of-the-method) give the corrected definition.
 - Prompt tokens per second of a stream: `prompt_n` by `prompt_ms`. In total: all prompt tokens by the time from the send to the first token of the last stream.
 - The gain `s` of N streams: the total rate of a run by the median total rate of one stream on the same engine.
 
 Non-neighbour slots are not measured here. [The measurement of two sessions](agent-slot-two-sessions.md) measured them before:
-at four slots, the slot pairs 0 and 3, and 1 and 3, decoded at about half the speed of the pairs 0 and 1, and 1 and 2.
+at four slots, the slot pairs 0 and 3, and 1 and 3, decoded at about half the speed of neighbour pairs.
 
 ### The shared prompt (`shared`)
 
@@ -74,7 +75,8 @@ The requests go to `/v1/chat/completions`.
 | `n` 2 | One request with the alias `n` 2, without `stream`. |
 | `n_cmpl` 2 with a temperature | One request with `n_cmpl` 2 and temperature 0.8: one time with the seed and one time with no seed. |
 
-For each scenario the row gives: the HTTP status, the count of choices, the wall time, and from the engine log the prompt tokens that each slot read and the tokens that it generated.
+For each scenario the row gives the HTTP status, the count of choices and the wall time.
+From the engine log, it gives the prompt tokens and the generated tokens of each slot.
 It gives how many replies are byte-equal to the single reply, and how many different replies there are.
 A request has one sampling setting. Thus the children of one `n_cmpl` request cannot have different temperatures.
 A function that fails is a result: the row gives the status and the class of the error text.
@@ -88,7 +90,8 @@ There are three cases, with two runs each on each engine:
 | Other slot | Slot 1, immediately after A. |
 | Same slot after an erase | Slot 0, after an erase. |
 
-The row gives `cache_n`, `prompt_n` and `prompt_ms` of B, and the counts of the engine log lines `restored context checkpoint` and `forcing full prompt re-processing` during B.
+The row gives `cache_n`, `prompt_n` and `prompt_ms` of B.
+It also gives the counts of two engine log lines during B: `restored context checkpoint` and `forcing full prompt re-processing`.
 
 ### The request fields (`fields`)
 
@@ -102,7 +105,8 @@ One prompt of about 4,000 tokens, temperature 0, seed 1318001, slot 0, an output
 The row gives the HTTP status, the reasoning tokens and the generated tokens. The engine counts the reasoning tokens: the script sends the reasoning text to `/tokenize`.
 The script also saves `reasoning_effort_levels` and `reasoning_effort_rejected` of the chat template, if `/props` shows them.
 
-**Two temperatures.** Two requests with the prompt and the seed of the control go at the same time: temperature 0 on slot 0 and temperature 1.5 on slot 1.
+**Two temperatures.** Two requests with the prompt and the seed of the control go at the same time.
+One has temperature 0 on slot 0. One has temperature 1.5 on slot 1.
 During the calls the script reads `GET /slots` each 0.2 seconds and keeps the temperature of each slot that works.
 The row tells if the temperature 0 reply is byte-equal to the reply of the control.
 
@@ -131,12 +135,18 @@ The groups of calls for each request, in the order of the run:
 | b1 | One criticism call on slot 0. | An erase. |
 | c1 | One synthesis call on slot 0. | An erase. |
 
-For each group and kind of task the table gives the median, the lowest and the highest value of:
-the prompt tokens that the engine read, the prompt tokens that it reused, the generated tokens, the reasoning tokens, the seconds of the group,
-the seconds to the first reasoning token and the seconds to the first visible token. A visible token is a token of text or of a tool call.
+For each group and kind of task the table gives the median, the lowest and the highest value of these numbers:
 
-One derived line gives the seconds to the first visible token of a reply with two parallel candidates, then two parallel criticism calls, then one synthesis call:
-the median seconds of a2, plus the median seconds of b2, plus the median seconds to the first visible token of c2.
+- The prompt tokens that the engine read, and the prompt tokens that it reused.
+- The generated tokens and the reasoning tokens.
+- The seconds of the group.
+- The seconds to the first reasoning token and the seconds to the first visible token.
+
+A visible token is a token of text or of a tool call.
+
+One derived line gives the seconds to the first visible token of a reply with these calls:
+two parallel candidates, then two parallel criticism calls, then one synthesis call.
+It is a sum of three medians: the seconds of a2, the seconds of b2, and the seconds to the first visible token of c2.
 
 ### The silence (`silence`)
 
@@ -151,7 +161,8 @@ Each other request, for example the title request, gets the short reply immediat
 | Status line as reasoning | The status line of the endpoint (`ATLAS: waiting for engine, N s`) as reasoning text each 15 seconds. |
 
 There are 9 runs: three forms and three times. They run at the same time, each with its own stub and its own client container.
-The row of a run gives: did the client wait to the end, at which second it closed the connection, the seconds of each new request with tools, the exit status and the second of the exit.
+The row of a run tells if the client waited to the end, and at which second it closed the connection.
+It also gives the seconds of each new request with tools, the exit status and the second of the exit.
 Only this client was measured.
 
 ### The commands
@@ -208,7 +219,20 @@ python3 repo/scripts/research/multi_call_cost.py silence --folder "$PWD"   # no 
 
 ## The changes of the method
 
-None.
+**2026-12-20, after the first review of the results: the wall time of the generation phase.**
+
+- The cause: the first definition started the phase at the first text that the client got. That text comes after the generation start of the engine.
+  Thus the phase was too short, and the total rates and the gains were too high.
+  In all 18 runs, the phase was shorter than the generation time of the longest stream.
+- The corrected definition: the generation start of a call is its end less its generation time (`end_s` less `predicted_ms`).
+  The phase goes from the earliest generation start to the latest end.
+- The check: the review compared this estimate with the time stamps of the engine log for all 18 runs. The largest difference was below 0.005 seconds.
+- The effect: the median gains on the engine with 4 slots changed from 1.74, 2.06 and 2.12 to 1.66, 1.94 and 2.02. No row changed. The script calculates the tables again from the same rows.
+- The total prompt rate keeps the first received text as its end. Its column now says so.
+- The speed table now has one line for each slot, and the derived line gives four digits.
+- The latency values keep the arrival times at the client.
+
+The measuring commands of the script did not change. To run the measurement again, use the method commit: the guide texts of the prompts changed later.
 
 ## The results
 
@@ -245,7 +269,7 @@ The engine, read from the container of each run:
 
 ### The card memory
 
-The prompt of each slot had 19,745 tokens.
+The prompt of a slot had 19,743 to 19,745 tokens.
 
 | Engine | After the engine start | After a prompt in each slot |
 |---|---:|---:|
@@ -258,29 +282,59 @@ The prompts added 18 MiB on each engine. The value was the same after the first 
 ### The parallel speed
 
 The prompt had about 4,330 tokens. Each stream generated 1,024 tokens.
+The total rate of generation and the gain use the corrected generation phase.
+The total prompt rate ends at the first text that the client got from the last stream.
 
 The engine with 4 slots:
 
-| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total | Streams below 1,024 tokens |
+| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total, to the first received text | Streams below 1,024 tokens |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 3 | 45.5 / 45.5 / 45.5 | 45.6 / 45.6 / 45.7 | 1.00 / 1.00 / 1.00 | 1522 / 1543 / 1550 | 1475 / 1499 / 1499 | 0 |
-| 2 | 3 | 37.7 / 38.8 / 40.0 | 78.7 / 79.2 / 79.4 | 1.72 / 1.74 / 1.74 | 941 / 967 / 988 | 1465 / 1473 / 1483 | 0 |
-| 3 | 3 | 29.5 / 32.2 / 34.0 | 93.7 / 94.0 / 94.8 | 2.05 / 2.06 / 2.08 | 715 / 981 / 991 | 1454 / 1457 / 1464 | 0 |
-| 4 | 3 | 23.1 / 25.6 / 27.8 | 96.5 / 96.6 / 97.1 | 2.12 / 2.12 / 2.13 | 709 / 837 / 980 | 1425 / 1429 / 1439 | 0 |
+| 1 | 3 | 45.5 / 45.5 / 45.5 | 45.5 / 45.5 / 45.5 | 1.00 / 1.00 / 1.00 | 1522 / 1543 / 1550 | 1475 / 1499 / 1499 | 0 |
+| 2 | 3 | 37.7 / 38.8 / 40.0 | 75.2 / 75.7 / 75.9 | 1.65 / 1.66 / 1.67 | 941 / 967 / 988 | 1465 / 1473 / 1483 | 0 |
+| 3 | 3 | 29.5 / 32.2 / 34.0 | 88.0 / 88.2 / 89.0 | 1.93 / 1.94 / 1.96 | 715 / 981 / 991 | 1454 / 1457 / 1464 | 0 |
+| 4 | 3 | 23.1 / 25.6 / 27.8 | 91.8 / 91.9 / 92.4 | 2.02 / 2.02 / 2.03 | 709 / 837 / 980 | 1425 / 1429 / 1439 | 0 |
+
+Each slot of the engine with 4 slots, three runs for each line:
+
+| Streams | Slot | Generated tokens per second of the slot in the runs |
+| ---: | ---: | ---: |
+| 1 | 0 | 45.5 / 45.5 / 45.5 |
+| 2 | 0 | 37.7 / 38.0 / 38.1 |
+| 2 | 1 | 39.6 / 39.9 / 40.0 |
+| 3 | 0 | 29.5 / 29.6 / 29.8 |
+| 3 | 1 | 32.1 / 32.2 / 32.4 |
+| 3 | 2 | 33.6 / 33.6 / 34.0 |
+| 4 | 0 | 23.1 / 23.1 / 23.3 |
+| 4 | 1 | 24.7 / 24.7 / 24.8 |
+| 4 | 2 | 26.4 / 26.5 / 26.6 |
+| 4 | 3 | 27.7 / 27.7 / 27.8 |
 
 The engine with 2 slots:
 
-| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total | Streams below 1,024 tokens |
+| Streams | Runs | Generated tokens per second, each stream | In total | Gain `s` | Prompt tokens per second, each stream | In total, to the first received text | Streams below 1,024 tokens |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 3 | 44.5 / 45.2 / 45.5 | 44.6 / 45.3 / 45.6 | 0.98 / 1.00 / 1.01 | 1508 / 1535 / 1545 | 1460 / 1491 / 1501 | 0 |
-| 2 | 3 | 36.4 / 38.2 / 40.0 | 75.9 / 79.1 / 79.5 | 1.68 / 1.75 / 1.75 | 913 / 962 / 987 | 1424 / 1481 / 1487 | 0 |
+| 1 | 3 | 44.5 / 45.2 / 45.5 | 44.5 / 45.2 / 45.5 | 0.98 / 1.00 / 1.01 | 1508 / 1535 / 1545 | 1460 / 1491 / 1501 | 0 |
+| 2 | 3 | 36.4 / 38.2 / 40.0 | 72.5 / 75.6 / 76.0 | 1.60 / 1.67 / 1.68 | 913 / 962 / 987 | 1424 / 1481 / 1487 | 0 |
+
+Each slot of the engine with 2 slots:
+
+| Streams | Slot | Generated tokens per second of the slot in the runs |
+| ---: | ---: | ---: |
+| 1 | 0 | 44.5 / 45.2 / 45.5 |
+| 2 | 0 | 36.4 / 37.9 / 38.1 |
+| 2 | 1 | 38.2 / 39.8 / 40.0 |
+
+In each run with 2 or more streams, a slot with a higher number had a higher rate.
 
 ### The shared prompt
 
-The prompt had 9,905 or 9,906 tokens. Each reply generated 256 tokens, which is the output limit. Each request got the HTTP status 200. No function failed or was absent.
+The prompt had 9,905 or 9,906 tokens. Each request got the HTTP status 200. No function failed or was absent.
+Each reply generated 256 tokens, which is the output limit, and each reply had reasoning text only.
+Thus the byte comparison is a comparison of the first 256 tokens of the reasoning.
 "Equal" is the count of replies that are byte-equal to the single reply. The wall time of separate calls is the end of the last call.
+The alias `n` ran only without `stream`. Only `n_cmpl` ran with and without `stream`.
 
-| Engine | Scenario | `stream` | Choices | Slots that worked | Prompt tokens of each slot in the engine log | Wall time, s | Equal | Different replies |
+| Engine | Scenario | `stream` | Choices | Slots that worked | Prompt tokens of each slot in the final timing line | Wall time, s | Equal | Different replies |
 |---|---|---|---:|---|---:|---:|---|---:|
 | 4 slots | 1 separate call | yes | 1 | 0 | 9,906 | 11.9 | the single reply | 1 |
 | 4 slots | 2 separate calls | yes | 1 each | 0, 1 | 9,906 | 19.2 | 0 of 2 | 1 |
@@ -303,7 +357,15 @@ The prompt had 9,905 or 9,906 tokens. Each reply generated 256 tokens, which is 
 | 2 slots | `n_cmpl` 2, temperature 0.8, one seed | yes | 2 | 0, 1 | 9,905 | 13.1 | - | 2 |
 | 2 slots | `n_cmpl` 2, temperature 0.8, no seed | yes | 2 | 0, 1 | 9,905 | 13.2 | - | 2 |
 
-The reply of an `n_cmpl` request gives one prompt time: 6.12 to 6.27 seconds, which is the time of the single call (6.14 and 6.24 seconds).
+**The byte comparison at temperature 0.** Of the 11 replies of separate parallel calls, 0 were equal to the single reply.
+Of the 26 children of `n_cmpl` and `n` requests, 3 were equal and 23 were not.
+
+**The prompt read of an `n_cmpl` request.** The final timing line of the engine log gives the full prompt count for the parent slot and for each child slot.
+This count is not proof that each slot processed the prompt.
+The engine log has lines of prompt progress. There are 14 parent requests and 20 children in the two logs.
+Each parent has five progress lines. Each child has zero.
+The script keeps one prompt time for a request, thus the reply cannot prove one prompt read alone.
+That time was 6.12 to 6.27 seconds. The single call had 6.14 and 6.24 seconds.
 With separate calls, each call gave a prompt time of 7.5 to 10.1 seconds.
 
 **The reuse of a stored prompt.** Request A read 9,909 to 9,911 prompt tokens in 6.13 to 6.23 seconds. The values of request B, four runs for each case (two on each engine):
@@ -313,6 +375,10 @@ With separate calls, each call gave a prompt time of 7.5 to 10.1 seconds.
 | Same slot | 9,904 to 9,906 | 17 | 326 to 419 | 0 | 0 |
 | Other slot | 0 | 9,921 to 9,922 | 6,140 to 6,190 | 0 | 0 |
 | Same slot after an erase | 0 | 9,922 | 6,134 to 6,178 | 0 | 0 |
+
+On the same slot, the effective rate was 23,639 / 29,330 / 30,347 reused tokens per second: `cache_n` by the prompt seconds of B.
+The prompt seconds include the 17 new tokens.
+In one row (`shared-2.jsonl`, the first run on the same slot), the log window of B also holds the timing line of request A. The entry with 17 prompt tokens is B.
 
 ### The request fields
 
@@ -341,6 +407,7 @@ The two replies were different.
 The selection gave 4 requests of the kind "12 new tasks" and 4 requests of the kind "24 first tasks".
 Each of the 64 calls got the HTTP status 200. Three calls ended at the output limit of 4,096 tokens: two of b2 and one of b1.
 Three calls gave no visible token: one of a2, one of b2 and one of b1. The seconds to the first visible token are of the other calls.
+Ten calls gave no reasoning token: four of b1 and six of b2. The seconds to the first reasoning token are of the other calls.
 "Seconds of the group" is the time from the send to the end of the last call of the group.
 
 | Group | Kind of task | Calls | Status 200 | Prompt tokens read | Reused | Generated tokens | Reasoning tokens | Seconds of the group | To the first reasoning token | To the first visible token |
@@ -364,8 +431,10 @@ Three calls gave no visible token: one of a2, one of b2 and one of b1. The secon
 | c2 | 24 first tasks | 4 | 4 | 70 / 721 / 933 | 5957 / 9804 / 12213 | 153 / 1282 / 1935 | 123 / 978 / 1666 | 3.7 / 29.5 / 43.8 | 0.4 / 1.0 / 1.1 | 3.2 / 22.9 / 38.2 |
 | c2 | all | 8 | 8 | 70 / 516 / 933 | 5957 / 10692 / 12213 | 153 / 1036 / 2280 | 123 / 664 / 2092 | 3.7 / 23.9 / 51.6 | 0.4 / 1.0 / 1.1 | 3.2 / 15.8 / 47.6 |
 
-Derived, not measured as one reply: the median seconds of a2, plus the median seconds of b2, plus the median seconds to the first visible token of c2:
-29.4 + 51.1 + 15.8 = 96.4 seconds. The median to the first visible token of one candidate call (a1) is 12.9 seconds.
+Derived, not measured as one reply. It is the sum of three medians:
+the seconds of a2, the seconds of b2, and the seconds to the first visible token of c2.
+29.4245 + 51.1345 + 15.8010 = 96.36 seconds. The table shows these medians with one digit.
+The median to the first visible token of one candidate call (a1) is 12.9 seconds.
 
 ### The silence
 
@@ -388,45 +457,56 @@ Each run had 2 requests: the title request and the request with tools. Only Open
 | Value | Meaning | Measured |
 |---|---|---|
 | `p`, read | Prompt tokens per second that one stream reads | 1,543 (median, about 4,330 tokens); 1,613 (9,906 tokens in 6.14 s) |
-| `p`, from cache | Time of a prompt that is in the cache of the same slot | 0.33 to 0.42 s for 9,905 reused tokens and 17 new tokens |
+| `p`, from cache | Effective rate of reused prompt tokens on the same slot. The time includes 17 new tokens. | 23,639 / 29,330 / 30,347 tokens per second (0.33 to 0.42 s for 9,905 tokens) |
 | `r` | Generated tokens per second of one stream | 45.5 (4 slots), 45.2 (2 slots) |
-| `s` for 2 streams | Total rate by the rate of one stream | 1.74 (4 slots), 1.75 (2 slots) |
-| `s` for 3 streams | The same | 2.06 |
-| `s` for 4 streams | The same | 2.12 |
+| `s` for 2 streams | Total rate by the rate of one stream | 1.66 (4 slots), 1.67 (2 slots) |
+| `s` for 3 streams | The same | 1.94 |
+| `s` for 4 streams | The same | 2.02 |
 | Card memory for each slot | A slot of 32,768 tokens with f16 caches | 1,152 MiB |
 | Time to the first visible token, one candidate call | Group a1, median of 8 requests | 12.9 s (6.0 to 20.0) |
 | Time to the first visible token, two candidates, two criticism calls, one synthesis call | Derived from medians | 96.4 s |
 
 ## Observed
 
-- The total rate of generation grew with each stream, but less each time: the gain was 1.74, 2.06 and 2.12 for 2, 3 and 4 streams. The rate of each stream fell from 45.5 to 25.6 tokens per second.
-- The total rate of prompt reading stayed between 1,425 and 1,501 tokens per second for 1 to 4 streams.
-- `n_cmpl` and its alias `n` gave the asked count of choices, with and without `stream`, with tools, on the two engines.
+- The total rate of generation grew with each stream, but less each time. The median gain was 1.66, 1.94 and 2.02 for 2, 3 and 4 streams.
+- The rate of a stream fell from 45.5 tokens per second with one stream to 23.1 to 27.7 with four streams. The slots were not equal: slot 0 was the slowest.
+- The total rate of prompt reading stayed between 1,424 and 1,501 tokens per second for 1 to 4 streams.
+- `n_cmpl` gave the asked count of choices with and without `stream`, with tools, on the two engines. The alias `n` gave 2 choices without `stream`.
 - An `n_cmpl` 2 request on neighbour slots took 12.7 to 13.2 seconds. Two separate calls took 19.2 and 19.8 seconds. The single call took 11.9 and 12.1 seconds.
-- On the engine with 4 slots, `n_cmpl` requests of 2 children took 12.7 seconds on the slot pairs 0, 1 and 2, 3. They took 18.1 to 18.2 seconds on the pairs 2, 0 and 1, 3.
+- On the engine with 4 slots, the two `n_cmpl` 2 requests on the slot pairs 0, 1 and 2, 3 took 12.7 seconds.
+  Three requests of two choices used the pairs 2, 0 and 1, 3: two `n_cmpl` requests and the `n` request. They took 18.1 to 18.2 seconds.
   The request did not name the slots: the engine selected them.
-- At temperature 0 with one seed, a parallel reply was byte-equal to the single reply in 3 of 37 replies of the scenarios with 2 or more replies. The children of one `n_cmpl` request were equal to each other in 9 of 10 requests (`n_cmpl` and `n`).
+- At temperature 0 with one seed, 3 of 37 parallel replies were byte-equal to the single reply, in their first 256 reasoning tokens.
+  The 3 equal replies were children: 3 of 26. Of the separate parallel calls, 0 of 11 were equal.
+- The children of one `n_cmpl` or `n` request at temperature 0 were equal to each other in 9 of 10 requests.
 - At temperature 0.8, the two children of an `n_cmpl` request were different, with one seed and with no seed.
 - A request with an added end reused the prompt only on the same slot with no erase between. On a different slot, the engine read the full prompt again.
-- The `reasoning` object and `reasoning_effort` `low` and `high` gave the same token counts as the control. `reasoning_effort` `none` and `reasoning_budget_tokens` 0 gave 0 reasoning tokens.
-  The budgets 256 and 1,024 gave 255 and 1,023 reasoning tokens.
+- The `reasoning` object and `reasoning_effort` `low` and `high` gave the same token counts as the control.
+- `reasoning_effort` `none` changed the request: 4,330 prompt tokens against 4,328, 0 reasoning tokens against 1,048, and 308 generated tokens against 1,461.
+- `reasoning_budget_tokens` 0, 256 and 1,024 gave 0, 255 and 1,023 reasoning tokens.
 - Each slot kept its own temperature when two requests ran at the same time.
-- In groups b2 and c2, the calls reused 5,952 to 12,213 prompt tokens of the call before them on the same slot. The first reasoning token came after 0.4 to 1.6 seconds, against 3.9 to 8.3 seconds in the groups after an erase.
+- In groups b2 and c2, the calls reused 5,952 to 12,213 prompt tokens of the call before them on the same slot.
+  The first reasoning token came after 0.4 to 1.6 seconds. In the groups after an erase, it came after 3.9 to 8.3 seconds. Ten calls with no reasoning token are not in these times.
 - The OpenCode client 2.2.7 waited to the end in 9 of 9 runs, also with no bytes for 5 minutes.
 
 ## Established
 
-- The engine at this pin has the function `n_cmpl`: one request gives N completions and reads the prompt one time. The evidence is the one prompt time in the reply and the wall time near the time of the single call.
-- A slot of 32,768 tokens costs 1,152 MiB of card memory with these settings. The memory is reserved at the engine start: a prompt of 19,745 tokens in each slot added 18 MiB in total.
-- The chat template of this model file gives no effort levels: `/props` shows empty lists, and the effort fields changed no token count. The field `reasoning_budget_tokens` limits the reasoning tokens.
+- The engine at this pin has the function `n_cmpl`: one request gives N completions.
+- An `n_cmpl` request processes the prompt on the parent slot only. The evidence is the engine log: five progress lines for each of 14 parents and zero for each of 20 children.
+  The wall time agrees with it: it is near the time of the single call.
+- A slot of 32,768 tokens costs 1,152 MiB of card memory with these settings. The memory is reserved at the engine start: a prompt of about 19,744 tokens in each slot added 18 MiB in total.
+- The effort values `low` and `high` change no token count, in the two field forms. `/props` shows empty lists of effort levels for this chat template.
+- `reasoning_effort` `none` and `reasoning_budget_tokens` 0 stop the reasoning. `reasoning_budget_tokens` limits the reasoning tokens.
 - Parallel work on the engine changes the bytes of a temperature 0 reply. Thus a byte comparison of a parallel reply with a single reply is not a valid check on this engine.
 - The prompt cache is for each slot. An erase removes it.
 
 ## Not established
 
-- The cause of the smaller gain for 3 and 4 streams. This report measured the rate, not the cause.
-- The cause of the longer `n_cmpl` time on the slot pairs 2, 0 and 1, 3. It agrees with the earlier measurement of non-neighbour slots, but this report has only four such requests and did not control the slot pair.
+- The cause of the smaller gain for 3 and 4 streams, and the cause of the different rates of the slots. This report measured the rates, not the causes.
+- The cause of the longer time on the slot pairs 2, 0 and 1, 3. It agrees with the earlier measurement of non-neighbour slots.
+  But this report has only three such requests of two choices, and it did not control the slot pair.
 - Why 3 of 37 parallel replies were byte-equal to the single reply and the others were not.
+- If the visible text of parallel replies at temperature 0 is different. The compared replies had reasoning text only.
 - The cost of a full reply with several calls as one run. The 96.4 seconds are a sum of medians of groups.
 - If a different client, or a different version of OpenCode, waits during a silence.
 - If the engine log lines of context checkpoints occur with other prompts. They did not occur in these 12 reuse runs.
@@ -438,6 +518,7 @@ Each run had 2 requests: the title request and the request with tools. Only Open
 - No output was graded, and no person read a reply text. This report makes no statement about the correctness of a reply.
 - The times of generation depend on how many tokens the model generates. The generated tokens of a group went from 57 to 4,096.
 - The reasoning tokens are of the first choice of a reply.
+- The generation start of a call is an estimate from the times of the engine, not a time stamp.
 - The private reply texts and the engine logs stay in the folder `gf1318-multi-call` on the development server.
 - This report gives no verdict on a method or a mechanism, and it starts no later stage.
 
@@ -446,6 +527,7 @@ Each run had 2 requests: the title request and the request with tools. Only Open
 | Thing | Cause |
 |---|---|
 | Non-neighbour slots in the `speed` command | [The measurement of two sessions](agent-slot-two-sessions.md) measured them before. |
+| The alias `n` with `stream` | The method ran the alias one time on each engine, without `stream`. |
 | The newest llama.cpp | The item measures only the registered engine. |
 | A client other than OpenCode 2.2.7 | The item measures only this client. |
 | `reasoning_effort_levels` with values | The lists of `/props` are empty for this template. |
