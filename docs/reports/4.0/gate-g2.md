@@ -93,7 +93,7 @@ Commands and their output:
 
 - `cd services/proxy && GOTOOLCHAIN=go1.26.11 go test -count=1 -v ./internal/endpoint ./internal/session`: both packages `ok`. 232 tests pass, 0 fail, 1 is skipped.
   The skipped test is `TestRegisteredCalibrationReplay`. It needs private data, and no row uses it. Each Go test of the table is in the list of the tests that pass.
-  The tests of rows 2 and 14 need Go 1.26. With an older Go they do not run, and the command shows no failure.
+  `TestQueuedReadinessFailure` (row 2) and the tests of row 14 need Go 1.25 or newer. With Go 1.24 or older they do not run, and the command shows no failure.
 - `python -m pytest -q tests/v3-service/pipeline/test_no_run.py tests/v3-service/pipeline/test_request_counts.py`: "67 passed".
 - `python -m pytest -q tests/atlas/doctor/test_doctor_endpoint.py -k store_off`: "1 passed, 31 deselected".
 - `grep -rn -i -E 'profile_?drift|verifier_?off' services/proxy atlas services/v3-service`: no line.
@@ -194,7 +194,7 @@ Each decision below changed the evidence of this gate. The factory made each one
 | The verifier work stopped after the verifier bench did not pass. The project owner decides the next step. | Row 13 has no test, and #1152 stays open. | [the result](verifier-bench-result.md) |
 | The Level 1 check got a second round with six seeds, as the repair round. | Line 5 rests on the second round only. | [the registration](level-1-second-round.md), [#1677](https://github.com/inferstep/ATLAS/pull/1677) |
 | The project owner decided on 2026-12-16 that the 12 new tasks of experiment V1 come first, before Gate G2. | V1 is the one piece of Phase 3 work that can run before this gate passes. | [the amendment](candidate-path-v1.md#amendment-of-2026-12-17-a-count-on-the-12-new-tasks) |
-| The project owner removed the items of #1142 and #1152 from the wait of this report on 2026-12-20. | This page was written with #1142, #1146 and #1152 open. It gives their state. | the board record of this report (GF-440) |
+| The project owner removed GF-405 (#1142) and GF-413 (#1150, the verifier bench) from the wait of this report on 2026-12-20. | This page was written with #1142, #1146 and #1152 open. It gives their state. | the board record of this report (GF-440) |
 
 ## Verdict and next step
 
