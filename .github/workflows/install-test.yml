@@ -260,6 +260,39 @@ jobs:
         with:
           persist-credentials: false
 
+      # The deploy test below builds an image and pulls one of Docker Hub. The
+      # Docker service asks a mirror first, so a limit or a fault of Docker Hub
+      # does not turn the job red (docs/project/gates.md, "Docker Hub and the
+      # checks"). zizmor asks for the `$/` form here. actionlint, in its newest
+      # version, does not read that form yet, so the form both read is kept.
+      - uses: ./.github/actions/docker-hub-mirror  # zizmor: ignore[self-repository]
+
+      - name: Build the endpoint image and pull the fake engine image
+        run: |
+          set -euo pipefail
+          # The build and the pull run before K3s starts, so K3s networking
+          # does not interfere with them. A transient network error gets
+          # one retry after a short wait.
+          # A tag that the registry does not have, so K3s can run only the local build.
+          docker build -t ghcr.io/inferstep/atlas-proxy:k3s-deploy-test services/proxy || {
+            echo "docker build failed; retrying once after a short wait"
+            sleep 5
+            docker build -t ghcr.io/inferstep/atlas-proxy:k3s-deploy-test services/proxy
+          }
+
+          # The fake engine runs in the Python image of the V3 service, by the digest of its Dockerfile.
+          python_image=$(sed -n 's/^FROM //p' services/v3-service/Dockerfile | head -n 1)
+          case "$python_image" in
+            docker.io/python:*@sha256:*) ;;
+            *) echo "::error::The first FROM line of services/v3-service/Dockerfile is not the Python image"; exit 1 ;;
+          esac
+          docker pull "$python_image" || {
+            echo "docker pull failed; retrying once after a short wait"
+            sleep 5
+            docker pull "$python_image"
+          }
+          docker tag "$python_image" atlas-fake-engine:k3s-deploy-test
+
       - name: Check the download guard and install the pinned releases
         working-directory: scripts/install
         run: |
@@ -298,27 +331,10 @@ jobs:
           kubectl get nodes --no-headers | awk '{print $2}' | grep -Fx Ready
           ROOT
 
-      # The deploy test below builds an image and pulls one of Docker Hub. The
-      # Docker service asks a mirror first, so a limit or a fault of Docker Hub
-      # does not turn the job red (docs/project/gates.md, "Docker Hub and the
-      # checks"). zizmor asks for the `$/` form here. actionlint, in its newest
-      # version, does not read that form yet, so the form both read is kept.
-      - uses: ./.github/actions/docker-hub-mirror  # zizmor: ignore[self-repository]
-
-      - name: Build the endpoint image and import the images into K3s
+      - name: Import the images into K3s
         run: |
-          # A tag that the registry does not have, so K3s can run only the local build.
-          docker build -t ghcr.io/inferstep/atlas-proxy:k3s-deploy-test services/proxy
+          set -euo pipefail
           docker save ghcr.io/inferstep/atlas-proxy:k3s-deploy-test | sudo k3s ctr images import -
-
-          # The fake engine runs in the Python image of the V3 service, by the digest of its Dockerfile.
-          python_image=$(sed -n 's/^FROM //p' services/v3-service/Dockerfile | head -n 1)
-          case "$python_image" in
-            docker.io/python:*@sha256:*) ;;
-            *) echo "::error::The first FROM line of services/v3-service/Dockerfile is not the Python image"; exit 1 ;;
-          esac
-          docker pull "$python_image"
-          docker tag "$python_image" atlas-fake-engine:k3s-deploy-test
           docker save atlas-fake-engine:k3s-deploy-test | sudo k3s ctr images import -
 
       - name: Deploy the endpoint with a fake engine
