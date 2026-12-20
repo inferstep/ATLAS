@@ -1,11 +1,5 @@
 # Result of the test of returning cut reasoning to the model
 
-**The outcome is Gain.** Arm ON delivered 14 of 36 runs, and arm OFF delivered 6 of 36 runs.
-The one-sided p-value for ON above OFF is 1/16, which is 0.10 or less. The guard is met. All validity checks passed.
-
-By the registration, the switch `ReturnCutReasoning` is now on (`true`) in `services/proxy/cmd/atlas-endpoint/main.go`.
-The result applies to this model file, this client, these limits and these 12 exercises.
-
 This page is the result of the [registration](cut-reasoning-return.md). [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 4, section 4.5 and Part 5, section 5.5).
 
@@ -27,6 +21,14 @@ The registration asks for this count before the outcome.
 | Undelivered runs in which the part acts | 22, in 8 exercises |
 
 8 exercises is four or more. So the row Not tested does not apply.
+
+## Outcome
+
+**The outcome is Gain.** Arm ON delivered 14 of 36 runs, and arm OFF delivered 6 of 36 runs.
+The one-sided p-value for ON above OFF is 1/16, which is 0.10 or less. The guard is met. All validity checks passed.
+
+By the registration, the switch `ReturnCutReasoning` is now on (`true`) in `services/proxy/cmd/atlas-endpoint/main.go`.
+The result applies to this model file, this client, these limits and these 12 exercises.
 
 ## What the outcome means
 
@@ -156,7 +158,7 @@ Delivered runs for each seed: arm OFF 2, 1 and 3 for the seeds 71, 72 and 73. Ar
 - **One harmed pair.** The run of `python-circular-buffer` with seed 73 is delivered in arm OFF and not delivered in arm ON.
   The records show the count, not its cause. This page names no cause for it.
 - **More prompt tokens.** Arm ON used 3,575,683 prompt tokens, which is 1.97 times the 1,811,377 of arm OFF.
-  Arm ON also has more model calls: 399 against 260. The log of arm ON shows the text that the endpoint added to 44 requests.
+  Arm ON also has more model calls: 399 against 260. The log of arm ON has 44 `stage=cut_reasoning` lines. Each line holds a count of pairs and a count of added characters, and no reasoning text.
 - **More GPU time.** Arm ON used 9,316.6 GPU seconds, which is 1.088 times the 8,561.1 of arm OFF. Its wall-clock time is 1.095 times that of arm OFF.
 - **Runs at the token budget.** 4 runs of arm ON stopped at the generated-token budget of the run, and 4 replies were cut by the rest of that budget. Arm OFF has 0 of each.
 - **More masked requests.** The endpoint masked 12 engine bodies in arm ON and 3 in arm OFF (see [requests that the endpoint masked or cut](#requests-that-the-endpoint-masked-or-cut)).
@@ -164,7 +166,7 @@ Delivered runs for each seed: arm OFF 2, 1 and 3 for the seeds 71, 72 and 73. Ar
 ## Uncertainty
 
 - **Few exercises.** The round has 12 exercises and three seeds. The p-value 1/16 is the value for four exercises that gain with no exercise that loses.
-  This is the smallest gain that the [power table](cut-reasoning-return.md#power) of the registration can show. One exercise less gives No difference.
+  In the [power table](cut-reasoning-return.md#power) of the registration, this is the smallest count of exercises that gives Gain. One exercise less gives No difference.
 - **Five exercises with no delivered run.** `go-bowling`, `go-flatten-array`, `go-series`, `python-book-store` and `python-change` have no delivered run in each arm.
   The return of the cut reasoning did not repair these exercises in this round.
 - **Cut replies stay.** Arm ON still has 50 replies cut at 4,096 tokens. They hold 0.486 of its generated tokens.

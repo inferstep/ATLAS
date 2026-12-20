@@ -67,8 +67,10 @@ and logs `level_down`. The paired replay showed no harm from masking, not better
 ([results](../../docs/reports/4.0/product-masking-replay-results.md)).
 
 The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
-The endpoint appends the cut reasoning of trailing output-limit pairs to the engine request body before masking.
-So the model sees the reasoning of a reply that stopped at its output limit, and it can continue.
+A trailing output-limit pair is an assistant message with reasoning, and after it the row of the client about the output limit.
+When the client sends such pairs at the end of the messages, the endpoint appends the cut reasoning to the engine request body before masking.
+So the model sees the reasoning of a reply that stopped at its output limit.
+When the request with the added text does not fit the mask budget after masking, the endpoint drops the added text.
 The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
