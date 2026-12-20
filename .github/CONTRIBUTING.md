@@ -84,6 +84,9 @@ python scripts/ci/production-readiness.py --list     # the gates
 python scripts/ci/production-readiness.py --only ruff
 ```
 
+The Python tests run in four processes when pytest-xdist is installed
+(`ci.txt` installs it). `--pytest-workers 1` runs them in one process.
+
 CI runs the same gates, so a green run here usually means a green pull
 request. An optional tool you haven't installed shows as `unavailable`,
 not as a pass. A test gate that ran no test fails, also when its command
