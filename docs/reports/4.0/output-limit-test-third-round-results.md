@@ -5,6 +5,7 @@ Neither one-sided p-value is 0.10 or less. All validity checks passed.
 
 The default output limit of the client stays 4,096 tokens. By the registration, the search for a cause follows [ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md).
 No difference does not prove that the two arms are equal.
+The [search for the cause](output-limit-test-third-round-causes.md) is a page of its own.
 
 This page is the result of the [registration of the third round](output-limit-test-third-round.md). [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only (Part 3c, section 3c.6 and Part 5, section 5.5).
