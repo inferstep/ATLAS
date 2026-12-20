@@ -527,11 +527,13 @@ without approval. Each promotion leaves a timestamped deployment record.
 for the approval, the digests and the attestations.
 
 **Before the 4.0.0 candidate.** The live rules of `staging` and `main`
-may still require `pytest (tests/v3)` and `pytest (tests/cli)`. These are
-the names that the test jobs had before their folders were renamed on
-`dev`. A `dev` commit reports `pytest (tests/v3-service)` and
-`pytest (tests/atlas)` instead. With the old names, step 2 stops, because
-the release step finds no green check under them.
+may still require `pytest (tests/v3)`, `pytest (tests/cli)` and
+`pytest (geometric-lens/tests)`. The first two are the names that those
+test jobs had before their folders were renamed on `dev`, and the third
+was removed with the lens service. A `dev` commit reports
+`pytest (tests/v3-service)` and `pytest (tests/atlas)` instead. With the
+old names, step 2 stops, because the release step finds no green check
+under them.
 `scripts/setup/rulesets.sh` on `dev` already writes the new names for all
 three branches. The release owner applies it before step 2. First, from a
 checkout of `dev`, run `scripts/setup/rulesets.sh --dry-run`. Make sure

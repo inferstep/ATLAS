@@ -60,7 +60,7 @@ FOLDER_SOFT_MAX = 25
 FLAT_BY_NECESSITY = {".github/workflows"}
 
 GO_DIRS = ("services/proxy", "clients/tui")
-PY_DIRS = ("atlas", "services/v3-service", "services/geometric-lens", "services/sandbox", "scripts")
+PY_DIRS = ("atlas", "services/v3-service", "services/sandbox", "scripts")
 SH_DIRS = ("scripts", "services/inference", "clients/extensions/jetbrains/scripts")
 # Measured for file length only: ESLint holds the extension's functions, and Kotlin's functions are not read yet.
 FILE_LENGTH_ONLY = (("clients/extensions/jetbrains/src", ".kt"), ("clients/extensions/vscode/src", ".ts"),

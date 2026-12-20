@@ -14,7 +14,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "ci" / "production-readiness.py"
-TEST_GATES = ("go-proxy-test", "go-tui-test", "python-tests", "python-tests-lens")
+TEST_GATES = ("go-proxy-test", "go-tui-test", "python-tests")
 
 
 @pytest.fixture(scope="module")
@@ -51,15 +51,14 @@ def test_the_test_gates_write_reports_into_the_directory(gates_module, monkeypat
         assert command[:3] == ("go", "test", "-json")
         assert [a for a in command if not a.startswith("-cover") and a != "-json"] == list(plain[name].command)
         assert gates[name].junit == out.resolve() / f"{name[:-len('-test')]}.junit.xml"
-    for name, label in (("python-tests", "python"), ("python-tests-lens", "python-lens")):
-        gate = gates[name]
-        assert gate.command[:len(plain[name].command)] == plain[name].command
-        assert "--cov" in gate.command
-        assert f"--cov-report=lcov:{out.resolve() / (label + '.lcov')}" in gate.command
-        assert f"--junitxml={out.resolve() / (label + '.junit.xml')}" in gate.command
-        assert gate.command[-2:] == ("-o", "junit_family=legacy")
-        assert gate.junit is None
-        assert gate.env["COVERAGE_FILE"] == str(out.resolve() / f".coverage.{label}")
+    gate = gates["python-tests"]
+    assert gate.command[:len(plain["python-tests"].command)] == plain["python-tests"].command
+    assert "--cov" in gate.command
+    assert f"--cov-report=lcov:{out.resolve() / 'python.lcov'}" in gate.command
+    assert f"--junitxml={out.resolve() / 'python.junit.xml'}" in gate.command
+    assert gate.command[-2:] == ("-o", "junit_family=legacy")
+    assert gate.junit is None
+    assert gate.env["COVERAGE_FILE"] == str(out.resolve() / ".coverage.python")
 
 
 def test_the_proxy_gate_tests_and_covers_each_package_of_the_module(gates_module, monkeypatch, tmp_path):

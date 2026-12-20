@@ -60,7 +60,7 @@ TABLE_SEPARATOR_RE = re.compile(r"^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
 SENTENCE_END_RE = re.compile(r"[.!?;]\s*$")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s")
 
-PLACEHOLDER_MODELS = {"model.gguf", "ATLAS_MODEL_NAME.gguf"}
+PLACEHOLDER_MODELS = {"model.gguf", "your-model.gguf", "ATLAS_MODEL_NAME.gguf"}
 LOCAL_DIR_PREFIXES = {
     "docs", "scripts", "services", "tests", "deploy", "atlas", "clients",
     "internal", "cmd", "driver", "calibration-replay", "onnx", "models", "etc", "tmp", "var", "usr",

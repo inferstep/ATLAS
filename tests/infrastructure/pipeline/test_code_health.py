@@ -233,7 +233,6 @@ def test_tests_are_measured_for_complexity_in_go_and_python(monkeypatch):
     assert "services/proxy/internal/endpoint/candidates_test.go" in measured
     assert "tests/infrastructure/pipeline/test_code_health.py" in measured
     assert "tests/e2e/conftest.py" in measured  # a helper in the test folder
-    assert "services/geometric-lens/tests/test_asa_prompt_templates.py" in measured
 
 
 def test_sizes_leave_test_files_and_test_folders_out(tmp_path, monkeypatch):

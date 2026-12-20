@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[3]
 # Directories whose text is searched for readers.
 READER_GLOBS = [
     "services/proxy/**/*.go",
-    "atlas/**/*.py", "services/v3-service/**/*.py", "services/geometric-lens/**/*.py",
+    "atlas/**/*.py", "services/v3-service/**/*.py",
     "services/sandbox/*.py",
     "scripts/*.sh", "scripts/**/*.sh", "scripts/**/*.py",
     "services/inference/*.sh", "services/inference/Dockerfile*",

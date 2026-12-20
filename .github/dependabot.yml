@@ -107,7 +107,6 @@ updates:
       - /services/proxy
       - /services/v3-service
       - /services/sandbox
-      - /services/geometric-lens
       - /services/inference
     target-branch: dev
     schedule:
@@ -118,15 +117,15 @@ updates:
     # Base-image majors are deliberate migrations, not routine bumps:
     # a CUDA major must match the host driver ceiling and rebuild the
     # llama image against the pinned llama.cpp patches, and a Python
-    # major moves the lens/sandbox interpreter under pinned torch
+    # major moves the v3-service/sandbox interpreter under locked
     # wheels. Digest and minor/patch updates still flow.
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # Docker tags aren't semver: the python interpreter version rides
       # the MINOR component (3.11 -> 3.14), and moving it is the same
-      # deliberate migration as a major (pinned torch wheels, lens/
-      # sandbox interpreter). Patch + digest updates still flow.
+      # deliberate migration as a major (v3-service/sandbox interpreter).
+      # Patch + digest updates still flow.
       - dependency-name: "python"
         update-types: ["version-update:semver-minor"]
 

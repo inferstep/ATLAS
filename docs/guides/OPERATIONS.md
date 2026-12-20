@@ -332,7 +332,7 @@ What actually holds state, where it lives, and what losing it costs.
 |---|---|---|---|
 | Configuration | `.env` (+ `atlas.conf` for K3s) | Re-run `atlas init` | copy the file |
 | Models | `ATLAS_MODELS_DIR` (default `./models`) | Re-download (hash-verified) | optional — large, re-fetchable |
-| Lens/ASA bundles | `services/geometric-lens/geometric_lens/models/` + `models/*.gguf(.model)` | No command downloads or builds a bundle again | copy the dir |
+| Steering vectors | `models/*.gguf(.model)` | Rebuild with `llama-cvector-generator` | copy the files |
 | TUI sessions | `<user cache dir>/atlas-tui/sessions/` (`~/.cache/atlas-tui/sessions/` on Linux, `~/Library/Caches/atlas-tui/sessions/` on macOS) | Lose the chat sessions of an earlier `atlas-tui`; the present version does not read them | copy the dir |
 | Secrets | `secrets/` (`service-token`), and `secrets/endpoint-key` on installations with an endpoint client key. When `ATLAS_SECRETS_DIR` names another folder, the commands and the services use `service-token` and `endpoint-key` in that folder | Clients need new API keys. If you lose `secrets/endpoint-key` and cannot restore it, run `atlas key --new`. A client that `atlas connect` set up reads the new key from the file. A running OpenCode keeps the old key until you run `opencode reload`. Give the new key to each client that stores a copy of the old key. | copy the dir, and the folder of `ATLAS_SECRETS_DIR` when you set it (`atlas init` makes new ones) |
 | V3 telemetry | the `v3-telemetry` volume | Lose the pipeline's stage records | copy the volume's contents |

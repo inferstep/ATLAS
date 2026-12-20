@@ -44,3 +44,5 @@ stages/self_test_gen.py
 stages/embedding_store.py
 tests/atlas/bench
 docs/project/PUBLISHING.md
+# The lens service folder and its CI connections (#1146, part 6b).
+services/geometric-lens

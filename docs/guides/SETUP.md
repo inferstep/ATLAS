@@ -932,7 +932,7 @@ against one model to a host running a different base model).
 | `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | Set to `1` to apply a vector even when its `.model` sidecar marker is missing or doesn't match the selected model. Only for vectors you built yourself and know match. |
 
 For the scripts that make the contrast pairs and the prompt files, see
-[`services/geometric-lens/asa_calibration/README.md`](../../services/geometric-lens/asa_calibration/README.md).
+[`scripts/research/steering/README.md`](../../scripts/research/steering/README.md).
 
 ---
 
