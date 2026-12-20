@@ -14,8 +14,6 @@
 # then `docker compose up -d` again.
 #
 # Scope:
-# - geometric-lens — bind-mount source + `uvicorn --reload`. Saves to .py
-#   files reload the worker in <1s.
 # - v3-service — bind-mount source. The service uses stdlib http.server
 #   (no built-in reloader); after a code change, run
 #   `docker compose restart v3-service` to pick it up. Still skips the
@@ -30,12 +28,6 @@
 # See: .github/CONTRIBUTING.md (Development workflow), ISSUES.md PC-030.
 
 services:
-  geometric-lens:
-    volumes:
-      - ./services/geometric-lens:/app
-      - ${ATLAS_LENS_MODELS:-./services/geometric-lens/geometric_lens/models}:/app/geometric_lens/models:ro
-    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8099", "--reload"]
-
   v3-service:
     volumes:
       - ./services/v3-service/main.py:/app/main.py

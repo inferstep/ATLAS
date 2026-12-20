@@ -519,7 +519,7 @@ class TierProfile:
     The min_* fields are constraint floors used by `evaluate_constraints`.
     They reflect "what you actually need to run ATLAS at this tier without
     host-side OOMs," not just the GPU dimension. ATLAS is heavy on CPU
-    (V3 pipeline PR-CoT repair, lens scoring) and RAM
+    (V3 pipeline PR-CoT repair) and RAM
     (each container has its own RSS), so a
     16 GB GPU paired with 8 GB host RAM is a real OOM risk.
     """
@@ -592,7 +592,7 @@ TIERS: List[TierProfile] = [
         # The containers (~7 GB combined RSS) + host OS
         # + V3 pipeline burst memory ~= 12 GB minimum.
         min_system_ram_gb=12.0,
-        # 4 cores: 1 for the endpoint and the lens, 2 for the V3 service
+        # 4 cores: 1 for the endpoint, 2 for the V3 service
         # and its PR-CoT repair, 1 for llama prompt processing.
         min_cpu_cores=4,
         # Model (4.4 GB) + container images (8 GB) + ~7 GB working space.

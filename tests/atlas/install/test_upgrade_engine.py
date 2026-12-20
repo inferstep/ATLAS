@@ -363,8 +363,8 @@ def test_unprefixed_semver_is_immutable():
                  {"proxy": "sha256:b"}, id="a-service-on-two-lines-keeps-the-last"),
     # A blank line, a line that is not JSON, an entry that is not an object, and
     # entries with no service or no digest are skipped.
-    pytest.param('\nnot json\n["proxy", {"Service": "v3"}, {"ID": "sha256:d"}]\n{"Service": "lens", "ID": "sha256:c"}\n',
-                 {"lens": "sha256:c"}, id="what-is-skipped"),
+    pytest.param('\nnot json\n["proxy", {"Service": "v3"}, {"ID": "sha256:d"}]\n{"Service": "llama", "ID": "sha256:c"}\n',
+                 {"llama": "sha256:c"}, id="what-is-skipped"),
 ])
 def test_the_restore_point_reads_each_services_digest_from_compose(tmp_path, monkeypatch, compose_says, digests):
     from atlas.commands import upgrade
@@ -410,7 +410,7 @@ def test_the_upgrade_says_what_it_did(tmp_path, monkeypatch, capsys, result, las
     assert capsys.readouterr().out.splitlines()[-1] == last_line
 
 
-ALL_SERVICES = "llama-server\ngeometric-lens\nv3-service\natlas-endpoint\n"
+ALL_SERVICES = "llama-server\nextra-service\nv3-service\natlas-endpoint\n"
 ENDPOINT_SERVICES = "llama-server\nv3-service\natlas-endpoint\n"
 
 
@@ -441,7 +441,7 @@ def test_the_up_step_first_removes_the_containers_of_the_profile_that_is_not_sel
     assert commands == [
         ["docker", "compose", "--profile", "*", "config", "--services"],
         ["docker", "compose", "config", "--services"],
-        ["docker", "compose", "rm", "--stop", "--force", "geometric-lens"],
+        ["docker", "compose", "rm", "--stop", "--force", "extra-service"],
         ["docker", "compose", "up", "-d", "--remove-orphans"],
     ]
 
@@ -466,7 +466,7 @@ def test_a_failed_removal_stops_the_up_step_before_the_start(tmp_path, monkeypat
     with pytest.raises(eng.UpgradeError):
         upgrade._default_steps().up(str(tmp_path))
 
-    assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "geometric-lens"]
+    assert commands[-1] == ["docker", "compose", "rm", "--stop", "--force", "extra-service"]
 
 
 # The .env that `atlas init` of 3.1.8 writes: no COMPOSE_PROFILES line.

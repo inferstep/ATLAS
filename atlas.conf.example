@@ -37,7 +37,6 @@ ATLAS_NODE_IP="auto"
 ATLAS_NAMESPACE="atlas"
 
 # External NodePorts (how you access services from outside the cluster)
-ATLAS_LENS_NODEPORT=31144          # geometric-lens
 ATLAS_LLAMA_NODEPORT=32735         # llama-server
 ATLAS_PROXY_NODEPORT=30080         # atlas-endpoint
 ATLAS_V3_NODEPORT=30070            # v3-service (exposed by default; delete the type/nodePort
@@ -46,7 +45,6 @@ ATLAS_V3_NODEPORT=30070            # v3-service (exposed by default; delete the 
 
 # Internal service ports (usually don't change these)
 ATLAS_LLAMA_PORT=8080              # llama-server internal (matches docker-compose)
-ATLAS_LENS_PORT=8099               # geometric-lens internal (matches Dockerfile EXPOSE)
 ATLAS_V3_PORT=8070                 # v3-service internal (matches docker-compose)
 ATLAS_PROXY_PORT=8090              # atlas-endpoint internal (matches docker-compose)
 
@@ -98,7 +96,7 @@ ATLAS_LLAMA_CPU_LIMIT="4"
 ATLAS_LLAMA_MEMORY_REQUEST="8Gi"
 ATLAS_LLAMA_MEMORY_LIMIT="16Gi"
 
-# Other services (lighter weight): geometric-lens, v3-service, atlas-endpoint
+# Other services (lighter weight): v3-service, atlas-endpoint
 ATLAS_SERVICE_CPU_REQUEST="0.5"
 ATLAS_SERVICE_CPU_LIMIT="2"
 ATLAS_SERVICE_MEMORY_REQUEST="512Mi"

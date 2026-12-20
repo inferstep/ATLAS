@@ -77,9 +77,10 @@ def test_yes_writes_every_env_key_the_stack_reads(atlas_root):
                 "ATLAS_BACKEND", "ATLAS_GPU_VENDOR", "ATLAS_GPU_INDEX",
                 "ATLAS_PROXY_UID", "ATLAS_PROXY_GID"):
         assert f"{key}=" in body, f"missing {key} in .env"
-    # No key of the removed 3.x services, such as the sandbox limits, is written.
+    # No key of the removed 3.x or lens services is written.
     assert "SANDBOX" not in body
     assert "GRAMMAR" not in body
+    assert "ATLAS_LENS_PORT" not in body
     # The services run as the invoking user, so they can write host folders
     # (the image's baked-in uid 1001 can't).
     assert f"ATLAS_PROXY_UID={os.getuid()}" in body

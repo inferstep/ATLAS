@@ -217,7 +217,6 @@ check_prerequisites() {
 check_images_exist() {
     local required_images=(
         "llama-server"
-        "geometric-lens"
         "v3-service"
     )
 
@@ -547,7 +546,6 @@ deploy_manifests() {
     # missing.yaml` and crash mid-deploy. Better to fail clearly up front.
     local required_manifests=(
         "llama-deployment.yaml"
-        "geometric-lens-deployment.yaml"
         "atlas-endpoint-deployment.yaml"
     )
     local missing=()
@@ -568,14 +566,13 @@ deploy_manifests() {
         exit 1
     fi
 
-    # An earlier install deployed the 3.x services atlas-proxy and sandbox (#1146).
+    # An earlier install deployed the 3.x services atlas-proxy, sandbox and the lens (#1146).
     # atlas-endpoint takes the node port of atlas-proxy, so they go first.
-    kubectl delete -n "$ATLAS_NAMESPACE" deployment,service atlas-proxy sandbox --ignore-not-found
+    kubectl delete -n "$ATLAS_NAMESPACE" deployment,service atlas-proxy sandbox geometric-lens --ignore-not-found
 
     # Deploy main services
     log_info "Deploying main services..."
     kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/llama-deployment.yaml"
-    kubectl apply -n "$ATLAS_NAMESPACE" -f "$K8S_DIR/manifests/geometric-lens-deployment.yaml"
 
     # Optional: v3-service is rendered if its template is present.
     if [[ -f "$K8S_DIR/manifests/v3-service-deployment.yaml" ]]; then
@@ -591,7 +588,7 @@ wait_for_services() {
     log_info "Waiting for all services to be ready..."
 
     # Service names as defined in the deployment templates' app= labels.
-    SERVICES="llama-server geometric-lens v3-service atlas-endpoint"
+    SERVICES="llama-server v3-service atlas-endpoint"
 
     for svc in $SERVICES; do
         log_info "Waiting for $svc..."
@@ -667,7 +664,6 @@ main() {
     echo ""
     echo "Service endpoints:"
     echo "  llama-server:   http://${ATLAS_NODE_IP}:${ATLAS_LLAMA_NODEPORT}"
-    echo "  geometric-lens: http://${ATLAS_NODE_IP}:${ATLAS_LENS_NODEPORT}"
     echo ""
     echo "Connect a coding client to atlas-endpoint:"
     echo "  Base URL: http://${ATLAS_NODE_IP}:${ATLAS_PROXY_NODEPORT}/v1"

@@ -69,9 +69,6 @@ Exact error strings and symptoms, mapped to their entries.
 | llama-server crashes / OOMKilled, VRAM near 100% | [Out of VRAM](#out-of-vram) |
 | `unexpected end of JSON` on tool calls | [Context Window Too Small](#context-window-too-small) |
 | `_curses.error: addwstr() returned ERR` | [Curses Bottom-Row `addwstr() returned ERR`](#curses-bottom-row-addwstr-returned-err) |
-| "No gx_thresholds.json — Lens scores are uncalibrated" | [Lens Uncalibrated](#lens-uncalibrated) |
-| Scores plausible but off-scale; `fingerprint_ok: false` / `drifted: true` | [Embedding-convention drift](#scores-look-plausible-but-are-wildly-off-scale-embedding-convention-drift) |
-| "embedding extraction failed" in lens logs | [Embedding Extraction Fails](#embedding-extraction-fails) |
 | System sluggish, services OOMKilled | [High RAM Usage](#high-ram-usage) |
 
 ---
@@ -591,78 +588,6 @@ except curses.error:
 
 ---
 
-## Geometric Lens Issues
-
-### Lens Uncalibrated
-
-**Symptom:** The lens logs `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled` at startup.
-
-**Impact:** Requests run. The lens scores raw C(x) energies and G(x) probabilities; the calibrated uses (normalized routing, veto and correction thresholds) stay off until the model's calibration files exist.
-
-**Fix:** Put the `cx_normalization.json` and `gx_thresholds.json` of the model into the bundle. ATLAS has no command that makes them.
-
-### Scores Look Plausible but Are Wildly Off-Scale (embedding-convention drift)
-
-**Symptom:** Everything reports healthy — pods `Ready`, `/health` 200, `gx-score` returns in-range-looking `gx_score` with a `likely_correct` verdict — but `cx_energy` is orders of magnitude off its calibrated range (e.g. ~600 when the model's pass/fail means are ~20-30). A gated benchmark launched in this state produces a complete, plausible, entirely invalid result.
-
-**Cause:** The embed server is serving a different `/embedding` convention than the one the Geometric Lens `C(x)`/`G(x)` artifacts were trained on — a vector pooled another way, or L2-normalized instead of raw (‖v‖≈1 instead of ≈137). Same dimensionality, wrong distribution; the cost-field MLP extrapolates to a huge energy and `cx_normalized` saturates. This happens after the serving stack's convention changes: `ATLAS_EMBED_POOLING` set to a pooling other than `none` (the default) or `mean`, such as `cls` or `last`; or a server that pools and normalizes despite `embd_normalize: -1`, which returns a flat vector with ‖v‖≈1 (per-token rows that come back normalized are refused by the lens with an error instead). llama-server has no `--embd-normalize` server flag; the lens asks for raw vectors per call, `embd_normalize: -1` in the `/embedding` body, and mean-pools per-token rows itself.
-
-**Verify:** where a `drift_fingerprint.json` sits next to the artifacts (see step 3 below), the lens re-scores it in its self-test (at boot, and again from `/ready` after a retryable failure). Check `/ready` and `/health`:
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
-```
-`fingerprint_ok: false` with a `fingerprint_error` naming expected-vs-observed energy is the drift signal — `/ready` returns 503, and scored responses carry `"drifted": true` with all `calibrated` flags forced false and no thresholds, so nothing downstream can mistake them for trustworthy or act on them.
-
-**Fix:**
-1. Confirm the embed server's convention. A pooled+normalized server returns a flat vector with ‖v‖≈1:
-   ```bash
-   curl -s -X POST http://localhost:8080/embedding -H "Authorization: Bearer $(cat secrets/service-token)" -H 'Content-Type: application/json' \
-     -d '{"content":"def add(a, b): return a + b","embd_normalize":-1}' | python3 -c "import sys,json,math; e=json.load(sys.stdin)[0]['embedding']; v=e if not isinstance(e[0],list) else [sum(c)/len(e) for c in zip(*e)]; print('shape', 'per_token' if isinstance(e[0],list) else 'flat', 'norm', round(math.sqrt(sum(x*x for x in v)),3))"
-   ```
-   The pooled norm should land in the low hundreds (~100-150 for the
-   shipped Gemma artifacts). A norm of exactly `1.0` means the server
-   normalized the vector despite `embd_normalize: -1`, and C(x) will read
-   a flat ~0.8 for every input — scores that look healthy but separate
-   nothing. Compare against `pass_energy_mean` in `cx_normalization.json`:
-   served energies should span that band, not sit on one value.
-2. Set `ATLAS_EMBED_POOLING=none` (the default; see [CONFIGURATION.md](CONFIGURATION.md)) and recreate the llama-server container so the entrypoint pins the flags. `--pooling` is server-global, and only `none` serves both the whole-text and per-step paths; pooling and scale are handled client-side.
-3. After the server serves the correct convention, the boot self-test passes and `/ready` returns 200. A bundle carries the `embedding_contract` in `model_identity.json` and a `drift_fingerprint.json` in the artifact dir, so the boot self-test re-checks the convention. When the reference texts cannot be scored, it skips the fingerprint with a warning, and the drift check then enforces nothing for that bundle.
-
-### Embedding Extraction Fails
-
-**Symptom:** Lens logs show errors like "embedding extraction failed" or timeouts.
-
-**Cause:** Lens calls llama-server's native `/embedding` endpoint. If llama-server is overloaded or embeddings aren't enabled, this fails.
-
-**Fix:**
-```bash
-# Test the native embedding endpoint directly
-curl -s http://localhost:8080/embedding \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{"content": "test"}' | python3 -m json.tool
-```
-
-The `--embeddings` flag is set by the llama-server entrypoint in every deployment mode (Compose, bare metal, K3s) — self-embeddings are always on because the Geometric Lens depends on them. In the research build only, the native `/embedding` path (not `/v1/embeddings`) also carries the per-layer hidden-states extension.
-
-### Candidate Reported `unscored` (input exceeds the physical batch)
-
-**Symptom:** The lens log shows `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`.
-
-**Cause:** llama-server processes one embedding request in a single physical batch (`-ub`, `ATLAS_UBATCH`) and refuses any longer input with HTTP 500. A Lens score is one forward over the whole sequence, so the lens reports the candidate as unscored rather than truncating or splitting it: a split input embeds later pieces without the context of earlier ones and is not the vector the artifacts were calibrated on. The generation budgets that produce candidates (4,096-token PlanSearch code) are larger than the largest micro-batch `atlas tier fit` chooses (2,048), so this is expected for long candidates on a default deployment.
-
-**Impact:** The candidate is ranked after every scored candidate; it is delivered only when no scored candidate passed, and the `selected` event says so. Nothing is scored 0.0 or 0.5 in its place.
-
-**Verify:**
-```bash
-curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(sys.stdin)['subsystems']['lens']; print({k:v for k,v in l.items() if k.startswith('embed_capacity')})"
-```
-`embed_capacity_tokens` is the longest input the lens can score; `embed_capacity_source` is `declared` (from `ATLAS_UBATCH`) or `observed` (from a refusal, authoritative).
-
-**Fix:** Raising `ATLAS_UBATCH` raises the capacity, at a VRAM cost of roughly `ubatch × n_embd × 280` bytes for the compute buffer (about 4.4 GB at 4,096 on a 3,840-dim model): size it with `atlas tier fit`, recreate llama-server, and confirm it starts under `--fit off`. This does not make a split input scorable; scoring past the physical batch needs the calibration work described in [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md).
-
----
-
 ## Performance
 
 ### V3 Pipeline Takes Several Minutes
@@ -681,11 +606,10 @@ To get faster (but lower quality) results:
 
 **Symptom:** System becomes sluggish or services get OOMKilled.
 
-**Expected RAM usage:**
+**Expected RAM usage for the three installed services:**
 - llama-server: 2.5 to 3.8 GiB after the model load, and 7.0 GiB for a short time during the load. Measured with two slots of 32,768 tokens
   ([host prompt cache](../reports/4.0/host-prompt-cache-memory.md), [checkpoints](../reports/4.0/prompt-cache-replay.md#eight-checkpoints-in-a-host-memory-budget)).
   Four slots and a Mac are not measured.
-- geometric-lens (opt-in): ~200 MB (PyTorch runtime + models)
 - v3-service: ~150 MB (no PyTorch: it parses and orchestrates)
 - atlas-endpoint: a Go program; its Compose memory limit is 256 MiB (`ATLAS_PROXY_MEM`)
 

@@ -96,7 +96,6 @@ validate_config() {
 
     # Check port conflicts (NodePorts must be unique)
     local ports=(
-        "$ATLAS_LENS_NODEPORT"
         "$ATLAS_LLAMA_NODEPORT"
         "$ATLAS_V3_NODEPORT"
         "$ATLAS_PROXY_NODEPORT"

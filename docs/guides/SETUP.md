@@ -111,7 +111,7 @@ atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns
 A `.env` made by hand gets no service token, so internal auth stays off there.
 The bootstrap and `atlas init` write one.
 
-**Firewall:** the Compose stack publishes every service on `127.0.0.1` only, so local use needs no firewall change and the bootstrap leaves firewalld alone by default. Set `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` to open the service ports (8090, 8099, 8070) for deployments that rebind services to a routable interface.
+**Firewall:** the Compose stack publishes every service on `127.0.0.1` only, so local use needs no firewall change and the bootstrap leaves firewalld alone by default. Set `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` to open the service ports (8090, 8070) for deployments that rebind services to a routable interface.
 
 **Run modes — both work:**
 
@@ -386,21 +386,21 @@ For Jetson, swap to `nvcr.io/nvidia/l4t-jetpack:r36.3.0` in both build args (l4t
 
 **Known gaps (#115 tracks these):**
 
-- Only `atlas-llama-vulkan` is published for arm64 (on release tags); the CUDA llama image and the proxy, V3 and lens images are amd64 only, so arm64 users build those locally with the recipes above.
+- Only `atlas-llama-vulkan` is published for arm64 (on release tags); the CUDA llama image and the proxy and V3 images are amd64 only, so arm64 users build those locally with the recipes above.
 - The bootstrap installer is not tested on arm64 (its CI test runs on amd64 only).
 - Reports from any of these devices are welcome: drop your `atlas doctor` output and `vulkaninfo --summary` on [#115](https://github.com/inferstep/ATLAS/issues/115).
 
 ### What Happens on First Run
 
 1. Docker pulls the prebuilt container images from
-   `ghcr.io/inferstep/atlas-{proxy,v3,lens,llama}`. The `atlas-proxy` image
+   `ghcr.io/inferstep/atlas-{proxy,v3,llama}`. The `atlas-proxy` image
    holds the endpoint program, `atlas-endpoint`. To build from
    source instead (the dev path), run
    `docker compose build` before the `up` step — see "Image source"
    below.
 2. llama-server loads the 7GB model into GPU VRAM
 3. All services start health checks
-4. When llama-server and atlas-endpoint report healthy, `atlas serve` prints the connection data. With `ATLAS_CANDIDATES=true`, it also starts v3-service. The geometric-lens service starts only with the profile `lens`.
+4. An install has three services: `llama-server`, `v3-service`, and `atlas-endpoint`. When `llama-server` and `atlas-endpoint` report healthy, `atlas serve` prints the connection data. With `ATLAS_CANDIDATES=true`, it also starts `v3-service`.
 
 Subsequent `docker compose up -d` starts are fast (seconds) since images are cached.
 
@@ -426,8 +426,7 @@ ATLAS_IMAGE_TAG=dev          # bleeding edge from dev branch
 ```
 
 Available tags are listed at <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>
-(swap `atlas-proxy` for the other image names: `atlas-v3`,
-`atlas-lens`, `atlas-llama`).
+(swap `atlas-proxy` for the other image names: `atlas-v3`, `atlas-llama`).
 
 Edge cases: `compose pull` fails with `unauthorized` on a package still
 private to GHCR — authenticate with a `read:packages` token or build from
@@ -465,8 +464,6 @@ curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
 # Only when ATLAS_CANDIDATES=true:
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
-# Only with the profile lens:
-curl -s http://localhost:8099/health | python3 -m json.tool   # geometric-lens
 ```
 
 Each health endpoint returns `"status": "ok"` or `"status": "healthy"`.
@@ -582,12 +579,12 @@ The base URL for a coding client is `http://127.0.0.1:8090/v1`. See [Use ATLAS w
 ## Method 3: K3s
 
 Kubernetes deployment with GPU scheduling, health probes, and resource limits. This method is in preview.
-The K3s preview deploys the engine, the lens, the V3 service and the endpoint.
+The K3s preview deploys three services: the engine (`llama-server`), the V3 service (`v3-service`), and the endpoint (`atlas-endpoint`).
 CI renders the templates, installs K3s and Helm, and checks that a node is Ready.
 Then CI deploys the endpoint with a fake engine and checks the client key through the endpoint NodePort.
 The GPU Operator and the deployment of the engine on a GPU remain outside this test.
 
-> **Network exposure.** This method publishes the three services and the endpoint as NodePorts (defaults `32735`, `31144`, `30070`, and `30080` for the endpoint). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The endpoint checks the client key, and the services check the service token. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
+> **Network exposure.** This method publishes the three services as NodePorts (defaults `32735`, `30070`, and `30080` for the endpoint). A NodePort answers on every network address of the node, not only on `127.0.0.1`, so other machines on the same network can reach the services. The endpoint checks the client key, and the services check the service token. Use this method only on a network you trust, or close these ports to other machines with the host firewall. The Docker Compose method binds every published port to `127.0.0.1`.
 
 ### Additional Prerequisites
 
@@ -622,7 +619,7 @@ The installer will:
 8. Deploy to the `atlas` namespace
 9. Wait for all services to be healthy
 
-The installer also deletes the Deployments and Services of the 3.x services that an earlier install made, so that the endpoint can take the node port `30080`.
+The installer also deletes the Deployments and Services of the 3.x services and the old lens service that an earlier install made, so that the endpoint can take the node port `30080`.
 
 At the end, the installer prints the base URL of the endpoint and the command that prints the client key. Give both to your coding client:
 
@@ -661,8 +658,8 @@ kubectl create namespace atlas
   rm -rf "$keys" )
 sudo install -d -o 1001 -g 1001 -m 0700 /opt/atlas/data/endpoint
 
-# 5. Remove the 3.x services of an earlier install, if any. The endpoint takes their node port 30080.
-kubectl delete -n atlas deployment,service atlas-proxy sandbox --ignore-not-found
+# 5. Remove the 3.x services and the lens of an earlier install, if any. The endpoint takes node port 30080.
+kubectl delete -n atlas deployment,service atlas-proxy sandbox geometric-lens --ignore-not-found
 
 # 6. Deploy
 kubectl apply -n atlas -f manifests/
@@ -678,7 +675,7 @@ K3s uses `atlas.conf` (not `.env`) for configuration. The HTTP contracts are the
 | Setting | Docker Compose | K3s |
 |---------|---------------|-----|
 | Config file | `.env` | `atlas.conf` |
-| Service exposure | Host ports (`8080`, `8099`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `31144`, `30070`, and `30080` for the endpoint) |
+| Service exposure | Host ports (`8080`, `8070`, and `8090` for the endpoint) | NodePorts (`32735`, `30070`, and `30080` for the endpoint) |
 | Model files | Bind mount (`ATLAS_MODELS_DIR` → `/models:ro`) | `hostPath` on the GPU node (`ATLAS_MODELS_DIR`, `Directory`, ro) |
 | Stateful storage | Named volume (`v3-telemetry`) | `hostPath` session folder of the endpoint (`ATLAS_DATA_DIR/endpoint`) |
 | Keys | Files in `secrets/` | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
@@ -848,20 +845,18 @@ Your GPU's gfx target: `rocminfo | grep -i gfx | head -1` (or look it up in the 
 
 ---
 
-## Geometric Lens Weights (Optional)
+## Geometric Lens Weights (Removed)
 
-The endpoint does not use the Geometric Lens ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The lens service starts only with the profile `lens`: set `COMPOSE_PROFILES=endpoint,lens` in `.env`. Release 3.x needed the lens for each request ([ADR 0011](../adr/0011-the-lens-is-required.md)). The lens needs C(x) and G(x) weights for the served model. A lens that has weights but no calibration yet is accepted: it scores, and its threshold interventions wait for calibration.
+The endpoint does not use the Geometric Lens ([ADR 0014](../adr/0014-the-lens-is-removed.md)). An install has three services (`llama-server`, `v3-service`, and `atlas-endpoint`) and does not deploy a lens service. Release 3.x needed the lens for each request ([ADR 0011](../adr/0011-the-lens-is-required.md)).
 
-ATLAS has no command that downloads or builds lens weights. Pre-trained weights and training data are available on HuggingFace:
+ATLAS has no command that downloads or builds lens weights. Historical pre-trained weights and training data remain on HuggingFace:
 
 **[ATLAS Dataset on HuggingFace](https://huggingface.co/datasets/itigges22/ATLAS)** — includes embeddings, training data, and weight files.
-
-Place weight files in `services/geometric-lens/geometric_lens/models/` (or mount via `ATLAS_LENS_MODELS` in Docker Compose). The service loads them automatically on startup.
 
 ### Bringing your own llama-server
 
 To run inference yourself — a host-native build, a remote box, or llama.cpp in
-router mode — point the three consuming services at it and stub the bundled
+router mode — point the two consuming services at it and stub the bundled
 container. Create `docker-compose.override.yml`:
 
 ```yaml
@@ -875,10 +870,6 @@ services:
       resources:
         reservations:
           devices: !reset []         # drop the base file's GPU reservation
-  geometric-lens:
-    environment:
-      LLAMA_URL: http://host.docker.internal:8080
-      LLAMA_EMBED_URL: http://host.docker.internal:8080
   v3-service:
     environment:
       ATLAS_INFERENCE_URL: http://host.docker.internal:8080

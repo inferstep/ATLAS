@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-SERVICES = ["llama-deployment", "geometric-lens-deployment", "v3-service-deployment"]
+SERVICES = ["llama-deployment", "v3-service-deployment"]
 TEMPLATES = [*SERVICES, "atlas-endpoint-deployment"]
 
 
@@ -66,10 +66,9 @@ def test_each_template_uses_the_imported_image_first(name):
 @pytest.mark.parametrize("name", TEMPLATES)
 def test_the_probes_keep_their_paths_and_send_no_token(name):
     container = pod_spec(name)["containers"][0]
-    ready = "/ready" if name == "geometric-lens-deployment" else "/health"
 
     readiness, liveness = container["readinessProbe"]["httpGet"], container["livenessProbe"]["httpGet"]
 
-    assert (readiness["path"], liveness["path"]) == (ready, "/health")
+    assert (readiness["path"], liveness["path"]) == ("/health", "/health")
     assert "httpHeaders" not in readiness
     assert "httpHeaders" not in liveness

@@ -45,7 +45,6 @@ SCHEMA: Dict[str, Field] = {
     "ATLAS_GPU_INDEX": Field("int", min=0, max=64),
     "ATLAS_LOG_FORMAT": Field("enum", enum=("line", "json")),
     "ATLAS_LLAMA_PORT": Field("port"),
-    "ATLAS_LENS_PORT": Field("port"),
     "ATLAS_PROXY_PORT": Field("port"),
     "ATLAS_V3_PORT": Field("port"),
     "ATLAS_V3_URL": Field("str"),
@@ -79,7 +78,6 @@ SCHEMA: Dict[str, Field] = {
     # str/path knobs (presence-only)
     "ATLAS_IMAGE_TAG": Field("str"),
     "ATLAS_GHCR_OWNER": Field("str"),
-    "ATLAS_LENS_MODELS": Field("str"),
     "ATLAS_SECRETS_DIR": Field("str"),
     "ATLAS_MACOS_PREFIX": Field("str"),
     "ATLAS_LLAMA_HOST": Field("str"),
@@ -127,6 +125,10 @@ SCHEMA: Dict[str, Field] = {
         deprecated="removed; the lens loads G(x) from gx_xgboost.json only"),
     "ATLAS_V3_TIMEOUT": Field("int",
         deprecated="removed; a V3 request is bound by counts, not by a clock"),
+    "ATLAS_LENS_PORT": Field("port",
+        deprecated="removed with the lens service"),
+    "ATLAS_LENS_MODELS": Field("str",
+        deprecated="removed with the lens service"),
 }
 
 # Removed with the 3.x services (#1146): only the 3.x proxy and the sandbox read them.
