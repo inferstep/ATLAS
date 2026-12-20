@@ -27,7 +27,7 @@ The listed private-value filters mask credential-shaped values (assignments with
 The pattern spec is pinned by a synthetic fixture corpus (`tests/fixtures/private_value_fixtures.json`) that every implementation must pass:
 
 - Go: `filterPrivateValues` in `services/proxy/internal/logsafe/filter.go`.
-- Python: four byte-identical copies checked by `tests/contracts/test_private_value_filtering.py`, including `atlas/redact.py`, `services/v3-service/private_values.py`, and `services/geometric-lens/geometric_lens/private_values.py`.
+- Python: three byte-identical copies checked by `tests/contracts/test_private_value_filtering.py`: `atlas/redact.py`, `services/v3-service/private_values.py`, and `services/sandbox/private_values.py`.
 
 Filtering is a backstop for accidents, not a guarantee against adversarial encoding.
 

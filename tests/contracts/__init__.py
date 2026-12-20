@@ -25,11 +25,11 @@ def go_source(component: str, marker: str) -> str:
 # Registry: modules that are duplicated by design
 # ---------------------------------------------------------------------------
 #
-# geometric-lens and sandbox images are each built from their own Docker
-# context (`context: ./services/geometric-lens`, `context: ./services/sandbox`), and atlas is
-# a pip package no service image installs. None of them can import one
-# shared path, so byte-identity across copies is the parity mechanism and
-# the contract tests are what enforce it.
+# sandbox and v3-service images are each built from their own Docker context
+# (`context: ./services/sandbox`, `context: .`), and atlas is a pip package
+# no service image installs. None of them can import one shared path, so
+# byte-identity across copies is the parity mechanism and the contract tests
+# are what enforce it.
 #
 # Registering a copy here is what puts it under contract. Every copy also
 # carries COPY_NOTICE_MARKER in its module docstring, and
@@ -38,7 +38,6 @@ def go_source(component: str, marker: str) -> str:
 COPY_NOTICE_MARKER = "CANONICAL COPY NOTICE"
 
 STRUCTURED_LOG_COPIES = [
-    REPO / "services" / "geometric-lens" / "geometric_lens" / "structured_log.py",
     REPO / "services" / "sandbox" / "structured_log.py",
     REPO / "services" / "v3-service" / "structured_log.py",
 ]
@@ -46,7 +45,6 @@ STRUCTURED_LOG_COPIES = [
 # atlas/redact.py is the same module under a different name, which is why
 # discovery below keys on the notice marker rather than the filename.
 PRIVATE_VALUE_COPIES = [
-    REPO / "services" / "geometric-lens" / "geometric_lens" / "private_values.py",
     REPO / "services" / "sandbox" / "private_values.py",
     REPO / "services" / "v3-service" / "private_values.py",
     REPO / "atlas" / "redact.py",

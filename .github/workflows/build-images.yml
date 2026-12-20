@@ -1,6 +1,6 @@
 # Builds and publishes ATLAS service images to GHCR.
 #
-# Image names: ghcr.io/inferstep/atlas-{proxy,v3,lens,llama,llama-vulkan,sandbox}
+# Image names: ghcr.io/inferstep/atlas-{proxy,v3,llama,llama-vulkan,sandbox}
 #
 # Two-phase publish:
 #   Phase 1 (build matrix): every service pushes an immutable :sha-<short>
@@ -29,7 +29,7 @@
 #     (#116). arm64 emulation via QEMU is 5-10x slower than native build,
 #     so we only pay that cost when producing a release. Dev iteration
 #     stays fast with amd64-only builds on every push.
-#   - other services (proxy/v3/lens/sandbox): amd64 only for now; they're
+#   - other services (proxy/v3/sandbox): amd64 only for now; they're
 #     small Python/Go images so adding arm64 later is a one-line change
 #     to this matrix.
 #
@@ -74,7 +74,7 @@ on:
         description: >
           Registry-side tag alias, "SRC=DST" (e.g. "3.1.3=v3.1.3"):
           points atlas-*:DST at the existing atlas-*:SRC manifests for
-          all six services. No builds. Leave empty for a normal
+          all five services. No builds. Leave empty for a normal
           sha-only dispatch build.
         required: false
         default: ""
@@ -117,9 +117,6 @@ jobs:
           - name: v3
             context: .
             dockerfile: ./services/v3-service/Dockerfile
-          - name: lens
-            context: ./services/geometric-lens
-            dockerfile: ./services/geometric-lens/Dockerfile
           - name: sandbox
             context: ./services/sandbox
             dockerfile: ./services/sandbox/Dockerfile
@@ -233,7 +230,7 @@ jobs:
 
   # Registry-side tag alias (workflow_dispatch with alias_tag): no
   # builds — repoints atlas-*:DST at the existing atlas-*:SRC manifests
-  # for all six services via imagetools create.
+  # for all five services via imagetools create.
   alias:
     name: alias image tag
     if: github.event_name == 'workflow_dispatch' && inputs.alias_tag != ''
@@ -262,20 +259,20 @@ jobs:
             echo "::error::alias_tag must be SRC=DST (got '$ALIAS')"; exit 1
           fi
           # First read the digest that each source tag points at, and
-          # compare it with the digest that was given. Only when all six
+          # compare it with the digest that was given. Only when all five
           # are as given does a tag move, and the copy names the digest,
           # so a source tag that moves meanwhile changes nothing.
           found=""
-          for svc in proxy v3 lens sandbox llama llama-vulkan; do
+          for svc in proxy v3 sandbox llama llama-vulkan; do
             image="${REGISTRY}/${OWNER}/atlas-${svc}"
             digest=$(docker buildx imagetools inspect "${image}:${SRC}" --format '{{ .Manifest.Digest }}')
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "::error::${image}:${SRC} has no digest that can be read (got '${digest}'). Fix: check that the tag ${SRC} is there for all six images."; exit 1
+              echo "::error::${image}:${SRC} has no digest that can be read (got '${digest}'). Fix: check that the tag ${SRC} is there for all five images."; exit 1
             fi
             if [[ -n "$EXPECTED" ]]; then
               wanted=$(tr ' ' '\n' <<<"$EXPECTED" | grep -F "${image}@" || true)
               if [[ "$wanted" != "${image}@${digest}" ]]; then
-                echo "::error::${image}:${SRC} points at ${digest}, and alias_digests gives '${wanted:-nothing for this image}'. No tag was moved. Fix: give the six lines of the release's images file, or the tag whose images they are."; exit 1
+                echo "::error::${image}:${SRC} points at ${digest}, and alias_digests gives '${wanted:-nothing for this image}'. No tag was moved. Fix: give the five lines of the release's images file, or the tag whose images they are."; exit 1
               fi
             fi
             found="${found}${svc}=${digest} "
@@ -307,9 +304,6 @@ jobs:
             # Root context: services/v3-service/Dockerfile reads sibling dirs at build time.
             context: .
             dockerfile: ./services/v3-service/Dockerfile
-          - name: lens
-            context: ./services/geometric-lens
-            dockerfile: ./services/geometric-lens/Dockerfile
           - name: sandbox
             context: ./services/sandbox
             dockerfile: ./services/sandbox/Dockerfile
@@ -396,7 +390,7 @@ jobs:
       # Cache strategy:
       #   llama / llama-vulkan -> registry-based cache (CUDA/Vulkan builds
       #             are ~6 GB; GHA cache is capped at 10 GB total per repo,
-      #             so 6 services × mode=max would thrash. Registry cache
+      #             so 5 services × mode=max would thrash. Registry cache
       #             has no size limit and lives alongside the published
       #             image.) mode=max also persists --mount=type=cache
       #             contents (#117 ccache) across runs.
@@ -498,7 +492,7 @@ jobs:
     name: promote moving tags
     needs: build
     # Push events only: workflow_dispatch is deliberately sha-only, and
-    # `needs: build` already guarantees all six services published.
+    # `needs: build` already guarantees all five services published.
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     # Each promotion is a deployment record (scripts/setup/environments.sh):
@@ -588,7 +582,7 @@ jobs:
           esac
           SHORT="sha-$(echo "${GITHUB_SHA}" | cut -c1-7)"
           echo "Promoting ${SHORT} -> ${TAGS}"
-          for svc in proxy v3 lens sandbox llama llama-vulkan; do
+          for svc in proxy v3 sandbox llama llama-vulkan; do
             src="${REGISTRY}/${OWNER}/atlas-${svc}:${SHORT}"
             for tag in ${TAGS}; do
               echo "  atlas-${svc}:${tag} <- ${SHORT}"

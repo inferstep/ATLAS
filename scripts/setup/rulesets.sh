@@ -83,7 +83,7 @@ CHECKS=(
     "bootstrap on ubuntu-22.04" "bootstrap on ubuntu-24.04" "bootstrap on debian-12"
     "bootstrap on rockylinux-9" "ruff (python lint)" "codeql (python)" "codeql (go)"
     "pytest (tests/atlas)" "pytest (tests/v3-service)" "pytest (tests/contracts)" "pytest (tests/infrastructure)"
-    "pytest (geometric-lens/tests)" "llama.cpp patches apply to pinned SHA"
+    "llama.cpp patches apply to pinned SHA"
     "e2e acceptance (proxy + sandbox + fake llama)" "bootstrap via sudo for a regular user"
     "dependency review" "pr title"
 )

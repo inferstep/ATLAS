@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # scripts/ is included because it runs under the developer's own
 # interpreter on the host, not in a container, so the floor applies the
 # same way.
-DEFAULT_TARGETS = ("atlas", "services/geometric-lens", "services/v3-service", "services/sandbox",
+DEFAULT_TARGETS = ("atlas", "services/v3-service", "services/sandbox",
                    "scripts", "tests")
 
 # Directories that never ship to a user's interpreter.

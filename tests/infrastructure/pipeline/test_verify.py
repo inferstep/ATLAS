@@ -30,62 +30,60 @@ def verify():
     sys.modules.pop(spec.name, None)
 
 
-# Each row: the changed files and whether --full is given; then the gates it picks besides ALWAYS, the pytest
-# paths it runs, and whether the lens suite runs in its own process.
-@pytest.mark.parametrize("changed, full, gates, suites, lens", [
-    pytest.param(["README.md"], False, [], [], False, id="a document runs only the checks of the whole tree"),
-    pytest.param(["services/proxy/internal/endpoint/chat.go"], False, ["go-proxy-vet", "go-proxy-staticcheck"], [], False,
+# Each row: the changed files and whether --full is given; then the gates it picks besides ALWAYS and the pytest
+# paths it runs.
+@pytest.mark.parametrize("changed, full, gates, suites", [
+    pytest.param(["README.md"], False, [], [], id="a document runs only the checks of the whole tree"),
+    pytest.param(["services/proxy/internal/endpoint/chat.go"], False, ["go-proxy-vet", "go-proxy-staticcheck"], [],
                  id="a proxy change runs the Go gates and leaves the slow suite to --full"),
     pytest.param(["services/proxy/internal/endpoint/chat.go"], True,
-                 ["go-proxy-vet", "go-proxy-staticcheck", "go-proxy-test"], ["tests/e2e"], False,
+                 ["go-proxy-vet", "go-proxy-staticcheck", "go-proxy-test"], ["tests/e2e"],
                  id="a proxy change with --full runs the proxy tests and the slow suite"),
-    pytest.param(["clients/tui/chat.go"], False, ["go-tui-vet", "go-tui-staticcheck", "go-tui-test"], [], False,
+    pytest.param(["clients/tui/chat.go"], False, ["go-tui-vet", "go-tui-staticcheck", "go-tui-test"], [],
                  id="a TUI change runs its tests too"),
-    pytest.param(["services/v3-service/symbols.py"], False, PYTHON, ["tests/v3-service"], False,
+    pytest.param(["services/v3-service/symbols.py"], False, PYTHON, ["tests/v3-service"],
                  id="a Python change runs the Python gates and the suites of its folder"),
-    pytest.param(["atlas/commands/doctor.py"], False, PYTHON, ["tests/atlas", "tests/contracts"], False,
+    pytest.param(["atlas/commands/doctor.py"], False, PYTHON, ["tests/atlas", "tests/contracts"],
                  id="a change in atlas runs the suites of atlas"),
-    pytest.param(["services/sandbox/executor_server.py"], False, PYTHON, [], False, id="a slow suite waits for --full"),
-    pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"], False,
+    pytest.param(["services/sandbox/executor_server.py"], False, PYTHON, [], id="a slow suite waits for --full"),
+    pytest.param(["services/sandbox/executor_server.py"], True, PYTHON, ["tests/infrastructure"],
                  id="a slow suite runs with --full"),
-    pytest.param([CHANGED_TEST], False, PYTHON, [CHANGED_TEST], False, id="a changed test file is run itself"),
-    pytest.param(["tests/infrastructure/test_guide_with_a_client.py"], False, PYTHON, [], False,
+    pytest.param([CHANGED_TEST], False, PYTHON, [CHANGED_TEST], id="a changed test file is run itself"),
+    pytest.param(["tests/infrastructure/test_guide_with_a_client.py"], False, PYTHON, [],
                  id="a changed integration test file is left to its group in CI"),
-    pytest.param(["tests/infrastructure/test_pipeline_connections.py"], True, PYTHON, [], False,
+    pytest.param(["tests/infrastructure/test_pipeline_connections.py"], True, PYTHON, [],
                  id="a changed integration test file is left out with --full too"),
-    pytest.param(["tests/infrastructure/test_guide_with_a_client.py", CHANGED_TEST], False, PYTHON, [CHANGED_TEST], False,
+    pytest.param(["tests/infrastructure/test_guide_with_a_client.py", CHANGED_TEST], False, PYTHON, [CHANGED_TEST],
                  id="a changed hermetic test file still runs beside an integration test file"),
-    pytest.param(["services/v3-service/symbols.py", CHANGED_TEST], False, PYTHON, ["tests/v3-service"], False,
+    pytest.param(["services/v3-service/symbols.py", CHANGED_TEST], False, PYTHON, ["tests/v3-service"],
                  id="a changed test file is not run again when its suite runs"),
-    pytest.param(["scripts/ci/verify.py"], False, PYTHON, [SENDERS], False,
+    pytest.param(["scripts/ci/verify.py"], False, PYTHON, [SENDERS],
                  id="a file that sends to the agent runs the test that lists the senders"),
-    pytest.param(["tests/e2e/conftest.py"], False, PYTHON, [], False,
+    pytest.param(["tests/e2e/conftest.py"], False, PYTHON, [],
                  id="a file that does not send to the agent does not run that test"),
-    pytest.param(["atlas/cli.py", "scripts/ci/verify.py"], False, PYTHON, ["tests/atlas", "tests/contracts"], False,
+    pytest.param(["atlas/cli.py", "scripts/ci/verify.py"], False, PYTHON, ["tests/atlas", "tests/contracts"],
                  id="the test that lists the senders is not added when its suite already runs"),
-    pytest.param(["docs/project/plan-4.0/x.md"], False, [], [PLAN_GUARD], False,
+    pytest.param(["docs/project/plan-4.0/x.md"], False, [], [PLAN_GUARD],
                  id="a file under the local plan folder runs the plan guard"),
-    pytest.param(["docs/project/plan-4.0"], False, [], [PLAN_GUARD], False,
+    pytest.param(["docs/project/plan-4.0"], False, [], [PLAN_GUARD],
                  id="a tracked symlink at the local plan path runs the plan guard"),
-    pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON, ["tests/infrastructure"], False,
+    pytest.param(["services/sandbox/executor_server.py", "docs/project/plan-4.0/x.md"], True, PYTHON, ["tests/infrastructure"],
                  id="the plan guard is not added when its suite already runs"),
-    pytest.param(["services/geometric-lens/main.py"], False, PYTHON, [], True,
-                 id="a lens change runs the lens suite in its own process"),
-    pytest.param(["scripts/install.sh"], False, ["shellcheck"], [], False, id="a shell script picks shellcheck"),
-    pytest.param([".github/workflows/test.yml"], False, ["workflow-yaml"], [], False, id="a workflow picks the YAML check"),
+    pytest.param(["scripts/install.sh"], False, ["shellcheck"], [], id="a shell script picks shellcheck"),
+    pytest.param([".github/workflows/test.yml"], False, ["workflow-yaml"], [], id="a workflow picks the YAML check"),
     pytest.param(["deploy/compose/docker-compose.rocm.yml"], False,
-                 ["compose", "compose-rocm", "compose-vulkan", "compose-cpu", "compose-macos"], [], False,
+                 ["compose", "compose-rocm", "compose-vulkan", "compose-cpu", "compose-macos"], [],
                  id="a compose file picks every compose check"),
 ])
-def test_a_change_picks_the_gates_and_suites_that_cover_its_files(verify, changed, full, gates, suites, lens):
-    assert verify.select(changed, full) == (ALWAYS + gates, suites, lens)
+def test_a_change_picks_the_gates_and_suites_that_cover_its_files(verify, changed, full, gates, suites):
+    assert verify.select(changed, full) == (ALWAYS + gates, suites)
 
 
 def test_every_gate_it_can_pick_exists_and_has_a_fix(verify):
     known = set(verify.load_gates_module()._gates(("tests/contracts",)))
     picked = {name for _, names in verify.GATES_BY_PATH + verify.SLOW_GATES_BY_PATH for name in names}
     assert picked <= known, sorted(picked - known)
-    for name in picked | {"python-tests", "python-tests-lens", "go-proxy-changed-tests", "code-health"}:
+    for name in picked | {"python-tests", "go-proxy-changed-tests", "code-health"}:
         assert verify.FIXES.get(name, "").strip(), name
 
 

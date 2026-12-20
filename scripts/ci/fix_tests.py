@@ -70,8 +70,6 @@ PYTEST_SKIPPED = re.compile(r"^SKIPPED \[\d+\] ([^:]+):(\d+): (.*)$")
 PYTEST_FAILURE = re.compile(r"^_{3,} (.+?) _{3,}$")
 FRAME = re.compile(r"^(\S+?):\d+: in ")
 ISOLATE_AT_MOST = 6
-# Test folders whose packages the job does not install (the lens needs torch).
-NOT_INSTALLED = ("services/geometric-lens/",)
 
 
 class CannotJudge(Exception):
@@ -180,9 +178,7 @@ def changed_tests(root: Path, base: str, touched: dict[str, set[int]], is_test) 
         if not is_test(path) or not (root / path).is_file():
             continue
         found = tests_of(path, (root / path).read_text(encoding="utf-8", errors="replace"))
-        if path.startswith(NOT_INSTALLED):
-            not_judged.append(f"{path}: the packages its tests need are not installed in this job")
-        elif found is None:
+        if found is None:
             if re.search(r"\.test\.[cm]?[jt]sx?$", path):
                 not_judged.append(f"{path}: a TypeScript or JavaScript test file; this check does not read those yet")
         else:

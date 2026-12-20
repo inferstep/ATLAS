@@ -28,7 +28,6 @@ NO_GO = "Go is not installed"
 PYTHON_TARGETS = (
     "atlas",
     "tests",
-    "services/geometric-lens",
     "services/v3-service",
     "services/sandbox",
 )
@@ -40,11 +39,6 @@ PYTHON_TARGETS = (
 PYTEST_PATHS = ("tests/v3-service", "tests/atlas",
                 "tests/infrastructure", "tests/concurrency", "tests/perf",
                 "tests/contracts", "tests/e2e")
-# services/geometric-lens/tests runs as its own gate (python-tests-lens), matching
-# its dedicated CI matrix leg: services/geometric-lens/ and services/v3-service/ both define
-# top-level modules named `pipeline`/`main`, so the two trees cannot share
-# one pytest process.
-LENS_PYTEST_PATH = "services/geometric-lens/tests"
 
 
 @dataclass(frozen=True)
@@ -95,12 +89,11 @@ def _with_coverage(gates: dict[str, Gate]) -> dict[str, Gate]:
         gate, label = gates[name], name[: -len("-test")]
         flags = ("-json", f"-coverprofile={out / (label + '.out')}", "-covermode=atomic", f"-coverpkg={ALL_GO_PACKAGES}")
         gates[name] = replace(gate, command=gate.command[:2] + flags + gate.command[2:], junit=out / (label + ".junit.xml"))
-    for name, label in (("python-tests", "python"), ("python-tests-lens", "python-lens")):
-        gate = gates[name]
-        flags = ("--cov", f"--cov-report=lcov:{out / (label + '.lcov')}",
-                 f"--junitxml={out / (label + '.junit.xml')}", "-o", "junit_family=legacy")
-        env = dict(gate.env or {}, COVERAGE_FILE=str(out / f".coverage.{label}"))
-        gates[name] = replace(gate, command=gate.command + flags, env=env)
+    gate = gates["python-tests"]
+    flags = ("--cov", f"--cov-report=lcov:{out / 'python.lcov'}",
+             f"--junitxml={out / 'python.junit.xml'}", "-o", "junit_family=legacy")
+    env = dict(gate.env or {}, COVERAGE_FILE=str(out / ".coverage.python"))
+    gates["python-tests"] = replace(gate, command=gate.command + flags, env=env)
     return gates
 
 
@@ -246,24 +239,13 @@ def _tree_gates(python: str) -> dict[str, Gate]:
 
 
 def _python_test_gates(python: str, pytest_paths: Sequence[str]) -> dict[str, Gate]:
-    """The Python test gates: the suites, and the lens suite in its own process."""
+    """The Python test gate for the hermetic test suites."""
     return {
         "python-tests": Gate(
             "python-tests",
             (python, "-m", "pytest", *pytest_paths, "--no-header", "-q"),
             available=_python_suites_installed,
             unavailable_reason=PYTHON_SUITES_MISSING,
-        ),
-        # Separate process on purpose — see the LENS_PYTEST_PATH comment.
-        "python-tests-lens": Gate(
-            "python-tests-lens",
-            (python, "-m", "pytest", LENS_PYTEST_PATH, "--no-header", "-q"),
-            available=lambda: (_module_available("pytest")
-                               and _module_available("torch")),
-            unavailable_reason="pytest/torch not installed "
-                               "(pip install --require-hashes -r .github/requirements/lens.txt; "
-                               "on a system other than x86-64 Linux: "
-                               "pip install -r services/geometric-lens/requirements.txt)",
         ),
     }
 
@@ -328,7 +310,6 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
                 "atlas/config_schema.py",
                 "atlas/upgrade_engine.py",
                 "tests/perf/harness.py",
-                "services/geometric-lens/geometric_lens/provenance.py",
             ),
             cwd=ROOT,
             available=lambda: _module_available("mypy"),

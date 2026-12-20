@@ -17,7 +17,6 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 
 REQUIREMENTS = [
-    "services/geometric-lens/requirements.txt",
     "services/v3-service/requirements.txt",
     "services/sandbox/requirements-runtime.txt",
     "services/sandbox/requirements-verify.txt",
@@ -33,17 +32,13 @@ ALLOWED_LICENSES = {
 DEP_LICENSES = {
     "defusedxml": "PSF",
     "fastapi": "MIT",
-    "gguf": "MIT",
-    "httpx": "BSD-3-Clause",
     "jinja2": "BSD-3-Clause",
     "mypy": "MIT",
-    "numpy": "BSD-3-Clause",
     "pydantic": "MIT",
     "pytest": "MIT",
     "pyyaml": "MIT",
     "requests": "Apache-2.0",
     "ruff": "MIT",
-    "torch": "BSD-3-Clause",
     "tree-sitter": "MIT",
     "tree-sitter-go": "MIT",
     "tree-sitter-html": "MIT",
@@ -51,8 +46,6 @@ DEP_LICENSES = {
     "tree-sitter-python": "MIT",
     "tree-sitter-typescript": "MIT",
     "uvicorn": "BSD-3-Clause",
-    "xgboost": "Apache-2.0",
-    "xgboost-cpu": "Apache-2.0",
 }
 
 

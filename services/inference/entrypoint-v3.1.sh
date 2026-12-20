@@ -123,7 +123,7 @@ esac
 # ATLAS_CONTROL_VECTOR names a vector file: no file is picked up by itself.
 # Vectors are model-specific, so a sidecar `<vector>.model` must identify
 # the selected model before the entrypoint activates one (workflow:
-# ATLAS/services/geometric-lens/asa_calibration/README.md). To change the
+# scripts/research/steering/README.md). To change the
 # scale or the layers, set ATLAS_CONTROL_VECTOR_SCALE / _LAYER_RANGE.
 # Default scale is conservative (0.5) — bump if behavior change is too
 # subtle, drop if non-tool tasks degrade.
@@ -134,7 +134,7 @@ ATLAS_MODEL_ID="${ATLAS_MODEL_NAME:-$MODEL_STEM}"
 CVECTOR_FLAGS=()
 CVECTOR_STATUS="off (ATLAS_CONTROL_VECTOR is not set)"
 if [ -n "$ATLAS_CONTROL_VECTOR" ]; then
-  CVECTOR_STATUS="not present at $ATLAS_CONTROL_VECTOR — build it via services/geometric-lens/asa_calibration/README.md"
+  CVECTOR_STATUS="not present at $ATLAS_CONTROL_VECTOR — build it via scripts/research/steering/README.md"
 fi
 if [ -f "$ATLAS_CONTROL_VECTOR" ]; then
   CVECTOR_MARKER="$ATLAS_CONTROL_VECTOR.model"

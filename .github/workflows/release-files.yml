@@ -52,7 +52,7 @@ jobs:
           ver="${TAG#v}"
           out="atlas-${ver}-images.txt"
           accept="application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json"
-          for svc in proxy v3 lens sandbox llama llama-vulkan; do
+          for svc in proxy v3 sandbox llama llama-vulkan; do
             repo="${OWNER}/atlas-${svc}"
             token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r .token)
             digest=$( (curl -fsSI -H "Authorization: Bearer ${token}" -H "Accept: ${accept}" \

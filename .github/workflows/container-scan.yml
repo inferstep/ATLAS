@@ -1,7 +1,7 @@
 name: Container image scan
 
 # Scans the published images for known vulnerabilities on a schedule (and
-# manually): the four service images and the two inference images that CI
+# manually): the three service images and the two inference images that CI
 # publishes, each as :dev and as the newest release. Findings are reported;
 # CRITICAL/HIGH in the base OS/library layers should be triaged per
 # .github/SECURITY.md. A CRITICAL finding that has a fixed version turns the run red,
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [atlas-proxy, atlas-v3, atlas-lens, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
+        image: [atlas-proxy, atlas-v3, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
         tag: [dev, release]
     steps:
       - name: the image to scan
@@ -203,7 +203,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [atlas-proxy, atlas-v3, atlas-lens, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
+        image: [atlas-proxy, atlas-v3, atlas-sandbox, atlas-llama, atlas-llama-vulkan]
     steps:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

@@ -165,18 +165,6 @@ benchmark/results/
 services/proxy/atlas-proxy
 clients/tui/atlas-tui
 
-# ----- Geometric Lens large files (on HuggingFace, not in git) -----
-services/geometric-lens/geometric_lens/models/training_embeddings_*.json
-services/geometric-lens/geometric_lens/models/*_backup.pt
-services/geometric-lens/geometric_lens/models/cost_field_phase0.pt
-# Keep: cost_field.pt, gx_xgboost.json, gx_weights.json,
-# gx_thresholds.json, model_identity.json, stats files
-# Keep: services/geometric-lens/data/sample/ (small in-repo sample). The broad
-# `data/` rule above would swallow it, so re-include the path chain.
-!services/geometric-lens/data/
-services/geometric-lens/data/*
-!services/geometric-lens/data/sample/
-
 # ----- Runtime artifacts -----
 *.pid
 nohup.out
@@ -187,9 +175,6 @@ _agenttest/
 # nothing writes it any more
 lens_training/
 .atlas-upgrade/
-services/geometric-lens/geometric_lens/models/provenance.json
-services/geometric-lens/geometric_lens/models/provenance.json.sig
-services/geometric-lens/geometric_lens/models/.previous-bundle/
 
 # Understand-Anything knowledge graph (local analysis artifact, per-machine)
 .ua/

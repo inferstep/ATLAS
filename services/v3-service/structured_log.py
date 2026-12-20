@@ -1,9 +1,9 @@
 """Structured JSON logging + correlation IDs (Python services).
 
-CANONICAL COPY NOTICE: byte-identical copies live in services/geometric-lens/
-geometric_lens/, services/sandbox/, and services/v3-service/ (separate containers, no
-shared package). tests/contracts/test_structured_log_contract.py
-enforces they stay identical. Edit all copies together.
+CANONICAL COPY NOTICE: byte-identical copies live in services/sandbox/
+and services/v3-service/ (separate containers, no shared package).
+tests/contracts/test_structured_log_contract.py enforces they stay
+identical. Edit all copies together.
 
 `install(service, root_logger)` attaches a JSON formatter when
 ATLAS_LOG_FORMAT=json (else leaves the human format), plus the

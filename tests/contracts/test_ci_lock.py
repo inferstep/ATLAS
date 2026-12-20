@@ -7,7 +7,6 @@ with no network and no tool: every line of ci.in stands in the lock at a
 version that fits it, every package of the lock has a hash, each pin that is
 a copy of a product file's pin is the same as there, the lock is made for
 the Python version of the jobs, and no workflow installs around the lock.
-The lock of the CLI's lens tests (lens.txt) is held to its product file too.
 
 The pytest job is the one exception to the lock's Python: it runs the tests
 of a service on the Python of the service's image, and here each of those
@@ -78,7 +77,6 @@ COPIED = (
     ("services/sandbox/requirements-runtime.txt", None),   # every pin of the file
     ("services/sandbox/requirements-verify.txt", ("jinja2", "ruff", "mypy")),
     ("services/v3-service/requirements.txt", None),
-    ("services/geometric-lens/requirements.txt", ("httpx",)),
 )
 
 
@@ -136,7 +134,7 @@ def test_every_pin_that_is_a_copy_is_the_same_as_in_its_product_file():
                 "product file's pin and run scripts/ci/ci-lock.sh.")
             assert locked[name][0] == pins[name][2:], (
                 f"{path} has {name}{pins[name]} and ci.txt holds {name}=={locked[name][0]}. Fix: run scripts/ci/ci-lock.sh.")
-    assert seen >= 14, f"only {seen} copied pins were compared; the product files were read wrongly"
+    assert seen >= 13, f"only {seen} copied pins were compared; the product files were read wrongly"
 
 
 def test_the_lock_is_made_for_the_python_version_of_the_jobs_that_install_it():
@@ -175,7 +173,6 @@ def test_the_tests_of_each_service_run_on_the_python_of_its_image():
     images = {
         "tests/v3-service": "services/v3-service/Dockerfile",
         "tests/infrastructure": "services/sandbox/Dockerfile",   # it boots the sandbox's executor
-        "services/geometric-lens/tests": "services/geometric-lens/Dockerfile",
     }
     workflow = yaml.safe_load(_read(".github", "workflows", "test.yml"))
     ran = {entry["subset"]: str(entry["python"]) for entry in workflow["jobs"]["python-tests"]["strategy"]["matrix"]["include"]
@@ -197,24 +194,8 @@ def test_no_workflow_installs_a_copied_pin_from_its_product_file():
     for name, number, line in _workflow_lines():
         assert not loose.search(line), (
             f"{name}:{number} installs from a product pin file, with no hashes: {line.strip()}. Fix: install "
-            "from the hashed lock that holds these pins, .github/requirements/ci.txt or lens.txt, with "
+            "from the hashed lock that holds these pins, .github/requirements/ci.txt, with "
             "`pip install --require-hashes -r`.")
-
-
-def test_the_lens_lock_holds_every_linux_pin_of_the_lens_requirements():
-    """lens.txt is made from services/geometric-lens/requirements.txt for the Linux runners. A pin there that the lock does not
-    hold at the same version means the lock was not made again after a change. The lock's torch carries the local
-    version of PyTorch's CPU index (2.14.0+cpu)."""
-    locked = _locked("lens.txt")
-    for line in _read("services", "geometric-lens", "requirements.txt").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if not line or 'sys_platform != "linux"' in line:
-            continue
-        name, version = re.match(r"([A-Za-z0-9._-]+)==([^;\s]+)", line).groups()
-        why = (f"services/geometric-lens/requirements.txt has {name}=={version} and lens.txt holds "
-               f"{locked.get(name.lower(), ('nothing',))[0]}. Fix: run scripts/ci/ci-lock.sh.")
-        assert name.lower() in locked, why
-        assert locked[name.lower()][0].split("+")[0] == version, why
 
 
 def test_every_pip_install_of_a_workflow_checks_the_hashes():

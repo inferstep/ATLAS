@@ -201,14 +201,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # tests/v3-service/, tests/atlas/, and services/geometric-lens/tests/
-        # are pure unit tests — no services needed. tests/infrastructure/ is
-        # mixed: test_llm.py + test_sandbox.py carry the `integration` marker
-        # (they need a live llama-server / sandbox stack, so they are
-        # hardware-gated and do not run in GitHub-hosted CI; deterministic
-        # control-plane coverage is the e2e-acceptance job below), while the
-        # compose and CPU-image checks are static file assertions that run
-        # anywhere.
+        # tests/v3-service/ and tests/atlas/ are pure unit tests — no services
+        # needed. tests/infrastructure/ is mixed: test_llm.py + test_sandbox.py
+        # carry the `integration` marker (they need a live llama-server /
+        # sandbox stack, so they are hardware-gated and do not run in
+        # GitHub-hosted CI; deterministic control-plane coverage is the
+        # e2e-acceptance job below), while the compose and CPU-image checks are
+        # static file assertions that run anywhere.
         subset:
           - tests/v3-service
           - tests/atlas
@@ -216,23 +215,17 @@ jobs:
           - tests/contracts
           - tests/concurrency
           - tests/perf
-          - services/geometric-lens/tests
         # The tests of a service run on the Python of the service's image, so a
         # test that passes here passes on the interpreter that ships:
-        # tests/v3-service on v3-service's 3.13, tests/infrastructure on the
-        # sandbox's 3.13 (it boots the sandbox's executor), and the lens's
-        # tests on the lens's 3.13. The other subsets run on 3.12, the Python
-        # that ci.txt is made for. tests/contracts/test_ci_lock.py holds each
-        # Python to its Dockerfile and the default to ci.txt.
+        # tests/v3-service on v3-service's 3.13, and tests/infrastructure on
+        # the sandbox's 3.13 (it boots the sandbox's executor). The other
+        # subsets run on 3.12, the Python that ci.txt is made for.
+        # tests/contracts/test_ci_lock.py holds each Python to its Dockerfile
+        # and the default to ci.txt.
         include:
           - subset: tests/v3-service
             python: '3.13'
           - subset: tests/infrastructure
-            python: '3.13'
-          # The lens's check keeps the name it had before its folder moved:
-          # the rulesets require it by that name.
-          - subset: services/geometric-lens/tests
-            label: geometric-lens/tests
             python: '3.13'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -269,22 +262,6 @@ jobs:
           # A contract test holds each of these pins the same as its product
           # file (tests/contracts/test_ci_lock.py).
           pip install --require-hashes -r .github/requirements/ci.txt
-
-      - name: install lens dependencies (the image's lock)
-        if: matrix.subset == 'services/geometric-lens/tests'
-        # The lock that services/geometric-lens/Dockerfile installs, so the
-        # tests run with the packages the image ships: the CPU-only torch
-        # wheel (the CUDA default is ~2 GB and pointless on a CPU runner) and
-        # the service requirements. xgboost tests importorskip if absent, but
-        # requirements.txt pins xgboost-cpu so they run here.
-        run: pip install --require-hashes -r services/geometric-lens/requirements-lock.txt
-
-      - name: install lens dependencies (CPU torch)
-        if: matrix.subset == 'tests/atlas'
-        # The CLI's lens and ASA tests need torch, gguf and huggingface_hub,
-        # and skip without them: the CPU-only torch, the lens's requirements
-        # and huggingface_hub, from a hashed lock (see lens.in).
-        run: pip install --require-hashes -r .github/requirements/lens.txt
 
       - name: pytest
         env:
