@@ -1,6 +1,7 @@
 # Registration of the third round of the test of a higher output limit for the client
 
 Registered on 2026-12-19, before the first run. This page holds no result.
+The round ran on 2026-12-19 and 2026-12-20. The [result page](output-limit-test-third-round-results.md) gives its outcome.
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 3c, section 3c.6 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
@@ -375,3 +376,42 @@ print(f"Outcome, if the checks by hand passed: {outcome}")
 
 The block prints no task identifier and no text of a record. It gives the outcome only for the rows of the [results table](output-limit-test.md#results) after No result.
 The check by hand comes first.
+
+## Amendment before the first scored run
+
+Added on 2026-12-19 at 08:24 UTC. No scored run of this round exists at this time.
+It changes no limit, seed, task, run order, setting, result row, validity check, fault rule, GPU cap, early-stop rule or line of the calculation block.
+The [early stop](#early-stop) is a rule of this page, so this amendment does not add it.
+
+**Commit.** The harness and the program use the commit `18095c770929929300398e1cffbd2538a1fb0dca` of `dev`.
+The commit does not change after this amendment, also when newer code merges.
+The program `atlas-endpoint` was built from this commit with Go 1.26.2. Its SHA-256 is `d36849c263d514a56b7d46f32cf5b2be988f9e581fb2787fddd57a5ce359b394`.
+Both arms use this one program.
+
+**Machine.** Both arms run on one rented machine, because other tests use the card of the development server.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 66745650, host id 120071, machine id 21018 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.2185 dollars for each hour |
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) at 07:29 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The [smoke check](#start-conditions) passed on this machine at 08:22 UTC. Both programs stopped after it.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 14.61 dollars before this rental.
+
+**The hidden tests stay on the development server.** The rules of the [amendment of the first round](output-limit-test.md#amendment-before-the-first-scored-run)
+for the hidden tests and for the grading at home apply:
+
+- The machine has no hidden test, no reference solution and no key, token or secret of the project.
+- The SHA-256 of `suite.json` on the machine is `5c3fc15065593f5aed93593aeb68bbf8d73e46360a5955decf493743d991d095`.
+- The smoke check and the checks after each block use the [calculation block](#calculation) with only this value changed in `registered`.
+- The check by hand and the calculation read the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+- Before this amendment, the grading at home graded the 60 stored runs of the first amendment again.
+  Each grade, check and grade reason was equal to the stored one.
+  An invented row with the budget `generated_tokens`, a check that passes and generated tokens equal to its limit got the grade pass.
