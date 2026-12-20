@@ -131,6 +131,11 @@ def test_the_token_goes_only_to_an_address_of_the_stack_and_not_on_to_another(tm
     # A call to the proxy that sets the header itself, as the call sites with auth_headers() do.
     own_header = urllib.request.Request(f"{proxy_address}/moved-with-its-own-header", headers=token_mod.auth_headers())
     urllib.request.urlopen(own_header, timeout=10).close()
+    # Lens addresses are not stack addresses and do not receive the token.
+    monkeypatch.setenv("LENS_URL", other_address)
+    monkeypatch.setenv("ATLAS_RAG_URL", other_address)
+    monkeypatch.setenv("ATLAS_LENS_URL", other_address)
+    urllib.request.urlopen(f"{other_address}/as-a-lens-address", timeout=10).close()
     # An address set after the opener is installed counts.
     monkeypatch.setenv("LLAMA_EMBED_URL", other_address)
     urllib.request.urlopen(f"{other_address}/once-it-is-an-address-of-the-stack", timeout=10).close()
@@ -144,5 +149,6 @@ def test_the_token_goes_only_to_an_address_of_the_stack_and_not_on_to_another(tm
         "other/after/moved": "",
         "proxy/moved-with-its-own-header": "Bearer atlas-st-unitfixture",
         "other/after/moved-with-its-own-header": "",
+        "other/as-a-lens-address": "",
         "other/once-it-is-an-address-of-the-stack": "Bearer atlas-st-unitfixture",
     }

@@ -39,12 +39,14 @@ def _docker_compose_available() -> bool:
     return completed.returncode == 0
 
 
-def render_services(files, profile, project):
+def render_services(files, profile, project=None, compose_profiles="lens"):
     if not _docker_compose_available():
         if "CI" in os.environ:
             pytest.fail("docker compose is required to check the profiles in CI")
         pytest.skip("docker compose v2 not available")
-    command = ["docker", "compose", "--profile", profile]
+    command = ["docker", "compose"]
+    if profile is not None:
+        command += ["--profile", profile]
     for f in files:
         assert (ROOT / f).exists(), f"missing compose file: {f}"
         command += ["-f", f]
@@ -53,10 +55,11 @@ def render_services(files, profile, project):
         os.environ,
         ATLAS_MODEL_FILE="placeholder.gguf",
         ATLAS_MODEL_NAME="placeholder",
-        ATLAS_PROJECT_DIR=str(project),
         # The profile that an install's .env selects. --profile must replace it, not add to it.
-        COMPOSE_PROFILES="lens",
+        COMPOSE_PROFILES=compose_profiles,
     )
+    if project is not None:
+        env["ATLAS_PROJECT_DIR"] = str(project)
     completed = subprocess.run(
         command, cwd=ROOT, env=env, capture_output=True, text=True, check=False
     )
@@ -68,8 +71,7 @@ def render_services(files, profile, project):
 def test_endpoint_profile_keeps_the_project_outside_every_service(files, tmp_path):
     project = tmp_path.resolve()
     services = render_services(files, "endpoint", project)
-    # The exact set: the profile has llama-server, v3-service and atlas-endpoint,
-    # and excludes geometric-lens.
+    # The exact set: the profile has llama-server, v3-service and atlas-endpoint.
     assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
     for name, service in services.items():
         for mount in service.get("volumes", []):
@@ -94,7 +96,7 @@ def test_all_services_declare_restart_policy():
         )
 
 
-@pytest.mark.parametrize("service", ["geometric-lens", "v3-service", "atlas-endpoint"])
+@pytest.mark.parametrize("service", ["v3-service", "atlas-endpoint"])
 def test_the_services_that_read_the_token_run_as_the_installing_user(service):
     # `atlas init` makes the token file 0600 for the installing user and
     # writes that user's ids as ATLAS_PROXY_UID and ATLAS_PROXY_GID. A service
@@ -116,19 +118,24 @@ def test_the_endpoint_mounts_the_folder_of_the_client_key_and_not_the_key_file()
     assert secret_mounts == ["${ATLAS_SECRETS_DIR:-./secrets}:/run/atlas-secrets:ro"]
 
 
-def test_endpoint_profile_and_v3_dependencies_exclude_lens():
+def test_compose_has_only_the_three_services_and_v3_depends_only_on_llama():
     yaml = pytest.importorskip("yaml")
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
 
+    assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
     endpoint_profile_services = {
         name for name, cfg in services.items()
         if not cfg.get("profiles") or "endpoint" in cfg["profiles"]
     }
     assert endpoint_profile_services == {"llama-server", "v3-service", "atlas-endpoint"}
-    assert services["geometric-lens"]["profiles"] == ["lens"]
     assert services["v3-service"]["depends_on"] == {
         "llama-server": {"condition": "service_healthy"},
     }
+
+
+def test_compose_renders_the_three_services_with_old_endpoint_lens_profiles():
+    services = render_services(("docker-compose.yml",), profile=None, compose_profiles="endpoint,lens")
+    assert set(services) == {"llama-server", "v3-service", "atlas-endpoint"}
 
 
 def test_atlas_endpoint_forwards_v3_candidate_settings_without_depending_on_v3():
@@ -219,12 +226,11 @@ def test_the_cpu_stack_runs_as_the_installing_user():
     assert 'user: "${ATLAS_PROXY_UID:-1000}:${ATLAS_PROXY_GID:-1000}"' in text
 
 
-@pytest.mark.parametrize("service", ["geometric-lens", "v3-service"])
-def test_the_lens_and_v3_have_a_home_that_their_user_can_write(service):
-    # The images' HOME belongs to their own user (1001); /tmp is 1777.
+def test_v3_has_a_home_that_its_user_can_write():
+    # The image's HOME belongs to its own user (1001); /tmp is 1777.
     yaml = pytest.importorskip("yaml")
     services = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
-    assert "HOME=/tmp" in services[service]["environment"]
+    assert "HOME=/tmp" in services["v3-service"]["environment"]
 
 
 @pytest.mark.parametrize("service, dockerfile, folder, group_command, owner", [

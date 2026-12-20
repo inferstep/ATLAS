@@ -2,13 +2,12 @@
 
 API endpoints for each ATLAS service. All services communicate over HTTP/JSON. Streaming endpoints use Server-Sent Events (SSE).
 
-> **Ports listed are defaults.** Most are configurable through environment variables (see [CONFIGURATION.md](../guides/CONFIGURATION.md)); the lens port is set by uvicorn's `--port`. The HTTP contracts below are deployment-mode-agnostic — only the host:port differs. Quick reference:
+> **Ports listed are defaults.** An install has three services, and all three ports are configurable through environment variables (see [CONFIGURATION.md](../guides/CONFIGURATION.md)). The HTTP contracts below are deployment-mode-agnostic — only the host:port differs. Quick reference:
 >
 > | Service | Docker Compose (host=container) | Bare metal | K3s NodePort (`atlas.conf.example`) |
 > |---|---|---|---|
-> | atlas-endpoint | `8090` | `ATLAS_PROXY_PORT` (default 8090) | not deployed yet |
+> | atlas-endpoint | `8090` | `ATLAS_PROXY_PORT` (default 8090) | `ATLAS_PROXY_NODEPORT` (default 30080) |
 > | v3-service | `8070` | `ATLAS_V3_PORT` (default 8070) | `ATLAS_V3_NODEPORT` (default 30070) |
-> | geometric-lens | `8099` | uvicorn `--port` (default 8099) | `ATLAS_LENS_NODEPORT` (default 31144) |
 > | llama-server | `8080` | `ATLAS_LLAMA_PORT` (default 8080) | `ATLAS_LLAMA_NODEPORT` (default 32735) |
 >
 > The K3s manifests are rendered from `deploy/k3s/*.yaml.tmpl` into `$K8S_DIR/manifests/` by `scripts/install/install.sh` at install time. See [SETUP.md Method 3](../guides/SETUP.md) for the full K3s deployment.
@@ -614,99 +613,12 @@ curl http://localhost:8070/health
 
 ---
 
-## Geometric Lens (Port 8099)
+<a id="geometric-lens-port-8099"></a>
+## Geometric Lens (Removed from Installs)
 
-Energy-based code scoring using C(x) cost field and G(x) quality prediction. Every route is internal to the stack — its callers are the proxy, v3-service, the CLI's benchmark runner and `atlas doctor`.
-
-> **Internal port:** The container binds uvicorn to **8099** (`services/geometric-lens/Dockerfile`, `EXPOSE 8099`). Docker Compose maps host 8099 → container 8099. Bare-metal launches with the same `--port 8099` default. K3s deployments expose `ATLAS_LENS_NODEPORT` (default 31144) externally.
-
-### POST /internal/lens/gx-score
-
-Score code using combined C(x) + G(x) energy. Single embedding extraction serves both models.
-
-**Request:**
-```json
-{"text": "def merge_sort(arr):\n    if len(arr) <= 1:\n        return arr\n    ..."}
-```
-
-**Response:**
-```json
-{
-  "scored": true,
-  "cx_energy": 5.2,
-  "cx_normalized": 0.32,
-  "cx_calibrated": true,
-  "gx_score": 0.85,
-  "verdict": "likely_correct",
-  "gx_available": true,
-  "enabled": true,
-  "latency_ms": 26.4
-}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `scored` | bool | Whether a score was computed. `false` means every score field is `null` and `failure` says why |
-| `cx_energy` | float or null | Raw cost field energy (lower = more likely correct) |
-| `cx_normalized` | float or null | 0–1 normalized energy |
-| `cx_calibrated` | bool | Whether the model's C(x) normalization calibration (`cx_normalization.json`) is loaded |
-| `gx_score` | float or null | 0–1 probability of correctness (G(x) model) |
-| `verdict` | string | `"likely_correct"`, `"uncertain"`, or `"likely_incorrect"` when thresholds are calibrated; `"uncalibrated"` when the model's `gx_thresholds.json` is missing; `"unavailable"` when no lens model or no G(x) model is loaded; `"unscored"` when no score was computed (payload carries `failure` and `error`) |
-| `gx_available` | bool | Whether the G(x) model was loaded |
-| `enabled` | bool | `false` only when no lens model is loaded |
-| `latency_ms` | float | Execution time in milliseconds |
-| `failure` | object | Present only when `scored` is `false`: `kind` plus its detail (below) |
-
-When no lens model is loaded, returns `enabled: false` with neutral defaults (`cx_energy: 0.0`, `gx_score: 0.5`), not a score.
-
-When the Lens could not score the text, the response is not a score: `scored: false`, `verdict: "unscored"`, `null` in every score field, and a `failure` object. `kind` is one of:
-
-| `failure.kind` | Meaning | Extra fields |
-|---|---|---|
-| `embed_capacity` | The input exceeds llama-server's physical batch (`ATLAS_UBATCH`), which processes one embedding request whole. The counts are the server's own. | `input_tokens`, `capacity_tokens`, `detail` |
-| `model_server_error` | llama-server answered an HTTP error that was not the capacity refusal | `status`, `detail` |
-| `model_server_unreachable` | No answer from llama-server (refused, reset, timed out) | `detail` (exception type) |
-| `embedding_contract` | The answer violated the artifact's embedding convention | `detail` |
-| `nonfinite_score` | A score came out NaN or infinite (a degenerate forward or calibration); reported as unscored, never serialized as a number | `field` (`cx_energy`, `cx_normalized`, `gx_score`), `detail` |
-| `internal` | Anything else; the service log has the traceback | `detail` |
-
-Nothing in such a response is truncated, split or substituted: the whole sequence is what the calibrated score is computed from ([ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md)). v3-service records the failure on the candidate, ranks it after every scored candidate, and delivers it only as the last verified candidate standing; the proxy applies no threshold to an unscored write.
-
-**Example:**
-```bash
-curl http://localhost:8099/internal/lens/gx-score \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{"text": "print(\"hello world\")"}'
-```
-
-### GET /health
-
-```bash
-curl http://localhost:8099/health
-# {"service": "geometric-lens", "status": "healthy", "subsystems": {"llama_server": {...}, "lens": {...}}}
-```
-
-Always returns 200 — the endpoint is informational. `status` is `"healthy"` or `"degraded"`; the `subsystems.lens` block carries `cost_field_loaded`, `cost_field_dim`, `embed_dim`, `gx_loaded`, `cx_calibrated`, `gx_calibrated`, and the self-test result the proxy's `/v1/calibration/status` verdict is derived from.
-
-It also carries the embedding capacity contract: `embed_capacity_tokens` (the longest input one score can be computed from, llama-server's physical batch; `null` until known), `embed_capacity_source` (`"declared"` from `LLAMA_EMBED_CAPACITY_TOKENS`, `"observed"` once the server has refused an input, which is authoritative), `embed_capacity_rejections` and `embed_capacity_max_rejected_tokens`. Information only: an input past the capacity is reported `unscored` per request, never gated here.
-
-### GET /ready
-
-```bash
-curl http://localhost:8099/ready
-```
-
-Readiness probe (`services/geometric-lens/main.py`). Flips to 503 when scoring is degraded (lens weights missing, embedding-dim mismatch). It answers 200 for a lens with no G(x) model, so the atlas-proxy asks this and then the lens `/health` before it accepts a request ([ADR 0011](../adr/0011-the-lens-is-required.md)); its `/health` and `/ready` report the result as `lens_ready`. The payload repeats `embed_capacity_tokens`; the capacity never changes the verdict.
-
-### Additional endpoints
-
-These are not part of the public API — every row is consumed by other ATLAS services in-stack. They require the service token when one is configured (`secrets/service-token`, see CONFIGURATION.md `ATLAS_SERVICE_TOKEN_FILE`) and are open otherwise.
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/internal/lens/score-text` | POST | Score text (C(x) only). `scored: false` with `energy`/`normalized` `null` and a `failure` when no score was computed (same kinds as `gx-score`, plus `models_not_loaded`) |
-| `/internal/lens/score-per-step` | POST | Per-token C(x)+G(x) scoring (one forward pass over the prompt; returns per-step verdicts plus `first_off_rails_idx` and aggregates). Pass `layer: int` to score a specific intermediate residual layer (requires the research build of llama-server; the default image returns an error for `layer`). `scored: false` with an empty `per_step`/`aggregate`, `n_tokens: 0` and a `failure` when no score was computed (same kinds as `gx-score`, plus `empty_input`). |
+An install has three services (`llama-server`, `v3-service`, and `atlas-endpoint`).
+The Docker Compose and K3s installs do not deploy the Geometric Lens service ([#1146](https://github.com/inferstep/ATLAS/issues/1146), [ADR 0014](../adr/0014-the-lens-is-removed.md)).
+The `/internal/lens/*` routes are not part of a running install.
 
 ---
 

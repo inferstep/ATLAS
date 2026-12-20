@@ -6,7 +6,7 @@
  },
  "functions": {
   "scripts/atlas-bootstrap.sh:ensure_repo_and_env": 114,
-  "scripts/install/verify-install.sh:main": 110,
+  "scripts/install/verify-install.sh:main": 108,
   "services/geometric-lens/geometric_lens/training.py:train_gx": 132
  },
  "files": {},

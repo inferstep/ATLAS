@@ -14,8 +14,9 @@ curl -s localhost:8090/ready         # readiness: 200 only when the engine is he
 docker compose ps                    # container states + restarts
 ```
 
-Per-service health: llama `:8080/health`, lens `:8099/health` (rich
-degraded-state JSON incl. lens self-test), v3 `:8070/health`.
+An install has three services (`llama-server`, `v3-service`, and
+`atlas-endpoint`). Per-service health: llama `:8080/health`,
+endpoint `:8090/health`, v3 `:8070/health`.
 
 ## Logs
 
@@ -23,7 +24,6 @@ degraded-state JSON incl. lens self-test), v3 `:8070/health`.
 docker compose logs -f llama-server  # the model server
 docker compose logs -f atlas-endpoint  # the endpoint: requests and replies
 docker compose logs -f v3-service    # pipeline phases
-docker compose logs -f geometric-lens
 docker compose logs --tail 100      # everything recent
 ```
 
@@ -36,7 +36,6 @@ TUI-side debugging: `atlas-tui --log <path>` writes a local TUI event log;
 |---|---|
 | Service won't start | `docker compose logs <svc>`; port collision → change the `ATLAS_*_PORT` in `.env`; bad override → `docker compose config` names the offending key |
 | Model load failure | llama logs name the reason (VRAM, arch, quant); `atlas tier fit --write` re-sizes; `atlas model verify` checks file integrity against the pinned hash |
-| Lens degraded (`self_test_error`) | The `/ready` reply of the lens service names the missing artifact; identity mismatch means the bundle belongs to another model |
 | ASA inactive | llama startup log prints why (`ATLAS_CONTROL_VECTOR` not set / missing vector / marker mismatch) |
 | GPU OOM | reduce `ATLAS_CTX_SIZE`/slots via `atlas tier fit --write`; check nothing else holds VRAM (`nvidia-smi`) |
 | Disk full | models dir is the usual consumer; `atlas model remove <name> --yes` |
@@ -62,7 +61,6 @@ kernel and the container daemon. The shipped defaults assume a 16 GiB machine ru
 | Component | Variable | Default | Basis |
 | --- | --- | --- | --- |
 | inference | `ATLAS_LLAMA_MEM` | **unset** | see below — a limit below its peak is a certain kill |
-| geometric lens | `ATLAS_LENS_MEM` | 1.75 GiB | — |
 | v3-service | `ATLAS_V3_MEM` | 0.5 GiB | — |
 | endpoint | `ATLAS_PROXY_MEM` | 0.25 GiB | — |
 
@@ -117,14 +115,13 @@ stack and records what "deployed" means. In order, it:
   and stops on a failure;
 - tags each image it replaces as `atlas-prev:<service>-<stamp>`, the rollback
   target;
-- rebuilds geometric-lens, v3-service and atlas-endpoint, and
+- rebuilds v3-service and atlas-endpoint, and
   llama-server when `services/inference/` changed since the last deploy or the running
   model server was not put there by the script (a recreate reloads the model);
 - recreates them one at a time, each healthy before the next;
 - checks that every container runs the image its tag names, and pins it as
   `atlas-built:<service>-<sha>`;
-- checks the running stack: the endpoint is healthy, v3-service is healthy,
-  and the lens serves no pattern-cache routes;
+- checks the running stack: the endpoint is healthy and v3-service is healthy;
 - writes `DEPLOYED_SHA` only when all of that passed.
 
 Records go to `ATLAS_DEPLOY_DIR` (default `~/atlas-ralph`). To roll one
@@ -164,9 +161,11 @@ signed; `sha-*` tags never move.
 - **Compose files and the CLI:** these come from your checkout, so only
   `git pull` changes them. `atlas upgrade` replaces images only: run `git pull`
   first, or the new images run under the old compose files.
-- **Containers:** `atlas upgrade`, `atlas rollback` and the bootstrap script
-  remove the containers of the profile that `COMPOSE_PROFILES` in `.env` does
-  not select, before they start ATLAS. Volumes and files stay.
+- **Containers:** Both `atlas serve` and `atlas upgrade` pass
+  `--remove-orphans`, so they remove the old lens container from an earlier
+  install. Before they start ATLAS, `atlas upgrade`, `atlas rollback`, and
+  the bootstrap script also remove containers of any profile that
+  `COMPOSE_PROFILES` in `.env` does not select. Volumes and files stay.
 - **Models and artifacts:** never modified by image upgrades. Lens/ASA
   bundles are per-model and identity-checked at load; an upgrade that
   changes bundle requirements surfaces as a doctor warning with the

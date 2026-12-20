@@ -51,6 +51,19 @@ def test_a_key_of_the_removed_3x_services_warns_deprecated_not_unknown():
     assert not r["errors"]
 
 
+def test_a_dotenv_with_removed_lens_keys_validates_and_reports_them_deprecated(tmp_path):
+    from atlas import compose
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("ATLAS_LENS_PORT=8099\nATLAS_LENS_MODELS=./lens-models\n")
+    result = cs.validate(compose.read_env_path(str(env_file)))
+    assert result["errors"] == []
+    assert result["warnings"] == [
+        "ATLAS_LENS_PORT: deprecated — removed with the lens service",
+        "ATLAS_LENS_MODELS: deprecated — removed with the lens service",
+    ]
+
+
 def test_empty_value_is_default_not_error():
     r = cs.validate({"ATLAS_CTX_SIZE": ""})
     assert not r["errors"]

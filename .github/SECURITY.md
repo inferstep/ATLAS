@@ -2,7 +2,7 @@
 
 ## Scope and threat model
 
-ATLAS is a local, single-user endpoint between a coding client and a local model. All services (`atlas-endpoint`, `v3-service`, `geometric-lens`, `llama-server`) run as containers or processes on the operator's own machine. With Docker Compose, each published port binds `127.0.0.1`. There is no hosted component and no multi-tenant deployment target. The endpoint (`atlas-endpoint`) checks a per-installation client key (`secrets/endpoint-key`, read from `ATLAS_ENDPOINT_KEY_FILE`) on `POST /v1/chat/completions`, `GET /v1/models`, and `GET /events`. The state routes (`GET /health`, `GET /ready`, and `GET /version`) accept requests without a key. `atlas init` generates this key, and the client sends it as `Authorization: Bearer`. `atlas serve` prints the key in terminal text only; redirected output and JSON output show the key file path. Internal services check a per-installation service token (`secrets/service-token`, read from `ATLAS_SERVICE_TOKEN_FILE`) sent as `Authorization: Bearer`. `atlas init` or the bootstrap generates this token. Without a service token, such as in a hand-made `.env`, internal services run unauthenticated on localhost.
+ATLAS is a local, single-user endpoint between a coding client and a local model. All three services (`atlas-endpoint`, `v3-service`, `llama-server`) run as containers or processes on the operator's own machine. With Docker Compose, each published port binds `127.0.0.1`. There is no hosted component and no multi-tenant deployment target. The endpoint (`atlas-endpoint`) checks a per-installation client key (`secrets/endpoint-key`, read from `ATLAS_ENDPOINT_KEY_FILE`) on `POST /v1/chat/completions`, `GET /v1/models`, and `GET /events`. The state routes (`GET /health`, `GET /ready`, and `GET /version`) accept requests without a key. `atlas init` generates this key, and the client sends it as `Authorization: Bearer`. `atlas serve` prints the key in terminal text only; redirected output and JSON output show the key file path. Internal services check a per-installation service token (`secrets/service-token`, read from `ATLAS_SERVICE_TOKEN_FILE`) sent as `Authorization: Bearer`. `atlas init` or the bootstrap generates this token. Without a service token, such as in a hand-made `.env`, internal services run unauthenticated on localhost.
 
 In release 4.0, ATLAS runs no code of the model ([ADR 0026](../docs/adr/0026-atlas-runs-no-code-of-the-model.md)). Release 4.0 has no sandbox. The coding client owns the tools and the workspace, and it runs each tool call and command ([ADR 0013](../docs/adr/0013-atlas-is-an-endpoint.md)). ATLAS sees only the request and reply transcript and cannot make the client safe.
 
@@ -11,7 +11,7 @@ Within that model:
 - **In scope:** authentication bypass on `atlas-endpoint` or internal services; unverified downloads of model artifacts; secrets written to disk or logs; vulnerabilities in the install scripts or the endpoint service.
 - **Out of scope:** attacks that require the ATLAS ports to be exposed to an untrusted network (the compose files bind to `127.0.0.1` by default); multi-tenant isolation between users on the same machine; prompt injection that makes the model output bad code or commands; vulnerabilities in the coding client's tool execution or workspace controls.
 
-One install method is outside the localhost model today. The K3s method (Preview) publishes the services as NodePorts on the node's network addresses, and its templates do not mount the service token, so the services check no token there. Run it only on a trusted network or behind a host firewall (see SETUP.md, Method 3). A report that needs network reach to a K3s install describes this known limit; the change is tracked for 4.0.0 in [#697](https://github.com/inferstep/ATLAS/issues/697).
+One install method is outside the localhost model. The K3s method (Preview) publishes the services and the endpoint as NodePorts on the node's network addresses. On K3s, the services check the service token, and the endpoint checks the client key. The NodePorts still answer on each address of the node, so run this method only on a trusted network or behind a host firewall (see SETUP.md, Method 3).
 
 ## Supported versions
 
@@ -35,7 +35,7 @@ Filtering is a backstop for accidents, not a guarantee against adversarial encod
 
 Please report vulnerabilities privately via [GitHub Security Advisories](https://github.com/inferstep/ATLAS/security/advisories/new) rather than opening a public issue.
 
-Include what you can of: the affected component (`atlas-endpoint`, `v3-service`, `geometric-lens`, `llama-server`, TUI, editor extensions, CLI, install scripts), reproduction steps, and the impact under the single-user local model above.
+Include what you can of: the affected component (`atlas-endpoint`, `v3-service`, `llama-server`, TUI, editor extensions, CLI, install scripts), reproduction steps, and the impact under the single-user local model above.
 
 You can expect an acknowledgment within a week. Fixes for confirmed vulnerabilities land on `dev` and are promoted to a release as soon as they are validated; credit is given in the changelog unless you ask otherwise.
 

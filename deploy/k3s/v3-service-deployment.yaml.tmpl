@@ -20,6 +20,7 @@ spec:
       containers:
       - name: v3
         image: ghcr.io/${ATLAS_GHCR_OWNER}/atlas-v3:${ATLAS_IMAGE_TAG}
+        imagePullPolicy: IfNotPresent
         ports:
         # The container listens on a fixed 8070 (ATLAS_V3_PORT env below
         # pins the service's own bind port); the external ATLAS_V3_PORT
@@ -30,11 +31,14 @@ spec:
         env:
         - {name: ATLAS_V3_PORT,       value: "8070"}
         - {name: ATLAS_INFERENCE_URL, value: "http://llama-server:${ATLAS_LLAMA_PORT}"}
-        - {name: ATLAS_LENS_URL,      value: "http://geometric-lens:${ATLAS_LENS_PORT}"}
         - {name: ATLAS_MODEL_NAME,    value: "${ATLAS_MAIN_MODEL}"}
         # Same slot count llama-server gets: V3 keeps no more generations in
         # flight than it has slots.
         - {name: ATLAS_PARALLEL_SLOTS, value: "${ATLAS_PARALLEL_SLOTS}"}
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/atlas-secrets
+          readOnly: true
         readinessProbe:
           httpGet:
             path: /health
@@ -54,6 +58,13 @@ spec:
           limits:
             cpu: ${ATLAS_SERVICE_CPU_LIMIT}
             memory: ${ATLAS_SERVICE_MEMORY_LIMIT}
+      volumes:
+      # The service token, at the default path of ATLAS_SERVICE_TOKEN_FILE.
+      - name: secrets
+        secret:
+          secretName: atlas-secrets
+          items:
+          - {key: service-token, path: service-token}
 ---
 apiVersion: v1
 kind: Service

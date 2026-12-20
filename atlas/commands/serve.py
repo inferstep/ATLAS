@@ -23,7 +23,7 @@ ENDPOINT = "atlas-endpoint"
 V3 = "v3-service"
 SERVICES = ("llama-server", ENDPOINT)
 SERVICES_WITH_V3 = ("llama-server", ENDPOINT, V3)
-# .env can select no profile, or only the lens, so each Compose command names the profile of the endpoint.
+# .env can select no profile, so each Compose command names the profile of the endpoint.
 PROFILE = ("--profile", "endpoint")
 # Exact boolean spellings accepted by Go's strconv.ParseBool (atlas-endpoint/main.go).
 _TRUE_VALUES = frozenset({"1", "t", "T", "true", "TRUE", "True"})

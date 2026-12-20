@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ATLAS macOS setup (#32 hybrid path) — installs the native llama-server
 # build with Metal acceleration plus the brew deps the rest of the
-# install needs. Docker still runs the other ATLAS services (the endpoint,
-# v3 and, as an option, the lens) via deploy/compose/docker-compose.macos.yml.
+# install needs. Docker still runs the other ATLAS services (the endpoint
+# and v3) via deploy/compose/docker-compose.macos.yml.
 #
 # Why hybrid: Docker on macOS cannot use the GPU of the Mac. Running ONLY
 # llama-server natively gets us the Metal GPU without rewriting the entire

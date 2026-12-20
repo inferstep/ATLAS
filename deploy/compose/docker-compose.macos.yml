@@ -5,7 +5,7 @@
 #
 # Why hybrid: Docker on macOS cannot use the GPU of the Mac. We run
 # llama-server NATIVELY on macOS (via scripts/install/atlas-llama-macos.sh)
-# for the Metal GPU, but keep the endpoint, v3 and lens in Docker so the rest of
+# for the Metal GPU, but keep the endpoint and v3 in Docker so the rest of
 # the stack is unchanged from the linux + cuda/rocm path.
 #
 # The trick: instead of removing the `llama-server` service from the
@@ -18,7 +18,7 @@
 #
 # Net effect:
 #   * llama-server service slot: socat proxy, 4MB container
-#   * endpoint / v3 / lens: unchanged from base compose
+#   * endpoint / v3: unchanged from base compose
 #   * depends_on chain: still works (socat is healthy when listening)
 #
 # Prereq: run ./scripts/install/atlas-llama-macos.sh in a separate terminal
@@ -55,7 +55,7 @@ services:
     # already bound to host :8080 — publishing socat there too would
     # collide (and conceptually wouldn't make sense, since callers on
     # the host should hit the native server directly, not loop back
-    # through socat -> host.docker.internal -> host). The 4 docker
+    # through socat -> host.docker.internal -> host). The other Docker
     # services reach socat via the docker network as `llama-server:8080`
     # without any host publish needed.
     ports: !reset []
@@ -65,7 +65,7 @@ services:
     # Keep the container-side port fixed at 8080 so the rest of the stack
     # can continue using http://llama-server:8080, while the native
     # host-side port can move when 8080 is already occupied.
-    # fork = handle multiple concurrent clients (endpoint + v3 + lens all
+    # fork = handle multiple concurrent clients (endpoint + v3
     # connect simultaneously). reuseaddr = recover from restarts
     # cleanly without TIME_WAIT delays.
     command: >
@@ -89,7 +89,7 @@ services:
   # http://llama-server:8080 from the base compose; that name now
   # resolves to the socat container which forwards to the host. Same
   # depends_on chain works — socat is healthy as soon as the listen
-  # socket is bound (a few seconds), so geometric-lens / v3-service /
+  # socket is bound (a few seconds), so v3-service and
   # atlas-endpoint start without changes.
   #
   # If the native llama-server isn't running yet, the services come up

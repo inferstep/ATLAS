@@ -55,12 +55,12 @@ def test_collect_excludes_source_and_has_schema(tmp_path, monkeypatch):
 
 
 def test_recent_logs_hide_the_password_of_a_url(tmp_path, monkeypatch):
-    log_text = "lens: connect postgres://demo:example@db:5432/x failed\n"
+    log_text = "v3: connect postgres://demo:example@db:5432/x failed\n"
     monkeypatch.setattr(diagnostics, "_run", lambda cmd, cwd, timeout: log_text)
 
     logs = diagnostics._recent_logs(str(tmp_path), 50)
 
-    assert set(logs) == {"atlas-endpoint", "v3-service", "geometric-lens"}
+    assert set(logs) == {"atlas-endpoint", "v3-service"}
     for text in logs.values():
         assert ":example@" not in text
 

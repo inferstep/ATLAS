@@ -70,14 +70,13 @@ artifacts, and ATLAS has no command that downloads or builds them.
 ### Model contract
 
 ATLAS is **model-agnostic in its endpoint, per-model-bundle for
-Lens/ASA**: the endpoint makes no model-family assumptions and has no
-rule for a model name. The endpoint needs no lens bundle
-([ADR 0014](../adr/0014-the-lens-is-removed.md)). The optional lens
-loads only the model's own bundle (identity-checked, dimension-checked
-at load; mismatched bundles are rejected and the lens reports itself
-disabled). The ASA vector is marker-gated at llama-server startup.
-ATLAS has no command that downloads or builds a lens bundle. Release 3.x
-ran an agent loop that needed the lens bundle for each request
+ASA**: the endpoint makes no model-family assumptions and has no
+rule for a model name. An install has three services (`llama-server`,
+`v3-service`, and `atlas-endpoint`) and does not deploy the Geometric Lens
+([ADR 0014](../adr/0014-the-lens-is-removed.md)). The ASA vector is
+marker-gated at llama-server startup. ATLAS has no command that downloads
+or builds a lens bundle. Release 3.x ran an agent loop that needed the
+lens bundle for each request
 ([ADR 0011](../adr/0011-the-lens-is-required.md)).
 
 ## Deployment modes
@@ -86,7 +85,7 @@ ran an agent loop that needed the lens bundle for each request
 |---|---|---|
 | Docker Compose (base + backend overlay) | Supported | CI compose validation on every overlay; releases smoke-tested; the deterministic E2E drives the control plane |
 | macOS hybrid (native llama + compose) | Supported | Endpoint run on 2026-12-14, dev `c7382476`, MacBook Air M2 (Mac14,2) 16 GB, macOS 15.5: `atlas serve` started the `llama-server` port forward and `atlas-endpoint` and printed the connection data. Docker built the `atlas-endpoint` image on the Mac from the clone (linux/arm64); it did not use a published image. On 2026-12-15, at the same commit and on the same Mac, OpenCode 2.5.1 did one client task through ATLAS: `opencode run --standalone --model atlas/Qwen3.5-9B-Q6_K` ended with exit 0, and the endpoint log shows `POST /v1/chat/completions` with status 200 |
-| K3s (generated manifests) | Preview | CI renders the templates and tests the K3s and Helm install. Deployment of the manifests to a live cluster remains untested in CI. Publishes the services on the node's network addresses with no token check: trusted networks only (SETUP.md, Method 3) |
+| K3s (generated manifests) | Preview | CI renders the templates, tests the K3s and Helm install, and deploys the endpoint with a fake engine. Deployment of the engine on a GPU remains untested in CI. Publishes the services and the endpoint on the node's network addresses. The endpoint checks the client key and the services check the service token, but use trusted networks only (SETUP.md, Method 3) |
 | Bare metal | Preview | Documented (SETUP.md Method 2); manual validation only |
 | Offline / air-gapped | Unsupported | Model + artifact downloads require network; no offline bundle exists |
 | Rootless Docker / Docker Desktop (Linux) | Unsupported | Untested; no claims made. (Docker **on macOS** is part of the Supported hybrid path: it runs the two services that `atlas serve` starts, the `llama-server` port forward and `atlas-endpoint`. The guide names Docker Desktop; the 2026-12-14 run used OrbStack) |
@@ -139,7 +138,7 @@ fails fast at llama-server startup (fit is off).
 - **HTTP/SSE protocol:** additive event types are non-breaking (clients
   drop unknown types — the TUI does); field removals or renames require
   a major version and one release of deprecation notice.
-- **Python:** ≥3.9 (CLI), 3.13 (sandbox, V3 and lens containers). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
+- **Python:** ≥3.9 (CLI), 3.13 (V3 container; also the sandbox and lens containers in CI). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
   **Go:** proxy 1.24+, TUI 1.26+ (GOTOOLCHAIN auto-fetch).
 - **Docker:** Engine 24+ with Compose v2. **llama.cpp:** pinned by
   revision in all inference Dockerfiles; bumps go through the CI
