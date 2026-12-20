@@ -1,6 +1,6 @@
 # ADR 0014: The Geometric Lens is removed
 
-Status: Accepted 2026-12. RFC: #1221
+Status: Accepted 2026-12, revised 2026-12. RFC: #1221
 
 ## Context
 The Geometric Lens is the service that scores a candidate from the hidden states of the model.
@@ -52,9 +52,11 @@ Part 6, section 6.11, lists the connections and gives the order of the deletion.
 - This record supersedes ADR 0011 when it is accepted. Until then, ADR 0011 stays in force.
 - The lens commands, the lens settings and the lens files of a model leave. A model no longer needs
   a lens bundle to be supported.
-- The series removes each connection to the lens. Today 188 files outside the lens folder name the
-  lens, and 7 of the 12 replay recordings hold lens calls.
+- The series removes each connection to the lens. On 2026-12-09, 188 files outside the lens folder
+  named the lens, and 7 of the 12 replay recordings held lens calls.
 - The engine no longer needs the two embedding flags
   ([ADR 0016](0016-the-engine-is-stock-llama-cpp.md)).
 - Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
   [Gate G0 report](../reports/p0-5-first-round.md).
+- Result: the pull requests of [#1146](https://github.com/inferstep/ATLAS/issues/1146) did the series: [#1682](https://github.com/inferstep/ATLAS/pull/1682), [#1685](https://github.com/inferstep/ATLAS/pull/1685), [#1698](https://github.com/inferstep/ATLAS/pull/1698), [#1715](https://github.com/inferstep/ATLAS/pull/1715), [#1718](https://github.com/inferstep/ATLAS/pull/1718), [#1719](https://github.com/inferstep/ATLAS/pull/1719), [#1720](https://github.com/inferstep/ATLAS/pull/1720), [#1723](https://github.com/inferstep/ATLAS/pull/1723), [#1724](https://github.com/inferstep/ATLAS/pull/1724), [#1728](https://github.com/inferstep/ATLAS/pull/1728), [#1731](https://github.com/inferstep/ATLAS/pull/1731), [#1733](https://github.com/inferstep/ATLAS/pull/1733), [#1735](https://github.com/inferstep/ATLAS/pull/1735), [#1742](https://github.com/inferstep/ATLAS/pull/1742), [#1743](https://github.com/inferstep/ATLAS/pull/1743), [#1744](https://github.com/inferstep/ATLAS/pull/1744), [#1753](https://github.com/inferstep/ATLAS/pull/1753), [#1754](https://github.com/inferstep/ATLAS/pull/1754), [#1759](https://github.com/inferstep/ATLAS/pull/1759).
+  The Name guard (`scripts/ci/name_guard.py`) fails a change that brings a removed name back.

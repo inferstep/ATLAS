@@ -1,6 +1,11 @@
 # ADR 0003: Direct-mode model-agnostic; V3/Lens/ASA per-model bundles
 
-Status: accepted (encoded in code since V3.1.2; resolves GH #66's core)
+Status: accepted (encoded in code since V3.1.2; resolves GH #66's core);
+retired 2026-12 — the lens and the agent loop, which the decision governs, were removed
+
+This decision no longer applies. [ADR 0014](0014-the-lens-is-removed.md) removed the lens, and
+[ADR 0015](0015-the-agent-loop-is-deleted.md) deleted the agent loop. The ASA
+marker check at llama-server start stays (SUPPORT_MATRIX.md § Model contract).
 
 ## Context
 "Model-agnostic" was ambiguous: the agent loop genuinely is (GGUF

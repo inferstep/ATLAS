@@ -1,6 +1,7 @@
 # ADR 0012: The repository is laid out like a library
 
-Status: accepted 2026-11
+Status: accepted 2026-11; revised 2026-12: the lens service is removed
+([ADR 0014](0014-the-lens-is-removed.md))
 
 ## Context
 A person who has never seen the repository should find a thing where its
@@ -19,8 +20,8 @@ The repository is a set of shelves, kept by these rules.
    the subject. A folder with one item is not a shelf: the item goes to the
    shelf of its subject. A Go package is the exception: its folder is a unit
    of the language, so a package of one file is a shelf of its own.
-2. **The root.** The five services live in `services/` (`proxy`,
-   `v3-service`, `geometric-lens`, `sandbox`, `inference`). The terminal UI
+2. **The root.** The four services live in `services/` (`proxy`,
+   `v3-service`, `sandbox`, `inference`). The terminal UI
    and the editor extensions live in `clients/`. Deployment files live in
    `deploy/`: the K3s templates, and the compose files other than
    `docker-compose.yml`. `docker-compose.yml` stays at the root, where

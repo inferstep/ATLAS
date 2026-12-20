@@ -82,11 +82,7 @@
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据检查的错误输出修复失败的候选
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
 
-4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - 基于模型自身嵌入的能量打分，无需外部预言机。（[什么是 "Geometric Lens"？](../../reference/ARCHITECTURE.md#why-geometric-lens)）
-   - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 模型隐藏维度→512→128→1 的 MLP，用于评估候选质量
-   - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 其评分有助于决定生成多少候选的 XGBoost 集成；候选选择本身取最低的 C(x)
-
-5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
+4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
    - GPU 加速的量化推理 (Q6_K / Q4_K_M) - NVIDIA CUDA、AMD ROCm、Apple Metal（macOS 混合方案）和 Vulkan；Intel SYCL 在路线图上
    - token 级的语法约束解码
    - 自嵌入，因此 lens 不需要第二个模型

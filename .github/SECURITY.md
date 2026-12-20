@@ -64,7 +64,7 @@ Security fixes are released for the current release (N) and backported to N−1 
 
 ## Artifact revocation
 
-If a published model, Lens, or ASA artifact turns out to be bad (malware, corruption, wrong calibration, license problem):
+If a published model or ASA artifact turns out to be bad (malware, corruption, wrong calibration, license problem):
 
 1. The artifact is removed or replaced at its HF location.
 2. The registry's pinned SHA-256 for it is updated or the entry's status is downgraded in a patch release — installers verify hashes, so already-published pins stop matching the bad artifact and refuse to install it.

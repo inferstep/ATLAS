@@ -195,28 +195,12 @@ Compose does not pass these two to V3, so a value in `.env` does not reach it. T
 | PR-CoT max rounds | 3 | Maximum repair attempts |
 | Refinement max iterations | 2 | Maximum refinement cycles |
 | Refinement time budget | 120s | Maximum time for refinement loop |
-| Constraint min cosine distance | 0.15 | Prevents hypothesis repetition |
 
 ---
 
-## 4. Geometric Lens (removed from installs)
+## 4. Candidate scoring (removed)
 
-An install has three services (`llama-server`, `v3-service`, and `atlas-endpoint`).
-The Compose and K3s installs do not deploy the lens service ([#1146](https://github.com/inferstep/ATLAS/issues/1146), [ADR 0014](../adr/0014-the-lens-is-removed.md)).
-The removed lens settings are listed in § 8.9.
-
-### Scoring Model Parameters
-
-| Parameter | Value | Description |
-|-----------|-------|-------------|
-| C(x) sigmoid midpoint | Per model | `cx_normalization.json`; energy value mapping to 0.5 |
-| C(x) sigmoid steepness | Per model | `cx_normalization.json`; derived from PASS/FAIL separation |
-| G(x) `low` threshold | Per model | `gx_thresholds.json`; separates likely-correct from uncertain |
-| G(x) `severe` threshold | Per model | `gx_thresholds.json`; below this is likely incorrect |
-
-Missing or invalid calibration never falls back to another model's values.
-C(x) reports a neutral normalized score and G(x) reports `uncalibrated`;
-threshold-based intervention remains disabled while raw telemetry stays visible.
+Release 4.0 scores no candidate and has no scoring settings ([ADR 0014](../adr/0014-the-lens-is-removed.md)); § 8.9 lists the removed settings.
 
 ---
 

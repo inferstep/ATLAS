@@ -42,15 +42,9 @@ The premise behind ATLAS: scaling inference compute on a frozen model can match 
 - **FunPRM, 2025.** *Function-Level Process Reward Models.* Meta-learning correction via function decomposition. Reference for fine-grained PRM signals in V3 repair.
 - **ThinkPRM, 2025.** *Generative Verification via Reasoning.* Thinking-first verification outperforming direct generation. Basis for the thinking-first repair posture.
 
-### Geometric Lens (core, shipped)
+### Energy-based scoring (removed)
 
-The current release ships C(x) (MLP cost field) and G(x) (XGBoost quality prediction).
-
-- **Blondel et al. (Google DeepMind), 2025.** *Autoregressive Models are Secretly Energy-Based Models.* arXiv [2512.15605](https://arxiv.org/abs/2512.15605). Exact ARM↔EBM bijection. **Primary theoretical justification for the Lens existing at all** — the Lens is the EBM correction layer the paper describes.
-- **Anthropic, 2026.** *When Models Manipulate Manifolds.* Internal research communication. Foundational intuition that motivated energy-based scoring.
-- **Crespo, J., 2026.** *Everyone's Wrong About AI Programming — Except Maybe Anthropic.* Medium. Accessible framing of the geometric perspective that ATLAS operationalizes.
-- **Aghajanyan et al., 2020.** *Intrinsic Dimensionality Explains the Effectiveness of Language Model Fine-Tuning.* arXiv [2012.13255](https://arxiv.org/abs/2012.13255). Theoretical backbone for training small auxiliary networks (Lens MLPs / XGBoost classifiers) instead of the base model.
-- **Hong et al., 2024.** *GeLoRA: Geometric Adaptive Ranks for Efficient LoRA Fine-Tuning.* arXiv [2412.09250](https://arxiv.org/abs/2412.09250). Direct inspiration for the geometric scoring approach used by the Lens.
+Release 3.x scored candidates with a learned energy function over the embeddings of the model. [ADR 0014](../adr/0014-the-lens-is-removed.md) removed that scoring service, so release 4.0 ships no part that these sources support. The earlier versions of this file list them.
 
 ### Structural code reasoning (shipped)
 
@@ -62,7 +56,7 @@ Tree-sitter-backed structural tooling: `structural_edit`, the symbol index, the 
 
 Papers that informed architectural decisions by describing what *not* to do.
 
-- **Shumailov et al., 2024.** *The Curse of Recursion: Training on Generated Data Makes Models Forget (Model Collapse).* arXiv [2305.17493](https://arxiv.org/abs/2305.17493). Model collapse from synthetic data — the risk that gated every "train on our own traces" proposal. **This is a major reason ATLAS freezes the base model and trains only the Lens.**
+- **Shumailov et al., 2024.** *The Curse of Recursion: Training on Generated Data Makes Models Forget (Model Collapse).* arXiv [2305.17493](https://arxiv.org/abs/2305.17493). Model collapse from synthetic data — the risk that gated every "train on our own traces" proposal. **This is a major reason ATLAS freezes the base model.**
 
 ---
 
