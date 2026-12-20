@@ -66,9 +66,10 @@ When the read of the slot size or the count fails, the endpoint sends the reques
 and logs `level_down`. The paired replay showed no harm from masking, not better replies
 ([results](../../docs/reports/4.0/product-masking-replay-results.md)).
 
-The switch `ReturnCutReasoning` is off (`false`) in `cmd/atlas-endpoint/main.go`.
-When it is on, the endpoint appends the cut reasoning of trailing output-limit pairs to the engine request body before masking.
-It has no environment variable; its registered test is on [the cut-reasoning return page](../../docs/reports/4.0/cut-reasoning-return.md).
+The switch `ReturnCutReasoning` is on (`true`) in `cmd/atlas-endpoint/main.go`.
+The endpoint appends the cut reasoning of trailing output-limit pairs to the engine request body before masking.
+So the model sees the reasoning of a reply that stopped at its output limit, and it can continue.
+The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
 
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.

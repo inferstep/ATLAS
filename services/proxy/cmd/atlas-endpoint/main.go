@@ -62,7 +62,7 @@ func run() error {
 		FormChecks:         true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
 		LoopChecks:         false, // #1142: the check failed its frozen rule.
 		Masking:            true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
-		ReturnCutReasoning: false, // #1152: off until its gain is measured (docs/reports/4.0/cut-reasoning-return.md).
+		ReturnCutReasoning: true,  // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
 		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
 		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
 		TitleSystemPrompt:  profiles.TitlePrompt,

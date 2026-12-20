@@ -1,6 +1,7 @@
 # Registration of the test of returning cut reasoning to the model
 
 Registered on 2026-12-20, before the first run. This page holds no result.
+Result of 2026-12-20: Gain. See the [results page](cut-reasoning-return-results.md).
 [Issue #1152](https://github.com/inferstep/ATLAS/issues/1152). Part 4, section 4.5 and Part 5, section 5.5 of the 4.0 plan.
 The plan files are not in the repository. This page cites the plan by part and section only.
 
