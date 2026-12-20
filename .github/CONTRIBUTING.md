@@ -555,7 +555,6 @@ Even without dev mode, you can rebuild a single service rather than
 the full stack:
 
 ```bash
-docker compose up -d --build geometric-lens
 docker compose up -d --build v3-service
 docker compose up -d --build atlas-endpoint
 ```
