@@ -298,3 +298,98 @@ Cost difference (GPU seconds for each 1,000 generated tokens, `Q6_K` against `Q4
 - **Cost flag, observation.** Generation time for each generated token went from 22.01 ms to 28.75 ms (+30.6 %). Prompt time for each prompt token went from 0.629 ms to 0.745 ms (+18.5 %) for the same 1,659,464 prompt tokens. Generation is 89 % of the time of the `Q6_K` file. Wall time outside prompt and generation is 6 to 10 seconds for each file.
 - **Cost flag, possible explanation (not established).** The `Q6_K` file is 37.4 % larger, and the engine reads all weights for each generated token. This explanation fits the size of the change, but this check did not test it. The control rows come from a booking of 2026-12-13 on the same card, so a change of the host between the two dates is not excluded.
 - **Limits.** The replay is one turn for each request. It runs no tool, grades no task and does not show what a later prompt contains after a cut. Equal reasoning share does not prove equal quality.
+
+## Results of Check 2: bare-engine delivery with Qwen
+
+Added on 2026-12-21 at 07:25 UTC, after Check 2 closed.
+The registration text above stays unchanged.
+Grades and aggregate results of Check 2 were not in view before the calculation below.
+
+### Run record of Check 2
+
+| Item | Value |
+| --- | --- |
+| Harness commit | `c73f4b772f99ce12fdad7eec9ade96d7c7f9b464` (the commit of the amendment), clean in all 144 scored rows |
+| Machine | Instance 67019588 of the amendment, rented from 2026-12-20 21:44:32 to 2026-12-21 06:41:48 UTC (8.95 hours), about 1.53 dollars |
+| Proof and readiness | Proof 22:10:23 to 22:12:11 UTC, Qwen readiness 22:12:14 to 22:12:46 UTC (see the amendment) |
+| Smoke test | 22:14:43 to 22:20:31 UTC, seed 99, one task for each model, not scored: both runs ended with status `ok` |
+| Block 1 | 2026-12-20 22:22:14 to 2026-12-21 00:04:30 UTC, 6,136 GPU seconds |
+| Block 2 | 00:04:59 to 01:51:02 UTC, 6,363 GPU seconds |
+| Block 3 | 01:51:32 to 03:34:22 UTC, 6,170 GPU seconds |
+| Block 4 | 03:35:08 to 05:17:57 UTC, 6,169 GPU seconds |
+| Block 5 | 05:18:51 to 06:35:02 UTC, 4,571 GPU seconds |
+| GPU time | 29,897 GPU seconds (8.30 GPU hours) of the 22-hour cap, with proof, readiness and smoke test |
+| Scored runs | 144 of 144 in the registered order: 72 Gemma and 72 Qwen, one row for each `(task, seed, model)` key, 0 duplicate keys, 0 missing keys. First run 2026-12-20 22:22:40 UTC, last run ended 2026-12-21 06:35:01 UTC |
+| Engine starts | 7 scored starts and 2 smoke starts. Each start matched the model file SHA-256 and the engine image digest of the registration |
+| Repeats | None. No run was repeated |
+| Copies | The guard checked each block copy and the final copy of 2,652 files by SHA-256, then destroyed the machine |
+| Home grading | All 144 rows graded on the development server, as the amendment registered (following [output-limit-test.md](output-limit-test.md)): 494 work folders, no fault |
+| Private files (SHA-256) | graded `gemma/runs.jsonl` `0b90f52a5d308ce9ebb3115af3680266534e5e5aca0f19fd607d5f55c244f4e2`; graded `qwen/runs.jsonl` `38c70aa3977273ca48f786b8c545d01ee225d878455154eb3312a0dc5f2bf626`; home grading script `e9f7fbadc8a1ccf71361e64be6542c0c5e77f9871b084a8062b67809c692da45` |
+
+- **Faults.** 6 runs ended because the client exited with status 1. No engine crashed, and no booking or container failed.
+  - In 4 runs (2 Gemma, 2 Qwen), a large tool result made the next prompt 35,214 to 43,347 tokens long. The slot holds 32,768 tokens, so the engine refused the request with HTTP status 400, and the client exited.
+  - In 2 Gemma runs, the client exited after replies that were cut at the output limit: one run after three cut replies, and one run after a cut summary of the client.
+  - These exits come from replies, so the fault rule keeps all 6 runs as observed and undelivered, with no repeat.
+- **Trial grading.** At 02:10 UTC, during the round, the home grading ran once on the 24 copied Gemma rows of block 1, as a check of the grading procedure. Only its fault count was read (none). Its output was deleted before the full grading.
+
+**Engine settings from `/props` and `/v1/models`.** The settings were the same at each start of a model.
+
+| Property | Gemma 4 12B IT Q4_K_M | Qwen3.5 9B Q6_K |
+| --- | --- | --- |
+| Parameters, file bytes reported | 11,907,350,576, 7,106,035,904 | 8,953,803,264, 7,447,332,864 |
+| Vocabulary, trained context | 262,144, 262,144 | 248,320, 262,144 |
+| Slots | 2 of 32,768 tokens | 2 of 32,768 tokens |
+| Chat template reported by `/props` | 18,923 bytes, SHA-256 `aa3185dfc650…` (1 byte fewer than the 18,924 bytes of the file header in Check 1; the cause was not checked) | 7,816 bytes, SHA-256 `7f0e529032c2…` |
+| Sampling defaults | temperature 1.0, top-k 64, top-p 0.95, min-p 0.05 | temperature 0.8, top-k 40, top-p 0.95, min-p 0.05 |
+| Other sampling defaults | Equal: repeat penalty 1.0, no presence or frequency penalty, no DRY, no XTC | Equal |
+
+- The client sent no sampling value in any request. Thus each run used the sampling defaults of the engine for its file.
+- The Qwen values are equal to the general defaults of the engine. The Gemma values are not. The source of each value was not checked.
+- No reply held a `<think>` tag in its answer text. The separate reasoning field is in 1,114 of 1,176 Gemma request records and in 1,032 of 1,038 Qwen request records.
+
+### Tables of Check 2
+
+The tables come from the `live` command of the reproduce section, run on the harness commit.
+
+| Model | Runs | Delivered | Delivery rate | Unverified | Short | Medium | Long | Session scripts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemma 4 12B IT Q4_K_M | 72 | 51 | 70.8% | 4 | 24/24 | 18/24 | 9/24 | 3/12 |
+| Qwen3.5 9B Q6_K | 72 | 28 | 38.9% | 2 | 19/24 | 6/24 | 3/24 | 0/12 |
+
+Paired delivery across 72 pairs: both 26, Gemma only 25, Qwen only 2, neither 19.
+
+Primary comparison (Qwen minus Gemma delivery rate): -31.94 percentage points, paired 95 % task bootstrap interval [-50.00, -15.28] percentage points.
+The interval does not contain zero: **Qwen3.5 9B Q6_K delivered less than Gemma 4 12B IT Q4_K_M on this sample only**.
+
+| Model | Calls | Side calls | Cut work calls | Prompt tokens | Cached prompt tokens | Generated tokens | Wall s | GPU s | GPU s / 1k gen | Deliveries / GPU h | Gen tokens / delivery | GPU s / delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemma 4 12B IT Q4_K_M | 1169 | 72 | 36 | 11219934 | 10155912 | 669182 | 15563.4 | 14980.3 | 22.386 | 12.256 | 13121.2 | 293.7 |
+| Qwen3.5 9B Q6_K | 1034 | 90 | 4 | 9959107 | 7939833 | 688154 | 13513.7 | 12978.0 | 18.859 | 7.767 | 24576.9 | 463.5 |
+
+| Model | Prompt ms | Generation ms | Cached share | Undelivered stops | First run (UTC) | Last run (UTC) |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| Gemma 4 12B IT Q4_K_M | 928966.6 | 14016205.9 | 90.5% | client_ended: 11, infra_error: 4, token_limit: 6 | 2026-12-20T22:22:40Z | 2026-12-21T05:11:02Z |
+| Qwen3.5 9B Q6_K | 782079.8 | 12177267.7 | 79.7% | client_ended: 40, infra_error: 2, token_limit: 2 | 2026-12-20T23:38:41Z | 2026-12-21T06:31:13Z |
+
+Cost difference (GPU seconds for each 1,000 generated tokens, Qwen against Gemma): -15.75 %, above the 5 % flag.
+The "Unverified" column counts the runs whose status is not `ok` or whose grade is `unverified`. Here, these are the 6 client exits of the fault list.
+
+### Observations, explanations and limits of Check 2
+
+- **Observation.** On this sample, Qwen delivered 28 of 72 runs and Gemma 51 of 72. The interval does not contain zero. Qwen delivered fewer runs in each stratum and on the session scripts.
+- **Observation.** 40 of the 44 undelivered Qwen runs ended when the client ended the session, with no budget stop. For Gemma, this was 11 of 21. Qwen ran 14.4 calls for each run, and Gemma 16.2.
+- **Cost flag, observation.** Generation time for each generated token was 17.70 ms for Qwen and 20.95 ms for Gemma (-15.5 %). Generation was 94 % of the engine time for each model. The mean prompt for each call was almost equal (9,632 and 9,598 tokens). So the flag comes from the generation time for each token, not from longer prompts.
+- **Cost flag, possible explanations (not established).** Qwen has 25 % fewer parameters, and its layers differ from those of Gemma. This check did not test either explanation. Its file is 4.8 % larger, so file size alone does not explain the lower time.
+- **Observation.** The cached share of prompt tokens was 79.7 % for Qwen and 90.5 % for Gemma. This check did not test a cause.
+- **Observation.** Because Qwen delivered fewer runs, it used more GPU time for each delivery (463.5 seconds, against 293.7 for Gemma), although each generated token cost less.
+- **Limits.** The two configurations differ in model family, parameter count, quantization, tokenizer, chat template and sampling defaults at the same time. The result compares these two configurations as they ran. It does not isolate the effect of one difference. It does not establish a limit of the Qwen model, an endpoint benefit or a result for other sampling values. All runs used one rented card, so the times compare the two models on that card only.
+
+## Record of commit changes before the measurements
+
+Added on 2026-12-21 at 07:25 UTC.
+These facts come from the local history of the branch. No rule changed after a model request.
+
+- **Registration.** A first registration commit `6cff99daf1a4b697d30f502f8ed14a0b18f3d49b` was made at 21:37:52 UTC on 2026-12-20. At 21:43:07 UTC, it was replaced by `cf01e0205f62ad83d64358022c55f4aba463a015`, before any model request. The order check of `model_checks.py` then checked pairs of tasks in turn. The replacement made it check the model blocks for each seed that the page already registered, and changed its self-check data. On the page, only the digest line of `model_checks.py` changed.
+- **Amendment.** A first amendment commit `06458756e97e011b84dd2168f4a73513442a24a0` was made at 22:13:59 UTC with an empty page by mistake. At 22:21:02 UTC, it was replaced by `c73f4b772f99ce12fdad7eec9ade96d7c7f9b464`, which holds the full page. The scripts of the two commits are the same. The two unscored smoke runs of 22:14:43 to 22:20:31 UTC ran on a checkout of `06458756`. All 144 scored runs ran on `c73f4b77`.
+- **Digest copy error.** The registered digest of `scripts/research/python_write_replay.py` reads `…4e99d9c5…`. The file at every commit of this branch, and on the server checkout, has the digest `b51f02237eed3a8afcdf59553a3d1174e19d9c51dea92736641b801f500fbb16` (`…4e19d9c5…`). The file did not change. The registration text above keeps the copy error.
+- **First model requests.** The first model request of Check 1 was at 21:56:26 UTC, and the first of Check 2 at 22:10:23 UTC. Both came after the registration commit of 21:43:07 UTC.
