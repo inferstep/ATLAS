@@ -10,15 +10,10 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/shellcmd"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/transcript"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
-
-// The names of the change tools and of the shell tool are in verifier.Tools.
-const readTool = "read"
-
-// keepTools holds the tools whose result keeps all copies. These tools change no file.
-var keepTools = []string{"skill", "grep", "glob"}
 
 // The client shows at most readLimit lines in one read. It cuts a long line and ends it with cutLine.
 const (
@@ -60,24 +55,24 @@ func KnownText(messages []openai.Message, tools verifier.Tools) map[string]strin
 		if !ok {
 			continue
 		}
-		args := readArguments(call.Arguments)
+		args, class := readArguments(call.Arguments), tools.Map.Class(call.Name)
 		switch {
-		case slices.Contains(keepTools, call.Name):
-		case call.Name == readTool:
+		case class == toolmap.Read:
 			if result.Text != nil {
 				files.read(args, *result.Text)
 			}
-		case call.Name == tools.Shell:
+		case tools.Map.KeepsFiles(call.Name):
+		case class == toolmap.Shell:
 			if !keepsFiles(args.Command) {
 				clear(files)
 			}
-		case slices.Contains(tools.Change, call.Name) && result.Text != nil:
+		case class.ChangesFile() && result.Text != nil:
 			if verifier.Succeeded(*result.Text, false) {
 				files.change(args)
 			}
 		default:
 			// shortcut: a tool with no rule here removes all copies, because it can change files.
-			// Add its name when the recordings show a tool that is used often and changes no file.
+			// Set keeps_files in the profile when the recordings show a tool that is used often and changes no file.
 			clear(files)
 		}
 	}

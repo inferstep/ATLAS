@@ -32,7 +32,7 @@ func TestTurnPositionOnTheRecordedTurn(t *testing.T) {
 	if len(rows) != 17 {
 		t.Fatalf("positions.json has %d rows, want one for each of the 17 requests", len(rows))
 	}
-	tools := verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+	tools := verifier.Tools{Map: profiles.Tools}
 
 	for _, row := range rows {
 		got := TurnPosition(body.Messages[:row.Messages], tools)
@@ -65,7 +65,7 @@ func TestTurnPositionAfterAClientRow(t *testing.T) {
 		}
 	}
 	messages := slices.Concat(prefix, cutReply.Messages[5:7])
-	tools := verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+	tools := verifier.Tools{Map: profiles.Tools}
 	want := TurnPosition(prefix, tools)
 	if len(want.Failed) == 0 {
 		t.Fatal("the recorded turn has no failed check")

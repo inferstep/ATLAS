@@ -11,15 +11,11 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/v3client"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
-
-// changeTools and shellTool name the tools of the client profile of the endpoint.
-var changeTools = []string{"write", "edit"}
-
-const shellTool = "shell"
 
 // improve sends each code write or edit of a reply that passed its checks to the V3 service, in the order
 // of the calls. A file that the service returns takes the place of the call when the new message passes
@@ -29,12 +25,12 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	if !run.Candidates {
 		return first, nil
 	}
-	if len(run.request.tools) > 0 && !toolsMatchProfile(run.request.tools, profiles.CandidateTools) {
+	if len(run.request.tools) > 0 && !toolsMatchProfile(run.request.tools, profiles.Tools) {
 		run.Logger.Warn("profile_drift", "request_id", run.id)
 		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 		return first, nil
 	}
-	tools := verifier.Tools{Change: changeTools, Shell: shellTool, ClientRows: run.Sessions.ClientRows()}
+	tools := verifier.Tools{Map: profiles.Tools, ClientRows: run.Sessions.ClientRows()}
 	messages, calls := run.fields.Messages, first.message.ToolCalls
 	if position := candidates.TurnPosition(messages, tools); position.Stop {
 		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
@@ -154,18 +150,21 @@ func (run *formRun) relayService(number int) v3client.ProgressFn {
 	}
 }
 
-// toolsMatchProfile reports whether declared includes every tool in expected and
+// toolsMatchProfile reports whether declared includes every expected tool that has arguments and
 // each tool's parameters schema declares every expected property name.
-func toolsMatchProfile(declared []openai.Tool, expected map[string][]string) bool {
+func toolsMatchProfile(declared []openai.Tool, expected toolmap.Map) bool {
 	byName := make(map[string]json.RawMessage, len(declared))
 	for _, tool := range declared {
 		if tool.Type == "function" {
 			byName[tool.Function.Name] = tool.Function.Parameters
 		}
 	}
-	for name, args := range expected {
+	for name, tool := range expected {
+		if len(tool.Arguments) == 0 {
+			continue
+		}
 		raw, ok := byName[name]
-		if !ok || !schemaHasProperties(raw, args) {
+		if !ok || !schemaHasProperties(raw, tool.Arguments) {
 			return false
 		}
 	}
@@ -191,7 +190,7 @@ func schemaHasProperties(raw json.RawMessage, names []string) bool {
 func changeCalls(calls []openai.ToolCall) int {
 	count := 0
 	for _, call := range calls {
-		if slices.Contains(changeTools, call.Function.Name) {
+		if profiles.Tools.Class(call.Function.Name).ChangesFile() {
 			count++
 		}
 	}
@@ -205,7 +204,7 @@ func changesPath(calls []openai.ToolCall, path string) bool {
 			Path string `json:"path"`
 		}
 		_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
-		if slices.Contains(changeTools, call.Function.Name) && filepath.Clean(args.Path) == filepath.Clean(path) {
+		if profiles.Tools.Class(call.Function.Name).ChangesFile() && filepath.Clean(args.Path) == filepath.Clean(path) {
 			return true
 		}
 	}

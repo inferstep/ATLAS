@@ -1152,12 +1152,13 @@ the npm registry. Each run records the release that it installed.
   message that names `atlas key`. This expected refusal opens no issue.
 - The drift watch compares the first request of the client with the reviewed
   recording of the pinned release in `tests/conformance/opencode`, and its
-  tool names with `tests/conformance/opencode/smoke-profile.json`. Only the
+  tool names with the shipped client profile,
+  `services/proxy/profiles/clients/opencode.json`. Only the
   text of the system message after its first paragraph is not compared: it
   holds the date and the folder of the run.
 - The client keeps its default permissions, so its request lists every tool.
   The engine asks only for the read tool.
-  `tests/conformance/opencode/smoke-profile.json` maps each tool of the pinned
+  The member `tools` of the shipped profile maps each tool of the pinned
   release to its class.
 - A difference opens one issue that names the release and the expected and
   observed tool names. Each 401 reply to the client opens its own issue,

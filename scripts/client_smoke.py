@@ -8,8 +8,8 @@ these files to DIR:
 
 - result.json: the release, its version, the outcome and each failure.
 - request.json: the first request of the task, in the form that the comparison uses.
-- issues.json: the issues to open. A request that differs from the reviewed recording or from the test profile gives
-  one issue. Each 401 reply during the task gives one issue under #212.
+- issues.json: the issues to open. A request that differs from the reviewed recording or from the client profile
+  gives one issue. Each 401 reply during the task gives one issue under #212.
 
 The command exits 1 when the task fails, and 0 when it passes, also with issues: the issues are the report.
 A failure to install or to start the client is a failed task.
@@ -67,7 +67,7 @@ PROXY = ROOT / "services" / "proxy"
 PIN = ROOT / "scripts" / "eval" / "phase0-client"
 PACKAGE = "@opencode/cli"
 PACKAGE_JSON = "package.json"
-PROFILE = ROOT / "tests" / "conformance" / "opencode" / "smoke-profile.json"
+PROFILE = ROOT / "services" / "proxy" / "profiles" / "clients" / "opencode.json"
 # The task and the client settings of the recording of the pinned release (its README has the capture).
 PROMPT = "Read color.txt and shape.txt. Tell me the color and shape."
 READ_ARGUMENTS = '{"path":"color.txt"}'
@@ -258,9 +258,9 @@ def drift_issue(
         return None
     lines = [
         f"The nightly client smoke test ran OpenCode `{version}`. Its first request differs from the reviewed "
-        "recording or from the test profile.",
+        "recording or from the client profile.",
         "",
-        f"- Tool names that the test profile expects: {', '.join(f'`{name}`' for name in expected)}",
+        f"- Tool names that the client profile expects: {', '.join(f'`{name}`' for name in expected)}",
         f"- Tool names that the request has: {', '.join(f'`{name}`' for name in observed) or 'none'}",
     ]
     if paths:
@@ -376,7 +376,9 @@ def run_client(work: Path, base_url: str, key: str) -> subprocess.CompletedProce
 def run(release: str, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     profile = json.loads(PROFILE.read_text(encoding="utf-8"))
-    read_tool = next(name for name, kind in profile["tools"].items() if kind == "read")
+    read_tool = next(
+        name for name, tool in profile["tools"].items() if tool["class"] == "read"
+    )
     recorded = json.loads(recording(pinned_version()).read_text(encoding="utf-8"))
     work = Path(tempfile.mkdtemp(prefix=f"client-smoke-{release}-"))
     value, key = f"smoke-{secrets.token_hex(4)}", secrets.token_urlsafe(24)

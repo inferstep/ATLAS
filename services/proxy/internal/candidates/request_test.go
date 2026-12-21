@@ -32,8 +32,7 @@ if __name__ == "__main__":
 `
 )
 
-var clientTools = verifier.Tools{
-	Change: []string{"write", "edit"}, Shell: "shell", ClientRows: profiles.Compaction.ClientRows}
+var clientTools = verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows}
 
 func recordedMessages(t *testing.T) []openai.Message {
 	t.Helper()

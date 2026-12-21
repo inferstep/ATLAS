@@ -10,8 +10,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
+	"github.com/itigges22/atlas-proxy/profiles/clients"
 )
 
 // productionFiles names every .go file of services/proxy that is not a test,
@@ -72,6 +76,53 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 	if !slices.Equal(found, want) {
 		t.Errorf("a log output beside logsafe.Writer:\n got %q\nwant %q", found, want)
 	}
+}
+
+// The endpoint, the candidate step and the verifier ask the tool map for the class of a tool.
+// The names of the client tools are only in profiles/clients (ADR 0021).
+func TestNoCodeNamesAClientTool(t *testing.T) {
+	toolMaps, err := toolmap.Load(clients.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guarded := regexp.MustCompile(`^internal/(endpoint|candidates|verifier)/`)
+	for _, path := range productionFiles(t) {
+		if !guarded.MatchString(path) {
+			continue
+		}
+		for _, text := range stringLiterals(t, path) {
+			if slices.ContainsFunc(toolMaps, func(tools toolmap.Map) bool { _, named := tools[text]; return named }) {
+				t.Errorf("%s names the client tool %q. Ask the tool map for its class.", path, text)
+			}
+		}
+	}
+}
+
+// stringLiterals gives the text of each string literal of a file. Its only exception is readPrograms in
+// internal/candidates/known.go: it holds shell programs, and the program grep has the name of a client tool.
+func stringLiterals(t *testing.T, path string) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.ValueSpec:
+			return path != "internal/candidates/known.go" || node.Names[0].Name != "readPrograms"
+		case *ast.BasicLit:
+			if node.Kind == token.STRING {
+				text, err := strconv.Unquote(node.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				texts = append(texts, text)
+			}
+		}
+		return true
+	})
+	return texts
 }
 
 // Every production process spawn is registered. Untrusted execution belongs in

@@ -3,9 +3,9 @@ package candidates
 import (
 	"maps"
 	"path/filepath"
-	"slices"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/transcript"
 	"github.com/itigges22/atlas-proxy/internal/turnpolicy"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
@@ -37,7 +37,7 @@ func NewWalk(messages []openai.Message, tools verifier.Tools) *Walk {
 // It gives false when V3 has no work: another call, a file that is not a code file, an edit of a file
 // with no known text, or a turn that used each stage.
 func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Limits) (wire.V3GenerateRequest, bool) {
-	if !slices.Contains(w.tools.Change, call.Function.Name) {
+	if !w.tools.Map.Class(call.Function.Name).ChangesFile() {
 		return wire.V3GenerateRequest{}, false
 	}
 	args := readArguments(call.Function.Arguments)
@@ -75,12 +75,12 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 // The walk expects that the call succeeds, so a later call sees the text that this call leaves.
 // A call that does not tell its result removes each copy that it can change, as KnownText does.
 func (w *Walk) Deliver(call openai.ToolCall) {
-	name, args := call.Function.Name, readArguments(call.Function.Arguments)
+	args, class := readArguments(call.Function.Arguments), w.tools.Map.Class(call.Function.Name)
 	switch {
-	case slices.Contains(w.tools.Change, name):
+	case class.ChangesFile():
 		w.files.change(args)
-	case name == readTool || slices.Contains(keepTools, name):
-	case name == w.tools.Shell && keepsFiles(args.Command):
+	case w.tools.Map.KeepsFiles(call.Function.Name):
+	case class == toolmap.Shell && keepsFiles(args.Command):
 	default:
 		clear(w.files)
 	}
