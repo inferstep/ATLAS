@@ -31,7 +31,7 @@ Task-oriented index for everything under `docs/`. The
 
 - [CLI.md](reference/CLI.md) — the TUI and every `atlas` subcommand: panes,
   [slash commands](reference/CLI.md#slash-commands),
-  `atlas model` / `tier fit` / `onboard` / `bench` / `lens` / `asa`.
+  `atlas serve` / `key` / `model` / `tier fit` / `onboard`.
 - [USE_WITH_A_CLIENT.md](guides/USE_WITH_A_CLIENT.md) — from the install to the first
   task in a coding client such as OpenCode or Crush, with commands only.
 - [CONFIGURATION.md](guides/CONFIGURATION.md) — every environment variable and
@@ -42,7 +42,7 @@ Task-oriented index for everything under `docs/`. The
 
 ### Integrate with ATLAS
 
-- [API.md](reference/API.md) — HTTP reference for atlas-endpoint, v3-service, geometric-lens and llama-server, and the typed SSE event envelope.
+- [API.md](reference/API.md) — HTTP reference for atlas-endpoint, v3-service and llama-server, and the typed SSE event envelope.
 - [schemas/](reference/schemas/) — machine-readable contracts:
   [error_envelope.schema.json](reference/schemas/error_envelope.schema.json),
   [sse_envelope.schema.json](reference/schemas/sse_envelope.schema.json).
@@ -52,7 +52,7 @@ Task-oriented index for everything under `docs/`. The
 1. [TROUBLESHOOTING.md § Quick Diagnostics](guides/TROUBLESHOOTING.md#quick-diagnostics)
    — find which service is unhappy in three commands.
 2. [TROUBLESHOOTING.md](guides/TROUBLESHOOTING.md) — issues organized by
-   service (Docker/GPU, llama-server, proxy, lens, sandbox, benchmarks),
+   service (Docker/GPU, llama-server, V3, performance),
    with an exact-error index up top.
 3. `atlas doctor` for a one-shot health report, and
    `atlas diagnostics collect` for a shareable, redacted support bundle
@@ -63,17 +63,16 @@ Task-oriented index for everything under `docs/`. The
 ### Understand how it works
 
 - [ARCHITECTURE.md](reference/ARCHITECTURE.md) — the services of release 4.0: the
-  endpoint, the engine, the V3 pipeline and the Geometric Lens.
+  endpoint, the engine and the V3 pipeline.
 - [architecture/](architecture/README.md) — release 4.0 as planned: one diagram, and the 12 decision records with their requests for comment.
 - [SOURCES.md](reference/SOURCES.md) — the research papers behind each component.
 - [reports/ablation/README.md](reports/ablation/README.md) — the raw
   per-task traces behind the V3.0 ablation study (LiveCodeBench, 599 tasks),
   whose result is withdrawn.
-- [adr/](adr/README.md) — architecture decision records 0001-0024 (trust
-  model, Redis, per-model bundles, fail-soft V3, lens optionality
-  (superseded), release strategy, the SQLite store (retired), harness
-  mechanisms, embedding convention, lens capacity, the lens is required (superseded by 0014), the
-  repository layout, and the 12 accepted records of release 4.0).
+- [adr/](adr/README.md) — architecture decision records 0001-0027 (the trust
+  model, fail-soft V3, the release strategy, harness mechanisms, the
+  repository layout and the records of release 4.0). The index also lists
+  the records that a later record superseded or retired.
 
 ### Contribute
 
@@ -127,20 +126,17 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 
 ## Core terms (one line each)
 
-- **Direct agent / outer loop** — the Go proxy's tool-calling loop. A model
-  needs a lens bundle first
-  ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0011](adr/0011-the-lens-is-required.md)).
-- **V3 pipeline / inner layer** — multi-candidate generation, scoring,
-  sandbox verification, and repair for non-trivial files
+- **Endpoint** — the Go server with the OpenAI Chat Completions interface
+  between a coding client and the model. The client runs the tools
+  ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [ADR 0013](adr/0013-atlas-is-an-endpoint.md)).
+- **V3 pipeline / inner layer** — multi-candidate generation, the parse
+  check, and repair for non-trivial files
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
 - **Tiers (T0–T3)** — two separate classifications. The per-file tier gates
   V3: T1 writes directly, T2/T3 use the pipeline. The per-message tier only
   distinguishes T0 (conversational: 12-turn cap, no plan) from everything
   else, since the turn cap and plan gate are all it feeds
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
-- **Geometric Lens, C(x) / G(x)** — energy-based candidate scoring over the
-  model's own embeddings; per-model trained bundle
-  ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [SUPPORT_MATRIX.md](guides/SUPPORT_MATRIX.md)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
 - **Sandbox** — isolated multi-language execution used for verification
@@ -181,7 +177,7 @@ Where things live: what each top-level folder owns. For how the pieces work toge
 
 | Directory | Owns | More |
 |---|---|---|
-| `services/` | The services of the stack, one folder each. `proxy/` is the Go agent loop: `/v1/agent`, grammar-constrained tool calls, gates, V3 routing, OpenAI passthrough; its files are named by subject (`loop_`, `model_`, `tool_`, `gates_`, `candidate_`, `delivery_`, `evidence_` and the like). `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `sandbox/` is isolated multi-language code execution and shell, with workspace containment. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
+| `services/` | The services of the stack, one folder each. `proxy/` is the Go endpoint (`cmd/atlas-endpoint`): the OpenAI Chat Completions interface, the form gates and the V3 routing, with one package for each subject in `internal/`. `inference/` holds the llama-server Docker builds (CUDA / ROCm / Vulkan) and the model-neutral entrypoints. `sandbox/` is isolated multi-language code execution and shell, with workspace containment. `v3-service/` is the Python HTTP service for the V3 generation pipeline (`stages/` holds the pipeline stage modules, `graph/` the call-graph layer) and the tree-sitter structural tooling | [services/proxy/README.md](../services/proxy/README.md), [scripts/research/steering/README.md](../scripts/research/steering/README.md) |
 | `clients/` | The clients of the stack, one folder each. `tui/` is the Bubbletea terminal client, the canonical chat front-end, which consumes the proxy's SSE streams. `extensions/` holds the IDE clients over the proxy HTTP API: `extensions/vscode/` is the VS Code extension (chat sidebar, permission flow, diff review) and `extensions/jetbrains/` the JetBrains plugin (chat and permission cards in the tool window, diff review for predicted and applied file changes, the workspace-mismatch checks, a proxy status bar, model/V3 progress, notifications, actions and settings with the token in the IDE credential store; verified by Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand) | [clients/extensions/vscode/README.md](../clients/extensions/vscode/README.md), [clients/extensions/jetbrains/README.md](../clients/extensions/jetbrains/README.md) |
 | `atlas/` | Python CLI package: `atlas` subcommand dispatch (init, doctor, tier, model, onboard, compose, upgrade, rollback, diagnostics, config). It is the product's own package and stays at the root, where `pyproject.toml` builds it | — |
 | `deploy/` | How the stack is deployed: `compose/` holds the Docker Compose overlays (rocm, vulkan, cpu, macos) layered on the root `docker-compose.yml`, and the dev-mode override example; `k3s/` holds the K3s manifest templates rendered from `atlas.conf` via envsubst | — |

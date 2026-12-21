@@ -3,7 +3,8 @@
 Status: accepted (V3.1.x behavior, E2E-pinned 2026-07); narrowed by
 [0011](0011-the-lens-is-required.md) (2026-09): a lens that cannot score
 stops the run, with no fallback; revised 2026-09-27: the final summary
-names the files V3 did not check
+names the files V3 did not check; revised 2026-12: the lens rule of 0011
+no longer applies, since 0014 superseded 0011
 
 ## Context
 The V3 pipeline (candidates, scoring, selection) sits between the
@@ -26,9 +27,6 @@ passes (syntax, structural and comparative; `writeWithoutCandidate` in
 `services/proxy/internal/app/tool_write_v3.go`), so the fallback is safe, and an unavailable
 enhancement layer must not brick the product.
 
-A lens that cannot score is not a V3 failure in this sense: nothing is
-written and the run stops ([ADR 0011](0011-the-lens-is-required.md)).
-
 ## Consequences
 Users on a degraded stack lose what V3 adds but keep a working agent,
 and they can see it. The tool result does not claim V3 (`v3_used` is
@@ -40,6 +38,3 @@ final summary names each file whose bytes on disk V3 did not check,
 with the reason ("V3 did not check these files: ..."). A file changed
 afterwards is not named (`v3FallbackNote` in
 `services/proxy/internal/app/delivery_v3_fallback.go`, pinned by `services/proxy/internal/app/delivery_v3_fallback_test.go`).
-The fallback is pinned end to end by
-`tests/e2e/test_v3_lens_acceptance.py`
-(`test_v3_failure_modes_fall_back_visibly`).

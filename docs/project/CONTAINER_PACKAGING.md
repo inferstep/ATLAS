@@ -6,7 +6,7 @@ versions are recorded for reproducible builds.
 
 ## Application accounts
 
-The five images each create a **named non-root account inside
+The four images each create a **named non-root account inside
 their own image** (table below); `docker-compose.yml` runs them with the
 installing user's uid:gid instead (see below).
 
@@ -14,11 +14,10 @@ installing user's uid:gid instead (see below).
 |---|---|---|---|
 | atlas-endpoint (image `atlas-proxy`) | `atlas` | 1001:1001 | 8090 |
 | v3-service | `appuser` | 1001:1001 | 8070 |
-| geometric-lens | `lens` | 1001:1001 | 8099 |
 | sandbox (only for its tests since #1146) | `sandbox` | 1000:1000 | 8020 |
 | llama-server (`atlas-llama`, `services/inference/Dockerfile*`) | `atlas`, not the image's default | 1001:1001 | 8080 (`EXPOSE`) |
 
-`docker-compose.yml` runs llama-server, the endpoint, the V3 service and the lens
+`docker-compose.yml` runs llama-server, the endpoint and the V3 service
 as `ATLAS_PROXY_UID:ATLAS_PROXY_GID`: the installing user's ids, which
 `atlas init` and the bootstrap write. So each of them can read the service
 token, which they make readable for that user only (0600).
@@ -48,8 +47,7 @@ Each account can write only where the service actually needs to.
 | Service | Writable at runtime | Why |
 |---|---|---|
 | atlas-endpoint | `/data/endpoint` (the `endpoint-data` volume, also `$HOME`) | The saved sessions of the endpoint. Reads config from env/mounts; secrets are a read-only mount; logs go to stdout/stderr. |
-| v3-service | `/data/telemetry` (the `v3-telemetry` volume; mode 770 and group 1001 in the image, a group compose adds to the service), `$HOME` (`/tmp` under compose) | Stage telemetry JSONL (fail-soft when the path is unwritable, with one line at start that names the repair) plus library caches; everything else the pipeline does is proxied to llama/lens/sandbox. `PYTHONDONTWRITEBYTECODE=1` avoids `.pyc` writes into read-only `/app`. |
-| geometric-lens | `$HOME` (`/tmp` under compose) | Library caches. The models dir, config, and secrets are read-only mounts. `PYTHONDONTWRITEBYTECODE=1` set. |
+| v3-service | `/data/telemetry` (the `v3-telemetry` volume; mode 770 and group 1001 in the image, a group compose adds to the service), `$HOME` (`/tmp` under compose) | Stage telemetry JSONL (fail-soft when the path is unwritable, with one line at start that names the repair) plus library caches; everything else the pipeline does is proxied to llama-server. `PYTHONDONTWRITEBYTECODE=1` avoids `.pyc` writes into read-only `/app`. |
 | sandbox | `/workspace` (mount), the per-language tmpfs set (`/home/sandbox/*`, `/tmp`) | Executes untrusted build/test commands; the tmpfs set is where toolchains install per the universal-tmpfs pattern (see tests/infrastructure/sandbox/compose.yml). |
 
 ## Dependency version recording
@@ -81,7 +79,7 @@ configuration parsing only — it installs nothing.
 
 These are deliberately unpinned, for the reasons recorded here:
 
-- **`apt` packages** in the three debian-slim images: `curl` in v3, lens
+- **`apt` packages** in the two debian-slim images: `curl` in v3
   and sandbox, plus the sandbox's toolchain packages (gcc, git,
   openjdk-21-jdk-headless, ruby, php-cli and others). They come from the
   live Debian repository at build time; exact `apt` version pins fight

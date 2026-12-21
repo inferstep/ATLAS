@@ -55,7 +55,7 @@ The published model-server images for amd64 need a processor with AVX2 (and with
 
 ## Models (registry)
 
-The registry holds the model files only. It has no record of lens or steering
+The registry holds the model files only. It has no record of steering
 artifacts, and ATLAS has no command that downloads or builds them.
 
 | Registry ID | Level | Notes |
@@ -72,12 +72,9 @@ artifacts, and ATLAS has no command that downloads or builds them.
 ATLAS is **model-agnostic in its endpoint, per-model-bundle for
 ASA**: the endpoint makes no model-family assumptions and has no
 rule for a model name. An install has three services (`llama-server`,
-`v3-service`, and `atlas-endpoint`) and does not deploy the Geometric Lens
+`v3-service`, and `atlas-endpoint`), and it scores no candidate
 ([ADR 0014](../adr/0014-the-lens-is-removed.md)). The ASA vector is
-marker-gated at llama-server startup. ATLAS has no command that downloads
-or builds a lens bundle. Release 3.x ran an agent loop that needed the
-lens bundle for each request
-([ADR 0011](../adr/0011-the-lens-is-required.md)).
+marker-gated at llama-server startup.
 
 ## Deployment modes
 
@@ -104,10 +101,10 @@ sandbox. For its languages, see the
 |---|---|---|
 | Direct agent of release 3.x (tools, permissions, sandbox verify) | Removed | Release 4.0 does not install it. The coding client owns the tools ([ADR 0015](../adr/0015-the-agent-loop-is-deleted.md)) |
 | V3 candidate selection in `atlas-endpoint` (`ATLAS_CANDIDATES`, off by default) | Experimental | Hermetic Go and Python tests. No gain is measured yet ([ADR 0024](../adr/0024-a-mechanism-needs-a-measured-gain.md)) |
-| Lens C(x)/G(x) scoring | Supported (contract) / per-model calibration required for interventions | Identity + dim checks enforced; calibration status surfaced everywhere |
+| Candidate scoring of release 3.x | Removed | Release 4.0 scores no candidate and does not install a scoring service ([ADR 0014](../adr/0014-the-lens-is-removed.md)) |
 | ASA steering | Off by default. On only when `ATLAS_CONTROL_VECTOR` names a vector whose marker matches the served model ([services/inference/entrypoint-v3.1.sh](../../services/inference/entrypoint-v3.1.sh) applies it at start). The installer builds no vector | A/B-validated on Qwen3.5-9B-Q6_K (May 2026). On gemma, no benefit is measured, and whole-task outcomes were not measured |
 | Call-graph reasoning (#39) | Preview | A part of V3 candidate selection (`ATLAS_CANDIDATES`, off by default), Python files only (the call-graph veto and the repair context); hermetic tests; effect on task outcomes not yet measured |
-| Benchmark/ablation stack (`ATLAS_V3_*`, lens feedback) | Research-only | Never read by the product runtime (contract-tested) |
+| Benchmark/ablation stack (`ATLAS_V3_*`) | Research-only | Never read by the product runtime (contract-tested) |
 | IDE integration (VS Code and JetBrains) | Preview. The builds have no chat until the harness of release 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)) | VS Code: type-check, lint, unit suite and production bundle in `vscode-extension.yml`; no on-screen acceptance run against a live ATLAS server. JetBrains: Plugin Verifier on IDEA, PyCharm, WebStorm and GoLand (2026.1.5 and 2026.2.3); no on-screen acceptance run against a live ATLAS server yet |
 
 ## Context lengths
@@ -138,7 +135,7 @@ fails fast at llama-server startup (fit is off).
 - **HTTP/SSE protocol:** additive event types are non-breaking (clients
   drop unknown types — the TUI does); field removals or renames require
   a major version and one release of deprecation notice.
-- **Python:** ≥3.9 (CLI), 3.13 (V3 container; also the sandbox and lens containers in CI). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
+- **Python:** ≥3.9 (CLI), 3.13 (V3 container; also the sandbox container in CI). CI runs the tests of each container on that container's Python, and the other tests on 3.12. The proxy is Go.
   **Go:** proxy 1.24+, TUI 1.26+ (GOTOOLCHAIN auto-fetch).
 - **Docker:** Engine 24+ with Compose v2. **llama.cpp:** pinned by
   revision in all inference Dockerfiles; bumps go through the CI

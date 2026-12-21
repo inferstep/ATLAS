@@ -166,10 +166,9 @@ signed; `sha-*` tags never move.
   install. Before they start ATLAS, `atlas upgrade`, `atlas rollback`, and
   the bootstrap script also remove containers of any profile that
   `COMPOSE_PROFILES` in `.env` does not select. Volumes and files stay.
-- **Models and artifacts:** never modified by image upgrades. Lens/ASA
-  bundles are per-model and identity-checked at load; an upgrade that
-  changes bundle requirements surfaces as a doctor warning with the
-  exact rebuild command, not a silent break.
+- **Models and artifacts:** never modified by image upgrades. An ASA
+  vector is per model, and llama-server loads it only when its marker
+  matches the served model.
 - **Telemetry:** the `v3-telemetry` volume persists across upgrades.
 
 ### An upgrade from 3.1.x
@@ -317,10 +316,10 @@ git checkout <tag-or-sha>  # or: git reset --hard <sha> on your branch
 pip install -e . --no-deps # refresh the CLI entry point
 ```
 
-## Lens/ASA artifacts
+## ASA artifacts
 
-ATLAS has no command that keeps or restores a copy of a lens or ASA bundle.
-Restore your own backup of the lens models dir (§ Backup and restore).
+ATLAS has no command that keeps or restores a copy of an ASA vector.
+Restore your own backup of the models dir (§ Backup and restore).
 
 ---
 

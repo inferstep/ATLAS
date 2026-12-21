@@ -82,12 +82,7 @@
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックのエラー出力をもとに失敗した候補を修復
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
 
-4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - モデル自身の埋め込み上で動くエネルギーベースのスコアリング。外部オラクル不要。(「[Geometric Lens とは?](../../reference/ARCHITECTURE.md#why-geometric-lens)」)
-   - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 候補の品質をスコア化する、モデルの隠れ次元→512→128→1 の MLP
-   - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 生成する候補数の判断に用いる XGBoost アンサンブル。候補の選択自体は最小の C(x) で行います
-   - [パーステップスコアリング](../../reference/API.md#geometric-lens-port-8099) - 書き込みのトークンごとの C(x)/G(x) スコアリング。モデル別の閾値が介入を動かすのは、そのモデルのバンドルが較正済みのときだけです
-
-5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
+4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
    - GPU 加速の量子化推論 (Q6_K / Q4_K_M) — NVIDIA CUDA、AMD ROCm、Apple Metal (macOS ハイブリッド)、Vulkan に対応。Intel SYCL はロードマップ
    - トークンレベルの文法制約デコーディング
    - セルフ埋め込み（レンズのための別モデルは不要）

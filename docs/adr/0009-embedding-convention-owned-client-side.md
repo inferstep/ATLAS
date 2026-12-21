@@ -1,6 +1,10 @@
 # ADR 0009: The lens owns its embedding convention
 
-Status: accepted 2026-08
+Status: accepted 2026-08; retired 2026-12 — the lens, the only consumer of
+`/embedding`, was removed
+
+This decision no longer applies. [ADR 0014](0014-the-lens-is-removed.md) removed the lens, and the engine
+serves no embeddings ([#1754](https://github.com/inferstep/ATLAS/pull/1754)).
 
 ## Context
 `/embedding` on llama-server has two consumers inside ATLAS:

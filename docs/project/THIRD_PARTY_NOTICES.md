@@ -28,16 +28,11 @@ The proxy module records both versions in `services/proxy/go.mod` and their dige
 
 ## Python dependencies (service images)
 
-`fastapi`, `uvicorn`, `pydantic`, `httpx`, `pyyaml`
-(lens/sandbox — MIT/BSD/Apache-2.0); `numpy` (BSD-3); `xgboost` /
-`xgboost-cpu` (Apache-2.0); `scikit-learn` (BSD-3); `jinja2` (BSD-3,
-the sandbox's template check); `torch` (BSD-style,
-the lens image and the `train` extra); `defusedxml` (PSF);
-`tree-sitter` + grammar packages (MIT); `python-multipart`
-(Apache-2.0); `gguf` (MIT); `huggingface_hub`
-(Apache-2.0); `psutil` (BSD-3); `pytest`, `ruff`, `mypy`, `requests`
-(sandbox verify helpers — MIT/Apache-2.0). Pinned in the per-service
-`requirements*.txt` files and `pyproject.toml` extras. The core CLI is
+`fastapi`, `uvicorn`, `pydantic` (sandbox — MIT/BSD-3);
+`defusedxml` (PSF); `jinja2` (BSD-3, the sandbox's template check);
+`tree-sitter` + grammar packages (MIT, v3-service); `pytest`, `ruff`,
+`mypy`, `requests`, `pyyaml` (sandbox verify helpers —
+MIT/Apache-2.0). Pinned in the per-service `requirements*.txt` files. The core CLI is
 stdlib-only by design.
 
 ## Infrastructure images
@@ -67,12 +62,12 @@ license identity per entry and the installer surfaces it:
 | Qwen3.5 (7B/9B/14B/32B GGUF) | Apache-2.0 | Registry-pinned URLs + SHA-256 where anonymously obtainable |
 | Gemma 4 (12B) | Apache-2.0 | Registry-pinned URL + SHA-256 |
 
-## Lens / ASA artifacts
+## ASA artifacts
 
-Published ATLAS artifacts (cost fields, G(x) bundles, ASA vectors) are
+Published ATLAS ASA vectors are
 trained by the maintainer on benchmark-derived data (LiveCodeBench —
-see its dataset license/terms) against the models above; each bundle's
-`model_identity.json` binds it to its backbone. Hosted on Hugging Face
+see its dataset license/terms) against the models above; the `.model`
+marker of each vector binds it to its model. Hosted on Hugging Face
 under `itigges22/*`, hash-pinned in the registry.
 
 ## Research implementations

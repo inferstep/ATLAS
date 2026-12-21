@@ -49,19 +49,19 @@ separately.
 |---|---|---|
 | [0001](0001-local-single-user-trust-model.md) | Local single-user trust model | Accepted, narrowed by 0026 |
 | [0002](0002-keep-redis.md) | Keep Redis as the lens-service state store | Superseded by 0007 |
-| [0003](0003-per-model-bundles.md) | Direct mode model-agnostic; V3/Lens/ASA per-model bundles | Accepted |
-| [0004](0004-v3-fail-soft.md) | V3 failures fall back to the model's own content | Accepted, narrowed by 0011, revised 2026-09 |
+| [0003](0003-per-model-bundles.md) | Direct mode model-agnostic; V3/Lens/ASA per-model bundles | Accepted, retired 2026-12 |
+| [0004](0004-v3-fail-soft.md) | V3 failures fall back to the model's own content | Accepted, narrowed by 0011, revised 2026-09 and 2026-12 |
 | [0005](0005-lens-optionality.md) | Lens is optional and calibration-gated | Superseded by 0011 |
 | [0006](0006-release-strategy.md) | Two-phase, test-gated, signed image releases | Accepted |
 | [0007](0007-sqlite-state-store.md) | SQLite as the lens-service state store | Accepted, retired 2026-09 |
 | [0008](0008-harness-mechanisms-over-model-instructions.md) | Harness mechanisms over model instructions | Accepted, revised 2026-09 |
-| [0009](0009-embedding-convention-owned-client-side.md) | The lens owns its embedding convention | Accepted |
-| [0010](0010-lens-capacity-boundary-is-typed.md) | The embedding capacity limit is a typed boundary, not a score | Accepted |
+| [0009](0009-embedding-convention-owned-client-side.md) | The lens owns its embedding convention | Accepted, retired 2026-12 |
+| [0010](0010-lens-capacity-boundary-is-typed.md) | The embedding capacity limit is a typed boundary, not a score | Accepted, retired 2026-12 |
 | [0011](0011-the-lens-is-required.md) | The lens is required | Superseded by 0014 |
-| [0012](0012-repository-layout.md) | The repository is laid out like a library | Accepted |
+| [0012](0012-repository-layout.md) | The repository is laid out like a library | Accepted, revised 2026-12 |
 | [0013](0013-atlas-is-an-endpoint.md) | ATLAS is an endpoint between a client and the model | Accepted |
-| [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Accepted |
-| [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted |
+| [0014](0014-the-lens-is-removed.md) | The Geometric Lens is removed | Accepted, revised 2026-12 |
+| [0015](0015-the-agent-loop-is-deleted.md) | The 3.x agent loop is deleted | Accepted, revised 2026-12 |
 | [0016](0016-the-engine-is-stock-llama-cpp.md) | The engine is stock llama.cpp | Accepted, revised 2026-12 |
 | [0017](0017-one-turn-is-one-v3-run.md) | One turn is one run of the V3 pipeline | Accepted, narrowed by 0026 |
 | [0018](0018-the-turn-verifier.md) | The turn verifier gives a number from 0 to 1 | Accepted |

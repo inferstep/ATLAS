@@ -82,12 +82,7 @@
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사의 오류 출력을 바탕으로 실패한 후보를 수리
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사와 수정의 반복
 
-4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - 모델 자체 임베딩 위에서 동작하는 에너지 기반 스코어링. 외부 오라클 불필요. (["Geometric Lens"란?](../../reference/ARCHITECTURE.md#why-geometric-lens))
-   - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 후보 품질을 스코어링하는 모델 hidden-dim→512→128→1 MLP
-   - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 생성할 후보 수를 정하는 데 쓰이는 XGBoost 앙상블. 후보 선택 자체는 가장 낮은 C(x)로 합니다
-   - [단계별 스코어링](../../reference/API.md#geometric-lens-port-8099) - 쓰기의 토큰별 C(x)/G(x) 스코어링. 모델별 임계값은 모델 번들이 보정된 경우에만 개입을 이끕니다
-
-5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
+4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
    - GPU 가속 양자화 추론(Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal(macOS 하이브리드), Vulkan; Intel SYCL은 로드맵에 있음
    - 토큰 수준의 문법 제약 디코딩
    - 셀프 임베딩 — lens에 별도 모델이 필요 없음
