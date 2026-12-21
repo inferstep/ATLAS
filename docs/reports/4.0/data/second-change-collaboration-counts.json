@@ -1,0 +1,195 @@
+{
+ "selected requests of the second-change test": {
+  "12 new tasks, agrees": 30,
+  "12 new tasks, edit does not fit": 2,
+  "24 first tasks, agrees": 116,
+  "24 first tasks, edit does not fit": 5
+ },
+ "rows": [
+  {
+   "source": "Level 1 check, bare engine",
+   "group": "24 first tasks",
+   "arm": "a",
+   "requests": 21,
+   "tasks requests": 15
+  },
+  {
+   "source": "Count on the new tasks, endpoint",
+   "group": "12 new tasks",
+   "arm": "b",
+   "class C1": 9,
+   "class C2": 16,
+   "class C6": 14,
+   "eligible": 13,
+   "not clean: a later message repeats or speaks of the result": 13,
+   "requests": 30,
+   "result removed": 2,
+   "result visible": 37,
+   "retained only": 13,
+   "visible test": 19,
+   "tasks eligible": 5,
+   "tasks requests": 12,
+   "tasks retained only": 5,
+   "tasks visible test": 7
+  },
+  {
+   "source": "Masking test, bare engine",
+   "group": "24 first tasks",
+   "arm": "a",
+   "requests": 26,
+   "tasks requests": 7
+  },
+  {
+   "source": "Masking test, masking on",
+   "group": "24 first tasks",
+   "arm": "b",
+   "class C4": 1,
+   "clean pairs": 1,
+   "eligible": 1,
+   "first only": 1,
+   "requests": 28,
+   "result visible": 1,
+   "visible test": 1,
+   "tasks clean pairs": 1,
+   "tasks eligible": 1,
+   "tasks first only": 1,
+   "tasks requests": 7,
+   "tasks visible test": 1
+  },
+  {
+   "source": "Level 1 check, endpoint",
+   "group": "24 first tasks",
+   "arm": "b",
+   "requests": 17,
+   "tasks requests": 12
+  },
+  {
+   "source": "Masking test, masking off",
+   "group": "24 first tasks",
+   "arm": "c",
+   "class C4": 1,
+   "clean pairs": 1,
+   "eligible": 1,
+   "first only": 1,
+   "requests": 24,
+   "result visible": 1,
+   "visible test": 1,
+   "tasks clean pairs": 1,
+   "tasks eligible": 1,
+   "tasks first only": 1,
+   "tasks requests": 6,
+   "tasks visible test": 1
+  },
+  {
+   "source": "Calibration of split v4, bare engine",
+   "group": "24 v4 tasks",
+   "arm": "a",
+   "class C2": 3,
+   "class C6": 3,
+   "eligible": 3,
+   "not clean: a later message repeats or speaks of the result": 3,
+   "requests": 48,
+   "result visible": 6,
+   "retained only": 3,
+   "visible test": 3,
+   "tasks eligible": 2,
+   "tasks requests": 24,
+   "tasks retained only": 2,
+   "tasks visible test": 2
+  }
+ ],
+ "requests of each task": {
+  "decided": {
+   "24 first tasks": [
+    27,
+    14,
+    14,
+    12,
+    10,
+    9,
+    6,
+    6,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    1
+   ],
+   "12 new tasks": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    1,
+    1
+   ],
+   "24 v4 tasks": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  "eligible": {
+   "24 first tasks": [
+    2
+   ],
+   "12 new tasks": [
+    3,
+    3,
+    3,
+    2,
+    2
+   ],
+   "24 v4 tasks": [
+    2,
+    1
+   ]
+  },
+  "clean pairs": {
+   "24 first tasks": [
+    2
+   ],
+   "12 new tasks": [],
+   "24 v4 tasks": []
+  }
+ },
+ "version 4, all requests": {
+  "meaningful first arrivals": 60,
+  "work requests": 1212
+ },
+ "planning bound": {
+  "requests with a visible first-change test result": 3,
+  "tasks": 2,
+  "requests with a first arrival": 0
+ }
+}

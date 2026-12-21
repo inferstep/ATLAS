@@ -512,3 +512,137 @@ This addition comes after commit 1 and before any count, power calculation, grad
   Stored arm `c` is the masking test with masking off. It is an endpoint arm, so its candidate 0 is of kind B.
 - The program now compares the reply of the sent record with the manifest. Nothing else changes.
 - The SHA-256 of `scripts/research/second_change_collaboration.py` is now `0dbe970d071e07887de652bac9f099db5a5f94284587b70eae7153949e5af3c5`. The fingerprint table keeps the value of commit 1.
+
+## Addition of 2026-12-21: counts, power and the decision
+
+This addition comes before any grade access, booking, rental or new reply.
+
+- `count` ran on the development server in client image 17 with no network. All input checks passed.
+- It ran from a copy of the program with the SHA-256 `0dbe970d071e07887de652bac9f099db5a5f94284587b70eae7153949e5af3c5`.
+- The count file is [`data/second-change-collaboration-counts.json`](data/second-change-collaboration-counts.json), SHA-256 `f4f01b717dc825357d9879ad8a5a29200347214639baf5e21cb9721c6dfa0b8a`. It holds counts only. A key that starts with "tasks" counts distinct tasks.
+- The power file is [`data/second-change-collaboration-power.json`](data/second-change-collaboration-power.json). It is the unchanged output of `power` on the count file.
+- The rows of each request, with the task names, stay in a private file on the development server.
+
+### Checks of the count
+
+- **Selected requests of the second-change test.** 121 on the first tasks: 116 decided and 5 "edit does not fit". 32 on the new tasks: 30 decided and 2 "edit does not fit". This agrees with the registered manifest.
+- **Version 4, all work requests.** 60 of 1,212 work requests have a meaningful client test result at first arrival. This agrees with the [v4 calibration](development-split-v4-calibration.md).
+- **Planning bound.** 3 version 4 requests with a visible test result of the first change, on 2 tasks, with no first arrival. This agrees with the planning count.
+- Each of the 48 final v4 runs has a second change, so version 4 has 48 requests on 24 tasks.
+
+### Counts of each source
+
+Requests, with distinct tasks in parentheses. "Visible test" is a request with one or more visible test results of the first change. "Eligible" is a request with one or more visible results of class C2, C3a or C4.
+
+| Source | Group | Stored arm | Decided requests | Visible test | Eligible | First arrival only | Retained only | Both | Clean pairs |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Level 1 check, bare engine | 24 first tasks | a | 21 (15) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Level 1 check, endpoint | 24 first tasks | b | 17 (12) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Masking test, bare engine | 24 first tasks | a | 26 (7) | 0 | 0 | 0 | 0 | 0 | 0 |
+| Masking test, masking on | 24 first tasks | b | 28 (7) | 1 (1) | 1 (1) | 1 (1) | 0 | 0 | 1 (1) |
+| Masking test, masking off | 24 first tasks | c | 24 (6) | 1 (1) | 1 (1) | 1 (1) | 0 | 0 | 1 (1) |
+| Count on the new tasks, endpoint | 12 new tasks | b | 30 (12) | 19 (7) | 13 (5) | 0 | 13 (5) | 0 | 0 |
+| Calibration of split v4, bare engine | 24 v4 tasks | a | 48 (24) | 3 (2) | 3 (2) | 0 | 3 (2) | 0 | 0 |
+
+- **Classes of the visible results**, one count for each result: new tasks C1 9, C2 16, C6 14; masking on C4 1; masking off C4 1; version 4 C2 3, C6 3.
+- **Results that are not visible:** on the new tasks, 2 results of the first change are not in the second request.
+- **Why a pair is not clean:** in all 16 eligible requests without a clean pair, a later message repeats or speaks of the result.
+- **For each group:** the first tasks have 2 eligible requests on 1 task, and both are clean pairs. The new tasks have 13 eligible requests on 5 tasks, with no clean pair. Version 4 has 3 eligible requests on 2 tasks, with no clean pair.
+
+**Why these numbers differ from the published 60 of 1,212.** The published number counts each work request of a run where a meaningful result arrives, of any change and at any position.
+This count takes one request of each run, at the second change, and only the results of tests of the first change that are still visible in it.
+In version 4, only 3 of the 48 second-change requests hold such a result, and each one arrived in an earlier request. So the published first arrivals are at other positions.
+
+### Power table
+
+4,000 rounds for each cell, seed 1389. "Gain found at 0 pp" is the share of rounds that give GAIN when there is no true gain.
+
+| Group | Comparison | Population | Tasks | Requests | Level | Power for a gain at +10 pp | Power for a harm at −10 pp | Gain found at 0 pp | Smallest gain with 80 % power | Decision |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 24 first tasks | C against D | all decided requests | 16 | 116 | 0.10 | 61.0 % | 62.4 % | 5.8 % | 14.6 pp | descriptive only |
+| 24 first tasks | cell against its D | all decided requests | 16 | 116 | 0.10 / 7 | 19.1 % | 25.6 % | 0.2 % | above 25 pp | descriptive only |
+| 24 first tasks | main effect | all decided requests | 16 | 116 | 0.10 / 7 | 37.2 % | 43.4 % | 0.6 % | 20.8 pp | descriptive only |
+| 24 first tasks | interaction | all decided requests | 16 | 116 | 0.10 / 7 | 14.2 % | 16.9 % | 0.6 % | above 25 pp | descriptive only |
+| 24 first tasks | visible against hidden | clean pairs | 1 | 2 | 0.10 / 5 | 0.0 % | 0.0 % | 0.0 % | above 25 pp | descriptive only |
+| 12 new tasks | C against D | all decided requests | 12 | 30 | 0.10 | 26.9 % | 27.9 % | 2.8 % | above 25 pp | descriptive only |
+| 12 new tasks | cell against its D | all decided requests | 12 | 30 | 0.10 / 7 | 1.4 % | 1.4 % | 0.0 % | above 25 pp | descriptive only |
+| 12 new tasks | main effect | all decided requests | 12 | 30 | 0.10 / 7 | 6.8 % | 8.8 % | 0.0 % | above 25 pp | descriptive only |
+| 12 new tasks | interaction | all decided requests | 12 | 30 | 0.10 / 7 | 1.7 % | 2.5 % | 0.0 % | above 25 pp | descriptive only |
+| 12 new tasks | visible against hidden | clean pairs | 0 | 0 | 0.10 / 5 | — | — | — | — | unavailable |
+| 24 v4 tasks | C against D | all decided requests | 24 | 48 | 0.10 | 46.5 % | 45.4 % | 4.0 % | 16.7 pp | descriptive only |
+| 24 v4 tasks | cell against its D | all decided requests | 24 | 48 | 0.10 / 7 | 10.3 % | 11.7 % | 0.1 % | above 25 pp | descriptive only |
+| 24 v4 tasks | main effect | all decided requests | 24 | 48 | 0.10 / 7 | 30.1 % | 31.1 % | 0.4 % | 18.8 pp | descriptive only |
+| 24 v4 tasks | interaction | all decided requests | 24 | 48 | 0.10 / 7 | 8.1 % | 9.4 % | 0.6 % | above 25 pp | descriptive only |
+| 24 v4 tasks | visible against hidden | clean pairs | 0 | 0 | 0.10 / 5 | — | — | — | — | unavailable |
+
+| Group | Comparison | 0 pp | +5 pp | +10 pp | +15 pp | +20 pp | Requests where the arms differ, at +10 pp |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 first tasks | C against D | 5.8 % | 32.7 % | 61.0 % | 81.5 % | 92.5 % | 20.6 % |
+| 24 first tasks | cell against its D | 0.2 % | 5.5 % | 19.1 % | 38.2 % | 57.4 % | 20.6 % |
+| 24 first tasks | main effect | 0.6 % | 13.0 % | 37.2 % | 60.9 % | 78.2 % | 32.8 % |
+| 24 first tasks | interaction | 0.6 % | 5.0 % | 14.2 % | 26.9 % | 41.6 % | 28.9 % |
+| 24 first tasks | visible against hidden | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 20.2 % |
+| 12 new tasks | C against D | 2.8 % | 11.4 % | 26.9 % | 44.9 % | 63.2 % | 20.5 % |
+| 12 new tasks | cell against its D | 0.0 % | 0.2 % | 1.4 % | 4.1 % | 9.5 % | 20.5 % |
+| 12 new tasks | main effect | 0.0 % | 1.2 % | 6.8 % | 15.6 % | 28.0 % | 33.0 % |
+| 12 new tasks | interaction | 0.0 % | 0.4 % | 1.7 % | 3.9 % | 7.8 % | 29.3 % |
+| 24 v4 tasks | C against D | 4.0 % | 18.8 % | 46.5 % | 73.0 % | 89.9 % | 20.6 % |
+| 24 v4 tasks | cell against its D | 0.1 % | 2.1 % | 10.3 % | 30.5 % | 55.5 % | 20.6 % |
+| 24 v4 tasks | main effect | 0.4 % | 7.5 % | 30.1 % | 60.4 % | 84.5 % | 32.9 % |
+| 24 v4 tasks | interaction | 0.6 % | 2.8 % | 8.1 % | 18.8 % | 33.9 % | 29.1 % |
+
+| Group | Assumption | Power of C against D for a gain at +10 pp |
+| --- | --- | ---: |
+| 24 first tasks | all tasks between | 49.7 % |
+| 24 first tasks | the mechanism acts in each request | 55.4 % |
+| 24 first tasks | one request for each task | 12.6 % |
+| 12 new tasks | all tasks between | 26.4 % |
+| 12 new tasks | the mechanism acts in each request | 26.0 % |
+| 12 new tasks | one request for each task | 5.9 % |
+| 24 v4 tasks | all tasks between | 36.7 % |
+| 24 v4 tasks | the mechanism acts in each request | 40.9 % |
+| 24 v4 tasks | one request for each task | 23.1 % |
+| image 7, first and new tasks together | pooled, descriptive only | 73.5 % |
+
+- The visible against hidden comparison on the first tasks has one task, so it can never give a probability at or below its level.
+- The v4 numbers use all 48 second changes, an upper bound. The true population of version 4, the runs whose first change was not good, is smaller, so its power is lower.
+- The row of the two groups of image 7 together is a sensitivity row. It decides nothing, and it stays below 80 %.
+
+### Decision
+
+**No comparison decides.** C against D has the most power in each group: 61.0 % on the first tasks, 26.9 % on the new tasks and 46.5 % on the v4 tasks, at a true gain of +10 pp. The rule needs 80 %.
+The components and the interaction have less power, because their family has seven tests. The evidence factor is descriptive only on the first tasks (1 task) and unavailable in the other two groups (no clean pair).
+
+So, by the stop rule:
+
+- The item ends with this page, the counts, the power table and the limits.
+- No booking, no rental, no grade and no new reply. The card use is zero.
+- The replay commands are not added, and the result page `second-change-collaboration-results.md` does not exist.
+- No proof call ran, so seed 1389999 is not used. No seed of this page is used.
+
+**The answer to the reassessment.** The 60-task suite adds 24 tasks at the second change. This is not enough evidence coverage to resume stage 1A at the second change with the registered rule.
+- On the v4 tasks, C against D has 46.5 % power for a gain of +10 pp. A gain needs to be 16.7 pp or more for 80 % power.
+- The client test result of the first change is visible and meaningful in 3 of 48 v4 second-change requests, and none of them has a clean pair.
+
+This is not a result about collaborative reasoning. It is not a GAIN, a BELOW or a NO DIFFERENCE. By [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md), no mechanism is admitted or stopped. Collaborative reasoning stays not built and eligible.
+
+### Planning note
+
+This note decides nothing and changes no rule. It uses the function `power` of the program, with the registered settings, for task counts that do not exist yet.
+
+| Decided requests in each task | Tasks | Power of C against D for a gain at +10 pp |
+| ---: | ---: | ---: |
+| 2 | 30 | 55.7 % |
+| 2 | 48 | 75.6 % |
+| 2 | 60 | 82.6 % |
+| 3 | 30 | 69.9 % |
+| 3 | 36 | 77.5 % |
+| 3 | 42 | 83.1 % |
+| 3 | 48 | 87.3 % |
+
+So C against D needs about 60 independent tasks with 2 decided second changes each, or about 42 tasks with 3 each. Each of these requests must come after a first change that was not good.
+A test of the evidence factor also needs second-change requests where the client test result of the first change is visible and the model does not repeat it in a later message.
+
+```bash
+cd scripts/research && python3 -B -c 'import second_change_collaboration as m; print(m.power([3] * 42, "C against D", 0.10)[0])'
+```
