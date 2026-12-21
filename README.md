@@ -86,7 +86,7 @@
 
 4. **[llama-server](docs/guides/CONFIGURATION.md#6-llama-server)** - local LLM inference on one consumer GPU.
    - GPU-accelerated quantized inference (Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal (macOS hybrid), and Vulkan; Intel SYCL on the roadmap
-   - Grammar-constrained decoding at the token level
+   - [Tool-call grammar](docs/reference/ARCHITECTURE.md#one-request-with-tool-calls) - when a request has tools, each tool call names a listed tool, and its arguments take the shape of the parameter schema of that tool. ATLAS adds no grammar of its own.
 
 Full documentation (setup, architecture, configuration, troubleshooting, and the [research behind each component](docs/reference/SOURCES.md)) lives in the [docs/](docs/) directory.
 
@@ -133,7 +133,6 @@ Apple Silicon runs natively through the macOS hybrid Metal path (native llama-se
 - **Linux Docker stack, plus a native macOS path.** NVIDIA (Supported), AMD ROCm (Community-tested), and Vulkan (Preview) Docker paths exist today; Apple Silicon (Supported) runs via the native macOS hybrid Metal path ([#32](https://github.com/inferstep/ATLAS/issues/32)). Intel Arc / SYCL is Roadmap. Level definitions: [SUPPORT_MATRIX.md](docs/guides/SUPPORT_MATRIX.md).
 - **ATLAS has no current benchmark result.** The V3.0 LiveCodeBench figure is withdrawn (see the [CHANGELOG](CHANGELOG.md#withdrawn-the-v30-livecodebench-result-746)), and no capability or reliability figure has been measured for the current release. Numbers will be published only after a re-measurement on held-out tasks; model-specific results are tracked in [#28](https://github.com/inferstep/ATLAS/issues/28).
 - **Complex feature additions can be inconsistent.** Compact models sometimes spend agent turns exploring an unfamiliar codebase before writing code.
-- **Grammar-constrained decoding is slower than unconstrained decoding.**
 
 ---
 

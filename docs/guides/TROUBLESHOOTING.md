@@ -442,7 +442,7 @@ ps aux | grep llama-server | grep -e '-ngl' -e 'n-gpu-layers'
 
 If using Docker, ensure the NVIDIA container runtime is configured (see GPU section above).
 
-**Expected performance:** throughput depends on the model, quantization and grammar mode.
+**Expected performance:** throughput depends on the model and the quantization.
 
 ### Model + KV cache don't fit on the GPU (startup fails, or generation is 5× slow)
 
