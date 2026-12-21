@@ -14,6 +14,7 @@ import (
 type formRequest struct {
 	fields   map[string]json.RawMessage
 	form     gates.Form
+	tools    []openai.Tool
 	limits   map[string]int
 	thinking bool
 }
@@ -32,7 +33,7 @@ func parseFormRequest(body []byte, checkForm bool) (*formRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &formRequest{form: form, thinking: params.Template.Thinking == nil || *params.Template.Thinking, limits: make(map[string]int)}
+	r := &formRequest{form: form, tools: params.Tools, thinking: params.Template.Thinking == nil || *params.Template.Thinking, limits: make(map[string]int)}
 	if err := json.Unmarshal(body, &r.fields); err != nil {
 		return nil, err
 	}
