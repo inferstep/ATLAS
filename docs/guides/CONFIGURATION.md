@@ -225,7 +225,7 @@ are in § 8.9. The program `services/sandbox` stays for its own tests.
 
 ## 6. llama-server
 
-C++ inference server (llama.cpp) with CUDA GPU acceleration and grammar-constrained JSON output.
+C++ inference server (llama.cpp) with CUDA GPU acceleration. When a request has tools, it builds a grammar for the tool calls ([ARCHITECTURE.md § One request with tool calls](../reference/ARCHITECTURE.md#one-request-with-tool-calls)).
 
 Both Docker Compose and K3s use the same image with the same entrypoint (`services/inference/entrypoint-v3.1.sh`), so the flag set is identical. The only differences are which env vars feed the entrypoint and what default value each deployment passes for them.
 

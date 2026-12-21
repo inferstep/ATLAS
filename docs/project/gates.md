@@ -1002,6 +1002,10 @@ and red for its own violation.
 - The list is `.github/canary.json`: each violation, the checks it must turn
   red, and the text that the log of each such check shows when it is red for
   that violation (`shows`).
+- An entry with no check of its own uses `for` to name the entry it supports.
+  For example, the Import boundary violation imports a package that a second
+  entry creates. The Name guard skips `.github/canary.json` when it searches
+  for retired names because that entry gives the path of a deleted package.
 - A check that is red for another cause shows nothing: a network fault makes
   a job red too. So the color is not enough. The script reads the log of each
   red check and looks for the text.
