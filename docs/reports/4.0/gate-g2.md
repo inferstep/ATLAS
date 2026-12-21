@@ -3,6 +3,7 @@
 **Result: Gate G2 does not pass on `dev` at `cfd4a490` (D), on 2026-12-20.** Four of the five lines are true. Line 2 is not true.
 Two rows of the failure table have no test: row 6 (the profile does not match) and row 13 (the engine gives no token log-probabilities).
 Phase 3 does not start. Experiment V1 is the one exception, by the owner decision of 2026-12-16.
+A [second check](gate-g2-second-check.md) on 2026-12-21 gives the newer result.
 
 The gate is in Part 8, section 8.2, Phase 2, of the 4.0 plan. The plan files are not in the repository.
 This page cites the plan by part and section only.
