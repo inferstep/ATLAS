@@ -151,7 +151,7 @@ The stage rows have "no change", because no result stopped a stage. The stages f
 | PageRank on the session graph | Part 3b, 3b.6 | none | not built | no change | LATER. | [#1195](https://github.com/inferstep/ATLAS/issues/1195) | no | no |
 | Table of path probabilities | Part 3b, 3b.7 | none | not built | no change | LATER. | [#1195](https://github.com/inferstep/ATLAS/issues/1195) | no | no |
 | Geometric Lens | Part 4, 4.1 | none | deleted | no change | [ADR 0014](../../adr/0014-the-lens-is-removed.md): live runs showed no gain. The 3.x code stays on `dev` until its removal series. | [#1146](https://github.com/inferstep/ATLAS/issues/1146) | yes | no |
-| Steering vector | Part 4, 4.2 | none | off | no change | The endpoint does not set it. The engine still loads the vector file when the install has one, and the install script on a GPU makes one. | [#239](https://github.com/inferstep/ATLAS/issues/239) | no | no |
+| Steering vector | Part 4, 4.2 | none | off | no change | The endpoint does not set it. The engine loads a vector only when `ATLAS_CONTROL_VECTOR` names an existing file. The setting is empty by default, and the install script makes no vector. | [#239](https://github.com/inferstep/ATLAS/issues/239) | no | no |
 | Save of the engine requests | Part 3, 3.13 | `SaveEngineRequests` | off | no change | It is a debug switch and not a mechanism. | [#1154](https://github.com/inferstep/ATLAS/issues/1154) | no | no |
 
 **The steering vector and a measurement.** The last column reads `main.go` only. So a report that measures the endpoint must also say if its engine loaded a steering vector.
