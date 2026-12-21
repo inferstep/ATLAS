@@ -157,7 +157,7 @@ Legend: blue = generation, green = verification/selection, brown = repair.
 - Otherwise k is 1.
 - The tier is `standard`. A diagnostic request can raise k for a measurement. It never lowers k.
 
-`services/v3-service/stages/cxgx_gate.py` keeps only the record of the allocation and its floor (k 3 at `standard`), which the pipeline uses when the `allocation` stage is switched off.
+With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
 
 **Phase 1: Constraint-Driven Generation**
 

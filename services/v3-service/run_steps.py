@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional
 
-from stages import cxgx_gate
 from stages.failure_analysis import FailingCandidate
 from stages.candidate_selection import CandidateInfo
 
@@ -32,8 +31,9 @@ DEFAULT_WORKING_DIR = "/workspace"
 # PlanSearch, 5 for DivSampling, 6 for repair). The rest is for failed attempts:
 # 3 parallel calls of 5 attempts each, and 2 more.
 START_LIMITS = {"model_calls": 40, "candidates": 6, "repairs": 2}
-# The most candidates of one round of a run, and the count of a hard
-# first reply. The supplied first reply is one.
+# The most candidates of one round of a run, the count of a hard
+# first reply, and the count with the allocation stage off. The supplied
+# first reply is one.
 ROUND_CANDIDATES = 3
 
 
@@ -387,23 +387,17 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
     check_client()
     emit("phase2", "Allocating compute budget...")
     if not _start_stage(ctx, "allocation"):
-        # The gate's own floor.
-        alloc = cxgx_gate.Allocation(k=cxgx_gate.K_FLOOR, tier=cxgx_gate.FLOOR_TIER,
-                                     base_tier=cxgx_gate.FLOOR_TIER, gx_escalation=0,
-                                     reason="switched off")
+        # Switched off: 3 candidates, as before the first-reply rule.
+        k, reason = ROUND_CANDIDATES, "switched off"
     elif _first_reply_is_hard(ctx, probe):
         # The approved rule: a hard answer gets 3 candidates.
-        alloc = cxgx_gate.Allocation(k=ROUND_CANDIDATES, tier="standard",
-                                     base_tier="standard", gx_escalation=0,
-                                     reason="the first reply is hard")
+        k, reason = ROUND_CANDIDATES, "the first reply is hard"
     else:
         # The first reply passes each check that can remove it, and no candidate
         # of this request has a score. The selection then takes the lowest
         # index, which is the first reply, whatever V3 generates.
-        alloc = cxgx_gate.Allocation(k=1, tier="standard",
-                                     base_tier="standard", gx_escalation=0,
-                                     reason="the first reply is not hard")
-    k, budget_tier = alloc.k, alloc.tier
+        k, reason = 1, "the first reply is not hard"
+    budget_tier = "standard"
     bf_tier = budget_tier
     # Diagnostic floor: raises the pool, never lowers it, and leaves the
     # tier and every budget guard exactly as allocated.
@@ -413,9 +407,7 @@ def _allocate(ctx, probe, diagnostic_total_candidates):
              allocated_k=k, diagnostic_k=diagnostic_total_candidates)
         k = diagnostic_total_candidates
     emit("phase2_allocated", f"k={k} tier={budget_tier}",
-         k=k, tier=budget_tier, base_tier=alloc.base_tier,
-         gx_escalation=alloc.gx_escalation,
-         capped_from=alloc.capped_from, reason=alloc.reason)
+         k=k, tier=budget_tier, reason=reason)
     return k, budget_tier, bf_tier
 
 
