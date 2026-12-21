@@ -839,3 +839,90 @@ It changes no registered rule, no seed, no task, no setting, no validity check a
 - **The slot record depends on the engine reply.** The block finds the used slot only when the reply of an engine call has `timings` and one log line matches. The table gives the number of calls with no match.
 - **Reach is not delivery.** A run that reaches message 4 can fail each obligation. The reach table gives both.
 - **Scope.** The numbers apply to this model file, this client, these limits and these 36 tasks.
+
+## Amendment before the first scored run
+
+Added on 2026-12-21 at 02:51 UTC. No scored run of this round exists at this time.
+It changes no registered rule, seed, task, setting, validity check, fault rule, GPU cap or line of the calculation block.
+
+**Commit.** The harness and the program use the commit `092ebc059e85227092bd43204a7f1ce714bc983d` of `dev`. This commit contains this page.
+The harness runs from a clean checkout of this commit. The commit does not change after this amendment, also when newer code merges.
+The program `atlas-endpoint` was built one time from this commit with Go 1.26.2. Both passes run this one file.
+
+| Program | SHA-256 |
+| --- | --- |
+| `atlas-endpoint` | `b8dd6f521eafc2f752fb4b86ed644c44c6845740a0639d2eac5eb3da6ff4951a` |
+
+**Machine.** All 216 runs are on one rented machine.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 67048204, host id 120071, machine id 21018 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.2185 dollars for each hour |
+
+At 00:21 UTC, the card of the development server ran a booking of a different test for 110 minutes. The nightly test also uses this card each day.
+A booking on this card is at most 120 minutes, and the round needs about 15 to 19 GPU hours.
+The rented machine runs the blocks one after the other with no queue, so it finishes the round earlier.
+The cheapest offer was on the physical machine of a different test that runs now, so the first rental took the next offer.
+That machine did not start in 38 minutes and did not answer, so it was destroyed. It received no file and ran no run.
+The second rental took the host of the third round of the output limit test, where the proof requests gave 0 different replies.
+No two machines of this round existed at the same time.
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) between 01:43 and 01:46 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The SHA-256 of `suite.json` on the machine is `5c3fc15065593f5aed93593aeb68bbf8d73e46360a5955decf493743d991d095`.
+- The machine has no hidden test, no reference solution and no key, token or secret of the project.
+  A search of the folders for the machine found no token, key or credential before they went to the machine.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 21.61 dollars before this rental.
+This sum includes 0.16 dollars for the machine that did not start, and the cost until then of the machine of a different test.
+
+**The hidden tests stay on the development server.** The rules of the [amendment of the first round of the output limit test](output-limit-test.md#amendment-before-the-first-scored-run)
+for the hidden tests and for the grading at home apply. The calculation reads the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+
+**Seed scan.** The new seed scan ran from 02:44 to 02:51 UTC on the development server.
+It read 290 `runs.jsonl` files: 164 files in folders and 126 files in packed archives. No file had a run with the seed 74, 75 or 76.
+No `runs.jsonl` file was unreadable. Three other archive files could not be read: two empty demo files, and one archive of source files that ends early.
+The readable part of that archive has no `runs.jsonl` file, and the archive is older than this registration. So none of the three can hold a run of this round.
+
+**Smoke check.** The [smoke check](#start-conditions) ran on this machine from 01:59 to 02:34 UTC, in a folder of its own and with its own endpoint logs.
+
+- The 6 runs have the status ok. The rows agree with the registration, and each row has the limits of its group.
+- The log of `pass1` has 77 `stage=mask` lines, and the log of `pass2` has 66. Each engine call of both passes has the field `id_slot`.
+- The record of the engine gives the two counts 1 and 1. Each process of the program had `ATLAS_PARALLEL_SLOTS=2` in its environment.
+- The smoke check had no moved attempt, so `cmp` found each check copy equal to its log.
+  With Python 3.12, `calculation-machine.py` on the check copies stopped with "No result: a run is missing, or the runs did not start in the registered order".
+- Both processes of the program stopped after the smoke check. The scored blocks start them again with `$ROUND/home-pass1` and `$ROUND/home-pass2`, and with new logs.
+- The grading at home graded the 6 rows of the smoke check again. Each grade agreed with the rules of the grade. The check printed no grade.
+
+**Four points of the review of this registration.**
+
+1. *Python.* The calculation block needs Python 3.11 or later. Python 3.12 runs the block for the smoke check, after each block and for the final calculation.
+2. *Check copies of the endpoint logs.* Before the harness starts an attempt, the round script writes the start mark of the attempt: the byte size of `endpoint-pass1.log` and of `endpoint-pass2.log`.
+   A moved attempt is an attempt that a fault of the machine or of the harness stopped, and that a new attempt repeats.
+   The lines of a moved attempt stay in the endpoint logs, and point 3 of the validity checks finds a `request_id` with no client record.
+   So the block reads check copies of the two logs. A copy leaves out the byte range of each moved attempt, from its start mark to the start mark of its repeat.
+   This command makes the copies. `check_logs.py` is in the private records.
+
+   ```sh
+   python3 -B check_logs.py "$ROUND" "$ROUND/check-logs"
+   ```
+
+   For one moved attempt, S is the size of a log in the start mark of the moved attempt, and R is its size in the start mark of the repeat.
+   The copy of that log is then equal to the output of this command:
+
+   ```sh
+   { head -c "$S" endpoint-pass1.log; tail -c +"$((R + 1))" endpoint-pass1.log; } > check-logs/endpoint-pass1.log
+   ```
+
+   With no moved attempt, `cmp` finds each copy equal to its log.
+3. *The block on the machine.* `calculation-machine.py` differs from the block in one line: the value of `suite_sha256` in `registered()`. It holds the SHA-256 of `suite.json` on the machine.
+   The smoke check and the check after each block use `calculation-machine.py`.
+   The final calculation uses the block unchanged, on the rows that the development server graded.
+4. *Wording.* The endpoint writes at most one `stage=mask` line and at most one `stage=cut_reasoning` line for each engine body.
+   It writes the `stage=cut_reasoning` line only when the body has one or more trailing pairs (`pairs` > 0).
+   The registered sentence "The endpoint writes one `stage=mask` line and one `stage=cut_reasoning` line for each engine body" stays. The counts are still counts of engine bodies.
