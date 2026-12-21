@@ -106,9 +106,10 @@ RFCs are issues, so they sit on the same board as all other work.
    board status Needs Design.
 2. The bot links open RFCs and Epics with similar titles, and who holds
    them.
-3. There is a comment period on the issue, **7 days** by default. For
-   line-by-line review, the author opens a pull request adding
-   `docs/adr/NNNN-title.md` with status Proposed.
+3. Before release 4.0.0, an RFC has no comment period. A maintainer can
+   decide immediately. After release 4.0.0, the default comment period
+   before a decision is 7 days. For line-by-line review, the author opens
+   a pull request adding `docs/adr/NNNN-title.md` with status Proposed.
 4. A maintainer posts the decision: **Accepted**, **Revise**, or
    **Declined**, with reasons.
 5. **Accepted:** the ADR merges with status Accepted and links the issue.
@@ -216,8 +217,8 @@ from outside the org, then reviews within 5 business days.
 
 - **Blocked view:** is each reason still true?
 - **`needs-info`:** close anything silent for 14 days.
-- **RFCs view:** ask a maintainer to decide on any RFC past its 7-day
-  comment period.
+- **RFCs view:** ask a maintainer to decide each open RFC that is
+  eligible for a decision under [Proposals](#proposals-rfc--adr--epic).
 - **Start Here:** keep enough Starter issues in it.
 
 ### Every month

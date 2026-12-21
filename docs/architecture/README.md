@@ -85,15 +85,16 @@ It answers with HTTP 200 in both cases, because the endpoint continues without t
 ## The decision records
 
 Each architecture decision record (ADR) states one decision of the plan. Each record has a request for
-comment on GitHub. The comment period lasts 7 days. Post comments only on open requests. Read closed
+comment on GitHub. See [Proposals](../../.github/GOVERNANCE.md#proposals-rfc--adr--epic)
+for the timing of the decision. Post comments only on open requests. Read closed
 requests for the discussion and the acceptance decision.
 The record files are in [docs/adr/](../adr/README.md), with their status.
 
 The first gate of the plan (Gate G0) gave NO DIFFERENCE: see the [Gate G0 report](../reports/p0-5-first-round.md).
 The 12 records are accepted. ADR 0018 was accepted after its first experiment had a written result:
 see the [experiment One report](../reports/4.0/verifier-step-screen.md).
-The project owner accepted ADR 0026 on 2026-12-12, with its 7-day comment period after the decision.
-The project owner accepted ADR 0027 on 2026-12-20, with its 7-day comment period after the decision.
+The project owner accepted ADR 0026 on 2026-12-12.
+The project owner accepted ADR 0027 on 2026-12-20.
 ADR 0028 was accepted on 2026-12-21, after the project owner ended its comment period early.
 
 | Record | Title | Decision | Request for comment |

@@ -3,7 +3,7 @@
 Status: Accepted 2026-12. RFC: #1758
 
 Amended 2026-12-20: rule 1 and the second consequence give the switch policy of the project owner.
-The amendment is inside the comment period of RFC #1758, which ends on 2026-12-27T19:54:31Z.
+The project owner ended the comment period of RFC #1758 early on 2026-12-21.
 
 ## Context
 [ADR 0024](0024-a-mechanism-needs-a-measured-gain.md) requires a measured gain before a mechanism
@@ -24,9 +24,10 @@ remove useful mechanisms before the project tests them together.
 
 On 2026-12-20, the project owner approved four prospective rule changes to ADR 0024. The project
 owner also instructed the project to set and document the smallest useful gain before applying the
-new removal rule. Following [ADR 0026](0026-atlas-runs-no-code-of-the-model.md), the 7-day comment
-period of this record comes after the decision of the project owner. Comments can improve the
-wording and the consequences. A change of the decision needs a later record.
+new removal rule. Following [ADR 0026](0026-atlas-runs-no-code-of-the-model.md), comments on this
+record came after the decision of the project owner. The project owner ended the comment period
+early on 2026-12-21. See the [closing comment on RFC #1758](https://github.com/inferstep/ATLAS/issues/1758#issuecomment-7925427671).
+Comments can improve the wording and the consequences. A change of the decision needs a later record.
 
 ## Decision
 This record narrows [ADR 0024](0024-a-mechanism-needs-a-measured-gain.md) prospectively for every
