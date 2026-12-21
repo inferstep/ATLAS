@@ -104,7 +104,7 @@ def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_versio
     tmp_path, local_github
 ):
     renamed = profile()
-    renamed["tools"]["view"] = renamed["tools"].pop("read")
+    renamed["tools"]["bash"] = renamed["tools"].pop("shell")
     issue = smoke.drift_issue("2.5.1", renamed, recorded_request(), recorded_request())
     (tmp_path / "client-smoke-newest").mkdir()
     (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
@@ -117,8 +117,17 @@ def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_versio
     path, body = posts[0][1], posts[0][2]
     assert path == "/repos/inferstep/ATLAS/issues"
     assert "2.5.1" in body["title"]
-    assert "expects: `skill`, `view`" in body["body"]
-    assert "request has: `read`, `skill`" in body["body"]
+    assert (
+        "expects: `bash`, `edit`, `execute`, `experimental_image_generate`, `glob`, "
+        "`grep`, `question`, `read`, `skill`, `subagent`, `webfetch`, `websearch`, `write`"
+        in body["body"]
+    )
+    assert (
+        "request has: `edit`, `execute`, `experimental_image_generate`, `glob`, "
+        "`grep`, `question`, `read`, `shell`, `skill`, `subagent`, `webfetch`, "
+        "`websearch`, `write`"
+        in body["body"]
+    )
     assert "Fields that differ" not in body["body"]
 
 
