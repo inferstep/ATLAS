@@ -378,7 +378,7 @@ The "Unverified" column counts the runs whose status is not `ok` or whose grade 
 
 - **Observation.** On this sample, Qwen delivered 28 of 72 runs and Gemma 51 of 72. The interval does not contain zero. Qwen delivered fewer runs in each stratum and on the session scripts.
 - **Observation.** 40 of the 44 undelivered Qwen runs ended when the client ended the session, with no budget stop. For Gemma, this was 11 of 21. Qwen ran 14.4 calls for each run, and Gemma 16.2.
-- **Cost flag, observation.** Generation time for each generated token was 17.70 ms for Qwen and 20.95 ms for Gemma (-15.5 %). Generation was 94 % of the engine time for each model. The mean prompt for each call was almost equal (9,632 and 9,598 tokens). So the flag comes from the generation time for each token, not from longer prompts.
+- **Cost flag, observation.** Generation time for each generated token was 17.70 ms for Qwen and 20.95 ms for Gemma (-15.5 %). Generation was 94 % of the engine time for each model. The mean prompt for each call was almost equal (9,632 and 9,598 tokens). So the flag comes from the generation time for each token, not from longer prompts. These means divide by all calls; see the [correction of 2026-12-21](#correction-of-2026-12-21).
 - **Cost flag, possible explanations (not established).** Qwen has 25 % fewer parameters, and its layers differ from those of Gemma. This check did not test either explanation. Its file is 4.8 % larger, so file size alone does not explain the lower time.
 - **Observation.** The cached share of prompt tokens was 79.7 % for Qwen and 90.5 % for Gemma. This check did not test a cause.
 - **Observation.** Because Qwen delivered fewer runs, it used more GPU time for each delivery (463.5 seconds, against 293.7 for Gemma), although each generated token cost less.
@@ -392,4 +392,78 @@ These facts come from the local history of the branch. No rule changed after a m
 - **Registration.** A first registration commit `6cff99daf1a4b697d30f502f8ed14a0b18f3d49b` was made at 21:37:52 UTC on 2026-12-20. At 21:43:07 UTC, it was replaced by `cf01e0205f62ad83d64358022c55f4aba463a015`, before any model request. The order check of `model_checks.py` then checked pairs of tasks in turn. The replacement made it check the model blocks for each seed that the page already registered, and changed its self-check data. On the page, only the digest line of `model_checks.py` changed.
 - **Amendment.** A first amendment commit `06458756e97e011b84dd2168f4a73513442a24a0` was made at 22:13:59 UTC with an empty page by mistake. At 22:21:02 UTC, it was replaced by `c73f4b772f99ce12fdad7eec9ade96d7c7f9b464`, which holds the full page. The scripts of the two commits are the same. The two unscored smoke runs of 22:14:43 to 22:20:31 UTC ran on a checkout of `06458756`. All 144 scored runs ran on `c73f4b77`.
 - **Digest copy error.** The registered digest of `scripts/research/python_write_replay.py` reads `…4e99d9c5…`. The file at every commit of this branch, and on the server checkout, has the digest `b51f02237eed3a8afcdf59553a3d1174e19d9c51dea92736641b801f500fbb16` (`…4e19d9c5…`). The file did not change. The registration text above keeps the copy error.
-- **First model requests.** The first model request of Check 1 was at 21:56:26 UTC, and the first of Check 2 at 22:10:23 UTC. Both came after the registration commit of 21:43:07 UTC.
+- **First model requests.** The first model request of Check 1 was at 21:56:26 UTC, and the first of Check 2 at 22:10:23 UTC. Both came after the registration commit of 21:43:07 UTC. These two times are wrong; see the [correction of 2026-12-21](#correction-of-2026-12-21).
+
+## Correction of 2026-12-21
+
+Added on 2026-12-21 at 08:10 UTC, after a review of the branch.
+The registration, the amendment and the result sections above stay as they were written.
+Two lines above now point to this section.
+No model request was made for this correction. All calculations come from the saved records.
+
+### Changes to the script
+
+The registered `model_checks.py` had two defects:
+
+- **Task list.** When the `live` command had no `--tasks-file`, it took the task list from the results. If both groups lacked the same task, the command then gave a signed result. Now the command needs `--tasks-file`. It refuses a list that does not name 24 distinct tasks, and seeds other than 77, 78 and 79. A task that is missing from both groups gives "No result" and keeps the available counts. The self-check now tests this case.
+- **Missing usage.** The script counted a call with no usage report as zero tokens, and did not say so. Now the report gives the number of calls with reported usage, labels the token totals as reported usage, and gives the mean prompt over the calls with usage. All calls and their elapsed time stay in the call counts and in the GPU time.
+
+The script also counts the client exits at a token-limit stop apart from the unverified runs.
+
+| File | SHA-256 |
+| --- | --- |
+| `scripts/research/model_checks.py` (registered) | `30a3fbe8605aeb536ad15be0d3023aec728207a44eb59492fbdb7b255c3da478` |
+| `scripts/research/model_checks.py` (corrected) | `017d33a5da6476a984bbff552b7da6060b001e5a418bb774278a6c3f3e800ebb` |
+
+The registered run used `--tasks-file` with the 24 tasks of the suite. Thus the defect of the task list had no effect on the results above.
+
+### Repeated calculations
+
+On 2026-12-21, the corrected script ran the `precision` and `live` commands of the reproduce section on the saved records.
+
+- All tables of Check 1 are equal to the tables above.
+- All rows of the Check 2 tables are equal to the tables above. The corrected output adds the calls with reported usage, the mean prompt over those calls and the count of client exits at a token-limit stop.
+- Without `--tasks-file`, the corrected `live` command stops with exit status 2 and gives no table.
+
+The corrected compute table of Check 2:
+
+| Model | Calls | Calls with reported usage | Side calls | Cut work calls | Prompt tokens (reported) | Cached prompt tokens (reported) | Generated tokens (reported) | Wall s | GPU s | GPU s / 1k gen | Deliveries / GPU h | Gen tokens / delivery | GPU s / delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemma 4 12B IT Q4_K_M | 1169 | 1167 | 72 | 36 | 11219934 | 10155912 | 669182 | 15563.4 | 14980.3 | 22.386 | 12.256 | 13121.2 | 293.7 |
+| Qwen3.5 9B Q6_K | 1034 | 1032 | 90 | 4 | 9959107 | 7939833 | 688154 | 13513.7 | 12978.0 | 18.859 | 7.767 | 24576.9 | 463.5 |
+
+Mean prompt tokens for each call with reported usage: Gemma 9614.3 (1167 of 1169 calls), Qwen 9650.3 (1032 of 1034 calls).
+
+- **Calls without usage.** The 2 Gemma calls and the 2 Qwen calls without usage are the 4 HTTP 400 refusals of the fault list. The engine refused each prompt before it made a reply. The rejected prompt sizes (35,214 to 43,347 tokens) come from the error replies of the engine. They are not in the prompt totals. The elapsed time of these calls (0.024 to 0.055 seconds each) is in the GPU time.
+- **Mean prompt.** The cost-flag line of Check 2 gave 9,632 tokens for Qwen and 9,598 for Gemma. Those means divide by all calls. Over the calls with reported usage, the means are 9,650 for Qwen and 9,614 for Gemma. The conclusion of that line does not change: the prompts were almost equal, and the flag comes from the generation time for each token.
+- **Client exits.** The 6 unverified runs are the 6 client exits of the fault list. In 3 further Gemma runs, the client also exited with status 1, at a token-limit stop. The harness correctly counted these 3 runs as budget stops: each has the status `ok` and a grade, and none was delivered. The token-limit count of Gemma (6) includes them. The delivery comparison keeps all 144 runs.
+
+### Request times
+
+The page gave run times and booking times, and its last line gave wrong times for the first model requests. These times come from the engine logs. Each time is the start of a request in the engine.
+
+| Event | Time (UTC) |
+| --- | --- |
+| Registration commit | 2026-12-20 21:43:07 |
+| First model request: readiness check of Check 1 | 2026-12-20 21:56:19 |
+| Proof requests of Check 1 | 21:56:26 and 21:56:58 |
+| First scored request of Check 1 | 21:57:15 |
+| Last scored request of Check 1 | 2026-12-21 01:07:37 |
+| First proof request on the rented machine | 2026-12-20 22:10:49 |
+| Readiness requests of Qwen | 22:12:43 to 22:12:46 |
+| Smoke test requests (not scored) | 22:15:10 to 22:20:19 |
+| First scored request of Check 2 | 22:22:42 |
+| Last scored request of Check 2 | 2026-12-21 06:34:55 |
+
+The registration commit came before every model request. The amendment commit (22:21:02 UTC) came before the first scored request of Check 2.
+A booking starts before the engine, and a run starts before its first request. Thus the booking times and the run times above are earlier than these request times.
+
+### Findings that need narrower wording or another test
+
+- **Check 1, reasoning share and cuts.** These findings apply only to the 101 selected histories: the requests before the first Python write of 29 tasks, on an earlier upload of the model file. The histories are not a random sample of all requests. A replay of other histories is necessary for a general statement.
+- **Check 1, what follows a cut.** The replay is one turn for each request. It does not show the next prompt after a cut reply. A test of that next prompt needs another turn, for example a replay that sends the next request after each cut.
+- **Check 1, cost flag.** The control rows come from 2026-12-13, and the new rows from 2026-12-20. A change of the host between the two dates is not excluded. A test with both files in one booking can separate the file from the host.
+- **Check 2, delivery.** The supported wording is: on these 72 pairs of runs, with this client, this suite and these limits, `Qwen3.5-9B-Q6_K` with its engine defaults delivered fewer runs than Gemma 4 12B IT `Q4_K_M` with its engine defaults. The result is not a statement about the model family. A claim about the family needs controls for the other differences: sampling defaults (temperature 1.0 and top-k 64 against 0.8 and top-k 40), quantization, parameter count, tokenizer and chat template. Sampling is the smallest control: a rerun of the Qwen runs with matched sampling values.
+- **Check 2, sessions that the client ended.** 40 of the 44 undelivered Qwen runs ended when the client ended the session. This check did not test a cause. Sampling, the chat template and the model are all possible causes.
+- **Check 2, cost flag and cached share.** The page gives possible explanations, but this check did not test them. They stay hypotheses.
+- **Check 2, cut work calls.** Gemma had 36 cut work calls and Qwen 4. This count applies only to these runs, with these sampling defaults and the output limit of 4,096 tokens.
