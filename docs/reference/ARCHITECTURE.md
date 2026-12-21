@@ -3,7 +3,7 @@
 # ATLAS Architecture
 
 System architecture for ATLAS V3.1.8. The services are those of release 4.0: an endpoint with the OpenAI Chat Completions interface, between a coding client and a local model.
-The client owns the tools and the workspace. The endpoint can send code changes to the V3 pipeline, which generates more candidates and selects one with energy-based scoring.
+The client owns the tools and the workspace. The endpoint can send code changes to the V3 pipeline, which generates more candidates and selects one that passes its checks.
 
 ---
 
@@ -44,7 +44,7 @@ An install has three services. llama-server is the only GPU-using service; the o
 
 **Backend selection happens at install time, not runtime.** `atlas init` runs `tier.detect_gpu()` (see `atlas/commands/tier.py`), picks the largest-VRAM GPU across all detected vendors (override with `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`), and writes `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` into `.env`. Detection resolves to the packaged native backend when one exists: CUDA for NVIDIA, ROCm for AMD on x86_64, the hybrid Metal path on macOS. When no native backend is packaged for the host (Intel Arc, AMD on arm64, unrecognized vendors), the wizard offers the Vulkan universal fallback (default-yes): one image covers AMD, Intel, Adreno, and the lavapipe CPU rasterizer, at roughly 20–40% below a tuned native backend. It refuses — rather than writing a `.env` that won't boot — only when nothing usable exists. Each backend has its own image — CUDA and Vulkan prebuilt on GHCR, ROCm compiled on the AMD host at first `up` — so users don't run a fat image that ships every backend's libraries.
 
-**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint, the V3 pipeline and the Geometric Lens.
+**What's vendor-agnostic** (works on every backend): the tool-call grammar of llama-server (section 9), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint and the V3 pipeline.
 
 **What differs per backend:**
 - **Flash attention.** CUDA + ROCm: full support. Metal: limited (llama.cpp Metal backend supports flash-attn for some head sizes; defaults to off if unsupported). Vulkan: driver-dependent.
@@ -62,7 +62,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 
 | Service | Port | Language | Purpose |
 |---------|------|----------|---------|
-| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON |
+| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
 | **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.). The endpoint calls it only when `ATLAS_CANDIDATES=true`. |
@@ -115,14 +115,14 @@ The endpoint calls the pipeline only when `ATLAS_CANDIDATES=true`, for a write o
 
 ```mermaid
 flowchart LR
-    Entry["T2 detected"] --> Probe["Probe"] --> Score1["C(x)/G(x)"] --> SB1["Parse check"]
+    Entry["T2 detected"] --> Probe["Probe"] --> SB1["Parse check"]
     SB1 --> Pass1{"Pass?"}
     Pass1 -->|"Yes"| Done["Done"]
 
-    Pass1 -->|"No"| Alloc["CxGx Gate\nk >= 3"] --> PS["PlanSearch"] --> DS["DivSampling"] --> BF["BudgetForcing"] --> Score2["Score K"] --> SB2["Parse check K"]
+    Pass1 -->|"No"| Alloc["Allocation\nk = 3 or 1"] --> PS["PlanSearch"] --> DS["DivSampling"] --> BF["BudgetForcing"] --> SB2["Parse check K"]
 
     SB2 --> AnyPass{"Passed?"}
-    AnyPass -->|"1+"| Select["Lens Select"] --> Done
+    AnyPass -->|"1+"| Select["Select\nlowest index"] --> Done
 
     AnyPass -->|"0"| FA["Failure Analysis"] --> PRCOT["PR-CoT"]
     PRCOT --> PRPass{"Pass?"}
@@ -137,8 +137,6 @@ flowchart LR
     style DS fill:#1a3a5c,color:#fff
     style BF fill:#1a3a5c,color:#fff
     style Select fill:#2d5016,color:#fff
-    style Score1 fill:#2d5016,color:#fff
-    style Score2 fill:#2d5016,color:#fff
     style SB1 fill:#2d5016,color:#fff
     style SB2 fill:#2d5016,color:#fff
     style PRCOT fill:#5c3a1a,color:#fff
@@ -150,20 +148,16 @@ Legend: blue = generation, green = verification/selection, brown = repair.
 
 ### Phase Details
 
-**Phase 0: Probe** generates a single baseline candidate with progressive budget retry (light → standard → nothink). It is scored with the selected model's C(x)/G(x) artifacts and gets the parse check. A record of the parse check does not close, so generation continues.
+**Phase 0: Probe** generates a single baseline candidate with progressive budget retry (light → standard → nothink). It gets the parse check. A record of the parse check does not close, so generation continues. No candidate has a score.
 
-**The incumbent** (#259). The caller sends its own file as `baseline_code`. Its exact bytes are a candidate too:
-- It gets the same parse check, contract record and vetoes, and a lens score. It is ranked with the generated candidates at pool index -1, and it takes no generation slot.
-- A generated candidate replaces it only by passing the same checks and ranking higher. The candidate must also keep the file's role: every top-level def, class and assignment name, and every name imported from another project file.
-- A copy that differs from it only in whitespace never replaces it.
+**The caller's file.** The caller sends its own file as `baseline_code`. It is not a candidate. Each candidate must keep the role of the file: every top-level def, class and assignment name, and every name imported from another project file. A run that ends with no code, or with the exact bytes of the caller's file, returns `phase_solved` `no_replacement`, and the caller keeps its own file.
 
-When the incumbent holds, `phase_solved` is `incumbent`, and the caller keeps its own bytes.
+**Candidate Allocation** (emitted as `phase2` / `phase2_allocated`) decides how many candidates a round generates (k), in `services/v3-service/run_steps.py` (`_allocate`). The rule is fixed:
+- k is 3 when the first reply is hard: the parse check of the probe failed, the caller's gates refused the first reply, the score that the caller sent is below its deliver threshold, or the structural veto or the call-graph veto refuses the reply.
+- Otherwise k is 1.
+- The tier is `standard`. A diagnostic request can raise k for a measurement. It never lowers k.
 
-**Candidate Allocation: the CxGx gate** (emitted as `phase2` / `phase2_allocated`) decides how many candidates the failed probe earns. The probe's combined C(x)+G(x) score (one embedding extraction, both models) drives a two-step rule: the calibrated C(x) normalized energy picks a base tier on the same ladder Budget Forcing uses, and the G(x) quality score escalates that tier by +1 when it falls below the model's calibrated severe boundary and +2 when it falls well below (0.75x it) — the case where the probe looks cheap to C(x) but wrong to G(x). The tier sets k (`nothink` 1, `standard` 3, `hard` 5, `extreme` 8) under a hard **k >= 3 floor**, so the gate can only add candidates to the previously pinned k=3, never remove them; its worst case is the old behavior. Both signals require this model's calibration files (`cx_normalization.json`, `gx_thresholds.json`): an uncalibrated lens, or a probe the lens declines (too long for the embedding batch, empty), allocates exactly k=3 at `standard`, so an uncalibrated bundle runs the pipeline it ran before rather than routing on a scale that means nothing for it. A lens that cannot score at all stops the run instead ([ADR 0011](../adr/0011-the-lens-is-required.md)).
-
-The floor is the difference between this and the C(x)-only allocator removed earlier: that one had no floor, so it handed k=1 to tasks whose probe had *just failed*. Whether lens-driven allocation beats fixed or randomly assigned tiers is unmeasured. An earlier four-arm comparison (gated, fixed k=3, the same tier mix shuffled across tasks, and k=8, at n=175 per arm) is not evidence either way: it ran on Qwen3.5-9B with a patched runner that is not in this repository, with thinking enabled on escalation, which the live gate cannot apply, on LiveCodeBench tasks the G(x) head was trained on, and at that sample size its arms are within noise of each other.
-
-Live-path difference: a live pipeline call has a cap of `ATLAS_V3_TIMEOUT` (default 300s), a cap the bench never had, so an unbounded escalation to k=8 would spend the budget on generation and return a timeout fallback instead of the k=3 answer the clock could have produced. The live orchestrator therefore passes its remaining wall-clock and the per-call latency observed on that task, and the gate lowers the tier to what the budget can actually generate — reserving one refinement iteration so the escalation cannot starve Phase 3 — never below the floor. The bench runner passes no budget and allocates exactly what was measured. `services/v3-service/stages/cxgx_gate.py`, shared by both orchestrators.
+With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
 
 **Phase 1: Constraint-Driven Generation**
 
@@ -181,27 +175,26 @@ Live-path difference: a live pipeline call has a cap of `ATLAS_V3_TIMEOUT` (defa
 | hard | 4,096 |
 | extreme | 8,192 |
 
-Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-token budget. Tier selection uses the selected model's calibrated C(x) energy; absent calibration, ATLAS uses the configured default budget rather than another model's constants.
+Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-token budget. The allocation sets the tier `standard` for each generated candidate.
 
 **Phase 2: Verification and Selection**
 
 - **Parse check**: the pipeline parses each Python candidate in its own process with the built-in `compile`, which runs nothing. It checks no other language.
-- **Vetoes**: three checks can reject a candidate that passed the parse check — the lens veto (per-step `gx_min` below the model's calibrated severe threshold: the code parses but the generation pattern collapsed toward a stub), the structural veto (Python targets only: tree-sitter finds a direct-identifier call resolving to no local def, import, builtin, or project symbol — a `NameError` in waiting; the Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call), and the call-graph veto (Python targets only, for the same reason: cross-file calls with no in-scope definition). A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate; the final energy fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller substitutes its baseline
-- **Lens Selection** (1+ passing): sort by C(x) energy, lowest wins
+- **Vetoes** (`services/v3-service/vetoes.py`): two checks can reject a candidate that passed the parse check. The structural veto (Python targets only) uses tree-sitter to find a direct-identifier call that resolves to no local def, import, builtin or project symbol: a `NameError` in waiting. The Python grammar parses any other language tolerantly and reported an HTML template's `Time (mins)` as a call, so the veto skips other languages. The call-graph veto (Python targets only, for the same reason) finds a cross-file call with no in-scope definition. A vetoed candidate is marked failed (`passed=false`, `vetoed_by`, veto reason as its error output) and joins the Phase-3 repair pool like any failing candidate. The fallback never returns it. If every candidate is vetoed and repair fails, the pipeline returns no code and the caller keeps its baseline.
+- **Selection** (1+ passing): the candidate with the lowest index wins, which is the order of creation (`_select` in `run_steps.py`). The evidence selection (`_select_by_contract` in `candidate_records.py`) runs `contract.select` over the records of the passing candidates. It does not change the delivered bytes. It is the selection that the evidence envelope reports.
 
 **Phase 3: Repair** (if 0/K pass, or every passer was vetoed) — two strategies, sequential with early exit:
 
 - **Failure Analysis**: categorize failures (wrong_algorithm, implementation_bug, edge_case_miss, time_limit, format_error, partial_correct)
 - **PR-CoT**: 4 perspectives (logical_consistency, information_completeness, biases, alternative_solutions) x (analysis + repair) = ~8 LLM calls, up to 3 rounds
-- **Refinement Loop**: Failure Analysis → Constraint Refinement → Code Gen → Test → Learn. 2 iterations, 120s budget, ~5+ LLM calls each. Cosine distance filtering (>= 0.15) prevents hypothesis repetition. Budget-gated: the orchestrator enters the loop only when the remaining wall-clock (the `ATLAS_V3_TIMEOUT` cap live; the loop's own 120s budget in bench) can afford one iteration (~3 sequential LLM calls at the observed per-call latency) — otherwise it emits `refinement_skip` and goes straight to the fallback
+- **Refinement Loop**: Failure Analysis → Constraint Refinement → Code Gen → Test → Learn. 2 iterations, 120s budget, ~5+ LLM calls each. Budget-gated: the orchestrator enters the loop only when the remaining wall-clock (the `ATLAS_V3_TIMEOUT` cap live; the loop's own 120s budget in bench) can afford one iteration (~3 sequential LLM calls at the observed per-call latency) — otherwise it emits `refinement_skip` and goes straight to the fallback
 
 ### Module Map
 
-The pipeline stages are 10 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (9 directly; `constraint_refinement` via the refinement loop):
+The pipeline stages are 9 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (8 directly; `constraint_refinement` via the refinement loop):
 
 ```mermaid
 graph LR
-    Main["pipeline.py"] --> CG["CxGx Gate"]
     Main --> PS["PlanSearch 1A"]
     Main --> DS["DivSampling 1B"]
     Main --> BF["BudgetForcing 1C"]
@@ -213,11 +206,8 @@ graph LR
 
     RL --> FA
     RL --> CR["ConstraintRefiner 3B"]
-    CG -->|"tier table"| BF
-    CG -->|"budget helpers"| RL
 
     style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
     style PS fill:#1a3a5c,color:#fff
     style DS fill:#1a3a5c,color:#fff
     style BF fill:#1a3a5c,color:#fff
@@ -233,98 +223,9 @@ Legend: blue = Phase 1 (generation), green = Phase 2 (selection), brown = Phase 
 
 ---
 
-## 5. Geometric Lens
+## 5. Scoring service (removed)
 
-Neural scoring system that evaluates code quality without executing it by analyzing the geometric structure of model embeddings. Runs entirely on CPU. The service surface is internal-only (`/internal/*`): C(x)/G(x) scoring (single-shot and per-step).
-
-#### Why "Geometric Lens"?
-
-The core idea behind the Geometric Lens comes from a simple premise: stop scaling models and start wrapping them in supporting infrastructure. Jose Crespo's ["Everyone's Wrong About AI Programming"](https://www.josecrespophd.org/p/everyones-wrong-about-ai-programming) argues that AI-generated code drifts toward errors because current LLMs operate in flat embedding spaces where correct and incorrect code paths cost the same. The solution is to build an energy landscape around the model where correct code is "downhill" and incorrect code is "uphill."
-
-Anthropic's [Manipulating Manifolds](https://transformer-circuits.pub/2025/linebreaks/index.html) research provides evidence that transformers already create manipulable geometric structures in their embedding space - the raw material is already there. Bar et al.'s [Geometric Unification of Generative AI](https://arxiv.org/html/2510.00666v1) formalizes how distance functions on data manifolds can be learned and used for scoring.
-
-ATLAS implements this with two complementary models. C(x) is a learned energy function (`hidden_dim`→512→128→1 MLP) over the selected model's own embeddings. Each code candidate gets embedded by llama-server, and C(x) scores where it sits in that geometry. Low energy means the candidate clusters with known-correct code. High energy means it clusters with known-incorrect code. No external oracle, no execution required—just the geometry of the selected model's representations.
-
-G(x) is the quality predictor - an XGBoost classifier over PCA-reduced embeddings that predicts pass/fail from where a candidate sits in the reduced space. Where C(x) answers "how good is this candidate?", G(x) answers "is this candidate likely to pass?" It is the only G(x) implementation: the earlier metric-tensor formulation and its correctability endpoint were removed once XGBoost became the deployed path (see git history for the geometry-aware variant).
-
-### Scoring Models
-
-```mermaid
-graph LR
-    EE["Embedding Extractor\nllama-server /embedding\nmodel hidden dim"] --> CX["C(x) Cost Field\nd→512→128→1\nSiLU + Softplus"]
-    EE --> GX["G(x) XGBoost\nPCA(128) + classifier"]
-    CX --> SVC["Service Layer\nevaluate_combined()"]
-    GX --> SVC
-    SVC --> V{"Verdict"}
-    V -->|"at/above artifact low"| LC["likely_correct"]
-    V -->|"between severe and low"| UN["uncertain"]
-    V -->|"below artifact severe"| LI["likely_incorrect"]
-
-    TR["Training Pipeline\ncontrastive ranking loss"] --> CX
-
-    style EE fill:#333,color:#fff
-    style CX fill:#2d5016,color:#fff
-    style GX fill:#2d5016,color:#fff
-    style SVC fill:#333,color:#fff
-    style TR fill:#1a3a5c,color:#fff
-```
-
-The following figures describe the frozen reference artifacts used for the
-published V3 study; they are provenance, not runtime dimensions or defaults:
-
-| Model | Reference architecture | Training Data | Performance |
-|-------|-------------|---------------|-------------|
-| **C(x)** | 4096→512→128→1 MLP (SiLU, Softplus) | 597 LCB embeddings (504 PASS, 93 FAIL) | Val AUC 0.9467, sep 2.04x |
-| **G(x)** | PCA(4096→128) + XGBoost | 13,398 embeddings (4,835 PASS, 8,563 FAIL) | PCA 80.8% variance |
-
-C(x) normalization is `sigmoid(steepness × (energy - midpoint))`. The
-selected model's `cx_normalization.json` supplies both values. G(x)
-verdict thresholds likewise come from `gx_thresholds.json`. Without either
-calibration, normalized decisions stay neutral/uncalibrated rather than
-borrowing the reference artifact's scale.
-
-**Attribution on model-bound calls.** Every request the Lens makes to the
-model server (`/embedding`, the `/v1/models` identity probe) goes through one
-transport, `geometric_lens/model_transport.py`, which forwards the two
-correlation headers the rest of ATLAS already uses: `X-ATLAS-Request-ID` and
-`X-ATLAS-V3-Invocation-ID`. Their values come only from the identity the Lens
-middleware bound for the current request (the same ContextVars every ATLAS
-Python service uses); V3 sends both on its scoring calls. With no bound
-identity the headers are absent, a partial pair stays partial, and the
-binding is cleared when the request ends, so concurrent requests and
-background work cannot exchange or inherit identities. Startup and readiness
-work (the boot self-test, a `/ready` re-run) carries an identity only when
-`ATLAS_LENS_STARTUP_REQUEST_ID` and `ATLAS_LENS_STARTUP_INVOCATION_ID` are
-both set; an acquisition that requires attributed embedding traffic declares
-that pair and registers it with its relay, ordinary deployments set neither.
-Attribution only: no scoring, selection, authorization or completion logic
-reads these headers, and no candidate bytes or user content enter them.
-
-**The embedding capacity boundary.** llama-server processes one `/embedding`
-request in a single physical batch (`-ub`, `ATLAS_UBATCH`) and refuses a
-longer input; every Lens score is one forward over the whole sequence. The
-refusal is a transport limit of the deployment, not a judgment about the
-text, and it is kept apart from every score: the answer says `scored:
-false` with `null` in every score field and a typed `failure`
-(`embed_capacity` with the server's `input_tokens` and `capacity_tokens`,
-`model_server_error`, `model_server_unreachable`, `embedding_contract`,
-`nonfinite_score` for a NaN or infinite value, `internal`). Nothing is truncated or split in the serving path, because a
-split input is not the vector the artifacts were fitted on. v3-service
-records the failure on the candidate, ranks it after every scored one and
-delivers it only as the last verified candidate standing. The capacity the lens knows (declared
-through `LLAMA_EMBED_CAPACITY_TOKENS`, or observed from a refusal) is
-reported on `/health` and `/ready`.
-Decision record: [ADR 0010](../adr/0010-lens-capacity-boundary-is-typed.md).
-
-Every current Lens bundle also contains `model_identity.json`. The service
-requires its model name to match the served-model id reported by
-llama-server's `/v1/models` (with `ATLAS_MODEL_NAME` as the fallback when the
-probe fails); embedding-width equality alone cannot establish compatibility
-between two different models.
-
-> **Note:** Model weights (.pt, .pkl files) are not committed to the repository — they are built during training and baked into the container image or mounted at runtime. When model files are absent, its scoring endpoints answer `enabled: false` (with placeholder numbers: C(x) 0.0, G(x) `gx_score: 0.5`, `verdict: "unavailable"`). V3 treats that answer as a lens that cannot score, and stops the run ([ADR 0011](../adr/0011-the-lens-is-required.md)). A score the Lens attempted and could not compute is answered `scored: false` with a typed `failure` and no number: a failure of the lens or its model server stops the run, and an input the lens declines (too long, empty, non-finite) is reported unscored. Training data and weights are available on [HuggingFace](https://huggingface.co/datasets/itigges22/ATLAS).
-
-> **Nothing is kept between runs.** The lens keeps nothing of the code it scores: it holds no project index and no store of past sessions, so nothing from one run reaches a later one through it. It serves the health and readiness checks and three `/internal/lens/*` scoring calls (`services/geometric-lens/main.py`).
+Release 3.x ran a scoring service, the Geometric Lens, in the service `geometric-lens` (port 8099). It scored candidates from the embeddings of the model, and V3 used the scores to allocate and select candidates. [ADR 0014](../adr/0014-the-lens-is-removed.md) removed it, and [#1146](https://github.com/inferstep/ATLAS/issues/1146) deleted its code. Release 4.0 scores no candidate, and the engine serves no embeddings.
 
 ---
 
@@ -350,7 +251,7 @@ One measured RTX 5060 Ti 16GB deployment using a 9B Q6 model and 32K context:
 | atlas-endpoint | 0 (Go program) |
 | **Free VRAM** | **~7.8 GB** |
 
-All computation outside of llama-server runs on CPU. The GPU is used exclusively for LLM inference and embedding extraction.
+All computation outside of llama-server runs on CPU. The GPU is used only for LLM inference.
 
 ### 7.1 VRAM Budget per Backend
 
@@ -418,4 +319,7 @@ sequenceDiagram
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
 When `ATLAS_CANDIDATES=true`, the endpoint can send a write or edit of a code file to v3-service before it streams the reply (sections 3 and 4).
 
-Existing files over 5 lines are rejected for `write_file` — the model must use `edit_file` (surgical, ≤10 lines) or `structural_edit` (whole-node rewrite: Python, HTML, Go, JavaScript and TypeScript). On `.py`/`.html`/`.htm` files, the per-step grammar gate (BiasBusters #2) actively bans `edit_file`/`write_file` from the tool-name production for the next decision so the model can't relapse to the wrong shortcut.
+The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
+When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.
+The grammar applies only to the tool calls. A tool call can name only a listed tool, and its arguments take the shape of the parameter schema of that tool.
+ATLAS adds no grammar of its own. The endpoint also checks the form of each tool call (section 3).

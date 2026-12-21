@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/itigges22/atlas-proxy/internal/candidates"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/v3client"
@@ -26,6 +27,11 @@ const shellTool = "shell"
 // The service is the limit of the work: there is no deadline here, and the client ends the request when it leaves.
 func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandidate, error) {
 	if !run.Candidates {
+		return first, nil
+	}
+	if len(run.request.tools) > 0 && !toolsMatchProfile(run.request.tools, profiles.CandidateTools) {
+		run.Logger.Warn("profile_drift", "request_id", run.id)
+		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 		return first, nil
 	}
 	tools := verifier.Tools{Change: changeTools, Shell: shellTool, ClientRows: run.Sessions.ClientRows()}
@@ -146,6 +152,39 @@ func (run *formRun) relayService(number int) v3client.ProgressFn {
 			_ = run.progress(stage, number, detail)
 		}
 	}
+}
+
+// toolsMatchProfile reports whether declared includes every tool in expected and
+// each tool's parameters schema declares every expected property name.
+func toolsMatchProfile(declared []openai.Tool, expected map[string][]string) bool {
+	byName := make(map[string]json.RawMessage, len(declared))
+	for _, tool := range declared {
+		if tool.Type == "function" {
+			byName[tool.Function.Name] = tool.Function.Parameters
+		}
+	}
+	for name, args := range expected {
+		raw, ok := byName[name]
+		if !ok || !schemaHasProperties(raw, args) {
+			return false
+		}
+	}
+	return true
+}
+
+func schemaHasProperties(raw json.RawMessage, names []string) bool {
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &schema) != nil {
+		return false
+	}
+	for _, name := range names {
+		if _, ok := schema.Properties[name]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // changeCalls counts the calls that write or edit a file.

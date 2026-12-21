@@ -92,8 +92,8 @@ RUN git init /llama.cpp && \
 # 2. Research build only. The default build does nothing in this step.
 #    --build-arg HIDDEN_STATES_PATCH=1 applies expose-hidden-states.patch:
 #    /embedding then accepts `layers: [int]` and returns `hidden_states`
-#    for each layer. The `layer` option of
-#    /internal/lens/score-per-step needs it. The patch applies only at the
+#    for each layer. It is for research only: no service of release 4.0
+#    uses it. The patch applies only at the
 #    pin above. This image is not a release image.
 ARG HIDDEN_STATES_PATCH=0
 RUN if [ "$HIDDEN_STATES_PATCH" = "1" ]; then \

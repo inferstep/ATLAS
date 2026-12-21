@@ -30,7 +30,7 @@ publicly otherwise.
 | **Release signing key** leaked | Remove its line from `.github/allowed_signers` and ship that in a release. Remove the key from the GitHub account, and make a new one. Treat tags signed after the leak as suspect. |
 | **A maintainer account** compromised | The owner removes the account from the org and its teams, then reviews the org audit log (**Settings → Logs → Audit log**). Rotate everything that account could reach. |
 | **A malicious change** merged | Revert it on `dev` at once. If it reached a release, ship a patch release. |
-| **A bad model, Lens or ASA artifact** | Follow **Artifact revocation** in [SECURITY.md](../../.github/SECURITY.md). |
+| **A bad model or ASA artifact** | Follow **Artifact revocation** in [SECURITY.md](../../.github/SECURITY.md). |
 
 ## Fix
 

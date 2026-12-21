@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf 
 
 # Install Python deps before copying source so code edits do not invalidate
 # the tree-sitter layer during local image rebuilds. This service parses and
-# orchestrates; it never scores — all tensor work lives in geometric-lens,
+# orchestrates; it never scores and does no tensor work,
 # so no torch here (it shipped ~900 MB of it unimported until 2026-08-01).
 COPY services/v3-service/requirements-lock.txt /tmp/v3-requirements.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/v3-requirements.txt
@@ -60,7 +60,7 @@ RUN cd /app && python -c "import main, adapters, pipeline, contract"
 # Non-root application account created inside this image. The V3 service
 # writes only to /data/telemetry (stage telemetry, fail-soft) and HOME
 # (library caches) — everything else it does is proxied to
-# llama/lens — so /app stays root-owned + world-readable and the
+# llama-server — so /app stays root-owned + world-readable and the
 # app user needs no writable app directory. Bytecode caching is disabled
 # so Python never tries to write .pyc into the read-only /app.
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -111,7 +111,7 @@ jobs:
           # runner image. This job judges with the pinned binary alone.
           if ! "$RUNNER_TEMP/bin/actionlint" -shellcheck= -pyflakes= "${files[@]}"; then
             "$RUNNER_TEMP/bin/actionlint" -shellcheck= -pyflakes= \
-              -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}{{"\n"}}{{end}}' \
+              -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}\n{{end}}' \
               "${files[@]}" || true
             echo "::error::actionlint found a mistake in a workflow file. The lines above name the file, the line and what is wrong. Fix: correct the line it names."
             exit 1

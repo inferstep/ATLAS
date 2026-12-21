@@ -37,7 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 CODE_EXTENSIONS = (".go", ".py", ".ts", ".js", ".mjs", ".sh")
-PRODUCT_DIRS = ("services/proxy/", "clients/tui/", "atlas/", "services/v3-service/", "services/geometric-lens/",
+PRODUCT_DIRS = ("services/proxy/", "clients/tui/", "atlas/", "services/v3-service/",
                 "services/sandbox/", "services/inference/", "clients/extensions/vscode/src/")
 DOC_DIRS_ALLOWED = (".github/",)
 # Files that decide what a check accepts: workflows, settings, baselines,

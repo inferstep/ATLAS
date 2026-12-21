@@ -48,7 +48,6 @@ flag_management:
       paths:
         - atlas/
         - services/v3-service/
-        - services/geometric-lens/
         - services/sandbox/
         - scripts/
     - name: typescript

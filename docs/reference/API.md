@@ -168,7 +168,7 @@ The endpoint sends two event types: `stage_end` and `metric`. Release 3.x also s
 
 A logical stage finished. The endpoint sends records of the debug format, version 1. The payload has `record_type` `stage` or `request`, an `outcome` and a `span`, and no `success`. The outcomes `acquired` (the request got its session) and `complete` mean that the stage succeeded. Each other outcome, for example `client_gone`, `engine_unavailable`, `engine_rejected` or `engine_error`, means that it did not. The request outcome `unrepaired` means that the client got the first reply after a failed form check or loop check and no accepted repair. A reader treats an unknown outcome, a missing outcome or an unknown `record_type` as not successful, and ignores a `success` key in a record.
 
-Three stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. It also has this outcome when a failure of the candidate service moves the request from Level 2 to Level 1; the stage `candidates` then has the outcome `service_failed`. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage.
+Four stages of the endpoint report a fallback. By the rule above, a reader reads each of their outcomes as not successful. The stage `mask` has the outcome `overflow_masked`, `overflow_cut` or `overflow_unfitted` when a request does not fit the window. It has the outcome `count_failed` when masking cannot count the tokens. When the engine is unavailable during the count, masking sends no `mask` stage and no `level_down`. The engine then gets the request without masking, and the request ends as it does with masking off. A normal masking run sends no `mask` stage. The stage `level` has the outcome `level_down` when an internal error moves the request from Level 1 to Level 0. It also has this outcome when a failure of the candidate service moves the request from Level 2 to Level 1; the stage `candidates` then has the outcome `service_failed`. The stage `session_store` has the outcome `store_off` when the session store cannot save the request. A session store that is turned off sends no `session_store` stage. The stage `profile` has the outcome `profile_drift` when the candidate switch is on and the tools of a request do not match the client profile. The request then runs at Level 1, and the endpoint sends no `level_down` event.
 
 ```json
 {
@@ -322,7 +322,7 @@ V3 runs no code, and it sends no request to a sandbox. Its check of a candidate 
 
 V3 makes no self-tests: the `self_tests` stage sends no model call, and its record says `V3 runs no code`. V3 does not compare imports, does not run the agreement check and does not run `build_command`. When the request has a `build_command`, `verification_evidence` has an entry with the verifier `build_command` and the status `not_run`. The role check, the structural check and the check of interactive Python still apply, because they run no code. With `sandbox_selection` off, V3 makes no parse check of the generated candidates. The Refinement Loop uses the parse check as its check of each iteration.
 
-V3 does not call the Geometric Lens for a request with `first_reply` or `turn` ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a score: the `data` of the `selected` event has `index` only, and `winning_score` of the result is 0.0. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection.
+V3 scores no candidate ([ADR 0014](../adr/0014-the-lens-is-removed.md)). No candidate has a score: the `data` of the `selected` event has `index` only, and `winning_score` of the result is 0.0. The candidates that pass are ranked by their index, lowest first, so the same pool always gives the same selection.
 
 A request with `first_reply` or `turn` is a counted request. Three counts bound it, and no clock does, so a slow engine gets the same model calls as a fast engine. The run still stops when the caller closes the connection. `limits` is an optional object that sets the counts, for example `{"model_calls": 40, "candidates": 6, "repairs": 2}`. The example gives the start values. A key that the object does not have keeps its start value.
 
@@ -338,7 +338,7 @@ When no model call is left, the run ends with the best result that it has, and n
 
 **Response (SSE stream):**
 ```
-data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "base_tier": "standard", "gx_escalation": 0, "capped_from": "", "reason": "the first reply is hard"}}
+data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "reason": "the first reply is hard"}}
 data: {"stage": "plansearch", "detail": "Generating 2 plans...", "data": {"plans": 2}}
 data: {"stage": "sandbox_test", "detail": "Testing 3 candidates...", "data": {"candidates": 3}}
 data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420}}
@@ -378,7 +378,7 @@ The pipeline emits stages as it progresses. Not all stages appear in every run �
 
 ### POST /v3/plan
 
-Generates a step-by-step plan for a coding task using diverse LLM sampling and heuristic scoring. Used by the proxy's agent loop to seed each turn with explicit step guidance — see [ARCHITECTURE.md § Plan Mode of release 3.x](https://github.com/inferstep/ATLAS/blob/8c373d81416d8ac8f4f968f21427f9ee92496eb4/docs/reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) for the consumer side.
+Generates a step-by-step plan for a coding task using diverse LLM sampling and heuristic scoring. The endpoint does not call it. Release 3.x used it to seed each turn with explicit step guidance; see [ARCHITECTURE.md § Plan Mode of release 3.x](https://github.com/inferstep/ATLAS/blob/8c373d81416d8ac8f4f968f21427f9ee92496eb4/docs/reference/ARCHITECTURE.md#plan-mode-per-turn-pre-flight) for the consumer side.
 
 **Request:**
 ```json
@@ -610,15 +610,6 @@ It backs a write-blocking gate, so it is conservative by construction: every amb
 curl http://localhost:8070/health
 # {"status": "ok", "service": "v3-pipeline"}
 ```
-
----
-
-<a id="geometric-lens-port-8099"></a>
-## Geometric Lens (Removed from Installs)
-
-An install has three services (`llama-server`, `v3-service`, and `atlas-endpoint`).
-The Docker Compose and K3s installs do not deploy the Geometric Lens service ([#1146](https://github.com/inferstep/ATLAS/issues/1146), [ADR 0014](../adr/0014-the-lens-is-removed.md)).
-The `/internal/lens/*` routes are not part of a running install.
 
 ---
 
@@ -926,82 +917,10 @@ curl http://localhost:8080/v1/chat/completions \
 
 Raw completion endpoint (no chat template). Used internally by the benchmark runner.
 
-### POST /embedding
+### POST /embedding (not served)
 
-Generate embeddings for input text. Used by Geometric Lens for C(x)/G(x) scoring.
-
-#### Research build only: per-layer residual hidden states
-
-The default image builds stock llama.cpp and does not have this extension:
-it ignores `layers` and returns the standard response. The extension is in
-the research build only (`services/inference/Dockerfile.v31` with
-`--build-arg HIDDEN_STATES_PATCH=1`).
-
-In the research build, `/embedding` and `/embeddings` (the native paths — *not* `/v1/embeddings`)
-accept an optional `layers` parameter that returns the post-block residual
-stream at the requested transformer layers, in addition to the standard
-final-layer embedding. Available to the Geometric Lens's `score-per-step`
-when a request sets `layer`.
-
-**Request:**
-
-```json
-{
-  "content": "...",
-  "layers": [8, 16, 24]
-}
-```
-
-- `layers` (optional): array of transformer block indices. Each must be
-  in `[0, n_layer)`. Maximum 8 entries per request (memory bound).
-  Omit for back-compat (response shape is unchanged).
-- Rejected on `/v1/embeddings` — the OAI-compat path doesn't expose this
-  extension. Use `/embedding` or `/embeddings` instead.
-
-**Response (when `layers` is set):**
-
-```json
-[{
-  "index": 0,
-  "embedding": [...],
-  "hidden_states": {
-    "8":  "<base64 float32, row-major n_tokens × hidden_dim>",
-    "16": "...",
-    "24": "..."
-  },
-  "hidden_states_n_tokens": 84,
-  "hidden_states_dim":      4096,
-  "hidden_states_dtype":    "float32",
-  "hidden_states_encoding": "base64"
-}]
-```
-
-The base64-decoded buffer is float32 little-endian, row-major
-`[n_tokens][hidden_dim]`. A client decodes with
-`np.frombuffer(b64decode(s), dtype='<f4').reshape(n_tokens, hidden_dim)`.
-
-**Decode example (Python):**
-
-```python
-import base64, numpy as np, requests
-r = requests.post("http://llama-server:8080/embedding", json={
-    "content": "def fib(n): return n if n<2 else fib(n-1)+fib(n-2)",
-    "layers":  [8, 16, 24],
-}).json()[0]
-n, d = r["hidden_states_n_tokens"], r["hidden_states_dim"]
-hs = {int(k): np.frombuffer(base64.b64decode(v), dtype="<f4").reshape(n, d)
-      for k, v in r["hidden_states"].items()}
-# hs[16].shape == (n_tokens, 4096)
-```
-
-**Tap point:** post-block residual stream (`l_out-{N}` in llama.cpp's
-ggml graph). Same tensor name regardless of whether the block is
-attention-based or DeltaNet/SSM-based.
-
-**Wire format rationale:** base64 over JSON arrays. A single layer of
-84 tokens × 4096 dims is 1.31 MiB as raw float32 and 1.75 MiB as base64.
-A JSON array of the same floats is several times larger; base64 keeps it
-manageable.
+The engine serves no embeddings: no start script passes `--embeddings`, which the route needs ([#1754](https://github.com/inferstep/ATLAS/pull/1754)).
+No service of ATLAS calls the route.
 
 ### GET /health
 

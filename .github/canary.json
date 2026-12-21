@@ -79,23 +79,6 @@
       ]
     },
     {
-      "id": "pytest (geometric-lens/tests)",
-      "red": [
-        "pytest (geometric-lens/tests)"
-      ],
-      "what": "a failing test in services/geometric-lens/tests/test_canary_lens.py",
-      "shows": "canary: this test fails on purpose",
-      "action": "write",
-      "path": "services/geometric-lens/tests/test_canary_lens.py",
-      "lines": [
-        "\"\"\"Planted by scripts/canary.py for the canary pull request. Never merge it.\"\"\"",
-        "",
-        "",
-        "def test_canary_must_fail():",
-        "    assert 1 == 2, \"canary: this test fails on purpose\""
-      ]
-    },
-    {
       "id": "e2e acceptance (proxy + sandbox + fake llama)",
       "red": [
         "e2e acceptance (proxy + sandbox + fake llama)"
@@ -133,13 +116,24 @@
         "Import boundary"
       ],
       "what": "an import of a removed package of the 3.x agent loop in endpoint code",
-      "shows": "no required module provides package github.com/itigges22/atlas-proxy/internal/workspacefs",
+      "shows": "cmd/atlas-endpoint depends on github.com/itigges22/atlas-proxy/internal/workspacefs",
       "action": "write",
       "path": "services/proxy/internal/endpoint/canary_import.go",
       "lines": [
         "package endpoint",
         "",
         "import _ \"github.com/itigges22/atlas-proxy/internal/workspacefs\""
+      ]
+    },
+    {
+      "id": "Import boundary package",
+      "for": "Import boundary",
+      "what": "a package at the path of the deleted package internal/workspacefs, so that the import of `Import boundary` builds",
+      "action": "write",
+      "path": "services/proxy/internal/workspacefs/canary.go",
+      "lines": [
+        "// Package workspacefs is planted by scripts/canary.py for the canary pull request. Never merge it.",
+        "package workspacefs"
       ]
     },
     {
@@ -511,7 +505,6 @@
     "coverage upload": "It sends numbers to Codecov and judges nothing.",
     "coverage upload (extension)": "It sends numbers to Codecov and judges nothing. On the canary it is skipped: the job it needs, `lint + test + build`, is red.",
     "test results upload": "It sends numbers to Codecov and judges nothing.",
-    "PR build check (lens)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
     "PR build check (proxy)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
     "PR build check (sandbox)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",
     "PR build check (v3)": "A build that fails makes other jobs red for the wrong reason, so none is planted.",

@@ -1,6 +1,10 @@
 # ADR 0010: The embedding capacity limit is a typed boundary, not a score
 
-Status: accepted 2026-09
+Status: accepted 2026-09; retired 2026-12 — the lens, the only consumer of
+`/embedding`, was removed
+
+This decision no longer applies. [ADR 0014](0014-the-lens-is-removed.md) removed the lens, and the engine
+serves no embeddings ([#1754](https://github.com/inferstep/ATLAS/pull/1754)).
 
 ## Context
 llama-server processes an `/embedding` request in one physical batch

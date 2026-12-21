@@ -6,8 +6,7 @@
  },
  "functions": {
   "scripts/atlas-bootstrap.sh:ensure_repo_and_env": 114,
-  "scripts/install/verify-install.sh:main": 108,
-  "services/geometric-lens/geometric_lens/training.py:train_gx": 132
+  "scripts/install/verify-install.sh:main": 108
  },
  "files": {},
  "cognitive": {
@@ -33,7 +32,6 @@
   "scripts/setup/flow_review.py:main": 32,
   "scripts/setup/project.py:main": 31,
   "scripts/setup/project.py:sync_views": 17,
-  "services/geometric-lens/tests/test_outbound_identity.py:test_concurrent_threads_never_exchange_identities": 17,
   "tests/infrastructure/nightly/test_nightly_run.py:GitHub.take": 17,
   "tests/infrastructure/nightly/test_nightly_run.py:Night.did": 19,
   "tests/infrastructure/pipeline/test_atlas_bot.py:asked_by": 28,

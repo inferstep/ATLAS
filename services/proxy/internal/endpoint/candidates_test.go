@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/events"
 	"github.com/itigges22/atlas-proxy/internal/logsafe"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
@@ -1075,5 +1077,180 @@ func TestNoCandidateRequestLineWithTheSwitchOff(t *testing.T) {
 	}
 	if lines := serviceRequestLines(t, x.log.String()); len(lines) != 0 {
 		t.Errorf("got the lines %+v, want none", lines)
+	}
+}
+
+// mutateRecordedTools edits the tools field of recordedRequest(t, 4, stream) for profile drift tests.
+func mutateRecordedTools(t *testing.T, stream bool, edit func(raw string) string) []byte {
+	t.Helper()
+	var req map[string]json.RawMessage
+	if err := json.Unmarshal(recordedRequest(t, 4, stream), &req); err != nil {
+		t.Fatal(err)
+	}
+	if edit == nil {
+		delete(req, "tools")
+	} else {
+		req["tools"] = json.RawMessage(edit(string(req["tools"])))
+	}
+	return wireJSON(t, req)
+}
+
+func profileDriftLogLines(log, requestID string) []string {
+	var out []string
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, `"msg":"profile_drift"`) && strings.Contains(line, `"request_id":"`+requestID+`"`) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func checkNoDriftLeak(t *testing.T, name, text string) {
+	t.Helper()
+	for _, secret := range []string{"total.py", "Write total", "numbers", "save_file", "file_path", "bash"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("%s: drift output leaked %q:\n%s", name, secret, text)
+		}
+	}
+}
+
+func savedOpenRequest(t *testing.T, dataDir string) session.SavedRequest {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dataDir, "sessions", "*", "open-turn"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("open-turn files %v, %v; want one", paths, err)
+	}
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved session.SavedRequest
+	if err := json.Unmarshal(bytes.TrimSpace(raw), &saved); err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
+type profileDriftCase struct {
+	candidates      bool
+	editTools       func(string) string
+	replies         []openai.AssistantReply
+	finish          string
+	wantCalls       []openai.ToolCall
+	wantServiceReqs int
+	wantDrifts      int
+	hasRecord       bool
+}
+
+func checkProfileDriftResult(t *testing.T, name string, w *httptest.ResponseRecorder, stream bool,
+	sub chan wire.Envelope, log, dataDir string, serviceReqs int, tc profileDriftCase) {
+	t.Helper()
+	got := readClient(t, w.Body.String(), stream)
+	if w.Code != 200 || got.failure != "" || !sameCalls(t, got.message.ToolCalls, tc.wantCalls) {
+		t.Errorf("%s: client got %d %q %+v, want 200 %+v", name, w.Code, got.failure, got.message.ToolCalls, tc.wantCalls)
+	}
+	if serviceReqs != tc.wantServiceReqs {
+		t.Errorf("%s: V3 service got %d requests, want %d", name, serviceReqs, tc.wantServiceReqs)
+	}
+	all := drainEvents(t, sub)
+	drifts := stageEvents(all, "profile", "profile_drift")
+	downs := stageEvents(all, "level", "level_down")
+	if len(drifts) != tc.wantDrifts || len(downs) != 0 {
+		t.Errorf("%s: /events got %d profile_drift and %d level_down, want %d and 0", name, len(drifts), len(downs), tc.wantDrifts)
+	}
+	rawDrifts, _ := json.Marshal(drifts)
+	checkNoDriftLeak(t, name, string(rawDrifts))
+
+	logLines := profileDriftLogLines(log, w.Header().Get("X-Request-ID"))
+	if len(logLines) != tc.wantDrifts {
+		t.Errorf("%s: got %d profile_drift log lines, want %d:\n%s", name, len(logLines), tc.wantDrifts, log)
+	}
+	checkNoDriftLeak(t, name, strings.Join(logLines, ""))
+
+	if !tc.hasRecord {
+		return
+	}
+	rec := savedOpenRequest(t, dataDir)
+	recDrifts := stageEvents(rec.Events, "profile", "profile_drift")
+	recDowns := stageEvents(rec.Events, "level", "level_down")
+	if rec.Level != 1 || len(recDrifts) != tc.wantDrifts || len(recDowns) != 0 {
+		t.Errorf("%s: record got level %d, %d profile_drift, %d level_down, want 1, %d, 0",
+			name, rec.Level, len(recDrifts), len(recDowns), tc.wantDrifts)
+	}
+}
+
+func TestProfileDriftRunsTheRequestAtLevelOne(t *testing.T) {
+	saveWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_1", "save_file", map[string]string{"path": "total.py", "content": modelTotal})}}
+	badCall := saveWrite.ToolCalls[0]
+	badCall.Function.Arguments = strings.TrimSuffix(badCall.Function.Arguments, "}")
+	badSaveWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{badCall}}
+	filePathWrite := openai.AssistantReply{Role: "assistant", ToolCalls: []openai.ToolCall{
+		toolCall("call_1", "write", map[string]string{"file_path": "total.py", "content": modelTotal})}}
+	serviceWrite := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+
+	renameWrite := func(raw string) string { return strings.Replace(raw, `"name":"write"`, `"name":"save_file"`, 1) }
+	renameShell := func(raw string) string { return strings.Replace(raw, `"name":"shell"`, `"name":"bash"`, 1) }
+	dropWritePath := func(raw string) string {
+		// In 17.json, write is the last tool, so replacing from its name changes only write's schema.
+		idx := strings.Index(raw, `"name":"write"`)
+		return raw[:idx] + strings.ReplaceAll(raw[idx:], `"path"`, `"file_path"`)
+	}
+	keepTools := func(raw string) string { return raw }
+
+	cases := map[string]profileDriftCase{
+		"renamed write tool": {
+			candidates: true, editTools: renameWrite, replies: []openai.AssistantReply{saveWrite},
+			finish: "tool_calls", wantCalls: saveWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
+		},
+		"write tool without path": {
+			candidates: true, editTools: dropWritePath, replies: []openai.AssistantReply{filePathWrite},
+			finish: "tool_calls", wantCalls: filePathWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
+		},
+		"renamed shell tool with valid write": {
+			candidates: true, editTools: renameShell, replies: []openai.AssistantReply{modelWrite},
+			finish: "tool_calls", wantCalls: modelWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
+		},
+		"repaired reply on mismatched tools": {
+			candidates: true, editTools: renameWrite, replies: []openai.AssistantReply{badSaveWrite, saveWrite},
+			finish: "tool_calls", wantCalls: saveWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
+		},
+		"matching recorded request": {
+			candidates: true, editTools: keepTools, replies: []openai.AssistantReply{modelWrite},
+			finish: "tool_calls", wantCalls: serviceWrite, wantServiceReqs: 1, wantDrifts: 0, hasRecord: true,
+		},
+		"request with no tools": {
+			candidates: true, editTools: nil, replies: []openai.AssistantReply{finalAnswer},
+			finish: "stop", wantCalls: nil, wantServiceReqs: 0, wantDrifts: 0, hasRecord: false,
+		},
+		"candidate switch off": {
+			candidates: false, editTools: renameWrite, replies: []openai.AssistantReply{saveWrite},
+			finish: "tool_calls", wantCalls: saveWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 0, hasRecord: true,
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			eachWireFormat(t, func(t *testing.T, stream bool) {
+				service := newStandInService(t, newFile(serviceTotal))
+				dataDir := t.TempDir()
+				h := ChatCompletions{
+					FormChecks: true,
+					Candidates: tc.candidates,
+					V3URL:      service.url,
+					Sessions:   session.NewStore(session.Options{DataDir: dataDir}),
+				}
+				x := switchedRoute(t, h, func(n int, _ *http.Request) (*http.Response, error) {
+					reply := tc.replies[min(n-1, len(tc.replies)-1)]
+					return wireResponse(200, engineWire(t, reply, tc.finish, openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+				})
+				sub := events.Default.Subscribe()
+				defer events.Default.Unsubscribe(sub)
+
+				w := x.post(mutateRecordedTools(t, stream, tc.editTools))
+
+				checkProfileDriftResult(t, name, w, stream, sub, x.log.String(), dataDir, len(service.requests), tc)
+			})
+		})
 	}
 }

@@ -14,7 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = yaml.safe_load((ROOT / ".github" / "workflows" / "build-images.yml").read_text(encoding="utf-8"))
 JOBS = WORKFLOW["jobs"]
-SERVICES = ("proxy", "v3", "lens", "sandbox", "llama", "llama-vulkan")
+SERVICES = ("proxy", "v3", "sandbox", "llama", "llama-vulkan")
 DIGEST_OF_THE_PUSH = ("${{ steps.build-llama.outputs.digest || steps.build-vulkan.outputs.digest || "
                       "steps.build-small.outputs.digest }}")
 
@@ -66,12 +66,12 @@ EVERY_TAG_TO_ITS_DIGEST = {f"ghcr.io/inferstep/atlas-{svc}:latest": f"ghcr.io/in
     pytest.param("", (), 0, "", EVERY_TAG_TO_ITS_DIGEST,
                  id="with no digests given, each tag moves to the digest that its source tag points at"),
     pytest.param(lines_for("3.1.6"), (), 0, "", EVERY_TAG_TO_ITS_DIGEST,
-                 id="all six digests are as given"),
+                 id="all five digests are as given"),
     pytest.param(lines_for("3.1.6", llama_vulkan="sha256:" + "0" * 64), (), 1, "atlas-llama-vulkan:3.1.6 points at", {},
                  id="one digest is another"),
     pytest.param(lines_for("3.1.5"), (), 1, "atlas-proxy:3.1.6 points at", {},
                  id="the digests of another release"),
-    pytest.param(" ".join(lines_for("3.1.6").split()[:5]), (), 1, "gives 'nothing for this image'", {},
+    pytest.param(" ".join(lines_for("3.1.6").split()[:-1]), (), 1, "gives 'nothing for this image'", {},
                  id="one image has no line"),
     pytest.param(lines_for("3.1.6") + " ghcr.io/inferstep/atlas-proxy@sha256:" + "1" * 64, (), 1, "atlas-proxy:3.1.6 points at", {},
                  id="one image has two lines"),

@@ -24,6 +24,8 @@ def checkout(tmp_path):
     for path, content in files.items():
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(content, encoding="utf-8")
+    # An empty .git folder above the module, as a Codex sandbox makes in /tmp.
+    (tmp_path / ".git").mkdir()
     return tmp_path
 
 

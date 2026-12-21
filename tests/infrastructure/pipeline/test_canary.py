@@ -222,9 +222,10 @@ def test_no_check_is_listed_twice_and_every_entry_says_what_it_plants(manifest):
     listed = (names(manifest, "red") + list(manifest["not_covered"]) + list(manifest["other_checks"])
               + list(manifest["side_effects"]))
     assert len(listed) == len(set(listed))
+    ids = {plant["id"] for plant in manifest["plants"] if plant.get("red") or plant.get("reports")}
     for plant in manifest["plants"]:
         assert plant["what"].strip(), plant["id"]
-        assert plant.get("red") or plant.get("reports"), plant["id"]
+        assert plant.get("red") or plant.get("reports") or plant.get("for") in ids, plant["id"]
     assert all(reason.strip() for reason in [*manifest["not_covered"].values(), *manifest["other_checks"].values(),
                                              *manifest["side_effects"].values()])
 

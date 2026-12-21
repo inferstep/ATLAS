@@ -342,7 +342,7 @@ The prebuilt GHCR images need no local build. Build only when you need an archit
 
 To change the pin in the repository, change `LLAMA_CPP_REV` in the three Dockerfiles to the same SHA. The CI job `llama.cpp patches apply to pinned SHA` checks that they agree. Before the pull request merges, it must also pass the live client check with the real engine and model on the development server: see [gates.md § The live client check](../project/gates.md#the-live-client-check).
 
-**Research build (maintainers).** `services/inference/patches/expose-hidden-states.patch` adds per-layer hidden states to `/embedding`. Only the `layer` option of `/internal/lens/score-per-step` needs it. The default image does not have it. Build the research image for NVIDIA with:
+**Research build (maintainers).** `services/inference/patches/expose-hidden-states.patch` adds per-layer hidden states to `/embedding`, for research only. No service of release 4.0 uses it. The default image does not have it. Build the research image for NVIDIA with:
 
 ```bash
 docker build -f services/inference/Dockerfile.v31 --build-arg HIDDEN_STATES_PATCH=1 -t atlas-llama:research services/inference
@@ -442,7 +442,7 @@ ps aux | grep llama-server | grep -e '-ngl' -e 'n-gpu-layers'
 
 If using Docker, ensure the NVIDIA container runtime is configured (see GPU section above).
 
-**Expected performance:** throughput depends on the model, quantization and grammar mode.
+**Expected performance:** throughput depends on the model and the quantization.
 
 ### Model + KV cache don't fit on the GPU (startup fails, or generation is 5× slow)
 

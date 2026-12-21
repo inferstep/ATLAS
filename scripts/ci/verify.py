@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_GATES = ("compose", "compose-rocm", "compose-vulkan", "compose-cpu", "compose-macos")
 PROXY = "services/proxy/"
 INFRASTRUCTURE_SUITE = "tests/infrastructure"
+CONTRACTS_SUITE = "tests/contracts"
 
 # Which gates of scripts/ci/production-readiness.py cover which changed files.
 # The two under "always" take a fraction of a second and guard the tree as a whole.
@@ -39,10 +40,15 @@ GATES_BY_PATH = (
 SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test",)),)
 # The pytest suites that cover a source folder. Slow suites run with --full.
 SUITES_BY_PATH = (
-    ("atlas/", ("tests/atlas", "tests/contracts")),
+    ("atlas/", ("tests/atlas", CONTRACTS_SUITE)),
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
+    # The tests of both suites read the workflows, actions and settings under .github/.
+    (".github/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
+    # The tests of both suites read files under docs/ and deploy/.
+    ("docs/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
+    ("deploy/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     (PROXY, ("tests/e2e",)),
 )
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
@@ -71,7 +77,6 @@ FIXES = {
     ),
     "test-integrity": "Fix what tests/validate_tests.py reports about the test files.",
     "python-tests": "Run `python -m pytest <path> -x` for the first failure, then fix the code or the test.",
-    "python-tests-lens": "Run `python -m pytest services/geometric-lens/tests -x` for the first failure, then fix the code or the test.",
     "shellcheck": "Fix the line shellcheck names. Its code (SCnnnn) is explained at https://www.shellcheck.net/wiki/.",
     "workflow-yaml": "Fix the YAML at the line shown.",
     "dockerfile-sources": "A Dockerfile copies a path that is not there. Fix the COPY line or add the file.",
@@ -116,8 +121,8 @@ def changed_files(base: str) -> tuple[str, list[str]]:
     return merge_base, sorted(set(names))
 
 
-def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
-    """Gate names, pytest paths and whether the lens suite runs, for these files."""
+def select(changed: list[str], full: bool) -> tuple[list[str], list[str]]:
+    """Gate names and pytest paths for these files."""
     rules = GATES_BY_PATH + (SLOW_GATES_BY_PATH if full else ())
     gates = [name for covers, names in rules if any(map(covers, changed)) for name in names]
     suites = [suite for prefix, group in SUITES_BY_PATH if any(p.startswith(prefix) for p in changed)
@@ -131,8 +136,7 @@ def select(changed: list[str], full: bool) -> tuple[list[str], list[str], bool]:
         suites.append(SENDER_CONTRACT)
     if any(p == PLAN_DIR or p.startswith(PLAN_DIR + "/") for p in changed) and not PLAN_GUARD.startswith(tuple(suites)):
         suites.append(PLAN_GUARD)
-    lens = any(p.startswith("services/geometric-lens/") for p in changed)
-    return list(dict.fromkeys(gates)), list(dict.fromkeys(suites)), lens
+    return list(dict.fromkeys(gates)), list(dict.fromkeys(suites))
 
 
 def skipped_integration(changed: list[str]) -> list[str]:
@@ -210,13 +214,11 @@ def hadolint_notes(changed: list[str]) -> list[str]:
 
 def gates_to_run(pr, changed: list[str], full: bool) -> list:
     """The gate objects for this change, in the order they run."""
-    names, suites, lens = select(changed, full)
-    gates = pr._gates(suites or ("tests/contracts",))
+    names, suites = select(changed, full)
+    gates = pr._gates(suites or (CONTRACTS_SUITE,))
     run = [gates[name] for name in names]
     if suites:
         run.append(gates["python-tests"])
-    if lens:
-        run.append(gates["python-tests-lens"])
     pattern = changed_go_tests(changed)
     if pattern and "go-proxy-test" not in names:
         run.append(pr.Gate("go-proxy-changed-tests", ("go", "test", "-count=1", "-run", pattern, "./..."),

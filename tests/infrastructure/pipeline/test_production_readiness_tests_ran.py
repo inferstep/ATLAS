@@ -99,7 +99,7 @@ def test_the_go_test_gates_never_take_a_result_from_the_test_cache(gates_module,
 
 def test_every_test_gate_is_one_the_rule_reads(gates_module):
     gates = gates_module._with_coverage(gates_module._gates(("tests/atlas",)))
-    for name in ("go-proxy-test", "go-tui-test", "python-tests", "python-tests-lens"):
+    for name in ("go-proxy-test", "go-tui-test", "python-tests"):
         assert gates_module._ran_no_test(gates[name].command, ""), name
 
 

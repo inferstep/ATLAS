@@ -3,7 +3,7 @@
 
 <p align="center">
   <img src="../../assets/herodemo.gif" alt="ATLAS TUI 실행 모습"/><br/>
-  <sub><i>ATLAS TUI 라이브 데모(10배속). V3 파이프라인이 파일 생성을 처리하는 모습.</i></sub>
+  <sub><i>ATLAS TUI 라이브 데모(10배속).</i></sub>
 </p>
 
 <h1 align="center">A.T.L.A.S.</h1>
@@ -27,14 +27,14 @@
 
 ## 🌎 ATLAS란?
 
-**ATLAS는 프런티어급 추론과 검증을 콤팩트한 오픈 모델에 가져다주는 로컬 코딩 에이전트입니다.** 모델을 둘러싼 시스템(계획 수립, 후보 생성, 품질 스코어링, 수리)에 더 많은 지능을 배치하여, 더 작은 모델이 호스팅 API나 토큰당 과금 없이 본인 하드웨어만으로 실제 소프트웨어 작업을 해낼 수 있게 합니다.
+**ATLAS는 프런티어급 추론과 검증을 콤팩트한 오픈 모델에 가져다주는 코딩 클라이언트를 위한 로컬 엔드포인트입니다.** 모델을 둘러싼 시스템(계획 수립, 후보 생성, 품질 스코어링, 수리)에 더 많은 지능을 배치하여, 더 작은 모델이 호스팅 API나 토큰당 과금 없이 본인 하드웨어만으로 실제 소프트웨어 작업을 해낼 수 있게 합니다.
 
 ## 💡 왜 ATLAS인가?
 
 * **더 작은 모델에서 더 많은 것을 끌어냅니다.** ATLAS는 단일 생성에 의존하는 대신 모델 주위에 계획 수립, 후보 선택, 검증, 수리를 더합니다.
 * **받아들이기 전에 검증합니다.** 엔드포인트는 각 도구 호출의 형식을 클라이언트에 넘기기 전에 확인하고, 잘못된 호출의 수리를 시도합니다.
 * **연산을 필요한 곳에 씁니다.** 단순한 편집은 짧은 경로를 타고, 어려운 작업일수록 더 많은 후보·추론·검증을 받습니다.
-* **본인 모델을 돌립니다.** NVIDIA, AMD, Apple Silicon, Vulkan, CPU 지원 하드웨어에서 호환 GGUF 모델을 사용할 수 있습니다. 모델에는 렌즈 번들이 필요하며, 없는 모델은 `atlas lens build`로 만들 수 있습니다.
+* **본인 모델을 돌립니다.** NVIDIA, AMD, Apple Silicon, Vulkan, CPU 지원 하드웨어에서 호환 GGUF 모델을 사용할 수 있습니다.
 * **로컬에서 관리합니다.** ATLAS는 저장소나 프롬프트를 호스팅 모델 또는 ATLAS 운영 서비스에 의도적으로 업로드하지 않습니다. 엔드포인트는 명령을 실행하지 않습니다. 도구는 코딩 클라이언트가 사용자의 컴퓨터에서 실행합니다.
 * **스택 전체를 소유합니다.** ATLAS는 오픈 소스이며 셀프 호스팅됩니다. 호스팅 모델이나 타사 모델 제공업체 API 키는 필요하지 않으며, 로컬 설치별 서비스 토큰이 ATLAS 서비스 간 통신을 인증합니다.
 
@@ -78,19 +78,13 @@
 3. **[V3 파이프라인](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 단일 프롬프트를 검증된 후보로 바꾸는 멀티 페이즈 코드 생성. 엔드포인트는 `ATLAS_CANDIDATES=true`일 때만 V3를 호출합니다. 이때 V3는 코드를 실행하지 않고, 구문 분석 검사만으로 후보를 확인합니다.
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 제약 기반 구조화 계획
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 온도와 전략에 걸친 다양한 후보 생성
-   - [예산 티어](../../reference/ARCHITECTURE.md#pipeline-flow) - 할당기가 과제마다 계산 티어를 고릅니다. 티어는 생성할 후보 수와 후보마다의 프롬프트·토큰 예산을 정합니다
+   - [예산 티어](../../reference/ARCHITECTURE.md#pipeline-flow) - 티어는 후보마다의 프롬프트·토큰 예산을 정합니다
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사의 오류 출력을 바탕으로 실패한 후보를 수리
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 검사와 수정의 반복
 
-4. **[Geometric Lens](../../reference/ARCHITECTURE.md#5-geometric-lens)** - 모델 자체 임베딩 위에서 동작하는 에너지 기반 스코어링. 외부 오라클 불필요. (["Geometric Lens"란?](../../reference/ARCHITECTURE.md#why-geometric-lens))
-   - [C(x) Cost Field](../../reference/ARCHITECTURE.md#scoring-models) - 후보 품질을 스코어링하는 모델 hidden-dim→512→128→1 MLP
-   - [G(x) Quality Prediction](../../reference/ARCHITECTURE.md#scoring-models) - 생성할 후보 수를 정하는 데 쓰이는 XGBoost 앙상블. 후보 선택 자체는 가장 낮은 C(x)로 합니다
-   - [단계별 스코어링](../../reference/API.md#geometric-lens-port-8099) - 쓰기의 토큰별 C(x)/G(x) 스코어링. 모델별 임계값은 모델 번들이 보정된 경우에만 개입을 이끕니다
-
-5. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
+4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 소비자용 GPU 한 장에서의 로컬 LLM 추론.
    - GPU 가속 양자화 추론(Q6_K / Q4_K_M) - NVIDIA CUDA, AMD ROCm, Apple Metal(macOS 하이브리드), Vulkan; Intel SYCL은 로드맵에 있음
    - 토큰 수준의 문법 제약 디코딩
-   - 셀프 임베딩 — lens에 별도 모델이 필요 없음
 
 전체 문서(설정, 아키텍처, 구성, 문제 해결, 그리고 각 구성요소의 [연구 배경](../../reference/SOURCES.md))는 [docs/](../../) 디렉토리에 있습니다.
 
@@ -115,7 +109,7 @@ less atlas-bootstrap.sh
 bash atlas-bootstrap.sh
 ```
 
-스크립트는 배포판(Ubuntu, Debian, RHEL, Fedora, Rocky, Alma)과 GPU 벤더(NVIDIA → nvidia-container-toolkit; AMD → ROCm 디바이스 패스스루)를 감지해 적절한 런타임을 설치하고, 모델 가중치를 다운로드하며, ASA 스티어링 벡터를 빌드하고 스택을 기동합니다. 소요 시간은 10~30분 정도이며, 모델 다운로드가 병목입니다.
+스크립트는 배포판(Ubuntu, Debian, RHEL, Fedora, Rocky, Alma)과 GPU 벤더(NVIDIA → nvidia-container-toolkit; AMD → ROCm 디바이스 패스스루)를 감지해 적절한 런타임을 설치하고, 모델 가중치를 다운로드하고 스택을 기동합니다. 소요 시간은 10~30분 정도이며, 모델 다운로드가 병목입니다.
 
 완료 후 `atlas`를 실행하세요. 엔드포인트 상태와 명령 목록을 출력합니다.
 
@@ -136,7 +130,6 @@ Apple Silicon은 macOS 하이브리드 Metal 경로(추론은 네이티브 llama
 
 - **Linux Docker 스택과 네이티브 macOS 경로.** NVIDIA(지원(Supported)), AMD ROCm(커뮤니티 검증(Community-tested)), Vulkan(프리뷰(Preview)) Docker 경로가 현재 존재합니다. Apple Silicon(지원)은 네이티브 macOS 하이브리드 Metal 경로([#32](https://github.com/inferstep/ATLAS/issues/32))로 동작합니다. Intel Arc / SYCL은 로드맵(Roadmap)입니다. 수준 정의: [SUPPORT_MATRIX.md](../../guides/SUPPORT_MATRIX.md).
 - **ATLAS에는 현재 벤치마크 결과가 없습니다.** V3.0 LiveCodeBench 수치는 철회되었고([CHANGELOG](../../../CHANGELOG.md#withdrawn-the-v30-livecodebench-result-746) 참조), 현재 릴리스의 능력·신뢰성 수치는 아직 측정되지 않았습니다. 수치는 보류 과제로 재측정한 뒤에만 공개하며, 모델별 결과는 [#28](https://github.com/inferstep/ATLAS/issues/28)에서 추적합니다.
-- **렌즈의 신호는 아직 입증되지 않았습니다.** 기준 모델에서는 점수를 내지만 보정되지 않은 상태이므로 개입은 중립입니다. 3.1.6에서는 쓸 만한 신호를 주지 못했고, `dev`에서는 아직 측정하지 않았습니다 ([#281](https://github.com/inferstep/ATLAS/issues/281)).
 - **복잡한 기능 추가는 일관성이 떨어질 수 있습니다.** 콤팩트 모델은 코드를 쓰기 전에 낯선 코드베이스 탐색으로 에이전트 턴을 소비하기도 합니다.
 - **문법 제약 디코딩은 제약 없는 디코딩보다 느립니다.**
 

@@ -38,7 +38,6 @@ marks *audience* rather than maturity and composes with a level:
 |---|---|---|
 | V3 generate, plan, and health | Internal | `atlas-endpoint` calls `/v3/generate` when `ATLAS_CANDIDATES` is on |
 | V3 structural edit, symbol index, and complexity endpoints | Experimental (Internal) | Tree-sitter availability determines capability |
-| Geometric Lens `/health`, `/ready` and `/internal/*` endpoints | Internal | Every lens route is internal to the stack; the proxy and v3-service are the only callers |
 | llama-server inference, completion, embedding, and health | Internal (upstream llama.cpp contract, qualified against the pinned revision) | — |
 
 A feature is Supported once it has been validated on representative hardware
@@ -95,7 +94,7 @@ results. CI runs the same named gates after installing their dependencies.
 | Hermetic | Unit, static, race, and configuration checks | No GPU, model, or running services |
 | Local integration | HTTP, SSE, cancellation, and process lifecycle | Locally built binaries; no model where possible |
 | Container integration | Compose networking, health, filesystem mounts, and sandbox behavior | Docker |
-| Hardware integration | Real inference, embeddings, Lens compatibility, and accelerator behavior | Supported accelerator and registry model |
+| Hardware integration | Real inference and accelerator behavior | Supported accelerator and registry model |
 | Release qualification | Clean install plus all applicable levels and artifact checks | Declared release hardware matrix |
 
 Hardware-dependent checks must name the model and accelerator used. For the
@@ -527,11 +526,13 @@ without approval. Each promotion leaves a timestamped deployment record.
 for the approval, the digests and the attestations.
 
 **Before the 4.0.0 candidate.** The live rules of `staging` and `main`
-may still require `pytest (tests/v3)` and `pytest (tests/cli)`. These are
-the names that the test jobs had before their folders were renamed on
-`dev`. A `dev` commit reports `pytest (tests/v3-service)` and
-`pytest (tests/atlas)` instead. With the old names, step 2 stops, because
-the release step finds no green check under them.
+may still require `pytest (tests/v3)`, `pytest (tests/cli)` and
+`pytest (geometric-lens/tests)`. The first two are the names that those
+test jobs had before their folders were renamed on `dev`, and the third
+was removed with the lens service. A `dev` commit reports
+`pytest (tests/v3-service)` and `pytest (tests/atlas)` instead. With the
+old names, step 2 stops, because the release step finds no green check
+under them.
 `scripts/setup/rulesets.sh` on `dev` already writes the new names for all
 three branches. The release owner applies it before step 2. First, from a
 checkout of `dev`, run `scripts/setup/rulesets.sh --dry-run`. Make sure
@@ -584,19 +585,19 @@ say that 10 of 10 are the same as the live rulesets.
 5. **Tag.** Check out `main`, cut and push the signed `vX.Y.Z` tag, then
    approve the tag build's `production` deployment the same way. This
    publishes `:X.Y.Z`, `:vX.Y.Z` and `:X.Y`, and `verify-tags` checks the
-   signature. Then check the attestation of each of the six images of the
+   signature. Then check the attestation of each of the five images of the
    new version tag:
 
    ```bash
    failed=""
-   for svc in proxy v3 lens sandbox llama llama-vulkan; do
+   for svc in proxy v3 sandbox llama llama-vulkan; do
      gh attestation verify "oci://ghcr.io/inferstep/atlas-${svc}:X.Y.Z" --repo inferstep/ATLAS ||
        failed="$failed atlas-$svc"
    done
    if [ -n "$failed" ]; then echo "Attestation check failed for:$failed"; false; fi
    ```
 
-   The commands check all six images, then name each image that failed.
+   The commands check all five images, then name each image that failed.
    A failed check stops the release before step 6, the announcement. Find
    the cause first ([Build attestation](#build-attestation)).
 6. **Announce** the release (GitHub release, Discussions Announcements).

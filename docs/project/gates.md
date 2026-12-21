@@ -101,12 +101,12 @@ job on this list that does not start gives no red:
 
 ## Checks on a pull request
 
-### Required (35)
+### Required (34)
 
 | Check | What it does |
 |---|---|
 | `go test (proxy)`, `go test (tui)` | The Go suites, with the race detector. A gate that ran no test fails, and so does one that took a result from Go's test cache. The jobs keep a module and build cache; a run in the merge queue takes no part in it |
-| `pytest (tests/v3-service)`, `pytest (tests/atlas)`, `pytest (tests/contracts)`, `pytest (tests/infrastructure)`, `pytest (geometric-lens/tests)` | The Python suites |
+| `pytest (tests/v3-service)`, `pytest (tests/atlas)`, `pytest (tests/contracts)`, `pytest (tests/infrastructure)` | The Python suites |
 | `e2e acceptance (proxy + sandbox + fake llama)` | The real proxy and sandbox against a stand-in model server |
 | `ruff (python lint)`, `shellcheck`, `yamllint (workflows)` | Lint for Python, shell and workflow files |
 | `docker compose config` | Every compose file and overlay parses |
@@ -141,7 +141,7 @@ job on this list that does not start gives no red:
 | `sonar scan`, `SonarCloud Code Analysis` | The SonarQube Cloud analysis, and Sonar's verdict on the new code | Report only, by the maintainers' decision of 2026-10-06. |
 | `canary check (reads only)` | Once a week, and on a pull request that changes its workflow file or `scripts/canary.py`: the checks of the canary pull request against the list. It only reads. See "The canary" | It runs once a week, and on a pull request only when its own files change. |
 | `weekly cleanup (make the text)` | Once a week, and on a pull request that changes its workflow file or `scripts/weekly_cleanup.py`: what the fixers would change, as a text on the page of the run. It changes nothing. See "The weekly cleanup" | The same: once a week, and when its own files change. |
-| `client smoke (pinned)`, `client smoke (newest)` | Each night, and on a pull request that changes its own files: one task with the real client through the chat handler, and the drift watch. See "The client smoke test" | It runs each night, and on a pull request only when its own files change. A new client release can change the request with no change in this repository. |
+| `client smoke (pinned)`, `client smoke (newest)` | After each push to `dev`, each night when `main` has the file, and on a pull request that changes its own files: one task with the real client through the chat handler, and the drift watch. See "The client smoke test" | It runs after each push to `dev`, each night when `main` has the file, and on a pull request only when its own files change. A new client release can change the request with no change in this repository. |
 | `dev results lookup (sends nothing)` | On a pull request that changes the `dev results` workflow, the upload actions or the lookup script: the lookup and the download for the newest commit of `dev` that came through the merge queue. It sends nothing | It starts only when its own files change. |
 | `coverage upload`, `coverage upload (extension)`, `codecov/patch`, `codecov/project` | Coverage reports sent to Codecov, and Codecov's two statuses. `coverage upload` and `test results upload` have the head commit of a pull request in their workspace, because Codecov files a report under that commit. They take the upload action from a second checkout, the commit that the workflow file comes from, in the folder `workflow-commit`: a branch that left `dev` before an action was added does not have it. A test holds this for every job that uses an action of this repository | They send numbers to Codecov; a refused upload says nothing about the change, and Codecov's statuses show numbers and fail nothing. |
 | `test results upload`, `test results upload (extension)` | The result of each test sent to Codecov, also when a test job failed. A refused upload turns only this job red. When a job stopped before its tests ran there is no file of results; the upload job then says so and is not red for it | The same: a report to Codecov; a refused upload turns only this job red. |
@@ -199,8 +199,7 @@ It cannot judge these, and says so when it meets one:
   code the fix adds, no test of the package builds on the base. Each changed
   test file is then tried alone (up to six); a file that still does not
   build reads "needs the fix's code" for all its tests.
-- A TypeScript or JavaScript test file, and a test under `services/geometric-lens/`,
-  whose packages the job does not install.
+- A TypeScript or JavaScript test file.
 - A test that is skipped where the job runs, and a run that does not end in
   its time limit.
 - A fix whose guard is a changed recording or data file and no test
@@ -215,14 +214,14 @@ It cannot judge these, and says so when it meets one:
 | Go vulnerabilities | `.github/workflows/govulncheck.yml` | govulncheck v1.9.0, built with `go install` at that version, on the Go of the test jobs (a test holds the two the same). A finding the code calls fails the job |
 | Go lint | `.golangci.yml` | errcheck, nilerr, unused, gocognit (15), forbidigo for `os.Getenv`, nolintlint. Judges new code only; the size check holds the complexity of the old functions |
 | Extension lint | `clients/extensions/vscode/eslint.config.mjs` | For the TypeScript in `src` and `test` and the JavaScript in `media`: 100 lines per function, 15 decision points per function, where a switch counts once, and cognitive complexity 15 per function (eslint-plugin-sonarjs 4.2.2). The line limit does not cover `test`. A file that holds a larger function is listed with that function's size, and the limit holds for the whole file. A listed number may go down and may not go up |
-| Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `geometric-lens`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
+| Coverage | `pyproject.toml` (`[tool.coverage.run]`), `scripts/ci/production-readiness.py` | Go statement coverage per module; Python line coverage over `atlas`, `v3-service`, `sandbox`, `scripts`; TypeScript line coverage of the extension |
 | Codecov | `.github/codecov.yml`; default branch set to `dev` on Codecov | No comment on pull requests, no notes on diff lines. Two statuses that show numbers and always pass. One flag per report (`go-proxy`, `go-tui`, `python`, `typescript`); a flag that a commit does not upload keeps its parent's result. The result of each test goes there too, under the same four flags: the Go and pytest gates and the extension's tests write JUnit files in CI. The report is the "Tests" tab of the repository on Codecov (https://app.codecov.io/gh/inferstep/ATLAS/tests); it names failed tests and tests that pass only sometimes, and it blocks nothing |
 | SonarQube Cloud | `sonar-project.properties`, `.github/workflows/sonar.yml`; rule sets and gate on SonarQube Cloud | Analysis runs from CI on `dev`, `main` and pull requests. Test code is named as test code. Coverage is left out. Rule sets: "Sonar way comprehensive", with `pythonsecurity:S8705` and `pythonsecurity:S8707` off for Python (488 of 490 rules active) and `githubactions:S8545` and `githubactions:S8541` off for workflows (32 of 34); each raised mostly false alarms on this repository's own scripts and workflows. `pythonsecurity:S8707` reported 71 findings, all in the `atlas` command-line tool, in `scripts/` and in one calibration tool, where the path comes from the person who runs the command. `docker:S8431` is ignored on Dockerfiles, in `sonar-project.properties`: a Dockerfile that pins a base image by both tag and digest does so on purpose. `text:S8565` is ignored on `pyproject.toml`, in the same file: the command-line tool has no base dependencies, the `train` extra keeps lower bounds on purpose, and CI installs from the hashed locks in `.github/requirements/`. `pythonsecurity:S6350` and `pythonsecurity:S6549` are ignored on `services/sandbox/executor_server.py`, in the same file: the sandbox runs the caller's command by design, and a caller that can run any command can also read any path that the cwd check could reveal. `python:S1192` is ignored on `scripts/research/client_fact_rules.py`, because the script is frozen: an edit would change its published checksum (see the [Freeze section](../reports/4.0/client-fact-rules.md#freeze)). `python:S1192` and `python:S5754` are ignored on `scripts/research/reasoning_loop_fit.py` for the same reason (see the [Fit run section](../reports/4.0/reasoning-loop-check-fit.md#fit-run)). The duplication check skips `scripts/research/second_change_candidates.py` for the same reason: three of its functions are near copies of functions in the frozen `scripts/research/first_change_candidates.py` (see the [Start condition section](../reports/4.0/second-change-candidates-results.md#start-condition)). |
 | SonarQube Cloud, gate | on SonarQube Cloud | The built-in "Sonar way" gate, on new code: reliability, security and maintainability rating A, duplicated lines at most 3%, security hotspots reviewed 100%. Its coverage condition has nothing to judge, because coverage is left out of the analysis. The gate reports and is not a required check |
 | CodeScene | on CodeScene | Analyses `dev` |
 | Dockerfile lint | `.github/workflows/hadolint.yml`, `scripts/ci/dockerfile_lint.py` | hadolint v2.15.1, its release binary held against the checksum the workflow records. Dependabot does not update this version; a maintainer moves it. Every rule is on. The findings in a Dockerfile a change touches are annotations; all counts are in the job summary |
-| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `lens.in`, `lens.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The lens job installs the lens image's own hashed lock, `services/geometric-lens/requirements-lock.txt`, on the image's Python. The `tests/atlas` job also installs a second lock, `lens.txt` (the CPU-only torch, the lens packages, and huggingface_hub for the CLI's publish commands, made by the same script with uv for the Linux runners), and a contract test holds it to `services/geometric-lens/requirements.txt`. The extension's job runs `npm ci --ignore-scripts`. |
-| Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans six published images: proxy, v3, lens, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
+| Hashed installs | `.github/requirements/ci.in`, `ci.txt`, `scripts/ci/ci-lock.sh` | The pytest jobs, the lint jobs and the e2e job install from one lock that has a hash for every file, with `pip install --require-hashes`: pip refuses a file whose hash is not in the lock. The lock holds the tools and the packages of the product that the tests need. It is made by pip-compile under Python 3.12, and its header says so; Dependabot reads the header and makes the lock again the same way. Thirteen pins of `ci.in` are copies of pins in `services/sandbox/requirements-runtime.txt`, `services/sandbox/requirements-verify.txt` and `services/v3-service/requirements.txt`; a contract test holds each copy the same as its product file, and every line of `ci.in` against the lock. The extension's job runs `npm ci --ignore-scripts`. |
+| Image scan | `.github/workflows/container-scan.yml` | Trivy scans images weekly and by hand. It scans five published images: proxy, v3, sandbox, llama (CUDA) and llama-vulkan, each with `dev` and the newest release tag. The job also builds and scans the ROCm image for AMD graphics processors without publishing it. A CRITICAL finding that has a fix turns the run red and opens or updates one issue. HIGH findings that have a fix appear in the scan log |
 | Integrity check | `scripts/ci/integrity_check.py` | Suppression markers are read by kind of file: Go, Python, TypeScript and JavaScript, shell, workflow files, Dockerfiles. In a workflow file `continue-on-error: true` and `persist-credentials: true` are named. The script holds the lists of files that need a maintainer's approval: the files that decide what a check accepts, and the scripts a workflow runs with a credential that can write. A skip with its reason asks for approval; a size baseline that only goes down and a test renamed in place are listed for information. The forms by which a test stops running are one table for each runner (pytest, unittest, Go, vitest). A form that stops more than one test says how far it reaches: the class, the group, the file, every other test of the file, whole test files, or the number of uses of a skip marker that has a name of its own. Such a name is one that the file sets at its top level or takes from a module by an import; a reason that is given by a name is shown as the text of that name |
 
 ## Baselines on `dev`
@@ -571,9 +570,9 @@ in one place.
 
 ## Docker Hub and the checks
 
-16 jobs build or run an image of Docker Hub.
+15 jobs build or run an image of Docker Hub.
 They are the six install jobs, `sandbox tests (containerized)`,
-`Pipeline connections`, the seven
+`Pipeline connections`, the six
 `PR build check` jobs, and `rocm` in `container-scan.yml`. When Docker Hub refuses a pull for its limit, or its
 token service does not answer, such a job is red and the change is not at
 fault. Five of them are required checks, so that red also takes a pull
@@ -1003,6 +1002,10 @@ and red for its own violation.
 - The list is `.github/canary.json`: each violation, the checks it must turn
   red, and the text that the log of each such check shows when it is red for
   that violation (`shows`).
+- An entry with no check of its own uses `for` to name the entry it supports.
+  For example, the Import boundary violation imports a package that a second
+  entry creates. The Name guard skips `.github/canary.json` when it searches
+  for retired names because that entry gives the path of a deleted package.
 - A check that is red for another cause shows nothing: a network fault makes
   a job red too. So the color is not enough. The script reads the log of each
   red check and looks for the text.
@@ -1109,7 +1112,7 @@ Checks with no violation, and why:
 | `codecov/patch` | The service's own check of the coverage of the change. It is not there when no coverage report was sent, as on the canary |
 | `dependency review` | It turns red only for a dependency with a published advisory, and none is planted |
 | `K3s and Helm from the pins` | No canary fault changes `scripts/install/install.sh`. Each run checks that a wrong checksum stops the K3s installer. |
-| the six `PR build check` jobs (`lens`, `proxy`, `sandbox`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
+| the five `PR build check` jobs (`proxy`, `sandbox`, `v3`, `llama`, `llama-rocm`) | A build that fails makes other jobs red for the wrong reason, so none is planted. On the canary `llama` and `llama-rocm` build, because the plant of `llama.cpp patches apply to pinned SHA` changes a file in `services/inference/` |
 | `integrity check` | It reports and does not fail |
 | `checks ran` | Its violation is a job that had to run and reported nothing. A plant for that takes a job out of the run, and then the red of that job is missing on the canary. It passes there, with a note: `coverage upload (extension)` is skipped behind the failed job `lint + test + build` |
 | `coverage upload`, `coverage upload (extension)`, `test results upload`, `test results upload (extension)` | They send numbers to Codecov and judge nothing. On the canary the extension's coverage upload is skipped, because the job it needs is red, and the extension's results upload has nothing to send and says so |
@@ -1131,8 +1134,10 @@ build is over.
 
 ## The client smoke test
 
-The workflow `client smoke` runs `scripts/client_smoke.py` each night at 04:43
-UTC. It runs one task with the real OpenCode client, two times: with the
+The workflow `client smoke` runs `scripts/client_smoke.py` after each push
+to `dev`, each night at 04:43 UTC when `main` has the file, and on a pull
+request that changes its own files. It runs one task with the real OpenCode
+client, two times: with the
 pinned release of `scripts/eval/phase0-client` and with the newest release of
 the npm registry. Each run records the release that it installed.
 
@@ -1150,6 +1155,10 @@ the npm registry. Each run records the release that it installed.
   tool names with `tests/conformance/opencode/smoke-profile.json`. Only the
   text of the system message after its first paragraph is not compared: it
   holds the date and the folder of the run.
+- The client keeps its default permissions, so its request lists every tool.
+  The engine asks only for the read tool.
+  `tests/conformance/opencode/smoke-profile.json` maps each tool of the pinned
+  release to its class.
 - A difference opens one issue that names the release and the expected and
   observed tool names. Each 401 reply to the client opens its own issue,
   under #212. An open issue with the same title is not opened again.
@@ -1167,8 +1176,9 @@ To run it on a checkout, with Go and Node.js:
 `python3 scripts/client_smoke.py run --release pinned --out <folder>`.
 
 GitHub starts a scheduled run from the workflow file of the default branch
-only, so the nightly run starts when `main` has the file. That copy is only
-the starter: both jobs check out `dev` and run the script of `dev`.
+only. Until `main` has the file, a push to `dev` starts the run. The
+schedule starts when `main` has the file. That copy is only the starter:
+both jobs check out `dev` and run the script of `dev`.
 
 ### The live client check
 
@@ -1407,7 +1417,7 @@ The [November 2 run](https://github.com/inferstep/ATLAS/actions/runs/41433225661
 failed at `go vet` for that module with this version mismatch.
 The issue job did not run.
 
-The nightly `client smoke` workflow, `.github/workflows/client-smoke.yml`, has the same risk and the same procedure.
+The nightly `client smoke` workflow, `.github/workflows/client-smoke.yml`, has the same risk and the same procedure only when `main` has its file.
 
 The November 8 procedure gave this instruction before the Go update on `dev`.
 

@@ -498,7 +498,7 @@ The checks are the host checks (Docker, Compose, CPU architecture, GPU) and then
 
 If `ATLAS_CANDIDATES` has an invalid value, the doctor records a failing `candidates_config` check and checks only the base containers.
 
-The checks do not include the checks of parts that the endpoint does not use, such as the Lens weights.
+The checks do not include the checks of parts that the endpoint does not use.
 They send no chat request. To test a chat, run `atlas doctor --live`.
 
 When `endpoint_key` fails, the message gives the fix:

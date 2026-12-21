@@ -514,7 +514,7 @@ that it will remove, with its path.
 
 Run the engine and the endpoint as local processes without containers. Useful for development or systems where Docker isn't available.
 
-This walk-through starts only llama-server and atlas-endpoint. The candidates of the V3 service are off by default, and the endpoint does not use the Geometric Lens, so the walk-through does not start them. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
+This walk-through starts only llama-server and atlas-endpoint. The candidates of the V3 service are off by default, so the walk-through does not start the V3 service. ATLAS runs no code of the model: the coding client runs its tools in its own workspace.
 
 ### Additional Prerequisites
 
@@ -619,7 +619,7 @@ The installer will:
 8. Deploy to the `atlas` namespace
 9. Wait for all services to be healthy
 
-The installer also deletes the Deployments and Services of the 3.x services and the old lens service that an earlier install made, so that the endpoint can take the node port `30080`.
+The installer also deletes the Deployments and Services of the removed 3.x services that an earlier install made, so that the endpoint can take the node port `30080`.
 
 At the end, the installer prints the base URL of the endpoint and the command that prints the client key. Give both to your coding client:
 
@@ -932,7 +932,7 @@ against one model to a host running a different base model).
 | `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | Set to `1` to apply a vector even when its `.model` sidecar marker is missing or doesn't match the selected model. Only for vectors you built yourself and know match. |
 
 For the scripts that make the contrast pairs and the prompt files, see
-[`services/geometric-lens/asa_calibration/README.md`](../../services/geometric-lens/asa_calibration/README.md).
+[`scripts/research/steering/README.md`](../../scripts/research/steering/README.md).
 
 ---
 

@@ -27,7 +27,7 @@ The listed private-value filters mask credential-shaped values (assignments with
 The pattern spec is pinned by a synthetic fixture corpus (`tests/fixtures/private_value_fixtures.json`) that every implementation must pass:
 
 - Go: `filterPrivateValues` in `services/proxy/internal/logsafe/filter.go`.
-- Python: four byte-identical copies checked by `tests/contracts/test_private_value_filtering.py`, including `atlas/redact.py`, `services/v3-service/private_values.py`, and `services/geometric-lens/geometric_lens/private_values.py`.
+- Python: three byte-identical copies checked by `tests/contracts/test_private_value_filtering.py`: `atlas/redact.py`, `services/v3-service/private_values.py`, and `services/sandbox/private_values.py`.
 
 Filtering is a backstop for accidents, not a guarantee against adversarial encoding.
 
@@ -64,7 +64,7 @@ Security fixes are released for the current release (N) and backported to N−1 
 
 ## Artifact revocation
 
-If a published model, Lens, or ASA artifact turns out to be bad (malware, corruption, wrong calibration, license problem):
+If a published model or ASA artifact turns out to be bad (malware, corruption, wrong calibration, license problem):
 
 1. The artifact is removed or replaced at its HF location.
 2. The registry's pinned SHA-256 for it is updated or the entry's status is downgraded in a patch release — installers verify hashes, so already-published pins stop matching the bad artifact and refuse to install it.

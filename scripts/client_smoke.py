@@ -62,8 +62,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts" / "eval"))
-from suite import SuiteError, load_suite
 
 PROXY = ROOT / "services" / "proxy"
 PIN = ROOT / "scripts" / "eval" / "phase0-client"
@@ -73,7 +71,8 @@ PROFILE = ROOT / "tests" / "conformance" / "opencode" / "smoke-profile.json"
 # The task and the client settings of the recording of the pinned release (its README has the capture).
 PROMPT = "Read color.txt and shape.txt. Tell me the color and shape."
 READ_ARGUMENTS = '{"path":"color.txt"}'
-CONFIG = {"model": "fixture/toy", "permission": {"*": "deny", "read": "allow"}}
+# No permission setting: the request then lists every tool, as a user's request does, and the scripted engine asks only for the read tool.
+CONFIG = {"model": "fixture/toy"}
 LIMITS = {"context": 32768, "output": 1024}
 # The refusal of a request without the key tells the user how to get the key.
 KEY_HINT = "atlas key"
@@ -152,9 +151,7 @@ def pinned_version() -> str:
 
 
 def recording(version: str) -> Path:
-    return (
-        ROOT / "tests" / "conformance" / "opencode" / f"{version}-two-tasks" / "01.json"
-    )
+    return ROOT / "tests" / "conformance" / "opencode" / f"{version}-smoke.json"
 
 
 def install(release: str, folder: Path) -> str:
@@ -737,12 +734,22 @@ def read_strata(path: Path) -> dict:
     return strata
 
 
-def suite_problems(suite_dir: Path, tasks: dict) -> list:
-    """The refusals that the suite gives: a task that is not in it, or a task of another stratum."""
+def load_suite(suite_dir: Path) -> list:
+    """Load the suite from scripts/eval/suite.py, which only the live command needs."""
+    eval_dir = str(ROOT / "scripts" / "eval")
+    if eval_dir not in sys.path:
+        sys.path.insert(0, eval_dir)
+    from suite import SuiteError, load_suite as read_suite
+
     try:
-        suite = {task.id: task.metadata["stratum"] for task in load_suite(suite_dir)}
+        return read_suite(suite_dir)
     except SuiteError:
         sys.exit("client smoke live: the suite of the key suite does not load")
+
+
+def suite_problems(suite_dir: Path, tasks: dict) -> list:
+    """The refusals that the suite gives: a task that is not in it, or a task of another stratum."""
+    suite = {task.id: task.metadata["stratum"] for task in load_suite(suite_dir)}
     problems = []
     for stratum in STRATA:
         if tasks[stratum] not in suite:

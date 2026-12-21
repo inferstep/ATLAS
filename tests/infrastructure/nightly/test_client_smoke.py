@@ -7,6 +7,7 @@ captured request, and a local server in place of GitHub.
 import http.server
 import importlib.util
 import json
+import shutil
 import socket
 import subprocess
 import sys
@@ -104,7 +105,7 @@ def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_versio
     tmp_path, local_github
 ):
     renamed = profile()
-    renamed["tools"]["view"] = renamed["tools"].pop("read")
+    renamed["tools"]["bash"] = renamed["tools"].pop("shell")
     issue = smoke.drift_issue("2.5.1", renamed, recorded_request(), recorded_request())
     (tmp_path / "client-smoke-newest").mkdir()
     (tmp_path / "client-smoke-newest" / "issues.json").write_text(json.dumps([issue]))
@@ -117,8 +118,17 @@ def test_a_tool_renamed_in_a_copy_of_the_profile_sends_one_issue_with_the_versio
     path, body = posts[0][1], posts[0][2]
     assert path == "/repos/inferstep/ATLAS/issues"
     assert "2.5.1" in body["title"]
-    assert "expects: `skill`, `view`" in body["body"]
-    assert "request has: `read`, `skill`" in body["body"]
+    assert (
+        "expects: `bash`, `edit`, `execute`, `experimental_image_generate`, `glob`, "
+        "`grep`, `question`, `read`, `skill`, `subagent`, `webfetch`, `websearch`, `write`"
+        in body["body"]
+    )
+    assert (
+        "request has: `edit`, `execute`, `experimental_image_generate`, `glob`, "
+        "`grep`, `question`, `read`, `shell`, `skill`, `subagent`, `webfetch`, "
+        "`websearch`, `write`"
+        in body["body"]
+    )
     assert "Fields that differ" not in body["body"]
 
 
@@ -194,6 +204,55 @@ def test_the_files_of_a_single_artifact_straight_in_the_folder_are_read(
     assert posts == [issue]
 
 
+def test_publish_runs_from_the_sparse_checkout_of_the_issue_job(tmp_path, local_github):
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    checked_out = workflow["jobs"]["issue"]["steps"][0]["with"]["sparse-checkout"]
+    paths = [line.strip() for line in str(checked_out).splitlines() if line.strip()]
+    checkout = tmp_path / "checkout"
+    for relative in paths:
+        source = ROOT / relative
+        target = checkout / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target)
+        else:
+            shutil.copy2(source, target)
+    issue = {
+        "title": "Client smoke: the request of OpenCode 2.6.6 differs from the recording",
+        "body": "text",
+    }
+    artifacts = tmp_path / "artifacts"
+    (artifacts / "client-smoke-newest").mkdir(parents=True)
+    (artifacts / "client-smoke-newest" / "issues.json").write_text(
+        json.dumps([issue]), encoding="utf-8"
+    )
+
+    published = subprocess.run(
+        [
+            sys.executable,
+            str(checkout / "scripts" / "client_smoke.py"),
+            "publish",
+            "--from",
+            str(artifacts),
+        ],
+        cwd=checkout,
+        capture_output=True,
+        text=True,
+        env={
+            "GITHUB_API_URL": local_github,
+            "GITHUB_REPOSITORY": "inferstep/ATLAS",
+            "GITHUB_TOKEN": "local",
+        },
+    )
+
+    assert published.returncode == 0, published.stderr
+    assert [request[0] for request in LocalGitHub.requests] == ["GET", "POST"]
+    assert LocalGitHub.requests[1][1] == "/repos/inferstep/ATLAS/issues"
+    assert LocalGitHub.requests[1][2] == issue
+    assert "client smoke: opened issue 9001" in published.stdout
+    assert "opened issue" in published.stdout
+
+
 def test_a_changed_tool_description_names_the_field_that_differs():
     captured = recorded_request()
     captured["tools"][0]["function"]["description"] = "Read a file."
@@ -266,10 +325,13 @@ def test_only_the_reporting_job_can_write_issues_and_it_does_not_run_for_a_pull_
         "issues": "write",
     }
     assert "github.event_name != 'pull_request'" in workflow["jobs"]["issue"]["if"]
+    assert "!cancelled()" in workflow["jobs"]["issue"]["if"]
+    assert "always()" not in workflow["jobs"]["issue"]["if"]
 
 
 def test_the_nightly_schedule_runs_the_script_of_dev_for_both_releases():
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow[True]["push"] == {"branches": ["dev"]}
     assert workflow[True]["schedule"]
     run = workflow["jobs"]["run"]
     assert run["strategy"]["matrix"]["release"] == ["pinned", "newest"]
@@ -442,6 +504,29 @@ def test_a_strata_file_with_an_unknown_key_is_refused_before_the_install(
     assert (
         str(refused.value)
         == "client smoke live: the strata file has the unknown key seed"
+    )
+
+
+def test_an_empty_suite_directory_is_refused_without_a_monkeypatched_loader(tmp_path):
+    suite_dir = tmp_path / "suite"
+    suite_dir.mkdir()
+    strata_file = tmp_path / "strata.json"
+    strata_file.write_text(
+        json.dumps(
+            {
+                "suite": str(suite_dir),
+                "tasks": {"short": "task-0", "medium": "task-1", "long": "task-2"},
+                "grader_image": "grader",
+                "client_image": "client",
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as refused:
+        smoke.read_strata(strata_file)
+    assert (
+        str(refused.value)
+        == "client smoke live: the suite of the key suite does not load"
     )
 
 

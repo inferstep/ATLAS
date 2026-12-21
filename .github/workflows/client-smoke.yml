@@ -10,11 +10,13 @@ name: client smoke
 # read. The second can write issues, and runs no client: it takes the issues that
 # the first made, as data. It does not run for a pull request.
 #
-# GitHub starts a scheduled run from the workflow file of the default branch,
-# main, only. So the schedule becomes active when this file reaches main. That
-# copy is only the starter: both jobs check out `dev` and run the script of `dev`.
+# Until `main` has this file, a push to `dev` starts the run. The schedule
+# starts when `main` has the file. That copy is only the starter: both jobs
+# check out `dev` and run the script of `dev`.
 
 on:
+  push:
+    branches: [dev]
   schedule:
     - cron: '43 4 * * *'   # nightly, 04:43 UTC
   workflow_dispatch: {}
@@ -82,7 +84,7 @@ jobs:
     needs: run
     # The issues of a failed task are opened too. A pull request shows its
     # result on the page of its run only.
-    if: ${{ always() && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

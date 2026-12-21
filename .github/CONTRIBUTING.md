@@ -15,8 +15,8 @@ issue.
 
 ATLAS is a local endpoint for coding clients, made of a few services: the Go endpoint
 `atlas-endpoint` (`services/proxy/cmd/atlas-endpoint/`), the terminal client (`clients/tui/`),
-the Python CLI (`atlas/`), the V3 candidate pipeline (`services/v3-service/`), the Geometric
-Lens (`services/geometric-lens/`) and the llama.cpp images (`services/inference/`).
+the Python CLI (`atlas/`), the V3 candidate pipeline (`services/v3-service/`)
+and the llama.cpp images (`services/inference/`).
 `services/sandbox/` holds the sandbox of release 3.x. No install runs it.
 [The repository map](../docs/README.md#repository-map) says what every directory owns, and
 [ARCHITECTURE.md](../docs/reference/ARCHITECTURE.md) explains how the pieces work
@@ -57,12 +57,9 @@ git fetch upstream
 git checkout -b dev upstream/dev
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r .github/requirements/ci.txt
-pip install --require-hashes -r .github/requirements/lens.txt
 pip install --no-deps -e .
 python scripts/ci/production-readiness.py
 ```
-
-The lens lock, `.github/requirements/lens.txt`, gives the CPU-only torch that the lens tests need. The install downloads about 270 MB and uses about 1.1 GB of disk space. Without it, the required gate python-tests-lens reports unavailable, and `scripts/ci/production-readiness.py` exits 1. The lock is made for Python 3.12 on x86-64 Linux. On another system, install `services/geometric-lens/requirements.txt` instead.
 
 **With a GPU.** Install the full stack with [SETUP.md](../docs/guides/SETUP.md). Then
 use the dev mode in [Development workflow](#development-workflow), which runs your
@@ -86,6 +83,9 @@ python scripts/ci/production-readiness.py            # everything
 python scripts/ci/production-readiness.py --list     # the gates
 python scripts/ci/production-readiness.py --only ruff
 ```
+
+The Python tests run in four processes when pytest-xdist is installed
+(`ci.txt` installs it). `--pytest-workers 1` runs them in one process.
 
 CI runs the same gates, so a green run here usually means a green pull
 request. An optional tool you haven't installed shows as `unavailable`,
@@ -404,10 +404,9 @@ container, meaningful names and labels.
 ## Testing
 
 ```bash
-# The gate's Python test gates cover the suites CI runs:
+# The gate's Python test gate covers the suites CI runs:
 # tests/v3-service, tests/atlas, tests/infrastructure, tests/concurrency,
-# tests/perf, tests/contracts and tests/e2e; services/geometric-lens/tests runs in
-# its own process (CPU torch is enough).
+# tests/perf, tests/contracts and tests/e2e.
 python scripts/ci/production-readiness.py
 
 # One file
@@ -462,8 +461,7 @@ rebuild loop.
 
 ### When to use dev mode
 
-Use it when you are actively editing Python in `services/geometric-lens/` or
-`services/v3-service/`, or Go in `services/proxy/`. Skip it for one-off
+Use it when you are actively editing Python in `services/v3-service/` or Go in `services/proxy/`. Skip it for one-off
 contributions where a single rebuild is acceptable.
 
 Dev mode does not change image behavior in production-like ways —
@@ -484,20 +482,6 @@ docker compose up -d
 To turn dev mode off, delete the override file (or rename it) and
 re-run `docker compose up -d`. The override is git-ignored; commit
 changes to the `.example` file instead.
-
-#### geometric-lens
-
-The override bind-mounts `./services/geometric-lens` over `/app` and switches
-the command to `uvicorn ... --reload`. Editing any `.py` file under
-`services/geometric-lens/` reloads the worker within ~1 second; you do not
-need to restart the container.
-
-Verify the reloader is active:
-
-```bash
-docker compose logs geometric-lens | grep -i reload
-# expect: "Started reloader process ... using StatReload"
-```
 
 #### v3-service
 
@@ -574,7 +558,6 @@ Even without dev mode, you can rebuild a single service rather than
 the full stack:
 
 ```bash
-docker compose up -d --build geometric-lens
 docker compose up -d --build v3-service
 docker compose up -d --build atlas-endpoint
 ```

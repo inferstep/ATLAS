@@ -376,6 +376,35 @@ A report on a mechanism that uses client check results follows these rules. Two 
 
 This subsection changes no Phase 3 test, level, number of runs or result name. It changes no registration.
 
+#### Meaningful starting tests for the v4 development tasks
+
+The rules below extend the rules above for the 24 new development tasks of tag `phase0-development-split-v4` (36 tasks become 60 tasks).
+The 24 first development tasks, the 12 `v3` development tasks and the confirmation split do not change.
+
+[Reconciliation of client test evidence across task sets](../reports/4.0/client-test-evidence-reconciliation.md#question-4-implications-for-the-evidence-chain-and-new-development-tasks) showed a gap in the `v3` task rules.
+Six of the 12 `v3` starting tests already pass with exit status 0 on untouched `seed/`, and 0 of 19 later session-script messages have starting-test coverage.
+A starting test that already passes on untouched `seed/` checks only old behaviour (`C1` in that report) and cannot catch a missing or broken new requirement.
+
+Each of the 24 `v4` development tasks must meet all rules of [New development tasks](#new-development-tasks) and these three rules:
+
+1. **Message-1 meaningfulness.** Run the starting test in the pinned client image with no network on untouched `seed/`.
+   The test must fail with exit status 1 for a behaviour requested by message 1.
+   Exit status 1 means at least one test was collected and failed an assertion or check.
+   A syntax error, import error or collection error (exit status 2 or above) does not meet this rule.
+   On the reference solution (`controls/pass/`), the same starting test command must exit with status 0.
+2. **Session-script per-message coverage manifest.** For each session script (messages `M = 1..k`), record a per-message coverage manifest in the private note of the suite.
+   For each message `M`, state whether the starting tests cover `M` (`C2` at start, mandatory for `M = 1`) or rely on regression tests plus model-written tests (`C1` at start for `M > 1`).
+   Do not place tests for later messages (`M > 1`) in `seed/`, because that would disclose later requests before they arrive.
+   Reports that use this manifest must never pool `C1` old-behaviour passes with meaningful test passes (`C2`, `C3a` or `C4`).
+3. **Separation from the hidden check.** Keep the starting test distinct from `grade` and `grader/`.
+   The starting test must hold no expected value that exists only in `grade` or `grader/`.
+   The hidden check `grade` must test obligations and edge cases beyond the visible starting test.
+
+For a task that prevents regressions while new work is added, `seed/` holds both existing passing regression tests and failing starting tests for the new behaviour.
+Running only the regression tests on untouched `seed/` must exit with status 0.
+Running the full starting test suite on untouched `seed/` must exit with status 1 because the new-behaviour test fails.
+Breaking the old behaviour must fail a visible regression test and must fail `grade`.
+
 ## 8. Harness requirements
 
 Row 0.0 must do each of these before any task enters a split. Each item names the gap that it closes, if any.

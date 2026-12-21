@@ -18,3 +18,9 @@ The client asked for usage counts and omitted tools and both output limits.
 
 `2.2.7-live-read-result.json` is a request of OpenCode 2.2.7 from a live run with the real model.
 The notes of the Crush recording describe that run and the redaction of both files. [Live recordings](../crush/README.md)
+
+`2.2.7-smoke.json` is the first request of one pinned client smoke run.
+The command was `python3 scripts/client_smoke.py run --release pinned --out <scratch>/pinned`.
+The run was on branch `gf-1359` at commit `092ebc059e85227092bd43204a7f1ce714bc983d`, in the session's agent container, on 2026-12-21.
+The client configuration has no `permission` setting. OpenCode therefore uses its default permissions.
+The script cuts the system message to its first paragraph in `request.json`. This file is that `request.json`, copied without a change.

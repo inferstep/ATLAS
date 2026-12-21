@@ -1,6 +1,6 @@
 # ADR 0015: The 3.x agent loop is deleted
 
-Status: Accepted 2026-12. RFC: #1222
+Status: Accepted 2026-12, revised 2026-12. RFC: #1222
 
 ## Context
 The 3.x agent loop is the program inside the ATLAS proxy that does a complete task itself. It builds
@@ -51,3 +51,5 @@ Part 8, section 8.8, lists the work in item 2.8.
 - The proxy becomes much smaller.
 - Gate G0 gave NO DIFFERENCE, and this record is accepted. See the
   [Gate G0 report](../reports/p0-5-first-round.md).
+- Result: the pull requests of [#1146](https://github.com/inferstep/ATLAS/issues/1146) did the series: [#1682](https://github.com/inferstep/ATLAS/pull/1682), [#1685](https://github.com/inferstep/ATLAS/pull/1685), [#1698](https://github.com/inferstep/ATLAS/pull/1698), [#1715](https://github.com/inferstep/ATLAS/pull/1715), [#1718](https://github.com/inferstep/ATLAS/pull/1718), [#1719](https://github.com/inferstep/ATLAS/pull/1719), [#1720](https://github.com/inferstep/ATLAS/pull/1720), [#1723](https://github.com/inferstep/ATLAS/pull/1723), [#1724](https://github.com/inferstep/ATLAS/pull/1724), [#1728](https://github.com/inferstep/ATLAS/pull/1728), [#1731](https://github.com/inferstep/ATLAS/pull/1731), [#1733](https://github.com/inferstep/ATLAS/pull/1733), [#1735](https://github.com/inferstep/ATLAS/pull/1735), [#1742](https://github.com/inferstep/ATLAS/pull/1742), [#1743](https://github.com/inferstep/ATLAS/pull/1743), [#1744](https://github.com/inferstep/ATLAS/pull/1744), [#1753](https://github.com/inferstep/ATLAS/pull/1753), [#1754](https://github.com/inferstep/ATLAS/pull/1754), [#1759](https://github.com/inferstep/ATLAS/pull/1759).
+  The Name guard (`scripts/ci/name_guard.py`) fails a change that brings a removed name back.
