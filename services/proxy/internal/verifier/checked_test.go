@@ -5,11 +5,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
-// The tool names of OpenCode 2.2.7.
-var openCode = Tools{Change: []string{"write", "edit"}, Shell: "shell"}
+// The tools of OpenCode 2.2.7.
+var openCode = Tools{Map: profiles.Tools}
 
 func TestCheckedState(t *testing.T) {
 	for _, test := range []struct {

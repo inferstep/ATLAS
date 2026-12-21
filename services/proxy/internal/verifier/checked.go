@@ -11,6 +11,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/shellcmd"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
@@ -24,12 +25,9 @@ const (
 	Failed    State = "failed"    // a changed file has a failed check run after its last change
 )
 
-// Tools names the tools of the client. The client of the profile changes files with "write" and "edit",
-// and runs commands with "shell" (scripts/research/client_results.py).
-// ClientRows comes from the same client profile: it names no tool, but it tells where the open turn starts.
+// Tools holds the data of the client profile that tells what the calls and the rows of the client do.
 type Tools struct {
-	Change []string
-	Shell  string
+	Map toolmap.Map
 	// ClientRows holds the starts of the user rows that the client writes itself. Such a row does not end
 	// the open turn. With nil, each user row is a typed row.
 	ClientRows []string
@@ -71,13 +69,13 @@ func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
 		if !ok || result.Text == nil {
 			continue
 		}
-		switch {
-		case slices.Contains(tools.Change, call.Name):
+		switch tools.Map.Class(call.Name) {
+		case toolmap.Write, toolmap.Edit:
 			file := argument(call, "path")
 			if file != "" && Succeeded(*result.Text, false) {
 				checks[filepath.Clean(file)] = nil // A new change needs a new check run.
 			}
-		case call.Name == tools.Shell:
+		case toolmap.Shell:
 			command := argument(call, "command")
 			passed := Succeeded(*result.Text, true)
 			if checks.addRun(command, passed) && !passed {

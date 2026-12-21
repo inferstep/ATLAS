@@ -6,6 +6,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/verifier"
 )
@@ -89,6 +90,8 @@ func TestKnownText(t *testing.T) {
 
 		{"another tool removes all copies", []call{write,
 			{"task", `{"prompt":"change a.py"}`, "done"}}, none},
+		{"a tool of the class other removes all copies", []call{write,
+			{"webfetch", `{"url":"http://localhost"}`, "text"}}, none},
 		{"the skill tool keeps the copies", []call{write,
 			{"skill", `{"name":"tests"}`, "text"}}, written},
 		{"a search tool keeps the copies", []call{write,
@@ -118,7 +121,7 @@ func TestKnownText(t *testing.T) {
 					openai.Message{Role: "tool", ToolCallID: id, Content: result})
 			}
 
-			got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+			got := KnownText(messages, verifier.Tools{Map: profiles.Tools})
 
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("got %q, want %q", got, tc.want)
@@ -198,7 +201,7 @@ func TestKnownTextIgnoresAResultWithoutOneCall(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := KnownText(messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+	got := KnownText(messages, verifier.Tools{Map: profiles.Tools})
 
 	if want := map[string]string{"a.py": "x"}; !maps.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -234,7 +237,7 @@ func TestKnownTextBeforeEachFailedCheckOfTheRecordedTurn(t *testing.T) {
 	}
 
 	for i, check := range failedChecks {
-		got := KnownText(body.Messages[:check], verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+		got := KnownText(body.Messages[:check], verifier.Tools{Map: profiles.Tools})
 
 		if got["total.py"] != want[i] {
 			t.Errorf("before message %d: got %q, want %q", check, got["total.py"], want[i])
@@ -245,7 +248,7 @@ func TestKnownTextBeforeEachFailedCheckOfTheRecordedTurn(t *testing.T) {
 	}
 
 	// The last message starts a new turn. The texts of the turn before it stay known.
-	got := KnownText(body.Messages, verifier.Tools{Change: []string{"write", "edit"}, Shell: "shell"})
+	got := KnownText(body.Messages, verifier.Tools{Map: profiles.Tools})
 	if got["total.py"] != want[len(want)-1] {
 		t.Errorf("in the next turn: got %q, want %q", got["total.py"], want[len(want)-1])
 	}

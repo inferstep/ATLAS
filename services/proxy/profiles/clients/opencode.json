@@ -1,6 +1,21 @@
 {
   "name": "OpenCode",
   "version": "2.2.7",
+  "tools": {
+    "edit": {"class": "edit", "arguments": ["path", "oldString", "newString"]},
+    "execute": {"class": "other"},
+    "experimental_image_generate": {"class": "other"},
+    "glob": {"class": "search"},
+    "grep": {"class": "search"},
+    "question": {"class": "other"},
+    "read": {"class": "read", "arguments": ["path"]},
+    "shell": {"class": "shell", "arguments": ["command"]},
+    "skill": {"class": "other", "keeps_files": true},
+    "subagent": {"class": "other"},
+    "webfetch": {"class": "other"},
+    "websearch": {"class": "other"},
+    "write": {"class": "write", "arguments": ["path", "content"]}
+  },
   "connect": {
     "config_directory": {
       "environment": "XDG_CONFIG_HOME",

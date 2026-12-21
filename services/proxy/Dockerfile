@@ -4,6 +4,7 @@ WORKDIR /build
 COPY go.mod go.sum ./
 COPY internal ./internal
 COPY cmd ./cmd
+COPY profiles ./profiles
 
 RUN go build -o atlas-endpoint ./cmd/atlas-endpoint
 

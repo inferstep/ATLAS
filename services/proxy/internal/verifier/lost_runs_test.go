@@ -10,6 +10,7 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/shellcmd"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 	"github.com/itigges22/atlas-proxy/internal/transcript"
 )
 
@@ -79,7 +80,7 @@ func missedFailures(messages []openai.Message, tools Tools) (missed, open missed
 	history := transcript.Derive(messages[start:], transcript.AgentTurn, nil)
 	for _, result := range history.Facts {
 		run, ok := history.CallForResult(result)
-		if !ok || result.Text == nil || run.Name != tools.Shell {
+		if !ok || result.Text == nil || tools.Map.Class(run.Name) != toolmap.Shell {
 			continue
 		}
 		command := argument(run, "command")
