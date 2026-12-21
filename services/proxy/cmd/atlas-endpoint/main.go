@@ -54,26 +54,7 @@ func run() error {
 		return err
 	}
 
-	// Handler, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
-	handler := endpoint.ChatCompletions{
-		ClientKey:          func() string { return readClientKey(keyFile, serviceToken) },
-		EngineURL:          engineURL,
-		EngineKey:          serviceToken,
-		FormChecks:         true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
-		LoopChecks:         false, // #1142: the check failed its frozen rule.
-		Masking:            true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
-		ReturnCutReasoning: true,  // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
-		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
-		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
-		TitleSystemPrompt:  profiles.TitlePrompt,
-		Candidates:         candidates.on, // #1151: off until its gain is measured.
-		V3URL:              candidates.url,
-		V3Key:              serviceToken,
-		V3Limits:           candidates.limits,
-		EngineSlots:        engineSlots,
-		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
-		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
-	}
+	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
 
 	// Routes.
 	mux := http.NewServeMux()
@@ -106,6 +87,29 @@ func run() error {
 		return server.Close()
 	}
 	return nil
+}
+
+// productHandler gives the handler of the product, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
+func productHandler(keyFile, engineURL, serviceToken string, engineSlots int, candidates candidates) endpoint.ChatCompletions {
+	return endpoint.ChatCompletions{
+		ClientKey:          func() string { return readClientKey(keyFile, serviceToken) },
+		EngineURL:          engineURL,
+		EngineKey:          serviceToken,
+		FormChecks:         true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
+		LoopChecks:         false, // #1142: the check failed its frozen rule.
+		Masking:            true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
+		ReturnCutReasoning: true,  // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
+		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
+		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
+		TitleSystemPrompt:  profiles.TitlePrompt,
+		Candidates:         candidates.on, // #1151: off until its gain is measured.
+		V3URL:              candidates.url,
+		V3Key:              serviceToken,
+		V3Limits:           candidates.limits,
+		EngineSlots:        engineSlots,
+		AgentSlot:          true, // GF-762: on, an agent turn names its slot and a title does not wait (docs/reports/4.0/agent-slot-choice.md).
+		SessionSlots:       true, // GF-1205: on, each session keeps a slot of its own (docs/reports/4.0/session-slots.md).
+	}
 }
 
 // setting reads one setting from the environment, or gives its default.

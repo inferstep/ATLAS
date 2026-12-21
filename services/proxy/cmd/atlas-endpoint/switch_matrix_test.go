@@ -1,0 +1,259 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/itigges22/atlas-proxy/internal/endpoint"
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/session"
+	"github.com/itigges22/atlas-proxy/internal/wire"
+)
+
+// matrixCase is one client request and the stream that the fake engine answers.
+type matrixCase struct {
+	name    string
+	request json.RawMessage
+	reply   string
+}
+
+// sentRequest is one request that the endpoint sent to the model or to the V3 service.
+type sentRequest struct{ to, caseName, body string }
+
+// TestSwitchMatrix replays the cases with each switch of the endpoint off and on, one switch at a time.
+// All other switches keep their product position. Each bool field of the handler is a switch, so a new one joins by itself.
+func TestSwitchMatrix(t *testing.T) {
+	t.Setenv("ATLAS_CANDIDATES", "") // The product position of Candidates is the default of its setting.
+	product, err := candidateSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := append(recordedCases(t), mechanismCases(t)...)
+
+	for _, field := range reflect.VisibleFields(reflect.TypeFor[endpoint.ChatCompletions]()) {
+		if field.Type.Kind() != reflect.Bool {
+			continue
+		}
+		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
+			var off, on []sentRequest
+			t.Run("off", func(t *testing.T) { off = replayWithSwitch(t, field.Name, false, product, cases) })
+			t.Run("on", func(t *testing.T) { on = replayWithSwitch(t, field.Name, true, product, cases) })
+			checkSwitchActs(t, field.Name, off, on)
+		})
+	}
+}
+
+// checkSwitchActs compares the requests that the endpoint sent with the switch off and on. At least one must differ.
+func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
+	t.Helper()
+	switch name {
+	case "SaveEngineRequests":
+		return // A debug switch: it writes only to the session folder and changes no request.
+	case "Candidates":
+		toService := func(request sentRequest) bool { return request.to == "V3 service" }
+		codeWrite := func(request sentRequest) bool { return toService(request) && request.caseName == "code write" }
+		if slices.ContainsFunc(off, toService) || !slices.ContainsFunc(on, codeWrite) {
+			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
+		}
+	}
+	if slices.Equal(off, on) {
+		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
+			"Fix: add a case to mechanismCases that makes %s act.", name, name)
+	}
+}
+
+// replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
+// It gives the requests that the model and the V3 service received.
+func replayWithSwitch(t *testing.T, name string, on bool, product candidates, cases []matrixCase) []sentRequest {
+	var mu sync.Mutex
+	var current matrixCase
+	var sent []sentRequest
+	// receive records a request and gives the reply of the engine for the current case.
+	receive := func(to string, r *http.Request) string {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, sentRequest{to, current.name, string(body)})
+		return current.reply
+	}
+	// Each prompt has 16384 tokens, the size from which masking replaces old tool results, and it fits in the slot.
+	tokens := `{"tokens":[0` + strings.Repeat(",0", 16383) + `]}`
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+		case "/props":
+			io.WriteString(w, `{"default_generation_settings":{"n_ctx":65536}}`)
+		case "/apply-template":
+			io.WriteString(w, `{"prompt":"the prompt of the request"}`)
+		case "/tokenize":
+			io.WriteString(w, tokens)
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			io.WriteString(w, receive("model", r))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer engine.Close()
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receive("V3 service", r)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer service.Close()
+
+	// With Candidates off, candidateSettings gives no address and no limits.
+	product.url, product.limits = service.URL, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+	handler := productHandler("", engine.URL, serviceToken, 2, product)
+	handler.ClientKey = func() string { return firstKey }
+	handler.Logger = slog.New(slog.DiscardHandler)
+	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
+	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
+	mux := http.NewServeMux()
+	handler.Register(mux)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	for _, c := range cases {
+		mu.Lock()
+		current = c
+		mu.Unlock()
+
+		status, stream := send(t, http.MethodPost, server.URL+"/v1/chat/completions", firstKey, c.request)
+
+		if status != http.StatusOK || !strings.HasSuffix(stream, "data: [DONE]\n\n") {
+			t.Errorf("%s: status %d, want 200 and a complete stream:\n%s", c.name, status, stream)
+			continue
+		}
+		got, gotFinish := readReply(t, c.name, stream)
+		want, wantFinish := readReply(t, c.name, c.reply)
+		// The loop check stops the reply of the loop case, so the client can get another one.
+		if c.name != "loop" && (gotFinish != wantFinish || !reflect.DeepEqual(got, want)) {
+			t.Errorf("%s: the client got another reply than the engine gave:\n%s\nwant\n%s", c.name, stream, c.reply)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	return sent
+}
+
+// readReply gives the message and the finish reason of a stream. A stream with no finish reason fails the test.
+func readReply(t *testing.T, caseName, stream string) (openai.AssistantReply, string) {
+	t.Helper()
+	reply, err := openai.ReadSelected(strings.NewReader(stream),
+		func(string) error { return nil }, func(openai.Delta) error { return nil })
+	if err != nil {
+		t.Fatalf("%s: %v in the stream:\n%s", caseName, err, stream)
+	}
+	message, _ := reply.Message()
+	return message, reply.FinishReason
+}
+
+// recordedCases gives the recorded requests of the clients, each with its reply.
+func recordedCases(t *testing.T) []matrixCase {
+	t.Helper()
+	var recordings map[string][]struct{ Request, Reply string }
+	if err := json.Unmarshal(conformanceFile(t, "writer/recordings.json"), &recordings); err != nil {
+		t.Fatal(err)
+	}
+	var replies map[string][]string
+	if err := json.Unmarshal(conformanceFile(t, "writer/replies.json"), &replies); err != nil {
+		t.Fatal(err)
+	}
+	var cases []matrixCase
+	for _, client := range slices.Sorted(maps.Keys(recordings)) {
+		for _, recording := range recordings[client] {
+			cases = append(cases, matrixCase{recording.Request, conformanceFile(t, recording.Request), strings.Join(replies[recording.Reply], "")})
+		}
+	}
+	if len(cases) == 0 {
+		t.Fatal("writer/recordings.json has no recording")
+	}
+	return cases
+}
+
+// mechanismCases gives the cases that make a switch act when no recorded request does.
+func mechanismCases(t *testing.T) []matrixCase {
+	t.Helper()
+	const code = "import sys\n\n\ndef read_numbers(path):\n    numbers = []\n    for line in open(path):\n" +
+		"        numbers.append(int(line))\n    return numbers\n\n\nprint(sum(read_numbers(\"numbers.txt\")))\n"
+	longTask := conformanceFile(t, "opencode/2.2.7-failed-runs/17.json")
+	var request map[string]any
+	if err := json.Unmarshal(longTask, &request); err != nil {
+		t.Fatal(err)
+	}
+	start := request["messages"].([]any)[:2] // The system message and the task.
+	request["messages"] = start
+	newTask := encode(t, request)
+	request["messages"] = append(slices.Clone(start),
+		map[string]string{"role": "assistant", "content": "", "reasoning_content": "First read the file."},
+		map[string]string{"role": "user", "content": profiles.Compaction.ClientRows[0]})
+	cutReply := encode(t, request)
+
+	// The first row of the loop excerpts is an answer that counts until its end.
+	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var loop struct {
+		Channel string
+		Tokens  []string
+	}
+	if err := json.NewDecoder(file).Decode(&loop); err != nil || loop.Channel != "answer" {
+		t.Fatalf("read a loop in the channel %q (error %v), want an answer", loop.Channel, err)
+	}
+	loopText, done := strings.Join(loop.Tokens, ""), "Done."
+
+	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
+	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
+		Name: "write", Arguments: string(encode(t, map[string]string{"path": "total.py", "content": code}))}}
+	return []matrixCase{
+		{"old tool results", longTask, answer},
+		{"cut reply", cutReply, answer},
+		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
+		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
+	}
+}
+
+// engineStream gives a stream with one delta, the finish reason and the usage.
+func engineStream(t *testing.T, delta openai.Delta, finish string) string {
+	t.Helper()
+	first := encode(t, openai.Chunk{Choices: []openai.ChunkChoice{{Delta: delta}}})
+	last := encode(t, openai.Chunk{Choices: []openai.ChunkChoice{{FinishReason: &finish}},
+		Usage: &openai.Usage{PromptTokens: 9, CompletionTokens: 4, TotalTokens: 13}})
+	return fmt.Sprintf("data: %s\n\ndata: %s\n\ndata: [DONE]\n\n", first, last)
+}
+
+func encode(t *testing.T, value any) json.RawMessage {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
+
+func conformanceFile(t *testing.T, name string) []byte {
+	t.Helper()
+	content, err := os.ReadFile("../../../../tests/conformance/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
