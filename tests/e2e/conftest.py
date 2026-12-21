@@ -18,6 +18,10 @@ REPO = Path(__file__).resolve().parents[2]
 # Synthetic per-run token (never a real credential).
 SERVICE_TOKEN = "atlas-st-e2e-" + _secrets.token_urlsafe(16)
 
+# The request fields that ask the engine for token scores (log-probabilities).
+# n_probs is the field of llama.cpp. ATLAS adds none of them (ADR 0028).
+TOKEN_SCORE_FIELDS = {"logprobs", "top_logprobs", "n_probs"}
+
 
 def free_port() -> int:
     with socket.socket() as s:

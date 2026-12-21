@@ -4,12 +4,15 @@ import json
 import os
 import subprocess
 import sys
+import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
 import pytest
+
+from .conftest import TOKEN_SCORE_FIELDS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -117,6 +120,9 @@ def test_chat_returns_each_file_result_to_the_endpoint(chat_endpoint, tmp_path, 
     assert run.returncode == 0, run.stderr
     assert list(scratch.iterdir()) == []
     first, second = requests
+    # The engine gave no token scores, and the command asks for none (ADR 0028).
+    assert first.keys().isdisjoint(TOKEN_SCORE_FIELDS), sorted(first)
+    assert second.keys().isdisjoint(TOKEN_SCORE_FIELDS), sorted(second)
     assert first["model"] == "test-model"
     assert first["messages"] == [{"role": "user", "content": "Test the files."}]
     functions = [tool["function"] for tool in first["tools"] if tool["type"] == "function"]
@@ -137,6 +143,25 @@ def test_chat_returns_each_file_result_to_the_endpoint(chat_endpoint, tmp_path, 
         assert output == {"messages": [*second["messages"], final], "reply": final["content"]}
     else:
         assert run.stdout == final["content"] + "\n"
+
+
+def test_endpoint_forwards_the_token_score_fields_of_the_client(chat_endpoint, tmp_path):
+    # A client can ask for token scores itself. The endpoint keeps the fields of the client (ADR 0028).
+    tools = [{"type": "function", "function": {
+        "name": "read_file", "parameters": {"type": "object", "properties": {}}}}]
+    body = {"model": "test-model", "messages": [{"role": "user", "content": "Say hello."}],
+            "tools": tools, "logprobs": True, "top_logprobs": 2, "n_probs": 2}
+    final = {"role": "assistant", "content": "Hello."}
+    with endpoint_with_engine(chat_endpoint, lambda n: completion(final, "stop"), tmp_path) as (address, requests):
+        post = urllib.request.Request(f"{address}/v1/chat/completions", data=json.dumps(body).encode(),
+                                      headers={"Authorization": "Bearer test-client-key",
+                                               "Content-Type": "application/json"})
+        with urllib.request.urlopen(post, timeout=15) as response:
+            reply = json.load(response)
+
+    assert reply["choices"][0]["message"]["content"] == "Hello."
+    [sent] = requests
+    assert (sent["logprobs"], sent["top_logprobs"], sent["n_probs"]) == (True, 2, 2)
 
 
 def test_chat_refuses_outside_paths_and_cleans_up_on_failure(chat_endpoint, tmp_path):
