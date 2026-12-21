@@ -46,3 +46,10 @@ tests/atlas/bench
 docs/project/PUBLISHING.md
 # The lens service folder and its CI connections (#1146, part 6b).
 services/geometric-lens
+
+# The lens names in the translated guides (#1146).
+geometric_lens
+atlas lens
+/internal/lens
+score-per-step
+gx-score

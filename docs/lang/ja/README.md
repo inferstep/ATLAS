@@ -3,7 +3,7 @@
 
 <p align="center">
   <img src="../../assets/herodemo.gif" alt="ATLAS TUI 動作中"/><br/>
-  <sub><i>ATLAS TUI のライブデモ（10倍速）。V3 パイプラインがファイル作成を実行中。</i></sub>
+  <sub><i>ATLAS TUI のライブデモ（10倍速）。</i></sub>
 </p>
 
 <h1 align="center">A.T.L.A.S.</h1>
@@ -27,14 +27,14 @@
 
 ## 🌎 ATLAS とは
 
-**ATLAS は、フロンティアモデル級の推論と検証をコンパクトなオープンモデルにもたらす、ローカルで動くコーディングエージェントです。** モデルを取り巻くシステム側（プランニング、候補生成、品質スコアリング、修復）により多くの知性を持たせることで、小さなモデルでも実際のソフトウェア開発の仕事を、ホスト型 API にもトークン課金にも頼らず、すべて自分のハードウェア上でこなせるようにします。
+**ATLAS は、フロンティアモデル級の推論と検証をコンパクトなオープンモデルにもたらす、コーディングクライアント向けのローカルエンドポイントです。** モデルを取り巻くシステム側（プランニング、候補生成、品質スコアリング、修復）により多くの知性を持たせることで、小さなモデルでも実際のソフトウェア開発の仕事を、ホスト型 API にもトークン課金にも頼らず、すべて自分のハードウェア上でこなせるようにします。
 
 ## 💡 なぜ ATLAS なのか
 
 * **小さなモデルからより多くを引き出す。** ATLAS は単発の生成に依存する代わりに、プランニング、候補選択、検証、修復をモデルの周りに重ねます。
 * **受け入れる前に検証する。** エンドポイントは、各ツールコールの形式をクライアントに渡す前に確認し、不正なコールの修復を試みます。
 * **計算資源を要所に集中させる。** 単純な編集は短いパスで済ませ、難しいタスクにはより多くの候補・推論・検証を割り当てます。
-* **自分のモデルを動かす。** NVIDIA、AMD、Apple Silicon、Vulkan、あるいは CPU 対応ハードウェア上で、互換性のある GGUF モデルを使えます。モデルにはレンズバンドルが必要で、ないモデルには `atlas lens build` で作成できます。
+* **自分のモデルを動かす。** NVIDIA、AMD、Apple Silicon、Vulkan、あるいは CPU 対応ハードウェア上で、互換性のある GGUF モデルを使えます。
 * **ローカルで管理する。** ATLAS は、リポジトリやプロンプトをホスト型モデルまたは ATLAS 運営サービスへ意図的にアップロードしません。エンドポイントはコマンドを実行しません。ツールはコーディングクライアントがお使いのマシンで実行します。
 * **スタック全体を所有する。** ATLAS はオープンソースかつセルフホストです。ホスト型モデルやサードパーティのモデルプロバイダー API キーは不要で、ローカルのインストール単位のサービストークンが ATLAS サービス間を認証します。
 
@@ -78,14 +78,13 @@
 3. **[V3 パイプライン](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 単一のプロンプトを検証済み候補に変換するマルチフェーズコード生成。エンドポイントは `ATLAS_CANDIDATES=true` のときだけ V3 を呼びます。このとき V3 はコードを実行せず、構文解析チェックだけで候補を確認します。
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 制約駆動の構造化プランニング
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 温度と戦略をまたぐ多様な候補生成
-   - [予算ティア](../../reference/ARCHITECTURE.md#pipeline-flow) - アロケータがタスクごとに計算ティアを選ぶ。ティアは候補数と、候補ごとのプロンプトおよびトークンの予算を決めます
+   - [予算ティア](../../reference/ARCHITECTURE.md#pipeline-flow) - ティアは候補ごとのプロンプトおよびトークンの予算を決めます
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックのエラー出力をもとに失敗した候補を修復
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - チェックと修正を繰り返す
 
 4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 単一のコンシューマ GPU 上でのローカル LLM 推論。
    - GPU 加速の量子化推論 (Q6_K / Q4_K_M) — NVIDIA CUDA、AMD ROCm、Apple Metal (macOS ハイブリッド)、Vulkan に対応。Intel SYCL はロードマップ
    - トークンレベルの文法制約デコーディング
-   - セルフ埋め込み（レンズのための別モデルは不要）
 
 詳細ドキュメント（セットアップ、アーキテクチャ、設定、トラブルシューティング、各コンポーネントの[研究的背景](../../reference/SOURCES.md)）は [docs/](../../) にあります。
 
@@ -110,7 +109,7 @@ less atlas-bootstrap.sh
 bash atlas-bootstrap.sh
 ```
 
-スクリプトはディストロ (Ubuntu、Debian、RHEL、Fedora、Rocky、Alma) と GPU ベンダー (NVIDIA → nvidia-container-toolkit; AMD → ROCm デバイスパススルー) を判定し、適切なランタイムをインストールし、モデル重みをダウンロードし、ASA ステアリングベクトルをビルドしてスタックを起動します。所要時間は 10〜30 分程度で、ボトルネックはモデルのダウンロードです。
+スクリプトはディストロ (Ubuntu、Debian、RHEL、Fedora、Rocky、Alma) と GPU ベンダー (NVIDIA → nvidia-container-toolkit; AMD → ROCm デバイスパススルー) を判定し、適切なランタイムをインストールし、モデル重みをダウンロードし、スタックを起動します。所要時間は 10〜30 分程度で、ボトルネックはモデルのダウンロードです。
 
 完了後、`atlas` を実行してください。エンドポイントの状態とコマンド一覧を表示します。
 
@@ -131,7 +130,6 @@ Apple Silicon は macOS ハイブリッド Metal パス（ネイティブ llama-
 
 - **Linux の Docker スタック、加えてネイティブ macOS パス。** NVIDIA (サポート対象 (Supported))、AMD ROCm (コミュニティ検証済み (Community-tested))、Vulkan (プレビュー (Preview)) の Docker パスが現在存在します。Apple Silicon (サポート対象) はネイティブ macOS ハイブリッド Metal パス ([#32](https://github.com/inferstep/ATLAS/issues/32)) で動作します。Intel Arc / SYCL はロードマップ (Roadmap) です。レベルの定義: [SUPPORT_MATRIX.md](../../guides/SUPPORT_MATRIX.md)。
 - **ATLAS には現在のベンチマーク結果がありません。** V3.0 の LiveCodeBench の数値は撤回しました（[CHANGELOG](../../../CHANGELOG.md#withdrawn-the-v30-livecodebench-result-746) 参照）。現行リリースの能力・信頼性の数値はまだ測定されていません。数値は保留タスクでの再測定後にのみ公表し、モデル別の結果は [#28](https://github.com/inferstep/ATLAS/issues/28) で追跡します。
-- **レンズのシグナルはまだ実証されていません。** リファレンスモデルではスコアは出ますが未較正のままで、介入は中立です。3.1.6 では有効なシグナルが得られず、`dev` ではまだ測定していません ([#281](https://github.com/inferstep/ATLAS/issues/281))。
 - **複雑な機能追加は不安定なことがあります。** コンパクトなモデルは、コードを書き始める前に不慣れなコードベースの探索にエージェントターンを費やすことがあります。
 - **文法制約デコーディングは制約なしのデコーディングより遅くなります。**
 
