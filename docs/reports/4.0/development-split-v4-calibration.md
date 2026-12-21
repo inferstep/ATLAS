@@ -163,8 +163,20 @@ After calibration finishes and freezes `phase0-development-split-v4`, Part 2 pub
 ## Calibration result
 
 The calibration ran on 2026-12-21 on the home RTX 5060 Ti of the development server, with the fixed settings above.
+The smoke check is the one exception. The [deviation in the smoke check](#deviation-in-the-smoke-check) describes it.
 No machine was rented, so the [rented-card rule](#rented-card-rule) did not apply. The rental cost is 0 US dollars.
 The frozen set meets each [selection rule](#selection-replacement-and-compute-cap-rules) after two revision rounds.
+
+### Deviation in the smoke check
+
+The registration says that the smoke check is ungraded and unscored. The smoke check was not ungraded.
+The booking script ran the normal harness for seed 99, and that harness grades each run.
+So the private records hold a grader state and a grade for each of the three smoke runs, and the booking log shows the three grades.
+The registration and these records stay as they are.
+A session of this item saw the three grades in the booking log. No selection, replacement or revision used them.
+The first revision came from a quick pass in the seed 1 and seed 2 runs of the first round.
+The second revision came from the delivery of the seed 1 and seed 2 runs of the second round.
+The scored sample does not include the three smoke runs. It holds only runs of seeds 1 and 2.
 
 ### Frozen tag
 
@@ -173,7 +185,7 @@ The frozen set meets each [selection rule](#selection-replacement-and-compute-ca
 | Private tag | `phase0-development-split-v4` |
 | Private commit | `c2df0bdff106745223c5bd7aebc41f9c524dce22` |
 | `suite.json` SHA-256 (60 tasks) | `20a4ab57ddb9f518786761fe58864b2b909ec0f6758d4fc1ea31e65a4d1dfcbc` |
-| SHA-256 of the private record manifest | `84e753241899201d9f45482810f1f145a4370d93991ae1cb2a9c3fbf2c01421a` |
+| SHA-256 of the private record manifest | `5b88e0027f4954f99ac4389d73f57c5de1f3a9d47cfca552c1ac881b19aebae9` |
 | Harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca`, with no local change |
 
 - `git diff phase0-development-split-v3..phase0-development-split-v4` shows 0 changed lines in the folders of the 36 `v3` tasks.
@@ -264,7 +276,7 @@ No session script delivered in the third round. The rules select on the delivery
 
 | Booking | Purpose | Seconds | GPU hours |
 | --- | --- | ---: | ---: |
-| `gpu-YP8UFX` | Smoke check, seed 99 on 3 tasks | 977 | 0.2714 |
+| `gpu-YP8UFX` | Smoke check, seed 99 on 3 tasks; graded (see the [deviation](#deviation-in-the-smoke-check)) and not in the scored sample | 977 | 0.2714 |
 | `gpu-4WQP9P` | First round; a wrong path stopped it before the first run | 13 | 0.0036 |
 | `gpu-HN8HJ7` | First round | 6,027 | 1.6742 |
 | `gpu-9V89FS` | First round | 5,070 | 1.4083 |
@@ -305,7 +317,7 @@ It is `C2` when it fails on the untouched `seed/` and passes on the reference so
 | Regression prevention while new work is added | 4 | 0 | 0 | 4 |
 
 The session scripts have this starting-test coverage by message.
-For `M > 1`, a starting test of class `C1` exists, but no starting test checks the behaviour that the message asks for.
+No starting test checks the behaviour that a message `M > 1` asks for. 40 of these 48 messages have a starting test of class `C1`. The other 8 have no starting test.
 
 | Group | Session scripts | Messages `M = 1` | `C2` at `M = 1` | Messages `M > 1` | `C2` at `M > 1` | `C1` at `M > 1` | No starting test at `M > 1` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -317,7 +329,9 @@ For `M > 1`, a starting test of class `C1` exists, but no starting test checks t
 **2. Run-level coverage of the 48 calibrated bare runs.**
 A work request carries a client test result when the result of a shell call that runs a test command first arrives in its messages.
 The command rules are Rule T main and Rule T wide of the [reconciliation page](client-test-evidence-reconciliation.md#definitions).
-Unlike Stream B of that page, a result with a non-zero exit status also counts, because the registration counts passing and failing results.
+The registered Stream B count of that page counts only clean results, with no non-zero exit status.
+A second count, which is not registered, counts the results of all exit statuses.
+The meaningful count uses all exit statuses, because the registration counts passing and failing results there.
 The blind classifier of that page gives the class. A meaningful result has class `C2`, `C3a` or `C4`. `C1` results are counted apart.
 Failed client checks follow definition D3 of [Client evidence in the runs of the selected model file](client-evidence-count.md#definitions).
 The replay used `FailedChecks` of the endpoint verifier at ATLAS commit `c00ec02f`, with the compaction client rows.
@@ -325,9 +339,11 @@ The replay used `FailedChecks` of the endpoint verifier at ATLAS commit `c00ec02
 | Count | Value |
 | --- | ---: |
 | Work requests | 1,212 |
-| Work requests with a client test result, Rule T main | 142 |
-| Work requests with a client test result, Rule T wide | 143 |
-| Work requests with a meaningful client test result (`C2`, `C3a` or `C4`) | 60 (5.0 % of all work requests) |
+| Work requests with a clean client test result, Rule T main (registered Stream B) | 84 |
+| Work requests with a clean client test result, Rule T wide (registered Stream B) | 85 |
+| Work requests with a client test result of any exit status, Rule T main | 142 |
+| Work requests with a client test result of any exit status, Rule T wide | 143 |
+| Work requests with a meaningful client test result (`C2`, `C3a` or `C4`), any exit status | 60 (5.0 % of all work requests) |
 | Work requests with a `C1` client test result (not pooled with the line above) | 28 |
 | Failed client checks (D3) | 1 |
 | Runs with at least 1 failed client check | 1 |
@@ -337,8 +353,9 @@ The replay used `FailedChecks` of the endpoint verifier at ATLAS commit `c00ec02
 Observations:
 
 - 60 of 1,212 work requests (5.0 %) carry a meaningful client test result: 55 of class `C2`, 4 of class `C3a` and 1 of class `C4`.
-- 54 of the 143 test results under Rule T wide collected no test (class `C6`). 1 result has class `C3b`.
-- The replay found 1 failed client check, in 1 run of 1 task. Under D3 it was repaired later in the same run. That run was not delivered.
+- The registered Stream B count leaves out 58 of the 143 work requests under Rule T wide. Each test result of these 58 requests has a non-zero exit status.
+- Across all exit statuses, 54 test results under Rule T wide collected no test (class `C6`). 1 result has class `C3b`.
+- The replay found 1 failed client check, and D3 counts it as repaired.
 - So 0 of the 48 runs are undelivered runs with a failed client check that was not repaired.
   In these runs, a mechanism that acts only on a failed client check that was not repaired has no run to change.
   This is a count on 48 runs, and not a measurement of such a mechanism.
