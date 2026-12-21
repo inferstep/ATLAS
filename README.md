@@ -111,7 +111,7 @@ less atlas-bootstrap.sh
 bash atlas-bootstrap.sh
 ```
 
-The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and your GPU vendor (NVIDIA → nvidia-container-toolkit; AMD → ROCm device passthrough), installs the appropriate runtime, downloads the model weights, builds the ASA steering vector, and starts the stack. Expect 10-30 minutes; the model download is the bottleneck.
+The script detects your distro (Ubuntu, Debian, RHEL, Fedora, Rocky, Alma) and your GPU vendor (NVIDIA → nvidia-container-toolkit; AMD → ROCm device passthrough), installs the appropriate runtime, downloads the model weights, and starts the stack. Expect 10-30 minutes; the model download is the bottleneck.
 
 Then run `atlas`. It prints the endpoint state and the command list.
 
