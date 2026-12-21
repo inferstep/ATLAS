@@ -84,6 +84,15 @@ def test_history_files_may_name_a_retired_part(checkout):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_the_canary_list_may_name_a_retired_part(checkout):
+    canary = checkout / ".github/canary.json"
+    canary.parent.mkdir()
+    canary.write_text('{"path": "old-service/canary.go"}\n')
+    subprocess.run(["git", "add", ".github/canary.json"], cwd=checkout, check=True)
+    result = run_guard(checkout)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_an_incomplete_dependency_scan_fails(checkout):
     (checkout / SHARED).write_text('package shared\nimport _ "example.org/proxy/missing"\n')
     result = run_guard(checkout)
