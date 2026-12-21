@@ -413,7 +413,7 @@ The script also counts the client exits at a token-limit stop apart from the unv
 | File | SHA-256 |
 | --- | --- |
 | `scripts/research/model_checks.py` (registered) | `30a3fbe8605aeb536ad15be0d3023aec728207a44eb59492fbdb7b255c3da478` |
-| `scripts/research/model_checks.py` (corrected) | `2d2d4883ca239b51e2b289975751fdabbbf89aac6fddedb5b96022d7ca2e19e3` |
+| `scripts/research/model_checks.py` (corrected) | `24b09198835ec75d8dc098e0472681c06fbc67326162fac7a3a96965b5d075c7` |
 
 The registered run used `--tasks-file` with the 24 tasks of the suite. Thus the defect of the task list had no effect on the results above.
 
