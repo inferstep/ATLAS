@@ -16,7 +16,6 @@ import com.inferstep.atlas.settings.ATLAS_SETTINGS_TOPIC
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.inferstep.atlas.settings.AtlasSettings
 import com.inferstep.atlas.settings.AtlasSettingsListener
-import com.inferstep.atlas.settings.AtlasTokenStore
 import com.inferstep.atlas.ui.AtlasNotifier
 import com.inferstep.atlas.ui.refreshWorkspacePath
 import com.intellij.openapi.Disposable
@@ -46,7 +45,6 @@ class AtlasProjectService(
     val project: Project,
 ) : Disposable {
     val settings = AtlasSettings.getInstance()
-    private val tokens = AtlasTokenStore.getInstance()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workingDir = project.basePath.orEmpty()
@@ -110,16 +108,11 @@ class AtlasProjectService(
         ShowSettingsUtil.getInstance().showSettingsDialog(project, AtlasConfigurable::class.java)
     }
 
-    fun setToken(token: String?) {
-        tokens.setToken(token)
-        settings.notifyChanged()
-    }
-
     fun requestStatusRefresh() {
         mutableStatusRefresh.tryEmit(Unit)
     }
 
-    private fun currentConnection(): AtlasConnection = settings.connection(tokens.token())
+    private fun currentConnection(): AtlasConnection = AtlasConnection(settings.resolvedProxyUrl())
 
     /** A settings change: the status bar reads the new connection. */
     private fun applySettings() {

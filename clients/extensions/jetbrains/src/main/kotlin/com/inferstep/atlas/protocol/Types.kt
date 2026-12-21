@@ -39,7 +39,7 @@ val AtlasJson: Json =
 // ---------------------------------------------------------------------------
 
 /**
- * One event on the `/v1/agent` stream: `{"type":"<name>","data":{...}}`.
+ * One event on the stream of a turn: `{"type":"<name>","data":{...}}`.
  *
  * `data` is deliberately left as a raw [JsonElement] at the envelope level.
  * The proxy documents event types the client does not render (every V3 stage,
@@ -78,10 +78,10 @@ inline fun <reified T> ChatEvent.payloadOrNull(json: Json = AtlasJson): T? =
     }
 
 // ---------------------------------------------------------------------------
-// POST /v1/agent
+// The turn request
 // ---------------------------------------------------------------------------
 
-/** Permission mode for a turn (`mode` on POST /v1/agent). */
+/** Permission mode for a turn (`mode` of the turn request). */
 @Serializable
 enum class PermissionMode {
     @SerialName("default")
@@ -114,7 +114,7 @@ enum class PermissionMode {
     }
 }
 
-/** One prior-turn message replayed to the proxy on each `/v1/agent` call.
+/** One prior-turn message replayed to the proxy on each turn.
  * The proxy caps history at the most recent 40 entries. */
 @Serializable
 data class HistoryMessage(
@@ -174,7 +174,7 @@ data class TaskContract(
 )
 
 /**
- * POST /v1/agent request body. Field names match the anonymous struct in
+ * The body of a turn request. Field names match the anonymous struct in
  * handleAgent in server_agent.go of the 3.x proxy.
  */
 @Serializable
@@ -182,8 +182,8 @@ data class AgentRequest(
     val message: String,
     @SerialName("working_dir") val workingDir: String,
     val mode: PermissionMode = PermissionMode.DEFAULT,
-    /** Required for `/cancel` and `/v1/permission`: the proxy keys the cancel
-     * handle and pending permission requests by this id. */
+    /** Required to cancel a turn and to answer a permission request: the
+     * proxy keys the cancel handle and pending permission requests by this id. */
     @SerialName("session_id") val sessionId: String,
     val history: List<HistoryMessage>? = null,
     /** Tools the user approved for the whole session; re-sent every turn. */
@@ -197,10 +197,10 @@ data class AgentRequest(
 )
 
 // ---------------------------------------------------------------------------
-// POST /v1/permission
+// The answer to a permission request
 // ---------------------------------------------------------------------------
 
-/** POST /v1/permission request body. */
+/** The body of the answer to a permission request. */
 @Serializable
 data class PermissionDecisionRequest(
     @SerialName("session_id") val sessionId: String,
@@ -209,7 +209,7 @@ data class PermissionDecisionRequest(
     val scope: PermissionScope,
 )
 
-/** `decision` on POST /v1/permission. Anything other than `allow` denies. */
+/** `decision` of the answer. Anything other than `allow` denies. */
 @Serializable
 enum class PermissionDecision {
     @SerialName("allow")
@@ -219,7 +219,7 @@ enum class PermissionDecision {
     DENY,
 }
 
-/** `scope` on POST /v1/permission. `session` skips re-prompting for the same
+/** `scope` of the answer. `session` skips re-prompting for the same
  * tool for the rest of the turn; the proxy downgrades it for `delete_file`. */
 @Serializable
 enum class PermissionScope {
@@ -231,76 +231,7 @@ enum class PermissionScope {
 }
 
 // ---------------------------------------------------------------------------
-// Non-stream endpoints
-// ---------------------------------------------------------------------------
-
-/** GET /ready body — 200 when every gate passes, 503 (same shape) otherwise. */
-@Serializable
-data class ReadyResponse(
-    val ready: Boolean = false,
-    val inference: Boolean = false,
-    val sandbox: Boolean = false,
-    val v3: Boolean = false,
-)
-
-/** GET /version body. `grammar_mode` and `session_timeout_s` are additive:
- * a measurement records the configuration it ran against. */
-@Serializable
-data class VersionResponse(
-    @SerialName("api_version") val apiVersion: String = "",
-    @SerialName("protocol_version") val protocolVersion: Int = 0,
-    @SerialName("error_codes") val errorCodes: List<String> = emptyList(),
-    @SerialName("grammar_mode") val grammarMode: String? = null,
-    @SerialName("session_timeout_s") val sessionTimeoutSeconds: Int? = null,
-)
-
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
-/**
- * The closed error-code set (`docs/reference/API.md` § Versioning and error codes).
- *
- * Exactly the six codes `AllErrorCodes` in server.go of the 3.x proxy emits, which a
- * contract test asserts. Switch on these, never on `detail`: the human
- * message may change between versions.
- *
- * Note the drift this file does NOT copy: the VS Code client's `ErrorCode`
- * union lists twelve codes, including ones (`permission_denied`, `timeout`,
- * `cancelled`, `model_failure`, ...) the proxy never writes. The Go source is
- * the authority, so the six below are what this client treats as known; any
- * other code is still readable as an [ErrorEnvelope.error] string.
- */
-object AtlasErrorCodes {
-    const val UNAUTHORIZED = "unauthorized"
-    const val INVALID_INPUT = "invalid_input"
-    const val UNSUPPORTED_OPERATION = "unsupported_operation"
-    const val DEPENDENCY_UNAVAILABLE = "dependency_unavailable"
-    const val RESOURCE_LIMIT = "resource_limit"
-    const val INTERNAL_ERROR = "internal_error"
-
-    /** Every code, in the order server.go of the 3.x proxy declares them. */
-    val ALL =
-        listOf(
-            UNAUTHORIZED,
-            INVALID_INPUT,
-            UNSUPPORTED_OPERATION,
-            DEPENDENCY_UNAVAILABLE,
-            RESOURCE_LIMIT,
-            INTERNAL_ERROR,
-        )
-}
-
-/** The stable error envelope on non-2xx JSON responses. */
-@Serializable
-data class ErrorEnvelope(
-    val error: String = "",
-    val detail: String = "",
-    @SerialName("api_version") val apiVersion: String = "",
-)
-
-// ---------------------------------------------------------------------------
-// /v1/agent event payloads
+// Event payloads
 // ---------------------------------------------------------------------------
 
 /** `turn_start` — the start of every agent loop iteration. */
@@ -381,7 +312,7 @@ data class ToolResultPayload(
 
 /**
  * `permission_request` — a destructive tool call is awaiting approval. The
- * turn pauses until the client answers via POST /v1/permission, disconnects,
+ * turn pauses until the client answers, disconnects,
  * cancels, or the fail-safe timeout denies.
  */
 @Serializable
@@ -390,7 +321,7 @@ data class PermissionRequestPayload(
     val args: JsonElement = JsonObject(emptyMap()),
     /** Human-readable description of the pending call. */
     val message: String = "",
-    /** Echo back on POST /v1/permission. */
+    /** Echo back in [PermissionDecisionRequest]. */
     @SerialName("tool_call_id") val toolCallId: String = "",
     /** Present only for a deletion: the exact path that would be removed.
      * A client should not offer a session-wide answer when these are set. */

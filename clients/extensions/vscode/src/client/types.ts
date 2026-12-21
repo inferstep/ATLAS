@@ -2,14 +2,14 @@
 // API. Mirrors docs/reference/API.md and the Go structs in services/proxy/internal/wire/ —
 // field tags there are the source of truth.
 
-/** One prior-turn message replayed to the proxy on each /v1/agent call.
+/** One prior-turn message replayed to the proxy on each turn.
  * The proxy caps history at the most recent 40 entries. */
 export interface HistoryMessage {
 	role: 'user' | 'assistant';
 	content: string;
 }
 
-/** Permission mode for a turn (docs/reference/API.md POST /v1/agent `mode`). */
+/** Permission mode for a turn (docs/reference/API.md, `mode`). */
 export type PermissionMode = 'default' | 'accept-edits' | 'yolo';
 
 /** What the client declares about a request: whether the workspace should
@@ -36,14 +36,14 @@ export interface TaskContract {
 	verification?: string[];
 }
 
-/** POST /v1/agent request body. Field names MUST match the anonymous
+/** The body of a turn request. Field names MUST match the anonymous
  * struct in handleAgent in server_agent.go of the 3.x proxy. */
 export interface AgentRequest {
 	message: string;
 	working_dir: string;
 	mode: PermissionMode;
-	/** Required for /cancel and /v1/permission — the proxy keys the cancel
-	 * handle and pending permission requests by this id. */
+	/** Required to cancel a turn and to answer a permission request — the
+	 * proxy keys the cancel handle and pending permission requests by this id. */
 	session_id: string;
 	history?: HistoryMessage[];
 	/** Tools the user approved for the whole session; re-sent every turn. */
@@ -54,7 +54,7 @@ export interface AgentRequest {
 	task_contract?: TaskContract;
 }
 
-/** POST /v1/permission request body. */
+/** The answer to a permission request. */
 export interface PermissionDecisionRequest {
 	session_id: string;
 	tool_call_id: string;
@@ -62,7 +62,7 @@ export interface PermissionDecisionRequest {
 	scope: 'once' | 'session';
 }
 
-/** One SSE event on the /v1/agent stream: {"type":"<name>","data":{...}}.
+/** One SSE event on the stream of a turn: {"type":"<name>","data":{...}}.
  * `data` stays loosely typed at the envelope level — narrow via the
  * payload interfaces below after switching on `type`. Unknown types must
  * be tolerated (forward compatibility). */
@@ -101,7 +101,7 @@ export interface PermissionRequestEventData {
 	args: unknown;
 	/** Human-readable description of the pending call. */
 	message: string;
-	/** Echo back on POST /v1/permission. */
+	/** Echo back in the PermissionDecisionRequest. */
 	tool_call_id: string;
 	/** The answer covers this request only (the proxy sets it on deletions):
 	 * no session-wide answer may be offered or applied. */
@@ -215,22 +215,7 @@ export interface V3StructuralVetoEventData {
 	n_calls_total: number;
 }
 
-// --- Non-stream endpoint payloads. ---
-
-/** GET /ready body — 200 when all gates pass, 503 (same shape) otherwise. */
-export interface ReadyResponse {
-	ready: boolean;
-	inference: boolean;
-	sandbox: boolean;
-	v3: boolean;
-}
-
-/** GET /version body. */
-export interface VersionResponse {
-	api_version: string;
-	protocol_version: number;
-	error_codes: string[];
-}
+// --- Errors. ---
 
 /** Closed error-code set from docs/reference/API.md. Switch on `error`, never on
  * `detail` — the human message may change between versions. */

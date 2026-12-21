@@ -3,18 +3,13 @@
 // never on the human `detail`, which may change between proxy versions.
 //
 // Deliberately vscode-free so it runs under plain vitest; the caller
-// (chatView) decides which surface shows the message and which action
-// button (if any) to attach.
+// (chatView) decides which surface shows the message.
 
 import { AtlasApiError } from '../client/atlasClient';
-
-/** What the UI should do with a failure beyond showing the message. */
-export type ErrorAction = 'set-token' | 'none';
 
 export interface RenderedError {
 	/** One-line, user-facing. Always includes the proxy detail when present. */
 	message: string;
-	action: ErrorAction;
 	/** True for failures worth a native notification, not just a chat card
 	 * (auth and availability problems the user must fix outside the chat). */
 	prominent: boolean;
@@ -22,35 +17,34 @@ export interface RenderedError {
 
 /** Per-code message prefixes. Codes absent here fall through to the raw
  * `code: detail` rendering — forward-compatible with new proxy codes. */
-const CODE_MESSAGES: Record<string, { prefix: string; action: ErrorAction; prominent: boolean }> = {
-	unauthorized: { prefix: 'The ATLAS proxy rejected the request (unauthorized)', action: 'set-token', prominent: true },
-	invalid_input: { prefix: 'The proxy rejected the request as invalid', action: 'none', prominent: false },
-	unsupported_operation: { prefix: 'The proxy does not support this operation', action: 'none', prominent: false },
-	permission_denied: { prefix: 'The proxy denied the operation', action: 'none', prominent: false },
-	timeout: { prefix: 'The operation timed out on the proxy', action: 'none', prominent: false },
-	cancelled: { prefix: 'The operation was cancelled', action: 'none', prominent: false },
+const CODE_MESSAGES: Record<string, { prefix: string; prominent: boolean }> = {
+	unauthorized: { prefix: 'The ATLAS proxy rejected the request (unauthorized)', prominent: true },
+	invalid_input: { prefix: 'The proxy rejected the request as invalid', prominent: false },
+	unsupported_operation: { prefix: 'The proxy does not support this operation', prominent: false },
+	permission_denied: { prefix: 'The proxy denied the operation', prominent: false },
+	timeout: { prefix: 'The operation timed out on the proxy', prominent: false },
+	cancelled: { prefix: 'The operation was cancelled', prominent: false },
 	dependency_unavailable: {
 		prefix: 'A proxy dependency is unavailable (model, sandbox, or v3 service)',
-		action: 'none',
 		prominent: true,
 	},
-	resource_limit: { prefix: 'The proxy hit a resource limit', action: 'none', prominent: false },
-	sandbox_policy_rejected: { prefix: 'The sandbox policy rejected the operation', action: 'none', prominent: false },
-	model_failure: { prefix: 'The model failed to produce a usable response', action: 'none', prominent: false },
-	internal_error: { prefix: 'The proxy hit an internal error', action: 'none', prominent: false },
+	resource_limit: { prefix: 'The proxy hit a resource limit', prominent: false },
+	sandbox_policy_rejected: { prefix: 'The sandbox policy rejected the operation', prominent: false },
+	model_failure: { prefix: 'The model failed to produce a usable response', prominent: false },
+	internal_error: { prefix: 'The proxy hit an internal error', prominent: false },
 };
 
-/** Render any turn/request failure to a user-facing message + action. */
+/** Render any turn/request failure to a user-facing message. */
 export function renderError(error: unknown): RenderedError {
 	if (error instanceof AtlasApiError) {
 		const known = CODE_MESSAGES[error.code];
 		if (known) {
 			const detail = error.detail && error.detail !== error.code ? `: ${error.detail}` : '.';
-			return { message: `${known.prefix}${detail}`, action: known.action, prominent: known.prominent };
+			return { message: `${known.prefix}${detail}`, prominent: known.prominent };
 		}
 		// Unknown code (newer proxy) — show it verbatim so it is reportable.
 		const label = error.code || `HTTP ${error.status}`;
-		return { message: `${label}: ${error.detail || 'request failed'}`, action: 'none', prominent: false };
+		return { message: `${label}: ${error.detail || 'request failed'}`, prominent: false };
 	}
 	if (error instanceof Error) {
 		// A connect TIMEOUT against a loopback name is almost always the IPv6
@@ -66,13 +60,12 @@ export function renderError(error: unknown): RenderedError {
 					'Could not reach the ATLAS proxy: the connection to localhost timed out. ' +
 					'The proxy listens on 127.0.0.1 only, so on hosts that resolve localhost to ::1 ' +
 					'first the request hangs. Set atlas.proxyUrl to http://127.0.0.1:8090.',
-				action: 'none',
 				prominent: true,
 			};
 		}
-		return { message: `Could not reach the ATLAS proxy: ${error.message}`, action: 'none', prominent: true };
+		return { message: `Could not reach the ATLAS proxy: ${error.message}`, prominent: true };
 	}
-	return { message: `Could not reach the ATLAS proxy: ${String(error)}`, action: 'none', prominent: true };
+	return { message: `Could not reach the ATLAS proxy: ${String(error)}`, prominent: true };
 }
 
 /** Flatten anything throwable into one readable line for the output channel.

@@ -1,8 +1,4 @@
-// The plugin's persistent settings, and the one place a connection is built
-// from them.
-//
-// The service token is deliberately not here: it lives in the IDE credential
-// store (AtlasTokenStore). The settings file holds only what is safe to show.
+// The plugin's persistent settings.
 package com.inferstep.atlas.settings
 
 import com.inferstep.atlas.client.AtlasConnection
@@ -20,7 +16,7 @@ import com.intellij.util.messages.Topic
 const val DEFAULT_STATUS_POLL_SECONDS = 15
 
 /** The shortest poll interval the settings accept; the VS Code client uses the
- * same floor because `/ready` hits four downstream checks. */
+ * same floor because `/ready` makes the endpoint ask its engine. */
 const val MIN_STATUS_POLL_SECONDS = 5
 
 /** The longest poll interval the settings accept, so a typo cannot silence the
@@ -48,7 +44,7 @@ val ATLAS_SETTINGS_TOPIC: Topic<AtlasSettingsListener> =
 @State(name = "AtlasSettings", storages = [Storage("atlas.xml")])
 @Service(Service.Level.APP)
 class AtlasSettings : PersistentStateComponent<AtlasSettings.State> {
-    /** The serialized shape. No token, ever. */
+    /** The serialized shape. */
     class State {
         var proxyUrl: String = ""
         var permissionMode: String = PermissionMode.DEFAULT.wireName()
@@ -94,30 +90,6 @@ class AtlasSettings : PersistentStateComponent<AtlasSettings.State> {
             state.statusBarPollIntervalSec =
                 value.coerceIn(MIN_STATUS_POLL_SECONDS, MAX_STATUS_POLL_SECONDS)
         }
-
-    /**
-     * Build the connection the client should use.
-     *
-     * A stored token wins over the environment; a blank one falls back to
-     * `ATLAS_SERVICE_TOKEN_FILE`, so an existing install keeps working until
-     * the user saves a token in the IDE. A blank URL follows the environment
-     * the same way.
-     */
-    fun connection(
-        storedToken: String?,
-        environment: AtlasConnection = AtlasConnection.fromEnvironment(),
-    ): AtlasConnection {
-        val url =
-            if (state.proxyUrl.isBlank()) {
-                environment.url
-            } else {
-                normalizeProxyUrl(
-                    state.proxyUrl,
-                )
-            }
-        val token = storedToken?.trim().orEmpty().ifEmpty { environment.token }
-        return AtlasConnection(url, token)
-    }
 
     /** Tell every project service and the status bar that settings changed. */
     fun notifyChanged() {

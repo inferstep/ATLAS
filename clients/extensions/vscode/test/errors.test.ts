@@ -11,9 +11,8 @@ function apiError(code: string, detail: string, status = 400): AtlasApiError {
 }
 
 describe('renderError', () => {
-	it('maps unauthorized to a prominent set-token action', () => {
+	it('renders unauthorized as prominent', () => {
 		const rendered = renderError(apiError('unauthorized', 'missing bearer token', 401));
-		expect(rendered.action).toBe('set-token');
 		expect(rendered.prominent).toBe(true);
 		expect(rendered.message).toContain('unauthorized');
 		expect(rendered.message).toContain('missing bearer token');
@@ -30,12 +29,11 @@ describe('renderError', () => {
 		['sandbox_policy_rejected', false],
 		['model_failure', false],
 		['internal_error', false],
-	])('renders %s with a friendly prefix, the detail and no action (prominent: %s)', (code, prominent) => {
+	])('renders %s with a friendly prefix and the detail (prominent: %s)', (code, prominent) => {
 		const rendered = renderError(apiError(code, 'detail text'));
 		// Friendly prefix, not the raw code alone.
 		expect(rendered.message).not.toMatch(new RegExp(`^${code}:`));
 		expect(rendered.message).toContain('detail text');
-		expect(rendered.action).toBe('none');
 		expect(rendered.prominent).toBe(prominent);
 	});
 
@@ -48,7 +46,6 @@ describe('renderError', () => {
 	it('passes unknown codes through verbatim (newer proxy)', () => {
 		const rendered = renderError(apiError('quota_exceeded', 'monthly cap hit'));
 		expect(rendered.message).toBe('quota_exceeded: monthly cap hit');
-		expect(rendered.action).toBe('none');
 	});
 
 	it('labels a code-less HTTP failure by status', () => {
