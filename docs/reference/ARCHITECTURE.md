@@ -157,7 +157,7 @@ Legend: blue = generation, green = verification/selection, brown = repair.
 - Otherwise k is 1.
 - The tier is `standard`. A diagnostic request can raise k for a measurement. It never lowers k.
 
-`services/v3-service/stages/cxgx_gate.py` keeps only the record of the allocation and its floor (k 3 at `standard`), which the pipeline uses when the `allocation` stage is switched off.
+With the `allocation` stage switched off, V3 makes 3 candidates at `standard`.
 
 **Phase 1: Constraint-Driven Generation**
 
@@ -191,11 +191,10 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 ### Module Map
 
-The pipeline stages are 10 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (9 directly; `constraint_refinement` via the refinement loop):
+The pipeline stages are 9 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (8 directly; `constraint_refinement` via the refinement loop):
 
 ```mermaid
 graph LR
-    Main["pipeline.py"] --> CG["Allocation record"]
     Main --> PS["PlanSearch 1A"]
     Main --> DS["DivSampling 1B"]
     Main --> BF["BudgetForcing 1C"]
@@ -209,7 +208,6 @@ graph LR
     RL --> CR["ConstraintRefiner 3B"]
 
     style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
     style PS fill:#1a3a5c,color:#fff
     style DS fill:#1a3a5c,color:#fff
     style BF fill:#1a3a5c,color:#fff

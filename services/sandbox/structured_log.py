@@ -17,26 +17,23 @@ import logging
 import os
 import contextvars
 
-try:  # package layout (geometric-lens)
-    from .private_values import filter_private_values
-except ImportError:
-    try:  # flat layout (sandbox/v3 copy)
-        from private_values import filter_private_values  # type: ignore
-    except ImportError:  # loaded as a standalone file (contract tests)
-        import importlib.util as _ilu
-        _spec = _ilu.spec_from_file_location(
-            "_atlas_private_values",
-            os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         "private_values.py"))
-        _mod = _ilu.module_from_spec(_spec)
-        _spec.loader.exec_module(_mod)
-        filter_private_values = _mod.filter_private_values
+try:  # flat layout (sandbox/v3 copy)
+    from private_values import filter_private_values  # type: ignore
+except ImportError:  # loaded as a standalone file (contract tests)
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location(
+        "_atlas_private_values",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                     "private_values.py"))
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    filter_private_values = _mod.filter_private_values
 
-# contextvars, NOT threading.local: the async FastAPI services (lens,
-# sandbox) interleave requests on one event-loop thread, so a thread-
-# local id would bleed between concurrent requests. A ContextVar is
-# isolated per async task AND per thread, so it is correct for both the
-# async services and the thread-per-request v3 service.
+# contextvars, NOT threading.local: the async FastAPI service (sandbox)
+# interleaves requests on one event-loop thread, so a thread-local id
+# would bleed between concurrent requests. A ContextVar is isolated per
+# async task AND per thread, so it is correct for both the async service
+# and the thread-per-request v3 service.
 _REQUEST_ID: "contextvars.ContextVar[str]" = contextvars.ContextVar(
     "atlas_request_id", default="")
 
@@ -120,10 +117,7 @@ def install(service, root_logger=None):
     private-value filter. Idempotent."""
     root = root_logger or logging.getLogger()
     # private-value masking (shared filter)
-    try:
-        from .private_values import PrivateValueLogFilter
-    except ImportError:  # flat layout (sandbox/v3 copy)
-        from private_values import PrivateValueLogFilter  # type: ignore
+    from private_values import PrivateValueLogFilter  # type: ignore
     if os.environ.get("ATLAS_LOG_FORMAT", "").lower() == "json":
         fmt = JsonFormatter(service)
         for h in root.handlers:

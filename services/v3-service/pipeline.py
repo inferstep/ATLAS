@@ -438,9 +438,7 @@ class V3PipelineService:
             try:
                 ps_result = self.plan_search.generate(
                     problem, task_id, llm, num_plans=remaining_k,
-                    # The allocator's tier, not the signature default
-                    # ("standard"), so PlanSearch thinks at the depth the
-                    # CxGx gate decided.
+                    # The tier of _allocate in run_steps.py, not the signature default.
                     budget_tier=budget_tier,
                 )
                 # PlanSearch reports one aggregate for the whole batch, so

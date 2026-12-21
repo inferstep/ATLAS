@@ -338,7 +338,7 @@ When no model call is left, the run ends with the best result that it has, and n
 
 **Response (SSE stream):**
 ```
-data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "base_tier": "standard", "gx_escalation": 0, "capped_from": "", "reason": "the first reply is hard"}}
+data: {"stage": "phase2_allocated", "detail": "k=3 tier=standard", "data": {"k": 3, "tier": "standard", "reason": "the first reply is hard"}}
 data: {"stage": "plansearch", "detail": "Generating 2 plans...", "data": {"plans": 2}}
 data: {"stage": "sandbox_test", "detail": "Testing 3 candidates...", "data": {"candidates": 3}}
 data: {"stage": "sandbox_pass", "detail": "Candidate 1 passed", "data": {"index": 1, "elapsed_ms": 420}}
