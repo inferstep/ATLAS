@@ -62,8 +62,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts" / "eval"))
-from suite import SuiteError, load_suite
 
 PROXY = ROOT / "services" / "proxy"
 PIN = ROOT / "scripts" / "eval" / "phase0-client"
@@ -736,12 +734,22 @@ def read_strata(path: Path) -> dict:
     return strata
 
 
-def suite_problems(suite_dir: Path, tasks: dict) -> list:
-    """The refusals that the suite gives: a task that is not in it, or a task of another stratum."""
+def load_suite(suite_dir: Path) -> list:
+    """Load the suite from scripts/eval/suite.py, which only the live command needs."""
+    eval_dir = str(ROOT / "scripts" / "eval")
+    if eval_dir not in sys.path:
+        sys.path.insert(0, eval_dir)
+    from suite import SuiteError, load_suite as read_suite
+
     try:
-        suite = {task.id: task.metadata["stratum"] for task in load_suite(suite_dir)}
+        return read_suite(suite_dir)
     except SuiteError:
         sys.exit("client smoke live: the suite of the key suite does not load")
+
+
+def suite_problems(suite_dir: Path, tasks: dict) -> list:
+    """The refusals that the suite gives: a task that is not in it, or a task of another stratum."""
+    suite = {task.id: task.metadata["stratum"] for task in load_suite(suite_dir)}
     problems = []
     for stratum in STRATA:
         if tasks[stratum] not in suite:
