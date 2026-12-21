@@ -94,6 +94,7 @@ The 12 records are accepted. ADR 0018 was accepted after its first experiment ha
 see the [experiment One report](../reports/4.0/verifier-step-screen.md).
 The project owner accepted ADR 0026 on 2026-12-12, with its 7-day comment period after the decision.
 The project owner accepted ADR 0027 on 2026-12-20, with its 7-day comment period after the decision.
+ADR 0028 was accepted on 2026-12-21, after the project owner ended its comment period early.
 
 | Record | Title | Decision | Request for comment |
 |---|---|---|---|

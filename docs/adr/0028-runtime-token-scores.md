@@ -1,6 +1,6 @@
 # ADR 0028: The runtime asks for no token scores
 
-Status: Proposed. RFC: #1794
+Status: Accepted 2026-12. RFC: #1794
 
 ## Context
 A token score is the log-probability of a token that the engine gives with a reply. The OpenAI
@@ -10,8 +10,10 @@ for them.
 Row 13 of the failure table (Part 3, section 3.16) is "the engine gives no token log-probabilities".
 Its behavior is: the turn verifier is off, ATLAS delivers candidate 1 with the response gates only,
 and V3 makes 1 candidate. Its event is `verifier_off`, and the record of the turn says "not
-verified". Line 2 of Gate G2 (Part 8, section 8.2) needs a passing test for each row, or a record
-that replaces the row ([#1177](https://github.com/inferstep/ATLAS/issues/1177)).
+verified". Line 2 of Gate G2 (Part 8, section 8.2;
+[#1177](https://github.com/inferstep/ATLAS/issues/1177)) needs a passing test for each row. The
+[report of the gate](../reports/4.0/gate-g2.md) also accepts a record that replaces a row, as
+[ADR 0026](0026-atlas-runs-no-code-of-the-model.md) did for row 8.
 
 The turn verifier ([ADR 0018](0018-the-turn-verifier.md)) is the only planned user of token scores.
 Its self-check reads the score of the first token. The verifier did not pass its bench
@@ -93,4 +95,7 @@ The options that lost:
   self-check stays eligible for an integrated test.
 - The helper `chat_completion` and the field `CandidateInfo.logprobs` stay as dormant definitions.
   `tests/contracts/test_token_logprobs.py` names them, so a new use of them fails in CI.
+- The source check reads the names in the code. It does not find a field name that the code builds
+  at run time. The end-to-end tests read the real requests, so they find such a field on the paths
+  that they run.
 - No product behavior changes. No gate line, threshold or registered result changes.
