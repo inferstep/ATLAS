@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ESLint, type Linter } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '..');
 const LINES = 'max-lines-per-function';
@@ -25,12 +25,11 @@ const sizeRules = (limits: Limits): Linter.RulesRecord => ({
 	[COGNITIVE]: ['error', limits.cognitive],
 });
 
+const defaultLinter = new ESLint({ cwd: ROOT });
+
 /** The size rules `code` breaks as the file `file`; `limits` replaces the file's own. */
 async function broken(code: string, file = NEW_FILE, limits?: Limits): Promise<string[]> {
-	const eslint = new ESLint({
-		cwd: ROOT,
-		overrideConfig: limits ? { rules: sizeRules(limits) } : undefined,
-	});
+	const eslint = limits ? new ESLint({ cwd: ROOT, overrideConfig: { rules: sizeRules(limits) } }) : defaultLinter;
 	const [result] = await eslint.lintText(code, { filePath: join(ROOT, file) });
 	return result.messages
 		.filter((message) => message.severity === 2)
@@ -74,6 +73,11 @@ function sourceFiles(): string[] {
 	return [...src, ...media].map((name) => name.replaceAll('\\', '/')).sort();
 }
 
+// Loads the ESLint configuration and plugins before the first test timer starts.
+beforeAll(async () => {
+	await defaultLinter.lintText('', { filePath: join(ROOT, NEW_FILE) });
+}, 30_000);
+
 describe('size rules, in a file the settings do not list', () => {
 	it('accepts a function at the line limit and refuses one line more', async () => {
 		expect(await broken(functionOfLines(LIMITS.lines))).toEqual([]);
@@ -110,7 +114,7 @@ describe('size rules, in the files the settings list', () => {
 		// A listed limit is loose when the file's code passes one below it.
 		const loose: string[] = [];
 		for (const file of sourceFiles()) {
-			const config = await new ESLint({ cwd: ROOT }).calculateConfigForFile(join(ROOT, file));
+			const config = await defaultLinter.calculateConfigForFile(join(ROOT, file));
 			const own: Limits = {
 				lines: config.rules[LINES][1].max,
 				complexity: config.rules[COMPLEXITY][1].max,
