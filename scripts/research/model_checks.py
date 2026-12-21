@@ -52,6 +52,11 @@ RANK_HIGH = 9749  # 9,750th of 10,000 sorted draws (1-indexed)
 COST_FLAG_RATIO = 0.05
 LIVE_TASK_COUNT = 24
 LIVE_SEEDS = [77, 78, 79]
+UNDEFINED_RATIO = "undefined (denominator 0)"
+CONTROL_LABEL = "Gemma Q4_K_M (control)"
+PRECISION_LABEL = "Gemma Q6_K (precision-file)"
+GEMMA_LABEL = "Gemma 4 12B IT Q4_K_M"
+QWEN_LABEL = "Qwen3.5 9B Q6_K"
 
 DEFAULT_SUITE_SHA256 = "e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde"
 DEFAULT_CLIENT_IMAGE = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
@@ -86,14 +91,14 @@ def safe_ratio(numerator: float, denominator: float) -> float | None:
 def format_number(value: float | None, digits: int = 4, suffix: str = "") -> str:
     """Format a number or explicitly mark an undefined ratio."""
     if value is None:
-        return "undefined (denominator 0)"
+        return UNDEFINED_RATIO
     return f"{value:.{digits}f}{suffix}"
 
 
 def format_signed(value: float | None, digits: int = 4, suffix: str = "") -> str:
     """Format a signed difference or explicitly mark an undefined value."""
     if value is None:
-        return "undefined (denominator 0)"
+        return UNDEFINED_RATIO
     return f"{value:+.{digits}f}{suffix}"
 
 
@@ -467,11 +472,13 @@ def _format_precision_compute(result: dict) -> list[str]:
         "",
         "### Precision replay: compute and timings",
         "",
-        "| File | Calls | Prompt tokens | Cached prompt tokens | Generated tokens | Wall / GPU s "
-        "| GPU s / 1k gen | Prompt ms | Generation ms | First call (UTC) | Last call (UTC) |",
+        (
+            "| File | Calls | Prompt tokens | Cached prompt tokens | Generated tokens | Wall / GPU s "
+            "| GPU s / 1k gen | Prompt ms | Generation ms | First call (UTC) | Last call (UTC) |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ]
-    for label, s in (("Gemma Q4_K_M (control)", c_sum), ("Gemma Q6_K (precision-file)", p_sum)):
+    for label, s in ((CONTROL_LABEL, c_sum), (PRECISION_LABEL, p_sum)):
         cached = s["cached_tokens"] if s["cached_tokens"] is not None else "n/a"
         lines.append(
             f"| {label} | {s['replies']} | {s['prompt_tokens']} | {cached} "
@@ -493,11 +500,13 @@ def format_precision_report(result: dict) -> str:
     lines = [
         "### Precision replay: reasoning tokens and cuts",
         "",
-        "| File | Replies | Usable counts | Engine errors | Cuts | Cuts in reasoning | Absent reasoning "
-        "| Median reasoning | P90 reasoning | Total reasoning | Total generated | Reasoning share |",
+        (
+            "| File | Replies | Usable counts | Engine errors | Cuts | Cuts in reasoning | Absent reasoning "
+            "| Median reasoning | P90 reasoning | Total reasoning | Total generated | Reasoning share |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, s, f in (("Gemma Q4_K_M (control)", c_sum, c_frm), ("Gemma Q6_K (precision-file)", p_sum, p_frm)):
+    for label, s, f in ((CONTROL_LABEL, c_sum, c_frm), (PRECISION_LABEL, p_sum, p_frm)):
         share_pct = None if s["reasoning_share"] is None else s["reasoning_share"] * 100
         lines.append(
             f"| {label} | {s['replies']} | {s['usable_counts']} | {f[ENGINE_ERROR]} | {s['cuts']} "
@@ -516,11 +525,13 @@ def format_precision_report(result: dict) -> str:
         "",
         "### Precision replay: tool-call forms",
         "",
-        "| File | Replies | Engine errors | Output limit | Cuts in reasoning | Replies with calls "
-        "| Empty replies | Cut calls | Invalid arguments | Unknown tools | Invalid forms (union) |",
+        (
+            "| File | Replies | Engine errors | Output limit | Cuts in reasoning | Replies with calls "
+            "| Empty replies | Cut calls | Invalid arguments | Unknown tools | Invalid forms (union) |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, s, f in (("Gemma Q4_K_M (control)", c_sum, c_frm), ("Gemma Q6_K (precision-file)", p_sum, p_frm)):
+    for label, s, f in ((CONTROL_LABEL, c_sum, c_frm), (PRECISION_LABEL, p_sum, p_frm)):
         lines.append(
             f"| {label} | {f['replies']} | {f[ENGINE_ERROR]} | {f[OUTPUT_LIMIT]} | {s['cuts_in_reasoning']} "
             f"| {s['replies_with_calls']} | {f[EMPTY_REPLY]} | {f[CUT_CALL]} | {f[INVALID_CALL]} "
@@ -827,12 +838,14 @@ def _format_live_compute(result: dict) -> list[str]:
         "",
         "Token columns hold reported usage only. Calls with no usage report are counted in Calls and in the times.",
         "",
-        "| Model | Calls | Calls with reported usage | Side calls | Cut work calls | Prompt tokens (reported) "
-        "| Cached prompt tokens (reported) | Generated tokens (reported) | Wall s | GPU s | GPU s / 1k gen "
-        "| Deliveries / GPU h | Gen tokens / delivery | GPU s / delivery |",
+        (
+            "| Model | Calls | Calls with reported usage | Side calls | Cut work calls | Prompt tokens (reported) "
+            "| Cached prompt tokens (reported) | Generated tokens (reported) | Wall s | GPU s | GPU s / 1k gen "
+            "| Deliveries / GPU h | Gen tokens / delivery | GPU s / delivery |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, s in (("Gemma 4 12B IT Q4_K_M", g), ("Qwen3.5 9B Q6_K", q)):
+    for label, s in ((GEMMA_LABEL, g), (QWEN_LABEL, q)):
         lines.append(
             f"| {label} | {s['calls']} | {s['usage_calls']} | {s['side_calls']} | {s['cut_work_calls']} "
             f"| {s['prompt_tokens']} "
@@ -852,7 +865,7 @@ def _format_live_compute(result: dict) -> list[str]:
         "| Model | Prompt ms | Generation ms | Cached share | Undelivered stops | First run (UTC) | Last run (UTC) |",
         "| --- | ---: | ---: | ---: | --- | --- | --- |",
     ]
-    for label, s in (("Gemma 4 12B IT Q4_K_M", g), ("Qwen3.5 9B Q6_K", q)):
+    for label, s in ((GEMMA_LABEL, g), (QWEN_LABEL, q)):
         c_pct = None if s["prompt_tokens"] == 0 else s["cached_tokens"] * 100.0 / s["prompt_tokens"]
         stop_text = ", ".join(f"{k}: {v}" for k, v in sorted(s["stops"].items())) or "none"
         lines.append(
@@ -881,7 +894,7 @@ def format_live_report(result: dict) -> str:
         "| Model | Runs | Delivered | Delivery rate | Unverified | Short | Medium | Long | Session scripts |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for label, s in (("Gemma 4 12B IT Q4_K_M", g), ("Qwen3.5 9B Q6_K", q)):
+    for label, s in ((GEMMA_LABEL, g), (QWEN_LABEL, q)):
         rate_pct = None if s["delivery_rate"] is None else s["delivery_rate"] * 100
         grp = s["by_group"]
         lines.append(
@@ -1093,7 +1106,7 @@ def _self_check_live() -> None:
         assert res["qwen"]["gpu_s_per_delivery"] is None
         assert res["primary"]["upper"] < 0
         report = format_live_report(res)
-        assert "undefined (denominator 0)" in report
+        assert UNDEFINED_RATIO in report
 
         # Missing pair must raise InputError.
         q_short = base / "qwen-short"
