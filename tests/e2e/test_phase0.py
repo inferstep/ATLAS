@@ -1353,12 +1353,16 @@ class RetryingEndpoint:
     model calls (or `calls`) at the engine door of the relay, and gives the first reply."""
 
     def __init__(self, door: str, calls: int = 2):
+        self.seen = []  # (headers, body) of each request of the client
+        endpoint = self
+
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
+                endpoint.seen.append((dict(self.headers), body))
                 replies = []
                 for _ in range(calls):
                     connection = http.client.HTTPConnection(door)
@@ -1930,4 +1934,162 @@ def test_the_command_refuses_to_continue_rows_of_the_other_budget(tmp_path, caps
 
     assert code == 2
     assert "other settings (budget)" in capsys.readouterr().err
+    assert len((out / "runs.jsonl").read_text().splitlines()) == 1
+
+
+# --- arm both: one command runs arm A and arm B --------------------------------
+
+def test_both_runs_two_tasks_and_two_seeds_in_alternating_order_with_the_key_only_in_arm_b(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 8)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    # The order comes from the sequence of the client containers, not from timestamps.
+    started = [argv[argv.index("--name") + 1].removeprefix("phase0-").rsplit("-", 1)[0]
+               for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]
+    assert started == ["t01-A-s1", "t01-B-s1", "t02-A-s1", "t02-B-s1",
+                       "t01-B-s2", "t01-A-s2", "t02-B-s2", "t02-A-s2"]
+    rows_a = [json.loads(line) for line in (out / "A" / "runs.jsonl").read_text().splitlines()]
+    rows_b = [json.loads(line) for line in (out / "B" / "runs.jsonl").read_text().splitlines()]
+    assert [r["run"] for r in rows_a] == ["t01-A-s1", "t02-A-s1", "t01-A-s2", "t02-A-s2"]
+    assert [r["arm"] for r in rows_a] == ["A"] * 4
+    assert [r["run"] for r in rows_b] == ["t01-B-s1", "t02-B-s1", "t01-B-s2", "t02-B-s2"]
+    assert [r["arm"] for r in rows_b] == ["B"] * 4
+    assert not (out / "runs.jsonl").exists()
+    assert (out / "A" / "requests" / "t01-A-s1.jsonl").is_file()
+    assert (out / "B" / "requests" / "t01-B-s1.jsonl").is_file()
+    # Only arm B sent the key, and it sent it to the endpoint. The bare engine got no key in arm A.
+    assert [headers.get("Authorization") for headers, _ in endpoint.seen] == [f"Bearer {KEY}"] * 4
+    assert [engine.seen[i][0].get("Authorization") for i in (0, 2, 5, 7)] == [None] * 4
+
+
+def test_both_after_one_row_is_removed_runs_only_that_run_and_a_finished_command_sends_no_request(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 5)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+    argv = [str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+            "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+            "--endpoint-url", endpoint.url, "--engine-door", door]
+
+    assert phase0.main(argv, docker=docker) == 0
+    rows_b = (out / "B" / "runs.jsonl").read_text().splitlines()
+    (out / "B" / "runs.jsonl").write_text(
+        "".join(line + "\n" for line in rows_b if json.loads(line)["run"] != "t01-B-s1"))
+
+    assert phase0.main(argv, docker=docker) == 0
+
+    started = [argv_ for argv_ in docker.calls if argv_[:3] == ["docker", "run", "-d"]]
+    assert len(started) == 5
+    assert started[-1][started[-1].index("--name") + 1].startswith("phase0-t01-B-s1-")
+    assert len(engine.seen) == 5
+    rows_a = [json.loads(line) for line in (out / "A" / "runs.jsonl").read_text().splitlines()]
+    rows_b = [json.loads(line) for line in (out / "B" / "runs.jsonl").read_text().splitlines()]
+    assert [r["run"] for r in rows_a] == ["t01-A-s1", "t01-A-s2"]
+    assert [r["run"] for r in rows_b] == ["t01-B-s2", "t01-B-s1"]
+
+    assert phase0.main(argv, docker=docker) == 0
+
+    assert len(engine.seen) == 5
+    assert len([argv_ for argv_ in docker.calls if argv_[:3] == ["docker", "run", "-d"]]) == 5
+
+
+def test_both_refuses_changed_settings_also_when_the_first_arm_has_a_row(tmp_path, monkeypatch, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    monkeypatch.setenv(phase0.KEY_ENV, KEY)
+    engine = ScriptedModel([{"say": "Done."}] * 2)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    rows_a = (out / "A" / "runs.jsonl").read_text()
+    rows_b = (out / "B" / "runs.jsonl").read_text()
+    capsys.readouterr()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door, "--output-tokens", "2048"],
+                       docker=docker)
+
+    assert code == 2
+    assert "other settings (output_tokens)" in capsys.readouterr().err
+    assert len(engine.seen) == 2
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "-d"]]) == 2
+    assert (out / "A" / "runs.jsonl").read_text() == rows_a
+    assert (out / "B" / "runs.jsonl").read_text() == rows_b
+
+
+def test_both_without_the_endpoint_or_the_engine_door_or_with_no_engine_door_does_not_start(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    engine = ScriptedModel([])
+    endpoint = ScriptedModel([])
+    door = free_address()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-endpoint"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--engine-door", door], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-endpoint").exists()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-door"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-door").exists()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1",
+                        "--out", str(tmp_path / "out-no-engine-door"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--no-engine-door"], docker=FakeDocker())
+    assert code == 2
+    assert "both" in capsys.readouterr().err
+    assert not (tmp_path / "out-no-engine-door").exists()
+    assert engine.seen == []
+
+
+def test_a_command_that_continues_checks_controls_only_of_tasks_with_a_run_to_do(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"seed/answer.txt": "42"}})
+    model = ScriptedModel([{"say": "Done."}])
+    out = tmp_path / "out"
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "A", "--seeds", "1", "--tasks", "t01",
+                        "--out", str(out), "--grader-image", "grader", "--client-image", "client",
+                        "--engine-url", model.url], docker=FakeDocker())
+
+    assert code == 0
+    capsys.readouterr()
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "A", "--seeds", "1", "--tasks", "t01,t02",
+                        "--out", str(out), "--grader-image", "grader", "--client-image", "client",
+                        "--engine-url", model.url], docker=docker)
+
+    assert code == 2
+    assert "t02: the untouched seed graded pass" in capsys.readouterr().err
+    # Only the three controls of t02 ran. The finished task t01 had no check.
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]) == 3
+    assert not docker.client_started
+    assert len(model.seen) == 1
     assert len((out / "runs.jsonl").read_text().splitlines()) == 1
