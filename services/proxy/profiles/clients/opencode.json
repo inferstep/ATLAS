@@ -1,6 +1,7 @@
 {
   "name": "OpenCode",
   "version": "2.2.7",
+  "user_agent": "opencode/*/2.2.7/*",
   "tools": {
     "edit": {"class": "edit", "arguments": ["path", "oldString", "newString"]},
     "execute": {"class": "other"},

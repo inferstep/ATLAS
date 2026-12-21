@@ -112,6 +112,7 @@ type chatFields struct {
 	title         bool
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
 	passThrough   bool // Skip engineBody rewrites on Level 0 paths (plain chat and fallbacks).
+	recognized    bool // A client profile has the version of the client. The candidate step needs it.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +128,7 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		// Let the engine return its own response to an unrecognized request.
 		fields = chatFields{}
 	}
+	fields.recognized = profiles.Client.Sent(r.UserAgent())
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
 	ctx := r.Context()

@@ -34,6 +34,8 @@ The endpoint reads these settings from the environment:
 | ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more |
 
 With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
+This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).
+For each other client, the client gets the reply of the model, and the endpoint logs `profile_drift`.
 The model reply must pass the form checks first. The endpoint sends the calls of one reply in their order.
 When V3 returns a different file, the endpoint puts that file in the same tool call and checks the reply again.
 The client gets one reply. A failure of V3 never fails the chat request: the client then gets the reply of the model.
