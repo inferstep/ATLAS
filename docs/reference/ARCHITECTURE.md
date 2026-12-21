@@ -191,11 +191,10 @@ Each tier maps to a system prompt (direct vs. think-step-by-step) and a max-toke
 
 ### Module Map
 
-The pipeline stages are 10 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (9 directly; `constraint_refinement` via the refinement loop):
+The pipeline stages are 9 Python modules in `services/v3-service/stages/`. `services/v3-service/pipeline.py` orchestrates all of them (8 directly; `constraint_refinement` via the refinement loop):
 
 ```mermaid
 graph LR
-    Main["pipeline.py"] --> CG["Allocation record"]
     Main --> PS["PlanSearch 1A"]
     Main --> DS["DivSampling 1B"]
     Main --> BF["BudgetForcing 1C"]
@@ -209,7 +208,6 @@ graph LR
     RL --> CR["ConstraintRefiner 3B"]
 
     style Main fill:#333,color:#fff
-    style CG fill:#1a3a5c,color:#fff
     style PS fill:#1a3a5c,color:#fff
     style DS fill:#1a3a5c,color:#fff
     style BF fill:#1a3a5c,color:#fff
