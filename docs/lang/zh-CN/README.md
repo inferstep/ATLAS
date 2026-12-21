@@ -3,7 +3,7 @@
 
 <p align="center">
   <img src="../../assets/herodemo.gif" alt="ATLAS TUI 实时演示"/><br/>
-  <sub><i>ATLAS TUI 实况（10× 加速），V3 pipeline 正在处理一次文件创建。</i></sub>
+  <sub><i>ATLAS TUI 实况（10× 加速）。</i></sub>
 </p>
 
 <h1 align="center">A.T.L.A.S.</h1>
@@ -27,14 +27,14 @@
 
 ## 🌎 什么是 ATLAS？
 
-**ATLAS 是一个本地编程 agent，把前沿模型式的推理与验证能力带给紧凑的开源模型。** 它把更多的智能放进模型周围的系统里（规划、候选生成、质量评分与修复），让较小的模型也能完全在你自己的硬件上完成真实的软件工作，既不需要托管 API，也没有按 token 计费。
+**ATLAS 是一个面向编程客户端的本地端点，把前沿模型式的推理与验证能力带给紧凑的开源模型。** 它把更多的智能放进模型周围的系统里（规划、候选生成、质量评分与修复），让较小的模型也能完全在你自己的硬件上完成真实的软件工作，既不需要托管 API，也没有按 token 计费。
 
 ## 💡 为什么选择 ATLAS？
 
 * **让更小的模型发挥更大价值。** ATLAS 在模型周围加入规划、候选选择、验证与修复，而不是押注于单次生成。
 * **先验证，再接受。** 端点在把每个工具调用交给客户端之前检查其格式，并尝试修复无效的调用。
 * **把算力花在刀刃上。** 简单的编辑走更短的路径，更难的任务则获得更多候选、推理与验证。
-* **运行你自己的模型。** 在 NVIDIA、AMD、Apple Silicon、Vulkan 或支持 CPU 的硬件上使用兼容的 GGUF 模型。模型需要 lens 包；没有的模型可用 `atlas lens build` 生成。
+* **运行你自己的模型。** 在 NVIDIA、AMD、Apple Silicon、Vulkan 或支持 CPU 的硬件上使用兼容的 GGUF 模型。
 * **在本地掌控数据。** ATLAS 不会有意把你的仓库或提示上传到托管模型或 ATLAS 运营的服务。端点不运行任何命令。工具由编程客户端在你的机器上运行。
 * **掌控完整技术栈。** ATLAS 开源且自托管，不需要托管模型或第三方模型提供商 API 密钥；ATLAS 服务之间使用本地的逐安装服务令牌进行认证。
 
@@ -78,14 +78,13 @@
 3. **[V3 Pipeline](../../reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)** - 多阶段代码生成；把单个提示词转化为经过验证的候选。端点只在 `ATLAS_CANDIDATES=true` 时调用 V3。此时 V3 不运行代码，只用语法解析检查来检查候选。
    - [PlanSearch](../../reference/ARCHITECTURE.md#pipeline-flow) - 约束驱动的结构化规划
    - [DivSampling](../../reference/ARCHITECTURE.md#pipeline-flow) - 跨温度和策略的多样化候选生成
-   - [预算层级](../../reference/ARCHITECTURE.md#pipeline-flow) - 分配器为每个任务选择计算层级；层级决定生成多少候选，以及每个候选的提示和 token 预算
+   - [预算层级](../../reference/ARCHITECTURE.md#pipeline-flow) - 层级决定每个候选的提示和 token 预算
    - [PR-CoT Repair](../../reference/ARCHITECTURE.md#pipeline-flow) - 根据检查的错误输出修复失败的候选
    - [Refinement Loops](../../reference/ARCHITECTURE.md#pipeline-flow) - 检查与修正，然后重复
 
 4. **[llama-server](../../guides/CONFIGURATION.md#6-llama-server)** - 在单块消费级 GPU 上的本地 LLM 推理。
    - GPU 加速的量化推理 (Q6_K / Q4_K_M) - NVIDIA CUDA、AMD ROCm、Apple Metal（macOS 混合方案）和 Vulkan；Intel SYCL 在路线图上
    - token 级的语法约束解码
-   - 自嵌入，因此 lens 不需要第二个模型
 
 完整文档（安装、架构、配置、故障排查，以及[每个组件背后的研究依据](../../reference/SOURCES.md)）位于 [docs/](../../) 目录中。
 
@@ -110,7 +109,7 @@ less atlas-bootstrap.sh
 bash atlas-bootstrap.sh
 ```
 
-脚本会自动识别发行版（Ubuntu、Debian、RHEL、Fedora、Rocky、Alma）和 GPU 厂商（NVIDIA → nvidia-container-toolkit；AMD → ROCm 设备直通），安装相应的运行时，下载模型权重，构建 ASA 操控向量，并启动整个栈。预计 10-30 分钟，大部分时间花在模型下载上。
+脚本会自动识别发行版（Ubuntu、Debian、RHEL、Fedora、Rocky、Alma）和 GPU 厂商（NVIDIA → nvidia-container-toolkit；AMD → ROCm 设备直通），安装相应的运行时，下载模型权重，并启动整个栈。预计 10-30 分钟，大部分时间花在模型下载上。
 
 完成后，执行 `atlas`。它会打印端点状态和命令列表。
 
@@ -131,7 +130,6 @@ Apple Silicon 通过原生 macOS 混合 Metal 方案运行（原生 llama-server
 
 - **Linux Docker 栈，外加一条原生 macOS 路径。** NVIDIA（支持 (Supported)）、AMD ROCm（社区验证 (Community-tested)）和 Vulkan（预览 (Preview)）的 Docker 路径今天即已存在；Apple Silicon（支持）通过原生 macOS 混合 Metal 方案运行 ([#32](https://github.com/inferstep/ATLAS/issues/32))。Intel Arc / SYCL 为路线图 (Roadmap) 级别。级别定义见 [SUPPORT_MATRIX.md](../../guides/SUPPORT_MATRIX.md)。
 - **ATLAS 目前没有基准测试结果。** V3.0 的 LiveCodeBench 数字已撤回（见 [CHANGELOG](../../../CHANGELOG.md#withdrawn-the-v30-livecodebench-result-746)），当前版本的能力与可靠性数字尚未测量。只有在留出任务上重新测量后才会公布数字；逐模型结果在 [#28](https://github.com/inferstep/ATLAS/issues/28) 中跟踪。
-- **Lens 的信号尚未得到证实。** 在参考模型上它能评分，但仍未校准，因此干预保持中立。在 3.1.6 上它没有给出可用信号，`dev` 上尚未测量 ([#281](https://github.com/inferstep/ATLAS/issues/281))。
 - **复杂功能添加可能不稳定。** 紧凑模型有时会在陌生代码库上花掉几轮 agent 回合去探索而不是写代码。
 - **语法约束解码比不受约束的解码更慢。**
 

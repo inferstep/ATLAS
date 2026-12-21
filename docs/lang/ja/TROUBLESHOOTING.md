@@ -64,9 +64,6 @@ curl -s http://localhost:8090/health
 | llama-server がクラッシュ / OOMKilled、VRAM がほぼ 100% | [VRAM 不足](#vram-不足) |
 | ツールコールでの `unexpected end of JSON` | [コンテキストウィンドウが小さすぎる](#コンテキストウィンドウが小さすぎる) |
 | `_curses.error: addwstr() returned ERR` | [Curses の最下行 `addwstr() returned ERR`](#curses-の最下行-addwstr-returned-err) |
-| "No gx_thresholds.json — Lens scores are uncalibrated" | [レンズが未キャリブレーション](#レンズが未キャリブレーション) |
-| lens のログに "embedding extraction failed" | [エンベディング抽出の失敗](#エンベディング抽出の失敗) |
-| `--tasks` を下回る `LIMITED MODE: running N tasks` | [bench が要求より少ないタスクしか実行しない](#bench-が要求より少ないタスクしか実行しないlimited-mode-running-n-tasks-の-n-が---tasks-より小さい) |
 | システムが重い、サービスが OOMKilled される | [RAM 使用量が高い](#ram-使用量が高い) |
 
 ---
@@ -324,30 +321,14 @@ fatal: fetch-pack: invalid index-pack output
 - **投入したモデルのロードが失敗する** — `error loading model: unknown (model) architecture 'gemma4'` — 固定された llama.cpp がそのアーキテクチャより古い。
 - **ビルドが失敗する** — `error: patch failed: tools/server/server-context.cpp:NN` / `patch does not apply` — 上流が固定 SHA を追い越してドリフトした。
 
-`atlas-llama` イメージは 4 つの Dockerfile すべて（`Dockerfile`、`Dockerfile.v31`、`Dockerfile.rocm`、`Dockerfile.vulkan`）で `LLAMA_CPP_REV` により llama.cpp を固定しており、compose ファイルがビルドに使う 3 つ — `Dockerfile.v31`、`Dockerfile.rocm`、`Dockerfile.vulkan` — はビルド中に `services/inference/patches/expose-hidden-states.patch`（Geometric Lens が依存するレイヤーごとの `hidden_states` 拡張）を適用します。素の `Dockerfile` はリビジョンを固定しますがパッチは適用しないため、そこからビルドされたサーバーには lens の配管がありません。新しいアーキテクチャを認識させるには、それを含む llama.cpp の SHA に固定を移動してください。プレビルドの GHCR イメージはローカルビルドをスキップします。公開イメージより新しいアーキテクチャが必要な場合にのみ再ビルドしてください。
+新しいアーキテクチャを含む llama.cpp のコミットで再ビルドします:
 
-**hidden-states パッチは維持してください — 削除ではなくリベースを。** `git apply` ステップを削除すると、lens の配管を静かに失ったサーバーがビルドされます（`/embedding` が `layers:` パラメータを無視します）。バンプの手順書:
+```bash
+docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
+docker compose up -d llama-server --no-deps
+```
 
-1. **対象の SHA に対してパッチを検証する**（高速、Docker 不要）:
-   ```bash
-   mkdir -p /tmp/llama-check && cd /tmp/llama-check
-   git init -q llama.cpp && cd llama.cpp
-   git remote add origin https://github.com/ggml-org/llama.cpp
-   git fetch --depth 1 origin <NEW_SHA> && git checkout -q FETCH_HEAD
-   git apply --check $REPO/services/inference/patches/expose-hidden-states.patch
-   ```
-   （`git apply` されるのはこのパッチだけです。spec-decode の embeddings 修正は Dockerfile 内の `sed` で、対象行がなければ no-op です。）
-2. **クリーンに適用できた場合:** 4 つの Dockerfile すべての `LLAMA_CPP_REV` を新しい SHA にバンプします。CI のスモークテストが一致を検証します。
-3. **失敗した場合:** `git apply --reject …` でクリーンなハンクを適用し、各 `*.rej` ハンクを移動先のアンカーに再挿入し（周辺コードの上流でのリネーム、例えば `model` → `model_tgt` に注意し、パッチの追加行を更新する）、`git diff > $REPO/services/inference/patches/expose-hidden-states.patch` を実行します。ステップ 1 を再実行してください。長い CUDA ビルドの前にメンバー/型エラーを捕捉するため、server ターゲットだけを CPU のみでコンパイルします: `cmake -B build-cpu -DGGML_CUDA=OFF && cmake --build build-cpu --target llama-server`。
-4. 再ビルドして立ち上げる:
-   ```bash
-   docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
-   docker compose up -d llama-server --no-deps
-   ```
-
-古い SHA への固定よりも、パッチの再生成を優先してください — 後ろ向きに固定すると上流の修正を取りこぼします。
-
-再ビルドでモデルがロードされた後も、新しいモデルには Geometric Lens の再トレーニングが必要です — [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) を参照。
+ピンの変更とパッチは [TROUBLESHOOTING.md § Rebuilding llama.cpp (new model architecture)](../../guides/TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture) を参照してください。
 
 ### SELinux がコンテナアクセスをブロック (Fedora/RHEL)
 
@@ -532,88 +513,6 @@ except curses.error:
 
 ---
 
-## Geometric Lens の問題
-
-### レンズが未キャリブレーション
-
-**症状:** レンズの起動時に `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled` がログに出ます。
-
-**影響:** リクエストは実行されます。レンズは生の C(x) エネルギーと G(x) 確率を返します。キャリブレーション済みの用途（正規化ルーティング、拒否と是正のしきい値）は、そのモデルのキャリブレーションファイルが存在するまで無効のままです。
-
-**修正:** `atlas lens build` がしきい値をキャリブレーションし、`cx_normalization.json` と `gx_thresholds.json` をバンドルに書き出します。[CLI.md § atlas lens](../../reference/CLI.md) を参照してください。
-
-### スコアはもっともらしいのにスケールが大きく外れている（エンベディング規約のドリフト）
-
-**症状:** すべてが healthy を報告します — Pod は `Ready`、`/health` は 200、`gx-score` は範囲内に見える `gx_score` と `likely_correct` の判定を返す — ところが `cx_energy` はキャリブレーション済みの範囲から桁違いにずれています（モデルの合格/不合格の平均が 20〜30 程度のときに ~600 など）。この状態で起動したゲート付きベンチマークは、完全でもっともらしく、そして全面的に無効な結果を生みます。
-
-**原因:** エンベディングサーバーが、Geometric Lens の `C(x)`/`G(x)` アーティファクトの学習時とは異なる `/embedding` の規約で応答しています — 典型的にはプーリング済みではなくトークンごと、あるいは L2 正規化ではなく未正規化（‖v‖ が ~1 ではなく ≈60）。次元数は同じで分布が違うため、コストフィールドの MLP が巨大なエネルギーへ外挿し、`cx_normalized` が飽和します。これは `--pooling mean` なしでサービングスタックを再ビルドした後に発生します（llama-server に `--embd-normalize` というサーバーフラグはありません。レンズは `/embedding` のボディの `embd_normalize` で呼び出しごとに L2 正規化を要求します）。
-
-**確認:** アーティファクトの横に `drift_fingerprint.json` がある場合（下のステップ 3 を参照）、レンズはセルフテスト（起動時、および再試行可能な失敗の後に `/ready` から再実行されるとき）でそれを再スコアリングします。`/ready` と `/health` を確認してください:
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
-```
-`fingerprint_ok: false` と、期待値と観測値のエネルギーを示す `fingerprint_error` が出ていればドリフトの兆候です — `/ready` は 503 を返し、スコア付きレスポンスは `"drifted": true` を伴い `calibrated` フラグはすべて false に強制され、しきい値も含まれないため、下流がそれらを信頼できるものと取り違えることも、行動を取ることもありません。
-
-**修正:**
-1. エンベディングサーバーの規約を確認します。プーリング済み + 正規化済みのサーバーは ‖v‖≈1 のフラットなベクトルを返します:
-   ```bash
-   curl -s -X POST http://localhost:8080/embedding -H "Authorization: Bearer $(cat secrets/service-token)" -H 'Content-Type: application/json' \
-     -d '{"content":"def add(a, b): return a + b","embd_normalize":-1}' | python3 -c "import sys,json,math; e=json.load(sys.stdin)[0]['embedding']; import itertools; v=e if not isinstance(e[0],list) else [sum(c)/len(e) for c in zip(*e)]; print('shape', 'per_token' if isinstance(e[0],list) else 'flat', 'norm', round(math.sqrt(sum(x*x for x in v)),3))"
-   ```
-   プールされた `norm` は数百の範囲になります（同梱の Gemma アーティファクトでおよそ 100-150）。`norm` がちょうど `1.0` の場合、`embd_normalize: -1` を指定したにもかかわらずサーバーがベクトルを正規化しており、C(x) はどの入力に対しても約 0.8 という平坦な値を返します。健全に見えて何も区別しないスコアです。
-2. `ATLAS_EMBED_POOLING=none`（デフォルト。[CONFIGURATION.md](../../guides/CONFIGURATION.md) を参照）を設定し、エントリーポイントがフラグを固定するように llama-server コンテナを再作成します。`--pooling` は llama.cpp ではサーバー全体の設定であり、全文パスと per-step パスの両方を満たせるのは `none` だけです。プーリングとスケールはクライアント側で処理します。
-3. サーバーが正しい規約で応答するようになれば、起動時セルフテストが通り、`/ready` が 200 を返します。再ビルド（`atlas lens build`）は `embedding_contract` を `model_identity.json` に刻みます。ただしドリフトフィンガープリントは書き込みません: `geometric_lens.drift.write_fingerprint` は存在しますが、それを呼び出すコマンドはまだなく、フィンガープリントのチェックは手動で書き込まれた `drift_fingerprint.json` がある場合のみ実行されます。
-
-### エンベディング抽出の失敗
-
-**症状:** Lens のログに "embedding extraction failed" やタイムアウトなどのエラーが表示される。
-
-**原因:** Lens は llama-server のネイティブ `/embedding` エンドポイントを呼び出します。llama-server が過負荷状態であるか、エンベディングが有効になっていない場合、これが失敗します。
-
-**修正:**
-```bash
-# Test the native embedding endpoint directly
-curl -s http://localhost:8080/embedding \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{"content": "test"}' | python3 -m json.tool
-```
-
-`--embeddings` フラグは、すべてのデプロイモード（Compose、ベアメタル、K3s）で llama-server のエントリーポイントが設定します — Geometric Lens が依存しているため、セルフエンベディングは常にオンです。レイヤーごとの hidden-states 拡張を運ぶのも、ネイティブの `/embedding` パス（`/v1/embeddings` ではありません）です。
-
-### 候補が `unscored` とマークされる（入力が物理バッチを超える）
-
-**症状:** レンズのログに `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens` と出る。v3-service が候補に対して `lens_unscored`（`kind: embed_capacity`、`input_tokens`、`capacity_tokens`）を発行する。
-
-**原因:** llama-server は埋め込みリクエストを単一の物理バッチ（`-ub`、`ATLAS_UBATCH`）で処理し、それより長い入力は HTTP 500 で拒否します。レンズの各スコアリングはシーケンス全体に対する単一フォワードであるため、レンズはその候補を切り詰めたり分割したりせず、未スコアとして報告します: 分割された入力は先行するコンテキストなしで後続のチャンクを埋め込むことになり、アーティファクトがキャリブレーションされたベクトルではなくなるためです。候補を生成する生成側の予算（PlanSearch のコード 4,096 トークン）は `atlas tier fit` が選ぶ最大マイクロバッチ（2,048）より大きいため、長い候補でこれが起きるのはデフォルトのデプロイでは想定内です。
-
-**影響:** その候補はスコア済みのすべての候補の後に置かれます。スコア済みの候補が一つも通過しない場合にのみ受け入れられ、`selected` イベントがその旨を述べます。0.0 や 0.5 でスコアを代替することはありません。
-
-**確認:**
-```bash
-curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(sys.stdin)['subsystems']['lens']; print({k:v for k,v in l.items() if k.startswith('embed_capacity')})"
-```
-`embed_capacity_tokens` はレンズがスコアリングできる最長の入力です。`embed_capacity_source` は `declared`（`ATLAS_UBATCH` から）または `observed`（拒否から、こちらが権威）です。
-
-**修正:** `ATLAS_UBATCH` を大きくすると容量が上がりますが、約 `ubatch × n_embd × 280` バイトの計算バッファ VRAM（3,840 次元モデルで 4,096 のとき約 4.4 GB）を代償します: `atlas tier fit` でサイジングし、llama-server を再作成し、`--fit off` で起動することを確認してください。これで分割入力をスコアリングできるようにはなりません。物理バッチを超えた入力のスコアリングには [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md) が説明するキャリブレーション作業が必要です。
-
----
-
-## ベンチマークの問題
-
-### bench が要求より少ないタスクしか実行しない（`LIMITED MODE: running N tasks` の N が `--tasks` より小さい）
-
-**症状:** `atlas bench --tasks 200` が `LIMITED MODE: running 100 tasks`（または要求より少ない数）と表示する。あるいは再開した実行が `Resuming: N/N tasks already done, 0 remaining` と出力して即座に終了する。
-
-**原因:** LiveCodeBench のデータセットキャッシュ（`benchmark/datasets/.cache/livecodebench_v5.jsonl`）が部分ダウンロードです。HuggingFace rows API はページネーション途中で失敗することがあり、旧バージョンは取得済み分をキャッシュしてそのファイルを永久に信頼していました。release_v5 の完全なセットは約 880 タスクです。
-
-**修正:** キャッシュを partial としてフラグ付けして再実行してください — ローダーが完全な再取得を試みます（全ソースが失敗した場合のみ既存コピーにフォールバック）:
-```bash
-touch benchmark/datasets/.cache/livecodebench_v5.jsonl.partial
-atlas bench --run-id <your-run-id> --tasks 200
-```
-完了済みタスクが失われることはありません: 結果は `benchmark/results/<run-id>/v3_lcb/per_task/` にタスクごとの JSON として保存され、ランナーは結果ファイルが存在するタスクをスキップして再開します。何らかの理由（OOM、再起動、セッションのクローズ）で中断された実行も同じ方法で再開します — 同一の `atlas bench` コマンドを再実行するだけです。
-
 ## パフォーマンス
 
 ### V3 パイプラインに数分かかる
@@ -634,7 +533,6 @@ atlas bench --run-id <your-run-id> --tasks 200
 
 **想定 RAM 使用量:**
 - llama-server: 約 8 GB（モデルは VRAM 内、RAM 使用は最小）
-- geometric-lens: 約 200 MB（PyTorch ランタイム + モデル）
 - v3-service: 約 150 MB（PyTorch なし: パースとオーケストレーションのみ）
 - atlas-endpoint: 上限 256 MiB（`ATLAS_PROXY_MEM` で設定）
 

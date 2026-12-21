@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/inferstep/ATLAS/main/scripts/atlas-
    `ATLAS_BOOTSTRAP_SKIP_GPU=1 ./scripts/atlas-bootstrap.sh`
    이렇게 하면 부트스트랩이 `deploy/compose/docker-compose.vulkan.yml`을 겹치고(`/dev/dri`가
    없으면 `deploy/compose/docker-compose.cpu.yml`도 함께), 모델 선택과
-   `ATLAS_BACKEND=vulkan|cpu`를 직접 `.env`에 기록하며, ASA 빌드를 건너뜁니다.
+   `ATLAS_BACKEND=vulkan|cpu`를 직접 `.env`에 기록합니다.
 2. **GPU 없는 호스트에서 `atlas init`을 실행하지 마세요** — 마법사는 크기를
    정할 수 없는 `.env`를 쓰는 대신 의도적으로 거부(exit 1)합니다. 모델 선택은
    부트스트랩이 처리하며, 이후 모델 변경은 `atlas model install`로 하세요.
@@ -99,7 +99,7 @@ docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml
 atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns exit 0
 ```
 
-**방화벽:** Compose 스택은 모든 서비스를 `127.0.0.1`에만 게시하므로, 로컬 사용에는 방화벽 변경이 필요 없으며 부트스트랩은 기본적으로 firewalld를 건드리지 않습니다. 서비스를 라우팅 가능한 인터페이스에 다시 바인딩하는 배포를 위해 서비스 포트(8090, 8099, 8070)를 열려면 `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1`을 설정하세요.
+**방화벽:** Compose 스택은 모든 서비스를 `127.0.0.1`에만 게시하므로, 로컬 사용에는 방화벽 변경이 필요 없으며 부트스트랩은 기본적으로 firewalld를 건드리지 않습니다. 서비스를 라우팅 가능한 인터페이스에 다시 바인딩하는 배포를 위해 서비스 포트(8090, 8070)를 열려면 `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1`을 설정하세요.
 
 **실행 모드 — 둘 다 동작합니다:**
 
@@ -138,7 +138,6 @@ bash atlas-bootstrap.sh
 | `ATLAS_BOOTSTRAP_SKIP_GPU=1` | GPU 런타임 설치(NVIDIA 툴킷 또는 ROCm 설정)를 건너뜀. |
 | `ATLAS_BOOTSTRAP_SKIP_MODELS=1` | 모델 가중치를 다운로드하지 않음 |
 | `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1` | `docker compose up`을 실행하지 않음 |
-| `ATLAS_BOOTSTRAP_SKIP_ASA=1` | ASA 스티어링 벡터 빌드를 건너뜀(기본: 서비스 기동 후 빌드; GPU가 없으면 자동으로 건너뜀) |
 | `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` | firewalld에서 서비스 포트를 개방(기본: 꺼짐 — 서비스는 루프백에 바인딩) |
 | `ATLAS_BOOTSTRAP_NO_SUDO=1` | sudo를 시도하는 대신 실패 |
 | `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | `main`을 추적하는 대신 git 태그/sha에 설치를 고정; `vX.Y.Z` 값은 `ATLAS_IMAGE_TAG`도 대응 이미지에 고정합니다 |
@@ -363,7 +362,7 @@ Jetson의 경우 두 build arg 모두 `nvcr.io/nvidia/l4t-jetpack:r36.3.0`으로
 
 ### 첫 실행 시 동작
 
-1. Docker가 선택한 서비스의 사전 빌드 이미지를 `ghcr.io/inferstep/`에서 가져옵니다. `atlas-llama`, `atlas-v3`, `atlas-proxy`를 가져옵니다. `atlas-lens`는 프로필 `lens`를 선택했을 때만 가져옵니다. 엔드포인트(atlas-endpoint)는 `atlas-proxy` 이미지에서 실행됩니다. 소스에서 빌드하려면(개발 경로) `up` 전에 `docker compose build`를 실행하세요 — 아래 "이미지 소스" 참고.
+1. Docker가 선택한 서비스의 사전 빌드 이미지를 `ghcr.io/inferstep/`에서 가져옵니다. `atlas-llama`, `atlas-v3`, `atlas-proxy`를 가져옵니다. 엔드포인트(atlas-endpoint)는 `atlas-proxy` 이미지에서 실행됩니다. 소스에서 빌드하려면(개발 경로) `up` 전에 `docker compose build`를 실행하세요 — 아래 "이미지 소스" 참고.
 2. llama-server가 7GB 모델을 GPU VRAM에 로드합니다
 3. 모든 서비스가 헬스 체크를 시작합니다
 4. llama-server, v3-service, atlas-endpoint가 healthy로 보고되면 스택이 준비된 것입니다
@@ -389,7 +388,7 @@ ATLAS_IMAGE_TAG=sha-abc1234  # exact commit
 ATLAS_IMAGE_TAG=dev          # bleeding edge from dev branch
 ```
 
-사용 가능한 태그는 <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>에 나열됩니다(`atlas-proxy`를 다른 서비스 이름으로 바꾸세요: `atlas-v3`, `atlas-lens`, `atlas-llama`).
+사용 가능한 태그는 <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>에 나열됩니다(`atlas-proxy`를 다른 서비스 이름으로 바꾸세요: `atlas-v3`, `atlas-llama`).
 
 특이 케이스: GHCR에서 아직 비공개인 패키지에 대해 `compose pull`이 `unauthorized`로 실패합니다 — `read:packages` 토큰으로 인증하거나 소스에서 빌드하세요. `compose pull`은 같은 태그를 공유하는 로컬 빌드 이미지도 덮어씁니다. 서비스를 반복 작업 중이라면 pull을 건너뛰거나 `ATLAS_IMAGE_TAG=dev-local`을 설정해 로컬과 레지스트리 이미지가 다른 태그에 살도록 하세요. 포크의 이미지를 가져오려면 `.env`에 `ATLAS_GHCR_OWNER=<your-username>`을 설정하세요.
 
@@ -434,7 +433,6 @@ atlas doctor -v           # verbose: show detail for each check
 ```bash
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
-curl -s http://localhost:8099/health | python3 -m json.tool   # geometric-lens (only with the profile lens)
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
 
@@ -442,7 +440,7 @@ curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
 atlas doctor --live
 ```
 
-llama-server, geometric-lens, v3-service는 `{"status": "ok"}` 또는 `{"status": "healthy"}`를 반환해야 합니다. atlas-endpoint는 `{"status": "ok", "session_store": "ok"}`를 반환합니다. 대화를 저장할 수 없으면 `{"status": "degraded", "session_store": "store_off"}`를 반환합니다.
+llama-server와 v3-service는 `{"status": "ok"}` 또는 `{"status": "healthy"}`를 반환해야 합니다. atlas-endpoint는 `{"status": "ok", "session_store": "ok"}`를 반환합니다. 대화를 저장할 수 없으면 `{"status": "degraded", "session_store": "store_off"}`를 반환합니다.
 
 > **참고:** 그냥 `atlas`를 실행하면 엔드포인트 상태와 명령 목록을 출력합니다. 터미널이 필요하지 않습니다. 터미널 인터페이스를 사용하려면 `atlas-tui`를 직접 빌드하고 실행하세요([CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)).
 
@@ -527,10 +525,7 @@ llama-server \
   --model "models/$ATLAS_MODEL_FILE" \
   --host 0.0.0.0 --port 8080 \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
-  --embeddings --pooling none --flash-attn on --fit off
-# --pooling none: 렌즈의 스텝 단위 경로는 토큰별 벡터를 필요로 하며,
-# 전체 텍스트 경로의 풀링과 정규화는 렌즈가 직접 수행합니다
-# (Compose 기본값 ATLAS_EMBED_POOLING=none).
+  --flash-attn on --fit off
 
 # Terminal 2: V3 Pipeline (선택: 엔드포인트는 ATLAS_CANDIDATES=true일 때만
 # V3를 호출합니다)
@@ -559,9 +554,9 @@ atlas    # prints the endpoint state and the command list
 
 ## 방법 3: K3s
 
-GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 이 방법은 프리뷰 단계입니다. K3s 프리뷰는 엔진, 렌즈, V3 서비스, 엔드포인트를 배포합니다. CI에서 템플릿을 렌더링하고 K3s와 Helm을 설치한 다음 노드가 Ready 상태인지 확인합니다. 그다음 CI는 가짜 엔진으로 엔드포인트를 배포하고, 엔드포인트 NodePort를 통해 클라이언트 키 확인을 테스트합니다. GPU Operator와 GPU에서 엔진을 배포하는 과정은 테스트 범위에서 제외됩니다.
+GPU 스케줄링, 헬스 프로브, 리소스 제한을 갖춘 Kubernetes 배포입니다. 이 방법은 프리뷰 단계입니다. K3s 프리뷰는 엔진, V3 서비스, 엔드포인트를 배포합니다. CI에서 템플릿을 렌더링하고 K3s와 Helm을 설치한 다음 노드가 Ready 상태인지 확인합니다. 그다음 CI는 가짜 엔진으로 엔드포인트를 배포하고, 엔드포인트 NodePort를 통해 클라이언트 키 확인을 테스트합니다. GPU Operator와 GPU에서 엔진을 배포하는 과정은 테스트 범위에서 제외됩니다.
 
-> **네트워크 노출.** 이 방법은 세 서비스와 엔드포인트를 NodePort로 게시합니다(기본값 `32735`, `31144`, `30070`, 엔드포인트는 `30080`). NodePort는 `127.0.0.1`뿐 아니라 노드의 모든 네트워크 주소에서 응답하므로, 같은 네트워크의 다른 머신이 서비스에 접근할 수 있습니다. 엔드포인트는 클라이언트 키를 확인하고, 서비스는 서비스 토큰을 확인합니다. 이 방법은 신뢰할 수 있는 네트워크에서만 사용하거나, 호스트 방화벽으로 이 포트들을 다른 머신에 대해 닫으세요. Docker Compose 방법은 게시하는 모든 포트를 `127.0.0.1`에 바인딩합니다.
+> **네트워크 노출.** 이 방법은 세 서비스를 NodePort로 게시합니다(기본값 `32735`, `30070`, 엔드포인트는 `30080`). NodePort는 `127.0.0.1`뿐 아니라 노드의 모든 네트워크 주소에서 응답하므로, 같은 네트워크의 다른 머신이 서비스에 접근할 수 있습니다. 엔드포인트는 클라이언트 키를 확인하고, 서비스는 서비스 토큰을 확인합니다. 이 방법은 신뢰할 수 있는 네트워크에서만 사용하거나, 호스트 방화벽으로 이 포트들을 다른 머신에 대해 닫으세요. Docker Compose 방법은 게시하는 모든 포트를 `127.0.0.1`에 바인딩합니다.
 
 ### 추가 사전 요구 사항
 
@@ -641,18 +636,18 @@ scripts/install/verify-install.sh
 
 ### K3s 전용 설정
 
-K3s는 설정에 `.env`가 아닌 `atlas.conf`를 사용합니다. 엔진, 렌즈, V3, 엔드포인트의 HTTP 계약과 파이프라인 동작은 Docker Compose와 동일하며, 배포 배관만 다릅니다. 각 파드는 Secret `atlas-secrets`에서 키를 읽습니다:
+K3s는 설정에 `.env`가 아닌 `atlas.conf`를 사용합니다. 엔진, V3, 엔드포인트의 HTTP 계약과 파이프라인 동작은 Docker Compose와 동일하며, 배포 배관만 다릅니다. 각 파드는 Secret `atlas-secrets`에서 키를 읽습니다:
 
 | 설정 항목 | Docker Compose | K3s |
 |---------|---------------|-----|
 | 설정 파일 | `.env` | `atlas.conf` |
-| 서비스 노출 | 호스트 포트 (`8090`, `8080`, `8099`, `8070`) | NodePorts (`32735`, `31144`, `30070`, 엔드포인트는 `30080`) |
+| 서비스 노출 | 호스트 포트 (`8090`, `8080`, `8070`) | NodePorts (`32735`, `30070`, 엔드포인트는 `30080`) |
 | 모델 파일 | 바인드 마운트 (`ATLAS_MODELS_DIR` → `/models:ro`) | GPU 노드의 `hostPath` (`ATLAS_MODELS_DIR`, `Directory`, 읽기 전용) |
 | 상태 저장 스토리지 | 명명된 볼륨 (`v3-telemetry`, `endpoint-data`) | 엔드포인트의 세션 폴더 (`hostPath`, `ATLAS_DATA_DIR/endpoint`) |
 | 키 | `secrets/`의 파일 | Secret `atlas-secrets` (`endpoint-key`, `service-token`) |
 | GPU 할당 | `deploy.resources.reservations.devices` (nvidia) | `resources.limits.nvidia.com/gpu: 1` (GPU Operator 또는 디바이스 플러그인 필요) |
 
-모델·런타임 파라미터(`ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_FLASH_ATTENTION`, KV 캐시 양자화, 렌즈 스코어링 경로용 `--embeddings`)는 두 모드 모두 동일한 환경 변수에서 읽습니다 — `atlas.conf.example`과 `.env.example`을 참고하세요.
+모델·런타임 파라미터(`ATLAS_MAIN_MODEL`, `ATLAS_CONTEXT_LENGTH`, `ATLAS_PARALLEL_SLOTS`, `ATLAS_FLASH_ATTENTION`, KV 캐시 양자화)는 두 모드 모두 동일한 환경 변수에서 읽습니다 — `atlas.conf.example`과 `.env.example`을 참고하세요.
 
 전체 `atlas.conf` 레퍼런스는 [CONFIGURATION.md](../../guides/CONFIGURATION.md)를 참고하세요.
 
@@ -789,27 +784,14 @@ docker build --build-arg GFX_TARGET="gfx1100;gfx1030" -f services/inference/Dock
 
 ---
 
-## Geometric Lens 가중치
+## 스코어링 서비스 가중치(제거됨)
 
-릴리스 3.x에서는 모든 요청에 Geometric Lens가 필요했습니다([ADR 0011](../../adr/0011-the-lens-is-required.md)). 릴리스 4.0의 엔드포인트는 렌즈를 호출하지 않습니다. 렌즈는 프로필 `lens`를 선택했을 때만 실행됩니다(`COMPOSE_PROFILES=endpoint,lens`). 엔드포인트에서 온 요청에서는 V3도 렌즈의 점수를 사용하지 않습니다. `atlas doctor`는 렌즈를 점검하지 않습니다. 렌즈에는 서빙 중인 모델에 맞는 C(x)·G(x) 가중치가 필요합니다. 가중치는 있지만 아직 보정되지 않은 렌즈는 허용됩니다: 점수는 산출되고, 임계값 개입만 보정 이후로 미뤄집니다.
-
-[SUPPORT_MATRIX.md](../../guides/SUPPORT_MATRIX.md)에 렌즈 아티팩트가 표기된 모델은 `atlas model install-artifacts`로 받을 수 있습니다. 사전 학습된 가중치와 학습 데이터도 HuggingFace에서 제공됩니다:
-
-**[HuggingFace의 ATLAS 데이터셋](https://huggingface.co/datasets/itigges22/ATLAS)** — 임베딩, 학습 데이터, 가중치 파일이 포함되어 있습니다.
-
-가중치가 없는 모델은 자체 벤치마크 데이터로 가중치를 만드세요. `atlas bench`는 엔드포인트를 거치지 않고 V3 단계를 직접 실행하므로, 렌즈에 가중치가 없는 상태에서도 동작합니다. 전체 루프가 CLI로 완결됩니다:
-
-```bash
-atlas bench --run-id mymodel_lens --tasks 200    # 후보 생성 및 셀프 라벨링
-atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
-```
-
-`atlas lens build`는 렌즈의 두 절반을 모두 학습시키고 임계값을 보정한 뒤, 활성화된 번들에 `provenance.json` 매니페스트를 기록합니다. [CLI.md § atlas lens](../../reference/CLI.md)를 참조하세요.
+릴리스 4.0은 스코어링 서비스를 사용하지 않습니다. 자세한 내용은 [ARCHITECTURE.md § 5. Scoring service (removed)](../../reference/ARCHITECTURE.md#5-scoring-service-removed)를 참고하세요.
 
 ### 자체 llama-server 반입하기
 
 추론을 직접 운영하려면 — 호스트 네이티브 빌드, 원격 머신, 또는 라우터 모드의 llama.cpp —
-엔진을 사용하는 세 서비스(geometric-lens, v3-service, atlas-endpoint)가 그쪽을 바라보게 하고 번들된 컨테이너는 스텁으로 바꾸세요.
+엔진을 사용하는 두 서비스(v3-service, atlas-endpoint)가 그쪽을 바라보게 하고 번들된 컨테이너는 스텁으로 바꾸세요.
 `docker-compose.override.yml`을 만듭니다:
 
 ```yaml
@@ -820,9 +802,6 @@ services:
     healthcheck:
       test: ["CMD", "true"]
     deploy: {}
-  geometric-lens:
-    environment:
-      LLAMA_URL: http://host.docker.internal:8080
   v3-service:
     environment:
       ATLAS_INFERENCE_URL: http://host.docker.internal:8080
@@ -851,36 +830,15 @@ mkdir -p secrets     # or set ATLAS_SECRETS_DIR
 
 ### 자체 모델 반입하기
 
-기본이 아닌 GGUF로 바꾸려면 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)과 [CLI.md § atlas lens](../../reference/CLI.md)를 참고하세요.
+기본이 아닌 GGUF로 바꾸려면 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)을 참고하세요.
 
 ---
 
-## ASA 스티어링 벡터 (자동 빌드)
+## ASA 스티어링 벡터 (선택 사항)
 
 함수/클래스/요소 전체 재작성에서 모델이 `edit_file` 대신 `structural_edit`를 선호하도록 편향시키는 residual-stream 스티어링 벡터로, 문법 게이트가 무언가를 거부할 기회를 갖기 **전에** 적용됩니다. 엄밀히 선택 사항입니다 — ATLAS는 이것 없이도 계속 동작하며, 도구 선택 편향이 스티어링되지 않을 뿐입니다.
 
-`atlas-bootstrap.sh`가 서비스 기동 후 자동으로 빌드합니다. 파이프라인은 다음과 같습니다:
-
-1. `scripts/research/steering/generate_pairs.py`와 `build_cvector_prompts.py`가 대조 쌍(1000쌍)을 양성/음성 프롬프트 파일로 변환합니다.
-2. 부트스트랩이 `llama-server`를 잠시 중지하고, `--method mean -ngl 99` 옵션으로 `llama-cvector-generator`를 원샷 컨테이너로 실행하여 `models/ast_edit_steering.gguf`와, 벡터가 어느 모델에 대해 빌드되었는지 기록하는 `models/ast_edit_steering.gguf.model` 사이드카 마커를 쓴 뒤, `llama-server`를 재시작합니다.
-3. `services/inference/entrypoint-v3.1.sh`가 다음 시작 시 파일을 발견하면, `.model` 사이드카 마커가 선택된 모델과 일치하는지 확인하고 `llama-server` 명령줄에 `--control-vector-scaled /models/ast_edit_steering.gguf:0.5`를 덧붙입니다. 마커가 없거나 다른 모델을 지명하는 벡터는 **비활성화** 상태로 유지됩니다(시작 배너가 이유를 보고합니다) — 벡터는 한 모델에 묶인 residual-space 아티팩트입니다.
-
-빌드는 모델이 있는 하드웨어에서 실행되며, 결과 벡터는 모델 전용입니다(한 모델의 아티팩트에 대해 빌드된 `ast_edit_steering.gguf`를 다른 베이스 모델을 돌리는 호스트로 옮기지 마세요).
-
-**동작 재정의** (튜닝하려면 `.env`에 설정):
-
-| 환경 변수 | 기본값 | 효과 |
-|---|---|---|
-| `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | 경로 재정의 |
-| `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | 보수적인 값. 편향이 너무 미미하면 1.0–1.5로 올리고, 도구 외 작업이 저하되면 0.2 쪽으로 낮추세요. |
-| `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | (전체 레이어) | 두 정수를 전달(예: `"24 30"`)해 레이어 대역으로 범위를 한정. 좁을수록 안전하지만 약해집니다. |
-| `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | `1`로 설정하면 `.model` 사이드카 마커가 없거나 선택된 모델과 불일치해도 벡터를 적용. 직접 빌드해 일치함을 아는 벡터에만 사용하세요. |
-
-**로컬 빌드가 실패하면**(예: 구형 `atlas-llama` 이미지에 cvector-generator 부재, GPU OOM, 런타임 pull 중 네트워크 문제) 부트스트랩은 [ATLAS HuggingFace 데이터셋](https://huggingface.co/datasets/itigges22/ATLAS)에서 사전 빌드된 `ast_edit_steering.gguf`를 다운로드하는 것으로 폴백합니다. 그것도 실패하면 설치는 경고와 함께 완료됩니다 — `atlas doctor`가 그 공백을 `fail`이 아닌 `warn`으로 표시합니다.
-
-빌드를 완전히 건너뛰려면 설치 프로그램 실행 전에 `ATLAS_BOOTSTRAP_SKIP_ASA=1`을 설정하세요.
-
-수동 재빌드(재선별된 쌍, 다른 `--method`, 다른 베이스 모델)는 [`scripts/research/steering/README.md`](../../../scripts/research/steering/README.md)를 참고하세요.
+설치 프로그램은 스티어링 벡터를 빌드하지 않습니다. 스티어링은 기본적으로 꺼져 있습니다. 설정은 [SETUP.md § ASA Steering Vector (Optional)](../../guides/SETUP.md#asa-steering-vector-optional)를 참고하세요.
 
 ---
 
