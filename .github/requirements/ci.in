@@ -7,7 +7,7 @@ pytest
 pytest-cov
 # Several worker processes for one pytest run (--pytest-workers in
 # scripts/ci/production-readiness.py). The job `pytest (tests/infrastructure)`
-# uses four.
+# uses four, and the local gate uses four by default.
 pytest-xdist
 pyyaml
 ruff==0.17.2

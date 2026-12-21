@@ -558,9 +558,11 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pytest-workers",
         type=int,
-        default=1,
+        # Four, as the CI job of the long suite uses; one without pytest-xdist.
+        default=4 if _module_available("xdist") else 1,
         metavar="N",
-        help="run the tests of the gate python-tests in N processes at once (needs pytest-xdist); 1 is one process",
+        help="run the tests of the gate python-tests in N processes at once (needs pytest-xdist); 1 is one "
+        "process; the default is 4 when pytest-xdist is installed, else 1",
     )
     parser.add_argument(
         "--gate-timeout",
