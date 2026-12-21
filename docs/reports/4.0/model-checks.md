@@ -229,3 +229,72 @@ No question, seed, task, order, setting, measure, fault rule, cap or calculation
 - **Sanitized suite and home grading.** Hidden tests, reference solutions and answer fields stay on the development server. Instance 67019588 receives only the sanitized 24-task development bundle, whose check script packs workspaces into private records for home grading (following [output-limit-test.md](output-limit-test.md)). SHA-256 of the sanitized suite file `suite.json`: `2a8803d504493bd6d345ee985e350f17fb9c50cc4c919fc37f5a00cd1915e3ea`.
 - **Fresh seed recheck.** A recheck of unpacked `runs.jsonl` files on the development server before scoring found 0 rows with seeds 77, 78 or 79.
 - **Harness commit.** All 144 scored runs use the clean commit that adds this amendment.
+
+## Results of Check 1: Gemma precision replay
+
+Added on 2026-12-21 at 01:17 UTC, after Check 1 closed and before Check 2 closed.
+The registration text above stays unchanged. Grades and aggregate results of Check 2 were not in view when this section was written.
+
+### Run record of Check 1
+
+| Item | Value |
+| --- | --- |
+| Method commit | `cf01e0205f62ad83d64358022c55f4aba463a015` (committed 2026-12-20 at 21:43:07 UTC); the server checkout stayed on this commit |
+| Machine | Development server RTX 5060 Ti 16 GB, engine build `b1-1579b02`, 12,924 MiB card memory in each booking |
+| Booking 1 | 2026-12-20 21:55:30 to 23:50:56 UTC, 6,926 GPU seconds: readiness check, proof, tokens of the stored control, all of seed 1040, 25 requests of seed 1041 |
+| Booking 2 | 2026-12-20 23:59:20 to 2026-12-21 01:08:39 UTC, 4,159 GPU seconds: the other 76 requests of seed 1041, tokens of the new replies |
+| GPU time | 11,085 GPU seconds (3.08 GPU hours) of the 5-hour cap |
+| Scored requests | 202 of 202 (101 requests × seeds 1040 and 1041) in the registered order; first request 2026-12-20 21:57:15 UTC, last request 2026-12-21 01:07:37 UTC |
+| Faults | None. 0 duplicate keys, 0 missing keys, 202 replies with HTTP status 200, no repeated request |
+| Private files (SHA-256) | `precision-rows.jsonl` `256555c657fc248c257acb6995673fd832ed5a14d17a1b927e70e1716055c121`; `precision-tokens.jsonl` `3c1f375b37ab2f484a2ddd42e706e8df1f5f89b897c0671c3b149b2e5a1f8ea3`; `control-tokens.jsonl` `30836fd6859d3322e54cac008502c57fe3b906c0febbe2e3b768367d396ccfd8`; `proof-rows.jsonl` `0e9533dad0db613851a46f9ccb259b3261ffc8439570869f4c226e6ad501dce2` |
+
+- **Metadata check.** Both files come from revision `fc034cfff751157913579611efad8462ac1be606` (each file SHA-256 checked). The headers have the same 667 tensor names and shapes. 285 tensors have a different quantization type. The only different header key is `general.file_type` (15 for `Q4_K_M`, 18 for `Q6_K`). The tokenizer keys are equal, and the chat template is the same 18,924 bytes (SHA-256 `845f1ee48e39fc942fe190da9df6a1c5db229e17a96ea08966ad1c9274e73d1b`).
+- **Readiness check.** On 2026-12-20 at 21:56 UTC, the `Q6_K` file passed the readiness conformance check with 3 passed and 0 skipped.
+- **Proof.** The 2 proof requests (seed 1) ran from 21:56:26 to 21:56:58 UTC into their own file. No scored row comes from them.
+- **Stored reference.** The calculation found the registered stored counts: 202 replies, 0 engine errors, 24 cuts and 24 invalid forms.
+
+### Tables of Check 1
+
+The tables come from the `precision` command of the reproduce section, run on the method commit.
+
+| File | Replies | Usable counts | Engine errors | Cuts | Cuts in reasoning | Absent reasoning | Median reasoning | P90 reasoning | Total reasoning | Total generated | Reasoning share |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemma Q4_K_M (control) | 202 | 202 | 0 | 24 | 18 | 2 | 962.0 | 3889.0 | 293813 | 369505 | 79.52% |
+| Gemma Q6_K (precision-file) | 202 | 202 | 0 | 19 | 16 | 4 | 907.0 | 3560.0 | 271298 | 335870 | 80.77% |
+
+Primary comparison (`Q6_K` minus `Q4_K_M` reasoning share): +1.26 percentage points, paired 95 % task bootstrap interval [-2.35, +4.67] percentage points: **no clear difference**.
+
+| File | Replies | Engine errors | Output limit | Cuts in reasoning | Replies with calls | Empty replies | Cut calls | Invalid arguments | Unknown tools | Invalid forms (union) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemma Q4_K_M (control) | 202 | 0 | 24 | 18 | 183 | 18 | 6 | 6 | 0 | 24 |
+| Gemma Q6_K (precision-file) | 202 | 0 | 19 | 16 | 179 | 16 | 3 | 3 | 0 | 19 |
+
+Paired changes over the 202 matched `(request, seed)` pairs:
+
+| Class | Both | Q4_K_M only | Q6_K only | Neither | Q6_K minus Q4_K_M |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| engine_error | 0 | 0 | 0 | 202 | +0 |
+| cut | 7 | 17 | 12 | 166 | -5 |
+| cut_in_reasoning | 5 | 13 | 11 | 173 | -2 |
+| absent_reasoning | 2 | 0 | 2 | 198 | +2 |
+| has_tool_call | 167 | 16 | 12 | 7 | -4 |
+| empty_reply | 5 | 13 | 11 | 173 | -2 |
+| cut_call | 0 | 6 | 3 | 193 | -3 |
+| invalid_call | 0 | 6 | 3 | 193 | -3 |
+| unknown_tool | 0 | 0 | 0 | 202 | +0 |
+| invalid_form | 7 | 17 | 12 | 166 | -5 |
+
+| File | Calls | Prompt tokens | Cached prompt tokens | Generated tokens | Wall / GPU s | GPU s / 1k gen | Prompt ms | Generation ms | First call (UTC) | Last call (UTC) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Gemma Q4_K_M (control) | 202 | 1659464 | 0 | 369505 | 9181.878 | 24.849 | 1043114.5 | 8132553.2 | 2026-12-13T19:22:38+00:00 | 2026-12-13T22:42:27+00:00 |
+| Gemma Q6_K (precision-file) | 202 | 1659464 | 0 | 335870 | 10903.192 | 32.463 | 1236091.3 | 9657656.0 | 2026-12-20T21:57:15+00:00 | 2026-12-21T01:07:37+00:00 |
+
+Cost difference (GPU seconds for each 1,000 generated tokens, `Q6_K` against `Q4_K_M`): +30.64 %, above the 5 % flag.
+
+### Observations, explanations and limits of Check 1
+
+- **Observation.** On this sample, the reasoning share did not change clearly. The interval contains zero.
+- **Observation.** Cuts and invalid forms went from 24 to 19, and cut calls from 6 to 3. The paired changes go in both directions (17 pairs only with `Q4_K_M`, 12 pairs only with `Q6_K`). No interval was registered for these counts, so they are descriptive only. This sample does not show an effect of precision on cuts or forms.
+- **Cost flag, observation.** Generation time for each generated token went from 22.01 ms to 28.75 ms (+30.6 %). Prompt time for each prompt token went from 0.629 ms to 0.745 ms (+18.5 %) for the same 1,659,464 prompt tokens. Generation is 89 % of the time of the `Q6_K` file. Wall time outside prompt and generation is 6 to 10 seconds for each file.
+- **Cost flag, possible explanation (not established).** The `Q6_K` file is 37.4 % larger, and the engine reads all weights for each generated token. This explanation fits the size of the change, but this check did not test it. The control rows come from a booking of 2026-12-13 on the same card, so a change of the host between the two dates is not excluded.
+- **Limits.** The replay is one turn for each request. It runs no tool, grades no task and does not show what a later prompt contains after a cut. Equal reasoning share does not prove equal quality.
