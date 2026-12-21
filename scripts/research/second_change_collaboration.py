@@ -47,6 +47,7 @@ GF1273_MANIFEST_SHA256 = "1379af933fad8d73bae8a79e0afff4a4286a399ee1fd2a1865d653
 GF1273_CONTROL_SHA256 = "45c067c3b03d3f8591399fb0e4b6c160f4ae30367db1c0f8d73b21251c4fbc84"
 CLIENT_IMAGE_7 = "sha256:8e7ea177a9205a73a0b70e4f45628d5229f7d36073e8e3dac9d3881febe913db"
 CLIENT_IMAGE_17 = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
+RUN_LIST = "runs.jsonl"
 DECIDED = "agrees"  # the control class of second_change_candidates.py that a decided request has
 
 # The hidden-check fields. The blind step drops them from each line before it reads the line.
@@ -55,10 +56,12 @@ HIDDEN_FIELDS = frozenset({"observed", "grade", "grader_state", "check", "outcom
 RUN_FIELDS = ("arm", "client_image", "requests_file", "run", "seed", "task")  # the only fields read from a run row
 
 MEANINGFUL = {"C2", "C3a", "C4"}  # the classes of a meaningful client test result
+VISIBLE_TEST, WHY_NOT_CLEAN, CLEAN_PAIRS = "visible test", "why not clean", "clean pairs"  # keys of the counts
 PLACEHOLDER = "The result of this command is not shown."
 TOOL_MESSAGE_FIELDS = {"role", "tool_call_id", "content", "name"}
-OUTCOME_LINE = re.compile(r"\d+ (passed|failed|errors?)\b|Traceback|AssertionError|\bFAILED\b|\bPASSED\b|Error\b")
-OUTCOME_WORD = re.compile(r"\b(pass(es|ed|ing)?|fail(s|ed|ing|ures?)?|errors?|traceback|assert\w*)\b", re.I)
+OUTCOME_LINE = re.compile(r"\d (passed|failed|errors?)\b|Traceback|AssertionError|\bFAILED\b|\bPASSED\b|Error\b")
+OUTCOME_WORD = re.compile(r"\b(pass|passes|passed|passing|fail|fails|failed|failing|failure|failures|errors?|traceback|"
+                          r"assert\w*)\b", re.I)
 
 # The power simulation of docs/reports/4.0/development-split-v4-calibration.md, with the registered values.
 ROUNDS, SIMULATION_SEED = 4000, 1389
@@ -66,7 +69,9 @@ LEVEL = Fraction(1, 10)
 DECISION_GAIN, DECISION_POWER, MIN_TASKS = 0.10, 0.80, 4
 GAINS = (-0.10, 0.0, 0.05, 0.10, 0.15, 0.20)  # a negative gain is a harm
 ACTS, CHANCE_PARTS = 0.6, 0.45
-FAMILY = {"C against D": 1, "cell against its D": 7, "main effect": 7, "interaction": 7, "visible against hidden": 5}
+DESCRIPTIVE_ONLY = "descriptive only"
+C_AGAINST_D, MAIN_EFFECT, INTERACTION = "C against D", "main effect", "interaction"
+FAMILY = {C_AGAINST_D: 1, "cell against its D": 7, MAIN_EFFECT: 7, INTERACTION: 7, "visible against hidden": 5}
 
 
 # --- Blind reading ------------------------------------------------------------
@@ -196,11 +201,11 @@ def request_row(source, group, arm, task, records, observations, client_texts, d
             tests.append({"id": call_id, "class": observation["class"], "state": state, "first": first_arrival})
     useful = [test for test in tests if test["state"] == "visible" and test["class"] in MEANINGFUL]
     row = {"source": source, "group": group, "arm": arm, "task": task, "classes": Counter(t["class"] for t in tests),
-           "states": Counter(t["state"] for t in tests), "visible test": any(t["state"] == "visible" for t in tests),
+           "states": Counter(t["state"] for t in tests), VISIBLE_TEST: any(t["state"] == "visible" for t in tests),
            "eligible": bool(useful), "first": any(t["first"] for t in useful),
-           "retained": any(not t["first"] for t in useful), "clean": False, "why not clean": None}
+           "retained": any(not t["first"] for t in useful), "clean": False, WHY_NOT_CLEAN: None}
     if useful:
-        row["clean"], row["why not clean"] = clean_pair(body, tests)
+        row["clean"], row[WHY_NOT_CLEAN] = clean_pair(body, tests)
     return row
 
 
@@ -271,14 +276,14 @@ def gf1273_rows(classifier, specs, folder, input_folders):
     """The rows of the 153 selected requests of the second-change test, each checked against its stored run."""
     require(len(input_folders) == len(INPUTS), "give the six input folders in their order")
     for path, (name, _kind, _arm, runs_sha) in zip(input_folders, INPUTS):
-        require(sha256(path / "runs.jsonl") == runs_sha, f"the runs of the {name} are not the registered runs")
+        require(sha256(path / RUN_LIST) == runs_sha, f"the runs of the {name} are not the registered runs")
     require(sha256(folder / "manifest.jsonl") == GF1273_MANIFEST_SHA256, "the manifest is not the registered one")
     require(sha256(folder / "control.jsonl") == GF1273_CONTROL_SHA256, "the control file is not the registered one")
     manifest = blind_lines(folder / "manifest.jsonl")
     control = [blind(line)["class"] for line in (folder / "control.jsonl").read_text().splitlines() if line.strip()]
     require(len(control) == len(manifest), "the control file does not have one row for each request")
     runs = {(number, row["requests_file"]): row for number, path in enumerate(input_folders)
-            for row in run_rows(path / "runs.jsonl")}
+            for row in run_rows(path / RUN_LIST)}
     rows, selection = [], Counter()
     for entry, control_class in zip(manifest, control):
         row = runs[entry["input"], entry["requests_file"]]
@@ -301,8 +306,8 @@ def v4_rows(classifier, specs, calibration, v4_tasks):
     require(sha256(calibration / "MANIFEST.sha256") == CALIBRATION_MANIFEST_SHA256, "the record manifest differs")
     lines = (calibration / "MANIFEST.sha256").read_text().splitlines()
     frozen = {path: digest for digest, path in (line.split("  ", 1) for line in lines)}
-    require(frozen["./final/runs.jsonl"] == sha256(calibration / "final" / "runs.jsonl"), "the final run list differs")
-    runs = run_rows(calibration / "final" / "runs.jsonl")
+    require(frozen["./final/runs.jsonl"] == sha256(calibration / "final" / RUN_LIST), "the final run list differs")
+    runs = run_rows(calibration / "final" / RUN_LIST)
     require(len(runs) == 48 and {row["task"] for row in runs} == v4_tasks, "the final run list is not 48 v4 runs")
     require(sorted(Counter((row["task"], row["seed"]) for row in runs).values()) == [1] * 48, "a run is repeated")
     require({row["seed"] for row in runs} == {1, 2}, "the final runs are not the seeds 1 and 2")
@@ -330,17 +335,17 @@ def table_rows(rows):
     tasks = defaultdict(lambda: defaultdict(set))
     for row in rows:
         key = row["source"], row["group"], row["arm"]
-        flags = {"requests": True, "visible test": row["visible test"], "eligible": row["eligible"],
+        flags = {"requests": True, VISIBLE_TEST: row[VISIBLE_TEST], "eligible": row["eligible"],
                  "first only": row["first"] and not row["retained"], "retained only": row["retained"] and not row["first"],
-                 "first and retained": row["first"] and row["retained"], "clean pairs": row["clean"]}
+                 "first and retained": row["first"] and row["retained"], CLEAN_PAIRS: row["clean"]}
         for name, flag in flags.items():
             if flag:
                 table[key][name] += 1
                 tasks[key][name].add(row["task"])
         table[key].update({"class " + name: number for name, number in row["classes"].items()})
         table[key].update({"result " + name: number for name, number in row["states"].items()})
-        if row["why not clean"]:
-            table[key]["not clean: " + row["why not clean"]] += 1
+        if row[WHY_NOT_CLEAN]:
+            table[key]["not clean: " + row[WHY_NOT_CLEAN]] += 1
     return [{"source": key[0], "group": key[1], "arm": key[2], **dict(sorted(table[key].items())),
              **{"tasks " + name: len(found) for name, found in sorted(tasks[key].items())}} for key in table]
 
@@ -370,13 +375,13 @@ def count(args):
     with os.fdopen(descriptor, "w", encoding="utf-8") as private:
         for row in rows:
             private.write(json.dumps(row, sort_keys=True) + "\n")
-    v4_visible = [row for row in second_rows if row["visible test"]]
+    v4_visible = [row for row in second_rows if row[VISIBLE_TEST]]
     print(json.dumps({
         "selected requests of the second-change test": {f"{kind}, {name}": number
                                                         for (kind, name), number in sorted(selection.items())},
         "rows": table_rows(rows),
         "requests of each task": {"decided": task_counts(rows, None), "eligible": task_counts(rows, "eligible"),
-                                  "clean pairs": task_counts(rows, "clean")},
+                                  CLEAN_PAIRS: task_counts(rows, "clean")},
         "version 4, all requests": dict(sorted(published.items())),
         "planning bound": {"requests with a visible first-change test result": len(v4_visible),
                            "tasks": len({row["task"] for row in v4_visible}),
@@ -389,9 +394,9 @@ def count(args):
 
 def contrast(kind, cells):
     """The value of one request for a contrast of the four cells and their own D."""
-    if kind == "main effect":
+    if kind == MAIN_EFFECT:
         return Fraction(cells["criticism"] - cells["neither"] + cells["both"] - cells["synthesis"], 2)
-    if kind == "interaction":
+    if kind == INTERACTION:
         return cells["both"] - cells["criticism"] - cells["synthesis"] + cells["neither"]
     return cells["treated"] - cells["control"]
 
@@ -401,7 +406,9 @@ def chance(rng, all_between):
     draw = rng.random()
     if all_between:
         return rng.uniform(0.1, 0.9)
-    return 1.0 if draw < 0.33 else 0.0 if draw < 0.5 else rng.uniform(0.1, 0.9)
+    if draw < 0.33:
+        return 1.0
+    return 0.0 if draw < 0.5 else rng.uniform(0.1, 0.9)
 
 
 def lifted(q, gain, acts, all_between):
@@ -424,8 +431,8 @@ def other_arm(rng, q, base, gain, acts, all_between):
 
 def simulated_request(rng, kind, q, gain, acts, all_between):
     base = rng.random() < q
-    if kind in ("main effect", "interaction"):
-        lifted_cells = {"main effect": ("criticism", "both"), "interaction": ("both",)}[kind]
+    if kind in (MAIN_EFFECT, INTERACTION):
+        lifted_cells = {MAIN_EFFECT: ("criticism", "both"), INTERACTION: ("both",)}[kind]
         cells = {"neither": base}
         for cell in ("criticism", "synthesis", "both"):
             cells[cell] = other_arm(rng, q, base, gain if cell in lifted_cells else 0.0, acts, all_between)
@@ -467,7 +474,7 @@ def decision(counts, power_at_gain, clean_comparison=True):
     if not clean_comparison:
         return "unavailable"
     if len(counts) < MIN_TASKS or power_at_gain < DECISION_POWER:
-        return "descriptive only"
+        return DESCRIPTIVE_ONLY
     return "decides"
 
 
@@ -476,9 +483,9 @@ def power_rows(task_counts_of):
     plan = []
     for group in GROUPS:
         decided = task_counts_of["decided"][group]
-        for kind in ("C against D", "cell against its D", "main effect", "interaction"):
+        for kind in (C_AGAINST_D, "cell against its D", MAIN_EFFECT, INTERACTION):
             plan.append((group, "all decided requests", kind, decided))
-        plan.append((group, "clean pairs", "visible against hidden", task_counts_of["clean pairs"][group]))
+        plan.append((group, CLEAN_PAIRS, "visible against hidden", task_counts_of[CLEAN_PAIRS][group]))
     rows = []
     for group, population, kind, counts in plan:
         row = {"group": group, "population": population, "contrast": kind, "tasks": len(counts),
@@ -502,11 +509,11 @@ def sensitivity_rows(task_counts_of):
         for name, acts, all_between, used in (("all tasks between", ACTS, True, counts),
                                               ("the mechanism acts in each request", 1.0, False, counts),
                                               ("one request for each task", ACTS, False, [1] * len(counts))):
-            gain = power(used, "C against D", 0.10, acts=acts, all_between=all_between)[0]
+            gain = power(used, C_AGAINST_D, 0.10, acts=acts, all_between=all_between)[0]
             rows.append({"group": group, "assumption": name, "gain": gain})
     pooled = decided[FIRST] + decided[NEW]
     rows.append({"group": "image 7, first and new tasks together", "assumption": "pooled, descriptive only",
-                 "gain": power(pooled, "C against D", 0.10)[0]})
+                 "gain": power(pooled, C_AGAINST_D, 0.10)[0]})
     return rows
 
 
@@ -577,11 +584,11 @@ def check_request_rows():
     row = request_row("s", FIRST, "a", "d01", spoken, failing, {"t1": test_text}, set())
     assert row["eligible"], row
     assert not row["clean"], row
-    assert row["why not clean"].startswith("a later message"), row
+    assert row[WHY_NOT_CLEAN].startswith("a later message"), row
     table = table_rows([row, dict(row, task="d02", clean=True, retained=False, first=True)])
     assert table[0]["requests"] == 2, table
     assert table[0]["tasks eligible"] == 2, table
-    assert table[0]["clean pairs"] == 1, table
+    assert table[0][CLEAN_PAIRS] == 1, table
     assert table[0]["retained only"] == 1, table
     assert table[0]["first only"] == 1, table
     assert task_counts([row, row], "eligible")[FIRST] == [2]
@@ -589,7 +596,7 @@ def check_request_rows():
 
     other_class = [{"tool_call_id": "t1", "arriving_request": 2, "class": "C1"}]
     row = request_row("s", FIRST, "a", "d01", records, other_class, {"t1": test_text}, set())
-    assert row["visible test"], row
+    assert row[VISIBLE_TEST], row
     assert not row["eligible"], "only a meaningful class makes a request eligible"
     row = request_row("s", FIRST, "a", "d01", records, failing, {"t1": test_text}, {"t1"})
     assert row["states"] == {"ambiguous": 1}, "a repeated call id is ambiguous"
@@ -627,31 +634,31 @@ def check_exact_test_and_stop():
     assert sign_test([1, 1, 1, 1]) == Fraction(1, 16)
     assert sign_test([-1, -1, -1, -1]) == 1
     assert sign_test([0, 0]) == 1, "no difference gives no evidence"
-    assert decision([3, 2, 2], 0.99) == "descriptive only", "fewer than 4 tasks decide nothing"
-    assert decision([3, 2, 2, 2], 0.79) == "descriptive only"
+    assert decision([3, 2, 2], 0.99) == DESCRIPTIVE_ONLY, "fewer than 4 tasks decide nothing"
+    assert decision([3, 2, 2, 2], 0.79) == DESCRIPTIVE_ONLY
     assert decision([3, 2, 2, 2], 0.80) == "decides"
     assert decision([], 0.0, clean_comparison=False) == "unavailable"
 
 
 def check_interaction():
     cells = {"neither": 0, "criticism": 0, "synthesis": 0, "both": 1}
-    assert contrast("interaction", cells) == 1
-    assert contrast("main effect", cells) == Fraction(1, 2)
-    assert contrast("interaction", {"neither": 1, "criticism": 1, "synthesis": 1, "both": 1}) == 0
-    assert contrast("interaction", {"neither": 0, "criticism": 1, "synthesis": 1, "both": 0}) == -2
-    assert contrast("C against D", {"treated": 1, "control": 0}) == 1
+    assert contrast(INTERACTION, cells) == 1
+    assert contrast(MAIN_EFFECT, cells) == Fraction(1, 2)
+    assert contrast(INTERACTION, {"neither": 1, "criticism": 1, "synthesis": 1, "both": 1}) == 0
+    assert contrast(INTERACTION, {"neither": 0, "criticism": 1, "synthesis": 1, "both": 0}) == -2
+    assert contrast(C_AGAINST_D, {"treated": 1, "control": 0}) == 1
 
 
 def check_power():
     counts = [3, 3, 2, 2, 2, 1]
-    assert power(counts, "C against D", 0.1, rounds=300) == power(counts, "C against D", 0.1, rounds=300), "repeatable"
-    null = power(counts, "C against D", 0.0, rounds=300)
+    assert power(counts, C_AGAINST_D, 0.1, rounds=300) == power(counts, C_AGAINST_D, 0.1, rounds=300), "repeatable"
+    null = power(counts, C_AGAINST_D, 0.0, rounds=300)
     assert null[0] <= 0.2, null
     assert null[1] <= 0.2, null
-    strong = power([8] * 20, "C against D", 0.2, rounds=100)
+    strong = power([8] * 20, C_AGAINST_D, 0.2, rounds=100)
     assert strong[0] > 0.8, strong
     assert strong[1] == 0, strong
-    harm = power([8] * 20, "C against D", -0.2, rounds=100)
+    harm = power([8] * 20, C_AGAINST_D, -0.2, rounds=100)
     assert harm[1] > 0.8, "the rule finds a harm in the other direction"
     assert harm[0] == 0, harm
     for q in (0.0, 0.3, 1.0):

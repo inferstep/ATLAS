@@ -646,3 +646,14 @@ A test of the evidence factor also needs second-change requests where the client
 ```bash
 cd scripts/research && python3 -B -c 'import second_change_collaboration as m; print(m.power([3] * 42, "C against D", 0.10)[0])'
 ```
+
+## Addition of 2026-12-21: a cleanup of the program after the count
+
+SonarQube Cloud, the code scanner of the pull request, found repeated texts and three hard expressions in the program. This addition records the correction. No rule, count, power value or decision changes.
+
+- Eight texts that the program repeats are now named constants with the same values.
+- The two search patterns for an outcome mark and for a word about a result have a simpler form. They find the same texts. The old and the new patterns agree on 19,652 invented texts.
+- One nested condition of the power simulation is now two statements.
+- The SHA-256 of `scripts/research/second_change_collaboration.py` is now `ad531e92f1f46b48198220fd5c0f7814160912c785a982b4f3fe0faa26139bb6`. The earlier values stay in the text above.
+
+`count` ran again on the same records with this program, and `power` ran again on the count file. The counts, the private rows and the power table are byte for byte the same as before. No grade was read, and the card use stays zero.
