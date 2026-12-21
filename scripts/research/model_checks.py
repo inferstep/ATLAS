@@ -4,7 +4,7 @@
   model_checks.py tokenize-replay --manifest FILE --rows FILE --arm ARM --engine URL --out FILE [--seeds 1040 1041]
   model_checks.py precision --manifest FILE --control-rows FILE --precision-rows FILE \
       --control-tokens FILE --precision-tokens FILE [--seeds 1040 1041]
-  model_checks.py live --gemma DIR --qwen DIR --seeds 77 78 79 [--tasks-file FILE] [--qwen-first-seeds 78]
+  model_checks.py live --gemma DIR --qwen DIR --seeds 77 78 79 --tasks-file FILE [--qwen-first-seeds 78]
   model_checks.py --self-check
 
 docs/reports/4.0/model-checks.md registers the rules. Private inputs stay on the development server;
@@ -53,6 +53,7 @@ COST_FLAG_RATIO = 0.05
 LIVE_TASK_COUNT = 24
 LIVE_SEEDS = [77, 78, 79]
 UNDEFINED_RATIO = "undefined (denominator 0)"
+INCOMPLETE_SET_VERDICT = "No result (incomplete set)"
 CONTROL_LABEL = "Gemma Q4_K_M (control)"
 PRECISION_LABEL = "Gemma Q6_K (precision-file)"
 GEMMA_LABEL = "Gemma 4 12B IT Q4_K_M"
@@ -810,7 +811,7 @@ def evaluate_live(
         verdict = interpret_interval(diff, lower, upper)
     else:
         diff, lower, upper = None, None, None
-        verdict = "No result (incomplete set)"
+        verdict = INCOMPLETE_SET_VERDICT
 
     cost_rel = None
     if g_sum["gpu_s_per_1k"] and q_sum["gpu_s_per_1k"] is not None:
@@ -904,6 +905,17 @@ def format_live_report(result: dict) -> str:
             f"| {grp['long']['delivered']}/{grp['long']['runs']} "
             f"| {grp['session_scripts']['delivered']}/{grp['session_scripts']['runs']} |"
         )
+    if result["complete"]:
+        primary_line = (
+            f"Primary comparison (Qwen minus Gemma delivery rate): {format_signed(diff_pp, 2, ' pp')} "
+            f"(95% paired task bootstrap CI: [{format_signed(low_pp, 2, ' pp')}, {format_signed(high_pp, 2, ' pp')}]) "
+            f"— **{prim['verdict']}**."
+        )
+    else:
+        primary_line = (
+            f"Primary comparison (Qwen minus Gemma delivery rate): **{prim['verdict']}** "
+            f"({g['runs']} of {result['expected_runs']} expected pairs)."
+        )
     lines += [
         "",
         "Unverified: runs with a status other than `ok` or the grade `unverified`. "
@@ -912,9 +924,7 @@ def format_live_report(result: dict) -> str:
         "",
         f"Paired delivery across {g['runs']} pairs: both {p['both']}, Gemma only {p['gemma_only']}, "
         f"Qwen only {p['qwen_only']}, neither {p['neither']}.",
-        f"Primary comparison (Qwen minus Gemma delivery rate): {format_signed(diff_pp, 2, ' pp')} "
-        f"(95% paired task bootstrap CI: [{format_signed(low_pp, 2, ' pp')}, {format_signed(high_pp, 2, ' pp')}]) "
-        f"— **{prim['verdict']}**.",
+        primary_line,
     ]
     lines.extend(_format_live_compute(result))
     return "\n".join(lines)
@@ -1128,6 +1138,9 @@ def _self_check_live() -> None:
 
 def _self_check_live_inputs() -> None:
     """Verify a task missing from both groups, a call without usage and the registered task list."""
+    parser_help = build_parser().format_help()
+    assert "--tasks-file FILE" in parser_help
+    assert "[--tasks-file FILE]" not in parser_help
     with tempfile.TemporaryDirectory(prefix="model-checks-inputs-") as tmp:
         base = Path(tmp)
         tasks = ["t00", "t01"]
@@ -1143,9 +1156,15 @@ def _self_check_live_inputs() -> None:
         gap_res = evaluate_live(g_gap, q_gap, [77], expected_tasks=tasks, check_order=False)
         assert gap_res["complete"] is False
         assert gap_res["primary"]["diff"] is None
-        assert gap_res["primary"]["verdict"] == "No result (incomplete set)"
+        assert gap_res["primary"]["verdict"] == INCOMPLETE_SET_VERDICT
         assert (gap_res["gemma"]["runs"], gap_res["gemma"]["delivered"]) == (1, 1)
-        assert "No result" in format_live_report(gap_res)
+        gap_report = format_live_report(gap_res)
+        assert gap_report.count(INCOMPLETE_SET_VERDICT) == 1
+        assert UNDEFINED_RATIO not in gap_report
+        assert "(1 of 2 expected pairs)" in gap_report
+        assert f"| {GEMMA_LABEL} | 1 | 1 |" in gap_report
+        assert f"| {QWEN_LABEL} | 1 | 1 |" in gap_report
+        assert "Paired delivery across 1 pairs: both 1, Gemma only 0, Qwen only 0, neither 0." in gap_report
 
         # A refused call without usage stays in the calls, but not in the token totals.
         g_dir, q_dir = base / "gemma", base / "qwen"
@@ -1160,6 +1179,18 @@ def _self_check_live_inputs() -> None:
         assert res["gemma"]["prompt_tokens"] == 200
         assert res["gemma"]["mean_prompt_with_usage"] == 100
         assert "2 of 3 calls" in format_live_report(res)
+
+        # A complete set with missing primary bounds still reports a zero denominator.
+        zero_res = dict(
+            res,
+            primary={
+                "diff": None,
+                "lower": None,
+                "upper": None,
+                "verdict": interpret_interval(None, None, None),
+            },
+        )
+        assert UNDEFINED_RATIO in format_live_report(zero_res)
 
         # The registered command needs 24 distinct tasks and the seeds 77, 78 and 79.
         task_file = base / "tasks.txt"
