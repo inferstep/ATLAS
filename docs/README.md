@@ -132,15 +132,14 @@ the [repository map](#repository-map) if you're looking for code rather than doc
 - **V3 pipeline / inner layer** — multi-candidate generation, the parse
   check, and repair for non-trivial files
   ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
-- **Tiers (T0–T3)** — two separate classifications. The per-file tier gates
-  V3: T1 writes directly, T2/T3 use the pipeline. The per-message tier only
-  distinguishes T0 (conversational: 12-turn cap, no plan) from everything
-  else, since the turn cap and plan gate are all it feeds
-  ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
+- **File tier (T1, T2)** — the rule that decides which file writes and edits
+  go to the V3 pipeline. Configuration, data, style, text and shell files are
+  T1, and so is a file of fewer than 10 lines. Another file is T2 when it has
+  a source or markup extension or shows application logic. When
+  `ATLAS_CANDIDATES=true`, the endpoint sends a write or edit of a T2 file to
+  the pipeline ([ARCHITECTURE.md § 4](reference/ARCHITECTURE.md#4-v3-pipeline-inner-layer)).
 - **ASA** — activation-steering control vector nudging tool selection;
   per-model, on only when `ATLAS_CONTROL_VECTOR` names a vector ([SETUP.md](guides/SETUP.md)).
-- **Sandbox** — isolated multi-language execution used for verification
-  ([ARCHITECTURE.md](reference/ARCHITECTURE.md), [API.md](reference/API.md)).
 - **GBNF grammar enforcement** — token-level constrained decoding that strongly
   steers tool calls toward the expected JSON schema, with proxy-side recovery
   for malformed or truncated output ([ARCHITECTURE.md](reference/ARCHITECTURE.md)).
