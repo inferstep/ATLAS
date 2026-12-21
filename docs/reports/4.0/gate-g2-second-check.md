@@ -55,6 +55,9 @@ Summary of the output (`result.json`, exit status 0, outcome `passed`):
 | Crush 1.0.0 | `passed`. Six requests. Request 5 holds the result of the read tool. Answer: `The color is pebble-saffron-maple and the shape is square.` |
 
 This is one run with one short task. It shows that the path works at D, and it measures no delivery rate.
+The settings file of the run does not set `ATLAS_CONTROL_VECTOR`.
+At D, the start script of the engine (`services/inference/entrypoint-v3.1.sh`) loads a steering vector only if that variable names a file.
+Nobody read the engine log of the run, so the log does not confirm that no steering vector was loaded.
 The record of the run stays on the development server, in the folder `gf440-second-check/out`.
 
 ## Line 2: each row of the failure table has a passing test
