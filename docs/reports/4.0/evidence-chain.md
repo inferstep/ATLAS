@@ -3,6 +3,13 @@
 Date 2026-12-21. [Issue #1769](https://github.com/inferstep/ATLAS/issues/1769).
 The plan files are not in the repository. This page cites the 4.0 plan by part and section only.
 
+The evidence chain is a research configuration of the endpoint. The model runs its tests with the tools of the client, and ATLAS uses only the results that the client sends.
+This page is part 1 of 5: the design, and a baseline count on stored runs. No part of the chain is built, and no product code changes here.
+
+**The answer in short.** The model already starts tests: 54 of 88 completion claims follow a collected test, and 32 follow a meaningful one.
+Only 2 of 48 runs have a failed test after a change, so a repair has little input.
+Thus part 2 first checks if a short block of facts gives more relevant tests. The repair is built only after that check.
+
 ## Definitions of the baseline count
 
 This section was committed before the count ran. It does not change after that commit.
@@ -38,3 +45,341 @@ The count gives these numbers, each with its numerator and its denominator:
 4. turns with a change that have no test command after the last change;
 5. turns with a change that have a result with at least one collected test after the last change (the measure of the early sign);
 6. turns with a failed check of the chain, and runs with at least one.
+
+## Result of the count
+
+The count ran on 2026-12-21, after the commit of the definitions. A second run gave the same output.
+
+| Number | Count | Share |
+| --- | ---: | ---: |
+| 1. Runs with a meaningful test result before the first completion claim | 32 of 48 runs | 66.7 % |
+| 2. Completion claims that follow a meaningful test result | 32 of 88 claims | 36.4 % |
+| 3. Completion claims that follow a result of any class with a collected test | 54 of 88 claims | 61.4 % |
+| 4. Turns with a change and no test command after the last change | 20 of 90 turns | 22.2 % |
+| 5. Turns with a change and a collected test after the last change | 55 of 90 turns | 61.1 % |
+| 6. Turns with a failed check of the chain | 2 of 90 turns | 2.2 % |
+| 6. Runs with a failed check of the chain | 2 of 48 runs | 4.2 % |
+
+These totals check the count:
+
+- The number of turns is equal to the number of sent messages in each of the 48 runs. Each of the 90 turns has a change.
+- 1 of 48 runs has no completion claim. No test result is without a class.
+- The fact 1 rule finds 118 test results. The classifier finds 143. In 54 of them, no test was collected.
+- No exit status of a test with an error was hidden by another command.
+
+Input and script:
+
+```text
+9074385eb50c351078a37dd2d4c71597e9bb78ce0121fa98003e378cf40992bf  runs.jsonl
+a5f5e8ffa96b76e30f737e49094d2ef449e530ea6c477d89bea94e12cf3b5402  evidence_chain_count.py
+```
+
+The script is [`scripts/research/evidence_chain_count.py`](../../../scripts/research/evidence_chain_count.py) of the commit `32d0d3d9`.
+Run it in client image 17. Its arguments are the folder of the final runs, the coverage folder of the v4 calibration and the suite of `phase0-development-split-v4`.
+The output and the script of the second look are in the private folder `gf1329-count` on the development server.
+
+### A second look, after the count
+
+This part was made after the numbers above were known. It is not a registered count, and it does not replace a number of the table.
+
+**The fact 1 rule misses a command that starts with a variable.** The classifier sees 25 results that the rule does not see.
+Each of these commands has the form `PYTHONPATH=. pytest`. The rule looks for the name of the test program at the start of the command.
+
+The same count, with such variables removed before the rule reads the command:
+
+| Number | Frozen rule | Variables removed |
+| --- | ---: | ---: |
+| Test results | 118 | 143 |
+| 1. Runs with a meaningful result before the first claim | 32 of 48 | 48 of 48 |
+| 2. Claims that follow a meaningful result | 32 of 88 | 48 of 88 |
+| 3. Claims that follow a collected test | 54 of 88 | 75 of 88 |
+| 4. Turns with a change and no test command after the last change | 20 of 90 | 14 of 90 |
+| 5. Turns with a change and a collected test after the last change | 55 of 90 | 76 of 90 |
+| 6. Runs with a failed check of the chain | 2 of 48 | 4 of 48 |
+
+The change is safe on the [reference rows](client-fact-rules.md#e-row-units-and-counts) of the frozen rule: it changes the answer of 0 of 2,323 shell rows.
+
+**All 54 results with no collected test have one cause.** The command was `pytest` with no `python3 -m` and no `PYTHONPATH`.
+The import of a module of the workspace then failed. Each of the 48 runs has at least one such result.
+The model usually repaired the command itself: each run had a meaningful result before its first claim, with the variables removed.
+
+### What the numbers mean for the design
+
+- **The repair part has little input in the bare arm.** Fewer than 5 of 48 runs have a failed check, by both readings.
+  So [the early sign](#the-early-sign-a-gate-of-part-2) decides if the build of the repair starts.
+- The bare arm delivered 22 of 48 runs ([calibration](development-split-v4-calibration.md#delivery)). So 26 runs were not delivered, and at most 4 of them can have a failed check.
+  At least 22 failed runs show the endpoint no failed test. More repair stages cannot reach these runs. A better test can.
+- The model already starts tests. By the second look, 75 of 88 claims follow a collected test, but only 48 follow a meaningful one.
+  The other 27 claims follow a test of the old behaviour. The request in the block therefore asks for a test of the current request, not for "a test".
+- The published 5.0 % (60 of 1,212 work requests) is the wrong measure for this chain. One run has about 25 work requests, and one good test for each claim is enough.
+- The work state must not say that no test ran when the rule only missed it. By the frozen rule, 6 of 90 turns get this wrong statement.
+  So the chain removes the variables first, and the block says "recognized".
+
+These are observations on one model, one client and 24 tasks that each start with a failing test. They do not show a cause of a failed run.
+
+## Design: the parts
+
+The evidence chain has five parts. Each one uses facts that the client already sent. The client runs each test, with its own tools and permissions.
+
+| Part | In or out | Reason |
+| --- | --- | --- |
+| Work state block | In | The model gets the facts of its own turn in one place (Part 3a, 3a.5). |
+| Request for a relevant test | In | 27 of 88 claims follow a test of the old behaviour only, and 13 follow no collected test. |
+| Checked fact of the chain | In | It is the only input of the repair. The registered rule finds almost no failure. |
+| Repair by PR-CoT and Refinement | In | It uses the real error of the client (Part 4, 4.3). |
+| Completion note | In | The user sees if a test ran after the last change (Part 3, 3.11). |
+| Scored round and ablation | Out | [#1770](https://github.com/inferstep/ATLAS/issues/1770) and [#1771](https://github.com/inferstep/ATLAS/issues/1771) do them after part 5. |
+| Change of a product default | Out | Only a measured gain changes a default ([ADR 0024](../../adr/0024-a-mechanism-needs-a-measured-gain.md)). |
+| First-reply candidates, self-check score and check sub-turn | Out | They act before the client gives a result, so they use no evidence of the client. |
+| A tool call that ATLAS writes | Out | The client owns the tools. |
+| A second model call that asks for evidence, and a held final reply | Out | The project owner removed both on 2026-11-11. |
+| A forced end of a turn on a clean test | Out | A clean exit is no proof, and [no sign of finished work](end-of-work-signs.md#result) was found. |
+| A MARS or CePO system | Out | Only the link is recorded, in [the repair](#the-repair). |
+| A change of `CheckedState`, `FailedChecks` or a registered threshold | Out | Earlier results depend on them. |
+
+## The switch
+
+One switch controls the full chain: the field `EvidenceChain` of `ChatCompletions`.
+The endpoint command reads it from `ATLAS_EVIDENCE_CHAIN`, with the default `false`, in the same way as `ATLAS_CANDIDATES`.
+Only `services/proxy/README.md` documents it, as a research setting. The Compose file and the installation guides do not name it.
+
+- **Off:** each engine request and each client reply has the same bytes as today. A test proves it.
+- **On:** the block, the repair and the completion note are active. With `ATLAS_CANDIDATES` off, V3 gets no request before a failed test at the client.
+- **On, together with `ATLAS_CANDIDATES`:** the endpoint does not start and names the two settings. No arm measures this pair.
+- From part 3, the switch also makes the endpoint read the address and the limits of V3. A wrong value is then an error at the start.
+- Continuous integration tests both positions.
+- The base in both positions is the product default of today, with `ReturnCutReasoning` on.
+
+## The work state block
+
+The endpoint adds the block to the last message of the engine request, by the pattern of `services/proxy/internal/endpoint/cut_reasoning.go`.
+The client history, the session store and the records do not change. Each request gets a new block, so blocks do not accumulate.
+
+The form of the block:
+
+```text
+Work state of this turn (facts from the messages):
+- Changed files: <names>
+- Test command after the last change: <none recognized | recognized>
+- Last test command: <exit line of the client | the client gave no exit line | the exit status is hidden by a later command>
+- First error line of that test: <text>
+- That test command collected no test.
+<the request for a relevant test>
+```
+
+Rules of the block:
+
+1. It appears only in a turn with at least one applied file change.
+2. It does not appear in a compaction request, in a title request or at Level 0.
+3. A line with no fact is left out. The two last facts appear only when the result shows them.
+4. The exit line and the error line are the exact text of the client. The error line stops at 200 characters.
+   It is the first line of the result that starts with `E ` or that holds a name that ends with `Error` or `Exception`.
+5. The block names at most 10 files, the latest first, and then the number of other files.
+6. The text of ATLAS in the block never says "passed", "verified", "complete" or a word with that meaning. A test holds the list of these words.
+7. The facts come from the messages of the client before masking. After a compaction, the block uses only the messages that the client still sends.
+8. The cut reasoning comes first and the block after it. When the request does not fit the token budget (Part 3, 3.7), the endpoint sends the request without the block and logs that.
+   The rule for the cut reasoning then applies as today.
+
+The block changes the end of the prompt. The next request has no block at that place, so the engine reads the last message and the reply again.
+The early check measures this cost.
+
+## The request for a relevant test
+
+The request is one sentence, the last line of the block. The start text is:
+
+```text
+Before you report this work as finished, run a test of the current request with your tools.
+```
+
+- It appears while no test command with at least one collected test ran after the last change.
+- It is left out after three shell commands since the last change. A workspace with no possible test then causes no loop.
+- It is in a function of its own, so the ablation can remove it alone.
+
+**The difference from the deleted evidence request.** The project owner removed the evidence request on 2026-11-11. That tool made a second model call and held the final reply.
+This sentence makes no second model call, holds no reply, adds no turn and writes no tool call. The model can ignore it, and the client then gets the reply as it is.
+The client runs the test, so [ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md) stays true: ATLAS runs no code of the model.
+On 2026-12-21, the project owner asked if ATLAS should encourage relevant verification through the client, with its execution and permissions unchanged. This part tests that.
+
+The sentence is an instruction in the sense of [ADR 0008](../../adr/0008-harness-mechanisms-over-model-instructions.md), not a mechanism.
+A model can fail to follow it. No correctness property depends on it.
+
+## The checked fact of the chain
+
+**Which command is a test.** The frozen [fact 1 rule](client-fact-rules.md#the-signs-of-each-rule) decides.
+Part 2 ports it to `services/proxy/internal/shellcmd` and shows that the port agrees with the frozen rule on the 2,323 reference rows.
+The chain gives the rule a command without the variables before a program name. [The second look](#a-second-look-after-the-count) gives the reason.
+This is a step before the rule. The frozen rule and its script do not change.
+
+**What is a failed check.** All of these are true:
+
+- The test command ran after an applied file change in the open turn.
+- The client gave an exit line with a number above 0.
+- The status belongs to the test. A part after `;`, a pipe, `||`, `&` or a new line hides it.
+- The test collected at least one test.
+
+A hidden status, a result that the endpoint cannot read and a test run that stopped in the collection are not failures.
+So an import error in the collection starts no repair. The block still shows its error line to the model.
+
+**Why a rule of its own.** The registered rule in `services/proxy/internal/verifier/checked.go` needs the name of a changed file or of its test in the command.
+It found a failure in 1 of 48 runs, although 58 of 143 test results had a non-zero exit status.
+`CheckedState` and `FailedChecks` do not change, because earlier results use them.
+
+Fact 2 (pass or fail) and fact 3 (does an edit apply) stay [dropped](client-fact-rules.md#fact-2-dropped). The chain states an exit line. It does not say that a test passed.
+
+## The repair
+
+The repair starts only at a code write or a code edit, in a turn with at least one failed check of the chain.
+The endpoint sends V3 a turn request (`wire.V3Turn`) with these data for each failure:
+
+- the code of the same file before the failure, from the messages of the client;
+- the real result text of the client.
+
+When the messages do not show that code, the endpoint sends no request.
+
+The list `stages` in `services/proxy/internal/candidates/turn.go` stays as it is for `ATLAS_CANDIDATES`. The chain uses its own list:
+
+| Failed checks in the turn | List of today | List of the chain |
+| ---: | --- | --- |
+| 0 | first reply path | no request |
+| 1 | `pr_cot` | `pr_cot` |
+| 2 | `refinement` | `refinement` |
+| 3 | `candidates` | `pr_cot` |
+| 4 | `pr_cot` | `refinement` |
+| 5 | `refinement` | `pr_cot` |
+| 6 or more | stop | stop |
+
+- The stage that makes three new candidates and the first-reply path are out.
+- The repair stops after six failed checks in a turn (Part 3c, 3c.4). One request has at most two repairs, also when `ATLAS_V3_REPAIRS` is higher.
+- When V3 does not answer or gives no valid code, the client gets the reply of the model.
+- ATLAS does not run the repaired code. The next test at the client shows if the repair helped.
+
+**The link to MARS and CePO.** Stage 1A of that investigation is on hold. Its criticism part can later be tested as this repair step, with the real error of the client as the criticism.
+No such system is built here, and this page registers no test of it.
+
+## The end of the work
+
+The chain never ends a turn and never holds a reply. [The count of signs](end-of-work-signs.md#result) found no sign that the work is finished.
+For example, the sign "checked" was correct in 0.631 of its periods on the first tasks, and it had 1 period on the new tasks.
+
+The completion note is for the user. Rules write it, not the model. The endpoint adds it to the final reply of a turn with a change:
+
+```text
+ATLAS note: changed files: <names>. <No test command was recognized after the last change. | The last test command after the last change ended with "<exit line>".>
+```
+
+- When the client gave no exit line, or another command hides the status, the note says that. It never says that the test passed.
+- A turn with no change, a reply with a tool call and a reply to a summary request get no note.
+- The grader reads the reply before the note. The harness removes the text from the fixed start `ATLAS note:`, and a test proves it.
+- The client sends the note back in its history. The endpoint removes it from the engine request, so the model does not see or copy it.
+- The session store must still find the turn when the client sends the note back. Part 4 tests this.
+
+## How the earlier findings enter the design
+
+The findings are from the [reconciliation of client test evidence](client-test-evidence-reconciliation.md).
+
+| Finding | What the design does |
+| --- | --- |
+| A clean exit is no proof. Clean runs of old tests had correct work in 93.2 % and 98.1 % of cases, and commands that test nothing had it in 4 of 4. | No part acts on a clean exit. The block and the note give the exit line only. |
+| The class of a test is not visible to the endpoint. It could identify 43.7 % and 51.7 % of the runs. | No rule of the chain reads a class. Only the private count after a round uses classes. |
+| Many clean tests check the old behaviour: 67.8 % and 52.7 %. | The sentence asks for a test of the current request. A result of an old test starts no repair when it is clean, and it proves no completion. |
+| 0 of 19 later messages had a starting test of the new behaviour. | The state starts again at each typed message. A test of an earlier turn does not count. |
+| Model-written tests can share the mistake of the model: 4 of 44 were clean on wrong work. | A new test of the model is evidence for the model, not a verdict of ATLAS. |
+| `pip list` with a search for `pytest` counted as a test in 4 cases. | The chain uses the frozen fact 1 rule, not a search for a word. |
+| 21 of 21 clean results came from 10 events, because each request counted again. | A result counts one time, at its first arrival. |
+| 20 of 21 undelivered runs had no unrepaired failed check. | The first gate is the start of tests, before the repair is built. The round reports the failed checks on wrong work. |
+
+One limit stays. An old test that fails after a change starts a repair, because the endpoint cannot see the class.
+This can be correct (the change broke old behaviour) or wrong (the request changed that behaviour). The harm replay of part 3 counts both.
+
+## The early sign, a gate of part 2
+
+Part 3 is not built before this check passes. **The check is no measurement of a gain.** It reads no grade and gives no scored result.
+
+- **Tasks:** 8 of the 36 tasks that `phase0-development-split-v4` took from the split before it. The 24 new tasks stay unseen for the wording.
+- **Draw:** sort the 36 task names by the SHA-256 of the text `1329:<task name>`, in lower-case hexadecimal. The first 8 are for the first check, and the next 8 for the second. The draw uses no grade.
+- **Runs:** seed 1329001, both positions of the switch, 16 runs.
+- **Measure:** the share of the turns with a file change that have a collected test after the last change and before the final reply. The rule of [the checked fact](#the-checked-fact-of-the-chain) reads the commands.
+- **Continue to part 3** when the share with the switch on is at least 50 %. It must also not be lower than the share with the switch off.
+- **If not:** change the wording one time. Repeat with seed 1329002 on the second 8 tasks.
+- **If the second check also fails:** part 2 reports "not reached", and part 3 does not start.
+
+The check also reports these numbers for both positions. They have no limit:
+
+- the generated tokens for each run;
+- the prompt tokens that the engine read again for each request;
+- the turns and the runs with a failed check, because the repair needs them;
+- the test calls that collected no test.
+
+The bare arm of this page has 61.1 % for the same measure, and 84.4 % with the variables removed. So 50 % is a low limit when tasks start with a test.
+Most of the 36 tasks start with no test. Thus the comparison with the switch off is the important half of the rule. With 8 pairs, only a large effect is visible.
+
+## The harm replay
+
+Each replay reads stored records on the processor. It sends no request to a model.
+
+| Part | Records | Counts | What stops the part |
+| --- | --- | --- | --- |
+| 2, block | The 216 runs of the third [output-limit round](output-limit-test-third-round-results.md), which use the 36 tasks. Also the 48 bare runs of this page, for machine counts only. | Requests with a block, blocks in a turn with no change, wrong statements in the sample, requests over the budget, forbidden words, and the added characters. | One block in a turn with no change, one wrong statement, one request over the budget or one forbidden word. |
+| 3, repair | The same records. | Code changes after a failed check, the stage of each one, repairs with no failure of that turn, and failures of an old test that the request made wrong. | One repair with no failed check of the open turn, or from a hidden status, or from a run with no collected test. |
+| 4, note | The final replies of the same records. | Final replies with a note, notes in a turn with no change, wrong statements in the sample, and replies that differ after the harness removes the note. | One note in a turn with no change, one wrong statement or one reply that differs. |
+
+- **Sample:** 100 blocks (part 2), all repair starts up to 100 (part 3) and 100 notes (part 4) from the 216 runs. The order is the SHA-256 of `1329:<run>:<request number>`.
+- A person or a second reader compares each statement of the sample with the messages. The second reader does not see the code of the rule.
+- A stop holds the part until its cause is repaired. Then the full replay runs again with the next 100 of the order.
+
+## What the integrated round reports
+
+The round reports these numbers for each arm. No log field has "token" in its name, because the log filter masks such a field.
+
+| Number | Log field or record |
+| --- | --- |
+| Share of runs with a meaningful test result at the client before the first completion claim | The request records of the harness and the classes of the blind classifier, read by `evidence_chain_count.py`. |
+| Share of test calls that collected no test | The same records and script: "test results with no collected test" divided by "test results". |
+| Generated tokens of the checks | `completion_tokens` of the request records whose reply starts a test command. For a repair: the field `usage` of the log line `candidate request`. |
+| Prompt tokens that the engine read again | In the session record: `usage.prompt_tokens` less `reused_prompt_tokens`. |
+| Runs that the checks harmed | The pairs of task and seed that are delivered in the base arm and not with the chain, from the grades in `runs.jsonl`. Of these, the runs with a block or a repair in the log. |
+| Repairs that made correct work wrong | The hidden check before and after each `candidate request` with the outcome `replaced`. |
+| Failed checks on wrong work | The count of failed checks in the runs that were not delivered. |
+
+Part 2 adds one log line `chat request` with the stage `work_state` and these fields:
+`outcome` (`added`, `over_budget`), `changed_files`, `checks_after_change`, `none_collected`, `asked` and `added_chars`.
+It holds no file name, no command and no result text.
+
+Two runs of the same task and seed can also differ with no change of the system. So the number of harmed runs is only a gross count.
+The round must give the opposite pairs beside it.
+
+## The parts and their acceptance
+
+Each part gets its own plan, which starts from this page.
+
+**Part 1: this page and the baseline count.** No product code.
+
+**Part 2: the switch, the block and the early check.**
+
+1. With the switch off, a test shows equal bytes of the engine request and of the client reply.
+2. Tests show each rule of [the block](#the-work-state-block) and of [the request](#the-request-for-a-relevant-test).
+3. The port of the fact 1 rule agrees with the frozen rule on all 2,323 reference rows, with the variables kept and removed.
+4. The harm replay of part 2 has no stop.
+5. The early check gives its numbers, and the report says "continue" or "not reached".
+
+**Part 3: the checked fact and the repair.** It starts only after "continue".
+
+1. Its plan gives the number of failed checks in the early check, and says if the repair has enough input.
+2. Tests show each condition of a failed check, and that `CheckedState` and `FailedChecks` give the same answers as before.
+3. V3 gets no request before a failed check, no request at six failed checks and no stage with new candidates.
+4. When V3 fails or gives no valid code, the client gets the reply of the model.
+5. The harm replay of part 3 has no stop. A smoke check runs with the V3 service beside the endpoint.
+
+**Part 4: the completion note.**
+
+1. The note is in each final reply of a turn with a change, and in no other reply, for stream and non-stream requests.
+2. The grader gets the reply before the note. The engine request holds no note.
+3. The session store finds the turn when the client sends the note back.
+4. The harm replay of part 4 has no stop.
+
+**Part 5: the end-to-end run with the switch on and off.**
+
+1. One small set of runs has both positions of the switch, with no scored result.
+2. Each number of [the round](#what-the-integrated-round-reports) is found in the named field or record, in both arms.
+3. With the switch off, the runs have no block, no repair and no note.
+4. The switch stays off in the product. The integrated round decides about it by [ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md).
