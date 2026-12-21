@@ -84,7 +84,7 @@ bootstrap 会绕过这些坑：EPEL、nouveau 驱动冲突、libnvidia-ml.so.1 �
    `ATLAS_BOOTSTRAP_SKIP_GPU=1 ./scripts/atlas-bootstrap.sh`
    它会叠加 `deploy/compose/docker-compose.vulkan.yml`（当 `/dev/dri` 不存在时再叠加
    `deploy/compose/docker-compose.cpu.yml`），自行把模型选择和
-   `ATLAS_BACKEND=vulkan|cpu` 写入 `.env`，并跳过 ASA 构建。
+   `ATLAS_BACKEND=vulkan|cpu` 写入 `.env`。
 2. **不要在无 GPU 的主机上运行 `atlas init`** —— 向导会有意拒绝（退出码 1），
    而不是写出一份它无法定容的 `.env`。模型选择由 bootstrap 处理；之后可通过
    `atlas model install` 更换模型。
@@ -98,7 +98,7 @@ docker compose -f docker-compose.yml -f deploy/compose/docker-compose.vulkan.yml
 atlas doctor            # gpu check WARNS ("CPU-only mode — very slow"); warns exit 0
 ```
 
-**防火墙：** Compose 栈把所有服务只发布在 `127.0.0.1` 上，因此本地使用不需要任何防火墙改动，bootstrap 默认不碰 firewalld。设置 `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` 可为把服务重新绑定到可路由接口的部署打开服务端口（8090、8099、8070）。
+**防火墙：** Compose 栈把所有服务只发布在 `127.0.0.1` 上，因此本地使用不需要任何防火墙改动，bootstrap 默认不碰 firewalld。设置 `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` 可为把服务重新绑定到可路由接口的部署打开服务端口（8090、8070）。
 
 **运行模式 —— 两种都可以：**
 
@@ -137,7 +137,6 @@ bash atlas-bootstrap.sh
 | `ATLAS_BOOTSTRAP_SKIP_GPU=1` | 跳过 GPU 运行时安装（NVIDIA toolkit 或 ROCm）。 |
 | `ATLAS_BOOTSTRAP_SKIP_MODELS=1` | 不下载模型权重 |
 | `ATLAS_BOOTSTRAP_SKIP_COMPOSE=1` | 不运行 `docker compose up` |
-| `ATLAS_BOOTSTRAP_SKIP_ASA=1` | 跳过 ASA 操控向量构建（默认：服务启动后构建；无 GPU 可用时自动跳过） |
 | `ATLAS_BOOTSTRAP_OPEN_FIREWALL=1` | 在 firewalld 中打开服务端口（默认：关闭 —— 服务绑定回环地址） |
 | `ATLAS_BOOTSTRAP_NO_SUDO=1` | 直接失败而不尝试 sudo |
 | `ATLAS_BOOTSTRAP_REF=vX.Y.Z` | 把安装固定到某个 git 标签/sha 而不是跟踪 `main`；`vX.Y.Z` 形式的值还会把 `ATLAS_IMAGE_TAG` 固定到对应的镜像 |
@@ -362,7 +361,7 @@ Jetson 则在两个 build arg 中换成 `nvcr.io/nvidia/l4t-jetpack:r36.3.0`（l
 
 ### 首次运行会发生什么
 
-1. Docker 从 `ghcr.io/inferstep/` 拉取所选服务的预构建镜像：`atlas-llama`、`atlas-v3`、`atlas-proxy`。只有选择了 profile `lens` 时，才拉取 `atlas-lens`。端点（atlas-endpoint）在 `atlas-proxy` 镜像中运行。若想改为从源码构建（开发路径），在 `up` 之前运行 `docker compose build` —— 见下方"镜像来源"。
+1. Docker 从 `ghcr.io/inferstep/` 拉取所选服务的预构建镜像：`atlas-llama`、`atlas-v3`、`atlas-proxy`。端点（atlas-endpoint）在 `atlas-proxy` 镜像中运行。若想改为从源码构建（开发路径），在 `up` 之前运行 `docker compose build` —— 见下方"镜像来源"。
 2. llama-server 把 7GB 模型加载进 GPU 显存
 3. 所有服务开始健康检查
 4. 当 llama-server、v3-service 和 atlas-endpoint 报告健康后，栈就准备好了
@@ -388,7 +387,7 @@ ATLAS_IMAGE_TAG=sha-abc1234  # exact commit
 ATLAS_IMAGE_TAG=dev          # bleeding edge from dev branch
 ```
 
-可用标签列在 <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>（把 `atlas-proxy` 换成其他服务名：`atlas-v3`、`atlas-lens`、`atlas-llama`）。
+可用标签列在 <https://github.com/inferstep/ATLAS/pkgs/container/atlas-proxy>（把 `atlas-proxy` 换成其他服务名：`atlas-v3`、`atlas-llama`）。
 
 边缘情形：对 GHCR 上仍为私有的包，`compose pull` 会以 `unauthorized` 失败 —— 用带 `read:packages` 的 token 认证，或改为从源码构建。`compose pull` 也会覆盖共享同一标签的本地构建镜像；迭代某个服务时，跳过 pull 或设置 `ATLAS_IMAGE_TAG=dev-local`，让本地镜像和注册表镜像各用各的标签。要拉取某个 fork 的镜像，在 `.env` 中设置 `ATLAS_GHCR_OWNER=<your-username>`。
 
@@ -433,7 +432,6 @@ atlas doctor -v           # verbose: show detail for each check
 ```bash
 # Hit each health endpoint
 curl -s http://localhost:8080/health | python3 -m json.tool   # llama-server
-curl -s http://localhost:8099/health | python3 -m json.tool   # geometric-lens (only with the profile lens)
 curl -s http://localhost:8070/health | python3 -m json.tool   # v3-service
 curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
 
@@ -441,7 +439,7 @@ curl -s http://localhost:8090/health | python3 -m json.tool   # atlas-endpoint
 atlas doctor --live
 ```
 
-llama-server、geometric-lens 和 v3-service 应返回 `{"status": "ok"}` 或 `{"status": "healthy"}`。atlas-endpoint 返回 `{"status": "ok", "session_store": "ok"}`。不能保存对话时，它返回 `{"status": "degraded", "session_store": "store_off"}`。
+llama-server 和 v3-service 应返回 `{"status": "ok"}` 或 `{"status": "healthy"}`。atlas-endpoint 返回 `{"status": "ok", "session_store": "ok"}`。不能保存对话时，它返回 `{"status": "degraded", "session_store": "store_off"}`。
 
 > **注意：** 直接运行 `atlas` 会打印端点状态和命令列表，不需要终端。要使用终端界面，请手动构建并启动 `atlas-tui`（见 [CLI.md § The terminal interface](../../reference/CLI.md#the-terminal-interface)）。
 
@@ -526,10 +524,7 @@ llama-server \
   --model "models/$ATLAS_MODEL_FILE" \
   --host 0.0.0.0 --port 8080 \
   --ctx-size 32768 --n-gpu-layers 99 --no-mmap \
-  --embeddings --pooling none --flash-attn on --fit off
-# --pooling none: the lens's per-step path needs per-token vectors, and it
-# pools and normalizes them itself for the whole-text path (the compose
-# default, ATLAS_EMBED_POOLING=none).
+  --flash-attn on --fit off
 
 # Terminal 2: V3 Pipeline (optional: the endpoint calls it only when
 # ATLAS_CANDIDATES=true)
@@ -558,9 +553,9 @@ atlas    # prints the endpoint state and the command list
 
 ## 方式 3：K3s
 
-支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。此方式处于预览阶段。K3s 预览版部署引擎、lens、V3 服务和端点。CI 渲染模板，安装 K3s 和 Helm，并检查节点是否处于 Ready 状态。然后 CI 用一个假引擎部署端点，并通过端点的 NodePort 测试客户端密钥检查。测试不涵盖 GPU Operator 或在 GPU 上部署引擎。
+支持 GPU 调度、健康探针和资源限制的 Kubernetes 部署。此方式处于预览阶段。K3s 预览版部署引擎、V3 服务和端点。CI 渲染模板，安装 K3s 和 Helm，并检查节点是否处于 Ready 状态。然后 CI 用一个假引擎部署端点，并通过端点的 NodePort 测试客户端密钥检查。测试不涵盖 GPU Operator 或在 GPU 上部署引擎。
 
-> **网络暴露。** 此方式将三个服务和端点以 NodePort 发布（默认 `32735`、`31144`、`30070`，端点为 `30080`）。NodePort 会在节点的每个网络地址上应答，而不仅是 `127.0.0.1`，因此同一网络上的其他机器可以访问这些服务。端点检查客户端密钥，服务检查服务令牌。请仅在可信网络上使用此方式，或用主机防火墙对其他机器关闭这些端口。Docker Compose 方式会把每个发布的端口绑定到 `127.0.0.1`。
+> **网络暴露。** 此方式将三个服务以 NodePort 发布（默认 `32735`、`30070`，端点为 `30080`）。NodePort 会在节点的每个网络地址上应答，而不仅是 `127.0.0.1`，因此同一网络上的其他机器可以访问这些服务。端点检查客户端密钥，服务检查服务令牌。请仅在可信网络上使用此方式，或用主机防火墙对其他机器关闭这些端口。Docker Compose 方式会把每个发布的端口绑定到 `127.0.0.1`。
 
 ### 额外前置要求
 
@@ -640,18 +635,18 @@ scripts/install/verify-install.sh
 
 ### K3s 专属配置
 
-K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、lens、V3 和端点的 HTTP 契约与流水线行为和 Docker Compose 完全一致，仅部署接线不同。每个 Pod 从 Secret `atlas-secrets` 读取密钥：
+K3s 使用 `atlas.conf`（而非 `.env`）进行配置。引擎、V3 和端点的 HTTP 契约与流水线行为和 Docker Compose 完全一致，仅部署接线不同。每个 Pod 从 Secret `atlas-secrets` 读取密钥：
 
 | 配置项 | Docker Compose | K3s |
 |---------|---------------|-----|
 | 配置文件 | `.env` | `atlas.conf` |
-| 服务暴露方式 | 主机端口（`8090`、`8080`、`8099`、`8070`） | NodePort（`32735`、`31144`、`30070`，端点为 `30080`） |
+| 服务暴露方式 | 主机端口（`8090`、`8080`、`8070`） | NodePort（`32735`、`30070`，端点为 `30080`） |
 | 模型文件 | 绑定挂载（`ATLAS_MODELS_DIR` → `/models:ro`） | GPU 节点上的 `hostPath`（`ATLAS_MODELS_DIR`，`Directory`，只读） |
 | 有状态存储 | 命名卷（`v3-telemetry`、`endpoint-data`） | 端点的会话文件夹（`hostPath`，`ATLAS_DATA_DIR/endpoint`） |
 | 密钥 | `secrets/` 中的文件 | Secret `atlas-secrets`（`endpoint-key`、`service-token`） |
 | GPU 分配 | `deploy.resources.reservations.devices`（nvidia） | `resources.limits.nvidia.com/gpu: 1`（需要 GPU Operator 或设备插件） |
 
-模型与运行时参数（`ATLAS_MAIN_MODEL`、`ATLAS_CONTEXT_LENGTH`、`ATLAS_PARALLEL_SLOTS`、`ATLAS_FLASH_ATTENTION`、KV 缓存量化、用于 lens 评分路径的 `--embeddings`）在两种模式下读取相同的环境变量 —— 参见 `atlas.conf.example` 与 `.env.example`。
+模型与运行时参数（`ATLAS_MAIN_MODEL`、`ATLAS_CONTEXT_LENGTH`、`ATLAS_PARALLEL_SLOTS`、`ATLAS_FLASH_ATTENTION`、KV 缓存量化）在两种模式下读取相同的环境变量 —— 参见 `atlas.conf.example` 与 `.env.example`。
 
 完整的 `atlas.conf` 参考请参见 [CONFIGURATION.md](../../guides/CONFIGURATION.md)。
 
@@ -788,26 +783,13 @@ docker build --build-arg GFX_TARGET="gfx1100;gfx1030" -f services/inference/Dock
 
 ---
 
-## Geometric Lens 权重
+## 打分服务权重（已移除）
 
-在版本 3.x 中，每一个请求都需要 Geometric Lens（[ADR 0011](../../adr/0011-the-lens-is-required.md)）。版本 4.0 的端点不调用 lens。只有选择了 profile `lens` 时，lens 才运行（`COMPOSE_PROFILES=endpoint,lens`）。对于来自端点的请求，V3 也不使用 lens 的分数。`atlas doctor` 不检查 lens。lens 需要所服务模型的 C(x) 与 G(x) 权重。有权重但尚未校准的 lens 是可接受的：它能打分，其阈值干预会等待校准。
-
-在 [SUPPORT_MATRIX.md](../../guides/SUPPORT_MATRIX.md) 中列有 lens 工件的模型可通过 `atlas model install-artifacts` 获取它们。预训练权重与训练数据同样发布在 HuggingFace 上：
-
-**[ATLAS 数据集（HuggingFace）](https://huggingface.co/datasets/itigges22/ATLAS)** —— 包含嵌入向量、训练数据和权重文件。
-
-对于没有权重的模型，用你自己的基准数据构建它们。`atlas bench` 直接运行 V3 各阶段而不经过端点，因此在 lens 拥有权重之前它也能工作。整个流程都由 CLI 驱动：
-
-```bash
-atlas bench --run-id mymodel_lens --tasks 200    # 生成候选并自标注
-atlas lens build --force --from-results benchmark/results/mymodel_lens/v3_lcb/per_task
-```
-
-`atlas lens build` 会训练 lens 的两个部分、校准阈值，并在激活的 bundle 中写入 `provenance.json` 清单。参见 [CLI.md § atlas lens](../../reference/CLI.md)。
+版本 4.0 不使用打分服务。详见 [ARCHITECTURE.md § 5. Scoring service (removed)](../../reference/ARCHITECTURE.md#5-scoring-service-removed)。
 
 ### 自带 llama-server
 
-想自己运行推理 —— 宿主机原生构建、远程机器，或 router 模式下的 llama.cpp —— 就让使用引擎的三个服务（geometric-lens、v3-service、atlas-endpoint）指向它，并把随附容器替换为占位。创建 `docker-compose.override.yml`：
+想自己运行推理 —— 宿主机原生构建、远程机器，或 router 模式下的 llama.cpp —— 就让使用引擎的两个服务（v3-service、atlas-endpoint）指向它，并把随附容器替换为占位。创建 `docker-compose.override.yml`：
 
 ```yaml
 services:
@@ -817,9 +799,6 @@ services:
     healthcheck:
       test: ["CMD", "true"]
     deploy: {}
-  geometric-lens:
-    environment:
-      LLAMA_URL: http://host.docker.internal:8080
   v3-service:
     environment:
       ATLAS_INFERENCE_URL: http://host.docker.internal:8080
@@ -842,36 +821,15 @@ mkdir -p secrets     # or set ATLAS_SECRETS_DIR
 
 ### 自带模型
 
-要换用非默认的 GGUF，请参见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered) 和 [CLI.md § atlas lens](../../reference/CLI.md)。
+要换用非默认的 GGUF，请参见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)。
 
 ---
 
-## ASA 操控向量（自动构建）
+## ASA 操控向量（可选）
 
 一个残差流操控向量，在语法门控有机会拒绝任何东西**之前**，就把模型对整函数/类/元素重写的选择偏向 `structural_edit` 而非 `edit_file`。完全可选 —— 没有它 ATLAS 仍能工作，只是工具选择偏差不受操控。
 
-`atlas-bootstrap.sh` 会在服务启动后自动构建它。流水线是：
-
-1. `scripts/research/steering/generate_pairs.py` 和 `build_cvector_prompts.py` 把对比对（1000 对）转成正/负提示词文件。
-2. bootstrap 短暂停下 `llama-server`，以 `--method mean -ngl 99` 把 `llama-cvector-generator` 作为一次性容器运行，写出 `models/ast_edit_steering.gguf`，外加一个 `models/ast_edit_steering.gguf.model` 侧车标记，记录该向量是针对哪个模型构建的，然后重启 `llama-server`。
-3. `services/inference/entrypoint-v3.1.sh` 在下次启动时看到该文件，检查 `.model` 侧车标记与所选模型匹配后，把 `--control-vector-scaled /models/ast_edit_steering.gguf:0.5` 附加到 `llama-server` 的命令行。标记缺失或指向不同模型的向量将保持**禁用**（启动横幅会说明原因）—— 向量是绑定于单个模型的残差空间工件。
-
-构建运行在模型所在的同一硬件上；产出的向量是模型专属的（不要把针对某个模型工件构建的 `ast_edit_steering.gguf` 挪到运行不同基础模型的主机上）。
-
-**覆盖行为**（如需调优，在 `.env` 中设置）：
-
-| 环境变量 | 默认值 | 效果 |
-|---|---|---|
-| `ATLAS_CONTROL_VECTOR` | `/models/ast_edit_steering.gguf` | 覆盖路径 |
-| `ATLAS_CONTROL_VECTOR_SCALE` | `0.5` | 保守值。如果偏置太不明显，提到 1.0–1.5；如果非工具任务变差，降到 0.2 左右。 |
-| `ATLAS_CONTROL_VECTOR_LAYER_RANGE` | （所有层） | 传两个整数，如 `"24 30"`，把作用范围限定到一个层带。更窄 = 更安全但更弱。 |
-| `ATLAS_CONTROL_VECTOR_ALLOW_UNVERIFIED` | `0` | 设为 `1` 时，即使向量的 `.model` 侧车标记缺失或与所选模型不匹配也照常应用。仅用于你自己构建、且确知匹配的向量。 |
-
-**如果本地构建失败**（例如较老的 `atlas-llama` 镜像里没有 cvector-generator、GPU OOM、拉取运行时时网络抖动），bootstrap 会回退为从 [ATLAS HuggingFace 数据集](https://huggingface.co/datasets/itigges22/ATLAS)下载预构建的 `ast_edit_steering.gguf`。如果这也失败，安装会带着警告完成 —— `atlas doctor` 会把这一缺口标为 `warn` 而不是 `fail`。
-
-要完全跳过构建，在运行安装器前设置 `ATLAS_BOOTSTRAP_SKIP_ASA=1`。
-
-要手动重建（重新筛选的对比对、不同的 `--method`、不同的基础模型），见 [`scripts/research/steering/README.md`](../../../scripts/research/steering/README.md)。
+安装器不构建操控向量。操控默认关闭。设置方法见 [SETUP.md § ASA Steering Vector (Optional)](../../guides/SETUP.md#asa-steering-vector-optional)。
 
 ---
 

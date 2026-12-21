@@ -67,9 +67,6 @@ curl -s http://localhost:8090/health
 | llama-server 崩溃 / 被 OOMKill，显存接近 100% | [显存不足](#显存不足) |
 | 工具调用上出现 `unexpected end of JSON` | [上下文窗口过小](#上下文窗口过小) |
 | `_curses.error: addwstr() returned ERR` | [Curses 底行 `addwstr() returned ERR`](#curses-底行-addwstr-returned-err) |
-| "No gx_thresholds.json — Lens scores are uncalibrated" | [Lens 未校准](#lens-未校准) |
-| lens 日志中出现 "embedding extraction failed" | [嵌入向量提取失败](#嵌入向量提取失败) |
-| `LIMITED MODE: running N tasks` 的 N 低于 `--tasks` | [bench 运行的任务数少于请求数](#bench-运行的任务数少于请求数limited-mode-running-n-tasks-的-n-小于---tasks) |
 | 系统卡顿、服务被 OOMKill | [内存使用过高](#内存使用过高) |
 
 ---
@@ -327,30 +324,14 @@ fatal: fetch-pack: invalid index-pack output
 - **投入的新模型加载失败**，报 `error loading model: unknown (model) architecture 'gemma4'` —— 固定的 llama.cpp 版本早于该架构。
 - **构建失败**，报 `error: patch failed: tools/server/server-context.cpp:NN` / `patch does not apply` —— 上游已漂移过固定的 SHA。
 
-`atlas-llama` 镜像在全部四个 Dockerfile（`Dockerfile`、`Dockerfile.v31`、`Dockerfile.rocm`、`Dockerfile.vulkan`）中通过 `LLAMA_CPP_REV` 固定 llama.cpp 版本；其中 `Dockerfile.v31`、`Dockerfile.rocm` 和 `Dockerfile.vulkan`（compose 文件构建所用的三个）会在构建期间应用 `services/inference/patches/expose-hidden-states.patch`（Geometric Lens 依赖的逐层 `hidden_states` 扩展）。普通的 `Dockerfile` 固定了版本但不应用补丁，因此用它构建的服务器缺少 lens 的接线。要支持新架构，把固定的版本移到一个包含该架构的 llama.cpp SHA。预构建的 GHCR 镜像跳过本地构建；只有当你需要比已发布镜像更新的架构时才重建。
+用包含新架构的 llama.cpp 提交重新构建：
 
-**保护 hidden-states 补丁 —— 变基它，不要删除它。** 移除 `git apply` 步骤会构建出一个悄悄失去 lens 接线的服务器（`/embedding` 会忽略 `layers:` 参数）。版本升级手册：
+```bash
+docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
+docker compose up -d llama-server --no-deps
+```
 
-1. **对目标 SHA 验证补丁**（很快，无需 Docker）：
-   ```bash
-   mkdir -p /tmp/llama-check && cd /tmp/llama-check
-   git init -q llama.cpp && cd llama.cpp
-   git remote add origin https://github.com/ggml-org/llama.cpp
-   git fetch --depth 1 origin <NEW_SHA> && git checkout -q FETCH_HEAD
-   git apply --check $REPO/services/inference/patches/expose-hidden-states.patch
-   ```
-   （只有这个补丁是 `git apply` 应用的。spec-decode 嵌入修复是 Dockerfile 中的一个 `sed`，目标行不存在时是空操作。）
-2. **如果能干净应用：** 在全部四个 Dockerfile 中把 `LLAMA_CPP_REV` 更新为新 SHA。CI 冒烟测试会验证它们一致。
-3. **如果失败：** 用 `git apply --reject …` 先落下干净的 hunk，把每个 `*.rej` hunk 重新插入到其移动后的锚点（注意周边代码的上游重命名，例如 `model` → `model_tgt`，并更新补丁新增的行），然后 `git diff > $REPO/services/inference/patches/expose-hidden-states.patch`。重跑第 1 步。为了在漫长的 CUDA 构建之前抓住成员/类型错误，只对 server 目标做 CPU-only 编译：`cmake -B build-cpu -DGGML_CUDA=OFF && cmake --build build-cpu --target llama-server`。
-4. 重建并拉起：
-   ```bash
-   docker compose build --build-arg LLAMA_CPP_REV=<sha> llama-server
-   docker compose up -d llama-server --no-deps
-   ```
-
-优先重新生成补丁，而不是把版本固定回更老的 SHA —— 往回固定意味着错过上游修复。
-
-重建加载了模型之后，Geometric Lens 仍需为新模型重新训练 —— 见 [CONFIGURATION.md § Adding your own model](../../guides/CONFIGURATION.md#adding-your-own-model-drop-in--unregistered)。
+修改固定版本和补丁见 [TROUBLESHOOTING.md § Rebuilding llama.cpp (new model architecture)](../../guides/TROUBLESHOOTING.md#rebuilding-llamacpp-new-model-architecture)。
 
 ### SELinux 阻止容器访问（Fedora/RHEL）
 
@@ -535,88 +516,6 @@ except curses.error:
 
 ---
 
-## Geometric Lens 问题
-
-### Lens 未校准
-
-**现象：** lens 启动时记录 `No gx_thresholds.json — Lens scores are uncalibrated; threshold interventions disabled`。
-
-**影响：** 请求可以运行。lens 打的是原始 C(x) 能量与 G(x) 概率；校准后的用途（归一化路由、否决与纠正阈值）在该模型的校准文件存在之前保持关闭。
-
-**解决方法：** `atlas lens build` 校准阈值并把 `cx_normalization.json` 与 `gx_thresholds.json` 写入 bundle。见 [CLI.md § atlas lens](../../reference/CLI.md)。
-
-### 分数看着合理但量级严重偏离（嵌入约定漂移）
-
-**现象：** 一切都报告健康 —— Pod `Ready`、`/health` 返回 200、`gx-score` 返回看起来在区间内的 `gx_score` 和 `likely_correct` 判定 —— 但 `cx_energy` 与其校准区间相差若干数量级（例如模型的通过/失败均值在 20–30 时却出现 ~600）。在这种状态下启动的门控基准测试会产出一份完整、合理、却完全无效的结果。
-
-**原因：** 嵌入服务器提供的 `/embedding` 约定，与 Geometric Lens 的 `C(x)`/`G(x)` 工件训练时所用的不一致 —— 通常是逐 token 而非池化，或未归一化而非 L2 归一化（‖v‖≈60 而不是 ~1）。维度相同、分布不同；cost-field MLP 会外推出一个巨大的能量，`cx_normalized` 随之饱和。这通常发生在没有 `--pooling mean` 就重建服务栈之后（llama-server 没有 `--embd-normalize` 这个服务端标志；lens 通过 `/embedding` 请求体中的 `embd_normalize` 逐次请求 L2 归一化）。
-
-**验证：** 在工件旁放有 `drift_fingerprint.json` 的场合（见下文第 3 步），lens 会在自检中（启动时，以及可重试的失败之后由 `/ready` 重新运行时）对它重新打分。检查 `/ready` 和 `/health`：
-```bash
-curl -s http://localhost:8099/health | python3 -m json.tool | grep -A2 fingerprint
-```
-出现 `fingerprint_ok: false` 以及指出期望值与观测值能量的 `fingerprint_error`，就是漂移信号 —— `/ready` 返回 503，打分响应会带上 `"drifted": true` 且所有 `calibrated` 标志被强制为 false、不含任何阈值，因此下游既不会把它们误当作可信结果，也无法据此采取行动。
-
-**解决：**
-1. 确认嵌入服务器的约定。池化 + 归一化的服务器会返回 ‖v‖≈1 的扁平向量：
-   ```bash
-   curl -s -X POST http://localhost:8080/embedding -H "Authorization: Bearer $(cat secrets/service-token)" -H 'Content-Type: application/json' \
-     -d '{"content":"def add(a, b): return a + b","embd_normalize":-1}' | python3 -c "import sys,json,math; e=json.load(sys.stdin)[0]['embedding']; import itertools; v=e if not isinstance(e[0],list) else [sum(c)/len(e) for c in zip(*e)]; print('shape', 'per_token' if isinstance(e[0],list) else 'flat', 'norm', round(math.sqrt(sum(x*x for x in v)),3))"
-   ```
-   池化后的 `norm` 应在数百量级（随附的 Gemma 工件约为 100-150）。若 `norm` 恰好为 `1.0`，说明服务器无视了 `embd_normalize: -1` 而对向量做了归一化，此时 C(x) 对任何输入都会返回约 0.8 的恒定值：分数看似正常，却无法区分任何东西。
-2. 设置 `ATLAS_EMBED_POOLING=none`（默认值；见 [CONFIGURATION.md](../../guides/CONFIGURATION.md)），并重建 llama-server 容器，让入口点固定这些标志。在 llama.cpp 中 `--pooling` 是服务器全局设置，只有 `none` 能同时满足全文路径和 per-step 路径；池化与缩放都在客户端处理。
-3. 服务器提供正确约定后，启动自检通过，`/ready` 返回 200。一次重建（`atlas lens build`）会把 `embedding_contract` 刻进 `model_identity.json`。它不会写入漂移指纹：`geometric_lens.drift.write_fingerprint` 存在，但尚无任何命令调用它，因此指纹检查只在存在手工写入的 `drift_fingerprint.json` 的场合运行。
-
-### 嵌入向量提取失败
-
-**现象：** Lens 日志显示 "embedding extraction failed" 或超时等错误。
-
-**原因：** Lens 调用 llama-server 的原生 `/embedding` 端点。如果 llama-server 过载或嵌入功能未启用，则会失败。
-
-**解决方法：**
-```bash
-# Test the native embedding endpoint directly
-curl -s http://localhost:8080/embedding \
-  -H "Authorization: Bearer $(cat secrets/service-token)" \
-  -H "Content-Type: application/json" \
-  -d '{"content": "test"}' | python3 -m json.tool
-```
-
-`--embeddings` 标志由 llama-server 的入口点在每种部署模式（Compose、裸机、K3s）中都会设置 —— 自嵌入始终开启，因为 Geometric Lens 依赖它。逐层 hidden-states 扩展也由原生的 `/embedding` 路径（而非 `/v1/embeddings`）承载。
-
-### 候选被标记为 `unscored`（输入超过物理批次）
-
-**现象：** lens 日志显示 `unscored: the input of 2055 tokens exceeds the /embedding physical batch of 2048 tokens`，或 v3-service 对某候选发出 `lens_unscored`（`kind: embed_capacity`、`input_tokens`、`capacity_tokens`）。
-
-**原因：** llama-server 在单个物理批次（`-ub`，`ATLAS_UBATCH`）中处理一次嵌入请求，并以 HTTP 500 拒绝更长的输入。Lens 的每次打分是对整个序列的一次前向，因此 lens 将该候选报告为未打分，而不是截断或切分它：切分后的输入在嵌入后续片段时缺少前文的上下文，不再是工件校准时的那个向量。产生候选的生成预算（4,096 token 的 PlanSearch 代码）大于 `atlas tier fit` 会选择的最大微批次（2,048），因此在默认部署上长候选出现这种情况是预期内的。
-
-**影响：** 该候选排在所有已打分候选之后；只有当没有任何已打分候选通过时才交付它，且 `selected` 事件会说明这一点。不会有任何东西被以 0.0 或 0.5 顶替打分。
-
-**验证：**
-```bash
-curl -s http://localhost:8099/health | python3 -c "import sys,json; l=json.load(sys.stdin)['subsystems']['lens']; print({k:v for k,v in l.items() if k.startswith('embed_capacity')})"
-```
-`embed_capacity_tokens` 是 lens 能打分的最长输入；`embed_capacity_source` 为 `declared`（来自 `ATLAS_UBATCH`）或 `observed`（来自一次拒绝，权威）。
-
-**解决：** 调大 `ATLAS_UBATCH` 可提高容量，代价是约 `ubatch × n_embd × 280` 字节的计算缓冲显存（3,840 维模型在 4,096 时约 4.4 GB）：用 `atlas tier fit` 估算、重建 llama-server、并确认它以 `--fit off` 启动。这不能让切分输入变得可打分；对物理批次之外的输入打分需要 [ADR 0010](../../adr/0010-lens-capacity-boundary-is-typed.md) 描述的校准工作。
-
----
-
-## 基准测试问题
-
-### bench 运行的任务数少于请求数（`LIMITED MODE: running N tasks` 的 N 小于 `--tasks`）
-
-**现象：** `atlas bench --tasks 200` 显示 `LIMITED MODE: running 100 tasks`（或任何低于请求的数量），或恢复的运行打印 `Resuming: N/N tasks already done, 0 remaining` 后立即退出。
-
-**原因：** LiveCodeBench 数据集缓存（`benchmark/datasets/.cache/livecodebench_v5.jsonl`）是一次部分下载。HuggingFace rows API 可能在分页中途失败；旧版本会缓存已获取的部分并永久信任该文件。release_v5 完整集约有 880 个任务。
-
-**解决方法：** 将缓存标记为 partial 后重新运行 —— 加载器会重试完整下载（仅当所有源都失败时才回退到现有副本）：
-```bash
-touch benchmark/datasets/.cache/livecodebench_v5.jsonl.partial
-atlas bench --run-id <your-run-id> --tasks 200
-```
-已完成的任务绝不会丢失：结果以每任务一个 JSON 的形式保存在 `benchmark/results/<run-id>/v3_lcb/per_task/` 下，运行器恢复时会跳过已有结果文件的任务。无论因何中断（OOM、重启、会话关闭），重新运行相同的 `atlas bench` 命令即可恢复。
-
 ## 性能问题
 
 ### V3 Pipeline 需要几分钟
@@ -637,7 +536,6 @@ atlas bench --run-id <your-run-id> --tasks 200
 
 **预期内存使用：**
 - llama-server：约 8 GB（模型在显存中，仅占少量系统内存）
-- geometric-lens：约 200 MB（PyTorch 运行时 + 模型）
 - v3-service：约 150 MB（不含 PyTorch：仅解析与编排）
 - atlas-endpoint：上限 256 MiB（由 `ATLAS_PROXY_MEM` 设置）
 
