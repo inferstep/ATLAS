@@ -22,6 +22,7 @@ EVERY_PUSH_ENDS = {
 }
 # The result for the newest commit takes the place of an older one.
 NEWEST_PUSH_CANCELS = {
+    "client-smoke.yml": "the drift watch of the newest commit takes the place of an older run",
     "codeql.yml": "the analysis of the newest commit holds every finding of the older ones",
     "install-test.yml": "it tests the installer as it is now; an older commit's result is not kept",
     "jetbrains-plugin.yml": "it builds and tests the plugin as it is now; an older commit's result is not kept",

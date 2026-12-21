@@ -141,7 +141,7 @@ job on this list that does not start gives no red:
 | `sonar scan`, `SonarCloud Code Analysis` | The SonarQube Cloud analysis, and Sonar's verdict on the new code | Report only, by the maintainers' decision of 2026-10-06. |
 | `canary check (reads only)` | Once a week, and on a pull request that changes its workflow file or `scripts/canary.py`: the checks of the canary pull request against the list. It only reads. See "The canary" | It runs once a week, and on a pull request only when its own files change. |
 | `weekly cleanup (make the text)` | Once a week, and on a pull request that changes its workflow file or `scripts/weekly_cleanup.py`: what the fixers would change, as a text on the page of the run. It changes nothing. See "The weekly cleanup" | The same: once a week, and when its own files change. |
-| `client smoke (pinned)`, `client smoke (newest)` | Each night, and on a pull request that changes its own files: one task with the real client through the chat handler, and the drift watch. See "The client smoke test" | It runs each night, and on a pull request only when its own files change. A new client release can change the request with no change in this repository. |
+| `client smoke (pinned)`, `client smoke (newest)` | After each push to `dev`, each night when `main` has the file, and on a pull request that changes its own files: one task with the real client through the chat handler, and the drift watch. See "The client smoke test" | It runs after each push to `dev`, each night when `main` has the file, and on a pull request only when its own files change. A new client release can change the request with no change in this repository. |
 | `dev results lookup (sends nothing)` | On a pull request that changes the `dev results` workflow, the upload actions or the lookup script: the lookup and the download for the newest commit of `dev` that came through the merge queue. It sends nothing | It starts only when its own files change. |
 | `coverage upload`, `coverage upload (extension)`, `codecov/patch`, `codecov/project` | Coverage reports sent to Codecov, and Codecov's two statuses. `coverage upload` and `test results upload` have the head commit of a pull request in their workspace, because Codecov files a report under that commit. They take the upload action from a second checkout, the commit that the workflow file comes from, in the folder `workflow-commit`: a branch that left `dev` before an action was added does not have it. A test holds this for every job that uses an action of this repository | They send numbers to Codecov; a refused upload says nothing about the change, and Codecov's statuses show numbers and fail nothing. |
 | `test results upload`, `test results upload (extension)` | The result of each test sent to Codecov, also when a test job failed. A refused upload turns only this job red. When a job stopped before its tests ran there is no file of results; the upload job then says so and is not red for it | The same: a report to Codecov; a refused upload turns only this job red. |
@@ -1130,8 +1130,10 @@ build is over.
 
 ## The client smoke test
 
-The workflow `client smoke` runs `scripts/client_smoke.py` each night at 04:43
-UTC. It runs one task with the real OpenCode client, two times: with the
+The workflow `client smoke` runs `scripts/client_smoke.py` after each push
+to `dev`, each night at 04:43 UTC when `main` has the file, and on a pull
+request that changes its own files. It runs one task with the real OpenCode
+client, two times: with the
 pinned release of `scripts/eval/phase0-client` and with the newest release of
 the npm registry. Each run records the release that it installed.
 
@@ -1170,8 +1172,9 @@ To run it on a checkout, with Go and Node.js:
 `python3 scripts/client_smoke.py run --release pinned --out <folder>`.
 
 GitHub starts a scheduled run from the workflow file of the default branch
-only, so the nightly run starts when `main` has the file. That copy is only
-the starter: both jobs check out `dev` and run the script of `dev`.
+only. Until `main` has the file, a push to `dev` starts the run. The
+schedule starts when `main` has the file. That copy is only the starter:
+both jobs check out `dev` and run the script of `dev`.
 
 ### The live client check
 
@@ -1410,7 +1413,7 @@ The [November 2 run](https://github.com/inferstep/ATLAS/actions/runs/41433225661
 failed at `go vet` for that module with this version mismatch.
 The issue job did not run.
 
-The nightly `client smoke` workflow, `.github/workflows/client-smoke.yml`, has the same risk and the same procedure.
+The nightly `client smoke` workflow, `.github/workflows/client-smoke.yml`, has the same risk and the same procedure only when `main` has its file.
 
 The November 8 procedure gave this instruction before the Go update on `dev`.
 

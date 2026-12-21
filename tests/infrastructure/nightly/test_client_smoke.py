@@ -275,10 +275,13 @@ def test_only_the_reporting_job_can_write_issues_and_it_does_not_run_for_a_pull_
         "issues": "write",
     }
     assert "github.event_name != 'pull_request'" in workflow["jobs"]["issue"]["if"]
+    assert "!cancelled()" in workflow["jobs"]["issue"]["if"]
+    assert "always()" not in workflow["jobs"]["issue"]["if"]
 
 
 def test_the_nightly_schedule_runs_the_script_of_dev_for_both_releases():
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    assert workflow[True]["push"] == {"branches": ["dev"]}
     assert workflow[True]["schedule"]
     run = workflow["jobs"]["run"]
     assert run["strategy"]["matrix"]["release"] == ["pinned", "newest"]
