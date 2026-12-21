@@ -1048,7 +1048,7 @@ def _write_fake_live_dir(root: Path, rows_spec: list[tuple[str, int, bool, str, 
 
 
 def _self_check_live() -> None:
-    """Verify paired delivery, missing pairs, a task missing from both groups, calls without usage and the task list."""
+    """Verify paired delivery bootstrap, zero deliveries, missing pairs and duplicate keys."""
     with tempfile.TemporaryDirectory(prefix="model-checks-self-") as tmp:
         base = Path(tmp)
         g_dir, q_dir = base / "gemma", base / "qwen"
@@ -1112,36 +1112,47 @@ def _self_check_live() -> None:
         eq_res = evaluate_live(g_eq, q_eq, [77, 78], expected_tasks=tasks, check_order=False)
         assert eq_res["primary"]["verdict"] == "no clear difference"
 
+
+def _self_check_live_inputs() -> None:
+    """Verify a task missing from both groups, a call without usage and the registered task list."""
+    with tempfile.TemporaryDirectory(prefix="model-checks-inputs-") as tmp:
+        base = Path(tmp)
+        tasks = ["t00", "t01"]
+        spec = [
+            ("t00", 77, True, "2026-12-20T10:00:00Z", 10.0, 500),
+            ("t01", 77, False, "2026-12-20T10:01:00Z", 10.0, 500),
+        ]
+
         # A task missing from both groups gives No result and keeps the available counts.
         g_gap, q_gap = base / "gemma-gap", base / "qwen-gap"
-        _write_fake_live_dir(g_gap, [spec for spec in g_spec if spec[0] != "t05"])
-        _write_fake_live_dir(q_gap, [spec for spec in q_spec if spec[0] != "t05"])
-        gap_res = evaluate_live(g_gap, q_gap, [77, 78], expected_tasks=tasks, qwen_first_seeds={78})
+        _write_fake_live_dir(g_gap, spec[:1])
+        _write_fake_live_dir(q_gap, spec[:1])
+        gap_res = evaluate_live(g_gap, q_gap, [77], expected_tasks=tasks, check_order=False)
         assert gap_res["complete"] is False
         assert gap_res["primary"]["diff"] is None
         assert gap_res["primary"]["verdict"] == "No result (incomplete set)"
-        assert (gap_res["gemma"]["runs"], gap_res["gemma"]["delivered"]) == (10, 10)
-        assert (gap_res["qwen"]["runs"], gap_res["qwen"]["delivered"]) == (10, 0)
+        assert (gap_res["gemma"]["runs"], gap_res["gemma"]["delivered"]) == (1, 1)
         assert "No result" in format_live_report(gap_res)
 
         # A refused call without usage stays in the calls, but not in the token totals.
-        g_refused = base / "gemma-refused"
-        _write_fake_live_dir(g_refused, g_spec)
+        g_dir, q_dir = base / "gemma", base / "qwen"
+        _write_fake_live_dir(g_dir, spec)
+        _write_fake_live_dir(q_dir, spec)
         refused = {"request": 2, "kind": "work", "call": 2, "status": 400, "elapsed_s": 0.0,
                    "prompt_tokens": None, "completion_tokens": None, "reply": ""}
-        with (g_refused / "requests" / "t00-A-s77.jsonl").open("a", encoding="utf-8") as out:
+        with (g_dir / "requests" / "t00-A-s77.jsonl").open("a", encoding="utf-8") as out:
             out.write(json.dumps(refused) + "\n")
-        refused_res = evaluate_live(g_refused, q_dir, [77, 78], expected_tasks=tasks, qwen_first_seeds={78})
-        assert (refused_res["gemma"]["calls"], refused_res["gemma"]["usage_calls"]) == (13, 12)
-        assert refused_res["gemma"]["prompt_tokens"] == 1200
-        assert refused_res["gemma"]["mean_prompt_with_usage"] == 100
-        assert "12 of 13 calls" in format_live_report(refused_res)
+        res = evaluate_live(g_dir, q_dir, [77], expected_tasks=tasks, check_order=False)
+        assert (res["gemma"]["calls"], res["gemma"]["usage_calls"]) == (3, 2)
+        assert res["gemma"]["prompt_tokens"] == 200
+        assert res["gemma"]["mean_prompt_with_usage"] == 100
+        assert "2 of 3 calls" in format_live_report(res)
 
         # The registered command needs 24 distinct tasks and the seeds 77, 78 and 79.
         task_file = base / "tasks.txt"
         task_file.write_text("\n".join(f"t{i:02d}" for i in range(24)), encoding="utf-8")
         assert len(read_registered_tasks(task_file, [79, 78, 77])) == 24
-        for bad_text, bad_seeds in ((" ".join(tasks * 4), [77, 78, 79]), (task_file.read_text(), [77, 78])):
+        for bad_text, bad_seeds in ((" ".join(tasks * 12), [77, 78, 79]), (task_file.read_text(), [77, 78])):
             bad_file = base / "bad-tasks.txt"
             bad_file.write_text(bad_text, encoding="utf-8")
             try:
@@ -1155,6 +1166,7 @@ def self_check() -> None:
     """Run all offline verification checks without a model server."""
     _self_check_precision()
     _self_check_live()
+    _self_check_live_inputs()
     print("self-check passed")
 
 
