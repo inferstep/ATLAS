@@ -396,7 +396,7 @@ These facts come from the local history of the branch. No rule changed after a m
 
 ## Correction of 2026-12-21
 
-Added on 2026-12-21 at 08:10 UTC, after a review of the branch.
+Added on 2026-12-21, after a review of the branch.
 The registration, the amendment and the result sections above stay as they were written.
 Two lines above now point to this section.
 No model request was made for this correction. All calculations come from the saved records.
