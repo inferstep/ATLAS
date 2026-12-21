@@ -545,6 +545,7 @@ Requests, with distinct tasks in parentheses. "Visible test" is a request with o
 | Calibration of split v4, bare engine | 24 v4 tasks | a | 48 (24) | 3 (2) | 3 (2) | 0 | 3 (2) | 0 | 0 |
 
 - **Classes of the visible results**, one count for each result: new tasks C1 9, C2 16, C6 14; masking on C4 1; masking off C4 1; version 4 C2 3, C6 3.
+  - **Correction of 2026-12-21.** The line above counts all test results of the first change, visible or not. On the new tasks, 2 of the 39 results are not visible: one C2 and one C6, in one request that is not eligible. So the classes of the 37 visible results of the new tasks are C1 9, C2 15, C6 13. All results of the other sources are visible, so their numbers are correct. The "class" keys of the count file also count all results. The count file, the eligible requests, the power values and the decision do not change.
 - **Results that are not visible:** on the new tasks, 2 results of the first change are not in the second request.
 - **Why a pair is not clean:** in all 16 eligible requests without a clean pair, a later message repeats or speaks of the result.
 - **For each group:** the first tasks have 2 eligible requests on 1 task, and both are clean pairs. The new tasks have 13 eligible requests on 5 tasks, with no clean pair. Version 4 has 3 eligible requests on 2 tasks, with no clean pair.
