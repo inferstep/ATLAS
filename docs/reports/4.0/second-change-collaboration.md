@@ -501,3 +501,14 @@ The program and the files that it imports, at commit 1:
 Before this page, a scan of the repository found no seed from 1389000 to 1389999.
 A scan of the development server read the `seed` field of 200 `runs.jsonl` files, and searched each `.jsonl` file in the home folder for these seeds. It found none.
 It did not open packed archives. Their records come from earlier items, and none of their published pages names a seed in this range.
+
+## Addition of 2026-12-21: a correction of an input check before the count
+
+This addition comes after commit 1 and before any count, power calculation, grade or card use.
+
+- The first run of `count` stopped at the input check "a stored reply differs". It printed no count.
+- The manifest of the second-change test stores the reply of the sent record. In an endpoint arm, this is the reply of the engine call, not the reply that reached the client. The program compared the reply of the work record.
+- A probe printed only matches, counted by stored arm. Arm `a`: 49 of 49 match both replies. Arm `b`: 79 of 79, and arm `c`: 25 of 25, match the sent record only.
+  Stored arm `c` is the masking test with masking off. It is an endpoint arm, so its candidate 0 is of kind B.
+- The program now compares the reply of the sent record with the manifest. Nothing else changes.
+- The SHA-256 of `scripts/research/second_change_collaboration.py` is now `0dbe970d071e07887de652bac9f099db5a5f94284587b70eae7153949e5af3c5`. The fingerprint table keeps the value of commit 1.

@@ -286,7 +286,7 @@ def gf1273_rows(classifier, specs, folder, input_folders):
         records = blind_lines(input_folders[entry["input"]] / entry["requests_file"])
         require(change_positions(records)[1] == entry["position"], "a stored second change moved")
         sent = sent_record(records, entry["position"], entry["arm"])
-        require(records[entry["position"]]["reply"] == entry["reply"], "a stored reply differs")
+        require(sent["reply"] == entry["reply"], "a stored reply differs")  # the manifest holds the sent reply
         require(request_hash(sent["body"]) == entry["request"] == request_hash(entry["body"]), "a stored body differs")
         selection[entry["kind"], control_class] += 1
         if control_class == DECIDED:
