@@ -43,6 +43,8 @@ SUITES_BY_PATH = (
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
+    # The tests of both suites read the workflows, actions and settings under .github/.
+    (".github/", (INFRASTRUCTURE_SUITE, "tests/contracts")),
     (PROXY, ("tests/e2e",)),
 )
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
