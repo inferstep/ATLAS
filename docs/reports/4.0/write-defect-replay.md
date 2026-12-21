@@ -41,6 +41,58 @@ The result measures these three defects in arm A with this client and model.
 It does not measure whether the code in a valid call solves the task.
 Step 2 would require a share of at least 2% and a permitted Gate G0 result.
 
+## Recount on the selected model file
+
+Date 2026-12-21. Issue #1189.
+The selected model file has the SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`.
+The recount reads stored records on the development server. It used the CPU only. GPU hours were 0.
+
+In the folder `~/gf451-count` on the development server, the recount copies `write_defects.py` and `client_results.py` from `scripts/research/`.
+It then runs this command for each record folder in the table:
+
+```sh
+python3 write_defects.py <folder>
+```
+
+| Record folder | Defects |
+|---|---:|
+| `~/gf895-level1/a` | 2 of 145 |
+| `~/gf1349-calibration/round1` | 1 of 223 |
+| `~/gf1349-calibration/round2` | 0 of 54 |
+| `~/gf1349-calibration/round3` | 2 of 168 |
+| `~/chance-rate-baseline/pass1` | 8 of 381 |
+| `~/chance-rate-baseline/pass2` | 13 of 371 |
+| `~/gf1268-output-limit/4096` | 6 of 307 |
+| `~/gf1268-output-limit/12288` | 2 of 295 |
+| `~/gf895-level1/b` | 9 of 138 |
+| `~/gf1303-cut-reasoning/off` | 2 of 53 |
+| `~/gf1303-cut-reasoning/on` | 2 of 112 |
+
+**Sums.** Arm A has the folders `~/gf895-level1/a` and `~/gf1349-calibration/round1`, `~/gf1349-calibration/round2` and `~/gf1349-calibration/round3`.
+Arm A gives 5 of 590 calls (0.85%).
+The endpoint folders at the output limit of 4,096 tokens are `~/chance-rate-baseline/pass1`, `~/chance-rate-baseline/pass2`, `~/gf1268-output-limit/4096` and `~/gf895-level1/b`.
+They give 36 of 1,197 calls (3.0%).
+The second share is above 2%.
+The registered P0-3 rule names arm A.
+The endpoint share does not replace the arm A share in that rule.
+
+**Kinds.** Across the eleven folders, the script counts 46 length cuts.
+It counts one double escape by its rule.
+It counts no invalid JSON in a complete call.
+
+**Counted and inferred.** Counted: the table, the sums and the kinds above.
+Inferred: a plain-text body does not prevent a length cut.
+No run in this recount tested a plain-text body.
+That sentence is an inference, not a count.
+
+**Counted from the engine source.** The Gemma 4 string rule takes the text between two `<|"|>` marks ([gemma4.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/parsers/gemma4.cpp#L27-L29)).
+The function `gemma4_to_json` passes that text to `escape_json_string_inner` ([chat-peg-parser.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/chat-peg-parser.cpp#L1007-L1008)).
+That function returns a JSON dump without the outer quote marks ([chat-peg-parser.cpp](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/common/chat-peg-parser.cpp#L70-L77)).
+The engine therefore writes the JSON escapes for that text.
+
+**Limits of the recount.** The folders `~/chance-rate-baseline/pass1` and `~/chance-rate-baseline/pass2` repeat the same tasks and seeds.
+The count does not measure whether the code in a valid call is correct.
+
 ## How to run it again
 
 Run these commands from the repository on the development server.
