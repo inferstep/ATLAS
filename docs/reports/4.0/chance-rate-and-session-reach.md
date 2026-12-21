@@ -839,3 +839,420 @@ It changes no registered rule, no seed, no task, no setting, no validity check a
 - **The slot record depends on the engine reply.** The block finds the used slot only when the reply of an engine call has `timings` and one log line matches. The table gives the number of calls with no match.
 - **Reach is not delivery.** A run that reaches message 4 can fail each obligation. The reach table gives both.
 - **Scope.** The numbers apply to this model file, this client, these limits and these 36 tasks.
+
+## Amendment before the first scored run
+
+Added on 2026-12-21 at 02:51 UTC. No scored run of this round exists at this time.
+It changes no registered rule, seed, task, setting, validity check, fault rule, GPU cap or line of the calculation block.
+
+**Commit.** The harness and the program use the commit `092ebc059e85227092bd43204a7f1ce714bc983d` of `dev`. This commit contains this page.
+The harness runs from a clean checkout of this commit. The commit does not change after this amendment, also when newer code merges.
+The program `atlas-endpoint` was built one time from this commit with Go 1.26.2. Both passes run this one file.
+
+| Program | SHA-256 |
+| --- | --- |
+| `atlas-endpoint` | `b8dd6f521eafc2f752fb4b86ed644c44c6845740a0639d2eac5eb3da6ff4951a` |
+
+**Machine.** All 216 runs are on one rented machine.
+
+| Property | Value |
+| --- | --- |
+| Machine | On-demand virtual machine of Vast.ai, instance 67048204, host id 120071, machine id 21018 |
+| Card | One NVIDIA GeForce RTX 5060 Ti with 16 GB (16,311 MiB), power limit 180 W |
+| Graphics driver | 580.95.05 |
+| Docker, kernel, Python | 29.0.3, 6.8.0-87, 3.10.12 |
+| Price | 0.2185 dollars for each hour |
+
+At 00:21 UTC, the card of the development server ran a booking of a different test for 110 minutes. The nightly test also uses this card each day.
+A booking on this card is at most 120 minutes, and the round needs about 15 to 19 GPU hours.
+The rented machine runs the blocks one after the other with no queue, so it finishes the round earlier.
+The cheapest offer was on the physical machine of a different test that runs now, so the first rental took the next offer.
+That machine did not start in 38 minutes and did not answer, so it was destroyed. It received no file and ran no run.
+The second rental took the host of the third round of the output limit test, where the proof requests gave 0 different replies.
+No two machines of this round existed at the same time.
+
+- The machine answered the two proof requests of the [check of a rented machine](rented-gpu-worker-check.md) between 01:43 and 01:46 UTC.
+  Both replies are equal to those of the development server. The comparison found 0 different replies.
+- The SHA-256 of `suite.json` on the machine is `5c3fc15065593f5aed93593aeb68bbf8d73e46360a5955decf493743d991d095`.
+- The machine has no hidden test, no reference solution and no key, token or secret of the project.
+  A search of the folders for the machine found no token, key or credential before they went to the machine.
+- The times of this round are descriptive. Do not compare them with times of the development server or of other rounds.
+
+**Money.** The limit for all rented machines together is 50 dollars. They used 21.61 dollars before this rental.
+This sum includes 0.16 dollars for the machine that did not start, and the cost until then of the machine of a different test.
+
+**The hidden tests stay on the development server.** The rules of the [amendment of the first round of the output limit test](output-limit-test.md#amendment-before-the-first-scored-run)
+for the hidden tests and for the grading at home apply. The calculation reads the rows that the development server graded. These rows have the SHA-256 of the registered suite.
+
+**Seed scan.** The new seed scan ran from 02:44 to 02:51 UTC on the development server.
+It read 290 `runs.jsonl` files: 164 files in folders and 126 files in packed archives. No file had a run with the seed 74, 75 or 76.
+No `runs.jsonl` file was unreadable. Three other archive files could not be read: two empty demo files, and one archive of source files that ends early.
+The readable part of that archive has no `runs.jsonl` file, and the archive is older than this registration. So none of the three can hold a run of this round.
+
+**Smoke check.** The [smoke check](#start-conditions) ran on this machine from 01:59 to 02:34 UTC, in a folder of its own and with its own endpoint logs.
+
+- The 6 runs have the status ok. The rows agree with the registration, and each row has the limits of its group.
+- The log of `pass1` has 77 `stage=mask` lines, and the log of `pass2` has 66. Each engine call of both passes has the field `id_slot`.
+- The record of the engine gives the two counts 1 and 1. Each process of the program had `ATLAS_PARALLEL_SLOTS=2` in its environment.
+- The smoke check had no moved attempt, so `cmp` found each check copy equal to its log.
+  With Python 3.12, `calculation-machine.py` on the check copies stopped with "No result: a run is missing, or the runs did not start in the registered order".
+- Both processes of the program stopped after the smoke check. The scored blocks start them again with `$ROUND/home-pass1` and `$ROUND/home-pass2`, and with new logs.
+- The grading at home graded the 6 rows of the smoke check again. Each grade agreed with the rules of the grade. The check printed no grade.
+
+**Four points of the review of this registration.**
+
+1. *Python.* The calculation block needs Python 3.11 or later. Python 3.12 runs the block for the smoke check, after each block and for the final calculation.
+2. *Check copies of the endpoint logs.* Before the harness starts an attempt, the round script writes the start mark of the attempt: the byte size of `endpoint-pass1.log` and of `endpoint-pass2.log`.
+   A moved attempt is an attempt that a fault of the machine or of the harness stopped, and that a new attempt repeats.
+   The lines of a moved attempt stay in the endpoint logs, and point 3 of the validity checks finds a `request_id` with no client record.
+   So the block reads check copies of the two logs. A copy leaves out the byte range of each moved attempt, from its start mark to the start mark of its repeat.
+   This command makes the copies. `check_logs.py` is in the private records.
+
+   ```sh
+   python3 -B check_logs.py "$ROUND" "$ROUND/check-logs"
+   ```
+
+   For one moved attempt, S is the size of a log in the start mark of the moved attempt, and R is its size in the start mark of the repeat.
+   The copy of that log is then equal to the output of this command:
+
+   ```sh
+   { head -c "$S" endpoint-pass1.log; tail -c +"$((R + 1))" endpoint-pass1.log; } > check-logs/endpoint-pass1.log
+   ```
+
+   With no moved attempt, `cmp` finds each copy equal to its log.
+3. *The block on the machine.* `calculation-machine.py` differs from the block in one line: the value of `suite_sha256` in `registered()`. It holds the SHA-256 of `suite.json` on the machine.
+   The smoke check and the check after each block use `calculation-machine.py`.
+   The final calculation uses the block unchanged, on the rows that the development server graded.
+4. *Wording.* The endpoint writes at most one `stage=mask` line and at most one `stage=cut_reasoning` line for each engine body.
+   It writes the `stage=cut_reasoning` line only when the body has one or more trailing pairs (`pairs` > 0).
+   The registered sentence "The endpoint writes one `stage=mask` line and one `stage=cut_reasoning` line for each engine body" stays. The counts are still counts of engine bodies.
+
+## Results
+
+Added on 2026-12-21, after all 216 runs and the grading. All validity checks passed.
+
+- **Question 1.** The delivery differs in 4 of 108 pairs. The chance disagreement rate is 0.037, with a task bootstrap 95 % interval of 0.009 to 0.074.
+  The registered test gives no false "Gain" in this round. On differences like these, 1 of 16 relabelings gives a false "Gain" for each direction.
+- **Question 2.** Of the 72 runs of the session scripts, 70 reach message 2 and 70 reach message 3. Of the 18 runs with four messages, 16 reach message 4.
+
+The rate applies to two passes with the same seeds and the same configuration.
+It is not an upper limit for the chance differences between two arms that are not equal (see [what is not established](#what-is-not-established)).
+
+### The round
+
+| Input | Value |
+| --- | --- |
+| Harness commit and endpoint commit | `092ebc059e85227092bd43204a7f1ce714bc983d`, 2026-12-20 |
+| SHA-256 of the program `atlas-endpoint`, for both passes | `b8dd6f521eafc2f752fb4b86ed644c44c6845740a0639d2eac5eb3da6ff4951a`, built with Go 1.26.2 |
+| Switches that are on | `FormChecks`, `Masking`, `ReturnCutReasoning`, `AgentSlot`, `SessionSlots` |
+| Switches that are off | `LoopChecks`, `Candidates` (the start command sets `ATLAS_CANDIDATES=false`) |
+| Steering vector | The engine loaded no steering vector |
+| Machine | The rented machine of the [amendment](#amendment-before-the-first-scored-run) |
+| First scored run | Started on 2026-12-21 at 02:54:08 UTC |
+| End of the last block | 2026-12-21 at 19:59:06 UTC |
+| Runs | 216 of 216: 36 tasks, the seeds 74, 75 and 76, two passes, in the registered order |
+
+- The amendment was committed at 02:52:14 UTC and posted on issue #1152 at 02:52:57 UTC. The first scored run started after both.
+- The machine got the tasks with no hidden test. After the round, the development server graded each packed work folder with the registered suite.
+
+### Checks before the calculation
+
+The first five rows are the [validity checks](#validity-checks) of the calculation block. The other rows were done apart from the block.
+
+| Check | Result |
+| --- | --- |
+| 1. Settings and order | Passed: 216 different runs, 108 in each pass, with the registered settings and in the registered order |
+| 2. The work requests | Passed. No work request asks for a smaller output limit than 4,096 |
+| 3. The mask budgets | Passed |
+| 4. Pair consistency | Passed: 1 minus 3 is -2, and 78 minus 80 is -2 |
+| 5. Slots and times | Passed: each engine call asks for slot 0 or slot 1, and no two scored runs overlap in time |
+| By hand: the GPU cap did not stop the round | Passed: 62,189 of 108,000 GPU seconds |
+| By hand: one program and its environment | Passed: each block checked the SHA-256 of `atlas-endpoint` before its first run, and it was the value of the table above. Each process had `ATLAS_PARALLEL_SLOTS=2` in its environment |
+| By hand: no steering vector | Passed: no record of the engine shows a control vector option |
+| Grading at home | Passed: the grade of each of the 216 rows agrees with the rules of the grade |
+| Check after each block | Passed: after the blocks 1 to 10, the block stopped with "No result: a run is missing, or the runs did not start in the registered order". After block 11 the round had 216 rows, so the next run of the block was the final calculation |
+| Check copies of the endpoint logs | Each copy is equal to its log |
+
+**One reading of the harness log before the end.** The registration says that nobody reads `harness.log` before all 216 runs are complete.
+At 05:07 UTC, a command for the progress printed the last two lines of this log. They gave the status, the stop reason and the grade on the machine of two runs.
+The machine had no hidden test, so its check gives "fail" for each scored run. These two grades hold no information on delivery.
+The development server had graded no scored run at that time. No setting, run or rule changed after this reading.
+After it, the progress came from the number of rows only. Nobody read a grade of the development server before the final calculation.
+
+### GPU time and cost
+
+The booked seconds are the measured GPU time, from the start to the end of the script of each block. All blocks started on 2026-12-21 (UTC).
+
+| Block | Start (UTC) | Booked seconds | Completed runs |
+| --- | --- | ---: | ---: |
+| Proof requests | 01:43 | 109 | 2 requests, with no score |
+| Smoke check | 01:59 | 2,028 | 6, with no score |
+| 1 | 02:53 | 5,961 | 34 |
+| 2 | 04:33 | 5,477 | 18 |
+| 3 | 06:07 | 5,748 | 12 |
+| 4 | 07:44 | 6,087 | 30 |
+| 5 | 09:27 | 5,554 | 18 |
+| 6 | 11:02 | 6,199 | 18 |
+| 7 | 12:48 | 5,804 | 20 |
+| 8 | 14:28 | 5,608 | 28 |
+| 9 | 16:04 | 5,803 | 14 |
+| 10 | 17:44 | 5,407 | 16 |
+| 11 | 19:18 | 2,404 | 8 |
+| Total | | 62,189 | 216 scored |
+
+The total is 17.27 GPU hours. The cap of the round is 30 GPU hours.
+
+The rented machine cost 4.10 dollars, at 0.2185 dollars for each hour. It ran from 01:29 UTC to 20:14 UTC on 2026-12-21.
+The machine that did not start cost 0.16 dollars. So this round used 4.26 dollars.
+All rented machines together used 26.60 dollars of the limit of 50 dollars.
+
+### Output of the calculation block
+
+The block ran one time on the graded rows, from 21:01 to 21:06 UTC, with Python 3.12 and the check copies of the endpoint logs. Its exit status was 0.
+It ran from the clean checkout of the commit of the round.
+The SHA-256 of the saved `calculation.py` is `45006e1a74e95b104cdfbd527ca5241d4a11e3f7e032f5353d91a0f7fec71bb0`. The file is equal to the block of this page at that commit.
+This is the full output, unchanged:
+
+```text
+### Delivery of each task
+
+| Task | Stratum | Messages | Delivered pass1 | Delivered pass2 | d2 - d1 | Discordant pairs |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | short | 1 | 3 | 3 | 0 | 0 |
+| 2 | short | 1 | 3 | 3 | 0 | 0 |
+| 3 | short | 1 | 3 | 3 | 0 | 0 |
+| 4 | short | 1 | 3 | 3 | 0 | 0 |
+| 5 | short | 1 | 3 | 3 | 0 | 0 |
+| 6 | short | 1 | 3 | 3 | 0 | 0 |
+| 7 | short | 1 | 3 | 3 | 0 | 0 |
+| 8 | short | 1 | 3 | 3 | 0 | 0 |
+| 9 | medium | 1 | 3 | 3 | 0 | 0 |
+| 10 | medium | 1 | 3 | 3 | 0 | 0 |
+| 11 | medium | 1 | 1 | 1 | 0 | 0 |
+| 12 | medium | 1 | 3 | 3 | 0 | 0 |
+| 13 | medium | 1 | 1 | 1 | 0 | 0 |
+| 14 | medium | 1 | 3 | 3 | 0 | 0 |
+| 15 | medium | 1 | 0 | 0 | 0 | 0 |
+| 16 | medium | 1 | 2 | 2 | 0 | 0 |
+| 17 | long | 3 | 0 | 0 | 0 | 0 |
+| 18 | long | 3 | 1 | 0 | -1 | 1 |
+| 19 | long | 3 | 1 | 1 | 0 | 0 |
+| 20 | long | 3 | 1 | 1 | 0 | 0 |
+| 21 | long | 1 | 3 | 3 | 0 | 0 |
+| 22 | long | 1 | 3 | 3 | 0 | 0 |
+| 23 | long | 1 | 0 | 0 | 0 | 0 |
+| 24 | long | 1 | 1 | 1 | 0 | 0 |
+| 25 | long | 3 | 3 | 3 | 0 | 0 |
+| 26 | long | 3 | 3 | 2 | -1 | 1 |
+| 27 | long | 4 | 2 | 2 | 0 | 0 |
+| 28 | long | 3 | 3 | 3 | 0 | 0 |
+| 29 | long | 4 | 3 | 3 | 0 | 0 |
+| 30 | long | 3 | 3 | 3 | 0 | 0 |
+| 31 | long | 4 | 2 | 3 | 1 | 1 |
+| 32 | long | 3 | 3 | 3 | 0 | 0 |
+| 33 | medium | 1 | 2 | 2 | 0 | 0 |
+| 34 | medium | 1 | 2 | 1 | -1 | 1 |
+| 35 | medium | 1 | 3 | 3 | 0 | 0 |
+| 36 | medium | 1 | 1 | 1 | 0 | 0 |
+
+### Pairs by outcome
+
+| Group | Pairs | both | neither | pass1_only | pass2_only | discordant | Chance disagreement rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| all pairs | 108 | 77 | 27 | 3 | 1 | 4 | 4 of 108 (0.037) |
+| stratum short | 24 | 24 | 0 | 0 | 0 | 0 | 0 of 24 (0.000) |
+| stratum medium | 36 | 23 | 12 | 1 | 0 | 1 | 1 of 36 (0.028) |
+| stratum long | 48 | 30 | 15 | 2 | 1 | 3 | 3 of 48 (0.062) |
+| single message | 72 | 54 | 17 | 1 | 0 | 1 | 1 of 72 (0.014) |
+| session scripts | 36 | 23 | 10 | 2 | 1 | 3 | 3 of 36 (0.083) |
+| seed 74 | 36 | 25 | 9 | 1 | 1 | 2 | 2 of 36 (0.056) |
+| seed 75 | 36 | 25 | 9 | 2 | 0 | 2 | 2 of 36 (0.056) |
+| seed 76 | 36 | 27 | 9 | 0 | 0 | 0 | 0 of 36 (0.000) |
+| pass1 ran first | 72 | 52 | 18 | 1 | 1 | 2 | 2 of 72 (0.028) |
+| pass2 ran first | 36 | 25 | 9 | 2 | 0 | 2 | 2 of 36 (0.056) |
+
+Chance disagreement rate: 4 of 108 (0.037)
+Exact binomial 95 % interval: 0.010 to 0.092
+Task bootstrap 95 % interval (10000 draws, seed 1325): 0.009 to 0.074
+
+### First difference of each pair
+
+| Class | Pairs | both | neither | pass1_only | pass2_only |
+| --- | --- | --- | --- | --- | --- |
+| no difference | 67 | 51 | 16 | 0 | 0 |
+| same engine prompt, different engine reply | 4 | 2 | 2 | 0 | 0 |
+| different requested id_slot | 0 | 0 | 0 | 0 | 0 |
+| different client request | 37 | 24 | 9 | 3 | 1 |
+| compaction in one pass only | 0 | 0 | 0 | 0 | 0 |
+| masking or cut_reasoning changed engine prompt | 0 | 0 | 0 | 0 | 0 |
+| one run ended first | 0 | 0 | 0 | 0 | 0 |
+
+### Totals of pass1
+
+Work requests that ask for a smaller output limit than 4,096: 0
+Runs with a final claim: 95
+Delivered runs: 80
+Delivered tasks: 33
+Delivered tasks for each GPU hour: 4.276
+Replies cut at the output limit: 41
+Replies cut by the rest of the run budget: 13
+Runs in which the client stopped after three cut replies: 0
+Compaction requests of the client: 59
+Mask lines with a budget other than 0, by outcome: masked 319, overflow_cut 1, overflow_masked 3, unchanged 1704
+Cut-reasoning log lines: 28
+Prompt tokens: 23010567
+Generated tokens: 1193986
+Model calls: 2308
+GPU seconds: 27784.0
+Wall-clock seconds: 29860.3
+GPU seconds for each 1,000 generated tokens: 23.270
+
+### Totals of pass2
+
+Work requests that ask for a smaller output limit than 4,096: 0
+Runs with a final claim: 93
+Delivered runs: 78
+Delivered tasks: 32
+Delivered tasks for each GPU hour: 4.195
+Replies cut at the output limit: 42
+Replies cut by the rest of the run budget: 15
+Runs in which the client stopped after three cut replies: 0
+Compaction requests of the client: 57
+Mask lines with a budget other than 0, by outcome: masked 270, overflow_cut 1, overflow_masked 16, unchanged 1675
+Cut-reasoning log lines: 26
+Prompt tokens: 22114148
+Generated tokens: 1186666
+Model calls: 2236
+GPU seconds: 27460.5
+Wall-clock seconds: 29478.1
+GPU seconds for each 1,000 generated tokens: 23.141
+
+### Registered test on the two passes
+
+GPU seconds for each 1,000 generated tokens, pass2 divided by pass1: 0.994. Equal compute: True
+p_pass2_above = 15/16. Guard met: True. The registered test gives a false "Gain" for pass2: False
+p_pass1_above = 5/16. Guard met: True. The registered test gives a false "Gain" for pass1: False
+(a) False "Gain" rate by pair relabeling (4 discordant pairs, exact): 1/16 = 0.0625
+(b) False "Gain" rate by task sign flips (4 tasks with a difference, exact): 1/16 = 0.0625
+
+### Reach of the session scripts
+
+| Group | Runs | Message 2 | Message 3 | Message 4 | Message 4, 4-message scripts | All messages | call_limit | token_limit | client_ended | Client exit other than 0 | Delivered | All obligations met |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| pass1 | 36 | 35 of 36 (0.972) | 35 of 36 (0.972) | 8 of 36 (0.222) | 8 of 9 (0.889) | 34 of 36 (0.944) | 0 | 4 | 32 | 0 | 25 | 25 |
+| pass2 | 36 | 35 of 36 (0.972) | 35 of 36 (0.972) | 8 of 36 (0.222) | 8 of 9 (0.889) | 34 of 36 (0.944) | 0 | 6 | 30 | 1 | 24 | 24 |
+| both passes | 72 | 70 of 72 (0.972) | 70 of 72 (0.972) | 16 of 72 (0.222) | 16 of 18 (0.889) | 68 of 72 (0.944) | 0 | 10 | 62 | 1 | 49 | 49 |
+| 3-message scripts, both passes | 54 | 52 of 54 (0.963) | 52 of 54 (0.963) | 0 of 54 (0.000) | 0 of 0 | 52 of 54 (0.963) | 0 | 7 | 47 | 1 | 34 | 34 |
+| 4-message scripts, both passes | 18 | 18 of 18 (1.000) | 18 of 18 (1.000) | 16 of 18 (0.889) | 16 of 18 (0.889) | 16 of 18 (0.889) | 0 | 3 | 15 | 0 | 15 | 15 |
+| script 1 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 1 | 5 | 1 | 0 | 0 |
+| script 2 (3 messages) | 6 | 5 of 6 (0.833) | 5 of 6 (0.833) | 0 of 6 (0.000) | 0 of 0 | 5 of 6 (0.833) | 0 | 3 | 3 | 0 | 1 | 1 |
+| script 3 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 0 | 6 | 0 | 2 | 2 |
+| script 4 (3 messages) | 6 | 5 of 6 (0.833) | 5 of 6 (0.833) | 0 of 6 (0.000) | 0 of 0 | 5 of 6 (0.833) | 0 | 1 | 5 | 0 | 2 | 2 |
+| script 5 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 0 | 6 | 0 | 6 | 6 |
+| script 6 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 1 | 5 | 0 | 5 | 5 |
+| script 7 (4 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 4 of 6 (0.667) | 4 of 6 (0.667) | 4 of 6 (0.667) | 0 | 2 | 4 | 0 | 4 | 4 |
+| script 8 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 1 | 5 | 0 | 6 | 6 |
+| script 9 (4 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 | 1 | 5 | 0 | 6 | 6 |
+| script 10 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 0 | 6 | 0 | 6 | 6 |
+| script 11 (4 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 | 0 | 6 | 0 | 5 | 5 |
+| script 12 (3 messages) | 6 | 6 of 6 (1.000) | 6 of 6 (1.000) | 0 of 6 (0.000) | 0 of 0 | 6 of 6 (1.000) | 0 | 0 | 6 | 0 | 6 | 6 |
+
+### Session exposure
+
+| Pass | Model calls | Generated tokens | Engine calls with more than 16384 prompt tokens | Compaction requests | Mask lines by outcome | Cut-reasoning log lines |
+| --- | --- | --- | --- | --- | --- | --- |
+| pass1 | 1303 | 575324 | 34 | 32 | masked 232, overflow_masked 3, unchanged 959 | 11 |
+| pass2 | 1238 | 565853 | 27 | 31 | masked 186, overflow_masked 16, unchanged 931 | 8 |
+
+### Slot use
+
+Lines of the engine logs, all calls and also the smoke check: slot 0: 2584, slot 1: 1960
+| Pass | Asked slot 0 | Asked slot 1 | Asked no slot | Engine used slot 0 | Engine used slot 1 | No one slot in the engine log | Engine used another slot than asked |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| pass1 | 1304 | 1004 | 0 | 1296 | 996 | 16 | 0 |
+| pass2 | 1280 | 956 | 0 | 1275 | 952 | 9 | 0 |
+Pairs with another asked slot in step 1: 0
+Pairs with another asked slot in one or more steps: 2
+Scored runs that overlap in time: 0
+```
+
+### Record of the engine for each block
+
+Count 1 is the count of `--parallel 2` in the command line. Count 2 is the count of `LLAMA_ARG_CACHE_RAM=0` in the environment. Each count must be 1.
+
+| Block | Count 1 | Count 2 | Control vector options | Engine log |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 1 | 1 | 0 | `engine-1.log` |
+| 2 | 1 | 1 | 0 | `engine-2.log` |
+| 3 | 1 | 1 | 0 | `engine-3.log` |
+| 4 | 1 | 1 | 0 | `engine-4.log` |
+| 5 | 1 | 1 | 0 | `engine-5.log` |
+| 6 | 1 | 1 | 0 | `engine-6.log` |
+| 7 | 1 | 1 | 0 | `engine-7.log` |
+| 8 | 1 | 1 | 0 | `engine-8.log` |
+| 9 | 1 | 1 | 0 | `engine-9.log` |
+| 10 | 1 | 1 | 0 | `engine-10.log` |
+| 11 | 1 | 1 | 0 | `engine-11.log` |
+
+The command line of the engine is the same in all 11 blocks.
+
+### Repeated and stopped attempts
+
+No run was repeated, and no attempt was stopped. Each of the 11 blocks ended with no fault. The 216 rows are 216 different runs, each with one attempt.
+So each check copy of an endpoint log is equal to its log.
+
+### Parts on, off and not built
+
+The [pipeline inventory](pipeline-inventory.md) gives the state of each mechanism. At the commit of the round, it lists 17 mechanisms that are on, 18 that are off, 44 that are not built and 13 that are deleted.
+
+- On: the form checks with the private form repair, masking, the return of cut reasoning, the agent slot and one slot for each session.
+  11 mechanisms with no switch of their own are also on, for example the pass-through at Level 0 and the token budget with the overflow cut.
+- Off: the loop checks, the candidate step, the V3 stages and other mechanisms, for example the steering vector.
+- Not built: for example the ledger, the obligations and the completion note.
+
+### What was observed
+
+These points are counts of the output above, if the point does not say something different.
+
+- 77 pairs are delivered in both passes and 27 in neither pass. 3 pairs are delivered only in `pass1`, and 1 only in `pass2`.
+- `pass1` delivered 80 of 108 runs, and `pass2` delivered 78.
+- The 4 discordant pairs are in 4 different tasks: 1 medium task and 3 long tasks. Three of these tasks are session scripts.
+- 67 pairs have no difference in any request, slot or reply that the block compares. Each of them has the same delivery in both passes.
+- In 37 pairs, the first difference is a request of the client. All 4 discordant pairs are in this class.
+- In 4 pairs, the first difference is a reply of the engine to the same messages.
+- No pair has a different slot, masking or the return of cut reasoning as its first difference.
+- The seed changes the delivery in more tasks than the second pass does. In `pass1`, 12 of 36 tasks have both delivered and undelivered runs. In `pass2`, 11 tasks have both.
+- The two passes used about the same compute: 23.270 and 23.141 GPU seconds for each 1,000 generated tokens.
+- 68 of the 72 session script runs got all messages. The other 4 stopped at the token limit: 2 after message 1 of 3, and 2 after message 3 of 4. The rows of the harness show this stop.
+- No session script run stopped at the call limit. 10 stopped at the token limit.
+- 49 of the 72 session script runs are delivered.
+- In 2 runs of `pass2`, the client exited with a status other than 0. The rows show that both runs also stopped at the token limit. By the fault rules, a client exit is not a reason to repeat a run.
+- The engine used the slot that the call asked for in each call with one matching log line. 25 calls have no one matching slot in the engine logs: 16 of `pass1` and 9 of `pass2`.
+
+### What is established
+
+- **Two passes of one configuration can give a different delivery, also with the same seed, the same program and the same machine.** The 4 discordant pairs show it, and all validity checks passed.
+- **For this configuration, these tasks and these seeds, the chance disagreement rate is 4 of 108.** The exact binomial interval is 0.010 to 0.092. The task bootstrap interval is 0.009 to 0.074.
+- **The same messages and the same asked slot do not always give the same reply of the engine.** In 4 pairs, this is the first difference.
+- **In the 4 discordant pairs, the runs were equal until the client sent a different request.** The block compares each step in order: the client request, the slot, the messages to the engine and the reply.
+- **The registered test gave no false "Gain" on these two passes.** Its p-values are 15/16 and 5/16, and its limit is 1/10.
+- **With these 4 discordant pairs, a false "Gain" for one pass needs all 4 pairs in the same direction.** Rates (a) and (b) are both 1/16 for one direction.
+- **With the run limits of this round, most runs of the session scripts reach their last message.** 68 of 72 runs got all messages.
+
+### What is not established
+
+- **Why the client sent a different request after equal steps.** The block names the class of the first difference only. Nobody read the text of these requests for this page.
+- **Why the engine gave a different reply to the same messages in 4 pairs.**
+- **The size of the chance differences between two arms that are not equal.** Both runs of a pair have the same seed, and 67 pairs have no difference at all.
+  A mechanism that changes the requests can make more pairs differ, and then chance can change the delivery in more pairs. This round does not measure that rate.
+- **A higher rate for long tasks or for session scripts.** The rates are 0 of 24, 1 of 36 and 3 of 48 for the three strata, and 3 of 36 for the session scripts. These counts are too small for a conclusion.
+- **An effect of the pass that ran first.** The rates are 2 of 72 and 2 of 36.
+- **A difference between the two passes.** The passes are one configuration, so 80 against 78 delivered runs is chance.
+- **Why the client exited with a status other than 0 in 2 runs.** The rows have no error text.
+- **The value of a mechanism.** No switch had two positions in this round, so it gives no verdict on a mechanism.
+- **The same rate in a new round.** Two passes give one set of 108 pairs, on one machine, with one model file and one client.
+
+### Private records
+
+The records are in the private folder `chance-rate-baseline` on the development server. They stay private, because the suite is private.
+The manifest of the private records has 7,557 files. SHA-256 of the manifest of the private records: `d8e0dfd5ded215852ac448066a1b5f4affe792c7054faef372bb00b45b5acbce`.
