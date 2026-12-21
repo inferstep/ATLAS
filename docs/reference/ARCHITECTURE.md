@@ -44,7 +44,7 @@ An install has three services. llama-server is the only GPU-using service; the o
 
 **Backend selection happens at install time, not runtime.** `atlas init` runs `tier.detect_gpu()` (see `atlas/commands/tier.py`), picks the largest-VRAM GPU across all detected vendors (override with `ATLAS_GPU_VENDOR` / `ATLAS_GPU_INDEX`), and writes `ATLAS_BACKEND={cuda|rocm|metal|vulkan}` into `.env`. Detection resolves to the packaged native backend when one exists: CUDA for NVIDIA, ROCm for AMD on x86_64, the hybrid Metal path on macOS. When no native backend is packaged for the host (Intel Arc, AMD on arm64, unrecognized vendors), the wizard offers the Vulkan universal fallback (default-yes): one image covers AMD, Intel, Adreno, and the lavapipe CPU rasterizer, at roughly 20–40% below a tuned native backend. It refuses — rather than writing a `.env` that won't boot — only when nothing usable exists. Each backend has its own image — CUDA and Vulkan prebuilt on GHCR, ROCm compiled on the AMD host at first `up` — so users don't run a fat image that ships every backend's libraries.
 
-**What's vendor-agnostic** (works on every backend): grammar-constrained JSON, ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint and the V3 pipeline.
+**What's vendor-agnostic** (works on every backend): the tool-call grammar of llama-server (section 9), ASA control vectors (loaded by llama.cpp's `control_vector_load` regardless of backend), KV cache quantization, the endpoint and the V3 pipeline.
 
 **What differs per backend:**
 - **Flash attention.** CUDA + ROCm: full support. Metal: limited (llama.cpp Metal backend supports flash-attn for some head sizes; defaults to off if unsupported). Vulkan: driver-dependent.
@@ -62,7 +62,7 @@ It would also need `render` and `video` group membership, as in `deploy/compose/
 
 | Service | Port | Language | Purpose |
 |---------|------|----------|---------|
-| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), grammar-constrained JSON |
+| **llama-server** | 8080 | C++ (llama.cpp) | LLM inference (CUDA / ROCm / Metal / Vulkan; SYCL on roadmap — see §1.1), a tool-call grammar from the tool list of a request (§9) |
 | **atlas-endpoint** | 8090 | Go | The OpenAI Chat Completions interface for a coding client (section 3). It runs in the image `atlas-proxy`, with the Compose profile `endpoint`. |
 | **atlas-tui** | (client) | Go | Optional Bubbletea debug tool of the release 4.0 endpoint; calls only `/events`, `/v1/models` and `/v1/chat/completions` of the endpoint. |
 | **v3-service** | 8070 | Python | V3 pipeline HTTP wrapper (PlanSearch, DivSampling, PR-CoT, etc.). The endpoint calls it only when `ATLAS_CANDIDATES=true`. |
@@ -321,4 +321,7 @@ sequenceDiagram
 Each request of the client gives one reply. The client keeps the transcript and runs each tool call.
 When `ATLAS_CANDIDATES=true`, the endpoint can send a write or edit of a code file to v3-service before it streams the reply (sections 3 and 4).
 
-Existing files over 5 lines are rejected for `write_file` — the model must use `edit_file` (surgical, ≤10 lines) or `structural_edit` (whole-node rewrite: Python, HTML, Go, JavaScript and TypeScript). On `.py`/`.html`/`.htm` files, the per-step grammar gate (BiasBusters #2) actively bans `edit_file`/`write_file` from the tool-name production for the next decision so the model can't relapse to the wrong shortcut.
+The endpoint sends the tool list of the client to llama-server unchanged, and it bans no tool.
+When a request has tools and its `tool_choice` is not `none`, llama-server builds a grammar from that list.
+The grammar applies only to the tool calls. A tool call can name only a listed tool, and its arguments take the shape of the parameter schema of that tool.
+ATLAS adds no grammar of its own. The endpoint also checks the form of each tool call (section 3).
