@@ -73,6 +73,7 @@ The 24 new tasks cover all five required forms and two strata (9 medium, 15 long
 - Four of the 6 session scripts include a later message that refines or replaces an earlier requirement while keeping message 1's unchanged constraints enforceable.
 - Each task's `text_tokens` was measured with the pinned engine `/tokenize` endpoint (`add_special=false`) on the selected model file. The largest starting file has 3,262 tokens, below the limit of 4,096 tokens.
 - The same tokenizer run gave 36,028 tokens again for one `v3` long task, the value in its `task.json`.
+- The starting code has no comment that names the location or the kind of a fault.
 - Task files keep the stratum call and token limits (`16` / `155,000` for medium; `30` / `340,000` for long). Calibration overrides them with `--generated-token-budget` per [the registered run rules](../../../scripts/eval/README.md#registered-run-rules).
 
 ### Frozen candidate inputs and offline controls
@@ -81,10 +82,10 @@ The 24 new tasks cover all five required forms and two strata (9 medium, 15 long
 | --- | --- |
 | Unchanged `v3` private tag and commit | `phase0-development-split-v3`, commit `3f149fde8dfa847a09e1bcf5a24fccbdff56c567` |
 | Unchanged `v3` `suite.json` SHA-256 | `daf28a260f3940df016f7cc8766f261c3f6487206f815ed31f3a51ace0465d00` |
-| Candidate `v4` private tag and commit | `phase0-development-split-v4-candidates`, commit `16e711d05e15ae44bcafe3b44841da2763f6cd19` |
-| Candidate `v4` `suite.json` SHA-256 (60 tasks) | `a1415b32e0bd2eab7b04113ebb2dbf9cfe74fac5825150fbf297d4ebb6a44085` |
+| Candidate `v4` private tag and commit | `phase0-development-split-v4-candidates`, commit `985b34ace0f0a9fa2778f08804f3eab08c62e1b8` |
+| Candidate `v4` `suite.json` SHA-256 (60 tasks) | `0c700dc1020a4288361f491f7ef0e26924d94e7c9efada16b8cea3dfd64341aa` |
 | Tokenizer name recorded in `task.json` | `Gemma 4 GGUF tokenizer, llama.cpp v1.1.1 (1579b025)` |
-| Tokenizer GPU booking | `gpu-6R8Y4F` |
+| Tokenizer GPU booking | `gpu-AMA2SV` |
 
 All offline controls passed on the candidate commit on 2026-12-21, on the development server, before this registration commit:
 
