@@ -186,8 +186,10 @@ Check the controls of the suite with the grader image. Each grader must pass
 python3 scripts/eval/driver.py check SUITE --image "$SANDBOX_IMAGE"
 ```
 
-`phase0.py` does the same check on each task of the command before the first
-run. It starts no run if a control of one task gives another result.
+`phase0.py` does the same check on each task of the command that still has a
+run to do, before the first run of that task. It starts no run if a control of
+one task gives another result. When a command continues, it does not check a
+task whose runs in the command all have a row.
 
 Run the tasks `t01` and `t02` in arm A with seed 1:
 
@@ -228,7 +230,32 @@ in arm A and together with `--engine-door`.
 `--client-label LABEL` gives each client container the Docker label LABEL,
 so that the caller can remove the containers that a stopped command leaves.
 
-The same command again continues after the last row. To do a run again,
+`--arm both` runs arm A and arm B of each task and seed with one command.
+`--tasks` and the other options work as in a one-arm command.
+
+```
+python3 scripts/eval/phase0.py SUITE --arm both --seeds 1,2 --out OUT \
+    --grader-image "$SANDBOX_IMAGE" --client-image phase0-client:2.2.7 \
+    --engine-url http://127.0.0.1:8080 --endpoint-url URL --engine-door HOST:PORT
+```
+
+The command finishes the two arms of one task and seed before it starts the
+next task. The first, third and each later odd seed in `--seeds` has the order
+A, B. The second, fourth and each later even seed has the order B, A.
+The rows and records of arm A are in `OUT/A`, and those of arm B are in
+`OUT/B`. Each row has the arm `A` or `B`, never `both`.
+`PHASE0_API_KEY` goes only to the endpoint in arm B. The bare engine gets no
+key in arm A. `--arm both` needs `--endpoint-url` and `--engine-door`, and it
+refuses `--no-engine-door`.
+Compare the two arms with this command:
+
+```
+python3 scripts/eval/phase0_compare.py --a OUT/A --b OUT/B
+```
+
+The same command again continues after the last row. This holds also for
+`--arm both`: the command does only the runs that have no row in `OUT/A` or
+`OUT/B`, in the same order. To do a run again,
 remove its row from `runs.jsonl`. If a command stopped while it wrote a row,
 the last line is not complete: the next command removes that line, says so,
 and does the run again. It refuses a file with a damaged line before the
