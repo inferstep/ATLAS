@@ -283,21 +283,23 @@ def test_stream_emits_content_in_order_and_keeps_the_last_usage(monkeypatch):
 
     result = adapter._send({"stream": True}, call_no=7)
 
-    assert result == {"choices": [{"text": "onetwo"}], "usage": {"total_tokens": 3}}
+    assert result == {"choices": [{"text": "onetwo"}], "usage": {"total_tokens": 3},
+                      "thinking": "why", "thinking_tokens": 1}
     assert events == [("token", "one", {"call": 7}), ("token", "two", {"call": 7})]
     assert logged == [{"reasoning_content": "why"}]
 
 
-@pytest.mark.parametrize("stream, expected", [
+@pytest.mark.parametrize("stream, expected, thinking_tokens", [
     (b'data: {"choices":[{"delta":{"reasoning_content":"one"}}]}\n'
-     b'data: {"choices":[{"delta":{"reasoning_content":"two"}}]}\n', "onetwo"),
-    (b'data: [DONE]\n', ""),
+     b'data: {"choices":[{"delta":{"reasoning_content":"two"}}]}\n', "onetwo", 2),
+    (b'data: [DONE]\n', "", 0),
 ])
-def test_stream_with_no_content_uses_available_reasoning(monkeypatch, capsys, stream, expected):
+def test_stream_with_no_content_uses_available_reasoning(monkeypatch, capsys, stream, expected, thinking_tokens):
     adapter = adapters.LLMAdapter()
     monkeypatch.setattr(adapter, "_open_inference", lambda payload: io.BytesIO(stream))
 
-    assert adapter._send({"stream": True}) == {"choices": [{"text": expected}], "usage": {}}
+    assert adapter._send({"stream": True}) == {"choices": [{"text": expected}], "usage": {},
+                                               "thinking": expected, "thinking_tokens": thinking_tokens}
     assert ("reasoning-only response" in capsys.readouterr().out) == bool(expected)
 
 

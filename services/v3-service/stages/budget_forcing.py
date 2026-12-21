@@ -1,7 +1,9 @@
 """V3 Budget Forcing (Feature 1C) — Extended Reasoning via Token Budget Control.
 
 Controls model thinking depth by tier: each tier maps to a system prompt
-(direct vs. think-step-by-step) and a max-token budget.
+(direct vs. think-step-by-step), a limit of thinking tokens and a max-token
+budget. When the model thinks less than the threshold of its tier, the caller
+adds the wait text and lets the model think again, one time.
 
 Paper: Muennighoff et al., Stanford (arxiv:2501.19393)
 
@@ -19,44 +21,20 @@ from typing import Dict
 # ---------------------------------------------------------------------------
 # Budget tier definitions
 # ---------------------------------------------------------------------------
-# inject_wait / wait_threshold are currently unread — nothing performs Wait
-# injection. Retained pending the tier-table review.
+# A thinking text with fewer tokens than wait_threshold gets the wait_text and
+# one more call. A threshold of 0 means no more call.
 
 BUDGET_TIERS: Dict[str, Dict] = {
-    "nothink": {
-        "max_thinking": 0,
-        "inject_wait": False,
-        "wait_threshold": 0,
-    },
-    "light": {
-        "max_thinking": 1024,
-        "inject_wait": False,
-        "wait_threshold": 0,
-    },
-    "standard": {
-        "max_thinking": 2048,
-        "inject_wait": True,
-        "wait_threshold": 512,
-    },
-    "hard": {
-        "max_thinking": 4096,
-        "inject_wait": True,
-        "wait_threshold": 1024,
-    },
-    "extreme": {
-        "max_thinking": 8192,
-        "inject_wait": True,
-        "wait_threshold": 2048,
-    },
+    "nothink": {"max_thinking": 0, "wait_threshold": 0, "wait_text": ""},
+    "light": {"max_thinking": 1024, "wait_threshold": 0, "wait_text": ""},
+    "standard": {"max_thinking": 2048, "wait_threshold": 512, "wait_text": "\n\nWait,"},
+    "hard": {"max_thinking": 4096, "wait_threshold": 1024, "wait_text": "\n\nWait,"},
+    "extreme": {"max_thinking": 8192, "wait_threshold": 2048, "wait_text": "\n\nWait,"},
 }
 
 # System prompts per tier category. Thinking is controlled model-agnostically
 # by the shared client (`enable_thinking` chat-template kwarg) rather than by an
 # in-prompt directive, so no `/nothink` token here — these are plain English.
-# COUPLING: v3_runner's LLMAdapter derives enable_thinking from think-language
-# in the system prompt ("Think step by step" / "Think carefully" / "Think
-# through") because the LLMCallable contract has no tier parameter. Reword
-# these prompts and the adapter's marker list together.
 _CODE_CONTRACT_SUFFIX = (
     " When the user asks for code, treat every explicitly requested public "
     "name and declaration as immutable. Copy spelling, capitalization, "

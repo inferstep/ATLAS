@@ -130,7 +130,7 @@ The stage rows have "no change", because no result stopped a stage. The stages f
 | V3 stage: number of candidates | Part 4, 4.3 | none | off | no change | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: PlanSearch | Part 4, 4.3 | none | off | no change | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: DivSampling | Part 4, 4.3 | none | off | no change | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
-| V3 stage: Budget Forcing | Part 4, 4.3 | none | off | no change | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
+| V3 stage: Budget Forcing | Part 4, 4.3 | none | off | no change | The candidate step is off. The stage is complete: it sets the upper limit of the thinking and makes one more call after a short thinking text. No measurement of its effect exists. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: selection | Part 4, 4.3 | none | off | no change | The candidate step is off. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: PR-CoT repair | Part 4, 4.3 | none | off | no change | The candidate step is off. The [evidence chain](evidence-chain.md#the-repair) has the design. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |
 | V3 stage: Refinement Loop | Part 4, 4.3 | none | off | no change | The candidate step is off. The [evidence chain](evidence-chain.md#the-repair) has the design. | [#1196](https://github.com/inferstep/ATLAS/issues/1196) | no | no |

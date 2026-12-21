@@ -32,6 +32,7 @@ import run_steps
 import scoring
 import symbols
 from stage_telemetry import STAGES
+from stages.budget_forcing import get_system_prompt
 
 REQUEST_ID = "stage-switch-flow"
 # Only the system prompt of Budget Forcing holds this sentence.
@@ -77,11 +78,13 @@ def stage_of(user, temperature):
 class FakeEngine(BaseHTTPRequestHandler):
     """The engine's chat route with fixed replies. It keeps each request,
     and in `paths` the path of each request on any route.
-    `delay` is the seconds before each reply. With `refuse_first`, the first
-    request gets HTTP 503. A `reasoning` text goes out as one reasoning delta
-    before each reply. With a threading.Event in `hold`, the engine waits for
-    it after the reasoning delta. `code_for` maps a text of the request to the
-    code of the reply; a code request that holds none of its texts gets `code`.
+    `delay` is the seconds before each reply. The request with the number
+    `refuse_number` gets HTTP 503; the first request has number 1. Each line of
+    a `reasoning` text goes out as one reasoning delta before each reply, so a
+    line stands for one thinking token. Each reply reports 10 generated tokens.
+    With a threading.Event in `hold`, the engine waits for it after the
+    reasoning. `code_for` maps a text of the request to the code of the reply;
+    a code request that holds none of its texts gets `code`.
     A request for self-tests gets no fixed reply: the test fails on it."""
     protocol_version = "HTTP/1.1"
     requests = []
@@ -89,7 +92,7 @@ class FakeEngine(BaseHTTPRequestHandler):
     code = ""
     code_for = {}
     delay = 0.0
-    refuse_first = False
+    refuse_number = None
     reasoning = ""
     hold = None
 
@@ -109,12 +112,12 @@ class FakeEngine(BaseHTTPRequestHandler):
         user = "".join(m["content"] for m in body["messages"] if m["role"] == "user")
         stage = stage_of(user, body["temperature"])
         FakeEngine.requests.append({
-            "stage": stage, "system": system, "user": user,
+            "stage": stage, "system": system, "user": user, "body": body,
             "request_id": self.headers.get(adapters.REQUEST_ID_HEADER, ""),
             "invocation_id": self.headers.get(adapters.INVOCATION_ID_HEADER, ""),
         })
         time.sleep(FakeEngine.delay)
-        if FakeEngine.refuse_first and len(FakeEngine.requests) == 1:
+        if len(FakeEngine.requests) == FakeEngine.refuse_number:
             self.send_response(503)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -131,11 +134,11 @@ class FakeEngine(BaseHTTPRequestHandler):
             code = next((c for text, c in FakeEngine.code_for.items() if text in user), FakeEngine.code)
             reply = f"```\n{code}```"
         frame = "data: " + json.dumps({"choices": [{"delta": {"content": reply}}]}) + "\n\n"
-        stream = (frame + "data: [DONE]\n\n").encode()
-        thinking = b""
-        if FakeEngine.reasoning:
-            delta = {"reasoning_content": FakeEngine.reasoning}
-            thinking = ("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n").encode()
+        usage = "data: " + json.dumps({"choices": [], "usage": {"completion_tokens": 10}}) + "\n\n"
+        stream = (frame + usage + "data: [DONE]\n\n").encode()
+        thinking = "".join(
+            "data: " + json.dumps({"choices": [{"delta": {"reasoning_content": line}}]}) + "\n\n"
+            for line in FakeEngine.reasoning.splitlines(keepends=True)).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Content-Length", str(len(thinking) + len(stream)))
@@ -157,7 +160,7 @@ def flow(monkeypatch):
     FakeEngine.code = NO_PARSE_PY
     FakeEngine.code_for = {}
     FakeEngine.delay = 0.0
-    FakeEngine.refuse_first = False
+    FakeEngine.refuse_number = None
     FakeEngine.reasoning = ""
     FakeEngine.hold = None
     engine = ThreadingHTTPServer(("127.0.0.1", 0), FakeEngine)
@@ -345,7 +348,62 @@ def test_repair_prompts_carry_the_check_error(flow, stages):
     repair_prompts = [r["user"] for r in FakeEngine.requests if r["stage"] in ("pr_cot", "refinement")]
     errors = [text for prompt in repair_prompts
               for text in re.findall(r"^Error(?: output)?: (.*)$", prompt, re.MULTILINE)]
+    assert errors
     assert all(text == PARSE_ERROR_LINE for text in errors)
+
+
+def test_budget_forcing_on_limits_the_thinking_of_a_divsampling_call(flow):
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "first_reply": FIRST_REPLY, "stages": {"plansearch": False}, "limits": {"model_calls": 1}}
+
+    post_generate(flow.url, body)
+
+    [request] = FakeEngine.requests
+    assert request["stage"] == "divsampling"
+    assert request["body"]["chat_template_kwargs"] == {"enable_thinking": True}
+    assert request["body"]["reasoning_budget_tokens"] == 2048  # the limit of the tier "standard"
+    assert "continue_final_message" not in request["body"]
+
+
+def test_budget_forcing_off_sends_a_divsampling_call_with_no_thinking_field(flow, monkeypatch):
+    monkeypatch.setenv("ATLAS_MODEL_NAME", "test-model")
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "first_reply": FIRST_REPLY, "stages": {"plansearch": False, "budget_forcing": False},
+            "limits": {"model_calls": 1}}
+
+    post_generate(flow.url, body)
+
+    [request] = FakeEngine.requests
+    assert request["body"] == {
+        "model": "test-model",
+        "messages": [
+            {"role": "system", "content": get_system_prompt("nothink")},
+            {"role": "user", "content": "You are a systems engineer who prioritizes clean, readable, and maintainable "
+                                        "code with clear variable names.\n\n## The request\n\n"
+                                        "Print the total of the numbers on stdin.\n\nCreate the file `solution.py`."},
+        ],
+        "max_tokens": 4096,
+        "temperature": 0.8,
+        "stream": True,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "stream_options": {"include_usage": True},
+        "seed": 43,
+    }
+
+
+@pytest.mark.parametrize("stages", [{}, {"pr_cot": False}], ids=["plansearch and pr_cot", "plansearch and refinement"])
+def test_budget_forcing_does_not_change_the_calls_of_the_other_stages(flow, stages):
+    body = {"file_path": "solution.py", "user_message": "Print the total of the numbers on stdin.",
+            "first_reply": FIRST_REPLY}
+
+    post_generate(flow.url, {**body, "stages": {**stages, "budget_forcing": True}})
+    calls_on = sorted(json.dumps(r["body"]) for r in FakeEngine.requests)
+    FakeEngine.requests = []
+    post_generate(flow.url, {**body, "stages": {**stages, "budget_forcing": False}})
+    calls_off = sorted(json.dumps(r["body"]) for r in FakeEngine.requests)
+
+    assert calls_on == calls_off
+    assert all("reasoning_budget_tokens" not in call for call in calls_on)
 
 
 def test_sandbox_selection_on_does_not_deliver_a_candidate_that_does_not_parse(flow):

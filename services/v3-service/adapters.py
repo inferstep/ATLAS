@@ -13,7 +13,7 @@ import http.client
 import urllib.request
 import urllib.error
 import urllib.parse
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 
@@ -163,6 +163,15 @@ def _service_headers(rid: str = "", invocation_id: str = "") -> dict:
 
 # --- LLM Adapter (calls llama-server /v1/chat/completions) ----------------------------
 
+class ThinkingReply(NamedTuple):
+    """The reply of one call with a thinking limit."""
+    content: str
+    tokens: int
+    elapsed_ms: float
+    thinking: str
+    thinking_tokens: int
+
+
 class LLMAdapter:
     """Calls llama-server's /v1/chat/completions, parsing ChatML prompts into messages.
 
@@ -217,6 +226,21 @@ class LLMAdapter:
     def __call__(self, prompt: str, temperature: float,
                  max_tokens: int, seed: Optional[int],
                  thinking: Optional[bool] = None) -> Tuple[str, int, float]:
+        # Resolve the per-call override against the instance default.
+        thinking_resolved = self.thinking if thinking is None else thinking
+        reply = self._generate(prompt, temperature, max_tokens, seed, {"_thinking": thinking_resolved})
+        return reply.content, reply.tokens, reply.elapsed_ms
+
+    def think(self, prompt: str, temperature: float, max_tokens: int, seed: Optional[int],
+              limit: int, given: str = "") -> ThinkingReply:
+        """One call with thinking on and at most `limit` thinking tokens. With
+        a `given` thinking text the model continues that text. The engine
+        counts the given text against the limit, and it applies no limit when
+        the given text is longer than the limit."""
+        return self._generate(prompt, temperature, max_tokens, seed,
+                              {"_thinking": True, "_thinking_limit": limit, "_given_thinking": given})
+
+    def _generate(self, prompt, temperature, max_tokens, seed, thinking_fields) -> ThinkingReply:
         # No new inference once the caller is gone.
         #
         # V3 is a synchronous server: its only disconnect signal is a
@@ -239,9 +263,6 @@ class LLMAdapter:
             self.call_count += 1
             call_no = self.call_count
 
-        # Resolve the per-call override against the instance default.
-        thinking_resolved = self.thinking if thinking is None else thinking
-
         body = {
             "model": "default",
             "prompt": prompt,
@@ -252,7 +273,7 @@ class LLMAdapter:
             "stop": ["\n\n\n\n"],
             "top_k": 20,
             "top_p": 0.95,
-            "_thinking": thinking_resolved,  # consumed by _send, popped before send
+            **thinking_fields,  # read by _chat_body, not sent under these names
         }
         if seed is not None:
             body["seed"] = seed
@@ -287,7 +308,7 @@ class LLMAdapter:
 
         with LLMAdapter._counter_lock:
             self.total_tokens += tokens
-        return content, tokens, elapsed_ms
+        return ThinkingReply(content, tokens, elapsed_ms, data.get("thinking", ""), data.get("thinking_tokens", 0))
 
     def _inference_headers(self) -> Dict[str, str]:
         """Headers for one inference call, resolved from the adapter's own
@@ -470,7 +491,9 @@ class LLMAdapter:
                   f"{sum(len(r) for r in reasoning)} chars) — using as content",
                   flush=True)
             text = "".join(reasoning)
-        return {"choices": [{"text": text}], "usage": usage}
+        # The usage frame has no count of the thinking. The engine sends one delta for each token.
+        return {"choices": [{"text": text}], "usage": usage,
+                "thinking": "".join(reasoning), "thinking_tokens": len(reasoning)}
 
     @staticmethod
     def _chat_body(body: dict) -> dict:
@@ -502,6 +525,12 @@ class LLMAdapter:
             chat_body["stream_options"] = {"include_usage": True}
         if "seed" in body:
             chat_body["seed"] = body["seed"]
+        if "_thinking_limit" in body:
+            chat_body["reasoning_budget_tokens"] = body["_thinking_limit"]
+        if body.get("_given_thinking"):
+            messages.append({"role": "assistant", "content": "", "reasoning_content": body["_given_thinking"]})
+            chat_body["continue_final_message"] = "reasoning_content"
+            chat_body["add_generation_prompt"] = False
         return chat_body
 
     @staticmethod
