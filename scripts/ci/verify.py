@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_GATES = ("compose", "compose-rocm", "compose-vulkan", "compose-cpu", "compose-macos")
 PROXY = "services/proxy/"
 INFRASTRUCTURE_SUITE = "tests/infrastructure"
+CONTRACTS_SUITE = "tests/contracts"
 
 # Which gates of scripts/ci/production-readiness.py cover which changed files.
 # The two under "always" take a fraction of a second and guard the tree as a whole.
@@ -39,10 +40,12 @@ GATES_BY_PATH = (
 SLOW_GATES_BY_PATH = ((lambda p: p.startswith(PROXY), ("go-proxy-test",)),)
 # The pytest suites that cover a source folder. Slow suites run with --full.
 SUITES_BY_PATH = (
-    ("atlas/", ("tests/atlas", "tests/contracts")),
+    ("atlas/", ("tests/atlas", CONTRACTS_SUITE)),
     ("services/v3-service/", ("tests/v3-service",)),
     ("services/sandbox/", (INFRASTRUCTURE_SUITE,)),
     ("scripts/", (INFRASTRUCTURE_SUITE,)),
+    # The tests of both suites read the workflows, actions and settings under .github/.
+    (".github/", (INFRASTRUCTURE_SUITE, CONTRACTS_SUITE)),
     (PROXY, ("tests/e2e",)),
 )
 SLOW_SUITES = (INFRASTRUCTURE_SUITE, "tests/e2e")
@@ -209,7 +212,7 @@ def hadolint_notes(changed: list[str]) -> list[str]:
 def gates_to_run(pr, changed: list[str], full: bool) -> list:
     """The gate objects for this change, in the order they run."""
     names, suites = select(changed, full)
-    gates = pr._gates(suites or ("tests/contracts",))
+    gates = pr._gates(suites or (CONTRACTS_SUITE,))
     run = [gates[name] for name in names]
     if suites:
         run.append(gates["python-tests"])
