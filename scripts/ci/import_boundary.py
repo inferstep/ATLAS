@@ -13,8 +13,9 @@ MODULE_PACKAGES = "{{if .Module}}{{if .Module.Main}}{{.Module.Path}} {{.ImportPa
 
 
 def forbidden_packages() -> list[str]:
+    # The check reads only imports. -buildvcs=false stops Go from reading the state of a .git folder above the module.
     result = subprocess.run(
-        ["go", "list", "-deps", "-f", MODULE_PACKAGES, "./cmd/atlas-endpoint"],
+        ["go", "list", "-buildvcs=false", "-deps", "-f", MODULE_PACKAGES, "./cmd/atlas-endpoint"],
         cwd="services/proxy", capture_output=True, text=True, check=False,
     )
     if result.returncode != 0:
