@@ -11,7 +11,9 @@ of the model does not parse, so V3 must replace it. Verifies:
   401, the fake engine receives zero V3 requests, and atlas-endpoint fails soft
   with candidate 1;
 - secret hygiene: neither the service token nor the client key appears in
-  atlas-endpoint logs, v3-service logs, or client HTTP responses.
+  atlas-endpoint logs, v3-service logs, or client HTTP responses;
+- no token scores: no chat request of atlas-endpoint or of v3-service asks the
+  engine for token scores, and the replacement arrives with none (ADR 0028).
 """
 
 import http.client
@@ -28,7 +30,7 @@ import pytest
 
 from atlas.endpoint_key import key_path, read_key, write_key
 
-from .conftest import REPO, SERVICE_TOKEN, free_port, wait_for_port
+from .conftest import REPO, SERVICE_TOKEN, TOKEN_SCORE_FIELDS, free_port, wait_for_port
 
 RECORDED_REQUEST = REPO / "tests" / "conformance" / "opencode" / "2.2.7-failed-runs" / "17.json"
 
@@ -103,6 +105,7 @@ class _FakeEngineHandler(BaseHTTPRequestHandler):
         req = json.loads(raw)
         if req.get("tools"):
             self.server.endpoint_calls.append(self.headers.get_all("Authorization") or [])
+            self.server.endpoint_fields.append(set(req))
             tool_args = json.dumps({"path": "total.py", "content": MODEL_CODE})
             self._send_json(200, {
                 "choices": [{
@@ -122,6 +125,7 @@ class _FakeEngineHandler(BaseHTTPRequestHandler):
             return
 
         self.server.v3_calls.append(self.headers.get_all("Authorization") or [])
+        self.server.v3_fields.append(set(req))
         reply = _v3_llm_reply(req)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -141,6 +145,9 @@ def _running_http_server(handler_cls):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     server.endpoint_calls = []
     server.v3_calls = []
+    # The top-level fields of each chat request, for the test thread to check.
+    server.endpoint_fields = []
+    server.v3_fields = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield server
@@ -248,6 +255,14 @@ def test_matching_service_token_reaches_v3_and_delivers_replacement(endpoint_bin
     assert len(engine.v3_calls) >= 1, "expected real v3-service to call the fake engine"
     for auth_headers in engine.v3_calls:
         assert auth_headers == [f"Bearer {SERVICE_TOKEN}"]
+
+    # The fake engine gives no token scores, and neither sender asks for them.
+    assert len(engine.endpoint_fields) >= 1, "expected atlas-endpoint to call the fake engine"
+    assert len(engine.v3_fields) >= 1, "expected v3-service to call the fake engine"
+    for fields in engine.endpoint_fields:
+        assert fields.isdisjoint(TOKEN_SCORE_FIELDS), f"atlas-endpoint asked for token scores: {sorted(fields)}"
+    for fields in engine.v3_fields:
+        assert fields.isdisjoint(TOKEN_SCORE_FIELDS), f"v3-service asked for token scores: {sorted(fields)}"
 
     ep_log_text = endpoint_log.read_text()
     v3_log_text = v3_log.read_text()
