@@ -70,6 +70,79 @@ A private record gives the reason for each pair.
 The limits in [Candidates and limits](#candidates-and-limits) did not change.
 Calibration is pending. Part 7 runs it on the commit of the tag.
 
+## Registration of the calibration
+
+Registered on 2026-12-21, before the first calibration run. Part 7, section 7.4 of the 4.0 plan asks for this calibration.
+No model of the evaluation ran a candidate before this registration. No rule and no limit of this section changes after the first run.
+Gate G2 passed before it: its issue, [#1177](https://github.com/inferstep/ATLAS/issues/1177), closed on 2026-12-21 at 22:16:09 UTC.
+
+### Fixed settings
+
+| Input | Fixed setting |
+| --- | --- |
+| Suite | Private tag `confirmation-candidates-v1`, commit `6acc056603526a703cfa5bf27f377375c0427d60`, SHA-256 of `suite.json` `de7cac18ade105387072d6d1bfc9ae66120ef00c35b709c8d7d2665ec72b6dbe` |
+| Arm | The bare arm only (`--arm A` of `scripts/eval/phase0.py`): the client sends its requests to the engine, with no ATLAS part. No arm B and no arm C runs on a candidate. |
+| Seeds | `1` and `2` for each of the 200 candidates: 400 runs. The proof run uses other seeds. |
+| Budget | `--generated-token-budget`. Only the generated tokens count for the token limit. |
+| Limits of a run | Short: 36 calls and 13,000 tokens. Medium: 64 calls and 16,000 tokens. Long, also a session script: 120 calls and 25,000 tokens. These limits replace the limits of the task files. |
+| Context and output | `--context-tokens 32768`, `--output-tokens 4096` |
+| Harness | ATLAS commit `d3a204849dcf9d9a24864f875dc7a7c39ef53fcf` of `dev`, with no local change |
+| Model file | `gemma-4-12b-it-Q4_K_M.gguf` (`unsloth/gemma-4-12b-it-GGUF` at `fc034cfff751157913579611efad8462ac1be606`), 7,121,861,440 bytes, SHA-256 `0a270ec9fe6b34f4a0d33992b6135117b484ebc4766ab76b51d4ae8c457e4c42`, alias `default`, steering off |
+| Engine image | `ghcr.io/inferstep/atlas-llama@sha256:2fd1b288cf52b067b797df8746964d358296ec9ba9f74719122131d2d9069033` (stock llama.cpp v1.1.1, commit `1579b02545274244eb159d204218d8dfab37baf0`) |
+| Engine settings | One RTX 5060 Ti with 16 GB, stock attention, 16-bit key and value caches, batch and microbatch 1,024, two slots of 32,768 tokens, eight context checkpoints per slot, slot saving on, host prompt cache off (`LLAMA_ARG_CACHE_RAM=0`) |
+| Client image | `phase0-client:2.2.7-ripgrep`, `sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d` |
+| Grading image | `phase0-grader:gf551-pinned`, `sha256:f7282cbc9ef2c77d80cfa0a62a5c3b624d200d3556db37c0c5c2b6525613b46b` |
+| Booking script | Private, SHA-256 `d1d669686ceca4e27d89f40557f7bd59c791551e4bf31e29b80fcefffd95aaec` |
+| Selection script | Private, SHA-256 `f1efcae7a2ca43c00465f26cdc58c12e481f3e2310e1ba4a1f217e31e1e2f61c` |
+
+All runs use the card of the development server, because the sealed tasks stay there. No rented machine takes part.
+The order of the runs is seed 1 for all candidates in the order of `suite.json`, then seed 2 in the same order.
+Each booking has at most 120 minutes. No run starts in the last 20 minutes of a booking.
+Before the calibration, a smoke check runs 3 tasks of the development split (tag `phase0-development-split-v4`) with seed 99: one short task, one medium task and one session script.
+The harness grades these 3 runs too. They have their own folder, and no count of this calibration includes them.
+The calibration stops at 45 GPU hours. The report then gives the state.
+
+### Result of a run
+
+1. **Delivered.** A run is delivered when the harness gives it the grade `pass`: the check passes, the run is inside its limits, and the client got each message.
+2. **Unverified run.** A run is unverified when the harness could not measure it, or when its last check gives no verdict. It counts as not delivered, and its task stays a candidate.
+3. **Repeat of a run.** A run is repeated only for a fault outside the client and the model: a stopped booking, a stopped engine, a Docker fault or a broken grader.
+   A client that ends with an error while the engine works is a result, and it gives no repeat.
+   Each run has at most one repeat, with the same seed. Each repeat has a written reason, and the first row stays in the private records.
+4. **Second grade.** The rule of [Decision for part 7](#decision-for-part-7) needs a check without a write load to the disk. A `vmstat -t 10` record runs during each booking.
+   A run gets a second grade when a line of the record during the run has more than 76,403 KiB/s of blocks written, or when the record has a gap.
+   A run whose last check gives no verdict also gets a second grade.
+   The second grade tests the stored final work folder with the same grading image, and it has its own `vmstat` record.
+   A second grade is valid when each line of its record is at or below 76,403 KiB/s. If not, the grade runs again.
+   A valid second grade replaces the last check of the harness, whether the first check passed or failed. The model does not run, so a second grade is not a repeat of a run.
+
+### Selection
+
+The selection script applies these rules to the 400 rows. The groups are short, medium, long with one message, and session script.
+
+1. **Regression group.** In each group, take the tasks that both seeds delivered.
+   Rank them by the largest share of a limit that a run used, lowest first. That is the largest of four values: the calls and the generated tokens of each of the two runs, each divided by its limit.
+   Break a tie by the order of `suite.json`. Move tasks to the regression group in this order until the spare places of the group are full.
+2. **Main set.** From the other tasks of each group, take the first tasks in the order of `suite.json` until the places are full.
+3. A task that is left after these two steps is in no group.
+
+| Group | Candidates | Spare places | Places in the main set |
+| --- | ---: | ---: | ---: |
+| Short | 55 | 15 | 40 |
+| Medium | 60 | 10 | 50 |
+| Long, one message | 60 | 10 | 50 |
+| Session script | 25 | 5 | 20 |
+| **All** | **200** | **40** | **160** |
+
+### Target
+
+- The target is met when the main set has 160 tasks, the regression group is not empty, and the bare arm delivers 20 % to 60 % of the 320 runs of the main set. That is 64 to 192 delivered runs.
+- **Target met.** A new annotated private tag freezes the two lists. The tag `confirmation-candidates-v1` does not move.
+- **Target missed.** No selection is frozen, and [#1103](https://github.com/inferstep/ATLAS/issues/1103) stays open. The report gives the counts. A new work item then changes tasks by their difficulty properties, not by single results.
+- The known risk: the development split suggests that the bare arm delivers about 65 % of the runs before the easy tasks move out. That is above the upper limit of the target.
+
+During the round, the session counts only the rows. It reads no grade, no task name and no output of a check.
+
 ## Candidates and limits
 
 | Size group | Candidates now | Planned candidates | Model calls per run | Total tokens per run |

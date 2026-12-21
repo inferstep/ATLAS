@@ -310,10 +310,11 @@ Calibration places each candidate task. Only the bare arm runs in calibration (7
 
 - The bare arm runs each candidate task with two calibration seeds (7.4, line 57).
 - The calibration seeds are not the seeds of the proof run. So the selection cannot favor one arm of the proof run (7.4, line 58). The proof run uses three seeds for each task (7.7, line 132).
-- A quick pass is a task that the bare arm delivers with both calibration seeds. Each of those runs uses at most a quarter of each limit (decision 3; gap A17). A quick pass moves to the regression group (7.4, line 60).
+- A quick pass is a task that the bare arm delivers with both calibration seeds and that has one of the lowest shares of its limits in its size group. The spare places of the group give the number of quick passes (decision 3; gap A17). A quick pass moves to the regression group (7.4, line 60).
 - A task that the bare arm fails with both seeds stays in the main set when it meets this guide (7.4, line 61; gap A15).
 - A task that the bare arm delivers with one seed and fails with the other stays in the main set. It must still meet this guide (decision 13).
 - A task that the bare arm delivers with both seeds, but is not a quick pass, stays in the main set (decision 3).
+- An unverified run counts as not delivered, and its task stays a candidate (decision 20).
 - The target: the bare arm passes 20 % to 60 % of the main set (7.4, line 62). Decision 6 counts runs. Row 0.2 sets the same target for the development split.
 - If the set misses the target, the author changes the set by the difficulty properties of the tasks. The author does not change it by single results (7.4, line 62).
 - A changed task is calibrated again. Its earlier calibration describes the old task.
@@ -447,7 +448,7 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 
 1. **The call limit counts model calls.** Options: model calls, or pipeline runs (turns). The choice is model calls. The plan sets the limit "in turns" (7.3, line 43). The bare arm has no pipeline, because the client talks to the engine directly (7.3, line 33). Reversal cost: the counting, the records and the calibration change. Gap A1 records the plan's wording.
 2. **Only work tasks.** Options: work tasks only, or also question tasks, which the harness README lists as a mode (harness README, [The suite](../../scripts/eval/README.md#the-suite)). The choice is work tasks only. The plan's task definition names no mode (7.4, line 49). Reversal cost: a new form and new calibration for question tasks.
-3. **A quick pass uses a quarter of both limits.** Options: the call limit only, the token limit only, or both. The choice is both. The plan says "in a short time" and gives no number (7.4, line 60). A quarter of each limit is a number that the harness can check for each run. Reversal cost: the regression group and the calibration change. Gap A17 records the missing number.
+3. **A quick pass is ranked by the share of its limits.** Options: at most a quarter of both limits, or the lowest shares of the limits in each size group. The choice is the lowest shares. In each size group, take the tasks that the bare arm delivers with both seeds. Rank them by the largest share of a limit that one of the runs used, lowest first. Move them until the spare places of the group are full. The candidate pool has 40 spare places: 15 short, 10 medium, 10 long with one message and 5 session scripts. The plan says "in a short time" and gives no number (7.4, line 60). An earlier version of this guide used a quarter of both limits. With the present limits, that rule selects 1 of 24, 1 of 24 and 0 of 24 tasks in three stored sets of the bare arm. The regression group would then be almost empty, and the pass rule needs it (7.7). Reversal cost: the regression group and the main set change, but no run is made again. Gap A17 records the missing number.
 4. **"Several" means three or more.** Options: two or more, or three or more. The choice is three or more, for files and for obligations. The plan gives no number (7.5, line 82). Reversal cost: the set of long tasks changes.
 5. **A task that fits no stratum is not admitted.** Options: admit it to the nearest stratum, or reject it. The choice is to reject it. The plan defines three strata (7.5, lines 80 to 82), and a rule for other tasks would be a guess. Reversal cost: the plan adds a stratum or a rule for such tasks.
 6. **The calibration target counts runs.** Options: the share of runs that deliver, or the share of tasks with one delivered run. The choice is runs, because the harness writes one record for each run (harness README, [The records](../../scripts/eval/README.md#the-records)). Reversal cost: the target changes, and calibration runs again. Gap A10 records the plan's wording.
@@ -464,6 +465,7 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 17. **The tokens of a run are the sum of the per-call totals.** Options: the sum of the total tokens of each call, or the largest total that the 3.x ATLAS arm reads (atlas_arm.py, lines 54 and 55). The 3.x baseline arm already reads one total for each reply (baseline_arm.py, line 86). The token limit bounds the tokens that a run uses, so the run total must add each call's tokens. The choice is the sum. Reversal cost: the token count of both arms changes, and every record's total changes. Gap A8 asks how the endpoint reports totals.
 18. **A run ends after the final reply of its last message, or at a limit.** Options: stop after a reply with no tool call that follows the last message, or add a done tool that the model must call. The choice is the first option, because a done tool would change the client. The plan allows only three client differences between the arms (7.3, lines 33 and 38). The 3.x arms end a run on a done call or a done event (baseline_arm.py, lines 72 and 73; atlas_arm.py, line 52). Reversal cost: the end rule of both arms and the records of their runs change. Gap A7 records that the plan gives no end signal.
 19. **At least one message is unrelated.** Options: exactly one, or at least one (7.5, line 88). The choice is at least one, because Part 7 sets that rule. An earlier draft of this rule said exactly one. The field `unrelated_messages` is a list, so it holds any number of unrelated messages. Reversal cost: the form and the check of session scripts change. Gap A13 records the conflict.
+20. **An unverified calibration run counts as not delivered.** Options: remove the task from the pool, run it again until it is valid, or count the run as not delivered. The choice is to count it as not delivered, and the task stays a candidate. A removal selects tasks by single results, and a free repeat gives some tasks more tries than others. A run is repeated one time only for a fault outside the client and the model: a stopped booking, a stopped engine, a Docker fault or a broken grader. Reversal cost: the counts of the calibration and the two groups change, but no run is made again.
 
 ## 11. Known gaps
 
@@ -485,7 +487,7 @@ Section 8.9 of the plan sets how each open point is decided (8.9, lines 503 to 5
 - **A14, limit values.** The plan gives no number for a call or token limit (7.3, line 43). This guide sets no number. Each author records the limits and the rule that gives them.
 - **A15, eligible.** The plan keeps a two-failure task in the main set when it "meets the task specification" (7.4, line 61). This guide applies that test. The plan gives no other test.
 - **A16, a task with no stratum.** Some tasks fit no stratum. Decision 5 rejects them. For example, a task with fewer than 8,192 tokens and two obligations.
-- **A17, quick.** The plan says "in a short time" (7.4, line 60) and gives no number. Decision 3 uses a quarter of each limit.
+- **A17, quick.** The plan says "in a short time" (7.4, line 60) and gives no number. Decision 3 ranks the tasks by the share of their limits that they used, and the spare places of each size group give the number.
 - **A18, time limits.** The plan says the held-out suite of today has a time limit in place of the call and token limits (7.4, line 49). Its block 2 has 24 held-out tasks (7.4, line 54). The plan also gives each run no time limit (7.3, line 43). This guide gives block 2 no status.
 - **A19, relay in the Phase 0 arms.** For the proof run, arm A connects the client directly to the engine (Part 7, section 7.3, line 33).
   In Phase 0 arm A, the relay sits between them and counts the calls it sends to the engine.
@@ -549,9 +551,9 @@ This list records gaps in the 3.x harness. The Phase 0 updates below name the ch
 
 ### Group C: outside this item, or waiting for data
 
-- **C1, candidate counts.** The plan gives no count of candidate tasks by stratum, and no size for the regression group (7.4). Roadmap row 1.12 gives about 200 candidate tasks.
+- **C1, candidate counts.** The plan gives no count of candidate tasks by stratum, and no size for the regression group (7.4). Roadmap row 1.12 gives about 200 candidate tasks. The [candidate pool](../reports/confirmation-split.md#selection) has 200 tasks and 160 places in the main set, so the regression group has at most 40 tasks (decision 3).
 - **C2, development counts.** Roadmap row 0.2 gives 24 development tasks and names three strata. It gives no count for each stratum.
 - **C3, arm C.** Gate G0 names arm C (8.2, line 82). Section 7.3 does not name it. 7.3, line 43 says each run has the same limit. This guide applies that rule to arm C as well.
 - **C4, public task set.** The plan mentions one public task set, and does not name it (7.4, line 55).
   The [claim test of the turn verifier](../reports/4.0/verifier-claim-test.md) uses the public exercises of exercism/python and exercism/go, so the public set of Phase 4 must be a different one.
-- **C5, results.** No calibration results exist yet. Each candidate task waits for its bare-arm runs.
+- **C5, results.** The calibration is [registered](../reports/confirmation-split.md#registration-of-the-calibration). No calibration results exist yet.
