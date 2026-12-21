@@ -110,7 +110,8 @@ The model usually repaired the command itself: each run had a meaningful result 
 - The bare arm delivered 22 of 48 runs ([calibration](development-split-v4-calibration.md#delivery)). So 26 runs were not delivered, and at most 4 of them can have a failed check.
   At least 22 failed runs show the endpoint no failed test. More repair stages cannot reach these runs. A better test can.
 - The model already starts tests. By the second look, 75 of 88 claims follow a collected test, but only 48 follow a meaningful one.
-  The other 27 claims follow a test of the old behaviour. The request in the block therefore asks for a test of the current request, not for "a test".
+  Of the other 27 claims, 26 follow only a test of the old behaviour (class C1), and 1 follows only a changed starting test that does not check the request (class C3b).
+  The request in the block therefore asks for a test of the current request, not for "a test".
 - The published 5.0 % (60 of 1,212 work requests) is the wrong measure for this chain. One run has about 25 work requests, and one good test for each claim is enough.
 - The work state must not say that no test ran when the rule only missed it. By the frozen rule, 6 of 90 turns get this wrong statement.
   So the chain removes the variables first, and the block says "recognized".
@@ -124,7 +125,7 @@ The evidence chain has five parts. Each one uses facts that the client already s
 | Part | In or out | Reason |
 | --- | --- | --- |
 | Work state block | In | The model gets the facts of its own turn in one place (Part 3a, 3a.5). |
-| Request for a relevant test | In | 27 of 88 claims follow a test of the old behaviour only, and 13 follow no collected test. |
+| Request for a relevant test | In | By the second look, 26 of 88 claims follow only a test of the old behaviour, and 13 follow no collected test. |
 | Checked fact of the chain | In | It is the only input of the repair. The registered rule finds almost no failure. |
 | Repair by PR-CoT and Refinement | In | It uses the real error of the client (Part 4, 4.3). |
 | Completion note | In | The user sees if a test ran after the last change (Part 3, 3.11). |
