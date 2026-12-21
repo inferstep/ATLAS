@@ -1,0 +1,597 @@
+{
+ "rounds": 4000,
+ "seed": 1389,
+ "rows": [
+  {
+   "group": "24 first tasks",
+   "population": "all decided requests",
+   "contrast": "C against D",
+   "tasks": 16,
+   "requests": 116,
+   "level": "1/10",
+   "-10 pp": {
+    "gain": 0.0005,
+    "harm": 0.62425,
+    "discordant": 0.22
+   },
+   "+0 pp": {
+    "gain": 0.058,
+    "harm": 0.0655,
+    "discordant": 0.153
+   },
+   "+5 pp": {
+    "gain": 0.32675,
+    "harm": 0.00925,
+    "discordant": 0.18
+   },
+   "+10 pp": {
+    "gain": 0.61,
+    "harm": 0.00075,
+    "discordant": 0.206
+   },
+   "+15 pp": {
+    "gain": 0.8145,
+    "harm": 0.00025,
+    "discordant": 0.233
+   },
+   "+20 pp": {
+    "gain": 0.925,
+    "harm": 0.0,
+    "discordant": 0.26
+   },
+   "smallest gain": 0.1455078125,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 first tasks",
+   "population": "all decided requests",
+   "contrast": "cell against its D",
+   "tasks": 16,
+   "requests": 116,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.2555,
+    "discordant": 0.22
+   },
+   "+0 pp": {
+    "gain": 0.002,
+    "harm": 0.0035,
+    "discordant": 0.153
+   },
+   "+5 pp": {
+    "gain": 0.05475,
+    "harm": 0.0,
+    "discordant": 0.18
+   },
+   "+10 pp": {
+    "gain": 0.1905,
+    "harm": 0.0,
+    "discordant": 0.206
+   },
+   "+15 pp": {
+    "gain": 0.38175,
+    "harm": 0.0,
+    "discordant": 0.233
+   },
+   "+20 pp": {
+    "gain": 0.574,
+    "harm": 0.0,
+    "discordant": 0.26
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 first tasks",
+   "population": "all decided requests",
+   "contrast": "main effect",
+   "tasks": 16,
+   "requests": 116,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.43375,
+    "discordant": 0.359
+   },
+   "+0 pp": {
+    "gain": 0.006,
+    "harm": 0.00325,
+    "discordant": 0.24
+   },
+   "+5 pp": {
+    "gain": 0.1295,
+    "harm": 0.00025,
+    "discordant": 0.287
+   },
+   "+10 pp": {
+    "gain": 0.37175,
+    "harm": 0.0,
+    "discordant": 0.328
+   },
+   "+15 pp": {
+    "gain": 0.609,
+    "harm": 0.0,
+    "discordant": 0.365
+   },
+   "+20 pp": {
+    "gain": 0.78225,
+    "harm": 0.0,
+    "discordant": 0.396
+   },
+   "smallest gain": 0.2080078125,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 first tasks",
+   "population": "all decided requests",
+   "contrast": "interaction",
+   "tasks": 16,
+   "requests": 116,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.00025,
+    "harm": 0.16875,
+    "discordant": 0.304
+   },
+   "+0 pp": {
+    "gain": 0.00575,
+    "harm": 0.00525,
+    "discordant": 0.24
+   },
+   "+5 pp": {
+    "gain": 0.0495,
+    "harm": 0.0005,
+    "discordant": 0.264
+   },
+   "+10 pp": {
+    "gain": 0.14225,
+    "harm": 0.0,
+    "discordant": 0.289
+   },
+   "+15 pp": {
+    "gain": 0.2685,
+    "harm": 0.0,
+    "discordant": 0.314
+   },
+   "+20 pp": {
+    "gain": 0.416,
+    "harm": 0.0,
+    "discordant": 0.339
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 first tasks",
+   "population": "clean pairs",
+   "contrast": "visible against hidden",
+   "tasks": 1,
+   "requests": 2,
+   "level": "1/50",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.217
+   },
+   "+0 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.15
+   },
+   "+5 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.174
+   },
+   "+10 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.202
+   },
+   "+15 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.23
+   },
+   "+20 pp": {
+    "gain": 0.0,
+    "harm": 0.0,
+    "discordant": 0.257
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "12 new tasks",
+   "population": "all decided requests",
+   "contrast": "C against D",
+   "tasks": 12,
+   "requests": 30,
+   "level": "1/10",
+   "-10 pp": {
+    "gain": 0.0025,
+    "harm": 0.27875,
+    "discordant": 0.218
+   },
+   "+0 pp": {
+    "gain": 0.0275,
+    "harm": 0.02175,
+    "discordant": 0.152
+   },
+   "+5 pp": {
+    "gain": 0.114,
+    "harm": 0.005,
+    "discordant": 0.178
+   },
+   "+10 pp": {
+    "gain": 0.269,
+    "harm": 0.00125,
+    "discordant": 0.205
+   },
+   "+15 pp": {
+    "gain": 0.44875,
+    "harm": 0.0,
+    "discordant": 0.231
+   },
+   "+20 pp": {
+    "gain": 0.632,
+    "harm": 0.0,
+    "discordant": 0.258
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "12 new tasks",
+   "population": "all decided requests",
+   "contrast": "cell against its D",
+   "tasks": 12,
+   "requests": 30,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.014,
+    "discordant": 0.218
+   },
+   "+0 pp": {
+    "gain": 0.00025,
+    "harm": 0.0,
+    "discordant": 0.152
+   },
+   "+5 pp": {
+    "gain": 0.00225,
+    "harm": 0.0,
+    "discordant": 0.178
+   },
+   "+10 pp": {
+    "gain": 0.0135,
+    "harm": 0.0,
+    "discordant": 0.205
+   },
+   "+15 pp": {
+    "gain": 0.041,
+    "harm": 0.0,
+    "discordant": 0.231
+   },
+   "+20 pp": {
+    "gain": 0.09475,
+    "harm": 0.0,
+    "discordant": 0.258
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "12 new tasks",
+   "population": "all decided requests",
+   "contrast": "main effect",
+   "tasks": 12,
+   "requests": 30,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.0875,
+    "discordant": 0.361
+   },
+   "+0 pp": {
+    "gain": 0.00025,
+    "harm": 0.00025,
+    "discordant": 0.243
+   },
+   "+5 pp": {
+    "gain": 0.01175,
+    "harm": 0.0,
+    "discordant": 0.288
+   },
+   "+10 pp": {
+    "gain": 0.0675,
+    "harm": 0.0,
+    "discordant": 0.33
+   },
+   "+15 pp": {
+    "gain": 0.156,
+    "harm": 0.0,
+    "discordant": 0.366
+   },
+   "+20 pp": {
+    "gain": 0.28025,
+    "harm": 0.0,
+    "discordant": 0.397
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "12 new tasks",
+   "population": "all decided requests",
+   "contrast": "interaction",
+   "tasks": 12,
+   "requests": 30,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.02475,
+    "discordant": 0.309
+   },
+   "+0 pp": {
+    "gain": 0.0,
+    "harm": 0.0015,
+    "discordant": 0.245
+   },
+   "+5 pp": {
+    "gain": 0.004,
+    "harm": 0.0005,
+    "discordant": 0.269
+   },
+   "+10 pp": {
+    "gain": 0.01725,
+    "harm": 0.0,
+    "discordant": 0.293
+   },
+   "+15 pp": {
+    "gain": 0.039,
+    "harm": 0.0,
+    "discordant": 0.317
+   },
+   "+20 pp": {
+    "gain": 0.07775,
+    "harm": 0.0,
+    "discordant": 0.342
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "12 new tasks",
+   "population": "clean pairs",
+   "contrast": "visible against hidden",
+   "tasks": 0,
+   "requests": 0,
+   "level": "1/50",
+   "decision": "unavailable"
+  },
+  {
+   "group": "24 v4 tasks",
+   "population": "all decided requests",
+   "contrast": "C against D",
+   "tasks": 24,
+   "requests": 48,
+   "level": "1/10",
+   "-10 pp": {
+    "gain": 0.00025,
+    "harm": 0.45425,
+    "discordant": 0.219
+   },
+   "+0 pp": {
+    "gain": 0.0395,
+    "harm": 0.04225,
+    "discordant": 0.153
+   },
+   "+5 pp": {
+    "gain": 0.18775,
+    "harm": 0.007,
+    "discordant": 0.18
+   },
+   "+10 pp": {
+    "gain": 0.465,
+    "harm": 0.001,
+    "discordant": 0.206
+   },
+   "+15 pp": {
+    "gain": 0.7295,
+    "harm": 0.0,
+    "discordant": 0.232
+   },
+   "+20 pp": {
+    "gain": 0.899,
+    "harm": 0.0,
+    "discordant": 0.259
+   },
+   "smallest gain": 0.1669921875,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 v4 tasks",
+   "population": "all decided requests",
+   "contrast": "cell against its D",
+   "tasks": 24,
+   "requests": 48,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.11675,
+    "discordant": 0.219
+   },
+   "+0 pp": {
+    "gain": 0.00125,
+    "harm": 0.0025,
+    "discordant": 0.153
+   },
+   "+5 pp": {
+    "gain": 0.02075,
+    "harm": 0.00025,
+    "discordant": 0.18
+   },
+   "+10 pp": {
+    "gain": 0.10275,
+    "harm": 0.0,
+    "discordant": 0.206
+   },
+   "+15 pp": {
+    "gain": 0.30475,
+    "harm": 0.0,
+    "discordant": 0.232
+   },
+   "+20 pp": {
+    "gain": 0.5545,
+    "harm": 0.0,
+    "discordant": 0.259
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 v4 tasks",
+   "population": "all decided requests",
+   "contrast": "main effect",
+   "tasks": 24,
+   "requests": 48,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.0,
+    "harm": 0.31075,
+    "discordant": 0.357
+   },
+   "+0 pp": {
+    "gain": 0.0045,
+    "harm": 0.00425,
+    "discordant": 0.24
+   },
+   "+5 pp": {
+    "gain": 0.07525,
+    "harm": 0.00025,
+    "discordant": 0.287
+   },
+   "+10 pp": {
+    "gain": 0.301,
+    "harm": 0.0,
+    "discordant": 0.329
+   },
+   "+15 pp": {
+    "gain": 0.604,
+    "harm": 0.0,
+    "discordant": 0.366
+   },
+   "+20 pp": {
+    "gain": 0.8455,
+    "harm": 0.0,
+    "discordant": 0.396
+   },
+   "smallest gain": 0.1884765625,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 v4 tasks",
+   "population": "all decided requests",
+   "contrast": "interaction",
+   "tasks": 24,
+   "requests": 48,
+   "level": "1/70",
+   "-10 pp": {
+    "gain": 0.00025,
+    "harm": 0.0945,
+    "discordant": 0.305
+   },
+   "+0 pp": {
+    "gain": 0.006,
+    "harm": 0.00575,
+    "discordant": 0.241
+   },
+   "+5 pp": {
+    "gain": 0.0275,
+    "harm": 0.002,
+    "discordant": 0.266
+   },
+   "+10 pp": {
+    "gain": 0.08125,
+    "harm": 0.00025,
+    "discordant": 0.291
+   },
+   "+15 pp": {
+    "gain": 0.18775,
+    "harm": 0.0,
+    "discordant": 0.315
+   },
+   "+20 pp": {
+    "gain": 0.339,
+    "harm": 0.0,
+    "discordant": 0.34
+   },
+   "smallest gain": null,
+   "decision": "descriptive only"
+  },
+  {
+   "group": "24 v4 tasks",
+   "population": "clean pairs",
+   "contrast": "visible against hidden",
+   "tasks": 0,
+   "requests": 0,
+   "level": "1/50",
+   "decision": "unavailable"
+  }
+ ],
+ "sensitivity": [
+  {
+   "group": "24 first tasks",
+   "assumption": "all tasks between",
+   "gain": 0.497
+  },
+  {
+   "group": "24 first tasks",
+   "assumption": "the mechanism acts in each request",
+   "gain": 0.5535
+  },
+  {
+   "group": "24 first tasks",
+   "assumption": "one request for each task",
+   "gain": 0.12625
+  },
+  {
+   "group": "12 new tasks",
+   "assumption": "all tasks between",
+   "gain": 0.26425
+  },
+  {
+   "group": "12 new tasks",
+   "assumption": "the mechanism acts in each request",
+   "gain": 0.26
+  },
+  {
+   "group": "12 new tasks",
+   "assumption": "one request for each task",
+   "gain": 0.05875
+  },
+  {
+   "group": "24 v4 tasks",
+   "assumption": "all tasks between",
+   "gain": 0.36725
+  },
+  {
+   "group": "24 v4 tasks",
+   "assumption": "the mechanism acts in each request",
+   "gain": 0.40925
+  },
+  {
+   "group": "24 v4 tasks",
+   "assumption": "one request for each task",
+   "gain": 0.23125
+  },
+  {
+   "group": "image 7, first and new tasks together",
+   "assumption": "pooled, descriptive only",
+   "gain": 0.73475
+  }
+ ],
+ "a comparison decides": false
+}
