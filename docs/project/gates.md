@@ -1149,6 +1149,10 @@ the npm registry. Each run records the release that it installed.
   tool names with `tests/conformance/opencode/smoke-profile.json`. Only the
   text of the system message after its first paragraph is not compared: it
   holds the date and the folder of the run.
+- The client keeps its default permissions, so its request lists every tool.
+  The engine asks only for the read tool.
+  `tests/conformance/opencode/smoke-profile.json` maps each tool of the pinned
+  release to its class.
 - A difference opens one issue that names the release and the expected and
   observed tool names. Each 401 reply to the client opens its own issue,
   under #212. An open issue with the same title is not opened again.

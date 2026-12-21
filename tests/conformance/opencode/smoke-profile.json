@@ -1,6 +1,17 @@
 {
   "tools": {
+    "edit": "edit",
+    "execute": "other",
+    "experimental_image_generate": "other",
+    "glob": "search",
+    "grep": "search",
+    "question": "other",
     "read": "read",
-    "skill": "other"
+    "shell": "shell",
+    "skill": "other",
+    "subagent": "other",
+    "webfetch": "other",
+    "websearch": "other",
+    "write": "write"
   }
 }
