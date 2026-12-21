@@ -300,6 +300,44 @@ Each other text is only the result, or a message of the test program about a lim
 
 The [second count of the Level 1 findings](4.0/level-1-findings-reproduction.md) tells which results of the investigation a later item can use.
 
+## Twenty-four new tasks for split v4
+
+On 2026-12-21, 24 new tasks joined the 36 tasks of `phase0-development-split-v3`. Each new task starts with a test that fails on the untouched starting workspace.
+[Registration of calibration for development split v4](4.0/development-split-v4-calibration.md) gives the rules, the controls and the full result.
+The 36 earlier tasks did not change, and the tags v1, v2 and v3 did not move.
+
+The new tasks have 9 medium and 15 long tasks, and no short task. They cover five forms:
+
+| Task form | Medium | Long | Total |
+| --- | ---: | ---: | ---: |
+| Debugging of a defect | 3 | 2 | 5 |
+| Change in several files | 2 | 3 | 5 |
+| Incomplete implementation to finish | 2 | 2 | 4 |
+| Regression prevention while new work is added | 2 | 2 | 4 |
+| Session script of 4 or 5 messages | 0 | 6 | 6 |
+| **Total** | **9** | **15** | **24** |
+
+| Input | Identifier |
+| --- | --- |
+| Private tag | `phase0-development-split-v4` |
+| Private commit | `c2df0bdff106745223c5bd7aebc41f9c524dce22` |
+| Suite SHA-256, 60 tasks | `20a4ab57ddb9f518786761fe58864b2b909ec0f6758d4fc1ea31e65a4d1dfcbc` |
+| Evaluation harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca` |
+
+The bare OpenCode client ran each new task with seeds 1 and 2, in client image 17. It delivered 22 of 48 runs (45.8 %). The target was 10 through 28 deliveries.
+No new task was a quick pass, and each run was valid. The median run took 3.87 minutes.
+
+| New tasks | Runs | Valid | Delivered | Share of valid runs |
+| --- | ---: | ---: | ---: | ---: |
+| Medium (9 tasks) | 18 | 18 | 13 | 72.2 % |
+| Long (15 tasks) | 30 | 30 | 9 | 30.0 % |
+| **All (24 tasks)** | **48** | **48** | **22** | **45.8 %** |
+
+The first revision round changed the prompts of the five debugging tasks and replaced four tasks.
+The second revision round added a log of data corrections to the 15 tasks of the three forms with the most deliveries, and one more obligation to four long tasks.
+The registration page gives the reasons.
+The bookings took 24,078 seconds, or 6.6883 GPU hours, of the cap of 12 GPU hours. The total under [Resource use](#resource-use) does not include these bookings.
+
 ## Scope
 
 Calibration covers one bare client, one model, two seeds, and the development split.

@@ -162,4 +162,186 @@ After calibration finishes and freezes `phase0-development-split-v4`, Part 2 pub
 
 ## Calibration result
 
-*Pending Part 2 execution after this registration merges to `dev`.*
+The calibration ran on 2026-12-21 on the home RTX 5060 Ti of the development server, with the fixed settings above.
+No machine was rented, so the [rented-card rule](#rented-card-rule) did not apply. The rental cost is 0 US dollars.
+The frozen set meets each [selection rule](#selection-replacement-and-compute-cap-rules) after two revision rounds.
+
+### Frozen tag
+
+| Input | Value |
+| --- | --- |
+| Private tag | `phase0-development-split-v4` |
+| Private commit | `c2df0bdff106745223c5bd7aebc41f9c524dce22` |
+| `suite.json` SHA-256 (60 tasks) | `20a4ab57ddb9f518786761fe58864b2b909ec0f6758d4fc1ea31e65a4d1dfcbc` |
+| SHA-256 of the private record manifest | `84e753241899201d9f45482810f1f145a4370d93991ae1cb2a9c3fbf2c01421a` |
+| Harness commit | `1baaa20763f8e8b30ca40f94c28f907e6f3a81ca`, with no local change |
+
+- `git diff phase0-development-split-v3..phase0-development-split-v4` shows 0 changed lines in the folders of the 36 `v3` tasks.
+- The tags `phase0-development-split-v1`, `phase0-development-split-v2` and `phase0-development-split-v3` did not move.
+- The offline controls ran again on the frozen commit, with the result below.
+
+| Offline control | Scope | Required result | Observed |
+| --- | ---: | --- | ---: |
+| `driver.py check` reference solution | 60 tasks | `PASS` | 60 / 60 |
+| `driver.py check` wrong answer | 60 tasks | `FAIL` | 60 / 60 |
+| `driver.py check` untouched `seed/` | 60 tasks | `FAIL` | 60 / 60 |
+| Numeric comparison, three controls | 24 new tasks | As in the table of the candidate controls | 24 / 24 |
+| Starting test on untouched `seed/`, client image 17 | 24 new tasks | Exit status 1 | 24 / 24 |
+| Starting test on `controls/pass/`, client image 17 | 24 new tasks | Exit status 0 | 24 / 24 |
+| Regression tests alone on untouched `seed/` and on `controls/fail/` | 4 regression tasks | Exit status 0, then 1 | 4 / 4 |
+
+### Blinding attestation
+
+- The sessions of this item read no hidden-check text field: `check_reason`, `grade_reason` or `grade_output` of a run, or `reason` or `output` of a request state.
+  Their scripts printed run records only through a list of allowed fields.
+- A search of the three session transcripts of this item found no printed value of these fields.
+- The replacement and the two revisions used only the validity, the delivery, the generated tokens and the calls of each run.
+  For the runs that were not valid, the session also read the client logs and the request rows.
+- No session of this item fetched, listed, checked out or read `confirmation-split` or `confirmation-candidates-v1`.
+  The private clones of this item hold only the `dev-split` branch, local work branches on it, and the `v3`, `v4` candidate and `v4` tags.
+
+### Delivery
+
+The bare arm delivered 22 of 48 runs (45.8 %). The target was 10 through 28 deliveries.
+
+| New tasks | Runs | Valid | Delivered | Share of valid runs |
+| --- | ---: | ---: | ---: | ---: |
+| Medium (9 tasks) | 18 | 18 | 13 | 72.2 % |
+| Long (15 tasks) | 30 | 30 | 9 | 30.0 % |
+| **All (24 tasks)** | **48** | **48** | **22** | **45.8 %** |
+
+| Task form | Runs | Valid | Delivered | Share of valid runs |
+| --- | ---: | ---: | ---: | ---: |
+| Debugging of a defect | 10 | 10 | 6 | 60.0 % |
+| Change in several files | 10 | 10 | 6 | 60.0 % |
+| Incomplete implementation to finish | 8 | 8 | 3 | 37.5 % |
+| Regression prevention while new work is added | 8 | 8 | 7 | 87.5 % |
+| Session script of 4 or 5 messages | 12 | 12 | 0 | 0.0 % |
+
+- Quick passes: 0. Broken checks (`INDETERMINATE`): 0. Valid runs: 48 of 48.
+- The median run took 3.87 minutes.
+- No task was selected, changed or replaced because of its number of failed client checks.
+
+### Revision rounds
+
+The first round ran the 48 runs of the 24 candidates. 42 runs were valid, and 27 were delivered.
+
+- One debugging task was a quick pass.
+- Six runs of four tasks ended with `infra_error`. In each, the client ended with exit status 1 while it compacted the conversation.
+  Before each failure, the model had read back its own result file of 18 to 167 KB. The reference result files have 352 to 529 bytes.
+  The private note gives a hypothesis for the large files. This item did not test it.
+
+The first revision round followed:
+
+1. **Debugging group.** The quick pass was in the debugging group. So the prompts of all five debugging tasks changed in the same way: each prompt now tells two of the three symptoms.
+   The starting code, the starting tests, the documents and the hidden checks did not change.
+2. **Replacement of the four tasks with an `infra_error`.** A seed of an unchanged task does not run again, so these four tasks could not enter the set.
+   Four new tasks of the same stratum and form replaced them: one medium incomplete implementation, one medium regression task and two long regression tasks.
+3. **Kept runs.** The 15 other new tasks did not change. Their 30 runs of the first round stay in the result.
+
+The second round ran the 9 changed or replacement tasks with seeds 1 and 2 (18 runs). All 18 runs were valid, and 16 were delivered.
+With the 30 kept runs, 35 of 48 runs were delivered. This is above the target of 28.
+Three long tasks were quick passes: one debugging task and two regression tasks.
+
+The second revision round followed. The rules permit no third.
+
+1. **Group rule.** The change applies to each task form whose delivery was above 60 %, the top of the target:
+   debugging (8 of 10), regression (7 of 8) and session script (11 of 12). These forms have 15 tasks.
+   The forms "several files" (6 of 10) and "incomplete implementation" (3 of 8) did not change. Their 18 runs stay, with 9 deliveries.
+2. **Correction log.** Each of the 15 tasks got a log of corrections to its data table, and its document got a section with the rule of the log.
+   About 6 % of the rows have a wrong first value and a correction. For about a third of these, an earlier wrong correction comes first.
+   About 3 % more rows are new rows that a correction removes. After all corrections, the rows are the rows of the earlier version.
+   So no expected result changed. The task generator asserts this for each task.
+3. **One more obligation in the long tasks of the forms with a quick pass.** Each long debugging task got one more defect that the prompt does not name.
+   Each long regression task got one more new function that the prompt names, and one more field in the result file.
+   These are 4 tasks, with their own hidden checks.
+4. **Unchanged parts.** The 36 `v3` tasks and the 9 tasks of the two other forms kept every byte.
+
+The third round ran the 15 changed tasks with seeds 1 and 2 (30 runs). All 30 runs were valid, and 13 were delivered. With the 18 kept runs, 22 of 48 runs were delivered, and no task was a quick pass.
+No session script delivered in the third round. The rules select on the delivery of the whole set, so no task changed for this.
+
+### GPU hours
+
+| Booking | Purpose | Seconds | GPU hours |
+| --- | --- | ---: | ---: |
+| `gpu-YP8UFX` | Smoke check, seed 99 on 3 tasks | 977 | 0.2714 |
+| `gpu-4WQP9P` | First round; a wrong path stopped it before the first run | 13 | 0.0036 |
+| `gpu-HN8HJ7` | First round | 6,027 | 1.6742 |
+| `gpu-9V89FS` | First round | 5,070 | 1.4083 |
+| `gpu-XCGEEB` | Second round | 3,245 | 0.9014 |
+| `gpu-2GAR53` | Third round, 22 runs; it stopped before its reserve | 6,170 | 1.7139 |
+| `gpu-MD7ZZU` | Third round, the last 8 runs | 2,576 | 0.7156 |
+| **Total** | | **24,078** | **6.6883** |
+
+The cap was 12 GPU hours. The token counts of the changed tasks ran on the processor of the development server, with no booking.
+
+### Client-evidence coverage
+
+Both tables count client image 17 only. No run of client image 7 is in them.
+
+**1. Suite-level coverage of the 60 tasks.** A starting test is `C1` when it passes on the untouched `seed/`.
+It is `C2` when it fails on the untouched `seed/` and passes on the reference solution.
+
+| Group | Tasks | No starting test | `C1` at message 1 | `C2` at message 1 |
+| --- | ---: | ---: | ---: | ---: |
+| `24 first` | 24 | 24 | 0 | 0 |
+| `12 v3` | 12 | 0 | 6 | 6 |
+| `24 v4` | 24 | 0 | 0 | 24 |
+| **All** | **60** | **24** | **6** | **30** |
+
+| Stratum | Tasks | No starting test | `C1` at message 1 | `C2` at message 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 8 | 8 | 0 | 0 |
+| Medium | 21 | 8 | 3 | 10 |
+| Long | 31 | 8 | 3 | 20 |
+
+| Task form | Tasks | No starting test | `C1` at message 1 | `C2` at message 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Single request with no form label (`24 first` and `12 v3`) | 24 | 20 | 3 | 1 |
+| Session script | 18 | 4 | 3 | 11 |
+| Debugging of a defect | 5 | 0 | 0 | 5 |
+| Change in several files | 5 | 0 | 0 | 5 |
+| Incomplete implementation to finish | 4 | 0 | 0 | 4 |
+| Regression prevention while new work is added | 4 | 0 | 0 | 4 |
+
+The session scripts have this starting-test coverage by message.
+For `M > 1`, a starting test of class `C1` exists, but no starting test checks the behaviour that the message asks for.
+
+| Group | Session scripts | Messages `M = 1` | `C2` at `M = 1` | Messages `M > 1` | `C2` at `M > 1` | `C1` at `M > 1` | No starting test at `M > 1` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `24 first` | 4 | 4 | 0 | 8 | 0 | 0 | 8 |
+| `12 v3` | 8 | 8 | 5 | 19 | 0 | 19 | 0 |
+| `24 v4` | 6 | 6 | 6 | 21 | 0 | 21 | 0 |
+| **All** | **18** | **18** | **11** | **48** | **0** | **40** | **8** |
+
+**2. Run-level coverage of the 48 calibrated bare runs.**
+A work request carries a client test result when the result of a shell call that runs a test command first arrives in its messages.
+The command rules are Rule T main and Rule T wide of the [reconciliation page](client-test-evidence-reconciliation.md#definitions).
+Unlike Stream B of that page, a result with a non-zero exit status also counts, because the registration counts passing and failing results.
+The blind classifier of that page gives the class. A meaningful result has class `C2`, `C3a` or `C4`. `C1` results are counted apart.
+Failed client checks follow definition D3 of [Client evidence in the runs of the selected model file](client-evidence-count.md#definitions).
+The replay used `FailedChecks` of the endpoint verifier at ATLAS commit `c00ec02f`, with the compaction client rows.
+
+| Count | Value |
+| --- | ---: |
+| Work requests | 1,212 |
+| Work requests with a client test result, Rule T main | 142 |
+| Work requests with a client test result, Rule T wide | 143 |
+| Work requests with a meaningful client test result (`C2`, `C3a` or `C4`) | 60 (5.0 % of all work requests) |
+| Work requests with a `C1` client test result (not pooled with the line above) | 28 |
+| Failed client checks (D3) | 1 |
+| Runs with at least 1 failed client check | 1 |
+| Distinct tasks with at least 1 failed client check | 1 |
+| Undelivered runs with a failed client check that was not repaired | 0 |
+
+Observations:
+
+- 60 of 1,212 work requests (5.0 %) carry a meaningful client test result: 55 of class `C2`, 4 of class `C3a` and 1 of class `C4`.
+- 54 of the 143 test results under Rule T wide collected no test (class `C6`). 1 result has class `C3b`.
+- The replay found 1 failed client check, in 1 run of 1 task. Under D3 it was repaired later in the same run. That run was not delivered.
+- So 0 of the 48 runs are undelivered runs with a failed client check that was not repaired.
+  In these runs, a mechanism that acts only on a failed client check that was not repaired has no run to change.
+  This is a count on 48 runs, and not a measurement of such a mechanism.
+
+The coverage script and the replay test passed their self-checks on synthetic transcripts.
+The private manifest records the SHA-256 of each script and of each output.
