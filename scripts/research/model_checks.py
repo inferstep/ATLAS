@@ -50,6 +50,8 @@ BOOTSTRAP_DRAWS = 10_000
 RANK_LOW = 249   # 250th of 10,000 sorted draws (1-indexed)
 RANK_HIGH = 9749  # 9,750th of 10,000 sorted draws (1-indexed)
 COST_FLAG_RATIO = 0.05
+LIVE_TASK_COUNT = 24
+LIVE_SEEDS = [77, 78, 79]
 
 DEFAULT_SUITE_SHA256 = "e2efcf62879ab99fdb5f7df8776779189a3daa6e5d610713c68432e2a26bedde"
 DEFAULT_CLIENT_IMAGE = "sha256:4e3d993fe638d44b4413af282790ef0bf21b193e5e52827dfceb5847667a6b0d"
@@ -540,9 +542,9 @@ def format_precision_report(result: dict) -> str:
     return "\n".join(lines)
 
 
-def _check_live_row_consistency(row: dict, records: list[dict], expected_tasks: set[str] | None, seeds: set[int]) -> None:
+def _check_live_row_consistency(row: dict, records: list[dict], expected_tasks: set[str], seeds: set[int]) -> None:
     """Validate task, seed, limits, grading consistency and non-overlapping GPU time for one live run."""
-    if expected_tasks is not None and row["task"] not in expected_tasks:
+    if row["task"] not in expected_tasks:
         raise InputError("live row names an unregistered task")
     if row["seed"] not in seeds:
         raise InputError("live row names an unregistered seed")
@@ -576,14 +578,23 @@ def _reply_call_details(rec: dict) -> tuple[bool, int, float, float, int]:
 
 
 def _extract_call_timings(records: list[dict]) -> dict[str, float | int]:
-    """Extract prompt, cached, generated tokens, cut work calls and engine timings from request records."""
+    """Extract reported token usage, cut work calls and engine timings from request records.
+
+    A call that the engine refused (for example HTTP 400 over the slot size) reports no usage.
+    Its tokens are left out of the token totals, and "usage_calls" gives the denominator.
+    """
     model_calls = [rec for rec in records if "call" in rec]
+    with_usage = [
+        rec for rec in model_calls
+        if rec.get("prompt_tokens") is not None and rec.get("completion_tokens") is not None
+    ]
     details = [_reply_call_details(rec) for rec in model_calls]
     return {
-        "prompt_tokens": sum(rec.get("prompt_tokens") or 0 for rec in model_calls),
+        "prompt_tokens": sum(rec["prompt_tokens"] for rec in with_usage),
         "cached_tokens": sum(d[1] for d in details),
-        "generated_tokens": sum(rec.get("completion_tokens") or 0 for rec in model_calls),
+        "generated_tokens": sum(rec["completion_tokens"] for rec in with_usage),
         "calls": len(model_calls),
+        "usage_calls": len(with_usage),
         "side_calls": sum(rec.get("kind") == "side" for rec in model_calls),
         "cut_work_calls": sum(d[0] for d in details),
         "prompt_ms": sum(d[2] for d in details),
@@ -595,7 +606,7 @@ def _extract_call_timings(records: list[dict]) -> dict[str, float | int]:
 def load_live_model(
     folder: Path,
     reference: dict,
-    expected_tasks: set[str] | None,
+    expected_tasks: set[str],
     seeds: list[int],
 ) -> dict[tuple[str, int], dict]:
     """Load and validate all arm A rows and request records for one model folder."""
@@ -616,6 +627,9 @@ def load_live_model(
             "row": row,
             "delivered": delivered(row),
             "unverified": row["status"] != "ok" or row["grade"] == "unverified",
+            # A client exit at a budget stop is a correct stop of the harness, not an unverified run.
+            "exit_at_token_limit": row["status"] == "ok" and row["stop"] == "token_limit"
+            and any(code != 0 for code in row.get("client_exits") or []),
             "stratum": row["stratum"],
             "session_script": row["messages"] > 1,
             "wall_s": float(row["wall_s"]),
@@ -654,10 +668,12 @@ def summarize_live_model(runs: dict[tuple[str, int], dict]) -> dict:
     items = list(runs.values())
     deliveries = sum(item["delivered"] for item in items)
     unverified = sum(item["unverified"] for item in items)
+    exits_at_token_limit = sum(item["exit_at_token_limit"] for item in items)
     prompt_tokens = sum(item["prompt_tokens"] for item in items)
     cached_tokens = sum(item["cached_tokens"] for item in items)
     generated_tokens = sum(item["generated_tokens"] for item in items)
     calls = sum(item["calls"] for item in items)
+    usage_calls = sum(item["usage_calls"] for item in items)
     side_calls = sum(item["side_calls"] for item in items)
     cut_work_calls = sum(item["cut_work_calls"] for item in items)
     wall_s = sum(item["wall_s"] for item in items)
@@ -689,10 +705,13 @@ def summarize_live_model(runs: dict[tuple[str, int], dict]) -> dict:
         "delivered": deliveries,
         "delivery_rate": safe_ratio(deliveries, len(items)),
         "unverified": unverified,
+        "exits_at_token_limit": exits_at_token_limit,
         "prompt_tokens": prompt_tokens,
         "cached_tokens": cached_tokens,
         "generated_tokens": generated_tokens,
         "calls": calls,
+        "usage_calls": usage_calls,
+        "mean_prompt_with_usage": safe_ratio(prompt_tokens, usage_calls),
         "side_calls": side_calls,
         "cut_work_calls": cut_work_calls,
         "wall_s": wall_s,
@@ -739,14 +758,17 @@ def evaluate_live(
     gemma_dir: Path,
     qwen_dir: Path,
     seeds: list[int],
+    expected_tasks: list[str],
     suite_sha256: str = DEFAULT_SUITE_SHA256,
     client_image: str = DEFAULT_CLIENT_IMAGE,
     grader_image: str = DEFAULT_GRADER_IMAGE,
-    expected_tasks: list[str] | None = None,
     qwen_first_seeds: set[int] | None = None,
     check_order: bool = True,
 ) -> dict:
-    """Validate and compare matched bare-engine arm A live runs for Gemma and Qwen."""
+    """Validate and compare matched bare-engine arm A live runs for Gemma and Qwen.
+
+    The task list comes from outside the results, so a task missing from both folders gives No result.
+    """
     reference = {
         "suite_sha256": suite_sha256,
         "model": "default",
@@ -756,13 +778,13 @@ def evaluate_live(
         "client_image": {"ref": client_image, "id": client_image},
         "grader_image": {"ref": grader_image, "id": grader_image},
     }
-    task_set = set(expected_tasks) if expected_tasks is not None else None
+    task_set = set(expected_tasks)
     gemma_runs = load_live_model(gemma_dir, reference, task_set, seeds)
     qwen_runs = load_live_model(qwen_dir, reference, task_set, seeds)
 
     if set(gemma_runs) != set(qwen_runs):
         raise InputError("mismatched (task, seed) pairs between Gemma and Qwen folders")
-    tasks = sorted(task_set) if task_set is not None else sorted({task for task, _ in gemma_runs})
+    tasks = sorted(task_set)
     expected_count = len(tasks) * len(seeds)
     complete = len(gemma_runs) == expected_count and expected_count > 0
     if complete and check_order:
@@ -803,18 +825,26 @@ def _format_live_compute(result: dict) -> list[str]:
         "",
         "### Bare-engine comparison: tokens, calls and compute (all runs including failures)",
         "",
-        "| Model | Calls | Side calls | Cut work calls | Prompt tokens | Cached prompt tokens "
-        "| Generated tokens | Wall s | GPU s | GPU s / 1k gen | Deliveries / GPU h "
-        "| Gen tokens / delivery | GPU s / delivery |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "Token columns hold reported usage only. Calls with no usage report are counted in Calls and in the times.",
+        "",
+        "| Model | Calls | Calls with reported usage | Side calls | Cut work calls | Prompt tokens (reported) "
+        "| Cached prompt tokens (reported) | Generated tokens (reported) | Wall s | GPU s | GPU s / 1k gen "
+        "| Deliveries / GPU h | Gen tokens / delivery | GPU s / delivery |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for label, s in (("Gemma 4 12B IT Q4_K_M", g), ("Qwen3.5 9B Q6_K", q)):
         lines.append(
-            f"| {label} | {s['calls']} | {s['side_calls']} | {s['cut_work_calls']} | {s['prompt_tokens']} "
+            f"| {label} | {s['calls']} | {s['usage_calls']} | {s['side_calls']} | {s['cut_work_calls']} "
+            f"| {s['prompt_tokens']} "
             f"| {s['cached_tokens']} | {s['generated_tokens']} | {s['wall_s']:.1f} | {s['gpu_s']:.1f} "
             f"| {format_number(s['gpu_s_per_1k'], 3)} | {format_number(s['deliveries_per_gpu_hour'], 3)} "
             f"| {format_number(s['gen_tokens_per_delivery'], 1)} | {format_number(s['gpu_s_per_delivery'], 1)} |"
         )
+    lines.append(
+        f"\nMean prompt tokens for each call with reported usage: Gemma {format_number(g['mean_prompt_with_usage'], 1)} "
+        f"({g['usage_calls']} of {g['calls']} calls), Qwen {format_number(q['mean_prompt_with_usage'], 1)} "
+        f"({q['usage_calls']} of {q['calls']} calls)."
+    )
     lines += [
         "",
         "### Bare-engine comparison: timings and stop types",
@@ -862,6 +892,10 @@ def format_live_report(result: dict) -> str:
             f"| {grp['session_scripts']['delivered']}/{grp['session_scripts']['runs']} |"
         )
     lines += [
+        "",
+        "Unverified: runs with a status other than `ok` or the grade `unverified`. "
+        f"Client exits at a token-limit stop (status `ok`, graded): Gemma {g['exits_at_token_limit']}, "
+        f"Qwen {q['exits_at_token_limit']}.",
         "",
         f"Paired delivery across {g['runs']} pairs: both {p['both']}, Gemma only {p['gemma_only']}, "
         f"Qwen only {p['qwen_only']}, neither {p['neither']}.",
@@ -1014,7 +1048,7 @@ def _write_fake_live_dir(root: Path, rows_spec: list[tuple[str, int, bool, str, 
 
 
 def _self_check_live() -> None:
-    """Verify paired delivery bootstrap, zero deliveries, missing pairs and duplicate keys."""
+    """Verify paired delivery, missing pairs, a task missing from both groups, calls without usage and the task list."""
     with tempfile.TemporaryDirectory(prefix="model-checks-self-") as tmp:
         base = Path(tmp)
         g_dir, q_dir = base / "gemma", base / "qwen"
@@ -1078,6 +1112,44 @@ def _self_check_live() -> None:
         eq_res = evaluate_live(g_eq, q_eq, [77, 78], expected_tasks=tasks, check_order=False)
         assert eq_res["primary"]["verdict"] == "no clear difference"
 
+        # A task missing from both groups gives No result and keeps the available counts.
+        g_gap, q_gap = base / "gemma-gap", base / "qwen-gap"
+        _write_fake_live_dir(g_gap, [spec for spec in g_spec if spec[0] != "t05"])
+        _write_fake_live_dir(q_gap, [spec for spec in q_spec if spec[0] != "t05"])
+        gap_res = evaluate_live(g_gap, q_gap, [77, 78], expected_tasks=tasks, qwen_first_seeds={78})
+        assert gap_res["complete"] is False
+        assert gap_res["primary"]["diff"] is None
+        assert gap_res["primary"]["verdict"] == "No result (incomplete set)"
+        assert (gap_res["gemma"]["runs"], gap_res["gemma"]["delivered"]) == (10, 10)
+        assert (gap_res["qwen"]["runs"], gap_res["qwen"]["delivered"]) == (10, 0)
+        assert "No result" in format_live_report(gap_res)
+
+        # A refused call without usage stays in the calls, but not in the token totals.
+        g_refused = base / "gemma-refused"
+        _write_fake_live_dir(g_refused, g_spec)
+        refused = {"request": 2, "kind": "work", "call": 2, "status": 400, "elapsed_s": 0.0,
+                   "prompt_tokens": None, "completion_tokens": None, "reply": ""}
+        with (g_refused / "requests" / "t00-A-s77.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps(refused) + "\n")
+        refused_res = evaluate_live(g_refused, q_dir, [77, 78], expected_tasks=tasks, qwen_first_seeds={78})
+        assert (refused_res["gemma"]["calls"], refused_res["gemma"]["usage_calls"]) == (13, 12)
+        assert refused_res["gemma"]["prompt_tokens"] == 1200
+        assert refused_res["gemma"]["mean_prompt_with_usage"] == 100
+        assert "12 of 13 calls" in format_live_report(refused_res)
+
+        # The registered command needs 24 distinct tasks and the seeds 77, 78 and 79.
+        task_file = base / "tasks.txt"
+        task_file.write_text("\n".join(f"t{i:02d}" for i in range(24)), encoding="utf-8")
+        assert len(read_registered_tasks(task_file, [79, 78, 77])) == 24
+        for bad_text, bad_seeds in ((" ".join(tasks * 4), [77, 78, 79]), (task_file.read_text(), [77, 78])):
+            bad_file = base / "bad-tasks.txt"
+            bad_file.write_text(bad_text, encoding="utf-8")
+            try:
+                read_registered_tasks(bad_file, bad_seeds)
+                raise AssertionError("expected InputError on a task list or seeds that differ from the registration")
+            except InputError:
+                pass
+
 
 def self_check() -> None:
     """Run all offline verification checks without a model server."""
@@ -1115,14 +1187,23 @@ def _cmd_precision(args: argparse.Namespace) -> int:
     return 0
 
 
+def read_registered_tasks(path: Path, seeds: list[int]) -> list[str]:
+    """Read the independent task list; refuse a list or seed set that differs from the registration."""
+    tasks = path.read_text(encoding="utf-8").split()
+    if len(tasks) != LIVE_TASK_COUNT or len(set(tasks)) != LIVE_TASK_COUNT:
+        raise InputError(f"the task list must name {LIVE_TASK_COUNT} distinct tasks")
+    if sorted(seeds) != LIVE_SEEDS:
+        raise InputError(f"the live seeds must be {LIVE_SEEDS}")
+    return sorted(tasks)
+
+
 def _cmd_live(args: argparse.Namespace) -> int:
-    tasks = sorted(args.tasks_file.read_text(encoding="utf-8").split()) if args.tasks_file else None
+    tasks = read_registered_tasks(args.tasks_file, args.seeds)
     res = evaluate_live(
-        args.gemma, args.qwen, args.seeds,
+        args.gemma, args.qwen, args.seeds, tasks,
         suite_sha256=args.suite_sha256,
         client_image=args.client_image,
         grader_image=args.grader_image,
-        expected_tasks=tasks,
         qwen_first_seeds=set(args.qwen_first_seeds),
         check_order=not args.no_order_check,
     )
@@ -1158,7 +1239,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--gemma", type=Path, required=True)
     live.add_argument("--qwen", type=Path, required=True)
     live.add_argument("--seeds", type=int, nargs="+", required=True)
-    live.add_argument("--tasks-file", type=Path)
+    live.add_argument("--tasks-file", type=Path, required=True)
     live.add_argument("--suite-sha256", default=DEFAULT_SUITE_SHA256)
     live.add_argument("--client-image", default=DEFAULT_CLIENT_IMAGE)
     live.add_argument("--grader-image", default=DEFAULT_GRADER_IMAGE)
