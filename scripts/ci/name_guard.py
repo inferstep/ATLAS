@@ -15,6 +15,8 @@ CLIENT = re.compile(
     rf"(?:(?![a-zA-Z])|{CAMEL_EDGE})"
 )
 RETIRED_NAMES = Path("scripts/ci/retired_names.txt")
+# The canary plants a deleted package again on purpose, so its list names the path of that package.
+CANARY_LIST = Path(".github/canary.json")
 # These files record what the repository had, so they can name a retired part.
 HISTORY = (
     "CHANGELOG.md", "docs/adr/", "docs/reports/", "docs/project/baseline-4.0.md",
@@ -60,7 +62,7 @@ def client_matches() -> Iterator[str]:
 
 
 def retired_matches() -> Iterator[str]:
-    """Search every tracked file except the history files and the list of the retired names."""
+    """Search tracked files except the history files, the retired names list and the canary list."""
     names = [line for line in RETIRED_NAMES.read_bytes().splitlines()
              if line and not line.startswith(b"#")]
     if not names:
@@ -68,7 +70,7 @@ def retired_matches() -> Iterator[str]:
     tracked = subprocess.check_output(["git", "ls-files", "-z"])
     for filename in tracked.split(b"\0")[:-1]:
         path = Path(os.fsdecode(filename))
-        if path == RETIRED_NAMES or path.as_posix().startswith(HISTORY):
+        if path in (RETIRED_NAMES, CANARY_LIST) or path.as_posix().startswith(HISTORY):
             continue
         contents = os.readlink(filename) if path.is_symlink() else path.read_bytes()
         for name in names:
