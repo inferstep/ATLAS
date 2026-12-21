@@ -53,6 +53,7 @@ COST_FLAG_RATIO = 0.05
 LIVE_TASK_COUNT = 24
 LIVE_SEEDS = [77, 78, 79]
 UNDEFINED_RATIO = "undefined (denominator 0)"
+INCOMPLETE_SET_VERDICT = "No result (incomplete set)"
 CONTROL_LABEL = "Gemma Q4_K_M (control)"
 PRECISION_LABEL = "Gemma Q6_K (precision-file)"
 GEMMA_LABEL = "Gemma 4 12B IT Q4_K_M"
@@ -810,7 +811,7 @@ def evaluate_live(
         verdict = interpret_interval(diff, lower, upper)
     else:
         diff, lower, upper = None, None, None
-        verdict = "No result (incomplete set)"
+        verdict = INCOMPLETE_SET_VERDICT
 
     cost_rel = None
     if g_sum["gpu_s_per_1k"] and q_sum["gpu_s_per_1k"] is not None:
@@ -1155,10 +1156,10 @@ def _self_check_live_inputs() -> None:
         gap_res = evaluate_live(g_gap, q_gap, [77], expected_tasks=tasks, check_order=False)
         assert gap_res["complete"] is False
         assert gap_res["primary"]["diff"] is None
-        assert gap_res["primary"]["verdict"] == "No result (incomplete set)"
+        assert gap_res["primary"]["verdict"] == INCOMPLETE_SET_VERDICT
         assert (gap_res["gemma"]["runs"], gap_res["gemma"]["delivered"]) == (1, 1)
         gap_report = format_live_report(gap_res)
-        assert gap_report.count("No result (incomplete set)") == 1
+        assert gap_report.count(INCOMPLETE_SET_VERDICT) == 1
         assert UNDEFINED_RATIO not in gap_report
         assert "(1 of 2 expected pairs)" in gap_report
         assert f"| {GEMMA_LABEL} | 1 | 1 |" in gap_report
