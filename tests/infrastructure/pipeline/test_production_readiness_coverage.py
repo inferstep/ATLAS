@@ -14,7 +14,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "ci" / "production-readiness.py"
-TEST_GATES = ("go-proxy-test", "go-tui-test", "python-tests")
+TEST_GATES = ("go-proxy-test", "go-tui-test", "go-harness-test", "python-tests")
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +43,7 @@ def test_the_test_gates_write_reports_into_the_directory(gates_module, monkeypat
     gates = gates_module._with_coverage(dict(plain))
 
     assert out.is_dir()
-    for name in ("go-proxy-test", "go-tui-test"):
+    for name in ("go-proxy-test", "go-tui-test", "go-harness-test"):
         command = gates[name].command
         profile = out.resolve() / f"{name[:-len('-test')]}.out"
         assert f"-coverprofile={profile}" in command
