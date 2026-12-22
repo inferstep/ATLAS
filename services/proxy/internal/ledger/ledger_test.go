@@ -395,3 +395,41 @@ func TestAsksForTest(t *testing.T) {
 		}
 	}
 }
+
+func TestEachTaskHasItsOwnFilesAndReply(t *testing.T) {
+	reply := func(text string) openai.Message {
+		content, _ := json.Marshal(text)
+		return openai.Message{Role: "assistant", Content: content}
+	}
+	textWithCall := call("5", "read", `{"path":"a.py"}`)
+	textWithCall.Content = json.RawMessage(`"I read the file first."`)
+
+	ledger := read([]openai.Message{
+		reply("Hello."), // No task has it.
+		user("Fix a.py."),
+		call("1", "read", `{"path":"a.py"}`), result("1", "Read file a.py, lines 1-1\n1: x = 1"),
+		call("2", "read", `{"path":"b.py"}`), result("2", "Read file b.py, lines 1-1\n1: y = 1"),
+		call("3", "edit", `{"path":"/work/a.py"}`), result("3", "Edited /work/a.py (1 replacement)"),
+		call("4", "write", `{"path":"c.py","content":"z"}`), result("4", `{"error":{"type":"unknown","message":"Unable to write c.py"}}`),
+		reply("I fixed a.py."),
+		user("Explain a.py."),
+		textWithCall, result("5", "Read file a.py, lines 1-1\n1: x = 2"),
+	})
+
+	expect(t, ledger.Tasks, []Task{
+		{Place: Place{Task: 1, Request: 1, Message: 1}, Written: []string{"/work/a.py"}, OnlyRead: []string{"b.py"},
+			LastChange: 7, Reply: "I fixed a.py."},
+		{Place: Place{Task: 2, Request: 1, Message: 11}, OnlyRead: []string{"a.py"}},
+	})
+}
+
+func TestMarkedSentences(t *testing.T) {
+	text := "Fix total.py. NEVER change the tests! Use Go\n- Don’t add a file\n- Run it each time\n- Nevertheless, whenever you can"
+
+	expect(t, MarkedSentences(text), []string{"NEVER change the tests", "Don’t add a file", "Run it each time"})
+	for _, marker := range []string{"always", "never", "from now on", "do not", "don't", "each time", "every time"} {
+		if len(MarkedSentences("Please "+marker+" stop.")) != 1 {
+			t.Errorf("%q marks no sentence", marker)
+		}
+	}
+}

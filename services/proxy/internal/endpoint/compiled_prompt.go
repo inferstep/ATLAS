@@ -15,7 +15,7 @@ import (
 )
 
 // The compiled prompt replaces the messages before the newest steps with one message, the packet.
-// The rules are in docs/reports/4.0/compiled-prompt.md.
+// The rules are in docs/reports/4.0/compiled-prompt.md, and in session-scope.md for the task cards and the session rules.
 const compiledPromptTokens = 16384 // The largest complete request with a packet.
 
 // unmaskedRequest is the request before masking. It has the short tool view, the cut reasoning and the work state block,
@@ -31,6 +31,13 @@ type packetReport struct {
 	sent    int // Engine prompt tokens of the request with the packet.
 	copies  int // File copies in the packet.
 	leftOut int // File copies that did not fit.
+	scope   scopeReport
+}
+
+// scopeReport has the parts that SessionScope added.
+type scopeReport struct {
+	cards, cardsLeftOut, rules int
+	leftOut                    bool // The packet has none of these parts, because it did not fit with them.
 }
 
 // withCompiledPrompt gives the request with the packet, or masked unchanged when the request gets no packet.
@@ -47,7 +54,8 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 	started := time.Now()
 	sent, report := h.compilePrompt(ctx, fields, request, from)
 	h.Logger.Info("chat request", "request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
-		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut)
+		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut,
+		"cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut)
 	if report.outcome != "sent" {
 		return masked
 	}
@@ -73,12 +81,13 @@ func keptFrom(messages []openai.Message, steps int) int {
 	return from
 }
 
-// compilePrompt makes the request with the packet and with as many file copies as fit.
+// compilePrompt makes the request with the packet. When the parts of SessionScope do not fit, the packet has none of them.
 func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody, from int) ([]byte, packetReport) {
 	packet := compiler.Packet{
-		Ledger:   ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
-		Carried:  fields.carried,
-		KeptFrom: from,
+		Ledger:       ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
+		Carried:      fields.carried,
+		KeptFrom:     from,
+		SessionScope: h.SessionScope,
 	}
 	for _, message := range fields.Messages[:from] {
 		if message.Role != "user" {
@@ -93,14 +102,27 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 		}
 	}
 
+	limit := min(compiledPromptTokens, fields.unmasked.budget)
+	cards, cardsLeftOut := packet.TaskCards()
+	scope := scopeReport{cards: len(cards), cardsLeftOut: cardsLeftOut, rules: len(packet.SessionRules())}
+	sent, report := h.fitCopies(ctx, request, packet, limit)
+	if report.outcome == "too_large" && scope != (scopeReport{}) {
+		packet.SessionScope, scope = false, scopeReport{leftOut: true}
+		sent, report = h.fitCopies(ctx, request, packet, limit)
+	}
+	report.scope = scope
+	return sent, report
+}
+
+// fitCopies makes the request with the packet and with as many file copies as fit.
+func (h ChatCompletions) fitCopies(ctx context.Context, request chatBody, packet compiler.Packet, limit int) ([]byte, packetReport) {
 	report := packetReport{outcome: "too_large"}
 	copies := len(packet.Copies())
-	limit := min(compiledPromptTokens, fields.unmasked.budget)
 	var sent []byte
 	// Find the most copies that fit. One more copy never gives fewer tokens.
 	for low, high := 0, copies; low <= high; {
 		shown := (low + high + 1) / 2
-		request.fields["messages"] = encodeJSON(request.replaceOldMessages(from, packet.Text(shown)))
+		request.fields["messages"] = encodeJSON(request.replaceOldMessages(packet.KeptFrom, packet.Text(shown)))
 		body := encodeJSON(request.fields)
 		count, err := h.countTokens(ctx, body)
 		if err != nil {

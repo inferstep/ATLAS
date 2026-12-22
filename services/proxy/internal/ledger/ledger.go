@@ -21,6 +21,7 @@ const errorLimit = 2000
 // Ledger holds the facts, each list in the order of the messages.
 type Ledger struct {
 	UserMessages []UserMessage
+	Tasks        []Task // One task for each user message.
 	Files        []File // The file with the newest action is the last.
 	Commands     []Command
 	Failures     []Failure
@@ -39,6 +40,16 @@ type Place struct {
 type UserMessage struct {
 	Place
 	Text string // The JSON of the content when the content has a part that is not text.
+}
+
+// Task is the work after one user message, until the next one. Place is the place of that message.
+// A file is in Written or in OnlyRead, and not in both. The newest action of each list is the last.
+type Task struct {
+	Place
+	Written    []string // Files with a successful write or edit.
+	OnlyRead   []string
+	LastChange int    // The index of the result of the newest write or edit, or 0 with no change.
+	Reply      string // The text of the last message of the model. Empty when that message has a tool call or no text.
 }
 
 // File is a file or a folder with a successful read, write or edit.
@@ -108,16 +119,24 @@ func Read(messages []openai.Message, tools toolmap.Map, clientTexts session.Comp
 	ledger := Ledger{Copies: candidates.KnownText(messages, verifier.Tools{Map: tools})}
 	for _, fact := range history.Facts {
 		place := Place{Task: fact.Task, Request: fact.Request, Message: fact.Message}
-		if fact.Kind == transcript.TypedUser {
+		switch fact.Kind {
+		case transcript.TypedUser:
 			ledger.addUserMessage(place, fact)
-		} else if call, ok := history.CallForResult(fact); ok {
-			ledger.addResult(place, call, fact.Text, tools)
+		case transcript.AssistantText:
+			ledger.setReply(*fact.Text)
+		case transcript.AssistantContent, transcript.ToolCall: // The calls of a message come after its text.
+			ledger.setReply("")
+		case transcript.ToolResult:
+			if call, ok := history.CallForResult(fact); ok {
+				ledger.addResult(place, call, fact.Text, tools)
+			}
 		}
 	}
 	return ledger
 }
 
 func (l *Ledger) addUserMessage(place Place, fact transcript.Fact) {
+	l.Tasks = append(l.Tasks, Task{Place: place})
 	if fact.Text == nil {
 		l.UserMessages = append(l.UserMessages, UserMessage{place, string(fact.RawContent)})
 		return
@@ -128,6 +147,20 @@ func (l *Ledger) addUserMessage(place Place, fact transcript.Fact) {
 	}
 	if asksForTest(*fact.Text) {
 		l.Obligations = append(l.Obligations, Obligation{Place: place, Kind: TestRequest, Status: NotVerified})
+	}
+}
+
+// newestTask is nil before the first user message.
+func (l *Ledger) newestTask() *Task {
+	if len(l.Tasks) == 0 {
+		return nil
+	}
+	return &l.Tasks[len(l.Tasks)-1]
+}
+
+func (l *Ledger) setReply(text string) {
+	if task := l.newestTask(); task != nil {
+		task.Reply = text
 	}
 }
 
@@ -172,6 +205,21 @@ func (l *Ledger) addFile(place Place, tool string, args toolmap.CallArguments, r
 		_, fullText = candidates.CompleteText(args, *result, tools[tool].CompleteRead)
 	}
 	l.setFile(File{Place: place, Path: filepath.Clean(args.Path), Action: class, CanBeOld: oldCopy && !fullText})
+	if task := l.newestTask(); task != nil {
+		task.addFile(filepath.Clean(args.Path), class)
+	}
+}
+
+func (t *Task) addFile(path string, action toolmap.Class) {
+	samePath := func(other string) bool { return other == path }
+	canBeSame := func(other string) bool { return sameFile(other, path) }
+	switch {
+	case action.ChangesFile():
+		t.OnlyRead = slices.DeleteFunc(t.OnlyRead, canBeSame)
+		t.Written = append(slices.DeleteFunc(t.Written, samePath), path)
+	case !slices.ContainsFunc(t.Written, canBeSame):
+		t.OnlyRead = append(slices.DeleteFunc(t.OnlyRead, samePath), path)
+	}
 }
 
 // hasOldCopy tells if the ledger keeps a copy of the path and the file entry of that path has the mark.
@@ -198,6 +246,9 @@ func canChangeFiles(command string) bool {
 // addChange records what a write or an edit makes old, also when the form of its result is not known.
 func (l *Ledger) addChange(place Place, path string) {
 	l.markFilesOld(path)
+	if task := l.newestTask(); task != nil {
+		task.LastChange = place.Message
+	}
 	for i := range l.Commands {
 		l.Commands[i].WriteAfter = true
 	}
