@@ -36,9 +36,8 @@ const doneReply = `data: {"choices":[{"delta":{"content":"Done."},"finish_reason
 
 // callReply is a streamed reply with one tool call.
 func callReply(tool, arguments string) string {
-	quoted, _ := json.Marshal(arguments)
 	return fmt.Sprintf(`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function",`+
-		`"function":{"name":%q,"arguments":%s}}]},"finish_reason":"tool_calls"}]}`, tool, quoted) + "\n\ndata: [DONE]\n\n"
+		`"function":{"name":%q,"arguments":%q}}]},"finish_reason":"tool_calls"}]}`, tool, arguments) + "\n\ndata: [DONE]\n\n"
 }
 
 func taskLine(workspace, mode string) string {
