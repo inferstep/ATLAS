@@ -24,7 +24,8 @@
     "client_rows": [
       "Your last response hit the output token limit",
       "The previous response was interrupted",
-      "<system-update>"
+      "<system-update>",
+      "The working directory has been changed to "
     ]
   },
   "tools": {

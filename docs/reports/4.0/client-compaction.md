@@ -487,6 +487,10 @@ The endpoint records the text of each `[User]: ` entry as a correction of the ne
 A user entry ends before the next line that starts with a marker. The client writes no escape.
 Thus a typed line that starts with a marker ends the recorded text early.
 
+Correction of 2026-12-22: the client also writes `[User]: The working directory has been changed to <folder>.` in this part when a session moves.
+This comes from a reading of the client program. No record shows it.
+The endpoint thus records no entry that starts with a text of `client_rows` in the client profile.
+
 ## The conversation as one row
 
 Date 2026-12-22. This section is from a later commit. It counts the summary requests in the 216 stored runs of the output-limit test.
