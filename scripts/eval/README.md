@@ -187,9 +187,10 @@ python3 scripts/eval/driver.py check SUITE --image "$SANDBOX_IMAGE"
 ```
 
 `phase0.py` does the same check on each task of the command that still has a
-run to do, before the first run of that task. It starts no run if a control of
-one task gives another result. When a command continues, it does not check a
-task whose runs in the command all have a row.
+run to do. It checks each of these tasks one time, before the first run of the
+command. This holds for one arm and for `--arm both`. The command starts no run
+if a control of one task gives another result. When a command continues, it
+does not check a task whose runs in the command all have a row.
 
 Run the tasks `t01` and `t02` in arm A with seed 1:
 
@@ -265,14 +266,17 @@ suite. The command also refuses a seed that is two times in `--seeds` and a task
 that is two times in `--tasks`.
 
 One command at a time writes into one `--out` folder. The command holds a lock
-on the folder while it runs. A second command on the same folder stops at
+on the folder until it ends. A second command on the same folder stops at
 once and changes nothing.
 
 One command at a time uses one engine, because each run must start with an
 empty engine cache. The command holds a lock for the address in
-`--engine-url` while it runs. A second command with the same address stops at
+`--engine-url` until it ends. A second command with the same address stops at
 once, also when it has another `--out` folder. The lock is a file in the
 temporary folder, so it holds only for the commands of one user on one host.
+
+`--arm both` holds the lock of `OUT/A`, the lock of `OUT/B` and the lock of the
+engine for the full command, also between two runs.
 
 The command makes the `--out` folder for its owner only. It refuses a folder
 that other users can open, because the records hold task text and grader output.

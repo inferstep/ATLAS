@@ -2096,3 +2096,94 @@ def test_a_command_that_continues_checks_controls_only_of_tasks_with_a_run_to_do
     assert not docker.client_started
     assert len(model.seen) == 1
     assert len((out / "runs.jsonl").read_text().splitlines()) == 1
+
+
+def test_both_with_a_bad_control_of_the_second_task_starts_no_run_of_the_first_task(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {"seed/answer.txt": "42"}})
+    engine = ScriptedModel([])
+    endpoint = ScriptedModel([])
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2,3", "--out", str(tmp_path / "out"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", free_address()], docker=docker)
+
+    assert code == 2
+    assert "t02: the untouched seed graded pass" in capsys.readouterr().err
+    # Three controls for each of the two tasks. The three seeds and two arms add no check.
+    assert len([argv for argv in docker.calls if argv[:3] == ["docker", "run", "--rm"]]) == 6
+    assert not docker.client_started
+    assert (engine.seen, endpoint.seen) == ([], [])
+
+
+def test_both_checks_the_controls_of_each_task_one_time_before_the_first_run(tmp_path, monkeypatch):
+    make_suite(tmp_path / "suite", {"t01": {}, "t02": {}})
+    engine = ScriptedModel([{"say": "Done."}] * 8)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    docker = FakeDocker()
+    checks = []  # (the task, whether a client container started before the check)
+    check_controls = phase0.check_controls
+
+    def recorded_check(task, image, run):
+        checks.append((task.id, docker.client_started))
+        return check_controls(task, image, run)
+
+    monkeypatch.setattr(phase0, "check_controls", recorded_check)
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(tmp_path / "out"),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    assert checks == [("t01", False), ("t02", False)]
+    containers = [argv[2] for argv in docker.calls if argv[:2] == ["docker", "run"]]
+    assert containers.index("-d") == 6  # three grader containers for each task, and then the first client
+    assert containers.count("-d") == 8
+
+
+def test_both_holds_the_locks_of_the_engine_and_of_the_two_folders_until_it_ends(tmp_path):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    engine = ScriptedModel([{"say": "Done."}] * 4)
+    door = free_address()
+    endpoint = RetryingEndpoint(door, calls=1)
+    fake = FakeDocker()
+    out = tmp_path / "out"
+    (out / "A").mkdir(mode=0o700, parents=True)
+    (out / "B").mkdir(mode=0o700)
+    locked_paths = [phase0.engine_lock_file(engine.url), out / "A", out / "B"]
+    tries = []  # for each try of another command: whether it got the lock
+
+    def docker(argv, **kw):
+        if fake.client_started:
+            for path in locked_paths:
+                other_command = os.open(path, os.O_RDONLY)
+                tries.append(phase0.lock(other_command))
+                os.close(other_command)
+        return fake(argv, **kw)
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1,2", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", endpoint.url, "--engine-door", door], docker=docker)
+
+    assert code == 0
+    assert len(tries) > 0
+    assert not any(tries)
+
+
+def test_both_refuses_other_settings_in_the_folder_of_arm_b_before_a_run_of_arm_a(tmp_path, capsys):
+    make_suite(tmp_path / "suite", {"t01": {}})
+    out = tmp_path / "out"
+    (out / "B").mkdir(mode=0o700, parents=True)
+    (out / "B" / "runs.jsonl").write_text('{"run": "t01-B-s1", "arm": "B", "output_tokens": 2048}\n')
+    engine = ScriptedModel([{"say": "Done."}])
+    docker = FakeDocker()
+
+    code = phase0.main([str(tmp_path / "suite"), "--arm", "both", "--seeds", "1", "--out", str(out),
+                        "--grader-image", "grader", "--client-image", "client", "--engine-url", engine.url,
+                        "--endpoint-url", ScriptedModel([]).url, "--engine-door", free_address()], docker=docker)
+
+    assert code == 2
+    assert f"{out / 'B' / 'runs.jsonl'} has rows of a command with other settings" in capsys.readouterr().err
+    assert not docker.client_started
+    assert engine.seen == []
