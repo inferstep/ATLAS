@@ -139,4 +139,4 @@ The harness refused 1 request in the position off and 7 in the position on, beca
 ### Private records
 
 The records are in the private folder `gf1418-end-to-end` on the development server. They hold the requests, the logs, the capture and the output of the commands on this page.
-A manifest lists the SHA-256 of each file. The manifest itself has the SHA-256 `f3e5d1189d07d69e20d62dc0854705bbcaa99f6ea340727a751cd13d65344ac6`.
+A manifest lists the SHA-256 of each file, without the key files and the home folders of the endpoint. The manifest itself has the SHA-256 `8033a5111ecd7852b2cad6b78139a64d9fd70d428deb86881a50a4e77d64ae94`.
