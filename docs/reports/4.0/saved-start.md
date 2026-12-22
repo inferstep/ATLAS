@@ -13,6 +13,9 @@ This page measures if a saved start is faster than this evaluation, and if the e
 The gain can occur only for the same work folder on the same day, because the client writes both in its system text.
 This page measures times and tokens. It claims no gain in delivery.
 
+**The result: the saved start is not built.** With the file on disk, a new session waited longer than with no saved start.
+Also, the engine gave a different reply after each restore. Lines (b) and (c) are false, so the work changes no product code.
+
 ## The rule of the measurement
 
 This section and [the method](#the-method) were committed before the first booking.
@@ -57,6 +60,83 @@ Observations with no line:
 - One line false: the work adds no switch and changes no product code. This page then gives the result.
 - A run is invalid when the engine does not start, when a request or a slot call gives an error, or when the booking ends before the last row.
   An invalid run gives no result. It occurs again one time at most, in one more booking. This page names each invalid run.
+
+## The results
+
+One run on 2026-12-22, from 20:46:32 to 20:56:30 UTC, after the commit of the rule. The run is valid: no request and no slot call gave an error, and all 56 rows exist.
+The rows are in [run-1.jsonl](data/saved-start/run-1.jsonl). There was no invalid run.
+
+| Line | Result |
+|---|---|
+| (a) Reuse | True |
+| (b) Time | False |
+| (c) Same reply | False |
+
+Each time in the tables is the median of 8 rows, with the lowest and the highest value in brackets.
+
+| Form | Restore, ms | First token, ms | Total, ms | Reused tokens | Evaluated tokens |
+|---|---:|---:|---:|---:|---:|
+| Fresh | none | 4,290 (3,848 to 4,695) | 4,290 (3,848 to 4,695) | 0 | 5,618 or 5,708 |
+| Saved start, file on disk | 4,084 (2,283 to 7,828) | 928 (640 to 1,317) | 4,913 (3,138 to 9,145) | 5,221 | 397 or 487 |
+| Saved start, file in memory | 892 (571 to 1,474) | 946 (696 to 1,052) | 1,757 (1,344 to 2,480) | 5,221 | 397 or 487 |
+| First part alone | none | 974 (733 to 1,286) | 974 (733 to 1,286) | 5,221 | 397 or 487 |
+| Slot holds Part 1, no restore | none | 1,071 (939 to 1,273) | 1,071 (939 to 1,273) | 5,224 | 394 or 484 |
+| Slot holds Part 1, restore | 822 (577 to 1,074) | 893 (605 to 1,174) | 1,766 (1,290 to 2,212) | 5,221 | 397 or 487 |
+
+The time of the form "first part alone" does not include the evaluation of Part 1.
+
+| Work to make the file | Value |
+|---|---:|
+| Evaluation of Part 1, ms | 3,757 (3,389 to 4,470) |
+| Save of the file, ms | 4,060 (1,568 to 8,294) |
+| Size of the file, bytes | 1,092,297,544 |
+
+### Line (a), reuse: true
+
+After each of the 24 restores, the next request reused all 5,221 tokens of Part 1. Twelve of these restores went to slot 1, which did not make the file.
+
+### Line (b), time: false
+
+The median total time with the file on disk is 623 ms above the median of the fresh form. The line asked for 1,000 ms below it.
+Only one of the 8 total times with the file on disk is below each total time of the fresh form.
+
+The two readings prove the read from the disk for each of the 8 restores: 0 pages of the file were in memory, and the engine process read 1,092,300,800 bytes from the storage.
+
+### Line (c), same reply: false
+
+All 16 pairs are different. With the first user text, the replies are different from token 11. With the second user text, they are different from token 22.
+The difference is not random. For each user text, all 8 replies after a restore are the same, and all 4 replies of the form "first part alone" are the same.
+
+### The observations with no line
+
+- **The save time.** With the file on disk, no number of new sessions pays back the save, because the median restore gives no gain.
+  With the file in memory, a new session is 2,533 ms faster at the median, so two new sessions pay back one save.
+- **The slot already holds Part 1.** The engine then reuses it with no restore. A restore made the median total time 695 ms longer.
+
+### Established
+
+- On this server, with these flags, a restore from the disk takes about as long as the evaluation that it replaces.
+- After the restore, the first token comes as fast as after an evaluation of Part 1 on the same slot. The read of the file is the cost.
+- A restored slot does not give the same reply as an evaluated slot, with temperature 0 and one seed.
+
+### Not established
+
+- The cause of the different replies. A possible cause is another order of the restored cells in the cache, which changes the rounding of the sums. No test checked it.
+- The quality of the replies after a restore. The rows show that they are different, not that they are worse.
+- The time on a faster or a less busy disk. Other work ran on the server, and the run did not record its load.
+
+### The limits
+
+- One card, one disk, one model and one engine build.
+- One Part 1 and two user texts, all from repository files.
+- One run with 8 rounds.
+- The computer is a virtual machine. Its disk can be slower or faster than the disk of a user.
+
+### What can change the decision
+
+A file in memory is fast enough for the limit of line (b), but each file then needs about 1.1 GB of memory. This does not repair line (c).
+Thus the smallest next test is on line (c): find why a restored slot gives another reply, and if a fix in the engine removes the difference.
+The use of the saved start in the product also needs a folder that the containers of the endpoint and the engine share. The product has no such folder.
 
 ## The method
 
