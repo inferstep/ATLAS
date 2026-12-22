@@ -1,6 +1,6 @@
 # ADR 0029: Both editor extensions use one harness program, in Go
 
-Status: Accepted 2026-12. RFC: #1839
+Status: Accepted 2026-12, revised 2026-12. RFC: #1839
 
 ## Context
 A harness is the part of a coding client that sends requests to the model, runs the tools and asks
@@ -28,8 +28,11 @@ each extension.
    line. The extension writes to the standard input of the program: first the task, then each
    answer of the user. The program writes events to its standard output: a tool call, a permission
    request, a tool result, text, an error and the end of the turn. The program opens no port.
-5. **The program asks before each write, and it waits for the answer.** The extension only shows the
-   prompt and passes the answer. A write without the answer "allow" does not occur.
+5. **The program holds the permission rule.** With each task, the extension passes the permission
+   mode (`default`, `accept-edits` or `yolo`) and the tools that the user allowed for the session.
+   The program asks before each write that these choices do not permit, and it waits for the answer.
+   The extension only shows the prompt and passes the answer of the user. It never answers a prompt
+   by itself. A permission for the session never covers a deletion.
 6. **The program is a client of the endpoint.** It uses only the public interface of
    [ADR 0022](0022-the-public-interface.md), with an API key. It imports no code of the core, and
    the core does not import it. The extension gives the address and the key in the environment of the
@@ -73,4 +76,5 @@ The options that lost:
   repository needs its own before the harness is of use there.
 - A change of the JSON lines is a change in two extensions. Each package holds its own copy of the
   program, so an extension and its program always have the same version.
-- The trial used Linux, one version of each editor and no real model. The report lists what stays open.
+- The trial used Linux, one version of each editor, the default permission mode and no real model.
+  The report lists what stays open.
