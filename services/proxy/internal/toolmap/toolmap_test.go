@@ -12,7 +12,7 @@ import (
 
 func TestLoadGivesTheClassOfEachTool(t *testing.T) {
 	files := fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "user_agent": "client/*", "tools": {
-		"save":  {"class": "write", "arguments": ["path"]},
+		"save":  {"class": "write", "arguments": {"path": "file"}, "results": ["^Saved$"]},
 		"find":  {"class": "search"},
 		"guide": {"class": "other", "keeps_files": true},
 		"fetch": {"class": "other"}}}`)}}
@@ -46,6 +46,13 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 	for _, test := range []struct{ name, profile, want string }{
 		{"unknown class", `{"user_agent": "client/*", "tools": {"save": {"class": "writer"}}}`, `tool save: unknown class "writer"`},
 		{"no class", `{"user_agent": "client/*", "tools": {"save": {}}}`, `tool save: unknown class ""`},
+		{"unknown argument role", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "arguments": {"folder": "dir"}, "results": ["^Saved$"]}}}`,
+			`tool save: unknown argument role "folder"`},
+		{"result form with a syntax error", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "results": ["("]}}}`,
+			"tool save: error parsing regexp"},
+		{"read with no result form", `{"user_agent": "client/*", "tools": {"open": {"class": "read"}}}`, "tool open: class read and no results"},
+		{"write with no result form", `{"user_agent": "client/*", "tools": {"save": {"class": "write"}}}`, "tool save: class write and no results"},
+		{"edit with no result form", `{"user_agent": "client/*", "tools": {"patch": {"class": "edit"}}}`, "tool patch: class edit and no results"},
 		{"unknown member", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
 		{"no user agent", `{"tools": {"save": {"class": "write"}}}`, `client.json: tools and no user_agent`},
 		{"user agent with a syntax error", `{"user_agent": "client/[", "tools": {"save": {"class": "write"}}}`, `user_agent "client/[": syntax error in pattern`},
@@ -54,6 +61,38 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: got error %v, want %q", test.name, err, test.want)
+		}
+	}
+}
+
+// The accepted texts are the forms that the client writes (its files read.ts, write.ts and edit.ts at version 2.2.7).
+func TestTheShippedProfileKnowsTheResultsOfTheClient(t *testing.T) {
+	loaded, err := Load(clients.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		tool, result string
+		want         bool
+	}{
+		{"read", "Read file a.py, lines 1-2\n1: x\n2: ", true},
+		{"read", "Read file a.py, lines 8-9\n8: x\n9: y", true},
+		{"read", "Read file a.py, lines 1-2\n1: x\n2: y\n[Output truncated. Continue reading with offset: 3]", true},
+		{"read", "Read file a.py, 0 lines", true},
+		{"read", "Read file a.py, lines 1-2 (offset 9 is past the end; the file has 2 lines)\n1: x\n2: y", true},
+		{"read", "Read directory src, entries 1-2\na.py\nlib/", true},
+		{"read", "Read directory src, 0 entries", true},
+		{"read", "Image read successfully", true},
+		{"read", "Read file a.py, lines 1-2\nx\ny", false},
+		{"write", "Wrote file successfully: a.py", true},
+		{"write", "Created file successfully: a.py", true},
+		{"write", "Saved: a.py", false},
+		{"edit", "Edited a.py (1 replacement)", true},
+		{"edit", "Edited a.py (2 replacements)", true},
+		{"edit", "Saved: a.py", false},
+	} {
+		if got := loaded[0].Tools.KnownResult(tc.tool, tc.result); got != tc.want {
+			t.Errorf("%s result %q: got %v, want %v", tc.tool, tc.result, got, tc.want)
 		}
 	}
 }

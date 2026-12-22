@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1214,6 +1216,7 @@ func TestProfileDriftRunsTheRequestAtLevelOne(t *testing.T) {
 		idx := strings.Index(raw, `"name":"write"`)
 		return raw[:idx] + strings.ReplaceAll(raw[idx:], `"path"`, `"file_path"`)
 	}
+	renameReplaceAll := func(raw string) string { return strings.ReplaceAll(raw, `"replaceAll"`, `"every"`) }
 	keepTools := func(raw string) string { return raw }
 	// These tools are all in the profile. The recorded request also declares one tool that is not.
 	declareOnly := func(names ...string) func(string) string {
@@ -1236,6 +1239,10 @@ func TestProfileDriftRunsTheRequestAtLevelOne(t *testing.T) {
 		"write tool without path": {
 			userAgent: recordedUserAgent, candidates: true, editTools: dropWritePath, replies: []openai.AssistantReply{filePathWrite},
 			finish: "tool_calls", wantCalls: filePathWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
+		},
+		"edit tool without replaceAll": {
+			userAgent: recordedUserAgent, candidates: true, editTools: renameReplaceAll, replies: []openai.AssistantReply{modelWrite},
+			finish: "tool_calls", wantCalls: modelWrite.ToolCalls, wantServiceReqs: 0, wantDrifts: 1, hasRecord: true,
 		},
 		"renamed shell tool with valid write": {
 			userAgent: recordedUserAgent, candidates: true, editTools: renameShell, replies: []openai.AssistantReply{modelWrite},
@@ -1303,6 +1310,113 @@ func TestProfileDriftRunsTheRequestAtLevelOne(t *testing.T) {
 			})
 		})
 	}
+}
+
+// resultOfTotal gives the two messages of a call for total.py that has this result.
+func resultOfTotal(id, tool, result string) []map[string]any {
+	return []map[string]any{
+		{"role": "assistant", "content": nil, "tool_calls": []openai.ToolCall{
+			toolCall(id, tool, map[string]string{"path": "total.py", "content": recordedTotal})}},
+		{"role": "tool", "tool_call_id": id, "content": result},
+	}
+}
+
+// checkResultDrift expects one event, one saved event and one log line for a result of an unknown form.
+// The line has only the request ID and wantClass, the class of the tool. With wantClass "", it expects none of them.
+func checkResultDrift(t *testing.T, w *httptest.ResponseRecorder, sub chan wire.Envelope, log, dataDir, wantClass string) {
+	t.Helper()
+	wantDrifts, id := 0, w.Header().Get("X-Request-ID")
+	if wantClass != "" {
+		wantDrifts = 1
+	}
+	lines := profileDriftLogLines(log, id)
+	for _, line := range lines {
+		if !strings.HasSuffix(line, `"msg":"profile_drift","request_id":"`+id+`","class":"`+wantClass+`"}`+"\n") {
+			t.Errorf("the log line has more than the request ID and the class %q: %s", wantClass, line)
+		}
+	}
+	all, record := drainEvents(t, sub), savedOpenRequest(t, dataDir)
+	drifts, saved := stageEvents(all, "profile", "profile_drift"), stageEvents(record.Events, "profile", "profile_drift")
+	if len(lines) != wantDrifts || len(drifts) != wantDrifts || len(saved) != wantDrifts {
+		t.Errorf("got %d log lines, %d events and %d saved events, want %d of each", len(lines), len(drifts), len(saved), wantDrifts)
+	}
+	// The case "matching recorded request" of TestProfileDriftRunsTheRequestAtLevelOne has the same level.
+	if record.Level != 1 || len(stageEvents(all, "level", "level_down")) != 0 {
+		t.Errorf("got level %d and the events %+v, want level 1 and no level_down", record.Level, all)
+	}
+	checkNoDriftLeak(t, "result", string(wireJSON(t, drifts))+log)
+}
+
+// A result of an unknown form makes only its own file unknown. The service still gets its request.
+func TestAnUnknownResultIsReportedAndTheRequestContinues(t *testing.T) {
+	const failed = `{"error":{"type":"unknown","message":"Unable to use total.py"}}`
+	serviceWrite := []openai.ToolCall{toolCall("call_1", "write", map[string]string{"path": "total.py", "content": serviceTotal})}
+
+	for name, tc := range map[string]struct {
+		results   []map[string]any
+		wantClass string // the class in the log line, or "" for no drift
+		wantKnown string // the text of total.py that the service gets
+	}{
+		"unknown write":  {resultOfTotal("call_a", "write", "Saved: total.py"), "write", ""},
+		"unknown edit":   {resultOfTotal("call_a", "edit", "Saved: total.py"), "edit", ""},
+		"unknown read":   {resultOfTotal("call_a", "read", "Contents of total.py"), "read", ""},
+		"known write":    {resultOfTotal("call_a", "write", "Wrote file successfully: total.py"), "", recordedTotal},
+		"failed write":   {resultOfTotal("call_a", "write", failed), "", ""},
+		"failed read":    {resultOfTotal("call_a", "read", failed), "", ""},
+		"no more result": {nil, "", ""},
+		"two unknown results": {slices.Concat(resultOfTotal("call_a", "write", "Saved: total.py"),
+			resultOfTotal("call_b", "read", "Contents of total.py")), "write", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachWireFormat(t, func(t *testing.T, stream bool) {
+				service := newStandInService(t, newFile(serviceTotal))
+				dataDir := t.TempDir()
+				h := ChatCompletions{Sessions: session.NewStore(session.Options{DataDir: dataDir})}
+				x := candidateRoute(t, h, service, modelWrite, stream)
+				sub := events.Default.Subscribe()
+				defer events.Default.Unsubscribe(sub)
+
+				w := x.post(recordedRequest(t, 4, stream, tc.results...))
+
+				otherFiles := map[string]string{"numbers.txt": "4\n5\n6"}
+				if got := service.requests; len(got) != 1 || got[0].BaselineCode != tc.wantKnown || !maps.Equal(got[0].ProjectContext, otherFiles) {
+					t.Errorf("the service got %+v, want one request with the text %q and the files %q", got, tc.wantKnown, otherFiles)
+				}
+				if got := readClient(t, w.Body.String(), stream); w.Code != 200 || !sameCalls(t, got.message.ToolCalls, serviceWrite) {
+					t.Errorf("the client got %d %+v, want 200 %+v", w.Code, got.message.ToolCalls, serviceWrite)
+				}
+				checkResultDrift(t, w, sub, x.log.String(), dataDir, tc.wantClass)
+			})
+		})
+	}
+}
+
+// With the candidate switch off, the endpoint does not look at the forms of the results.
+func TestAnUnknownResultChangesNothingWithTheSwitchOff(t *testing.T) {
+	eachWireFormat(t, func(t *testing.T, stream bool) {
+		dataDir := t.TempDir()
+		h := ChatCompletions{FormChecks: true, Sessions: session.NewStore(session.Options{DataDir: dataDir})}
+		x := switchedRoute(t, h, func(int, *http.Request) (*http.Response, error) {
+			return wireResponse(200, engineWire(t, modelWrite, "tool_calls", openai.Usage{PromptTokens: 9, CompletionTokens: 4}, stream)), nil
+		})
+		sub := events.Default.Subscribe()
+		defer events.Default.Unsubscribe(sub)
+		body := recordedRequest(t, 4, stream, resultOfTotal("call_a", "write", "Saved: total.py")...)
+
+		w := x.post(body)
+
+		if got := readClient(t, w.Body.String(), stream); w.Code != 200 || !sameCalls(t, got.message.ToolCalls, modelWrite.ToolCalls) {
+			t.Errorf("the client got %d %+v, want 200 %+v", w.Code, got.message.ToolCalls, modelWrite.ToolCalls)
+		}
+		checkResultDrift(t, w, sub, x.log.String(), dataDir, "")
+		var sent, engineGot struct{ Messages, Tools []any }
+		if err := errors.Join(json.Unmarshal(body, &sent), json.Unmarshal(x.generations[0], &engineGot)); err != nil {
+			t.Fatal(err)
+		}
+		if len(x.generations) != 1 || !reflect.DeepEqual(engineGot, sent) {
+			t.Errorf("the engine got %+v, want the messages and the tools of the client %+v", engineGot, sent)
+		}
+	})
 }
 
 // With the candidate switch off, the engine gets the same request from each client.

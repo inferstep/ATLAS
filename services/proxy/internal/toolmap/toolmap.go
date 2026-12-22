@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 )
 
@@ -31,11 +32,50 @@ func (c Class) ChangesFile() bool {
 	return c == Write || c == Edit
 }
 
+// Role tells what an argument of a call means, whatever name the client gives it.
+type Role string
+
+const (
+	Path       Role = "path"
+	Content    Role = "content"  // the complete text of a write
+	OldText    Role = "old_text" // the text that an edit replaces
+	NewText    Role = "new_text"
+	ReplaceAll Role = "replace_all"
+	Offset     Role = "offset"
+	Limit      Role = "limit"
+	Command    Role = "command"
+)
+
+var roles = []Role{Path, Content, OldText, NewText, ReplaceAll, Offset, Limit, Command}
+
+// CallArguments holds the arguments of one call by their roles.
+type CallArguments struct {
+	Path       string  `json:"path"`
+	Content    *string `json:"content"`
+	OldText    *string `json:"old_text"`
+	NewText    *string `json:"new_text"`
+	ReplaceAll bool    `json:"replace_all"`
+	Offset     any     `json:"offset"`
+	Limit      any     `json:"limit"`
+	Command    string  `json:"command"`
+}
+
+// CompleteRead is the form of a result that shows a complete file. With no line limit, no result has this form.
+type CompleteRead struct {
+	FirstRow  string `json:"first_row"`  // <path> is the path of the call, <lines> is the number of rows below
+	Row       string `json:"row"`        // the start of each row below: <number> is the line number
+	CutLine   string `json:"cut_line"`   // the end of a line that the client cut
+	LineLimit int    `json:"line_limit"` // the most lines that the client shows in one read
+}
+
 // Tool is the profile data of one tool.
 type Tool struct {
 	Class Class `json:"class"`
-	// Arguments holds the properties that the client must declare for the tool. ATLAS reads them.
-	Arguments []string `json:"arguments"`
+	// Arguments gives the client name of each argument that ATLAS reads. The client must declare each of them.
+	Arguments map[Role]string `json:"arguments"`
+	// Results holds the known forms of a successful result. Each tool that reads or changes a file has one or more.
+	Results      []*regexp.Regexp `json:"results"`
+	CompleteRead CompleteRead     `json:"complete_read"`
 	// KeepsFiles marks a tool of the class other that changes no file.
 	KeepsFiles bool `json:"keeps_files"`
 }
@@ -55,6 +95,32 @@ func (m Map) Class(name string) Class {
 func (m Map) KeepsFiles(name string) bool {
 	tool := m[name]
 	return tool.Class == Read || tool.Class == Search || tool.KeepsFiles
+}
+
+// CallArguments reads the arguments of a call to the tool. An argument of a wrong type is an error and is left out.
+func (m Map) CallArguments(name, text string) (CallArguments, error) {
+	var byName map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &byName); err != nil {
+		return CallArguments{}, err
+	}
+	byRole := map[Role]json.RawMessage{}
+	for role, clientName := range m[name].Arguments {
+		if value, ok := byName[clientName]; ok {
+			byRole[role] = value
+		}
+	}
+	encoded, err := json.Marshal(byRole)
+	if err != nil {
+		return CallArguments{}, err
+	}
+	var args CallArguments
+	err = json.Unmarshal(encoded, &args)
+	return args, err
+}
+
+// KnownResult tells if the text of a successful result has one of the forms that the profile gives for the tool.
+func (m Map) KnownResult(name, text string) bool {
+	return slices.ContainsFunc(m[name].Results, func(form *regexp.Regexp) bool { return form.MatchString(text) })
 }
 
 // Client is the profile data of one client version.
@@ -122,7 +188,7 @@ func decodeClient(data []byte) (Client, error) {
 	return client, nil
 }
 
-// decodeTool refuses a class or a member that it does not know, because each one is an error in the profile.
+// decodeTool refuses a class, a role or a member that it does not know, because each one is an error in the profile.
 func decodeTool(raw json.RawMessage) (Tool, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
@@ -132,6 +198,14 @@ func decodeTool(raw json.RawMessage) (Tool, error) {
 	}
 	if !slices.Contains(classes, tool.Class) {
 		return Tool{}, fmt.Errorf("unknown class %q", tool.Class)
+	}
+	for role := range tool.Arguments {
+		if !slices.Contains(roles, role) {
+			return Tool{}, fmt.Errorf("unknown argument role %q", role)
+		}
+	}
+	if (tool.Class == Read || tool.Class.ChangesFile()) && len(tool.Results) == 0 {
+		return Tool{}, fmt.Errorf("class %s and no results", tool.Class)
 	}
 	return tool, nil
 }

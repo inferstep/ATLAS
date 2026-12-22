@@ -6,38 +6,53 @@ import (
 	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 )
 
 // NewCall gives the client call that puts the V3 file in place of the result of the model's call.
 // It keeps the call ID, the tool name and the path. known is the known text of the file before the call,
 // or "" when it is not known. It gives false when there is no change to make or no safe way to make it.
-func NewCall(call openai.ToolCall, known, v3File string) (openai.ToolCall, bool) {
-	old := readArguments(call.Function.Arguments)
+func NewCall(call openai.ToolCall, known, v3File string, tools toolmap.Map) (openai.ToolCall, bool) {
+	old := readArguments(call.Function, tools)
 	if old.Path == "" || v3File == "" || strings.Contains(known+v3File, "\r") ||
 		strings.TrimSuffix(known, "\n") == strings.TrimSuffix(v3File, "\n") {
 		return openai.ToolCall{}, false
 	}
-	args := arguments{Path: old.Path}
+	type argument struct {
+		role  toolmap.Role
+		value string
+	}
+	args := []argument{{toolmap.Path, old.Path}}
 	switch {
 	case old.Content != nil:
-		args.Content = &v3File
-	case old.OldString != nil && known != "":
+		args = append(args, argument{toolmap.Content, v3File})
+	case old.OldText != nil && known != "":
 		before, after, ok := changedBlock(known, v3File)
 		if !ok {
 			return openai.ToolCall{}, false
 		}
-		args.OldString, args.NewString = &before, &after
+		args = append(args, argument{toolmap.OldText, before}, argument{toolmap.NewText, after})
 	default:
 		return openai.ToolCall{}, false
 	}
 
-	var text bytes.Buffer
-	encoder := json.NewEncoder(&text)
+	// The object is written by hand, because the path comes first and a Go map has no order.
+	var object, compact bytes.Buffer
+	encoder := json.NewEncoder(&object)
 	encoder.SetEscapeHTML(false) // The file text keeps <, > and & as the model writes them.
-	if encoder.Encode(args) != nil {
+	separator := "{"
+	for _, arg := range args {
+		object.WriteString(separator)
+		_ = encoder.Encode(tools[call.Function.Name].Arguments[arg.role]) // Compact finds a part that is missing.
+		object.WriteString(":")
+		_ = encoder.Encode(arg.value)
+		separator = ","
+	}
+	object.WriteString("}")
+	if json.Compact(&compact, object.Bytes()) != nil { // It removes the newline after each encoded string.
 		return openai.ToolCall{}, false
 	}
-	call.Function.Arguments = strings.TrimSuffix(text.String(), "\n")
+	call.Function.Arguments = compact.String()
 	return call, true
 }
 
