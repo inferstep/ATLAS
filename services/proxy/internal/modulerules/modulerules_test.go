@@ -81,7 +81,7 @@ func TestNothingWritesBesideTheLogFilter(t *testing.T) {
 // The endpoint, the candidate step and the verifier ask the tool map for the class of a tool.
 // The names of the client tools are only in profiles/clients (ADR 0021).
 func TestNoCodeNamesAClientTool(t *testing.T) {
-	toolMaps, err := toolmap.Load(clients.Files)
+	profiles, err := toolmap.Load(clients.Files)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestNoCodeNamesAClientTool(t *testing.T) {
 			continue
 		}
 		for _, text := range stringLiterals(t, path) {
-			if slices.ContainsFunc(toolMaps, func(tools toolmap.Map) bool { _, named := tools[text]; return named }) {
+			if slices.ContainsFunc(profiles, func(client toolmap.Client) bool { _, named := client.Tools[text]; return named }) {
 				t.Errorf("%s names the client tool %q. Ask the tool map for its class.", path, text)
 			}
 		}

@@ -330,8 +330,9 @@ class Relay:
             if body.get("stream"):
                 # The token count of a stream comes only when the request asks for it.
                 body["stream_options"] = dict(body.get("stream_options") or {}, include_usage=True)
-        # The x- headers name the client session. The key comes from the relay only.
-        headers = {k: v for k, v in record["headers"].items() if k.lower().startswith("x-")}
+        # The x- headers name the client session. The endpoint recognizes the client version by its User-Agent,
+        # and without it the candidate step does not run. The key comes from the relay only.
+        headers = {k: v for k, v in record["headers"].items() if k.lower().startswith("x-") or k.lower() == "user-agent"}
         headers["Content-Type"] = JSON_TYPE
         to_engine = record["kind"] == ENGINE_CALL
         # shortcut: in arm B or C the key is the endpoint's, so the engine gets none; add an engine key if it needs one.

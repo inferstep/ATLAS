@@ -25,7 +25,7 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	if !run.Candidates {
 		return first, nil
 	}
-	if len(run.request.tools) > 0 && !toolsMatchProfile(run.request.tools, profiles.Tools) {
+	if !run.clientMatchesProfile() {
 		run.Logger.Warn("profile_drift", "request_id", run.id)
 		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
 		return first, nil
@@ -150,21 +150,33 @@ func (run *formRun) relayService(number int) v3client.ProgressFn {
 	}
 }
 
-// toolsMatchProfile reports whether declared includes every expected tool that has arguments and
-// each tool's parameters schema declares every expected property name.
+// clientMatchesProfile tells if the candidate step can read the request by the client profile.
+// A request without tools has nothing that the profile describes.
+func (run *formRun) clientMatchesProfile() bool {
+	return len(run.request.tools) == 0 ||
+		run.fields.recognized && toolsMatchProfile(run.request.tools, profiles.Tools)
+}
+
+// toolsMatchProfile reports whether the parameters schema of each declared tool has every expected property name.
+// A client can hide a tool from the model, so a tool with arguments can be missing. But when the client also declares
+// a name that the profile does not have, that name can be the new name of the missing tool, and the tools do not match.
 func toolsMatchProfile(declared []openai.Tool, expected toolmap.Map) bool {
 	byName := make(map[string]json.RawMessage, len(declared))
+	unknownName := false
 	for _, tool := range declared {
 		if tool.Type == "function" {
 			byName[tool.Function.Name] = tool.Function.Parameters
+			if _, named := expected[tool.Function.Name]; !named {
+				unknownName = true
+			}
 		}
 	}
 	for name, tool := range expected {
-		if len(tool.Arguments) == 0 {
+		raw, isDeclared := byName[name]
+		if !isDeclared && !unknownName {
 			continue
 		}
-		raw, ok := byName[name]
-		if !ok || !schemaHasProperties(raw, tool.Arguments) {
+		if len(tool.Arguments) > 0 && !schemaHasProperties(raw, tool.Arguments) {
 			return false
 		}
 	}
