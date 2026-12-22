@@ -23,7 +23,7 @@ type formRun struct {
 	turn       *session.Turn
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form or loop.
+	repair     string                // The kind of the next repair: form, loop or apply.
 	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
@@ -57,7 +57,7 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		}
 		if len(failures) == 0 {
 			run.passed(number)
-			return run.improve(ctx, candidate)
+			return run.afterChecks(ctx, candidate)
 		}
 		f := failures[0]
 		run.Logger.Info("form check", "request_id", run.id, "check", f.Check, "call", f.Call, "repairs", run.turn.RepairCount)
@@ -74,6 +74,15 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 		stage = "repairing"
 		run.repair = repairKind(f)
 	}
+}
+
+// afterChecks does the steps that can change a reply that passed its checks.
+func (run *formRun) afterChecks(ctx context.Context, reply formCandidate) (formCandidate, error) {
+	reply, err := run.applyGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
+	return run.improve(ctx, reply)
 }
 
 // repairKind names the repair in the session record.

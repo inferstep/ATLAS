@@ -50,7 +50,10 @@ type ChatCompletions struct {
 	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
 	// an applied change, and it removes a returned note from the request. A research switch, off by default.
-	EvidenceChain     bool
+	EvidenceChain bool
+	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
+	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
+	ApplyGate         bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.

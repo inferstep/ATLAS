@@ -6,8 +6,10 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
+	"github.com/itigges22/atlas-proxy/internal/toolmap"
 )
 
 // Compare every repair to the original. A rejected attempt cannot authorize a new operation.
@@ -28,7 +30,7 @@ func repairScope(original, next openai.AssistantReply, failed []gates.Failure) *
 			if call.Function.Arguments == other.Function.Arguments {
 				continue
 			}
-			if failure, ok := bad[i+1]; ok && sameArguments(call.Function.Arguments, other.Function.Arguments, failure) {
+			if failure, ok := bad[i+1]; ok && sameArguments(call.Function, other.Function, failure) {
 				continue
 			}
 		}
@@ -39,8 +41,8 @@ func repairScope(original, next openai.AssistantReply, failed []gates.Failure) *
 
 // Without a client-specific tool contract, accept only demonstrable form edits.
 // Dropping a trailing message or closing a container supplies no new argument values.
-func sameArguments(original, corrected string, failure gates.Failure) bool {
-	before, after := strings.TrimSpace(original), strings.TrimSpace(corrected)
+func sameArguments(original, corrected openai.FunctionCall, failure gates.Failure) bool {
+	before, after := strings.TrimSpace(original.Arguments), strings.TrimSpace(corrected.Arguments)
 	if strings.HasPrefix(before, after) || strings.TrimRight(after, "}]") == strings.TrimRight(before, "}]") {
 		return true
 	}
@@ -60,10 +62,25 @@ func sameArguments(original, corrected string, failure gates.Failure) bool {
 		if len(old) != len(kept) {
 			return false
 		}
+	case applyCheck:
+		return sameOutsideEditText(original.Name, old, kept)
 	default:
 		return false
 	}
 	return retainedValues(old, kept, failure)
+}
+
+// A repair of an edit can change only the old text and the new text. No argument can come or go.
+func sameOutsideEditText(tool string, old, kept map[string]json.RawMessage) bool {
+	names := profiles.Tools[tool].Arguments
+	for name, value := range old {
+		other, ok := kept[name]
+		editText := name == names[toolmap.OldText] || name == names[toolmap.NewText]
+		if !ok || (!editText && !bytes.Equal(value, other)) {
+			return false
+		}
+	}
+	return len(old) == len(kept)
 }
 
 // A scalar can lose its quotes at the failed field. Keep every other value, including nested arguments, intact.

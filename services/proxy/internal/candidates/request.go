@@ -3,6 +3,8 @@ package candidates
 import (
 	"maps"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/toolmap"
@@ -99,6 +101,52 @@ func (w *Walk) Deliver(call openai.ToolCall) {
 	default:
 		clear(w.files)
 	}
+}
+
+// EditCheck compares one edit with the known text of its file. The zero value means that the edit is not checked:
+// the call is no edit, the text of the file is not known, or an argument is missing. Not checked is no pass.
+type EditCheck struct {
+	Checked bool
+	Applies bool // The client can apply the edit.
+	Matches int  // The number of places that hold the exact old text.
+}
+
+// CheckEdit tells if the client can apply an edit at this place of the reply. It is never stricter than the client.
+func (w *Walk) CheckEdit(call openai.ToolCall) EditCheck {
+	if w.tools.Map.Class(call.Function.Name) != toolmap.Edit {
+		return EditCheck{}
+	}
+	args := readArguments(call.Function, w.tools.Map)
+	text, known := w.files[filepath.Clean(args.Path)]
+	if args.Path == "" || !known || args.OldText == nil || *args.OldText == "" || args.NewText == nil {
+		return EditCheck{}
+	}
+	check := EditCheck{Checked: true, Matches: strings.Count(text, *args.OldText)}
+	switch {
+	case check.Matches == 0:
+		check.Applies = strings.Contains(looseText(text), looseText(*args.OldText))
+	case check.Matches == 1:
+		check.Applies = true
+	default:
+		check.Applies = args.ReplaceAll
+	}
+	return check
+}
+
+var (
+	// typographic holds the quotes, dashes and spaces that OpenCode 2.2.7 reads as their plain form when it looks for the old text.
+	typographic = strings.NewReplacer(
+		"\u2018", "'", "\u2019", "'", "\u201a", "'", "\u201b", "'",
+		"\u201c", `"`, "\u201d", `"`, "\u201e", `"`, "\u201f", `"`,
+		"\u2010", "-", "\u2011", "-", "\u2012", "-", "\u2013", "-", "\u2014", "-", "\u2015", "-", "\u2212", "-",
+		"\u00a0", " ", "\u2002", " ", "\u2003", " ", "\u2004", " ", "\u2005", " ", "\u2006", " ", "\u2007", " ",
+		"\u2008", " ", "\u2009", " ", "\u200a", " ", "\u202f", " ", "\u205f", " ", "\u3000", " ")
+	lineEndSpaces = regexp.MustCompile(`(?m)[ \t\r\f\v]+$`)
+)
+
+// looseText removes the differences that the client ignores when the exact old text is not in the file.
+func looseText(text string) string {
+	return lineEndSpaces.ReplaceAllString(typographic.Replace(text), "")
 }
 
 // taskText gives the last message that the user typed, or "" when there is none.

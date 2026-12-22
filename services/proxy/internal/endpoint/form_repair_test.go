@@ -336,7 +336,8 @@ func TestRepairQuotesWithoutChangingTheCommand(t *testing.T) {
 		{`{"command":"list","path":"a","extra":1}`, `{"command":"list"}`, "additionalProperties", false},
 		{`{"command":"list","extra":1}`, `{"command":"next","command":"list"}`, "additionalProperties", false},
 	} {
-		if sameArguments(tc.initial, tc.corrected, gates.Failure{Check: tc.check}) != tc.safe {
+		initial, corrected := openai.FunctionCall{Arguments: tc.initial}, openai.FunctionCall{Arguments: tc.corrected}
+		if sameArguments(initial, corrected, gates.Failure{Check: tc.check}) != tc.safe {
 			t.Errorf("unexpected scope verdict for %s", tc.corrected)
 		}
 	}
