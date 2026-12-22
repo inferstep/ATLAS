@@ -381,9 +381,16 @@ ATLAS_REPAIR_REPLAY_RUNS="$RUNS" ATLAS_REPAIR_REPLAY_STARTS="$STARTS" \
 
 Three code changes of the bare runs started no repair, because the limits of [the repair](#the-repair) left them out. The replay does not record which limit it was.
 
-**The first replay had three wrong starts in two runs.** In each one, a Python test file stopped at an import error or a syntax error before its first test.
-The text of these stops is not in the rule for "no collected test". The second rule marked only one of the three, and a comparison of the lists of starts showed the other two.
-Both rules now know these stops. Then the full replay ran again. The 216 runs have only 18 starts, so there is no next group of 100.
+**The first replay had 6 stops in 21 repair starts, and both rules changed after it.**
+
+- 5 of the 6 stops were mistakes of the second rule, not wrong starts. A program ended with a failed assert (`AssertionError`), and its command has no test name.
+  The frozen fact 1 rule counts such a program as a test. The second rule did not, so it was made wider: it now also counts `AssertionError` in the result as a test.
+- 1 of the 6 stops was a wrong start. A Python test file stopped at an import error or a syntax error before its first test, and the text of such a stop is not in the rule for "no collected test".
+- A comparison of the lists of starts showed two more wrong starts with this cause, which the second rule had not marked. So the first replay had three wrong starts, in two runs. Both rules now know these stops.
+
+Then the full replay ran again. The three wrong starts are gone, and the 5 starts are in the final 18.
+The second rule changed after its first result, so the 0 stops of the final replay are not an independent proof. The second reader checked all 18 starts without the two rules.
+The 216 runs have only 18 starts, so there is no next group of 100.
 
 **The second reader.** A model session compared all 18 repair starts of the 216 runs with the messages. It had the conditions in words, and it did not see the code of the rules.
 

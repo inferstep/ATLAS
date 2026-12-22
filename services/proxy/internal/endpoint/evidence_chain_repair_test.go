@@ -43,36 +43,43 @@ func chainRoute(t *testing.T, limits wire.V3Limits, service *standInService, rep
 }
 
 func TestEvidenceChainFollowsItsStages(t *testing.T) {
-	for failed, wantStage := range []string{"", "pr_cot", "refinement", "pr_cot", "refinement", "pr_cot", ""} {
-		t.Run(fmt.Sprintf("%d failed checks", failed), func(t *testing.T) {
-			service := newStandInService(t, newFile(serviceTotal))
-			x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, false)
+	for i, stage := range []string{"pr_cot", "refinement", "pr_cot", "refinement", "pr_cot"} {
+		failed := i + 1
+		want := wire.V3Turn{StartStage: stage}
+		for number := 1; number <= failed; number++ {
+			want.Failures = append(want.Failures, wire.V3Failure{Code: versionOfTotal(number), Error: failedTestResult})
+		}
+		service := newStandInService(t, newFile(serviceTotal))
+		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, false)
 
-			w := x.post(recordedRequest(t, 2, false, failedTests(failed)...)) // The first 2 messages are the system text and the task.
+		w := x.post(recordedRequest(t, 2, false, failedTests(failed)...)) // The first 2 messages are the system text and the task.
 
-			got := readClient(t, w.Body.String(), false).message.ToolCalls
-			if wantStage == "" {
-				if len(service.requests) != 0 || !sameCalls(t, got, modelWrite.ToolCalls) {
-					t.Errorf("the service got %d requests and the client %+v, want no request and the reply of the model", len(service.requests), got)
-				}
-				return
-			}
-			if len(service.requests) != 1 {
-				t.Fatalf("the service got %d requests, want 1", len(service.requests))
-			}
-			sent := service.requests[0]
-			if sent.FirstReply != nil || sent.Turn == nil || sent.Turn.StartStage != wantStage || len(sent.Turn.Failures) != failed {
-				t.Fatalf("the service got first reply %+v and turn %+v, want the stage %s", sent.FirstReply, sent.Turn, wantStage)
-			}
-			for i, failure := range sent.Turn.Failures {
-				if want := (wire.V3Failure{Code: versionOfTotal(i + 1), Error: failedTestResult}); failure != want {
-					t.Errorf("failure %d is %+v, want %+v", i+1, failure, want)
-				}
-			}
-			if argumentsOf(t, got[0])["content"] != serviceTotal {
-				t.Errorf("client got %+v, want the file of the service", got)
-			}
-		})
+		if len(service.requests) != 1 {
+			t.Fatalf("%d failed checks: the service got %d requests, want 1", failed, len(service.requests))
+		}
+		if sent := service.requests[0]; sent.FirstReply != nil || !reflect.DeepEqual(sent.Turn, &want) {
+			t.Errorf("%d failed checks: the service got first reply %+v and turn %+v, want only the turn %+v", failed, sent.FirstReply, sent.Turn, want)
+		}
+		got := readClient(t, w.Body.String(), false).message.ToolCalls
+		if argumentsOf(t, got[0])["content"] != serviceTotal {
+			t.Errorf("%d failed checks: the client got %+v, want the file of the service", failed, got)
+		}
+	}
+}
+
+// With no failed check there is nothing to repair, and six failed checks used each stage.
+func TestEvidenceChainSendsNoRequest(t *testing.T) {
+	for _, failed := range []int{0, 6} {
+		service := newStandInService(t, newFile(serviceTotal))
+		x := chainRoute(t, wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}, service, modelWrite, false)
+
+		w := x.post(recordedRequest(t, 2, false, failedTests(failed)...))
+
+		got := readClient(t, w.Body.String(), false).message.ToolCalls
+		if len(service.requests) != 0 || !sameCalls(t, got, modelWrite.ToolCalls) {
+			t.Errorf("%d failed checks: the service got %d requests and the client %+v, want no request and the reply of the model",
+				failed, len(service.requests), got)
+		}
 	}
 }
 

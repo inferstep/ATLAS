@@ -108,25 +108,29 @@ func (r *repairReplay) sendRun(t *testing.T, run, task string, lines [][]byte) {
 			continue
 		}
 		number++
-		if record.Status != http.StatusOK || record.Reply == "" {
-			continue
+		if record.Status == http.StatusOK && record.Reply != "" {
+			r.sendRequest(t, run, task, number, record)
 		}
-		r.requests++
-		r.reply, r.service.requests, r.route.generations = record.Reply, nil, nil
-		r.route.log.Reset()
-		response := r.route.postFrom(record.Headers["User-Agent"], record.Body)
-		if response.Code != http.StatusOK || strings.Contains(r.route.log.String(), "profile_drift") {
-			t.Fatalf("%s request %d: status %d, or the client does not match the profile", run, number, response.Code)
-		}
-		var client openai.Request
-		if err := json.Unmarshal(record.Body, &client); err != nil {
-			t.Fatal(err)
-		}
-		r.countChanges(t, client.Messages, response.Body.String())
-		for _, repair := range r.service.requests {
-			r.runsWithStart[run], r.tasksWithIt[task] = true, true
-			r.countStart(t, run, number, client.Messages, repair)
-		}
+	}
+}
+
+// sendRequest sends one stored request through the route and counts its code changes and its repair starts.
+func (r *repairReplay) sendRequest(t *testing.T, run, task string, number int, record replayRecord) {
+	r.requests++
+	r.reply, r.service.requests, r.route.generations = record.Reply, nil, nil
+	r.route.log.Reset()
+	response := r.route.postFrom(record.Headers["User-Agent"], record.Body)
+	if response.Code != http.StatusOK || strings.Contains(r.route.log.String(), "profile_drift") {
+		t.Fatalf("%s request %d: status %d, or the client does not match the profile", run, number, response.Code)
+	}
+	var client openai.Request
+	if err := json.Unmarshal(record.Body, &client); err != nil {
+		t.Fatal(err)
+	}
+	r.countChanges(t, client.Messages, response.Body.String())
+	for _, repair := range r.service.requests {
+		r.runsWithStart[run], r.tasksWithIt[task] = true, true
+		r.countStart(t, run, number, client.Messages, repair)
 	}
 }
 
