@@ -18,22 +18,22 @@ That screen used a superseded model file, and its rule had no margin for the var
 
 ## Candidate
 
-The candidate commit is the dev merge of the pull request that adds this page. The result page names its SHA.
+The candidate commit is the dev merge of the pull request that adds the [amendment below](#amendment-before-the-first-replay-call). The result page names its SHA.
 At that commit, `git ls-tree` must give these blobs:
 
 | File | Git blob |
 | --- | --- |
-| `services/proxy/internal/endpoint/chat.go` | `0ac40bfdf5b32ede693517942a22c1ba108eca63` |
-| `services/proxy/internal/endpoint/mask.go` | `818af10aaacde369946457469c75a6af8452bb56` |
+| `services/proxy/internal/endpoint/chat.go` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` |
+| `services/proxy/internal/endpoint/mask.go` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` |
 | `services/proxy/internal/endpoint/tool_view.go` | `7b33b0973761fab947ebe436f91ca9494d98e7dc` |
-| `services/proxy/internal/endpoint/maskingscreen/main.go` | `783a206a45201b614979a25a5bcb0db22ccf0184` |
-| `services/proxy/internal/toolmap/toolmap.go` | `5bc3c77ed4ed27859778eb94db0b1b719a49697c` |
-| `services/proxy/profiles/clients/opencode.json` | `e2ef01fda054c96c68dae7a678824d4a3dc22f19` |
-| `scripts/research/masking_replay.py` | `72577feb4cc363894ef12be3b09b52f3b1574adf` |
+| `services/proxy/internal/endpoint/maskingscreen/main.go` | `40ec5f630f33466e4132851ed1a132719f21a95d` |
+| `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
+| `services/proxy/profiles/clients/opencode.json` | `aca35a12a39e4b46e9a7e24b325871776af7d49a` |
+| `scripts/research/masking_replay.py` | `1549c6deb7c54c598117218200b7fa9bcb36e214` |
 
 If a blob is different, make no replay call. First, write a dated amendment on this page with the new blob and its reason.
 
-The short texts are the 45 texts of the prototype. A changed text is a new candidate and needs a new registration.
+The short texts are 44 texts of the prototype and one changed text. A changed text is a new candidate and needs a new registration.
 
 The launcher is `services/proxy/internal/endpoint/maskingscreen`, built from the candidate commit.
 It runs the product chat handler with a context of 32,768 tokens and an output of 4,096 tokens.
@@ -157,3 +157,37 @@ python3 scripts/research/masking_replay.py score --switch short-tool-view --mani
 Write the printed SHA-256 of the launcher and of the manifest in the private round record before the first replay call.
 Run the `run` command again in each booking. It continues with the open pairs. A transport failure stops it with no part of a pair written.
 Run the `score` command one time, after the last pair or the stop by the cap.
+
+## Amendment before the first replay call
+
+Added on 2026-12-22. No replay call was made before this amendment.
+The amendment is the new registration of the changed candidate.
+
+**Changed text.** The old short text of the parameter `agent` was `explore or general`.
+The new short text is `Name of an agent from the tool description`.
+The client makes the list of agents at run time.
+So a fixed list in the parameter text is false when a user adds an agent.
+It is also false when a user removes an agent.
+
+**Candidate commit and blobs.** The candidate commit is the dev merge of the pull request that adds this amendment.
+The new blob of `services/proxy/profiles/clients/opencode.json` is `aca35a12a39e4b46e9a7e24b325871776af7d49a`.
+The old blob was `e2ef01fda054c96c68dae7a678824d4a3dc22f19`.
+Pull request #1832 also adds `mask_kept_steps` to the profile.
+
+Pull request #1832 merged before this amendment. It adds the tuned masking behind a switch.
+So these other files of the Candidate table have a different blob on this branch:
+
+| File | Old blob | New blob | Reason |
+| --- | --- | --- | --- |
+| `services/proxy/internal/endpoint/chat.go` | `0ac40bfdf5b32ede693517942a22c1ba108eca63` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/endpoint/mask.go` | `818af10aaacde369946457469c75a6af8452bb56` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/endpoint/maskingscreen/main.go` | `783a206a45201b614979a25a5bcb0db22ccf0184` | `40ec5f630f33466e4132851ed1a132719f21a95d` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/toolmap/toolmap.go` | `5bc3c77ed4ed27859778eb94db0b1b719a49697c` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` | Pull request #1832 adds the tuned masking behind a switch. |
+| `scripts/research/masking_replay.py` | `72577feb4cc363894ef12be3b09b52f3b1574adf` | `1549c6deb7c54c598117218200b7fa9bcb36e214` | Pull request #1832 adds the tuned masking behind a switch. |
+
+The blob of `services/proxy/internal/endpoint/tool_view.go` does not change.
+
+**Limit.** The replay does not test this change of text for users with their own agents.
+All recorded requests have the same subagent tool.
+
+**Unchanged.** The sample, the draws, the seeds, the engine, the measure, the margin, the outcomes and the cap do not change.
