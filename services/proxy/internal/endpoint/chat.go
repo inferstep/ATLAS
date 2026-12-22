@@ -69,6 +69,14 @@ type ChatCompletions struct {
 	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
 	// which it needs (#1188). A research switch, off by default.
 	SessionScope bool
+	// SessionRuleGate asks the model one time to select the next step again when a tool call goes against a rule that the
+	// user typed, such as "Never change a.py." (#1188). It needs FormChecks, and it never blocks a call. A research switch,
+	// off by default.
+	SessionRuleGate bool
+	// SessionRowRepair asks the model one time to select the next step again when a write or an edit defines a Python name
+	// that the session already defined in another file (#1188). It needs FormChecks, and it never blocks a call.
+	// A research switch, off by default.
+	SessionRowRepair bool
 	// SyntaxCheck asks the model one time to correct a written code file that the V3 service cannot parse (#1187).
 	// It needs FormChecks and V3URL, and it never blocks a call. A research switch, off by default.
 	SyntaxCheck       bool

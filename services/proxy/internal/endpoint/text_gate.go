@@ -36,7 +36,7 @@ func (run *formRun) textGate(ctx context.Context, reply formCandidate) (chosen f
 		return reply, nil
 	}
 	run.Logger.Info("text check", "request_id", run.id, "check", check, "repairs", run.turn.RepairCount)
-	if run.turn.RepairCount >= formRepairLimit || !run.request.spend(reply.selected) {
+	if !run.canRepair() {
 		run.gate(textCheck, "reject", number)
 		return reply, nil
 	}
@@ -66,19 +66,11 @@ func (run *formRun) toolRan() bool {
 // repairText asks the model for the tool call or the complete answer. It gives false when the new reply fails a check.
 // The new reply can have a tool call that the first one did not have, so the scope rule of the form repair does not apply.
 func (run *formRun) repairText(ctx context.Context, reply formCandidate) (formCandidate, bool) {
-	// A failed count gives the reply from before the gate, so the request stays at Level 1.
-	body, ok := run.prepareBody(ctx, run.id, run.fields, run.request.repairBody(reply, []gates.Failure{{Check: textCheck}}))
+	repaired, ok := run.askAgain(ctx, reply, []gates.Failure{{Check: textCheck}})
 	if !ok {
 		return formCandidate{}, false
 	}
-	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
-	number := reply.selected.Candidate + 1
-	run.repair = textCheck
-	repaired, err := run.generate(ctx, body, nil, "repairing", number)
-	if err != nil {
-		run.Logger.Warn("text repair failed", "request_id", run.id, "error", err)
-		return formCandidate{}, false
-	}
+	number := repaired.selected.Candidate
 	invalid, err := run.check(&repaired)
 	// A reply that the output limit cut is no complete answer.
 	good := err == nil && len(invalid) == 0 && repaired.selected.FinishReason != "length"

@@ -19,8 +19,8 @@ var parseLimit = 10 * time.Second
 
 // checkBodies gives a failure for each written code file that does not parse. The V3 service parses it and decides its language.
 // A body that V3 does not parse, also because V3 fails or is too slow, is not checked.
-func (run *formRun) checkBodies(ctx context.Context, calls []openai.ToolCall) applyResult {
-	result := applyResult{check: syntaxCheck}
+func (run *formRun) checkBodies(ctx context.Context, calls []openai.ToolCall) checkResult {
+	result := checkResult{check: syntaxCheck}
 	ctx, cancel := context.WithTimeout(ctx, parseLimit)
 	defer cancel()
 	written := 0

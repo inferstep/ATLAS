@@ -94,6 +94,7 @@ func (r *storedRoute) send(t *testing.T, record replayRecord) (stored clientRepl
 // storedRun is a row of a runs.jsonl.
 type storedRun struct {
 	requestsFile string
+	task         string
 	grade        string // pass, fail or unverified
 }
 
@@ -103,7 +104,7 @@ func newRuns(t *testing.T, folders string, seen map[string]bool) (runs []storedR
 	for _, folder := range filepath.SplitList(folders) {
 		for _, line := range readLines(t, filepath.Join(folder, "runs.jsonl")) {
 			var run struct {
-				Grade        string
+				Grade, Task  string
 				RequestsFile string `json:"requests_file"`
 			}
 			if err := json.Unmarshal(line, &run); err != nil || run.RequestsFile == "" {
@@ -115,7 +116,7 @@ func newRuns(t *testing.T, folders string, seen map[string]bool) (runs []storedR
 			}
 			if !seen[file] {
 				seen[file] = true
-				runs = append(runs, storedRun{requestsFile: file, grade: run.Grade})
+				runs = append(runs, storedRun{requestsFile: file, task: run.Task, grade: run.Grade})
 			}
 		}
 	}

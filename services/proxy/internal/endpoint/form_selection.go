@@ -23,7 +23,8 @@ type formRun struct {
 	turn       *session.Turn
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form, loop, text, apply or syntax.
+	repair     string                // The kind of the next repair: form, loop, or the name of a check in afterChecks.
+	newest     openai.SelectedReply  // The newest reply of the engine. Only its number is set when it could not be read.
 	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
@@ -83,11 +84,38 @@ func (run *formRun) afterChecks(ctx context.Context, reply formCandidate) (formC
 	if err != nil {
 		return formCandidate{}, err
 	}
+	reply, err = run.sessionGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
 	reply, err = run.applyGate(ctx, reply)
 	if err != nil {
 		return formCandidate{}, err
 	}
 	return run.improve(ctx, reply)
+}
+
+// canRepair tells if a step of afterChecks can ask the model again.
+// It takes the newest reply from the token budget, which is not the reply of the client after a rejected repair.
+func (run *formRun) canRepair() bool {
+	return run.turn.RepairCount < formRepairLimit && run.request.spend(run.newest)
+}
+
+// askAgain asks the model for the reply again for a step of afterChecks. It gives false when there is no new reply.
+func (run *formRun) askAgain(ctx context.Context, reply formCandidate, failures []gates.Failure) (formCandidate, bool) {
+	// A failed count gives the reply from before the step, so the request stays at Level 1.
+	body, ok := run.prepareBody(ctx, run.id, run.fields, run.request.repairBody(reply, failures))
+	if !ok {
+		return formCandidate{}, false
+	}
+	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
+	run.repair = failures[0].Check // One repair for two checks has the kind of the first failure.
+	repaired, err := run.generate(ctx, body, nil, "repairing", run.newest.Candidate+1)
+	if err != nil {
+		run.Logger.Warn("repair failed", "request_id", run.id, "check", run.repair, "error", err)
+		return formCandidate{}, false
+	}
+	return repaired, true
 }
 
 // repairKind names the repair in the session record.
@@ -184,6 +212,7 @@ func (run *formRun) levelZero(ctx context.Context, number int) (formCandidate, e
 }
 
 func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Response, stage string, number int) (formCandidate, error) {
+	run.newest = openai.SelectedReply{Candidate: number}
 	publish := func(reasoning string) error { return run.progress(stage, number, reasoning) }
 	err := publish("")
 	if err == nil {
@@ -222,6 +251,7 @@ func (run *formRun) generate(ctx context.Context, body []byte, resp *http.Respon
 		return formCandidate{}, run.readFailure(number, err)
 	}
 	candidate.selected.Candidate = number
+	run.newest = candidate.selected
 	run.record.candidate(candidate.selected)
 	return candidate, nil
 }
