@@ -48,7 +48,8 @@ type ChatCompletions struct {
 	ReturnCutReasoning bool
 	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
 	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
-	// The repair needs FormChecks, V3URL and V3Limits. A research switch, off by default.
+	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
+	// an applied change, and it removes a returned note from the request. A research switch, off by default.
 	EvidenceChain     bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
@@ -115,7 +116,7 @@ type chatFields struct {
 	StreamOptions *openai.StreamOptions `json:"stream_options"`
 	title         bool
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
-	passThrough   bool // Skip engineBody rewrites on Level 0 paths (plain chat and fallbacks).
+	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
 	recognized    bool // A client profile has the version of the client. The candidate step needs it.
 }
 
@@ -133,6 +134,10 @@ func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
 		fields = chatFields{}
 	}
 	fields.recognized = profiles.Client.Sent(r.UserAgent())
+	if h.EvidenceChain {
+		// Before the paths divide, so that no path gives a returned note to the engine or the session store.
+		body = editHistory(fields.Messages, body, removeNote)
+	}
 	id := "chatcmpl-" + rand.Text()
 	w.Header().Set("X-Request-ID", id)
 	ctx := r.Context()

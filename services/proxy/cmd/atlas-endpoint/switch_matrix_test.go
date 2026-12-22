@@ -141,7 +141,7 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 			continue
 		}
 		got, gotFinish := readReply(t, c.name, stream)
-		want, wantFinish := readReply(t, c.name, c.reply)
+		want, wantFinish := expectedReply(t, c, name, on)
 		// The loop check stops the reply of the loop case, so the client can get another one.
 		if c.name != "loop" && (gotFinish != wantFinish || !reflect.DeepEqual(got, want)) {
 			t.Errorf("%s: the client got another reply than the engine gave:\n%s\nwant\n%s", c.name, stream, c.reply)
@@ -150,6 +150,16 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	mu.Lock()
 	defer mu.Unlock()
 	return sent
+}
+
+// expectedReply gives the reply of the engine. With EvidenceChain on, the final reply after a file change also has the completion note.
+func expectedReply(t *testing.T, c matrixCase, name string, on bool) (openai.AssistantReply, string) {
+	t.Helper()
+	message, finish := readReply(t, c.name, c.reply)
+	if name == "EvidenceChain" && on && c.name == "file change" {
+		*message.Content += "\n\nATLAS note: changed files: notes.md. No test command was recognized after the last change."
+	}
+	return message, finish
 }
 
 // readReply gives the message and the finish reason of a stream. A stream with no finish reason fails the test.

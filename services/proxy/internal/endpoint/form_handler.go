@@ -14,7 +14,7 @@ import (
 func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter, id string, key session.Key, request openai.Request,
 	fields *chatFields, body []byte, started time.Time) {
 	// At Level 0 the engine gets the client body, without cleanup, masking and checks.
-	cleaned := cleanHistory(fields.Messages, body)
+	cleaned := editHistory(fields.Messages, body, openai.CleanHistory)
 	form, err := parseFormRequest(cleaned, h.FormChecks)
 	if err != nil {
 		h.levelDown(id, "form", 1)
@@ -72,13 +72,13 @@ func (h ChatCompletions) serveChecked(ctx context.Context, w http.ResponseWriter
 	run.preflight(ctx, w, stream, sent)
 }
 
-// cleanHistory removes the progress text of ATLAS that the client sent back in assistant messages (openai.CleanHistory).
+// editHistory removes text of ATLAS that the client sent back. clean gives one message without that text and reports a change.
 // It changes messages in place, so that the session store and the transcript read the cleaned history.
 // It returns the body for the engine: body itself when no message changed or when body does not decode.
-func cleanHistory(messages []openai.Message, body []byte) []byte {
+func editHistory(messages []openai.Message, body []byte, clean func(openai.Message) (openai.Message, bool)) []byte {
 	changed := make(map[int]openai.Message)
 	for i, message := range messages {
-		if cleaned, ok := openai.CleanHistory(message); ok {
+		if cleaned, ok := clean(message); ok {
 			changed[i] = cleaned
 		}
 	}
@@ -148,7 +148,7 @@ func (run *formRun) preflight(ctx context.Context, w http.ResponseWriter, stream
 	}
 	if err == nil {
 		w.Header().Set("Content-Type", "application/json")
-		_, err = w.Write(selected.complete)
+		_, err = w.Write(run.withNote(selected).complete)
 		if err == nil {
 			selected.record(run.turn)
 		}
@@ -185,7 +185,7 @@ func (run *formRun) writeStream(ctx context.Context, w http.ResponseWriter, stre
 		chosen, err = run.selectReply(ctx, body, first)
 		selectedAt = time.Now()
 		first = nil
-		return chosen.selected, err
+		return run.withNote(chosen).selected, err
 	})
 	if err == nil {
 		chosen.record(run.turn)
