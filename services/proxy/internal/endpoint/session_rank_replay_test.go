@@ -133,7 +133,9 @@ func (r *rankRun) checkRegions(t *testing.T, client []openai.Message, off, on []
 
 	calls := relevance.Calls(client, profiles.Tools, profiles.Compaction)
 	for _, region := range regions {
-		r.checkRegion(client, calls, region, packet, len(client)-kept)
+		if fault := faultOf(region, client, calls, packet, len(client)-kept); fault != "" {
+			r.fault(fault)
+		}
 	}
 	r.countLeaving(calls, len(client), regions)
 	if len(regions) == 0 {
@@ -191,30 +193,57 @@ func regionsOf(t *testing.T, packet string) (regions []packetRegion, section str
 	}
 }
 
-// checkRegion checks where a region comes from, with plain rules of its own.
-func (r *rankRun) checkRegion(client []openai.Message, calls []relevance.Call, region packetRegion, packet string, keptFrom int) {
-	source := slices.IndexFunc(calls, region.isPartOf)
-	if source < 0 || !hasTheRecordedTexts(client, calls[source]) || strings.Count(region.text, "\n") >= 20 {
-		r.fault("regions that are not an exact part of a call")
-		return
+// faultOf checks where a region comes from, with plain rules of its own. It gives an empty text for a region that can enter.
+// With no typed user message, each label has the task 0 and the request 0, so equal calls have the same label. The region is a fault only when no call with its label and its text can give it.
+func faultOf(region packetRegion, client []openai.Message, calls []relevance.Call, packet string, keptFrom int) string {
+	fault := "regions that are not an exact part of a call"
+	if strings.Count(region.text, "\n") >= 20 {
+		return fault
 	}
-	call := calls[source]
+	for i, call := range calls {
+		if !region.isPartOf(call) || !hasTheRecordedTexts(client, call) {
+			continue
+		}
+		if fault = faultOfCall(client, calls, i, packet, keptFrom); fault == "" {
+			return ""
+		}
+	}
+	return fault
+}
+
+func faultOfCall(client []openai.Message, calls []relevance.Call, i int, packet string, keptFrom int) string {
+	call := calls[i]
 	if call.Message >= keptFrom {
-		r.fault("regions of a kept message")
+		return "regions of a kept message"
 	}
-	if call.Path == "" {
-		return
-	}
-	for _, later := range calls[source+1:] {
+	for _, later := range calls[i+1:] {
 		if samePath(later.Path, call.Path) && isCompleteCopy(client, later) {
-			r.fault("regions with a newer complete copy")
-			break
+			return "regions with a newer complete copy"
 		}
 	}
 	for _, shown := range shownFile.FindAllStringSubmatch(packet, -1) {
 		if path, err := strconv.Unquote(shown[1]); err == nil && samePath(path, call.Path) {
-			r.fault("regions of a file with its text in the packet")
+			return "regions of a file with its text in the packet"
 		}
+	}
+	return ""
+}
+
+func TestFaultOfTwoEqualReads(t *testing.T) {
+	read := func(id string) []any {
+		return toolStep(id, "read", "path", "a.py", "Read file a.py, lines 1-1\n1: hello")
+	}
+	_, client := readBody(t, marshal(t, agentRequest(read("first"), read("second"))))
+	client = slices.DeleteFunc(client, func(message openai.Message) bool { return message.Role == "user" })
+	calls := relevance.Calls(client, profiles.Tools, profiles.Compaction)
+	region := packetRegion{task: calls[0].Task, request: calls[0].Request, name: "read", subject: "a.py", text: calls[0].Text}
+
+	if fault := faultOf(region, client, calls, "", len(client)); fault != "" {
+		t.Errorf("the second read can give the region, and the fault is %q", fault)
+	}
+	// Now only the first read is older than the kept part, and the second read is its newer copy.
+	if fault := faultOf(region, client, calls, "", calls[1].Message); fault == "" {
+		t.Error("no call can give the region, and there is no fault")
 	}
 }
 
