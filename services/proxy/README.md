@@ -78,6 +78,12 @@ So the model sees the reasoning of a reply that stopped at its output limit.
 When the request with the added text does not fit the mask budget after masking, the endpoint drops the added text.
 The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
 
+The switch `ApplyGate` is off, and it has no environment variable.
+With it on, the endpoint compares each edit of a reply with the text of the file that the messages show.
+When the client cannot apply an edit, the endpoint asks the model one time to correct the old text and the new text.
+When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
+The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
+
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
 When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.

@@ -107,17 +107,22 @@ func clientRequests(t *testing.T, lines [][]byte) (records []replayRecord, resul
 		if record.Status == http.StatusOK && record.Reply != "" {
 			records = append(records, record)
 		}
-		var client openai.Request
-		if err := json.Unmarshal(record.Body, &client); err != nil {
-			t.Fatal(err)
-		}
-		for _, message := range client.Messages {
-			if _, known := results[message.ToolCallID]; message.Role == "tool" && !known {
-				results[message.ToolCallID] = textOf(message.Content)
-			}
-		}
+		addResults(t, results, record.Body)
 	}
 	return records, results
+}
+
+func addResults(t *testing.T, results map[string]string, body []byte) {
+	t.Helper()
+	var client openai.Request
+	if err := json.Unmarshal(body, &client); err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range client.Messages {
+		if _, known := results[message.ToolCallID]; message.Role == "tool" && !known {
+			results[message.ToolCallID] = textOf(message.Content)
+		}
+	}
 }
 
 func (r *applyReplay) sendRequest(t *testing.T, record replayRecord, results map[string]string) {
