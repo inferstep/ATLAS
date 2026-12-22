@@ -201,3 +201,33 @@ def test_golangci_lint_runs_in_the_folder_of_each_go_module_the_change_touches(v
     assert verify.golangci_notes(["services/proxy/x.go", "clients/tui/y.go"], "origin/dev") == []
     assert folders == [verify.ROOT / "services" / "proxy", verify.ROOT / "clients" / "tui"]
     assert all(folder.is_dir() for folder in folders)
+
+
+def test_verify_full_with_xdist_runs_the_python_tests_in_four_processes(verify, monkeypatch):
+    gates_module = verify.load_gates_module()
+    monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
+
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+
+    command = next(gate.command for gate in gates if gate.name == "python-tests")
+    assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q", "-n", "4")
+
+
+def test_verify_full_without_xdist_runs_the_python_tests_in_one_process(verify, monkeypatch):
+    gates_module = verify.load_gates_module()
+    monkeypatch.setattr(gates_module, "_module_available", lambda name: False)
+
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], True)
+
+    command = next(gate.command for gate in gates if gate.name == "python-tests")
+    assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")
+
+
+def test_verify_without_full_runs_the_python_tests_in_one_process_even_with_xdist(verify, monkeypatch):
+    gates_module = verify.load_gates_module()
+    monkeypatch.setattr(gates_module, "_module_available", lambda name: name == "xdist")
+
+    gates = verify.gates_to_run(gates_module, ["services/v3-service/symbols.py"], False)
+
+    command = next(gate.command for gate in gates if gate.name == "python-tests")
+    assert command == (sys.executable, "-m", "pytest", "tests/v3-service", "--no-header", "-q")

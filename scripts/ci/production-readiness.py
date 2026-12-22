@@ -199,6 +199,11 @@ def _compose_gates() -> dict[str, Gate]:
     return gates
 
 
+def _default_pytest_workers() -> int:
+    # Four, as the CI job of the long suite uses; one without pytest-xdist.
+    return 4 if _module_available("xdist") else 1
+
+
 def _with_workers(gates: dict[str, Gate], workers: int) -> dict[str, Gate]:
     """With more than one worker, the gate python-tests gives its tests to that many processes at once
     (pytest-xdist). Every test still runs once, and the result file holds every test."""
@@ -558,8 +563,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pytest-workers",
         type=int,
-        # Four, as the CI job of the long suite uses; one without pytest-xdist.
-        default=4 if _module_available("xdist") else 1,
+        default=_default_pytest_workers(),
         metavar="N",
         help="run the tests of the gate python-tests in N processes at once (needs pytest-xdist); 1 is one "
         "process; the default is 4 when pytest-xdist is installed, else 1",
