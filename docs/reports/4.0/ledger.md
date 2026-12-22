@@ -109,3 +109,30 @@ The case files leave out the middle of long texts that the statement does not us
 **Stop rule.** One of these stops the part: a missing or changed user message, a wrong file copy, a wrong statement or a panic.
 After a repair, the full replay runs again, and the reader gets the next 100 statements in the same order. This page keeps the first result too.
 An "unclear" statement does not stop the part. This page gives its reason.
+
+### The first replay: stopped
+
+The first replay ran on 2026-12-22 on the code of commit `e4ab1629`. It took 34 seconds.
+
+| Count | Result |
+| --- | ---: |
+| Runs | 216 |
+| Requests for a title, left out | 216 |
+| Requests read | 4,105 |
+| Ledgers made | 4,105 |
+| Panics | 0 |
+| User messages | 4,423 |
+| User messages missing or changed | 0 |
+| File copies compared, with no mark | 102 |
+| **Of these, different** | **5** |
+| File copies compared, with the mark "can be old" | 48 |
+| Of these, different | 3 |
+
+**The five differences stopped the part.** The second reader got no statement of this replay.
+
+**The cause is in the comparison, not in the ledger.** In all five cases the copy was equal to the text of the next read, character for character.
+A copy that starts from a read has no last newline of the file, because the client does not show it. A copy that starts from a write has it.
+The comparison removed one newline from each copy, so it removed one too many from a copy that starts from a read.
+
+**The repair.** A copy is now equal when it is the same as the text of the read, with or without one newline at the end of the copy.
+The code of the ledger did not change. The replay runs again in full, and the reader gets statements 101 to 200.

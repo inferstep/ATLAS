@@ -199,8 +199,9 @@ func (r *ledgerReplay) checkCopies(messages []openai.Message) {
 			continue
 		}
 		_, rows, _ := strings.Cut(text, "\n")
-		// The client does not show the last newline of a file.
-		different := lineNumber.ReplaceAllString(rows, "") != strings.TrimSuffix(copied, "\n")
+		shown := lineNumber.ReplaceAllString(rows, "")
+		// A read does not show the last newline of a file. A copy from a write has it, a copy from a read does not.
+		different := shown != copied && shown != strings.TrimSuffix(copied, "\n")
 		compared, wrong := &r.comparedCopies, &r.wrongCopies
 		if canBeOld(before, path) {
 			compared, wrong = &r.markedCopies, &r.changedMarkedCopies
