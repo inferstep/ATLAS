@@ -137,3 +137,43 @@ With fewer, this page tells that the detection is not shown.
 1. When a count that must be 0 is not 0, or the limit of 2 % is passed, the build corrects the rule, adds a test and repeats the replay. This page reports each replay.
 2. After three replays with a fault the build stops. The goal is then not reached.
 3. When a fault appears in the fresh group, this page tells that the group is no longer new.
+
+## The result of the replay
+
+**Fit group: one replay, no fault. No rule changed after it.** The rules are final from the commit that adds this paragraph.
+
+| Count | Fit group |
+| --- | --- |
+| Runs, tasks | 335, 64 |
+| Part A: requests | 7,241 |
+| Part A: rule sentences, path form and command form | 0 and 0 |
+| Part A: rule hits, name hits, tasks with a hit | 0, 0, 0 |
+| Part A: writes and edits that add a Python name | 174 |
+| Part A: additional model calls | 0 |
+| Part B: requests | 24,422 |
+| Part B: expected hits, path form and command form | 430 and 358 |
+| Part B: missed hits, false hits | 0, 0 |
+| Part B: other hits, such as a longer command that starts with the added one | 73 |
+| Part B: additional model calls | 861 |
+| Changed replies, requests with too many model calls, internal errors | 0, 0, 0 |
+
+## Limits
+
+- **No gain is measured.** No model answered a repair request for this page. The tests use a stand-in for the engine.
+- **The stored records have almost no natural rule.** Part B shows only that the gate finds a call against a rule in one of the two forms.
+- **A rule with no path and no quoted command is not checked.** Examples: "Never change the tests." and "Do not use a new library."
+- **A rule inside a longer sentence is not checked.** Example: "Fix b.py, but do not change a.py." Bold text around a rule and a pattern such as `*.lock` also give no rule.
+- **Some shell commands that change a file are not found:** `tee`, `git mv`, a subshell, the script of `bash -c`, the removal of a folder above the path,
+  and a relative path after `cd`.
+- **The end of a rule needs the same path or command.** A later message that names one file in a protected folder does not end the rule for the folder.
+- **Only Python names are checked.** The rule reads the text and does not parse it.
+- **A move of a function can cause one additional model call.** This occurs when the reply first writes the function to the new file and removes it from the old file later.
+- **The model decides.** When it sends the same call again, the client gets the original reply.
+
+## For the integrated round
+
+The author of the integrated round must read this section.
+
+- The tasks need typed rules in one of the two forms, for example "Never change `config.py`." and "Do not run `git push`."
+  Without such a rule the result for the session rule gate is "Not tested".
+- Count the decisions `repair` and `pass` with the gate names `session_rule` and `session_row` in the session records. With no decision, the check did not act.
