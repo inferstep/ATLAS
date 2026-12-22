@@ -1,10 +1,30 @@
 # ATLAS JetBrains Plugin
 
-A JetBrains IDE client for the [ATLAS](https://github.com/inferstep/ATLAS) endpoint. It shows the state of the endpoint in the status bar: ready, starting, or not reachable. It can also show the saved turns of the endpoint and send one test message.
+A JetBrains IDE client for the [ATLAS](https://github.com/inferstep/ATLAS) endpoint. You chat in the IDE, and the model reads and changes the files of your project. The plugin also shows the state of the endpoint in the status bar, shows the saved turns of the endpoint and sends one test message.
 
-**Status: Stage 6 — hardening and release**, tracked in [issue #35](https://github.com/inferstep/ATLAS/issues/35), one pull request per stage.
+The work on the plugin is tracked in [issue #35](https://github.com/inferstep/ATLAS/issues/35) and [issue #1180](https://github.com/inferstep/ATLAS/issues/1180).
 
-> **This build has no chat.** ATLAS 4.0 removed the 3.x agent loop, so a message ends at once with a notice. The chat comes back with the harness of ATLAS 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)). If you use ATLAS 3.x, keep the plugin of 3.x.
+## Chat
+
+The chat is in the tab **Chat** of the ATLAS tool window. For each message, the plugin starts the harness program ([`clients/harness`](../../harness/README.md)). The program talks to the endpoint and runs the tools.
+
+**The workspace is the project folder.** The program reads and changes files only in this folder. A project that has no folder on the disk cannot chat.
+
+**The model has five tools:** `list_files`, `read_file`, `write_file`, `edit_file` and `delete_file`. It cannot run commands.
+
+**The permission mode tells when the program asks you.** Set it above the chat or in **Settings > Tools > ATLAS**.
+
+| Mode | What asks |
+|---|---|
+| `default` | Each write, edit and deletion asks. |
+| `accept-edits` | Writes and edits do not ask. Each deletion still asks. |
+| `yolo` | Nothing asks. |
+
+**Allow for session** allows more calls of the same tool until you start a new chat. It never covers a deletion.
+
+**The key** comes from the environment variable `ATLAS_API_KEY` of the IDE. When the variable is not set, the plugin runs `atlas key` in the **Installation folder** of the settings. The plugin gives the address and the key to the program only in its environment, and it saves the key nowhere.
+
+**The program is part of the plugin package.** A package has the program for one platform, the platform of the build. A package for all platforms comes in a later part of [#1180](https://github.com/inferstep/ATLAS/issues/1180). When a build does not contain the program, the chat says so. [Building and running](#building-and-running) tells how to build it.
 
 ## Saved turns and test chat
 
@@ -13,7 +33,7 @@ Two actions in the Tools menu show their result in the tab **Debug** of the ATLA
 * **ATLAS: Show Saved Turns** shows the output of `atlas record`: the turns of the session that saved a turn last.
 * **ATLAS: Send Test Message** asks for one message and sends it with `atlas chat` to the endpoint address of the settings. It shows the message, each tool call, each tool result, the reply and the saved turn. The tools work in a temporary folder, not in your project.
 
-Set **Settings > Tools > ATLAS > Installation folder** to the absolute path of the folder where ATLAS is installed. In that folder, `atlas` finds the key and the saved turns of the installation. When the setting is empty, `atlas` runs in your home folder. When a command fails, the tab shows the reason.
+Set **Settings > Tools > ATLAS > Installation folder** to the absolute path of the folder where ATLAS is installed. In that folder, `atlas` finds the key and the saved turns of the installation. The chat uses the same folder to get the key. When the setting is empty, `atlas` runs in your home folder. When a command fails, the tab shows the reason.
 
 The actions do not work on native Windows, because `atlas chat` uses functions that Windows does not have.
 
@@ -33,27 +53,24 @@ The build side names the modules too, because `bundledModule` attaches the jar o
 
 ## How it works
 
-The plugin asks the endpoint for its state with `GET /ready` (see `docs/reference/API.md`) and shows the answer in the status bar. It sends no other request itself.
+The plugin asks the endpoint for its state with `GET /ready` (see `docs/reference/API.md`) and shows the answer in the status bar. It sends no other request itself: the harness program sends the requests of the chat.
 
-The saved turns and the test chat use no route from the plugin. The plugin starts `atlas record` and `atlas chat --json` and shows their output. It looks for `atlas` on `PATH` and then in `~/.local/bin`. It reads no file of the endpoint and holds no key: the `atlas` command does that work.
+The saved turns and the test chat use no route from the plugin. The plugin starts `atlas record` and `atlas chat --json` and shows their output. It looks for `atlas` on `PATH` and then in `~/.local/bin`. It reads no file of the endpoint: the `atlas` command does that work.
 
 The layout mirrors `clients/extensions/vscode/`, which is the reference IDE client.
 
-## The protocol/client layer (Stage 2)
+## The protocol and client layer
 
 Two packages, both deliberately free of any `com.intellij` import, so they compile and run on a plain JVM and are tested with plain JUnit:
 
 ```
-src/main/kotlin/com/inferstep/atlas/protocol/Types.kt   # wire types, one file per direction
-src/main/kotlin/com/inferstep/atlas/protocol/Sse.kt     # the SSE frame parser
+src/main/kotlin/com/inferstep/atlas/protocol/Types.kt      # the JSON lines of the harness program
 src/main/kotlin/com/inferstep/atlas/client/AtlasClient.kt  # Ktor client for /ready
 ```
 
 `ProtocolIsolationTest` enforces the no-IntelliJ rule mechanically: the plugin module compiles the platform onto the same classpath, so a stray `import com.intellij.…` would build, pass review, and quietly take the layer hostage.
 
-**Events are decoded on demand.** A frame is `{"type":"<name>","data":{…}}`, and `data` stays a raw `JsonElement` until a caller asks for a payload shape with `event.payload<TextPayload>()`. The proxy documents event types this client does not render (every V3 stage, every detector intervention) and may add more, so an unknown type survives the envelope rather than failing the stream. Every payload field has a default, so a proxy that adds a field does not break a client that has never heard of it.
-
-**`SseParser` is hand-written, and that is deliberate.** The wire format is `data:`-only with a `[DONE]` sentinel, and the client must skip a malformed frame rather than fail the turn — that permissiveness is the parser's, and a strict third-party SSE parser would silently change it. The parser buffers bytes and decodes a line only once its newline has arrived, because a `\n` byte can never occur inside a UTF-8 multi-byte sequence; that is what makes a character split across two socket reads work without an incremental decoder. `ktor-client-sse` is therefore not a dependency; Ktor is used for transport and the payload is read as a byte stream.
+**Events are decoded on demand.** An event is `{"type":"<name>","data":{…}}`, and `data` stays a raw `JsonElement` until a caller asks for a payload shape with `event.payloadOrNull<TextPayload>()`. An unknown event type changes nothing in the chat and does not stop the task. Every payload field has a default, so a new field does not break the plugin.
 
 ### Why Ktor is pinned to 3.4.3
 
@@ -63,54 +80,48 @@ The plugin must use the platform's coroutines: shipping a second copy inside the
 
 That same incompatibility is why the tests declare no coroutines dependency of their own: the `test` task runs against the platform's coroutines, exactly as the plugin does in the IDE. A second, newer copy on the test classpath would have hidden the bug above instead of catching it.
 
-## The chat (Stage 3)
+## The chat code
 
 ```
-src/main/kotlin/com/inferstep/atlas/session/TurnManager.kt     # one turn: session id, history, allowlist, cancel
+src/main/kotlin/com/inferstep/atlas/session/HarnessClient.kt   # starts the harness program and speaks its line format
+src/main/kotlin/com/inferstep/atlas/session/TurnManager.kt     # one turn: history, allowlist, cancel
 src/main/kotlin/com/inferstep/atlas/session/PermissionFlow.kt  # the open prompts and their answers
 src/main/kotlin/com/inferstep/atlas/session/ChatSession.kt     # the transcript and the controls
-src/main/kotlin/com/inferstep/atlas/session/TurnClient.kt      # the client interface and NoHarnessClient
+src/main/kotlin/com/inferstep/atlas/session/TurnClient.kt      # the client interface, which a test can fake
 src/main/kotlin/com/inferstep/atlas/session/DoneOutcome.kt     # done.status and done.reason, as the banner shows them
 src/main/kotlin/com/inferstep/atlas/session/ToolSummary.kt     # the one-line answer a tool chip shows
 src/main/kotlin/com/inferstep/atlas/ui/AtlasChatPanel.kt       # the panel: a renderer of ChatSession's state
 ```
 
-A port of `clients/extensions/vscode/src/session/`. None of `session/` imports `com.intellij` or Compose, so the whole conversation is exercised under plain JUnit and the panel only lays it out — and `ProtocolIsolationTest` now enforces that for this package as well as `protocol/` and `client/`.
+None of `session/` imports `com.intellij` or Compose, so the whole conversation is exercised under plain JUnit and the panel only lays it out. `ProtocolIsolationTest` enforces that for this package too.
 
-**The chat has no harness yet.** The production client is `NoHarnessClient`: each turn ends at once with an error notice, and nothing goes on the network. The rest of this section describes the parts that stay for the harness of ATLAS 4.0.
+**One process runs one task.** `HarnessClient` starts the program with no shell and no arguments. It sends the task as one line and keeps the input open for the permission answers. [`clients/harness/README.md`](../../harness/README.md) is the source of truth for the format.
 
-**Every turn declares a task contract.** `task_contract.task_mode` is `work` (the workspace should change) or `question` (nothing should), and it is a control the user operates — nothing reads the message text, so the same sentence can be sent either way. The obligation lists (`expected_outputs`, `verification`) stay absent: someone typing into a chat box has told the plugin nothing structured about which files must exist or which command must run, and the API refuses a `question` that declares them. This is the same rule the repo's contract test states for the other clients: absence is reserved for external and legacy callers, so an owned client always declares a mode.
+**History and the session allowlist live in the plugin**, because the program ends with its task. Each task carries the most recent 40 messages as plain text and the tools that the user allowed for the session.
 
-**History and the session allowlist live on the client.** Each turn mints a fresh 24-character hex `session_id`, sends the rolling transcript (the most recent 40 entries, assistant turns re-wrapped in the `{"type":"text","content":…}` envelope) and re-sends `session_allowed_tools`, because the proxy does not persist either. A deleted file counts as one request: `delete_file` is never approved for the session, and its card offers no session-wide button.
+**Only the user answers a prompt.** The program decides when to ask, and the plugin opens a prompt for each request.
 
-**Cancellation stops the stream first.** `cancel()` aborts the local SSE request, which is the mechanism that actually ends the turn, and asks the client to cancel as a backstop. The panel's Cancel button routes there; a cancelled turn keeps whatever text it had produced in the history it replays.
+**Cancel closes the input of the program.** The program then changes no more files and ends with the status `stopped`. When it does not end in 5 seconds, the plugin ends the process. When the project closes, the plugin ends the process at once. A cancelled turn keeps the text that it had produced in the history.
 
-**The connection is a setting with an environment fallback.** Settings → Tools → ATLAS holds the endpoint URL, permission mode and status-bar interval. A blank URL falls back to `ATLAS_PROXY_URL`, the variable the TUI and `atlas doctor` use, so an existing install keeps working. The diff review and the workspace check that Stage 4 adds are described under [The diffs and the workspace](#the-diffs-and-the-workspace-stage-4), and the Stage 5 surfaces under [The IDE integration](#the-ide-integration-stage-5).
+**The connection is a setting with an environment fallback.** Settings → Tools → ATLAS holds the endpoint URL, permission mode and status-bar interval. A blank URL falls back to `ATLAS_PROXY_URL`, the variable the TUI and `atlas doctor` use.
 
-## The diffs and the workspace (Stage 4)
+## The diffs and the workspace
 
 ```
 src/main/kotlin/com/inferstep/atlas/session/EditPreview.kt        # the change a prompt can predict
-src/main/kotlin/com/inferstep/atlas/session/Workspace.kt          # reads and stats inside the root
-src/main/kotlin/com/inferstep/atlas/session/WorkspaceMismatch.kt  # the passive post-edit mismatch check
+src/main/kotlin/com/inferstep/atlas/session/Workspace.kt          # reads inside the root
 src/main/kotlin/com/inferstep/atlas/ui/AtlasDiffViewer.kt         # the IDE's own side-by-side diff
 ```
 
-A port of `clients/extensions/vscode/src/session/editPreview.ts` and
-`clients/extensions/vscode/src/workspace/`, with the IDE half replaced by the platform's
-own diff. Everything that decides what to show is in `session/`, so it runs
-under plain JUnit; `ui/AtlasDiffViewer.kt` only opens the window.
+Everything that decides what to show is in `session/`, so it runs under plain
+JUnit; `ui/AtlasDiffViewer.kt` only opens the window.
 
 **A change is shown twice, from two different sources.** Before a write is
 approved, the card can offer the *predicted* change: `predictEdit` computes it
-from the file as it is now — `write_file`, `insert_after` and `replace_lines`
-exactly, `edit_file` exactly when `old_str` matches, and `structural_edit` as a
-best-effort splice labelled approximate, because tree-sitter is the server-side
-authority. After the call returns, the tool row offers the *exact* change
-instead: `ChatSession` snapshots the target at `tool_call` time and diffs that
-snapshot against the file on disk, which also compensates for an approximate
-prediction. When the file is not readable in this workspace — the mismatch case
-below — `edit_file`'s server-computed `diff_preview` is shown instead.
+from the file as it is now — `write_file` exactly, and `edit_file` exactly when
+`old_str` matches once. After the call returns, the tool row offers the *exact*
+change instead: `ChatSession` snapshots the target at `tool_call` time and diffs
+that snapshot against the file on disk.
 
 **The diff itself is the platform's.** `AtlasDiffViewer` builds a
 `SimpleDiffRequest` from the two texts and hands it to `DiffManager`, so the
@@ -119,30 +130,16 @@ collapse actions. The target's file name picks the `FileType`, so both sides get
 the IDE's syntax highlighting; an extension the IDE does not know degrades to
 plain text rather than failing.
 
-**The proxy's writes reach the IDE's VFS.** On a bind-mounted install
-IntelliJ's own watcher usually notices first, but the plugin still refreshes the
-changed path after every successful file op, so a file the session just created
-turns up even when nothing else is watching that directory.
+**The program's changes reach the IDE's VFS.** The plugin refreshes the changed
+path after every successful write, edit and deletion, so the project view and an
+open editor show the new state without a manual refresh.
 
-**A wrong folder is said out loud.** After each successful file op,
-`MismatchDetector` compares a pre-op stat with a post-op one: a write must
-exist, a delete must not, a move must be at its destination. An unchanged mtime
-is inconclusive rather than a mismatch, because a coarse-mtime filesystem can
-stamp a real change with the same time. One contradiction is enough to warn once
-for the session.
-
-The plugin deliberately does **not** move the containers' binds. v1 is parity
-with the VS Code client's protocol, session and permission behaviour, and the
-answer on #35 was to leave that for a later stage, so the plugin can say the
-folder is wrong but not fix it.
-
-**Not seen on screen.** The session suites cover the predictions, the
-snapshots and the workspace check, and `AtlasWorkspaceRefreshTest` covers
-the VFS refresh. No test covers the diff window itself (`AtlasDiffViewer`);
-a manual `runPyCharm` smoke run is the check that would cover it
+**The diff window has no test.** The session suites cover the predictions and
+the snapshots, and `AtlasWorkspaceRefreshTest` covers the VFS refresh. The
+diff window (`AtlasDiffViewer`) was checked by hand
 ([Smoke-test status](#smoke-test-status)).
 
-## The IDE integration (Stage 5)
+## The IDE integration
 
 ```
 src/main/kotlin/com/inferstep/atlas/ide/AtlasProjectService.kt      # one session, one connection, one status refresh signal
@@ -150,7 +147,7 @@ src/main/kotlin/com/inferstep/atlas/ide/AtlasCommand.kt             # runs the i
 src/main/kotlin/com/inferstep/atlas/settings/AtlasSettings.kt      # persisted URL, installation folder, permission mode and poll interval
 src/main/kotlin/com/inferstep/atlas/settings/AtlasConfigurable.kt  # Settings → Tools → ATLAS
 src/main/kotlin/com/inferstep/atlas/ui/AtlasStatusBarWidget.kt     # /ready polling and the click menu
-src/main/kotlin/com/inferstep/atlas/ui/AtlasNotifier.kt            # permission/error/workspace notifications
+src/main/kotlin/com/inferstep/atlas/ui/AtlasNotifier.kt            # permission and error notifications
 src/main/kotlin/com/inferstep/atlas/ui/AtlasActions.kt             # commands registered in plugin.xml
 src/main/kotlin/com/inferstep/atlas/ui/AtlasDebugView.kt           # the saved turns and the test chat in the tab "Debug"
 ```
@@ -161,15 +158,13 @@ src/main/kotlin/com/inferstep/atlas/ui/AtlasDebugView.kt           # the saved t
 
 **The status bar polls `/ready`.** Only the status code counts, because the endpoint sends no body. 200 shows `ATLAS`. 503 shows `ATLAS · starting`: the endpoint runs, but its engine does not answer yet. Each other status, a time-out or no answer shows `ATLAS · offline`. The time limit is 10 seconds, because the endpoint itself waits up to 5 seconds for its engine before it answers 503. Polling pauses while a turn streams and refreshes when it ends; the interval is settable from 5 to 3600 seconds. **ATLAS: Refresh Status** polls at once. Clicking the item opens the common actions in a popup.
 
-**Progress and the plan are state, not a second transcript.** `ChatSession` reads the `llm_*`, `v3_*` and `plan_*` events: a transient line under the mode controls shows thinking, prompt-evaluation percentage, the current V3 stage, or a veto, and the panel draws the generated plan with the steps `plan_adherence` marked satisfied. The line is cleared at the end of the turn, so a replay never shows a stale spinner; the plan is cleared when the next turn starts or the conversation is reset.
-
-**Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card and a native notification with **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**, and the workspace-mismatch notice opens a warning notification. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
+**Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card and a native notification with **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
 
 **Actions are the VS Code commands, with JetBrains names.** **ATLAS: Open Chat**, **New Conversation**, **Cancel Current Turn**, **Refresh Status**, **Show Saved Turns**, **Send Test Message** and **Settings** are in the Tools menu; Cancel, New Conversation and Settings are also tool-window title actions, and the status-bar menu carries the useful subset. Each delegates to `AtlasProjectService`, so it operates the same session the panel shows.
 
 **The tool window draws its own icon.** `plugin.xml`'s `<toolWindow>` names `icons/toolwindow.svg`, a 13 x 13 mark — the size the platform draws a stripe button at — with a `_dark` file beside it that the platform selects by suffix, the same light/dark split as the 40 x 40 plugin icons. `AtlasToolWindowIconTest` holds the descriptor entry, both files at 13 x 13 with the mark's four steps, stem and dot, and the pair's shared geometry, so an edit to one theme cannot leave the other drawing a different mark. `scripts/check-distribution.sh` audits only the two `META-INF` plugin icons, so this test is what stands between a renamed file and the platform's default square.
 
-**Not seen on screen.** The descriptor test checks that the settings page, the status bar factory, the notification group and the actions are registered; `AtlasClientTest` covers the `/ready` rules, and `AtlasConfigurableTest` and `AtlasProjectServiceTest` exercise the settings/service wiring under the platform test framework. The status bar's polling loop, the popup menus and notification actions themselves, and every surface's actual appearance are covered by no test in a running IDE. A `runPyCharm` session that opens Settings, watches the status bar go ready, allows a prompt from the notification and opens its diff is the check that would close that gap.
+**What the tests do not cover.** The descriptor test checks that the settings page, the status bar factory, the notification group and the actions are registered; `AtlasClientTest` covers the `/ready` rules, and `AtlasConfigurableTest` and `AtlasProjectServiceTest` exercise the settings/service wiring under the platform test framework. The status bar's polling loop, the popup menus, the notification actions and the appearance of each surface have no test in a running IDE. [Smoke-test status](#smoke-test-status) tells which of them were checked by hand.
 
 ## Hardening and release (Stage 6)
 
@@ -244,8 +239,8 @@ next line removes should.
 `scripts/check-distribution.sh` reads the built ZIP the way a user installs it
 and fails when it contains the wrong id, no numeric version, a missing plugin
 icon or one that is not 40 x 40, a bundled coroutine or Kotlin stdlib jar, a
-missing transport jar, a duplicate jar name, a test class, or a checkout file
-such as `.env`, `secrets/` or a key. It is a script rather than a Gradle task so
+missing transport jar, a duplicate jar name, a test class, no harness program or
+one that is not executable, or a checkout file such as `.env`, `secrets/` or a key. It is a script rather than a Gradle task so
 it can also be pointed at a downloaded CI artifact:
 
 ```bash
@@ -259,6 +254,7 @@ bash scripts/check-distribution.sh build/distributions/jetbrains-plugin-0.1.0.zi
 
 - a `verify-plugin` matrix of four jobs, one product each (two IDE downloads
   per runner), with the verifier report uploaded whether it passed or failed;
+- a step that builds the harness program before the gate;
 - a distribution-contents step after the gate, and the built ZIP uploaded as
   an artifact.
 
@@ -280,37 +276,34 @@ platform bump would need a hand regeneration and review.
 ### What Stage 6 does not prove
 
 Four-way binary compatibility is checked (Plugin Verifier, in
-`.github/workflows/jetbrains-plugin.yml`). The **on-screen** behaviour is
-unverified: no check launches an IDE against a live endpoint, and Windows is
-untried. A `runPyCharm` run against a live endpoint is the check that would close
-the UI half ([Smoke-test status](#smoke-test-status)).
+`.github/workflows/jetbrains-plugin.yml`). No CI check launches an IDE. The chat
+was checked on screen by hand in IntelliJ IDEA on Linux only
+([Smoke-test status](#smoke-test-status)). Windows and macOS are untried.
 
 ## Tests
 
-`./gradlew test` runs the suites in one JUnit Platform run: the `BasePlatformTestCase` suites (via the vintage engine) and the JVM suites (Jupiter). The platform suites — the tool window, the settings page and the project service — need the test framework but no IDE window; none of the suites needs a proxy:
+`./gradlew test` runs the suites in one JUnit Platform run: the `BasePlatformTestCase` suites (via the vintage engine) and the JVM suites (Jupiter). The platform suites — the tool window, the settings page and the project service — need the test framework but no IDE window; none of the suites needs an endpoint or the harness program:
 
 | Class | What it covers |
 |---|---|
-| `SseTest` | comments, chunk splits at every byte boundary, multi-byte characters, >1MB frames, malformed frames, CRLF, the `[DONE]` sentinel, the end-of-stream flush |
-| `TypesTest` | wire names and modes, absent optionals staying absent, unknown fields and unknown event types, the documented `done.status` rule, and the task contract |
-| `RealStreamTest` | a recorded real proxy turn, replayed at chunk sizes 1, 7, 64 and 1024 |
+| `TypesTest` | wire names and modes, unknown fields and unknown event types, and the documented `done.status` rule |
 | `ProtocolIsolationTest` | the three IDE-free packages (`protocol`, `client`, `session`) import nothing from `com.intellij` |
 | `AtlasClientTest` | the client against an in-process HTTP fixture: the state for 200, 503 and 404 with an empty body, a closed port, a server that never answers, and a `/ready` request with no `Authorization` header |
 | `AtlasConnectionTest` | the documented default URL, the environment variable, and URL normalization |
 | `AtlasNotifierTest` | notification content escapes markup while keeping the command or path text intact |
 | `AtlasStatusBarTooltipTest` | the status-bar tooltip says that the engine does not answer yet, and escapes markup |
-| `TurnManagerTest` | session-id minting, the request shape, the 40-entry cap and the assistant envelope, the allowlist re-send, the busy guard, the task mode, and cancel |
-| `PermissionFlowTest` | auto-allow, allow-once/session/deny, first-answer-wins, a remote deny, turn-end cleanup, one-file-at-a-time deletions, and advisory post failures |
-| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, auto-allowed tools, cancellation, the mode controls and reset, the change a successful file op made, the prediction a prompt carries, the workspace-mismatch check and its warning flag, the production client's no-harness notice, a connection swap leaving the open prompt with its own turn, the transient progress line (including what clears it) and the generated plan with its satisfied steps |
-| `EditPreviewTest` | the tools that name a path, then one table per tool: write_file, edit_file (exact, approximate, replace_all as a boolean, literal `$`), the python and html structural_edit splices, insert_after and replace_lines, and every case that is not previewable |
-| `WorkspaceMismatchTest` | the paths a file op touches, the verdict for each kind of write/edit/delete/move, and the detector as one table of short sessions: FIFO pairing, the one-shot warning, silence on a failed or inconclusive op, and the failed result that answers a denial |
-| `WorkspaceTest` | reads and stats inside the root, an absolute path or a `..` escape refused, and a missing or empty root reading nothing |
+| `HarnessClientTest` | the client with a small script in place of the program: the task line, the environment, the events, a permission answer, a stop, a program that ignores the stop, and each way in which a program can fail |
+| `TurnManagerTest` | the request shape, the 40-entry cap and the plain-text history, the allowlist on each turn, the busy guard, and cancel |
+| `PermissionFlowTest` | a prompt for each request, also for a tool allowed for the session, allow-once/session/deny, first-answer-wins, a remote deny, turn-end cleanup, one-file-at-a-time deletions, and an answer that does not arrive |
+| `ChatSessionTest` | streaming text into one entry, tool chips with their summaries, the done banner, live prompts, each permission mode, a project with no folder, cancellation, a reset during a turn, the change a successful file op made, a deletion, and the prediction a prompt carries |
+| `EditPreviewTest` | the tools that name a path, then one table per tool: write_file and edit_file (exact, approximate, replace_all as a boolean, literal `$`), and every case that is not previewable |
+| `WorkspaceTest` | reads inside the root, an absolute path or a `..` escape refused, and a missing or empty root reading nothing |
 | `AtlasSettingsTest` | the URL precedence, the trimmed installation folder, the stored permission-mode wire names, and the poll-interval bounds |
 | `AtlasConfigurableTest` | the settings page builds against the real application service, and Apply keeps the installation folder |
 | `AtlasProjectServiceTest` | one service and one session per project, and a permission-mode write reaching both the setting and the session |
 | `AtlasCommandTest` | where the `atlas` command comes from, the folder, arguments, input and output of a run, the time limit, and the text for each failure |
 | `AtlasDebugViewTest` | the text of the tab "Debug" for the saved turns and the test chat, an action that does not block the UI thread, and a closed project that ends its command |
-| `AtlasWorkspaceRefreshTest` | a file written outside the IDE is found in the VFS after `refreshWorkspacePath` |
+| `AtlasWorkspaceRefreshTest` | a new file and a deleted file outside the IDE are seen in the VFS after `refreshWorkspacePath` |
 | `AtlasToolWindowFactoryTest` | the Compose panel mounts in a registered tool window, recreation keeps the project session, every action is registered, the transcript draws an assistant entry off screen with its Markdown styling, and the descriptor keeps the Compose module and the Stage 5 extensions |
 | `AtlasToolWindowIconTest` | the descriptor gives the tool window an icon, both theme files are 13 x 13 with the mark's six shapes, and the pair differ only in fill |
 | `DoneOutcomeTest` | the status/reason rules, including an absent status and a stream with no `done` at all |
@@ -322,6 +315,7 @@ The fixture (`MockProxy`) is a real server on `com.sun.net.httpserver`, so the t
 
 * JDK 21 (the Gradle toolchain pins 21; nothing else is installed for you)
 * IntelliJ Platform 2026.1 or newer (`sinceBuild = 261`)
+* Go 1.26.12, only to build the harness program
 
 The plugin is written in Kotlin 2.3.20 against the IntelliJ Platform 2026.1.3 SDK. Kotlin language and API levels are pinned to 2.3 because the IDE bundles the 2.3.x standard library; compiling against a newer level produces bytecode the platform cannot load.
 
@@ -329,7 +323,15 @@ The plugin uses the Compose runtime and Jewel modules bundled with IntelliJ Plat
 
 ## Building and running
 
-All commands run from `clients/extensions/jetbrains/`:
+All commands run from `clients/extensions/jetbrains/`.
+
+Build the harness program first. Gradle puts it in the package, but does not build it. Without it, the plugin compiles and its tests pass, but the chat does not work:
+
+```bash
+(cd ../../harness && go build -o ../extensions/jetbrains/bin/atlas-harness .)
+```
+
+On Windows, name the file `atlas-harness.exe`. Then use Gradle:
 
 ```bash
 ./gradlew build            # compile and assemble
@@ -412,7 +414,9 @@ outside the lock entirely, so a verifier run resolves those from the platform's 
 
 Each `runIde`-family task launches a sandboxed IDE with the built plugin, so the tool window can be checked in that product by hand. These are manual runs, not tests, and none of them is wired into CI.
 
-The on-screen behaviour is unverified: the panel, its streaming, its prompt cards, its Cancel button, the diff window, the settings page, the status bar, the debug view with its two actions and the notification actions are covered by the platform, JVM and descriptor tests above and by nothing else. A `runPyCharm` session against a live endpoint, with settings opened, an edit allowed from the notification and its diff opened, is the check that would close that gap. Four-way **binary** compatibility is checked by Plugin Verifier. Treat the UI as unverified until each run task has been smoke-tested.
+The chat was checked by hand in IntelliJ IDEA 2026.1.3 on Linux. The plugin was installed from the built ZIP, with the real harness program and a scripted endpoint in place of a model. The check covered the panel, a file read, a write with "Allow Once", "Deny" and "Allow for session", the diff window, the notification, Cancel at an open prompt, and a project that closes at an open prompt.
+
+These parts are not checked on screen: PyCharm, WebStorm and GoLand, Windows and macOS, a real model, the settings page and the debug view. Plugin Verifier checks the **binary** compatibility with all four products.
 
 ## Kotlin style
 
@@ -425,13 +429,13 @@ The on-screen behaviour is unverified: the panel, its streaming, its prompt card
 ```
 build.gradle.kts        # plugin module: IPGP, bundled Compose/Jewel, Ktor, Kotlin toolchain, ktlint
 settings.gradle.kts     # root project
-src/main/kotlin/        # Compose chat panel, the protocol layer, the endpoint client, the session layer,
-                        # the diff prediction and workspace checks, the project service,
+src/main/kotlin/        # Compose chat panel, the protocol layer, the endpoint client, the session layer
+                        # with the harness client, the diff prediction, the project service,
                         # the settings, the status bar, notifications, actions and the debug view
 src/main/resources/     # META-INF/plugin.xml, the light/dark plugin icons and the tool window's pair
 src/test/kotlin/        # tool-window and icon tests, protocol/client suite, session and workspace suites,
                         # the atlas command and debug view tests, mock proxy
-src/test/resources/     # the recorded real proxy turn
+bin/                    # the harness program that you build; git ignores it
 scripts/                # the release ZIP audit
 .editorconfig           # ktlint rules (single source)
 ```

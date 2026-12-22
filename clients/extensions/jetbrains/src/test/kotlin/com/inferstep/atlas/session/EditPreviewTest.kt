@@ -22,7 +22,7 @@ class EditPreviewTest {
         argsJson: String,
         want: String?,
     ) {
-        assertEquals(want, editTargetPath(tool, AtlasJson.parseToJsonElement(argsJson)), name)
+        assertEquals(want, changedFilePath(tool, AtlasJson.parseToJsonElement(argsJson)), name)
     }
 
     @ParameterizedTest(name = "{1}: {0}")
@@ -50,12 +50,7 @@ class EditPreviewTest {
                     "a.py",
                 ),
                 Arguments.of("edit_file", "edit_file", """{"path":"a.py"}""", "a.py"),
-                Arguments.of(
-                    "delete_file names a path, but is not a file edit",
-                    "delete_file",
-                    """{"path":"a.py"}""",
-                    null,
-                ),
+                Arguments.of("delete_file", "delete_file", """{"path":"a.py"}""", "a.py"),
                 Arguments.of("no args at all", "write_file", "null", null),
                 Arguments.of("a path that is not a string", "write_file", """{"path":42}""", null),
             )

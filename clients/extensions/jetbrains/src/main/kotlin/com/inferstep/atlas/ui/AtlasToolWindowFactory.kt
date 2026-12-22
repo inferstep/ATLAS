@@ -16,11 +16,6 @@ import org.jetbrains.jewel.bridge.theme.SwingBridgeTheme
  * live in [AtlasProjectService], so the tool window can be closed and
  * reopened without losing a turn and the actions and status bar operate the
  * same session.
- *
- * `project.basePath` is sent as the turn's `working_dir`, the same value the
- * TUI sends as its cwd: on Docker installs the proxy uses it for
- * host-to-container path translation, and on bare metal file operations
- * resolve against it.
  */
 class AtlasToolWindowFactory :
     ToolWindowFactory,

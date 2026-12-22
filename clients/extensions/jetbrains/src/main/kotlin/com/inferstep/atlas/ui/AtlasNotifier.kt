@@ -14,8 +14,8 @@ import com.inferstep.atlas.session.EditPrediction
 import com.inferstep.atlas.session.PendingPermission
 import com.inferstep.atlas.session.PermissionChoice
 import com.inferstep.atlas.session.TranscriptEntry
+import com.inferstep.atlas.session.changedFilePath
 import com.inferstep.atlas.session.diffTitle
-import com.inferstep.atlas.session.editTargetPath
 import com.inferstep.atlas.session.isOneTimeOnly
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.intellij.notification.Notification
@@ -162,7 +162,7 @@ class AtlasNotifier(
     private fun requestContent(request: PermissionRequestPayload): String {
         val detail =
             request.canonicalPath
-                ?: editTargetPath(request.toolName, request.args)
+                ?: changedFilePath(request.toolName, request.args)
         val message = request.message.ifEmpty { "ATLAS wants to run '${request.toolName}'." }
         return if (detail.isNullOrBlank()) message else "$message\n$detail"
     }

@@ -13,8 +13,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** The tools whose permission prompts and tool chips get diffs. */
-val FILE_EDIT_TOOLS: Set<String> = setOf("write_file", "edit_file")
+/** The tools that change a file. */
+private val FILE_CHANGE_TOOLS = setOf("write_file", "edit_file", "delete_file")
 
 /** How a prediction's two sides are read. */
 enum class EditPredictionKind {
@@ -49,13 +49,13 @@ fun EditPrediction.diffTitle(tool: String): String {
     return "ATLAS: $tool $path ($qualifier)"
 }
 
-/** Path a file-edit tool call targets, or null for other tools / malformed
- * args. Used to read the local file and to key snapshots. */
-fun editTargetPath(
+/** Path of the file that a tool call changes, or null for other tools / malformed
+ * args. Used to read the local file and to refresh it in the IDE. */
+fun changedFilePath(
     tool: String,
     args: JsonElement?,
 ): String? {
-    if (tool !in FILE_EDIT_TOOLS) {
+    if (tool !in FILE_CHANGE_TOOLS) {
         return null
     }
     return stringField(args, "path")
@@ -69,7 +69,7 @@ fun predictEdit(
     args: JsonElement?,
     current: String?,
 ): EditPrediction? {
-    val path = editTargetPath(tool, args) ?: return null
+    val path = changedFilePath(tool, args) ?: return null
     return when (tool) {
         "write_file" -> {
             val content = stringField(args, "content") ?: return null

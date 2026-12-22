@@ -214,7 +214,8 @@ private fun toolLine(entry: TranscriptEntry.Tool): String {
 private fun doneLine(entry: TranscriptEntry.Done): String {
     val outcome = entry.outcome
     val reason = if (outcome.reason.isEmpty()) "" else " (${outcome.reason})"
-    return "Done — ${outcome.label}$reason: ${outcome.text}"
+    val text = if (outcome.text.isEmpty()) "" else ": ${outcome.text}"
+    return "Done — ${outcome.label}$reason$text"
 }
 
 @Composable

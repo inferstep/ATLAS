@@ -1,5 +1,5 @@
-// Tests for the protocol types: the wire names must match the proxy's tags,
-// absent optionals must stay absent, and the documented forward-compatibility
+// Tests for the protocol types: the wire names must match the names of the harness
+// program, absent optionals must stay absent, and the documented forward-compatibility
 // and done-status rules must hold.
 package com.inferstep.atlas.protocol
 
@@ -13,24 +13,6 @@ import org.junit.jupiter.api.Test
 
 class TypesTest {
     @Test
-    fun `agent request uses the proxy's field names and omits absent optionals`() {
-        val request =
-            AgentRequest(
-                message = "fix the bug in app.py",
-                workingDir = "/workspace",
-                mode = PermissionMode.DEFAULT,
-                sessionId = "client-1",
-            )
-
-        val encoded = AtlasJson.encodeToString(AgentRequest.serializer(), request)
-
-        assertTrue(encoded.contains("\"working_dir\":\"/workspace\""), encoded)
-        assertTrue(encoded.contains("\"session_id\":\"client-1\""), encoded)
-        assertFalse(encoded.contains("history"), encoded)
-        assertFalse(encoded.contains("session_allowed_tools"), encoded)
-    }
-
-    @Test
     fun `permission modes use the exact wire strings, hyphens included`() {
         val modes = listOf(PermissionMode.DEFAULT, PermissionMode.ACCEPT_EDITS, PermissionMode.YOLO)
 
@@ -41,35 +23,9 @@ class TypesTest {
     }
 
     @Test
-    fun `a history and a session allow-list survive a round-trip`() {
-        val request =
-            AgentRequest(
-                message = "next",
-                workingDir = ".",
-                mode = PermissionMode.ACCEPT_EDITS,
-                sessionId = "s",
-                history =
-                    listOf(
-                        HistoryMessage("user", "hi"),
-                        HistoryMessage("assistant", "hello"),
-                    ),
-                sessionAllowedTools = listOf("write_file"),
-            )
-
-        val decoded =
-            AtlasJson.decodeFromString(
-                AgentRequest.serializer(),
-                AtlasJson.encodeToString(AgentRequest.serializer(), request),
-            )
-
-        assertEquals(request, decoded)
-    }
-
-    @Test
     fun `a permission decision request uses the documented shape`() {
         val decision =
             PermissionDecisionRequest(
-                sessionId = "tui-1",
                 toolCallId = "call_3",
                 decision = PermissionDecision.ALLOW,
                 scope = PermissionScope.ONCE,
@@ -77,7 +33,7 @@ class TypesTest {
         val encoded = AtlasJson.encodeToString(PermissionDecisionRequest.serializer(), decision)
 
         assertEquals(
-            """{"session_id":"tui-1","tool_call_id":"call_3","decision":"allow","scope":"once"}""",
+            """{"tool_call_id":"call_3","decision":"allow","scope":"once"}""",
             encoded,
         )
     }
@@ -110,7 +66,7 @@ class TypesTest {
 
     @Test
     fun `unknown keys inside a known payload are ignored, not an error`() {
-        // The forward-compatibility rule: a proxy that adds a field must not
+        // The forward-compatibility rule: a program that adds a field must not
         // break a client that has never heard of it.
         val payload =
             AtlasJson.decodeFromString(
@@ -145,31 +101,16 @@ class TypesTest {
     }
 
     @Test
-    fun `a done payload carries the additive unresolved and repair fields`() {
-        val payload =
-            AtlasJson.decodeFromString(
-                DonePayload.serializer(),
-                """{"summary":"s","status":"completed","reason":"r","unresolved":"gate_a,gate_b","repair_open":"a.py"}""",
-            )
-
-        assertEquals("s", payload.summary)
-        assertEquals("gate_a,gate_b", payload.unresolved)
-        assertEquals("a.py", payload.repairOpen)
-        assertTrue(payload.resolvedStatus().isCompleted())
-    }
-
-    @Test
     fun `a deletion permission request carries the structured target`() {
         val payload =
             AtlasJson.decodeFromString(
                 PermissionRequestPayload.serializer(),
                 """{"tool_name":"delete_file","args":{"path":"a.py"},"message":"remove a.py",""" +
                     """"tool_call_id":"call_0","canonical_path":"/workspace/a.py",""" +
-                    """"target_type":"file","content_sha256":"ab","one_time_only":true}""",
+                    """"one_time_only":true}""",
             )
 
         assertEquals("/workspace/a.py", payload.canonicalPath)
-        assertEquals("file", payload.targetType)
         assertTrue(payload.oneTimeOnly)
     }
 

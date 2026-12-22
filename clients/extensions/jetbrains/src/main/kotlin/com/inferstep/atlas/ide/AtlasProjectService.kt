@@ -10,8 +10,8 @@ package com.inferstep.atlas.ide
 import com.inferstep.atlas.client.AtlasConnection
 import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.session.ChatSession
+import com.inferstep.atlas.session.HarnessClient
 import com.inferstep.atlas.session.LocalWorkspace
-import com.inferstep.atlas.session.NoHarnessClient
 import com.inferstep.atlas.settings.ATLAS_SETTINGS_TOPIC
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.inferstep.atlas.settings.AtlasSettings
@@ -20,12 +20,15 @@ import com.inferstep.atlas.ui.AtlasDebugView
 import com.inferstep.atlas.ui.AtlasNotifier
 import com.inferstep.atlas.ui.refreshWorkspacePath
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.util.EnvironmentUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,16 +39,27 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.nio.file.Path
 
 /** The tool window id used by the descriptor, the actions and the factory. */
 const val ATLAS_TOOL_WINDOW_ID = "ATLAS"
 
+private const val KEY_LIMIT_SECONDS = 10
+
+/** The harness program in the folder of the installed plugin. The jar of this class is in `lib`. The program can be absent. */
+private fun harnessProgram(): Path {
+    val jar = checkNotNull(PathManager.getJarForClass(AtlasProjectService::class.java))
+    val pluginFolder = jar.parent.parent
+    val name = if (SystemInfo.isWindows) "atlas-harness.exe" else "atlas-harness"
+    return pluginFolder.resolve("bin").resolve(name)
+}
+
 @Service(Service.Level.PROJECT)
 class AtlasProjectService(
     val project: Project,
-    command: AtlasCommand,
+    private val command: AtlasCommand,
 ) : Disposable {
     /** The platform makes the service with this constructor. A test gives its own command. */
     constructor(project: Project) : this(project, AtlasCommand())
@@ -57,8 +71,9 @@ class AtlasProjectService(
     private val workspace =
         LocalWorkspace(workingDir) { path -> refreshWorkspacePath(workingDir, path) }
 
-    val session: ChatSession =
-        ChatSession(NoHarnessClient, NoHarnessClient, scope, workingDir, workspace)
+    private val harness = HarnessClient(harnessProgram(), ::harnessEnvironment)
+
+    val session: ChatSession = ChatSession(harness, harness, scope, workingDir, workspace)
 
     private val mutableConnection = MutableStateFlow(currentConnection())
     val connection: StateFlow<AtlasConnection> = mutableConnection.asStateFlow()
@@ -87,17 +102,9 @@ class AtlasProjectService(
         session.cancel()
     }
 
-    /**
-     * Cancel any turn and start a fresh conversation once it has closed. The
-     * reset has to wait for the turn's `finally`, or its history would be
-     * written back into the conversation that was just cleared.
-     */
+    /** Stop any turn and start a fresh conversation. */
     fun newConversation() {
-        session.cancel()
-        scope.launch {
-            session.state.first { !it.running }
-            session.reset()
-        }
+        scope.launch { session.reset() }
     }
 
     /** Persist a permission mode and apply it to the current session. */
@@ -148,8 +155,24 @@ class AtlasProjectService(
         mutableStatusRefresh.tryEmit(Unit)
     }
 
+    /** The address and the key for one task. A failure is the text for the user. */
+    private suspend fun harnessEnvironment(): Map<String, String> {
+        val ownKey = EnvironmentUtil.getValue("ATLAS_API_KEY").orEmpty()
+        val key = ownKey.ifEmpty { installedKey() }
+        return mapOf("ATLAS_PROXY_URL" to settings.resolvedProxyUrl(), "ATLAS_API_KEY" to key)
+    }
+
+    private suspend fun installedKey(): String {
+        val result = command.run(listOf("key"), settings.installationFolder, KEY_LIMIT_SECONDS)
+        return when (result) {
+            is AtlasResult.Output -> result.text.trim()
+            is AtlasResult.Problem -> throw IOException(result.text)
+        }
+    }
+
     override fun dispose() {
         notifier.dispose()
+        harness.close()
         scope.cancel()
     }
 

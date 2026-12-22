@@ -25,7 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import java.io.File
 
 private const val TEXT_EVENT = "text"
 private const val TOOL_CALL_EVENT = "tool_call"
@@ -34,6 +36,10 @@ private const val PERMISSION_REQUEST_EVENT = "permission_request"
 private const val PERMISSION_DENIED_EVENT = "permission_denied"
 private const val DONE_EVENT = "done"
 private const val ERROR_EVENT = "error"
+
+private const val NO_FOLDER_TEXT =
+    "This project has no folder on the disk, so ATLAS has no files to work with. " +
+        "Open a folder as a project, then try again."
 
 /**
  * The exact change a successful file-write tool call made.
@@ -109,16 +115,16 @@ data class ChatUiState(
 )
 
 /**
- * One conversation against one proxy.
+ * One conversation.
  *
  * [send] suspends for the length of the turn; the caller launches it in the
  * scope it wants the turn's lifetime tied to, and [cancel] stops it from
- * anywhere. The posted permission decisions run on [scope].
+ * anywhere. The permission answers are sent on [scope].
  */
 class ChatSession(
-    client: TurnClient,
-    poster: PermissionPoster,
-    private val scope: CoroutineScope,
+    private val client: TurnClient,
+    private val poster: PermissionPoster,
+    scope: CoroutineScope,
     /** The client's workspace root, sent as `working_dir`. */
     private val workingDir: String,
     /** The local view of that root: reads for diffs. The default is the plain
@@ -126,10 +132,7 @@ class ChatSession(
      * also refreshes the IDE's VFS. */
     private val workspace: Workspace = LocalWorkspace(workingDir),
 ) : PermissionUi {
-    @Volatile private var client: TurnClient = client
-
-    @Volatile private var poster: PermissionPoster = poster
-    private val turns = TurnManager(scope)
+    private val turns = TurnManager()
     private val permissions = PermissionFlow(turns.sessionAllowedTools, this, scope)
 
     private val mutableState = MutableStateFlow(ChatUiState())
@@ -144,24 +147,7 @@ class ChatSession(
 
     private var nextId = 1L
 
-    @Volatile private var cancelRequested = false
-
-    /**
-     * Use a new proxy connection for the next turn.
-     *
-     * A turn captures the client and poster it started with, so swapping this
-     * while a turn is in flight cannot route its permission answers to a
-     * different proxy; the new connection takes effect on the next turn.
-     */
-    fun updateConnection(
-        client: TurnClient,
-        poster: PermissionPoster,
-    ) {
-        this.client = client
-        this.poster = poster
-    }
-
-    /** The permission mode the proxy enforces for the turn. */
+    /** The permission mode of the next turn. */
     fun setPermissionMode(mode: PermissionMode) {
         mutableState.update { it.copy(permissionMode = mode) }
     }
@@ -190,34 +176,24 @@ class ChatSession(
         }
 
         val mode = mutableState.value.permissionMode
-        // A turn uses one connection from start to finish: a settings change
-        // mid-turn affects the next turn, not this one's permission answers.
-        val activeClient = client
-        val activePoster = poster
-        cancelRequested = false
-        var sawDone = false
-
         append(TranscriptEntry.User(nextId++, text))
+        // The Java version of the editor reads an empty path as the current folder.
+        if (workingDir.isEmpty() || !File(workingDir).isDirectory) {
+            append(TranscriptEntry.Notice(nextId++, NO_FOLDER_TEXT, isError = true))
+            return
+        }
         mutableState.update { it.copy(running = true) }
 
         try {
-            turns
-                .runTurn(activeClient, text, mode, workingDir)
-                .collect { event ->
-                    if (event.type == DONE_EVENT) {
-                        sawDone = true
-                    }
-                    apply(event, activePoster)
-                }
+            turns.runTurn(client, text, mode, workingDir).collect { event -> apply(event) }
         } catch (e: CancellationException) {
             // The scope went away mid-turn (the panel was disposed); the
             // finally below still closes the turn's prompts.
             throw e
         } catch (e: Throwable) {
-            // The turn failed before or during the stream: a 503 while a
-            // dependency is down, a connection that never opened. The panel has to
-            // say so — an escaping failure here would leave the user's message
-            // on screen with nothing after it, which reads as a hang.
+            // The program did not start, or it ended too early. The panel has to say
+            // so — an escaping failure here would leave the user's message on
+            // screen with nothing after it, which reads as a hang.
             append(
                 TranscriptEntry.Notice(
                     id = nextId++,
@@ -227,9 +203,6 @@ class ChatSession(
             )
         } finally {
             permissions.endTurn()
-            if (cancelRequested && !sawDone) {
-                append(TranscriptEntry.Notice(nextId++, "Turn cancelled."))
-            }
             snapshots.clear()
             mutableState.update {
                 it.copy(
@@ -243,26 +216,23 @@ class ChatSession(
 
     /** Stop the in-flight turn. A no-op when nothing is running. */
     fun cancel() {
-        if (!turns.busy) {
-            return
-        }
-        cancelRequested = true
         turns.cancel()
     }
 
-    /** Start a fresh conversation: drop the transcript, the history, the
-     * session-approved tools and every captured diff. */
-    fun reset() {
-        if (turns.busy) {
-            return
-        }
+    /**
+     * Stop the turn, if any, and start a fresh conversation: drop the transcript,
+     * the history, the session-approved tools and every captured diff. It waits for
+     * the end of the turn, so that no late event enters the new conversation.
+     */
+    suspend fun reset() {
+        cancel()
+        state.first { !it.running }
         turns.reset()
         snapshots.clear()
         mutableState.update {
             it.copy(
                 entries = emptyList(),
                 pending = emptyList(),
-                running = false,
                 previews = emptyMap(),
             )
         }
@@ -276,7 +246,7 @@ class ChatSession(
         // The prediction is computed here because this is the only place that
         // knows the prompt's id, which is the key the card reads it back by.
         val request = pending.request
-        val target = editTargetPath(request.toolName, request.args)
+        val target = changedFilePath(request.toolName, request.args)
         val current = target?.let { workspace.readText(it) }
         val preview = target?.let { predictEdit(request.toolName, request.args, current) }
         mutableState.update { state ->
@@ -304,10 +274,6 @@ class ChatSession(
         }
     }
 
-    override fun onAutoAllow(toolName: String) {
-        append(TranscriptEntry.Notice(nextId++, "$toolName is allowed for this session."))
-    }
-
     override fun onPostError(
         toolName: String,
         error: Throwable,
@@ -322,18 +288,15 @@ class ChatSession(
     }
 
     /** Apply one stream event to the transcript and the prompts. */
-    private suspend fun apply(
-        event: ChatEvent,
-        activePoster: PermissionPoster,
-    ) {
+    private fun apply(event: ChatEvent) {
         // Each step ignores the types it does not own, so an unknown event
         // changes nothing.
         applyTranscript(event)
-        applyPermission(event, activePoster)
+        applyPermission(event)
     }
 
     /** The conversation itself: text, tools and the banner that ends a turn. */
-    private suspend fun applyTranscript(event: ChatEvent) {
+    private fun applyTranscript(event: ChatEvent) {
         when (event.type) {
             TEXT_EVENT -> {
                 appendText(event.payloadOrNull<TextPayload>()?.content.orEmpty())
@@ -374,22 +337,15 @@ class ChatSession(
 
     /** The prompts, which are state too: the panel and the notification share
      * them. */
-    private fun applyPermission(
-        event: ChatEvent,
-        activePoster: PermissionPoster,
-    ) {
+    private fun applyPermission(event: ChatEvent) {
         when (event.type) {
             PERMISSION_REQUEST_EVENT -> {
                 event
                     .payloadOrNull<PermissionRequestPayload>()
-                    ?.let { permissions.handleRequest(activePoster, turns.sessionId, it) }
+                    ?.let { permissions.handleRequest(poster, it) }
             }
 
             PERMISSION_DENIED_EVENT -> {
-                // The proxy answers a denial with permission_denied and then a
-                // tool_result whose success is false (loop_checks.go of the 3.x proxy), so that
-                // result is what consumes the snapshot, exactly as for a call that failed. A stream that ends before
-                // it leaves nothing behind: the turn's finally clears it.
                 val tool = event.payloadOrNull<PermissionDeniedPayload>()?.tool.orEmpty()
                 permissions.handleDenied(tool)
             }
@@ -416,7 +372,7 @@ class ChatSession(
         // result can show the exact applied change. At tool_call time rather
         // than permission time: accept-edits and yolo turns never raise a
         // permission_request.
-        editTargetPath(name, call?.args)?.let { target ->
+        changedFilePath(name, call?.args)?.let { target ->
             snapshots
                 .getOrPut(name) { ArrayDeque() }
                 .addLast(EditSnapshot(target, workspace.readText(target)))
@@ -425,44 +381,33 @@ class ChatSession(
 
     /** A tool result: the chip's outcome, the applied change and the VFS
      * refresh. A failed result takes its snapshot and shows no change. */
-    private suspend fun appendToolResult(event: ChatEvent) {
+    private fun appendToolResult(event: ChatEvent) {
         val result = event.payloadOrNull<ToolResultPayload>()
         val tool = result?.tool.orEmpty()
-        val change = appliedChange(tool, result)
+        val snapshot = snapshots[tool]?.removeFirstOrNull()
+        val changed = snapshot?.takeIf { result?.success == true }
         append(
             TranscriptEntry.Tool(
                 id = nextId++,
                 name = tool,
                 summary = summarizeToolResult(tool, result?.data),
                 success = result?.success,
-                change = change,
+                change = changed?.let { appliedChange(it) },
             ),
         )
-        if (change != null) {
-            // The proxy wrote through its bind mount; tell the IDE so a new file
-            // shows up without waiting for its own refresh.
-            workspace.changed(change.path)
-        }
+        changed?.let { workspace.changed(it.path) }
     }
 
     /**
-     * Consume the snapshot for a finished tool_result and, when there is
-     * something to show, capture the on-disk state and register the change.
+     * The change that is now on the disk, or null when the file is gone.
      *
-     * Read immediately: the proxy writes before emitting the result, and a
+     * Read immediately: the program writes before it gives the result, and a
      * later read could already include the NEXT edit to the same file.
      */
-    private fun appliedChange(
-        tool: String,
-        result: ToolResultPayload?,
-    ): AppliedChange? {
-        val snapshot = snapshots[tool]?.removeFirstOrNull() ?: return null
-        if (result?.success != true) {
-            return null
+    private fun appliedChange(snapshot: EditSnapshot): AppliedChange? =
+        workspace.readText(snapshot.path)?.let { after ->
+            AppliedChange(snapshot.path, snapshot.before, after)
         }
-        val after = workspace.readText(snapshot.path) ?: return null
-        return AppliedChange(snapshot.path, snapshot.before, after)
-    }
 
     /** Trail a delta onto the streaming assistant entry, or start one. */
     private fun appendText(delta: String) {
