@@ -35,7 +35,8 @@ The gate must not be stricter than the client. The source of the rule is the pro
 - When the exact old text is not in the file, the client compares again without some differences.
   It ignores white space at line ends, and it reads typographic quotes, dashes and spaces as their plain form. The gate does the same.
 - The client compares complete lines in that second step. The gate also accepts a part of a line, so it can miss a refusal.
-- A read does not show the final newline of a file. The gate therefore accepts an old text that needs one.
+- A read does not show the final newline of a file. When the exact old text is not in the known text, the gate looks again with one more newline at the end.
+  The added newline never makes a second place of an old text that the known text holds one time.
 - The client also refuses an edit whose old text and new text are equal. The gate does not check this.
 
 ## The repair
@@ -55,7 +56,10 @@ The test compares each decision with the result that the client gave for the sam
 
 The test runs only when `ATLAS_APPLY_REPLAY_FIT` and `ATLAS_APPLY_REPLAY_FRESH` name the record folders. The records are private and stay on the development server.
 
-The rule was made with the fit records. The branch commit `d0182f05` has the final rule, and the build read the fresh records only after it.
+The rule was made with the fit records. The branch commit `d0182f05` had the rule of the first replay, and the build read the fresh records only after it.
+The branch commit `5a7a8621` has the final rule. This change came after the fresh records were read.
+A review of the code found its cause, not the records ([the second defect](#two-defects-of-the-rule)). The change can only make the gate accept more edits.
+The table is from the replay of the final rule on both groups. Its counts are equal to the counts of the first replay.
 
 | Count | Fit | Fresh |
 | --- | ---: | ---: |
@@ -94,11 +98,15 @@ The booking records of the first three rounds name it. For `gf1349-calibration`,
 The folder `gf1349-calibration/final` is a list of runs from the three rounds of the calibration. It names 16 runs of `round1` again, 2 runs of `round2` and all 30 runs of `round3`.
 Each run counts one time here, and a run of the fit group does not count as fresh. So 91 runs are fresh, not 123.
 
-### A defect that the fit records showed
+### Two defects of the rule
 
-The first form of the rule failed 63 fit edits, and 16 of them were wrong failures.
-In all 16, the old text ended with a final newline that the read result does not show. The gate now accepts such an edit.
-The counts of the table are from after this repair.
+**The fit records showed the first defect.** The first form of the rule failed 63 fit edits, and 16 of them were wrong failures.
+In all 16, the old text ended with a final newline that the read result does not show. The gate then added a final newline to the known text.
+
+**A review found the second defect.** The gate counted the old text after it added the newline.
+When the last line had no newline and repeated the old text, the count was one too high. So the gate failed an edit that the client applies.
+The gate now counts in the known text first, and it adds the newline only when that count is zero.
+No stored edit has this case. The rows of `TestCheckEditFollowsTheEditRuleOfTheClient` test it.
 
 ## Limits
 
@@ -106,6 +114,7 @@ The counts of the table are from after this repair.
 - **The fresh runs are not a new situation.** They have the same client and the same model file as the fit runs. 55 of the 91 runs have a task that is also in the fit group.
 - **The replay shows no repair of a real model.** It does not show how often the model corrects the edit, or what the additional model call costs.
 - **There is no claim of a gain.** Only an integrated round can measure the delivery.
+- **The gate can miss a refusal at the end of a file.** After a read, the messages do not show if the file has a final newline. The last line can then be one more place of the old text that the gate does not count.
 - **The rule follows one version of one client.** A new version can change how the client looks for the old text.
 - **The earlier 98 % rule does not decide here.** An [earlier replay](client-fact-rules.md#fact-3-dropped) stopped the gate at 96.8 %. 7 of its 8 errors were edits of a file with no known copy, and this gate does not check such edits. No replay number removes a mechanism now ([ADR 0027](../../adr/0027-prospective-mechanism-elimination-rules.md)).
 
