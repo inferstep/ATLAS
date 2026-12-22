@@ -53,17 +53,22 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	evidenceChain, err := evidenceChainSetting(candidates.on)
+	if err != nil {
+		return err
+	}
 
 	// Handler, with each switch of Part 6, section 6.6, step 7 in the position that its item measured.
 	handler := endpoint.ChatCompletions{
 		ClientKey:          func() string { return readClientKey(keyFile, serviceToken) },
 		EngineURL:          engineURL,
 		EngineKey:          serviceToken,
-		FormChecks:         true,  // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
-		LoopChecks:         false, // #1142: the check failed its frozen rule.
-		Masking:            true,  // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
-		ReturnCutReasoning: true,  // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
-		OutputTokens:       4096,  // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
+		FormChecks:         true,          // #1141: the checks find each invalid tool call of the replay. An unrepaired call goes to the client.
+		LoopChecks:         false,         // #1142: the check failed its frozen rule.
+		Masking:            true,          // #1140: the paired replay gave NO HARM (docs/reports/4.0/product-masking-replay-results.md).
+		ReturnCutReasoning: true,          // #1152: its registered round gave Gain (docs/reports/4.0/cut-reasoning-return-results.md).
+		OutputTokens:       4096,          // The output allowance of the replay. With no ContextTokens, masking reads the slot size from the engine.
+		EvidenceChain:      evidenceChain, // #1769: a research switch, off until its gain is measured.
 		CompactionPrompts:  profiles.Compaction.SummaryPrompts,
 		TitleSystemPrompt:  profiles.TitlePrompt,
 		Candidates:         candidates.on, // #1151: off until its gain is measured.
@@ -157,6 +162,19 @@ func candidateSettings() (candidates, error) {
 		*count.value = number
 	}
 	return found, nil
+}
+
+// evidenceChainSetting reads the research switch of the evidence chain. No measurement has the evidence chain
+// and the V3 candidates together, so the endpoint does not start with both.
+func evidenceChainSetting(candidatesOn bool) (bool, error) {
+	on, err := strconv.ParseBool(setting("ATLAS_EVIDENCE_CHAIN", "false"))
+	if err != nil {
+		return false, fmt.Errorf("ATLAS_EVIDENCE_CHAIN must be true or false: %w", err)
+	}
+	if on && candidatesOn {
+		return false, errors.New("ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true")
+	}
+	return on, nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.
