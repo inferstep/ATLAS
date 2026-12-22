@@ -31,13 +31,20 @@ func newChatServer(t *testing.T, h ChatCompletions) *httptest.Server {
 	return server
 }
 
+// postChat sends the request from a client that no profile recognizes.
 func postChat(t *testing.T, server *httptest.Server, auth string, body []byte) (*http.Response, string) {
+	t.Helper()
+	return postChatFrom(t, server, auth, "other-client/1.0", body)
+}
+
+func postChatFrom(t *testing.T, server *httptest.Server, auth, userAgent string, body []byte) (*http.Response, string) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost, server.URL+"/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent)
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
 	}

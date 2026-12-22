@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -45,6 +46,9 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 	if !h.Masking || (len(fields.Tools) == 0 && !compaction) {
 		h.logCutReasoning(id, cut)
 		return body, true
+	}
+	if h.MaskingTuned && fields.recognized {
+		h.keptSteps = profiles.Client.MaskKeptSteps
 	}
 	started := time.Now()
 	sent, report := h.maskWithWorkState(ctx, id, fields.Messages, base, body, cut)
@@ -97,23 +101,41 @@ func (h ChatCompletions) mask(ctx context.Context, messages []openai.Message, bo
 	}
 	over := report.original > report.budget
 	older := results[:max(len(results)-keptResults, 0)]
+	if h.keptSteps > 0 {
+		older = resultsBeforeSteps(messages, results, h.keptSteps)
+	}
 	if !over && (report.original < maskFromTokens || len(older) == 0) {
 		return body, report
 	}
-	for _, i := range older {
-		request.setText(i, removedLine(messages, i))
-	}
+	request.maskResults(messages, older)
 	report.masked = len(older)
 	if !over {
 		report.outcome = "masked"
 		return request.encode(), report
 	}
-	return h.fitOverflow(ctx, request, results, report)
+	return h.fitOverflow(ctx, messages, request, results, report)
+}
+
+// resultsBeforeSteps gives the tool results that are older than the newest steps.
+// A step is one assistant message with tool calls and all its results.
+func resultsBeforeSteps(messages []openai.Message, results []int, steps int) []int {
+	older := results
+	for ; steps > 0 && len(older) > 0; steps-- {
+		call := older[len(older)-1]
+		for call >= 0 && len(messages[call].ToolCalls) == 0 {
+			call--
+		}
+		for len(older) > 0 && older[len(older)-1] > call {
+			older = older[:len(older)-1]
+		}
+	}
+	return older
 }
 
 // fitOverflow brings an oversized request below the budget. If it cannot, it sends the masked request,
 // and the engine returns its context error to the client.
-func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, results []int, report maskReport) ([]byte, maskReport) {
+func (h ChatCompletions) fitOverflow(ctx context.Context, messages []openai.Message, request chatBody, results []int,
+	report maskReport) ([]byte, maskReport) {
 	sent := request.encode()
 	if report.masked > 0 {
 		count, err := h.countTokens(ctx, sent)
@@ -126,6 +148,14 @@ func (h ChatCompletions) fitOverflow(ctx context.Context, request chatBody, resu
 			report.outcome = "overflow_masked"
 			return sent, report
 		}
+	}
+	if h.keptSteps > 0 {
+		// The kept steps do not fit, so the rule of the 3 newest results applies.
+		h.keptSteps = 0
+		older := results[:max(len(results)-keptResults, 0)]
+		request.maskResults(messages, older)
+		report.masked = len(older)
+		return h.fitOverflow(ctx, messages, request, results, report)
 	}
 	// shortcut: only the largest result is cut; cut more results if one cut is often not enough.
 	largest := results[0]
@@ -244,6 +274,13 @@ func decodeChat(body []byte) (chatBody, error) {
 
 func (r chatBody) setText(i int, text string) {
 	r.messages[i]["content"] = encodeJSON(text)
+}
+
+// maskResults replaces the body of each given tool result with one line.
+func (r chatBody) maskResults(messages []openai.Message, results []int) {
+	for _, i := range results {
+		r.setText(i, removedLine(messages, i))
+	}
 }
 
 func (r chatBody) encode() []byte {

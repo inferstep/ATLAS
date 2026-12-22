@@ -1,11 +1,12 @@
-"""Replay the client requests that Level 1 masking changes, with the switch off and on, and score them.
+"""Replay the client requests that a masking switch changes, with the switch off and on, and score them.
 
-  masking_replay.py select --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
+  masking_replay.py select [--tuned] [--client-image ID] --launcher BIN --engine URL --manifest FILE ROUND [ROUND ...]
   masking_replay.py run --manifest FILE --engine URL --rows FILE --minutes N
   masking_replay.py score --manifest FILE --rows FILE
 
-docs/reports/4.0/product-masking-replay.md registers the rules. The manifest and the rows hold
-private request text, so the script prints only counts, hashes and the result tables.
+docs/reports/4.0/product-masking-replay.md registers the rules for the switch Masking.
+docs/reports/4.0/tuned-masking-replay.md registers them for the switch MaskingTuned (--tuned).
+The manifest and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -45,10 +46,10 @@ def request_hash(body):
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
-def client_requests(folder):
-    """(run, body) of each client work request of the round with tools and more than 3 tool results."""
+def client_requests(folder, client_image):
+    """(run, User-Agent, body) of each client work request of the round with tools and more than 3 tool results."""
     for row in screen.read_jsonl(folder / "runs.jsonl", "run rows"):
-        if row["client_image"]["id"] != screen.CLIENT:
+        if row["client_image"]["id"] != client_image:
             continue
         for record in screen.read_jsonl(folder / row["requests_file"], "request records"):
             if record["kind"] != "work":
@@ -56,7 +57,7 @@ def client_requests(folder):
             body = record["body"]
             results = sum(message.get("role") == "tool" for message in body["messages"])
             if body.get("tools") and results > 3:
-                yield row["run"], body
+                yield row["run"], record["headers"]["User-Agent"], body
 
 
 class Door(BaseHTTPRequestHandler):
@@ -76,10 +77,9 @@ class Door(BaseHTTPRequestHandler):
         self.wfile.write(reply)
 
 
-def start_launcher(binary, engine, door, data, masking, key, log):
+def start_launcher(binary, engine, door, data, switches, key, log):
     """Start the launcher in one switch position. Give the process and the URL of its endpoint."""
-    argv = [str(binary), "-listen", "127.0.0.1:0", "-door", door, "-engine", engine, "-data", str(data),
-            f"-masking={str(masking).lower()}"]
+    argv = [str(binary), "-listen", "127.0.0.1:0", "-door", door, "-engine", engine, "-data", str(data), *switches]
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
     if not launch:
@@ -89,11 +89,12 @@ def start_launcher(binary, engine, door, data, masking, key, log):
     return process, f"http://127.0.0.1:{port}"
 
 
-def engine_body(url, key, body, bodies):
+def engine_body(url, key, user_agent, body, bodies):
     """Send one client body to the launcher. Give the body that it sent to the model, or None."""
     bodies.clear()
     request = urllib.request.Request(f"{url}/v1/chat/completions", data=json.dumps(body, ensure_ascii=False).encode(),
-                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                              "User-Agent": user_agent})  # The launcher recognizes the client by it.
     try:
         with OPEN(request, timeout=600) as reply:
             reply.read()
@@ -114,17 +115,18 @@ def mask_outcomes(log):
     return outcomes
 
 
-def compare_positions(rounds, off_url, on_url, key, bodies):
+def compare_positions(rounds, client_image, off_url, on_url, key, bodies):
     """Send each distinct request to both launchers. Give the counts and the manifest entries."""
     counts, seen, eligible = Counter(), set(), []
     for folder in rounds:
-        for run, body in client_requests(folder):
+        for run, user_agent, body in client_requests(folder, client_image):
             request = request_hash(body)
             if request in seen:
                 continue
             seen.add(request)
             counts["client work requests"] += 1
-            off, on = engine_body(off_url, key, body, bodies), engine_body(on_url, key, body, bodies)
+            off = engine_body(off_url, key, user_agent, body, bodies)
+            on = engine_body(on_url, key, user_agent, body, bodies)
             if off is None or on is None:
                 counts["no engine call"] += 1
             elif json.loads(off) != json.loads(on):
@@ -133,7 +135,13 @@ def compare_positions(rounds, off_url, on_url, key, bodies):
     return counts, eligible
 
 
-def select(rounds, launcher, engine, manifest):
+def select(rounds, client_image, tuned, launcher, engine, manifest):
+    if not any(row["client_image"]["id"] == client_image
+               for folder in rounds for row in screen.read_jsonl(folder / "runs.jsonl", "run rows")):
+        raise InputError(f"no run of the given rounds has the client image {client_image}")
+    off_switches, on_switches = ["-masking=false"], ["-masking=true"]
+    if tuned:
+        off_switches, on_switches = ["-masking=true"], ["-masking=true", "-masking-tuned=true"]
     key = secrets.token_hex(16)
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     door.bodies = []
@@ -142,10 +150,10 @@ def select(rounds, launcher, engine, manifest):
     with tempfile.TemporaryDirectory() as tmp:
         logs = Path(tmp)
         with (logs / "off.log").open("w") as off_log, (logs / "on.log").open("w") as on_log:
-            off, off_url = start_launcher(launcher, engine, door_url, logs / "off", False, key, off_log)
-            on, on_url = start_launcher(launcher, engine, door_url, logs / "on", True, key, on_log)
+            off, off_url = start_launcher(launcher, engine, door_url, logs / "off", off_switches, key, off_log)
+            on, on_url = start_launcher(launcher, engine, door_url, logs / "on", on_switches, key, on_log)
             try:
-                counts, eligible = compare_positions(rounds, off_url, on_url, key, door.bodies)
+                counts, eligible = compare_positions(rounds, client_image, off_url, on_url, key, door.bodies)
             finally:
                 for process in (off, on):
                     process.terminate()
@@ -153,8 +161,9 @@ def select(rounds, launcher, engine, manifest):
                 door.shutdown()
                 door.server_close()
         outcomes = mask_outcomes(logs / "on.log")
-    if outcomes["count_failed"]:
-        raise InputError(f"the engine did not count the tokens of {outcomes['count_failed']} requests")
+        both = outcomes + mask_outcomes(logs / "off.log")
+    if not_counted := both["count_failed"] + both["engine_unavailable"]:
+        raise InputError(f"the engine did not count the tokens of {not_counted} requests")
     with manifest.open("x", encoding="utf-8") as out:  # A manifest is never replaced.
         out.write("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in eligible))
     for name in ("client work requests", "no engine call", "eligible"):
@@ -298,6 +307,10 @@ def main():
     selecting.add_argument("--launcher", type=Path, required=True, help="the launcher, built from the candidate")
     selecting.add_argument("--engine", required=True, help="engine URL for the token counts")
     selecting.add_argument("--manifest", type=Path, required=True, help="new file")
+    selecting.add_argument("--tuned", action="store_true",
+                           help="compare MaskingTuned off and on, with Masking on in both positions")
+    selecting.add_argument("--client-image", default=screen.CLIENT,
+                           help="ID of the client image of the runs (default: the image of the screen registration)")
     selecting.add_argument("rounds", type=Path, nargs="+", help="round folders of the sample rule")
     running = commands.add_parser("run", help="replay the open pairs of the draw")
     running.add_argument("--manifest", type=Path, required=True)
@@ -311,7 +324,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "select":
-            select(args.rounds, args.launcher, args.engine.rstrip("/"), args.manifest)
+            select(args.rounds, args.client_image, args.tuned, args.launcher, args.engine.rstrip("/"), args.manifest)
         elif args.command == "run":
             run(args.manifest, args.engine.rstrip("/"), args.rows, args.minutes)
         else:

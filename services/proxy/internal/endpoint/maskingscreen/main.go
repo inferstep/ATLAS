@@ -36,12 +36,13 @@ func main() {
 	engine := flag.String("engine", "", "URL of the engine, for token counts and health checks")
 	data := flag.String("data", "", "new folder for the session store")
 	masking := flag.Bool("masking", false, "the switch under test")
+	maskingTuned := flag.Bool("masking-tuned", false, "with -masking: keep the newest steps that the client profile names")
 	flag.Parse()
 	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
-		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking]")
+		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned]")
 		os.Exit(2)
 	}
 	const contextTokens, outputTokens = 32768, 4096 // The registered slot size and output limit.
@@ -50,7 +51,7 @@ func main() {
 		ClientKey: func() string { return key }, EngineURL: *engine, Transport: engineRoutes{doorURL, engineURL},
 		Sessions: session.NewStore(session.Options{DataDir: *data, Compaction: profiles.Compaction}),
 		Logger:   slog.New(slog.NewJSONHandler(os.Stderr, nil)),
-		Masking:  *masking, ContextTokens: contextTokens, OutputTokens: outputTokens,
+		Masking:  *masking, MaskingTuned: *maskingTuned, ContextTokens: contextTokens, OutputTokens: outputTokens,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
 	listener, err := net.Listen("tcp", *listen)
@@ -60,7 +61,7 @@ func main() {
 	}
 	// The launch record. The endpoint is ready when it appears.
 	launch, _ := json.Marshal(map[string]any{"listen": listener.Addr().String(), "door": *door, "engine": *engine,
-		"data": *data, "masking": *masking, "context_tokens": contextTokens, "output_tokens": outputTokens})
+		"data": *data, "masking": *masking, "masking_tuned": *maskingTuned, "context_tokens": contextTokens, "output_tokens": outputTokens})
 	fmt.Println(string(launch))
 	fmt.Fprintln(os.Stderr, http.Serve(listener, mux))
 	os.Exit(1)
