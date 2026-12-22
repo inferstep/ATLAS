@@ -24,10 +24,11 @@ type planRun struct {
 func TestPlanElementReplay(t *testing.T) {
 	mustBeZero := append(slices.Clone(zeroCounts),
 		"changed texts before the plan", "changed bodies after an invalid answer", "more than one plan call in a request", "plan calls against the rule")
-	replayStoredRuns(t, mustBeZero, func(t *testing.T, replay *promptReplay, records [][]byte) {
+	replayRuns(t, &promptReplay{}, func(t *testing.T, replay *promptReplay, _ int, records [][]byte) {
 		run := &planRun{promptRun: &promptRun{promptReplay: replay, name: t.Name()}}
-		run.off, run.on = run.newPosition(t, true, false), run.newPosition(t, true, true)
-		run.again, run.invalid = run.newPosition(t, true, true), run.newPosition(t, true, true)
+		on := switches{compiledPrompt: true, planElement: true}
+		run.off, run.on = run.newPosition(t, switches{compiledPrompt: true}), run.newPosition(t, on)
+		run.again, run.invalid = run.newPosition(t, on), run.newPosition(t, on)
 		for _, request := range storedRequests(t, records) {
 			run.compare(t, request)
 		}
@@ -35,7 +36,7 @@ func TestPlanElementReplay(t *testing.T) {
 			// The rows of the report have one count for each number of plan calls.
 			replay.add("runs with this number of plan calls: "+fmt.Sprintf("%02d", len(run.planned)), 1)
 		}
-	})
+	}).report(t, mustBeZero)
 }
 
 // compare sends one client request with the switch off, with a valid plan two times, and with an invalid plan.
@@ -135,7 +136,7 @@ func (r *planRun) needsPlan(messages []openai.Message) bool {
 		}
 		steps := 0
 		for _, message := range messages[len(earlier):] {
-			if message.Role == "user" && !isClientText(textOf(message.Content)) {
+			if typedRow(message) {
 				return true
 			}
 			if len(message.ToolCalls) > 0 {

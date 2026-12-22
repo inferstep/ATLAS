@@ -15,7 +15,7 @@ import (
 )
 
 // The compiled prompt replaces the messages before the newest steps with one message, the packet.
-// The rules are in docs/reports/4.0/compiled-prompt.md.
+// The rules are in docs/reports/4.0/compiled-prompt.md, and in session-scope.md for the task cards and the session rules.
 const compiledPromptTokens = 16384 // The largest complete request with a packet.
 
 // unmaskedRequest is the request before masking. It has the short tool view, the cut reasoning and the work state block,
@@ -26,11 +26,10 @@ type unmaskedRequest struct {
 	budget int // Prompt tokens that fit in the window after the output allowance.
 }
 
-// packetRequest is the request of the client with the packet in the place of the messages before the index from.
+// packetRequest is the request of the client with the packet in the place of the messages before its kept part.
 type packetRequest struct {
 	client chatBody
 	packet compiler.Packet
-	from   int
 	limit  int    // The largest number of prompt tokens of the request.
 	copies int    // File copies in the packet.
 	body   []byte // The request that fits, or nil.
@@ -41,6 +40,13 @@ type packetReport struct {
 	sent    int // Engine prompt tokens of the request with the packet.
 	copies  int // File copies in the packet.
 	leftOut int // File copies that did not fit.
+	scope   scopeReport
+}
+
+// scopeReport has the parts that SessionScope added.
+type scopeReport struct {
+	cards, cardsLeftOut, rules int
+	leftOut                    bool // The packet has none of these parts, because it did not fit with them.
 }
 
 // withCompiledPrompt gives the request with the packet, or masked unchanged when the request gets no packet.
@@ -57,7 +63,8 @@ func (h ChatCompletions) withCompiledPrompt(ctx context.Context, id string, fiel
 	started := time.Now()
 	compiled, report := h.compilePrompt(ctx, fields, request, from)
 	h.Logger.Info("chat request", "request_id", id, "stage", "compiled_prompt", "duration_ms", time.Since(started).Milliseconds(),
-		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut)
+		"outcome", report.outcome, "sent", report.sent, "copies", report.copies, "copies_left_out", report.leftOut,
+		"cards", report.scope.cards, "cards_left_out", report.scope.cardsLeftOut, "rules", report.scope.rules, "scope_left_out", report.scope.leftOut)
 	if report.outcome != "sent" {
 		return masked
 	}
@@ -86,12 +93,13 @@ func keptFrom(messages []openai.Message, steps int) int {
 	return from
 }
 
-// compilePrompt makes the request with the packet and with as many file copies as fit.
+// compilePrompt makes the request with the packet. When the parts of SessionScope do not fit, the packet has none of them.
 func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, request chatBody, from int) (packetRequest, packetReport) {
 	packet := compiler.Packet{
-		Ledger:   ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
-		Carried:  fields.carried,
-		KeptFrom: from,
+		Ledger:       ledger.Read(fields.Messages, profiles.Tools, profiles.Compaction),
+		Carried:      fields.carried,
+		KeptFrom:     from,
+		SessionScope: h.SessionScope,
 	}
 	for _, message := range fields.Messages[:from] {
 		if message.Role != "user" {
@@ -106,9 +114,23 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 		}
 	}
 
+	limit := min(compiledPromptTokens, fields.unmasked.budget)
+	cards, cardsLeftOut := packet.TaskCards()
+	scope := scopeReport{cards: len(cards), cardsLeftOut: cardsLeftOut, rules: len(packet.SessionRules())}
+	compiled, report := h.fitCopies(ctx, request, packet, limit)
+	if report.outcome == "too_large" && scope != (scopeReport{}) {
+		packet.SessionScope, scope = false, scopeReport{leftOut: true}
+		compiled, report = h.fitCopies(ctx, request, packet, limit)
+	}
+	report.scope = scope
+	return compiled, report
+}
+
+// fitCopies makes the request with the packet and with as many file copies as fit.
+func (h ChatCompletions) fitCopies(ctx context.Context, request chatBody, packet compiler.Packet, limit int) (packetRequest, packetReport) {
 	report := packetReport{outcome: "too_large"}
 	copies := len(packet.Copies())
-	compiled := packetRequest{client: request, packet: packet, from: from, limit: min(compiledPromptTokens, fields.unmasked.budget)}
+	compiled := packetRequest{client: request, packet: packet, limit: limit}
 	// Find the most copies that fit. One more copy never gives fewer tokens.
 	for low, high := 0, copies; low <= high; {
 		shown := (low + high + 1) / 2
@@ -130,7 +152,7 @@ func (h ChatCompletions) compilePrompt(ctx context.Context, fields *chatFields, 
 
 // encode gives the request with the newest file copies in the packet, as many as the parameter tells.
 func (r packetRequest) encode(copies int) []byte {
-	r.client.fields["messages"] = encodeJSON(r.client.replaceOldMessages(r.from, r.packet.Text(copies)))
+	r.client.fields["messages"] = encodeJSON(r.client.replaceOldMessages(r.packet.KeptFrom, r.packet.Text(copies)))
 	return encodeJSON(r.client.fields)
 }
 

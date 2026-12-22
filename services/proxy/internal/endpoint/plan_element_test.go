@@ -548,6 +548,24 @@ func TestPlanElementAndEvidenceChainActTogether(t *testing.T) {
 	}
 }
 
+func TestThePlanComesAfterTheTaskCards(t *testing.T) {
+	engine, chats := startEngineWithReplies(t, engineText(t, "- a\n> b\n- c", "stop", false), engineText(t, "Ready.", "stop", false))
+	h := planHandler(engine, nil)
+	h.SessionScope = true
+
+	postChatFrom(t, newChatServer(t, h), "Bearer client", recordedUserAgent, marshal(t, agentRequest(secondTask()...)))
+
+	_, withoutPlan := messagesOf(t, <-chats) // The plan call.
+	_, withPlan := messagesOf(t, <-chats)
+	if !strings.Contains(withoutPlan, "The work for that message, as the messages") {
+		t.Errorf("the packet has no task card:\n%s", withoutPlan)
+	}
+	section, found := strings.CutPrefix(withPlan, withoutPlan)
+	if !found || !strings.HasPrefix(section, planHeading) {
+		t.Errorf("want the same packet and then the plan:\n%s", withPlan)
+	}
+}
+
 func TestPlanLogHoldsOnlyNumbers(t *testing.T) {
 	engine, _ := startEngineWithReplies(t, engineText(t, "- a\n> private-step\n- c", "stop", false), engineText(t, "Ready.", "stop", false))
 	var log bytes.Buffer

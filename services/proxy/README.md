@@ -84,6 +84,13 @@ In each other case the engine gets the masked request, byte for byte. The switch
 The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-compiled-prompt`.
 Its gain and its time are not measured ([rules and replay](../../docs/reports/4.0/compiled-prompt.md)).
 
+The switch `SessionScope` is off, and it has no environment variable. It acts only when `CompiledPrompt` sends its message.
+With it on, that message also has a short card with the facts of each earlier task: its files, its commands and its last reply.
+It also has the sentences of earlier user messages that can be rules for the complete session.
+When the new parts do not fit, the endpoint sends the message without them.
+The test program `internal/endpoint/maskingscreen` turns the switch on with the flag `-session-scope`.
+Its gain is not measured ([rules and replay](../../docs/reports/4.0/session-scope.md)).
+
 The switch `PlanElement` is off, and it has no environment variable. With `CompiledPrompt` on too, the endpoint asks the model for a short plan
 and writes it at the end of that message ([rules and replay](../../docs/reports/4.0/plan-element.md)).
 

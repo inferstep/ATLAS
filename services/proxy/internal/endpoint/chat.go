@@ -66,6 +66,9 @@ type ChatCompletions struct {
 	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
 	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
 	CompiledPrompt bool
+	// SessionScope adds a card for each earlier task and the session rules of the user to the message of CompiledPrompt,
+	// which it needs (#1188). A research switch, off by default.
+	SessionScope bool
 	// PlanElement asks the model for a short plan with one active step and writes it at the end of the packet (#1185).
 	// It needs CompiledPrompt and the session store. A research switch, off by default.
 	PlanElement bool

@@ -1,4 +1,4 @@
-# golangci-lint settings for the proxy and tui modules.
+# golangci-lint settings for the proxy, tui and harness modules.
 #
 # CI runs this on new code only (--new-from-rev), so it judges what a change
 # adds and does not report what was already there.

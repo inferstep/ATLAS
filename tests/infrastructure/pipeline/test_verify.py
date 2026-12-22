@@ -39,6 +39,8 @@ def verify():
     pytest.param(["services/proxy/internal/endpoint/chat.go"], True,
                  ["go-proxy-vet", "go-proxy-staticcheck", "go-proxy-test"], ["tests/e2e"],
                  id="a proxy change with --full runs the proxy tests and the slow suite"),
+    pytest.param(["clients/harness/main.go"], False, ["go-harness-vet", "go-harness-staticcheck", "go-harness-test"], [],
+                 id="a harness change runs its tests too"),
     pytest.param(["clients/tui/chat.go"], False, ["go-tui-vet", "go-tui-staticcheck", "go-tui-test"], [],
                  id="a TUI change runs its tests too"),
     pytest.param(["services/v3-service/symbols.py"], False, PYTHON, ["tests/v3-service"],
@@ -198,8 +200,8 @@ def test_golangci_lint_runs_in_the_folder_of_each_go_module_the_change_touches(v
     folders = []
     monkeypatch.setattr(verify.subprocess, "run", lambda args, cwd, **kwargs: folders.append(cwd) or
                         verify.subprocess.CompletedProcess(args, 0, "0 issues.\n", ""))
-    assert verify.golangci_notes(["services/proxy/x.go", "clients/tui/y.go"], "origin/dev") == []
-    assert folders == [verify.ROOT / "services" / "proxy", verify.ROOT / "clients" / "tui"]
+    assert verify.golangci_notes(["services/proxy/x.go", "clients/tui/y.go", "clients/harness/z.go"], "origin/dev") == []
+    assert folders == [verify.ROOT / "services" / "proxy", verify.ROOT / "clients" / "tui", verify.ROOT / "clients" / "harness"]
     assert all(folder.is_dir() for folder in folders)
 
 
