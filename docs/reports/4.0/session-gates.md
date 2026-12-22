@@ -11,7 +11,13 @@ This page describes two checks of a reply before the client gets it:
 For such a reply the endpoint asks the model one time to select the next step again. It never blocks a call.
 
 **Both switches are off, and this page claims no gain.** No model answered a request for this page.
-The replay below looks only for harm, and it shows that the checks find the calls that they must find.
+The replay below looks only for harm. It covers 426 stored runs with 8,730 requests.
+
+- No client reply changed, and the unchanged requests caused no additional model call.
+- The session rule gate found each of the 1,022 calls against a rule that the replay added to the stored requests.
+- The contradiction repair had no case in the stored runs. The replay found no harm, but it does not show that the repair finds a contradiction.
+
+By ADR 0027 both parts are eligible for an integrated test.
 
 ## Words
 
@@ -140,22 +146,34 @@ With fewer, this page tells that the detection is not shown.
 
 ## The result of the replay
 
-**Fit group: one replay, no fault. No rule changed after it.** The rules are final from the commit that adds this paragraph.
+**One replay of each group, no fault.** Each count that must be 0 is 0 in both groups. No rule changed after a replay.
+The final rules were committed before the first replay of the fresh group.
 
-| Count | Fit group |
-| --- | --- |
-| Runs, tasks | 335, 64 |
-| Part A: requests | 7,241 |
-| Part A: rule sentences, path form and command form | 0 and 0 |
-| Part A: rule hits, name hits, tasks with a hit | 0, 0, 0 |
-| Part A: writes and edits that add a Python name | 174 |
-| Part A: additional model calls | 0 |
-| Part B: requests | 24,422 |
-| Part B: expected hits, path form and command form | 430 and 358 |
-| Part B: missed hits, false hits | 0, 0 |
-| Part B: other hits, such as a longer command that starts with the added one | 73 |
-| Part B: additional model calls | 861 |
-| Changed replies, requests with too many model calls, internal errors | 0, 0, 0 |
+| Count | Fit group | Fresh group |
+| --- | --- | --- |
+| Runs | 335 | 91 |
+| Tasks | 64 | 56 |
+| Part A: requests | 7,241 | 1,489 |
+| Part A: rule sentences, path form and command form | 0 and 0 | 0 and 0 |
+| Part A: rule hits, name hits and tasks with a hit | 0, 0 and 0 | 0, 0 and 0 |
+| Part A: writes and edits that add a Python name | 174 | 36 |
+| Part A: additional model calls | 0 | 0 |
+| Part B: requests | 24,422 | 5,375 |
+| Part B: expected hits, path form | 430 | 149 |
+| Part B: expected hits, command form | 358 | 85 |
+| Part B: missed hits and false hits | 0 and 0 | 0 and 0 |
+| Part B: other hits, such as a longer command that starts with the added one | 73 | 10 |
+| Part B: additional model calls | 861 | 244 |
+| Changed replies, requests with too many model calls, internal errors | 0, 0 and 0 | 0, 0 and 0 |
+
+- **Part A had no hit, so there was no hit to read.** The two "false" counts of part A are 0 because the checks did not act.
+- **Part B is valid.** It has 579 expected hits of the path form and 443 of the command form. The minimum is 100 for each one.
+- **The replay does not show that the contradiction repair finds a case.** It had 0 hits in the 210 writes and edits that add a Python name.
+  So it shows no wrong repair, and it shows no correct one. Only the tests of the endpoint show the detection.
+- **Why there was no name hit.** After the fit replay, a temporary count looked at each second definition of a name in the fit group.
+  It found 11. In each one, the rule leaves out the name (`main`, a private name or a test name) or the file is a test file. No rule changed because of this count.
+  The count, as the check itself, does not see an edit of a file with no known text. The fit group has 99 such edits.
+- The planning session had counted four second definitions in two tasks. This work did not compare the two counts name by name.
 
 ## Limits
 
