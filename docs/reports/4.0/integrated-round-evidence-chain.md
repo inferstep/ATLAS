@@ -47,11 +47,13 @@ Each of the two endpoint arms has its own process, `HOME` folder, key file, port
 | --- | --- |
 | On in `level1` and in `chain`, with a switch | `FormChecks` (form checks and private form repair), `Masking`, `ReturnCutReasoning`, `AgentSlot`, `SessionSlots` |
 | On in `level1` and in `chain`, with no switch | The rows of the inventory with the state "on" and the switch "none", for example the session store, the reconcile rules, the request record, the token budget and the client profile |
-| On in `chain` only | `EvidenceChain`: the work state block, the completion note, and the V3 stages PR-CoT repair and Refinement Loop after a failed test of the client |
-| Off in each arm | `LoopChecks` (repeated tool calls and repeated output text). `Candidates` (the candidate step with the V3 stages probe, early exit, number of candidates, PlanSearch, DivSampling, Budget Forcing and selection, and the stop rule after six failed checks). The tool map, the profile drift event, the checked facts, the connection of the score, and the steering vector |
+| On in `chain` only | `EvidenceChain`: the work state block, the completion note, and the V3 stages PR-CoT repair and Refinement Loop after a failed test of the client. Four parts work for these repairs: the tool map, the profile drift event, the stop rule after six failed checks, and the V3 parse check of a candidate |
+| Off in each arm | `LoopChecks` (repeated tool calls and repeated output text). `Candidates` (the candidate step with the V3 stages probe, early exit, number of candidates, PlanSearch, DivSampling, Budget Forcing and selection). The checked facts, the connection of the score, the steering vector, and the save of the engine requests (`SaveEngineRequests`) |
 | Not built | The rows of the inventory with the state "not built", for example the ledger, the obligations, the plan and active step, the compiled prompt, the corrective line, the text gates, the short tool view, the hidden tools, the session map, the session index and the self-check score |
 
 - `ReturnCutReasoning` is on in `level1` and in `chain`. It keeps the reasoning of the model after a cut reply. No arm with the endpoint turns it off or makes it weaker.
+- In the inventory, the rows of the four parts for the repairs have the state "off". They describe the endpoint with `EvidenceChain` off.
+- The tool map also gives the work state block and the completion note their facts.
 - `ATLAS_CANDIDATES` stays false. The endpoint does not start with `Candidates` and `EvidenceChain` both on.
 - There is no rule that prefers one of two equal candidates. It is not built.
 - The round has no arm with only one part of the chain. Such an arm is a part of [issue #1771](https://github.com/inferstep/ATLAS/issues/1771), and only the result of this round starts it.
@@ -795,6 +797,8 @@ if __name__ == "__main__":
 - **The exact value of the test.** `sign_test` lists the sums of the sign assignments, which needs too much memory for 60 tasks with a difference.
   `exact_p` adds up how many sign assignments give each sum. At each start, the block checks that both functions give equal values on five small examples.
 - **Printed text.** The block prints counts and the task numbers 1 to 60 only. It prints no task identifier. The task number is the position in the sorted list.
+- **The count after an early end.** The column "Runs" of the count after the round can include runs of a seed that is not complete.
+  The undelivered runs, the tasks and the outcome use the complete seeds only.
 - **The replay of other runs.** If the replay files name a run that is not in `level1`, the block stops after the validity checks. Do the replay again on the correct folder.
 
 ### Tested cases
