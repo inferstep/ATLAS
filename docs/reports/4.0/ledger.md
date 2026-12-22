@@ -29,6 +29,7 @@ Each entry has its task number, its request number and the index of the message 
 | Open failures | The newest run of a command, when the client shows an error for it. The entry has the command and the error text. |
 | Obligations | Each file that a user message names, and each user message that asks for a test. The entry has a status and the message that shows it. |
 | File copies | The known text of each file. It is the result of the present function `candidates.KnownText`. |
+| Tasks | One entry for each typed message: the files that a tool wrote or edited, the files that a tool only read, the message of the newest change, and the final reply. |
 
 ## The rules
 
@@ -55,6 +56,11 @@ Each entry has its task number, its request number and the index of the message 
 9. **No claim.** No field says that a test passed or that the work is correct.
 10. **Unknown form.** A result with no known form adds no file. After a write or an edit with such a result, the older facts about that file are old.
    A call with arguments that are not readable adds no fact. When the tool can change files, all files get the mark "can be old".
+11. **Files of a task.** Only successful calls of that task count. The file with the newest use is the last one. A file that the task wrote or edited is not in the list of the files that it only read.
+   A later task does not change this entry. A change by a shell command is not in it.
+12. **Final reply.** It is the last text of the model in the task, word for word, when that message has no tool call. It is a statement of the model and not a fact about the work.
+13. **Sentence that can be a rule.** `MarkedSentences` gives each sentence of a user message that has one of these words:
+   always, never, from now on, do not, don't, each time, every time. Only the [task cards and session rules](session-scope.md) use it.
 
 ## The limits
 
