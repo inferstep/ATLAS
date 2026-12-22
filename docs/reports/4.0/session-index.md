@@ -145,7 +145,7 @@ Replay 2 used that commit. The code of the endpoint is the same in both replays.
 | Requests with another number of model calls | 0 | 0 |
 | Changed bodies with the switch off | 0 | 0 |
 
-For the last row, the digest of all model calls was `328b09c46f9e4c6aec54a36a6e4ad7f5bbbad072408e9e7706bf9497af4810ca` in both replays.
+For the last row, the digest of all requests to the engine was `328b09c46f9e4c6aec54a36a6e4ad7f5bbbad072408e9e7706bf9497af4810ca` in both replays.
 The code at `7a5a992b` gave the same digest. It ran once, beside replay 1.
 
 | Other count | Replay 1 | Replay 2 |
