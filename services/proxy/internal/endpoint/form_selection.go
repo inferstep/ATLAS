@@ -23,7 +23,7 @@ type formRun struct {
 	turn       *session.Turn
 	report     func(openai.Progress) error
 	history    transcript.Transcript // The visible messages of the client request.
-	repair     string                // The kind of the next repair: form, loop, apply or syntax.
+	repair     string                // The kind of the next repair: form, loop, text, apply or syntax.
 	unrepaired bool                  // The client gets the first reply, which failed a check and has no accepted repair.
 }
 
@@ -78,7 +78,11 @@ func (run *formRun) selectReply(ctx context.Context, body []byte, first *http.Re
 
 // afterChecks does the steps that can change a reply that passed its checks.
 func (run *formRun) afterChecks(ctx context.Context, reply formCandidate) (formCandidate, error) {
-	reply, err := run.applyGate(ctx, reply)
+	reply, err := run.textGate(ctx, reply)
+	if err != nil {
+		return formCandidate{}, err
+	}
+	reply, err = run.applyGate(ctx, reply)
 	if err != nil {
 		return formCandidate{}, err
 	}

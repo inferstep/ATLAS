@@ -43,18 +43,18 @@ func TestApplyGateReplay(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, group := range []string{"ATLAS_APPLY_REPLAY_FIT", "ATLAS_APPLY_REPLAY_FRESH"} {
-		files := newRequestFiles(t, os.Getenv(group), seen)
+		runs := newRuns(t, os.Getenv(group), seen)
 		t.Run(group, func(t *testing.T) {
 			t.Parallel()
 			replay := &applyReplay{route: newStoredRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true})}
-			for _, file := range files {
-				records, results := clientRequests(t, readLines(t, file))
+			for _, run := range runs {
+				records, results := clientRequests(t, readLines(t, run.requestsFile))
 				for _, record := range records {
 					replay.sendRequest(t, record, results)
 				}
 			}
 			t.Logf("runs %d, requests with a reply %d, edits %d, with a known text %d, failed by the gate %d",
-				len(files), replay.requests, replay.edits, replay.checked, replay.failed)
+				len(runs), replay.requests, replay.edits, replay.checked, replay.failed)
 			t.Logf("client: applied %d, refused %d, no result %d", replay.applied, replay.refused, replay.noResult)
 			t.Logf("wrong failures %d, failures with no result %d, missed refusals with a known text %d, more model calls %d, changed replies %d",
 				replay.wrongFailures, replay.failedNoResult, replay.missedRefusals, replay.moreModelCalls, replay.changedReplies)
@@ -78,7 +78,7 @@ func newStoredRoute(t *testing.T, h ChatCompletions) *storedRoute {
 
 // send gives the stored reply to the request, and tells if the client got another one.
 // After it, log and generations hold the rows and the model requests of this request only.
-func (r *storedRoute) send(t *testing.T, record replayRecord) (stored openai.AssistantReply, changed bool) {
+func (r *storedRoute) send(t *testing.T, record replayRecord) (stored clientReply, changed bool) {
 	t.Helper()
 	r.reply, r.generations = record.Reply, nil
 	r.log.Reset()
@@ -88,15 +88,22 @@ func (r *storedRoute) send(t *testing.T, record replayRecord) (stored openai.Ass
 	}
 	stream := strings.HasPrefix(record.Reply, "data: ") || strings.HasPrefix(record.Reply, ": ")
 	want, got := readClient(t, record.Reply, stream), readClient(t, response.Body.String(), stream)
-	return want.message, !sameReply(got.message, want.message) || got.finish != want.finish
+	return want, !sameReply(got.message, want.message) || got.finish != want.finish
 }
 
-// newRequestFiles gives the request files of the runs in the folders that are not in seen, and adds them to seen.
-func newRequestFiles(t *testing.T, folders string, seen map[string]bool) (files []string) {
+// storedRun is a row of a runs.jsonl.
+type storedRun struct {
+	requestsFile string
+	grade        string // pass, fail or unverified
+}
+
+// newRuns gives the runs in the folders that are not in seen, and adds their request files to seen.
+func newRuns(t *testing.T, folders string, seen map[string]bool) (runs []storedRun) {
 	t.Helper()
 	for _, folder := range filepath.SplitList(folders) {
 		for _, line := range readLines(t, filepath.Join(folder, "runs.jsonl")) {
 			var run struct {
+				Grade        string
 				RequestsFile string `json:"requests_file"`
 			}
 			if err := json.Unmarshal(line, &run); err != nil || run.RequestsFile == "" {
@@ -108,11 +115,11 @@ func newRequestFiles(t *testing.T, folders string, seen map[string]bool) (files 
 			}
 			if !seen[file] {
 				seen[file] = true
-				files = append(files, file)
+				runs = append(runs, storedRun{requestsFile: file, grade: run.Grade})
 			}
 		}
 	}
-	return files
+	return runs
 }
 
 // clientRequests gives the client requests of one run that have a reply, and the first result that the client gave for each tool call identifier.
@@ -165,7 +172,7 @@ func (r *applyReplay) sendRequest(t *testing.T, record replayRecord, results map
 		t.Fatal(err)
 	}
 	walk := candidates.NewWalk(client.Messages, verifier.Tools{Map: profiles.Tools, ClientRows: profiles.Compaction.ClientRows})
-	for i, call := range stored.ToolCalls {
+	for i, call := range stored.message.ToolCalls {
 		check := walk.CheckEdit(call)
 		walk.Deliver(call)
 		if profiles.Tools.Class(call.Function.Name) == toolmap.Edit {

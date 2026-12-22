@@ -36,7 +36,7 @@ func (run *formRun) applyGate(ctx context.Context, reply formCandidate) (chosen 
 	defer func() {
 		if recover() != nil {
 			run.Logger.Warn("apply check failed", "request_id", run.id)
-			chosen, err = run.withoutApplyRepair(reply), nil
+			chosen, err = run.withoutGateRepair(reply), nil
 		}
 	}()
 	number := reply.selected.Candidate
@@ -62,7 +62,7 @@ func (run *formRun) applyGate(ctx context.Context, reply formCandidate) (chosen 
 		return formCandidate{}, ctx.Err()
 	}
 	if !ok {
-		return run.withoutApplyRepair(reply), nil
+		return run.withoutGateRepair(reply), nil
 	}
 	return repaired, nil
 }
@@ -92,8 +92,8 @@ func (run *formRun) recordApply(results []applyResult, failed string, number int
 	}
 }
 
-// withoutApplyRepair gives the reply from before the gate. The record keeps its finish reason, not the one of the repair.
-func (run *formRun) withoutApplyRepair(reply formCandidate) formCandidate {
+// withoutGateRepair gives the reply from before the text gate or the apply gate. The record keeps its finish reason, not the one of the repair.
+func (run *formRun) withoutGateRepair(reply formCandidate) formCandidate {
 	run.record.setFinish(reply.selected.FinishReason)
 	return reply
 }
