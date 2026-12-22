@@ -114,6 +114,8 @@ The replay sends each request with the switch off, with the switch on, and again
 | Packets above the limit | A second count gives at most 16,384 tokens, and at most the slot budget. |
 | Two bodies for the same input | The second request with the switch on gives the same body. |
 | Changed bodies with no packet | A request with no packet has the same body as with the switch off. |
+| Kept parts that are not the newest five steps | The rows after the packet are the last rows of the client, from the start of the fifth newest step. |
+| Requests with another number of model calls | The endpoint makes the same number of model calls in both positions. |
 
 **Counts that the page also reports:** the requests read, the requests that qualify, the packets sent, the runs that they come from, the fallbacks by reason,
 the packets whose added parts have more than 8,096 tokens, the file copies left out, and the median tokens of the body in both positions.
