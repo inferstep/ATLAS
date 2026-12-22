@@ -205,6 +205,8 @@ def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher)
                      'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
     later = client_body("<conversation-checkpoint>\n<summary>\nA flag.\n</summary>\n</conversation-checkpoint>", results=6)
     later["messages"][2]["content"] = "long task\n"  # Only this result is older than the five newest steps.
+    later["messages"][-2]["reasoning_content"] = (
+        "ATLAS: generating (candidate 1)\nThe draft.\nATLAS: generating (candidate 2)\nThe answer.\nATLAS: selected (candidate 2)\n")
     title = {"model": "default", "stream": True, "messages": [{"role": "user", "content": "Name this session."}]}
     write_jsonl(tmp_path / "runs.jsonl", [{"run": "run1", "client_image": {"id": CLIENT_IMAGE}, "requests_file": "run1.jsonl"}])
     write_jsonl(tmp_path / "run1.jsonl", [
@@ -230,6 +232,8 @@ def test_select_rebuilds_the_session_for_the_compiled_prompt(tmp_path, launcher)
     assert off["messages"][0] == later["messages"][0]  # Masking is on, and the switch is off.
     assert off["messages"][2]["content"] == "[result removed: read of file1.py, 1 lines]"
     assert "Keep the old flag." in on["messages"][0]["content"]
+    later["messages"][-2]["reasoning_content"] = "The answer."  # As in the product, the engine gets no progress text.
+    assert off["messages"][-2] == later["messages"][-2]
     assert on["messages"][1:] == later["messages"][3:]
     ordered, = [json.loads(line) for line in bodies.read_text().splitlines()]
     assert ordered["run"] == "run1"

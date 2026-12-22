@@ -40,12 +40,13 @@ func main() {
 	maskingTuned := flag.Bool("masking-tuned", false, "with -masking: keep the newest steps that the client profile names")
 	shortToolView := flag.Bool("short-tool-view", false, "the short tool texts of the client profile")
 	compiledPrompt := flag.Bool("compiled-prompt", false, "with -masking: one message from the ledger in place of the messages before the newest steps")
+	formChecks := flag.Bool("form-checks", false, "the form checks of the product. They also remove the progress text of ATLAS from the returned history")
 	flag.Parse()
 	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
-		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt]")
+		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt] [-form-checks]")
 		os.Exit(2)
 	}
 	const contextTokens, outputTokens = 32768, 4096 // The registered slot size and output limit.
@@ -57,6 +58,7 @@ func main() {
 		Masking:  *masking, MaskingTuned: *maskingTuned, ContextTokens: contextTokens, OutputTokens: outputTokens,
 		ShortToolView:     *shortToolView,
 		CompiledPrompt:    *compiledPrompt,
+		FormChecks:        *formChecks,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
 	listener, err := net.Listen("tcp", *listen)
@@ -67,7 +69,7 @@ func main() {
 	// The launch record. The endpoint is ready when it appears.
 	launch, _ := json.Marshal(map[string]any{"listen": listener.Addr().String(), "door": *door, "engine": *engine,
 		"data": *data, "masking": *masking, "masking_tuned": *maskingTuned, "short_tool_view": *shortToolView,
-		"compiled_prompt": *compiledPrompt, "context_tokens": contextTokens, "output_tokens": outputTokens})
+		"compiled_prompt": *compiledPrompt, "form_checks": *formChecks, "context_tokens": contextTokens, "output_tokens": outputTokens})
 	fmt.Println(string(launch))
 	fmt.Fprintln(os.Stderr, http.Serve(listener, mux))
 	os.Exit(1)
