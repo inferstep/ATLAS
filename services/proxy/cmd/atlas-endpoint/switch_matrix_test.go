@@ -69,27 +69,16 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 			t.Error("the V3 service must get the code write with Candidates on, and no request with Candidates off")
 		}
 	case "CompiledPrompt":
-		hasPacket := func(request sentRequest) bool {
-			return strings.Contains(request.body, "ATLAS made this message from the earlier part of this session.")
-		}
-		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
+		if !onlyWithOn(off, on, "ATLAS made this message from the earlier part of this session.") {
 			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
 		}
 	case "SessionScope":
-		hasCard := func(request sentRequest) bool {
-			return strings.Contains(request.body, "The work for that message, as the messages")
-		}
-		hasRule := func(request sentRequest) bool {
-			return strings.Contains(request.body, `a newer message can change it.\n\n`+"```"+`\nNever change numbers.txt\n`)
-		}
-		if slices.ContainsFunc(off, hasCard) || slices.ContainsFunc(off, hasRule) || !slices.ContainsFunc(on, hasCard) || !slices.ContainsFunc(on, hasRule) {
+		const card, rule = "The work for that message, as the messages", `a newer message can change it.\n\n` + "```" + `\nNever change numbers.txt\n`
+		if !onlyWithOn(off, on, card) || !onlyWithOn(off, on, rule) {
 			t.Error("the packet must have a task card and a session rule with SessionScope on, and neither with SessionScope off")
 		}
 	case "PlanElement":
-		hasPlan := func(request sentRequest) bool {
-			return strings.Contains(request.body, `The active step of this plan: \"Correct the file\"`)
-		}
-		if slices.ContainsFunc(off, hasPlan) || !slices.ContainsFunc(on, hasPlan) {
+		if !onlyWithOn(off, on, `The active step of this plan: \"Correct the file\"`) {
 			t.Error("the model must get a plan with PlanElement on, and no plan with PlanElement off")
 		}
 	}
@@ -97,6 +86,12 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
 			"Fix: add a case to mechanismCases that makes %s act.", name, name)
 	}
+}
+
+// onlyWithOn tells if a request with the switch on has the text, and no request with the switch off has it.
+func onlyWithOn(off, on []sentRequest, text string) bool {
+	hasText := func(request sentRequest) bool { return strings.Contains(request.body, text) }
+	return !slices.ContainsFunc(off, hasText) && slices.ContainsFunc(on, hasText)
 }
 
 // replayWithSwitch sends each case to the product handler with one switch in the given position, and checks the reply that the client gets.
