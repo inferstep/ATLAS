@@ -141,7 +141,7 @@ def select(rounds, client_image, tuned, launcher, engine, manifest):
         raise InputError(f"no run of the given rounds has the client image {client_image}")
     off_switches, on_switches = ["-masking=false"], ["-masking=true"]
     if tuned:
-        off_switches, on_switches = ["-masking=true"], ["-masking=true", "-masking-tuned=true"]
+        off_switches, on_switches = on_switches, [*on_switches, "-masking-tuned=true"]
     key = secrets.token_hex(16)
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     door.bodies = []
