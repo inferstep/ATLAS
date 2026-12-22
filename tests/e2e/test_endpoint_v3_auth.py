@@ -299,6 +299,7 @@ def test_a_stage_off_still_gets_a_complete_reply_from_the_real_v3_service(endpoi
     assert args["content"] == V3_CODE
 
     assert len(engine.v3_calls) >= 1, "expected real v3-service to call the fake engine"
+    assert "stage_skipped: plansearch: switched off" in v3_log.read_text()
     assert "outcome=replaced" in endpoint_log.read_text()
     for secret in (SERVICE_TOKEN, client_key):
         assert secret not in endpoint_log.read_text()

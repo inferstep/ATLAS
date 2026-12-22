@@ -2,8 +2,9 @@
 
 The endpoint list is `v3Stages` in `services/proxy/cmd/atlas-endpoint/main.go`.
 The V3 list is `STAGES` in `services/v3-service/stage_telemetry.py`.
-A name that only one side has makes the V3 service answer HTTP 400 to a
-request of the endpoint.
+A name that only the endpoint has makes the V3 service answer HTTP 400 to a
+request of the endpoint. A name that only the V3 service has makes the
+endpoint refuse the setting at its start.
 """
 
 import ast
@@ -38,9 +39,9 @@ def test_the_endpoint_and_the_v3_service_name_the_same_stages():
     only_v3 = sorted(set(v3) - set(endpoint))
     assert not only_endpoint, (
         f"the stage names differ. Only in `v3Stages` in {ENDPOINT}: {only_endpoint}. "
-        f"Fix: correct {ENDPOINT}, so that both lists have the same names."
+        f"Fix: remove or correct the name in `v3Stages` in {ENDPOINT}, so that both lists have the same names."
     )
     assert not only_v3, (
         f"the stage names differ. Only in `STAGES` in {V3_SERVICE}: {only_v3}. "
-        f"Fix: correct {V3_SERVICE}, so that both lists have the same names."
+        f"Fix: add the name to `v3Stages` in {ENDPOINT}, so that both lists have the same names."
     )
