@@ -121,6 +121,9 @@ func (w *Walk) CheckEdit(call openai.ToolCall) EditCheck {
 	if args.Path == "" || !known || args.OldText == nil || *args.OldText == "" || args.NewText == nil {
 		return EditCheck{}
 	}
+	if !strings.HasSuffix(text, "\n") {
+		text += "\n" // A read does not show the final newline, so an old text can hold one that the known text does not have.
+	}
 	check := EditCheck{Checked: true, Matches: strings.Count(text, *args.OldText)}
 	switch {
 	case check.Matches == 0:

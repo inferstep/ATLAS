@@ -268,6 +268,7 @@ func TestCheckEditFollowsTheEditRuleOfTheClient(t *testing.T) {
 		{"other spaces at a line start", "a\n  b\n", `{"path":"notes.md","oldString":"a\n    b","newString":"c"}`, fails(0)},
 		{"typographic quote, dash and space", "it\u2019s 1\u20132\u00a0m", `{"path":"notes.md","oldString":"it's 1-2 m","newString":"c"}`, applies(0)},
 		{"Windows line ends", "a\r\nb\r\n", `{"path":"notes.md","oldString":"a\nb","newString":"c"}`, applies(0)},
+		{"a final newline that a read does not show", "a\nb", `{"path":"notes.md","oldString":"b\n","newString":"c\n"}`, applies(1)},
 		{"another file", "a", `{"path":"other.md","oldString":"x","newString":"c"}`, EditCheck{}},
 		{"no path", "a", `{"oldString":"x","newString":"c"}`, EditCheck{}},
 		{"no old text", "a", `{"path":"notes.md","newString":"c"}`, EditCheck{}},
