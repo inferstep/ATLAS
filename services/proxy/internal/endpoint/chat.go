@@ -59,7 +59,10 @@ type ChatCompletions struct {
 	EvidenceChain bool
 	// ApplyGate asks the model one time to correct an edit that the client cannot apply to the known text of its file (#1187).
 	// It needs FormChecks, and it never blocks a call. A research switch, off by default.
-	ApplyGate         bool
+	ApplyGate bool
+	// CompiledPrompt replaces the messages before the newest steps of a long agent turn with one message that the ledger
+	// makes (#1184). It needs Masking and a client that a profile recognizes. A research switch, off by default.
+	CompiledPrompt    bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
 	CompactionPrompts []string // Starts of the summary instructions from the active profile.
@@ -130,6 +133,8 @@ type chatFields struct {
 	recognized    bool // A client profile has the version of the client. The candidate step needs it.
 	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
 	toolView *toolView
+	unmasked unmaskedRequest // engineBody sets it when a packet can replace the old messages.
+	carried  []string        // The typed user messages from before a compaction, when the request has its session.
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +218,7 @@ func (h ChatCompletions) forwardSession(ctx context.Context, w http.ResponseWrit
 	defer h.endTurn(id, wait, turn) // Also after the abort of an incomplete reply.
 	h.recordStage(id, "session_wait", wait, "acquired", nil)
 	turn.RecordUserFacts()
+	fields.carried = carriedMessages(turn)
 	h.forward(ctx, w, id, fields, body, h.summaryReply(turn, request))
 }
 
@@ -235,12 +241,13 @@ func (h ChatCompletions) forwardQueued(ctx context.Context, w http.ResponseWrite
 			started = time.Now()
 			h.recordStage(stream.ID, "session_wait", wait, "acquired", nil)
 			turn.RecordUserFacts()
+			fields.carried = carriedMessages(turn)
 			summary = h.summaryReply(turn, request)
 		}
 		return err
 	}, func(ctx context.Context) (*http.Response, error) {
 		sent, _ := h.engineBody(ctx, stream.ID, fields, body)
-		resp, err := h.callEngine(ctx, sent)
+		resp, err := h.callEngine(ctx, h.withCompiledPrompt(ctx, stream.ID, fields, sent))
 		if err == nil {
 			resp.Body = summary.copy(resp.Body)
 		}
@@ -272,6 +279,7 @@ func (h ChatCompletions) forward(ctx context.Context, w http.ResponseWriter, id 
 		return
 	}
 	body, _ = h.engineBody(ctx, id, fields, body) // A masking fault leaves the client body (Level 0).
+	body = h.withCompiledPrompt(ctx, id, fields, body)
 	started := time.Now()
 	outcome := "engine_unavailable"
 	var streamErr error

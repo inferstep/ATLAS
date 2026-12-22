@@ -92,6 +92,7 @@ func (run *formRun) repairEdits(ctx context.Context, reply formCandidate, failur
 	if !ok {
 		return formCandidate{}, false
 	}
+	body = run.withCompiledPrompt(ctx, run.id, run.fields, body)
 	number := reply.selected.Candidate + 1
 	run.repair = applyCheck
 	repaired, err := run.generate(ctx, body, nil, "repairing", number)
