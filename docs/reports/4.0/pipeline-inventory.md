@@ -56,6 +56,8 @@ Only the project owner removes a V3 stage ([ADR 0017](../../adr/0017-one-turn-is
 The project owner removed two stages from 4.0: the self-tests and the sandbox test ([ADR 0026](../../adr/0026-atlas-runs-no-code-of-the-model.md)).
 Their code stays in the V3 service for the 3.x agent loop. V3 does not run them for a request of the endpoint.
 The stage rows have "no change", because no result stopped a stage. The stages follow the candidate step: an integrated round and its ablation set the default position of each stage flag.
+The setting `ATLAS_V3_STAGES_OFF` switches off a named stage for a measurement.
+It is read only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on, and it changes no default position.
 
 ## The table
 
