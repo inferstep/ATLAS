@@ -158,3 +158,35 @@ changed bodies with no packet, kept parts that are not the newest five steps, an
 1. When a count that must be 0 is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
 2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
 3. When the replay sends fewer than 40 packets with a plan, the goal is not reached.
+
+## The result of the replay
+
+The replay ran one time on 2026-12-22, on the code of commit `6eaba8f8`. **Each count that must be 0 is 0.** The stop rule did not act.
+
+| Count | Result |
+| --- | ---: |
+| Client requests | 4,321 |
+| Requests that qualify for a packet | 407 |
+| Packets | 393, from 57 runs |
+| Packets with a plan | 383 |
+| Packets with a new plan (`made`) | 109 |
+| Packets with the stored plan (`reused`) | 274 |
+| Packets without a plan, because it did not fit (`too_large`) | 10 |
+| Plan calls | 114 |
+| Tokens that the plan adds to a request, median and maximum | 319 and 319 |
+| Median tokens of a request with a packet, `PlanElement` off | 9,289 |
+| Median tokens of a request with a packet, `PlanElement` on | 9,608 |
+
+These counts are for the valid answer. Five of the 114 plan calls gave a plan that did not fit in the request.
+
+| Plan calls in a run | Runs |
+| ---: | ---: |
+| 1 | 31 |
+| 2 | 7 |
+| 3 | 11 |
+| 4 | 4 |
+| 5 | 4 |
+
+**What this result does not show.** No model read a plan, so the replay does not show harm, gain or time.
+The fixed answer is always valid and has the largest size. So the replay does not show how often a real answer is valid, and a real plan adds fewer tokens.
+The recorded replies come from sessions without a plan. With a plan, a session can go another way.
