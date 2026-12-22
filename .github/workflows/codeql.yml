@@ -133,7 +133,9 @@ jobs:
           # download that breaks off on the Gradle or Maven sites fails fewer
           # legs. It is not Gradle's build cache: the build below still turns
           # that off, so CodeQL sees the compile. The key is the plugin's build
-          # files, its lockfile among them.
+          # files, its lockfile among them. The JetBrains plugin workflow
+          # uses the same key for its gate and verifier jobs, so all three
+          # jobs share one Gradle cache.
           cache: gradle
           cache-dependency-path: |
             clients/extensions/jetbrains/*.gradle.kts
@@ -181,7 +183,9 @@ jobs:
       # run: --rerun defeats each task's own up-to-date check,
       # --no-build-cache defeats the cache, and in-process keeps the Kotlin
       # compiler in the JVM CodeQL instruments — the Kotlin compiler daemon
-      # is a separate process that --no-daemon does not cover.
+      # is a separate process that --no-daemon does not cover. It also runs
+      # downloadGateFiles, so the cache it saves holds the files that only
+      # the gate and verifier need, and the JetBrains workflow reads it.
       - name: build kotlin (forced, in-process)
         if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
         working-directory: clients/extensions/jetbrains
@@ -191,13 +195,15 @@ jobs:
           # A download can break off, or the site can refuse it (HTTP 429). The
           # step tries a failed build again after three waits: 60, 180 and 300
           # seconds. A fourth failure fails the step with Gradle's own words.
+          # A merge queue run reads no cache. A refusal through all waits takes
+          # its pull request out of the queue, so the board starts it again.
           # Each try writes kotlin-compile.log again, so the check below reads
           # the last one.
           build() {
             ./gradlew --no-daemon --no-build-cache --console=plain \
               -Pkotlin.compiler.execution.strategy=in-process \
               -Pkotlin.incremental=false \
-              :compileKotlin --rerun :compileTestKotlin --rerun 2>&1 | tee kotlin-compile.log
+              :compileKotlin --rerun :compileTestKotlin --rerun downloadGateFiles 2>&1 | tee kotlin-compile.log
           }
           build && exit 0
           for wait in 60 180 300; do

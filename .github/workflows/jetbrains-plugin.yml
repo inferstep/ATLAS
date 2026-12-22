@@ -45,6 +45,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+          cache-dependency-path: |
+            clients/extensions/jetbrains/*.gradle.kts
+            clients/extensions/jetbrains/gradle.lockfile
+            clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
 
       # verifyPluginProjectConfiguration checks the sinceBuild/untilBuild
       # pair and the Kotlin API level against the target platform, so it
@@ -57,7 +61,7 @@ jobs:
       # fails with "Resolved 'x' which is not part of the dependency lock
       # state".
       - name: gate
-        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin downloadPluginVerifier
+        run: ./gradlew --no-daemon ktlintCheck test verifyPluginProjectConfiguration buildPlugin downloadGateFiles
 
       # The lock file is held against the one command that renews it, so a
       # lock file that the build would write differently -- a hand-edited
@@ -89,9 +93,11 @@ jobs:
   # product per job keeps each runner to two IDE downloads (the 2026.1 line it
   # compiles against and the current 2026.2 line), which fits a standard
   # runner's disk. The local release check runs all four products at once.
-  # The verifier jobs wait for the gate job, restore the Gradle cache it
-  # saves, and never save a cache of their own, so only the gate job
-  # downloads from Maven Central.
+  # The gate job, the verifier jobs and the CodeQL Kotlin job share one
+  # Gradle cache with one key: both setup-java steps above and in
+  # codeql.yml name the same cache-dependency-path. The verifier jobs
+  # wait for the gate job, restore that shared cache, and never save a
+  # cache of their own.
   verify-plugin:
     needs: build-and-test
     name: verifier (${{ matrix.product }})
@@ -114,6 +120,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+          cache-dependency-path: |
+            clients/extensions/jetbrains/*.gradle.kts
+            clients/extensions/jetbrains/gradle.lockfile
+            clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
           cache-read-only: true
 
       - name: verify ${{ matrix.product }}

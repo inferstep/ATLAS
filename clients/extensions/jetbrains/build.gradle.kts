@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.dsl.LockMode
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -79,11 +80,20 @@ group = "com.inferstep.atlas"
 version = "0.1.0"
 
 repositories {
-    // These four groups are the editor products. JetBrains serves them, so
-    // Gradle does not ask Maven Central for them.
+    // These six groups are the editor products and the IntelliJ platform
+    // modules. JetBrains serves these groups, and the lock step asks each
+    // repository for their version lists, so Gradle does not ask Maven
+    // Central for them.
     mavenCentral {
         content {
-            listOf("idea", "python", "webstorm", "go").forEach { excludeGroup(it) }
+            listOf(
+                "idea",
+                "python",
+                "webstorm",
+                "go",
+                "com.jetbrains.intellij.platform",
+                "com.jetbrains.intellij.java",
+            ).forEach { excludeGroup(it) }
         }
     }
     intellijPlatform {
@@ -330,10 +340,19 @@ ktlint {
     version.set("1.8.0")
 }
 
-// The gate job runs this task so that its Gradle cache holds the verifier files
-// that the verifier jobs then restore.
-tasks.register("downloadPluginVerifier") {
-    val verifier = configurations.named("intellijPluginVerifier")
-    inputs.files(verifier)
-    doLast { println("verifier files: " + verifier.get().files.size) }
+// Downloads each file that the gate and the verifier need, and builds nothing.
+tasks.register("downloadGateFiles") {
+    val downloads =
+        configurations.matching {
+            it.name in gatedConfigurations || it.name == "intellijPluginVerifier"
+        }
+    doLast {
+        downloads.forEach { configuration ->
+            val modules =
+                configuration.incoming.artifactView {
+                    componentFilter { it is ModuleComponentIdentifier }
+                }
+            println("${configuration.name}: ${modules.files.files.size} files")
+        }
+    }
 }
