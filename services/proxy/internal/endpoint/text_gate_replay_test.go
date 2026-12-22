@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
 
@@ -60,7 +61,8 @@ func (r *textReplay) sendRun(t *testing.T, run storedRun) {
 	}
 }
 
-// endsWithText tells if an agent turn ended with a complete reply that has text and no tool call.
+// endsWithText tells if a reply to the user is complete and has text and no tool call.
+// A session title, which has no tool definitions, and a summary for a compaction are no such replies.
 func endsWithText(t *testing.T, body []byte, reply clientReply) bool {
 	t.Helper()
 	var client openai.Request
@@ -68,8 +70,9 @@ func endsWithText(t *testing.T, body []byte, reply clientReply) bool {
 	if json.Unmarshal(body, &client) != nil || json.Unmarshal(body, &fields) != nil {
 		t.Fatal("a stored request is not readable")
 	}
-	text := reply.message.Content
-	return len(fields.Tools) > 0 && reply.finish == "stop" && len(reply.message.ToolCalls) == 0 && text != nil && strings.TrimSpace(*text) != ""
+	summary := ChatCompletions{CompactionPrompts: profiles.Compaction.SummaryPrompts}.compaction(client.Messages)
+	return len(fields.Tools) > 0 && !summary && reply.finish == "stop" &&
+		finalText(reply.message) && strings.TrimSpace(*reply.message.Content) != ""
 }
 
 // failedTextCheck gives the check of the "text check" row in the route log, or "".
