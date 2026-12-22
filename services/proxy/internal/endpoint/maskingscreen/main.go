@@ -1,5 +1,5 @@
 // Serve the registered endpoint for the product masking screen (docs/reports/4.0/product-masking-screen.md)
-// and for the paired replays of masking and of the short tool view.
+// and for the paired replays of masking, of the short tool view and of tuned masking.
 // Model calls go to the engine door of the Phase 0 harness, so that its relay records them.
 // The door serves only the chat route, so token counts and health checks go to the engine itself.
 package main
@@ -37,13 +37,14 @@ func main() {
 	engine := flag.String("engine", "", "URL of the engine, for token counts and health checks")
 	data := flag.String("data", "", "new folder for the session store")
 	masking := flag.Bool("masking", false, "Level 1 masking")
+	maskingTuned := flag.Bool("masking-tuned", false, "with -masking: keep the newest steps that the client profile names")
 	shortToolView := flag.Bool("short-tool-view", false, "the short tool texts of the client profile")
 	flag.Parse()
 	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
-		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-short-tool-view]")
+		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view]")
 		os.Exit(2)
 	}
 	const contextTokens, outputTokens = 32768, 4096 // The registered slot size and output limit.
@@ -52,7 +53,7 @@ func main() {
 		ClientKey: func() string { return key }, EngineURL: *engine, Transport: engineRoutes{doorURL, engineURL},
 		Sessions: session.NewStore(session.Options{DataDir: *data, Compaction: profiles.Compaction}),
 		Logger:   slog.New(slog.NewJSONHandler(os.Stderr, nil)),
-		Masking:  *masking, ContextTokens: contextTokens, OutputTokens: outputTokens,
+		Masking:  *masking, MaskingTuned: *maskingTuned, ContextTokens: contextTokens, OutputTokens: outputTokens,
 		ShortToolView:     *shortToolView,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
@@ -63,7 +64,8 @@ func main() {
 	}
 	// The launch record. The endpoint is ready when it appears.
 	launch, _ := json.Marshal(map[string]any{"listen": listener.Addr().String(), "door": *door, "engine": *engine,
-		"data": *data, "masking": *masking, "short_tool_view": *shortToolView, "context_tokens": contextTokens, "output_tokens": outputTokens})
+		"data": *data, "masking": *masking, "masking_tuned": *maskingTuned, "short_tool_view": *shortToolView,
+		"context_tokens": contextTokens, "output_tokens": outputTokens})
 	fmt.Println(string(launch))
 	fmt.Fprintln(os.Stderr, http.Serve(listener, mux))
 	os.Exit(1)

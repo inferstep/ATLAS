@@ -44,6 +44,9 @@ type ChatCompletions struct {
 	SessionSlots      bool              // With AgentSlot: give each session a slot of its own. Off, all agent turns ask for slot 0.
 	// Masking replaces old tool result bodies in agent turns and compaction calls (Level 1).
 	Masking bool
+	// MaskingTuned makes Masking keep the newest steps in full, as many as the client profile names, and not the 3 newest
+	// results (#1183). It has no effect without Masking or for a client that no profile recognizes. Off by default.
+	MaskingTuned bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
 	// ShortToolView replaces the known tool texts of the client by the short texts of its profile in the engine request.
@@ -69,8 +72,9 @@ type ChatCompletions struct {
 	// nil means no turn verifier: the endpoint has none yet, so only tests set it.
 	Score func(openai.AssistantReply) (score, threshold *float64)
 
-	slots  *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
-	record *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
+	slots     *slotTable     // Register sets it when SessionSlots applies. nil: all agent turns use slot 0.
+	record    *requestRecord // serve sets it on its own copy of the handler, so it belongs to one request.
+	keptSteps int            // engineBody sets it on its own copy when MaskingTuned applies. 0: keep the 3 newest results.
 }
 
 // Register adds the routes of the public interface (ADR 0022) to mux.

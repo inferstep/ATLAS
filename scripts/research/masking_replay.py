@@ -4,10 +4,11 @@
   masking_replay.py run --manifest FILE --engine URL --rows FILE --minutes N
   masking_replay.py score --manifest FILE --rows FILE
 
-The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, and masking is on in both
-positions. Give the same switch to all three commands.
+The switch is Level 1 masking. With "--switch short-tool-view" it is the short tool view, and with "--switch masking-tuned"
+it is tuned masking. For these two, masking is on in both positions. Give the same switch to all three commands.
 
-docs/reports/4.0/product-masking-replay.md and docs/reports/4.0/short-tool-view-replay.md register the rules.
+These pages of docs/reports/4.0 register the rules: product-masking-replay.md, short-tool-view-replay.md and
+tuned-masking-replay.md.
 The manifest and the rows hold private request text, so the script prints only counts, hashes and the result tables.
 """
 import argparse
@@ -40,7 +41,7 @@ MINIMUM = 40        # fewer eligible requests: no replay, INCONCLUSIVE
 DRAWS = 10_000      # bootstrap resamples of the recorded runs
 MARGIN = 0.05       # NO HARM needs an upper bound below this
 KEY_ENV = "PHASE0_API_KEY"  # the client key of the launcher
-MASKING, SHORT_TOOL_VIEW = "masking", "short-tool-view"  # the switches that a replay can test
+MASKING, SHORT_TOOL_VIEW, MASKING_TUNED = "masking", "short-tool-view", "masking-tuned"  # the switches that a replay can test
 InputError = screen.InputError
 
 
@@ -50,7 +51,7 @@ def request_hash(body):
 
 
 def client_requests(folder, switch, client_image):
-    """(run, body) of each client work request with tools. Masking also needs more than 3 tool results."""
+    """(run, User-Agent, body) of each client work request with tools. The masking switches also need more than 3 tool results."""
     for row in screen.read_jsonl(folder / "runs.jsonl", "run rows"):
         if row["client_image"]["id"] != client_image:
             continue
@@ -60,7 +61,7 @@ def client_requests(folder, switch, client_image):
             body = record["body"]
             results = sum(message.get("role") == "tool" for message in body["messages"])
             if body.get("tools") and (results > 3 or switch == SHORT_TOOL_VIEW):
-                yield row["run"], body
+                yield row["run"], record["headers"]["User-Agent"], body
 
 
 class Door(BaseHTTPRequestHandler):
@@ -95,11 +96,12 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
     return process, f"http://127.0.0.1:{port}"
 
 
-def engine_body(url, key, body, bodies):
+def engine_body(url, key, user_agent, body, bodies):
     """Send one client body to the launcher. Give the body that it sent to the model, or None."""
     bodies.clear()
     request = urllib.request.Request(f"{url}/v1/chat/completions", data=json.dumps(body, ensure_ascii=False).encode(),
-                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                              "User-Agent": user_agent})  # The launcher recognizes the client by it.
     try:
         with OPEN(request, timeout=600) as reply:
             reply.read()
@@ -124,13 +126,14 @@ def compare_positions(rounds, off_url, on_url, key, bodies, switch, client_image
     """Send each distinct request to both launchers. Give the counts and the manifest entries."""
     counts, seen, eligible = Counter(), set(), []
     for folder in rounds:
-        for run, body in client_requests(folder, switch, client_image):
+        for run, user_agent, body in client_requests(folder, switch, client_image):
             request = request_hash(body)
             if request in seen:
                 continue
             seen.add(request)
             counts["client work requests"] += 1
-            off, on = engine_body(off_url, key, body, bodies), engine_body(on_url, key, body, bodies)
+            off = engine_body(off_url, key, user_agent, body, bodies)
+            on = engine_body(on_url, key, user_agent, body, bodies)
             if off is None or on is None:
                 counts["no engine call"] += 1
             elif json.loads(off) != json.loads(on):
@@ -140,6 +143,9 @@ def compare_positions(rounds, off_url, on_url, key, bodies, switch, client_image
 
 
 def select(rounds, launcher, engine, manifest, switch, client_image):
+    if not any(row["client_image"]["id"] == client_image
+               for folder in rounds for row in screen.read_jsonl(folder / "runs.jsonl", "run rows")):
+        raise InputError(f"no run of the given rounds has the client image {client_image}")
     key = secrets.token_hex(16)
     door = ThreadingHTTPServer(("127.0.0.1", 0), Door)
     door.bodies = []
@@ -159,9 +165,9 @@ def select(rounds, launcher, engine, manifest, switch, client_image):
                 door.shutdown()
                 door.server_close()
         outcomes = mask_outcomes(logs / "on.log")
-        count_failed = outcomes["count_failed"] + mask_outcomes(logs / "off.log")["count_failed"]
-    if count_failed:
-        raise InputError(f"the engine did not count the tokens of {count_failed} requests")
+        both = outcomes + mask_outcomes(logs / "off.log")
+    if not_counted := both["count_failed"] + both["engine_unavailable"]:
+        raise InputError(f"the engine did not count the tokens of {not_counted} requests")
     with manifest.open("x", encoding="utf-8") as out:  # A manifest is never replaced.
         out.write("".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in eligible))
     for name in ("client work requests", "no engine call", "eligible"):
@@ -330,7 +336,7 @@ def main():
     scoring.add_argument("--manifest", type=Path, required=True)
     scoring.add_argument("--rows", type=Path, required=True)
     for command in (selecting, running, scoring):
-        command.add_argument("--switch", choices=(MASKING, SHORT_TOOL_VIEW), default=MASKING, help="the switch under test")
+        command.add_argument("--switch", choices=(MASKING, SHORT_TOOL_VIEW, MASKING_TUNED), default=MASKING, help="the switch under test")
     args = parser.parse_args()
     try:
         if args.command == "select":
