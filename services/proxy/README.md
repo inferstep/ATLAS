@@ -107,6 +107,11 @@ When the repair fails, the client gets the reply unchanged. A file that V3 does 
 The switch needs `FormChecks` and the V3 address (`V3URL`). `cmd/atlas-endpoint/main.go` gives that address only with the candidate step on
 ([rule and harm replay](../../docs/reports/4.0/apply-gate.md#the-parse-check-of-a-written-file)).
 
+The switch `TextGates` is off, and it has no environment variable. With it on, the endpoint reads each final reply that has text and no tool call.
+When the reply promises work and stops, the endpoint asks the model one time for the tool call or the complete answer.
+When the new reply fails a check, the client gets the first reply unchanged.
+The switch needs `FormChecks` ([rules and harm replay](../../docs/reports/4.0/text-gates.md)).
+
 The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
 The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.
