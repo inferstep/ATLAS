@@ -1,13 +1,16 @@
 package toolmap
 
 import (
+	"bytes"
 	"encoding/json"
 	"io/fs"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/profiles/clients"
 )
@@ -60,6 +63,13 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 		{"user agent with a syntax error", `{"user_agent": "client/[", "tools": {"save": {"class": "write"}}}`, `user_agent "client/[": syntax error in pattern`},
 		{"unknown compaction member", `{"user_agent": "client/*", "compaction": {"summary_prompt": "Sum up"}, "tools": {"find": {"class": "search"}}}`,
 			`compaction: json: unknown field "summary_prompt"`},
+		{"empty client text", `{"user_agent": "client/*", "tools": {"find": {"class": "search", "short_texts": {"": "Find"}}}}`,
+			`tool find: short_texts: "" has the short text "Find", and both must have text`},
+		{"empty short text", `{"user_agent": "client/*", "tools": {"find": {"class": "search", "short_texts": {"Find a file": ""}}}}`,
+			`tool find: short_texts: "Find a file" has the short text "", and both must have text`},
+		{"short text that is also a client text",
+			`{"user_agent": "client/*", "tools": {"find": {"class": "search", "short_texts": {"Find a file": "Find", "Find": "Search"}}}}`,
+			`tool find: short_texts: the short text "Find" is also a client text`},
 		{"no title prompt file", `{"user_agent": "client/*", "title_prompt_file": "title.txt", "tools": {"find": {"class": "search"}}}`,
 			"title_prompt_file: open title.txt: file does not exist"},
 	} {
@@ -178,6 +188,57 @@ func TestTheShippedProfileKnowsTheResultsOfTheClient(t *testing.T) {
 		if got := loaded[0].Tools.KnownResult(tc.tool, tc.result); got != tc.want {
 			t.Errorf("%s result %q: got %v, want %v", tc.tool, tc.result, got, tc.want)
 		}
+	}
+}
+
+// recordedTools gives the raw definitions of both recordings, joined by the name of the tool.
+func recordedTools(t *testing.T) map[string]string {
+	t.Helper()
+	recorded := map[string]string{}
+	for _, name := range []string{"2.2.7-live-read-result.json", "2.2.7-smoke.json"} {
+		data, err := os.ReadFile("../../../../tests/conformance/opencode/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var request struct{ Tools []json.RawMessage }
+		if err := json.Unmarshal(data, &request); err != nil {
+			t.Fatal(err)
+		}
+		for _, definition := range request.Tools {
+			var tool openai.Tool
+			if err := json.Unmarshal(definition, &tool); err != nil {
+				t.Fatal(err)
+			}
+			recorded[tool.Function.Name] += string(definition)
+		}
+	}
+	return recorded
+}
+
+// A client text with an error would never match, and the model would get the long text.
+func TestTheShippedClientTextsAreInTheRecordedTools(t *testing.T) {
+	loaded, err := Load(clients.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := recordedTools(t)
+	texts := 0
+	for name, tool := range loaded[0].Tools {
+		for client := range tool.ShortTexts {
+			texts++
+			var quoted bytes.Buffer
+			encoder := json.NewEncoder(&quoted)
+			encoder.SetEscapeHTML(false) // The client sends "<" and ">" as they are.
+			if err := encoder.Encode(client); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(recorded[name], strings.TrimSpace(quoted.String())) {
+				t.Errorf("tool %s: no recording has the client text %q", name, client)
+			}
+		}
+	}
+	if texts != 45 {
+		t.Errorf("the profile has %d short texts, want 45", texts)
 	}
 }
 
