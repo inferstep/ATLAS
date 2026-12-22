@@ -1,4 +1,5 @@
 // Package toolmap recognizes a client and gives the class of each client tool.
+// It also gives the session header and the texts that the client writes itself.
 // No code needs the name of a client or a tool: the names are in the client profiles (ADR 0021).
 package toolmap
 
@@ -11,6 +12,8 @@ import (
 	"path"
 	"regexp"
 	"slices"
+
+	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
 // Class tells what a tool does for the client.
@@ -125,8 +128,11 @@ func (m Map) KnownResult(name, text string) bool {
 
 // Client is the profile data of one client version.
 type Client struct {
-	Tools     Map
-	userAgent string // the path.Match pattern of its User-Agent header
+	Tools         Map
+	SessionHeader string                  // the header that has one value for each session, also after a compaction
+	TitlePrompt   string                  // the complete system message of a title request
+	Compaction    session.CompactionRules // the texts that the client writes when it compacts a session
+	userAgent     string                  // the path.Match pattern of its User-Agent header
 }
 
 // Sent tells if a request with this User-Agent header comes from the client version of the profile.
@@ -147,7 +153,7 @@ func Load(files fs.FS) ([]Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		client, err := decodeClient(data)
+		client, err := decodeClient(files, data)
 		if err != nil {
 			return nil, fmt.Errorf("client profile %s: %w", name, err)
 		}
@@ -159,11 +165,15 @@ func Load(files fs.FS) ([]Client, error) {
 }
 
 // decodeClient refuses a profile that has tools and no correct user_agent, because it recognizes no client.
-func decodeClient(data []byte) (Client, error) {
+// The session header, the title prompt and the compaction texts are optional.
+func decodeClient(files fs.FS, data []byte) (Client, error) {
 	// The other members of a profile are for `atlas connect`.
 	var profile struct {
-		UserAgent string                     `json:"user_agent"`
-		Tools     map[string]json.RawMessage `json:"tools"`
+		UserAgent       string                     `json:"user_agent"`
+		SessionHeader   string                     `json:"session_header"`
+		TitlePromptFile string                     `json:"title_prompt_file"`
+		Compaction      json.RawMessage            `json:"compaction"`
+		Tools           map[string]json.RawMessage `json:"tools"`
 	}
 	if err := json.Unmarshal(data, &profile); err != nil {
 		return Client{}, err
@@ -177,7 +187,19 @@ func decodeClient(data []byte) (Client, error) {
 	if _, err := path.Match(profile.UserAgent, ""); err != nil {
 		return Client{}, fmt.Errorf("user_agent %q: %w", profile.UserAgent, err)
 	}
-	client := Client{Tools: Map{}, userAgent: profile.UserAgent}
+	client := Client{Tools: Map{}, SessionHeader: profile.SessionHeader, userAgent: profile.UserAgent}
+	if profile.TitlePromptFile != "" {
+		prompt, err := fs.ReadFile(files, profile.TitlePromptFile)
+		if err != nil {
+			return Client{}, fmt.Errorf("title_prompt_file: %w", err)
+		}
+		client.TitlePrompt = string(prompt)
+	}
+	if profile.Compaction != nil {
+		if err := decodeStrict(profile.Compaction, &client.Compaction); err != nil {
+			return Client{}, fmt.Errorf("compaction: %w", err)
+		}
+	}
 	for name, raw := range profile.Tools {
 		tool, err := decodeTool(raw)
 		if err != nil {
@@ -188,12 +210,17 @@ func decodeClient(data []byte) (Client, error) {
 	return client, nil
 }
 
-// decodeTool refuses a class, a role or a member that it does not know, because each one is an error in the profile.
-func decodeTool(raw json.RawMessage) (Tool, error) {
+// decodeStrict refuses a member that target does not have.
+func decodeStrict(raw json.RawMessage, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
+	return decoder.Decode(target)
+}
+
+// decodeTool refuses a class, a role or a member that it does not know, because each one is an error in the profile.
+func decodeTool(raw json.RawMessage) (Tool, error) {
 	var tool Tool
-	if err := decoder.Decode(&tool); err != nil {
+	if err := decodeStrict(raw, &tool); err != nil {
 		return Tool{}, err
 	}
 	if !slices.Contains(classes, tool.Class) {

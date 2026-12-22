@@ -13,22 +13,23 @@ import (
 // CompactionRules come from the client profile. The zero value recognizes no compaction.
 type CompactionRules struct {
 	// The last user message of a summary request starts with one of these prompts.
-	SummaryPrompts []string
+	SummaryPrompts []string `json:"summary_prompts"`
 	// The first user message after a summary starts with Checkpoint.
 	// The summary is the text between SummaryStart and the next SummaryEnd.
-	Checkpoint   string
-	SummaryStart string
-	SummaryEnd   string
+	Checkpoint   string `json:"checkpoint"`
+	SummaryStart string `json:"summary_start"`
+	SummaryEnd   string `json:"summary_end"`
 	// RecentStart opens the part of the checkpoint after SummaryEnd that holds the messages after the summary.
-	RecentStart string
+	RecentStart string `json:"recent_start"`
 	// RecentEnd closes that part.
-	RecentEnd string
+	RecentEnd string `json:"recent_end"`
 	// UserEntry starts a line of the part that holds a message that the user typed.
-	UserEntry string
+	UserEntry string `json:"user_entry"`
 	// EntryMarkers start each entry line of the part: a typed message, a reply, a tool call or a tool result.
-	EntryMarkers []string
+	EntryMarkers []string `json:"entry_markers"`
 	// A user row that starts with one of ClientRows is a row that the client wrote itself, not the user.
-	ClientRows []string
+	// The first one starts the row that the client writes after a reply that hit the output limit.
+	ClientRows []string `json:"client_rows"`
 }
 
 // FromBeforeCompaction marks a fact that a verified compaction carried from the summarized path.
