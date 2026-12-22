@@ -5,9 +5,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/itigges22/atlas-proxy/internal/endpoint"
 	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
+	"github.com/itigges22/atlas-proxy/internal/openai"
 	"github.com/itigges22/atlas-proxy/internal/session"
 )
 
@@ -31,6 +34,51 @@ func (e engineRoutes) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
+// withCleanHistory removes the progress text of ATLAS from the messages of a request before next gets it.
+// The product does this in its form checks. The launcher leaves them off, because they answer an invalid recorded reply
+// with a repair call, and a replay needs one model call for each request.
+func withCleanHistory(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "could not read the request", http.StatusBadRequest)
+			return
+		}
+		body = cleanMessages(body)
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
+		next.ServeHTTP(w, r)
+	})
+}
+
+// cleanMessages gives body itself when no message changes or when body does not decode.
+func cleanMessages(body []byte) []byte {
+	var request map[string]json.RawMessage
+	var messages []openai.Message
+	var fields []map[string]json.RawMessage // Each field of a message, also those that openai.Message does not name.
+	if json.Unmarshal(body, &request) != nil || json.Unmarshal(request["messages"], &messages) != nil ||
+		json.Unmarshal(request["messages"], &fields) != nil {
+		return body
+	}
+	changed := false
+	for i, message := range messages {
+		cleaned, _ := openai.CleanHistory(message)
+		if cleaned.ReasoningContent != message.ReasoningContent {
+			fields[i]["reasoning_content"], _ = json.Marshal(cleaned.ReasoningContent)
+			changed = true
+		}
+		if !bytes.Equal(cleaned.Content, message.Content) {
+			fields[i]["content"] = cleaned.Content
+			changed = true
+		}
+	}
+	if !changed {
+		return body
+	}
+	request["messages"], _ = json.Marshal(fields)
+	body, _ = json.Marshal(request)
+	return body
+}
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8092", "address of the endpoint")
 	door := flag.String("door", "", "URL of the engine door, for model calls")
@@ -40,13 +88,13 @@ func main() {
 	maskingTuned := flag.Bool("masking-tuned", false, "with -masking: keep the newest steps that the client profile names")
 	shortToolView := flag.Bool("short-tool-view", false, "the short tool texts of the client profile")
 	compiledPrompt := flag.Bool("compiled-prompt", false, "with -masking: one message from the ledger in place of the messages before the newest steps")
-	formChecks := flag.Bool("form-checks", false, "the form checks of the product. They also remove the progress text of ATLAS from the returned history")
+	cleanHistory := flag.Bool("clean-history", false, "remove the progress text of ATLAS from the returned history, as the product does")
 	flag.Parse()
 	key := os.Getenv("PHASE0_API_KEY") //nolint:forbidigo // The client key of the measurement, not a proxy setting. The engine runs without a key, as the relay sends none.
 	doorURL, doorErr := url.Parse(*door)
 	engineURL, engineErr := url.Parse(*engine)
 	if key == "" || *data == "" || doorErr != nil || engineErr != nil || doorURL.Host == "" || engineURL.Host == "" {
-		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt] [-form-checks]")
+		fmt.Fprintln(os.Stderr, "usage: PHASE0_API_KEY=... maskingscreen -door URL -engine URL -data DIR [-listen ADDR] [-masking] [-masking-tuned] [-short-tool-view] [-compiled-prompt] [-clean-history]")
 		os.Exit(2)
 	}
 	const contextTokens, outputTokens = 32768, 4096 // The registered slot size and output limit.
@@ -58,7 +106,6 @@ func main() {
 		Masking:  *masking, MaskingTuned: *maskingTuned, ContextTokens: contextTokens, OutputTokens: outputTokens,
 		ShortToolView:     *shortToolView,
 		CompiledPrompt:    *compiledPrompt,
-		FormChecks:        *formChecks,
 		CompactionPrompts: profiles.Compaction.SummaryPrompts,
 	}.Register(mux)
 	listener, err := net.Listen("tcp", *listen)
@@ -69,8 +116,12 @@ func main() {
 	// The launch record. The endpoint is ready when it appears.
 	launch, _ := json.Marshal(map[string]any{"listen": listener.Addr().String(), "door": *door, "engine": *engine,
 		"data": *data, "masking": *masking, "masking_tuned": *maskingTuned, "short_tool_view": *shortToolView,
-		"compiled_prompt": *compiledPrompt, "form_checks": *formChecks, "context_tokens": contextTokens, "output_tokens": outputTokens})
+		"compiled_prompt": *compiledPrompt, "clean_history": *cleanHistory, "context_tokens": contextTokens, "output_tokens": outputTokens})
 	fmt.Println(string(launch))
-	fmt.Fprintln(os.Stderr, http.Serve(listener, mux))
+	var handler http.Handler = mux
+	if *cleanHistory {
+		handler = withCleanHistory(mux)
+	}
+	fmt.Fprintln(os.Stderr, http.Serve(listener, handler))
 	os.Exit(1)
 }

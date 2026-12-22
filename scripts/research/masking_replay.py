@@ -110,8 +110,8 @@ def start_launcher(binary, engine, door, data, switch, on, key, log):
             f"-{switch}={str(on).lower()}"]
     if switch != MASKING:
         argv.append("-masking=true")
-    if switch == COMPILED_PROMPT:  # The records hold progress text of ATLAS. Only the form checks remove it, as in the product.
-        argv.append("-form-checks=true")
+    if switch == COMPILED_PROMPT:  # The records hold progress text of ATLAS. The product removes it before the engine gets the request.
+        argv.append("-clean-history=true")
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=log, text=True, env={**os.environ, KEY_ENV: key})
     launch = process.stdout.readline()  # The launch record. The endpoint is ready when it appears.
     if not launch:
