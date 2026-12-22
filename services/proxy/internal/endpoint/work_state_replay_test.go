@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,11 +173,8 @@ func hasAppliedChange(messages []openai.Message) bool {
 				return true
 			}
 		}
-		clientRow := false
-		for _, start := range profiles.Compaction.ClientRows {
-			clientRow = clientRow || strings.HasPrefix(text, start)
-		}
-		if message.Role == "user" && !clientRow {
+		fromClient := func(start string) bool { return strings.HasPrefix(text, start) }
+		if message.Role == "user" && !slices.ContainsFunc(profiles.Compaction.ClientRows, fromClient) {
 			return false
 		}
 	}

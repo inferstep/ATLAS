@@ -3,7 +3,6 @@ package endpoint
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -82,41 +81,42 @@ func toolStep(id, tool, argument, value, result string) []any {
 const changedBlock = "\n\nWork state of this turn (facts from the messages):\n- Changed files: a.py\n" +
 	"- Test command after the last change: none recognized\n" + testSentence
 
-// With the switch off, the engine and the client get equal bytes. With the switch on, only the last message of the engine request changes.
+// With the switch off, the engine and the client get equal bytes. With the switch on, only the last message changes.
 func TestWorkStateSwitch(t *testing.T) {
 	const applied = "Edit applied successfully."
-	for _, on := range []bool{false, true} {
-		for _, stream := range []bool{false, true} {
-			t.Run(fmt.Sprintf("on=%v stream=%v", on, stream), func(t *testing.T) {
-				request := func(result string) []byte {
-					body := agentRequest(toolStep("call_1", "edit", "path", "a.py", result))
-					body["stream"] = stream
-					return marshal(t, body)
-				}
-				reply := `{"choices":[{"message":{"role":"assistant","content":"done"}}],"engine_extension":1.00}`
-				if stream {
-					reply = "data: " + `{"choices":[{"delta":{"content":"done"}}],"engine_extension":1.00}` + "\n\n" + "data: [DONE]\n\n"
-				}
-				engine, chats := startEngine(t, http.StatusOK, reply)
-				server := newChatServer(t, ChatCompletions{
-					ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
-					Masking: true, ContextTokens: 32768, EvidenceChain: on,
-				})
-
-				resp, got := postChat(t, server, "Bearer client", request(applied))
-
-				if resp.StatusCode != http.StatusOK || got != reply {
-					t.Errorf("client received %s %q", resp.Status, got)
-				}
-				want := request(applied)
-				if on {
-					want = request(applied + changedBlock)
-				}
-				if sent := <-chats; !bytes.Equal(sent, want) {
-					t.Errorf("engine received\n%s\nwant\n%s", sent, want)
-				}
+	const whole = `{"choices":[{"message":{"role":"assistant","content":"done"}}],"engine_extension":1.00}`
+	const streamed = `data: {"choices":[{"delta":{"content":"done"}}],"engine_extension":1.00}` + "\n\ndata: [DONE]\n\n"
+	for _, test := range []struct {
+		name          string
+		on, stream    bool
+		reply, result string // The reply of the engine, and the last message that the engine must get.
+	}{
+		{"off", false, false, whole, applied},
+		{"off stream", false, true, streamed, applied},
+		{"on", true, false, whole, applied + changedBlock},
+		{"on stream", true, true, streamed, applied + changedBlock},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := func(result string) []byte {
+				body := agentRequest(toolStep("call_1", "edit", "path", "a.py", result))
+				body["stream"] = test.stream
+				return marshal(t, body)
+			}
+			engine, chats := startEngine(t, http.StatusOK, test.reply)
+			server := newChatServer(t, ChatCompletions{
+				ClientKey: func() string { return "client" }, EngineURL: engine.URL, Logger: slog.New(slog.DiscardHandler),
+				Masking: true, ContextTokens: 32768, EvidenceChain: test.on,
 			})
-		}
+
+			resp, got := postChat(t, server, "Bearer client", request(applied))
+
+			if resp.StatusCode != http.StatusOK || got != test.reply {
+				t.Errorf("client received %s %q", resp.Status, got)
+			}
+			if sent, want := <-chats, request(test.result); !bytes.Equal(sent, want) {
+				t.Errorf("engine received\n%s\nwant\n%s", sent, want)
+			}
+		})
 	}
 }
 
