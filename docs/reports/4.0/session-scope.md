@@ -160,7 +160,7 @@ The first replay passed, so there was no second one. It used the code of commit 
 | Median tokens of the body, switch on | 9,595 |
 | **Each count that must be 0** | **0** |
 
-**The reader.** The 166 cards have 35 different texts. The reader compared 20 of them with the messages of their task. **No card had a wrong fact.**
+**The reader.** The replay wrote 35 cards: each different card of each run, one time. The reader compared 20 of them with the messages of their task. **No card had a wrong fact.**
 
 **What the replay does not show:**
 
