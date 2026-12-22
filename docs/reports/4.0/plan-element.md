@@ -65,6 +65,11 @@ So a plan call that turns thinking off loses almost all of the saved prompt. Thi
 In the records of the same engine, this budget gave 0 reasoning tokens ([multi-call cost](multi-call-cost.md)).
 The difference in the last 17 characters is the start of the reply, which the engine adds after the last message.
 
+**One answer of the model.** The build sent one plan call with these fields to the same engine and model, on the processor, for a small made-up session.
+The answer was valid: 4 steps, one active step and finish reason `stop`. It had 81 tokens, no thinking and no tool call.
+The engine used 196 of the 277 prompt tokens again. The model put the active step on the last line, after the step that runs the tests.
+One answer does not show how often an answer is valid or how good a plan is. Part 2 counts this.
+
 ## The answer
 
 A valid answer has only step lines:
