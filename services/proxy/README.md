@@ -84,6 +84,11 @@ When the client cannot apply an edit, the endpoint asks the model one time to co
 When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
 The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
 
+The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
+texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
+The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.
+A replay for harm is [registered](../../docs/reports/4.0/short-tool-view-replay.md), and it has no result yet.
+
 The endpoint logs one `client request` line for each `POST /v1/chat/completions` and each `GET /v1/models`, also for a refused key.
 The line holds the method, the path, the status, the duration in milliseconds and the request ID of an accepted chat.
 When the client left before the reply started, the line holds `outcome=client_gone` in place of the status.

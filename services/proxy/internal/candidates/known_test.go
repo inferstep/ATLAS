@@ -273,7 +273,7 @@ func TestKeepsFiles(t *testing.T) {
 		`http --download localhost:8000/a.py`: false,
 		`http -o a.py localhost:8000/a.py`:    false,
 	} {
-		if got := keepsFiles(command); got != want {
+		if got := KeepsFiles(command); got != want {
 			t.Errorf("%q: got %v, want %v", command, got, want)
 		}
 	}

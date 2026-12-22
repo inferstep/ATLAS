@@ -46,6 +46,9 @@ type ChatCompletions struct {
 	Masking bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
+	// ShortToolView replaces the known tool texts of the client by the short texts of its profile in the engine request.
+	// Unknown texts stay unchanged. Off by default.
+	ShortToolView bool
 	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
 	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
 	// The repair needs FormChecks, V3URL and V3Limits. It also adds the completion note to the final reply of a turn with
@@ -121,6 +124,8 @@ type chatFields struct {
 	slot          int  // The engine slot of an agent turn or summary request, also for its repair calls.
 	passThrough   bool // Level 0 (plain chat and fallbacks): no engineBody rewrites and no completion note.
 	recognized    bool // A client profile has the version of the client. The candidate step needs it.
+	// toolView is the short tool view. The first engine call makes it, and the repair calls use it again.
+	toolView *toolView
 }
 
 func (h ChatCompletions) serve(w http.ResponseWriter, r *http.Request) {

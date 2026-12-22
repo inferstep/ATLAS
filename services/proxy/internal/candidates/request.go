@@ -97,7 +97,7 @@ func (w *Walk) Deliver(call openai.ToolCall) {
 	case class.ChangesFile():
 		w.files.change(args)
 	case w.tools.Map.KeepsFiles(call.Function.Name):
-	case class == toolmap.Shell && keepsFiles(args.Command):
+	case class == toolmap.Shell && KeepsFiles(args.Command):
 	default:
 		clear(w.files)
 	}
