@@ -48,13 +48,16 @@ ATLAS_WORK_STATE_REPLAY_RUNS="$RUNS" ATLAS_WORK_STATE_REPLAY_ENGINE="$ENGINE" AT
 | Requests sent with a block over the budget | 0 | 0 |
 | Blocks left out for the budget | 0 | 0 |
 | Blocks with a forbidden word | 0 | 0 |
-| Added characters | 461,433 | 161,505 |
+| Added characters, first wording | 461,433 | 161,505 |
+| Added characters, second wording | 629,342 | 215,769 |
 
-This is the first full replay, and it has no stop. So it is also the final replay, and no cause needed a repair.
+The replay ran two times: with the first wording, and again with the second wording that [the second check](#the-first-check) uses.
+All other counts are equal in the two replays. No replay had a stop, so no cause needed a repair. The second replay is the final one.
 
 **The reading of 100 blocks.** The sample is the first 100 blocks of the 216 runs, in the order of the SHA-256 of `1329:<run>:<request number>`.
 Four readers, each a model session with 25 blocks, compared each block with the messages of its turn.
 They had the meaning of each line in words. They did not see the code of the rule.
+The blocks had the first wording. The blocks of the two replays differ only in the sentence that asks for a test.
 
 | Result | Blocks |
 | --- | ---: |
