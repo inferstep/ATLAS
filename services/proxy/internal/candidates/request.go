@@ -40,10 +40,10 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 	if !w.tools.Map.Class(call.Function.Name).ChangesFile() {
 		return wire.V3GenerateRequest{}, false
 	}
-	args := readArguments(call.Function.Arguments)
+	args := readArguments(call.Function, w.tools.Map)
 	path := filepath.Clean(args.Path)
 	before, known := w.files[path]
-	after, ok := args.apply(before, known)
+	after, ok := apply(args, before, known)
 	if args.Path == "" || !ok || w.position.Stop ||
 		turnpolicy.ClassifyFileTier(args.Path, after) < turnpolicy.Tier2Medium {
 		return wire.V3GenerateRequest{}, false
@@ -75,7 +75,7 @@ func (w *Walk) Request(call openai.ToolCall, gate GateResult, limits *wire.V3Lim
 // The walk expects that the call succeeds, so a later call sees the text that this call leaves.
 // A call that does not tell its result removes each copy that it can change, as KnownText does.
 func (w *Walk) Deliver(call openai.ToolCall) {
-	args, class := readArguments(call.Function.Arguments), w.tools.Map.Class(call.Function.Name)
+	args, class := readArguments(call.Function, w.tools.Map), w.tools.Map.Class(call.Function.Name)
 	switch {
 	case class.ChangesFile():
 		w.files.change(args)

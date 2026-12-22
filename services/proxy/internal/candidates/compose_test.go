@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/itigges22/atlas-proxy/internal/endpoint/profiles"
 	"github.com/itigges22/atlas-proxy/internal/gates"
 	"github.com/itigges22/atlas-proxy/internal/openai"
 )
@@ -44,7 +45,7 @@ func TestNewCallOfAnEdit(t *testing.T) {
 		{"characters that HTML escapes", "if a:\n", "if a < b > c & d:\n",
 			`{"path":"./a.py","oldString":"if a:","newString":"if a < b > c & d:"}`},
 	} {
-		got, ok := NewCall(call, tc.known, tc.v3File)
+		got, ok := NewCall(call, tc.known, tc.v3File, profiles.Tools)
 
 		want := call // the same ID, type and tool name
 		want.Function.Arguments = tc.want
@@ -52,8 +53,8 @@ func TestNewCallOfAnEdit(t *testing.T) {
 			t.Errorf("%s: got %+v, %v, want %+v", tc.name, got, ok, want)
 			continue
 		}
-		args := readArguments(got.Function.Arguments)
-		applied := strings.Replace(tc.known, *args.OldString, *args.NewString, 1)
+		args := readArguments(got.Function, profiles.Tools)
+		applied := strings.Replace(tc.known, *args.OldText, *args.NewText, 1)
 		if strings.TrimSuffix(applied, "\n") != strings.TrimSuffix(tc.v3File, "\n") {
 			t.Errorf("%s: the edit gives %q, want %q", tc.name, applied, tc.v3File)
 		}
@@ -77,7 +78,7 @@ func TestNewCallOfAWriteHasTheFullFile(t *testing.T) {
 		Name: "write", Arguments: `{"path":"a.py","content":"a\n"}`}}
 
 	for _, known := range []string{"", "a = 1\n"} {
-		got, ok := NewCall(call, known, "if a < b > c & d:\n    pass\n")
+		got, ok := NewCall(call, known, "if a < b > c & d:\n    pass\n", profiles.Tools)
 
 		want := openai.ToolCall{ID: "call_7", Type: "function", Function: openai.FunctionCall{
 			Name: "write", Arguments: `{"path":"a.py","content":"if a < b > c & d:\n    pass\n"}`}}
@@ -109,7 +110,7 @@ func TestNewCallGivesNoCall(t *testing.T) {
 		{"a file of blank lines, where no block occurs one time", edit, "\n\n\n", "a\n"},
 		{"a call that changes no file", openai.FunctionCall{Name: "read", Arguments: `{"path":"a.py"}`}, "a\n", "b\n"},
 	} {
-		if got, ok := NewCall(openai.ToolCall{Function: tc.call}, tc.known, tc.v3File); ok {
+		if got, ok := NewCall(openai.ToolCall{Function: tc.call}, tc.known, tc.v3File, profiles.Tools); ok {
 			t.Errorf("%s: got %+v, want no call", tc.name, got)
 		}
 	}

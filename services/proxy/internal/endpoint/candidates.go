@@ -39,6 +39,11 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 		run.emitStage(run.id, "candidates", time.Now(), "stop")
 		return first, nil
 	}
+	// The step continues: a file whose change has an unknown result only counts as not known.
+	if class := candidates.UnknownResult(messages, profiles.Tools); class != "" {
+		run.Logger.Warn("profile_drift", "request_id", run.id, "class", string(class))
+		run.emitStage(run.id, "profile", time.Now(), "profile_drift")
+	}
 	gate := candidates.GateResult{Passed: true} // improve gets only a reply that passed its checks.
 	if run.Score != nil {
 		gate.Score, gate.Threshold = run.Score(first.message)
@@ -183,7 +188,7 @@ func toolsMatchProfile(declared []openai.Tool, expected toolmap.Map) bool {
 	return true
 }
 
-func schemaHasProperties(raw json.RawMessage, names []string) bool {
+func schemaHasProperties(raw json.RawMessage, names map[toolmap.Role]string) bool {
 	var schema struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
@@ -212,10 +217,7 @@ func changeCalls(calls []openai.ToolCall) int {
 // changesPath tells if one of the calls writes or edits the file at path.
 func changesPath(calls []openai.ToolCall, path string) bool {
 	for _, call := range calls {
-		var args struct {
-			Path string `json:"path"`
-		}
-		_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+		args, _ := profiles.Tools.CallArguments(call.Function.Name, call.Function.Arguments)
 		if profiles.Tools.Class(call.Function.Name).ChangesFile() && filepath.Clean(args.Path) == filepath.Clean(path) {
 			return true
 		}
@@ -247,7 +249,7 @@ func (c formCandidate) withFile(i int, request wire.V3GenerateRequest, result *w
 	if !result.Passed || result.PhaseSolved == "first_reply" || result.PhaseSolved == "no_replacement" || sameAsFirst {
 		return c, false
 	}
-	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code)
+	call, ok := candidates.NewCall(c.message.ToolCalls[i], request.BaselineCode, result.Code, profiles.Tools)
 	if !ok || call == c.message.ToolCalls[i] {
 		return c, false
 	}

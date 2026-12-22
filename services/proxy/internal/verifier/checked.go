@@ -3,7 +3,6 @@
 package verifier
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -69,16 +68,15 @@ func checkTurn(messages []openai.Message, tools Tools) (turnChecks, []int) {
 		if !ok || result.Text == nil {
 			continue
 		}
+		args, _ := tools.Map.CallArguments(call.Name, call.Arguments) // An argument that is not readable is "".
 		switch tools.Map.Class(call.Name) {
 		case toolmap.Write, toolmap.Edit:
-			file := argument(call, "path")
-			if file != "" && Succeeded(*result.Text, false) {
-				checks[filepath.Clean(file)] = nil // A new change needs a new check run.
+			if args.Path != "" && Succeeded(*result.Text, false) {
+				checks[filepath.Clean(args.Path)] = nil // A new change needs a new check run.
 			}
 		case toolmap.Shell:
-			command := argument(call, "command")
 			passed := Succeeded(*result.Text, true)
-			if checks.addRun(command, passed) && !passed {
+			if checks.addRun(args.Command, passed) && !passed {
 				failed = append(failed, start+result.Message)
 			}
 		}
@@ -166,14 +164,4 @@ func LastTypedMessage(messages []openai.Message, clientRows []string) int {
 		}
 	}
 	return -1
-}
-
-// argument reads one string argument of a tool call. Arguments that are not a JSON object give "".
-func argument(call transcript.Fact, name string) string {
-	var arguments map[string]any
-	if json.Unmarshal([]byte(call.Arguments), &arguments) != nil {
-		return ""
-	}
-	value, _ := arguments[name].(string)
-	return value
 }
