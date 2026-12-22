@@ -120,3 +120,56 @@ the time of the rank and of the complete step (median and largest), and the regi
 1. When a count of the table is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
 2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
 3. When fewer than 40 packets have a region, the goal is not reached.
+
+## The results of the replay: 2026-12-22
+
+**In replay 2, each count that must be 0 was 0, and 386 of the 393 packets had a region.** So the goal of the replay is reached.
+
+Replay 1 used the test at commit `16cf13e1`, the commit of the rules. It reported 19 regions with a newer complete copy.
+The cause was a mistake in the test and not in the endpoint. Two equal reads of one file can have the same label, and the test looked only at the first read.
+A region of the second read then looked like a region of an old read.
+Commit `3315aadc` makes the test look at each call that can give the region, and it adds a test for this case.
+Replay 2 used that commit. The code of the endpoint is the same in both replays.
+
+| Count that must be 0 | Replay 1 | Replay 2 |
+| --- | ---: | ---: |
+| Panics | 0 | 0 |
+| Regions that are not an exact part of a call | 0 | 0 |
+| Regions of a kept message | 0 | 0 |
+| Regions with a newer complete copy | 19 | 0 |
+| Regions of a file with its text in the packet | 0 | 0 |
+| Requests above a limit | 0 | 0 |
+| Packets that lose another part | 0 | 0 |
+| Changed bodies with no region | 0 | 0 |
+| Two bodies for the same input | 0 | 0 |
+| Requests with another number of model calls | 0 | 0 |
+| Changed bodies with the switch off | 0 | 0 |
+
+For the last row, the digest of all model calls was `328b09c46f9e4c6aec54a36a6e4ad7f5bbbad072408e9e7706bf9497af4810ca` in both replays.
+The code at `7a5a992b` gave the same digest. It ran once, beside replay 1.
+
+| Other count | Replay 1 | Replay 2 |
+| --- | ---: | ---: |
+| Requests read | 4,321 | 4,321 |
+| Packets | 393 | 393 |
+| Packets with a region | 386 | 386 |
+| Regions sent | 6,991 | 6,991 |
+| Regions left out | 1,724 | 1,724 |
+| Regions that leave between two packets of one task | 709 | 709 |
+| Added tokens, median | 4,166 | 4,166 |
+| Added tokens, largest | 7,702 | 7,702 |
+| Time of the rank, median | 13 ms | 10 ms |
+| Time of the rank, largest | 217 ms | 149 ms |
+| Time of the complete step, median | 596 ms | 401 ms |
+| Time of the complete step, largest | 3,306 ms | 3,582 ms |
+
+Other work ran on the server at the same time, so the times are only a rough size. The complete step includes the token counts of the engine on the processor.
+
+**What this result does not show.**
+
+- It shows no gain. No model answered a request with a region.
+- It does not show that the chosen regions are useful. The checks read where a region comes from and not if the model needs it.
+- When two calls are equal, the test cannot tell which one gave the region. It accepts the region when one of them can give it.
+- The regions change between the requests of one task. The replay does not measure how much of the saved prompt the engine then loses.
+- The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
+- All records come from one client and one set of tasks.
