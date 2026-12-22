@@ -49,17 +49,18 @@ func promisesContent(text string) bool {
 	return false
 }
 
-// announcesTool tells if the text says in the first person that the model will look at something: "Let me look at the form."
+// announcesTool tells if the closing of the text says in the first person that the model will look at something:
+// "Let me look at the form."
 // The verb must follow the subject closely, so "this function reads the file" does not match.
 func announcesTool(text string) bool {
-	lower := strings.ToLower(text)
+	end := closing(text)
 	for _, subject := range []string{"i need to ", "i'll ", "i will ", "let me ", "i am going to ",
 		"i'm going to ", "i should ", "first, i ", "next, i "} {
-		at := strings.Index(lower, subject)
+		at := strings.Index(end, subject)
 		if at < 0 {
 			continue
 		}
-		window := lower[at:min(at+80, len(lower))]
+		window := end[at:min(at+80, len(end))]
 		for _, verb := range []string{"read", "look at", "look into", "look through", "look over",
 			"open", "inspect", "examine", "outline", "check", "search", "list",
 			"start by", "investigate", "dig into", "trace through", "review the", "take a look"} {

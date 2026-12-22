@@ -19,6 +19,9 @@ func TestAnnouncesTool(t *testing.T) {
 		{"First, I will read app.py to understand the structure.", true},
 		{"I'll dig into the handler and report back.", true},
 		{"find_duplicates is O(n^2): it reads the list inside a nested loop.", false},
+		{"The form posts to /contact.\n\nI will read the handler now.", true},
+		{"I will read the handler.\n\nThe form posts to /contact.", false},
+		{"The form posts to /contact. Let me know when you are ready for the next step.", false},
 		{"I looked at both files: routing is handled by Flask's @app.route decorators.", false},
 		{"", false},
 	} {
