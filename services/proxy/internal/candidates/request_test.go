@@ -2,6 +2,7 @@ package candidates
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -245,5 +246,57 @@ func TestWalkGivesNoRequestForAnEditAfterAnEditOfUnknownText(t *testing.T) {
 
 	if ok {
 		t.Errorf("got %+v, want no request", got)
+	}
+}
+
+// writeAndTest gives the messages of write number of total.py and of one test run after it.
+func writeAndTest(number int, content, testResult string) []openai.Message {
+	arguments, _ := json.Marshal(map[string]string{"path": "total.py", "content": content})
+	write := callReply("write", string(arguments)).ToolCalls
+	write[0].ID = fmt.Sprintf("write_%d", number)
+	test := callReply("shell", `{"command":"pytest"}`).ToolCalls
+	test[0].ID = fmt.Sprintf("test_%d", number)
+	return []openai.Message{
+		{Role: "assistant", ToolCalls: write},
+		{Role: "tool", ToolCallID: write[0].ID, Content: json.RawMessage(`"Wrote file successfully: total.py"`)},
+		{Role: "assistant", ToolCalls: test},
+		{Role: "tool", ToolCallID: test[0].ID, Content: json.RawMessage(strconv.Quote(testResult))},
+	}
+}
+
+func TestChainWalkSendsTheCodeAndTheResultOfEachFailedCheck(t *testing.T) {
+	const firstResult, secondResult = "E   assert '4' == 15\n1 failed\n\nExit code: 1", "E   assert 14 == 15\n1 failed\n\nExit code: 1"
+	messages := slices.Concat([]openai.Message{{Role: "user", Content: json.RawMessage(strconv.Quote(task))}},
+		writeAndTest(1, "print('4')\n", firstResult), writeAndTest(2, "print(14)\n", secondResult))
+	limits := &wire.V3Limits{ModelCalls: 40, Candidates: 6, Repairs: 2}
+	next := callReply("write", `{"path":"total.py","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
+
+	got, ok := NewChainWalk(messages, clientTools).Request(next, GateResult{Passed: true}, limits)
+
+	want := wire.V3GenerateRequest{FilePath: "total.py", BaselineCode: "print(14)\n", ProjectContext: map[string]string{},
+		UserMessage: task, Tier: 2, Limits: limits, Stages: map[string]bool{},
+		Turn: &wire.V3Turn{StartStage: "refinement", Failures: []wire.V3Failure{
+			{Code: "print('4')\n", Error: firstResult}, {Code: "print(14)\n", Error: secondResult}}}}
+	if !ok || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v with turn %+v, %v\nwant %+v with turn %+v", got, got.Turn, ok, want, want.Turn)
+	}
+}
+
+func TestChainWalkGivesNoRequestWithoutAFailedCheckOfAKnownFile(t *testing.T) {
+	start := []openai.Message{{Role: "user", Content: json.RawMessage(strconv.Quote(task))}}
+	for name, tc := range map[string]struct {
+		messages []openai.Message
+		path     string
+	}{
+		"no failed check":                       {slices.Concat(start, writeAndTest(1, "print(15)\n", "1 passed")), "total.py"},
+		"the messages do not show the old code": {slices.Concat(start, writeAndTest(1, "print(14)\n", "1 failed\n\nExit code: 1")), "other.py"},
+	} {
+		next := callReply("write", `{"path":"`+tc.path+`","content":`+strconv.Quote(newTotal)+`}`).ToolCalls[0]
+
+		got, ok := NewChainWalk(tc.messages, clientTools).Request(next, GateResult{Passed: true}, nil)
+
+		if ok {
+			t.Errorf("%s: got the request %+v, want none", name, got)
+		}
 	}
 }

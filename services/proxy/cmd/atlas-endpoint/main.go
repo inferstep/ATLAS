@@ -57,6 +57,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if evidenceChain { // The repair of the chain uses the V3 service. Candidates stays off.
+		candidates.url, candidates.limits, err = serviceSettings()
+		if err != nil {
+			return err
+		}
+	}
 
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
 	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
@@ -134,7 +140,6 @@ type candidates struct {
 
 // candidateSettings reads the switch of the V3 candidates. With the switch off, it reads no other setting,
 // so a wrong address or count does not stop the endpoint. With the switch on, each wrong setting is an error.
-// The start values of the counts are those of the V3 service.
 func candidateSettings() (candidates, error) {
 	on, err := strconv.ParseBool(setting("ATLAS_CANDIDATES", "false"))
 	if err != nil {
@@ -143,29 +148,39 @@ func candidateSettings() (candidates, error) {
 	if !on {
 		return candidates{}, nil
 	}
+	address, limits, err := serviceSettings()
+	if err != nil {
+		return candidates{}, err
+	}
+	return candidates{on: true, url: address, limits: limits}, nil
+}
+
+// serviceSettings reads the address of the V3 service and the counts that bound its work.
+// The start values of the counts are those of the V3 service.
+func serviceSettings() (string, wire.V3Limits, error) {
 	address := setting("ATLAS_V3_URL", "http://localhost:8070")
 	parsed, err := url.Parse(address)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return candidates{}, errors.New("ATLAS_V3_URL must be an http or https address")
+		return "", wire.V3Limits{}, errors.New("ATLAS_V3_URL must be an http or https address")
 	}
-	found := candidates{on: true, url: strings.TrimSuffix(address, "/")}
+	var limits wire.V3Limits
 	for _, count := range []struct {
 		name    string
 		start   string
 		minimum int
 		value   *int
 	}{
-		{"ATLAS_V3_MODEL_CALLS", "40", 0, &found.limits.ModelCalls},
-		{"ATLAS_V3_CANDIDATES", "6", 1, &found.limits.Candidates},
-		{"ATLAS_V3_REPAIRS", "2", 0, &found.limits.Repairs},
+		{"ATLAS_V3_MODEL_CALLS", "40", 0, &limits.ModelCalls},
+		{"ATLAS_V3_CANDIDATES", "6", 1, &limits.Candidates},
+		{"ATLAS_V3_REPAIRS", "2", 0, &limits.Repairs},
 	} {
 		number, err := strconv.Atoi(setting(count.name, count.start))
 		if err != nil || number < count.minimum {
-			return candidates{}, fmt.Errorf("%s must be a whole number, %d or more", count.name, count.minimum)
+			return "", wire.V3Limits{}, fmt.Errorf("%s must be a whole number, %d or more", count.name, count.minimum)
 		}
 		*count.value = number
 	}
-	return found, nil
+	return strings.TrimSuffix(address, "/"), limits, nil
 }
 
 // evidenceChainSetting reads the research switch of the evidence chain. No measurement has the evidence chain

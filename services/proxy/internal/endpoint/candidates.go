@@ -17,12 +17,17 @@ import (
 	"github.com/itigges22/atlas-proxy/internal/wire"
 )
 
+// chainRepairs is the largest number of repairs of one client request with the evidence chain
+// (docs/reports/4.0/evidence-chain.md, section "The repair").
+const chainRepairs = 2
+
 // improve sends each code write or edit of a reply that passed its checks to the V3 service, in the order
 // of the calls. A file that the service returns takes the place of the call when the new message passes
 // the form check. The client gets one reply: first, or first with one or more of its calls replaced.
+// With Candidates, each code change goes to the service. With EvidenceChain, only a code change after a failed check does.
 // The service is the limit of the work: there is no deadline here, and the client ends the request when it leaves.
 func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandidate, error) {
-	if !run.Candidates {
+	if !run.usesV3() {
 		return first, nil
 	}
 	if !run.clientMatchesProfile() {
@@ -32,7 +37,8 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	}
 	tools := verifier.Tools{Map: profiles.Tools, ClientRows: run.Sessions.ClientRows()}
 	messages, calls := run.fields.Messages, first.message.ToolCalls
-	if position := candidates.TurnPosition(messages, tools); position.Stop {
+	walk := run.newWalk(messages, tools)
+	if position := walk.Position(); position.Stop {
 		// The stop rule: six failed checks used each stage of the turn, so the client gets the plain reply.
 		run.Logger.Info("chat request", "request_id", run.id, "stage", "candidates", "duration_ms", 0,
 			"outcome", "stop", "failed_checks", len(position.Failed))
@@ -51,13 +57,15 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 	// shortcut: the service does not report the model calls that it used, so each service request counts
 	// as its whole share. Subtract the real count when the result of the service holds it.
 	callsLeft := run.V3Limits.ModelCalls
+	repairsLeft := min(run.V3Limits.Repairs, chainRepairs)
 
 	relay := run.relayService(first.selected.Candidate)
-	walk := candidates.NewWalk(messages, tools)
 	chosen := first
 	for i, call := range calls {
 		limits := run.V3Limits
-		limits.ModelCalls = callsLeft / max(1, changeCalls(calls[i:]))
+		changes := max(1, changeCalls(calls[i:]))
+		limits.ModelCalls = callsLeft / changes
+		limits.Repairs = run.repairsOfCall(repairsLeft, changes)
 		// The service gets only the last change of a file in the reply: a later call starts from the text
 		// that this call leaves, so a replacement here could make that call fail at the client.
 		request, ok := walk.Request(call, gate, &limits)
@@ -71,10 +79,29 @@ func (run *formRun) improve(ctx context.Context, first formCandidate) (formCandi
 			}
 			chosen = replaced
 			callsLeft -= limits.ModelCalls
+			repairsLeft -= limits.Repairs
 		}
 		walk.Deliver(chosen.message.ToolCalls[i])
 	}
 	return chosen, nil
+}
+
+func (run *formRun) usesV3() bool { return run.Candidates || run.EvidenceChain }
+
+func (run *formRun) newWalk(messages []openai.Message, tools verifier.Tools) *candidates.Walk {
+	if run.EvidenceChain {
+		return candidates.NewChainWalk(messages, tools)
+	}
+	return candidates.NewWalk(messages, tools)
+}
+
+// repairsOfCall gives the repairs of the next service request. With Candidates, each request has the whole setting.
+// With EvidenceChain, the code changes of the reply that remain share the repairs that are left.
+func (run *formRun) repairsOfCall(left, changes int) int {
+	if !run.EvidenceChain {
+		return run.V3Limits.Repairs
+	}
+	return min(left, max(1, left/changes))
 }
 
 // askService sends one request to the V3 service and gives the candidate for the client after it:

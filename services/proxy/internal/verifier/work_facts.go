@@ -31,6 +31,9 @@ type WorkFacts struct {
 	ShellCommands int
 	Tests         int // Test commands.
 	EmptyTests    int // Test commands that collected no test.
+	// FailedChecks gives the index in the messages of each failed check of the evidence chain, oldest first.
+	// It is not the result of the function FailedChecks, which has the registered rule of the V3 candidates.
+	FailedChecks []int
 }
 
 // TestRun holds what the client shows about one test command. An empty text means that the client did not show it.
@@ -43,8 +46,8 @@ type TestRun struct {
 
 // ReadWorkFacts reads the open turn: the messages after the last typed user message.
 func ReadWorkFacts(messages []openai.Message, tools Tools) WorkFacts {
-	turn := messages[LastTypedMessage(messages, tools.ClientRows)+1:]
-	history := transcript.Derive(turn, transcript.AgentTurn, nil)
+	start := LastTypedMessage(messages, tools.ClientRows) + 1
+	history := transcript.Derive(messages[start:], transcript.AgentTurn, nil)
 	var facts WorkFacts
 	for _, result := range history.Facts {
 		call, ok := history.CallForResult(result)
@@ -58,7 +61,7 @@ func ReadWorkFacts(messages []openai.Message, tools Tools) WorkFacts {
 				facts.addChange(filepath.Clean(args.Path))
 			}
 		case toolmap.Shell:
-			facts.addCommand(args.Command, *result.Text)
+			facts.addCommand(args.Command, *result.Text, start+result.Message)
 		}
 	}
 	return facts
@@ -70,7 +73,8 @@ func (facts *WorkFacts) addChange(file string) {
 	facts.ShellCommands, facts.Tests, facts.EmptyTests = 0, 0, 0
 }
 
-func (facts *WorkFacts) addCommand(command, result string) {
+// addCommand reads one shell command and its result. message is the index of the result in the messages.
+func (facts *WorkFacts) addCommand(command, result string, message int) {
 	facts.ShellCommands++
 	command = shellcmd.WithoutVariables(command)
 	if shellcmd.TestSign(command, result) == "" {
@@ -89,6 +93,14 @@ func (facts *WorkFacts) addCommand(command, result string) {
 	if !run.Collected {
 		facts.EmptyTests++
 	}
+	if len(facts.ChangedFiles) > 0 && run.failed() {
+		facts.FailedChecks = append(facts.FailedChecks, message)
+	}
+}
+
+// failed reports whether the client shows that a collected test ended with a number above 0.
+func (run TestRun) failed() bool {
+	return run.ExitLine != "" && run.ExitLine != "Exit code: 0" && !run.StatusHidden && run.Collected
 }
 
 // firstErrorLine gives the first line that starts with "E " or that holds a name that ends with Error or Exception.

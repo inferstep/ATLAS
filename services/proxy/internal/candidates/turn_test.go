@@ -80,6 +80,20 @@ func TestTurnPositionAfterAClientRow(t *testing.T) {
 	}
 }
 
+func TestChainPositionForEachNumberOfFailedChecks(t *testing.T) {
+	messages := []openai.Message{{Role: "user", Content: json.RawMessage(`"Print the sum."`)}}
+	for failed, want := range []Position{
+		{Stage: ""}, {Stage: "pr_cot"}, {Stage: "refinement"}, {Stage: "pr_cot"}, {Stage: "refinement"}, {Stage: "pr_cot"}, {Stop: true},
+	} {
+		got := ChainPosition(messages, clientTools)
+
+		if got.Stage != want.Stage || got.Stop != want.Stop || len(got.Failed) != failed {
+			t.Errorf("%d failed checks: got %+v, want stage %q and stop %v", failed, got, want.Stage, want.Stop)
+		}
+		messages = append(messages, writeAndTest(failed, "print(14)\n", "1 failed\n\nExit code: 1")...)
+	}
+}
+
 func readJSON(t *testing.T, path string, value any) {
 	t.Helper()
 	data, err := os.ReadFile(path)
