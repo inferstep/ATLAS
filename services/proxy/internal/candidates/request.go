@@ -138,7 +138,7 @@ func (w *Walk) CheckEdit(call openai.ToolCall) EditCheck {
 }
 
 var (
-	// typographic holds the quotes, dashes and spaces that OpenCode 2.2.7 reads as their plain form when it looks for the old text.
+	// typographic holds the quotes, dashes and spaces that the client reads as their plain form when it looks for the old text.
 	typographic = strings.NewReplacer(
 		"\u2018", "'", "\u2019", "'", "\u201a", "'", "\u201b", "'",
 		"\u201c", `"`, "\u201d", `"`, "\u201e", `"`, "\u201f", `"`,
