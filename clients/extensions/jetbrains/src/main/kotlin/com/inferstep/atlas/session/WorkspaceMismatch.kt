@@ -1,7 +1,6 @@
 // Passive workspace-mismatch heuristic. The proxy applies file ops to its own
-// workspace and GET /workspace has only recently been able to name it, so a
-// client should not rely on that route alone. Instead: after a file-op
-// tool_result reports success, wait a short settle delay, stat the target path
+// workspace, which can be another folder. So after a file-op tool_result
+// reports success, wait a short settle delay, stat the target path
 // inside the local workspace folder, and compare with a pre-op stat captured at
 // tool_call time:
 //

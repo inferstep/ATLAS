@@ -303,14 +303,10 @@ class ChatSession(
             // finally below still closes the turn's prompts.
             throw e
         } catch (e: Throwable) {
-            // The turn failed before or during the stream: a 401 when the
-            // proxy has a token and this client does not, a 503 while a
+            // The turn failed before or during the stream: a 503 while a
             // dependency is down, a connection that never opened. The panel has to
             // say so — an escaping failure here would leave the user's message
             // on screen with nothing after it, which reads as a hang.
-            //
-            // AtlasApiError's message is its stable code plus the detail
-            // (`unauthorized: ...`), so reporting it verbatim names the cause.
             append(
                 TranscriptEntry.Notice(
                     id = nextId++,

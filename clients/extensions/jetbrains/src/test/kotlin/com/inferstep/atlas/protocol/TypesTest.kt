@@ -180,25 +180,6 @@ class TypesTest {
     }
 
     @Test
-    fun `version keeps the additive measurement fields optional`() {
-        val full =
-            AtlasJson.decodeFromString(
-                VersionResponse.serializer(),
-                """{"api_version":"1.0.0","protocol_version":1,"error_codes":["unauthorized"],"grammar_mode":"strict","session_timeout_s":600}""",
-            )
-        assertEquals("strict", full.grammarMode)
-        assertEquals(600, full.sessionTimeoutSeconds)
-
-        val sparse =
-            AtlasJson.decodeFromString(
-                VersionResponse.serializer(),
-                """{"api_version":"1.0.0","protocol_version":1,"error_codes":[]}""",
-            )
-        assertNull(sparse.grammarMode)
-        assertNull(sparse.sessionTimeoutSeconds)
-    }
-
-    @Test
     fun `a deletion permission request carries the structured target`() {
         val payload =
             AtlasJson.decodeFromString(
@@ -225,36 +206,6 @@ class TypesTest {
         assertEquals(
             "x",
             ((payload.args as JsonObject)["old_str"]!!).jsonPrimitive.content,
-        )
-    }
-
-    @Test
-    fun `an error envelope parses and an empty one does not throw`() {
-        val envelope =
-            AtlasJson.decodeFromString(
-                ErrorEnvelope.serializer(),
-                """{"error":"unauthorized","detail":"missing token","api_version":"1.0.0"}""",
-            )
-
-        assertEquals(AtlasErrorCodes.UNAUTHORIZED, envelope.error)
-        assertEquals("missing token", envelope.detail)
-
-        val empty = AtlasJson.decodeFromString(ErrorEnvelope.serializer(), """{}""")
-        assertEquals("", empty.error)
-    }
-
-    @Test
-    fun `the error-code set is the proxy's six codes`() {
-        assertEquals(
-            listOf(
-                "unauthorized",
-                "invalid_input",
-                "unsupported_operation",
-                "dependency_unavailable",
-                "resource_limit",
-                "internal_error",
-            ),
-            AtlasErrorCodes.ALL,
         )
     }
 

@@ -2,15 +2,13 @@
 // explicit refresh, and a click menu for the common actions.
 //
 // Polling pauses while a turn streams: the live SSE connection is stronger
-// evidence of connectivity than a probe, and /ready hits four downstream
-// checks. The item refreshes immediately when the turn ends and when settings
-// or the token change.
+// evidence of connectivity than a probe, and /ready makes the endpoint ask
+// its engine. The item refreshes immediately when the turn ends and when
+// settings change.
 package com.inferstep.atlas.ui
 
 import com.inferstep.atlas.client.AtlasClient
 import com.inferstep.atlas.client.AtlasStatus
-import com.inferstep.atlas.client.statusFromFailure
-import com.inferstep.atlas.client.statusFromReady
 import com.inferstep.atlas.ide.AtlasProjectService
 import com.inferstep.atlas.settings.AtlasSettings
 import com.intellij.openapi.actionSystem.DefaultActionGroup
@@ -23,7 +21,6 @@ import com.intellij.openapi.wm.StatusBarWidget
 import com.intellij.openapi.wm.StatusBarWidgetFactory
 import com.intellij.util.Consumer
 import com.intellij.xml.util.XmlStringUtil
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +31,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Component
 import java.awt.event.MouseEvent
 
@@ -55,18 +51,13 @@ class AtlasStatusBarWidgetFactory : StatusBarWidgetFactory {
     }
 }
 
-/** /ready is a probe, not a turn: a blackholed host must not leave the status
- * bar saying "starting" forever. */
-private const val STATUS_TIMEOUT_MS = 5_000L
-
-/** The tooltip is HTML, and [detail] carries text from the proxy's answer.
- * Escape each line so a `<` or `&` in it is shown as the text the proxy sent
- * rather than interpreted as markup. */
+/** The tooltip is HTML, so each line is escaped: a `<` or `&` in [detail] is
+ * shown as text rather than interpreted as markup. */
 internal fun statusTooltip(
     detail: String,
     running: Boolean,
 ): String {
-    val lines = mutableListOf("ATLAS proxy: $detail")
+    val lines = mutableListOf("ATLAS endpoint: $detail")
     if (running) {
         lines += "turn in progress"
     }
@@ -85,7 +76,7 @@ class AtlasStatusBarWidget(
     private val widgetScope = CoroutineScope(scope.coroutineContext + job)
     private val pollLock = Mutex()
 
-    @Volatile private var status: AtlasStatus = AtlasStatus.Starting(emptyList())
+    @Volatile private var status: AtlasStatus = AtlasStatus.STARTING
 
     @Volatile private var detail: String = "checking…"
 
@@ -127,10 +118,9 @@ class AtlasStatusBarWidget(
 
     override fun getText(): String =
         when (status) {
-            AtlasStatus.Ready -> "ATLAS"
-            is AtlasStatus.Starting -> "ATLAS · starting"
-            AtlasStatus.Unreachable -> "ATLAS · offline"
-            AtlasStatus.Unauthorized -> "ATLAS · token"
+            AtlasStatus.READY -> "ATLAS"
+            AtlasStatus.STARTING -> "ATLAS · starting"
+            AtlasStatus.UNREACHABLE -> "ATLAS · offline"
         }
 
     override fun getAlignment(): Float = Component.CENTER_ALIGNMENT
@@ -148,51 +138,11 @@ class AtlasStatusBarWidget(
             if (service.session.state.value.running) {
                 return
             }
-            val connection = service.connection.value
-            val client = AtlasClient(connection.url, connection.token)
-            try {
-                status = probe(client)
-                detail = detailOf(status)
-            } finally {
-                client.close()
-            }
+            status = AtlasClient(service.connection.value.url).use { it.getReady() }
+            detail = status.detail
             updateWidget()
         }
     }
-
-    /** Ask `/ready`. No answer within the time limit is "offline". */
-    private suspend fun probe(client: AtlasClient): AtlasStatus =
-        try {
-            val ready = withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.getReady() }
-            if (ready == null) AtlasStatus.Unreachable else statusFromReady(ready)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            statusFromFailure(e)
-        }
-
-    private fun detailOf(status: AtlasStatus): String =
-        when (status) {
-            AtlasStatus.Ready -> {
-                "all gates passing"
-            }
-
-            is AtlasStatus.Starting -> {
-                if (status.waiting.isEmpty()) {
-                    "starting…"
-                } else {
-                    "waiting on: ${status.waiting.joinToString()}"
-                }
-            }
-
-            AtlasStatus.Unreachable -> {
-                "the proxy is not reachable"
-            }
-
-            AtlasStatus.Unauthorized -> {
-                "the proxy rejected the token (401)"
-            }
-        }
 
     private fun updateWidget() {
         ApplicationManager.getApplication().invokeLater {

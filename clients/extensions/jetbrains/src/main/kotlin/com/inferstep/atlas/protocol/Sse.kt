@@ -1,4 +1,4 @@
-// Pure SSE frame parser for the 3.x /v1/agent chat stream.
+// Pure SSE frame parser for the 3.x chat stream.
 //
 // A line-oriented port of clients/extensions/vscode/src/client/sse.ts: skip
 // `:` comments (the proxy opens with `: connected`), take `data:` frames,

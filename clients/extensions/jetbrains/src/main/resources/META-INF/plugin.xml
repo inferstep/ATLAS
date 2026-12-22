@@ -4,14 +4,11 @@
     <vendor url="https://inferstep.com">inferstep</vendor>
 
     <description><![CDATA[
-        Use the ATLAS agent from your JetBrains IDE. The ATLAS tool window
-        holds a streaming chat against a local atlas-proxy, with inline
-        approval for the tool calls the proxy asks about, a side-by-side
-        diff of every file change, a warning when the proxy is editing a
-        different folder, and live model/V3 progress. A status bar item
-        reports the proxy's readiness, permission prompts also arrive as
-        native notifications, and the proxy URL, permission mode and token
-        are configured in the IDE (the token in its credential store).
+        Shows the state of your ATLAS endpoint in the status bar of your
+        JetBrains IDE: ready, starting, or not reachable. The address of the
+        endpoint is a setting of the plugin. This build has no chat: a message
+        in the ATLAS tool window ends at once with a notice. The chat comes
+        back with the harness of ATLAS 4.0.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -83,17 +80,10 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 
-        <action id="Atlas.SetServiceTokenAction"
-                class="com.inferstep.atlas.ui.SetServiceTokenAction"
-                text="ATLAS: Set Service Token"
-                description="Store the atlas-proxy bearer token in the IDE credential store">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-
         <action id="Atlas.RefreshStatusAction"
                 class="com.inferstep.atlas.ui.RefreshStatusAction"
                 text="ATLAS: Refresh Status"
-                description="Probe /ready again">
+                description="Ask the endpoint for its state again">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 
