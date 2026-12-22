@@ -46,7 +46,7 @@ type File struct {
 	Place
 	Path     string
 	Action   toolmap.Class // The newest action.
-	CanBeOld bool          // A later call could change the file.
+	CanBeOld bool          // A later call could change the file, or the copy comes from an older text.
 }
 
 // Command is a shell command with a result.
@@ -146,18 +146,43 @@ func (l *Ledger) addResult(place Place, call transcript.Fact, result *string, to
 			l.addCommand(place, args.Command, result)
 		}
 	case class == toolmap.Read || class.ChangesFile():
-		if result != nil && !verifier.Succeeded(*result, false) {
-			return
-		}
-		if class.ChangesFile() {
-			l.addChange(place, args.Path)
-		}
-		if args.Path != "" && result != nil && tools.KnownResult(call.Name, *result) {
-			l.setFile(File{Place: place, Path: filepath.Clean(args.Path), Action: class})
-		}
+		l.addFile(place, call.Name, args, result, tools)
 	case !tools.KeepsFiles(call.Name):
 		l.markFilesOld("")
 	}
+}
+
+// addFile adds a read, a write or an edit of a file. Only the full text of a file ends the mark
+// while the ledger keeps a copy of it. A read of a part and an edit keep the mark.
+func (l *Ledger) addFile(place Place, tool string, args toolmap.CallArguments, result *string, tools toolmap.Map) {
+	if result != nil && !verifier.Succeeded(*result, false) {
+		return
+	}
+	class := tools.Class(tool)
+	oldCopy := l.hasOldCopy(args.Path) // Before addChange, because a change also marks its own file.
+	if class.ChangesFile() {
+		l.addChange(place, args.Path)
+	}
+	if args.Path == "" || result == nil || !tools.KnownResult(tool, *result) {
+		return
+	}
+	fullText := args.Content != nil
+	if class == toolmap.Read {
+		_, fullText = candidates.CompleteText(args, *result, tools[tool].CompleteRead)
+	}
+	l.setFile(File{Place: place, Path: filepath.Clean(args.Path), Action: class, CanBeOld: oldCopy && !fullText})
+}
+
+// hasOldCopy tells if the ledger keeps a copy of the path and the file entry of that path has the mark.
+func (l *Ledger) hasOldCopy(path string) bool {
+	if path == "" {
+		return false
+	}
+	clean := filepath.Clean(path)
+	if _, ok := l.Copies[clean]; !ok {
+		return false
+	}
+	return slices.ContainsFunc(l.Files, func(file File) bool { return file.Path == clean && file.CanBeOld })
 }
 
 // canChangeFiles tells if a shell command can change a file. candidates.KeepsFiles keeps the files after each run of a

@@ -34,10 +34,14 @@ Each entry has its task number, its request number and the index of the message 
 
 1. **User message.** A user row is typed when the client did not write it. The client profile and the rules for a compaction name the texts of the client.
 2. **File.** The newest successful action wins. A failed read, write or edit changes nothing.
+   The newest action does not always end the mark "can be old". Only the full text of a file ends the mark while the ledger keeps a copy of it.
 3. **Can be old.** A later shell command that can change files sets the mark on each file. Only commands that read, and runs of a test runner, set no mark.
    A tool that can change files and has no rule here also sets the mark. A write or an edit sets it on another form of the same path.
+   Only the full text of a file ends the mark while the ledger keeps a copy of it: a complete read, or a write with the full content.
+   A read of a part of the file and an edit keep the mark.
 4. **File copy.** A copy goes away after a command that can change files. There is one exception: `KnownText` keeps the copies after the run of a program,
    such as `python3 -m shop.report`. That program can write an output file again. The file then has the mark, so **a copy of a file with the mark can be old**.
+   A copy that an edit makes from an old copy is also old. It has the mark while the ledger keeps that copy.
 5. **Command.** The entry shows an exit line only when the result has one. The absence of an exit line says nothing about the result.
 6. **Open failure.** A run fails when the result has an exit line that is not zero, or when the result is an error object of the client.
    The next run of exactly the same command text replaces the entry, or closes it when that run shows no error.
@@ -177,3 +181,36 @@ The sample had each kind of statement, in the numbers of the table above.
 
 **What this result does not show.** The replay tests the facts, not a gain. No request uses the ledger yet.
 The readers compared long texts by eye. The build knew the two earlier results on the same runs, so these runs are not new for a later rule of the ledger.
+
+### The repair of the mark "can be old": 2026-12-22
+
+**The cause.** Each successful read, write or edit replaced the file entry, and the replacement had no mark.
+A read of a part of a file does not give a new copy, so the old copy stayed but lost its mark.
+An edit makes its copy from the old text, so that copy was also old but had no mark.
+This broke the rule that only a copy with the mark can be old.
+
+**The repair.** The rule for a complete read is now in one place, `candidates.CompleteText`.
+The ledger keeps the mark while it keeps an old copy and the action does not show the full text of the file.
+A complete read and a write with the full content end the mark. A read of a part and an edit keep it.
+The test `TestOnlyTheFullTextOfAFileEndsTheMark` shows the four cases. The first two cases failed before the repair.
+
+**The replay with the repair.** It ran on 2026-12-22 on the 216 stored runs.
+
+| Count | Result |
+| --- | ---: |
+| Requests read | 4,105 |
+| Ledgers made | 4,105 |
+| Panics | 0 |
+| User messages | 4,417 |
+| User messages missing or changed | 0 |
+| File copies compared, with no mark | 102 |
+| Of these, different | 0 |
+| File copies compared, with the mark "can be old" | 48 |
+| Of these, different | 2 |
+
+**The comparison without and with the repair.** Each run wrote 53,430 statements. Four statements differ: 2 file entries and 2 file copy entries.
+In each one, only the mark "can be old" differs. No other field of a statement differs.
+
+**Why the second reader did not run again.** Only four statements change, and only in their mark.
+The change is exact and confined to that mark, so a new sample of statements would test no new rule.
+The earlier results above stay on this page.
