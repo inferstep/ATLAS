@@ -3,10 +3,12 @@ package toolmap
 import (
 	"encoding/json"
 	"io/fs"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/itigges22/atlas-proxy/internal/session"
 	"github.com/itigges22/atlas-proxy/profiles/clients"
 )
 
@@ -56,12 +58,94 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 		{"unknown member", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
 		{"no user agent", `{"tools": {"save": {"class": "write"}}}`, `client.json: tools and no user_agent`},
 		{"user agent with a syntax error", `{"user_agent": "client/[", "tools": {"save": {"class": "write"}}}`, `user_agent "client/[": syntax error in pattern`},
+		{"unknown compaction member", `{"user_agent": "client/*", "compaction": {"summary_prompt": "Sum up"}, "tools": {"find": {"class": "search"}}}`,
+			`compaction: json: unknown field "summary_prompt"`},
+		{"no title prompt file", `{"user_agent": "client/*", "title_prompt_file": "title.txt", "tools": {"find": {"class": "search"}}}`,
+			"title_prompt_file: open title.txt: file does not exist"},
 	} {
 		_, err := Load(fstest.MapFS{"client.json": {Data: []byte(test.profile)}})
 
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: got error %v, want %q", test.name, err, test.want)
 		}
+	}
+}
+
+func TestLoadGivesTheSessionTextsOfAProfile(t *testing.T) {
+	loaded, err := Load(fstest.MapFS{
+		"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {"find": {"class": "search"}},
+			"session_header": "Client-Session", "title_prompt_file": "title.txt",
+			"compaction": {"summary_prompts": ["Sum up"], "checkpoint": "<start>", "summary_start": "<sum>", "summary_end": "</sum>",
+				"recent_start": "<new>", "recent_end": "</new>", "user_entry": "User: ", "entry_markers": ["User: ", "Tool: "],
+				"client_rows": ["Too long"]}}`)},
+		"title.txt": {Data: []byte("Name the session.\n")},
+	})
+
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
+	}
+	if got := loaded[0].SessionHeader; got != "Client-Session" {
+		t.Errorf("session header: got %q", got)
+	}
+	if got := loaded[0].TitlePrompt; got != "Name the session.\n" {
+		t.Errorf("title prompt: got %q", got)
+	}
+	want := session.CompactionRules{
+		SummaryPrompts: []string{"Sum up"}, Checkpoint: "<start>", SummaryStart: "<sum>", SummaryEnd: "</sum>",
+		RecentStart: "<new>", RecentEnd: "</new>", UserEntry: "User: ", EntryMarkers: []string{"User: ", "Tool: "},
+		ClientRows: []string{"Too long"},
+	}
+	if got := loaded[0].Compaction; !reflect.DeepEqual(got, want) {
+		t.Errorf("compaction texts:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestTheSessionTextsOfAProfileAreOptional(t *testing.T) {
+	loaded, err := Load(fstest.MapFS{"client.json": {Data: []byte(`{"user_agent": "client/*", "tools": {"find": {"class": "search"}}}`)}})
+
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
+	}
+	client := loaded[0]
+	if client.SessionHeader != "" || client.TitlePrompt != "" || !reflect.DeepEqual(client.Compaction, session.CompactionRules{}) {
+		t.Errorf("got header %q, title prompt %q and compaction texts %q, want empty values", client.SessionHeader, client.TitlePrompt, client.Compaction)
+	}
+}
+
+// The source of the texts is docs/reports/4.0/client-compaction.md. The order of the client rows counts:
+// the first one is the row after a reply that hit the output limit.
+func TestTheShippedProfileHasTheSessionTextsOfTheClient(t *testing.T) {
+	loaded, err := Load(clients.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded[0].SessionHeader; got != "x-opencode-session-id" {
+		t.Errorf("session header: got %q", got)
+	}
+	want := session.CompactionRules{
+		SummaryPrompts: []string{
+			"You MUST summarize the conversation",
+			"Update the existing checkpoint in the conversation above",
+			"The previous response did not fill in the required summary template",
+		},
+		Checkpoint:   "<conversation-checkpoint>",
+		SummaryStart: "<summary>",
+		SummaryEnd:   "</summary>",
+		RecentStart:  "<recent-context>",
+		RecentEnd:    "</recent-context>",
+		UserEntry:    "[User]: ",
+		EntryMarkers: []string{
+			"[User]: ", "[Assistant]: ", "[Assistant tool call]: ", "[Tool result]: ", "[Tool error]: ",
+			"[Synthetic context]: ", "[Shell]: ", "[Skill activated: ", "[Attached ",
+		},
+		ClientRows: []string{
+			"Your last response hit the output token limit",
+			"The previous response was interrupted",
+			"<system-update>",
+		},
+	}
+	if got := loaded[0].Compaction; !reflect.DeepEqual(got, want) {
+		t.Errorf("compaction texts:\n got %q\nwant %q", got, want)
 	}
 }
 

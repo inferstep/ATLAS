@@ -1,3 +1,4 @@
+// Package profiles gives the endpoint the data of the shipped client profile.
 package profiles
 
 import (
@@ -10,8 +11,13 @@ import (
 // Client is the one client profile that has tools.
 var Client = shippedClient()
 
-// Tools holds the tools of Client.
-var Tools = Client.Tools
+// The parts of Client that the endpoint reads.
+var (
+	Tools         = Client.Tools
+	SessionHeader = Client.SessionHeader
+	TitlePrompt   = Client.TitlePrompt
+	Compaction    = Client.Compaction
+)
 
 // shippedClient reads files that are a part of the program, so an error is a fault of the build.
 func shippedClient() toolmap.Client {
