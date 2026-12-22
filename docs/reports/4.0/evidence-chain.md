@@ -186,7 +186,7 @@ The early check measures this cost.
 
 ## The request for a relevant test
 
-The request is one sentence, the last line of the block. The start text is:
+The request is one sentence, the last line of the block. The text after the one change of the wording is:
 
 ```text
 Before you report this work as finished, run a test of the current request with your tools: a test of the project or, if there is none, a command with assert statements that compare the result with the request.
@@ -296,6 +296,7 @@ This can be correct (the change broke old behaviour) or wrong (the request chang
 
 Part 3 is not built before this check passes. **The check is no measurement of a gain.** It reads no grade and gives no scored result.
 The [page of the check](evidence-chain-early-check.md) has its rules, the harm replay and the result.
+**Result on 2026-12-22: "not reached".** The two checks failed, so part 3 does not start.
 
 - **Tasks:** 8 of the 36 tasks that `phase0-development-split-v4` took from the split before it. The 24 new tasks stay unseen for the wording.
 - **Draw:** sort the 36 task names by the SHA-256 of the text `1329:<task name>`, in lower-case hexadecimal. The first 8 are for the first check, and the next 8 for the second. The draw uses no grade.

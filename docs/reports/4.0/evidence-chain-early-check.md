@@ -8,6 +8,8 @@ This page asks two questions before part 3 is built:
 1. Does the block say only true things, and does it keep the token budget? The harm replay answers this on stored requests.
 2. With the block, does the model run a test after its last change? The early check answers this with 16 or 32 live runs.
 
+**The result is "not reached".** The harm replay has no stop, but [the first check](#the-first-check) and [the second check](#the-second-check) fail. Part 3 does not start.
+
 **The early check is no measurement of a gain.** Nobody read a grade for this page, and it gives no scored result.
 
 ## The test-command rule in Go
@@ -51,7 +53,7 @@ ATLAS_WORK_STATE_REPLAY_RUNS="$RUNS" ATLAS_WORK_STATE_REPLAY_ENGINE="$ENGINE" AT
 | Added characters, first wording | 461,433 | 161,505 |
 | Added characters, second wording | 629,342 | 215,769 |
 
-The replay ran two times: with the first wording, and again with the second wording that [the second check](#the-first-check) uses.
+The replay ran two times: with the first wording, and again with the second wording that [the second check](#the-second-check) uses.
 All other counts are equal in the two replays. No replay had a stop, so no cause needed a repair. The second replay is the final one.
 
 **The reading of 100 blocks.** The sample is the first 100 blocks of the 216 runs, in the order of the SHA-256 of `1329:<run>:<request number>`.
@@ -91,6 +93,7 @@ These rules are fixed before the first run.
 - **Grades:** the harness writes the grades to a private file. Nobody opens it.
 
 The commit [`32beaeda`](https://github.com/inferstep/ATLAS/commit/32beaeda5c2520fb28dd6f1c76fba0fcd1bdc568) has these rules and the code of the first check. It is older than the first run.
+The commit [`90993f9b`](https://github.com/inferstep/ATLAS/commit/90993f9bda93cf9346e329b858671d5bfd39a998) has the code of the second check and the result of the first one. It is older than the first run of the second check.
 
 The settings of the runs:
 
@@ -133,8 +136,10 @@ The first check **fails**. The share with the switch on is 73 % (11 of 15), and 
 | Test results | 61 | 19 |
 | Test results with no collected test | 2 | 2 |
 | Generated tokens | 59,367 | 62,782 |
+| Generated tokens for each run, mean | 7,421 | 7,848 |
 | Engine requests | 179 | 148 |
-| Prompt tokens that the engine read again or for the first time | 109,685 | 143,667 |
+| Prompt tokens that the engine read and did not take from its cache | 109,685 | 143,667 |
+| The same for each request, mean | 613 | 971 |
 
 One turn with the switch off has 44 of the 61 test results.
 
@@ -154,3 +159,34 @@ The frozen rule counts a command with an assert as a test. So the new text also 
 The new text cannot help the turn after the compaction. No other rule of the block changed.
 
 Before the second check, the branch also took the newer changes of `dev`. The endpoint now reads the tool arguments, the title request and the compaction texts from the client profile.
+
+## The second check
+
+The second check **fails**. The share with the switch on is 36 % (4 of 11), and with the switch off it is 27 % (3 of 11). The limit is 50 %. All 16 runs have the status `ok`.
+
+| Count, seed 1329002 | Off | On |
+| --- | ---: | ---: |
+| Runs | 8 | 8 |
+| Turns with a file change | 11 | 11 |
+| Turns with a file change and a collected test after the last change | 3 | 4 |
+| Turns with a failed check | 0 | 0 |
+| Runs with a failed check | 0 | 0 |
+| Test results | 4 | 6 |
+| Test results with no collected test | 1 | 1 |
+| Generated tokens | 106,083 | 98,570 |
+| Generated tokens for each run, mean | 13,260 | 12,321 |
+| Engine requests | 171 | 171 |
+| Prompt tokens that the engine read and did not take from its cache | 235,385 | 261,872 |
+| The same for each request, mean | 1,377 | 1,531 |
+
+**What the records show.** In all seven turns with the switch on and no test, the model got the sentence that asks for a test.
+In six of the seven, the model ran its own program, and in five of these six it also read the output file. No tool call of the seven turns holds an assert.
+
+**What the check does not show.**
+
+- The two draws are very different. With the switch off, the share is 80 % on the first 8 tasks and 27 % on the second 8.
+  So a difference between the two checks says nothing about the change of the wording.
+- The check has one run for each task and position. The difference of one turn between the positions can be chance.
+- The check does not tell why the model did not follow the sentence. The place, the length and the words of the block are possible causes, and so is the model.
+
+**The decision.** The result is "not reached". Part 3 does not start, and there is no third check. The switch `EvidenceChain` stays off.
