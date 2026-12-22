@@ -487,6 +487,26 @@ The endpoint records the text of each `[User]: ` entry as a correction of the ne
 A user entry ends before the next line that starts with a marker. The client writes no escape.
 Thus a typed line that starts with a marker ends the recorded text early.
 
+## The conversation as one row
+
+Date 2026-12-22. This section is from a later commit. It counts the summary requests in the 216 stored runs of the output-limit test.
+The script printed counts only. It printed no text of a record.
+
+| Count | Result |
+|---|---:|
+| Summary requests | 113 |
+| With tool definitions | 107 |
+| Without tool definitions, with the conversation as one user row | 6 |
+| Of the 6, the first compaction of the session | 4 |
+| Of these 4, the row holds the typed message word for word as a `[User]: ` entry | 4 |
+| Of these 4, the row also holds a notice of the client as a `[User]: ` entry | 1 |
+| Of the 6, a later compaction, with the earlier checkpoint as a row of its own | 2 |
+
+The client thus writes its own notices with the same marker as a typed message.
+For this reason, the session store does not trust the marker alone.
+It carries a user message over such a compaction only when the text of an entry is equal to a user message that it saved in the same session.
+An entry with no equal saved message carries nothing.
+
 ## Limits
 
 - The controlled check has 4 sessions only.

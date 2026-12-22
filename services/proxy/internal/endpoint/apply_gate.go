@@ -126,7 +126,8 @@ func (run *formRun) checkEdits(calls []openai.ToolCall) applyResult {
 
 // repairCalls asks the model for the reply again, with the failures. It gives false when the new reply fails a check.
 func (run *formRun) repairCalls(ctx context.Context, reply formCandidate, failures []gates.Failure, before []applyResult) (formCandidate, bool) {
-	body, ok := run.engineBody(ctx, run.id, run.fields, run.request.repairBody(reply, failures))
+	// A failed count gives the reply from before the gate, so the request stays at Level 1.
+	body, ok := run.prepareBody(ctx, run.id, run.fields, run.request.repairBody(reply, failures))
 	if !ok {
 		return formCandidate{}, false
 	}
