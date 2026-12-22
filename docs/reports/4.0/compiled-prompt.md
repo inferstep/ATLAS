@@ -82,6 +82,10 @@ It reads the ledger and not the messages.
 ## The limits
 
 - The limits of the [ledger](ledger.md) are the limits of the packet.
+- **After a compaction with no new typed message, the state table has no rows for the files and tests that the request names.**
+  The ledger reads only the messages that the client still sends. The carried request is in the packet word for word.
+  [The packets after a compaction](#the-packets-after-a-compaction) gives the count and the reason.
+- When the session store carried no message, such a packet has no request of the user. It has only the summary of the client.
 - The packet leaves out the old replies of the model, its old plans, and the results of old searches and reads without a copy.
 - A carried message has no spaces and newlines at its start and its end, because the session store removes them. The store keeps two equal messages before a compaction as one.
 - The session store carries no message that has a part that is not text.
@@ -174,3 +178,27 @@ The two medians are over the 393 requests with a packet.
 - All records come from one client and one set of tasks.
 
 Part 3 of the issue measures harm and time with a model, with the switch off against the switch on.
+
+## The packets after a compaction
+
+This count ran on 2026-12-22 on the same 216 runs, after the replay above. It used a scratch copy of the replay test with more counts.
+The scratch copy is not in the repository. It called no model.
+
+| Count | Result |
+| --- | ---: |
+| Packets after a compaction | 146 |
+| With a typed message after the compaction | 68 |
+| With no typed message after the compaction | 78 |
+| Runs with such a packet | 11 |
+| Of the 78, the carried request names a file or asks for a test | 76 |
+| Of the 78, the session store carried no message | 2 |
+
+**What the missing rows would say.** The scratch copy gave the carried request to the ledger. The 76 packets would then have 317 more rows.
+Of these, 316 say "no change shown" and 1 says "not verified". No row has a tool result as its evidence.
+In 1 packet, a row "no change shown" would mislead, because the run changed that file before the compaction.
+A second count read all 641 requests of this kind, also the requests with no packet. There, 2,040 of 2,064 file rows say "no change shown".
+
+**The decision.** The ledger does not read the carried request. The rows would repeat names from the request in the same packet.
+Their status is not safe, because the messages do not show the work before the compaction.
+
+**What this count does not show.** It does not tell how such rows act on a model.
