@@ -128,37 +128,40 @@ the packets whose added parts have more than 8,096 tokens, the file copies left 
 
 ## The results of the replay: 2026-12-22
 
-**Each count that must be 0 was 0, and the replay sent 393 packets.** So the goal of the replay is reached. The replay ran two times.
+**Each count that must be 0 was 0, and the replay sent 393 packets.** So the goal of the replay is reached. The replay ran three times.
 The first run used the test at commit `7ea8991e`. The code health check then asked for shorter functions in the test.
-The second run used the test at commit `8ce2670e`. It has the same checks and one new count, the file copies sent. The two runs gave the same counts.
+The second run used the test at commit `8ce2670e`. It has the same checks and one new count, the file copies sent.
+The third run used the merge commit `f41bb438`, because the session store then carried more user messages over a compaction
+([the conversation as one row](client-compaction.md#the-conversation-as-one-row)). The three runs gave the same counts.
+These counts do not show how many packets got such a message.
 
-| Count that must be 0 | Replay 1 | Replay 2 |
-| --- | ---: | ---: |
-| Panics | 0 | 0 |
-| User messages missing or changed | 0 | 0 |
-| Changed system texts or tools | 0 | 0 |
-| Tool results without their call | 0 | 0 |
-| Copies with the mark "can be old" | 0 | 0 |
-| Packets above the limit | 0 | 0 |
-| Two bodies for the same input | 0 | 0 |
-| Changed bodies with no packet | 0 | 0 |
-| Kept parts that are not the newest five steps | 0 | 0 |
-| Requests with another number of model calls | 0 | 0 |
+| Count that must be 0 | Replay 1 | Replay 2 | Replay 3 |
+| --- | ---: | ---: | ---: |
+| Panics | 0 | 0 | 0 |
+| User messages missing or changed | 0 | 0 | 0 |
+| Changed system texts or tools | 0 | 0 | 0 |
+| Tool results without their call | 0 | 0 | 0 |
+| Copies with the mark "can be old" | 0 | 0 | 0 |
+| Packets above the limit | 0 | 0 | 0 |
+| Two bodies for the same input | 0 | 0 | 0 |
+| Changed bodies with no packet | 0 | 0 | 0 |
+| Kept parts that are not the newest five steps | 0 | 0 | 0 |
+| Requests with another number of model calls | 0 | 0 | 0 |
 
-| Other count | Replay 1 | Replay 2 |
-| --- | ---: | ---: |
-| Requests read | 4,321 | 4,321 |
-| Requests that qualify | 407 | 407 |
-| Packets sent | 393 | 393 |
-| Runs with a packet | 57 | 57 |
-| Packets after a compaction | 146 | 146 |
-| Fallback `too_large` | 14 | 14 |
-| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 |
-| Packets whose added parts have more than 8,096 tokens | 1 | 1 |
-| File copies sent | not counted | 428 |
-| File copies left out | 169 | 169 |
-| Median tokens of the body, switch off | 14,007 | 14,007 |
-| Median tokens of the body, switch on | 9,289 | 9,289 |
+| Other count | Replay 1 | Replay 2 | Replay 3 |
+| --- | ---: | ---: | ---: |
+| Requests read | 4,321 | 4,321 | 4,321 |
+| Requests that qualify | 407 | 407 | 407 |
+| Packets sent | 393 | 393 | 393 |
+| Runs with a packet | 57 | 57 | 57 |
+| Packets after a compaction | 146 | 146 | 146 |
+| Fallback `too_large` | 14 | 14 | 14 |
+| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 | 0 |
+| Packets whose added parts have more than 8,096 tokens | 1 | 1 | 1 |
+| File copies sent | not counted | 428 | 428 |
+| File copies left out | 169 | 169 | 169 |
+| Median tokens of the body, switch off | 14,007 | 14,007 | 14,007 |
+| Median tokens of the body, switch on | 9,289 | 9,289 | 9,289 |
 
 The two medians are over the 393 requests with a packet.
 
