@@ -68,7 +68,7 @@ harness=$(find "$work" -path '*/bin/atlas-harness*' -type f)
 [[ -x "$harness" ]] || fail "the harness program in the ZIP is not executable"
 
 # Nothing that belongs to a checkout, a test or a credential store.
-for forbidden in 'real-turn.sse' '*.env' '.env' 'secrets' '*.pem' '*.key'; do
+for forbidden in '*.env' '.env' 'secrets' '*.pem' '*.key'; do
   found=$(find "$work" -name "$forbidden" -print)
   [[ -z "$found" ]] || fail "the ZIP contains $forbidden: $found"
 done

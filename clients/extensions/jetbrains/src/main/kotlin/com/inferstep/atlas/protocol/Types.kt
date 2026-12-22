@@ -35,15 +35,15 @@ val AtlasJson: Json =
     }
 
 // ---------------------------------------------------------------------------
-// The SSE envelope
+// The event envelope
 // ---------------------------------------------------------------------------
 
 /**
  * One event on the stream of a turn: `{"type":"<name>","data":{...}}`.
  *
  * `data` is deliberately left as a raw [JsonElement] at the envelope level.
- * The proxy documents event types the client does not render (every V3 stage,
- * every detector intervention) and may add more, so an unknown type has to
+ * The program sends event types the client does not render and may add more, so
+ * an unknown type has to
  * survive the envelope and only fail when someone asks for a payload shape it
  * does not have. Use [payload] for that: it decodes on demand and throws for
  * a shape mismatch, which is the caller's own type error, not a stream error.
@@ -139,40 +139,6 @@ fun assistantHistoryContent(text: String): String =
         },
     )
 
-/** `task_mode` on the task contract, and the only part every owned client
- * declares. Nothing reads the user's message: the same sentence is `work` or
- * `question` depending only on which control the user operated. */
-@Serializable
-enum class TaskMode {
-    @SerialName("work")
-    WORK,
-
-    @SerialName("question")
-    QUESTION,
-}
-
-/**
- * The structured declaration sent with a request (`task_contract`).
- *
- * `task_mode` is what the client knows and the proxy would otherwise have to
- * infer from English: `work` means the workspace should change, `question`
- * means nothing should. It is not a preference — a `question` that declares
- * obligations is refused with 400, and the proxy's done-without-action gate
- * keys off it.
- *
- * The obligation lists stay null from this client. A person typing into a chat
- * box has told the plugin nothing structured about which files must exist or
- * which command must run, and deriving them from prose is the thing the
- * contract exists to replace. A caller
- * that genuinely knows can fill them in.
- */
-@Serializable
-data class TaskContract(
-    @SerialName("task_mode") val taskMode: TaskMode,
-    @SerialName("expected_outputs") val expectedOutputs: List<String>? = null,
-    val verification: List<String>? = null,
-)
-
 /**
  * The body of a turn request. Field names match the anonymous struct in
  * handleAgent in server_agent.go of the 3.x proxy.
@@ -188,12 +154,6 @@ data class AgentRequest(
     val history: List<HistoryMessage>? = null,
     /** Tools the user approved for the whole session; re-sent every turn. */
     @SerialName("session_allowed_tools") val sessionAllowedTools: List<String>? = null,
-    /**
-     * The client's structured declaration. Absence is reserved for external
-     * and legacy callers — an owned sender that omits it is indistinguishable
-     * from a stranger's request, so this client always declares a mode.
-     */
-    @SerialName("task_contract") val taskContract: TaskContract? = null,
 )
 
 // ---------------------------------------------------------------------------
@@ -233,57 +193,6 @@ enum class PermissionScope {
 // ---------------------------------------------------------------------------
 // Event payloads
 // ---------------------------------------------------------------------------
-
-/** `turn_start` — the start of every agent loop iteration. */
-@Serializable
-data class TurnStartPayload(
-    val turn: Int = 0,
-    val messages: Int = 0,
-    /** True when the conversation history was trimmed for the context window. */
-    val trimmed: Boolean = false,
-)
-
-/** `llm_call_start` — before each LLM round-trip. */
-@Serializable
-data class LlmCallStartPayload(
-    val turn: Int = 0,
-    val messages: Int = 0,
-    /** Estimated as chars/4. */
-    @SerialName("prompt_tokens") val promptTokens: Int = 0,
-)
-
-/** `llm_prompt_progress` — prompt-eval counters, roughly every 100 ms. */
-@Serializable
-data class LlmPromptProgressPayload(
-    val processed: Int = 0,
-    val total: Int = 0,
-    val pct: Double = 0.0,
-    @SerialName("elapsed_ms") val elapsedMs: Long = 0,
-)
-
-/** `llm_first_token` — time to the first streamed delta. */
-@Serializable
-data class LlmFirstTokenPayload(
-    @SerialName("prompt_ms") val promptMs: Long = 0,
-)
-
-/** `llm_token` — one streamed delta of the model's tool-call content. */
-@Serializable
-data class LlmTokenPayload(
-    val text: String = "",
-)
-
-/** `llm_call_end` — one LLM round-trip finished. On error `chars` is absent
- * and `tokens` is 0. */
-@Serializable
-data class LlmCallEndPayload(
-    val turn: Int = 0,
-    val tokens: Int = 0,
-    @SerialName("total_tokens") val totalTokens: Int = 0,
-    val ms: Long = 0,
-    val chars: Int? = null,
-    val error: String? = null,
-)
 
 /** `reasoning_token` — one delta of `reasoning_content`, not of tool content. */
 @Serializable
@@ -398,65 +307,4 @@ enum class DoneStatus {
 @Serializable
 data class ErrorPayload(
     val error: String = "",
-)
-
-/** `v3_progress` — a V3 stage without a dedicated typed event yet. */
-@Serializable
-data class V3ProgressPayload(
-    val message: String = "",
-)
-
-/** The common shape of the typed V3 stage events (`v3_phase`, `v3_sandbox`,
- * `v3_repair`, ...): a stage label and a human-readable detail. */
-@Serializable
-data class V3StagePayload(
-    val stage: String = "",
-    val detail: String = "",
-)
-
-/** `plan_loaded` — a winning plan, after initial generation and each revise. */
-@Serializable
-data class PlanLoadedPayload(
-    val steps: List<PlanStep> = emptyList(),
-    @SerialName("verify_step") val verifyStep: String = "",
-    val rationale: String = "",
-    @SerialName("winning_score") val winningScore: Double = 0.0,
-    /** 0 for the initial plan, 1+ for a revision. */
-    val revision: Int = 0,
-)
-
-/** One step of a generated plan. */
-@Serializable
-data class PlanStep(
-    val id: String = "",
-    val action: String = "",
-    val target: String = "",
-    val why: String = "",
-)
-
-/** `plan_adherence` — whether the last tool call satisfied a plan step.
- * Carries either the match shape (step fields) or the miss shape (tool,
- * off-streak), plus `neutral` for recon tools. */
-@Serializable
-data class PlanAdherencePayload(
-    val matched: Boolean = false,
-    @SerialName("step_index") val stepIndex: Int? = null,
-    @SerialName("step_id") val stepId: String? = null,
-    @SerialName("step_action") val stepAction: String? = null,
-    val satisfied: Int = 0,
-    val total: Int = 0,
-    val tool: String? = null,
-    @SerialName("off_streak") val offStreak: Int? = null,
-    /** True for a recon tool: it neither satisfies a step nor extends the
-     * off-streak. */
-    val neutral: Boolean = false,
-)
-
-/** `plan_revise` — the off-streak crossed the threshold and a fresh plan is
- * being generated. */
-@Serializable
-data class PlanRevisePayload(
-    val reason: String = "",
-    /** 1-indexed. */
-    val revision: Int = 0,
 )

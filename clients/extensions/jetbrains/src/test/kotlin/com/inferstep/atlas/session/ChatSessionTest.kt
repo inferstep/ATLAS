@@ -1,6 +1,6 @@
 // ChatSession: what the panel would render, as values. Streaming text, tool
 // chips with their summaries, the done banner, live permission prompts,
-// auto-allowed tools, cancellation, the two mode controls and reset.
+// auto-allowed tools, cancellation, the permission mode and reset.
 package com.inferstep.atlas.session
 
 import com.inferstep.atlas.protocol.AgentRequest
@@ -10,8 +10,6 @@ import com.inferstep.atlas.protocol.PermissionDecision
 import com.inferstep.atlas.protocol.PermissionDecisionRequest
 import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.protocol.PermissionScope
-import com.inferstep.atlas.protocol.TaskContract
-import com.inferstep.atlas.protocol.TaskMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -96,10 +94,6 @@ private class FakeWorkspace(
         }
         return files[relativePath]
     }
-
-    /** Nothing is ever on disk here, so the mismatch check finds every
-     * successful file op missing and warns. */
-    override fun stat(relativePath: String): PathStat = PathStat(exists = false)
 
     override fun changed(relativePath: String) {
         changed += relativePath
@@ -253,12 +247,10 @@ class ChatSessionTest {
         runBlocking {
             val fixture = SessionFixture(listOf(doneFrame("""{"summary":"answered"}""")))
 
-            fixture.session.setTaskMode(TaskMode.QUESTION)
             fixture.session.setPermissionMode(PermissionMode.ACCEPT_EDITS)
             fixture.session.send("what does solve.py do?")
 
             val request = fixture.client.requests.single()
-            assertEquals(TaskContract(TaskMode.QUESTION), request.taskContract)
             assertEquals(PermissionMode.ACCEPT_EDITS, request.mode)
         }
 
@@ -320,17 +312,17 @@ class ChatSessionTest {
         }
 
     @Test
-    fun `reset clears the transcript and the history, and keeps the chosen modes`() =
+    fun `reset clears the transcript and the history, and keeps the permission mode`() =
         runBlocking {
             val fixture =
                 SessionFixture(listOf(textFrame("hi"), doneFrame("""{"summary":"done"}""")))
-            fixture.session.setTaskMode(TaskMode.QUESTION)
+            fixture.session.setPermissionMode(PermissionMode.ACCEPT_EDITS)
             fixture.session.send("go")
 
             fixture.session.reset()
 
             assertEquals(emptyList<TranscriptEntry>(), fixture.state.entries)
-            assertEquals(TaskMode.QUESTION, fixture.state.taskMode)
+            assertEquals(PermissionMode.ACCEPT_EDITS, fixture.state.permissionMode)
 
             // The turn after the reset is the one that shows the history is
             // gone: it would carry turn 1's entries back to the proxy.
@@ -365,8 +357,6 @@ class ChatSessionTest {
 
             fixture.session.send("write it")
 
-            // The last entry is the mismatch notice (the scripted workspace has
-            // no stats), so the change is read off the result row itself.
             val result =
                 fixture.state.entries
                     .filterIsInstance<TranscriptEntry.Tool>()
@@ -421,38 +411,6 @@ class ChatSessionTest {
                     .filterIsInstance<TranscriptEntry.Tool>()
                     .last()
             assertEquals(AppliedChange("b.py", "old-b", "new-b"), result.change)
-        }
-
-    @Test
-    fun `warns when a successful file op is nowhere on local disk`() =
-        runBlocking {
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"tool_call","data":{"name":"write_file",""" +
-                                """"args":{"path":"a.py","content":"x"},"turn":1}}""",
-                        ),
-                        event(
-                            """{"type":"tool_result","data":{"tool":"write_file",""" +
-                                """"success":true,"data":{"ok":true}}}""",
-                        ),
-                        doneFrame("""{"summary":"ok"}"""),
-                    ),
-                    FakeWorkspace(), // the file never appears here
-                )
-
-            fixture.session.send("write it")
-
-            val notice =
-                fixture.state.entries
-                    .filterIsInstance<TranscriptEntry.Notice>()
-                    .single()
-            assertTrue(notice.text.contains("a different directory"), notice.text)
-            assertFalse(notice.isError)
-            // The warning flag is what makes AtlasNotifier surface this as a
-            // native warning rather than a silent transcript line.
-            assertTrue(notice.isWarning, notice.text)
         }
 
     @Test
@@ -517,74 +475,6 @@ class ChatSessionTest {
             assertEquals(1, nextClient.requests.size)
         }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("progress")
-    fun `shows the latest progress line and clears it when the step is done`(
-        name: String,
-        frames: List<ChatEvent>,
-        hangAfter: Int,
-        want: String?,
-    ) = runBlocking {
-        val fixture = SessionFixture(frames)
-        fixture.client.hangAfter = hangAfter
-
-        val running = launch { fixture.session.send("go") }
-        letTheLaunchedWorkRun()
-
-        assertEquals(want, fixture.state.progress, name)
-
-        fixture.session.cancel()
-        running.join()
-    }
-
-    @Test
-    fun `renders the plan and which steps the proxy satisfied`() =
-        runBlocking {
-            val fixture =
-                SessionFixture(
-                    listOf(
-                        event(
-                            """{"type":"plan_loaded","data":{"steps":[""" +
-                                """{"id":"s1","action":"edit","target":"app.py"},""" +
-                                """{"id":"s2","action":"run","target":"pytest"}],""" +
-                                """"verify_step":"s2","revision":0}}""",
-                        ),
-                        event(
-                            """{"type":"plan_adherence","data":{"matched":true,""" +
-                                """"step_id":"s1","satisfied":1,"total":2}}""",
-                        ),
-                        event(
-                            """{"type":"plan_revise","data":{"reason":"off-plan streak",""" +
-                                """"revision":1}}""",
-                        ),
-                        doneFrame("""{"summary":"ok"}"""),
-                    ),
-                )
-
-            fixture.session.send("go")
-
-            assertEquals(
-                ChatPlan(
-                    listOf(
-                        ChatPlanStep("s1", "edit app.py"),
-                        ChatPlanStep("s2", "run pytest"),
-                    ),
-                    revision = 0,
-                    satisfied = setOf("s1"),
-                ),
-                fixture.state.plan,
-            )
-            assertTrue(
-                fixture.state.entries.any {
-                    it is TranscriptEntry.Notice && it.text.contains("revising")
-                },
-                fixture.state.entries.toString(),
-            )
-
-            fixture.session.reset()
-            assertNull(fixture.state.plan)
-        }
-
     companion object {
         @JvmStatic
         fun streams(): List<Arguments> =
@@ -636,16 +526,10 @@ class ChatSessionTest {
                     ),
                 ),
                 Arguments.of(
-                    "progress events never reach the transcript",
+                    "an unknown event changes nothing and does not stop the task",
                     "go",
                     listOf(
-                        event("""{"type":"llm_token","data":{"text":"thinking"}}"""),
-                        event(
-                            """{"type":"v3_phase","data":{"stage":"phase2","detail":"allocating"}}""",
-                        ),
-                        event(
-                            """{"type":"plan_loaded","data":{"steps":[],"verify_step":"s1"}}""",
-                        ),
+                        event("""{"type":"something_new","data":{"text":"thinking"}}"""),
                         doneFrame("""{"summary":"done"}"""),
                     ),
                     listOf(
@@ -655,58 +539,6 @@ class ChatSessionTest {
                             DoneOutcome("done", "incomplete", "incomplete", "", "incomplete"),
                         ),
                     ),
-                ),
-            )
-
-        @JvmStatic
-        fun progress(): List<Arguments> =
-            listOf(
-                Arguments.of(
-                    "an LLM call says it is thinking",
-                    listOf(event("""{"type":"llm_call_start","data":{}}""")),
-                    0,
-                    "Thinking…",
-                ),
-                Arguments.of(
-                    "prompt evaluation shows its percentage",
-                    listOf(event("""{"type":"llm_prompt_progress","data":{"pct":0.42}}""")),
-                    0,
-                    "Processing prompt 42%…",
-                ),
-                Arguments.of(
-                    "a V3 fallback message is labelled",
-                    listOf(event("""{"type":"v3_progress","data":{"message":"planning"}}""")),
-                    0,
-                    "V3: planning",
-                ),
-                Arguments.of(
-                    "a typed V3 stage keeps its detail",
-                    listOf(
-                        event(
-                            """{"type":"v3_sandbox","data":{"stage":"sandbox_pass",""" +
-                                """"detail":"2/3"}}""",
-                        ),
-                    ),
-                    0,
-                    "V3: sandbox_pass — 2/3",
-                ),
-                Arguments.of(
-                    "the first token clears the thinking line",
-                    listOf(
-                        event("""{"type":"llm_call_start","data":{}}"""),
-                        event("""{"type":"llm_first_token","data":{}}"""),
-                    ),
-                    1,
-                    null,
-                ),
-                Arguments.of(
-                    "the end of an LLM call clears a V3 line",
-                    listOf(
-                        event("""{"type":"v3_progress","data":{"message":"planning"}}"""),
-                        event("""{"type":"llm_call_end","data":{}}"""),
-                    ),
-                    1,
-                    null,
                 ),
             )
     }

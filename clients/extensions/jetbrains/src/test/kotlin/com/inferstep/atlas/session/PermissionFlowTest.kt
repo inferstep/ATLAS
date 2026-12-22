@@ -305,17 +305,6 @@ class PermissionFlowTest {
         assertTrue(ui.events.none { it is UiEvent.AutoAllow }, name)
     }
 
-    @Test
-    fun `commandOf returns the whole command and nothing for a call that runs none`() {
-        val long =
-            "cd tests && python3 -m pytest -q test_api.py test_models.py test_views.py " +
-                "2>&1 | tail -n 40 && cd .. && rm -rf src/legacy data/ && git checkout -- ."
-
-        assertEquals(long, commandOf(JsonObject(mapOf("command" to JsonPrimitive(long)))))
-        assertNull(commandOf(JsonObject(mapOf("path" to JsonPrimitive("a.py")))))
-        assertNull(commandOf(null))
-    }
-
     companion object {
         @JvmStatic
         fun answers(): List<Arguments> =

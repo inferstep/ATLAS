@@ -33,16 +33,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.inferstep.atlas.ide.AtlasProjectService
 import com.inferstep.atlas.protocol.PermissionMode
-import com.inferstep.atlas.protocol.TaskMode
-import com.inferstep.atlas.session.AppliedChange
-import com.inferstep.atlas.session.ChatPlan
 import com.inferstep.atlas.session.ChatSession
 import com.inferstep.atlas.session.ChatUiState
 import com.inferstep.atlas.session.EditPrediction
 import com.inferstep.atlas.session.PendingPermission
 import com.inferstep.atlas.session.PermissionChoice
 import com.inferstep.atlas.session.TranscriptEntry
-import com.inferstep.atlas.session.commandOf
 import com.inferstep.atlas.session.diffTitle
 import com.inferstep.atlas.session.isOneTimeOnly
 import com.intellij.openapi.project.Project
@@ -52,7 +48,6 @@ import org.jetbrains.jewel.ui.component.Text
 import javax.swing.UIManager
 
 private val ERROR_COLOR = Color(0xFFCC3333)
-private val WARNING_COLOR = Color(0xFFB26A00)
 
 /**
  * The chat panel for one project.
@@ -74,9 +69,10 @@ fun atlasChatPanel(service: AtlasProjectService) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         header(connection.url, service)
-        modeControls(state, session, service)
-        progressLine(state)
-        planView(state.plan)
+        modeControls(state, service)
+        if (state.running) {
+            Text("Working…")
+        }
         transcript(state, service.project, Modifier.fillMaxWidth().weight(1f))
         pendingPrompts(state, session, service.project)
         composer(state, service)
@@ -98,52 +94,18 @@ private fun header(
     }
 }
 
-/** The two controls the user operates. Nothing here reads the message text. */
+/** The permission mode, which the user picks for the next task. */
 @Composable
 private fun modeControls(
     state: ChatUiState,
-    session: ChatSession,
     service: AtlasProjectService,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Task:")
-            choiceChip("Work", state.taskMode == TaskMode.WORK) {
-                session.setTaskMode(TaskMode.WORK)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Permissions:")
+        PermissionMode.entries.forEach { mode ->
+            choiceChip(mode.wireName(), state.permissionMode == mode) {
+                service.setPermissionMode(mode)
             }
-            choiceChip("Question", state.taskMode == TaskMode.QUESTION) {
-                session.setTaskMode(TaskMode.QUESTION)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Permissions:")
-            PermissionMode.entries.forEach { mode ->
-                choiceChip(mode.wireName(), state.permissionMode == mode) {
-                    service.setPermissionMode(mode)
-                }
-            }
-        }
-    }
-}
-
-/** The transient liveness line: what the model or V3 pipeline is doing now. */
-@Composable
-private fun progressLine(state: ChatUiState) {
-    val line = state.progress ?: if (state.running) "Working…" else null
-    line?.let { Text(it) }
-}
-
-/** The plan the proxy generated, with the steps it says are satisfied. */
-@Composable
-private fun planView(plan: ChatPlan?) {
-    if (plan == null || plan.steps.isEmpty()) {
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(if (plan.revision == 0) "Plan" else "Plan · revision ${plan.revision}")
-        plan.steps.forEach { step ->
-            val mark = if (step.id in plan.satisfied) "[x]" else "[ ]"
-            Text("$mark ${step.label}")
         }
     }
 }
@@ -196,7 +158,15 @@ private fun transcriptRow(
             // The exact change the call made, when the snapshot and the disk
             // state could both be read here. A read-only tool has none.
             entry.change?.let { change ->
-                actionText("View change") { showAppliedChange(project, change) }
+                actionText("View change") {
+                    AtlasDiffViewer.show(
+                        project,
+                        change.title(),
+                        change.path,
+                        change.before.orEmpty(),
+                        change.after,
+                    )
+                }
             }
         }
 
@@ -210,14 +180,13 @@ private fun transcriptRow(
     }
 }
 
-/** An error is the client's own words about a failure, so it is marked; a
- * warning is the workspace mismatch, which is not a failure of the turn. */
+/** An error is the client's own words about a failure, so it is marked. */
 @Composable
 private fun noticeLine(entry: TranscriptEntry.Notice) {
-    when {
-        entry.isError -> Text("ATLAS error: ${entry.text}", color = ERROR_COLOR)
-        entry.isWarning -> Text("ATLAS warning: ${entry.text}", color = WARNING_COLOR)
-        else -> Text(entry.text)
+    if (entry.isError) {
+        Text("ATLAS error: ${entry.text}", color = ERROR_COLOR)
+    } else {
+        Text(entry.text)
     }
 }
 
@@ -262,9 +231,8 @@ private fun pendingPrompts(
 /**
  * The approval card.
  *
- * The whole command is shown: approval is the only per-command control, and a
- * truncated detail hides the end of a chain. A deletion gets no "allow for
- * session" button, which is the UI half of the rule the flow enforces.
+ * A deletion shows its whole path and gets no "allow for session" button, which
+ * is the UI half of the rule the flow enforces.
  */
 @Composable
 private fun permissionCard(
@@ -280,9 +248,6 @@ private fun permissionCard(
         Text(heading)
         request.canonicalPath?.let { path ->
             Text(path)
-        }
-        commandOf(request.args)?.let { command ->
-            Text(command)
         }
         // The prediction is computed from the file as it is now, which is the
         // only moment it can be shown: after the call the file has changed.
@@ -345,33 +310,6 @@ private fun composer(
                 draft = ""
                 service.send(message)
             }
-        }
-    }
-}
-
-/** The exact change a finished file op made, or the server's diff text when
- * there is nothing local to compare against. */
-private fun showAppliedChange(
-    project: Project,
-    change: AppliedChange,
-) {
-    if (change.after != null) {
-        AtlasDiffViewer.show(
-            project,
-            change.title(),
-            change.path,
-            change.before.orEmpty(),
-            change.after,
-        )
-    } else {
-        change.serverPreview?.let { preview ->
-            AtlasDiffViewer.show(
-                project,
-                change.serverPreviewTitle(),
-                change.path,
-                "",
-                preview,
-            )
         }
     }
 }

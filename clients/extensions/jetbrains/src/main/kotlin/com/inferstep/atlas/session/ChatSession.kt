@@ -1,9 +1,7 @@
-// The chat, as state: the transcript, the open permission prompts, the two
-// controls the user operates (permission mode and Work/Question), and the
-// send/cancel/reset actions over [TurnManager] and [PermissionFlow]. Since
-// Stage 4 it also holds what the diff view needs: the predicted change a
-// permission prompt may show, the exact change a finished file op made, and
-// the verdicts of the workspace-mismatch check.
+// The chat, as state: the transcript, the open permission prompts, the
+// permission mode, and the send/cancel/reset actions over [TurnManager] and
+// [PermissionFlow]. It also holds what the diff view needs: the predicted change
+// of a permission prompt, and the exact change that a finished file tool made.
 //
 // Free of com.intellij and of Compose, so the whole conversation — streaming
 // text, tool chips, the done banner, answered prompts, applied diffs — is
@@ -15,19 +13,12 @@ package com.inferstep.atlas.session
 import com.inferstep.atlas.protocol.ChatEvent
 import com.inferstep.atlas.protocol.DonePayload
 import com.inferstep.atlas.protocol.ErrorPayload
-import com.inferstep.atlas.protocol.LlmPromptProgressPayload
 import com.inferstep.atlas.protocol.PermissionDeniedPayload
 import com.inferstep.atlas.protocol.PermissionMode
 import com.inferstep.atlas.protocol.PermissionRequestPayload
-import com.inferstep.atlas.protocol.PlanAdherencePayload
-import com.inferstep.atlas.protocol.PlanLoadedPayload
-import com.inferstep.atlas.protocol.PlanRevisePayload
-import com.inferstep.atlas.protocol.TaskMode
 import com.inferstep.atlas.protocol.TextPayload
 import com.inferstep.atlas.protocol.ToolCallPayload
 import com.inferstep.atlas.protocol.ToolResultPayload
-import com.inferstep.atlas.protocol.V3ProgressPayload
-import com.inferstep.atlas.protocol.V3StagePayload
 import com.inferstep.atlas.protocol.payloadOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,10 +26,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlin.math.roundToInt
 
 private const val TEXT_EVENT = "text"
 private const val TOOL_CALL_EVENT = "tool_call"
@@ -47,58 +34,20 @@ private const val PERMISSION_REQUEST_EVENT = "permission_request"
 private const val PERMISSION_DENIED_EVENT = "permission_denied"
 private const val DONE_EVENT = "done"
 private const val ERROR_EVENT = "error"
-private const val TURN_START_EVENT = "turn_start"
-private const val LLM_CALL_START_EVENT = "llm_call_start"
-private const val LLM_PROMPT_PROGRESS_EVENT = "llm_prompt_progress"
-private const val LLM_FIRST_TOKEN_EVENT = "llm_first_token"
-private const val LLM_CALL_END_EVENT = "llm_call_end"
-private const val V3_PROGRESS_EVENT = "v3_progress"
-private const val V3_STRUCTURAL_VETO_EVENT = "v3_structural_veto"
-private const val PLAN_LOADED_EVENT = "plan_loaded"
-private const val PLAN_ADHERENCE_EVENT = "plan_adherence"
-private const val PLAN_REVISE_EVENT = "plan_revise"
-
-/** The long-form V3 stages share the `{stage, detail}` shape. */
-private val V3_STAGE_EVENTS =
-    setOf(
-        "v3_phase",
-        "v3_sandbox",
-        "v3_repair",
-        "v3_plansearch",
-        "v3_divsampling",
-        "v3_select",
-        "v3_probe",
-        "v3_self_test",
-        "v3_plan",
-    )
-
-/** The one tool whose result carries a server-computed unified diff. */
-private const val EDIT_FILE_TOOL = "edit_file"
-
-private const val MISMATCH_NOTICE =
-    "ATLAS reported a file change that this workspace does not show. The proxy is " +
-        "editing a different directory, so its changes are landing where you cannot see them."
 
 /**
  * The exact change a successful file-write tool call made.
  *
  * [before] is the file's text captured at tool_call time (null when it did not
- * exist here), [after] the text on disk once the call returned. Either side can
- * be null, and [serverPreview] is the fallback for the one case with nothing
- * local to show: edit_file's server-computed diff, used when the file is not
- * readable in this workspace.
+ * exist here), [after] the text on disk once the call returned.
  */
 data class AppliedChange(
     val path: String,
     val before: String?,
-    val after: String?,
-    val serverPreview: String? = null,
+    val after: String,
 ) {
     /** What the IDE's diff tab is called. */
     fun title(): String = "ATLAS: $path (applied)"
-
-    /** The fallback view's title: one side is the server's diff text. */
-    fun serverPreviewTitle(): String = "ATLAS: $path (server preview)"
 }
 
 /**
@@ -138,8 +87,6 @@ sealed interface TranscriptEntry {
         override val id: Long,
         val text: String,
         val isError: Boolean = false,
-        /** Worth a native warning, but not an error: the workspace mismatch. */
-        val isWarning: Boolean = false,
     ) : TranscriptEntry
 
     /** How the run ended: the summary, the status and the reason (#236). */
@@ -149,37 +96,16 @@ sealed interface TranscriptEntry {
     ) : TranscriptEntry
 }
 
-/** One step of the plan the proxy is following, as the panel shows it. */
-data class ChatPlanStep(
-    val id: String,
-    val label: String,
-)
-
-/** The current plan and which steps the proxy says it has satisfied. */
-data class ChatPlan(
-    val steps: List<ChatPlanStep>,
-    val revision: Int,
-    val satisfied: Set<String> = emptySet(),
-)
-
 /** Everything the panel renders. */
 data class ChatUiState(
     val entries: List<TranscriptEntry> = emptyList(),
     val pending: List<PendingPermission> = emptyList(),
     val running: Boolean = false,
-    /** What the next turn declares: work (default) or question. */
-    val taskMode: TaskMode = TaskMode.WORK,
     val permissionMode: PermissionMode = PermissionMode.DEFAULT,
     /** Predicted changes for the open prompts, keyed by prompt id. A prompt
      * with no entry either is not a file edit or has nothing predictable to
      * show — the card then offers no diff. */
     val previews: Map<Long, EditPrediction> = emptyMap(),
-    /** The latest liveness line from the model or V3 pipeline, cleared when
-     * the turn ends. Transient by design: a replay must not show a stale
-     * spinner. */
-    val progress: String? = null,
-    /** The plan the current turn is following, when it generated one. */
-    val plan: ChatPlan? = null,
 )
 
 /**
@@ -195,9 +121,9 @@ class ChatSession(
     private val scope: CoroutineScope,
     /** The client's workspace root, sent as `working_dir`. */
     private val workingDir: String,
-    /** The local view of that root: reads for diffs, stats for the mismatch
-     * check. The default is the plain filesystem one, which is what the tests
-     * want; the panel passes one that also refreshes the IDE's VFS. */
+    /** The local view of that root: reads for diffs. The default is the plain
+     * filesystem one, which is what the tests want; the panel passes one that
+     * also refreshes the IDE's VFS. */
     private val workspace: Workspace = LocalWorkspace(workingDir),
 ) : PermissionUi {
     @Volatile private var client: TurnClient = client
@@ -216,15 +142,6 @@ class ChatSession(
      * reference clients use. */
     private val snapshots = mutableMapOf<String, ArrayDeque<EditSnapshot>>()
 
-    /** Warns once when a successful file op leaves no trace on local disk. */
-    private val mismatch =
-        MismatchDetector(
-            stat = workspace::stat,
-            onMismatch = {
-                append(TranscriptEntry.Notice(nextId++, MISMATCH_NOTICE, isWarning = true))
-            },
-        )
-
     private var nextId = 1L
 
     @Volatile private var cancelRequested = false
@@ -242,11 +159,6 @@ class ChatSession(
     ) {
         this.client = client
         this.poster = poster
-    }
-
-    /** The next turn's declaration. Nothing reads the message text. */
-    fun setTaskMode(mode: TaskMode) {
-        mutableState.update { it.copy(taskMode = mode) }
     }
 
     /** The permission mode the proxy enforces for the turn. */
@@ -278,7 +190,6 @@ class ChatSession(
         }
 
         val mode = mutableState.value.permissionMode
-        val taskMode = mutableState.value.taskMode
         // A turn uses one connection from start to finish: a settings change
         // mid-turn affects the next turn, not this one's permission answers.
         val activeClient = client
@@ -287,11 +198,11 @@ class ChatSession(
         var sawDone = false
 
         append(TranscriptEntry.User(nextId++, text))
-        mutableState.update { it.copy(running = true, progress = null, plan = null) }
+        mutableState.update { it.copy(running = true) }
 
         try {
             turns
-                .runTurn(activeClient, text, mode, taskMode, workingDir)
+                .runTurn(activeClient, text, mode, workingDir)
                 .collect { event ->
                     if (event.type == DONE_EVENT) {
                         sawDone = true
@@ -320,13 +231,11 @@ class ChatSession(
                 append(TranscriptEntry.Notice(nextId++, "Turn cancelled."))
             }
             snapshots.clear()
-            mismatch.reset()
             mutableState.update {
                 it.copy(
                     running = false,
                     pending = emptyList(),
                     previews = emptyMap(),
-                    progress = null,
                 )
             }
         }
@@ -349,15 +258,12 @@ class ChatSession(
         }
         turns.reset()
         snapshots.clear()
-        mismatch.reset()
         mutableState.update {
             it.copy(
                 entries = emptyList(),
                 pending = emptyList(),
                 running = false,
                 previews = emptyMap(),
-                progress = null,
-                plan = null,
             )
         }
     }
@@ -415,17 +321,15 @@ class ChatSession(
         )
     }
 
-    /** Apply one stream event to the transcript and the progress state. */
+    /** Apply one stream event to the transcript and the prompts. */
     private suspend fun apply(
         event: ChatEvent,
         activePoster: PermissionPoster,
     ) {
-        // Each step ignores the types it does not own, so high-volume token
-        // and loop events still cost no recomposition.
+        // Each step ignores the types it does not own, so an unknown event
+        // changes nothing.
         applyTranscript(event)
         applyPermission(event, activePoster)
-        applyProgress(event)
-        applyPlan(event)
     }
 
     /** The conversation itself: text, tools and the banner that ends a turn. */
@@ -484,9 +388,8 @@ class ChatSession(
             PERMISSION_DENIED_EVENT -> {
                 // The proxy answers a denial with permission_denied and then a
                 // tool_result whose success is false (loop_checks.go of the 3.x proxy), so that
-                // result is what consumes the snapshot and the pre-op stat,
-                // exactly as for a call that failed. A stream that ends before
-                // it leaves nothing behind: the turn's finally clears both.
+                // result is what consumes the snapshot, exactly as for a call that failed. A stream that ends before
+                // it leaves nothing behind: the turn's finally clears it.
                 val tool = event.payloadOrNull<PermissionDeniedPayload>()?.tool.orEmpty()
                 permissions.handleDenied(tool)
             }
@@ -497,116 +400,7 @@ class ChatSession(
         }
     }
 
-    /** The liveness line: model and V3 events, and the event that clears
-     * it. */
-    private fun applyProgress(event: ChatEvent) {
-        when (event.type) {
-            TURN_START_EVENT, LLM_CALL_START_EVENT -> {
-                setProgress("Thinking…")
-            }
-
-            LLM_PROMPT_PROGRESS_EVENT -> {
-                val progress = event.payloadOrNull<LlmPromptProgressPayload>()
-                val percent =
-                    progress
-                        ?.takeIf { it.pct > 0 }
-                        ?.let { " ${(it.pct * 100).roundToInt()}%" }
-                        .orEmpty()
-                setProgress("Processing prompt$percent…")
-            }
-
-            LLM_FIRST_TOKEN_EVENT, LLM_CALL_END_EVENT -> {
-                setProgress(null)
-            }
-
-            V3_PROGRESS_EVENT -> {
-                val message = event.payloadOrNull<V3ProgressPayload>()?.message.orEmpty()
-                setProgress(if (message.isEmpty()) null else "V3: $message")
-            }
-
-            in V3_STAGE_EVENTS -> {
-                val stage = event.payloadOrNull<V3StagePayload>()
-                val label = stage?.stage.orEmpty()
-                val detail = stage?.detail.orEmpty()
-                setProgress(
-                    when {
-                        label.isEmpty() -> null
-                        detail.isEmpty() -> "V3: $label"
-                        else -> "V3: $label — $detail"
-                    },
-                )
-            }
-
-            V3_STRUCTURAL_VETO_EVENT -> {
-                val detail = event.payloadOrNull<V3StagePayload>()?.detail.orEmpty()
-                val suffix = if (detail.isEmpty()) "" else " — $detail"
-                setProgress("V3: candidate rejected (unresolved calls)$suffix")
-            }
-
-            else -> {
-                Unit
-            }
-        }
-    }
-
-    /** The plan and the adherence events that mark its steps. */
-    private fun applyPlan(event: ChatEvent) {
-        when (event.type) {
-            PLAN_LOADED_EVENT -> {
-                setPlan(event.payloadOrNull<PlanLoadedPayload>())
-            }
-
-            PLAN_ADHERENCE_EVENT -> {
-                val adherence = event.payloadOrNull<PlanAdherencePayload>()
-                if (adherence?.matched == true) {
-                    adherence.stepId?.let(::satisfyPlanStep)
-                }
-            }
-
-            PLAN_REVISE_EVENT -> {
-                val reason = event.payloadOrNull<PlanRevisePayload>()?.reason.orEmpty()
-                append(
-                    TranscriptEntry.Notice(
-                        nextId++,
-                        "Plan going off track — revising (${reason.ifEmpty {
-                            "off-plan streak"
-                        }}).",
-                    ),
-                )
-            }
-
-            else -> {
-                Unit
-            }
-        }
-    }
-
-    private fun setProgress(text: String?) {
-        mutableState.update { it.copy(progress = text) }
-    }
-
-    private fun setPlan(loaded: PlanLoadedPayload?) {
-        if (loaded == null) {
-            return
-        }
-        val steps =
-            loaded.steps.map { step ->
-                val label = "${step.action} ${step.target}".trim()
-                ChatPlanStep(step.id, label.ifEmpty { step.id })
-            }
-        mutableState.update {
-            it.copy(plan = ChatPlan(steps, loaded.revision))
-        }
-    }
-
-    private fun satisfyPlanStep(stepId: String) {
-        mutableState.update { state ->
-            val plan = state.plan ?: return@update state
-            state.copy(plan = plan.copy(satisfied = plan.satisfied + stepId))
-        }
-    }
-
-    /** A tool call: its chip, the pre-call snapshot and the pre-op stat. */
+    /** A tool call: its chip and the snapshot of the file before the call. */
     private fun appendToolCall(event: ChatEvent) {
         val call = event.payloadOrNull<ToolCallPayload>()
         val name = call?.name.orEmpty()
@@ -627,12 +421,10 @@ class ChatSession(
                 .getOrPut(name) { ArrayDeque() }
                 .addLast(EditSnapshot(target, workspace.readText(target)))
         }
-        mismatch.recordToolCall(name, call?.args)
     }
 
-    /** A tool result: the chip's outcome, the applied change, the VFS refresh
-     * and the post-op check. A failed result takes its queues and shows no
-     * change — there is nothing on disk to verify. */
+    /** A tool result: the chip's outcome, the applied change and the VFS
+     * refresh. A failed result takes its snapshot and shows no change. */
     private suspend fun appendToolResult(event: ChatEvent) {
         val result = event.payloadOrNull<ToolResultPayload>()
         val tool = result?.tool.orEmpty()
@@ -651,7 +443,6 @@ class ChatSession(
             // shows up without waiting for its own refresh.
             workspace.changed(change.path)
         }
-        mismatch.recordToolResult(tool, result?.success == true)
     }
 
     /**
@@ -669,12 +460,8 @@ class ChatSession(
         if (result?.success != true) {
             return null
         }
-        val after = workspace.readText(snapshot.path)
-        val preview = if (tool == EDIT_FILE_TOOL) serverDiffPreview(result.data) else null
-        if (after == null && preview == null) {
-            return null // nothing viewable (likely a workspace mismatch)
-        }
-        return AppliedChange(snapshot.path, snapshot.before, after, preview)
+        val after = workspace.readText(snapshot.path) ?: return null
+        return AppliedChange(snapshot.path, snapshot.before, after)
     }
 
     /** Trail a delta onto the streaming assistant entry, or start one. */
@@ -703,10 +490,4 @@ class ChatSession(
         val path: String,
         val before: String?,
     )
-}
-
-/** `edit_file`'s server-computed unified diff, when the result carries one. */
-private fun serverDiffPreview(data: JsonElement?): String? {
-    val value = (data as? JsonObject)?.get("diff_preview") as? JsonPrimitive ?: return null
-    return if (value.isString) value.content.ifEmpty { null } else null
 }

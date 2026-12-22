@@ -10,7 +10,7 @@ plugins {
     // compiler avoids Compose inline/runtime ABI mismatches in the IDE.
     kotlin("jvm") version "2.3.20"
     kotlin("plugin.compose") version "2.3.20"
-    // The protocol layer parses the proxy's SSE envelopes with
+    // The protocol layer reads and writes the JSON of the endpoint with
     // kotlinx.serialization; the compiler plugin version must match Kotlin.
     kotlin("plugin.serialization") version "2.3.20"
     id("org.jetbrains.intellij.platform") version "2.19.0"
@@ -103,10 +103,8 @@ repositories {
 
 dependencies {
     // The protocol/client layer is deliberately free of IntelliJ imports, so
-    // Ktor plus kotlinx.serialization is its whole dependency set. Request
-    // bodies are small and the SSE stream is parsed by hand (protocol/Sse.kt,
-    // mirroring the VS Code client), so content negotiation and
-    // ktor-client-sse are deliberately absent: ktor-serialization-kotlinx-json
+    // Ktor plus kotlinx.serialization is its whole dependency set. Content
+    // negotiation is deliberately absent: ktor-serialization-kotlinx-json
     // alone drags in ktor-openapi-schema and with it kaml, snakeyaml and okio,
     // none of which belong in an IDE plugin.
     proxyClient("io.ktor:ktor-client-core:$ktorVersion")

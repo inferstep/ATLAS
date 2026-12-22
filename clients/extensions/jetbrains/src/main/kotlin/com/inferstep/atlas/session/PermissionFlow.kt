@@ -25,9 +25,6 @@ import com.inferstep.atlas.protocol.PermissionScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /** Where a decision goes. A `fun interface`, so a test can pass a lambda;
  * [NoHarnessClient] satisfies it in production. */
@@ -131,17 +128,6 @@ fun isOneTimeOnly(request: PermissionRequestPayload): Boolean =
 
 /** The tool whose approvals never outlive the file they name. */
 private const val DELETE_FILE_TOOL = "delete_file"
-
-/**
- * The command a request would run, shown whole.
- *
- * Approval is the only per-command control, and a detail cut short hides the
- * end of a chain. Null when the call runs no command.
- */
-fun commandOf(args: JsonElement?): String? {
-    val command = (args as? JsonObject)?.get("command") as? JsonPrimitive ?: return null
-    return if (command.isString) command.content else null
-}
 
 /**
  * Tracks the open prompts for one turn and answers them on the proxy.

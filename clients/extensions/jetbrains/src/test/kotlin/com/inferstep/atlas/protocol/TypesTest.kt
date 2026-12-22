@@ -28,26 +28,6 @@ class TypesTest {
         assertTrue(encoded.contains("\"session_id\":\"client-1\""), encoded)
         assertFalse(encoded.contains("history"), encoded)
         assertFalse(encoded.contains("session_allowed_tools"), encoded)
-        assertFalse(encoded.contains("task_contract"), encoded)
-    }
-
-    @Test
-    fun `a task contract sends the mode and not the obligations nobody declared`() {
-        val request =
-            AgentRequest(
-                message = "what does solve.py do?",
-                workingDir = ".",
-                sessionId = "s",
-                taskContract = TaskContract(TaskMode.QUESTION),
-            )
-
-        val encoded = AtlasJson.encodeToString(AgentRequest.serializer(), request)
-
-        assertTrue(encoded.contains("\"task_contract\":{\"task_mode\":\"question\"}"), encoded)
-        // A question that declares outputs or commands is refused with 400, so
-        // an empty obligation list would be worse than no field at all.
-        assertFalse(encoded.contains("expected_outputs"), encoded)
-        assertFalse(encoded.contains("verification"), encoded)
     }
 
     @Test
@@ -61,7 +41,7 @@ class TypesTest {
     }
 
     @Test
-    fun `a history, a session allow-list and a task contract survive a round-trip`() {
+    fun `a history and a session allow-list survive a round-trip`() {
         val request =
             AgentRequest(
                 message = "next",
@@ -74,7 +54,6 @@ class TypesTest {
                         HistoryMessage("assistant", "hello"),
                     ),
                 sessionAllowedTools = listOf("write_file"),
-                taskContract = TaskContract(TaskMode.QUESTION),
             )
 
         val decoded =
@@ -207,28 +186,5 @@ class TypesTest {
             "x",
             ((payload.args as JsonObject)["old_str"]!!).jsonPrimitive.content,
         )
-    }
-
-    @Test
-    fun `plan loaded and adherence carry the fields the UI reads`() {
-        val plan =
-            AtlasJson.decodeFromString(
-                PlanLoadedPayload.serializer(),
-                """{"steps":[{"id":"s1","action":"edit","target":"a.py","why":"fix"}],""" +
-                    """"verify_step":"s1","rationale":"because","winning_score":0.9,"revision":0}""",
-            )
-
-        assertEquals("a.py", plan.steps.single().target)
-        assertEquals("s1", plan.verifyStep)
-
-        val miss =
-            AtlasJson.decodeFromString(
-                PlanAdherencePayload.serializer(),
-                """{"matched":false,"tool":"read_file","off_streak":0,"satisfied":0,"total":1,"neutral":true}""",
-            )
-
-        assertFalse(miss.matched)
-        assertTrue(miss.neutral)
-        assertEquals(0, miss.offStreak)
     }
 }

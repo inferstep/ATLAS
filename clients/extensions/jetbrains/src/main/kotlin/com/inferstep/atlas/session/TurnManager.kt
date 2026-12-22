@@ -1,5 +1,5 @@
 // Turn state for the chat: session_id minting, rolling history, the session
-// allowlist, the task contract and cancellation.
+// allowlist and cancellation.
 //
 // A port of clients/extensions/vscode/src/session/turnManager.ts.
 //
@@ -13,8 +13,6 @@ import com.inferstep.atlas.protocol.ChatEvent
 import com.inferstep.atlas.protocol.DonePayload
 import com.inferstep.atlas.protocol.HistoryMessage
 import com.inferstep.atlas.protocol.PermissionMode
-import com.inferstep.atlas.protocol.TaskContract
-import com.inferstep.atlas.protocol.TaskMode
 import com.inferstep.atlas.protocol.TextPayload
 import com.inferstep.atlas.protocol.assistantHistoryContent
 import com.inferstep.atlas.protocol.payloadOrNull
@@ -92,8 +90,7 @@ class TurnManager(
 
     /**
      * Run one turn: mint a session id, send the message with the rolling
-     * history, the session allowlist and a `task_contract`, and emit the raw
-     * event stream.
+     * history and the session allowlist, and emit the raw event stream.
      *
      * Collect it once. The history is finalized when the stream ends — on
      * `done`, on error and on cancel alike — so a cancelled turn still replays
@@ -106,7 +103,6 @@ class TurnManager(
         client: TurnClient,
         message: String,
         mode: PermissionMode,
-        taskMode: TaskMode,
         workingDir: String,
     ): Flow<ChatEvent> =
         callbackFlow {
@@ -124,7 +120,6 @@ class TurnManager(
                     sessionId = sessionId,
                     history = history.takeIf { it.isNotEmpty() },
                     sessionAllowedTools = sessionAllowedTools.toList().takeIf { it.isNotEmpty() },
-                    taskContract = TaskContract(taskMode),
                 )
 
             var assistantText = ""

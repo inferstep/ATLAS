@@ -1,7 +1,6 @@
 // TurnManager: session_id minting, request shape, rolling history (40-cap,
 // assistant envelope re-wrap), session_allowed_tools re-send, the busy guard
-// and cancel. The task contract is checked in ChatSessionTest, where the user
-// picks the mode.
+// and cancel.
 //
 // The cases of clients/extensions/vscode/test/turnManager.test.ts, so the two clients
 // cannot drift apart on what a turn looks like on the wire.
@@ -11,7 +10,6 @@ import com.inferstep.atlas.protocol.AgentRequest
 import com.inferstep.atlas.protocol.AtlasJson
 import com.inferstep.atlas.protocol.ChatEvent
 import com.inferstep.atlas.protocol.PermissionMode
-import com.inferstep.atlas.protocol.TaskMode
 import com.inferstep.atlas.protocol.assistantHistoryContent
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -76,14 +74,14 @@ private class FakeTurnClient(
 
 /**
  * One turn of [message], awaited to completion, with the conventional
- * permission mode, task mode and workspace. A case that is about one of those
+ * permission mode and workspace. A case that is about one of those
  * values changing calls [TurnManager.runTurn] with it itself.
  */
 private suspend fun TurnManager.runOneTurn(
     client: FakeTurnClient,
     message: String,
 ) {
-    runTurn(client, message, PermissionMode.DEFAULT, TaskMode.WORK, WORKSPACE).collect {}
+    runTurn(client, message, PermissionMode.DEFAULT, WORKSPACE).collect {}
 }
 
 class TurnManagerTest {
@@ -95,7 +93,7 @@ class TurnManagerTest {
 
             val events = mutableListOf<ChatEvent>()
             turns
-                .runTurn(client, "hello", PermissionMode.DEFAULT, TaskMode.WORK, WORKSPACE)
+                .runTurn(client, "hello", PermissionMode.DEFAULT, WORKSPACE)
                 .collect { events += it }
 
             assertEquals(listOf("text", "done"), events.map { it.type })
@@ -209,7 +207,7 @@ class TurnManagerTest {
             val turn =
                 launch {
                     turns
-                        .runTurn(client, "go", PermissionMode.DEFAULT, TaskMode.WORK, WORKSPACE)
+                        .runTurn(client, "go", PermissionMode.DEFAULT, WORKSPACE)
                         .collect { event ->
                             seen += event
                             turns.cancel()
