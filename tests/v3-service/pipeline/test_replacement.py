@@ -32,7 +32,7 @@ def service(monkeypatch):
     FakeEngine.requests = []
     FakeEngine.code = FIXED_PY
     FakeEngine.delay = 0.0
-    FakeEngine.refuse_first = False
+    FakeEngine.refuse_number = None
     FakeEngine.reasoning = ""
     FakeEngine.hold = None
     servers = [ThreadingHTTPServer(("127.0.0.1", 0), handler)
