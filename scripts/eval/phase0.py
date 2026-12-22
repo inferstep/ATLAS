@@ -18,6 +18,7 @@ in this folder tells the rules of a run and the form of the records.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import fcntl
 import hashlib
@@ -89,13 +90,20 @@ def main(argv=None, docker=subprocess.run) -> int:
         return 2
     for arm in arms:
         arm.out.mkdir(mode=0o700, parents=True, exist_ok=True)
-    folders = [os.open(arm.out, os.O_RDONLY) for arm in arms]
-    engine = os.open(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT, 0o600)
-    try:
+    with contextlib.ExitStack() as files:
+        folders = [files.enter_context(open_file(arm.out, os.O_RDONLY)) for arm in arms]
+        engine = files.enter_context(open_file(engine_lock_file(args.engine_url), os.O_RDWR | os.O_CREAT))
         return run_all(tasks, arms, folders, engine, docker)
+
+
+@contextlib.contextmanager
+def open_file(path: Path, flags: int):
+    """Open a file or a folder for its lock. The close at the end of the command ends the lock."""
+    file = os.open(path, flags, 0o600)
+    try:
+        yield file
     finally:
-        for file in (*folders, engine):
-            os.close(file)  # this ends its lock
+        os.close(file)
 
 
 def arguments_of_arms(args) -> list:
