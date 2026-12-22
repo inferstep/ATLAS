@@ -1,10 +1,21 @@
 # ATLAS JetBrains Plugin
 
-A JetBrains IDE client for the [ATLAS](https://github.com/inferstep/ATLAS) endpoint. It shows the state of the endpoint in the status bar: ready, starting, or not reachable.
+A JetBrains IDE client for the [ATLAS](https://github.com/inferstep/ATLAS) endpoint. It shows the state of the endpoint in the status bar: ready, starting, or not reachable. It can also show the saved turns of the endpoint and send one test message.
 
 **Status: Stage 6 — hardening and release**, tracked in [issue #35](https://github.com/inferstep/ATLAS/issues/35), one pull request per stage.
 
 > **This build has no chat.** ATLAS 4.0 removed the 3.x agent loop, so a message ends at once with a notice. The chat comes back with the harness of ATLAS 4.0 ([#1180](https://github.com/inferstep/ATLAS/issues/1180)). If you use ATLAS 3.x, keep the plugin of 3.x.
+
+## Saved turns and test chat
+
+Two actions in the Tools menu show their result in the tab **Debug** of the ATLAS tool window. They run the installed `atlas` command, so [install ATLAS](https://github.com/inferstep/ATLAS#readme) on the same computer first.
+
+* **ATLAS: Show Saved Turns** shows the output of `atlas record`: the turns of the session that saved a turn last.
+* **ATLAS: Send Test Message** asks for one message and sends it with `atlas chat` to the endpoint address of the settings. It shows the message, each tool call, each tool result, the reply and the saved turn. The tools work in a temporary folder, not in your project.
+
+Set **Settings > Tools > ATLAS > Installation folder** to the absolute path of the folder where ATLAS is installed. In that folder, `atlas` finds the key and the saved turns of the installation. When the setting is empty, `atlas` runs in your home folder. When a command fails, the tab shows the reason.
+
+The actions do not work on native Windows, because `atlas chat` uses functions that Windows does not have.
 
 ## Compose and Jewel in the tool window
 
@@ -20,7 +31,11 @@ The build side names the modules too, because `bundledModule` attaches the jar o
 
 ## How it works
 
-The plugin asks the endpoint for its state with `GET /ready` (see `docs/reference/API.md`) and shows the answer in the status bar. It sends no other request. The layout mirrors `clients/extensions/vscode/`, which is the reference IDE client.
+The plugin asks the endpoint for its state with `GET /ready` (see `docs/reference/API.md`) and shows the answer in the status bar. It sends no other request itself.
+
+The saved turns and the test chat use no route from the plugin. The plugin starts `atlas record` and `atlas chat --json` and shows their output. It looks for `atlas` on `PATH` and then in `~/.local/bin`. It reads no file of the endpoint and holds no key: the `atlas` command does that work.
+
+The layout mirrors `clients/extensions/vscode/`, which is the reference IDE client.
 
 ## The protocol/client layer (Stage 2)
 
@@ -129,16 +144,18 @@ a manual `runPyCharm` smoke run is the check that would cover it
 
 ```
 src/main/kotlin/com/inferstep/atlas/ide/AtlasProjectService.kt      # one session, one connection, one status refresh signal
-src/main/kotlin/com/inferstep/atlas/settings/AtlasSettings.kt      # persisted URL, permission mode and poll interval
+src/main/kotlin/com/inferstep/atlas/ide/AtlasCommand.kt             # runs the installed `atlas` command
+src/main/kotlin/com/inferstep/atlas/settings/AtlasSettings.kt      # persisted URL, installation folder, permission mode and poll interval
 src/main/kotlin/com/inferstep/atlas/settings/AtlasConfigurable.kt  # Settings → Tools → ATLAS
 src/main/kotlin/com/inferstep/atlas/ui/AtlasStatusBarWidget.kt     # /ready polling and the click menu
 src/main/kotlin/com/inferstep/atlas/ui/AtlasNotifier.kt            # permission/error/workspace notifications
 src/main/kotlin/com/inferstep/atlas/ui/AtlasActions.kt             # commands registered in plugin.xml
+src/main/kotlin/com/inferstep/atlas/ui/AtlasDebugView.kt           # the saved turns and the test chat in the tab "Debug"
 ```
 
 **One session per project.** `AtlasProjectService` owns the `ChatSession` and the workspace view. The panel, the status bar and the actions all use that one session, so closing the tool window does not forget a conversation, and Cancel or New Conversation works from the Tools menu even when the panel is closed. A turn is launched on the service scope rather than the Compose scope, which is why closing the panel does not abort it.
 
-**Settings are the source of the connection.** `AtlasSettings` persists the endpoint URL, the permission mode and the status-bar poll interval in `atlas.xml`. A blank URL follows `ATLAS_PROXY_URL`. Applying settings publishes a message-bus event; each project service publishes the new connection, and the panel's header and the status bar observe it. The permission-mode chips in the panel write the same setting rather than a second, panel-local mode.
+**Settings are the source of the connection.** `AtlasSettings` persists the endpoint URL, the installation folder, the permission mode and the status-bar poll interval in `atlas.xml`. A blank URL follows `ATLAS_PROXY_URL`. Applying settings publishes a message-bus event; each project service publishes the new connection, and the panel's header and the status bar observe it. The permission-mode chips in the panel write the same setting rather than a second, panel-local mode.
 
 **The status bar polls `/ready`.** Only the status code counts, because the endpoint sends no body. 200 shows `ATLAS`. 503 shows `ATLAS · starting`: the endpoint runs, but its engine does not answer yet. Each other status, a time-out or no answer shows `ATLAS · offline`. The time limit is 10 seconds, because the endpoint itself waits up to 5 seconds for its engine before it answers 503. Polling pauses while a turn streams and refreshes when it ends; the interval is settable from 5 to 3600 seconds. **ATLAS: Refresh Status** polls at once. Clicking the item opens the common actions in a popup.
 
@@ -146,7 +163,7 @@ src/main/kotlin/com/inferstep/atlas/ui/AtlasActions.kt             # commands re
 
 **Notifications mirror the two things that can wait for the user.** A `permission_request` opens the inline card and a native notification with **View Diff** (when a prediction exists), **Allow Once**, **Allow for Session** (not for a deletion) and **Deny**; the first answer wins. A new error notice opens an error notification with **Open Chat** and **Settings**, and the workspace-mismatch notice opens a warning notification. The notifier observes `ChatSession.state`, not the panel, so a closed tool window does not silence a prompt.
 
-**Actions are the VS Code commands, with JetBrains names.** **ATLAS: Open Chat**, **New Conversation**, **Cancel Current Turn**, **Refresh Status** and **Settings** are in the Tools menu; Cancel, New Conversation and Settings are also tool-window title actions, and the status-bar menu carries the useful subset. Each delegates to `AtlasProjectService`, so it operates the same session the panel shows.
+**Actions are the VS Code commands, with JetBrains names.** **ATLAS: Open Chat**, **New Conversation**, **Cancel Current Turn**, **Refresh Status**, **Show Saved Turns**, **Send Test Message** and **Settings** are in the Tools menu; Cancel, New Conversation and Settings are also tool-window title actions, and the status-bar menu carries the useful subset. Each delegates to `AtlasProjectService`, so it operates the same session the panel shows.
 
 **The tool window draws its own icon.** `plugin.xml`'s `<toolWindow>` names `icons/toolwindow.svg`, a 13 x 13 mark — the size the platform draws a stripe button at — with a `_dark` file beside it that the platform selects by suffix, the same light/dark split as the 40 x 40 plugin icons. `AtlasToolWindowIconTest` holds the descriptor entry, both files at 13 x 13 with the mark's four steps, stem and dot, and the pair's shared geometry, so an edit to one theme cannot leave the other drawing a different mark. `scripts/check-distribution.sh` audits only the two `META-INF` plugin icons, so this test is what stands between a renamed file and the platform's default square.
 
@@ -277,9 +294,11 @@ the UI half ([Smoke-test status](#smoke-test-status)).
 | `EditPreviewTest` | the tools that name a path, then one table per tool: write_file, edit_file (exact, approximate, replace_all as a boolean, literal `$`), the python and html structural_edit splices, insert_after and replace_lines, and every case that is not previewable |
 | `WorkspaceMismatchTest` | the paths a file op touches, the verdict for each kind of write/edit/delete/move, and the detector as one table of short sessions: FIFO pairing, the one-shot warning, silence on a failed or inconclusive op, and the failed result that answers a denial |
 | `WorkspaceTest` | reads and stats inside the root, an absolute path or a `..` escape refused, and a missing or empty root reading nothing |
-| `AtlasSettingsTest` | the URL precedence, the stored permission-mode wire names, and the poll-interval bounds |
-| `AtlasConfigurableTest` | the settings page builds against the real application service |
+| `AtlasSettingsTest` | the URL precedence, the trimmed installation folder, the stored permission-mode wire names, and the poll-interval bounds |
+| `AtlasConfigurableTest` | the settings page builds against the real application service, and Apply keeps the installation folder |
 | `AtlasProjectServiceTest` | one service and one session per project, and a permission-mode write reaching both the setting and the session |
+| `AtlasCommandTest` | where the `atlas` command comes from, the folder, arguments, input and output of a run, the time limit, and the text for each failure |
+| `AtlasDebugViewTest` | the text of the tab "Debug" for the saved turns and the test chat, an action that does not block the UI thread, and a closed project that ends its command |
 | `AtlasWorkspaceRefreshTest` | a file written outside the IDE is found in the VFS after `refreshWorkspacePath` |
 | `AtlasToolWindowFactoryTest` | the Compose panel mounts in a registered tool window, recreation keeps the project session, every action is registered, and the descriptor keeps the Compose module and the Stage 5 extensions |
 | `AtlasToolWindowIconTest` | the descriptor gives the tool window an icon, both theme files are 13 x 13 with the mark's six shapes, and the pair differ only in fill |
@@ -382,7 +401,7 @@ outside the lock entirely, so a verifier run resolves those from the platform's 
 
 Each `runIde`-family task launches a sandboxed IDE with the built plugin, so the tool window can be checked in that product by hand. These are manual runs, not tests, and none of them is wired into CI.
 
-The on-screen behaviour is unverified: the panel, its streaming, its prompt cards, its Cancel button, the diff window, the settings page, the status bar and the notification actions are covered by the platform, JVM and descriptor tests above and by nothing else. A `runPyCharm` session against a live endpoint, with settings opened, an edit allowed from the notification and its diff opened, is the check that would close that gap. Four-way **binary** compatibility is checked by Plugin Verifier. Treat the UI as unverified until each run task has been smoke-tested.
+The on-screen behaviour is unverified: the panel, its streaming, its prompt cards, its Cancel button, the diff window, the settings page, the status bar, the debug view with its two actions and the notification actions are covered by the platform, JVM and descriptor tests above and by nothing else. A `runPyCharm` session against a live endpoint, with settings opened, an edit allowed from the notification and its diff opened, is the check that would close that gap. Four-way **binary** compatibility is checked by Plugin Verifier. Treat the UI as unverified until each run task has been smoke-tested.
 
 ## Kotlin style
 
@@ -397,10 +416,10 @@ build.gradle.kts        # plugin module: IPGP, bundled Compose/Jewel, Ktor, Kotl
 settings.gradle.kts     # root project
 src/main/kotlin/        # Compose chat panel, the protocol layer, the endpoint client, the session layer,
                         # the diff prediction and workspace checks, the project service,
-                        # the settings, the status bar, notifications and actions
+                        # the settings, the status bar, notifications, actions and the debug view
 src/main/resources/     # META-INF/plugin.xml, the light/dark plugin icons and the tool window's pair
 src/test/kotlin/        # tool-window and icon tests, protocol/client suite, session and workspace suites,
-                        # mock proxy
+                        # the atlas command and debug view tests, mock proxy
 src/test/resources/     # the recorded real proxy turn
 scripts/                # the release ZIP audit
 .editorconfig           # ktlint rules (single source)

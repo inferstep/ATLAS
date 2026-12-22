@@ -16,12 +16,14 @@ class AtlasConfigurable : Configurable {
     private val settings = AtlasSettings.getInstance()
 
     private val urlField = JBTextField()
+    private val folderField = JBTextField()
     private val modeBox = ComboBox(PermissionMode.entries.toTypedArray())
     private val pollSpinner =
         JBIntSpinner(DEFAULT_STATUS_POLL_SECONDS, MIN_STATUS_POLL_SECONDS, MAX_STATUS_POLL_SECONDS)
     private var panel: JPanel? = null
 
     private var initialUrl = ""
+    private var initialFolder = ""
     private var initialMode = PermissionMode.DEFAULT
     private var initialPoll = DEFAULT_STATUS_POLL_SECONDS
 
@@ -50,6 +52,9 @@ class AtlasConfigurable : Configurable {
             FormBuilder
                 .createFormBuilder()
                 .addLabeledComponent("Endpoint URL:", urlField)
+                .addLabeledComponent("Installation folder:", folderField)
+                .addTooltip("Show Saved Turns and Send Test Message run atlas in this folder.")
+                .addTooltip("When it is empty, they run atlas in your home folder.")
                 .addLabeledComponent("Permission mode:", modeBox)
                 .addLabeledComponent("Status bar poll interval (seconds):", pollSpinner)
                 .addComponentFillVertically(JPanel(), 0)
@@ -64,12 +69,14 @@ class AtlasConfigurable : Configurable {
             return false
         }
         return urlField.text.trim() != initialUrl ||
+            folderField.text.trim() != initialFolder ||
             modeBox.selectedItem != initialMode ||
             pollSpinner.number != initialPoll
     }
 
     override fun apply() {
         settings.proxyUrl = urlField.text
+        settings.installationFolder = folderField.text
         settings.permissionMode = modeBox.selectedItem as PermissionMode
         settings.statusBarPollIntervalSec = pollSpinner.number
 
@@ -79,9 +86,11 @@ class AtlasConfigurable : Configurable {
 
     override fun reset() {
         initialUrl = settings.resolvedProxyUrl()
+        initialFolder = settings.installationFolder
         initialMode = settings.permissionMode
         initialPoll = settings.statusBarPollIntervalSec
         urlField.text = initialUrl
+        folderField.text = initialFolder
         modeBox.selectedItem = initialMode
         pollSpinner.number = initialPoll
     }

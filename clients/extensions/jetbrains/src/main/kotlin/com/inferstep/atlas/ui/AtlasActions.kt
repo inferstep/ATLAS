@@ -48,6 +48,20 @@ class RefreshStatusAction : DumbAwareAction() {
     }
 }
 
+class ShowSavedTurnsAction : DumbAwareAction() {
+    override fun actionPerformed(event: AnActionEvent) {
+        val project = event.project ?: return
+        AtlasProjectService.getInstance(project).showSavedTurns()
+    }
+}
+
+class SendTestMessageAction : DumbAwareAction() {
+    override fun actionPerformed(event: AnActionEvent) {
+        val project = event.project ?: return
+        AtlasProjectService.getInstance(project).sendTestMessage()
+    }
+}
+
 class OpenAtlasSettingsAction : DumbAwareAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return

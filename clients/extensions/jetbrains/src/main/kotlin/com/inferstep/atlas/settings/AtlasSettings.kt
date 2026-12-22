@@ -47,6 +47,7 @@ class AtlasSettings : PersistentStateComponent<AtlasSettings.State> {
     /** The serialized shape. */
     class State {
         var proxyUrl: String = ""
+        var installationFolder: String = ""
         var permissionMode: String = PermissionMode.DEFAULT.wireName()
         var statusBarPollIntervalSec: Int = DEFAULT_STATUS_POLL_SECONDS
     }
@@ -72,6 +73,13 @@ class AtlasSettings : PersistentStateComponent<AtlasSettings.State> {
         get() = state.proxyUrl
         set(value) {
             state.proxyUrl = value.trim()
+        }
+
+    /** The folder where ATLAS is installed. When it is empty, `atlas` runs in the home folder. */
+    var installationFolder: String
+        get() = state.installationFolder
+        set(value) {
+            state.installationFolder = value.trim()
         }
 
     var permissionMode: PermissionMode

@@ -36,7 +36,7 @@ class AtlasToolWindowFactory :
                 atlasChatPanel(service)
             }
         }
-        val content = ContentFactory.getInstance().createContent(panel, "", false)
+        val content = ContentFactory.getInstance().createContent(panel, "Chat", false)
         toolWindow.contentManager.addContent(content)
     }
 }

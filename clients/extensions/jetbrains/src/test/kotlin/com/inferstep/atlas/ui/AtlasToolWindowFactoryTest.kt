@@ -29,6 +29,7 @@ class AtlasToolWindowFactoryTest : BasePlatformTestCase() {
 
         val contents = toolWindow.contentManager.contents
         assertEquals("ATLAS tool window must have one content tab", 1, contents.size)
+        assertEquals("Chat", contents.single().displayName)
         assertNotNull(
             "ATLAS tool window must mount a ComposePanel",
             findComposePanel(contents.single().component),
@@ -125,6 +126,8 @@ class AtlasToolWindowFactoryTest : BasePlatformTestCase() {
                 "Atlas.NewConversationAction",
                 "Atlas.CancelTurnAction",
                 "Atlas.RefreshStatusAction",
+                "Atlas.ShowSavedTurnsAction",
+                "Atlas.SendTestMessageAction",
                 "Atlas.OpenAtlasSettingsAction",
             )
 

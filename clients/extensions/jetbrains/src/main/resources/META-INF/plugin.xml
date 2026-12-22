@@ -6,9 +6,11 @@
     <description><![CDATA[
         Shows the state of your ATLAS endpoint in the status bar of your
         JetBrains IDE: ready, starting, or not reachable. The address of the
-        endpoint is a setting of the plugin. This build has no chat: a message
-        in the ATLAS tool window ends at once with a notice. The chat comes
-        back with the harness of ATLAS 4.0.
+        endpoint is a setting of the plugin. Two actions in the Tools menu show
+        the saved turns of the endpoint and send one test message. They need an
+        installed ATLAS on the same computer. This build has no chat: a message
+        in the Chat tab of the ATLAS tool window ends at once with a notice.
+        The chat comes back with the harness of ATLAS 4.0.
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
@@ -84,6 +86,20 @@
                 class="com.inferstep.atlas.ui.RefreshStatusAction"
                 text="ATLAS: Refresh Status"
                 description="Ask the endpoint for its state again">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <action id="Atlas.ShowSavedTurnsAction"
+                class="com.inferstep.atlas.ui.ShowSavedTurnsAction"
+                text="ATLAS: Show Saved Turns"
+                description="Show the turns that the ATLAS endpoint saved">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+
+        <action id="Atlas.SendTestMessageAction"
+                class="com.inferstep.atlas.ui.SendTestMessageAction"
+                text="ATLAS: Send Test Message"
+                description="Send one test message to the ATLAS endpoint and show the saved turn">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
 
