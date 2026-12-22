@@ -13,7 +13,7 @@ import http.client
 import urllib.request
 import urllib.error
 import urllib.parse
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple
 
 from stages.llm_client import CALL_ATTEMPTS, chatml_to_messages
 

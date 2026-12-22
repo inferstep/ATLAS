@@ -21,15 +21,16 @@ from typing import Dict
 # ---------------------------------------------------------------------------
 # Budget tier definitions
 # ---------------------------------------------------------------------------
+WAIT_TEXT = "\n\nWait,"
+
 # A thinking text with fewer tokens than wait_threshold gets the wait_text and
 # one more call. A threshold of 0 means no more call.
-
 BUDGET_TIERS: Dict[str, Dict] = {
     "nothink": {"max_thinking": 0, "wait_threshold": 0, "wait_text": ""},
     "light": {"max_thinking": 1024, "wait_threshold": 0, "wait_text": ""},
-    "standard": {"max_thinking": 2048, "wait_threshold": 512, "wait_text": "\n\nWait,"},
-    "hard": {"max_thinking": 4096, "wait_threshold": 1024, "wait_text": "\n\nWait,"},
-    "extreme": {"max_thinking": 8192, "wait_threshold": 2048, "wait_text": "\n\nWait,"},
+    "standard": {"max_thinking": 2048, "wait_threshold": 512, "wait_text": WAIT_TEXT},
+    "hard": {"max_thinking": 4096, "wait_threshold": 1024, "wait_text": WAIT_TEXT},
+    "extreme": {"max_thinking": 8192, "wait_threshold": 2048, "wait_text": WAIT_TEXT},
 }
 
 # System prompts per tier category. Thinking is controlled model-agnostically
