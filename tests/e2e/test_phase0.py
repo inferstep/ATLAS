@@ -1244,6 +1244,37 @@ def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize("request_id", ["chatcmpl-SKY", ""])
+def test_the_record_keeps_the_request_id_of_the_reply_when_there_is_one(tmp_path, request_id):
+    upstream_reply = json.dumps({"choices": [{"message": {"content": "Done."}, "finish_reason": "stop"}],
+                                 "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}})
+
+    class Upstream(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            if request_id:
+                self.send_header("X-Request-ID", request_id)
+            self.end_headers()
+            self.wfile.write(upstream_reply.encode())
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    relay, sock = serve_relay(tmp_path, f"http://127.0.0.1:{upstream.server_port}")
+
+    status, client_reply = post(sock, "/v1/chat/completions", {"messages": [], "tools": [{"type": "function"}]})
+
+    assert (status, client_reply) == (200, upstream_reply)
+    [record] = relay.records
+    assert record.get("request_id") == (request_id or None)
+    assert ("request_id" in record) == bool(request_id)
+    assert relay.stop == ""
+
+
 def test_each_task_runs_with_its_own_limits_and_its_row_shows_them(tmp_path):
     make_suite(tmp_path / "suite", {"t01": {"task.json": toy_task("t01", limit_calls=1, limit_tokens=500)},
                                     "t02": {"task.json": toy_task("t02", limit_calls=5, limit_tokens=150)}})
