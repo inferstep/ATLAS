@@ -59,7 +59,7 @@ func run(input io.Reader, output io.Writer, address, key string) {
 	reason, err := h.start(ctx, json.NewDecoder(input))
 	switch {
 	case ctx.Err() != nil:
-		h.done("stopped", "The input closed.")
+		h.done("stopped", "The input closed, or an answer line was not valid.")
 	case err != nil:
 		h.emit("error", map[string]any{"error": h.endpoint.withoutKey(err.Error())})
 		h.done("failed", "")
@@ -155,7 +155,7 @@ func (h *harness) runCall(ctx context.Context, call *toolCall, turn int) string 
 		err = h.askUser(ctx, name, args)
 	}
 	if ctx.Err() != nil {
-		return "" // The input closed, so no tool runs any more.
+		return "" // The task stopped, so no tool runs any more.
 	}
 	var result toolResult
 	if err == nil {
