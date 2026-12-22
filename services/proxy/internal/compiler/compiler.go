@@ -1,9 +1,10 @@
 // Package compiler makes the packet of the compiled prompt: the text that replaces the part of a session before the
 // newest steps. It makes text from the ledger only. It calls no model, opens no file and writes no log line.
-// docs/reports/4.0/compiled-prompt.md has the rules.
+// docs/reports/4.0/compiled-prompt.md and session-scope.md have the rules.
 package compiler
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,6 +25,8 @@ type Packet struct {
 	Carried     []string // The user messages that the session store carried over a compaction, the oldest first.
 	Checkpoints []string // The rows before the kept part that hold a summary of the client.
 	KeptFrom    int      // The index of the first message that follows the packet in full.
+	// SessionScope adds the session rules and the task cards.
+	SessionScope bool
 }
 
 // Copies gives the files with a copy that the packet can show. The file with the newest action is the last.
@@ -42,6 +45,9 @@ func (p Packet) Text(copies int) string {
 
 	earlier, current := p.userMessages()
 	parts := []string{introduction}
+	if rules := p.SessionRules(); len(rules) > 0 {
+		parts = append(parts, rulesTitle, strings.Join(rules, ""))
+	}
 	if len(earlier)+len(p.Checkpoints) > 0 {
 		parts = append(parts, "# Earlier messages, the oldest first\n")
 		parts = append(parts, earlier...)
@@ -68,6 +74,7 @@ func (p Packet) userMessages() (earlier []string, current string) {
 	for _, text := range p.Carried {
 		earlier = append(earlier, typed+block(text))
 	}
+	cards, _ := p.TaskCards()
 	messages := p.Ledger.UserMessages
 	if len(messages) == 0 && len(earlier) > 0 {
 		// After a compaction with no new user message, the task of the newest carried message goes on.
@@ -84,6 +91,9 @@ func (p Packet) userMessages() (earlier []string, current string) {
 			current = typed + block(message.Text)
 		default:
 			earlier = append(earlier, typed+block(message.Text))
+			if p.SessionScope {
+				earlier = append(earlier, cmp.Or(cards[message.Task], "The card of the work for that message is left out for its size.\n"))
+			}
 		}
 	}
 	return earlier, current
@@ -147,11 +157,7 @@ func (p Packet) commandRows() []string {
 		if !p.currentTask(command.Place) || slices.ContainsFunc(p.Ledger.Commands[i+1:], sameText) {
 			continue
 		}
-		result := "the client shows no exit line"
-		if command.ExitLine != "" {
-			result = command.ExitLine
-		}
-		rows = append(rows, fmt.Sprintf("- %s: %s%s\n", commandText(command.Text), result, laterWrite(command.WriteAfter)))
+		rows = append(rows, fmt.Sprintf("- %s: %s%s\n", commandText(command.Text), exitText(command), laterWrite(command.WriteAfter)))
 	}
 	return rows
 }
@@ -190,6 +196,10 @@ func (p Packet) obligationRows() []string {
 		rows = append(rows, fmt.Sprintf("- %s: %s\n", subject, obligation.Status))
 	}
 	return rows
+}
+
+func exitText(command ledger.Command) string {
+	return cmp.Or(command.ExitLine, "the client shows no exit line")
 }
 
 func laterWrite(after bool) string {

@@ -75,6 +75,16 @@ func checkSwitchActs(t *testing.T, name string, off, on []sentRequest) {
 		if slices.ContainsFunc(off, hasPacket) || !slices.ContainsFunc(on, hasPacket) {
 			t.Error("the model must get a packet with CompiledPrompt on, and no packet with CompiledPrompt off")
 		}
+	case "SessionScope":
+		hasCard := func(request sentRequest) bool {
+			return strings.Contains(request.body, "The work for that message, as the messages")
+		}
+		hasRule := func(request sentRequest) bool {
+			return strings.Contains(request.body, `a newer message can change it.\n\n`+"```"+`\nNever change numbers.txt\n`)
+		}
+		if slices.ContainsFunc(off, hasCard) || slices.ContainsFunc(off, hasRule) || !slices.ContainsFunc(on, hasCard) || !slices.ContainsFunc(on, hasRule) {
+			t.Error("the packet must have a task card and a session rule with SessionScope on, and neither with SessionScope off")
+		}
 	}
 	if slices.Equal(off, on) {
 		t.Errorf("no case shows the switch %s: the model and the V3 service get the same requests in both positions. "+
@@ -131,6 +141,9 @@ func replayWithSwitch(t *testing.T, name string, on bool, product candidates, ca
 	handler.Logger = slog.New(slog.DiscardHandler)
 	handler.Sessions = session.NewStore(session.Options{DataDir: t.TempDir(), Compaction: profiles.Compaction})
 	reflect.ValueOf(&handler).Elem().FieldByName(name).SetBool(on)
+	if name == "SessionScope" {
+		handler.CompiledPrompt = true // SessionScope changes only the packet of CompiledPrompt.
+	}
 	mux := http.NewServeMux()
 	handler.Register(mux)
 	server := httptest.NewServer(mux)
@@ -214,7 +227,10 @@ func mechanismCases(t *testing.T) []matrixCase {
 	if err := json.Unmarshal(longTask, &request); err != nil {
 		t.Fatal(err)
 	}
-	start := request["messages"].([]any)[:2] // The system message and the task.
+	messages := request["messages"].([]any)
+	start := slices.Clone(messages[:2]) // The system message and the task.
+	messages[1] = map[string]string{"role": "user", "content": "Write total.py. Never change numbers.txt."}
+	taskWithRule := encode(t, request)
 	request["messages"] = start
 	newTask := encode(t, request)
 	request["messages"] = append(slices.Clone(start),
@@ -258,6 +274,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 		Name: "edit", Arguments: `{"path":"notes.md","oldString":"Two lines.","newString":"No line."}`}}
 	return []matrixCase{
 		{"old tool results", longTask, answer},
+		{"earlier task with a rule", taskWithRule, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},

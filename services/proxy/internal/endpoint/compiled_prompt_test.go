@@ -437,7 +437,7 @@ func TestCompiledPromptLogHoldsOnlyNumbers(t *testing.T) {
 
 	postChatFrom(t, server, "Bearer client", recordedUserAgent, marshal(t, agentRequest(steps...)))
 
-	want := regexp.MustCompile(`msg="chat request" request_id=\S+ stage=compiled_prompt duration_ms=\d+ outcome=sent sent=[1-9]\d+ copies=6 copies_left_out=0\n`)
+	want := regexp.MustCompile(`msg="chat request" request_id=\S+ stage=compiled_prompt duration_ms=\d+ outcome=sent sent=[1-9]\d+ copies=6 copies_left_out=0 cards=0 cards_left_out=0 rules=0 scope_left_out=false\n`)
 	if !want.MatchString(log.String()) {
 		t.Errorf("the log does not hold the line of the packet:\n%s", log.String())
 	}
