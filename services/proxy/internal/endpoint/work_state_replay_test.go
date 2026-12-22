@@ -51,7 +51,11 @@ func TestWorkStateReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer blocks.Close()
+	defer func() {
+		if err := blocks.Close(); err != nil {
+			t.Errorf("the file of the blocks is not complete: %v", err)
+		}
+	}()
 	replay := &workStateReplay{server: http.NewServeMux(), blocks: blocks}
 	replay.handler = ChatCompletions{
 		ClientKey: func() string { return "client" }, EngineURL: engineURL, Transport: transportFunc(replay.engine),
