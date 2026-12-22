@@ -28,11 +28,11 @@ The endpoint reads these settings from the environment:
 | ATLAS_PROXY_PORT | 8090 | The listen port |
 | ATLAS_PARALLEL_SLOTS | 1 | The slot count of the engine. With 2 or more, each session keeps one slot for its agent turns, and a new session takes the least recently used slot. A title request also uses the least recently used slot. Thus as many sessions as slots can ask at the same time. One more session takes the slot of another session, which then processes its complete prompt again ([rule and measurement](../../docs/reports/4.0/session-slots.md)). Docker Compose gives the endpoint the same value as the engine. |
 | ATLAS_CANDIDATES | false | The switch of the V3 candidates: `true` or `false` |
-| ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. It does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
-| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads it only when the switch is on. |
+| ATLAS_EVIDENCE_CHAIN | false | A research setting, not for daily use: `true` or `false`. With `true`, the endpoint adds a short [work state block](../../docs/reports/4.0/evidence-chain.md#the-work-state-block) to the last message of a request after a file change. After a failed test at the client, it also sends the next change of a code file to the V3 service for a [repair](../../docs/reports/4.0/evidence-chain.md#the-repair): at most two repairs for each request, and no new candidates. When V3 fails, the client gets the reply of the model. It does not work together with `ATLAS_CANDIDATES=true`: the endpoint then does not start. Its gain is not measured. |
+| ATLAS_V3_URL | http://localhost:8070 | The V3 service. The endpoint reads this setting and the three counts below only when `ATLAS_CANDIDATES` or `ATLAS_EVIDENCE_CHAIN` is on. A wrong value then stops the start. |
 | ATLAS_V3_MODEL_CALLS | 40 | The largest number of model calls of V3 for one chat request: 0 or more |
 | ATLAS_V3_CANDIDATES | 6 | The largest number of candidates of one V3 request: 1 or more |
-| ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more |
+| ATLAS_V3_REPAIRS | 2 | The largest number of repairs of one V3 request: 0 or more. With `ATLAS_EVIDENCE_CHAIN=true`, it is at most 2 for each chat request. |
 
 With `ATLAS_CANDIDATES=true`, the endpoint sends each code file that the model writes or edits to the V3 service.
 This step needs a client version that a client profile recognizes by the `User-Agent` header (`user_agent` in `profiles/clients`).

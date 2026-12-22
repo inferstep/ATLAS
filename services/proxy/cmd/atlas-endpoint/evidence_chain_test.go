@@ -32,6 +32,10 @@ func TestTheEndpointDoesNotStartWithAWrongEvidenceChainSetting(t *testing.T) {
 	}{
 		{[]string{"ATLAS_EVIDENCE_CHAIN=maybe"}, "ATLAS_EVIDENCE_CHAIN must be true or false"},
 		{[]string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_CANDIDATES=true"}, "ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true"},
+		{[]string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_URL=localhost:8070"}, "ATLAS_V3_URL must be an http or https address"},
+		{[]string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_MODEL_CALLS=-1"}, "ATLAS_V3_MODEL_CALLS must be a whole number, 0 or more"},
+		{[]string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_CANDIDATES=0"}, "ATLAS_V3_CANDIDATES must be a whole number, 1 or more"},
+		{[]string{"ATLAS_EVIDENCE_CHAIN=true", "ATLAS_V3_REPAIRS=two"}, "ATLAS_V3_REPAIRS must be a whole number, 0 or more"},
 	} {
 		cmd := exec.Command(binary)
 		cmd.Env = append(os.Environ(), "HOME="+dir, "ATLAS_SERVICE_TOKEN_FILE="+filepath.Join(dir, "absent-token"),

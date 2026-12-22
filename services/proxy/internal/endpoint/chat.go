@@ -46,8 +46,9 @@ type ChatCompletions struct {
 	Masking bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
-	// EvidenceChain adds the work state block to the last message of an agent turn (#1769). It needs Masking, which counts
-	// the tokens of the request. A research switch, off by default.
+	// EvidenceChain adds the work state block to the last message of an agent turn, and it sends a code change after a
+	// failed check to the V3 service for a repair (#1769). The block needs Masking, which counts the tokens of the request.
+	// The repair needs FormChecks, V3URL and V3Limits. A research switch, off by default.
 	EvidenceChain     bool
 	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
 	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.

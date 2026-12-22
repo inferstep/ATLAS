@@ -2,6 +2,7 @@ package verifier
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestReadWorkFacts(t *testing.T) {
 			call("r", "shell", "command", "PYTHONPATH=. pytest"),
 			result("r", "    def test_area():\nE   assert 3 == 4\nE   AssertionError\n1 failed\n\nExit code: 1"),
 		}, WorkFacts{ChangedFiles: []string{"shapes.py"}, ShellCommands: 1, Tests: 1,
-			LastTest: &TestRun{ExitLine: "Exit code: 1", ErrorLine: "E   assert 3 == 4", Collected: true}}},
+			LastTest: &TestRun{ExitLine: "Exit code: 1", ErrorLine: "E   assert 3 == 4", Collected: true}, FailedChecks: []int{4}}},
 		{"a test with no exit line", []openai.Message{
 			user("Fix the area."),
 			call("e", "edit", "path", "shapes.py"), result("e", applied),
@@ -54,7 +55,7 @@ func TestReadWorkFacts(t *testing.T) {
 			call("e2", "edit", "path", "shapes.py"), result("e2", applied),
 			call("l", "shell", "command", "ls"), result("l", "shapes.py"),
 		}, WorkFacts{ChangedFiles: []string{"shapes.py"}, ShellCommands: 1,
-			LastTest: &TestRun{ExitLine: "Exit code: 1", ErrorLine: "ValueError: no radius", Collected: true}}},
+			LastTest: &TestRun{ExitLine: "Exit code: 1", ErrorLine: "ValueError: no radius", Collected: true}, FailedChecks: []int{4}}},
 		{"a new typed message starts the state again", []openai.Message{
 			user("Fix the area."),
 			call("e", "edit", "path", "shapes.py"), result("e", applied),
@@ -77,6 +78,44 @@ func TestReadWorkFacts(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, test.want) {
 				t.Errorf("got %+v with test %+v, want %+v with test %+v", got, got.LastTest, test.want, test.want.LastTest)
+			}
+		})
+	}
+}
+
+// Only the first row has a failed check. Each other row breaks one condition of docs/reports/4.0/evidence-chain.md.
+func TestTheConditionsOfAFailedCheckOfTheEvidenceChain(t *testing.T) {
+	change := []openai.Message{call("e", "edit", "path", "shapes.py"), result("e", "Edit applied successfully.")}
+	test := func(command, text string) []openai.Message {
+		return []openai.Message{call("r", "shell", "command", command), result("r", text)}
+	}
+	const failed = "E   assert 3 == 4\n1 failed\n\nExit code: 1"
+	task := []openai.Message{user("Fix the area.")}
+	for _, row := range []struct {
+		name  string
+		turns [][]openai.Message
+		want  []int
+	}{
+		{"a failed test after a change", [][]openai.Message{task, change, test("pytest", failed)}, []int{4}},
+		{"no change before the test", [][]openai.Message{task, test("pytest", failed), change}, nil},
+		{"a change that the client refused", [][]openai.Message{task,
+			{call("e", "edit", "path", "shapes.py"), result("e", `{"error":{"message":"missing"}}`)}, test("pytest", failed)}, nil},
+		{"an exit line of 0", [][]openai.Message{task, change, test("pytest", "1 failed\n\nExit code: 0")}, nil},
+		{"no exit line", [][]openai.Message{task, change, test("pytest", "E   assert 3 == 4\n1 failed")}, nil},
+		{"a hidden status", [][]openai.Message{task, change, test("pytest; false", failed)}, nil},
+		{"no collected test", [][]openai.Message{task, change, test("pytest", "collected 0 items\n\nExit code: 5")}, nil},
+		{"a stop in the collection", [][]openai.Message{task, change, test("pytest",
+			"ERROR collecting test_shapes.py\nE   ModuleNotFoundError: No module named 'shapes'\n\nExit code: 2")}, nil},
+		{"a test file that stops at its imports", [][]openai.Message{task, change, test("python3 tests/test_shapes.py",
+			"Traceback (most recent call last):\nModuleNotFoundError: No module named 'shapes'\n\nExit code: 1")}, nil},
+		{"a command that is no test", [][]openai.Message{task, change, test("ls missing", "No such file\n\nExit code: 2")}, nil},
+		{"a failure of an earlier turn", [][]openai.Message{task, change, test("pytest", failed), {user("Now add a circle.")}, change}, nil},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			facts := ReadWorkFacts(slices.Concat(row.turns...), openCode)
+
+			if !slices.Equal(facts.FailedChecks, row.want) {
+				t.Errorf("got the failed checks %v, want %v", facts.FailedChecks, row.want)
 			}
 		})
 	}
