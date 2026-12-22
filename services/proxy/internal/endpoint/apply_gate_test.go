@@ -37,7 +37,13 @@ func sameReply(got, want openai.AssistantReply) bool {
 // applyRoute gives the route with the apply gate on. The model gives the next reply for each request.
 func applyRoute(t *testing.T, store *session.Store, stream bool, replies ...openai.AssistantReply) *formExchange {
 	t.Helper()
-	return switchedRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true, Sessions: store}, func(n int, _ *http.Request) (*http.Response, error) {
+	return repliesRoute(t, ChatCompletions{FormChecks: true, ApplyGate: true, Sessions: store}, stream, replies...)
+}
+
+// repliesRoute gives the route with the given switches. The model gives the next reply for each request.
+func repliesRoute(t *testing.T, h ChatCompletions, stream bool, replies ...openai.AssistantReply) *formExchange {
+	t.Helper()
+	return switchedRoute(t, h, func(n int, _ *http.Request) (*http.Response, error) {
 		if n > len(replies) {
 			t.Fatalf("the model got request %d, want at most %d", n, len(replies))
 		}
@@ -63,7 +69,7 @@ func TestApplyGateGivesTheClientTheRepairedEdit(t *testing.T) {
 		if len(x.generations) != 2 || !strings.Contains(string(x.generations[1]), `Call 1, check apply, field \"/oldString\": the old text is not in the file.`) {
 			t.Errorf("%d model requests, want 2, and the second one must tell the call and the cause", len(x.generations))
 		}
-		if decisions := applyDecisions(savedOpenRequest(t, dataDir)); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "pass c2"}) {
+		if decisions := checkDecisions(savedOpenRequest(t, dataDir), "apply"); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "pass c2"}) {
 			t.Errorf("the session record has the apply decisions %q", decisions)
 		}
 		for _, private := range []string{"total.py", "append(", "Write total"} {
@@ -74,11 +80,11 @@ func TestApplyGateGivesTheClientTheRepairedEdit(t *testing.T) {
 	})
 }
 
-// applyDecisions gives the gate decisions and the repair of the kind apply in a session record, each with its candidate.
-func applyDecisions(saved session.SavedRequest) []string {
+// checkDecisions gives the gate decisions and the repair of one check in a session record, each with its candidate.
+func checkDecisions(saved session.SavedRequest, check string) []string {
 	var decisions []string
 	for _, event := range saved.Events {
-		if event.Payload["gate"] != "apply" {
+		if event.Payload["gate"] != check {
 			continue
 		}
 		decision, ok := event.Payload["decision"].(string)
@@ -134,7 +140,7 @@ func TestApplyGateKeepsTheReplyWhenTheRepairIsNotGood(t *testing.T) {
 				if len(x.generations) != 2 {
 					t.Errorf("%d model requests, want 2", len(x.generations))
 				}
-				if decisions := applyDecisions(savedOpenRequest(t, dataDir)); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "reject c2"}) {
+				if decisions := checkDecisions(savedOpenRequest(t, dataDir), "apply"); !reflect.DeepEqual(decisions, []string{"repair c1", "attempt c2", "reject c2"}) {
 					t.Errorf("the session record has the apply decisions %q", decisions)
 				}
 			})

@@ -89,6 +89,12 @@ When the client cannot apply an edit, the endpoint asks the model one time to co
 When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
 The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
 
+The switch `SyntaxCheck` is off, and it has no environment variable. With it on, the endpoint sends each code file that a reply writes to the V3 service, which parses it and runs no code.
+When a file does not parse, the endpoint asks the model one time to correct the text of that file. `ApplyGate` and `SyntaxCheck` share this one repair.
+When the repair fails, the client gets the reply unchanged. A file that V3 does not parse is not checked, and that changes nothing.
+The switch needs `FormChecks` and the V3 address (`V3URL`). `cmd/atlas-endpoint/main.go` gives that address only with the candidate step on
+([rule and harm replay](../../docs/reports/4.0/apply-gate.md#the-parse-check-of-a-written-file)).
+
 The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
 The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.

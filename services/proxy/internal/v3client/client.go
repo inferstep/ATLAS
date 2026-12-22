@@ -1,6 +1,6 @@
 // Package v3client is the proxy's client for the V3 Python service: the
-// /v3/generate and /v3/plan event streams. It reads no setting: the caller
-// passes the request id.
+// /v3/generate and /v3/plan event streams, and the parse check. It reads no
+// setting: the caller passes the request id.
 package v3client
 
 import (
@@ -8,7 +8,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -93,12 +95,9 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 		reqCtx = context.Background()
 	}
 
-	httpReq, err := newV3GenerateRequest(reqCtx, endpoint, requestID, req)
+	httpReq, err := c.newRequest(reqCtx, endpoint, requestID, req)
 	if err != nil {
 		return nil, err
-	}
-	if c.Token != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 
 	// Abort is user-driven via the bound request context.
@@ -141,9 +140,8 @@ func (c Client) GenerateStreaming(reqCtx context.Context, v3URL, requestID strin
 	return result, nil
 }
 
-// newV3GenerateRequest builds the POST of req to the V3 service.
-func newV3GenerateRequest(reqCtx context.Context, endpoint, requestID string,
-	req wire.V3GenerateRequest) (*http.Request, error) {
+// newRequest builds the POST of req to the V3 service, with the token of the client.
+func (c Client) newRequest(reqCtx context.Context, endpoint, requestID string, req any) (*http.Request, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal V3 request: %w", err)
@@ -160,6 +158,9 @@ func newV3GenerateRequest(reqCtx context.Context, endpoint, requestID string,
 	// as unique or as cancellation authority. It never reaches the model.
 	if requestID != "" {
 		httpReq.Header.Set(wire.RequestIDHeader, requestID)
+	}
+	if c.Token != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	return httpReq, nil
 }
@@ -332,4 +333,46 @@ func decodePlanResult(dataLine string, plan *wire.Plan) *wire.Plan {
 		}
 	}
 	return plan
+}
+
+// The results of a parse check.
+const (
+	ParsePassed     = "passed"
+	ParseFailed     = "failed"
+	ParseNotChecked = "not_checked" // V3 has no parser for the language of the file.
+)
+
+// ParseResult is the answer of the parse check of one file. Error is empty unless Status is ParseFailed.
+type ParseResult struct {
+	Status string `json:"status"`
+	Error  string `json:"error"`
+}
+
+// maxParseAnswer is far above the largest real answer: a status and one error of the parser.
+const maxParseAnswer = 64 << 10
+
+// ParseCheck asks the V3 service if the source of a file parses. V3 runs no code of it.
+// The token, the request id and the redirects follow the rules of GenerateStreaming.
+func (c Client) ParseCheck(ctx context.Context, v3URL, requestID, path, source string) (result ParseResult, err error) {
+	defer func() { err = scrubToken(err, c.Token) }()
+	req, err := c.newRequest(ctx, v3URL+"/internal/parse_check", requestID, map[string]string{"path": path, "source": source})
+	if err != nil {
+		return ParseResult{}, err
+	}
+	resp, err := (&http.Client{Transport: c.Transport, CheckRedirect: noRedirects}).Do(req)
+	if err != nil {
+		return ParseResult{}, fmt.Errorf("parse check failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return ParseResult{}, fmt.Errorf("parse check returned %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxParseAnswer)).Decode(&result); err != nil {
+		return ParseResult{}, fmt.Errorf("read parse check: %w", err)
+	}
+	switch result.Status {
+	case ParsePassed, ParseFailed, ParseNotChecked:
+		return result, nil
+	}
+	return ParseResult{}, errors.New("parse check gave an unknown status")
 }
