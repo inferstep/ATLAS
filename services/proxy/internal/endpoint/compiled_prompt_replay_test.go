@@ -3,6 +3,7 @@ package endpoint
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,8 +39,9 @@ var packetLine = regexp.MustCompile(`stage=compiled_prompt duration_ms=\d+ outco
 type promptReplay struct {
 	mu        sync.Mutex
 	counts    map[string]int
-	tokensOff []int // Tokens of the masked body, for each request with a packet.
-	tokensOn  []int // Tokens of the body with the packet.
+	tokensOff []int             // Tokens of the masked body, for each request with a packet.
+	tokensOn  []int             // Tokens of the body with the packet.
+	bodies    map[string]string // For each run, the SHA-256 of all model calls with the switch SessionRank off.
 	findings  io.Writer
 	engineURL string
 }
@@ -48,8 +50,16 @@ type promptReplay struct {
 // ATLAS_COMPILED_PROMPT_REPLAY_RUNS names the folders of the runs, and each folder has a runs.jsonl.
 // The test writes the place of each fault to the private file ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS and prints only counts.
 func TestCompiledPromptReplay(t *testing.T) {
-	folders := os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS")
-	if folders == "" {
+	replay := openReplay(t)
+	replay.eachRun(t, func(t *testing.T, records [][]byte) {
+		run := newPromptRun(t, replay, false)
+		run.send(t, records, run.compare)
+	})
+	replay.report(t)
+}
+
+func openReplay(t *testing.T) *promptReplay {
+	if os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS") == "" {
 		t.Skip("ATLAS_COMPILED_PROMPT_REPLAY_RUNS names no folder")
 	}
 	findings, err := os.OpenFile(os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_FINDINGS"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -61,10 +71,14 @@ func TestCompiledPromptReplay(t *testing.T) {
 			t.Errorf("the findings file is not complete: %v", err)
 		}
 	})
-	replay := &promptReplay{counts: map[string]int{}, findings: findings, engineURL: os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")}
+	return &promptReplay{counts: map[string]int{}, bodies: map[string]string{}, findings: findings,
+		engineURL: os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")}
+}
 
+// eachRun gives the records of each run to send. The runs are parallel, and eachRun waits for all of them.
+func (r *promptReplay) eachRun(t *testing.T, send func(t *testing.T, records [][]byte)) {
 	t.Run("runs", func(t *testing.T) {
-		for _, folder := range filepath.SplitList(folders) {
+		for _, folder := range filepath.SplitList(os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_RUNS")) {
 			for i, line := range readLines(t, filepath.Join(folder, "runs.jsonl")) {
 				var run struct {
 					RequestsFile string `json:"requests_file"`
@@ -74,12 +88,11 @@ func TestCompiledPromptReplay(t *testing.T) {
 				}
 				t.Run(fmt.Sprintf("%s-%d", filepath.Base(folder), i), func(t *testing.T) {
 					t.Parallel()
-					newPromptRun(t, replay).send(t, readLines(t, filepath.Join(folder, run.RequestsFile)))
+					send(t, readLines(t, filepath.Join(folder, run.RequestsFile)))
 				})
 			}
 		}
 	})
-	replay.report(t)
 }
 
 // report prints only counts.
@@ -100,6 +113,7 @@ func (r *promptReplay) report(t *testing.T) {
 	slices.Sort(r.tokensOn)
 	t.Logf("median tokens of the requests with a packet: switch off %d, switch on %d",
 		r.tokensOff[len(r.tokensOff)/2], r.tokensOn[len(r.tokensOn)/2])
+	t.Logf("SHA-256 of all model calls: %x", sha256.Sum256(encodeJSON(r.bodies)))
 }
 
 func (r *promptReplay) add(name string, number int) {
@@ -127,10 +141,12 @@ type position struct {
 	log     *bytes.Buffer
 }
 
-func newPromptRun(t *testing.T, replay *promptReplay) *promptRun {
+// newPromptRun compares the two positions of CompiledPrompt. With sessionRank, it compares the two positions of SessionRank,
+// and CompiledPrompt is on in both.
+func newPromptRun(t *testing.T, replay *promptReplay, sessionRank bool) *promptRun {
 	run := &promptRun{promptReplay: replay, name: t.Name()}
 	// The values of productHandler in cmd/atlas-endpoint, with the slot size of the records.
-	newPosition := func(compiledPrompt bool) position {
+	newPosition := func(compiledPrompt, sessionRank bool) position {
 		p := position{server: http.NewServeMux(), dataDir: t.TempDir(), log: &bytes.Buffer{}}
 		p.handler = ChatCompletions{
 			ClientKey: func() string { return "client" }, EngineURL: replay.engineURL, Transport: transportFunc(run.engine),
@@ -139,11 +155,12 @@ func newPromptRun(t *testing.T, replay *promptReplay) *promptRun {
 			FormChecks: true, Masking: true, ReturnCutReasoning: true, ContextTokens: 32768, OutputTokens: 4096,
 			CompactionPrompts: profiles.Compaction.SummaryPrompts, TitleSystemPrompt: profiles.TitlePrompt,
 			EngineSlots: 2, AgentSlot: true, SessionSlots: true, CompiledPrompt: compiledPrompt,
+			SessionRank: sessionRank,
 		}
 		p.handler.Register(p.server)
 		return p
 	}
-	run.off, run.on, run.again = newPosition(false), newPosition(true), newPosition(true)
+	run.off, run.on, run.again = newPosition(sessionRank, false), newPosition(true, sessionRank), newPosition(true, sessionRank)
 	return run
 }
 
@@ -187,25 +204,41 @@ type storedRequest struct {
 }
 
 // send sends the client requests of the run in their order. The records with the kind engine_call are requests of the endpoint itself.
-func (r *promptRun) send(t *testing.T, records [][]byte) {
+func (r *promptRun) send(t *testing.T, records [][]byte, compare func(*testing.T, storedRequest)) {
 	for _, line := range records {
 		var record storedRequest
 		if err := json.Unmarshal(line, &record); err != nil {
 			t.Fatalf("a record cannot be read: %v", err)
 		}
 		if record.Kind != "engine_call" && len(record.Body) > 0 && string(record.Body) != "null" {
-			r.compare(t, record)
+			compare(t, record)
 		}
 	}
 }
 
-// compare sends one client request with the switch off, on, and on again.
+// compare checks each model call of one client request with the switch CompiledPrompt off and on.
 func (r *promptRun) compare(t *testing.T, request storedRequest) {
+	off, on, ok := r.exchangeAll(t, request)
+	r.mu.Lock()
+	r.bodies[r.name] = fmt.Sprintf("%x", sha256.Sum256(encodeJSON([]any{r.bodies[r.name], off, on})))
+	r.mu.Unlock()
+	if !ok {
+		return
+	}
+	r.countOutcome()
+	for call := range on {
+		r.checkBody(t, request.Body, off[call], on[call], call)
+	}
+}
+
+// exchangeAll sends one client request with the switch off, on, and on again. It gives the model calls with the switch off and on.
+// The two lists have the same length when ok is true.
+func (r *promptRun) exchangeAll(t *testing.T, request storedRequest) (off, on [][]byte, ok bool) {
 	r.number++
 	r.add("requests read", 1)
 	r.reply, r.counted = request.Reply, map[string][]byte{}
-	off := r.exchange(r.off, request.Headers, request.Body)
-	on := r.exchange(r.on, request.Headers, request.Body)
+	off = r.exchange(r.off, request.Headers, request.Body)
+	on = r.exchange(r.on, request.Headers, request.Body)
 	again := r.exchange(r.again, request.Headers, request.Body)
 
 	logs := r.off.log.String() + r.on.log.String() + r.again.log.String()
@@ -217,12 +250,9 @@ func (r *promptRun) compare(t *testing.T, request storedRequest) {
 	}
 	if len(off) != len(on) || len(on) == 0 {
 		r.fault("requests with another number of model calls")
-		return
+		return off, on, false
 	}
-	r.countOutcome()
-	for call := range on {
-		r.checkBody(t, request.Body, off[call], on[call], call)
-	}
+	return off, on, true
 }
 
 // exchange sends one client request to one endpoint and gives the bodies of its model calls.
@@ -407,25 +437,30 @@ func (r *promptRun) carriedTexts(t *testing.T) []string {
 // countTokens asks the engine again for the size of the body, and not the answers of the endpoint.
 func (r *promptRun) countTokens(t *testing.T, off, on []byte, packet string, call int) {
 	r.counted = map[string][]byte{}
-	count := func(body []byte) int {
-		tokens, err := r.on.handler.countTokens(context.Background(), body)
-		if err != nil {
-			t.Fatalf("request %d: %v", r.number, err)
-		}
-		return tokens
-	}
-	tokensOn := count(on)
+	tokensOn := r.tokensOf(t, on)
 	if tokensOn > 16384 || tokensOn > r.on.handler.ContextTokens-r.on.handler.OutputTokens {
 		r.fault("packets above the limit")
 	}
 	if call > 0 {
 		return
 	}
-	if count(marshal(t, map[string]any{"messages": []chatRow{{"user", packet}}})) > 8096 {
+	if r.packetTokens(t, packet) > 8096 {
 		r.add("packets with more than 8,096 tokens", 1)
 	}
-	tokensOff := count(off)
+	tokensOff := r.tokensOf(t, off)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tokensOff, r.tokensOn = append(r.tokensOff, tokensOff), append(r.tokensOn, tokensOn)
+}
+
+func (r *promptRun) tokensOf(t *testing.T, body []byte) int {
+	tokens, err := r.on.handler.countTokens(context.Background(), body)
+	if err != nil {
+		t.Fatalf("request %d: %v", r.number, err)
+	}
+	return tokens
+}
+
+func (r *promptRun) packetTokens(t *testing.T, packet string) int {
+	return r.tokensOf(t, marshal(t, map[string]any{"messages": []chatRow{{"user", packet}}}))
 }

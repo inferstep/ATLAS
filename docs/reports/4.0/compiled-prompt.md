@@ -83,6 +83,7 @@ It reads the ledger and not the messages.
 
 - The limits of the [ledger](ledger.md) are the limits of the packet.
 - The packet leaves out the old replies of the model, its old plans, and the results of old searches and reads without a copy.
+  The [session index](session-index.md) can add parts of these results behind the switch `SessionRank`, which is off.
 - A carried message has no spaces and newlines at its start and its end, because the session store removes them. The store keeps two equal messages before a compaction as one.
 - The session store carries no message that has a part that is not text.
 - After a complete read in the kept part, the file has a copy too. The ledger does not tell a complete read from a read of a part.
