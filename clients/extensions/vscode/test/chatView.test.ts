@@ -1,14 +1,32 @@
-// The chat view: a turn with the production client, and what the view makes of
-// each event of a turn's stream.
+// The chat view: a task with a stand-in for the harness program, and what the view
+// makes of each event of a task.
 
-import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The lines the view writes to its output channel.
 const logged = vi.hoisted(() => ({ lines: [] as string[] }));
+/** The open folders of the window. */
+const workspace = vi.hoisted(() => ({ folders: undefined as unknown }));
+/** The buttons of each native notification. */
+const notifications = vi.hoisted(() => ({ buttons: [] as string[][] }));
 
 vi.mock('vscode', () => ({
-	window: { createOutputChannel: () => ({ appendLine: (line: string) => logged.lines.push(line) }) },
-	workspace: { getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }) },
+	window: {
+		createOutputChannel: () => ({ appendLine: (line: string) => logged.lines.push(line) }),
+		showInformationMessage: (_text: string, ...buttons: string[]) => {
+			notifications.buttons.push(buttons);
+			return Promise.resolve(undefined);
+		},
+	},
+	workspace: {
+		getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
+		get workspaceFolders() {
+			return workspace.folders;
+		},
+	},
 }));
 
 import type { Uri } from 'vscode';
@@ -22,21 +40,19 @@ import { DiffProvider } from '../src/ui/diffProvider';
 interface ViewInternals {
 	view: { webview: { postMessage(message: unknown): Promise<boolean> } };
 	runTurn(text: string): Promise<void>;
+	newConversation(): Promise<void>;
 	transcript: unknown[];
 	turns: { busy: boolean };
-	dispatch(type: string, data: unknown, client: unknown): Promise<void>;
+	dispatch(type: string, data: unknown, harness: unknown): Promise<void>;
 	readLocalFile(target: string): Promise<string | undefined>;
-	permissions: {
-		handleRequest(client: unknown, sessionId: string, payload: unknown): void;
-		handleDenied(tool: string): void;
-	};
+	permissions: { handleRequest(harness: unknown, payload: unknown): void };
 	promptPrediction: unknown;
 	snapshots: Map<string, { path: string; before: string | undefined }[]>;
 }
 
 /** A chat view whose webview is a list: each message the view posts lands in `posted`. */
-function chatWithPosts(): { chat: ViewInternals; posted: unknown[] } {
-	const chat = new ChatViewProvider(undefined as unknown as Uri, new DiffProvider()) as unknown as ViewInternals;
+function chatWithPosts(extensionFolder = ''): { chat: ViewInternals; posted: unknown[] } {
+	const chat = new ChatViewProvider({ fsPath: extensionFolder } as Uri, new DiffProvider()) as unknown as ViewInternals;
 	const posted: unknown[] = [];
 	chat.view = {
 		webview: {
@@ -49,22 +65,100 @@ function chatWithPosts(): { chat: ViewInternals; posted: unknown[] } {
 	return { chat, posted };
 }
 
-describe('a turn with the production client', () => {
-	it('ends at once with the text that the chat comes back with the new harness', async () => {
-		const { chat } = chatWithPosts();
+describe('a task', () => {
+	let folder: string;
+
+	beforeEach(() => {
+		folder = mkdtempSync(join(tmpdir(), 'atlas-chat-'));
+		mkdirSync(join(folder, 'bin'));
+		vi.stubEnv('ATLAS_API_KEY', 'secret-key');
+		logged.lines = [];
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		workspace.folders = undefined;
+		rmSync(folder, { recursive: true });
+	});
+
+	it('runs the program of the extension folder in the first folder of the window', async () => {
+		workspace.folders = [{ uri: { scheme: 'file', fsPath: '/work/first' } }, { uri: { scheme: 'file', fsPath: '/work/second' } }];
+		// The program answers with the task line that it got.
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			read -r task
+			echo '{"type":"future_event","data":'"$task"'}'
+			echo '{"type":"done","data":{"status":"completed","summary":""}}'`, { mode: 0o755 });
+		const { chat } = chatWithPosts(folder);
+
+		await chat.runTurn('hello');
+
+		expect(logged.lines[0]).toContain('/work/first');
+		expect(chat.transcript).toEqual([
+			{ type: 'userMessage', text: 'hello' },
+			{ type: 'doneSummary', ...doneOutcome({ status: 'completed' }) },
+			{ type: 'turnDone' },
+		]);
+		expect(JSON.stringify([chat.transcript, logged.lines])).not.toContain('secret-key');
+		expect(chat.turns.busy).toBe(false);
+	});
+
+	it.each([
+		['no folder', undefined],
+		['a folder that is not on disk', [{ uri: { scheme: 'memfs', fsPath: '/work' } }]],
+	])('starts no program in a window with %s', async (_name, folders) => {
+		workspace.folders = folders;
+		const { chat } = chatWithPosts(folder);
 
 		await chat.runTurn('hello');
 
 		expect(chat.transcript).toEqual([
 			{ type: 'userMessage', text: 'hello' },
-			{
-				type: 'turnError',
-				message:
-					'This build has no chat, because ATLAS 4.0 removed the 3.x agent loop. The chat comes back with the new harness.',
-			},
-			{ type: 'turnDone' },
+			{ type: 'turnError', message: 'The chat needs an open folder on disk. Open a folder, then send the message again.' },
 		]);
 		expect(chat.turns.busy).toBe(false);
+	});
+
+	it('leaves nothing in a new conversation that starts while the task runs', async () => {
+		workspace.folders = [{ uri: { scheme: 'file', fsPath: '/work/first' } }];
+		// The program sends its last text after the stop.
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			while read -r line; do :; done
+			echo '{"type":"text","data":{"content":"late text"}}'
+			echo '{"type":"done","data":{"status":"stopped","summary":""}}'`, { mode: 0o755 });
+		const { chat, posted } = chatWithPosts(folder);
+		const oldTask = chat.runTurn('old message');
+
+		await chat.newConversation();
+		await oldTask;
+
+		expect(chat.transcript).toEqual([]);
+		expect(posted.at(-1)).toEqual({ type: 'reset' });
+
+		writeFileSync(join(folder, 'bin', 'atlas-harness'), `#!/bin/sh
+			read -r task
+			echo '{"type":"future_event","data":'"$task"'}'
+			echo '{"type":"done","data":{"status":"completed","summary":""}}'`, { mode: 0o755 });
+		await chat.runTurn('new message');
+		expect(logged.lines[0]).toContain('new message');
+		expect(logged.lines[0]).not.toContain('old message');
+		expect(logged.lines[0]).not.toContain('late text');
+	});
+});
+
+describe('the buttons of a permission prompt', () => {
+	it.each([
+		['write_file', false, ['View Diff', 'Allow Once', 'Allow for Session', 'Deny']],
+		['delete_file', true, ['Allow Once', 'Deny']],
+	])('for %s', async (tool, oneTimeOnly, buttons) => {
+		const { chat, posted } = chatWithPosts();
+		chat.readLocalFile = async () => 'old\n';
+		notifications.buttons = [];
+		const request = { tool_name: tool, args: { path: 'a.py', content: 'new\n' }, message: 'Allow it?', tool_call_id: 'permission-1' };
+
+		await chat.dispatch('permission_request', request, undefined);
+
+		expect(posted).toMatchObject([{ type: 'permissionPrompt', tool, oneTimeOnly }]);
+		expect(notifications.buttons).toEqual([buttons]);
 	});
 });
 
@@ -136,10 +230,10 @@ describe('what the chat view posts for each event of the stream', () => {
 		let finishRead: (text: string) => void = () => {};
 		chat.readLocalFile = () => new Promise((resolve) => { finishRead = resolve; });
 		let prompted = 0;
-		chat.permissions = { handleRequest: () => { prompted += 1; }, handleDenied: () => {} };
+		chat.permissions = { handleRequest: () => { prompted += 1; } };
 		let handled = false;
 
-		const dispatched = chat.dispatch('permission_request', { tool_name: 'write_file', args: { path: 'a.py', content: 'x' } }, 'the client')
+		const dispatched = chat.dispatch('permission_request', { tool_name: 'write_file', args: { path: 'a.py', content: 'x' } }, 'the harness')
 			.then(() => { handled = true; });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(handled).toBe(false);
@@ -166,25 +260,21 @@ describe('what the chat view posts for each event of the stream', () => {
 		chat.readLocalFile = async () => 'old\n';
 		const seen: unknown[] = [];
 		chat.permissions = {
-			handleRequest: (client, sessionId, payload) => { seen.push([client, typeof sessionId, payload, chat.promptPrediction]); },
-			handleDenied: () => {},
+			handleRequest: (harness, payload) => { seen.push([harness, payload, chat.promptPrediction]); },
 		};
 		const payload = { tool_name: 'write_file', args: { path: 'a.py', content: 'new\n' } };
 
-		await chat.dispatch('permission_request', payload, 'the client');
+		await chat.dispatch('permission_request', payload, 'the harness');
 
-		expect(seen).toEqual([['the client', 'string', payload, predictEdit('write_file', payload.args, 'old\n')]]);
+		expect(seen).toEqual([['the harness', payload, predictEdit('write_file', payload.args, 'old\n')]]);
 		expect(chat.promptPrediction).toBeUndefined();
 	});
 
-	it('a permission the proxy denied dismisses the prompt and posts a note', async () => {
+	it('a denied permission posts a note', async () => {
 		const { chat, posted } = chatWithPosts();
-		const denied: string[] = [];
-		chat.permissions = { handleRequest: () => {}, handleDenied: (tool) => { denied.push(tool); } };
 
-		await chat.dispatch('permission_denied', { tool: 'run_command' }, undefined);
+		await chat.dispatch('permission_denied', { tool: 'write_file' }, undefined);
 
-		expect(denied).toEqual(['run_command']);
-		expect(posted).toEqual([{ type: 'note', text: "Permission denied for 'run_command'." }]);
+		expect(posted).toEqual([{ type: 'note', text: "Permission denied for 'write_file'." }]);
 	});
 });

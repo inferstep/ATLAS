@@ -26,7 +26,7 @@ export function summarizeToolResult(tool: string, data: unknown): string | undef
 	if (!d) {
 		return undefined;
 	}
-	// The proxy nests the tool's own output under `data`.
+	// The program puts the tool's own output under `data`.
 	const inner = asRecord(d.data) ?? d;
 
 	if (Array.isArray(inner.entries)) {

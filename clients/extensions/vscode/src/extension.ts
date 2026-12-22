@@ -29,7 +29,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}),
 
 		vscode.commands.registerCommand('atlas.newConversation', () => {
-			chat.newConversation();
+			void chat.newConversation();
 		}),
 
 		vscode.commands.registerCommand('atlas.statusMenu', () => {

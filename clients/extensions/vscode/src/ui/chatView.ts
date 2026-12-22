@@ -8,6 +8,7 @@ import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { AtlasClient } from '../client/atlasClient';
+import { Harness } from '../client/harness';
 import type {
 	DoneEventData,
 	ErrorEventData,
@@ -25,12 +26,10 @@ import { summarizeToolResult } from '../session/toolSummary';
 import {
 	PendingPermission,
 	PermissionFlow,
-	type DismissReason,
 	type PermissionChoice,
-	type PermissionPoster,
 	isOneTimeOnly,
 } from '../session/permissionFlow';
-import { NO_HARNESS_CLIENT, TurnManager } from '../session/turnManager';
+import { TurnManager } from '../session/turnManager';
 import { describeForLog } from '../util/errors';
 import { DiffProvider } from './diffProvider';
 import type { StatusBar } from './statusBar';
@@ -99,6 +98,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 	 * excluded. */
 	private transcript: OutboundMessage[] = [];
 	private readonly turns = new TurnManager();
+	/** Ends when the last started task has ended. */
+	private task: Promise<void> = Promise.resolve();
 	private readonly permissions: PermissionFlow;
 	private readonly output: vscode.OutputChannel;
 
@@ -123,9 +124,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		this.output = vscode.window.createOutputChannel('ATLAS');
 		this.permissions = new PermissionFlow(this.turns.sessionAllowedTools, {
 			onPrompt: (pending) => this.showPermissionPrompt(pending),
-			onDismiss: (pending, reason) => this.resolvePermissionPrompt(pending, reason),
-			onAutoAllow: (toolName) => this.post({ type: 'note', text: `'${toolName}' auto-allowed (approved for this session).` }),
-			onPostError: (toolName, error) => this.log(`permission decision POST failed for '${toolName}'`, error),
+			onDismiss: (pending) => this.resolvePermissionPrompt(pending),
 		});
 	}
 
@@ -136,13 +135,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
 	/** Build a client from the current settings, for the status bar poller. */
 	makeClient(): AtlasClient {
-		const config = vscode.workspace.getConfiguration('atlas');
-		// 127.0.0.1, not localhost: the proxy binds IPv4 only, and a
-		// resolver that returns ::1 first makes every request hang for the
-		// full connect timeout instead of failing fast. Observed as
-		// UND_ERR_CONNECT_TIMEOUT against localhost:8090 on a healthy proxy.
-		const baseUrl = config.get<string>('proxyUrl', 'http://127.0.0.1:8090');
-		return new AtlasClient({ baseUrl });
+		return new AtlasClient({ baseUrl: this.endpointAddress() });
+	}
+
+	private endpointAddress(): string {
+		// 127.0.0.1, not localhost: the endpoint binds IPv4 only, and a
+		// resolver that returns ::1 first makes every request hang.
+		return vscode.workspace.getConfiguration('atlas').get<string>('proxyUrl', 'http://127.0.0.1:8090');
+	}
+
+	/** The harness program that the build puts in the folder of the extension. */
+	private makeHarness(): Harness {
+		const file = process.platform === 'win32' ? 'atlas-harness.exe' : 'atlas-harness';
+		return new Harness({
+			program: path.join(this.extensionUri.fsPath, 'bin', file),
+			address: this.endpointAddress(),
+			installationFolder: vscode.workspace.getConfiguration('atlas').get<string>('installationFolder', ''),
+		});
 	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
@@ -189,8 +198,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		this.turns.cancel();
 	}
 
-	newConversation(): void {
+	async newConversation(): Promise<void> {
 		this.turns.cancel();
+		// The stopped task can still send events. Clear the chat after the last one.
+		await this.task;
 		this.turns.reset();
 		this.transcript = [];
 		this.snapshots.clear();
@@ -208,27 +219,31 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 			this.post({ type: 'note', text: 'A turn is already in progress — cancel it first.' });
 			return;
 		}
-
-		const config = vscode.workspace.getConfiguration('atlas');
-		const mode = config.get<PermissionMode>('permissionMode', 'default');
-		// Host workspace root — the proxy uses it for host-to-container path
-		// translation on Docker and resolves file ops against it on bare
-		// metal. "." only when there is no folder open (a chat-only session).
-		const workingDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '.';
-
 		this.post({ type: 'userMessage', text: message });
+
+		const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+		if (folder?.scheme !== 'file') {
+			this.post({ type: 'turnError', message: 'The chat needs an open folder on disk. Open a folder, then send the message again.' });
+			return;
+		}
+		this.task = this.runTask(message, folder.fsPath);
+		await this.task;
+	}
+
+	private async runTask(message: string, workingDir: string): Promise<void> {
+		const mode = vscode.workspace.getConfiguration('atlas').get<PermissionMode>('permissionMode', 'default');
+		const harness = this.makeHarness();
 		this.postTransient({ type: 'busy', value: true });
 		this.statusBar?.setStreaming(true);
 		try {
-			for await (const event of this.turns.runTurn(NO_HARNESS_CLIENT, message, mode, workingDir)) {
-				await this.dispatch(event.type, event.data, NO_HARNESS_CLIENT);
+			for await (const event of this.turns.runTurn(harness, message, mode, workingDir)) {
+				await this.dispatch(event.type, event.data, harness);
 			}
 			this.post({ type: 'turnDone' });
 		} catch (error) {
 			this.handleTurnFailure(error);
 		} finally {
-			// Any prompt still open has nothing left to answer — the proxy
-			// resolves pending requests when the turn ends.
+			// The program has ended, so nothing waits for an open prompt.
 			this.permissions.endTurn();
 			this.snapshots.clear();
 			this.postTransient({ type: 'busy', value: false });
@@ -236,7 +251,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 	}
 
-	private async dispatch(type: string, data: unknown, client: PermissionPoster): Promise<void> {
+	private async dispatch(type: string, data: unknown, harness: Harness): Promise<void> {
 		switch (type) {
 			case 'text':
 				this.onText(data as TextEventData);
@@ -251,7 +266,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 				await this.onToolResult(data as ToolResultEventData);
 				break;
 			case 'permission_request':
-				await this.onPermissionRequest(data as PermissionRequestEventData, client);
+				await this.onPermissionRequest(data as PermissionRequestEventData, harness);
 				break;
 			case 'permission_denied':
 				this.onPermissionDenied(data as PermissionDeniedEventData);
@@ -312,30 +327,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		});
 	}
 
-	private async onPermissionRequest(payload: PermissionRequestEventData, client: PermissionPoster): Promise<void> {
+	private async onPermissionRequest(payload: PermissionRequestEventData, harness: Harness): Promise<void> {
 		// Predict the edit from the current local file so the prompt can
 		// offer "View Diff" before the user decides.
 		const target = editTargetPath(payload.tool_name, payload.args);
 		const current = target === undefined ? undefined : await this.readLocalFile(target);
 		this.promptPrediction = predictEdit(payload.tool_name, payload.args, current);
 		try {
-			this.permissions.handleRequest(client, this.turns.sessionId, payload);
+			this.permissions.handleRequest(harness, payload);
 		} finally {
 			this.promptPrediction = undefined;
 		}
 	}
 
 	private onPermissionDenied(payload: PermissionDeniedEventData): void {
-		// Proxy-side resolution (timeout/cancel) — may arrive while our
-		// prompt is still up; the flow dismisses it by tool name. The
-		// denied row itself renders here (TUI convention: the local deny
-		// path renders NO row to avoid duplicating this event).
-		this.permissions.handleDenied(payload.tool);
-		// The proxy answers a denial with permission_denied and then a
-		// tool_result whose success is false (loop_checks.go of the 3.x proxy), so that
-		// result consumes the snapshot, the pre-op state and the chip,
-		// as for any failed call. A stream that ends before it leaves
-		// nothing behind: the turn's end clears all three.
 		this.post({ type: 'note', text: `Permission denied for '${payload.tool}'.` });
 	}
 
@@ -428,7 +433,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		const buttons = canDiff ? ['View Diff', ...answers] : answers;
 		void vscode.window.showInformationMessage(label, ...buttons).then((choice) => {
 			if (choice === undefined) {
-				return; // dismissed — the card (or the timeout) decides
+				return; // dismissed — the card decides
 			}
 			if (choice === 'View Diff') {
 				void this.openPermissionDiff(pending.id);
@@ -446,32 +451,19 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		});
 	}
 
-	/** Collapse the prompt card into its outcome line. A user deny renders no
-	 * extra row — the proxy's permission_denied event carries that (TUI
-	 * convention, avoids the duplicate). */
-	private resolvePermissionPrompt(pending: PendingPermission, reason: DismissReason): void {
+	/** Replace the buttons of the prompt card with its outcome. */
+	private resolvePermissionPrompt(pending: PendingPermission): void {
 		this.permissionDiffs.delete(pending.id);
-		let outcome: string;
-		switch (reason) {
-			case 'answered':
-				outcome =
-					pending.choice === 'allow-session'
-						? 'allowed for session'
-						: pending.choice === 'allow-once'
-							? 'allowed once'
-							: 'denied';
-				break;
-			case 'denied-remote':
-				outcome = 'resolved by proxy';
-				break;
-			case 'turn-ended':
-				outcome = 'turn ended';
-				break;
-		}
+		const outcomes: Record<PermissionChoice, string> = {
+			'allow-once': 'allowed once',
+			'allow-session': 'allowed for session',
+			deny: 'denied',
+		};
+		const outcome = pending.choice ? outcomes[pending.choice] : 'turn ended';
 		this.post({ type: 'permissionResolved', id: pending.id, outcome });
 	}
 
-	/** Read a proxy-workspace-relative path from the local workspace folder.
+	/** Read a path that is relative to the workspace folder.
 	 * undefined when there is no folder, the file does not exist, or it is
 	 * not readable as UTF-8 text. */
 	private async readLocalFile(target: string): Promise<string | undefined> {
