@@ -153,3 +153,27 @@ The count of the user messages did not find this, because its plain rule had the
 A new unit test failed before the repair and passes after it. The plain rule of the replay has the same new condition.
 The build then looked at the start of each different user row of the 216 runs, 70 in all. It found no other row of the client that the profile does not name.
 The replay runs again in full, and the reader gets statements 201 to 300. The conditions of the reader now also name this row.
+
+### The third replay: passed
+
+The third replay ran on 2026-12-22 on the code of commit `ecff3c69`. It took 27 seconds.
+
+| Count | Result |
+| --- | ---: |
+| Requests read | 4,105 |
+| Ledgers made | 4,105 |
+| Panics | 0 |
+| User messages | 4,417 |
+| User messages missing or changed | 0 |
+| File copies compared, with no mark | 102 |
+| Of these, different | 0 |
+| File copies compared, with the mark "can be old" | 48 |
+| Of these, different | 2 |
+
+The number of user messages is 6 smaller than before. These are the 6 rows of the repair.
+
+Four new model sessions compared statements 201 to 300 with the messages: **100 correct, 0 wrong and 0 unclear.**
+The sample had each kind of statement, in the numbers of the table above.
+
+**What this result does not show.** The replay tests the facts, not a gain. No request uses the ledger yet.
+The readers compared long texts by eye. The build knew the two earlier results on the same runs, so these runs are not new for a later rule of the ledger.
