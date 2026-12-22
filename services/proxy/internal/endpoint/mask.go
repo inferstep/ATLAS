@@ -36,6 +36,15 @@ type maskReport struct {
 // When masking cannot count the tokens, the request goes down to Level 0: engineBody returns the original body and false.
 // When the engine is unavailable during a count, engineBody returns the body before cut reasoning and masking, and true.
 func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
+	sent, ok := h.prepareBody(ctx, id, fields, body)
+	if !ok {
+		h.levelDown(id, "mask", 1)
+	}
+	return sent, ok
+}
+
+// prepareBody does the work of engineBody and records no level change. When it returns false, the caller decides the level.
+func (h ChatCompletions) prepareBody(ctx context.Context, id string, fields *chatFields, body []byte) ([]byte, bool) {
 	if fields.passThrough {
 		return body, true
 	}
@@ -61,7 +70,6 @@ func (h ChatCompletions) engineBody(ctx context.Context, id string, fields *chat
 		h.emitStage(id, "mask", started, report.outcome)
 	}
 	if report.outcome == "count_failed" {
-		h.levelDown(id, "mask", 1)
 		return client, false // Level 0 has the tool texts of the client.
 	}
 	if report.outcome == "engine_unavailable" {
