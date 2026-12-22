@@ -56,7 +56,11 @@ func TestCompiledPromptReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer findings.Close()
+	t.Cleanup(func() {
+		if err := findings.Close(); err != nil {
+			t.Errorf("the findings file is not complete: %v", err)
+		}
+	})
 	replay := &promptReplay{counts: map[string]int{}, findings: findings, engineURL: os.Getenv("ATLAS_COMPILED_PROMPT_REPLAY_ENGINE")}
 
 	t.Run("runs", func(t *testing.T) {
