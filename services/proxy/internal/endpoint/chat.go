@@ -46,9 +46,12 @@ type ChatCompletions struct {
 	Masking bool
 	// ReturnCutReasoning appends the cut reasoning of trailing output-limit pairs to the engine request body. Off by default.
 	ReturnCutReasoning bool
-	ContextTokens      int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
-	OutputTokens       int      // Output allowance that masking reserves when a request names no limit.
-	CompactionPrompts  []string // Starts of the summary instructions from the active profile.
+	// EvidenceChain adds the work state block to the last message of an agent turn (#1769). It needs Masking, which counts
+	// the tokens of the request. A research switch, off by default.
+	EvidenceChain     bool
+	ContextTokens     int      // Prompt and output tokens of one engine slot. With zero, masking reads the slot size from the engine for each request.
+	OutputTokens      int      // Output allowance that masking reserves when a request names no limit.
+	CompactionPrompts []string // Starts of the summary instructions from the active profile.
 	// Debug switch, off by default: keep each engine request body in the file "requests" of the session.
 	// The bodies hold the code of the user.
 	SaveEngineRequests bool

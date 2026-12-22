@@ -53,8 +53,13 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	evidenceChain, err := evidenceChainSetting(candidates.on)
+	if err != nil {
+		return err
+	}
 
 	handler := productHandler(keyFile, engineURL, serviceToken, engineSlots, candidates)
+	handler.EvidenceChain = evidenceChain // #1769: a research switch, off until its gain is measured.
 
 	// Routes.
 	mux := http.NewServeMux()
@@ -161,6 +166,19 @@ func candidateSettings() (candidates, error) {
 		*count.value = number
 	}
 	return found, nil
+}
+
+// evidenceChainSetting reads the research switch of the evidence chain. No measurement has the evidence chain
+// and the V3 candidates together, so the endpoint does not start with both.
+func evidenceChainSetting(candidatesOn bool) (bool, error) {
+	on, err := strconv.ParseBool(setting("ATLAS_EVIDENCE_CHAIN", "false"))
+	if err != nil {
+		return false, fmt.Errorf("ATLAS_EVIDENCE_CHAIN must be true or false: %w", err)
+	}
+	if on && candidatesOn {
+		return false, errors.New("ATLAS_EVIDENCE_CHAIN and ATLAS_CANDIDATES cannot both be true")
+	}
+	return on, nil
 }
 
 // readServiceToken reads the key of the engine once. With no file, the engine needs no key, as for the reference client.

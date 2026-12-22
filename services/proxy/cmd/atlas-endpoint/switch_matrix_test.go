@@ -205,6 +205,13 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "user", "content": profiles.Compaction.ClientRows[0]})
 	cutReply := encode(t, request)
 
+	// The last message is the result of a write, so the turn has an applied file change.
+	request["messages"] = append(slices.Clone(start),
+		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
+			`"function":{"name":"write","arguments":"{\"path\":\"notes.md\",\"content\":\"One line.\"}"}}]}`),
+		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: notes.md"})
+	fileChange := encode(t, request)
+
 	// The first row of the loop excerpts is an answer that counts until its end.
 	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
 	if err != nil {
@@ -226,6 +233,7 @@ func mechanismCases(t *testing.T) []matrixCase {
 	return []matrixCase{
 		{"old tool results", longTask, answer},
 		{"cut reply", cutReply, answer},
+		{"file change", fileChange, answer},
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
 	}
