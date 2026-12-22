@@ -25,6 +25,16 @@ class AtlasSettingsTest {
     }
 
     @Test
+    fun `the installation folder is empty at first and is trimmed at both ends`() {
+        val settings = AtlasSettings()
+        assertEquals("", settings.installationFolder)
+
+        settings.installationFolder = " /home/me/my atlas\n"
+
+        assertEquals("/home/me/my atlas", settings.installationFolder)
+    }
+
+    @Test
     fun `a permission mode is stored by its wire name`() {
         val settings = AtlasSettings()
 

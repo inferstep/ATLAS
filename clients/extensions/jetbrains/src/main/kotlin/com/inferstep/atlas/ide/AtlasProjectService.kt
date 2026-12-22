@@ -16,6 +16,7 @@ import com.inferstep.atlas.settings.ATLAS_SETTINGS_TOPIC
 import com.inferstep.atlas.settings.AtlasConfigurable
 import com.inferstep.atlas.settings.AtlasSettings
 import com.inferstep.atlas.settings.AtlasSettingsListener
+import com.inferstep.atlas.ui.AtlasDebugView
 import com.inferstep.atlas.ui.AtlasNotifier
 import com.inferstep.atlas.ui.refreshWorkspacePath
 import com.intellij.openapi.Disposable
@@ -23,6 +24,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.wm.ToolWindowManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,11 @@ const val ATLAS_TOOL_WINDOW_ID = "ATLAS"
 @Service(Service.Level.PROJECT)
 class AtlasProjectService(
     val project: Project,
+    command: AtlasCommand,
 ) : Disposable {
+    /** The platform makes the service with this constructor. A test gives its own command. */
+    constructor(project: Project) : this(project, AtlasCommand())
+
     val settings = AtlasSettings.getInstance()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,6 +67,7 @@ class AtlasProjectService(
     val statusRefreshRequests: SharedFlow<Unit> = mutableStatusRefresh.asSharedFlow()
 
     private val notifier = AtlasNotifier(project, session, scope)
+    private val debugView = AtlasDebugView(project, command)
 
     init {
         session.setPermissionMode(settings.permissionMode)
@@ -98,6 +105,26 @@ class AtlasProjectService(
         settings.permissionMode = mode
         session.setPermissionMode(mode)
         settings.notifyChanged()
+    }
+
+    fun showSavedTurns() {
+        scope.launch { debugView.showSavedTurns() }
+    }
+
+    /** Ask for one test message and send it. An empty or cancelled input starts nothing. */
+    fun sendTestMessage() {
+        val message =
+            Messages
+                .showInputDialog(
+                    project,
+                    "Test message for the ATLAS endpoint",
+                    "ATLAS: Send Test Message",
+                    null,
+                )?.trim()
+        if (message.isNullOrEmpty()) {
+            return
+        }
+        scope.launch { debugView.sendTestMessage(message) }
     }
 
     fun openChat() {

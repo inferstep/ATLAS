@@ -50,7 +50,7 @@ The chat view, the turn manager, the permission flow and the SSE parser stay for
 * `atlas.permissionMode` — `default` / `accept-edits` / `yolo`
 * `atlas.statusBar.enabled`, `atlas.statusBar.pollIntervalSec` — the status bar and its poll interval
 
-`atlas.proxyUrl`, `atlas.installationFolder` and `atlas.permissionMode` are machine-wide: a workspace or folder setting cannot change them. The JetBrains plugin also keeps the address and the permission mode at the application level. So every folder uses the same endpoint address.
+`atlas.proxyUrl`, `atlas.installationFolder` and `atlas.permissionMode` are machine-wide: a workspace or folder setting cannot change them. The JetBrains plugin also keeps the address, the installation folder and the permission mode at the application level. So every folder uses the same endpoint address.
 
 ## Commands
 
