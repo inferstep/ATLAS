@@ -222,6 +222,13 @@ func mechanismCases(t *testing.T) []matrixCase {
 		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Created file successfully: notes.md"})
 	fileChange := encode(t, request)
 
+	// The client read the complete file, so the endpoint knows its text. The reply edits a text that is not in it.
+	request["messages"] = append(slices.Clone(start),
+		json.RawMessage(`{"role":"assistant","content":"","tool_calls":[{"id":"call_1","type":"function",`+
+			`"function":{"name":"read","arguments":"{\"path\":\"notes.md\"}"}}]}`),
+		map[string]string{"role": "tool", "tool_call_id": "call_1", "content": "Read file notes.md, lines 1-1\n1: One line."})
+	fileRead := encode(t, request)
+
 	// The first row of the loop excerpts is an answer that counts until its end.
 	file, err := os.Open("../../internal/gates/testdata/loops/streams.jsonl")
 	if err != nil {
@@ -240,11 +247,14 @@ func mechanismCases(t *testing.T) []matrixCase {
 	answer := engineStream(t, openai.Delta{Content: &done}, "stop")
 	write := openai.ToolCallDelta{ID: "call_1", Type: "function", Function: &openai.FunctionDelta{
 		Name: "write", Arguments: string(encode(t, map[string]string{"path": "total.py", "content": code}))}}
+	edit := openai.ToolCallDelta{ID: "call_2", Type: "function", Function: &openai.FunctionDelta{
+		Name: "edit", Arguments: `{"path":"notes.md","oldString":"Two lines.","newString":"No line."}`}}
 	return []matrixCase{
 		{"old tool results", longTask, answer},
 		{"cut reply", cutReply, answer},
 		{"file change", fileChange, answer},
 		{"code write", newTask, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{write}}, "tool_calls")},
+		{"edit that cannot apply", fileRead, engineStream(t, openai.Delta{ToolCalls: []openai.ToolCallDelta{edit}}, "tool_calls")},
 		{"loop", newTask, engineStream(t, openai.Delta{Content: &loopText}, "stop")},
 	}
 }

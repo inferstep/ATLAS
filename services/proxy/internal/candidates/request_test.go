@@ -249,6 +249,75 @@ func TestWalkGivesNoRequestForAnEditAfterAnEditOfUnknownText(t *testing.T) {
 	}
 }
 
+// The client wrote notes.md. Its text is the text of the row, and the reply edits it.
+func TestCheckEditFollowsTheEditRuleOfTheClient(t *testing.T) {
+	applies := func(matches int) EditCheck { return EditCheck{Checked: true, Applies: true, Matches: matches} }
+	fails := func(matches int) EditCheck { return EditCheck{Checked: true, Matches: matches} }
+	for _, tc := range []struct {
+		name, text, edit string
+		want             EditCheck
+	}{
+		{"one place", "a\nb\n", `{"path":"notes.md","oldString":"b","newString":"c"}`, applies(1)},
+		{"no place", "a\nb\n", `{"path":"notes.md","oldString":"x","newString":"c"}`, fails(0)},
+		{"no place, replace all", "a\nb\n", `{"path":"notes.md","oldString":"x","newString":"c","replaceAll":true}`, fails(0)},
+		{"two places", "b\nb\n", `{"path":"notes.md","oldString":"b","newString":"c"}`, fails(2)},
+		{"two places, replace all", "b\nb\n", `{"path":"notes.md","oldString":"b","newString":"c","replaceAll":true}`, applies(2)},
+		{"two places that overlap", "aaa", `{"path":"notes.md","oldString":"aa","newString":"c"}`, applies(1)},
+		{"spaces at a line end of the file", "a  \nb\n", `{"path":"notes.md","oldString":"a\nb","newString":"c"}`, applies(0)},
+		{"spaces at a line end of the old text", "a\nb\n", `{"path":"notes.md","oldString":"a \t\nb","newString":"c"}`, applies(0)},
+		{"other spaces at a line start", "a\n  b\n", `{"path":"notes.md","oldString":"a\n    b","newString":"c"}`, fails(0)},
+		{"typographic quote, dash and space", "it\u2019s 1\u20132\u00a0m", `{"path":"notes.md","oldString":"it's 1-2 m","newString":"c"}`, applies(0)},
+		{"Windows line ends", "a\r\nb\r\n", `{"path":"notes.md","oldString":"a\nb","newString":"c"}`, applies(0)},
+		{"a final newline that a read does not show", "a\nb", `{"path":"notes.md","oldString":"b\n","newString":"c\n"}`, applies(1)},
+		{"a last line with no newline that repeats the old text", "x = 1\ny = 2\nx = 1", `{"path":"notes.md","oldString":"x = 1\n","newString":"c\n"}`, applies(1)},
+		{"two places before such a last line", "b\nb\nb", `{"path":"notes.md","oldString":"b\n","newString":"c\n"}`, fails(2)},
+		{"a second final newline that a read does not show", "a\n", `{"path":"notes.md","oldString":"a\n\n","newString":"c\n"}`, applies(1)},
+		{"another file", "a", `{"path":"other.md","oldString":"x","newString":"c"}`, EditCheck{}},
+		{"no path", "a", `{"oldString":"x","newString":"c"}`, EditCheck{}},
+		{"no old text", "a", `{"path":"notes.md","newString":"c"}`, EditCheck{}},
+		{"empty old text", "a", `{"path":"notes.md","oldString":"","newString":"c"}`, EditCheck{}},
+		{"no new text", "a", `{"path":"notes.md","oldString":"x"}`, EditCheck{}},
+	} {
+		walk := NewWalk(nil, clientTools)
+		walk.Deliver(callReply("write", `{"path":"notes.md","content":`+strconv.Quote(tc.text)+`}`).ToolCalls[0])
+
+		got := walk.CheckEdit(callReply("edit", tc.edit).ToolCalls[0])
+
+		if got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Each row gives the calls between the write of notes.md and an edit of the text "new" in it.
+func TestCheckEditUsesTheTextThatTheEarlierCallsLeave(t *testing.T) {
+	const makesNew = `{"path":"notes.md","oldString":"old","newString":"new"}`
+	const cannotApply = `{"path":"notes.md","oldString":"missing","newString":"new"}`
+	for _, tc := range []struct {
+		name  string
+		calls []openai.ToolCall
+		want  EditCheck
+	}{
+		{"no call", nil, EditCheck{Checked: true}},
+		{"an edit that makes the text", callReply("edit", makesNew).ToolCalls, EditCheck{Checked: true, Applies: true, Matches: 1}},
+		{"an edit that cannot apply", callReply("edit", cannotApply).ToolCalls, EditCheck{}},
+		{"a command that can change files", callReply("shell", `{"command":"sed -i s/old/new/ notes.md"}`).ToolCalls, EditCheck{}},
+		{"a command that only reads", callReply("shell", `{"command":"cat notes.md"}`).ToolCalls, EditCheck{Checked: true}},
+	} {
+		walk := NewWalk(nil, clientTools)
+		walk.Deliver(callReply("write", `{"path":"notes.md","content":"old"}`).ToolCalls[0])
+		for _, call := range tc.calls {
+			walk.Deliver(call)
+		}
+
+		got := walk.CheckEdit(callReply("edit", `{"path":"notes.md","oldString":"new","newString":"newer"}`).ToolCalls[0])
+
+		if got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // writeAndTest gives the messages of write number of total.py and of one test run after it.
 func writeAndTest(number int, content, testResult string) []openai.Message {
 	arguments, _ := json.Marshal(map[string]string{"path": "total.py", "content": content})

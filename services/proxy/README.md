@@ -83,6 +83,12 @@ So the model sees the reasoning of a reply that stopped at its output limit.
 When the request with the added text does not fit the mask budget after masking, the endpoint drops the added text.
 The switch has no environment variable. Its registered round gave Gain ([results](../../docs/reports/4.0/cut-reasoning-return-results.md)).
 
+The switch `ApplyGate` is off, and it has no environment variable.
+With it on, the endpoint compares each edit of a reply with the text of the file that the messages show.
+When the client cannot apply an edit, the endpoint asks the model one time to correct the old text and the new text.
+When the repair fails, the client gets the reply unchanged. The gate never blocks a call.
+The switch needs `FormChecks`: with the form checks off, it does nothing ([rule and harm replay](../../docs/reports/4.0/apply-gate.md)).
+
 The switch `ShortToolView` is off, and it has no environment variable. When it is on, the endpoint replaces the known description
 texts of the client tools with the short texts of the client profile (`short_texts` in `profiles/clients/opencode.json`).
 The names, types and order of the parameters stay the same. A text that the profile does not know stays unchanged.
