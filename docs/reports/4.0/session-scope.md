@@ -130,3 +130,41 @@ The reader is the build session. It compares each row of the card with the messa
 
 1. When a count of the table is not 0, or a card has a wrong fact, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
 2. After three replays with such a fault, the build stops. The goal is then not reached.
+
+## The results: 2026-12-22
+
+The first replay passed, so there was no second one. It used the code of commit `05173a58`.
+
+| Count | Result |
+| --- | ---: |
+| Requests read | 4,321 |
+| Requests that qualify for a packet | 407 |
+| Packets, in both positions of the switch | 393 |
+| Requests that are too large for a packet | 14 |
+| Runs with a packet | 57 |
+| **Packets with a card** (minimum 100) | **108** |
+| Runs with a card | 19 |
+| Cards | 166 |
+| Cards left out for the size | 0 |
+| Cards with no final reply | 14 |
+| Cut final replies | 0 |
+| Packets with a session rule | 85 |
+| Session rules | 93 |
+| Carried messages, which have no card | 174 |
+| Other earlier tasks with no card | 0 |
+| Packets with fewer file copies than in the off position | 0 |
+| File copies lost | 0 |
+| Packets sent without the new parts | 0 |
+| Packets whose added parts have more than 8,096 tokens | 1 |
+| Median tokens of the body, switch off | 9,289 |
+| Median tokens of the body, switch on | 9,595 |
+| **Each count that must be 0** | **0** |
+
+**The reader.** The 166 cards have 35 different texts. The reader compared 20 of them with the messages of their task. **No card had a wrong fact.**
+
+**What the replay does not show:**
+
+- No model read a card or a rule. The replay says nothing about a gain or about harm.
+- The cards come from only 19 of 216 runs, and many runs have the same tasks. The 20 cards that were read include equal cards of different runs.
+- No record reached the size limits: no card was left out, no reply was cut, and no packet needed the fallback. Only the unit tests cover these cases.
+- A script of the model can write a file that the model then reads. The card names that file as "only read", because the row counts file tools only.
