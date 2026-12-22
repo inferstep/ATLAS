@@ -292,6 +292,23 @@ intellijPlatform {
     }
 }
 
+// The harness program goes into the plugin folder when bin/ holds it. The Go
+// compiler builds it before this build (see the README); Gradle never starts Go.
+tasks.prepareSandbox {
+    from("bin") {
+        include("atlas-harness", "atlas-harness.exe")
+        into(pluginName.map { "$it/bin" })
+    }
+}
+
+// Gradle 9 gives each file in an archive the mode 0644, and the editor keeps the
+// mode of the ZIP. Without this line the installed program cannot start.
+tasks.buildPlugin {
+    filesMatching("**/bin/atlas-harness*") {
+        permissions { unix("0755") }
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }
