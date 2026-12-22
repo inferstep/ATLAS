@@ -894,7 +894,7 @@ def _python_top_level_bindings(text: str):
     None when the text does not parse.
     """
     try:
-        tree = ast.parse(text)
+        tree = ast.parse(text.removeprefix("\ufeff"))
     except (SyntaxError, ValueError):
         return None
     out = {}

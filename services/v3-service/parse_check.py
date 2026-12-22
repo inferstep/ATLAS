@@ -32,7 +32,8 @@ def parse_check(file_path: str, code: str) -> Tuple[str, str]:
         return NOT_CHECKED, ""
     name = Path(file_path).name if file_path else "<candidate>"
     try:
-        compile(code, name, "exec")
+        # Python skips a byte order mark at the start of a file, but not in a string.
+        compile(code.removeprefix("\ufeff"), name, "exec")
     except SyntaxError as error:
         return FAILED, f'File "{name}", line {error.lineno}\n{type(error).__name__}: {error.msg}'
     except (ValueError, RecursionError, MemoryError) as error:

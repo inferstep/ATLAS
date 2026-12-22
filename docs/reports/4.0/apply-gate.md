@@ -188,7 +188,6 @@ The groups are the same as in [the records](#the-records). The branch commit `d7
 
 - **Python only.** No other language has a parser here.
 - **The grammar is the one of Python 3.13.** A project for another Python version can get a wrong failure or a wrong pass.
-- **A file that starts with a byte order mark fails.** Python reads such a file, but the parse check gets the mark as a part of the text. No stored body has this cause.
 - **An edit is not parsed.** The check looks only at a complete file in one call.
 - **The replay shows no repair of a real model.** It does not show how often the model corrects the file, or what the additional model call costs.
 - **There is no claim of a gain.** Only an integrated round can measure the delivery.

@@ -160,6 +160,13 @@ def test_a_candidate_that_python_cannot_encode_reports_nothing():
     assert symbols.dropped_top_level_names("X = 1\n", f'X = "{lone_surrogate}"\n', "settings.py") == []
 
 
+def test_a_byte_order_mark_does_not_hide_a_dropped_name():
+    before = "def keep():\n    pass\n\n\ndef other():\n    pass\n"
+    after = "def other():\n    pass\n"
+    assert symbols.dropped_top_level_names(before, "\ufeff" + after, "app.py") == ["keep"]
+    assert symbols.dropped_top_level_names("\ufeff" + before, after, "app.py") == ["keep"]
+
+
 def test_unparseable_sides_and_other_languages_report_nothing():
     assert symbols.dropped_top_level_names(TEST_FILE, "def broken(:\n",
                                            "test_stats.py", PROJECT) == []
