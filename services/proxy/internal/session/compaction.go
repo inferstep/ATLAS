@@ -114,17 +114,35 @@ func (t *Turn) holdsUserFact(text string) bool {
 }
 
 // recentUserTexts gives the typed messages in the part of a checkpoint row that follows the summary.
-// A user entry starts at a line that begins with UserEntry and ends before the next entry line or at the end of the part.
 func (r CompactionRules) recentUserTexts(message openai.Message) []string {
 	part, ok := r.recentPart(message)
-	if !ok || r.UserEntry == "" {
+	if !ok {
+		return nil
+	}
+	return r.userEntries(part)
+}
+
+// conversationUserTexts gives the user entries of a row that holds the conversation as text.
+// The client sends this row in a summary request after a context error. The row starts with an entry marker.
+func (r CompactionRules) conversationUserTexts(message openai.Message) []string {
+	text := messageText(message)
+	if message.Role != "user" || !r.startsEntry(text) {
+		return nil
+	}
+	return r.userEntries(text)
+}
+
+// userEntries gives the text of each user entry.
+// A user entry starts at a line that begins with UserEntry and ends before the next entry line or at the end of the text.
+func (r CompactionRules) userEntries(text string) []string {
+	if r.UserEntry == "" {
 		return nil
 	}
 	// shortcut: a typed line that starts with an entry marker ends the text early, because the client writes no escape.
 	// Upgrade when a client profile names an escape.
 	var entries []string
 	inUserEntry := false
-	for line := range strings.Lines(part) {
+	for line := range strings.Lines(text) {
 		if r.startsEntry(line) {
 			inUserEntry = strings.HasPrefix(line, r.UserEntry)
 			if inUserEntry {
@@ -205,14 +223,21 @@ func (t *Turn) recordCompaction(h *history, events []Event) ([]Event, error) {
 	if len(replies) != 1 {
 		return nil, nil
 	}
-	transfer := Event{Kind: Compacted, Head: h.start, At: time.Now().UTC(), Carried: h.carry(replies[0], events)}
+	transfer := Event{Kind: Compacted, Head: h.start, At: time.Now().UTC(), Carried: h.carry(replies[0], events, t.store.compaction)}
 	return []Event{transfer}, appendRecords(filepath.Join(t.dir, "events"), []Event{transfer})
 }
 
 // carry collects the facts of the path that ends in the summary reply, including facts that an earlier compaction carried.
+// A summary request can hold the conversation as one row. Its path then holds no saved user message,
+// so a saved user message whose text is equal to a user entry of that row is carried too.
+// An entry with no equal saved message carries nothing, because the client also writes its own rows as user entries.
 // Each fact occurs once.
-func (h *history) carry(reply messageRecord, events []Event) []PathFact {
+func (h *history) carry(reply messageRecord, events []Event, rules CompactionRules) []PathFact {
 	source := h.pathTo(reply)
+	var conversation []string
+	for hash := range source.path {
+		conversation = append(conversation, rules.conversationUserTexts(h.rows[hash].Message)...)
+	}
 	var facts []PathFact
 	for _, event := range events {
 		switch event.Kind {
@@ -221,7 +246,8 @@ func (h *history) carry(reply messageRecord, events []Event) []PathFact {
 				facts = append(facts, event.Carried...)
 			}
 		case PinnedRequest, Correction, LedgerFact:
-			if source.selects(event) {
+			inConversation := event.Kind != LedgerFact && slices.Contains(conversation, event.Text)
+			if inConversation || source.selects(event) {
 				facts = append(facts, PathFact{Kind: event.Kind, Text: event.Text})
 			}
 		}

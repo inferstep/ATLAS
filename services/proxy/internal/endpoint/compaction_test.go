@@ -286,7 +286,7 @@ func TestRecoverySummaryWithoutToolsRecordsACompaction(t *testing.T) {
 	}}
 	store := session.NewStore(session.Options{DataDir: dataDir, Compaction: profiles.Compaction})
 	server := compactionServer(t, ChatCompletions{Sessions: store, Transport: engine})
-	conversation := chatRow{"user", "user: " + workRow.Content + "\nassistant: " + workReply.Content + "\nuser: " + correctionRow.Content}
+	conversation := chatRow{"user", "[User]: " + workRow.Content + "\n\n[Assistant]: " + workReply.Content + "\n\n[User]: " + correctionRow.Content}
 	requests := [][]byte{
 		chatRequest(t, true, systemRow, workRow, workReply, correctionRow),
 		chatRequest(t, false, systemRow, conversation, summaryPrompt),
@@ -303,10 +303,10 @@ func TestRecoverySummaryWithoutToolsRecordsACompaction(t *testing.T) {
 		}
 	}
 
-	// The summary request has its own path, which holds no fact.
+	// The path of the summary request holds no fact. Its conversation row holds the texts of the saved user messages.
 	compacted := savedEvents(t, dataDir, session.Compacted)
-	if len(compacted) != 1 || len(compacted[0].Carried) != 0 {
-		t.Fatalf("compacted events = %+v, want one that carries nothing", compacted)
+	if len(compacted) != 1 || !reflect.DeepEqual(compacted[0].Carried, carriedTriggerFacts) {
+		t.Fatalf("compacted events = %+v, want one that carries %+v", compacted, carriedTriggerFacts)
 	}
 	if !reflect.DeepEqual(engine.bodies(), requests) {
 		t.Fatal("the engine did not receive the bytes that the client sent")
