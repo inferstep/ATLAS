@@ -61,13 +61,14 @@ SENDER_CONTRACT = "tests/contracts/test_api_version_contract.py"
 PLAN_DIR = "docs/project/plan-4.0"
 PLAN_GUARD = "tests/infrastructure/supply/test_no_plan_4_0.py"
 
+STATICCHECK_FIX = "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`."
 FIXES = {
     "go-proxy-vet": "Fix the line `go vet` names (run it in services/proxy/).",
     "go-tui-vet": "Fix the line `go vet` names (run it in clients/tui/).",
     "go-harness-vet": "Fix the line `go vet` names (run it in clients/harness/).",
-    "go-proxy-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
-    "go-tui-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
-    "go-harness-staticcheck": "Fix the finding at the line shown. Its code (for example SA4006) is explained by `staticcheck -explain <code>`.",
+    "go-proxy-staticcheck": STATICCHECK_FIX,
+    "go-tui-staticcheck": STATICCHECK_FIX,
+    "go-harness-staticcheck": STATICCHECK_FIX,
     "go-proxy-test": "Run `go test -run '<TestName>' ./...` in services/proxy/ for a test that failed, then fix the code or the test.",
     "go-tui-test": "Run `go test -run '<TestName>' ./...` in clients/tui/ for a test that failed, then fix the code or the test.",
     "go-harness-test": "Run `go test -run '<TestName>' ./...` in clients/harness/ for a test that failed, then fix the code or the test.",

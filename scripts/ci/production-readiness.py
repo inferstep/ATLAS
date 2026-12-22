@@ -22,6 +22,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = "docker-compose.yml"
 ALL_GO_PACKAGES = "./..."
+STATICCHECK = "honnef.co/go/tools/cmd/staticcheck@2026.1"
 # -count=1 makes Go run the tests again. Without it, Go can print an earlier result from its cache.
 GO_TEST = ("go", "test", "-race", "-count=1")
 NO_GO = "Go is not installed"
@@ -315,7 +316,7 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
     return {
         "go-proxy-staticcheck": Gate(
             "go-proxy-staticcheck",
-            ("go", "run", "honnef.co/go/tools/cmd/staticcheck@2026.1",
+            ("go", "run", STATICCHECK,
              ALL_GO_PACKAGES),
             cwd=ROOT / "services" / "proxy",
             available=lambda: _command_available("go"),
@@ -338,7 +339,7 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
         ),
         "go-tui-staticcheck": Gate(
             "go-tui-staticcheck",
-            ("go", "run", "honnef.co/go/tools/cmd/staticcheck@2026.1",
+            ("go", "run", STATICCHECK,
              ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "tui",
             available=lambda: _command_available("go"),
@@ -347,7 +348,7 @@ def _static_check_gates(python: str, go_env: dict[str, str]) -> dict[str, Gate]:
         ),
         "go-harness-staticcheck": Gate(
             "go-harness-staticcheck",
-            ("go", "run", "honnef.co/go/tools/cmd/staticcheck@2026.1",
+            ("go", "run", STATICCHECK,
              ALL_GO_PACKAGES),
             cwd=ROOT / "clients" / "harness",
             available=lambda: _command_available("go"),
