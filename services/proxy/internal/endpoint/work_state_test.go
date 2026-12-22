@@ -22,7 +22,7 @@ import (
 // "finished" is not in the list: the request for a test has "before you report this work as finished".
 var forbiddenWords = regexp.MustCompile(`(?i)\b(?:pass(?:ed|es)?|verified|verifies|complete[ds]?|correct|succe\w+|successful(?:ly)?|done|works|working|fixed|solved|green|ok)\b`)
 
-const testSentence = "Before you report this work as finished, run a test of the current request with your tools.\n"
+const testSentence = "Before you report this work as finished, run a test of the current request with your tools: a test of the project or, if there is none, a command with assert statements that compare the result with the request.\n"
 
 func TestWorkStateText(t *testing.T) {
 	twelve := strings.Fields("a.py b.py c.py d.py e.py f.py g.py h.py i.py j.py k.py l.py")

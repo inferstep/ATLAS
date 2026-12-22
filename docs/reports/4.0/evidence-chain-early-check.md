@@ -87,6 +87,8 @@ These rules are fixed before the first run.
 - **A run that counts:** the harness gives the status `ok`, or the client exits with 1 after a reply of the model. A run with a fault of the machine is done again.
 - **Grades:** the harness writes the grades to a private file. Nobody opens it.
 
+The commit [`32beaeda`](https://github.com/inferstep/ATLAS/commit/32beaeda5c2520fb28dd6f1c76fba0fcd1bdc568) has these rules and the code of the first check. It is older than the first run.
+
 The settings of the runs:
 
 | Part | Value |
@@ -113,3 +115,39 @@ The command of the count:
 ```sh
 python3 scripts/research/evidence_chain_early_check.py "$ROUND/off" "$ROUND/on"
 ```
+
+## The first check
+
+The first check **fails**. The share with the switch on is 73 % (11 of 15), and with the switch off it is 80 % (12 of 15). All 16 runs have the status `ok`.
+
+| Count, seed 1329001 | Off | On |
+| --- | ---: | ---: |
+| Runs | 8 | 8 |
+| Turns with a file change | 15 | 15 |
+| Turns with a file change and a collected test after the last change | 12 | 11 |
+| Turns with a failed check | 0 | 2 |
+| Runs with a failed check | 0 | 2 |
+| Test results | 61 | 19 |
+| Test results with no collected test | 2 | 2 |
+| Generated tokens | 59,367 | 62,782 |
+| Engine requests | 179 | 148 |
+| Prompt tokens that the engine read again or for the first time | 109,685 | 143,667 |
+
+One turn with the switch off has 44 of the 61 test results.
+
+**The four turns with the switch on and no test after the last change.** A person can read them in the private records.
+
+- In three turns, the model ran its own program, read the files that it wrote, and replied. The rule does not count that as a test.
+- In one turn, a test failed and the model changed a file. Then the client compacted its messages. The next request held no file change, so it got no block, and the model replied.
+
+**The change of the wording.** The first text asked for "a test", and it did not say what to do when the project has none. The new text says that:
+
+| Check | Text of the request |
+| --- | --- |
+| First | Before you report this work as finished, run a test of the current request with your tools. |
+| Second | Before you report this work as finished, run a test of the current request with your tools: a test of the project or, if there is none, a command with assert statements that compare the result with the request. |
+
+The frozen rule counts a command with an assert as a test. So the new text also asks for a form that the measure can see. That is a limit of this check.
+The new text cannot help the turn after the compaction. No other rule of the block changed.
+
+Before the second check, the branch also took the newer changes of `dev`. The endpoint now reads the tool arguments, the title request and the compaction texts from the client profile.

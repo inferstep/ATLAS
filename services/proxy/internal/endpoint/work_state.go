@@ -89,7 +89,7 @@ func testRequest(facts verifier.WorkFacts) string {
 	if facts.Tests > facts.EmptyTests || facts.ShellCommands >= commandsToAskFor {
 		return ""
 	}
-	return "Before you report this work as finished, run a test of the current request with your tools.\n"
+	return "Before you report this work as finished, run a test of the current request with your tools: a test of the project or, if there is none, a command with assert statements that compare the result with the request.\n"
 }
 
 // maskWithWorkState runs masking on the request with the block. When that request does not fit the budget

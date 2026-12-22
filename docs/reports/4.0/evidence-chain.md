@@ -189,7 +189,7 @@ The early check measures this cost.
 The request is one sentence, the last line of the block. The start text is:
 
 ```text
-Before you report this work as finished, run a test of the current request with your tools.
+Before you report this work as finished, run a test of the current request with your tools: a test of the project or, if there is none, a command with assert statements that compare the result with the request.
 ```
 
 - It appears while no test command with at least one collected test ran after the last change.
