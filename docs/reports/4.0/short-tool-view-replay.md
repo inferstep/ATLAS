@@ -23,13 +23,13 @@ At that commit, `git ls-tree` must give these blobs:
 
 | File | Git blob |
 | --- | --- |
-| `services/proxy/internal/endpoint/chat.go` | `0ac40bfdf5b32ede693517942a22c1ba108eca63` |
-| `services/proxy/internal/endpoint/mask.go` | `818af10aaacde369946457469c75a6af8452bb56` |
+| `services/proxy/internal/endpoint/chat.go` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` |
+| `services/proxy/internal/endpoint/mask.go` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` |
 | `services/proxy/internal/endpoint/tool_view.go` | `7b33b0973761fab947ebe436f91ca9494d98e7dc` |
-| `services/proxy/internal/endpoint/maskingscreen/main.go` | `783a206a45201b614979a25a5bcb0db22ccf0184` |
-| `services/proxy/internal/toolmap/toolmap.go` | `5bc3c77ed4ed27859778eb94db0b1b719a49697c` |
-| `services/proxy/profiles/clients/opencode.json` | `ce9e028b43c01a6a37238c93a65bea16cb14c38f` |
-| `scripts/research/masking_replay.py` | `72577feb4cc363894ef12be3b09b52f3b1574adf` |
+| `services/proxy/internal/endpoint/maskingscreen/main.go` | `40ec5f630f33466e4132851ed1a132719f21a95d` |
+| `services/proxy/internal/toolmap/toolmap.go` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` |
+| `services/proxy/profiles/clients/opencode.json` | `aca35a12a39e4b46e9a7e24b325871776af7d49a` |
+| `scripts/research/masking_replay.py` | `1549c6deb7c54c598117218200b7fa9bcb36e214` |
 
 If a blob is different, make no replay call. First, write a dated amendment on this page with the new blob and its reason.
 
@@ -170,9 +170,22 @@ So a fixed list in the parameter text is false when a user adds an agent.
 It is also false when a user removes an agent.
 
 **Candidate commit and blobs.** The candidate commit is the dev merge of the pull request that adds this amendment.
-The new blob of `services/proxy/profiles/clients/opencode.json` is `ce9e028b43c01a6a37238c93a65bea16cb14c38f`.
+The new blob of `services/proxy/profiles/clients/opencode.json` is `aca35a12a39e4b46e9a7e24b325871776af7d49a`.
 The old blob was `e2ef01fda054c96c68dae7a678824d4a3dc22f19`.
-The other six blobs of the Candidate table do not change.
+Pull request #1832 also adds `mask_kept_steps` to the profile.
+
+Pull request #1832 merged before this amendment. It adds the tuned masking behind a switch.
+So these other files of the Candidate table have a different blob on this branch:
+
+| File | Old blob | New blob | Reason |
+| --- | --- | --- | --- |
+| `services/proxy/internal/endpoint/chat.go` | `0ac40bfdf5b32ede693517942a22c1ba108eca63` | `83fc9776a2d6ec1af097d4b28a12e275c24b9eb5` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/endpoint/mask.go` | `818af10aaacde369946457469c75a6af8452bb56` | `2b0bf18e1c997af3426b8894f203ffb110e4d4d0` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/endpoint/maskingscreen/main.go` | `783a206a45201b614979a25a5bcb0db22ccf0184` | `40ec5f630f33466e4132851ed1a132719f21a95d` | Pull request #1832 adds the tuned masking behind a switch. |
+| `services/proxy/internal/toolmap/toolmap.go` | `5bc3c77ed4ed27859778eb94db0b1b719a49697c` | `2e4e041eb5d4d36c3b7415af5cfa8ab3812b6a33` | Pull request #1832 adds the tuned masking behind a switch. |
+| `scripts/research/masking_replay.py` | `72577feb4cc363894ef12be3b09b52f3b1574adf` | `1549c6deb7c54c598117218200b7fa9bcb36e214` | Pull request #1832 adds the tuned masking behind a switch. |
+
+The blob of `services/proxy/internal/endpoint/tool_view.go` does not change.
 
 **Limit.** The replay does not test this change of text for users with their own agents.
 All recorded requests have the same subagent tool.
