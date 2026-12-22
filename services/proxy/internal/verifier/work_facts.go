@@ -18,6 +18,12 @@ var (
 	// noCollectedTest is NO_COLLECTED_TEST of scripts/research/evidence_chain_count.py.
 	noCollectedTest = regexp.MustCompile(`(?i)collected 0 items|no tests ran|Ran 0 tests|No module named pytest|command not found|` +
 		`ERROR collecting|errors? during collection`)
+	// stoppedAtStart finds a Python test file that stopped before its first test. It is not in noCollectedTest,
+	// because that is the rule of the measured counts.
+	// shortcut: a unittest run with one such error counts as stopped too, so it gets no repair. Read the
+	// number of tests that ran when a measurement shows that these runs matter.
+	stoppedAtStart = regexp.MustCompile(`(?m)^(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError): `)
+
 	exitLine  = regexp.MustCompile(`(?:^|\n)(Exit code: \d+)\s*$`)
 	errorLine = regexp.MustCompile(`^E |(?:Error|Exception)\b`)
 )
@@ -93,7 +99,7 @@ func (facts *WorkFacts) addCommand(command, result string, message int) {
 	if !run.Collected {
 		facts.EmptyTests++
 	}
-	if len(facts.ChangedFiles) > 0 && run.failed() {
+	if len(facts.ChangedFiles) > 0 && run.failed() && !stoppedAtStart.MatchString(result) {
 		facts.FailedChecks = append(facts.FailedChecks, message)
 	}
 }

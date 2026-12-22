@@ -106,6 +106,8 @@ func TestTheConditionsOfAFailedCheckOfTheEvidenceChain(t *testing.T) {
 		{"no collected test", [][]openai.Message{task, change, test("pytest", "collected 0 items\n\nExit code: 5")}, nil},
 		{"a stop in the collection", [][]openai.Message{task, change, test("pytest",
 			"ERROR collecting test_shapes.py\nE   ModuleNotFoundError: No module named 'shapes'\n\nExit code: 2")}, nil},
+		{"a test file that stops at its imports", [][]openai.Message{task, change, test("python3 tests/test_shapes.py",
+			"Traceback (most recent call last):\nModuleNotFoundError: No module named 'shapes'\n\nExit code: 1")}, nil},
 		{"a command that is no test", [][]openai.Message{task, change, test("ls missing", "No such file\n\nExit code: 2")}, nil},
 		{"a failure of an earlier turn", [][]openai.Message{task, change, test("pytest", failed), {user("Now add a circle.")}, change}, nil},
 	} {
