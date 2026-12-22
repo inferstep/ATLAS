@@ -216,6 +216,8 @@ def gates_to_run(pr, changed: list[str], full: bool) -> list:
     """The gate objects for this change, in the order they run."""
     names, suites = select(changed, full)
     gates = pr._gates(suites or (CONTRACTS_SUITE,))
+    if full:
+        gates = pr._with_workers(gates, pr._default_pytest_workers())
     run = [gates[name] for name in names]
     if suites:
         run.append(gates["python-tests"])
