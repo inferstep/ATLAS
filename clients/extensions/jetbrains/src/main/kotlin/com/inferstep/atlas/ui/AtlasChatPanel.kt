@@ -46,6 +46,7 @@ import com.inferstep.atlas.session.commandOf
 import com.inferstep.atlas.session.diffTitle
 import com.inferstep.atlas.session.isOneTimeOnly
 import com.intellij.openapi.project.Project
+import org.jetbrains.jewel.intui.markdown.bridge.ProvideMarkdownStyling
 import org.jetbrains.jewel.markdown.Markdown
 import org.jetbrains.jewel.ui.component.Text
 import javax.swing.UIManager
@@ -158,17 +159,20 @@ private fun choiceChip(
 }
 
 @Composable
-private fun transcript(
+internal fun transcript(
     state: ChatUiState,
     project: Project,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        state.entries.forEach { entry ->
-            transcriptRow(entry, project)
+    // SwingBridgeTheme gives no Markdown styling, and Markdown() throws without it.
+    ProvideMarkdownStyling(project) {
+        Column(
+            modifier = modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            state.entries.forEach { entry ->
+                transcriptRow(entry, project)
+            }
         }
     }
 }
