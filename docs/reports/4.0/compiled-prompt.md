@@ -125,3 +125,49 @@ the packets whose added parts have more than 8,096 tokens, the file copies left 
 1. When a count of the table is not 0, the build repairs the cause, adds a test and repeats the full replay. This page reports each replay.
 2. After three replays with a count that is not 0, the build stops. The goal is then not reached.
 3. When the replay sends fewer than 40 packets, the goal is not reached.
+
+## The results of the replay: 2026-12-22
+
+**Each count that must be 0 was 0, and the replay sent 393 packets.** So the goal of the replay is reached. The replay ran two times.
+The first run used the test at commit `7ea8991e`. The code health check then asked for shorter functions in the test.
+The second run used the test at commit `8ce2670e`. It has the same checks and one new count, the file copies sent. The two runs gave the same counts.
+
+| Count that must be 0 | Replay 1 | Replay 2 |
+| --- | ---: | ---: |
+| Panics | 0 | 0 |
+| User messages missing or changed | 0 | 0 |
+| Changed system texts or tools | 0 | 0 |
+| Tool results without their call | 0 | 0 |
+| Copies with the mark "can be old" | 0 | 0 |
+| Packets above the limit | 0 | 0 |
+| Two bodies for the same input | 0 | 0 |
+| Changed bodies with no packet | 0 | 0 |
+| Kept parts that are not the newest five steps | 0 | 0 |
+| Requests with another number of model calls | 0 | 0 |
+
+| Other count | Replay 1 | Replay 2 |
+| --- | ---: | ---: |
+| Requests read | 4,321 | 4,321 |
+| Requests that qualify | 407 | 407 |
+| Packets sent | 393 | 393 |
+| Runs with a packet | 57 | 57 |
+| Packets after a compaction | 146 | 146 |
+| Fallback `too_large` | 14 | 14 |
+| Fallbacks `not_text`, `count_failed` and `engine_unavailable` | 0 | 0 |
+| Packets whose added parts have more than 8,096 tokens | 1 | 1 |
+| File copies sent | not counted | 428 |
+| File copies left out | 169 | 169 |
+| Median tokens of the body, switch off | 14,007 | 14,007 |
+| Median tokens of the body, switch on | 9,289 | 9,289 |
+
+The two medians are over the 393 requests with a packet.
+
+**What this result does not show.**
+
+- It shows no gain. No model answered a request with a packet, so the replay cannot tell if a model works better, worse or slower with it.
+- Fewer tokens are not less time. The speed risk at the start of this page stays open.
+- The recorded replies come from sessions with the switch off. In a real session with the switch on, the later requests can be different.
+- The replay had no private repair call, and no older user message with an image. Only the endpoint tests cover these two cases.
+- All records come from one client and one set of tasks.
+
+Part 3 of the issue measures harm and time with a model, with the switch off against the switch on.
