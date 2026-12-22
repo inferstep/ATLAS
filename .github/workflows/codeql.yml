@@ -55,49 +55,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          # The step that reads the base needs the parent of the commit.
-          fetch-depth: 2
-
-      # A merge queue run cannot read the Gradle cache of dev, so its build of
-      # the plugin downloads all from Maven Central, and a refusal there
-      # (HTTP 429) removed pull requests that changed no Kotlin. The pull
-      # request's own run already scanned the plugin. So a merge queue run
-      # builds and scans the plugin only when the plugin or this file changed.
-      # The job still runs to its end, so the required check reports success.
-      - name: the base to compare with
-        id: base
-        if: matrix.language == 'java-kotlin' && github.event_name == 'merge_group'
-        # See scripts/ci/change_base.py and the same step in integrity.yml.
-        run: |
-          if ! git rev-parse --verify --quiet "HEAD^1" >/dev/null; then
-            echo "::error::The parent of the checked-out commit is not in this checkout, so the base cannot be read and no script was run. Fix: give the checkout step of this job fetch-depth 0 (or 2 or more) and no ref."
-            exit 1
-          fi
-          if git cat-file -e "HEAD^1:scripts/ci/change_base.py" 2>/dev/null; then
-            git show "HEAD^1:scripts/ci/change_base.py" > "$RUNNER_TEMP/change_base.py"
-          else
-            cp scripts/ci/change_base.py "$RUNNER_TEMP/change_base.py"
-          fi
-          sha=$(python3 "$RUNNER_TEMP/change_base.py")
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-      - name: check if the JetBrains plugin changed
-        id: kotlin
-        if: matrix.language == 'java-kotlin' && github.event_name == 'merge_group'
-        env:
-          BASE: ${{ steps.base.outputs.sha }}
-        run: |
-          rc=0
-          git diff --quiet "$BASE" HEAD -- clients/extensions/jetbrains/ .github/workflows/codeql.yml || rc=$?
-          if [ "$rc" -eq 0 ]; then
-            echo "The change has no file of the JetBrains plugin and not this workflow, so this run does not build or scan the plugin."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          elif [ "$rc" -eq 1 ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::git diff could not compare with the base '$BASE' (exit code $rc)"
-            exit "$rc"
-          fi
 
       # setup-go must run BEFORE codeql init: init injects a traced go
       # wrapper into PATH, and a later setup-go would repoint PATH at the
@@ -122,8 +79,13 @@ jobs:
       # ourselves further down and CodeQL observes that compile. The
       # existing init keeps the default build mode for python, go and
       # javascript-typescript (the JS extractor reads source directly).
+      # A merge queue run does not build or scan the plugin. It cannot read the
+      # Gradle cache of dev, so it downloads all from Maven Central, and a
+      # refusal there (HTTP 429) took pull requests out of the queue. The run on
+      # the pull request and the run on the push to dev do the full scan. The job
+      # still runs to its end, so the required check reports success.
       - name: setup java
-        if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
+        if: matrix.language == 'java-kotlin' && github.event_name != 'merge_group'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
@@ -141,13 +103,9 @@ jobs:
             clients/extensions/jetbrains/*.gradle.kts
             clients/extensions/jetbrains/gradle.lockfile
             clients/extensions/jetbrains/gradle/wrapper/gradle-wrapper.properties
-          # A merge queue run cannot read the cache of dev. No run can read a
-          # cache that a merge queue run saves. Each such cache is about 3.4 GB
-          # and pushes out the cache of dev. So a merge queue run saves no cache.
-          cache-read-only: ${{ github.event_name == 'merge_group' }}
 
       - name: init codeql (java-kotlin)
-        if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
+        if: matrix.language == 'java-kotlin' && github.event_name != 'merge_group'
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           languages: java-kotlin
@@ -187,7 +145,7 @@ jobs:
       # downloadGateFiles, so the cache it saves holds the files that only
       # the gate and verifier need, and the JetBrains workflow reads it.
       - name: build kotlin (forced, in-process)
-        if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
+        if: matrix.language == 'java-kotlin' && github.event_name != 'merge_group'
         working-directory: clients/extensions/jetbrains
         run: |
           set -euo pipefail
@@ -195,8 +153,6 @@ jobs:
           # A download can break off, or the site can refuse it (HTTP 429). The
           # step tries a failed build again after three waits: 60, 180 and 300
           # seconds. A fourth failure fails the step with Gradle's own words.
-          # A merge queue run reads no cache. A refusal through all waits takes
-          # its pull request out of the queue, so the board starts it again.
           # Each try writes kotlin-compile.log again, so the check below reads
           # the last one.
           build() {
@@ -220,7 +176,7 @@ jobs:
       # check uses `if grep; then exit 1` rather than `! grep`, which does
       # not fail the step under `set -e`.
       - name: assert the kotlin compile ran
-        if: matrix.language == 'java-kotlin' && steps.kotlin.outputs.run != 'false'
+        if: matrix.language == 'java-kotlin' && github.event_name != 'merge_group'
         working-directory: clients/extensions/jetbrains
         run: |
           set -euo pipefail
@@ -237,7 +193,7 @@ jobs:
           echo "ok: the Kotlin compiles of the code and the tests executed"
 
       - name: analyze
-        if: steps.kotlin.outputs.run != 'false'
+        if: matrix.language != 'java-kotlin' || github.event_name != 'merge_group'
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
@@ -246,7 +202,7 @@ jobs:
       # in the database's source archive, so a change that leaves them out
       # again fails here instead of passing quietly.
       - name: assert the tests were scanned
-        if: (matrix.language == 'go' || matrix.language == 'java-kotlin') && steps.kotlin.outputs.run != 'false'
+        if: matrix.language == 'go' || (matrix.language == 'java-kotlin' && github.event_name != 'merge_group')
         env:
           DATABASE: ${{ matrix.language == 'go' && 'go' || 'java' }}
           TESTS: ${{ matrix.language == 'go' && '_test[.]go$' || '/src/test/kotlin/.*[.]kt$' }}
