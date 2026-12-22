@@ -51,14 +51,14 @@ func ReadWorkFacts(messages []openai.Message, tools Tools) WorkFacts {
 		if !ok || result.Text == nil {
 			continue
 		}
+		args, _ := tools.Map.CallArguments(call.Name, call.Arguments) // An argument that is not readable is "".
 		switch tools.Map.Class(call.Name) {
 		case toolmap.Write, toolmap.Edit:
-			file := argument(call, "path")
-			if file != "" && Succeeded(*result.Text, false) {
-				facts.addChange(filepath.Clean(file))
+			if args.Path != "" && Succeeded(*result.Text, false) {
+				facts.addChange(filepath.Clean(args.Path))
 			}
 		case toolmap.Shell:
-			facts.addCommand(argument(call, "command"), *result.Text)
+			facts.addCommand(args.Command, *result.Text)
 		}
 	}
 	return facts

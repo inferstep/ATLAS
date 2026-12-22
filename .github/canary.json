@@ -218,6 +218,26 @@
       ]
     },
     {
+      "id": "Switch matrix",
+      "red": [
+        "Switch matrix"
+      ],
+      "what": "a failing test in services/proxy/cmd/atlas-endpoint/canary_test.go",
+      "shows": "canary: this endpoint command test fails on purpose",
+      "action": "write",
+      "path": "services/proxy/cmd/atlas-endpoint/canary_test.go",
+      "lines": [
+        "package main",
+        "",
+        "import \"testing\"",
+        "",
+        "// Planted by scripts/canary.py for the canary pull request. Never merge it.",
+        "func TestCanaryMustFail(t *testing.T) {",
+        "\tt.Fatal(\"canary: this endpoint command test fails on purpose\")",
+        "}"
+      ]
+    },
+    {
       "id": "go test (tui)",
       "red": [
         "go test (tui)"

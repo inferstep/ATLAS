@@ -1,20 +1,43 @@
 {
   "name": "OpenCode",
   "version": "2.2.7",
+  "user_agent": "opencode/*/2.2.7/*",
   "tools": {
-    "edit": {"class": "edit", "arguments": ["path", "oldString", "newString"]},
+    "edit": {
+      "class": "edit",
+      "arguments": {"path": "path", "old_text": "oldString", "new_text": "newString", "replace_all": "replaceAll"},
+      "results": ["^Edited .+ \\(\\d+ replacements?\\)$"]
+    },
     "execute": {"class": "other"},
     "experimental_image_generate": {"class": "other"},
     "glob": {"class": "search"},
     "grep": {"class": "search"},
     "question": {"class": "other"},
-    "read": {"class": "read", "arguments": ["path"]},
-    "shell": {"class": "shell", "arguments": ["command"]},
+    "read": {
+      "class": "read",
+      "arguments": {"path": "path", "offset": "offset", "limit": "limit"},
+      "results": [
+        "^Read file .+, (0 lines|lines \\d+-\\d+)( \\(offset \\d+ is past the end; the file has \\d+ lines?\\))?(\\n\\d+: .*)*(\\n\\[Output truncated\\. Continue reading with offset: \\d+\\])?$",
+        "^Read directory .+, (0 entries|entries \\d+-\\d+)(\\n.*)*$",
+        "^(Image|PDF) read successfully$"
+      ],
+      "complete_read": {
+        "first_row": "Read file <path>, lines 1-<lines>",
+        "row": "<number>: ",
+        "cut_line": "... (line truncated to 2000 chars)",
+        "line_limit": 2000
+      }
+    },
+    "shell": {"class": "shell", "arguments": {"command": "command"}},
     "skill": {"class": "other", "keeps_files": true},
     "subagent": {"class": "other"},
     "webfetch": {"class": "other"},
     "websearch": {"class": "other"},
-    "write": {"class": "write", "arguments": ["path", "content"]}
+    "write": {
+      "class": "write",
+      "arguments": {"path": "path", "content": "content"},
+      "results": ["^(Wrote|Created) file successfully: .+$"]
+    }
   },
   "connect": {
     "config_directory": {

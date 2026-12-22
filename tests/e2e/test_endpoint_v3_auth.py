@@ -223,7 +223,8 @@ def _post_chat(port: int, client_key: str, payload: dict) -> tuple[int, str]:
             "POST",
             "/v1/chat/completions",
             json.dumps(payload),
-            {"Content-Type": "application/json", "Authorization": f"Bearer {client_key}"},
+            {"Content-Type": "application/json", "Authorization": f"Bearer {client_key}",
+             "User-Agent": "opencode/latest/2.2.7/cli"},
         )
         resp = conn.getresponse()
         return resp.status, resp.read().decode()

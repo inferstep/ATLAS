@@ -1,6 +1,8 @@
 package toolmap
 
 import (
+	"encoding/json"
+	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -9,16 +11,16 @@ import (
 )
 
 func TestLoadGivesTheClassOfEachTool(t *testing.T) {
-	files := fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "tools": {
-		"save":  {"class": "write", "arguments": ["path"]},
+	files := fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "user_agent": "client/*", "tools": {
+		"save":  {"class": "write", "arguments": {"path": "file"}, "results": ["^Saved$"]},
 		"find":  {"class": "search"},
 		"guide": {"class": "other", "keeps_files": true},
 		"fetch": {"class": "other"}}}`)}}
 
-	maps, err := Load(files)
+	loaded, err := Load(files)
 
-	if err != nil || len(maps) != 1 {
-		t.Fatalf("got %d maps and error %v, want one map", len(maps), err)
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
 	}
 	for _, want := range []struct {
 		tool       string
@@ -31,10 +33,10 @@ func TestLoadGivesTheClassOfEachTool(t *testing.T) {
 		{"fetch", Other, false},
 		{"not in the profile", Other, false},
 	} {
-		if got := maps[0].Class(want.tool); got != want.class {
+		if got := loaded[0].Tools.Class(want.tool); got != want.class {
 			t.Errorf("class of %q: got %q, want %q", want.tool, got, want.class)
 		}
-		if got := maps[0].KeepsFiles(want.tool); got != want.keepsFiles {
+		if got := loaded[0].Tools.KeepsFiles(want.tool); got != want.keepsFiles {
 			t.Errorf("%q keeps files: got %v, want %v", want.tool, got, want.keepsFiles)
 		}
 	}
@@ -42,9 +44,18 @@ func TestLoadGivesTheClassOfEachTool(t *testing.T) {
 
 func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 	for _, test := range []struct{ name, profile, want string }{
-		{"unknown class", `{"tools": {"save": {"class": "writer"}}}`, `tool save: unknown class "writer"`},
-		{"no class", `{"tools": {"save": {}}}`, `tool save: unknown class ""`},
-		{"unknown member", `{"tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
+		{"unknown class", `{"user_agent": "client/*", "tools": {"save": {"class": "writer"}}}`, `tool save: unknown class "writer"`},
+		{"no class", `{"user_agent": "client/*", "tools": {"save": {}}}`, `tool save: unknown class ""`},
+		{"unknown argument role", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "arguments": {"folder": "dir"}, "results": ["^Saved$"]}}}`,
+			`tool save: unknown argument role "folder"`},
+		{"result form with a syntax error", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "results": ["("]}}}`,
+			"tool save: error parsing regexp"},
+		{"read with no result form", `{"user_agent": "client/*", "tools": {"open": {"class": "read"}}}`, "tool open: class read and no results"},
+		{"write with no result form", `{"user_agent": "client/*", "tools": {"save": {"class": "write"}}}`, "tool save: class write and no results"},
+		{"edit with no result form", `{"user_agent": "client/*", "tools": {"patch": {"class": "edit"}}}`, "tool patch: class edit and no results"},
+		{"unknown member", `{"user_agent": "client/*", "tools": {"save": {"class": "write", "argument": ["path"]}}}`, `unknown field "argument"`},
+		{"no user agent", `{"tools": {"save": {"class": "write"}}}`, `client.json: tools and no user_agent`},
+		{"user agent with a syntax error", `{"user_agent": "client/[", "tools": {"save": {"class": "write"}}}`, `user_agent "client/[": syntax error in pattern`},
 	} {
 		_, err := Load(fstest.MapFS{"client.json": {Data: []byte(test.profile)}})
 
@@ -54,18 +65,80 @@ func TestLoadRefusesAnErrorInAProfile(t *testing.T) {
 	}
 }
 
-func TestLoadSkipsAProfileWithoutTools(t *testing.T) {
-	maps, err := Load(fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "connect": {}}`)}})
-
-	if err != nil || len(maps) != 0 {
-		t.Errorf("got maps %v and error %v, want none", maps, err)
+// The accepted texts are the forms that the client writes (its files read.ts, write.ts and edit.ts at version 2.2.7).
+func TestTheShippedProfileKnowsTheResultsOfTheClient(t *testing.T) {
+	loaded, err := Load(clients.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		tool, result string
+		want         bool
+	}{
+		{"read", "Read file a.py, lines 1-2\n1: x\n2: ", true},
+		{"read", "Read file a.py, lines 8-9\n8: x\n9: y", true},
+		{"read", "Read file a.py, lines 1-2\n1: x\n2: y\n[Output truncated. Continue reading with offset: 3]", true},
+		{"read", "Read file a.py, 0 lines", true},
+		{"read", "Read file a.py, lines 1-2 (offset 9 is past the end; the file has 2 lines)\n1: x\n2: y", true},
+		{"read", "Read directory src, entries 1-2\na.py\nlib/", true},
+		{"read", "Read directory src, 0 entries", true},
+		{"read", "Image read successfully", true},
+		{"read", "Read file a.py, lines 1-2\nx\ny", false},
+		{"write", "Wrote file successfully: a.py", true},
+		{"write", "Created file successfully: a.py", true},
+		{"write", "Saved: a.py", false},
+		{"edit", "Edited a.py (1 replacement)", true},
+		{"edit", "Edited a.py (2 replacements)", true},
+		{"edit", "Saved: a.py", false},
+	} {
+		if got := loaded[0].Tools.KnownResult(tc.tool, tc.result); got != tc.want {
+			t.Errorf("%s result %q: got %v, want %v", tc.tool, tc.result, got, tc.want)
+		}
 	}
 }
 
-func TestOneShippedProfileHasTools(t *testing.T) {
-	maps, err := Load(clients.Files)
+func TestLoadSkipsAProfileWithoutTools(t *testing.T) {
+	loaded, err := Load(fstest.MapFS{"client.json": {Data: []byte(`{"name": "Client", "connect": {}}`)}})
 
-	if err != nil || len(maps) != 1 {
-		t.Fatalf("got %d maps and error %v, want one map", len(maps), err)
+	if err != nil || len(loaded) != 0 {
+		t.Errorf("got clients %v and error %v, want none", loaded, err)
+	}
+}
+
+func TestOneShippedProfileHasToolsAndRecognizesItsVersion(t *testing.T) {
+	loaded, err := Load(clients.Files)
+
+	if err != nil || len(loaded) != 1 {
+		t.Fatalf("got %d clients and error %v, want one client", len(loaded), err)
+	}
+	for userAgent, want := range map[string]bool{
+		"opencode/latest/2.2.7/cli":  true,
+		"opencode/dev/2.2.7/desktop": true,
+		"opencode/latest/2.5.1/cli":  false,
+		"opencode/latest/2.2.70/cli": false,
+		"Go-http-client/1.1":         false,
+		"":                           false,
+	} {
+		if got := loaded[0].Sent(userAgent); got != want {
+			t.Errorf("User-Agent %q: got %v, want %v", userAgent, got, want)
+		}
+	}
+}
+
+// A new version of the client changes both members of the profile.
+func TestTheShippedUserAgentHasTheVersionOfTheProfile(t *testing.T) {
+	data, err := fs.ReadFile(clients.Files, "opencode.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var profile struct {
+		Version   string `json:"version"`
+		UserAgent string `json:"user_agent"`
+	}
+	if err := json.Unmarshal(data, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if profile.Version == "" || !strings.Contains(profile.UserAgent, "/"+profile.Version+"/") {
+		t.Errorf("user_agent %q does not have the version %q", profile.UserAgent, profile.Version)
 	}
 }

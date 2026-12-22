@@ -24,7 +24,7 @@ def test_each_switch_of_the_endpoint_has_a_row_with_its_position():
     assert switches, f"no switch was read from {STRUCT}. Fix: change this test to the new form of the struct ChatCompletions."
 
     command = (ROOT / COMMAND).read_text(encoding="utf-8")
-    handler = re.search(r"^\thandler := endpoint\.ChatCompletions\{\n(.*?)^\t\}", command, re.M | re.S)
+    handler = re.search(r"^\treturn endpoint\.ChatCompletions\{\n(.*?)^\t\}", command, re.M | re.S)
     assert handler, f"no handler was read from {COMMAND}. Fix: change this test to the new form of the handler."
     defaults = dict(re.findall(r'setting\("(ATLAS_CANDIDATES|ATLAS_EVIDENCE_CHAIN)", "(true|false)"\)', command))
     assert len(defaults) == 2, f"only the defaults {defaults} were read from {COMMAND}. Fix: change this test to its new form."

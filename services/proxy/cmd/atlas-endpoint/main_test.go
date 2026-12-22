@@ -372,6 +372,7 @@ func send(t *testing.T, method, url, key string, body any) (int, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("User-Agent", "opencode/latest/2.2.7/cli")
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}

@@ -31,9 +31,7 @@ services:
     # Name for the locally built ROCm image, replacing the CUDA one. The
     # ghcr.io/<owner>/ prefix is the tag this host builds under, not a
     # registry the image is fetched from — `atlas upgrade` skips it at
-    # signature verification for that reason, and the bootstrap's ASA
-    # step (`docker run …/atlas-llama-rocm`) finds it in the local image
-    # store after the first `up`.
+    # signature verification for that reason.
     image: ghcr.io/${ATLAS_GHCR_OWNER:-inferstep}/atlas-llama-rocm:${ATLAS_IMAGE_TAG:-latest}
     # Build, never pull: the image name above is not published. Without
     # this, `docker compose pull` (scripts/atlas-bootstrap.sh runs one

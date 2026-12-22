@@ -5,12 +5,9 @@
 package com.inferstep.atlas.ui
 
 import com.inferstep.atlas.ide.AtlasProjectService
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.DumbAwareAction
-import com.intellij.openapi.ui.Messages
 
 class OpenChatAction : DumbAwareAction() {
     override fun actionPerformed(event: AnActionEvent) {
@@ -55,32 +52,5 @@ class OpenAtlasSettingsAction : DumbAwareAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
         AtlasProjectService.getInstance(project).openSettings()
-    }
-}
-
-class SetServiceTokenAction : DumbAwareAction() {
-    override fun actionPerformed(event: AnActionEvent) {
-        val project = event.project ?: return
-        val token =
-            Messages.showPasswordDialog(
-                project,
-                "Bearer token for the ATLAS proxy. Leave empty to remove the stored token.",
-                "ATLAS: Set Service Token",
-                null,
-            ) ?: return
-        val cleared = token.isBlank()
-        AtlasProjectService.getInstance(project).setToken(token.takeUnless { cleared })
-        NotificationGroupManager
-            .getInstance()
-            .getNotificationGroup("ATLAS")
-            ?.createNotification(
-                "ATLAS",
-                if (cleared) {
-                    "Service token cleared."
-                } else {
-                    "Service token saved to the IDE credential store."
-                },
-                NotificationType.INFORMATION,
-            )?.notify(project)
     }
 }

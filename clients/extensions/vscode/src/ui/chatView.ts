@@ -44,9 +44,6 @@ import { MismatchDetector } from '../workspace/mismatch';
 import { DiffProvider } from './diffProvider';
 import type { StatusBar } from './statusBar';
 
-/** SecretStorage key for the service token ('ATLAS: Set Service Token'). */
-export const TOKEN_SECRET_KEY = 'atlas.serviceToken';
-
 /** workspaceState key for the mismatch warning's "Don't show again". */
 export const MISMATCH_DISMISSED_KEY = 'atlas.mismatchWarningDismissed';
 
@@ -148,7 +145,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
-		private readonly secrets: vscode.SecretStorage,
 		private readonly diffs: DiffProvider,
 		private readonly workspaceState: vscode.Memento,
 	) {
@@ -179,18 +175,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		this.statusBar = statusBar;
 	}
 
-	/** Build a client from current settings + stored token. Shared with the
-	 * status bar poller via extension.ts. */
-	async makeClient(): Promise<AtlasClient> {
+	/** Build a client from the current settings, for the status bar poller. */
+	makeClient(): AtlasClient {
 		const config = vscode.workspace.getConfiguration('atlas');
 		// 127.0.0.1, not localhost: the proxy binds IPv4 only, and a
 		// resolver that returns ::1 first makes every request hang for the
 		// full connect timeout instead of failing fast. Observed as
 		// UND_ERR_CONNECT_TIMEOUT against localhost:8090 on a healthy proxy.
 		const baseUrl = config.get<string>('proxyUrl', 'http://127.0.0.1:8090');
-		// Plaintext setting is a dev override; SecretStorage is the real home.
-		const token = config.get<string>('serviceToken', '') || (await this.secrets.get(TOKEN_SECRET_KEY)) || '';
-		return new AtlasClient({ baseUrl, token });
+		return new AtlasClient({ baseUrl });
 	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
@@ -578,13 +571,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 		}
 		const rendered = renderError(error);
 		this.post({ type: 'turnError', message: rendered.message });
-		if (rendered.action === 'set-token') {
-			void vscode.window.showErrorMessage(rendered.message, 'Set Token').then((choice) => {
-				if (choice === 'Set Token') {
-					void vscode.commands.executeCommand('atlas.setToken');
-				}
-			});
-		} else if (rendered.prominent) {
+		if (rendered.prominent) {
 			void vscode.window.showErrorMessage(rendered.message);
 		}
 	}

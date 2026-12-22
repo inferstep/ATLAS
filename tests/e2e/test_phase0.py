@@ -267,7 +267,8 @@ def post(sock: Path, path: str, body: dict, session: str = "session-1") -> tuple
     connection.sock = socket.socket(socket.AF_UNIX)
     connection.sock.connect(str(sock))
     connection.request("POST", path, json.dumps(body), {
-        "Content-Type": "application/json", "Authorization": "Bearer phase0", "x-opencode-session": "session-1", "x-opencode-session-id": session})
+        "Content-Type": "application/json", "Authorization": "Bearer phase0", "User-Agent": "opencode/latest/2.2.7/cli",
+        "x-opencode-session": "session-1", "x-opencode-session-id": session})
     response = connection.getresponse()
     reply = response.read().decode()
     connection.close()
@@ -1208,6 +1209,8 @@ def test_a_request_of_a_parent_or_a_subagent_gets_the_grade_of_the_end_of_its_ow
     assert final["outcome"] == "fail"
     # The model got the header that a parent and its subagents share, for routing.
     assert {headers["x-opencode-session"] for headers, _ in model.seen} == {"session-1"}
+    # The model side got the User-Agent of the client, by which the endpoint recognizes the client version.
+    assert {headers["User-Agent"] for headers, _ in model.seen} == {"opencode/latest/2.2.7/cli"}
 
 
 def test_a_reply_that_the_relay_cannot_read_is_kept_and_stops_the_run(tmp_path):

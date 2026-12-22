@@ -12,8 +12,8 @@ import org.jetbrains.jewel.bridge.theme.SwingBridgeTheme
 /**
  * Mounts the ATLAS chat panel.
  *
- * The panel is only the renderer; the conversation, its connection and the
- * token live in [AtlasProjectService], so the tool window can be closed and
+ * The panel is only the renderer; the conversation and its connection
+ * live in [AtlasProjectService], so the tool window can be closed and
  * reopened without losing a turn and the actions and status bar operate the
  * same session.
  *

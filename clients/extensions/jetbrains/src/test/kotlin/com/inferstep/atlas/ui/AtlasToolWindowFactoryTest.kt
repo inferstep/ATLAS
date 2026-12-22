@@ -124,7 +124,6 @@ class AtlasToolWindowFactoryTest : BasePlatformTestCase() {
                 "Atlas.OpenChatAction",
                 "Atlas.NewConversationAction",
                 "Atlas.CancelTurnAction",
-                "Atlas.SetServiceTokenAction",
                 "Atlas.RefreshStatusAction",
                 "Atlas.OpenAtlasSettingsAction",
             )

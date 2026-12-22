@@ -1,7 +1,7 @@
 {
   "name": "atlas-vscode",
   "displayName": "ATLAS",
-  "description": "VS Code client for the ATLAS agent proxy \u2014 chat, tool calls, permission gating, and diff review over the proxy HTTP API.",
+  "description": "Shows the state of the ATLAS endpoint in the VS Code status bar, shows its saved turns and sends a test message. The chat comes back with the harness of ATLAS 4.0.",
   "version": "0.0.1",
   "publisher": "atlas",
   "license": "AGPL-3.0-only",
@@ -32,10 +32,6 @@
         "title": "ATLAS: Cancel Current Turn"
       },
       {
-        "command": "atlas.setToken",
-        "title": "ATLAS: Set Service Token"
-      },
-      {
         "command": "atlas.newConversation",
         "title": "ATLAS: New Conversation"
       },
@@ -46,6 +42,14 @@
       {
         "command": "atlas.statusMenu",
         "title": "ATLAS: Status Menu"
+      },
+      {
+        "command": "atlas.showSavedTurns",
+        "title": "ATLAS: Show Saved Turns"
+      },
+      {
+        "command": "atlas.sendTestMessage",
+        "title": "ATLAS: Send Test Message"
       }
     ],
     "viewsContainers": {
@@ -73,13 +77,13 @@
           "type": "string",
           "default": "http://127.0.0.1:8090",
           "scope": "machine",
-          "description": "Base URL of the ATLAS proxy. Defaults to the IPv4 loopback rather than 'localhost': the proxy binds 127.0.0.1 only, and on hosts whose resolver prefers IPv6 'localhost' resolves to ::1 first, where nothing is listening, so the request hangs until it times out."
+          "description": "Base URL of the ATLAS endpoint. Defaults to the IPv4 loopback rather than 'localhost': the endpoint binds 127.0.0.1 only, and on hosts whose resolver prefers IPv6 'localhost' resolves to ::1 first, where nothing is listening, so the request hangs until it times out."
         },
-        "atlas.serviceToken": {
+        "atlas.installationFolder": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Dev-override bearer token for the ATLAS proxy. Prefer the 'ATLAS: Set Service Token' command (stores in SecretStorage) \u2014 this field is plaintext in settings.json."
+          "description": "Absolute path of the folder where ATLAS is installed. 'ATLAS: Show Saved Turns' and 'ATLAS: Send Test Message' run the atlas command in this folder. When it is empty, they run it in your home folder."
         },
         "atlas.permissionMode": {
           "type": "string",

@@ -1,17 +1,20 @@
 import * as vscode from 'vscode';
-import { ChatViewProvider, TOKEN_SECRET_KEY } from './ui/chatView';
+import { ChatViewProvider } from './ui/chatView';
+import { sendTestMessage, showSavedTurns } from './ui/debugView';
 import { DiffProvider } from './ui/diffProvider';
 import { StatusBar } from './ui/statusBar';
 
 export function activate(context: vscode.ExtensionContext) {
 	const diffs = new DiffProvider();
-	const chat = new ChatViewProvider(context.extensionUri, context.secrets, diffs, context.workspaceState);
+	const chat = new ChatViewProvider(context.extensionUri, diffs, context.workspaceState);
 	const statusBar = new StatusBar(() => chat.makeClient());
 	chat.attachStatusBar(statusBar);
+	const debugChannel = vscode.window.createOutputChannel('ATLAS Debug');
 
 	context.subscriptions.push(
 		diffs.register(),
 		statusBar,
+		debugChannel,
 
 		vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, chat, {
 			webviewOptions: { retainContextWhenHidden: true },
@@ -37,24 +40,12 @@ export function activate(context: vscode.ExtensionContext) {
 			void statusBar.refresh();
 		}),
 
-		vscode.commands.registerCommand('atlas.setToken', async () => {
-			const token = await vscode.window.showInputBox({
-				title: 'ATLAS: Set Service Token',
-				prompt: 'Bearer token for the ATLAS proxy (leave empty to clear).',
-				password: true,
-				ignoreFocusOut: true,
-			});
-			if (token === undefined) {
-				return; // dismissed
-			}
-			if (token === '') {
-				await context.secrets.delete(TOKEN_SECRET_KEY);
-				void vscode.window.showInformationMessage('ATLAS: service token cleared.');
-			} else {
-				await context.secrets.store(TOKEN_SECRET_KEY, token);
-				void vscode.window.showInformationMessage('ATLAS: service token saved to Secret Storage.');
-			}
-			void statusBar.refresh(); // token change flips 401 state immediately
+		vscode.commands.registerCommand('atlas.showSavedTurns', () => {
+			void showSavedTurns(debugChannel);
+		}),
+
+		vscode.commands.registerCommand('atlas.sendTestMessage', () => {
+			void sendTestMessage(debugChannel);
 		}),
 
 		// Poll interval / enabled flag changes take effect without a reload.

@@ -331,7 +331,8 @@ func filesOfRun(messages []openai.Message, tools Tools) []string {
 	for file := range checks {
 		checks[file] = nil // Forget each earlier run, so that only the files of this run have one.
 	}
-	checks.addRun(argument(run, "command"), false)
+	args, _ := tools.Map.CallArguments(run.Name, run.Arguments)
+	checks.addRun(args.Command, false)
 	var files []string
 	for file, coveringRun := range checks {
 		if coveringRun != nil {

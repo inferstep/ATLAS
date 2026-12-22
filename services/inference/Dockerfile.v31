@@ -152,9 +152,9 @@ RUN if command -v dnf >/dev/null 2>&1; then \
     fi
 COPY --from=builder /llama.cpp/build/bin/llama-server /usr/local/bin/
 COPY --from=builder /llama.cpp/build/bin/llama-cli /usr/local/bin/
-# Ship cvector-generator alongside llama-server so the bootstrap can run
-# the ASA steering-vector build (BiasBusters #4) as a one-shot container
-# without needing a separate llama.cpp install on the host.
+# llama-cvector-generator builds a steering vector. No part of ATLAS runs it:
+# a person runs it by hand, with the steps of scripts/research/steering/README.md.
+# It is in this image so that the host needs no llama.cpp install of its own.
 COPY --from=builder /llama.cpp/build/bin/llama-cvector-generator /usr/local/bin/
 RUN groupadd --gid 1001 atlas && \
     useradd --create-home --uid 1001 --gid 1001 atlas && \

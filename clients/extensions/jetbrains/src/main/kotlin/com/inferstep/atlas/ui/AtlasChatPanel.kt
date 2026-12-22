@@ -56,7 +56,7 @@ private val WARNING_COLOR = Color(0xFFB26A00)
 /**
  * The chat panel for one project.
  *
- * The connection, the session and the token all belong to
+ * The connection and the session belong to
  * [AtlasProjectService]; this composable reads them and draws them.
  */
 @Composable
