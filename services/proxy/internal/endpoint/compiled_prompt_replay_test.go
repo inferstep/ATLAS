@@ -75,23 +75,27 @@ func TestCompiledPromptReplay(t *testing.T) {
 			}
 		}
 	})
+	replay.report(t)
+}
 
-	for _, name := range slices.Sorted(maps.Keys(replay.counts)) {
-		t.Logf("%s: %d", name, replay.counts[name])
+// report prints only counts.
+func (r *promptReplay) report(t *testing.T) {
+	for _, name := range slices.Sorted(maps.Keys(r.counts)) {
+		t.Logf("%s: %d", name, r.counts[name])
 	}
 	for _, name := range zeroCounts {
-		t.Logf("must be 0: %s: %d", name, replay.counts[name])
-		if replay.counts[name] != 0 {
-			t.Errorf("%s: %d, want 0", name, replay.counts[name])
+		t.Logf("must be 0: %s: %d", name, r.counts[name])
+		if r.counts[name] != 0 {
+			t.Errorf("%s: %d, want 0", name, r.counts[name])
 		}
 	}
-	if len(replay.tokensOn) == 0 {
+	if len(r.tokensOn) == 0 {
 		t.Fatal("the replay sent no packet")
 	}
-	slices.Sort(replay.tokensOff)
-	slices.Sort(replay.tokensOn)
+	slices.Sort(r.tokensOff)
+	slices.Sort(r.tokensOn)
 	t.Logf("median tokens of the requests with a packet: switch off %d, switch on %d",
-		replay.tokensOff[len(replay.tokensOff)/2], replay.tokensOn[len(replay.tokensOn)/2])
+		r.tokensOff[len(r.tokensOff)/2], r.tokensOn[len(r.tokensOn)/2])
 }
 
 func (r *promptReplay) add(name string, number int) {
@@ -170,43 +174,50 @@ func (r *promptRun) engine(req *http.Request) (*http.Response, error) {
 	return wireResponse(http.StatusOK, "{}"), nil
 }
 
+// storedRequest is one request of the records.
+type storedRequest struct {
+	Kind    string
+	Headers map[string]string
+	Body    json.RawMessage
+	Reply   string
+}
+
 // send sends the client requests of the run in their order. The records with the kind engine_call are requests of the endpoint itself.
 func (r *promptRun) send(t *testing.T, records [][]byte) {
 	for _, line := range records {
-		var record struct {
-			Kind    string
-			Headers map[string]string
-			Body    json.RawMessage
-			Reply   string
-		}
+		var record storedRequest
 		if err := json.Unmarshal(line, &record); err != nil {
 			t.Fatalf("a record cannot be read: %v", err)
 		}
-		if record.Kind == "engine_call" || len(record.Body) == 0 || string(record.Body) == "null" {
-			continue
+		if record.Kind != "engine_call" && len(record.Body) > 0 && string(record.Body) != "null" {
+			r.compare(t, record)
 		}
-		r.number++
-		r.add("requests read", 1)
-		r.reply, r.counted = record.Reply, map[string][]byte{}
-		off := r.exchange(r.off, record.Headers, record.Body)
-		on := r.exchange(r.on, record.Headers, record.Body)
-		again := r.exchange(r.again, record.Headers, record.Body)
-		for _, p := range []position{r.off, r.on, r.again} {
-			if log := p.log.String(); strings.Contains(log, "outcome=count_failed") || strings.Contains(log, "outcome=engine_unavailable") {
-				t.Fatalf("request %d: the engine gave no count", r.number)
-			}
-		}
-		if !slices.EqualFunc(on, again, bytes.Equal) {
-			r.fault("two bodies for the same input")
-		}
-		if len(off) != len(on) || len(on) == 0 {
-			r.fault("requests with another number of model calls")
-			continue
-		}
-		r.countOutcome()
-		for call := range on {
-			r.checkBody(t, record.Body, off[call], on[call], call)
-		}
+	}
+}
+
+// compare sends one client request with the switch off, on, and on again.
+func (r *promptRun) compare(t *testing.T, request storedRequest) {
+	r.number++
+	r.add("requests read", 1)
+	r.reply, r.counted = request.Reply, map[string][]byte{}
+	off := r.exchange(r.off, request.Headers, request.Body)
+	on := r.exchange(r.on, request.Headers, request.Body)
+	again := r.exchange(r.again, request.Headers, request.Body)
+
+	logs := r.off.log.String() + r.on.log.String() + r.again.log.String()
+	if strings.Contains(logs, "outcome=count_failed") || strings.Contains(logs, "outcome=engine_unavailable") {
+		t.Fatalf("request %d: the engine gave no count", r.number)
+	}
+	if !slices.EqualFunc(on, again, bytes.Equal) {
+		r.fault("two bodies for the same input")
+	}
+	if len(off) != len(on) || len(on) == 0 {
+		r.fault("requests with another number of model calls")
+		return
+	}
+	r.countOutcome()
+	for call := range on {
+		r.checkBody(t, request.Body, off[call], on[call], call)
 	}
 }
 
@@ -253,15 +264,9 @@ func (r *promptRun) countOutcome() {
 
 // checkBody checks one model call. The call 0 is the client request, and each later call is a private repair.
 func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int) {
-	var client openai.Request
-	var sent, masked map[string]json.RawMessage
-	if json.Unmarshal(clientBody, &client) != nil || json.Unmarshal(on, &sent) != nil || json.Unmarshal(off, &masked) != nil {
-		t.Fatalf("request %d: a body cannot be read", r.number)
-	}
-	var messages, maskedMessages []openai.Message
-	if json.Unmarshal(sent["messages"], &messages) != nil || json.Unmarshal(masked["messages"], &maskedMessages) != nil {
-		t.Fatalf("request %d: the messages cannot be read", r.number)
-	}
+	_, clientMessages := readBody(t, clientBody)
+	masked, maskedMessages := readBody(t, off)
+	sent, messages := readBody(t, on)
 	place := slices.IndexFunc(messages, func(m openai.Message) bool {
 		return m.Role == "user" && strings.HasPrefix(textOf(m.Content), packetStart)
 	})
@@ -275,8 +280,6 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 		r.add("repair calls with a packet", 1)
 	}
 
-	delete(sent, "messages")
-	delete(masked, "messages")
 	system := slices.DeleteFunc(slices.Clone(maskedMessages), func(m openai.Message) bool { return m.Role != "system" && m.Role != "developer" })
 	if !bytes.Equal(encodeJSON(sent), encodeJSON(masked)) || !bytes.Equal(encodeJSON(system), encodeJSON(messages[:place])) {
 		r.fault("changed system texts or tools")
@@ -288,15 +291,31 @@ func (r *promptRun) checkBody(t *testing.T, clientBody, off, on []byte, call int
 	if call > 0 {
 		kept = kept[:len(kept)-1] // The added message of the repair.
 	}
-	older := client.Messages[:len(client.Messages)-len(kept)]
-	r.checkKept(client.Messages[len(older):], kept)
+	older := clientMessages[:len(clientMessages)-len(kept)]
+	r.checkKept(clientMessages[len(older):], kept)
 	r.checkUserMessages(t, older, packet)
-	for _, file := range ledger.Read(client.Messages, profiles.Tools, profiles.Compaction).Files {
-		if file.CanBeOld && strings.Contains(packet, fmt.Sprintf("\nText of the file %q:\n", file.Path)) {
+	for _, file := range ledger.Read(clientMessages, profiles.Tools, profiles.Compaction).Files {
+		if !strings.Contains(packet, fmt.Sprintf("\nText of the file %q:\n", file.Path)) {
+			continue
+		}
+		r.add("file copies sent", 1)
+		if file.CanBeOld {
 			r.fault("copies that can be old")
 		}
 	}
 	r.countTokens(t, off, on, packet, call)
+}
+
+// readBody gives the messages of a request and its other fields.
+func readBody(t *testing.T, body []byte) (fields map[string]json.RawMessage, messages []openai.Message) {
+	if err := json.Unmarshal(body, &fields); err != nil {
+		t.Fatalf("a body cannot be read: %v", err)
+	}
+	if err := json.Unmarshal(fields["messages"], &messages); err != nil {
+		t.Fatalf("the messages cannot be read: %v", err)
+	}
+	delete(fields, "messages")
+	return fields, messages
 }
 
 func resultsHaveCalls(messages []openai.Message) bool {
